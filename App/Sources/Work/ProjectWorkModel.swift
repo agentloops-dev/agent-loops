@@ -72,18 +72,26 @@ extension AppModel {
     /// The Work project of a window of its own (#8762): its project's folders on every machine, or
     /// a folder's own window's folder, keyed as Work matches a forge item's folder.
     func workProject(of window: FolderWindowState) -> WorkList.Project {
-        let mine = thisMacHostID ?? .mac
-        let keys = window.project.map(folders(of:)) ?? [window.key]
-        let name: String = switch window.project {
-        case .project(let id)?: projectNames.name(of: id) ?? id
-        default: window.key.folder.lastPathComponent
+        if let project = window.project { return workProject(of: project) }
+        return workProject(id: "folder:\(window.key.stored)", name: window.key.folder.lastPathComponent, folders: [window.key])
+    }
+
+    /// The Work project of a project (#10011): the new main window's project filter reads it as a project window does.
+    func workProject(of project: ProjectWindowKey) -> WorkList.Project {
+        let name: String = switch project {
+        case .project(let id): projectNames.name(of: id) ?? id
+        case .folder(let key): key.folder.lastPathComponent
         }
         // The id New Session and the daemon know the project by (#8765): the project window's reads send it.
-        let id: String = switch window.project {
-        case .project(let id)?: id
-        case .folder(let key)?: "folder:\(key.stored)"
-        case nil: "folder:\(window.key.stored)"
+        let id: String = switch project {
+        case .project(let id): id
+        case .folder(let key): "folder:\(key.stored)"
         }
+        return workProject(id: id, name: name, folders: folders(of: project))
+    }
+
+    private func workProject(id: String, name: String, folders keys: [FolderKey]) -> WorkList.Project {
+        let mine = thisMacHostID ?? .mac
         return WorkList.Project(id: id, name: name,
                                 folders: Set(keys.map {
                                     WorkList.folderKey(host: $0.host == .mac ? mine : $0.host,
@@ -94,25 +102,25 @@ extension AppModel {
     /// The lists of a window of its own (#8762): made once a project, and kept while the app runs,
     /// so a window opened again finds its lists as it left them.
     func workLists(for window: FolderWindowState) -> WorkLists {
-        let project = workProject(of: window)
+        workLists(for: workProject(of: window))
+    }
+
+    /// A project's Work lists (#8762, #10012): the new main window's project filter shares them with
+    /// the project's window.
+    func workLists(for project: WorkList.Project) -> WorkLists {
         if let lists = projectWorkLists[project.id] { return lists }
         let lists = WorkLists(project: project, sharing: workLists)
         projectWorkLists[project.id] = lists
         return lists
     }
 
-    /// A project window's Docs (#8766): its folders' docs only, kept while the app runs, as its Work lists.
-    func docsList(for window: FolderWindowState) -> DocsListState {
-        let project = workProject(of: window)
-        if let list = projectDocsLists[project.id] { return list }
-        let list = DocsListState(project: project, app: docsList)
-        projectDocsLists[project.id] = list
-        return list
-    }
-
     /// A project window's Messages (#8766): its folders' messaging connectors only.
     func messagesList(for window: FolderWindowState) -> MessagesListState {
-        let project = workProject(of: window)
+        messagesList(for: workProject(of: window))
+    }
+
+    /// A project's Messages, made once a project and kept while the app runs (#8766, #10011).
+    func messagesList(for project: WorkList.Project) -> MessagesListState {
         if let list = projectMessagesLists[project.id] { return list }
         let list = MessagesListState(project: project)
         projectMessagesLists[project.id] = list

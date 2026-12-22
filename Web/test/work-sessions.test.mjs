@@ -1,4 +1,4 @@
-// The sessions on Work's items and an epic's lead (#5453, #3265), as WorkSessionsTests has it on the window.
+// The sessions on Work's items (#5453), as WorkSessionsTests has it on the window.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./load.mjs";
@@ -9,18 +9,6 @@ const nav = await load("test/nav-entry.ts");
 
 const node = (n) => ({ kind: "issue", ref: `github:alexec/Agents#${n}` });
 const agent = (id, words, state, at = 0) => ({ id, state, createdAt: at, ...fromWords(words) });
-
-test("the lead is the live lead session on the epic", () => {
-  const ended = agent("ended", ["#3265", "lead"], "stopped", 100);
-  const live = agent("live", ["#3265", "lead"], "running");
-  const lane = agent("lane", ["#3265"], "running", 200);
-  const other = agent("other", ["#3100", "lead"], "running", 300);
-  const archived = agent("archived", ["#3265", "lead"], "archived", 400);
-  assert.equal(s.epicLead(node(3265), [ended, live, lane, other, archived])?.id, "live");
-  assert.equal(s.epicLead(node(3265), [ended, lane])?.id, "ended");
-  assert.equal(s.epicLead(node(3265), [lane, other]), undefined);
-  assert.equal(s.epicLead({ kind: "issue", ref: "linear:ENG-5" }, [agent("l", ["ENG-5", "lead"], "finished")])?.id, "l");
-});
 
 // #5453: a row in Work ▸ Issues shows the session that works on its item now.
 test("a row's session is a live one on the item, one that needs you first", () => {
@@ -40,9 +28,21 @@ test("a row's session is a live one on the item, one that needs you first", () =
   assert.equal(s.workingWords("waitingOnUser"), "Needs you");
 });
 
+test("starting work matches the full issue identity", () => {
+  const running = agent("running", ["#42"], "running");
+  const [work] = running.worksOn;
+  const target = work.ref;
+  const withKey = (patch) => ({ key: { ...target.key, ...patch } });
+  assert.equal(s.hasActiveSession([target], [running]), true);
+  assert.equal(s.hasActiveSession([withKey({ scopeID: "another/repo" })], [running]), false);
+  assert.equal(s.hasActiveSession([withKey({ instance: "github.example" })], [running]), false);
+  assert.equal(s.hasActiveSession([withKey({ itemKind: "pullRequest" })], [running]), false);
+  assert.equal(s.hasActiveSession([target], [{ ...running, state: "stopped" }]), false);
+});
+
 test("Work lists Releases after Pull requests", () => {
   // Docs and Messages are in Work since #5267.
-  assert.deepEqual(nav.navPages.work.map((p) => p.title), ["Docs", "Messages", "Issues", "Autopilot", "Autopilot activity", "Pull requests", "Releases", "Deploys"]);
+  assert.deepEqual(nav.navPages.work.map((p) => p.title), ["Docs", "Messages", "Issues", "Autopilot", "Pull requests", "Releases", "Deploys"]);
   // Work ▸ Timeline was removed (#10003): its page is gone from the list.
   assert.equal(nav.openPage("work", "timeline", true).id, "next");
   // Work has no Milestones list now (#3878): an old #/work/milestone opens the Work default.

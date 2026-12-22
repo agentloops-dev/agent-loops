@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -95,4 +96,10 @@ func TestBudgetNoticesOncePerCrossing(t *testing.T) {
 	if got := budgetNoticeNeeds(t, c, 6); len(got) != 1 || got[0].Headline.H3 != "Org" {
 		t.Fatalf("%+v", got)
 	}
+}
+
+func addFolder(t *testing.T, c *conn, n int, dir string) string {
+	t.Helper()
+	c.call(t, n, "folders/add", map[string]any{"folder": store.FolderURL(dir)})
+	return dir
 }

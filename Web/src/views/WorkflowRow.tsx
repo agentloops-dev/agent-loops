@@ -12,8 +12,6 @@ import type { Store } from "../model/store";
 import { canBeApproved, canBeDenied, hoursRowSentence, isOn, isUnapproved, runsHere, readyMadeUpdatedSentence, scopeSentence, workflowMissedRun, workflowStatus } from "../model/workflows";
 import { holdForMenu, isMenuKey, openContextMenu, type MenuItem } from "./ContextMenu";
 import { fromWireDate } from "../protocol/dates";
-import { isWorkflowMuted, muteLabel, mutedWords, unmuteLabel, workflowMuteHelp } from "../model/mute";
-import { Capability } from "../protocol/capabilities.generated";
 import { ask } from "./MessageKinds";
 import { QuietRow } from "./QuietRow";
 import { quietHelp, workflowDot, workflowDotWords } from "../model/rowDot";
@@ -35,7 +33,7 @@ export function WorkflowRow({ store, host, summary, disabled, chosen, onPick, pi
   const help = quietHelp(undefined, workflowDotWords(summary),
     dot === "disabled" || summary.isArchived || workflowMissedRun(summary) ? undefined : status.words,
     `Open ${summary.workflow.name}`, scope, hoursRowSentence(summary), readyMadeUpdatedSentence(summary),
-    isWorkflowMuted(summary) ? mutedWords : null, place, ran ? `Last ran ${ran.toLocaleString()}` : null);
+    place, ran ? `Last ran ${ran.toLocaleString()}` : null);
   return (
     <div class="row workflow quiet-wrap" onContextMenu={(e) => openContextMenu(e, menu())}
       onKeyDown={(e) => { if (isMenuKey(e)) openContextMenu(e, menu()); }} {...holdForMenu(menu)}>
@@ -69,9 +67,9 @@ export function RunNow({ store, host, summary, disabled, wide }: {
 
 /** What a workflow row's menu offers, in the window's order (FolderWorkRows.swift `WorkflowListRow`). */
 export type WorkflowAction = "open" | "unarchive" | "approve" | "deny" | "runNow" | "pin" | "unpin" | "moveUp" | "moveDown"
-  | "turnOff" | "turnOn" | "mute" | "unmute" | "archive" | "delete";
+  | "turnOff" | "turnOn" | "archive" | "delete";
 
-export function workflowActions(summary: WorkflowSummary, pinned: boolean, pinnedAt?: string[], canMute = false): WorkflowAction[] {
+export function workflowActions(summary: WorkflowSummary, pinned: boolean, pinnedAt?: string[]): WorkflowAction[] {
   const actions: WorkflowAction[] = ["open"];
   if (summary.isArchived) return [...actions, "unarchive", "delete"];
   if (isUnapproved(summary)) {
@@ -85,8 +83,6 @@ export function workflowActions(summary: WorkflowSummary, pinned: boolean, pinne
   // The window orders the pinned by drag; the page has no drag, so its menu moves them.
   if (pinned && pinnedAt) actions.push("moveUp", "moveDown");
   actions.push(isOn(summary) ? "turnOff" : "turnOn");
-  // Its runs send no notifications, and still go under Needs You (#2003).
-  if (canMute) actions.push(isWorkflowMuted(summary) ? "unmute" : "mute");
   actions.push("archive", "delete");
   return actions;
 }
@@ -94,14 +90,13 @@ export function workflowActions(summary: WorkflowSummary, pinned: boolean, pinne
 const words: Record<WorkflowAction, string> = {
   open: "Open", unarchive: "Unarchive", approve: "Approve", deny: "Deny", runNow: "Run Now",
   pin: "Pin", unpin: "Unpin", moveUp: "Move Up", moveDown: "Move Down", turnOff: "Turn Off", turnOn: "Turn On",
-  mute: muteLabel, unmute: unmuteLabel, archive: "Archive", delete: "Delete…",
+  archive: "Archive", delete: "Delete…",
 };
 
 const helps: Partial<Record<WorkflowAction, string>> = {
   pin: "Keep it in Pinned, at the top of its folder", unpin: "Take it out of Pinned",
   turnOff: "None of its triggers run it until it is turned on again; Run Now still does",
   turnOn: "Let its triggers run it again",
-  mute: workflowMuteHelp(false), unmute: workflowMuteHelp(true),
 };
 
 function workflowMenu(store: Store, host: string, summary: WorkflowSummary, disabled: boolean, onPick: () => void,
@@ -128,8 +123,6 @@ function workflowMenu(store: Store, host: string, summary: WorkflowSummary, disa
     moveDown: () => step(1),
     turnOff: () => void store.setWorkflowEnabled(host, summary, false),
     turnOn: () => void store.setWorkflowEnabled(host, summary, true),
-    mute: () => void store.setWorkflowMuted(host, summary, true),
-    unmute: () => void store.setWorkflowMuted(host, summary, false),
     archive: () => void store.setWorkflowArchived(host, summary, true),
     delete: async () => {
       if (await ask(`Delete “${summary.workflow.name}”? Its file is removed from disk.\n\nThe file can be restored from the folder's git history.`)) {
@@ -143,7 +136,7 @@ function workflowMenu(store: Store, host: string, summary: WorkflowSummary, disa
     moveUp: pinnedAt?.[0] === id,
     moveDown: pinnedAt?.[pinnedAt.length - 1] === id,
   };
-  return workflowActions(summary, pinned, pinnedAt, store.has(host, Capability.mute1)).map((action) => ({
+  return workflowActions(summary, pinned, pinnedAt).map((action) => ({
     label: words[action], ...(helps[action] ? { help: helps[action] } : {}), run: run[action],
     disabled: action !== "open" && (disabled || !!off[action]),
   }));

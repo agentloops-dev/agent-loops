@@ -16,7 +16,6 @@ import { ClientsSection } from "./Clients";
 import { ConnectAnotherSection } from "./ConnectAnother";
 import { ControlOverviewSection } from "./ControlOverview";
 import { DesktopControlSection } from "./DesktopControl";
-import { EarlyFeaturesSection } from "./EarlyFeatures";
 import { ForgeLoginsSection } from "./ForgeLogins";
 import { ImageHostsSection, imageHostsSectionShows } from "./ImageHosts";
 import { VersionsSection } from "./Machines";
@@ -27,7 +26,7 @@ import { ProcessesSection } from "./Processes";
 import { RecoveryKeySection } from "./RecoveryKey";
 import { SidebarGroupsSection } from "./SidebarGroups";
 import { SleepSection } from "./Sleep";
-import { PersonasConfigSection, SkillsConfigSection, WorkflowsConfigSection } from "../AgentConfigEditor";
+import { SkillsConfigSection, WorkflowsConfigSection } from "../AgentConfigEditor";
 
 /** Settings' groups by subject (#2157, was by scope #1759): this browser, what agents may do (#2957), the machines
  * that run agents, and what the control plane keeps (the person's sign-ins first). */
@@ -63,9 +62,6 @@ export const settingsSections: readonly SettingsSection[] = [
   { name: "controlOverview", scope: "controlPlane", order: 1, Section: ControlOverviewSection, shows: (store) => store.canControlThisMac.value },
   // The off-by-default switch for drive_screen (#3004, US2).
   { name: "desktopControl", scope: "machines", order: 35, Section: DesktopControlSection },
-  // The feature flags in work, off by default (#6254), then the features that are not GA, each with its badge and a
-  // switch, on by default (#6052): one section since #6604.
-  { name: "earlyFeatures", scope: "thisApp", order: 45, Section: EarlyFeaturesSection },
   // Your GitHub, GitLab, Linear, Jira, Forgejo, Bitbucket and Azure DevOps logins, for the Team section and "An agent is on it" (#2951, #3160).
   { name: "forgeLogins", scope: "controlPlane", order: 7, Section: ForgeLoginsSection },
   // Groups own machine providers (#1761).
@@ -76,7 +72,6 @@ export const settingsSections: readonly SettingsSection[] = [
   { name: "notifications", scope: "thisApp", order: 40, Section: NotificationsSection },
   // Who belongs to the control plane, and their machines and clients (#994).
   { name: "people", scope: "controlPlane", order: 10, Section: PeopleSection },
-  { name: "personas", scope: "agentConfiguration", order: 20, Section: PersonasConfigSection },
   // Move to Another Machine…, its forwarding rows and Run It Here Again… (#4255): the window on the Mac does them.
   { name: "planeMove", scope: "controlPlane", order: 2, Section: PlaneMoveSection, shows: (store) => store.canMovePlane.value },
   // Organisation Policy (#2957, was Policy): the organisation's rules, read only, and the kill switch for an admin (#998).

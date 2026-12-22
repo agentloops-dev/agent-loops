@@ -239,7 +239,7 @@ export class Work {
 
   /** The newest page of each host's events, for the sidebar's Events row and page (#151); events/changed keeps who waits. */
   readonly events = signal<Record<string, EventsPage>>({});
-  /** New notifications that can move Work ▸ Next or Autopilot activity (#9492). */
+  /** New notifications that can move Work ▸ Next (#9492). */
   readonly workChanges = signal(0);
   readonly workChangePositions = new Map<string, number>();
 

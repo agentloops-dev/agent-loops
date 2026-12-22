@@ -100,8 +100,7 @@ struct RemoteWorkflowsList: View {
         let state = RowDot.workflowWords(summary)
         let detail = (summary.isEnabled || dotRows) ? [trigger, outcome].compactMap { $0 }.joined(separator: " · ") : "Off"
         let time = (summary.nextFireAt ?? summary.lastFiredAt)?.formatted(date: .omitted, time: .shortened) ?? "–"
-        let marks = workflow.isMuted ? [PaperRowMark(icon: MuteWords.symbol, name: MuteWords.muted)] : []
-        return PaperRow(workflow.name, detail: detail, marks: marks, size: typeSize.isAccessibilitySize ? .reading : .list,
+        return PaperRow(workflow.name, detail: detail, size: typeSize.isAccessibilitySize ? .reading : .list,
                         state: dotRows ? state : nil, trailingWords: time, titleLines: typeSize.isAccessibilitySize ? 3 : 1,
                         dot: dot) {
             WorkflowMark(summary: summary)

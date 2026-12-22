@@ -37,7 +37,7 @@ give them as two columns:
     raised only for a branch an agent works on, never the default branch (#702), and a wait
     on the default branch is refused: wait for the `github` server's `pr.merged` instead;
   - `why` on `person.away` and `person.back`: `locked` or `idle`;
-  - `request` and `kind` on `request.opened`, `request.deferred`, `request.answered` and
+  - `request` and `kind` on `request.opened`, `request.answered` and
     `request.dropped`: a request's id, or `decide`, `secret` or `step` (#3863);
   - an MCP server's event's own, which the server checks (see
     [Events from MCP servers](#events-from-mcp-servers)).
@@ -142,22 +142,29 @@ counting again from the next agent that works.
 
 | Event | Filter by | Details | What it means |
 | --- | --- | --- | --- |
-| `autopilot.started` | ref | ref, session | Autopilot started a lead (for an epic) or a lane (for an issue) in this folder (#5898, epic #5897). `ref` is the issue or epic, `session` the session it started. |
-| `autopilot.paused` | ref | ref, reason | Autopilot stopped starting work for `ref` in this folder. `reason` is what `autopilot/status` says, such as `paused: main red` or `paused: over budget`. |
+| `autopilot.started` | ref | ref, session | Autopilot started a lane for an issue in this folder (#5898, #10152). `ref` is the issue, `session` the session it started. |
+| `autopilot.paused` | ref | ref, reason | Autopilot stopped starting work in this folder. `ref` is `main`; `reason` says how long main has been red. |
 | `autopilot.resumed` | ref | ref, reason | `ref` was paused and is not now. `reason` is what was cleared. |
 
 The setting is `Folder.autopilot`, chosen with `autopilot/set`. The mode is `off` or a minimum
 priority (`urgent`, `high`, `medium`, `none`, `low`, `lowest`). Absent is `off`, and legacy
-`on` reads as `lowest`. `autopilot/status` returns the normalized mode.
-`autopilot/status` gives the mode, when Autopilot last looked (`lastRunAt`) and at most 100 rows, one for
-each issue or epic: `kind` (`lead` or `lane`), `state` (`started`, `waiting` or `paused`), `reason` and `since`. A row
-waits for one of `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `on hold`,
-`blocked by #n` or `mode <minimum priority>`, or is paused for `paused: main red` or `paused: over budget`. The daemon keeps
-the rows in `autopilot-status.json`, a bounded small file (the newest 100 rows of each folder, 90 days). With the mode off there are no rows.
-`autopilot/resume { folder, ref }` drops a paused row, raises `autopilot.resumed` with the reason it cleared and wakes the loop (#5905); a `ref` that is not paused is left as it is.
-`autopilot/log` is the history of decisions (#8185), newest first: `kind` is `startedLead`, `startedLane`, `paused`, `resumed` or `skipped`, with `reason`, the `run` they belong to, and, when the decision has them, `ref`, `role`, `session`, `place` and `machine`. Consecutive skips with the same reason update one entry with the latest run time and an occurrence `count`. An older skip with no count represents one occurrence. The daemon keeps the last 200 run groups, and at most 500 entries, per folder in `autopilot-log/`. Turning Autopilot off does not clear it.
+`on` reads as `lowest`. `autopilot/status` returns the normalized mode. The setting also has a
+label filter, `labels` (#10152): Autopilot takes an issue that has any one of them, in any case;
+an empty or absent list takes every issue. `autopilot/set` with no `labels` keeps the folder's
+list; at most 20 labels of at most 100 bytes each.
 
-Autopilot pauses itself when the work goes bad (#5902). Main red for more than 60 minutes (the newest `ci.yml` runs on the default branch fail) pauses the row `main`: nothing new starts in the folder until main is green. An epic whose spend is 2× its estimate (the overrun notice's point, #4529) is paused, and its lead is told to start no new lane; it resumes when the estimate is raised. Each pause posts one notice, on the epic's lead or the folder's newest session, with the reason.
+Each run, Autopilot reads `forge/next` and starts one lane, a Software Engineer session in Approve
+for me, for the top ready issue that has no session, at or above the minimum priority and with
+one of the labels. It starts no lead: there are no epics, and an issue's parent changes nothing.
+`autopilot/status` gives the mode, the labels, when Autopilot last looked (`lastRunAt`) and at
+most 100 rows, one for each issue it passed: `kind` (`lane`; `lead` only in an older daemon's
+rows), `state` (`started`, `waiting` or `paused`), `reason` and `since`. A row waits for one of
+`limit running`, `limit open-prs`, `capacity near`, `capacity full`, `main red`, `on hold`,
+`mode <minimum priority>`, `one lane a run` or `start failed: …`. A run drops the waiting rows of
+issues it no longer sees. The daemon keeps the rows in `autopilot-status.json`, a bounded small
+file (the newest 100 rows of each folder, 90 days). With the mode off there are no rows.
+`autopilot/resume { folder, ref }` drops a paused row, raises `autopilot.resumed` with the reason it cleared and wakes the loop (#5905); a `ref` that is not paused is left as it is.
+Autopilot pauses itself when main goes bad (#5902). Main red for more than 60 minutes (the newest `ci.yml` runs on the default branch fail) pauses the row `main`: nothing new starts in the folder until main is green. The pause posts one notice, on the folder's newest session, with the reason. It does not restart leads or pause epics over budget any more (#10152).
 
 ## Files
 
@@ -326,20 +333,13 @@ request's ends when GitHub no longer lists the review as requested from the pers
 their review as its answer (`approve`, `changes` or `commented`). A lane waits on its approval
 with `where: {pr: <n>}`; the answer in the app is `approve: <note>` or `changes: <note>`.
 
-A person can put an open request off to **Later** (#4233): `requests/defer` with `until` (a
-time after now), `atMac` (when the person is next at the Mac) or both, whichever comes first;
-`requests/undefer` brings it back now. A deferred request stays open, and its waiters keep
-waiting and are not woken; but it is no need, so it sends no banner and no push, and is in no
-count, until it comes back. `atMac` is the Mac's presence changing from not here to here
-(a report of activity within 120 s): one deferred while the person is at the Mac comes back
-the next time they return to it. When it comes back, `request.opened` is raised again and it
-alerts once, as a new request does. The deferral is kept in the record, so a restart keeps it;
-an answer or a drop clears it.
+When the host upgrades, requests that were in Later return to Needs You with their
+original IDs and waiters. Older clients receive a method-not-found error if they try
+to use Later.
 
 | Event | Filter by | Details | Meaning |
 |---|---|---|---|
 | `request.opened` | request, kind, pr, issue | request, kind, source, title, agent, pr or issue, url | An agent in this folder asked a person for something. |
-| `request.deferred` | request, kind, pr, issue | request, kind, source, title, agent, pr or issue, url, until, atMac | A person put a request off to Later. `until` is RFC 3339; `atMac` is `true`. |
 | `request.answered` | request, kind, pr, issue | request, kind, source, title, agent, pr or issue, url, answer, answered_by | A request was answered. `answer` is a summary, never a secret's value. |
 | `request.dropped` | request, kind, pr, issue | request, kind, source, title, agent, pr or issue, url, why | A request ended with no answer. `why` is `askerEnded`, `folderArchived`, `forgeClosed`, `restarted`, `byPerson` or `expired` (open for 90 days). |
 

@@ -2,8 +2,7 @@ import Foundation
 import Testing
 @testable import AgentsKitCore
 
-/// A quiet session row's pull request icon (#9943): one icon while a pull
-/// request work ref is open, none for no pull request or a closed or merged one.
+/// The quiet session row shows one icon for its linked pull requests.
 @Suite("Session pull requests")
 struct SessionPullsTests {
     private func ref(_ kind: String, _ id: Int) -> SessionRefInput {
@@ -17,46 +16,51 @@ struct SessionPullsTests {
         return agent
     }
 
-    private func pull(_ id: Int, _ state: String) -> DaemonAPI.ForgeItem {
+    private func pull(_ id: Int, _ state: String, draft: Bool? = nil) -> DaemonAPI.ForgeItem {
         DaemonAPI.ForgeItem(node: .init(kind: "pr", ref: "github:pull:acme/shop#\(id)"), title: "Pull \(id)",
-                            state: state, labels: [], updatedAt: .distantPast)
+                            state: state, labels: [], updatedAt: .distantPast, draft: draft)
     }
 
     @Test func noPullRequestRefHasNoIcon() {
         let issue = agent([ref("issue", 1)])
         #expect(SessionPulls.refs(of: issue).isEmpty)
         #expect(SessionPulls.turn(issue) == nil)
-        #expect(SessionPulls.words([]) == nil)
+        #expect(SessionPulls.mark([], items: [:]) == nil)
     }
 
-    @Test func aClosedOrMergedPullRequestHasNoIcon() {
-        let refs = [ref("pullRequest", 2), ref("pullRequest", 3)]
-        let items = [refs[0].key: pull(2, "closed"), refs[1].key: pull(3, "merged")]
-        #expect(SessionPulls.open(refs, items: items).isEmpty)
-        // Neither is read again: a closed one does not open on its own.
-        #expect(SessionPulls.toRead(refs, kept: items).isEmpty)
+    @Test func openTakesPrecedenceOverDraftAndMerged() {
+        let firstOpen = ref("pullRequest", 12)
+        let mergedRef = ref("pullRequest", 13)
+        let draftRef = ref("pullRequest", 14)
+        let secondOpen = ref("pullRequest", 15)
+        let closed = ref("pullRequest", 16)
+        let refs = [firstOpen, mergedRef, draftRef, secondOpen, closed]
+        let items = [
+            firstOpen.key: pull(12, "open"),
+            mergedRef.key: pull(13, "merged"),
+            draftRef.key: pull(14, "open", draft: true),
+            secondOpen.key: pull(15, "open"),
+            closed.key: pull(16, "closed", draft: true),
+        ]
+        let mark = SessionPulls.mark(refs, items: items)
+        #expect(mark?.state == .open)
+        #expect(mark?.words == "Open pull requests PR #12, PR #15. Draft pull request PR #14. Merged pull request PR #13")
+        #expect(SessionPulls.toRead(refs, kept: items) == [firstOpen, draftRef, secondOpen])
+
+        let draft = SessionPulls.mark([mergedRef, draftRef, closed], items: items)
+        #expect(draft?.state == .draft)
+        #expect(draft?.words == "Draft pull request PR #14. Merged pull request PR #13")
+
+        let merged = SessionPulls.mark([mergedRef, closed], items: items)
+        #expect(merged?.state == .merged)
+        #expect(merged?.words == "Merged pull request PR #13")
+        #expect(SessionPulls.mark([closed], items: items) == nil)
     }
 
-    @Test func oneOpenPullRequestSaysIt() {
-        let refs = SessionPulls.refs(of: agent([ref("issue", 1), ref("pullRequest", 12)]))
-        let open = SessionPulls.open(refs, items: [refs[0].key: pull(12, "open")])
-        #expect(open == refs)
-        #expect(SessionPulls.words(open) == "Open pull request PR #12")
-    }
-
-    @Test func manyOpenPullRequestsShowOneIcon() {
-        let refs = [ref("pullRequest", 12), ref("pullRequest", 13), ref("pullRequest", 14)]
-        let items = [refs[0].key: pull(12, "open"), refs[1].key: pull(13, "merged"), refs[2].key: pull(14, "open")]
-        let open = SessionPulls.open(refs, items: items)
-        #expect(open.map(\.key.itemID) == ["12", "14"])
-        #expect(SessionPulls.words(open) == "Open pull requests PR #12, PR #14")
-    }
-
-    @Test func anUnreadOrOpenPullRequestIsReadAgain() {
-        let refs = [ref("pullRequest", 12), ref("pullRequest", 13)]
-        #expect(SessionPulls.toRead(refs, kept: [refs[0].key: pull(12, "open")]) == refs)
-        // A ref with no item yet is not shown until it is read.
-        #expect(SessionPulls.open(refs, items: [:]).isEmpty)
+    @Test func anUnreadPullRequestIsRead() {
+        let refs = [ref("pullRequest", 12)]
+        #expect(SessionPulls.toRead(refs, kept: [:]) == refs)
+        #expect(SessionPulls.mark(refs, items: [:]) == nil)
     }
 
     @Test func aStateChangeReadsAgain() {

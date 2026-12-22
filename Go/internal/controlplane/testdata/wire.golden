@@ -19,7 +19,6 @@ control/status
     "attention/2",
     "audit.sinks/1",
     "auto-machine/1",
-    "autopilot.lead-placement/1",
     "backups.store/1",
     "bots/1",
     "builds.copy/1",
@@ -150,8 +149,7 @@ control/status
     "user/5",
     "user/6",
     "user/7",
-    "user/8",
-    "work.lead-targets/1"
+    "user/8"
   ],
   "maturity": {},
   "required": {
@@ -337,7 +335,6 @@ control/status
     "attention/2",
     "audit.sinks/1",
     "auto-machine/1",
-    "autopilot.lead-placement/1",
     "backups.store/1",
     "bots/1",
     "builds.copy/1",
@@ -468,8 +465,7 @@ control/status
     "user/5",
     "user/6",
     "user/7",
-    "user/8",
-    "work.lead-targets/1"
+    "user/8"
   ],
   "maturity": {},
   "required": {

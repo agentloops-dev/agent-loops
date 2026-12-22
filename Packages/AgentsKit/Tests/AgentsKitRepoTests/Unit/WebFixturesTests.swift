@@ -1071,23 +1071,20 @@ struct WebFixturesTests {
 
     // MARK: undo/
 
-    /// Undo after Unarchive, Rename, Mute or Later (#4793): the toast's line and
+    /// Undo after Unarchive or Rename (#4793): the toast's line and
     /// the menu's item.
     @Test func changeUndo() throws {
         let changes: [(String, String?, JSONValue, SessionUndo.Change)] = [
             ("unarchived", "Fix the parser", .object(["kind": .string("unarchived")]), .unarchived),
             ("renamed", "Fix the parser", .object(["kind": .string("renamed"), "to": .string("Parser")]), .renamed(to: "Parser")),
             ("renamed back", "Parser", .object(["kind": .string("renamed"), "to": .string(" ")]), .renamed(to: " ")),
-            ("muted", "Fix the parser", .object(["kind": .string("muted"), "muted": .bool(true)]), .muted(true)),
-            ("unmuted", "  ", .object(["kind": .string("muted"), "muted": .bool(false)]), .muted(false)),
-            ("later", "Approve the push", .object(["kind": .string("later")]), .later),
         ]
         let byName = Dictionary(uniqueKeysWithValues: changes.map { ($0.0, $0.3) })
         try pin("undo/lines.json", changes.map { name, title, change, _ in
             Case(name: name, input: .object(["title": title.map(JSONValue.string) ?? .null, "change": change,
                                               "case": .string(name)]))
         }) { input in
-            let change = byName[input["case"]?.stringValue ?? ""] ?? .later
+            let change = try #require(byName[input["case"]?.stringValue ?? ""])
             return .object(["line": .string(SessionUndo.line(change, title: input["title"]?.stringValue)),
                             "menu": .string(SessionUndo.menuTitle(change))])
         }
@@ -1158,7 +1155,7 @@ struct WebFixturesTests {
                 "followsSettings": .string(LevelWords.followsSettings),
                 "own": .string(LevelWords.own("Claude")),
                 "on": .string(LevelWords.on("Balanced", native: "Sonnet 5", runtimeName: "Claude")),
-                "header": .string(LevelWords.header("Claude")),
+                "header": .string(LevelWords.runtimeName("claude")),
                 "noRuntime": .string(LevelWords.noRuntime([AutoSkip(runtimeID: "claude", reason: "out"),
                                                             AutoSkip(runtimeID: "codex", reason: "not signed in")]) {
                     RuntimeCatalog.runtime(id: $0)?.name ?? $0

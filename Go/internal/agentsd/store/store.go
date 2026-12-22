@@ -194,7 +194,7 @@ func wireUUID(s string) bool {
 }
 
 // load reads a record, and says whether it changed it: it filled the worktree's folder
-// (FillFolder), or it had session labels to delete.
+// (FillFolder), or it had old session labels or a removed lead target to drop.
 func (s *Store) load(id string) (*wire.Agent, bool, error) {
 	b, err := os.ReadFile(s.Loc.Record(id))
 	if err != nil {

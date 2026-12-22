@@ -45,9 +45,6 @@ public struct SidebarFolderFold: Equatable {
     public private(set) var members: [SidebarTree.Member] = []
     /// How many archived sessions the shelf holds, read off its counts (#8922).
     private var archivedHeld = 0
-    /// While a search names an epic (#3900): every session it found here, pinned, live and
-    /// archived, under its issue's heading. `sessions`, `pinned` and `archived` are then empty.
-    public private(set) var issueGroups: [SidebarIssueGroup] = []
     /// The archived sessions held, newest first: a page while the fold is open (#165).
     public private(set) var archived: [Agent] = []
     /// Whether the folder has a session that is not archived, search or not.
@@ -73,7 +70,7 @@ public struct SidebarFolderFold: Equatable {
 
     /// Whether the folder is drawn at all: always, unless a search found nothing in it.
     public var isShown: Bool {
-        !isSearching || nameMatches || hasPinned || !groups.isEmpty || !archived.isEmpty || !issueGroups.isEmpty
+        !isSearching || nameMatches || hasPinned || !groups.isEmpty || !archived.isEmpty
             || !workflows.isEmpty || !archivedWorkflows.isEmpty
     }
 
@@ -169,13 +166,6 @@ public struct SidebarFolderFold: Equatable {
         members = sessions.map(SidebarTree.Member.init)
         let archived = shelf.groups[.archived] ?? []
         self.archived = matcher.map { archived.filter($0.matches) } ?? archived
-        // A search for an epic (#3900): no smart group takes a session from its issue's
-        // heading, so each is listed here once, under it.
-        if matcher != nil, SidebarIssueGroup.isOn(query: words, in: work) {
-            let found = sessions + self.archived
-            issueGroups = SidebarIssueGroup.groups(found, in: work, query: words)
-            (self.pinned, sessions, members, self.archived) = ([], [], [], [])
-        }
     }
 }
 

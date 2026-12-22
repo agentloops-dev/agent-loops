@@ -33,7 +33,7 @@ func TestAutopilotRepairsALostStartedRow(t *testing.T) {
 
 	// Restart, Wake: the issue is taken, so no run starts it again; the row must still tell.
 	for range 2 {
-		d.autopilotLanes(t.Context(), folder, wire.AutopilotModeHigh)
+		d.autopilotLanes(t.Context(), folder, wire.AutopilotModeHigh, nil)
 		if lanes := d.Store.LiveAgentsIn(folder); len(lanes) != 1 {
 			t.Fatalf("%d lanes, want 1: the issue started twice", len(lanes))
 		}

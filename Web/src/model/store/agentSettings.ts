@@ -1,13 +1,13 @@
 // Part of the Store (#5384): agentSettings.
-import type { SessionPriority, WorkflowSummary, JSONValue, StartRequest, UUID, WorktreesListResponse, Persona, ConfigOption, WorkflowSettings, WorkflowHours, FileMentionDTO, KeptRequest, BuildOutputRemoved, RemovalCheck, WorktreeSize, WorktreeSummary } from "../../protocol/generated";
+import type { SessionPriority, WorkflowSummary, JSONValue, StartRequest, UUID, WorktreesListResponse, ConfigOption, WorkflowSettings, WorkflowHours, FileMentionDTO, KeptRequest, BuildOutputRemoved, RemovalCheck, WorktreeSize, WorktreeSummary } from "../../protocol/generated";
 import { Failure } from "../../protocol/generated";
 import { CallFailed } from "../../wire/link";
-import { describe, methodNotFound } from "../errors";
+import { describe } from "../errors";
 import { log } from "../../log";
 import { folderKey } from "../groups";
 import type { WhenDone } from "../workflowSettings";
 import { type AgentWrite } from "../pendingWrites";
-import { mutedUndo, renamedUndo } from "../changeUndo";
+import { renamedUndo } from "../changeUndo";
 import type { Store } from "../store";
 import { type SandboxWillNotStart, isSandboxRefusal } from "./shared";
 
@@ -80,20 +80,6 @@ export const agentSettingsMethods = {
       await this.act("agents/rename", { agentID: agentID as UUID, title }, host, write) !== null);
     if (done && before) this.offerUndo(host, renamedUndo(before, title));
   },
-  /** Mute Notifications / Unmute Notifications (#2003): kept by the session's host. */
-  async setMuted(this: Store, host: string, agentID: string, muted: boolean, offeringUndo = true): Promise<void> {
-    const write: AgentWrite = { kind: "mute", muted };
-    const before = offeringUndo ? this.agent(host, agentID) : undefined;
-    const done = await this.optimistic(host, agentID, write, async () =>
-      await this.act("agents/setMuted", { agentID: agentID as UUID, muted }, host, write) !== null);
-    if (done && before) this.offerUndo(host, mutedUndo(before, muted));
-  },
-  /** Mute Notifications for a workflow's runs, or Unmute (#2003): `muted: true` in its file. */
-  async setWorkflowMuted(this: Store, host: string, summary: WorkflowSummary, muted: boolean): Promise<void> {
-    const changed = await this.act("workflows/setMuted",
-      { folder: summary.workflow.folder, workflowID: summary.workflow.workflowID, muted }, host);
-    if (changed) this.placeWorkflow(changed, host);
-  },
   /** Priority ▸ (#5849): a level set on the session, or null to follow its issue again. The host's agent.updated
    *  then redraws the chip. */
   async setPriority(this: Store, host: string, agentID: string, priority: SessionPriority | null): Promise<void> {
@@ -111,12 +97,6 @@ export const agentSettingsMethods = {
     const mine = { ...this.pendingOptions.value[agentID] };
     if (JSON.stringify(mine[optionID]) === JSON.stringify(value)) delete mine[optionID];
     this.pendingOptions.value = { ...this.pendingOptions.value, [agentID]: mine };
-  },
-  /** The personas a start in this folder can pick (#760); none from a host too old to know them,
-   *  and null when the host did not answer, so the page asks again once it does (#1096). */
-  async personas(this: Store, host: string, folder: string): Promise<Persona[] | null> {
-    return this.link.call("personas/list", { folder: folder as never }, host)
-      .catch((error: unknown) => (error instanceof CallFailed && error.code === methodNotFound ? [] : null));
   },
   async worktrees(this: Store, host: string, folder: string): Promise<WorktreesListResponse | null> {
     return this.link.call("worktrees/list", { folder: folder as never }, host).catch(() => null);

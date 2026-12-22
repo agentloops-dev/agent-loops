@@ -24,7 +24,7 @@ const (
 
 // folderMethods are the agentsd methods that name a folder, and how. Not here:
 // folders/add and folders/setProject, whose project is the one the folder joins, not one it
-// must be in; plugins/approve and personas/search, which name no folder of their own; and
+// must be in; plugins/approve, which names no folder of their own; and
 // artifacts/document and artifacts/put, which the control plane serves.
 var folderMethods = map[string]folderKey{
 	wire.CallAgentConfigEditorSave.Name:            folderParam,
@@ -35,7 +35,6 @@ var folderMethods = map[string]folderKey{
 	wire.CallApprovalsRead.Name:                    folderParam,
 	wire.CallArtifactsOwned.Name:                   folderParam,
 	wire.CallAutoPreview.Name:                      folderCwd,
-	wire.CallAutopilotLog.Name:                     folderParam,
 	wire.CallAutopilotResume.Name:                  folderParam,
 	wire.CallAutopilotSet.Name:                     folderParam,
 	wire.CallAutopilotStatus.Name:                  folderParam,
@@ -82,14 +81,6 @@ var folderMethods = map[string]folderKey{
 	wire.CallMessagesRead.Name:                     folderParam,
 	wire.CallMessagesReply.Name:                    folderParam,
 	wire.CallOptionsRemembered.Name:                folderCwd,
-	wire.CallPersonasAdd.Name:                      folderDestination,
-	wire.CallPersonasCheckUpdates.Name:             folderDestination,
-	wire.CallPersonasList.Name:                     folderParam,
-	wire.CallPersonasManaged.Name:                  folderDestination,
-	wire.CallPersonasPreview.Name:                  folderDestination,
-	wire.CallPersonasRemove.Name:                   folderDestination,
-	wire.CallPersonasSave.Name:                     folderParam,
-	wire.CallPersonasUpdatePreview.Name:            folderDestination,
 	wire.CallPinsArrange.Name:                      folderParam,
 	wire.CallPinsArrangeSessions.Name:              folderParam,
 	wire.CallPinsArrangeWorkflows.Name:             folderParam,
@@ -114,9 +105,6 @@ var folderMethods = map[string]folderKey{
 	wire.CallSkillsList.Name:                       folderDestination,
 	wire.CallSkillsRemove.Name:                     folderDestination,
 	wire.CallSkillsUpdatePreview.Name:              folderDestination,
-	wire.CallWorkLead.Name:                         folderParam,
-	wire.CallWorkSetIssueLeadAutopilot.Name:        folderParam,
-	wire.CallWorkStartLead.Name:                    folderParam,
 	wire.CallWorkflowsApprove.Name:                 folderParam,
 	wire.CallWorkflowsArchive.Name:                 folderParam,
 	wire.CallWorkflowsDelete.Name:                  folderParam,
@@ -127,7 +115,6 @@ var folderMethods = map[string]folderKey{
 	wire.CallWorkflowsReadyMadeKeep.Name:           folderParam,
 	wire.CallWorkflowsReadyMadeTake.Name:           folderParam,
 	wire.CallWorkflowsRun.Name:                     folderParam,
-	wire.CallWorkflowsSetMuted.Name:                folderParam,
 	wire.CallWorkflowsSettings.Name:                folderParam,
 	wire.CallWorktreesCheck.Name:                   folderParam,
 	wire.CallWorktreesList.Name:                    folderParam,

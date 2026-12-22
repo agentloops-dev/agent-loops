@@ -52,6 +52,26 @@
       }
     },
     {
+      "name": "agent/artifactPublished",
+      "x-capability": "agent/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "x-notification": true,
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/artifacts.schema.json#/definitions/ArtifactPublishedNotification"
+          }
+        }
+      ]
+    },
+    {
       "name": "agent/changed",
       "x-capability": "agent/1",
       "tags": [
@@ -1156,31 +1176,6 @@
       }
     },
     {
-      "name": "agents/setMuted",
-      "x-capability": "mute/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/sessions.schema.json#/definitions/SetMutedRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
       "name": "agents/setOption",
       "x-capability": "agents/1",
       "tags": [
@@ -1205,27 +1200,6 @@
           "items": {
             "$ref": "schema/sessions.schema.json#/definitions/ConfigOption"
           }
-        }
-      }
-    },
-    {
-      "name": "agents/setParent",
-      "x-capability": "agents.parent/1",
-      "description": "Puts a session under a live lead on this host, at the top, or back under its starter (#7538, spec 7535). Refused on a cycle (parentCycle), a depth over 6 (parentTooDeep), a lead with 100 live children (parentFull), a parent that is not a live lead (parentNotLead, parentNotFound) and a stale expectedRevision (changedElsewhere). The parent and the child are told on their next turns.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/sessions.schema.json#/definitions/SetParentRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/sessions.schema.json#/definitions/Agent"
         }
       }
     },
@@ -1348,27 +1322,6 @@
         "name": "result",
         "schema": {
           "$ref": "schema/core.schema.json#/definitions/UUID"
-        }
-      }
-    },
-    {
-      "name": "agents/startAutopilotLead",
-      "x-capability": "autopilot.lead-placement/1",
-      "description": "Start an Autopilot lead after checking this machine’s capacity and reserving its issue target.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/machines.schema.json#/definitions/MachineAutopilotLeadStart"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/reports.schema.json#/definitions/WorkStartLead"
         }
       }
     },
@@ -2485,31 +2438,6 @@
       ]
     },
     {
-      "name": "requests/defer",
-      "x-capability": "requests.defer/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/workflows.schema.json#/definitions/RequestsDefer"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/machines.schema.json#/definitions/RequestUpdate"
-        }
-      }
-    },
-    {
       "name": "requests/drop",
       "x-capability": "requests/1",
       "paramStructure": "by-name",
@@ -2551,31 +2479,6 @@
         "name": "result",
         "schema": {
           "$ref": "schema/workflows.schema.json#/definitions/RequestsListResult"
-        }
-      }
-    },
-    {
-      "name": "requests/undefer",
-      "x-capability": "requests.defer/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/workflows.schema.json#/definitions/RequestsUndefer"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/machines.schema.json#/definitions/RequestUpdate"
         }
       }
     },

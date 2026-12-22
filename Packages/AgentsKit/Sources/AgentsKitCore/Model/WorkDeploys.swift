@@ -275,6 +275,23 @@ public enum WorkDeploys {
         return order.compactMap { byKey[$0] }
     }
 
+    /// Find on the page (#10013): a target is kept when its component, environment, a label or a
+    /// version (live, next or failed) has every word of the text, without regard to case. No text
+    /// keeps every target.
+    public static func matches(_ t: DaemonAPI.DeployTargetNow, find: String) -> Bool {
+        let words = find.split(whereSeparator: \.isWhitespace)
+        guard !words.isEmpty else { return true }
+        let versions = (t.live + t.next + [t.failed].compactMap { $0 }).map { versionWords($0.deploy.version) }
+        let hay = ([componentName(t.target.component), t.target.component.id, t.target.environment.name,
+                    labelsLine(t.target)] + versions).joined(separator: " ")
+        return words.allSatisfy { hay.localizedCaseInsensitiveContains($0) }
+    }
+
+    /// The targets Find keeps (#10013).
+    public static func found(_ targets: [DaemonAPI.DeployTargetNow], find: String) -> [DaemonAPI.DeployTargetNow] {
+        targets.filter { matches($0, find: find) }
+    }
+
     public static func grid(_ targets: [DaemonAPI.DeployTargetNow]) -> Grid {
         var tiers: [String: DaemonAPI.EnvironmentTier] = [:]
         for t in targets where tiers[t.target.environment.name] == nil {
@@ -305,6 +322,11 @@ public enum WorkDeploys {
     public static let emptyLine = "A deploy shows here once a forge's job deploys, as GitHub's and GitLab's environments record it."
     public static let noMachine = "No machine keeps deploys yet. Update Agents on a machine to see them."
     public static let none = "–"
+    /// Find kept no target (#10013).
+    public static let noneFound = "No deploys found"
+    public static func noneFoundLine(_ find: String) -> String {
+        "No component, environment, label or version has “\(find.trimmingCharacters(in: .whitespaces))”."
+    }
     public static let live = "Live"
     public static let rollback = "Rollback"
     public static let noLive = "Nothing live"

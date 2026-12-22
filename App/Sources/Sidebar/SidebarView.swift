@@ -1,6 +1,52 @@
 import AgentsKitCore
 import SwiftUI
 
+/// The same chat and inspector in a project or a detached session window.
+struct ChatWithInspector: View {
+    @Environment(SidebarFrame.self) private var frame
+    let chat: PoppedChat
+    let width: CGFloat
+    let overChat: Bool
+
+    var body: some View {
+        let showsInspector = frame.isOpen && SidebarFrame.fits(inWindowOf: width)
+        // The inspector with its resize handle, beside the chat or over it.
+        let inspectorWidth = SidebarFrame.drawnWidth(frame.width, inWindowOf: width) + 8
+        HStack(spacing: 0) {
+            ChatView()
+                .sessionMachineLinks(chat.id)
+                .frame(maxWidth: .infinity)
+            // From 1060 pt the chat leaves the inspector its room.
+            if showsInspector, !overChat {
+                Color.clear
+                    .frame(width: inspectorWidth)
+                    .accessibilityHidden(true)
+            }
+        }
+        // One inspector, in one place in the tree at every width (#9205): only its
+        // room beside the chat and Esc change at 1060 pt, so crossing it
+        // does not build every pane again. Under 1060 pt (#8748) it is over the chat
+        // at level 1 and Esc puts it away.
+        .overlay(alignment: .trailing) {
+            if showsInspector {
+                AboveAppKit {
+                    SidebarView(windowWidth: width)
+                        .sessionMachineLinks(chat.id)
+                }
+                .frame(width: inspectorWidth)
+                .background {
+                    Paper.ground
+                        .opacity(overChat ? 1 : 0)
+                }
+                .transition(.move(edge: .trailing))
+            }
+        }
+        .onExitCommand(perform: showsInspector && overChat ? { frame.isOpen = false } : nil)
+        .environment(\.poppedChat, chat)
+        .paperGround()
+    }
+}
+
 /// The column on the right of the conversation.
 ///
 /// It is the user's, not the agent's. What it shows follows the selected agent, and
@@ -15,7 +61,10 @@ struct SidebarView: View {
     @Environment(\.poppedChat) private var popped
 
     private var agent: Agent? { popped.map { model.work.agent($0.id) } ?? model.selectedAgent }
-    private var panes: [SidebarPane] { SidebarPane.allCases }
+    private var panes: [SidebarPane] {
+        let hasArtifact = agent.map { states.state(for: $0.id).publishedArtifact != nil } ?? false
+        return SidebarPane.allCases.filter { $0 != .storedArtifact || hasArtifact || frame.pane == .storedArtifact }
+    }
 
     /// The width of the whole window, so the column can refuse to take more than its
     /// share.
@@ -94,6 +143,23 @@ struct SidebarView: View {
                 ArtifactsPane(agent: agent, state: state)
                     .opacity(frame.pane == .artifacts ? 1 : 0)
                     .allowsHitTesting(frame.pane == .artifacts)
+            }
+            if shows(.storedArtifact, state) {
+                if let published = state.publishedArtifact, let client = model.controlRequests,
+                   let pairing = ControlConfig.client, let store = model.workCache {
+                    ProjectArtifactBrowser(
+                        project: published.project, title: model.projectNames.name(of: published.project) ?? "this project",
+                        client: client,
+                        cache: ProjectArtifactCache(store: store, client: pairing, project: published.project),
+                        publishedVersion: published.versionRef
+                    ) { nil }
+                    .id(published.versionRef)
+                    .opacity(frame.pane == .storedArtifact ? 1 : 0)
+                    .allowsHitTesting(frame.pane == .storedArtifact)
+                } else if frame.pane == .storedArtifact {
+                    ContentUnavailableView("No artifact open", icon: "archivebox")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
             if shows(.background, state) {
                 BackgroundPane(agent: agent, state: state)

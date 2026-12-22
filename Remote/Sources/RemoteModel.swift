@@ -57,7 +57,7 @@ final class RemoteModel {
     @ObservationIgnored var changingSessionUnread: Set<UUID> = []
     /// What each session's open pull requests say, by session (#9838): its quiet
     /// row shows one pull request icon while it has one. No entry for none.
-    var openPulls: [UUID: String] = [:]
+    var sessionPullMarks: [UUID: SessionPulls.Mark] = [:]
     /// The state and pull request refs each session's pull requests were last read at.
     @ObservationIgnored var pullsAsked: [UUID: String] = [:]
     var problem: String?
@@ -350,12 +350,6 @@ final class RemoteModel {
     let userScope = UserScopeState()
     /// What `control/status` last said: its version and capabilities, for Settings (#1748).
     var controlStatus: DaemonAPI.ControlStatus?
-    /// What each part says of its levels, for Features (#6579): the control plane's and each
-    /// host's. None before the control plane's status arrives, and the Remote reads its own list.
-    var partsMaturity: [[String: String]?] {
-        guard let controlStatus else { return [] }
-        return [controlStatus.maturity] + controlHosts.map(\.maturity)
-    }
     /// Where the control plane runs, for the words said when it can't be reached (#4916):
     /// the Mac's name when it is in Agents on the home Mac, the control plane and its address
     /// when it is not. Kept across launches, so a phone opened while nothing answers still
@@ -782,15 +776,6 @@ final class RemoteModel {
     /// person has since moved off is recognised as that and let go.
     var startGeneration = 0
 
-    /// The kinds of session the page's folder offers (#760), the folder's and the
-    /// home's as its host lists them, and the one picked, by id.
-    var startPersonas: [Persona] = []
-
-    var startPersona: String?
-
-    /// Picked while its runtime's choices were still to come: laid over them on arrival.
-    var pendingStartPersona: Persona?
-
     /// What the page reads: the runtimes to choose from, and, for its runtime menu, what
     /// the Mac's allowances say, before it is opened rather than after whoever happens to
     /// visit the Runtimes page.
@@ -989,12 +974,6 @@ final class RemoteModel {
     /// Sessions and Policy), asked at the root as Move to Machine… is: the menu is gone by now.
     var projectSettingsFolder: FolderKey?
 
-    /// The mode last chosen for each runtime, on any device. `modes/changed` keeps it
-    /// current afterwards. A Mac too old to know the method leaves the sheet opening
-    /// on each runtime's own current mode.
-    /// The feature flags the person has on (#6572), as the mirror keeps them.
-    let flags = FeatureFlagStates(defaults: .standard)
-
     /// The person's display choices (#1033), kept on the Mac. This device's defaults mirror
     /// them, so every view reads them where it always did.
     /// A change shows at once; one the Mac did not take goes back, and says so (#4814).
@@ -1012,7 +991,7 @@ final class RemoteModel {
     /// The last Archive, while Undo is offered for it (#1534).
     var archiveUndo: ArchiveUndo?
 
-    /// The last Unarchive, Rename, label change, Mute or Later, while Undo is offered for it
+    /// The last Unarchive, Rename, label change, while Undo is offered for it
     /// (#4793). One toast at a time: it and Archive's replace each other.
     var sessionUndo: SessionUndo?
 

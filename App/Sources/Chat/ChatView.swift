@@ -18,9 +18,6 @@ struct ChatView: View {
     @Environment(\.openSettings) private var openSettings
     /// Set in a window of its own (#826): this session, not the selection.
     @Environment(\.poppedChat) private var popped
-    /// Whether this window has an inspector: not a session's own window (#826), but a
-    /// folder's does (#1089).
-    @Environment(\.windowHasInspector) private var hasInspector
     @Environment(WindowRequests.self) private var requests
     /// The folder whose own window (a project's) this is (#1089); nil elsewhere.
     @Environment(\.windowFolder) private var windowFolder
@@ -55,8 +52,6 @@ struct ChatView: View {
                         }
                         // What was exchanged, a swipe away, as on the phone.
                         .swipeToShowPane(show: {
-                            // A session's own window has no inspector (#826).
-                            guard hasInspector else { return }
                             frame.pane = .artifacts
                             if !frame.isOpen, SidebarFrame.fits(inWindowOf: frame.windowWidth) { frame.open() }
                         }, hide: { frame.isOpen = false })
@@ -125,6 +120,12 @@ struct ChatView: View {
             if let id = views.fullscreen, let host = views.existing(id) {
                 AppViewFullscreen(host: host)
             }
+        }
+        .onChange(of: (popped?.work ?? model.work).artifactPublished) { _, published in
+            guard let published, published.agentID == agent?.id else { return }
+            states.state(for: published.agentID).publishedArtifact = published
+            frame.pane = .storedArtifact
+            if !frame.isOpen { frame.open() }
         }
         .onChange(of: agent?.id) {
             views.tearDownAll()
@@ -195,10 +196,9 @@ struct ChatView: View {
             sendTo: { [model] id, text in await model.send(text, to: id) })
     }
 
-    /// Run a command from a reply in the session's Terminal pane (#1533); a window of its
-    /// own has none.
+    /// Run a command from a reply in the session's Terminal pane (#1533).
     private var runCommand: (@MainActor (String) -> Void)? {
-        guard hasInspector, let agent else { return nil }
+        guard let agent else { return nil }
         return { [model, frame, states] command in
             let state = states.state(for: agent.id)
             state.frontShellZero()
@@ -225,9 +225,8 @@ struct ChatView: View {
     }
 
     /// What the shared chat rows mean on a Mac (033).
-    /// The inspector's Terminal pane, for a result well (#8743); nil in a window with none.
+    /// The inspector's Terminal pane, for a result well (#8743).
     private var openTerminal: (@MainActor () -> Void)? {
-        guard hasInspector else { return nil }
         let frame = frame
         return {
             frame.pane = .terminal
@@ -256,32 +255,23 @@ struct ChatView: View {
             acting: { [model] agentID in model.acting(agentID) },
             recipient: { [model] agentID in model.answerRecipient(agentID) },
             // The sidebar's Changes pane, open at that edit (035 FR-014).
-            showEdit: { [model, frame, states, agent, hasInspector] diff, toolCallID in
+            showEdit: { [frame, states, agent] diff, toolCallID in
                 guard let agent else { return }
-                // A window of its own has no Changes pane: the file opens in the editor (#826).
-                if !hasInspector { return model.open(URL(filePath: diff.path), on: agent.host) }
                 states.state(for: agent.id).changesSelection = ChangesSelection(
                     path: ReportedChanges.key(diff.path), toolCallID: toolCallID)
                 frame.pane = .changes
                 if !frame.isOpen { frame.open() }
             },
             // A turn's Changed files card (#5035): the Changes pane, at the file or its list.
-            showChanges: { [model, frame, states, agent, hasInspector] path in
+            showChanges: { [frame, states, agent] path in
                 guard let agent else { return }
-                // A window of its own has no Changes pane: one file opens in the editor (#826).
-                if !hasInspector {
-                    if let path { model.open(URL(filePath: path), on: agent.host) }
-                    return
-                }
                 states.state(for: agent.id).changesSelection = path.map { ChangesSelection(path: ReportedChanges.key($0)) }
                 frame.pane = .changes
                 if !frame.isOpen { frame.open() }
             },
             // The sidebar's Background pane, at that subagent (057, frame C).
-            subagentSteps: { [model, frame, states, agent, hasInspector, openWindow] id in
+            subagentSteps: { [frame, states, agent] id in
                 guard let agent else { return }
-                // The Background pane is the main window's: the session opens there (#826).
-                if !hasInspector { return model.showInMainWindow(agent.id, opening: openWindow) }
                 states.state(for: agent.id).subagent = id
                 frame.pane = .background
                 if !frame.isOpen { frame.open() }
@@ -311,11 +301,9 @@ struct ChatView: View {
             },
             hostName: { [model] in model.hosts.label($0) },
             // A card in the chat opens its file in Files, as the agent's call did (#836).
-            showFile: { [model, frame, states, agent, hasInspector] file in
+            showFile: { [model, frame, states, agent] file in
                 guard let agent else { return }
                 model.work.rememberChart(file)
-                // No Files pane in a window of its own: the file opens in the editor (#826).
-                if !hasInspector { return model.open(file.url, on: agent.host) }
                 let state = states.state(for: agent.id)
                 state.folder = file.url.deletingLastPathComponent()
                 state.openFile = file.url

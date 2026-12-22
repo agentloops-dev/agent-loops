@@ -11,10 +11,6 @@ struct NewSessionHeading: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            ForEach(model.draftPersonas.filter { $0.problem != nil }) { persona in
-                Text("\(persona.id).md: \(persona.problem ?? "")")
-                    .appText(.fine).foregroundStyle(.secondary)
-            }
             if model.draftFolderKey == summary.key,
                model.composingInBackground == startsInBackground,
                let pick = model.draftAutoMachinePick(for: summary.project),
@@ -65,6 +61,12 @@ struct NewSessionControls: View {
             : NewSessionProject.choice(of: summary.key, in: model.newSessionProjects)?.folders ?? []
         if let move {
             projectPill(move: move)
+            // The project's folders on every machine (#10007): in New session in
+            // background's window, where the Project pill changes the project. The
+            // folder pill opens Start in; its choice moves the draft's folder and machine.
+            if let startIn {
+                StartInPill(place: startIn, current: summary.key)
+            }
         } else if let startIn {
             StartInPill(place: startIn, current: summary.key, showsProject: true)
         } else {

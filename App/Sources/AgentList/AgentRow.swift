@@ -76,14 +76,10 @@ struct AgentRow: View {
                     .opacity(model.hostUnreachable(agent.host) ? 0.55 : 1)
             }
         }
-            // A lead asks for its epic's progress again each time it wakes (#3270).
-            .task(id: LeadProgress.turn(agent)) {
-                await model.loadLeadProgress(agent)
-            }
             // A quiet row reads its pull requests when its refs or its state change (#9943).
             .task(id: dotRows ? SessionPulls.turn(agent) : nil) {
                 guard dotRows else { return }
-                await model.loadOpenPulls(agent)
+                await model.loadSessionPulls(agent)
             }
             .sheet(isPresented: $movingToMachine) { MoveToMachineSheet(agent: agent).paperSheet() }
             .heldAlert(DeletionWords.confirmTitle(agent.title), isPresented: $deleting) {
@@ -155,16 +151,6 @@ struct AgentRow: View {
                         }
                     }
                     }
-                    // A lead's epic, done of all its children (#3270): whole after the
-                    // title, which is cut first.
-                    if let progress = model.leadProgress[agent.id] {
-                        Text("· \(progress)")
-                            .appText(isCompact ? .supporting : .reading)
-                            .foregroundStyle(Paper.secondary)
-                            .lineLimit(1)
-                            .fixedSize()
-                            .accessibilityLabel(LeadProgress.spoken(progress))
-                    }
                     // High or low (#5849), as the Work rows mark an issue's (#5690): medium and
                     // none are the usual and show nothing. Whole after the title, which is cut first.
                     if let chip = WorkPriorityChip(agent) {
@@ -179,14 +165,6 @@ struct AgentRow: View {
                             .sidebarMark(.tertiary)
                             .help("Started by the workflow \(workflowName)")
                             .accessibilityLabel("started by the workflow \(workflowName)")
-                    }
-                    // Mute Notifications (#2003): a bell with a slash, as Messages marks it.
-                    if agent.isMuted {
-                        Image(icon: MuteWords.symbol)
-                            .appText(.fine)
-                            .sidebarMark(.tertiary)
-                            .help(MuteWords.mutedHelp)
-                            .accessibilityLabel(MuteWords.muted)
                     }
                     // Voice mode listens in this chat (#2518): beside the mute mark, and
                     // gone the moment voice mode ends.
@@ -404,13 +382,6 @@ struct AgentRow: View {
                         }
                     }
                 }
-                // No push, banner or Mac notification, and still in Needs You (#2003).
-                if model.canMute(agent) {
-                    Button(MuteWords.label(muted: agent.isMuted), icon: MuteWords.symbol(muted: agent.isMuted)) {
-                        Task { await model.setMuted(agent.id, !agent.isMuted) }
-                    }
-                    .help(MuteWords.help(muted: agent.isMuted))
-                }
                 // High, Medium, Low or From issue (#5849): the lease lines and the start queue go by it.
                 SessionPriorityMenu(agent: agent) { priority in
                     Task { await model.setPriority(agent.id, priority) }
@@ -419,13 +390,6 @@ struct AgentRow: View {
                 // Each with the list's key (#4796), which works while the list has the keyboard.
                 Button("Rename…") { model.renaming = Renaming(id: agent.id, place: .row(rowID)) }
                     .keyboardShortcut(ListKey.rename.shortcut)
-                // A question it asked, out of Needs you for an hour, as l does (#4796).
-                if let request = model.work.laterRequest(askedBy: agent.id) {
-                    Button(ListKey.laterWord) {
-                        Task { await model.deferRequest(request, ListKey.laterTime.params(id: request.id)) }
-                    }
-                    .keyboardShortcut(ListKey.later.shortcut)
-                }
                 // At the top of its folder whatever its state, or back among the rest (#180).
                 PinSessionButton(agent: agent)
                 // Branching leaves the original alone and carries the history so far.
@@ -465,7 +429,7 @@ struct AgentRow: View {
                  isUnread: agent.drawsUnread, level: tree?.indent ?? 0, availability: paperAvailability,
                  state: paperState, startsWithState: needsYouLine != nil,
                  dot: paperDot, helpTime: dotRows ? paperTimeWords : nil,
-                 pullRequest: dotRows ? model.openPulls[agent.id] : nil) {
+                 pullRequest: dotRows ? model.sessionPullMarks[agent.id] : nil) {
             paperLead
         } trailing: {
             HStack(spacing: Paper.Space.xs) {
@@ -523,12 +487,11 @@ struct AgentRow: View {
         return SessionRowLine(FileToSeeWords.reportLine(agent))
     }
 
-    /// The marks after the title (at most 3 shown, the rest in the help tag): pinned, muted,
+    /// The marks after the title (at most 3 shown, the rest in the help tag): pinned,
     /// listening, started by a workflow or an agent, a file to see, a high or low priority.
     private var paperMarks: [PaperRowMark] {
         var marks: [PaperRowMark] = []
         if model.isPinned(agent) { marks.append(PaperRowMark(icon: "pin", name: "Pinned")) }
-        if agent.isMuted { marks.append(PaperRowMark(icon: MuteWords.symbol, name: MuteWords.muted)) }
         if let file = FileToSeeWords.line(agent) { marks.append(PaperRowMark(icon: FileToSeeWords.symbol, name: file)) }
         if let chip = SessionPriorityWords.chip(agent) {
             marks.append(PaperRowMark(icon: chip == "Low" ? "arrow.down" : "arrow.up",
@@ -551,7 +514,6 @@ struct AgentRow: View {
     /// What VoiceOver says after the title.
     private var paperState: String {
         var words = [StatusShape.words(row: agent, isComingBack: isComingBack)]
-        if let progress = model.leadProgress[agent.id] { words.append(LeadProgress.spoken(progress)) }
         if let level = tree?.spokenLevel { words.append(level) }
         return words.joined(separator: ", ")
     }
@@ -612,12 +574,6 @@ struct AgentRow: View {
             Button("Stop All") { Task { await model.stopAll(agent.id) } }
                 .disabled(isActing)
         }
-        if agent.state != .archived, let request = model.work.laterRequest(askedBy: agent.id) {
-            Button(ListKey.laterWord) {
-                Task { await model.deferRequest(request, ListKey.laterTime.params(id: request.id)) }
-            }
-            .keyboardShortcut(ListKey.later.shortcut)
-        }
         if let move = model.moves[agent.id], move.problem != nil {
             Button(MoveToMachineWords.putAway) { model.putAwayMove(move.agentID) }
         }
@@ -630,12 +586,6 @@ struct AgentRow: View {
         }
         if agent.state != .archived {
             PinSessionButton(agent: agent)
-            if model.canMute(agent) {
-                Button(MuteWords.label(muted: agent.isMuted), icon: MuteWords.symbol(muted: agent.isMuted)) {
-                    Task { await model.setMuted(agent.id, !agent.isMuted) }
-                }
-                .help(MuteWords.help(muted: agent.isMuted))
-            }
             Button("Rename…") { model.renaming = Renaming(id: agent.id, place: .row(rowID)) }
                 .keyboardShortcut(ListKey.rename.shortcut)
             Divider()

@@ -20,7 +20,7 @@
         "smart" : "smart"
       },
       "followsSettings" : "follows Settings",
-      "header" : "Auto · Claude",
+      "header" : "Claude",
       "levels" : [
         "fast",
         "balanced",
@@ -75,7 +75,7 @@
         "plan" : "plan"
       },
       "followsSettings" : "follows Settings",
-      "header" : "Auto · Claude",
+      "header" : "Claude",
       "levels" : [
         "plan",
         "ask",
@@ -129,7 +129,7 @@
         "default" : "request-cards"
       },
       "followsSettings" : "follows Settings",
-      "header" : "Auto · Claude",
+      "header" : "Claude",
       "levels" : [
         "default",
         "alwaysApprove"
@@ -179,7 +179,7 @@
         "runtime" : "default"
       },
       "followsSettings" : "follows Settings",
-      "header" : "Auto · Claude",
+      "header" : "Claude",
       "levels" : [
         "runtime",
         "on",

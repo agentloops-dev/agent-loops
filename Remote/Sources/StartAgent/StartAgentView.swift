@@ -29,7 +29,6 @@ struct StartAgentView: View {
     @State private var draftWorkRefs: [SessionRefInput]?
     /// The live pick (#4559, #4721): always on for a new page, until a segment is picked by
     /// hand, and the pick it made from the prompt.
-    @State private var personaAuto = true
     /// More is open (#4556).
     @State private var showingMore = false
     /// Why something picked could not be attached, or that a kept picture was too big
@@ -85,10 +84,7 @@ struct StartAgentView: View {
             keep()
             // Typed while dictating: theirs, and never written over (#427).
             dictation.edited(text)
-            pickAuto()
         }
-        // A folder's personas come after its page: Auto reads what the field already holds.
-        .onChange(of: model.startPersonas) { pickAuto() }
         .onChange(of: selection) {
             if let range = DictationCursor.range(of: selection, in: text) { dictation.selected(range) }
         }
@@ -105,7 +101,6 @@ struct StartAgentView: View {
     private var form: some View {
         Form {
             ProjectRows(folder: key)
-            personaProblems
             // Starts kept for this folder's stopped workspace (#691 US3, layouts.md L6a): the
             // agent each makes opens once the host is up.
             if case let starts = model.keptStarts(in: folder), !starts.isEmpty {
@@ -169,32 +164,6 @@ struct StartAgentView: View {
             MoreSheet()
                 .environment(model)
         }
-    }
-
-    @ViewBuilder private var personaProblems: some View {
-        let broken = model.startPersonas.filter { $0.problem != nil }
-        if !broken.isEmpty {
-            Section {
-                ForEach(broken) { persona in
-                    Text("\(persona.id).md: \(persona.problem ?? "")")
-                        .appText(.supporting)
-                        .foregroundStyle(Paper.secondary)
-                }
-            }
-        }
-    }
-
-    /// A pick by hand sticks for this page (#4559): typing no longer moves it.
-    private func pickPersona(_ persona: Persona?, auto: Bool = false) {
-        if !auto { personaAuto = false }
-        Task { await model.choosePersona(persona) }
-    }
-
-    /// While the pick is live, the persona the prompt's words name, picked as a hand pick is (#4559).
-    private func pickAuto() {
-        guard personaAuto else { return }
-        let pick = Persona.autoPick(text, among: model.startPersonas)
-        if pick?.persona.id != model.startPersona { pickPersona(pick?.persona, auto: true) }
     }
 
     /// Fill the draft with the prompt and work refs from the view (#834).

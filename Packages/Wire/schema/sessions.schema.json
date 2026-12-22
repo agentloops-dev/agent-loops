@@ -109,10 +109,6 @@
         "isUnread": {
           "type": "boolean"
         },
-        "isMuted": {
-          "description": "Mute Notifications (#2003): the session still goes under Needs you and counts in the badge, but sends no push, no Mac notification and no banner. A muted workflow's runs start muted.",
-          "type": "boolean"
-        },
         "reportSeenAt": {
           "$ref": "core.schema.json#/definitions/WireDate"
         },
@@ -229,7 +225,12 @@
           }
         },
         "persona": {
-          "type": "string"
+          "type": "string",
+          "description": "Historical persona identifier. New starts ignore it."
+        },
+        "autopilotLane": {
+          "type": "boolean",
+          "description": "Marks a lane started by Autopilot for project limits."
         },
         "restartPickUps": {
           "type": "integer"
@@ -280,10 +281,6 @@
         },
         "madeInRoot": {
           "type": "string"
-        },
-        "leadTarget": {
-          "$ref": "reports.schema.json#/definitions/LeadTarget",
-          "description": "What the session leads, when it is a lead started through work/start-lead (#8105): chat and Work link to each other by it. It stays when the session moves to another machine."
         },
         "queuedStart": {
           "$ref": "#/definitions/QueuedStart"
@@ -1591,15 +1588,6 @@
         "agent"
       ]
     },
-    "SessionPlacement": {
-      "type": "string",
-      "description": "under: under parentID; top: at the top, the starter ignored; starter: back under its starter (parent cleared).",
-      "enum": [
-        "under",
-        "top",
-        "starter"
-      ]
-    },
     "SessionPriority": {
       "type": "string",
       "enum": [
@@ -1739,26 +1727,6 @@
       ],
       "additionalProperties": false
     },
-    "SetMutedRequest": {
-      "type": "object",
-      "properties": {
-        "project": {
-          "type": "string",
-          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
-        },
-        "agentID": {
-          "$ref": "core.schema.json#/definitions/UUID"
-        },
-        "muted": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "agentID",
-        "muted"
-      ],
-      "additionalProperties": false
-    },
     "SetOptionRequest": {
       "type": "object",
       "properties": {
@@ -1780,34 +1748,6 @@
         "agentID",
         "optionID",
         "value"
-      ],
-      "additionalProperties": false
-    },
-    "SetParentRequest": {
-      "type": "object",
-      "description": "agents/setParent (#7538).",
-      "properties": {
-        "project": {
-          "type": "string",
-          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
-        },
-        "agentID": {
-          "$ref": "core.schema.json#/definitions/UUID"
-        },
-        "placement": {
-          "$ref": "#/definitions/SessionPlacement"
-        },
-        "parentID": {
-          "$ref": "core.schema.json#/definitions/UUID"
-        },
-        "expectedRevision": {
-          "type": "integer",
-          "description": "The child's revision the client saw; a later one refuses with changedElsewhere."
-        }
-      },
-      "required": [
-        "agentID",
-        "placement"
       ],
       "additionalProperties": false
     },
@@ -1982,7 +1922,12 @@
           "description": "The priority set on the new session (#5847), as agents/setPriority sets it; absent, it follows its issue, then its starter."
         },
         "persona": {
-          "type": "string"
+          "type": "string",
+          "description": "Historical persona identifier. New starts ignore it."
+        },
+        "autopilotLane": {
+          "type": "boolean",
+          "description": "Marks a lane started by Autopilot for project limits."
         },
         "levels": {
           "$ref": "core.schema.json#/definitions/Levels",
@@ -2013,7 +1958,7 @@
         },
         "parentID": {
           "$ref": "core.schema.json#/definitions/UUID",
-          "description": "Puts the new session under this parent, with the checks of agents/setParent: a live session on this host, within the depth and child limits."
+          "description": "Puts the new session under this parent: a live session on this host, within the depth and child limits."
         },
         "worksOn": {
           "type": "array",

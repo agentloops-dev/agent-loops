@@ -14,6 +14,17 @@ struct FolderPathBranchTests {
         ])
     }
 
+    @Test func theHostIdentifiesTheFolderWithIsFolder() throws {
+        let json = """
+        {"name":"repo","root":"file:///tmp/repo","branch":"release/next","isFolder":true,
+         "exists":true,"madeByApp":false,"agents":[]}
+        """
+        let folder = try JSONDecoder().decode(DaemonAPI.WorktreeSummary.self, from: Data(json.utf8))
+        let response = DaemonAPI.WorktreesListResponse(isRepository: true, worktrees: [folder])
+        #expect(response.folderPathBranch == "release/next")
+        #expect(ReachWords.sessionPlace(nil, listed: response) == "release/next")
+    }
+
     @Test func itsBranchComesFirst() {
         #expect(listed(branch: "feature/login").folderPathDescription
                 == "feature/login · work alongside anything else here")

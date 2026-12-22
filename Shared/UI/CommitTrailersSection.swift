@@ -6,7 +6,6 @@ import SwiftUI
 /// wireframes): **Record** and **Spend**, a switch for each trailer with an example value,
 /// the 🔒 cap line, **Kept, not used**, **Where this comes from**, a failed save's line, and
 /// the **Preview** of the block. Mac + web (#2796): the Remote has no Policy pane for it.
-/// Drawn only with the `commit-trailers` feature flag on (`FeatureFlag`).
 struct CommitTrailersSection: View {
     let effective: DaemonAPI.EffectivePolicy
     /// Your layer, or nil while it is not read yet.

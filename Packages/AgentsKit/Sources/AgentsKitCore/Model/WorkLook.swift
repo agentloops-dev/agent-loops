@@ -155,7 +155,9 @@ public enum WorkLook {
         }
     }
 
-    public static func checks(_ summary: String?) -> Checks? { summary.flatMap(Checks.init(rawValue:)) }
+    public static func checks(_ summary: String?) -> Checks? {
+        summary == "pending" ? .running : summary.flatMap(Checks.init(rawValue:))
+    }
 
     /// A pull request's review, as one word on its row: nil when none is asked yet.
     public static func reviewWord(_ review: String?) -> String? {

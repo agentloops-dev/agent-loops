@@ -18,7 +18,6 @@ import { keepLabel } from "../model/archiveWords";
 import { carryOnHelp, carryOnLabel, carryOnPrompt, isHeld } from "../model/block";
 import { go, routeHash } from "../route";
 import { canStop, liveDescendants } from "../model/tree";
-import { isMuted, muteHelp, muteLabel, unmuteLabel } from "../model/mute";
 import { Capability } from "../protocol/capabilities.generated";
 import { setShowsThoughts, showsThoughts, thoughtsItem } from "../model/thoughts";
 import { moveToMachine } from "./MoveToMachineDialog";
@@ -31,14 +30,14 @@ import { listKeyGlyph } from "../model/listKeys";
 import { canStartNow, startNowHelp, startNowLabel } from "../model/status";
 
 export type Action = "carryOn" | "agents/startNow" | "agents/stop" | "stopAll" | "agents/archive" | "agents/unarchive"
-  | "markRead" | "markUnread" | "mute" | "unmute" | "rename" | "pin" | "unpin" | "fork" | "moveToMachine" | "delete" | "keep";
+  | "markRead" | "markUnread" | "rename" | "pin" | "unpin" | "fork" | "moveToMachine" | "delete" | "keep";
 
 /**
  * What the menu offers, in order, with the window's words (AgentRow's menu). Given
  * whether it is pinned, Pin or Unpin too (#180); given the sessions it started, Stop All
  * while one of them can stop (#835); given a host that can move it, Move to Machine… (#3790).
  */
-export function sessionActions(agent: Agent, pinned?: boolean, started: readonly Agent[] = [], canMute = false, canMove = false,
+export function sessionActions(agent: Agent, pinned?: boolean, started: readonly Agent[] = [], canMove = false,
   canStart = false)
   : { action: Action; label: string; help: string; shortcut?: string }[] {
   const found: { action: Action; label: string; help: string; shortcut?: string }[] = [];
@@ -62,12 +61,6 @@ export function sessionActions(agent: Agent, pinned?: boolean, started: readonly
     found.push(agent.isUnread === true
       ? { action: "markRead", label: "Mark as Read", help: "Clear the unread mark" }
       : { action: "markUnread", label: "Mark as Unread", help: "Leave this to come back to" });
-  }
-  // No push, banner or Mac notification for it, and still in Needs You (#2003), on a host that can.
-  if (canMute && agent.state !== "archived") {
-    found.push(isMuted(agent)
-      ? { action: "unmute", label: unmuteLabel, help: muteHelp(true) }
-      : { action: "mute", label: muteLabel, help: muteHelp(false) });
   }
   // The person's title, which the runtime's no longer replaces (#751), edited where it is shown.
   if (agent.state !== "archived") {
@@ -293,7 +286,7 @@ export function SessionMenu({ store, host, agent, disabled, find, findsOnHost = 
           {canAssignCharge(agent) && store.has(host, Capability.agentsCharge1) &&
             <button role="menuitem" onClick={() => { open.value = false; charging.value = true; }}>Charge to…</button>}
           {sessionActions(agent, store.sessionPinsIn(host, folderPath(agent)).includes(agent.id), startedBy(store, host, agent),
-            store.has(host, Capability.mute1), canMoveOn(store, host), store.has(host, Capability.agentsStartNow1)).map(({ action, label, help, shortcut }) => (
+            canMoveOn(store, host), store.has(host, Capability.agentsStartNow1)).map(({ action, label, help, shortcut }) => (
             <button key={action} role="menuitem" title={help}
               onClick={() => {
                 open.value = false;
@@ -334,7 +327,6 @@ export function runSessionAction(store: Store, host: string, agent: Agent, actio
   if (action === "rename") store.renaming.value = { id: agent.id, inChat };
   else if (action === "carryOn") void store.prompt(host, agent.id, carryOnPrompt, []);
   else if (action === "markRead" || action === "markUnread") void store.setUnread(host, agent.id, action === "markUnread");
-  else if (action === "mute" || action === "unmute") void store.setMuted(host, agent.id, action === "mute");
   else if (action === "pin" || action === "unpin") void store.setPinned(host, folderPath(agent), agent.id, action === "pin");
   else if (action === "fork") void branch(store, host, agent);
   else if (action === "moveToMachine") moveToMachine(host, agent);

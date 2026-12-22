@@ -24,7 +24,7 @@ for (const { name, input, expected } of cases("levels/words.json")) {
       followsSettings: l.followsSettings,
       own: l.ownWords("Claude"),
       on: l.onRuntime("Balanced", "Sonnet 5", "Claude"),
-      header: l.autoHeader("Claude"),
+      header: l.runtimeName("claude", [{ runtime: { id: "claude", name: "Claude" } }]),
       noRuntime: l.noRuntimeWords([{ runtimeID: "claude", reason: "out" }, { runtimeID: "codex", reason: "not signed in" }], names.runtimeName),
       continueOn: l.continueOn("Codex"),
       asksFirst: each((v) => l.asksFirst(field, v)),
@@ -55,4 +55,12 @@ test("levels: a nearest safer value's line says why (#2893)", () => {
   assert.equal(l.cellLine(codex.cells[1], "Codex"), "Default on Codex · nearest safer: no mode past Approve for me");
   assert.equal(l.cellLine(codex.cells[0], "Codex"), "Default on Codex");
   assert.equal(l.cellLine({ ...codex.cells[0], mark: "notPossible", note: "no such mode" }, "Codex"), "Not possible: no such mode");
+});
+
+test("the runtime ID names the session after Auto or direct selection", () => {
+  const statuses = [{ runtime: { id: "codex", name: "Codex" } }];
+  for (const agent of [{ runtimeID: "codex", auto: { runtimeID: "codex" } }, { runtimeID: "codex" }]) {
+    assert.equal(l.runtimeName(agent.runtimeID, statuses), "Codex");
+  }
+  assert.equal(l.runtimeName("auto", statuses), "Auto");
 });

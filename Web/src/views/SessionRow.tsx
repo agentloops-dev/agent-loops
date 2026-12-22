@@ -1,3 +1,4 @@
+import type { SessionPullMark } from "../model/sessionPulls";
 import { showsUnassignedCharge } from "../model/sessionCharge";
 // One session in the sidebar, as the Mac's AgentRow draws it (071 FR-018, #251): the status
 // mark (Coming back after a restart too), the title with who or what started it, the agent's own
@@ -21,10 +22,8 @@ import { Telling } from "./Telling";
 import { folderIsMissing, folderPath as missingFolderPath, missingFolderLabel } from "../model/missingFolder";
 import { lastActivity, shortAgo } from "../model/activity";
 import { runningTool, runningToolLabel, sessionMark, type SessionMark } from "../model/sidebar";
-import { isMuted, muteMark, mutedHelp, mutedWords } from "../model/mute";
 import { priorityChip, priorityHelp } from "../model/sessionPriority";
 import { callLine } from "../model/turns";
-import { leadProgressSpoken } from "../model/leadProgress";
 import { Glyph, Icon } from "./Icon";
 import { quietHelp, sessionDot } from "../model/rowDot";
 import { QuietRow } from "./QuietRow";
@@ -165,8 +164,6 @@ export interface RowExtras {
   said?: string | null;
   /** The first question this session is waiting for an answer to (#1324). */
   question?: string | null;
-  /** A lead's epic progress after its title (#3270), "5/7". */
-  progress?: string | null;
   /** On its way to another machine (#4641): how far, or why it stopped. */
   move?: { line: string; stopped: boolean } | null;
 }
@@ -197,7 +194,6 @@ export function rowExtras(store: Store, host: string, agent: Agent): RowExtras {
     queued: agent.state === "queued" ? queuedLine(agent, store.folderAgents(host, folderPath(agent))) : null,
     said: store.saidLines.value[agent.id] ?? null,
     question: question ?? null,
-    progress: store.leadProgressOf(host, agent) ?? null,
     move: moveLineOf(store.moves.value[agent.id]),
   };
 }
@@ -241,13 +237,11 @@ export function SessionRow({ agent, chosen, onPick, going, extras, inSidebar = f
         : <StatusMark agent={agent} comingBack={extras?.comingBack ?? false} />}
       <span class="body">
         {/* Unread is a mark, as in Mail (#70): a dot (two rings in the sidebar) and a heavier title, gone once opened. */}
-        <span class={`title${drawsUnread(agent) ? " unread" : ""}${place || extras?.progress ? " placed" : ""}`} aria-description={drawsUnread(agent) ? "unread" : undefined}>
+        <span class={`title${drawsUnread(agent) ? " unread" : ""}${place ? " placed" : ""}`} aria-description={drawsUnread(agent) ? "unread" : undefined}>
           {drawsUnread(agent) && !inSidebar && <span class="unread-dot" aria-hidden="true" />}
           {/* The title gives way before its folder's name, which is whole (#587). */}
-          {place || extras?.progress ? <span class="name">{agent.title ?? "Untitled"}</span> : agent.title ?? "Untitled"}
+          {place ? <span class="name">{agent.title ?? "Untitled"}</span> : agent.title ?? "Untitled"}
           {place && <span class="place"> {place}</span>}
-          {/* A lead's epic, done of all its children (#3270). */}
-          {extras?.progress && <span class="lead-progress" aria-label={leadProgressSpoken(extras.progress)}> · {extras.progress}</span>}
           {/* Started by a workflow or another agent, not typed for by the person (028). */}
           {extras?.startedByWorkflow && (
             <span class="started-by" role="img" title={`Started by the workflow ${extras.startedByWorkflow}`}
@@ -259,8 +253,6 @@ export function SessionRow({ agent, chosen, onPick, going, extras, inSidebar = f
           {showsUnassignedCharge(agent) && <span class="quiet small"> · Unassigned</span>}
           {/* High or low (#5849), as the Work rows mark an issue's (#5690): medium and none show nothing. */}
           <SessionPriorityChip agent={agent} />
-          {/* Mute Notifications (#2003): a bell with a slash, as the window's row has it. */}
-          {isMuted(agent) && <span class="started-by muted" role="img" title={mutedHelp} aria-label={mutedWords}>{muteMark}</span>}
           {/* A file it showed that the person has not looked at (#1802): a mark, never Needs you. */}
           {fileToSee && <span class="started-by file-to-see" role="img" title={fileToSee} aria-label={fileToSee}>🗎&#xFE0E;</span>}
         </span>
@@ -310,7 +302,7 @@ export function SessionRow({ agent, chosen, onPick, going, extras, inSidebar = f
 
 /**
  * A session's quiet row (#9839), the Mac's AgentRow under `.paperRowDots()`: the title, semibold while
- * unread, one pull request icon while it has an open one, and its dot. Its line, folder and time are its `title`.
+ * unread, one icon for its pull requests, and its dot. Its line, folder and time are its `title`.
  */
 export function QuietSessionRow({ agent, chosen, onPick, extras, place, markAgent, offline = false, pull, going }: {
   agent: Agent; chosen: boolean; onPick: () => void; extras?: RowExtras | undefined; place?: string | undefined;
@@ -318,8 +310,8 @@ export function QuietSessionRow({ agent, chosen, onPick, extras, place, markAgen
   markAgent?: Agent | undefined;
   /** Its machine does not answer: a grey ring and a grey title. */
   offline?: boolean;
-  /** What its open pull requests say (#9943). */
-  pull?: string | null | undefined;
+  /** The state of its linked pull requests. */
+  pull?: SessionPullMark | null | undefined;
   going?: { doing: string; recipient: string } | undefined;
 }) {
   const comingBack = extras?.comingBack ?? false;
@@ -328,9 +320,9 @@ export function QuietSessionRow({ agent, chosen, onPick, extras, place, markAgen
   const line = extras?.move?.line ?? (going ? `${going.doing} ${going.recipient}` : null) ?? extras?.queued
     ?? needsYouLine(agent, extras?.question, comingBack) ?? archiveLine(agent) ?? reportLine(agent)?.trim()
     ?? (folderIsMissing(agent) ? missingFolderLabel : null);
-  const help = quietHelp(dot, rowStatus(agent, comingBack).words, line, extras?.progress ? `Progress ${extras.progress}` : null,
+  const help = quietHelp(dot, rowStatus(agent, comingBack).words, line,
     extras?.startedByWorkflow ? `Started by the workflow ${extras.startedByWorkflow}` : extras?.startedByAgent,
-    priorityChip(agent) ? priorityHelp(agent) ?? priorityChip(agent) : null, isMuted(agent) ? mutedWords : null,
+    priorityChip(agent) ? priorityHelp(agent) ?? priorityChip(agent) : null,
     fileToSeeLine(agent), place, activity.toLocaleString());
   return <QuietRow kind="session" title={agent.title ?? "Untitled"} dot={dot} pull={pull} help={help} chosen={chosen}
     unread={drawsUnread(agent)} faded={offline} onClick={onPick} />;

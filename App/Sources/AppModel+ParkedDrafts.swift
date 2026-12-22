@@ -13,17 +13,13 @@ struct ParkedDraft {
     /// The host said more about the draft while it was parked: said again when it is taken.
     var late: DaemonAPI.DraftOptionsNotification?
     var worktrees: DaemonAPI.WorktreesListResponse
-    var personas: [Persona]
-    var persona: String?
-    var personaAuto: Bool
-    var pendingPersona: Persona?
     var host: MachineRef
 }
 
 /// One draft form for every window, and it follows the window in front (#1089). A switch
 /// between project windows parks the form of the window that goes to the back, and takes
 /// back the parked form of the one in front: no call to the host (#8888). Before, each
-/// switch asked again for the options, worktrees and personas (about 4 calls).
+/// switch asked again for the options and worktrees.
 extension AppModel {
     /// Point the draft at the folder of the window in front (`window` nil for the main
     /// window). `again`: the window came to the front, not a new folder in it.
@@ -49,7 +45,7 @@ extension AppModel {
     /// back as it is.
     private var draftFormIsSettled: Bool {
         guard !isLoadingDraftOptions, draftOptionsFailure == nil, draftWorktree == nil,
-              draftWorktreesAnswered, draftPersonasAnswered, draftRuntimeID != nil else { return false }
+              draftWorktreesAnswered, draftRuntimeID != nil else { return false }
         return isAutoDraft ? draftAutoPreview != nil : draftID != nil
     }
 
@@ -59,8 +55,7 @@ extension AppModel {
         let form = ParkedDraft(runtimeID: draftRuntimeID, servers: draftServers, draftID: draftID,
                                options: draftOptions, commands: draftCommands, chosen: draftChosen,
                                autoPreview: draftAutoPreview, worktrees: draftWorktrees,
-                               personas: draftPersonas, persona: draftPersona, personaAuto: draftPersonaAuto,
-                               pendingPersona: pendingPersona, host: key.host)
+                               host: key.host)
         letGo(parked: parkedDrafts.park(form, under: key))
         // Kept with the parked form: the form that comes next must not let it go.
         draftID = nil
@@ -86,11 +81,6 @@ extension AppModel {
         draftWorktree = nil
         draftWorktrees = form.worktrees
         draftWorktreesAnswered = true
-        draftPersonas = form.personas
-        draftPersonasAnswered = true
-        draftPersona = form.persona
-        draftPersonaAuto = form.personaAuto
-        pendingPersona = form.pendingPersona
         draftID = form.draftID
         draftOptions = form.options
         draftCommands = form.commands

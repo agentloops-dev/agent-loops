@@ -112,7 +112,6 @@ const (
 	recordNode      recordKind = iota // node: a forge or lineage node
 	recordBlockedBy                   // node, add and remove: forge/blocked-by
 	recordFromTo                      // from and to: a lineage link
-	recordNodes                       // nodes: lineage/plan
 	recordRequest                     // id: a request
 	recordDoc                         // ref: a doc
 )
@@ -122,52 +121,47 @@ const (
 // no project. lineage/sessions names an issue by its number only, so it narrows its answer
 // to the project's repositories instead (lineagesessions.go).
 var recordMethods = map[string]recordKind{
-	wire.CallForgeAddChild.Name:          recordNode,
-	wire.CallForgeApprove.Name:           recordNode,
-	wire.CallForgeAssign.Name:            recordNode,
-	wire.CallForgeBlockedBy.Name:         recordBlockedBy,
-	wire.CallForgeCancelAutoMerge.Name:   recordNode,
-	wire.CallForgeClose.Name:             recordNode,
-	wire.CallForgeComment.Name:           recordNode,
-	wire.CallForgeDiff.Name:              recordNode,
-	wire.CallForgeHold.Name:              recordNode,
-	wire.CallForgeIssue.Name:             recordNode,
-	wire.CallForgeLabel.Name:             recordNode,
-	wire.CallForgeLabels.Name:            recordNode,
-	wire.CallForgeLog.Name:               recordNode,
-	wire.CallForgeMerge.Name:             recordNode,
-	wire.CallForgePlan.Name:              recordNode,
-	wire.CallForgePriority.Name:          recordNode,
-	wire.CallForgePull.Name:              recordNode,
-	wire.CallForgeReady.Name:             recordNode,
-	wire.CallForgeRelease.Name:           recordNode,
-	wire.CallForgeRequestChanges.Name:    recordNode,
-	wire.CallForgeRerun.Name:             recordNode,
-	wire.CallLineageCost.Name:            recordNode,
-	wire.CallLineageEnd.Name:             recordFromTo,
-	wire.CallLineageEstimate.Name:        recordNode,
-	wire.CallLineageFigures.Name:         recordNode,
-	wire.CallLineageLink.Name:            recordFromTo,
-	wire.CallLineageLinks.Name:           recordNode,
-	wire.CallLineagePlan.Name:            recordNodes,
-	wire.CallLineageSetEpicEstimate.Name: recordNode,
-	wire.CallLineageWalk.Name:            recordNode,
-	wire.CallRequestsAnswer.Name:         recordRequest,
-	wire.CallRequestsDefer.Name:          recordRequest,
-	wire.CallRequestsDrop.Name:           recordRequest,
-	wire.CallRequestsUndefer.Name:        recordRequest,
-	wire.CallDocsRead.Name:               recordDoc,
+	wire.CallForgeAddChild.Name:        recordNode,
+	wire.CallForgeApprove.Name:         recordNode,
+	wire.CallForgeAssign.Name:          recordNode,
+	wire.CallForgeBlockedBy.Name:       recordBlockedBy,
+	wire.CallForgeCancelAutoMerge.Name: recordNode,
+	wire.CallForgeClose.Name:           recordNode,
+	wire.CallForgeComment.Name:         recordNode,
+	wire.CallForgeDiff.Name:            recordNode,
+	wire.CallForgeHold.Name:            recordNode,
+	wire.CallForgeIssue.Name:           recordNode,
+	wire.CallForgeLabel.Name:           recordNode,
+	wire.CallForgeLabels.Name:          recordNode,
+	wire.CallForgeLog.Name:             recordNode,
+	wire.CallForgeMerge.Name:           recordNode,
+	wire.CallForgePlan.Name:            recordNode,
+	wire.CallForgePriority.Name:        recordNode,
+	wire.CallForgePull.Name:            recordNode,
+	wire.CallForgeReady.Name:           recordNode,
+	wire.CallForgeRelease.Name:         recordNode,
+	wire.CallForgeRequestChanges.Name:  recordNode,
+	wire.CallForgeRerun.Name:           recordNode,
+	wire.CallLineageCost.Name:          recordNode,
+	wire.CallLineageEnd.Name:           recordFromTo,
+	wire.CallLineageEstimate.Name:      recordNode,
+	wire.CallLineageFigures.Name:       recordNode,
+	wire.CallLineageLink.Name:          recordFromTo,
+	wire.CallLineageLinks.Name:         recordNode,
+	wire.CallLineageWalk.Name:          recordNode,
+	wire.CallRequestsAnswer.Name:       recordRequest,
+	wire.CallRequestsDrop.Name:         recordRequest,
+	wire.CallDocsRead.Name:             recordDoc,
 }
 
 // recordAsk is what the methods of recordMethods say of their record.
 type recordAsk struct {
-	Project *string            `json:"project"`
-	Node    *wire.LineageNode  `json:"node"`
-	From    *wire.LineageNode  `json:"from"`
-	To      *wire.LineageNode  `json:"to"`
-	Nodes   []wire.LineageNode `json:"nodes"`
-	ID      wire.UUID          `json:"id"`
-	Ref     string             `json:"ref"`
+	Project *string           `json:"project"`
+	Node    *wire.LineageNode `json:"node"`
+	From    *wire.LineageNode `json:"from"`
+	To      *wire.LineageNode `json:"to"`
+	ID      wire.UUID         `json:"id"`
+	Ref     string            `json:"ref"`
 }
 
 // blockedByAsk is forge/blocked-by's other nodes.
@@ -224,8 +218,6 @@ func (d *Daemon) recordInProject(kind recordKind, ask *recordAsk, raw json.RawMe
 			}
 		}
 		return d.nodesInProject(ask.Project, nodes...)
-	case recordNodes:
-		return d.nodesInProject(ask.Project, ask.Nodes...)
 	case recordRequest:
 		if r := d.request(ask.ID); r != nil {
 			return folderInProject(ask.Project, store.FolderPath(wire.URL(r.Folder)), "That request")

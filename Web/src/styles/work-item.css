@@ -134,7 +134,6 @@
 .work-event .mark .work-state-icon { --state: currentColor; }
 /* An icon in a mark's filled circle sits inside it, with room round it (#5164). */
 .work-event .mark svg.lucide { width: 14px; height: 14px; vertical-align: 0; }
-.work-plan-lead-mark svg.lucide { width: 12px; height: 12px; vertical-align: 0; }
 /* The comment box (note 11): the person's glyph on the timeline's column, the field, then Close issue and Comment. */
 .work-comment-box { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; margin-top: 16px; }
 .work-comment-me svg { display: block; fill: var(--paper-wash); }
@@ -279,87 +278,9 @@ dialog.sheet:has(.work-log) { width: min(860px, calc(100vw - 32px)); }
 .work-log header { display: flex; align-items: center; }
 .work-log header .spacer { flex: 1; }
 .work-log pre { max-height: 60vh; overflow: auto; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-/* An epic's Plan on its Work page (#3268), in the Work look (#4418, specs/4328-work-look/epic.md), as the window's
-   WorkPlanSection (#4416): a box above the timeline with its header, the lead's line, the steps' bands and the two-line
-   rows; under 700 px the phone's rows. */
-.work-plan { --plan-done: var(--forge-done); --plan-running: var(--forge-open); --plan-red: var(--forge-closed); margin: 0 0 16px; border: 1px solid var(--paper-rule);
-  border-radius: var(--radius-card); background: var(--paper-raised); overflow: hidden; }
-.work-plan-head { display: flex; gap: 10px; align-items: center; padding: 12px 12px 0; }
-.work-plan-name { display: inline-flex; gap: 8px; align-items: center; flex: none; }
-.work-plan-glyph { flex: none; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; opacity: 0.65; }
-.work-plan-bar { flex: none; display: flex; width: 140px; height: 6px; border-radius: var(--radius-track); overflow: hidden; background: var(--paper-wash); }
-.work-plan-bar .done { background: var(--plan-done); }
-.work-plan-bar .running { background: var(--plan-running); }
-.work-plan-bar.placeholder { width: 200px; height: 8px; }
-.work-plan-figures { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.work-plan-never { margin-left: auto; }
-.work-plan-lead { display: flex; gap: 6px; align-items: center; margin: 0; padding: 6px 12px 10px; white-space: nowrap; min-width: 0; }
-.work-plan-lead.placeholder { color: transparent; }
-.work-plan-lead-mark { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: var(--radius-round); background: var(--plan-done); color: var(--paper-on-fill); font-size: var(--type-fine); }
-.work-plan-lead .link { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.work-lead-state { display: inline-flex; gap: 4px; align-items: center; opacity: 0.75; }
-.work-lead-state .dot, .work-open-lead .dot { width: 7px; height: 7px; border-radius: var(--radius-round); background: color-mix(in srgb, currentColor 40%, transparent); }
-.work-lead-state.working .dot, .work-open-lead .dot.working { background: var(--plan-running, var(--forge-open)); }
-.work-lead-state.attention { color: var(--tint-attention); opacity: 1; }
-.work-lead-state.attention .dot, .work-open-lead .dot.attention { background: var(--tint-attention); }
-.work-plan > .work-placeholder { border-top: 1px solid var(--paper-rule); }
-.work-plan-body { border-top: 1px solid var(--paper-rule); }
-.work-plan-band { display: flex; gap: 6px; align-items: baseline; width: 100%; box-sizing: border-box; padding: 7px 12px; border: none; border-radius: initial;
-  background: var(--paper-well); color: color-mix(in srgb, currentColor 70%, transparent); font: inherit; font-size: var(--type-supporting); text-align: left; cursor: pointer; }
-.work-plan-band .strong { color: var(--paper-ink); }
-.work-plan-band.still { cursor: default; }
-.work-plan-band { align-items: center; }
-.work-plan-band svg.chevron { width: 14px; height: 14px; vertical-align: 0; opacity: 0.6; }
-.work-plan-band .end { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.work-plan-step + .work-plan-step, .work-plan-rows + .work-plan-step { border-top: 1px solid var(--paper-rule); }
-.work-plan-rows { list-style: none; margin: 0; padding: 0; }
-.work-plan-item { position: relative; display: flex; align-items: center; border-top: 1px solid var(--paper-rule); }
-.work-plan-item:hover { background: color-mix(in srgb, var(--paper-well) 60%, transparent); }
-.work-plan-row { flex: 1; min-width: 0; display: flex; gap: 8px; align-items: flex-start; padding: 7px 4px 7px 12px; color: inherit; text-decoration: none; }
-.work-plan-row .work-row-head { display: flex; gap: 6px; align-items: center; min-width: 0; }
-.work-plan-row .work-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.work-plan-level { flex: none; }
-.work-plan-pr { flex: none; display: inline-flex; gap: 3px; align-items: center; margin-left: auto; opacity: 0.75; font-variant-numeric: tabular-nums; }
-.work-plan-row .work-row-line { align-items: baseline; gap: 4px; font-size: var(--type-fine); }
-.work-plan-row .work-row-line .quiet:first-child { font-variant-numeric: tabular-nums; }
-.work-plan-mark { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.75; }
-.work-plan-mark .short-line { display: none; }
-.work-plan-mark.is-working { color: var(--plan-running); opacity: 1; }
-.work-plan-mark.is-attention { color: var(--tint-attention); font-weight: 600; opacity: 1; }
-.work-plan-mark.is-blocked { color: var(--plan-red); opacity: 1; }
-.work-plan-end { display: inline-flex; gap: 6px; align-items: baseline; margin-left: auto; padding-left: 8px; white-space: nowrap; }
-.work-plan-cost { font-variant-numeric: tabular-nums; }
-/* An estimate (#3560): fainter than what was spent, in the tertiary colour. */
-.work-plan-estimate { opacity: 0.5; }
 .work-estimate { font-variant-numeric: tabular-nums; }
-/* The row's ⋯ (note 9): on hover or keyboard focus; a right-click opens the same menu. */
-.work-plan-more { flex: none; width: 28px; height: 28px; margin-right: 8px; padding: 0; border: none; border-radius: var(--radius-control); background: none;
-  color: inherit; font: inherit; cursor: pointer; opacity: 0; }
-.work-plan-item:hover .work-plan-more, .work-plan-item:focus-within .work-plan-more { opacity: 0.8; }
-.work-plan-more:hover, .work-plan-more:focus-visible { opacity: 1; background: var(--paper-wash); }
-@media (hover: none) { .work-plan-more { opacity: 0.8; } }
-.work-plan-more-rows { display: block; padding: 8px 12px; border-top: 1px solid var(--paper-rule); }
-.work-plan-empty { padding: 12px; }
-.work-plan-empty p { margin: 0 0 2px; }
-.work-plan-add { padding: 10px 12px; border-top: 1px solid var(--paper-rule); }
-.work-plan-body > .work-plan-empty + .work-plan-add { border-top: none; padding-top: 0; }
-.work-plan-add p { margin: 6px 0 0; }
-.work-plan-add-row { display: inline-flex; gap: 6px; align-items: center; padding: 0; border: none; background: none; color: var(--accent); font: inherit; cursor: pointer; }
-.work-plan-add-row span { font-size: var(--type-supporting); }
-.work-plan-add-field { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.work-plan-add-field input { flex: 1; min-width: 12em; }
-.work-plan-no-writes { margin: 0; padding: 10px 12px; border-top: 1px solid var(--paper-rule); background: var(--paper-well); }
-.work-plan-could-not { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 24px 12px; text-align: center; }
-.work-plan-could-not p { margin: 0; }
-.work-plan-could-not .mark { font-size: var(--type-title); color: var(--tint-warning); }
-.work-plan-query { padding: 10px 12px; }
-.work-plan-query p { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 4px; }
-.work-plan-query-error { display: flex; gap: 8px; align-items: baseline; padding: 10px; color: var(--plan-red); background: color-mix(in srgb, var(--plan-red) 8%, transparent); }
-.work-plan-query-error .words { flex: 1; min-width: 0; }
 .work-standing { padding: 2px 8px; border: 1px solid var(--paper-rule); border-radius: var(--radius-pill); background: var(--paper-well); font-size: var(--type-fine); font-weight: 500; opacity: 0.85; }
-.work-open-lead { display: inline-flex; gap: 6px; align-items: center; }
-/* The phone's page (note 19): the Plan before the panel's rows (note 15); the bar takes the width with the words under
-   it; a child's title on up to two lines, no level chip or pull request, and the short line 2. */
+/* The phone's page (note 19): the people before the main column, the links after it (note 15). */
 @container (max-width: 699px) {
   .work-item-grid { display: flex; flex-direction: column; }
   .work-item-grid > .work-main { display: contents; }
@@ -367,18 +288,9 @@ dialog.sheet:has(.work-log) { width: min(860px, calc(100vw - 32px)); }
   .work-item-grid > .work-page-bar { order: 1; }
   .work-item-grid > .work-page-head { order: 2; }
   .work-item-grid > .work-pull-top { order: 4; }
-  .work-item-grid > .work-main > .work-plan { order: 5; }
   .work-item-grid > .work-side.people { order: 6; }
   .work-item-grid > .work-main > * { order: 7; min-width: 0; }
   .work-item-grid > .work-side.links { order: 8; }
-  .work-plan-head { flex-wrap: wrap; }
-  .work-plan-head .work-plan-bar:not(.placeholder) { order: 2; flex: 1 1 100%; width: auto; }
-  .work-plan-head .work-plan-figures { order: 3; flex-basis: 100%; white-space: normal; }
-  .work-plan-row .work-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-  .work-plan-row .work-plan-level, .work-plan-row .work-plan-pr, .work-plan-more { display: none; }
-  .work-plan-row { padding-right: 12px; }
-  .work-plan-mark .wide-line { display: none; }
-  .work-plan-mark .short-line { display: inline; }
 }
 /* Deployed on a release's page and Live in on a pull request's (#5243, spec 5239-deploy-model boards 1 to 3): a row for
    each environment, its tier chip, the component and the state's chip, then what went out and since when. */

@@ -1,4 +1,4 @@
-// The estimate on Work's issue and epic pages (#3560), as EstimateWordsTests has it on the window.
+// The estimate on Work's issue pages (#3560), as EstimateWordsTests has it on the window.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./load.mjs";
@@ -17,8 +17,6 @@ test("an issue's estimate says its figures, what it was made from and the range"
   assert.equal(e.estimateLine(story), "Estimate: $1 to $10, typically $3; 30 min to 6 hours of agents' compute time (from 31 closed stories)");
   assert.equal(e.estimateRangeWords(story),
     "8 in 10 like it: $1.10 to $9.80, 12K to 140K output tokens, 30m to 6h of work. Lead time 3h to 40h: it varies with the queue.");
-  assert.equal(e.estimateSpentWords(story), undefined);
-  assert.equal(e.showsEstimate(story), true);
   assert.equal(e.estimateSource({ ...story, matchedBy: "type", type: "bug" }), "31 closed bugs");
   assert.equal(e.estimateSource({ ...story, matchedBy: "all" }), "31 closed issues");
 });
@@ -41,20 +39,6 @@ test("too little history says so and nothing else", () => {
   const none = { node: issue(2), closedIssues: 3, matches: 0 };
   assert.equal(e.estimateLine(none), "Not enough past work to estimate");
   assert.equal(e.estimateRangeWords(none), undefined);
-  assert.equal(e.childEstimateWords(none), undefined);
-});
-
-test("an epic adds up its open children and says what its closed ones spent", () => {
-  const epic = {
-    node: issue(3), closedIssues: 40, matches: 60, cost: { USD: range(12, 6, 30) }, workingSeconds: range(36000, 18000, 72000),
-    openChildren: 3, closedChildren: 2,
-    spent: { cost: { USD: 4.1 }, inputTokens: 0, outputTokens: 0, turns: 2, workingSeconds: 0, waitingSeconds: 0 },
-    children: [story],
-  };
-  assert.equal(e.estimateLine(epic), "Estimate for 3 open children: $6 to $30, typically $10; 5 to 20 hours of agents' compute time (from 60 closed issues)");
-  assert.equal(e.estimateSpentWords(epic), "Spent $4.10 on 2 closed children");
-  assert.equal(e.childEstimateWords(story), "est. $3 · 2 hours");
-  assert.equal(e.showsEstimate({ ...epic, openChildren: 0 }), false);
 });
 
 test("a closed issue says the estimate at its start against the actual (#3561)", () => {

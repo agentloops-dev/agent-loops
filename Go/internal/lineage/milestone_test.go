@@ -52,7 +52,7 @@ func TestMilestoneForecastOf(t *testing.T) {
 	nodes = append(nodes, item(90001, "task"), item(90002, "task"), item(90003, "story"), item(90004, "epic"))
 
 	f := MilestoneForecastOf(nodes, "Next", "github:o/r", now, WhatIf{})
-	if f.NoForecast != nil || f.Lands == nil || f.Milestone == nil || *f.Milestone != "Next" || f.Node != nil {
+	if f.NoForecast != nil || f.Lands == nil || f.Milestone == nil || *f.Milestone != "Next" {
 		t.Fatalf("%+v", f)
 	}
 	l := f.Lands

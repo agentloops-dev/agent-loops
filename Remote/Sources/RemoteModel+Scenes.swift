@@ -46,6 +46,7 @@ extension RemoteModel {
         case .entry(let note): popouts[note.agentID]?.work.apply(update)
         case .terminalOutput(let note): popouts[note.agentID]?.work.apply(update)
         case .liveFrame(let frame): popouts[frame.agentID]?.work.apply(update)
+        case .artifactPublished(let note): popouts[note.agentID]?.work.apply(update)
         default: break
         }
     }

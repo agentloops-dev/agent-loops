@@ -27,8 +27,8 @@ allowance.
    **Approve for me** and **Bypass Permissions** approve permission requests.
    **Plan** and **Ask** show a request card. To use a runtime's own settings,
    select that runtime in the chooser.
-4. Enter a prompt and send it. When the session starts, its header shows Auto
-   and the selected runtime, for example **Auto · Claude**.
+4. Enter a prompt and send it. When the session starts, the prompt bar shows
+   the selected runtime, for example **Claude**.
 
 The same options are available on Mac, iPhone, iPad, and web. If the session
 queues, Dragon Rider selects the runtime when the session can start. It checks

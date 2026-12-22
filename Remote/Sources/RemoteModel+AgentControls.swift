@@ -182,7 +182,7 @@ extension RemoteModel {
         archiveUndo = nil
     }
 
-    /// Undo (⌘Z) after Unarchive, Rename, the labels, Mute or Later (#4793): the inverse,
+    /// Undo (⌘Z) after Unarchive, Rename, the labels (#4793): the inverse,
     /// sent with no Undo of its own.
     func undoSessionChange() async {
         guard let undo = sessionUndo else { return }
@@ -190,8 +190,6 @@ extension RemoteModel {
         switch undo.inverse {
         case .archive(let id): await archiveOne(id, andLeave: false)
         case .rename(let id, let title): await rename(id, to: title, offeringUndo: false)
-        case .mute(let id, let muted): await setMuted(id, muted, offeringUndo: false)
-        case .bringBack(let request): await undeferRequest(request)
         }
     }
 
@@ -580,28 +578,6 @@ extension RemoteModel {
         }
     }
 
-    /// Mute Notifications, or Unmute, from the row's menu or the chat's ··· (#2003).
-    func setMuted(_ agentID: UUID, _ muted: Bool, offeringUndo: Bool = true) async {
-        let undo = offeringUndo ? work.agent(agentID).flatMap { SessionUndo.muted($0, muted) } : nil
-        let sent = await optimistic(.mute(muted), on: agentID) {
-            let host = work.agent(agentID)?.host ?? .mac
-            guard !isStale(on: host) else {
-                problem = notAnswering(host, "that could not be sent.")
-                return false
-            }
-            do {
-                // The mark is kept by the agent's own host, which sends no push for it.
-                let request = DaemonAPI.SetMutedRequest(agentID: agentID, muted: muted)
-                try await client(for: request).call(DaemonAPI.Method.agentsSetMuted, request)
-                return true
-            } catch {
-                problem = away(error, "that could not be sent.") ?? "That did not reach \(macName)."
-                return false
-            }
-        }
-        if sent { offer(undo) }
-    }
-
     /// Priority ▸ from the card's or the chat's ··· menu (#5849): a level set on the session, or
     /// nil to follow its issue again. Its host's agent.updated then redraws the chip.
     func setPriority(_ agentID: UUID, _ priority: SessionPriority?) async {
@@ -616,11 +592,6 @@ extension RemoteModel {
         } catch {
             problem = away(error, "that could not be sent.") ?? "That did not reach \(macName)."
         }
-    }
-
-    /// Whether this session's host can mute it: one from before #2003 cannot.
-    func canMute(_ agent: Agent) -> Bool {
-        agent.state != .archived && host(agent.host, has: Capability.mute1)
     }
 
     /// Something asked of a whole agent, sent once (#87): held in `work.acting` until the

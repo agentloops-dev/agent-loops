@@ -123,7 +123,7 @@ test("lock pins: a new one over the count or the size is not kept, a kept one st
   }
 });
 
-test("the copy of the feature flags, the tab's filters and a table's order keep to their sizes", async () => {
+test("the tab's filters and a table's order keep to their sizes", async () => {
   const [local, session] = [globalThis.localStorage, globalThis.window];
   const s = globalThis.localStorage = new Memory();
   const tab = new Memory();
@@ -141,11 +141,6 @@ test("the copy of the feature flags, the tab's filters and a table's order keep 
     keepOrder("t", { column: "d".repeat(1025 - empty), dir: "asc" });
     assert.equal(tab.getItem("tableSort.t").length, 1024);
     assert.match(tab.getItem("tableSort.t"), /c/);
-    const { flagsBytes, preferencesSaid } = await load("test/flagBounds-entry.ts");
-    preferencesSaid({ "flag:a": true });
-    assert.equal(s.getItem("featureFlags"), '{"flag:a":true}');
-    preferencesSaid({ [`flag:${"x".repeat(flagsBytes)}`]: true });
-    assert.equal(s.getItem("featureFlags"), '{"flag:a":true}');
   } finally {
     globalThis.localStorage = local;
     globalThis.window = session;

@@ -59,7 +59,7 @@ struct AgentsApp: App {
             PoppedChatWindow(id: id)
                 .environment(model)
         }
-        .defaultSize(width: 640, height: 720)
+        .defaultSize(width: 1_100, height: 720)
 
         // A folder in a window of its own (#1089), from Open in New Window on its heading,
         // ⌥⌘O, a double-click on the heading, the Window menu or the Dock. One per folder:
@@ -74,6 +74,22 @@ struct AgentsApp: App {
         // folder's window. Opening one already open brings it forward.
         WindowGroup(id: ProjectWindowScene.id, for: ProjectWindowKey.self) { $key in
             ProjectWindow(key: key)
+                .environment(model)
+        }
+        .defaultSize(width: 1_240, height: 760)
+
+        // Window ▸ New Main Window (#10006, epic #10005): one sidebar for every project, beside
+        // today's windows. Each press opens another.
+        WindowGroup(id: AllProjectsWindowScene.id) {
+            AllProjectsWindow()
+                .environment(model)
+        }
+        .defaultSize(width: 1_240, height: 760)
+
+        // A project window of the new layout (#10010, epic #10005): the main window's layout,
+        // the filter locked to one project. One per project: opening it again brings it forward.
+        WindowGroup(id: AllProjectsWindowScene.projectID, for: ProjectWindowKey.self) { $key in
+            AllProjectsWindow(locked: key)
                 .environment(model)
         }
         .defaultSize(width: 1_240, height: 760)

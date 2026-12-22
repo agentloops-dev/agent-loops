@@ -1,7 +1,6 @@
 package agentsd
 
 import (
-	"context"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -23,21 +22,14 @@ const (
 	parentChildrenMost = 100
 	// parentNoticesMost is the most notices pending on a record; past it, "and N more".
 	parentNoticesMost = 32
-	// leadPersona is a lead's persona (.agents/personas/lead.md): with the lead target, it is
-	// how the daemon knows a lead (#9857). Labels name no role.
+	// leadPersona was a lead's persona: it is how the daemon knows an old lead (#9857, #10153).
+	// No new lead starts. Labels name no role.
 	leadPersona = "lead"
 	// noticeTitleMost and noticeTextMost bound a notice's words.
 	noticeTitleMost = 80
 	noticeTextMost  = 2048
 	noticeLinesMost = 10
 )
-
-func (d *Daemon) registerParents() {
-	On(d, wire.CallAgentsSetParent, func(ctx context.Context, c *Client, r wire.SetParentRequest) (wire.Agent, error) {
-		d.actedOn(r.AgentID, c.actor())
-		return d.setParent(r, wire.SessionParentSetByPerson)
-	})
-}
 
 func parentRefused(code int, format string, args ...any) error {
 	return &Error{Code: code, Message: fmt.Sprintf(format, args...)}
@@ -113,103 +105,6 @@ func (d *Daemon) checkParentTree(child wire.UUID, p *wire.Agent) error {
 	return nil
 }
 
-// setParent is agents/setParent.
-func (d *Daemon) setParent(r wire.SetParentRequest, by wire.SessionParentSetBy) (wire.Agent, error) {
-	d.parentMu.Lock()
-	defer d.parentMu.Unlock()
-	c := d.Store.Agent(r.AgentID)
-	if c == nil || d.refuseToRun(c) != nil {
-		return wire.Agent{}, noSuchAgent()
-	}
-	if r.ExpectedRevision != nil && (c.Revision == nil || *c.Revision != *r.ExpectedRevision) {
-		return wire.Agent{}, &Error{Code: wire.FailureChangedElsewhere, Message: "This session changed since it was read. Read it again."}
-	}
-	t := now()
-	var next *wire.SessionParent
-	switch r.Placement {
-	case wire.SessionPlacementUnder:
-		if r.ParentID == nil {
-			return wire.Agent{}, Invalid("placement under needs parentID")
-		}
-		p, err := d.checkParent(c.ID, *r.ParentID)
-		if err != nil {
-			return wire.Agent{}, err
-		}
-		id := p.ID
-		next = &wire.SessionParent{ID: &id, SetAt: t, SetBy: by}
-	case wire.SessionPlacementTop:
-		next = &wire.SessionParent{SetAt: t, SetBy: by}
-	case wire.SessionPlacementStarter:
-		if c.Parent != nil && c.StartedByAgent != nil {
-			if _, err := d.checkParent(c.ID, *c.StartedByAgent); err != nil {
-				return wire.Agent{}, err
-			}
-		}
-	default:
-		return wire.Agent{}, Invalid("placement is under, top or starter")
-	}
-	if samePlacement(c.Parent, next) {
-		return *c, nil
-	}
-	return d.moveUnder(c.ID, next, t)
-}
-
-// samePlacement is whether a parent change would change nothing.
-func samePlacement(was, next *wire.SessionParent) bool {
-	if (was == nil) != (next == nil) {
-		return false
-	}
-	if was == nil {
-		return true
-	}
-	if (was.ID == nil) != (next.ID == nil) {
-		return false
-	}
-	return was.ID == nil || upperID(*was.ID) == upperID(*next.ID)
-}
-
-// moveUnder writes child's new parent with its own notice, in one record write, then the
-// notices of its old and new leads. With parentMu held.
-func (d *Daemon) moveUnder(child wire.UUID, next *wire.SessionParent, t wire.Date) (wire.Agent, error) {
-	var oldLead, newLead wire.UUID
-	var hadOld, hasNew bool
-	a := d.changeAgent(child, false, func(a *wire.Agent) {
-		oldLead, hadOld = leadOf(a)
-		a.Parent = next
-		newLead, hasNew = leadOf(a)
-		if oldLead != newLead || hadOld != hasNew {
-			addChildNotice(a, oldLead, hadOld, newLead, hasNew, t)
-		}
-	})
-	if a == nil {
-		return wire.Agent{}, &Error{Code: wire.FailureCouldNotSave, Message: "The session's parent could not be saved."}
-	}
-	if oldLead == newLead && hadOld == hasNew {
-		return *a, nil
-	}
-	if hadOld {
-		d.changeAgent(oldLead, false, func(l *wire.Agent) { addLeadNotice(l, child, wire.ParentNoticeChangeLeft, t) })
-		d.record(oldLead, runtimeNote(agentName(a.Title)+" no longer works under this session."))
-	}
-	if hasNew {
-		d.changeAgent(newLead, false, func(l *wire.Agent) { addLeadNotice(l, child, wire.ParentNoticeChangeJoined, t) })
-		d.record(newLead, runtimeNote(agentName(a.Title)+" now works under this session."))
-	}
-	if hasNew {
-		lead := d.Store.Agent(newLead)
-		title := (*string)(nil)
-		if lead != nil {
-			title = lead.Title
-		}
-		d.record(child, runtimeNote("Now under "+agentName(title)+"."))
-	} else if hadOld {
-		d.record(child, runtimeNote("No longer under an assigned parent."))
-	}
-	return *a, nil
-}
-
-// startUnder checks and sets a new session's parent (StartRequest.parentID) on its record,
-// not saved yet. The caller holds parentMu until the record is saved, then calls
 // startWithStarter validates a new session's implicit placement with parentMu held.
 func (d *Daemon) startWithStarter(a *wire.Agent, at wire.Date) error {
 	starter := *a.StartedByAgent
@@ -222,7 +117,7 @@ func (d *Daemon) startWithStarter(a *wire.Agent, at wire.Date) error {
 	return err
 }
 
-// startedUnder.
+// startUnder sets the parent before the new session is saved, with parentMu held.
 func (d *Daemon) startUnder(a *wire.Agent, parentID wire.UUID, t wire.Date) error {
 	p, err := d.checkParent("", parentID)
 	if err != nil {

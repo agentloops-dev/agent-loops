@@ -4,52 +4,46 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/githubmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // #8555: Autopilot starts nothing while the machine is near or at capacity, or while the project
-// is at its total limit, for leads and lanes, also under project admission, and says why.
+// is at its total limit, also under project admission, and says why.
 
-// The run's room says the capacity and the limit, for a lead and for a lane: each waits with the
-// reason and nothing starts. The leads count in the total.
+// The run's room says the capacity and the limit: the lane waits with the reason and nothing
+// starts. Old leads count in the total.
 func TestAutopilotWaitsAtCapacityAndAtTheTotal(t *testing.T) {
 	t.Parallel()
 	fakeRuntimes(t)
 	d, _, gh, _ := forgeDaemon(t)
 	folder := agentsFolder(t, d)
 	d.SettingsDir = t.TempDir()
-	epic := planIssue(800, "open", "epic", "priority:high")
 	gh.mu.Lock()
-	gh.epics = []githubmcp.Item{epic}
-	gh.plan = githubmcp.Plan{Epic: epic}
 	gh.open = append(gh.open, planIssue(500, "open", "priority:high"))
 	gh.mu.Unlock()
 
-	run := func() (lead, lane wire.AutopilotRow) {
+	run := func() wire.AutopilotRow {
 		t.Helper()
-		d.autopilotBegin(folder)
-		d.autopilotLeads(t.Context(), folder, wire.AutopilotModeHigh)
-		d.autopilotLanes(t.Context(), folder, wire.AutopilotModeHigh)
-		return autopilotRowOf(t, d, folder, "#800"), autopilotRowOf(t, d, folder, "#500")
+		d.autopilotLanes(t.Context(), folder, wire.AutopilotModeHigh, nil)
+		return autopilotRowOf(t, d, folder, "#500")
 	}
 	before := len(d.Store.AgentsIn(folder))
 	for _, level := range []wire.CapacityLevel{wire.CapacityLevelNear, wire.CapacityLevelFull} {
 		d.capMu.Lock()
 		d.capLevel = level
 		d.capMu.Unlock()
-		lead, lane := run()
+		lane := run()
 		want := "capacity " + string(level)
-		if lead.State != wire.AutopilotRowStateWaiting || lead.Reason != want || lane.State != wire.AutopilotRowStateWaiting || lane.Reason != want {
-			t.Fatalf("%s: lead %+v, lane %+v", level, lead, lane)
+		if lane.State != wire.AutopilotRowStateWaiting || lane.Reason != want {
+			t.Fatalf("%s: lane %+v", level, lane)
 		}
 	}
 	if n := len(d.Store.AgentsIn(folder)); n != before {
 		t.Fatalf("%d sessions started at capacity", n-before)
 	}
 
-	// Room on the machine, and the total full of leads: no lead and no lane start.
+	// Room on the machine, and the total full of old leads: no lane starts.
 	holdHelperStarts(d, false)
 	for range d.helperTotalIn(folder) {
 		seededLead(t, d, folder, "a lead")
@@ -58,9 +52,8 @@ func TestAutopilotWaitsAtCapacityAndAtTheTotal(t *testing.T) {
 	if why := d.autopilotLimitRefusal(folder); !strings.Contains(why, "sessions not yet archived (helpers.mostNotArchived)") {
 		t.Fatalf("refusal %q", why)
 	}
-	lead, lane := run()
-	if lead.Reason != autopilotLimitRunning || lane.Reason != autopilotLimitRunning {
-		t.Fatalf("at the total: lead %+v, lane %+v", lead, lane)
+	if lane := run(); lane.Reason != autopilotLimitRunning {
+		t.Fatalf("at the total: lane %+v", lane)
 	}
 	if n := len(d.Store.AgentsIn(folder)); n != before {
 		t.Fatalf("%d sessions started at the total", n-before)

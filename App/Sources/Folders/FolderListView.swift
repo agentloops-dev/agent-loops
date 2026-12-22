@@ -82,17 +82,11 @@ struct FolderListView: View {
         let making = model.machinesBeingMade + model.machinesMaking.count
         // Seven or fewer are drawn as they are: nothing asks about their sessions (P20261117-1).
         let ranks = MachinesGroup.ranks(machines.count, making: making)
-        // The control plane's machines stay in the group, as a pinned one does (#6591).
         let listed = machines.map { host in
-            MachinesGroup.Machine(host: host, pinned: pins.contains(host) || model.runsControlPlane(host),
+            MachinesGroup.Machine(host: host, pinned: pins.contains(host),
                                   active: ranks && model.machineIsActive(host))
         }
         return MachinesGroup.rows(listed, making: making)
-    }
-
-    /// The machines that run the control plane first (#6591), when the person sees them as such.
-    private func controlFirst(_ hosts: [MachineRef]) -> [MachineRef] {
-        hosts.filter { model.runsControlPlane($0) } + hosts.filter { !model.runsControlPlane($0) }
     }
 
     /// Each project's Connectors folder (#3407), whose stored set-up says whether a slot's
@@ -142,7 +136,7 @@ struct FolderListView: View {
                 let rows = machineRows
                 Section(isExpanded: $showsMachines) {
                     // The control plane's machines first, for an admin with its flag (#6591).
-                    ForEach(controlFirst(rows.machines), id: \.self) { host in
+                    ForEach(rows.machines, id: \.self) { host in
                         SidebarMachineRow(host: host) { picked = [.machine(host)] }
                     }
                     // The machines New Machine is making, and the ones the control plane gave up
@@ -321,7 +315,7 @@ struct FolderListView: View {
         .onDeleteCommand { archivePicked() }
         // Return renames the one session highlighted, as Finder renames a file (#751).
         .onKeyPress(.return, action: renamePicked)
-        // Single keys while the list has the keyboard (#4796), as Linear's: j and k, e, l and r.
+        // Single keys while the list has the keyboard (#4796), as Linear's: j and k, e and r.
         // The search field and a title being renamed keep their letters.
         .onKeyPress(characters: CharacterSet(charactersIn: ListKey.characters), phases: .down) { press in
             guard let key = ListKey(typed: press.characters, modified: !press.modifiers.isEmpty) else { return .ignored }
@@ -487,7 +481,7 @@ struct FolderListView: View {
     }
 
     /// j and k through the open folder's sessions, as ⌥⌘↓ and ⌥⌘↑ go; e archives the session
-    /// and opens the next; l puts its request in Later; r renames it (#4796).
+    /// and opens the next. Use r to rename it (#4796).
     private func listKey(_ key: ListKey) -> KeyPress.Result {
         guard model.renaming == nil else { return .ignored }
         let current = pickedSession
@@ -500,9 +494,6 @@ struct FolderListView: View {
             let next = ListKey.after(archiving: current, in: order)
             if let next { model.openAgent(next) }
             Task { await model.archive(current, andLeave: next == nil) }
-        case .later:
-            guard let current, let request = model.work.laterRequest(askedBy: current) else { return .ignored }
-            Task { await model.deferRequest(request, ListKey.laterTime.params(id: request.id)) }
         case .rename:
             return renamePicked()
         }
@@ -658,15 +649,6 @@ struct FolderFold: View {
             // A session on another machine of the project says which (#3278).
             TreeSessionRow(tree: row.item, marksMachine: group.spansMachines, folds: folds, isNested: grouped)
         }
-        // A search for an epic (#3900): what it found here, live and archived, under a
-        // heading for each of its issues, the epic's own first. Held open, as a
-        // search holds Sessions.
-        ForEach(fold.issueGroups) { group in
-            IssueGroupHeading(title: group.title, count: group.sessions.count)
-            ForEach(FoldedRow.rows(SidebarTree.rows(group.sessions, in: model.work, folds: folds, followsParent: true), in: .sessions)) { row in
-                TreeSessionRow(tree: row.item, marksMachine: self.group.spansMachines, folds: folds, isNested: true)
-            }
-        }
         // Then its workflows, after the sessions (Alex, #495), in a Workflows fold
         // of their own, one level in, as a mailbox's sub-mailboxes in Mail (#885).
         FolderWorkflowRows(fold: fold, folds: folds)
@@ -677,8 +659,6 @@ struct FolderFold: View {
         } else {
             if summary.project != nil {
                 FolderPageRow(title: "Artifacts", systemImage: "archivebox", item: .projectArtifacts(key))
-                // Docs (#10024, was in Work, #3321): the folders' docs and the docs connectors'.
-                FolderPageRow(title: "Docs", systemImage: "doc.text", item: .docs)
             }
             // Its connectors (#753), under every group even with none yet (#1422):
             // a page, red when one does not answer or a slot's connection ended,
@@ -776,36 +756,13 @@ struct DraftSessionRow: View {
             }
             Spacer(minLength: 0)
         }
-        .activityIcon("square.and.pencil")
         .appText(.supporting)
+        .padding(.horizontal, Paper.Space.s)
         .padding(.vertical, 2)
         .listRowInsets(.vertical, 2)
         .sidebarInk(.folder(folder.key))
         .tag(SidebarItem.folder(folder.key))
         .help(place.map { "A new session in \($0), until you send it" } ?? "A new session, until you send it")
-    }
-}
-
-/// The heading over one issue's sessions in a search for an epic (#3900): `#3898 Title` and
-/// how many, in line with the Sessions row's title. Not a fold: the search holds it open.
-private struct IssueGroupHeading: View {
-    let title: String
-    let count: Int
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(title).lineLimit(1).truncationMode(.tail)
-            Text("\(count)").monospacedDigit().foregroundStyle(.tertiary)
-        }
-        .appText(.fine)
-        .foregroundStyle(.secondary)
-        .padding(.leading, Paper.SidebarRow.indent)
-        .padding(.top, 2)
-        .help(title)
-        // One label, over children it ignores: one stacked on a child's crashes AppKit.
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title), \(count)")
-        .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -831,11 +788,13 @@ struct TreeSessionRow: View {
     /// in it goes by its own label.
     var places: [FolderKey: String]? = nil
     var showsTopRule = false
+    /// False when the enclosing list row supplies the swipe actions.
+    var showsSwipeActions = true
 
     var body: some View {
         if let agent = model.work.agent(tree.id, pace: pace) {
             SessionSidebarRow(agent: agent, place: mark(agent), tree: tree, folds: folds, isNested: isNested,
-                              showsTopRule: showsTopRule)
+                              showsTopRule: showsTopRule, showsSwipeActions: showsSwipeActions)
         }
     }
 
@@ -868,6 +827,7 @@ struct SessionSidebarRow: View {
     /// On the Archived Sessions page (#4448): its time is when it was archived.
     var showsArchivedTime = false
     var showsTopRule = false
+    var showsSwipeActions = true
     /// The row's own id: a session a smart group lists has another in its folder (#5917).
     @State private var rowID = UUID()
     @Environment(\.paperSessionList) private var paperList
@@ -922,7 +882,7 @@ struct SessionSidebarRow: View {
             // Into its folder's drop box, never its worktree (#231).
             .dropsIntoDropbox(of: FolderKey(host: agent.host, folder: agent.folderPath))
             .help(ifAny: parentHelp)
-            .sessionSwipes(model: model) { agent }
+            .sessionSwipes(model: model) { showsSwipeActions ? agent : nil }
     }
 }
 

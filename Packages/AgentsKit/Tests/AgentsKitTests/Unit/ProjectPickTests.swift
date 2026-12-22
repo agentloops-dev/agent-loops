@@ -40,9 +40,8 @@ struct ProjectPickTests {
         #expect(ProjectPick.withProject("agents/list", .object([:]), project: nil) == .object([:]))
     }
 
-    @Test(arguments: [DaemonAPI.Method.forgeNext, DaemonAPI.Method.autopilotStatus, DaemonAPI.Method.autopilotLog,
-                      DaemonAPI.Method.autopilotSet, DaemonAPI.Method.autopilotResume, DaemonAPI.Method.forgeHold,
-                      DaemonAPI.Method.lineageSetEpicEstimate])
+    @Test(arguments: [DaemonAPI.Method.forgeNext, DaemonAPI.Method.autopilotStatus,
+                      DaemonAPI.Method.autopilotSet, DaemonAPI.Method.autopilotResume, DaemonAPI.Method.forgeHold])
     func workNextCallsSendTheProject(_ method: String) {
         let request: JSONValue = .object(["folder": .string("/project-a")])
         #expect(ProjectPick.withProject(method, request, project: "p-a")

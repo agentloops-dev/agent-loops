@@ -85,6 +85,7 @@ extension AppModel {
     /// Where an entry or terminal output for a session in a window of its own goes too.
     func applyToPopouts(_ update: AgentsModel.Update) {
         switch update {
+        case .artifactPublished(let note): popouts[note.agentID]?.work.apply(update)
         case .entry(let note): popouts[note.agentID]?.work.apply(update)
         case .terminalOutput(let note): popouts[note.agentID]?.work.apply(update)
         default: break
@@ -101,7 +102,4 @@ extension EnvironmentValues {
     /// The session this chat is in a window of its own for (#826); nil in the main window,
     /// whose chat is the selection.
     @Entry var poppedChat: PoppedChat? = nil
-    /// Whether the window has an inspector beside its chat: the main window and a
-    /// folder's (#1089) do, a session's own window (#826) does not.
-    @Entry var windowHasInspector = true
 }

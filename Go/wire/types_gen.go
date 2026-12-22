@@ -250,9 +250,6 @@ type Agent struct {
 
 	IsUnread *bool `json:"isUnread,omitzero"`
 
-	// Mute Notifications (#2003): the session still goes under Needs you and counts in the badge, but sends no push, no Mac notification and no banner. A muted workflow's runs start muted.
-	IsMuted *bool `json:"isMuted,omitzero"`
-
 	ReportSeenAt *Date `json:"reportSeenAt,omitzero"`
 
 	EndedReason *EndedReason `json:"endedReason,omitzero"`
@@ -315,7 +312,11 @@ type Agent struct {
 	// Project run IDs recorded with a session start or prompt enqueue.
 	ProjectRunReceipts map[string]ProjectDeliveryScope `json:"projectRunReceipts,omitzero"`
 
+	// Historical persona identifier. New starts ignore it.
 	Persona *string `json:"persona,omitzero"`
+
+	// Marks a lane started by Autopilot for project limits.
+	AutopilotLane *bool `json:"autopilotLane,omitzero"`
 
 	RestartPickUps *int64 `json:"restartPickUps,omitzero"`
 
@@ -350,9 +351,6 @@ type Agent struct {
 	RuntimeTitle *string `json:"runtimeTitle,omitzero"`
 
 	MadeInRoot *string `json:"madeInRoot,omitzero"`
-
-	// What the session leads, when it is a lead started through work/start-lead (#8105): chat and Work link to each other by it. It stays when the session moves to another machine.
-	LeadTarget *LeadTarget `json:"leadTarget,omitzero"`
 
 	QueuedStart *QueuedStart `json:"queuedStart,omitzero"`
 
@@ -1310,6 +1308,16 @@ type ArtifactPolicySet struct {
 	Hold *bool `json:"hold,omitzero"`
 }
 
+// A session published a stored artifact version.
+type ArtifactPublishedNotification struct {
+	AgentID UUID `json:"agentID"`
+
+	Project string `json:"project"`
+
+	// The immutable reference to the version that was published.
+	VersionRef string `json:"versionRef"`
+}
+
 // artifacts/put: a new version of an artifact, or its first, which makes the record. At most 64 layers and 24 MiB in all.
 type ArtifactPut struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
@@ -1925,54 +1933,6 @@ type AutopilotBudget struct {
 	PauseAt float64 `json:"pauseAt"`
 }
 
-// The newest Autopilot decisions for a folder (#8185): at most 500 entries, the newest first, covering the last 200 runs. A run that started nothing is one entry, and only when its reason changed.
-type AutopilotLog struct {
-	Entries []AutopilotLogEntry `json:"entries"`
-
-	// When the daemon last wrote the log. The page shows the time of its own read.
-	Updated *Date `json:"updated,omitzero"`
-}
-
-type AutopilotLogEntry struct {
-	// When this decision was recorded, or the latest run time for a repeated skip.
-	At Date `json:"at"`
-
-	Kind AutopilotLogKind `json:"kind"`
-
-	// Why: `top of forge/next`, `place N in forge/next`, `limit open-prs (7/7)`, `capacity near`, `main red`, or empty when a resume names no reason.
-	Reason string `json:"reason"`
-
-	// The run this decision belongs to. Entries of one run share it, so the last 200 runs stay together.
-	Run Date `json:"run"`
-
-	// Consecutive skips with this reason, including the newest run. An older skip with no count represents one occurrence. Absent for other decisions.
-	Count *int64 `json:"count,omitzero"`
-
-	// The issue or epic, as the forge names it (#123). `main` when the decision is about main. Absent when a skip names no item.
-	Ref *string `json:"ref,omitzero"`
-
-	// Lead or lane. Absent when a skip names no item. `main` is a ref, not a role.
-	Role *AutopilotRowKind `json:"role,omitzero"`
-
-	// The session this decision started. Absent for a skip, a pause or a resume.
-	Session *UUID `json:"session,omitzero"`
-
-	// Its place in forge/next, 1 at the top. Absent when the decision names no rank.
-	Place *int64 `json:"place,omitzero"`
-
-	// The machine a lane started on, when that machine is not this one. Absent otherwise.
-	Machine *string `json:"machine,omitzero"`
-}
-
-// What one Autopilot decision did (#8185).
-type AutopilotLogKind string
-
-const AutopilotLogKindPaused AutopilotLogKind = "paused"
-const AutopilotLogKindResumed AutopilotLogKind = "resumed"
-const AutopilotLogKindSkipped AutopilotLogKind = "skipped"
-const AutopilotLogKindStartedLane AutopilotLogKind = "startedLane"
-const AutopilotLogKindStartedLead AutopilotLogKind = "startedLead"
-
 // What Autopilot starts in a folder (#8977). Off starts nothing. A priority starts ready work at that priority or higher, using the effective forge/next priority. Absent is off. The daemon reads legacy on as lowest.
 type AutopilotMode string
 
@@ -2028,29 +1988,29 @@ type AutopilotRoom struct {
 }
 
 type AutopilotRow struct {
-	// The issue or epic, as the forge names it (#123).
+	// The issue, as the forge names it (#123), or main for the folder's main-red pause.
 	Ref string `json:"ref"`
 
 	Kind AutopilotRowKind `json:"kind"`
 
 	State AutopilotRowState `json:"state"`
 
-	// Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `on hold`, `blocked by #n`, `paused: main red`, `paused: over budget`, `mode <minimum priority>`. Empty when it started.
+	// Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `on hold`, `main red`, `mode <minimum priority>`, `one lane a run`, `start failed: …`; for main, how long it has been red. Empty when it started.
 	Reason string `json:"reason"`
 
-	// The session Autopilot started for it; absent until it started one. For an epic whose lead keeps stopping, its last lead; for main, the open Fix main session (#8278).
+	// The session Autopilot started for it; absent until it started one. For main, the open Fix main session (#8278).
 	Session *UUID `json:"session,omitzero"`
 
 	Since Date `json:"since"`
 
-	// An epic paused over budget: its spend against its estimate (#8278).
+	// Unused since #10152 (no epics); older daemons set it for an epic paused over budget (#8278).
 	Budget *AutopilotBudget `json:"budget,omitzero"`
 
 	// For main red: the newest failed run of main on the forge (#8278).
 	URL *string `json:"url,omitzero"`
 }
 
-// A lead is for an epic; a lane is for an issue.
+// A lane is for an issue, and the main pause. Since #10152 Autopilot starts no lead: lead is only in rows of older daemons.
 type AutopilotRowKind string
 
 const AutopilotRowKindLead AutopilotRowKind = "lead"
@@ -2069,6 +2029,9 @@ type AutopilotSetRequest struct {
 	Folder URL `json:"folder"`
 
 	Mode AutopilotMode `json:"mode"`
+
+	// The label filter (#10152), any one of them; empty means every issue. Absent keeps the folder's current list.
+	Labels []string `json:"labels,omitzero"`
 }
 
 type AutopilotStatus struct {
@@ -2082,6 +2045,9 @@ type AutopilotStatus struct {
 
 	// What the folder and the machine allow now (#8278): places working, open PRs and capacity. Absent when Autopilot is off.
 	Room *AutopilotRoom `json:"room,omitzero"`
+
+	// The folder's label filter (#10152), any one of them; absent or empty means every issue.
+	Labels []string `json:"labels,omitzero"`
 }
 
 type BackgroundItem struct {
@@ -7579,6 +7545,9 @@ type FolderAutopilot struct {
 	SetBy string `json:"setBy"`
 
 	SetAt Date `json:"setAt"`
+
+	// The label filter (#10152): Autopilot starts a lane only for an issue that has any one of these labels. Absent or empty means every issue.
+	Labels []string `json:"labels,omitzero"`
 }
 
 type FolderHunk struct {
@@ -8483,15 +8452,17 @@ type ForgeNext struct {
 	Errors []ForgeListError `json:"errors,omitzero"`
 }
 
-// forge/next (#5689): the folder whose work is read. epic (an issue's lineage node) gives only that epic's children, or a standing epic's query (#3661). level epic gives the open epics instead of the issues, in the same order, to choose which epic gets a lead; it takes no epic. blocked includes blocked rows for Work Next.
+// forge/next (#5689): the folder's open issues that are ready, in one order: on hold last, then priority, size, age and number; a blocker takes the priority of the work that waits for it. blocked includes blocked rows for Work Next. Epics are gone (#10152): a call with level or epic gives no rows, until the clients stop sending them (#10154).
 type ForgeNextRequest struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
 
 	Folder string `json:"folder"`
 
+	// Deprecated (#10152): a call with it gives no rows.
 	Epic *LineageNode `json:"epic,omitzero"`
 
+	// Deprecated (#10152): a call with it gives no rows.
 	Level *string `json:"level,omitzero"`
 
 	Blocked *bool `json:"blocked,omitzero"`
@@ -9308,13 +9279,6 @@ type KeptRequestID struct {
 	ID UUID `json:"id"`
 }
 
-// What a lead leads (#7946, #8105): a lane (kind lane, the lane's lineage ref, as github:lane:owner/repo#name) or an issue (kind issue, its forge ref in the full form, as github:issue:owner/repo#12). An open issue can have a lead with no planning label and no sub-issues; labels never grant, change or remove a lead.
-type LeadTarget struct {
-	Kind string `json:"kind"`
-
-	Ref string `json:"ref"`
-}
-
 type Lease struct {
 	Resource ResourceName `json:"resource"`
 
@@ -9461,9 +9425,6 @@ type LineageCostNode struct {
 	// An issue's estimate when its work started (#3561), kept once made, for the estimate against the actual when it closes.
 	Estimate *LineageEstimateKept `json:"estimate,omitzero"`
 
-	// An epic's first landing forecast (#4526), kept once made, for the forecast against when it lands.
-	Forecast *LineageForecastKept `json:"forecast,omitzero"`
-
 	// A merged PR's files, by path, at most 100, as the forge said them when it merged (#4552), for the rework rate. Dropped 60 days after its merge.
 	Files []string `json:"files,omitzero"`
 
@@ -9585,7 +9546,7 @@ type LineageEndRequest struct {
 	Rel string `json:"rel"`
 }
 
-// lineage/estimate (#3559): what an issue or an epic will probably cost and take, from the closed issues like it on this machine (specs/3557-estimates/spec.md). An issue matches the closed issues with its type (bug or enhancement) and level (story, task, spike or bug); when fewer than 5 match, those with its type; then all of them (matchedBy says level, type or all). Only issues that closed with a merged PR that fixes them count, and no epic. Each figure is the median and the P10 to P90 range of the matches (8 in 10 like it land there), absent when fewer than 5 of them have it; with fewer than 5 closed issues in all there are no figures (closedIssues says how many there are). An epic adds up its open children by a simulation with a fixed seed: one match per child, 1,000 times. Its times follow its steps: the children of one step run at the same time, so a draw's time is the sum over the steps of its longest child. spent is what its closed children cost. landsAt is startAt (now when the request has none) plus the cycle time.
+// lineage/estimate (#3559): what an issue will probably cost and take, from the closed issues like it on this machine (specs/3557-estimates/spec.md). An issue matches the closed issues with its type (bug or enhancement) and level (story, task, spike or bug); when fewer than 5 match, those with its type; then all of them (matchedBy says level, type or all). Only issues that closed with a merged PR that fixes them count. Each figure is the median and the P10 to P90 range of the matches (8 in 10 like it land there), absent when fewer than 5 of them have it; with fewer than 5 closed issues in all there are no figures (closedIssues says how many there are). Estimates per epic are gone (#10156). landsAt is startAt (now when the request has none) plus the cycle time.
 type LineageEstimate struct {
 	Node LineageNode `json:"node"`
 
@@ -9595,16 +9556,13 @@ type LineageEstimate struct {
 	// epic, story, task, spike or bug, from its labels; absent with none.
 	Level *string `json:"level,omitzero"`
 
-	// An epic's child's step in its plan (forge/plan).
-	Step *int64 `json:"step,omitzero"`
-
 	// The closed issues there are to match, on this machine.
 	ClosedIssues int64 `json:"closedIssues"`
 
-	// An issue's rule: level (the same type and level), type or all. Absent for an epic, and with too few closed issues.
+	// An issue's rule: level (the same type and level), type or all. Absent with too few closed issues.
 	MatchedBy *string `json:"matchedBy,omitzero"`
 
-	// The closed issues the estimate used; for an epic, those its open children used, each once.
+	// The closed issues the estimate used.
 	Matches int64 `json:"matches"`
 
 	// Dollars, by currency, as LineageCost.cost.
@@ -9625,25 +9583,13 @@ type LineageEstimate struct {
 
 	LandsAt *LineageEstimateDates `json:"landsAt,omitzero"`
 
-	// An epic's children that are open.
-	OpenChildren *int64 `json:"openChildren,omitzero"`
-
-	// An epic's children that are closed.
-	ClosedChildren *int64 `json:"closedChildren,omitzero"`
-
-	// What an epic's closed children cost, each with the PRs that fix it.
-	Spent *LineageCost `json:"spent,omitzero"`
-
-	// An epic's open children, each estimated as an issue, in step order.
-	Children []LineageEstimate `json:"children,omitzero"`
-
-	// The estimate when work on it started (#3561), from the issues merged before then; absent before work starts. An issue's is kept in the cost store; an epic's is made from its plan's children, all open, at the epic's start.
+	// The estimate when work on it started (#3561), from the issues merged before then; absent before work starts. Kept in the cost store.
 	Kept *LineageEstimateKept `json:"kept,omitzero"`
 
-	// What a closed issue or epic took (#3561): an issue's own cost and its PRs'; an epic's, its own and every child's. Absent while open.
+	// What a closed issue or epic took (#3561): its own cost and its PRs'. Absent while open.
 	Actual *LineageCost `json:"actual,omitzero"`
 
-	// cost with the overhead loaded in (#4524), by currency: each figure times (1 + overhead.unlinkedRatio), and an epic's times (1 + overhead.epicRatio) too, as "direct $100, about $165 all in". Absent when cost is, or the overhead has no ratio.
+	// cost with the overhead loaded in (#4524), by currency: each figure times (1 + overhead.unlinkedRatio), as "direct $100, about $165 all in". Absent when cost is, or the overhead has no ratio.
 	Loaded map[string]LineageEstimateRange `json:"loaded,omitzero"`
 
 	// The overhead that loaded is made with (#4524), on this machine.
@@ -9716,7 +9662,7 @@ type LineageEstimateRange struct {
 	P90 float64 `json:"p90"`
 }
 
-// lineage/estimate (#3559): an issue or an epic, and when work on it starts, for landsAt (now when absent).
+// lineage/estimate (#3559): an issue, and when work on it starts, for landsAt (now when absent).
 type LineageEstimateRequest struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
@@ -9745,10 +9691,8 @@ type LineageFigures struct {
 	Delivery *LineageDelivery `json:"delivery,omitzero"`
 }
 
-// lineage/forecast (#4526; the method is specs/4533-forecasting/spec.md): what comes next, from this machine's totals. landings is the issues (not epics) that landed with a merged PR in the window of windowDays (14) before at, in the epic's repo when a node is asked for, else in every repo. milestone is the milestone asked for (#4620), whose landings are its repo's. lands is when the epic or the milestone lands; noForecast says why there is none (too little history, too few closed epics, nothing open). toComplete is the epic's estimate to complete, once three of its children closed with an estimate kept at their start. kept is the forecast kept on the epic's node, the first one made, so it can be scored when the epic lands. spend is what a week and a month cost at the window's pace, burn is each weekly allowance's pace, and serviceLevels is how long each level's issues took. Every figure says its window; a range is a probability, not a promise.
+// lineage/forecast (#4526; the method is specs/4533-forecasting/spec.md): what comes next, from this machine's totals. landings is the issues that landed with a merged PR in the window of windowDays (14) before at, in every repo, or in the milestone's repo when one is asked for. milestone is the milestone asked for (#4620). lands is when the milestone lands; noForecast says why there is none (too little history, nothing open). Forecasts per epic are gone (#10156). spend is what a week and a month cost at the window's pace, burn is each weekly allowance's pace, and serviceLevels is how long each level's issues took. Every figure says its window; a range is a probability, not a promise.
 type LineageForecast struct {
-	Node *LineageNode `json:"node,omitzero"`
-
 	Milestone *string `json:"milestone,omitzero"`
 
 	At Date `json:"at"`
@@ -9760,10 +9704,6 @@ type LineageForecast struct {
 	Lands *LineageForecastLands `json:"lands,omitzero"`
 
 	NoForecast *string `json:"noForecast,omitzero"`
-
-	ToComplete *LineageForecastToComplete `json:"toComplete,omitzero"`
-
-	Kept *LineageForecastKept `json:"kept,omitzero"`
 
 	Spend *LineageForecastSpend `json:"spend,omitzero"`
 
@@ -9816,22 +9756,7 @@ type LineageForecastBurn struct {
 	Lasts bool `json:"lasts"`
 }
 
-// An epic's landing forecast as it was made (#4526), kept once on its node, so it can be scored when the epic lands: the P50 and P85 dates, the window, the share and the open children then.
-type LineageForecastKept struct {
-	At Date `json:"at"`
-
-	P50 Date `json:"p50"`
-
-	P85 Date `json:"p85"`
-
-	WindowDays int64 `json:"windowDays"`
-
-	Share float64 `json:"share"`
-
-	Open int64 `json:"open"`
-}
-
-// When an epic lands (#4526, method H of specs/4533-forecasting/spec.md): a Monte Carlo of 1,000 draws with a fixed seed, each resampling hours of the window and keeping each landing in an hour with the chance share, until the open children are done. p50 and p85 are dates. share is the median share of the folder's landings that the closed epics had over their lives, from groups of them. open and closed are the children as the plan says now, with no growth for children not filed yet; stepsLeft is the blocked-by steps of the open ones, as context only: they do not enter the dates. For a milestone (#4620), open and closed are its items in the store, the share is the closed milestones', stepsLeft is 0, and growing says that less than half of its items have landed, so its scope is still growing (a milestone grows about 5× after its first issue): the dates are a floor.
+// When a milestone lands (#4620, method H of specs/4533-forecasting/spec.md): a Monte Carlo of 1,000 draws with a fixed seed, each resampling hours of the window and keeping each landing in an hour with the chance share, until its open items are done. p50 and p85 are dates. open and closed are its items in the store, share is the closed milestones' median share of the folder's landings over their lives, from groups of them, stepsLeft is 0, and growing says that less than half of its items have landed, so its scope is still growing (a milestone grows about 5× after its first issue): the dates are a floor.
 type LineageForecastLands struct {
 	Growing *bool `json:"growing,omitzero"`
 
@@ -9850,12 +9775,10 @@ type LineageForecastLands struct {
 	Groups int64 `json:"groups"`
 }
 
-// lineage/forecast (#4526): an epic, for when it lands and its estimate to complete; or a milestone (#4620), by name, for when it lands, in folder's repo (any repo without one); without either, only the spend, the burn and the service levels, over every repo. whatIf (#4531) asks for the same figures with another lane limit or runtime mix; a what-if forecast is never kept.
+// lineage/forecast (#4526): a milestone (#4620), by name, for when it lands, in folder's repo (any repo without one); without one, only the spend, the burn and the service levels, over every repo. whatIf (#4531) asks for the same figures with another lane limit or runtime mix. Forecasts per epic are gone (#10156).
 type LineageForecastRequest struct {
 	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
-
-	Node *LineageNode `json:"node,omitzero"`
 
 	// A milestone's name (#4620): its items are the store's issues in it. Not with node.
 	Milestone *string `json:"milestone,omitzero"`
@@ -9900,20 +9823,6 @@ type LineageForecastSpend struct {
 
 	// month, loaded as loadedWeek is.
 	LoadedMonth map[string]LineageEstimateRange `json:"loadedMonth,omitzero"`
-}
-
-// An epic's estimate to complete (#4526): dollars by currency, P10 to P90, for its open children and the lead. Each child's estimate is drawn from its matches and scaled by one factor per draw, shared by every child, lognormal from the closed children's actual over their kept estimate (ratio is its median, from closed of them). The lead's term is the epic's own cost over its closed children's, leadRatio, times the children's.
-type LineageForecastToComplete struct {
-	Cost map[string]LineageEstimateRange `json:"cost"`
-
-	Ratio float64 `json:"ratio"`
-
-	Closed int64 `json:"closed"`
-
-	LeadRatio float64 `json:"leadRatio"`
-
-	// cost with the overhead loaded in (#4524): times (1 + overhead.unlinkedRatio). The lead is in cost already, so not the epic ratio. Absent with no ratio.
-	Loaded map[string]LineageEstimateRange `json:"loaded,omitzero"`
 }
 
 // A what-if for lineage/forecast (#4531): lanes is a lane limit (below 1 is as the window ran), and mix is a runtime mix, each runtime's share of the working hours, scaled to add up to 1. Absent, each is as the window ran.
@@ -10034,26 +9943,6 @@ type LineagePRCI struct {
 	GreenAt *Date `json:"greenAt,omitzero"`
 }
 
-// lineage/plan (#7074): the cost rollups and direct session links for the requested children, in request order.
-type LineagePlan struct {
-	Children []LineagePlanChild `json:"children"`
-}
-
-// The cost and direct session links of one child. The rollup names the child.
-type LineagePlanChild struct {
-	Cost LineageCostRollup `json:"cost"`
-
-	Links []LineageLink `json:"links"`
-}
-
-// lineage/plan (#7074): the issue nodes in an epic's plan, at most 500.
-type LineagePlanRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Nodes []LineageNode `json:"nodes"`
-}
-
 // A node's title, state and labels from its connector (#3089), resolved and cached on the daemon so a lineage renderer shows "Fix flaky test" rather than its ref. state is open, closed or merged (a pull request's; an issue's is open or closed); absent when the connector does not say. labels is empty when it has none. Resolved for a GitHub or GitLab issue or pull request only; Linear and releases are not resolved yet.
 type LineageResolved struct {
 	Title string `json:"title"`
@@ -10079,14 +9968,7 @@ type LineageRuntimeCount struct {
 	Sessions int64 `json:"sessions"`
 }
 
-// One heading of a search for an epic (#3900): the epic or one of its sub-issues, and its title, absent while the host has not resolved it.
-type LineageSessionIssue struct {
-	Node LineageNode `json:"node"`
-
-	Title *string `json:"title,omitzero"`
-}
-
-// A session on the issue, and the issue it is on: the one asked for, or one of its sub-issues. A session on a PR is on the issue the PR fixes.
+// A session on the issue, and the issue it is on: the one asked for. A session on a PR is on the issue the PR fixes.
 type LineageSessionMatch struct {
 	AgentID UUID `json:"agentID"`
 
@@ -10144,12 +10026,9 @@ func (v *LineageSessionStateName) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// The sessions on this machine that lineage links to the issue, to its sub-issues or to their PRs, each once, on the first issue in issues they came by. limited says there were more sub-issues or sessions than are counted.
+// The sessions on this machine that lineage links to the issue or to its PRs, each once. limited says there were more sessions than are counted. Sub-issues are not searched (#10156).
 type LineageSessions struct {
 	Matches []LineageSessionMatch `json:"matches"`
-
-	// The issue asked for, then its sub-issues in the epic's order (#3900), each once, with its title when the host has it: the headings a search for an epic groups its sessions under. Only the issue asked for when it has no sub-issues; absent from a host too old to say.
-	Issues []LineageSessionIssue `json:"issues,omitzero"`
 
 	Limited *bool `json:"limited,omitzero"`
 }
@@ -10177,19 +10056,6 @@ type LineageSessionsRequest struct {
 	Project *string `json:"project,omitzero"`
 
 	Number int64 `json:"number"`
-}
-
-type LineageSetEpicEstimateRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Node LineageNode `json:"node"`
-
-	// A positive amount in US dollars.
-	Dollars float64 `json:"dollars"`
-
-	// Hours of work. Zero or more.
-	Hours float64 `json:"hours"`
 }
 
 // A session node's change of state, and when (#4275), as lineage/sync sends it. Only the ref, the state and the time: no title or text (principle 7).
@@ -11450,15 +11316,6 @@ type MachineArch string
 
 const MachineArchArm64 MachineArch = "arm64"
 const MachineArchAmd64 MachineArch = "amd64"
-
-// Start an Autopilot lead in a folder of the project on the destination machine.
-type MachineAutopilotLeadStart struct {
-	Host string `json:"host"`
-
-	Project string `json:"project"`
-
-	Start StartRequest `json:"start"`
-}
 
 // machines/botKey through machine/machines (#3950): one of the person's machines gives the bot's key, sealed, to another of theirs (copy), or tells it to forget it (drop). Exactly one of them.
 type MachineBotKey struct {
@@ -13571,7 +13428,7 @@ type NoticeLimits struct {
 	CooldownMinutes float64 `json:"cooldownMinutes"`
 }
 
-// What became of a notice an agent sent with `notify` (#2805): sent to where the person is, shown here (the person was looking at that chat), muted (#2003), or held in the cool-down.
+// What became of a notice an agent sent with `notify` (#2805): sent to where the person is, shown here (the person was looking at that chat), muted (legacy transcript entries), or held in the cool-down.
 type NoticeOutcome string
 
 const NoticeOutcomeSent NoticeOutcome = "sent"
@@ -17428,17 +17285,6 @@ type ReportExport struct {
 	Format ReportFormat `json:"format"`
 }
 
-// How the kept landing forecasts scored (#4528): of the epics that landed in the range with a forecast kept on their node (lineage/forecast's first one, #4526), how many landed by its P50 date and by its P85 date. A good P85 holds about 85% of the time, and a P50 about half. errorDays is the median of how many days the P50 date was off by. An epic lands when the last PR of it or its children merges.
-type ReportForecastScore struct {
-	Epics int64 `json:"epics"`
-
-	P50Held int64 `json:"p50Held"`
-
-	P85Held int64 `json:"p85Held"`
-
-	ErrorDays *float64 `json:"errorDays,omitzero"`
-}
-
 type ReportFormat string
 
 const ReportFormatCsv ReportFormat = "csv"
@@ -17796,12 +17642,6 @@ type ReportValue struct {
 
 	EstimateError *ReportEstimateError `json:"estimateError,omitzero"`
 
-	// How the kept landing forecasts of the epics that landed in the range scored (#4528); absent when none had one.
-	ForecastScore *ReportForecastScore `json:"forecastScore,omitzero"`
-
-	// The open epics in the scope (#4528), the most recently changed first, at most 20, so Reports ▸ Planning can ask lineage/forecast when each lands.
-	OpenEpics []LineageNode `json:"openEpics,omitzero"`
-
 	// The scope's delivery figures (#4555, epic #4551), a repo each: the repos with the most PRs merged in the 28 days to now, at most 3, the most first, whatever the range. Absent from a control plane before it; empty when no repo had a merge.
 	Delivery []ReportDelivery `json:"delivery,omitzero"`
 
@@ -17922,9 +17762,6 @@ type Request struct {
 	Answer *string `json:"answer,omitzero"`
 
 	DroppedWhy *RequestEndedWhy `json:"droppedWhy,omitzero"`
-
-	// Later (#4233): the request is still open, but out of Needs you, the counts and the notices until it comes back. Absent when it is not deferred; an answer or a drop clears it.
-	Deferred *RequestDeferral `json:"deferred,omitzero"`
 }
 
 // One of the answers: form for a question, a secret or a step (#3863); checklist and approval for a forge item (#3865); secretUse for the use of a secret with Ask before use (#4015).
@@ -17954,18 +17791,6 @@ type RequestChecklistLine struct {
 	Text string `json:"text"`
 
 	Done bool `json:"done"`
-}
-
-// When a deferred request comes back (#4233): at until, or when the person is next at the Mac (atMac: the Mac's presence changes from not here to here), whichever is first.
-type RequestDeferral struct {
-	Until *Date `json:"until,omitzero"`
-
-	AtMac *bool `json:"atMac,omitzero"`
-
-	// When it was deferred.
-	At Date `json:"at"`
-
-	By *AuditActor `json:"by,omitzero"`
 }
 
 // The part of a request that depends on its source.
@@ -18139,18 +17964,6 @@ type RequestsAnswer struct {
 	Answer RequestAnswer `json:"answer"`
 }
 
-// Later (#4233): until, atMac or both; until is after now.
-type RequestsDefer struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	ID UUID `json:"id"`
-
-	Until *Date `json:"until,omitzero"`
-
-	AtMac *bool `json:"atMac,omitzero"`
-}
-
 type RequestsDrop struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
@@ -18180,14 +17993,6 @@ type RequestsListState string
 const RequestsListStateOpen RequestsListState = "open"
 const RequestsListStateEnded RequestsListState = "ended"
 const RequestsListStateAll RequestsListState = "all"
-
-// Bring back now (#4233).
-type RequestsUndefer struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	ID UUID `json:"id"`
-}
 
 // What the control plane needs of a peer to route for it (#1748): a host without each of host is needsUpdate, and a client without each of client is answered -32008.
 type RequiredCapabilities struct {
@@ -19419,13 +19224,6 @@ type SessionParentSetBy string
 const SessionParentSetByPerson SessionParentSetBy = "person"
 const SessionParentSetByAgent SessionParentSetBy = "agent"
 
-// under: under parentID; top: at the top, the starter ignored; starter: back under its starter (parent cleared).
-type SessionPlacement string
-
-const SessionPlacementUnder SessionPlacement = "under"
-const SessionPlacementTop SessionPlacement = "top"
-const SessionPlacementStarter SessionPlacement = "starter"
-
 // A session's priority (#5846): the same levels as an issue's (ForgeItem.priority), in the order urgent, high, medium, none, low, lowest.
 type SessionPriority string
 
@@ -19633,15 +19431,6 @@ type SetLimitsRequest struct {
 	DailyTokens *int64 `json:"dailyTokens,omitzero"`
 }
 
-type SetMutedRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	AgentID UUID `json:"agentID"`
-
-	Muted bool `json:"muted"`
-}
-
 type SetOptionRequest struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
@@ -19660,21 +19449,6 @@ type SetPRCostCommentRequest struct {
 	Folder URL `json:"folder"`
 
 	PrCostComment PRCostComment `json:"prCostComment"`
-}
-
-// agents/setParent (#7538).
-type SetParentRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	AgentID UUID `json:"agentID"`
-
-	Placement SessionPlacement `json:"placement"`
-
-	ParentID *UUID `json:"parentID,omitzero"`
-
-	// The child's revision the client saw; a later one refuses with changedElsewhere.
-	ExpectedRevision *int64 `json:"expectedRevision,omitzero"`
 }
 
 type SetPinnedRequest struct {
@@ -20740,7 +20514,11 @@ type StartRequest struct {
 	// The priority set on the new session (#5847), as agents/setPriority sets it; absent, it follows its issue, then its starter.
 	Priority *SessionPriority `json:"priority,omitzero"`
 
+	// Historical persona identifier. New starts ignore it.
 	Persona *string `json:"persona,omitzero"`
+
+	// Marks a lane started by Autopilot for project limits.
+	AutopilotLane *bool `json:"autopilotLane,omitzero"`
 
 	// The values in the shared words (#2658). With runtimeID auto, the daemon picks the runtime (FR-006).
 	Levels *Levels `json:"levels,omitzero"`
@@ -20762,7 +20540,7 @@ type StartRequest struct {
 	// The line the control plane made when Auto picked this machine (#5375), "Auto chose Mac mini: you last started here.": the session's chat says it first. A client sends what sessions/previewStart gave in text.
 	AutoChose *string `json:"autoChose,omitzero"`
 
-	// Puts the new session under this parent, with the checks of agents/setParent: a live session on this host, within the depth and child limits.
+	// Puts the new session under this parent: a live session on this host, within the depth and child limits.
 	ParentID *UUID `json:"parentID,omitzero"`
 
 	WorksOn []SessionRefInput `json:"worksOn,omitzero"`
@@ -22560,79 +22338,6 @@ type WhatsAppProjectMessage struct {
 	ReplyTo string `json:"replyTo"`
 }
 
-// work/confirm-lead (#8108), Confirm existing lead: make session the target's one lead, the lead it has or a session that claims it. The other claims leave the target's record; their sessions and work stay as they are. folder is a folder on this machine: its project (else the folder) is the scope.
-type WorkConfirmLeadRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Target LeadTarget `json:"target"`
-
-	Folder URL `json:"folder"`
-
-	Session UUID `json:"session"`
-}
-
-// A target's lead, as the authority for the target's scope (the person's project, else the local folder) keeps it (#8105): one record for each target. session is the lead session's ID, reserved before its start went in the queue; machine is the ID of the machine it is on now (it changes when the session moves, and the session ID stays). state: pending (reserved, the start not yet made), queued (waiting for a place), active (the session is there) or ended (the last lead, kept at most 90 days). version goes up with each change.
-type WorkLead struct {
-	Target LeadTarget `json:"target"`
-
-	Session UUID `json:"session"`
-
-	Machine string `json:"machine"`
-
-	State WorkLeadState `json:"state"`
-
-	Version int64 `json:"version"`
-
-	UpdatedAt Date `json:"updatedAt"`
-}
-
-// work/lead's answer (#8105, #8108): the target's lead, or none when the target has none or only an ended one more than 90 days old. autopilot says Autopilot may start and restart this issue's lead: the person chose it (work/set-issue-lead-autopilot), or the old Autopilot's open work was brought in at the cutover; a start by hand needs no such choice. conflicts are other sessions that claim the target, found when the old leads were brought in: the target takes no new start until a person confirms one lead (work/confirm-lead); both sessions and their work stay. cutover says every machine of the scope brought its old leads in, so every start goes through the target records; until then waitingFor names the machines not yet heard from, and a start is deferred.
-type WorkLeadAnswer struct {
-	Lead *WorkLead `json:"lead,omitzero"`
-
-	Autopilot *bool `json:"autopilot,omitzero"`
-
-	Conflicts []WorkLeadClaim `json:"conflicts,omitzero"`
-
-	Cutover *bool `json:"cutover,omitzero"`
-
-	WaitingFor []string `json:"waitingFor,omitzero"`
-}
-
-// A session that claims a target it does not lead (#8108): an old lead session brought in when the target had another lead already. machine is the machine it is on.
-type WorkLeadClaim struct {
-	Session UUID `json:"session"`
-
-	Machine string `json:"machine"`
-
-	State WorkLeadState `json:"state"`
-}
-
-// Why work/start-lead started nothing (#8105). full: the scope has its 2,000 lead records, and the current leads stay; closed: the target is closed, deleted or not there; unavailable: the scope's authority (the control plane, for a project joined to one) cannot be reached now, so the start is deferred: nothing was reserved, and the same call again (the same request ID) may start it; invalid: the call is not one that can start a lead; deferred (#8108): a machine of the project has not brought its old leads in yet, so a start could make a second lead, and nothing was reserved; conflict (#8108): two sessions claim the target, and a person confirms one with work/confirm-lead first.
-type WorkLeadRefusal struct {
-	Code string `json:"code"`
-
-	Message string `json:"message"`
-}
-
-// work/lead (#8105): read one target's lead. folder is a folder on this machine: its project (else the folder itself) is the scope.
-type WorkLeadRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Target LeadTarget `json:"target"`
-
-	Folder URL `json:"folder"`
-}
-
-type WorkLeadState string
-
-const WorkLeadStatePending WorkLeadState = "pending"
-const WorkLeadStateQueued WorkLeadState = "queued"
-const WorkLeadStateActive WorkLeadState = "active"
-const WorkLeadStateEnded WorkLeadState = "ended"
-
 // How a turn ended (#1916): only a question needs the person. A value this build does not know, such as an old record's `blocked`, `stuck` or `partly_done`, reads as `done`.
 type WorkOutcome string
 
@@ -22669,43 +22374,6 @@ type WorkReport struct {
 	Block *Block `json:"block,omitzero"`
 }
 
-// work/set-issue-lead-autopilot (#8108): the person's choice whether Autopilot may start and restart this issue's lead in the background. A label never makes this choice, and a start by hand needs none. target is an issue. folder is a folder on this machine: its project (else the folder) is the scope.
-type WorkSetIssueLeadAutopilotRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Target LeadTarget `json:"target"`
-
-	Folder URL `json:"folder"`
-
-	Autopilot bool `json:"autopilot"`
-}
-
-// work/start-lead's answer (#8105): the target's lead (started says this call made it; a lead already there or queued, from any start path or any folder of the project, comes back with started false), or why nothing started.
-type WorkStartLead struct {
-	Lead *WorkLead `json:"lead,omitzero"`
-
-	Started *bool `json:"started,omitzero"`
-
-	Refusal *WorkLeadRefusal `json:"refusal,omitzero"`
-}
-
-// work/start-lead (#8105): start the target's lead, through the one reservation of the target. folder is a folder on this machine; the session starts there, and its project (else the folder) is the scope. requestId is the caller's: a retry with the same one gets the same session. start is the new-session form (Start lead's prompt, labels and work refs); with none, the daemon writes one from the target. runtimeId is the runtime, Auto when none.
-type WorkStartLeadRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Target LeadTarget `json:"target"`
-
-	Folder URL `json:"folder"`
-
-	RequestId UUID `json:"requestId"`
-
-	Start *ForgeStart `json:"start,omitzero"`
-
-	RuntimeId *string `json:"runtimeId,omitzero"`
-}
-
 type Workflow struct {
 	WorkflowID string `json:"workflowID"`
 
@@ -22737,9 +22405,6 @@ type Workflow struct {
 
 	// `continue-when-back: true`: a run's turn refused for a spent allowance waits for it at once, as if the person had chosen Continue (#1918).
 	ContinueWhenBack *bool `json:"continueWhenBack,omitzero"`
-
-	// `muted: true`: every run of the workflow starts muted (#2003), and muting or unmuting the workflow mutes or unmutes its runs.
-	Muted *bool `json:"muted,omitzero"`
 
 	// runs-on: (#1761, FR-034), which replaced hosts:: labels a machine must all have to run it: its id, its os (macos, linux), its provider, and its user's or bot's name. None runs on every machine of each person who turned it on.
 	RunsOn []string `json:"runsOn,omitzero"`
@@ -22937,17 +22602,6 @@ type WorkflowMode string
 const WorkflowModeNew WorkflowMode = "new"
 const WorkflowModeStanding WorkflowMode = "standing"
 const WorkflowModeTriggering WorkflowMode = "triggering"
-
-type WorkflowMuteRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Folder URL `json:"folder"`
-
-	WorkflowID string `json:"workflowID"`
-
-	Muted bool `json:"muted"`
-}
 
 type WorkflowOffReason string
 

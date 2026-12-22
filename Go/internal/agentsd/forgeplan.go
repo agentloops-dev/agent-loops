@@ -23,10 +23,6 @@ var forgeLevels = []string{"epic", "story", "task", "spike"}
 // featurePrefix starts a feature's label.
 const featurePrefix = "feature:"
 
-// Features are read from the newest epics and open issues, at most featureEpicPages pages of
-// forgeListMost of each.
-const featureEpicPages = 5
-
 func (d *Daemon) registerForgePlans() {
 	On(d, wire.CallForgePlan, func(ctx context.Context, _ *Client, r wire.ForgePlanRequest) (wire.ForgePlan, error) {
 		return d.forgePlan(ctx, r)
@@ -279,16 +275,13 @@ func planStepOf(n int, c *planChild, in map[wire.LineageNode]int, step []int) (i
 	return s, true
 }
 
-// leadOf prefers the session that holds the epic's lead target (#8108), then a running lead
-// of the epic, then the newest lead.
-func (d *Daemon) leadOf(epic wire.ForgeItem) *wire.ForgeLead { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
+// leadOf prefers a running lead of the epic, then the newest lead.
+func (d *Daemon) leadOf(epic wire.ForgeItem) *wire.ForgeLead { //nolint:gocritic // hugeParam: the body passes its own copy on
 	var best *wire.Agent
-	holds := func(a *wire.Agent) bool { return a.LeadTarget != nil && a.LeadTarget.Ref == epic.Node.Ref }
 	for _, a := range d.epicLeads(epic, false) {
 		switch {
-		case best == nil, holds(a) && !holds(best):
+		case best == nil:
 			best = a
-		case holds(a) != holds(best):
 		case holdsRuntime(a.State) && !holdsRuntime(best.State) ||
 			holdsRuntime(a.State) == holdsRuntime(best.State) && a.CreatedAt > best.CreatedAt:
 			best = a

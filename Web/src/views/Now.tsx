@@ -6,10 +6,8 @@
 import { createContext, type ComponentChildren } from "preact";
 import { useContext } from "preact/hooks";
 import { useSignal } from "@preact/signals";
-import type { Agent, LeadTarget } from "../protocol/generated";
+import type { Agent } from "../protocol/generated";
 import { goalBudgetFraction, goalIsStopped, goalProgress, goalStatusWord, goalSummary } from "../model/goal";
-import { leadTargetHref, leadTargetName, leadsFlag } from "../model/leadTargets";
-import { flagOn } from "../model/featureFlags";
 import { nowShowLess, nowShowMore } from "../model/nowWords";
 import { Icon } from "./Icon";
 
@@ -59,26 +57,12 @@ export function NowBar({ fraction, label }: { fraction: number; label?: string }
  */
 export function NowTop({ agent }: { agent: Agent | undefined }) {
   const goal = agent?.goal;
-  const lead = agent && flagOn(leadsFlag) ? agent.leadTarget : undefined;
-  if (!goal && !lead) return null;
+  if (!goal) return null;
   return (
     <div class="now-top">
       <div class="now-card">
-        {lead && <LeadRow target={lead} />}
-        {goal && <GoalRow agent={agent!} />}
+        <GoalRow agent={agent!} />
       </div>
-    </div>
-  );
-}
-
-/** "Leading <target>": a lead session links back to the issue or lane it leads (#8107). */
-function LeadRow({ target }: { target: LeadTarget }) {
-  return (
-    <div class="now-row lead-row">
-      <span class="now-line">
-        <Icon name="target" class="now-mark" />
-        <span class="now-step">Leading <a href={leadTargetHref(target)}>{leadTargetName(target)}</a></span>
-      </span>
     </div>
   );
 }

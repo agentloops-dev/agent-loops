@@ -63,7 +63,7 @@ func (d *Daemon) estimateIssueTool(caller wire.UUID, args map[string]json.RawMes
 	if err != nil {
 		return "", err
 	}
-	// The plan read fresh, not the minute's copy: a lead asks just after it closes the epic.
+	// The issue read fresh, not the minute's copy: an agent asks just after it closes the issue.
 	key, _ := json.Marshal([]any{"forge/plan", node.Ref})
 	d.forgeMu.Lock()
 	delete(d.forgeCache, string(key))
@@ -77,7 +77,7 @@ func (d *Daemon) estimateIssueTool(caller wire.UUID, args map[string]json.RawMes
 	return estimateWords(&e), nil
 }
 
-// estimateWords is an estimate as the agent reads it: the figures, what an epic spent, and once
+// estimateWords is an estimate as the agent reads it: the figures, and once
 // closed the line "Estimated $X, Zh of work; actual $A, Hh of work" to say as it is.
 func estimateWords(e *wire.LineageEstimate) string {
 	var b strings.Builder
@@ -86,9 +86,6 @@ func estimateWords(e *wire.LineageEstimate) string {
 		head += " (" + *e.Level + ")"
 	}
 	fmt.Fprintf(&b, "%s\n", head)
-	if e.OpenChildren != nil || e.ClosedChildren != nil {
-		fmt.Fprintf(&b, "Children: %d open, %d closed.\n", countOf(e.OpenChildren), countOf(e.ClosedChildren))
-	}
 	if e.Actual != nil {
 		if line := actualLine(e); line != "" {
 			fmt.Fprintf(&b, "Closed. %s.\n", line)
@@ -97,23 +94,12 @@ func estimateWords(e *wire.LineageEstimate) string {
 				amountsWords(e.Actual.Cost), durationWords(e.Actual.WorkingSeconds))
 		}
 	}
-	if e.Spent != nil {
-		fmt.Fprintf(&b, "Spent on its closed children: %s.\n", amountsWords(e.Spent.Cost))
-	}
 	if !estimateHasFigures(e) {
-		if e.OpenChildren != nil && *e.OpenChildren == 0 {
-			b.WriteString("No open children, so nothing is left to estimate.")
-		} else {
-			fmt.Fprintf(&b, "Not enough past work to estimate: %d closed issues on this machine, and an estimate needs 5 like it.", e.ClosedIssues)
-		}
+		fmt.Fprintf(&b, "Not enough past work to estimate: %d closed issues on this machine, and an estimate needs 5 like it.", e.ClosedIssues)
 		return b.String()
 	}
-	what := "Estimate"
-	if e.OpenChildren != nil {
-		what = fmt.Sprintf("Estimate for the %d open children", *e.OpenChildren)
-	}
-	fmt.Fprintf(&b, "%s, the median and in brackets the range 8 in 10 like it land in, from %d closed issues (matched by %s):\n",
-		what, e.Matches, estimateMatchedWords(e.MatchedBy))
+	fmt.Fprintf(&b, "Estimate, the median and in brackets the range 8 in 10 like it land in, from %d closed issues (matched by %s):\n",
+		e.Matches, estimateMatchedWords(e.MatchedBy))
 	for _, c := range sortedKeys(e.Cost) {
 		r := e.Cost[c]
 		fmt.Fprintf(&b, "- Cost: %s (%s to %s)\n", costWords(r.Median, c), costWords(r.P10, c), costWords(r.P90, c))
@@ -172,11 +158,4 @@ func estimateMatchedWords(by *string) string {
 		return "the same type"
 	}
 	return "all closed issues"
-}
-
-func countOf(n *int64) int64 {
-	if n == nil {
-		return 0
-	}
-	return *n
 }

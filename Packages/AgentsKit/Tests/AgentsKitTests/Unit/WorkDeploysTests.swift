@@ -57,6 +57,23 @@ struct WorkDeploysTests {
         #expect(WorkDeploys.cellLabel(component: "Docs", environment: "testflight", []) == "Docs in testflight: none")
     }
 
+    /// Find on the page (#10013): component, environment, labels and versions, every word, any case.
+    @Test func findKeepsTargetsWithEveryWord() {
+        let targets = [
+            Self.target("Remote", "app-store", .production, live: [("v0.18.0", "aaa", 100, Self.t0)]),
+            Self.target("Mac app", "github-releases", .production, labels: ["region": "eu"],
+                        live: [("v0.19.0", "bbb", 100, Self.t0)], next: [("v0.20.0", .waiting)]),
+        ]
+        let names = { (find: String) in WorkDeploys.found(targets, find: find).map { WorkDeploys.componentName($0.target.component) } }
+        #expect(names("") == ["Remote", "Mac app"])
+        #expect(names("  ") == ["Remote", "Mac app"])
+        #expect(names("remote") == ["Remote"])
+        #expect(names("APP-STORE") == ["Remote"])
+        #expect(names("region eu") == ["Mac app"])
+        #expect(names("v0.20") == ["Mac app"])
+        #expect(names("mac v0.18").isEmpty)
+    }
+
     @Test func twoMachinesKeepTheNewerTarget() {
         let old = Self.target("Remote", "testflight", .testing, live: [("v0.17.0", "aaa", 100, Self.t0)])
         let new = Self.target("Remote", "testflight", .testing, live: [("v0.18.0", "bbb", 100, Self.t0.addingTimeInterval(60))])

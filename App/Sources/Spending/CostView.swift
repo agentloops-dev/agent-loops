@@ -8,6 +8,9 @@ import SwiftUI
 /// the tab before.
 struct CostView: View {
     @Environment(AppModel.self) private var model
+    /// The tab, when the page keeps it, as the main window's Reports does (#10016); nil is the
+    /// app's page state, so each tab is a place in the window's history.
+    var picked: Binding<CostTab>?
     /// The oldest read of what the tab shows, sent up by its parts (`LastUpdateRead`, #8616).
     @State private var read: Date?
 
@@ -39,7 +42,7 @@ struct CostView: View {
     }
 
     private var tab: Binding<CostTab> {
-        Binding(get: { model.costTab ?? .spend }, set: { model.sidebarItem = $0.item })
+        picked ?? Binding(get: { model.costTab ?? .spend }, set: { model.sidebarItem = $0.item })
     }
 }
 

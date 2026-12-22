@@ -63,7 +63,7 @@ struct AddMachineSheet: View {
 
     @ViewBuilder
     private func machineForm(_ provider: ProviderID) -> some View {
-        if coderOn, let summary = control.providers.first(where: { $0.id == provider }), CoderSetupWords.isGuided(summary) {
+        if let summary = control.providers.first(where: { $0.id == provider }), CoderSetupWords.isGuided(summary) {
             // A guided Coder provider (#7801): Choose a machine, then Set up.
             CoderSetupSheet(control: control, step: .choose(provider), close: { dismiss() })
         } else {
@@ -82,11 +82,9 @@ struct AddMachineSheet: View {
     // MARK: Choose a way
 
     /// A guided Coder provider makes machines from its workspaces and templates (#7801).
-    @AppStorage(FeatureFlag.coderSetup.key, store: WindowDefaults.store) private var coderOn = false
-
     private var makers: [DaemonAPI.ProviderSummary] {
         AddMachine.makers(control.providers)
-            + (coderOn ? control.providers.filter { CoderSetupWords.isGuided($0) && $0.usable && !$0.capabilities.contains("create") } : [])
+            + control.providers.filter { CoderSetupWords.isGuided($0) && $0.usable && !$0.capabilities.contains("create") }
     }
     private var chosenMaker: ProviderID? { picked.flatMap { id in makers.first { $0.id == id }?.id } ?? makers.first?.id }
 

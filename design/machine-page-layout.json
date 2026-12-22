@@ -4,6 +4,6 @@
     { "id": "capacity", "sections": ["disks"] },
     { "id": "software", "sections": ["agents", "runtimes"] },
     { "id": "identityLinks", "sections": ["labels", "providerLink", "yourSetup"] },
-    { "id": "controlPlane", "sections": ["controlFigures", "controlMove"] }
+    { "id": "controlPlane", "sections": ["controlMove"] }
   ]
 }

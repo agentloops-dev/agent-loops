@@ -77,7 +77,7 @@ extension AppModel {
             return total + max(0, count + terminalCount)
         }
         let machines = ((hasMacHost ? [MachineRef.mac] : []) + hosts.servers)
-            .count { !showsControlPlanePage($0) && need(of: $0) != nil }
+            .count { need(of: $0) != nil }
         return WelcomeRail.Needs(projectRequests: projectRequests, machines: machines,
                                  askingCards: askingAccountCards { _ in true })
     }

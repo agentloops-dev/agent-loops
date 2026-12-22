@@ -659,7 +659,7 @@ export const newerReadyMadeSentence = "A newer ready-made version is available";
 export const newerReadyMadeDetail = "You edited your copy, so it was not updated";
 /** WorkflowSummary's two buttons under that line (#4075). */
 export const takeReadyMadeTitle = "Take the New Version";
-export const takeReadyMadeHelp = "Write the ready-made version over your copy. It keeps whether it is on, archived or muted, and waits for your approval";
+export const takeReadyMadeHelp = "Write the ready-made version over your copy. It keeps whether it is on or archived, and waits for your approval";
 export const keepEditedTitle = "Keep My Copy";
 export const keepEditedHelp = "Keep your copy as it is, and say no more of this version";
 

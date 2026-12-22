@@ -1,6 +1,6 @@
 import Foundation
 
-/// The words for an estimate (#3560) on Work's issue and epic pages and in an epic's Plan, from
+/// The words for an estimate (#3560) on Work's issue page, from
 /// `lineage/estimate` (#3559), as `Web/src/model/estimate.ts` has them on the web page. The
 /// figures are dollars, output tokens and the agents' working time. The line says a range with its
 /// typical value, rounded to one significant figure, as the median is often off by ×1.7 (#4530);
@@ -15,18 +15,12 @@ public enum EstimateWords {
         !(e.cost ?? [:]).isEmpty || e.outputTokens != nil || e.workingSeconds != nil
     }
 
-    /// Whether the page shows an estimate for it: an issue, or an epic with open children.
-    public static func shows(_ e: Estimate) -> Bool {
-        e.openChildren.map { $0 > 0 } ?? true
-    }
-
     /// The page's line: "Estimate: $1 to $10, typically $3; 30 min to 6 hours of agents' compute time
-    /// (from 31 closed stories)"; for an epic, "Estimate for 3 open children: …". Output tokens show
+    /// (from 31 closed stories)". Output tokens show
     /// only when there is no cost or time. With too little history, "Not enough past work to
     /// estimate" and nothing else.
     public static func line(_ e: Estimate) -> String {
         guard hasFigures(e) else { return notEnough }
-        let head = e.openChildren.map { "Estimate for \(plural($0, "open child", "open children"))" } ?? "Estimate"
         var parts: [String] = []
         let priced = (e.cost ?? [:]).sorted { $0.key < $1.key }
         if !priced.isEmpty {
@@ -39,15 +33,7 @@ public enum EstimateWords {
         if parts.isEmpty, let t = e.outputTokens {
             parts.append("\(UsageChart.tokenWords(t.p10)) to \(UsageChart.tokenWords(t.p90)) output tokens")
         }
-        return "\(head): \(parts.joined(separator: "; ")) (from \(source(e)))"
-    }
-
-    /// What an epic's closed children spent: "Spent $4.10 on 2 closed children"; nil for an issue
-    /// or with nothing spent.
-    public static func spentWords(_ e: Estimate) -> String? {
-        guard let spent = e.spent, ReportValueWords.spent(spent) else { return nil }
-        let on = e.closedChildren.map { " on \(plural($0, "closed child", "closed children"))" } ?? ""
-        return "Spent \(ReportValueWords.cost(spent))\(on)"
+        return "Estimate: \(parts.joined(separator: "; ")) (from \(source(e)))"
     }
 
     /// The range, for the line's help: "8 in 10 like it: $1.10 to $9.80, 12K to 140K output
@@ -61,19 +47,7 @@ public enum EstimateWords {
         return words
     }
 
-    /// A child's estimate in an epic's Plan, rounded as the line is: "est. $3 · 2 hours"; nil with
-    /// no figures.
-    public static func childWords(_ e: Estimate) -> String? {
-        guard hasFigures(e) else { return nil }
-        var parts: [String] = []
-        let priced = (e.cost ?? [:]).sorted { $0.key < $1.key }
-        if !priced.isEmpty { parts.append(priced.map { rough($0.value.median, $0.key) }.joined(separator: " + ")) }
-        if let w = e.workingSeconds { parts.append(roughTime(w.median, w.median)) }
-        if parts.isEmpty, let t = e.outputTokens { parts.append("\(UsageChart.tokenWords(t.median)) output tokens") }
-        return "est. " + parts.joined(separator: " · ")
-    }
-
-    /// A closed issue's or epic's estimate against what it took (#3561): "Estimated $3.20, 2h 10m
+    /// A closed issue's estimate against what it took (#3561): "Estimated $3.20, 2h 10m
     /// of work; actual $4.10, 3h of work". Nil while open, before work started, or when the
     /// estimate then had no figures.
     public static func actualWords(_ e: Estimate) -> String? {

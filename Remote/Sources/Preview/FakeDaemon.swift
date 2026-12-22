@@ -202,11 +202,6 @@ private actor FakeState {
                 await change(request?.agentID) { $0.isUnread = request?.unread == true }
                 return .success(.object([:]))
 
-            case DaemonAPI.Method.agentsSetMuted:
-                let request = try params?.decode(DaemonAPI.SetMutedRequest.self)
-                await change(request?.agentID) { $0.isMuted = request?.muted == true }
-                return .success(.object([:]))
-
             // Priority ▸ (#5849): set wins; cleared, a scratch session has no issue to follow.
             case DaemonAPI.Method.agentsSetPriority:
                 let request = try params?.decode(DaemonAPI.SetPriorityRequest.self)
@@ -356,13 +351,13 @@ private actor FakeState {
             guard project == .string(reportProject) else {
                 throw JSONRPCError(code: -32602, message: "Expected the source project")
             }
-            let epic = DaemonAPI.ForgeItem(node: .init(kind: "issue", ref: "github:issue:example/harbor#41"),
-                                           title: "Ship the Harbor dashboard", state: "open", updatedAt: now, level: "epic")
+            let issue = DaemonAPI.ForgeItem(node: .init(kind: "issue", ref: "github:issue:example/harbor#41"),
+                                            title: "Ship the Harbor dashboard", state: "open", updatedAt: now)
             let wait = try JSONValue.object([
                 "ref": .string(lighthouseRef), "title": .string("Open the Lighthouse API"),
                 "why": .string("open"), "workedOn": .array([]),
             ]).decode(DaemonAPI.ForgeNextWait.self)
-            let row = DaemonAPI.ForgeNextRow(item: epic, place: 1, reasons: ["blocked by #88"], ready: false, waitsFor: [wait])
+            let row = DaemonAPI.ForgeNextRow(item: issue, place: 1, reasons: ["blocked by #88"], ready: false, waitsFor: [wait])
             return try JSONValue.encoding(DaemonAPI.ForgeNext(rows: [row], readAt: now))
         case DaemonAPI.Method.forgeIssue:
             let request = try params?.decode(DaemonAPI.ForgeItemRequest.self)

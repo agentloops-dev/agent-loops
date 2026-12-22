@@ -131,25 +131,19 @@ func mainCurrency(c wire.LineageCost) string {
 	return best
 }
 
-// LoadFactor is what a direct figure is times all in: 1 + the unlinked ratio, and for an
-// epic's plan, which leaves its lead out, times 1 + the epic ratio. Not ok without an
-// unlinked ratio.
-func LoadFactor(o *wire.LineageOverhead, epic bool) (float64, bool) {
+// LoadFactor is what a direct figure is times all in: 1 + the unlinked ratio. Not ok without
+// an unlinked ratio.
+func LoadFactor(o *wire.LineageOverhead) (float64, bool) {
 	if o.UnlinkedRatio == nil {
 		return 0, false
 	}
-	f := 1 + *o.UnlinkedRatio
-	if epic && o.EpicRatio != nil {
-		f *= 1 + *o.EpicRatio
-	}
-	return f, true
+	return 1 + *o.UnlinkedRatio, true
 }
 
-// Load puts on e its cost loaded with o, and o (#4524). An epic's cost is its open children's
-// only, so it is loaded with the epic ratio too.
-func Load(e *wire.LineageEstimate, o wire.LineageOverhead, epic bool) { //nolint:gocritic // hugeParam: exported, and agentsd passes the overhead as a value
+// Load puts on e its cost loaded with o, and o (#4524).
+func Load(e *wire.LineageEstimate, o wire.LineageOverhead) { //nolint:gocritic // hugeParam: exported, and agentsd passes the overhead as a value
 	e.Overhead = &o
-	f, ok := LoadFactor(&o, epic)
+	f, ok := LoadFactor(&o)
 	if !ok || len(e.Cost) == 0 {
 		return
 	}
@@ -168,16 +162,13 @@ func LoadRanges(m map[string]wire.LineageEstimateRange, f float64) map[string]wi
 	return out
 }
 
-// LoadForecast puts on f its loaded figures and o (#4524): the estimate to complete and the
-// spend, times 1 + the unlinked ratio. The estimate to complete has the lead's term already.
+// LoadForecast puts on f its loaded figures and o (#4524): the spend, times 1 + the unlinked
+// ratio.
 func LoadForecast(f *wire.LineageForecast, o wire.LineageOverhead) { //nolint:gocritic // hugeParam: exported, and agentsd passes the overhead as a value
 	f.Overhead = &o
-	factor, ok := LoadFactor(&o, false)
+	factor, ok := LoadFactor(&o)
 	if !ok {
 		return
-	}
-	if f.ToComplete != nil {
-		f.ToComplete.Loaded = LoadRanges(f.ToComplete.Cost, factor)
 	}
 	if f.Spend != nil {
 		f.Spend.LoadedWeek, f.Spend.LoadedMonth = LoadRanges(f.Spend.Week, factor), LoadRanges(f.Spend.Month, factor)

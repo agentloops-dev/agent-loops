@@ -25,7 +25,6 @@ import { DeliveryPage } from "./Delivery";
 import { WorkList, WorkPage } from "./Work";
 import { WorkReleasePage } from "./WorkRelease";
 import { WorkNext } from "./WorkNext";
-import { WorkAutopilot } from "./WorkAutopilot";
 import { WorkDeploysPage } from "./WorkDeploysPage";
 import { DocPage, DocsList } from "./Docs";
 import { ConversationPage, MessagesList } from "./Messages";
@@ -34,8 +33,6 @@ import { runningLineOf } from "../model/machineSessions";
 import { machineNeed, machineNeedLine } from "./OfflineStrip";
 import { MachinesList } from "./MachinesList";
 import { MachineRow, MakingRow } from "./MachineRow";
-import { ControlPlanePage, ControlPlaneRow, controlPlaneTitle, isControlPlaneOnly, runsControlPlane } from "./ControlPlane";
-import { agentsRowLine, lookOn } from "../model/controlPlaneMachine";
 import { machineShownStatus } from "../model/machineSetup";
 import { deleteMakingQuestion, joinTrustQuestion, type MachineMaking, makingRows, newMachineItems } from "../model/machineRow";
 import { holdForMenu, isMenuKey, openContextMenu, type MenuItem } from "./ContextMenu";
@@ -155,24 +152,12 @@ function machineNeedWords(store: Store, host: string): string | null {
   const row = store.hosts.value.find((h) => h.id === host);
   const need = row ? needOf(store, row) : null;
   if (!row) return null;
-  // "Control plane near capacity", when it runs the control plane too and needs nothing more urgent (#6592).
-  const control = runsControlPlane(store, host) ? agentsRowLine(lookOn(host, store.hosts.value)) : null;
   // Nothing wrong: how many sessions run, or wait, on it (#5490, #8205), from the count the machine's page reads.
   const counts = store.sessionsByMachine.value[host];
   const status = machineShownStatus(row.setup, store.machineStatusOnline(host));
   const words = status.kind !== "online" ? status.text
-    : need ? machineNeedLine(need, row) : control
-      ?? runningLineOf({ running: counts?.working ?? 0, waiting: counts?.waiting ?? 0 });
+    : need ? machineNeedLine(need, row) : runningLineOf({ running: counts?.working ?? 0, waiting: counts?.waiting ?? 0 });
   return words || null;
-}
-
-/** The machines that run the control plane first (#6592), when the person sees them as such; a machine that runs only
- * the control plane is called Control plane. */
-function controlFirst(store: Store, pages: NavPage[]): NavPage[] {
-  const runs = (p: NavPage) => p.draw.kind === "machine" && runsControlPlane(store, p.draw.host);
-  const named = (p: NavPage) => p.draw.kind === "machine" && isControlPlaneOnly(store, p.draw.host)
-    ? { ...p, title: controlPlaneTitle(store, p.draw.host) } : p;
-  return [...pages.filter(runs), ...pages.filter((p) => !runs(p))].map(named);
 }
 
 /** A section's list of pages on the left, the page open on the right. */
@@ -183,7 +168,7 @@ export function SectionPage({ store, section, down }: {
   const r = route.value;
   // A page per machine under Machines (#3626).
   const artifactPolicyOn = section === "settings" && admin === true;
-  const more = section === "machines" ? controlFirst(store, machinePages(store.hosts.value, store.macHostID.value))
+  const more = section === "machines" ? machinePages(store.hosts.value, store.macHostID.value)
     : artifactPolicyOn ? [artifactPolicyPage] : [];
   const open = openPage(section, routePageID(section, r, more), admin, more);
   const making = section === "machines" ? makingRows(store.machinesMaking.value, store.providers.list.value, store.hosts.value,
@@ -232,9 +217,7 @@ export function SectionPage({ store, section, down }: {
               {machinesHead(group) ? (
                 <h2 class="section-head" onContextMenu={(e) => openContextMenu(e, headItems())}>{group}</h2>
               ) : <h2 class="section-head">{section === "work" ? sectionTitle(section) : group}</h2>}
-              {pages.filter((p) => !p.tabOf).map((p) => p.draw.kind === "machine" && isControlPlaneOnly(store, p.draw.host) ? (
-                <ControlPlaneRow key={p.id} store={store} host={p.draw.host} on={p.id === open?.id} open={() => go({ nav: section, section: p.id })} />
-              ) : p.draw.kind === "machine" ? (
+              {pages.filter((p) => !p.tabOf).map((p) => p.draw.kind === "machine" ? (
                 <MachineRow key={p.id} store={store} host={p.draw.host} on={p.id === open?.id}
                   open={() => go({ nav: section, section: p.id })}
                   needsYou={needs.has(p.draw.host)} line={machineNeedWords(store, p.draw.host)} />
@@ -321,12 +304,9 @@ export function PageView({ store, page, down, section = sectionOfPage(page) }: {
             ? <WorkReleasePage key={route.value.item} store={store} ref={route.value.item} />
             : <WorkPage key={route.value.item} store={store} kind={page.draw.work} ref={route.value.item} />
           : <WorkList key={page.draw.work} store={store} kind={page.draw.work} />)
-        : page.draw.kind === "machine" ? (isControlPlaneOnly(store, page.draw.host)
-          ? <ControlPlanePage key={page.draw.host} store={store} host={page.draw.host} />
-          : <MachinePage key={page.draw.host} store={store} host={page.draw.host} />)
+        : page.draw.kind === "machine" ? <MachinePage key={page.draw.host} store={store} host={page.draw.host} />
         : page.draw.kind === "deploys" ? <WorkDeploysPage store={store} />
         : page.draw.kind === "next" ? <WorkNext store={store} />
-        : page.draw.kind === "autopilot" ? <WorkAutopilot store={store} />
         // Every secret of the person's (#5257): theirs (#1760), a machine's for one session (#3548) and what agents saved
         // on that machine (#5122), in one list beside the selected one's detail. Settings ▸ You keeps a line to it.
         : page.draw.kind === "secrets" ? <SecretsPage store={store} down={down} />

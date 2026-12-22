@@ -51,11 +51,9 @@ struct ElicitationView: View {
         }
     }
 
-    /// An agent's question on the approved design (#8744, #8581): the ways out are Dismiss and
-    /// Later as links ("No thanks" goes); one or two choices are the foot's buttons in the
+    /// An agent's question on the approved design (#8744, #8581): one or two choices are the foot's buttons in the
     /// agent's order, the last the primary (Return and ⌘↩); three or more are rows, ⌘1–9.
     private func sharpQuestion(_ schema: ElicitationSchema, _ single: (property: ElicitationSchema.Property, choices: [ElicitationSchema.Property.Choice])) -> some View {
-        let needRequest = model.work.requests.first { $0.id == request.id && $0.state == .open }
         let inFoot = single.choices.count <= 2
         let choose: (ElicitationSchema.Property.Choice) -> Void = { answer(single.property.name, with: .string($0.value)) }
         return AskCard(icon: glyph, title: headTitle, asker: model.work.askerLine(request.agentID)) {
@@ -80,10 +78,6 @@ struct ElicitationView: View {
                 Text("·").foregroundStyle(Paper.secondary)
                 AskDecline("No Answer") { answer(single.property.name, with: .string("")) }
                     .modifier(Held(sending: sending))
-            }
-            if let needRequest {
-                Text("·").foregroundStyle(Paper.secondary)
-                RequestLaterLink(request: needRequest)
             }
         } buttons: {
             if inFoot {
@@ -120,12 +114,7 @@ struct ElicitationView: View {
     }
 
     @ViewBuilder private var card: some View {
-        // Who is asking, by title and runtime (#121), under the question; Later at the foot (#4234, #5670), on a
-        // card that is a request to the person.
-        let needRequest = model.work.requests.first { $0.id == request.id }
-        AskCard(icon: glyph, title: headTitle, asker: model.work.askerLine(request.agentID),
-                // Later is a link, ⌘L (#8744, #8581).
-                accessory: needRequest.map { AnyView(RequestLaterLink(request: $0).appText(.fine).frame(maxWidth: .infinity, alignment: .leading)) }) {
+        AskCard(icon: glyph, title: headTitle, asker: model.work.askerLine(request.agentID)) {
             VStack(alignment: .leading, spacing: 12) {
                 if let handOff = request.handOff {
                     // A step on the page in the machine's browser (#3529): Open the page

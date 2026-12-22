@@ -81,6 +81,9 @@ struct ProjectCostTests {
         let words = ProjectCost.allProjectsWords(today: ["USD": 34], daily: Cost(amount: 40, currency: "USD"))
         #expect(words == "all projects: $34 of the $40 daily limit, on Status")
         #expect(ProjectCost.allProjectsWords(today: [:], daily: nil) == nil)
+        // Under the limit's card in the main window (#10016), they point nowhere.
+        #expect(ProjectCost.allProjectsWords(today: ["USD": 34], daily: Cost(amount: 40, currency: "USD"), onStatus: false)
+            == "all projects: $34 of the $40 daily limit")
         let tiles = cost.spendTiles(project: "shop", allProjects: words)
         #expect(tiles.map(\.key) == ["Last 7 days", "Daily average", "Today in shop", "All time"])
         #expect(tiles.map(\.value) == ["$20", "$3", "$20", "$220"])

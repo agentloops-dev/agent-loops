@@ -165,16 +165,3 @@ func TestAPausePostsANoticeUntilThePersonAnswers(t *testing.T) {
 		t.Fatalf("the notice stayed after Resume: %+v", n)
 	}
 }
-
-func TestAMutedChatsPausePostsNoNotice(t *testing.T) {
-	d, a, m := drivingAgent(t)
-	d.change(a.ID, func(a *wire.Agent) { yes := true; a.IsMuted = &yes })
-	answered := touchedMidType(t, d, m, a.ID)
-	if n := pauseNotice(d, a.ID); n != nil {
-		t.Fatalf("%+v", n)
-	}
-	if err := d.takeOverScreen(&Client{Role: RoleControl, d: d}, a.ID); err != nil {
-		t.Fatal(err)
-	}
-	<-answered
-}

@@ -137,7 +137,7 @@ struct PaneView: View {
     private var offered: [Pane] {
         // Page is a document opened by a link. Keep it in reach while that document is open.
         let panes = state.pagePath == nil ? Pane.padPanes : [.page] + Pane.padPanes
-        return panes.filter { !model.macLacksPanes || !$0.needsFilePanes }
+        return panes.filter { !model.macLacksPanes || !$0.needsFilePanes } + storedArtifactPane
     }
 
     var body: some View {
@@ -172,7 +172,12 @@ struct PaneView: View {
     private var phoneMore: [Pane] {
         let panes: [Pane] = model.macLacksPanes ? [.exchanged, .background] : Pane.phoneMore
         // Browser is in the phone's menu only while a link has it open (#8881).
-        return panes.filter { $0 != .page || state.pagePath != nil } + (state.pane == .browser ? [.browser] : [])
+        return panes.filter { $0 != .page || state.pagePath != nil }
+            + (state.pane == .browser ? [.browser] : []) + storedArtifactPane
+    }
+
+    private var storedArtifactPane: [Pane] {
+        state.publishedArtifact == nil ? [] : [.storedArtifact]
     }
 
     private var selected: Pane { state.pane ?? .tasks }
@@ -365,6 +370,12 @@ struct PaneView: View {
                 TerminalPane(agent: agent)
             case .exchanged:
                 ArtifactsList()
+            case .storedArtifact:
+                if let artifact = state.publishedArtifact {
+                    RemoteArtifactPage(project: artifact.project, ref: artifact.versionRef, name: "Artifact",
+                                       inPane: true)
+                        .id(artifact.versionRef)
+                }
             case .simulator:
                 // The session's Mac's simulators (#842), its screen read while shown; not on a
                 // host too old to have them (#1748).

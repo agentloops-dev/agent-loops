@@ -155,10 +155,6 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
     /// finished agent: a running chat is not something you have "read", and a stopped
     /// one is under its own heading.
     public var isUnread: Bool
-    /// Mute Notifications (#2003): the session still goes under Needs you and counts in
-    /// the badge, but the host sends no push, no Mac notification and no banner for it. Kept
-    /// on the host's record, so every client agrees; a muted workflow's runs start muted.
-    public var isMuted: Bool
     /// Which report the person has had in front of them, by its `at`. A report that
     /// wants a person is news once: seen, it stops being a notification to send, though
     /// the agent stays under Needs attention until it is answered. A newer report has
@@ -195,7 +191,7 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
     /// the tools from this one, and what counts it against its folder's three.
     public var startedByAgent: UUID?
     /// The lead this session works under (#7538, spec 7535): absent, the tree follows
-    /// `startedByAgent`; with no id, the session is at the top. Set by `agents/setParent`.
+    /// `startedByAgent`; with no id, the session is at the top.
     public var parent: SessionParent?
     /// How deep a workflow fire caused by this agent is, when the agent that started it
     /// was part of a workflow chain (028). Taken when this agent is made, because the
@@ -281,9 +277,6 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
     /// else, and its runtime session, worktree and folder are somebody else's live work.
     /// The daemon shows it, stopped, and never starts a runtime for it.
     public var madeInRoot: String?
-    /// What it leads, when it is a lead started through `work/start-lead` (#8105). With the Lead
-    /// persona, it makes a session a lead (#9860).
-    public var leadTarget: DaemonAPI.LeadTarget?
     /// How a queued helper is to be started once a place frees (#362): what its starter
     /// asked for, kept so the daemon makes that agent later, after a restart too. Set
     /// only while `state` is `queued`. Its prompt is the first of `queuedPrompts`.
@@ -404,7 +397,6 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         lastActivityAt = try c.decode(Date.self, forKey: .lastActivityAt)
         browserUsedAt = try? c.decodeIfPresent(Date.self, forKey: .browserUsedAt)
         isUnread = try c.decodeIfPresent(Bool.self, forKey: .isUnread) ?? false
-        isMuted = (try? c.decodeIfPresent(Bool.self, forKey: .isMuted)) ?? false
         reportSeenAt = try c.decodeIfPresent(Date.self, forKey: .reportSeenAt)
         endedReason = try c.decodeIfPresent(EndedReason.self, forKey: .endedReason)
         endedMessage = try c.decodeIfPresent(String.self, forKey: .endedMessage)
@@ -499,7 +491,6 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         titleIsPersons = try c.decodeIfPresent(Bool.self, forKey: .titleIsPersons) ?? false
         runtimeTitle = (try? c.decodeIfPresent(String.self, forKey: .runtimeTitle)) ?? nil
         madeInRoot = (try? c.decodeIfPresent(String.self, forKey: .madeInRoot)) ?? nil
-        leadTarget = (try? c.decodeIfPresent(DaemonAPI.LeadTarget.self, forKey: .leadTarget)) ?? nil
         queuedStart = (try? c.decodeIfPresent(QueuedStart.self, forKey: .queuedStart)) ?? nil
         branchedFrom = (try? c.decodeIfPresent(UUID.self, forKey: .branchedFrom)) ?? nil
         fileToSee = (try? c.decodeIfPresent(ShownFile.self, forKey: .fileToSee)) ?? nil
@@ -551,7 +542,6 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         try c.encode(lastActivityAt, forKey: .lastActivityAt)
         try c.encodeIfPresent(browserUsedAt, forKey: .browserUsedAt)
         if isUnread { try c.encode(isUnread, forKey: .isUnread) }
-        if isMuted { try c.encode(isMuted, forKey: .isMuted) }
         try c.encodeIfPresent(reportSeenAt, forKey: .reportSeenAt)
         try c.encodeIfPresent(endedReason, forKey: .endedReason)
         try c.encodeIfPresent(endedMessage, forKey: .endedMessage)
@@ -606,7 +596,6 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         if titleIsPersons { try c.encode(titleIsPersons, forKey: .titleIsPersons) }
         try c.encodeIfPresent(runtimeTitle, forKey: .runtimeTitle)
         try c.encodeIfPresent(madeInRoot, forKey: .madeInRoot)
-        try c.encodeIfPresent(leadTarget, forKey: .leadTarget)
         try c.encodeIfPresent(queuedStart, forKey: .queuedStart)
         try c.encodeIfPresent(branchedFrom, forKey: .branchedFrom)
         try c.encodeIfPresent(fileToSee, forKey: .fileToSee)
@@ -633,7 +622,7 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
     enum CodingKeys: String, CodingKey, CaseIterable {
         case chargeAssignment, worksOn, refsRevision, unresolvedRefs
         case id, revision, runtimeID, cwd, title, state, runtimeSessionID, runtimeKeepsCopy, startOptions
-        case advertisedOptions, availableCommands, createdAt, lastActivityAt, browserUsedAt, isUnread, isMuted, reportSeenAt
+        case advertisedOptions, availableCommands, createdAt, lastActivityAt, browserUsedAt, isUnread, reportSeenAt
         case endedReason, endedMessage, archivedReason
         case usage, lastTurnUsage, costToDate, costCeiling, tokensToDate, tokenCeiling, plans, additionalDirectories, mcpServers
         case queuedPrompts, suggestedPrompts
@@ -666,7 +655,6 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         case listsLeftOut
         case titleIsPersons, runtimeTitle
         case madeInRoot
-        case leadTarget
         case queuedStart
         case branchedFrom
         case fileToSee
@@ -696,7 +684,6 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
                 createdAt: Date = Date(),
                 lastActivityAt: Date = Date(),
                 isUnread: Bool = false,
-                isMuted: Bool = false,
                 reportSeenAt: Date? = nil,
                 endedReason: EndedReason? = nil,
                 endedMessage: String? = nil,
@@ -741,7 +728,6 @@ public struct Agent: Codable, Hashable, Sendable, Identifiable {
         self.createdAt = createdAt
         self.lastActivityAt = lastActivityAt
         self.isUnread = isUnread
-        self.isMuted = isMuted
         self.reportSeenAt = reportSeenAt
         self.endedReason = endedReason
         self.endedMessage = endedMessage

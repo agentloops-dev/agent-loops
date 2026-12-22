@@ -56,7 +56,6 @@ final class FolderWindowState {
     func setWork(_ places: LineageHistory<WorkPlace>) { history.setWork(places) }
 
     /// Docs' page changed (#9471): Back goes from a doc to the list.
-    func showDocs(_ place: DocsPlace) { history.showDocs(place) }
 
     /// Messages opened a conversation or went to its list (#9471): Back goes from it to the list.
     func showConversation(_ id: String?) { history.showConversation(id) }
@@ -787,41 +786,7 @@ struct FolderWindowColumns: View {
         switch window.pick {
         case .session:
             if let chat {
-                let showsInspector = window.frame.isOpen && SidebarFrame.fits(inWindowOf: width)
-                // The inspector with its resize handle, beside the chat or over it.
-                let inspectorWidth = SidebarFrame.drawnWidth(window.frame.width, inWindowOf: width) + 8
-                HStack(spacing: 0) {
-                    ChatView()
-                        .sessionMachineLinks(chat.id)
-                        .frame(maxWidth: .infinity)
-                    // From 1060 pt the chat leaves the inspector its room.
-                    if showsInspector, !overChat {
-                        Color.clear
-                            .frame(width: inspectorWidth)
-                            .accessibilityHidden(true)
-                    }
-                }
-                // One inspector, in one place in the tree at every width (#9205): only its
-                // room beside the chat and Esc change at 1060 pt, so crossing it
-                // does not build every pane again. Under 1060 pt (#8748) it is over the chat
-                // at level 1 and Esc puts it away.
-                .overlay(alignment: .trailing) {
-                    if showsInspector {
-                        AboveAppKit {
-                            SidebarView(windowWidth: width)
-                                .sessionMachineLinks(chat.id)
-                        }
-                        .frame(width: inspectorWidth)
-                        .background {
-                            Paper.ground
-                                .opacity(overChat ? 1 : 0)
-                        }
-                        .transition(.move(edge: .trailing))
-                    }
-                }
-                .onExitCommand(perform: showsInspector && overChat ? { window.frame.isOpen = false } : nil)
-                .environment(\.poppedChat, chat)
-                .paperGround()
+                ChatWithInspector(chat: chat, width: width, overChat: overChat)
             }
         case .workflow(let id, _):
             WorkflowPage(workflowID: id).paperGround()
@@ -1012,13 +977,6 @@ private struct FolderWindowSidebar: View {
         // With the rail, the list's column searches (#8739): see `body`.
         .paperRowMatch(searched)
         .environment(\.sessionSearchWords, searched)
-        // ⌘L puts the picked session's request in Later (#8566), as l does in the main window's list.
-        .onKeyPress(characters: CharacterSet(charactersIn: "l"), phases: .down) { press in
-            guard hasRail, press.modifiers == .command, case .session(let id)? = window.pick,
-                  let request = model.work.laterRequest(askedBy: id) else { return .ignored }
-            Task { await model.deferRequest(request, ListKey.laterTime.params(id: request.id)) }
-            return .handled
-        }
         // ⌘↩ presses the picked card's primary (#8951). A key equivalent, so it goes before the
         // prompt bar's Send, which has the same key; off unless the list has the keyboard.
         .background {
@@ -1300,21 +1258,36 @@ final class AgentsAppDelegate: NSObject, NSApplicationDelegate {
 /// while the window is, so the views that read it are not drawn again for nothing.
 @MainActor
 struct WindowOpener: Equatable {
-    let window: FolderWindowState
+    /// Whose opener it is: two of one window's are equal.
+    private let owner: ObjectIdentifier
+    private let open: (SidebarItem?) -> Void
+    private let showWork: (WorkPlace) -> Bool
+
+    init(window: FolderWindowState) {
+        owner = ObjectIdentifier(window)
+        open = { window.pick = $0 ?? .folder(window.key) }
+        showWork = { place in
+            guard window.project != nil else { return false }
+            window.showWork(place)
+            return true
+        }
+    }
+
+    /// Another window's (#10015): the new main window opens a workflow's page in its Workflows
+    /// page and a session in its sidebar. `owner` is that window's own state.
+    init(owner: AnyObject, open: @escaping (SidebarItem?) -> Void, work: @escaping (WorkPlace) -> Bool = { _ in false }) {
+        self.owner = ObjectIdentifier(owner)
+        self.open = open
+        showWork = work
+    }
 
     /// A session, a workflow or a page in this window; nil for the folder itself.
-    func callAsFunction(_ item: SidebarItem?) {
-        window.pick = item ?? .folder(window.key)
-    }
+    func callAsFunction(_ item: SidebarItem?) { open(item) }
 
     /// Work's place in a project's window (#9314); false in a folder's own window, which has no Work.
-    func work(_ place: WorkPlace) -> Bool {
-        guard window.project != nil else { return false }
-        window.showWork(place)
-        return true
-    }
+    func work(_ place: WorkPlace) -> Bool { showWork(place) }
 
-    nonisolated static func == (a: WindowOpener, b: WindowOpener) -> Bool { a.window === b.window }
+    nonisolated static func == (a: WindowOpener, b: WindowOpener) -> Bool { a.owner == b.owner }
 }
 
 extension View {

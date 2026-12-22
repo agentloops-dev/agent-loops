@@ -594,7 +594,7 @@ func mergeForgePagesBy(pages []forgePage, from forgeCursor, limit int, byPriorit
 	taken := make([]int, len(pages))
 	before := func(a, b wire.ForgeItem) bool {
 		if byPriority {
-			if ra, rb := standingRank(&a), standingRank(&b); ra != rb {
+			if ra, rb := itemPriorityRank(&a), itemPriorityRank(&b); ra != rb {
 				return ra < rb
 			}
 		}

@@ -46,7 +46,14 @@ struct ProjectArtifactBrowser: View {
     let title: String
     let client: DaemonClient
     @State var cache: ProjectArtifactCache
+    var publishedVersion: String? = nil
     let checkoutBranch: () async -> String?
+
+    @State private var didOpenPublication = false
+    @State private var publicationProblem: String?
+    @State private var publicationRetry = 0
+
+    private var inInspector: Bool { publishedVersion != nil }
 
     @State private var name = ""
     @State private var kind = ""
@@ -81,7 +88,7 @@ struct ProjectArtifactBrowser: View {
                     }
                         .buttonStyle(.paper)
                 }
-                Text(selected?.artifact.name ?? "\(title) / Artifacts")
+                Text(selected?.artifact.name ?? (inInspector ? "Artifacts" : "\(title) / Artifacts"))
                     .appText(.title)
                     .fontWeight(.semibold)
                     .lineLimit(1)
@@ -89,19 +96,50 @@ struct ProjectArtifactBrowser: View {
             }
             if let selected {
                 ProjectArtifactViewer(artifact: selected.artifact, pinned: selected.version,
-                                      lineageOpen: selected.lineageOpen, project: project,
+                                      lineageOpen: selected.lineageOpen, compact: inInspector, project: project,
                                       client: client, cache: cache, checkoutBranch: checkoutBranch, revoke: revoke) { previous, version, target in
                     back.append(Selection(artifact: previous, version: version, lineageOpen: true))
                     self.selected = Selection(artifact: target.artifact, version: target.version.ref)
                 }
                 .id(ViewerIdentity(artifact: selected.artifact.ref, version: selected.version, depth: back.count))
+            } else if publishedVersion != nil, !didOpenPublication {
+                if let publicationProblem {
+                    PaneBanner(tone: .failure, "Could not open the version.", detail: publicationProblem) {
+                        Button("Retry") { publicationRetry += 1 }.buttonStyle(.paper)
+                    }
+                } else {
+                    ProgressView("Opening version…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             } else {
                 browser
             }
         }
-        .padding(20)
+        .task(id: publicationRetry) {
+            guard let ref = publishedVersion, !didOpenPublication else { return }
+            await openPublishedVersion(ref)
+        }
+        .padding(inInspector ? 12 : 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Paper.ground)
+    }
+
+    private func openPublishedVersion(_ ref: String) async {
+        publicationProblem = nil
+        do {
+            let request = DaemonAPI.ArtifactReadRequest(ref: ref, content: false, project: project)
+            let got = try await client.call("artifacts/get", request, returning: DaemonAPI.ArtifactRead.self)
+            try Task.checkCancellation()
+            guard got.version.ref == ref, got.version.tombstone != true else {
+                publicationProblem = "This version is unavailable."
+                return
+            }
+            selected = Selection(artifact: got.artifact, version: ref)
+            didOpenPublication = true
+        } catch {
+            guard !Task.isCancelled else { return }
+            if artifactAccessLost(error) { await revoke() }
+            publicationProblem = artifactError(error)
+        }
     }
 
     private struct ViewerIdentity: Hashable {
@@ -120,16 +158,10 @@ struct ProjectArtifactBrowser: View {
                     .buttonStyle(.paper)
                     .disabled(refreshing)
             }
-            HStack {
+            if inInspector {
                 TextField("Search names and text", text: $name)
-                Picker("Kind", selection: $kind) {
-                    Text("All kinds").tag("")
-                    ForEach(["archive", "binary", "build", "document", "image", "other", "package"], id: \.self) { kind in
-                        Text(kind.capitalized).tag(kind)
-                    }
-                }
-                .fixedSize()
-                TextField("Filter by label key", text: $label)
+            } else {
+                filters
             }
             if let problem {
                 PaneBanner(tone: .failure, read == nil ? "Could not read artifacts." : "Could not refresh artifacts.", detail: problem) {
@@ -166,6 +198,20 @@ struct ProjectArtifactBrowser: View {
         }
     }
 
+    private var filters: some View {
+        HStack {
+            TextField("Search names and text", text: $name)
+            Picker("Kind", selection: $kind) {
+                Text("All kinds").tag("")
+                ForEach(["archive", "binary", "build", "document", "image", "other", "package"], id: \.self) { kind in
+                    Text(kind.capitalized).tag(kind)
+                }
+            }
+            .fixedSize()
+            TextField("Filter by label key", text: $label)
+        }
+    }
+
     /// What an empty page says (#8383). A search or filter that finds nothing says so and how
     /// to widen it; only a project with no artifacts at all says how artifacts get there.
     private var emptyText: (title: String, icon: String, detail: String) {
@@ -194,6 +240,11 @@ struct ProjectArtifactBrowser: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Spacer()
+            }
+        } else if inInspector {
+            List(rows) { row in
+                Button(row.name) { selected = Selection(artifact: row) }
+                    .paperLink()
             }
         } else {
             Table(rows) {

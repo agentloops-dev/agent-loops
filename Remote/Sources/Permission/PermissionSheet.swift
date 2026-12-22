@@ -36,7 +36,6 @@ struct PermissionSheet: View {
                 AskDecline(answerState.title(option.name, id: option.id)) { answer(option) }
                     .disabled(isStale || answerState.isSending)
             }
-            RemoteAskLater(id: request.id)
                 .disabled(isStale || answerState.isSending)
         } buttons: {
             if allowing.count <= 2 {
@@ -129,31 +128,6 @@ struct PermissionSheet: View {
             let failure = await model.answerInCard(request, optionID: option.optionID)
             answerState.finish(failure)
             sendingChanged(false, failure == nil)
-        }
-    }
-}
-
-/// The existing Later action, after the decline links on a chat ask.
-struct RemoteAskLater: View {
-    @Environment(RemoteModel.self) private var model
-    @State private var showsTimes = false
-    let id: UUID
-
-    var body: some View {
-        if let request = model.work.requests.first(where: { $0.id == id && $0.state == .open }) {
-            if request.isDeferred {
-                AskDecline("Bring Back Now") { Task { await model.undeferRequest(request) } }
-            } else {
-                AskDecline("Later") { showsTimes = true }
-                    .heldAlert("Later", isPresented: $showsTimes) {
-                        ForEach(NeedRequest.Later.allCases, id: \.self) { later in
-                            Button(later.word) { Task { await model.deferRequest(request, later) } }
-                        }
-                        Button("Cancel", role: .cancel) {}
-                    } message: {
-                        Text("Out of Needs you until then. It still waits for your answer.")
-                    }
-            }
         }
     }
 }

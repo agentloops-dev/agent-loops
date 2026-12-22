@@ -63,7 +63,7 @@ func (d *Daemon) checkAppPush(ctx context.Context, agent wire.UUID, owner, token
 		"I have a notice to " + grant + "; do not look for another way to push."
 	told := d.pushTold[key]
 	d.credMu.Unlock()
-	if told || d.muted(&agent) {
+	if told {
 		return
 	}
 	d.credMu.Lock()

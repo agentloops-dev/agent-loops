@@ -12,19 +12,32 @@ struct WorkStateIcon: View {
     var stateReason: String?
     /// White, on a fill of the state's colour (the item page's pill, #4400).
     var onFill = false
+    var pullRequestMark = false
     /// White on a selected row in a key window, as the row's text.
     @Environment(\.backgroundProminence) private var prominence
 
     var body: some View {
         if let glyph = WorkLook.glyph(kind: kind, state: state, draft: draft, stateReason: stateReason) {
-            symbol(glyph)
+            mark(glyph)
                 .foregroundStyle(onFill || prominence == .increased ? Color.white : glyph.tone.color)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(glyph.accessibilityLabel)
+        } else if pullRequestMark {
+            Text("PR").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
+                .accessibilityLabel("Pull request")
         } else {
             Image(icon: WorkList.Kind(rawValue: kind)?.sidebarIcon ?? "circle")
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder
+    private func mark(_ glyph: WorkLook.Glyph) -> some View {
+        if pullRequestMark {
+            Text("PR").appText(.fine).fontWeight(.semibold)
+        } else {
+            symbol(glyph)
         }
     }
 
@@ -250,7 +263,7 @@ struct WorkPriorityChip: View {
     init?(_ item: DaemonAPI.ForgeItem) { self.init(priority: item.priority, name: item.priorityName) }
 
     init?(priority: String?, name: String? = nil) {
-        guard let words = WorkPlan.priorityWords(priority, name: name) else { return nil }
+        guard let words = WorkWords.priorityWords(priority, name: name) else { return nil }
         level = priority?.lowercased()
         self.words = words
     }
@@ -319,7 +332,7 @@ struct WorkOnHoldChip: View {
     /// On a selected row in a key window the chip goes white, as the row's text does.
     @Environment(\.backgroundProminence) private var prominence
 
-    init?(_ item: DaemonAPI.ForgeItem) { self.init(onHold: WorkPlan.onHold(item)) }
+    init?(_ item: DaemonAPI.ForgeItem) { self.init(onHold: WorkWords.onHold(item)) }
 
     init?(onHold: Bool) {
         guard onHold else { return nil }
@@ -329,7 +342,7 @@ struct WorkOnHoldChip: View {
         let white = prominence == .increased
         HStack(spacing: 3) {
             Image(icon: "pause.fill").imageScale(.small)
-            Text(WorkPlan.onHoldWords).fontWeight(.medium)
+            Text(WorkWords.onHoldWords).fontWeight(.medium)
         }
         .appText(.fine)
         .lineLimit(1)
@@ -341,7 +354,7 @@ struct WorkOnHoldChip: View {
         .fixedSize()
         // One element with one label: a label stacked on a Text's own crashes AppKit's accessibility.
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(WorkPlan.onHoldWords)
-        .help(WorkPlan.onHoldHelp)
+        .accessibilityLabel(WorkWords.onHoldWords)
+        .help(WorkWords.onHoldHelp)
     }
 }

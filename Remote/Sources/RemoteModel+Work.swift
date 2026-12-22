@@ -190,18 +190,12 @@ extension RemoteModel {
                                          returning: DaemonAPI.LineageEstimate.self)
     }
 
-    func lineageForecast(_ node: DaemonAPI.LineageNode, on host: MachineRef) async -> DaemonAPI.LineageForecast? {
-        try? await workClient(host).call(DaemonAPI.Method.lineageForecast, DaemonAPI.LineageForecastRequest(node: node),
-                                         returning: DaemonAPI.LineageForecast.self)
-    }
 
     func workSessionTitle(_ id: UUID) -> String? { work.agent(id)?.title }
 
     func workSessionState(_ id: UUID) -> AgentState? { work.agent(id)?.state }
 
     func openWorkSession(_ id: UUID) { sidebarItem = .session(id) }
-
-    func workLead(of epic: DaemonAPI.LineageNode) -> Agent? { WorkSessions.lead(of: epic, in: work.agents) }
 
     var workAgents: [Agent] { work.agents }
 
@@ -216,10 +210,10 @@ extension RemoteModel {
     /// Read a session's pull request work refs (#9838, as the Mac's #9943) when its refs or its
     /// state changed: Work's kept items first, then the forge for a ref never read or last seen
     /// open (one `forge/pull` a ref). A read that fails keeps what the row said.
-    func loadOpenPulls(_ agent: Agent) async {
+    func loadSessionPulls(_ agent: Agent) async {
         guard let turn = SessionPulls.turn(agent), agent.state != .archived else {
             // Only a change, as the Mac's (#10079): every quiet row in sight reads this table.
-            if openPulls[agent.id] != nil { openPulls[agent.id] = nil }
+            if sessionPullMarks[agent.id] != nil { sessionPullMarks[agent.id] = nil }
             pullsAsked[agent.id] = nil
             return
         }
@@ -243,7 +237,7 @@ extension RemoteModel {
             if !read.isEmpty { await workCacheStore?.keep(items: read) }
         }
         guard pullsAsked[agent.id] == turn else { return }
-        let words = SessionPulls.words(SessionPulls.open(refs, items: items))
-        if openPulls[agent.id] != words { openPulls[agent.id] = words } // a change only (#10079)
+        let mark = SessionPulls.mark(refs, items: items)
+        if sessionPullMarks[agent.id] != mark { sessionPullMarks[agent.id] = mark } // a change only (#10079)
     }
 }

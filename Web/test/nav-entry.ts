@@ -2,6 +2,5 @@
 export * from "../src/model/nav";
 export * from "../src/model/search";
 export * from "../src/model/crumbs";
-export * from "../src/model/featureFlags";
 export * from "../src/model/preferences";
 export * from "../src/route";

@@ -105,7 +105,6 @@ public enum DaemonAPI {
         public static let agentsSetRefs = "agents/setRefs"
         public static let agentsSetPriority = "agents/setPriority"
         /// Under a lead, at the top or back under the starter (#7538, spec 7535).
-        public static let agentsSetParent = "agents/setParent"
         public static let agentsPrompt = "agents/prompt"
         public static let agentsUnqueue = "agents/unqueue"
         /// New words for the person's queued prompt, in its place in the queue (#1552).
@@ -128,13 +127,11 @@ public enum DaemonAPI {
         /// The sessions on an issue, its sub-issues and their PRs, for a `#<n>` search (#3899).
         public static let lineageSessions = "lineage/sessions"
         public static let lineageCost = "lineage/cost"
-        public static let lineagePlan = "lineage/plan"
         /// A release's Lineage panel on its Work page (#4427): `LineageNodeRequest` → `LineageFigures`.
         public static let lineageFigures = "lineage/figures"
-        /// What an issue or an epic will probably cost and take, from past work (#3559, #3560).
+        /// What an issue will probably cost and take, from past work (#3559, #3560).
         public static let lineageEstimate = "lineage/estimate"
-        public static let lineageSetEpicEstimate = "lineage/setEpicEstimate"
-        /// When an epic lands, its estimate to complete, the spend, the burn and service levels (#4526).
+        /// When a milestone lands, the spend, the burn and service levels (#4526).
         public static let lineageForecast = "lineage/forecast"
         /// Build trends (#5177, spec 5166): a repository's CI timings, figures and change points,
         /// and one run with its jobs and steps. The web page reads them; the Mac has only a link
@@ -209,9 +206,6 @@ public enum DaemonAPI {
         /// Mark a finished chat unread, or read, from its row (#70). The person's word
         /// about their own attention: no agent tool reaches it.
         public static let agentsSetUnread = "agents/setUnread"
-        /// Mute Notifications, or Unmute, from a session's menu (#2003). The person's word
-        /// about their own notifications: no agent tool reaches it.
-        public static let agentsSetMuted = "agents/setMuted"
         /// Rename a session, or with an empty title hand naming back to the runtime
         /// (#751). The person's, from a row's menu or the chat header; one title on every
         /// client, and no agent tool reaches it.
@@ -283,7 +277,6 @@ public enum DaemonAPI {
         public static let autopilotSet = "autopilot/set"
         public static let autopilotStatus = "autopilot/status"
         /// What Autopilot started, paused, resumed or skipped, newest first (#8185).
-        public static let autopilotLog = "autopilot/log"
         /// A change to an app-owned file in `.agents` made outside the app (#502): what the
         /// file was and is, line by line; and the person's Keep (the change is used from
         /// now on) or Undo (the approved copy is written back). Not in
@@ -357,9 +350,6 @@ public enum DaemonAPI {
         public static let workflowsReadyMadeKeep = "workflows/readyMade/keep"
         /// Turn one on or off, keeping its place on the list (#100).
         public static let workflowsEnable = "workflows/enable"
-        /// Mute Notifications for every run of one, or Unmute (#2003): `muted: true` in
-        /// its file, and the same mark on its sessions.
-        public static let workflowsSetMuted = "workflows/setMuted"
         /// Approve a workflow file as the person was shown it (security review).
         public static let workflowsApprove = "workflows/approve"
         /// Deny one on this host only (#391): it does not run here, and the file is not
@@ -588,6 +578,7 @@ public enum DaemonAPI {
         /// An agent has asked that a file be shown. Unlike a suggested prompt, which
         /// goes on the agent's record, this is an event: a window that is not there to
         /// hear it has missed nothing, because the moment it was about has passed.
+        public static let agentArtifactPublished = "agent/artifactPublished"
         public static let agentShowFile = "agent/showFile"
         /// A chat has joined or left the queue to be picked back up after a restart.
         /// Like `agent/showFile` this is an event and not a field on the record: the
@@ -815,52 +806,6 @@ public enum DaemonAPI {
         }
     }
 
-    /// One Autopilot decision (#8185).
-    public enum AutopilotLogKind: String, Codable, Sendable {
-        case paused, resumed, skipped, startedLane, startedLead
-    }
-
-    /// What one run decided: a start, a pause, a resume, or a skip when the run started nothing.
-    public struct AutopilotLogEntry: Codable, Hashable, Sendable {
-        public var at: Date
-        public var kind: AutopilotLogKind
-        public var reason: String
-        public var run: Date
-        public var count: Int?
-        public var ref: String?
-        public var role: AutopilotRow.Kind?
-        public var session: UUID?
-        public var place: Int?
-        public var machine: String?
-
-        public init(at: Date, kind: AutopilotLogKind, reason: String = "", run: Date, count: Int? = nil,
-                    ref: String? = nil, role: AutopilotRow.Kind? = nil, session: UUID? = nil,
-                    place: Int? = nil, machine: String? = nil) {
-            self.at = at
-            self.kind = kind
-            self.reason = reason
-            self.run = run
-            self.count = count
-            self.ref = ref
-            self.role = role
-            self.session = session
-            self.place = place
-            self.machine = machine
-        }
-    }
-
-    /// The newest Autopilot decisions for a folder (#8185). `updated` is when the daemon wrote them.
-    /// The page shows the time of its own read.
-    public struct AutopilotLog: Codable, Hashable, Sendable {
-        public var entries: [AutopilotLogEntry]
-        public var updated: Date?
-
-        public init(entries: [AutopilotLogEntry] = [], updated: Date? = nil) {
-            self.entries = entries
-            self.updated = updated
-        }
-    }
-
     /// Off, or the minimum priority Autopilot starts (#8977).
     public enum AutopilotMode: String, Codable, Sendable, CaseIterable {
         case off, urgent, high, medium, none, low, lowest
@@ -887,9 +832,12 @@ public enum DaemonAPI {
     public struct AutopilotSetRequest: Codable, Sendable {
         public var folder: URL
         public var mode: AutopilotMode
-        public init(folder: URL, mode: AutopilotMode) {
+        /// The label filter (#10152), any one of them; empty means every issue. Nil keeps the folder's list.
+        public var labels: [String]?
+        public init(folder: URL, mode: AutopilotMode, labels: [String]? = nil) {
             self.folder = folder
             self.mode = mode
+            self.labels = labels
         }
     }
 
@@ -973,11 +921,15 @@ public enum DaemonAPI {
         public var rows: [AutopilotRow]
         /// Absent when Autopilot is off, or from a machine older than #8278.
         public var room: AutopilotRoom?
-        public init(mode: AutopilotMode, lastRunAt: Date? = nil, rows: [AutopilotRow] = [], room: AutopilotRoom? = nil) {
+        /// The label filter (#10152), any one of them; nil or empty means every issue.
+        public var labels: [String]?
+        public init(mode: AutopilotMode, lastRunAt: Date? = nil, rows: [AutopilotRow] = [], room: AutopilotRoom? = nil,
+                    labels: [String]? = nil) {
             self.mode = mode
             self.lastRunAt = lastRunAt
             self.rows = rows
             self.room = room
+            self.labels = labels
         }
     }
 
@@ -1358,8 +1310,7 @@ public enum DaemonAPI {
         /// The line the control plane made when Auto picked this machine (#5375): the
         /// session's chat says it first.
         public var autoChose: String?
-        /// The lead the new session works under from its start (#7538), with the checks of
-        /// `agents/setParent`. Nil: under its starter, as before.
+        /// The lead the new session works under from its start (#7538). Nil uses its starter.
         public var parentID: UUID?
 
         public init(runtimeID: String, cwd: URL, prompt: String,
@@ -1505,16 +1456,6 @@ public enum DaemonAPI {
         }
     }
 
-    /// `agents/setMuted`: Mute Notifications on a session, or Unmute (#2003).
-    public struct SetMutedRequest: Codable, Sendable {
-        public var agentID: UUID
-        public var muted: Bool
-        public init(agentID: UUID, muted: Bool) {
-            self.agentID = agentID
-            self.muted = muted
-        }
-    }
-
     /// `agents/rename`: the person's title for a session. Empty, or only spaces, clears
     /// it and the runtime names the session again.
     public struct RenameRequest: Codable, Sendable {
@@ -1552,22 +1493,6 @@ public enum DaemonAPI {
         public init(agentID: UUID, priority: SessionPriority?) {
             self.agentID = agentID
             self.priority = priority
-        }
-    }
-
-    /// agents/setParent (#7538): `placement` "under" needs `parentID`; `expectedRevision` is
-    /// the child's revision the client saw, and a later one refuses with changedElsewhere.
-    public struct SetParentRequest: Codable, Sendable {
-        public var agentID: UUID
-        public var placement: String
-        public var parentID: UUID?
-        public var expectedRevision: Int?
-
-        public init(agentID: UUID, placement: SessionPlacement, expectedRevision: Int? = nil) {
-            self.agentID = agentID
-            self.placement = placement.wire
-            self.parentID = placement.leadID
-            self.expectedRevision = expectedRevision
         }
     }
 
@@ -2941,7 +2866,7 @@ public enum DaemonAPI {
         /// A change another copy of the control plane made first: the store refused this
         /// one's write, and nothing was changed. Try again (058, contracts/store.md).
         public static let changedElsewhere = -32093
-        /// agents/setParent and a start with a parent (#7538): the lead is not on this host,
+        /// A start with a parent (#7538): the lead is not on this host,
         /// or is archived.
         public static let parentNotFound = -32112
         /// The parent has no `lead` label.
@@ -3047,18 +2972,6 @@ public enum DaemonAPI {
             self.folder = folder
             self.workflowID = workflowID
             self.archived = archived
-        }
-    }
-
-    /// `workflows/setMuted`: Mute Notifications for a workflow's runs, or Unmute (#2003).
-    public struct WorkflowMuteRequest: Codable, Sendable {
-        public var folder: URL
-        public var workflowID: String
-        public var muted: Bool
-        public init(folder: URL, workflowID: String, muted: Bool) {
-            self.folder = folder
-            self.workflowID = workflowID
-            self.muted = muted
         }
     }
 
@@ -3476,6 +3389,11 @@ public enum DaemonAPI {
             self.agents = agents
             self.status = status
             self.size = size
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case name, root, branch, exists, madeByApp, agents, status, size
+            case isFolderPath = "isFolder"
         }
 
         public init(from decoder: any Decoder) throws {

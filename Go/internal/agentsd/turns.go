@@ -244,7 +244,7 @@ func (d *Daemon) changeFromArchive(id wire.UUID, edit func(a *wire.Agent)) *wire
 }
 
 // changeAgent is change; with moveOn false, the record keeps its last activity, so a mark
-// such as Mute (#2003) does not move the session up its list.
+// does not move the session up its list.
 func (d *Daemon) changeAgent(id wire.UUID, moveOn bool, edit func(a *wire.Agent)) *wire.Agent {
 	return d.writeChange(id, moveOn, false, edit)
 }
@@ -342,8 +342,7 @@ type startedBy struct {
 	// actor is the person whose call started it, when one did (#1751).
 	actor *wire.AuditActor
 	// identity records the reservation for a start sent by the control plane.
-	identity   *reservedStartIdentity
-	leadTarget *wire.LeadTarget
+	identity *reservedStartIdentity
 }
 
 type reservedStartIdentity struct {
@@ -376,13 +375,6 @@ func (d *Daemon) startForWorkflow(r wire.StartRequest, by startedBy, workflow *s
 	if by.replaces == nil {
 		if id, ok := d.agentOfStartRequest(r.RequestID); ok {
 			return id, nil
-		}
-	}
-	// A lead's start from an old path goes through its target's one reservation once the
-	// scope has cut over (#8108): the lead already there or queued is the answer.
-	if by.leadTarget == nil && by.queued == nil && by.pending == nil && by.replaces == nil {
-		if id, handled, err := d.fencedLeadStart(&r, by); handled {
-			return id, err
 		}
 	}
 	// A helper takes its starter's request answers before Auto picks a runtime (#2658).
@@ -624,8 +616,8 @@ func (d *Daemon) newStartedAgent(r *wire.StartRequest, by startedBy, path string
 		StartOptions:      options,
 		AdvertisedOptions: []wire.ConfigOption{}, AvailableCommands: []wire.SlashCommand{},
 		CreatedAt: t, LastActivityAt: t, MadeInRoot: &d.Store.RootID, StartRequestID: r.RequestID,
-		StartedByAgent: by.agent, SandboxOverride: r.Sandbox, Persona: r.Persona, AccountID: r.AccountID,
-		Auto: pick, ClientPermission: client, PrioritySet: r.Priority, LeadTarget: by.leadTarget,
+		StartedByAgent: by.agent, SandboxOverride: r.Sandbox, AutopilotLane: r.AutopilotLane, AccountID: r.AccountID,
+		Auto: pick, ClientPermission: client, PrioritySet: r.Priority,
 	}
 	if id := by.reservedID(); id != nil {
 		a.ID = *id
@@ -649,9 +641,6 @@ func (d *Daemon) newStartedAgent(r *wire.StartRequest, by startedBy, path string
 		a.WorksOn, a.RefsRevision, a.UnresolvedRefs = q.WorksOn, q.RefsRevision, q.UnresolvedRefs
 		a.LegacyRefScope, a.RemovedWorkRefs = q.LegacyRefScope, q.RemovedWorkRefs
 		a.Parent, a.ParentNotices = q.Parent, q.ParentNotices
-		if a.LeadTarget == nil {
-			a.LeadTarget = q.LeadTarget
-		}
 	}
 	if title != "" && a.Title == nil {
 		a.Title = &title

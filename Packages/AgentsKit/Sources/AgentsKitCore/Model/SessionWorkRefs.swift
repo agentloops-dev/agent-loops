@@ -218,7 +218,6 @@ public extension Agent {
     var canAssignCharge: Bool {
         state != .archived && purpose == nil && startedByWorkflow == nil && chargeAssignment == nil
             && !(worksOn ?? []).contains { $0.ref.key.itemKind == "issue" }
-            && !LeadProgress.isLead(self)
     }
 
     var showsUnassignedCharge: Bool {

@@ -28,7 +28,6 @@ import { MachineScriptActions, RootSetupActions, showsSetupScripts } from "./Mac
 import { MachineSetupSection } from "./MachineSetup";
 import { ControlMoveSection, showsControlMove, useControlCopies } from "./ControlMove";
 import { controlRole, runsControl } from "../model/controlMove";
-import { ControlPlaneSection, runsControlPlane } from "./ControlPlane";
 import { idleChoices, keptAwakeLine } from "../model/machineProviders";
 import { ask } from "./MessageKinds";
 import type { ControlMachine } from "../protocol/generated";
@@ -93,7 +92,6 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
   const showsScripts = !isMac && showsSetupScripts(store, host) &&
     (!setup || (isReady(setup) && !setup.steps.some((step) => step.id === "user")));
   const showsMove = movable && !runsControl(machine, copies, hosts.filter(controlRole).length);
-  const showsPlane = runsControlPlane(store, host);
   // Software and Identity & links fold to a line when there is nothing to act on (Alex, gate 2, 2026-12-05).
   const runtimes = online ? store.runtimes.value[host]?.filter(isInstalled) : undefined;
   const signs = store.has(host, Capability.runtimesSignIn1);
@@ -173,13 +171,11 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
           </section>
         )}
       </MachineGroup>
-      {(showsPlane || showsMove) && (
+      {showsMove && (
         <MachineGroup id="controlPlane">
-          {/* The control plane's figures, on a machine that also runs agents (#6592). */}
-          {showsPlane && <ControlPlaneSection store={store} host={host} />}
           {/* Make This the Control Plane…, on a machine that does not run it, for an admin (#6614): a control-only
               machine that runs no copy too, the one a team moves to (#7393). */}
-          {showsMove && <ControlMoveSection store={store} machine={machine} />}
+          <ControlMoveSection store={store} machine={machine} />
         </MachineGroup>
       )}
     </>

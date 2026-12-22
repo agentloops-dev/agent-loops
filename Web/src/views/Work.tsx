@@ -7,11 +7,8 @@ import { effect, useSignal } from "@preact/signals";
 import { Fragment, type ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import type {
-  Agent, ForgeCloseRequest, ForgeComment, ForgeDone, ForgeEvent, ForgeLinked, ForgeItemDetail, ForgeLabel, ForgeLabelRequest, LineageCostRollup, LineageEstimate, LineageForecast, LineageGraph, URLString,
+  Agent, ForgeItem, LineageNode, ForgeCloseRequest, ForgeComment, ForgeDone, ForgeEvent, ForgeLinked, ForgeItemDetail, ForgeLabel, ForgeLabelRequest, LineageCostRollup, LineageEstimate, LineageGraph,
 } from "../protocol/generated";
-import { flagOn } from "../model/featureFlags";
-import { leadsFlag } from "../model/leadTargets";
-import { fileURL } from "../model/completions";
 import type { Store } from "../model/store";
 import { Capability } from "../protocol/capabilities.generated";
 import { describe } from "../model/errors";
@@ -34,8 +31,7 @@ import { liveInRows, notLiveYet } from "../model/deployRows";
 import { DeployRows } from "./WorkDeploys";
 import { buildsRunLinkHelp, buildsRunLinkQuery } from "../model/builds";
 import { costWords, nodeName, spent } from "../model/value";
-import { actualWords, estimateLine, estimateRangeWords, estimateSpentWords, showsEstimate } from "../model/estimate";
-import { forecastHelp, keptHelp, keptLine, landsLine, toCompleteLine } from "../model/forecast";
+import { actualWords, estimateLine, estimateRangeWords } from "../model/estimate";
 import { offerStart } from "./NewAgent";
 import { ago } from "../model/connectorSetup";
 import { fromWireDate } from "../protocol/dates";
@@ -47,28 +43,26 @@ import { workCache } from "../model/workCache";
 import { forgeMarkdown } from "../model/forgeMarkdown";
 import { ForgeTitle } from "../render/ForgeTitle";
 import {
-  Avatar, Avatars, EmptyState, ErrorStrip, FilterMenu, LabelChip, PlaceholderRows, PriorityChip, OnHoldChip, RefreshButton, StateIcon, WorkFooter, picture, type MenuChoice, type ReadPicture,
+  Avatar, EmptyState, ErrorStrip, FilterMenu, LabelChip, PlaceholderRows, RefreshButton, StateIcon, WorkFooter, picture, type MenuChoice, type ReadPicture,
 } from "./WorkParts";
-import { footerState, listBody, oldestRead, pageFooterState } from "../model/workFooter";
+import { footerState, listBody, pageFooterState } from "../model/workFooter";
 import { WorkChecksPage, WorkCommentBox, WorkFilesChanged, WorkLabelsPicker, WorkMergeBox, WorkStatusMenu } from "./WorkActions";
 import { WorkFilesPage } from "./WorkFilesPage";
 import { branchWords, mergeBox, mergedStrip, offers, pullStateWords, reviewersWords } from "../model/workPull";
-import { type PlanRead, WorkPlan } from "./WorkPlan";
-import { WorkIssueLead } from "./WorkLeadCard";
 import { WorkDocs } from "./Docs";
-import { hasPlan, leadStart, leadWords, planSessions } from "../model/epicPlan";
+import { nodeSessions } from "../model/workSessions";
 import {
-  couldNotSetPriority, holdToggleWords, priorityChoiceWords, priorityChoices, priorityTitle, shownLabels, sideLabels,
+  couldNotSetPriority, holdToggleWords, onHoldHelp, onHoldWords, priorityChoiceWords, priorityChoices, priorityTitle, issueValues, sideLabels,
 } from "../model/forgeNextOrder";
 import { WorkPrioritySection } from "./WorkPrioritySection";
-import { epicLead, workingSession, workingWords } from "../model/workSessions";
+import { hasActiveSession, workingSession, workingWords } from "../model/workSessions";
 import { go, replace, route, routeHash } from "../route";
 import {
   allRows, askKey, boardHosts, boards, forgeHosts, fromList, hasMore, listProjects, loadBoards, loadList, loadMore, nextAfter, pageNeighbours,
   placeKey, rowSets, setRowPlan, shownRows, workList,
 } from "../model/workLists";
 import { holdForMenu, isMenuKey, openContextMenu, type MenuItem } from "./ContextMenu";
-import { Glyph, Icon } from "./Icon";
+import { Icon } from "./Icon";
 
 /** The person's projects (#3283), New Session's, for the Project filter and an item's page: each folder by the
  * machine Work's lists read it on. */
@@ -172,13 +166,35 @@ export function WorkList({ store, kind }: { store: Store; kind: WorkKind }) {
   const states: WorkState[] = kind === "pr" ? ["open", "merged", "closed", "all"] : ["open", "closed", "all"];
 
   const filter_ = filter.value;
-  const pick = (label: string) => set({ label });
   const stateChoices: MenuChoice[] = states.map((s) => ({ value: s, words: s === "all" ? "All" : s.charAt(0).toUpperCase() + s.slice(1) }));
   const sortChoices: MenuChoice[] = workSorts(kind).map((s) => ({ value: s, words: workSortTitle[s] }));
   const refresh = () => { l.asked.value++; if (kind === "issue") void loadBoards(store, true); };
   // A row's right-click menu (epic #6086): its Priority and On hold, where its forge sets them. A write that fails puts the old
   // value back, and this says why above the rows until it is dismissed.
   const planProblem = useSignal<string | null>(null);
+  const writingIssues = useRef(new Set<string>());
+  const runIssueAction = async (r: WorkRow, action: () => Promise<void>) => {
+    const ref = r.node.ref;
+    if (writingIssues.current.has(ref)) return;
+    writingIssues.current.add(ref);
+    planProblem.value = null;
+    try { await action(); }
+    catch (e) { planProblem.value = describe(e); }
+    finally { writingIssues.current.delete(ref); }
+  };
+  const issueActions = (r: WorkRow) => {
+    const host = r.host;
+    const live = r.state === "open" && !l.fromDevice.value;
+    const next = live ? lowerIssue(r, rowSets(store, l, r)) : undefined;
+    const start = live && !r.onHold && host && store.has(host, Capability.forgeWrite1)
+      ? () => void runIssueAction(r, async () => { planProblem.value = await startWorkIssue(store, r.node, host); }) : undefined;
+    const lower = next ? () => void runIssueAction(r, () => setRowPlan(store, l, r, next.change, (why) => { planProblem.value = why; })) : undefined;
+    return { start, lower, menu: () => [
+      ...(start ? [{ label: "Start Agent", run: start }] : []),
+      ...(next && lower ? [{ label: next.title, run: lower }] : []),
+      ...planMenu(r),
+    ] };
+  };
   const planMenu = (r: WorkRow): MenuItem[] => {
     const sets = rowSets(store, l, r);
     const write = (to: Parameters<typeof setRowPlan>[3]) => {
@@ -274,10 +290,10 @@ export function WorkList({ store, kind }: { store: Store; kind: WorkKind }) {
                   action={narrowed ? { words: "Clear filters", run: clear } : undefined} />
               : (
                 <ul class="work-rows work-item-rows" ref={rowsAt}>
-                  {rows.map((r) => <WorkRowView key={r.node.ref} row={r} several={offered.repos.length > 1} dim={false} pick={pick}
-                    latest={newest?.has(r.node.ref) === true} read={pictureReader(store, r.host)}
+                  {rows.map((r) => <WorkRowView key={r.node.ref} row={r} several={offered.repos.length > 1} dim={false}
+                    latest={newest?.has(r.node.ref) === true}
                     session={kind === "release" ? undefined : workingSession(r.node, agents)} openSession={openSession}
-                    menu={kind === "issue" ? () => planMenu(r) : undefined}
+                    {...kind === "issue" ? issueActions(r) : {}}
                     open={() => { l.opened.value = r.node.ref; fromList.value = placeKey(kind, r.node.ref); go({ nav: "work", section: kind, item: r.node.ref }); }} />)}
                 </ul>
               )}
@@ -312,52 +328,105 @@ export function StatePill({ state, draft, status }: { state: string; draft?: boo
   return <span class={`work-state ${word}`}>{status ?? word}</span>;
 }
 
+type LowerIssue = { title: string; change: { priority: ForgeItem["priority"] | undefined } | { onHold: boolean } };
+
+export function lowerIssue(row: { priority?: ForgeItem["priority"]; onHold?: boolean | undefined }, sets: { priority: boolean; hold: boolean }): LowerIssue | undefined {
+  if (row.onHold) return;
+  if (row.priority === "low" || row.priority === "lowest") return sets.hold ? { title: "Put on hold", change: { onHold: true } } : undefined;
+  if (!sets.priority) return;
+  const next = { urgent: "high", high: "medium", medium: undefined, none: "low" } as const;
+  const priority = row.priority ?? "none";
+  if (priority === "urgent" || priority === "high" || priority === "medium" || priority === "none") {
+    return { title: "Lower priority", change: { priority: next[priority] } };
+  }
+}
+
+/** Both issue lists use the same start flow and check again after reading the issue. */
+export async function startWorkIssue(store: Store, node: LineageNode, host: string): Promise<string | null> {
+  const detail = await store.link.call("forge/issue", { node }, host);
+  if (detail.item.state !== "open" || detail.item.onHold) return null;
+  if (!detail.start || !detail.item.folder) return "No folder on this machine can start an agent for this issue.";
+  if (hasActiveSession(detail.start.worksOn ?? [], Object.values(store.agents.peek()).flat())) return null;
+  return offerStart(store, host, detail.item.folder, detail.start);
+}
+
+/** A horizontal touch gesture leaves vertical scrolling and taps in the browser. */
+export function useIssueSwipe(start?: (() => void), lower?: (() => void)) {
+  const point = useRef<{ id: number; x: number; y: number } | undefined>(undefined);
+  if (!start && !lower) return {};
+  return {
+    onTouchStart: (event: TouchEvent) => {
+      const touch = event.touches.length === 1 ? event.touches[0] : undefined;
+      point.current = touch ? { id: touch.identifier, x: touch.clientX, y: touch.clientY } : undefined;
+    },
+    onTouchCancel: () => { point.current = undefined; },
+    onTouchEnd: (event: TouchEvent) => {
+      const first = point.current;
+      point.current = undefined;
+      if (!first) return;
+      const touch = Array.from(event.changedTouches).find((t) => t.identifier === first.id);
+      if (!touch) return;
+      const x = touch.clientX - first.x;
+      const y = touch.clientY - first.y;
+      if (Math.abs(x) < 65 || Math.abs(x) < 2 * Math.abs(y)) return;
+      event.preventDefault();
+      (x > 0 ? start : lower)?.();
+    },
+  };
+}
+
+export function WorkCardText({ title, detail, number }: { title: string; detail: ComponentChildren; number?: string | undefined }) {
+  const name = number && title.endsWith(number) ? title.slice(0, -number.length).trimEnd() : title;
+  return <span class="work-row-main">
+    <span class="work-row-head"><span class="work-title"><ForgeTitle text={name} /></span>
+      {number && <span class="work-row-number quiet small">{number}</span>}
+    </span>
+    {detail && <span class="work-row-line quiet small">{detail}</span>}
+  </span>;
+}
+
 /** A row (#4392, parts.md section 2), a link to its page (#4395): the state icon, the title and at most three chips, the comment count and the
  * assignees; under it the number, the age, the author and what lineage knows. On a phone the CSS folds it: the
  * title on two lines, every chip under it, the short line and no avatars. */
-export function WorkRowView({ row, several, dim, pick, read, open, latest: isLatest = false, session, openSession, menu }: {
-  row: WorkRow; several: boolean; dim: boolean; pick: (label: string) => void; read: ReadPicture | undefined; open: () => void; latest?: boolean;
+export function WorkRowView({ row, several, dim, open, latest: isLatest = false, session, openSession, menu, start, lower }: {
+  row: WorkRow; several: boolean; dim: boolean; open: () => void; latest?: boolean;
   /** The session that works on the item now (#5453): its dot and words at the row's end open its chat. */
   session?: Agent | undefined; openSession?: ((agent: Agent) => void) | undefined;
   /** The row's right-click menu (epic #6086): a right click, the menu key or a finger held on it; none leaves the browser's. */
   menu?: (() => MenuItem[]) | undefined;
+  start?: (() => void) | undefined; lower?: (() => void) | undefined;
 }) {
-  const line = rowLine(row, Date.now());
-  const checks = row.node.kind === "pr" ? checksGlyph(row.checks) : undefined;
-  const review = row.node.kind === "pr" ? rowReviewWords(row.review) : undefined;
-  const comments = row.comments ?? 0;
-  // The On hold and priority chips say it: their labels are not drawn again (#6090, #9486).
-  const labels = shownLabels(row.labels, row.onHold, row.priority);
+  const issue = row.node.kind === "issue";
+  const pullRequest = row.node.kind === "pr";
+  const line = row.node.kind === "release" ? rowLine(row, Date.now()) : undefined;
+  const repo = several ? repoName(row.repo) : undefined;
+  const checks = pullRequest ? checksGlyph(row.checks) : undefined;
+  const review = row.review === "review_required" ? "Review required" : rowReviewWords(row.review);
+  const pullStatus = [review, checks?.words].filter(Boolean).join(" · ") ||
+    (row.state === "open" ? row.draft ? "Draft" : "Open" : row.state === "merged" ? "Merged" : row.state === "closed" ? "Closed" : "");
+  const pullLine = [pullStatus, repo].filter(Boolean).join(" · ");
+  const swipe = useIssueSwipe(start, lower);
   return (
     <li data-ref={row.node.ref} class={dim ? "stale" : undefined}>
       {/* A link (lists.md section 4): a click opens the page here, a middle-click or ⌘-click in a new tab. */}
       <a class="work-row work-item-row" href={routeHash({ nav: "work", section: row.node.kind, item: row.node.ref })}
         onClick={(e) => { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); open(); }}
+        {...swipe}
         {...menu ? {
           onContextMenu: (e: MouseEvent) => openContextMenu(e, menu()),
           onKeyDown: (e: KeyboardEvent) => { if (isMenuKey(e)) openContextMenu(e, menu()); },
           ...holdForMenu(menu),
         } : {}}>
-        <span class="work-row-icon">{row.node.kind === "release" ? <ReleaseGlyph /> : <StateIcon kind={row.node.kind} state={row.state} draft={row.draft} stateReason={row.stateReason} />}</span>
-        <span class="work-row-main">
-          <span class="work-row-head">
-            <span class="work-title"><ForgeTitle text={row.title} /></span>
-            {isLatest && <ReleaseChip />}
-            <PriorityChip priority={row.priority} priorityName={row.priorityName} />
-            <OnHoldChip onHold={row.onHold} />
-            {labels.length > 0 && (
-              <span class="work-chips">
-                {labels.map((l) => <LabelChip key={l.name} label={l} pick={pick} />)}
-                {labels.length > 3 && <span class="work-chips-more quiet small">+{labels.length - 3}</span>}
-              </span>
-            )}
-          </span>
-          <span class="work-row-line quiet small">
+        <span class="work-row-icon">{row.node.kind === "release" ? <ReleaseGlyph /> : <StateIcon kind={row.node.kind} state={row.state} draft={row.draft} stateReason={row.stateReason} pullRequestMark={pullRequest} />}</span>
+        <WorkCardText title={row.title}
+          number={issue || pullRequest ? shortRef(row.node.ref) : undefined}
+          detail={issue ? issueValues(row) : pullRequest ? pullLine : line ? <>
             <span class="wide-line">{line.wide}</span><span class="short-line">{line.short}</span>
-            {several && <span class="work-row-repo">{repoName(row.repo)}</span>}
-          </span>
-        </span>
+            {repo && <span class="work-row-repo">{repo}</span>}
+          </> : repo} />
         <span class="work-row-end small">
+          {isLatest && <ReleaseChip />}
+          {row.onHold && <span class="quiet" title={onHoldHelp}>{onHoldWords}</span>}
           {session && (
             // In a row, which is one link, the mark takes the click itself, as a label chip does (#5453).
             <span class={`work-row-session ${session.state === "waitingOnUser" ? "attention" : "working"}`}
@@ -366,12 +435,6 @@ export function WorkRowView({ row, several, dim, pick, read, open, latest: isLat
               onClick={(e) => { e.stopPropagation(); e.preventDefault(); openSession?.(session); }}>
               <span class="dot" aria-hidden="true" />{workingWords(session.state)}</span>
           )}
-          {checks && <span class={`work-checks ${checks.tone}`} title={checks.words} aria-label={checks.words}>{checks.tone === "running" ? <Icon name="loader-circle" /> : <Glyph of={checks.mark} />}</span>}
-          {review && <span class={`work-review${row.review === "changes_requested" ? " bad" : ""}`}>{review}</span>}
-          {comments > 0 && <span class="work-count" aria-label={`${comments} comment${comments === 1 ? "" : "s"}`}>
-            <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" /></svg>{comments}</span>}
-          {/* The forge gives the author's picture (#4363): an assignee who wrote it has it. */}
-          <Avatars logins={row.assignees} avatars={row.author && row.avatar ? { [row.author]: row.avatar } : {}} read={read} />
         </span>
       </a>
     </li>
@@ -396,11 +459,8 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
   const fromDevice = useSignal(false);
   /** When the item on screen was read (#5142): this device's copy's time, or the last read that worked. */
   const detailAt = useSignal<number | undefined>(undefined);
-  /** The Plan's read, while the page shows one (#5971): the footer says the item's and the plan's together. */
-  const planRead = useSignal<PlanRead | undefined>(undefined);
   const older = useSignal(false);
   const estimate = useSignal<LineageEstimate | null>(null);
-  const forecast = useSignal<LineageForecast | null>(null);
   const pipeline = useSignal<PipelineStep[]>([]);
   /** The pipeline's walk, for a pull request's Live in (#5243); null until it comes. */
   const walked = useSignal<LineageGraph | null>(null);
@@ -495,20 +555,6 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
     return () => { current = false; };
   }, [kind, ref, lineageHost, isIssue, isOpen, asked.value]);
   const actual = estimate.value && !isOpen ? actualWords(estimate.value) : undefined;
-  // An epic's forecast (#4527): when an open one lands and what it costs to complete, and a closed one's first
-  // forecast against when it landed. A standing epic never lands (#3662).
-  const forecasts = isIssue && !!detail.value && hasPlan(detail.value.got.item) && detail.value.got.item.standing !== true;
-  useEffect(() => {
-    let current = true;
-    forecast.value = null;
-    if (!lineageHost || !forecasts) return;
-    void store.link.call("lineage/forecast", { node }, lineageHost).then((r) => { if (current) forecast.value = r; }, () => {});
-    return () => { current = false; };
-  }, [kind, ref, lineageHost, forecasts, isOpen, asked.value]);
-  const f = forecasts ? forecast.value : null;
-  const forecastLines = !f ? [] : isOpen ? [landsLine(f), toCompleteLine(f)].filter((l) => l !== undefined)
-    : [keptLine(f, detail.value?.got.item.closedAt)].filter((l) => l !== undefined);
-  const forecastTitle = f ? isOpen ? forecastHelp(f) : keptHelp(f) : undefined;
   // The outer loop in reach (#3588): its releases, CI runs, deploys and health, and what it came from.
   useEffect(() => {
     let current = true;
@@ -528,7 +574,7 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
     void Promise.all([
       store.link.call("lineage/cost", { node }, lineageHost).catch(() => undefined),
       store.link.call("lineage/walk", { node }, lineageHost).catch(() => undefined),
-    ]).then(([cost, walk]) => { if (current) lineageGot.value = { cost, sessions: planSessions(node, walk?.links ?? [], cost) }; });
+    ]).then(([cost, walk]) => { if (current) lineageGot.value = { cost, sessions: nodeSessions(node, walk?.links ?? [], cost) }; });
     return () => { current = false; };
   }, [kind, ref, lineageHost, hasDetail, asked.value]);
 
@@ -549,12 +595,10 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
   };
   // None while the page is this device's copy (#4930): a write acts on the machine's own answer.
   const writes = detail.value !== null && !fromDevice.value && store.has(detail.value.host, Capability.forgeWrite1);
-  // The footer (#5971, as the Mac's #5970): what runs or failed of the item and its Plan, else from this device's copy;
-  // Last update the older of the item's and the Plan's reads.
-  const planNow = planRead.value;
-  const footer = pageFooterState(detail.value !== null, reading.value || planNow?.reading === true, fromDevice.value || planNow?.fromDevice === true,
-    [forgeProblem.value, planNow?.problem ?? null].filter((x): x is string => x !== null));
-  const shownAt = detail.value ? oldestRead(planNow ? [detailAt.value, planNow.at] : [detailAt.value]) : undefined;
+  // The footer (#5971, as the Mac's #5970): what runs or failed of the item, else from this device's copy.
+  const footer = pageFooterState(detail.value !== null, reading.value, fromDevice.value,
+    [forgeProblem.value].filter((x): x is string => x !== null));
+  const shownAt = detail.value ? detailAt.value : undefined;
   // A write from the header or the side panel (the status menu, a label); what it did is the line under the comment box.
   const act = async (method: "forge/close" | "forge/label", params: ForgeCloseRequest | ForgeLabelRequest) => {
     const host = detail.value?.host;
@@ -637,19 +681,13 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
   const closes = !got || got.transitions || got.item.standing ? undefined : kind === "issue" ? got.item.state
     : kind === "pr" && got.item.state === "open" && offers(got, "close") ? "open"
     : kind === "pr" && got.item.state === "closed" && offers(got, "reopen") ? "closed" : undefined;
-  // Start Agent: on an open issue whose read gives a start (one in a folder), when a machine of the person's writes. An
-  // epic has Start lead or Open lead in its place (#4418, epic.md note 1).
-  // With the person's lane-leads flag (#8106), the issue lead card has the issue's lead, and the header Start Agent.
-  const leadCard = kind === "issue" && item?.state === "open" && flagOn(leadsFlag) && !!detail.value &&
-    store.has(detail.value.host, Capability.workLeadTargets1);
-  const isEpic = item !== undefined && hasPlan(item) && !leadCard;
-  const lead = isEpic ? epicLead(node, Object.values(store.agents.value).flat()) : undefined;
-  const leadAt = lead ? sessionHost(store.agents.value, lead.id) : undefined;
-  const start = writes && item?.state === "open" && (isEpic ? !lead : kind === "issue") ? got?.start : undefined;
+  // Start Agent: on an open issue whose read gives a start (one in a folder), when a machine of the person's writes.
+  // An issue with sub-issues is an issue like any other (#10154): it has Start Agent too.
+  const start = writes && item?.state === "open" && kind === "issue" ? got?.start : undefined;
   const openStart = () => {
     if (!detail.value || !start) return;
     if (!item?.folder) { said.value = { words: "No folder on this machine is on this issue's repo.", failed: true }; return; }
-    const why = offerStart(store, detail.value.host, item.folder, isEpic ? leadStart(start, item.url) : start);
+    const why = offerStart(store, detail.value.host, item.folder, start);
     if (why) said.value = { words: why, failed: true };
   };
   const labelsEdit = (kind === "issue" || kind === "pr") && writes && item && takesLabels(item.node);
@@ -660,22 +698,15 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
   const cost = lineageGot.value?.cost && spent(lineageGot.value.cost.total) ? costWords(lineageGot.value.cost.total) : undefined;
   const sessions = lineageGot.value?.sessions ?? [];
   const counts = lineageCountWords(cost, sessions.length);
-  const showsEst = estimate.value && isOpen && showsEstimate(estimate.value);
-  const spentWords = estimate.value ? estimateSpentWords(estimate.value) : undefined;
-  const hasLineage = counts !== "" || showsEst || actual !== undefined || forecastLines.length > 0 || pipeline.value.length > 0;
+  const showsEst = estimate.value && isOpen;
+  const hasLineage = counts !== "" || showsEst || actual !== undefined || pipeline.value.length > 0;
   const session = (id: string) => <WorkSession key={id} store={store} id={id} />;
 
   const nothingRead = !detail.value && forgeProblem.value !== null;
   const loading = fromForge(kind) && !detail.value && !forgeProblem.value;
   const narrowStart = start ? (
-    <button type="button" class="prominent work-start" disabled={!isEpic && writing.value} onClick={openStart}
-      title="Open the new session form"><Icon name="sparkles" />{isEpic ? "Start lead" : "Start Agent"}</button>
-  ) : lead ? (
-    // Open lead (bordered), with a dot for the lead's state: green while it works, the attention colour when it needs you.
-    <button type="button" class="work-start work-open-lead" title="The lead's chat" aria-label={`Open lead, ${leadWords(lead.state)}`}
-      onClick={() => { if (leadAt) go({ host: leadAt, folder: lead.worktree?.folder || lead.cwd, session: lead.id }); }}>
-      <PersonGlyph />Open lead<span class={`dot ${lead.state === "waitingOnUser" ? "attention" : ["starting", "running"].includes(lead.state) ? "working" : "quiet"}`} aria-hidden="true" />
-    </button>
+    <button type="button" class="prominent work-start" disabled={writing.value} onClick={openStart}
+      title="Open the new session form"><Icon name="sparkles" />Start Agent</button>
   ) : null;
 
   // The Files changed page (#5477), pushed from Files changed.
@@ -781,17 +812,6 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
         </aside>
       )}
       <div class="work-main">
-        {leadCard && detail.value && item && (
-          <WorkIssueLead key={JSON.stringify([detail.value.host, item.folder, item.node.ref])}
-            store={store} host={detail.value.host} issue={item.node.ref}
-            folder={item.folder ? (item.folder.startsWith("/") ? fileURL(item.folder) : item.folder) as URLString : undefined}
-            subIssues={item.progress?.total ?? got?.children?.length ?? 0} asked={asked.value} />
-        )}
-        {detail.value && hasPlan(detail.value.got.item) && (
-          <WorkPlan store={store} host={detail.value.host} lineageHost={lineageHost} detail={detail.value.got} asked={asked.value}
-            estimates={estimate.value?.children ?? []}
-            writes={writes} waiting={fromDevice.value} wrote={() => void reread()} onRead={(r) => { planRead.value = r; }} />
-        )}
         {loading && (
           <div class="work-timeline" aria-hidden="true">
             <div class="work-comment placeholder"><span class="work-avatar" /><div class="work-comment-main">
@@ -867,10 +887,9 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
               {sessions.map(session)}
               {showsEst && estimate.value && (
                 <span class="quiet small work-estimate" title={estimateRangeWords(estimate.value)}>
-                  {[estimateLine(estimate.value), ...spentWords ? [spentWords] : []].join(" · ")}</span>
+                  {estimateLine(estimate.value)}</span>
               )}
               {!isOpen && actual && <span class="quiet small">{actual}</span>}
-              {forecastLines.map((line) => <span key={line} class="quiet small work-forecast" title={forecastTitle}>{line}</span>)}
               {pipeline.value.length > 0 && <PipelineLine steps={pipeline.value} kind={node.kind} />}
             </SideSection>
           )}
@@ -981,7 +1000,7 @@ export function PipelineLine({ steps, kind }: { steps: readonly PipelineStep[]; 
   );
 }
 
-/** Open lead's glyph: a person. */
+/** A person: the assigned and unassigned events' glyph. */
 function PersonGlyph() {
   return <svg class="work-open-glyph" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.75" /><path d="M2.75 14a5.25 5.25 0 0 1 10.5 0" /></svg>;
 }

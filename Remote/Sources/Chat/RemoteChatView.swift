@@ -11,6 +11,7 @@ struct RemoteChatView: View {
     @Environment(RemoteModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.usesPadMenu) private var usesPadMenu
+    @Environment(\.scenePhase) private var scenePhase
     /// How much of the foot of the screen the prompt area and any card above it cover.
     @State private var formHeight: CGFloat = 0
     @State private var askSettlements = AskSettlements()
@@ -96,6 +97,13 @@ struct RemoteChatView: View {
         }
         .focusedSceneValue(\.remotePadFind, usesPadMenu && findsInChat ? $finding : nil)
         .onChange(of: agent?.id) { searchingFiles = false }
+        .onChange(of: page.artifactPublished) { _, publication in
+            guard scenePhase != .background, let publication, publication.agentID == agent?.id,
+                  publication.project == ProjectPick.wireProject(model.featuredProject) else { return }
+            let state = model.panes.state(for: publication.agentID)
+            state.publishedArtifact = publication
+            state.show(.storedArtifact)
+        }
         .onChange(of: askSnapshot) { before, after in
             guard before.session == after.session, before.project == after.project else {
                 askSettlements = AskSettlements()
@@ -747,8 +755,6 @@ struct RemoteChatView: View {
                       isStale: model.isStale(agent),
                       isActing: model.acting(agent.id) != nil,
                       isPinned: model.isPinned(agent),
-                      canMute: model.canMute(agent),
-                      isMuted: agent.isMuted,
                       priorityChecked: SessionPriorityWords.checked(agent),
                       priorityFollow: SessionPriorityWords.title(.follow, for: agent),
                       findsOnHost: findsInChat,
@@ -799,8 +805,6 @@ struct ChatMenuState: Equatable {
     /// Something asked of the whole session is on its way (#87): Archive waits for it.
     let isActing: Bool
     let isPinned: Bool
-    let canMute: Bool
-    let isMuted: Bool
     /// Priority ▸ (#5849): the item with the check, and "From issue" or "None".
     let priorityChecked: SessionPriorityWords.Choice
     let priorityFollow: String
@@ -877,16 +881,6 @@ private struct ChatMenu: View, Equatable {
                     Task { await model.setPriority(id, priority) }
                 }
                 .disabled(state.isStale)
-                if state.canMute {
-                    Button {
-                        Task { await model.setMuted(id, !state.isMuted) }
-                    } label: {
-                        Label(MuteWords.label(muted: state.isMuted), icon: MuteWords.symbol(muted: state.isMuted))
-                        // What it does, under it (#2086): iOS menus draw a second Text as a subtitle.
-                        Text(MuteWords.help(muted: state.isMuted))
-                    }
-                    .disabled(state.isStale)
-                }
                 Button {
                     Task { await model.fork(id) }
                 } label: {

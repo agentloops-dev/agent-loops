@@ -11,7 +11,6 @@ public enum Capability {
     public static let agentsExport1 = "agents.export/1"
     public static let agentsFind1 = "agents.find/1"
     public static let agentsMoveWorktree1 = "agents.move-worktree/1"
-    public static let agentsParent1 = "agents.parent/1"
     public static let agentsRefs1 = "agents.refs/1"
     public static let agentsSaid1 = "agents.said/1"
     public static let agentsStartNow1 = "agents.start-now/1"
@@ -33,7 +32,6 @@ public enum Capability {
     public static let autoContinuation1 = "auto.continuation/1"
     public static let autoWeights1 = "auto.weights/1"
     public static let auto1 = "auto/1"
-    public static let autopilotLeadPlacement1 = "autopilot.lead-placement/1"
     public static let autopilot2 = "autopilot/2"
     public static let backupsStore1 = "backups.store/1"
     public static let backups1 = "backups/1"
@@ -170,7 +168,6 @@ public enum Capability {
     public static let hostsJoin1 = "hosts.join/1"
     public static let imageHosts1 = "image-hosts/1"
     public static let lineageComment1 = "lineage.comment/1"
-    public static let lineageEpicEstimate1 = "lineage.epic-estimate/1"
     public static let lineageEstimate1 = "lineage.estimate/1"
     public static let lineageFigures1 = "lineage.figures/1"
     public static let lineageForecast1 = "lineage.forecast/1"
@@ -216,7 +213,6 @@ public enum Capability {
     public static let messages1 = "messages/1"
     public static let modes1 = "modes/1"
     public static let multiplier1 = "multiplier/1"
-    public static let mute1 = "mute/1"
     public static let notices1 = "notices/1"
     public static let options1 = "options/1"
     public static let orgIdentity1 = "org-identity/1"
@@ -283,7 +279,6 @@ public enum Capability {
     public static let reportsViews2 = "reports.views/2"
     public static let reports1 = "reports/1"
     public static let reports2 = "reports/2"
-    public static let requestsDefer1 = "requests.defer/1"
     public static let requests1 = "requests/1"
     public static let resourcesLeases1 = "resources.leases/1"
     public static let resources1 = "resources/1"
@@ -329,9 +324,6 @@ public enum Capability {
     public static let velocity1 = "velocity/1"
     public static let views1 = "views/1"
     public static let wake1 = "wake/1"
-    public static let workLeadMigration1 = "work.lead-migration/1"
-    public static let workLeadTargets1 = "work.lead-targets/1"
-    public static let workLeadTargets2 = "work.lead-targets/2"
     public static let workflowBroadcasts1 = "workflow-broadcasts/1"
     public static let workflow1 = "workflow/1"
     public static let workflows1 = "workflows/1"
@@ -381,15 +373,12 @@ public enum Capability {
         "agents/setCeiling": "agents/1",
         "agents/setClientPermission": "auto/1",
         "agents/setLevels": "auto/1",
-        "agents/setMuted": "mute/1",
         "agents/setOption": "agents/1",
-        "agents/setParent": "agents.parent/1",
         "agents/setPriority": "agents/2",
         "agents/setRefs": "agents.refs/1",
         "agents/setSandbox": "agents/1",
         "agents/setUnread": "agents/1",
         "agents/start": "agents/2",
-        "agents/startAutopilotLead": "autopilot.lead-placement/1",
         "agents/startNow": "agents.start-now/1",
         "agents/stop": "agents/1",
         "agents/stopBackground": "agents/1",
@@ -407,7 +396,6 @@ public enum Capability {
         "auto/preview": "auto/1",
         "auto/set": "auto/1",
         "auto/state": "auto/1",
-        "autopilot/log": "autopilot/2",
         "autopilot/resume": "autopilot/2",
         "autopilot/set": "autopilot/2",
         "autopilot/status": "autopilot/2",
@@ -583,9 +571,7 @@ public enum Capability {
         "lineage/forecast": "lineage.forecast/1",
         "lineage/link": "lineage/1",
         "lineage/links": "lineage/1",
-        "lineage/plan": "lineage/1",
         "lineage/sessions": "lineage.sessions/1",
-        "lineage/setEpicEstimate": "lineage.epic-estimate/1",
         "lineage/walk": "lineage/1",
         "lock/hello": "host.lock/3",
         "mac/open": "mac/1",
@@ -672,10 +658,8 @@ public enum Capability {
         "reports/features": "features/1",
         "reports/problem": "reports.problem/1",
         "requests/answer": "requests/1",
-        "requests/defer": "requests.defer/1",
         "requests/drop": "requests/1",
         "requests/list": "requests/1",
-        "requests/undefer": "requests.defer/1",
         "resources/declare": "resources/1",
         "resources/end": "resources.leases/1",
         "resources/lease": "resources.leases/1",
@@ -774,10 +758,6 @@ public enum Capability {
         "wake/set": "wake/1",
         "wake/settings": "wake/1",
         "wake/state": "wake/1",
-        "work/confirm-lead": "work.lead-migration/1",
-        "work/lead": "work.lead-targets/1",
-        "work/set-issue-lead-autopilot": "work.lead-migration/1",
-        "work/start-lead": "work.lead-targets/2",
         "workflows/approve": "workflows/1",
         "workflows/archive": "workflows/1",
         "workflows/delete": "workflows/1",
@@ -792,7 +772,6 @@ public enum Capability {
         "workflows/readyMade/take": "workflows/1",
         "workflows/run": "workflows/1",
         "workflows/setLimit": "workflows/1",
-        "workflows/setMuted": "mute/1",
         "workflows/settings": "workflows/2",
         "workflows/write": "workflows/1",
         "worktrees/all": "worktrees/1",
@@ -801,6 +780,7 @@ public enum Capability {
         "worktrees/remove": "worktrees/1",
         "worktrees/removeBuildOutput": "worktrees/1",
         "achievements/changed": "achievements/1",
+        "agent/artifactPublished": "agent/1",
         "agent/changed": "agent/1",
         "agent/elicitation": "agent/1",
         "agent/entry": "agent/1",
@@ -1002,7 +982,6 @@ public enum Capability {
         "machine/accounts": "machine.accounts/2",
         "machine/capacity": "auto-machine/1",
         "machine/hello": "machine/1",
-        "machine/leadTargets": "work.lead-targets/1",
         "machine/lockAdd": "host.lock/2",
         "machine/lockAgain": "host.lock/4",
         "machine/lockJoin": "host.lock/2",
@@ -1074,7 +1053,6 @@ public enum Capability {
         "machines/setupDeliver": "machines.setup-deliver/1",
         "machines/sshHosts": "machines/1",
         "machines/start": "machines/1",
-        "machines/startAutopilotLead": "autopilot.lead-placement/1",
         "machines/startEnroll": "machines/1",
         "machines/startSession": "sessions.on-machine/2",
         "machines/stop": "machines/1",
@@ -1315,9 +1293,7 @@ public enum Capability {
         "agents/setCeiling",
         "agents/setClientPermission",
         "agents/setLevels",
-        "agents/setMuted",
         "agents/setOption",
-        "agents/setParent",
         "agents/setPriority",
         "agents/setRefs",
         "agents/setSandbox",
@@ -1346,7 +1322,6 @@ public enum Capability {
         "artifacts/versions",
         "attention/pending",
         "auto/preview",
-        "autopilot/log",
         "autopilot/resume",
         "autopilot/set",
         "autopilot/status",
@@ -1477,10 +1452,8 @@ public enum Capability {
         "lineage/forecastAll",
         "lineage/link",
         "lineage/links",
-        "lineage/plan",
         "lineage/sessions",
         "lineage/sessionsOn",
-        "lineage/setEpicEstimate",
         "lineage/walk",
         "lineage/walkAll",
         "machines/sessionEnded",
@@ -1536,10 +1509,8 @@ public enum Capability {
         "projects/actionGrants",
         "projects/connectors",
         "requests/answer",
-        "requests/defer",
         "requests/drop",
         "requests/list",
-        "requests/undefer",
         "reviews/dismiss",
         "reviews/open",
         "runtimes/assess",
@@ -1570,10 +1541,6 @@ public enum Capability {
         "views/log",
         "views/read",
         "views/show",
-        "work/confirm-lead",
-        "work/lead",
-        "work/set-issue-lead-autopilot",
-        "work/start-lead",
         "workflows/approve",
         "workflows/archive",
         "workflows/claimRun",
@@ -1587,7 +1554,6 @@ public enum Capability {
         "workflows/readyMade/keep",
         "workflows/readyMade/take",
         "workflows/run",
-        "workflows/setMuted",
         "workflows/settings",
         "workflows/trigger",
         "workflows/write",

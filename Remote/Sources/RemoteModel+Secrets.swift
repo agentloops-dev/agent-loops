@@ -250,11 +250,6 @@ extension RemoteModel {
            let value = ModeMemory.startingValue(remembered: work.rememberedMode(for: runtimeID), for: mode) {
             kept[mode.id] = value
         }
-        // Over the mode remembered, because the persona was picked after it (#760).
-        if let persona = pendingStartPersona, !startOptions.isEmpty {
-            kept.merge(persona.choices(against: startOptions)) { _, new in new }
-            pendingStartPersona = nil
-        }
         startChosen = kept
         // The values chosen in the shared words, over the mode remembered (#2658).
         if opening {
@@ -361,7 +356,6 @@ extension RemoteModel {
             startOptions: StartOptions(values: startChosen), draftID: moved ? nil : startDraftID,
             additionalDirectories: moved ? [] : startFolders, worktree: moved ? nil : startWorktree,
             requestID: retrying ?? UUID(), sandbox: startSandbox,
-            persona: startPersona,
             accountID: isAutoStart || moved ? nil : startAccountChoices?.sent(startAccountID),
             voice: voice ? true : nil,
             levels: Levels(model: startLevels.model, permission: startLevels.permission,

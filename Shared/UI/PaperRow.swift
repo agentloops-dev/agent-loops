@@ -78,8 +78,8 @@ struct PaperRowTime: View {
 
 /// One row in a list (#8722): 28 or 46 high on the Mac, 44 or 60 with `radius.row-touch` on
 /// iPhone and iPad (#9233, `Paper.Metrics`). A lead mark of 16, the title, the place, at most 3
-/// marks and a trailing time or count that is never cut. Hover draws `wash`; selected draws `selection` and
-/// the 3 pt accent bar (tertiary when the window is behind); a drop target draws a 2 pt accent
+/// marks and a trailing time or count that is never cut. Hover draws `wash`; selection draws
+/// `selection`; a drop target draws a 2 pt accent
 /// line inside the edge. One VoiceOver element: the title, then the state, place and time.
 ///
 ///     PaperRow("Add Apple Pay to checkout", place: "shop-web", icon: "checkmark", time: "4 min")
@@ -112,9 +112,8 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     var dot: RowDot?
     /// The time a quiet row's help tag says, when its trailing view is not `PaperRowTime`.
     var helpTime: String?
-    /// What a quiet row's pull request icon says (#9943): set when the session has an open pull
-    /// request, nil for none. The row draws one icon between the title and the dot.
-    var pullRequest: String?
+    /// The icon and help for a quiet session row's pull requests.
+    var pullRequest: SessionPulls.Mark?
 
     @Environment(\.paperRowSelected) private var isSelected
     @Environment(\.paperRowDropTarget) private var isDropTarget
@@ -137,7 +136,7 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
          isUnread: Bool = false, level: Int = 0, size: PaperRowSize = .list,
          availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
          trailingWords: String? = nil, detailSince: Date? = nil, placeOnDetail: Bool = false, titleLines: Int = 1,
-         dot: RowDot? = nil, helpTime: String? = nil, pullRequest: String? = nil,
+         dot: RowDot? = nil, helpTime: String? = nil, pullRequest: SessionPulls.Mark? = nil,
          @ViewBuilder lead: () -> Lead, @ViewBuilder trailing: () -> Trailing, @ViewBuilder footer: () -> Footer) {
         self.dot = dot
         self.helpTime = helpTime
@@ -236,9 +235,10 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
                         .fixedSize()
                         .layoutPriority(1)
                 }
-                if pullRequest != nil {
+                if let pullRequest {
                     // The row's label says it (`accessibilityWords`); the row ignores its children.
-                    PaperRowIcon(icon: "arrow.triangle.pull")
+                    Image(icon: pullRequest.state == .merged ? "arrow.triangle.merge" : "arrow.triangle.pull")
+                        .foregroundStyle(pullTint(pullRequest.state))
                         .glyph(size: 12)
                         .frame(width: 12, height: 16)
                         .layoutPriority(1)
@@ -361,8 +361,10 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
 
     @ViewBuilder private var surface: some View {
         if isSelected {
-            // The grey only: no leading accent bar (#9993).
             RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius).fill(Paper.selection)
+#if os(macOS)
+                .background { SidebarHighlightOff(inRow: true).allowsHitTesting(false).accessibilityHidden(true) }
+#endif
         } else if isHovered {
             RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius).fill(Paper.wash)
         }
@@ -375,7 +377,7 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
         }
         return Self.quietHelpTag(title: title, detail: detail, place: place, availability: availability,
                                  trailingWords: isIconRow ? nil : helpTime ?? trailingWords,
-                                 marks: marks.map(\.name) + [pullRequest].compactMap { $0 })
+                                 marks: marks.map(\.name) + [pullRequest?.words].compactMap { $0 })
     }
 
     /// A quiet row's help tag (#9832): what the row lost. The title; the line; then the folder,
@@ -390,13 +392,21 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
         return lines.joined(separator: "\n")
     }
 
+    private func pullTint(_ state: SessionPulls.State) -> Color {
+        switch state {
+        case .open: Paper.forgeFillOpen
+        case .draft: Paper.forgeFillDraft
+        case .merged: Paper.forgeFillDone
+        }
+    }
+
     private var accessibilityWords: String {
         var parts = [title]
         if let state { parts.append(state) }
         // The en dash that holds a session row's second line says nothing (#8914).
         if let detail, detail != "\u{2013}" { parts.append(detail) }
         parts += marks.map(\.name)
-        if let pullRequest { parts.append(pullRequest) }
+        if let pullRequest { parts.append(pullRequest.words) }
         if let place { parts.append(place) }
         switch availability {
         case .available: break
@@ -418,7 +428,7 @@ extension PaperRow where Footer == EmptyView {
          isUnread: Bool = false, level: Int = 0, size: PaperRowSize = .list,
          availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
          trailingWords: String? = nil, detailSince: Date? = nil, placeOnDetail: Bool = false, dot: RowDot? = nil,
-         helpTime: String? = nil, pullRequest: String? = nil,
+         helpTime: String? = nil, pullRequest: SessionPulls.Mark? = nil,
          @ViewBuilder lead: () -> Lead, @ViewBuilder trailing: () -> Trailing) {
         self.init(title, place: place, detail: detail, marks: marks, isUnread: isUnread, level: level, size: size,
                   availability: availability, state: state, startsWithState: startsWithState,
@@ -491,7 +501,7 @@ private struct PaperRowTitleLine: Layout {
 }
 
 extension EnvironmentValues {
-    /// Set by the list on its chosen row: `selection` and the 3 pt accent bar.
+    /// Set by the list on its chosen row to draw the `selection` fill.
     @Entry var paperRowSelected = false
     /// Set by the list on the row a drag is over: the 2 pt accent line.
     @Entry var paperRowDropTarget = false

@@ -33,7 +33,7 @@ func TestAutopilotLaneLimitTrace(t *testing.T) {
 	gh.mu.Unlock()
 
 	for run := 1; run <= runs; run++ {
-		d.autopilotLanes(t.Context(), folder, wire.AutopilotModeHigh)
+		d.autopilotLanes(t.Context(), folder, wire.AutopilotModeHigh, nil)
 		lanes := d.Store.AgentsIn(folder)
 		counted := len(d.helpersIn(folder))
 		refused := d.helperLimitRefusal(folder) != ""
@@ -70,7 +70,7 @@ func TestAutopilotLaneLimitTrace(t *testing.T) {
 	if why := d.helperLimitRefusal(folder); !strings.Contains(why, "helpers.mostNotArchived") {
 		t.Fatalf("after a lane ended its turn, refusal %q; want the total's", why)
 	}
-	d.autopilotLanes(t.Context(), folder, wire.AutopilotModeHigh)
+	d.autopilotLanes(t.Context(), folder, wire.AutopilotModeHigh, nil)
 	if got := len(d.Store.AgentsIn(folder)); got != int(notArchived) {
 		t.Fatalf("after a lane ended its turn: %d lanes, want %d", got, notArchived)
 	}

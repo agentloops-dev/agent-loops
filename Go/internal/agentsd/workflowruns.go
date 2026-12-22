@@ -779,16 +779,12 @@ func (d *Daemon) runAgentStartRequest(w *wire.Workflow, fr *fireRequest, prompt 
 }
 
 // runAgentNoteStarted marks a new agent as the run's: its workflow, run, chain depth,
-// title and mute, its lineage, and the standing agent of a standing workflow.
+// title, its lineage, and the standing agent of a standing workflow.
 func (d *Daemon) runAgentNoteStarted(w *wire.Workflow, run *workflowRun, fr *fireRequest, id wire.UUID) {
 	depth := run.Depth + 1
 	wid, rid, name := w.WorkflowID, run.ID, w.Name
-	muted := w.Muted != nil && *w.Muted
 	d.change(id, func(a *wire.Agent) {
 		a.StartedByWorkflow, a.StartedByRun, a.ChainDepth, a.Title = &wid, &rid, &depth, &name
-		if muted {
-			a.IsMuted = &muted // a muted workflow's runs start muted (#2003)
-		}
 	})
 	if e := fr.event; e != nil {
 		d.lineageHealthStarted(*e, id)

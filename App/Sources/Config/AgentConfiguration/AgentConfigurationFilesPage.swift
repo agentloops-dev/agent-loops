@@ -9,8 +9,8 @@ struct AgentConfigurationFilesPage: View {
     /// The skills the Overview's Needs a look sends here (#2761), each opening its file.
     var looks: [DaemonAPI.Look] = []
     @State private var opening: String?
-    /// Moves on when a persona or skill from a marketplace was added, updated or removed, so
-    /// the editor reads its files again (#3665, #9176).
+    /// Moves on when a skill from a marketplace was added, updated or removed, so
+    /// the editor reads its files again (#9176).
     @State private var catalogRevision = 0
 
     private var folder: URL? {
@@ -37,13 +37,6 @@ struct AgentConfigurationFilesPage: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 12)
-            }
-            // Personas from a marketplace (#3665): added, updated and removed above the editor,
-            // which still lists every file, the person's own too.
-            if kind == .personas {
-                MarketplacePersonasSection(place: place, changed: { catalogRevision += 1 })
-                    .padding(.horizontal, 20)
-                    .padding(.top, 12)
             }
             AgentConfigFileEditor(kind: kind, location: "\(place.folderName)/\(kind.rawValue)",
                                   load: { await model.agentConfigEditorFiles(on: host, folder: folder, kind: kind) },

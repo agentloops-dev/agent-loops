@@ -73,8 +73,8 @@ func TestMixScalesTheDollars(t *testing.T) {
 	}
 }
 
-// #4531: fewer lanes than were in flight move the epic's dates out and the spend down; as
-// many as the most in flight move nothing; a mix moves the dollars and not the dates.
+// #4531: fewer lanes than were in flight move the spend down; as many as the most in flight
+// move nothing; a mix moves the dollars.
 func TestForecastOfAWhatIf(t *testing.T) {
 	now := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
 	var ls []landed
@@ -86,44 +86,25 @@ func TestForecastOfAWhatIf(t *testing.T) {
 			n++
 		}
 	}
-	extra := make([]wire.LineageCostNode, 0, 5)
-	closed := "closed"
-	for e := range 5 {
-		ep := wire.LineageCostNode{Node: wire.LineageNode{Kind: KindIssue, Ref: "github:issue:o/r#" + strconv.Itoa(9000+e)}, Repo: new("github:repo:#o/r"),
-			Banked: blankCost(), Resolved: &wire.LineageResolved{Title: "epic", State: &closed, Labels: []string{"epic"}}}
-		extra = append(extra, ep)
-		for k := range 4 {
-			ls = append(ls, landed{n: n, parent: ep.Node.Ref, level: "story", at: now.Add(-time.Duration(48*(e+1)+k) * time.Hour).Add(time.Minute), usd: 2, cycle: 3600})
-			n++
-		}
-	}
-	nodes := append(landedNodes(ls...), extra...)
-	asked := wire.LineageNode{Kind: KindIssue, Ref: "github:issue:o/r#9999"}
-	children := make([]EpicChild, 0, 6)
-	for c := range 6 {
-		children = append(children, EpicChild{Node: wire.LineageNode{Kind: KindIssue, Ref: "github:issue:o/r#" + strconv.Itoa(9900+c)}, Step: 1, Open: true})
-	}
+	nodes := landedNodes(ls...)
 	runtimes := RuntimesOf(map[string]float64{"claude": 30, "codex": 10}, map[string]map[string]float64{"claude": {"USD": 300}, "codex": {"USD": 20}})
-	as := ForecastOf(nodes, &asked, true, children, now, WhatIf{Runtimes: runtimes})
-	if as.Lands == nil || as.WhatIf != nil || as.Assumes == nil || as.Assumes.PeakLanes < 4 || len(as.Assumes.Runtimes) != 2 {
+	as := ForecastOf(nodes, now, WhatIf{Runtimes: runtimes})
+	if as.Spend == nil || as.WhatIf != nil || as.Assumes == nil || as.Assumes.PeakLanes < 4 || len(as.Assumes.Runtimes) != 2 {
 		t.Fatalf("%+v %+v", as, as.Assumes)
 	}
-	one := ForecastOf(nodes, &asked, true, children, now, WhatIf{Lanes: 1, Runtimes: runtimes})
-	if one.WhatIf == nil || *one.WhatIf.Lanes != 1 || one.WhatIf.Pace >= 0.5 || one.WhatIf.Cost != 1 || one.Lands.P50 <= as.Lands.P50 ||
-		one.Lands.P85 <= as.Lands.P85 || one.Spend.Week["USD"].Median >= as.Spend.Week["USD"].Median {
-		t.Fatalf("%+v %+v, then %+v", as.Lands, as.Spend, one)
+	one := ForecastOf(nodes, now, WhatIf{Lanes: 1, Runtimes: runtimes})
+	if one.WhatIf == nil || *one.WhatIf.Lanes != 1 || one.WhatIf.Pace >= 0.5 || one.WhatIf.Cost != 1 ||
+		one.Spend.Week["USD"].Median >= as.Spend.Week["USD"].Median {
+		t.Fatalf("%+v, then %+v", as.Spend, one)
 	}
-	if KeepForecast(as) == nil {
-		t.Fatal("the forecast as it ran is kept")
+	all := ForecastOf(nodes, now, WhatIf{Lanes: int(as.Assumes.PeakLanes), Runtimes: runtimes})
+	if all.WhatIf.Pace != 1 || all.Spend.Week["USD"] != as.Spend.Week["USD"] {
+		t.Fatalf("%+v, then %+v", as.Spend, all.Spend)
 	}
-	all := ForecastOf(nodes, &asked, true, children, now, WhatIf{Lanes: int(as.Assumes.PeakLanes), Runtimes: runtimes})
-	if all.WhatIf.Pace != 1 || *all.Lands != *as.Lands {
-		t.Fatalf("%+v, then %+v", as.Lands, all.Lands)
-	}
-	mixed := ForecastOf(nodes, &asked, true, children, now, WhatIf{Mix: map[string]float64{"claude": 1, "codex": 1}, Runtimes: runtimes})
-	if mixed.WhatIf.Cost != 0.75 || mixed.WhatIf.Lanes != nil || *mixed.Lands != *as.Lands ||
+	mixed := ForecastOf(nodes, now, WhatIf{Mix: map[string]float64{"claude": 1, "codex": 1}, Runtimes: runtimes})
+	if mixed.WhatIf.Cost != 0.75 || mixed.WhatIf.Lanes != nil ||
 		math.Abs(mixed.Spend.Week["USD"].Median-0.75*as.Spend.Week["USD"].Median) > 1e-9 {
-		t.Fatalf("%+v %+v, then %+v", as.Spend, as.Lands, mixed)
+		t.Fatalf("%+v, then %+v", as.Spend, mixed)
 	}
 	if BurnPace(as, "claude") != 1 || math.Abs(BurnPace(mixed, "claude")-0.5/0.75) > 1e-9 || BurnPace(one, "codex") != one.WhatIf.Pace {
 		t.Fatalf("%v %v", BurnPace(mixed, "claude"), BurnPace(one, "codex"))

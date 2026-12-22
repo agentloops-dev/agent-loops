@@ -89,9 +89,12 @@ struct AgentsCommands: Commands {
     let frame: SidebarFrame
 
     /// The session in the key window when that is a window of its own (#826).
+    @FocusedValue(\.poppedFrame) private var poppedFrame
     @FocusedValue(\.poppedChat) private var popped
     /// The folder in the key window when that is a folder's own (#1089).
     @FocusedValue(\.folderWindow) private var focusedFolderWindow
+    /// All Projects' window, while it is in front (#10007): ⌘N opens its start form.
+    @FocusedValue(\.allProjectsWindow) private var allProjectsWindow
     /// Welcome's rail (#9092), while Welcome is the key window and has it.
     @FocusedValue(\.welcomeRail) private var welcomeRail
     /// The Work page in the key window when that is a window of its own (#5475).
@@ -129,7 +132,7 @@ struct AgentsCommands: Commands {
     }
 
     /// The key window's inspector, shell and sheets: a folder's window has its own.
-    private var keyFrame: SidebarFrame { folderWindow?.frame ?? frame }
+    private var keyFrame: SidebarFrame { poppedFrame ?? folderWindow?.frame ?? frame }
     private var keyRequests: WindowRequests { folderWindow?.requests ?? requests }
     /// Open file searches the session picked in the active project or folder window.
     private var canSearchFiles: Bool { folderWindow != nil && sessionAgent != nil }
@@ -184,12 +187,12 @@ struct AgentsCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("New session") { newSession() }
                 .keyboardShortcut(MenuKeys.newSession)
-                .disabled(keyFolder == nil)
-                .needsProject(needsProject)
+                .disabled(allProjectsWindow != nil ? model.allProjectGroups.isEmpty : keyFolder == nil)
+                .needsProject(allProjectsWindow == nil && needsProject)
             Button("New session in a worktree") { newSession(inWorktree: true) }
                 .keyboardShortcut(MenuKeys.newWorktreeSession)
-                .disabled(keyFolder == nil || !model.draftWorktrees.canMakeNew)
-                .needsProject(needsProject)
+                .disabled(allProjectsWindow != nil || keyFolder == nil || !model.draftWorktrees.canMakeNew)
+                .needsProject(allProjectsWindow == nil && needsProject)
             Button(BackgroundStartScene.title) { newBackgroundSession() }
                 .keyboardShortcut(MenuKeys.newBackgroundSession)
                 .disabled(model.foldersInListOrder.isEmpty)
@@ -283,14 +286,13 @@ struct AgentsCommands: Commands {
             }
             Button(inspectorWords) { toggleInspector() }
                 .keyboardShortcut(MenuKeys.inspector)
-                .disabled(sessionAgent == nil || popped != nil || (!keyFrame.isOpen && !inspectorFits))
+                .disabled(sessionAgent == nil || !inspectorFits)
             Divider()
             ForEach(Array(panes.enumerated()), id: \.element) { index, pane in
                 Button(pane.title) { show(pane) }
                     .keyboardShortcut(MenuKeys.pane(at: index))
                     // A question card's options are ⌥1…n (#8740), so these stay on while one is up.
-                    // A session's own window has no inspector (#826).
-                    .disabled(sessionAgent == nil || !inspectorFits || popped != nil)
+                    .disabled(sessionAgent == nil || !inspectorFits)
             }
             Divider()
             Button("Resources") { inMain { model.showResources() } }
@@ -313,7 +315,6 @@ struct AgentsCommands: Commands {
                     Button(kind.title) { inMain { model.sidebarItem = .work(kind) } }
                 }
             }
-            Button("Docs") { inMain { model.showDocs(model.docsHistory.current ?? DocsPlace()) } }
             Button(MessagesList.title) { inMain { model.sidebarItem = .messages } }
             // ⌘1…n are the inspector panes, so ⌘0 is next to them (#3986); Actual Size keeps it
             // while a Markdown page is in front.
@@ -370,7 +371,7 @@ struct AgentsCommands: Commands {
                 Button("Undo archive") { Task { await model.undoArchive() } }
                     .keyboardShortcut("z")
             }
-            // The same for Unarchive, Rename, the labels, Mute and Later (#4793).
+            // The same for Unarchive, Rename and label changes (#4793).
             if let undo = model.sessionUndo {
                 Button(undo.menuTitle) { Task { await model.undoSessionChange() } }
                     .keyboardShortcut("z")
@@ -390,11 +391,6 @@ struct AgentsCommands: Commands {
                 Task { await model.setPinned(agent, !pinned) }
             }
             .disabled(agent == nil || agent?.state == .archived)
-            // No push, banner or Mac notification for it, and still in Needs You (#2003).
-            let muted = agent?.isMuted ?? false
-            Button(MuteWords.label(muted: muted)) { act { await model.setMuted($0.id, !muted) } }
-                .help(MuteWords.help(muted: muted))
-                .disabled(agent.map { !model.canMute($0) } ?? true)
             // High, Medium, Low or From issue (#5849), as the row's menu has it.
             if let agent, agent.state != .archived {
                 SessionPriorityMenu(agent: agent) { priority in
@@ -440,6 +436,10 @@ struct AgentsCommands: Commands {
             // File ▸ Open Project….
             Button(WelcomeWindow.menuItem) { model.bringMainWindowForward(opening: openWindow) }
                 .keyboardShortcut(MenuKeys.welcome)
+            // One sidebar for every project (#10006), beside today's windows until epic #10005 ends.
+            Button(AllProjectsSidebar.menuItem) { openWindow(id: AllProjectsWindowScene.id) }
+            // The way back from a project window (#10010).
+            Button(AllProjectsSidebar.mainWindowItem) { AllProjectsWindowScene.bringForward(opening: openWindow) }
             #if DEBUG
             // Each standard component in each state, light and dark (#8629). Debug builds only.
             Button(ComponentGallery.title) { openWindow(id: ComponentGallery.id) }
@@ -599,8 +599,13 @@ struct AgentsCommands: Commands {
     }
 
     /// In the key window: a folder's own window opens its new session (#1513), as its
-    /// New session button does; the main window composes in its selected folder.
+    /// New session button does; the main window composes in its selected folder. In the
+    /// all-projects window, ⌘N opens the start form in the picked or newest project (#10007).
     private func newSession(inWorktree: Bool = false) {
+        if !inWorktree, let allProjectsWindow {
+            allProjectsWindow.askNewSession()
+            return
+        }
         if let folderWindow {
             folderWindow.pick = .folder(model.newSessionFolder(in: folderWindow))
         } else {
@@ -631,7 +636,7 @@ struct AgentsCommands: Commands {
 
     /// "Show Inspector" in title case (#8748), as the menu bar's other items.
     private var inspectorWords: String {
-        keyFrame.isOpen ? InspectorWords.hide : InspectorWords.show
+        inspectorFits && keyFrame.isOpen ? InspectorWords.hide : InspectorWords.show
     }
 
     private var inspectorFits: Bool { SidebarFrame.fits(inWindowOf: keyFrame.windowWidth) }
@@ -732,12 +737,6 @@ struct AgentsCommands: Commands {
             act { await model.stop($0.id) }
         }
         add("Rename Session…", list: .rename, when: live) { rename() }
-        // A question it asked, out of Needs you for an hour, as the list's l does (#4796).
-        if let agent, let request = model.work.laterRequest(askedBy: agent.id) {
-            add(ListKey.laterWord, list: .later, keywords: ["Needs you"]) {
-                Task { await model.deferRequest(request, ListKey.laterTime.params(id: request.id)) }
-            }
-        }
         add("Next Session", MenuKeys.nextSession, list: .next, when: !sessionsHere.isEmpty) { step(by: 1) }
         add("Previous Session", MenuKeys.previousSession, list: .previous, when: !sessionsHere.isEmpty) { step(by: -1) }
         add("Branch Session", MenuKeys.branch, when: live) { act { await model.fork($0.id) } }
@@ -756,7 +755,7 @@ struct AgentsCommands: Commands {
         add("Next session that needs you", MenuKeys.nextNeedingAttention,
             when: foldersInListOrder.contains { model.work.shelf($0.key).toVisit > 0 }) { nextNeedingAttention() }
         add(inspectorWords, MenuKeys.inspector,
-            when: agent != nil && popped == nil && (keyFrame.isOpen || inspectorFits)) { toggleInspector() }
+            when: agent != nil && inspectorFits) { toggleInspector() }
         add(ProjectMenus.newProject, keywords: ["folder", "start"]) { newProject() }
         add(OpenProjectList.Words.menuItem, MenuKeys.openProject) { openWindow(id: OpenProjectScene.id) }
         add(ProjectMenus.addMachine, keywords: ["server", "host"]) { addMachine() }
@@ -770,7 +769,6 @@ struct AgentsCommands: Commands {
         }
         add("Achievements") { model.showAchievements() }
         add("Cost", MenuKeys.cost, keywords: ["spend", "tokens", "time"]) { model.showsSpending = true }
-        add("Docs") { model.showDocs(model.docsHistory.current ?? DocsPlace()) }
         add("Settings…", KeyboardShortcut(","), keywords: ["preferences"]) { openSettings() }
         return actions
     }

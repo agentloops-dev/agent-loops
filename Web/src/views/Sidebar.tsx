@@ -6,8 +6,6 @@
 import { healthTally, folderServers } from "../model/hostedMCP";
 import { signal, useSignal } from "@preact/signals";
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { ComponentChildren } from "preact";
-import { byBack, laterWords } from "../model/later";
 import { FolderSettingsModal, ProjectSettingsModal } from "./ProjectSettings";
 import { projectSettingsWords } from "../model/projectSettings";
 import { actDoing, type Store } from "../model/store";
@@ -41,7 +39,7 @@ import { putFilesInDropbox, useDropboxDrop } from "./DropboxDialog";
 import { exportFromMenu, importFromMenu } from "../model/exports";
 import { QuietSessionRow, rowExtras, SessionRow } from "./SessionRow";
 import { QuietRow } from "./QuietRow";
-import { loadOpenPulls, openPulls, pullsRetryDelay, pullsTurn } from "../model/sessionPulls";
+import { loadSessionPulls, sessionPullMarks, pullsRetryDelay, pullsTurn } from "../model/sessionPulls";
 import { prefetchOnHover } from "./hoverPrefetch";
 import { canMoveOn, openInNewTab, priorityItems, RenameInput, runSessionAction, sessionActions, startedBy } from "./SessionMenu";
 import { treeRows, type TreeRow } from "../model/tree";
@@ -53,8 +51,7 @@ import { NeedsYouCards, needsYouBadge, projectPlaces } from "./NeedsYouCards";
 import { approvalID, failedRuns, opensItsSubject } from "../model/approvals";
 import { memo } from "../render/memo";
 import { ask } from "./MessageKinds";
-import { laterRequestOf, useListKeys } from "./ListKeys";
-import { laterTime, listKeyGlyph } from "../model/listKeys";
+import { useListKeys } from "./ListKeys";
 import { Icon, type IconName } from "./Icon";
 import { MachinePicker } from "./MachinePicker";
 
@@ -119,7 +116,7 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
   // field and not a pass over every folder (#176, #193).
   const searched = useSignal("");
   const r = route.value;
-  // j and k, e, l and r, while no field has the keys (#4796).
+  // j and k, e and r, while no field has the keys (#4796).
   useListKeys(store);
   // After a pause in the typing: the folds filter what is held, and the archived sessions that
   // match are the hosts' to find, a capped page each (#165).
@@ -394,19 +391,11 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince, he
       .map((request) => ({ host: placed.host, folder: placed, request }))),
   ].sort((a, b) => a.request.askedAt - b.request.askedAt);
   const asked = parsed ? requests.filter(({ request }) => request.title.toLowerCase().includes(query.toLowerCase())) : requests;
-  // The deferred ones (#4236), in the folded Later group at the end, the soonest back first, in no count.
-  const deferred: typeof requests = row !== "needsYou" ? [] : [
-    ...hostsHere.flatMap((host) => store.laterTerminalRequests(host.id).map((request) => ({ host, request }))),
-    ...folders.flatMap((placed) => store.laterRequestsIn(placed.host.id, placed.folder.folder.folder)
-      .map((request) => ({ host: placed.host, folder: placed, request }))),
-  ].sort((a, b) => byBack(a.request, b.request));
-  const later = parsed ? deferred.filter(({ request }) => request.title.toLowerCase().includes(query.toLowerCase())) : deferred;
   // What waits for an OK, each folder's, after the sessions (#773).
   const waiting = row !== "needsYou" ? [] : folders.map((placed) => ({ folder: placed, approvals: placed.folder.approvals }));
   const approvals = smartApprovals(waiting, query);
-  // Later alone keeps Needs You drawn (#4236).
   // How old the count is while the link is lost (#1163, #5141).
-  if (!lines.length && !asked.length && !later.length && !approvals.length) return null;
+  if (!lines.length && !asked.length && !approvals.length) return null;
   const readAt = row === "needsYou" ? readSince : undefined;
   const rows = <>
       {asked.map(({ host: on, folder: placed, request }) => {
@@ -447,14 +436,6 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince, he
         return <ApprovalRow key={key} store={store} host={host} folder={folder} approval={approval} place={place} down={down}
           chosen={r.host === host && r.review === approvalID(approval) && r.folder !== undefined && folderKey(r.folder) === folderKey(folder)} />;
       })}
-      {later.length > 0 && <LaterGroup open={parsed !== undefined || folds.isLaterOpen()} count={later.length}>
-        {later.map(({ host: on, folder: placed, request }) => {
-          const host = on.id;
-          return <RequestRow key={`${host}|${request.id}`} store={store} host={host} folder={placed?.folder.folder.folder ?? ""} request={request}
-            place={placed ? placeOf(places, placed.host, placed.folder, store.macHostID.value) : ""}
-            chosen={!!request.askedBy && r.host === host && r.session === request.askedBy} />;
-        })}
-      </LaterGroup>}
   </>;
   if (heading) return (
     <section class="quiet-group" aria-labelledby={`quiet-${row}`}>
@@ -540,26 +521,6 @@ export const recentWords = {
   empty: "No sessions yet. Press + to start one.",
   noMatches: "No sessions match",
 } as const;
-
-/**
- * Needs You's folded Later group (#4236), at its end, as the window's LaterRows: its heading folds it
- * and says how many, kept in localStorage as the other folds; its rows are the deferred requests,
- * each saying when it comes back. A search unfolds it.
- */
-function LaterGroup({ open, count, children }: { open: boolean; count: number; children: ComponentChildren }) {
-  return (
-    <details class="later" role="group" aria-label="Later" open={open}
-      onToggle={(e) => {
-        const now = (e.currentTarget as HTMLDetailsElement).open;
-        if (now !== open) folds.setLaterOpen(now);
-      }}>
-      <summary aria-label={`Later, ${count}`}>
-        Later<span class="count">{count}</span>
-      </summary>
-      {children}
-    </details>
-  );
-}
 
 /** Folder pages and the settings menu. Pinned and Recent already show the sessions. */
 const FolderPages = memo(function FolderPages({ store, host, folder: summary, query, linkDown,
@@ -761,12 +722,10 @@ export const SidebarSession = memo(function SidebarSession({ store, host, folder
     // Beside this tab or in a window of its own (#826), as the Mac's Open in New Window.
     { label: "Open in New Tab", help: "Open this session in a new browser tab", run: () => openInNewTab(host, agent) },
     ...sessionActions(agent, store.sessionPinsIn(host, folder).includes(agent.id), startedBy(store, host, agent),
-      store.has(host, Capability.mute1), canMoveOn(store, host), store.has(host, Capability.agentsStartNow1)).map(({ action, label: words, help, shortcut }) => ({
+      canMoveOn(store, host), store.has(host, Capability.agentsStartNow1)).map(({ action, label: words, help, shortcut }) => ({
       label: words, help, disabled: down || !!store.onItsWay.value[agent.id], ...shortcut ? { shortcut } : {},
       run: () => action === "rename" ? renameHere() : runSessionAction(store, host, agent, action),
     })),
-    // A question it asked, out of Needs You for an hour, as l does (#4796).
-    ...laterItem(store, host, agent, down),
     // High, Medium, Low or From issue (#5849), as the window's row menu has it.
     ...priorityItems(store, host, agent, down || !!store.onItsWay.value[agent.id]),
     // Its record and transcript as a .tar.gz (#1001), as the window's Export….
@@ -803,7 +762,7 @@ export const SidebarSession = memo(function SidebarSession({ store, host, folder
     if (archivedTime || down) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let gone = false;
-    void loadOpenPulls(agent, (node) => store.link.call("forge/pull", { node }, host).then((got) => got.item)).then((read) => {
+    void loadSessionPulls(agent, (node) => store.link.call("forge/pull", { node }, host).then((got) => got.item)).then((read) => {
       if (!read && !gone) timer = setTimeout(() => setPullTries((n) => n + 1), pullsRetryDelay(pullTries));
     });
     return () => { gone = true; clearTimeout(timer); };
@@ -826,7 +785,7 @@ export const SidebarSession = memo(function SidebarSession({ store, host, folder
       {renaming && store.renaming.value?.row === self
         ? <div class="row session renaming"><RenameInput store={store} host={host} agent={agent} /></div>
         : !archivedTime ? <QuietSessionRow agent={agent} chosen={chosen} onPick={pick} going={going} extras={rowExtras(store, host, agent)}
-          place={place} offline={!store.hostIsOnline(host)} pull={openPulls.value[agent.id]} />
+          place={place} offline={!store.hostIsOnline(host)} pull={sessionPullMarks.value[agent.id]} />
         : <SessionRow agent={agent} chosen={chosen} onPick={pick} going={going}
         extras={rowExtras(store, host, agent)}
         inSidebar place={place} archivedTime={archivedTime} />}
@@ -835,13 +794,6 @@ export const SidebarSession = memo(function SidebarSession({ store, host, folder
     </>
   );
 });
-
-/** Later on the request a session asked (#4796), in its row's menu, with l; none when it asked none. */
-function laterItem(store: Store, host: string, agent: Agent, down: boolean): MenuItem[] {
-  const request = agent.state === "archived" ? undefined : laterRequestOf(store, host, agent);
-  return request ? [{ label: laterWords[laterTime], help: "Out of Needs You until then", shortcut: listKeyGlyph.later,
-    disabled: down, run: () => void store.deferRequest(host, request.id, laterTime) }] : [];
-}
 
 /** Where files dropped on the row above went (#934), for a moment; read out as it comes. */
 function DropNote({ note }: { note: string | null }) {

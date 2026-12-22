@@ -11,7 +11,7 @@ public enum WorkList {
         /// raw value is lineage's deploy kind, but a deploy node opens no Work page.
         /// Next (#8211) follows Issues, as the web page's Work group does, and Autopilot
         /// activity (#8276) follows Next. Timeline (#10003), Goals and Lanes were removed.
-        case issue, next, autopilot, pr, release, deploy
+        case issue, next, pr, release, deploy
 
         /// The kind a word names. "timeline", "goals" and "lanes", Work's words before they were removed
         /// (#10003), name Issues, so a saved place, a window or a link from an older build opens a page
@@ -37,7 +37,6 @@ public enum WorkList {
             case .release: "Releases"
             case .deploy: "Deploys"
             case .next: "Autopilot"
-            case .autopilot: "Autopilot activity"
             }
         }
 
@@ -164,7 +163,7 @@ public enum WorkList {
                       stateReason: item.stateReason, avatar: item.authorAvatar, created: item.createdAt, closed: item.closedAt)
             priority = item.priority
             priorityName = item.priorityName
-            onHold = WorkPlan.onHold(item)
+            onHold = WorkWords.onHold(item)
         }
 
         /// A row lineage alone knows: a release, named by its tag until the forge names it (#4426).
@@ -639,7 +638,7 @@ public enum WorkList {
     public static func sideLabels(_ labels: [DaemonAPI.ForgeLabel]) -> [DaemonAPI.ForgeLabel] {
         labels.filter { label in
             let name = label.name.lowercased()
-            if name.hasPrefix("priority:"), WorkPlan.priorityWords(String(name.dropFirst("priority:".count))) != nil {
+            if name.hasPrefix("priority:"), WorkWords.priorityWords(String(name.dropFirst("priority:".count))) != nil {
                 return false
             }
             return name != "on hold" && name != "on-hold"
@@ -710,7 +709,7 @@ public enum WorkList {
     /// The Work list a node's page is in: an issue, a PR or a release; nil for any other.
     public static func kind(of node: DaemonAPI.LineageNode) -> Kind? {
         Kind(rawValue: node.kind).flatMap {
-            $0 == .deploy || $0 == .next || $0 == .autopilot ? nil : $0
+            $0 == .deploy || $0 == .next ? nil : $0
         }
     }
 

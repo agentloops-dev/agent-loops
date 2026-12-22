@@ -33,7 +33,6 @@ export type PageDraw =
   | { kind: "work"; work: WorkKind }
   | { kind: "deploys" }
   | { kind: "next" }
-  | { kind: "autopilot" }
   | { kind: "docs" }
   | { kind: "messages" }
   | { kind: "machine"; host: string }
@@ -81,8 +80,6 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
       // Next (#5691) after Issues: the ready work in one order, with the reason for each place, from forge/next.
       ...k === "issue" ? [
         { id: "next", title: "Autopilot", group: "Work", draw: { kind: "next" } } satisfies NavPage,
-        // Autopilot activity (#8276) after Next: what Autopilot did on each run, and why; Next's summary opens it.
-        { id: "autopilot", title: "Autopilot activity", group: "Work", draw: { kind: "autopilot" } } satisfies NavPage,
       ] : [],
       ...k === "release" ? [
         { id: "deploys", title: "Deploys", group: "Work", draw: { kind: "deploys" } } satisfies NavPage,

@@ -481,7 +481,6 @@ export function doneWords(method: string, done: ForgeDone, reopened = false, mov
     case "forge/ready": return "Ready for review.";
     case "forge/cancel-auto-merge": return "Auto-merge cancelled.";
     case "forge/request-changes": return "Changes requested.";
-    case "forge/add-child": return "Child added.";
     case "forge/blocked-by": return "Blocked by changed.";
     case "forge/close": return moved ? "Status changed." : reopened ? "Reopened." : "Closed.";
     case "forge/rerun": return done.reran === undefined ? "Started again." : done.reran === 1 ? "1 run started again." : `${done.reran} runs started again.`;

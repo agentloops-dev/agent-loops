@@ -11,7 +11,19 @@ import SwiftUI
 /// Read-only. Under 860 pt, Folder and Runtime go into More and the charts show 14 days.
 struct ProjectCostView: View {
     @Environment(AppModel.self) private var model
-    let window: FolderWindowState
+    /// What the page counts: a project window's project, or the main window's project filter.
+    let scope: Scope
+
+    /// A project window's, whose pick is the tab; or the main window's filter (#10016), whose
+    /// Reports page keeps the tab and draws the daily limit above, so the Today tile does not point to Status.
+    enum Scope {
+        case window(FolderWindowState)
+        case filter(ProjectWindowKey, tab: Binding<CostTab>)
+    }
+
+    init(window: FolderWindowState) { scope = .window(window) }
+
+    init(filter: ProjectWindowKey, tab: Binding<CostTab>) { scope = .filter(filter, tab: tab) }
 
     @State private var range: DaemonAPI.ReportRange = .month
     @State private var folder: String?
@@ -25,8 +37,22 @@ struct ProjectCostView: View {
     @State private var narrow = false
     @State private var exportProblem: String?
 
-    private var project: WorkList.Project { model.workProject(of: window) }
-    private var keys: [FolderKey] { window.project.map(model.folders(of:)) ?? [window.key] }
+    private var project: WorkList.Project {
+        switch scope {
+        case .window(let window): model.workProject(of: window)
+        case .filter(let filter, _): model.workProject(of: filter)
+        }
+    }
+
+    private var keys: [FolderKey] {
+        switch scope {
+        case .window(let window): window.project.map(model.folders(of:)) ?? [window.key]
+        case .filter(let filter, _): model.folders(of: filter)
+        }
+    }
+
+    /// The tab on show.
+    private var shown: CostTab { tab.wrappedValue }
 
     /// What a read depends on: a change reads again.
     private struct Ask: Equatable {
@@ -98,7 +124,11 @@ struct ProjectCostView: View {
     }
 
     private var tab: Binding<CostTab> {
-        Binding(get: { model.costTab ?? .spend }, set: { model.sidebarItem = $0.item; window.pick = $0.item })
+        switch scope {
+        case .window(let window):
+            Binding(get: { model.costTab ?? .spend }, set: { model.sidebarItem = $0.item; window.pick = $0.item })
+        case .filter(_, let tab): tab
+        }
     }
 
     private func load() async {
@@ -129,7 +159,7 @@ struct ProjectCostView: View {
         let folders = keys.count == 1 ? "1 folder" : "\(keys.count) folders"
         let on = machines == 1 ? "1 machine" : "\(machines) machines"
         // Last update at the head's trailing end, as Velocity and Cycle time have it (#9500).
-        return ReportHead(title: (model.costTab ?? .spend).title, scope: "\(project.name) · \(folders) · \(on)",
+        return ReportHead(title: shown.title, scope: "\(project.name) · \(folders) · \(on)",
                           read: read, updating: loading && cost != nil)
     }
 
@@ -198,7 +228,7 @@ struct ProjectCostView: View {
                                        description: Text("What \(project.name)’s sessions cost shows here. Nothing was used in the \(cost.rangeWords.lowercased())."))
                     .frame(maxWidth: .infinity, minHeight: 240)
             } else {
-                switch model.costTab ?? .spend {
+                switch shown {
                 case .spend: spend(cost)
                 case .tokens: tokens(cost)
                 case .time: time(cost)
@@ -281,9 +311,11 @@ struct ProjectCostView: View {
     }
 
     /// The daily limit for every project, which is on Status (#8588): words, never a meter here.
+    /// The main window draws the limit's card above the page (#10016), so the words point nowhere.
     private var allProjects: String? {
         guard let state = model.costState else { return nil }
-        return ProjectCost.allProjectsWords(today: state.today, daily: state.limits.daily)
+        let onStatus = if case .window = scope { true } else { false }
+        return ProjectCost.allProjectsWords(today: state.today, daily: state.limits.daily, onStatus: onStatus)
     }
 
     /// "By": Folder · Runtime · Feature · Epic, each line with its share of the range.

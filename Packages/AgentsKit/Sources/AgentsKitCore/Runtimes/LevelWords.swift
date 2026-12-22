@@ -104,8 +104,11 @@ public enum LevelWords {
         "\(value): \(native) on \(runtimeName)"
     }
 
-    /// An Auto agent's header: "Auto · Claude".
-    public static func header(_ runtimeName: String) -> String { "\(auto) · \(runtimeName)" }
+    /// Both direct and Auto selections resolve to the session's runtime ID.
+    public static func runtimeName(_ id: String) -> String {
+        if id == autoID { return auto }
+        return RuntimeCatalog.runtime(id: id)?.name ?? id
+    }
 
     /// The line over the prompt when no runtime can take it: "Claude: out; Codex: not signed in".
     public static func noRuntime(_ skipped: [AutoSkip], name: (String) -> String) -> String {

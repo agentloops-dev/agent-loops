@@ -2791,17 +2791,6 @@
         "amd64"
       ]
     },
-    "MachineAutopilotLeadStart": {
-      "type": "object",
-      "description": "Start an Autopilot lead in a folder of the project on the destination machine.",
-      "properties": {
-        "host": { "type": "string" },
-        "project": { "type": "string" },
-        "start": { "$ref": "sessions.schema.json#/definitions/StartRequest" }
-      },
-      "required": ["host", "project", "start"],
-      "additionalProperties": false
-    },
     "MachineCancelSetup": {
       "type": "object",
       "properties": {

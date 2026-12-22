@@ -70,15 +70,16 @@ has_marker() {
 	gh pr view "$1" --json comments --jq '.comments[].body' | grep -qF -- "$2"
 }
 
-# Rerun the failed and cancelled jobs of the PR's newest ci run, once per head, when that run
-# is cancelled and ran on the PR's head. A new push starts a newer run, which replaces the
-# cancelled one, so only the newest run counts.
-rerun_cancelled() {
-	local pr=$1 head=$2 branch=$3 run marker
-	run=$(gh run list --workflow ci --branch "$branch" --event pull_request --limit 1 \
+# A new push starts a newer run, so only look at the latest run on this branch.
+latest_cancelled_run() {
+	gh run list --workflow ci --branch "$1" --event pull_request --limit 1 \
 		--json databaseId,headSha,status,conclusion \
 		--jq '.[] | select(.status == "completed" and .conclusion == "cancelled")
-			| [.databaseId, .headSha] | @tsv')
+			| [.databaseId, .headSha] | @tsv'
+}
+
+rerun_cancelled() {
+	local pr=$1 head=$2 run=$3 marker
 	[[ -n $run && ${run#*$'\t'} == "$head" ]] || return 0
 	run=${run%%$'\t'*}
 	marker="<!-- rerun-cancelled-ci $head -->"
@@ -96,30 +97,75 @@ rerun_cancelled() {
 $marker" >/dev/null
 }
 
-stalled() {
-	local minutes=${1:-10}
-	[[ $minutes =~ ^[0-9]+$ ]] || die "MINUTES must be a whole number, not '$minutes'"
-	local found=0 pr state head age branch marker
-	while IFS=$'\t' read -r pr state head age branch; do
-		[[ -n $pr ]] || continue
+repair_batch() {
+	local results=$1 row pr state head age branch marker i=0
+	local -a pids
+	shift
+	# The lookups are independent. Keep the writes in PR list order.
+	for row in "$@"; do
+		IFS=$'\t' read -r pr state head age branch <<< "$row"
 		if [[ $state != CLEAN ]]; then
-			rerun_cancelled "$pr" "$head" "$branch"
-			continue
+			latest_cancelled_run "$branch" >"$results/$i" &
+			pids[i]=$!
 		fi
-		[[ $age -ge $minutes ]] || continue
-		found=1
-		marker="<!-- rearm-automerge $head -->"
-		if has_marker "$pr" "$marker"; then
-			echo "$me: #$pr is still CLEAN and unmerged ${age}m on, after a re-arm at this head: a person should look"
-			continue
+		i=$((i + 1))
+	done
+	i=0
+	for row in "$@"; do
+		IFS=$'\t' read -r pr state head age branch <<< "$row"
+		if [[ $state != CLEAN ]]; then
+			if ! wait "${pids[i]}"; then
+				wait
+				return 1
+			fi
+			rerun_cancelled "$pr" "$head" "$(<"$results/$i")"
+		else
+			rearm_stalled "$pr" "$head" "$age"
 		fi
-		rearm "$pr" || continue
-		gh pr comment "$pr" --body "Auto-merge re-armed by \`scripts/rearm-automerge.sh --stalled\`: this PR was CLEAN with auto-merge on for ${age} minutes and had not merged (#1741).
+		i=$((i + 1))
+	done
+}
+
+rearm_stalled() {
+	local pr=$1 head=$2 age=$3 marker
+	marker="<!-- rearm-automerge $head -->"
+	if has_marker "$pr" "$marker"; then
+		echo "$me: #$pr is still CLEAN and unmerged ${age}m on, after a re-arm at this head: a person should look"
+		return 0
+	fi
+	rearm "$pr" || return 0
+	gh pr comment "$pr" --body "Auto-merge re-armed by \`scripts/rearm-automerge.sh --stalled\`: this PR was CLEAN with auto-merge on for ${age} minutes and had not merged (#1741).
 
 $marker" >/dev/null
-	done < <(open_auto_prs)
-	[[ $found == 1 ]] || echo "$me: no PR is CLEAN with auto-merge on for ${minutes}m or more"
 }
+
+stalled() (
+	local minutes=${1:-10}
+	[[ $minutes =~ ^[0-9]+$ ]] || die "MINUTES must be a whole number, not '$minutes'"
+	local found=0 row pr state head age branch results size=0
+	local -a batch
+	results=$(mktemp -d "${TMPDIR:-/tmp}/rearm-runs.XXXXXX")
+	trap 'rm -rf -- "$results"' EXIT
+	while IFS= read -r row; do
+		IFS=$'\t' read -r pr state head age branch <<< "$row"
+		[[ -n $pr ]] || continue
+		if [[ $state == CLEAN ]]; then
+			[[ $age -ge $minutes ]] || continue
+			found=1
+		fi
+		batch[size]=$row
+		size=$((size + 1))
+		if [[ $size == 4 ]]; then
+			repair_batch "$results" "${batch[@]}"
+			batch=()
+			size=0
+		fi
+	done < <(open_auto_prs)
+	if [[ $size != 0 ]]; then
+		repair_batch "$results" "${batch[@]}"
+	fi
+	[[ $found == 1 ]] || echo "$me: no PR is CLEAN with auto-merge on for ${minutes}m or more"
+)
 
 [[ $# -gt 0 ]] || die "usage: $me PR... | --stalled [MINUTES]"
 if [[ $1 == --stalled ]]; then

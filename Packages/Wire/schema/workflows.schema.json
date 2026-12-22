@@ -2798,29 +2798,6 @@
       ],
       "additionalProperties": false
     },
-    "RequestDeferral": {
-      "type": "object",
-      "description": "When a deferred request comes back (#4233): at until, or when the person is next at the Mac (atMac: the Mac's presence changes from not here to here), whichever is first.",
-      "properties": {
-        "until": {
-          "$ref": "core.schema.json#/definitions/WireDate"
-        },
-        "atMac": {
-          "type": "boolean"
-        },
-        "at": {
-          "$ref": "core.schema.json#/definitions/WireDate",
-          "description": "When it was deferred."
-        },
-        "by": {
-          "$ref": "org.schema.json#/definitions/AuditActor"
-        }
-      },
-      "required": [
-        "at"
-      ],
-      "additionalProperties": false
-    },
     "RequestDetail": {
       "type": "object",
       "description": "The part of a request that depends on its source.",
@@ -2942,29 +2919,6 @@
       ],
       "additionalProperties": false
     },
-    "RequestsDefer": {
-      "type": "object",
-      "description": "Later (#4233): until, atMac or both; until is after now.",
-      "properties": {
-        "project": {
-          "type": "string",
-          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
-        },
-        "id": {
-          "$ref": "core.schema.json#/definitions/UUID"
-        },
-        "until": {
-          "$ref": "core.schema.json#/definitions/WireDate"
-        },
-        "atMac": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "id"
-      ],
-      "additionalProperties": false
-    },
     "RequestsDrop": {
       "type": "object",
       "properties": {
@@ -3024,23 +2978,6 @@
         "ended",
         "all"
       ]
-    },
-    "RequestsUndefer": {
-      "type": "object",
-      "description": "Bring back now (#4233).",
-      "properties": {
-        "project": {
-          "type": "string",
-          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
-        },
-        "id": {
-          "$ref": "core.schema.json#/definitions/UUID"
-        }
-      },
-      "required": [
-        "id"
-      ],
-      "additionalProperties": false
     },
     "ResourceKind": {
       "type": "string",
@@ -3612,10 +3549,6 @@
           "description": "`continue-when-back: true`: a run's turn refused for a spent allowance waits for it at once, as if the person had chosen Continue (#1918).",
           "type": "boolean"
         },
-        "muted": {
-          "description": "`muted: true`: every run of the workflow starts muted (#2003), and muting or unmuting the workflow mutes or unmutes its runs.",
-          "type": "boolean"
-        },
         "runsOn": {
           "type": "array",
           "items": {
@@ -3985,30 +3918,6 @@
         "standing",
         "triggering"
       ]
-    },
-    "WorkflowMuteRequest": {
-      "type": "object",
-      "properties": {
-        "project": {
-          "type": "string",
-          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
-        },
-        "folder": {
-          "$ref": "core.schema.json#/definitions/URLString"
-        },
-        "workflowID": {
-          "type": "string"
-        },
-        "muted": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "folder",
-        "workflowID",
-        "muted"
-      ],
-      "additionalProperties": false
     },
     "WorkflowOffReason": {
       "type": "string",

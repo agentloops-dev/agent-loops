@@ -3,20 +3,18 @@ package agentsd
 import (
 	"context"
 	"log"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/leadtargets"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// Autopilot's loop for leads (#5899, epic #5897). While a folder's mode is on or high, the daemon
-// reads forge/next with level epic and starts a lead for the top epic with no lead, as Start lead
-// does (suggestionOf's form: the lead prompt, the labels #<n> and lead, no worktree), within the
-// folder's helper limits and the machine's capacity. At most one lead starts a
-// run. Each epic that waits says why in autopilot/status (autopilotNote).
+// Autopilot's loop (#5899, #10152). While a folder's mode is not off, the daemon reads forge/next
+// and starts one lane a run for the top ready issue that has no session, at or above the minimum
+// priority and with any one of the folder's labels, within the folder's helper limits and the
+// machine's capacity (autopilotlanes.go). It starts no lead: there are no epics (#10152). Each
+// issue that waits says why in autopilot/status (autopilotNote). While main has been red too
+// long, it starts nothing (#5902).
 
 var (
 	// autopilotEvery is the longest between two runs; autopilotLeast the shortest.
@@ -26,24 +24,15 @@ var (
 
 // autopilotWakes are the events that start a run (forge changes are the poll's).
 var autopilotWakes = map[string]bool{
-	"forge.changed": true, "agent.ended": true, "machine.ok": true, "pr.merged": true, epicEstimateChanged: true,
+	"forge.changed": true, "agent.ended": true, "machine.ok": true, "pr.merged": true,
 }
 
 // These are the Reason of a row that waits, in the words of AutopilotRow.reason.
 const (
 	autopilotLimitRunning = "limit running"
 	autopilotOnHold       = "on hold"
-	autopilotLeadStopping = "lead keeps stopping"
 	autopilotMainRedWait  = "main red"
-	autopilotLeadConflict = "lead to confirm"
-)
-
-// A lead of an open epic that stops or ends is replaced after autopilotStalledFor, at most
-// autopilotMostRestarts times for an epic in autopilotRestartDay (#5901).
-const (
-	autopilotStalledFor   = 10 * time.Minute
-	autopilotMostRestarts = 2
-	autopilotRestartDay   = 24 * time.Hour
+	autopilotOneARun      = "one lane a run"
 )
 
 // startAutopilot runs the loop until the daemon stops: on an event of autopilotWakes and every
@@ -92,274 +81,28 @@ func (d *Daemon) autopilotRun(ctx context.Context) {
 			continue
 		}
 		folder := store.FolderPath(p.Folder)
-		d.autopilotBegin(folder)
-		d.autopilotLeads(ctx, folder, mode)
-		d.autopilotLanes(ctx, folder, mode)
-		d.autopilotFinish(folder)
-	}
-}
-
-// autopilotLeads is a run's part for leads in one folder.
-func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.AutopilotMode) {
-	ranks := make(map[wire.LineageNode]int)
-	next, err := d.forgeNextWithRanks(ctx, wire.ForgeNextRequest{Folder: folder, Level: new("epic")}, ranks)
-	if err != nil {
-		log.Printf("autopilot: %s: %v", folder, err)
-		d.autopilotSetQuiet(folder, false, "forge/next could not be read")
-		return
-	}
-	// Once the folder's scope has cut over (#8108), the leads are the target records', and
-	// Autopilot leads only the issues it may: the old scheduler's work brought in at the
-	// cutover, and the ones a person chose since. A label alone adds or takes none.
-	targets, cut, err := d.autopilotTargets(folder, next.Rows)
-	if err != nil {
-		log.Printf("autopilot: %s: %v", folder, err)
-		d.autopilotSetQuiet(folder, false, "the project's leads could not be read")
-		return
-	}
-	// A lead on another machine of the project leads its epic too (#8572): this machine reads
-	// the other machines' sessions, and starts no lead while it cannot.
-	elsewhere, heard := d.autopilotLeadsElsewhere(folder)
-	if !heard {
-		d.autopilotSetQuiet(folder, false, "the project's other machines could not be read")
-		return
-	}
-	red := d.autopilotMainCheck(folder)
-	ledger := d.autopilotLedger()
-	var epics []autopilotEpic
-	at := now()
-	restarts := d.autopilotRestarts(folder, at)
-	for i := range next.Rows {
-		r := &next.Rows[i]
-		if e, ok := d.autopilotEpicFor(folder, r, targets, cut, ledger, restarts, at); ok {
-			if l := leadElsewhereOf(&r.Item, elsewhere); !e.led && l != nil {
-				e.led, e.lead = true, l
-			}
-			e.priorityRank = ranks[r.Item.Node]
-			epics = append(epics, e)
-		}
-	}
-	room := autopilotRoom{limit: d.autopilotLimitRefusal(folder) != "", mainRed: red}
-	if !d.canPlaceAutopilotLead(folder, cut) {
-		room.capacity = d.capacityLevel()
-	}
-	plan := autopilotLeadPlan(epics, mode, room)
-	started := false
-	failed := ""
-	for i := range plan {
-		o := &plan[i]
-		if o.over {
-			d.autopilotPause(folder, o.epic.Node.Ref, wire.AutopilotRowKindLead, o.why, o.lead)
-			continue
-		}
-		row := wire.AutopilotRow{Ref: o.epic.Node.Ref, Kind: wire.AutopilotRowKindLead, State: wire.AutopilotRowStateWaiting, Reason: o.why}
-		if o.paused {
-			autopilotPausedRow(&row, o.prev)
-		}
-		// The first time this epic is paused for a lead that keeps stopping. autopilotPause is
-		// the other pause path, and it records its own line.
-		pausing := o.paused && d.autopilotRowState(folder, o.epic.Node.Ref) != wire.AutopilotRowStatePaused
-		if o.start {
-			switch d.autopilotStartRow(folder, o, cut, at, &row) {
-			case autopilotLedFirst:
-				continue
-			case autopilotLeadStarted:
-				started = true
-			default:
-				failed = row.Reason
-			}
-		}
-		d.autopilotNoteLead(folder, &row, pausing)
-	}
-	// An epic that has a lead and is not over budget now is resumed.
-	for i := range epics {
-		e := &epics[i]
-		if e.over == "" && e.led {
-			d.autopilotResume(folder, e.row.Item.Node.Ref, wire.AutopilotRowKindLead, "back under its estimate")
-		}
-	}
-	d.autopilotSetQuiet(folder, false, autopilotLeadQuiet(plan, started, failed))
-}
-
-// The outcomes of autopilotStartRow.
-const (
-	autopilotLeadStarted = iota
-	autopilotStartFailed
-	autopilotLedFirst
-)
-
-// autopilotStartRow starts the outcome's lead and writes the row: started, start failed, or
-// led first by another start (Work, a lane lead, another machine), which leaves no row.
-func (d *Daemon) autopilotStartRow(folder string, o *autopilotOutcome, cut bool, at wire.Date, row *wire.AutopilotRow) int {
-	// The restart is counted before the start (#8113): a crash between them then spends one
-	// restart for nothing, and never lets the cap of autopilotMostRestarts be passed.
-	if o.prev != "" {
-		d.autopilotRestarted(folder, o.epic.Node.Ref, at, true)
-	}
-	id, fresh, machine, err := d.autopilotStartLead(folder, &o.epic, o.prev, cut)
-	if (err != nil || !fresh) && o.prev != "" {
-		d.autopilotRestarted(folder, o.epic.Node.Ref, at, false)
-	}
-	switch {
-	case err != nil:
-		code, reason := errMessage(err)
-		row.Reason = reason
-		if code != wire.FailureBusy {
-			row.Reason = "start failed: " + reason
-		}
-		return autopilotStartFailed
-	case !fresh:
-		return autopilotLedFirst
-	}
-	row.State, row.Reason, row.Session = wire.AutopilotRowStateStarted, "", &id
-	d.autopilotRecordStart(folder, wire.AutopilotLogKindStartedLead, o.epic.Node.Ref, wire.AutopilotRowKindLead, id, o.place, machine)
-	return autopilotLeadStarted
-}
-
-// autopilotEpicFor is the row's epic: before the cutover every epic of forge/next, after it
-// only those whose target Autopilot may lead (#8108).
-func (d *Daemon) autopilotEpicFor(folder string, r *wire.ForgeNextRow, targets map[string]leadtargets.Lead, cut bool,
-	ledger []wire.LineageCostNode, restarts map[string][]wire.Date, at wire.Date) (autopilotEpic, bool) {
-	if !cut {
-		return d.autopilotEpicOf(folder, r, ledger, restarts, at), true
-	}
-	rec, ok := targets[r.Item.Node.Ref]
-	if !ok || !rec.Autopilot {
-		return autopilotEpic{}, false
-	}
-	return d.autopilotTargetEpicOf(folder, *r, rec, ledger, restarts, at), true
-}
-
-// autopilotPausedRow marks a row paused, with its last lead, so Next can open it beside Resume (#8278).
-func autopilotPausedRow(row *wire.AutopilotRow, prev wire.UUID) {
-	row.State = wire.AutopilotRowStatePaused
-	if prev != "" {
-		row.Session = &prev
-	}
-}
-
-// autopilotNoteLead records a pause in the activity log after the status write succeeds.
-func (d *Daemon) autopilotNoteLead(folder string, row *wire.AutopilotRow, pausing bool) {
-	if err := d.autopilotNote(folder, *row); err != nil {
-		log.Printf("autopilot: %s: %v", folder, err)
-	} else if pausing {
-		d.autopilotRecordPause(folder, row.Ref, row.Kind, row.Reason)
+		d.autopilotMainCheck(folder)
+		d.autopilotLanes(ctx, folder, mode, autopilotLabelsOf(&p))
 	}
 }
 
 // autopilotMainCheck pauses the folder when its main has been red too long (#5902), and resumes
-// it when main is green; it says whether the folder is paused.
-func (d *Daemon) autopilotMainCheck(folder string) bool {
+// it when main is green. The lanes read the paused row it writes.
+func (d *Daemon) autopilotMainCheck(folder string) {
 	since, red := d.autopilotMainRed(folder)
 	if red {
-		d.autopilotPause(folder, autopilotMainRef, wire.AutopilotRowKindLead, autopilotMainWords(since), nil)
+		d.autopilotPause(folder, autopilotMainRef, autopilotMainWords(since))
 	} else if d.autopilotRowState(folder, autopilotMainRef) == wire.AutopilotRowStatePaused {
-		cleared, err := d.autopilotClearPause(folder, autopilotMainRef)
+		_, err := d.autopilotClearPause(folder, autopilotMainRef)
 		if err != nil {
 			log.Printf("autopilot: %s: %v", folder, err)
-		} else if cleared != nil {
-			d.autopilotRecordResume(folder, cleared.Ref, cleared.Kind, "main is green", 0)
 		}
 	}
-	return red
 }
 
-// autopilotEpicOf is an epic of forge/next with its lead, its spend and its last lead (#5899,
-// #5901, #5902). A lead that stopped or ended is archived, to be replaced, unless the epic is
-// capped (the person looks) or over budget.
-func (d *Daemon) autopilotEpicOf(folder string, r *wire.ForgeNextRow, ledger []wire.LineageCostNode,
-	restarts map[string][]wire.Date, at wire.Date) autopilotEpic {
-	e := autopilotEpic{row: *r}
-	prev := d.autopilotLastLead(&r.Item)
-	lead := d.leadOf(r.Item)
-	e.led, e.lead = lead != nil, lead
-	e.over = autopilotOverBudget(ledger, r.Item.Node)
-	if prev != nil {
-		e.prev = prev.ID
-		e.capped = len(restarts[r.Item.Node.Ref]) >= autopilotMostRestarts
-		if e.led && !e.capped && e.over == "" && autopilotStalled(prev, at) {
-			if err := d.archiveBy(prev.ID, wire.AgentArchivedReasonByAgent); err != nil {
-				log.Printf("autopilot: %s: lead %s not archived: %v", folder, prev.ID, err)
-			} else {
-				e.led = false
-			}
-		}
-	}
-	return e
-}
-
-// autopilotLeadsElsewhere is the leads not archived on the project's other machines, asked again
-// when the last count is old (#8572). heard is false when the folder is in a project on a control
-// plane that did not answer: who leads what there is not known. A machine that did not answer is
-// left out, as in the helper limits: an offline machine must not hold Autopilot back.
-func (d *Daemon) autopilotLeadsElsewhere(folder string) (leads []wire.ProjectSession, heard bool) {
-	d.countProject(folder)
-	c, ok := d.projectCountOf(folder)
-	switch {
-	case !ok:
-		return nil, projectOfFolder(folder) == "" || d.askControl.Load() == nil
-	case !c.counted:
-		return nil, false
-	}
-	return c.leads, true
-}
-
-// leadElsewhereOf is the first of leads, another machine's, that leads epic: a work ref of it
-// names the epic (#8572).
-func leadElsewhereOf(epic *wire.ForgeItem, leads []wire.ProjectSession) *wire.ForgeLead {
-	refs := forgeWorkRefs(epic)
-	for j := range leads {
-		s := &leads[j]
-		a := s.Session
-		named := false
-		for i := range a.WorksOn {
-			w := &a.WorksOn[i]
-			named = named || slices.ContainsFunc(refs, func(r wire.SessionRefInput) bool { return sameRefKey(&r.Key, &w.Ref.Key) })
-		}
-		if !named {
-			continue
-		}
-		title := "Untitled"
-		if a.Title != nil {
-			title = *a.Title
-		}
-		title += " (on " + s.MachineName + ")"
-		return &wire.ForgeLead{Session: a.ID, Title: &title, State: a.State}
-	}
-	return nil
-}
-
-// sameRefKey says two work refs name the same item; the forge's names are not case sensitive.
-func sameRefKey(a, b *wire.SessionRefKey) bool {
-	return strings.EqualFold(a.Provider, b.Provider) && strings.EqualFold(a.Instance, b.Instance) &&
-		strings.EqualFold(a.ScopeKind, b.ScopeKind) && strings.EqualFold(a.ScopeID, b.ScopeID) &&
-		strings.EqualFold(a.ItemKind, b.ItemKind) && strings.EqualFold(a.ItemID, b.ItemID)
-}
-
-// autopilotLeadRequest is Start lead's request for an epic: Auto runtime, the lead prompt, the
-// Lead persona, no worktree. The session's priority follows its issue's (#5846). A lead
-// that replaces one (before is its id) is told to read the last summary of the one before.
-func autopilotLeadRequest(folder string, epic wire.ForgeItem, before wire.UUID) wire.StartRequest { //nolint:gocritic // hugeParam: the body takes the address of its own copy
-	s := leadStartOf(&epic)
-	if before != "" {
-		s.Prompt += "\n\nA lead of this epic stopped before you: session " + string(before) +
-			". Read its last summary with read_session first, then carry on its plan."
-	}
-	return leadRequest(autoRuntimeID, folder, &s)
-}
-
-// autopilotEpic is an open epic of forge/next with what the plan needs of it.
-type autopilotEpic struct {
-	priorityRank int
-	row          wire.ForgeNextRow
-	led          bool
-	lead         *wire.ForgeLead
-	// over is why the epic is paused for its spend, "" when it is not (#5902).
-	over string
-	// conflict: two sessions claim the epic's target; a person confirms one (#8108).
-	conflict bool
-	prev     wire.UUID // the newest lead the epic had, in any state ("" for none)
-	capped   bool      // it has been restarted autopilotMostRestarts times in a day
+// autopilotAllows says the mode lets an issue of this priority rank start.
+func autopilotAllows(mode wire.AutopilotMode, priorityRank int) bool {
+	return mode != wire.AutopilotModeOff && priorityRank <= itemPriorityRank(&wire.ForgeItem{Priority: new(string(mode))})
 }
 
 // autopilotRoom is what the folder and the machine allow.
@@ -382,137 +125,6 @@ func (r autopilotRoom) wait() string {
 		return "capacity full"
 	}
 	return ""
-}
-
-// autopilotOutcome is what a run does for one epic: start it, or wait with a reason.
-type autopilotOutcome struct {
-	epic   wire.ForgeItem
-	start  bool
-	paused bool
-	why    string
-	prev   wire.UUID
-	// over: the epic is over budget (#5902); lead is its lead, which is told.
-	over bool
-	lead *wire.ForgeLead
-	// place is its place in forge/next, 1 at the top (#8185).
-	place int64
-}
-
-func autopilotAllows(mode wire.AutopilotMode, priorityRank int) bool {
-	return mode != wire.AutopilotModeOff && priorityRank <= standingRank(&wire.ForgeItem{Priority: new(string(mode))})
-}
-
-// autopilotLeadPlan is one run's outcome for each epic with no lead, in
-// the order of forge/next: the first that may start does, when the room allows; every other
-// waits with its reason. An epic with a lead has no row.
-func autopilotLeadPlan(epics []autopilotEpic, mode wire.AutopilotMode, room autopilotRoom) []autopilotOutcome {
-	var out []autopilotOutcome
-	started := false
-	for i := range epics {
-		e := &epics[i]
-		if e.over != "" {
-			out = append(out, autopilotOutcome{epic: e.row.Item, over: true, why: e.over, lead: e.lead, place: e.row.Place})
-			continue
-		}
-		if e.led && !e.conflict {
-			continue
-		}
-		o := autopilotOutcome{epic: e.row.Item, prev: e.prev, place: e.row.Place}
-		switch {
-		case room.mainRed:
-			o.why = autopilotMainRedWait
-		case e.conflict:
-			o.why = autopilotLeadConflict
-		case e.prev != "" && e.capped && !e.row.OnHold:
-			o.why, o.paused = autopilotLeadStopping, true
-		case e.row.OnHold:
-			o.why = autopilotOnHold
-		case !autopilotAllows(mode, e.priorityRank):
-			o.why = "mode " + string(mode)
-		case started:
-			o.why = "one lead a run"
-		case room.wait() != "":
-			o.why = room.wait()
-		default:
-			o.start, started = true, true
-		}
-		out = append(out, o)
-	}
-	return out
-}
-
-// autopilotLastLead is the newest lead session the epic had, archived or not.
-func (d *Daemon) autopilotLastLead(epic *wire.ForgeItem) *wire.Agent {
-	var best *wire.Agent
-	for _, a := range d.epicLeads(*epic, true) {
-		if best == nil || a.CreatedAt > best.CreatedAt {
-			best = a
-		}
-	}
-	return best
-}
-
-// autopilotStalled is whether a lead that is not archived has stopped or ended for
-// autopilotStalledFor. One a person stopped (EndedReasonCancelled) is not: the person meant it.
-func autopilotStalled(a *wire.Agent, at wire.Date) bool {
-	switch a.State { //nolint:exhaustive // the default takes the other values
-	case wire.AgentStateStopped:
-		if a.EndedReason != nil && *a.EndedReason == wire.EndedReasonCancelled {
-			return false
-		}
-	case wire.AgentStateFinished:
-	default:
-		return false
-	}
-	return float64(at-a.LastActivityAt) >= autopilotStalledFor.Seconds()
-}
-
-// autopilotRestarts is, for each epic of the folder, when Autopilot started a lead again within
-// the last autopilotRestartDay.
-func (d *Daemon) autopilotRestarts(folder string, at wire.Date) map[string][]wire.Date {
-	out := map[string][]wire.Date{}
-	m, err := d.autopilotFile.Read()
-	if err != nil {
-		return out
-	}
-	for ref, ts := range m[folder].Restarts {
-		for _, t := range ts {
-			if float64(at-t) < autopilotRestartDay.Seconds() {
-				out[ref] = append(out[ref], t)
-			}
-		}
-	}
-	return out
-}
-
-// autopilotRestarted keeps one restart of an epic's lead at at (keep), or takes it back when
-// the start failed (!keep), and drops those older than a day.
-func (d *Daemon) autopilotRestarted(folder, ref string, at wire.Date, keep bool) {
-	err := d.autopilotFile.Update(func(m map[string]autopilotRecord) error {
-		e := m[folder]
-		kept := map[string][]wire.Date{}
-		for r, ts := range e.Restarts {
-			for _, t := range ts {
-				if float64(at-t) < autopilotRestartDay.Seconds() {
-					kept[r] = append(kept[r], t)
-				}
-			}
-		}
-		if keep {
-			kept[ref] = append(kept[ref], at)
-		} else if i := slices.Index(kept[ref], at); i >= 0 {
-			kept[ref] = slices.Delete(kept[ref], i, i+1)
-		}
-		e.Restarts = kept
-		if e.Updated == 0 {
-			e.Updated = at
-		}
-		m[folder] = e
-		return nil
-	})
-	if err != nil {
-		log.Printf("autopilot: %s: restart not kept: %v", folder, err)
-	}
 }
 
 // autopilotRepair writes the started row of each live lane that Autopilot started and whose row
@@ -543,9 +155,7 @@ func (d *Daemon) autopilotRepair(folder string) {
 		row := wire.AutopilotRow{Ref: ref, Kind: wire.AutopilotRowKindLane, State: wire.AutopilotRowStateStarted, Session: &id}
 		if err := d.autopilotNote(folder, row); err != nil {
 			log.Printf("autopilot: %s: %v", folder, err)
-			continue
 		}
-		d.autopilotRecordRepair(folder, ref, id)
 	}
 }
 

@@ -27,7 +27,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/web"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/webpush"
-	"github.com/agentloops-dev/agent-loops/Go/internal/leadtargets"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -1789,12 +1788,6 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 		m.s.auditSecretOps(host, owner, request.Ops)
 		m.s.noteSecretInfo(host, owner, request.Ops, request.Held, request.Held != nil)
 		return wire.Empty{}, nil
-	case wire.CallMachineLeadTargets.Name:
-		request, err := require[leadtargets.Request](params, "LeadTargets")
-		if err != nil {
-			return nil, err
-		}
-		return m.s.projectLeadTargets(ctx, host, &request)
 	case wire.CallMachineSessionAdmission.Name:
 		request, err := require[sessionadmission.Request](params, "SessionAdmission")
 		if err != nil {

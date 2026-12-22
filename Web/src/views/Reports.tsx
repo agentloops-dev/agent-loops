@@ -9,7 +9,7 @@ import { signal, useSignal } from "@preact/signals";
 import { go, replace, route, routeHash, usageAsked } from "../route";
 import { hasPage } from "../model/work";
 import type { Store } from "../model/store";
-import type { BudgetStatus, CostCentre, FeatureUsage, LineageForecast, ReportDelivery, LineageForecastAssumes, LineageForecastWhatIfEffect, LineageNode, MachineRef, ReportFormat, ReportPage, ReportRange, ReportRow, ReportScope, ReportScopeOption, ReportValue, ReportValueRow, ReportView,
+import type { BudgetStatus, CostCentre, FeatureUsage, LineageForecast, ReportDelivery, LineageForecastAssumes, LineageForecastWhatIfEffect, MachineRef, ReportFormat, ReportPage, ReportRange, ReportRow, ReportScope, ReportScopeOption, ReportValue, ReportValueRow, ReportView,
   UsageReport } from "../protocol/generated";
 import { CallFailed } from "../wire/link";
 import { adoption, adoptionLine, rangeAsked, barCaption, adoptionNote, budgetStatusWords, budgetWords, dimensionTitle, empty, exportName, groupViewNote, isGroupView, line, meNote,
@@ -23,7 +23,7 @@ import {
   estimateCoverageLine, estimateErrorLine, estimateLandsAtLine, leadLine, noValue, noValueHere, nodeName, rowLine,
   unlinkedLine, valueHeadline, valueNote, wasteLine,
 } from "../model/value";
-import { assumesLine, burnLine, burnRuntime, forecastScoreLine, landsLine, laneOptions, loadedLine, mergeBurns, mixOptions, nextNote, noNext,
+import { assumesLine, burnLine, burnRuntime, laneOptions, loadedLine, mergeBurns, mixOptions, nextNote, noNext,
   noNextHere, noNextOffline, noScores, serviceLevelLine, spendLines, whatIfLines, whatIfNote, whatIfOf } from "../model/planning";
 import { deliveryCards, deliveryNote, noDelivery, repoTitle, sparkPath } from "../model/delivery";
 import { deploysQuery } from "../model/deploys";
@@ -453,7 +453,7 @@ type ValuePart = "delivery" | "forecast" | "estimates";
  * reports/value adds them up. Delivery: what the work cost and delivered (cost per merged pull request, all in beside it,
  * waste and lead time), the DORA figures of each repo (#4555), then each issue and release (#3023), the most costly first.
  * Forecast: what comes next, from lineage/forecast (#4526): the burn against each allowance, the spend at this pace, the
- * service levels and when each open epic lands, and What if (#4531). Estimates: how the estimates and the forecasts scored. */
+ * service levels, and What if (#4531). Estimates: how the estimates scored. */
 function ValuePane({ store, scope, part, initial, admin, down }: { store: Store; scope: ReportScope | undefined; part: ValuePart;
   initial?: Initial | undefined; admin: boolean; down: boolean }) {
   const range = useSignal<ReportRange>(initial?.range ?? "month");
@@ -490,7 +490,6 @@ function ValuePane({ store, scope, part, initial, admin, down }: { store: Store;
   const estimates = shown && estimateErrorLine(shown);
   const coverage = shown && estimateCoverageLine(shown);
   const landsAt = shown && estimateLandsAtLine(shown);
-  const forecasts = shown && forecastScoreLine(shown.forecastScore);
   const empty = shown && shown.issues.length === 0 && shown.prsMerged + shown.prsClosed === 0;
   return (
     <div class="reports-pane">
@@ -524,13 +523,12 @@ function ValuePane({ store, scope, part, initial, admin, down }: { store: Store;
         {shown?.limited && <p class="quiet small">The 100 most costly of each.</p>}
         <p class="quiet small">{valueNote}</p>
       </>}
-      {part === "forecast" && <NextPart store={store} epics={shown?.openEpics ?? []} />}
+      {part === "forecast" && <NextPart store={store} />}
       {part === "estimates" && shown && <>
-        {!estimates && !forecasts && <p class="hint">{noScores}</p>}
-        {(estimates || forecasts) && (
+        {!estimates && <p class="hint">{noScores}</p>}
+        {estimates && (
           <ul class="report-list">
-            {forecasts && <li><span>{forecasts}</span></li>}
-            {estimates && <li><span>{estimates}</span></li>}
+            <li><span>{estimates}</span></li>
             {coverage && <li><span class="quiet small">{coverage}</span></li>}
             {landsAt && <li><span class="quiet small">{landsAt}</span></li>}
           </ul>
@@ -585,16 +583,13 @@ function DeliveryPart({ delivery, range }: { delivery: readonly ReportDelivery[]
 
 /** Reports ▸ Forecast (#5280; was what comes next on Reports ▸ Planning, #4528), from lineage/forecast on the person's own machines: each
  * allowance's burn, the newest reading of it from any machine; the spend and the service levels of the machine with
- * the most landings (this Mac first); and when each open epic lands, from that machine. What if (#4531): a lane limit
+ * the most landings (this Mac first). What if (#4531): a lane limit
  * and a runtime mix, asked of every machine, move the figures; the mix to pick from is the main machine's. */
-function NextPart({ store, epics }: { store: Store; epics: readonly LineageNode[] }) {
+function NextPart({ store }: { store: Store }) {
   const answering = store.hosts.value.filter((h) => hostAnswers(h.state));
   const hosts = answering.filter((h) => store.has(h.id, Capability.lineageForecast1)).map((h) => h.id);
   const all = useSignal<{ host: MachineRef; forecast: LineageForecast }[] | null>(null);
-  // Each open epic's forecast, or why it could not be made.
-  const lands = useSignal<Record<string, LineageForecast | string>>({});
   const names = runtimeNameIn(store);
-  const epicKey = epics.map((e) => e.ref).join(" ");
   // The what-if's picks: "" is as the window ran. assumes is what the window ran with, from the first answer.
   const lanes = useSignal("");
   const mix = useSignal<Record<string, string>>({});
@@ -606,8 +601,7 @@ function NextPart({ store, epics }: { store: Store; epics: readonly LineageNode[
   useEffect(() => {
     if (up === null) return;
     let live = true;
-    // A new what-if keeps the figures on screen until its answer comes; the epics say they are forecasting.
-    lands.value = {};
+    // A new what-if keeps the figures on screen until its answer comes.
     const ask = whatIf ? { whatIf } : {};
     // Every machine's forecast in one call to the control plane (#5592).
     const asked = new Set<string>(hosts);
@@ -619,16 +613,9 @@ function NextPart({ store, epics }: { store: Store; epics: readonly LineageNode[
         const main = mainForecast(answers, store.macHostID.value);
         if (!main) return;
         if (!assumes.value) assumes.value = main.forecast.assumes;
-        for (const node of epics) {
-          void store.link.call("lineage/forecast", { node, ...ask }, main.host).then((f) => {
-            if (live) lands.value = { ...lands.value, [node.ref]: f };
-          }, (error: unknown) => {
-            if (live) lands.value = { ...lands.value, [node.ref]: sentence(error) };
-          });
-        }
       });
     return () => { live = false; };
-  }, [hosts.join(" "), epicKey, whatIfKey, up]);
+  }, [hosts.join(" "), whatIfKey, up]);
   if (hosts.length === 0) return <p class="hint">{answering.length === 0 ? noNextOffline : noNextHere}</p>;
   if (all.value === null) return <p class="hint">Loading…</p>;
   const main = mainForecast(all.value, store.macHostID.value);
@@ -646,17 +633,6 @@ function NextPart({ store, epics }: { store: Store; epics: readonly LineageNode[
       )}
       {levels.length > 0 && <h4>Service levels</h4>}
       {levels.length > 0 && <ul class="report-list">{levels.map((l) => <li key={l.level}><span>{serviceLevelLine(l)}</span></li>)}</ul>}
-      {epics.length > 0 && <h4>Open epics</h4>}
-      {epics.length > 0 && (
-        <ul class="report-list">
-          {epics.map((n) => (
-            <li key={n.ref}>
-              <a href={routeHash({ nav: "work", section: n.kind, item: n.ref })}>{nodeName(n)}</a>
-              <span class="quiet small">{landsWords(lands.value[n.ref])}</span>
-            </li>
-          ))}
-        </ul>
-      )}
       {assumes.value && main && (
         <WhatIfPart assumes={assumes.value} windowDays={main.forecast.windowDays} effect={main.forecast.whatIf} names={names}
           lanes={lanes.value} mix={mix.value} onLanes={(v) => { lanes.value = v; }} onMix={(runtime, v) => { mix.value = { ...mix.value, [runtime]: v }; }} />
@@ -689,8 +665,6 @@ function WhatIfPart({ assumes, windowDays, effect, names, lanes, mix, onLanes, o
     </>
   );
 }
-
-const landsWords = (f: LineageForecast | string | undefined) => f === undefined ? "Forecasting…" : typeof f === "string" ? f : landsLine(f);
 
 /** The machine whose forecast the page shows: this Mac when it has landings, else the one with the most. */
 function mainForecast<T extends { host: MachineRef; forecast: LineageForecast }>(answers: readonly T[], mac: string | null | undefined): T | undefined {

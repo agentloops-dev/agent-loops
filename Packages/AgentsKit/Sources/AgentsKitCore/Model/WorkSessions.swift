@@ -1,19 +1,8 @@
 import Foundation
 
-/// The sessions that work on Work's items (#5453), and the lead of an epic (#3265), of those
-/// this app knows, as the web page's `model/workSessions.ts`.
+/// The sessions that work on Work's items (#5453), of those this app knows, as the web page's
+/// `model/workSessions.ts`.
 public enum WorkSessions {
-    /// The session that leads an epic, of those this app knows: a lead (#9860) with a work ref on the epic's
-    /// short ref (#3265, or ENG-5 on Linear); not archived; a live one first, then the newest.
-    public static func lead(of epic: DaemonAPI.LineageNode, in agents: [Agent]) -> Agent? {
-        let ref = WorkList.shortRef(epic.ref)
-        return agents.filter { a in
-            a.state != .archived && LeadProgress.isLead(a) && a.workRefWords("issue").contains(ref)
-        }.max { a, b in
-            a.state.holdsRuntime != b.state.holdsRuntime ? b.state.holdsRuntime : a.createdAt < b.createdAt
-        }
-    }
-
     /// The word of a session's work ref on an item (#5453, #9848): "#12" for an issue (ENG-5 on
     /// Linear), "P#12" for a pull request.
     public static func itemLabel(_ node: DaemonAPI.LineageNode) -> String {
@@ -26,6 +15,14 @@ public enum WorkSessions {
     public static func workingSession(on node: DaemonAPI.LineageNode, in agents: [Agent]) -> Agent? {
         let label = itemLabel(node)
         return agents.filter { a in a.state.holdsRuntime && a.workRefWords().contains(label) }.max(by: before)
+    }
+
+    /// A start uses the full forge identity, including the repository and forge instance.
+    public static func hasActiveSession(on refs: [SessionRefInput], in agents: [Agent]) -> Bool {
+        let keys = Set(refs.map(\.key))
+        return !keys.isEmpty && agents.contains { agent in
+            agent.state.holdsRuntime && (agent.worksOn ?? []).contains { keys.contains($0.ref.key) }
+        }
     }
 
     /// The session that works on each item now, by the item's label (#9469): one pass over the sessions, so a list

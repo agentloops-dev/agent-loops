@@ -277,9 +277,6 @@ public extension DaemonAPI {
                     kind: .hostRequest),
                 // A secret's use answered from its Needs you row (#4017).
                 Row(Method.requestsAnswer, params: RequestsAnswer.self, result: RequestUpdate.self, kind: .hostRequest),
-                // Later and Bring back now on a Needs you row (#4233).
-                Row(Method.requestsDefer, params: RequestsDefer.self, result: RequestUpdate.self, kind: .hostRequest),
-                Row(Method.requestsUndefer, params: RequestsUndefer.self, result: RequestUpdate.self, kind: .hostRequest),
                 Row(Method.pinsRead, params: PinReadRequest.self, result: FileReading.self, kind: .hostRequest),
                 // A view drawn in the chat (#187): its resource, and what it asks of its server.
                 Row(Method.viewsRead, params: ViewReadRequest.self, result: ViewResource.self, kind: .hostRequest),
@@ -354,12 +351,6 @@ public extension DaemonAPI {
                 Row(Method.messagesRead, params: MessagesReadRequest.self, result: MessagesRead.self, kind: .hostRequest),
                 Row(Method.messagesReply, params: MessagesReplyRequest.self, result: MessagesReplied.self, kind: .hostRequest),
                 Row(Method.messagesMarkAllRead, params: MessagesMarkAllReadRequest.self, result: MessagesMarkedAllRead.self, kind: .hostRequest),
-                // Lane and issue leads on the web page (#8106, #8107).
-                Row(Method.workLead, params: WorkLeadRequest.self, result: WorkLeadAnswer.self, kind: .hostRequest),
-                Row(Method.workStartLead, params: WorkStartLeadRequest.self, result: WorkStartLead.self, kind: .hostRequest),
-                Row(Method.workConfirmLead, params: WorkConfirmLeadRequest.self, result: WorkLeadAnswer.self, kind: .hostRequest),
-                Row(Method.workSetIssueLeadAutopilot, params: WorkSetIssueLeadAutopilotRequest.self, result: WorkLeadAnswer.self,
-                    kind: .hostRequest),
                 // Work ▸ Deploys (#5270).
                 Row(Method.deploysTargets, params: DeployTargetsRequest.self, result: DeployTargets.self, kind: .hostRequest),
                 Row(Method.deploysRerun, params: DeployRerunRequest.self, result: ForgeDone.self, kind: .hostRequest),
@@ -369,14 +360,11 @@ public extension DaemonAPI {
                 Row(Method.lineageSessions, params: LineageSessionsRequest.self, result: LineageSessions.self,
                     kind: .hostRequest),
                 Row(Method.lineageWalk, params: LineageNodeRequest.self, result: LineageGraph.self, kind: .hostRequest),
-                Row(Method.lineagePlan, params: LineagePlanRequest.self, result: LineagePlan.self, kind: .hostRequest),
                 // The checked channel to a machine (#3492).
                 Row(Method.lockHello, params: LockHello.self, result: LockHelloReply.self, kind: .hostRequest),
                 Row(Method.lineageCost, params: LineageNodeRequest.self, result: LineageCostRollup.self,
                     kind: .hostRequest),
                 Row(Method.lineageEstimate, params: LineageEstimateRequest.self, result: LineageEstimate.self,
-                    kind: .hostRequest),
-                Row(Method.lineageSetEpicEstimate, params: LineageSetEpicEstimateRequest.self, result: LineageEstimateKept.self,
                     kind: .hostRequest),
                 Row(Method.lineageForecast, params: LineageForecastRequest.self, result: LineageForecast.self,
                     kind: .hostRequest),
@@ -422,8 +410,6 @@ public extension DaemonAPI {
                 Row(Method.agentsContinueWhenBack, params: AgentRequest.self, result: Agent.self, kind: .hostRequest),
                 Row(Method.agentsCancelContinue, params: AgentRequest.self, result: Agent.self, kind: .hostRequest),
                 Row(Method.agentsSetUnread, params: SetUnreadRequest.self, result: Empty.self, kind: .hostRequest),
-                // Mute Notifications (#2003), as the window's and the Remote's menus have it.
-                Row(Method.agentsSetMuted, params: SetMutedRequest.self, result: Empty.self, kind: .hostRequest),
                 Row(Method.agentsRename, params: RenameRequest.self, result: Agent.self, kind: .hostRequest),
                 // Branch (#342): the new session's id, as the window's row and Session menu have it.
                 Row(Method.agentsFork, params: AgentRequest.self, result: UUID.self, kind: .hostRequest),
@@ -470,8 +456,6 @@ public extension DaemonAPI {
                 // Turn Off / Turn On (#100), as the window's and the Remote's rows have it.
                 Row(Method.workflowsEnable, params: WorkflowEnableRequest.self, result: WorkflowSummary.self,
                     kind: .hostRequest),
-                Row(Method.workflowsSetMuted, params: WorkflowMuteRequest.self, result: WorkflowSummary.self,
-                    kind: .hostRequest),
                 // Approve, and Archive or Unarchive, on the workflow page (#142), as the window's has them.
                 Row(Method.workflowsApprove, params: WorkflowApproveRequest.self, result: WorkflowSummary.self,
                     kind: .hostRequest),
@@ -515,7 +499,6 @@ public extension DaemonAPI {
                 Row(Method.foldersSetPRCostComment, params: SetPRCostCommentRequest.self, result: FolderSummary.self,
                     kind: .hostRequest),
                 // Autopilot in Project Settings (#5904), as the window's has it.
-                Row(Method.autopilotLog, params: AutopilotRequest.self, result: AutopilotLog.self, kind: .hostRequest),
                 Row(Method.autopilotSet, params: AutopilotSetRequest.self, result: AutopilotStatus.self, kind: .hostRequest),
                 Row(Method.autopilotStatus, params: AutopilotRequest.self, result: AutopilotStatus.self, kind: .hostRequest),
                 Row(Method.autopilotResume, params: AutopilotResumeRequest.self, result: AutopilotStatus.self, kind: .hostRequest),
@@ -915,6 +898,8 @@ public extension DaemonAPI {
                 Row(Notification.attentionChanged, params: AttentionNotification.self, result: Empty.self,
                     kind: .hostNotification),
                 Row(Notification.filesChanged, params: FilesChangedNotification.self, result: Empty.self,
+                    kind: .hostNotification),
+                Row(Notification.agentArtifactPublished, params: ArtifactPublishedNotification.self, result: Empty.self,
                     kind: .hostNotification),
                 Row(Notification.agentShowFile, params: ShowFileNotification.self, result: Empty.self,
                     kind: .hostNotification),

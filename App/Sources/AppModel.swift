@@ -236,7 +236,6 @@ final class AppModel {
             machinePage = nil
             showsMachines = false
             showsWork = false
-            showsDocs = false
             showsMessages = false
             // The same rule as picking a folder: what you picked is what you see,
             // and a conversation or a workflow left open underneath would be waiting
@@ -261,7 +260,6 @@ final class AppModel {
             machinePage = nil
             showsMachines = false
             showsWork = false
-            showsDocs = false
             showsMessages = false
             selection = nil
             openWorkflow = nil
@@ -281,7 +279,6 @@ final class AppModel {
             machinePage = nil
             showsMachines = false
             showsWork = false
-            showsDocs = false
             showsMessages = false
             selection = nil
             openWorkflow = nil
@@ -300,7 +297,6 @@ final class AppModel {
             machinePage = nil
             showsMachines = false
             showsWork = false
-            showsDocs = false
             showsMessages = false
             selection = nil
             openWorkflow = nil
@@ -321,7 +317,6 @@ final class AppModel {
             machinePage = nil
             showsMachines = false
             showsWork = false
-            showsDocs = false
             showsMessages = false
             selection = nil
             openWorkflow = nil
@@ -340,7 +335,6 @@ final class AppModel {
         didSet {
             guard machinePage != nil, machinePage != oldValue else { return }
             showsWork = false
-            showsDocs = false
             showsMessages = false
             showsSpending = false
             showsTime = false
@@ -362,7 +356,6 @@ final class AppModel {
             guard showsMachines, showsMachines != oldValue else { return }
             machinePage = nil
             showsWork = false
-            showsDocs = false
             showsMessages = false
             showsSpending = false
             showsTime = false
@@ -382,7 +375,6 @@ final class AppModel {
     var showsWork = false {
         didSet {
             guard showsWork, showsWork != oldValue else { return }
-            showsDocs = false
             showsMessages = false
             showsSpending = false
             showsTime = false
@@ -391,27 +383,6 @@ final class AppModel {
             showsTokens = false
             machinePage = nil
             showsMachines = false
-            selection = nil
-            openWorkflow = nil
-            folderPage = nil
-            composing = false
-        }
-    }
-
-    /// Whether the window is showing Docs (#3321, spec 3319): every folder's docs and the docs
-    /// connectors', and a doc's page. A page like Work, and not persisted for the same reason.
-    var showsDocs = false {
-        didSet {
-            guard showsDocs, showsDocs != oldValue else { return }
-            showsSpending = false
-            showsTime = false
-            showsVelocity = false
-            showsCycletime = false
-            showsTokens = false
-            machinePage = nil
-            showsMachines = false
-            showsWork = false
-            showsMessages = false
             selection = nil
             openWorkflow = nil
             folderPage = nil
@@ -420,7 +391,7 @@ final class AppModel {
     }
 
     /// Whether the window is showing Messages (#4344): the messaging connectors' conversations, with a reply (#4345),
-    /// and a conversation's messages. A page like Docs, and not persisted for the same reason.
+    /// and a conversation's messages. A page like Work, and not persisted for the same reason.
     var showsMessages = false {
         didSet {
             guard showsMessages, showsMessages != oldValue else { return }
@@ -432,7 +403,6 @@ final class AppModel {
             machinePage = nil
             showsMachines = false
             showsWork = false
-            showsDocs = false
             selection = nil
             openWorkflow = nil
             folderPage = nil
@@ -446,27 +416,16 @@ final class AppModel {
     /// The window's places, every page's, for Back and Forward (#5784): see `AppModel+History`.
     var pageHistory = PageHistory()
 
-    /// Docs' place now: the list, or a doc's page. Back and Forward go by `pageHistory`.
-    var docsHistory = LineageHistory<DocsPlace>()
-    /// The list's sources, sort, filter and search, kept while the window is open, so Back finds it as left.
-    let docsList = DocsListState()
-
-    /// Open Docs at a place: the list, or a doc's page.
-    func showDocs(_ place: DocsPlace = DocsPlace()) {
-        if place.ref != nil, docsHistory.current == nil { docsHistory.go(DocsPlace()) }
-        if place != docsHistory.current { docsHistory.go(place) }
-        showsDocs = true
-    }
+    let docReading = DocReadingState()
 
     /// Work's places (#3119): the list or the item's page open, and the ones before and after it,
-    /// for Back and Forward. Kept while the window is open, as Docs' places are.
+    /// for Back and Forward. Kept while the window is open.
     var workHistory = LineageHistory<WorkPlace>()
     /// Each Work list's filters, sort and rows (#3257), so a page goes through its list and Back finds it as left.
     let workLists = WorkLists()
     /// Each project window's own Work lists (#8762), by its project: made on first show, kept while the app runs.
     @ObservationIgnored var projectWorkLists: [String: WorkLists] = [:]
-    /// A project window's Docs and Messages (#8766), by project, as `projectWorkLists`.
-    @ObservationIgnored var projectDocsLists: [String: DocsListState] = [:]
+    /// A project window's Messages (#8766), by project, as `projectWorkLists`.
     @ObservationIgnored var projectMessagesLists: [String: MessagesListState] = [:]
 
     /// Open Work at a place: a list, or an item's page.
@@ -533,7 +492,6 @@ final class AppModel {
         machinePage = nil
         showsMachines = false
         showsWork = false
-        showsDocs = false
         showsMessages = false
         if let agent = agents.first(where: { $0.id == agentID }) {
             pendingOpen = nil
@@ -558,7 +516,6 @@ final class AppModel {
         machinePage = nil
         showsMachines = false
         showsWork = false
-        showsDocs = false
         showsMessages = false
         // Not listed yet: settling the selection would pick another, so it waits (#1055).
         pendingOpen = liveFolders.contains { $0.key == key } ? nil : .folder(key)
@@ -606,7 +563,6 @@ final class AppModel {
             if showsVelocity { return .velocity }
             if showsCycletime { return .cycletime }
             if showsWork { return .work(workPlace.kind) }
-            if showsDocs { return .docs }
             if showsMessages { return .messages }
             // Nothing else open is the home page (#5696), as the detail draws it.
             guard let key = selectedFolderKey else { return selection == nil && !composing ? homeItem : nil }
@@ -635,7 +591,6 @@ final class AppModel {
                 machinePage = nil
                 showsMachines = false
                 showsWork = false
-                showsDocs = false
                 showsMessages = false
                 select(key)
                 openWorkflow = id
@@ -667,7 +622,10 @@ final class AppModel {
                 // The list's row: its list, or the place in it still open.
                 showWork(workPlace.kind == kind ? workPlace : WorkPlace(kind: kind))
             case .docs:
-                showDocs(docsHistory.current ?? DocsPlace())
+                if let folder = folders.first(where: { $0.key == selectedFolderKey && $0.project != nil })
+                    ?? folders.first(where: { $0.project != nil && !$0.folder.isArchived }) {
+                    showFolderPage(.artifacts, of: folder.key)
+                }
             case .messages:
                 showsMessages = true
             case .resources:
@@ -690,7 +648,7 @@ final class AppModel {
                 machinePage = host
             case .allMachines:
                 showsMachines = true
-            case .autopilotStatus, .projectConnectorsStatus, .personalConnectorsStatus, .projectArtifact:
+            case .autopilotStatus, .projectConnectorsStatus, .personalConnectorsStatus, .projectArtifact, .allWorkflows:
                 break
             case .card:
                 // A Needs you card (#8951) is picked to take a key; it opens no page.
@@ -704,7 +662,6 @@ final class AppModel {
                 machinePage = nil
                 showsMachines = false
                 showsWork = false
-                showsDocs = false
                 showsMessages = false
                 showFolder(key)
             case nil:
@@ -739,7 +696,6 @@ final class AppModel {
         machinePage = nil
         showsMachines = false
         showsWork = false
-        showsDocs = false
         showsMessages = false
     }
 
@@ -753,7 +709,6 @@ final class AppModel {
         machinePage = nil
         showsMachines = false
         showsWork = false
-        showsDocs = false
         showsMessages = false
         select(key)
         folderPage = page
@@ -1076,7 +1031,6 @@ final class AppModel {
         machinePage = nil
         showsMachines = false
         showsWork = false
-        showsDocs = false
         showsMessages = false
         select(key)
         openPin = path
@@ -1093,20 +1047,11 @@ final class AppModel {
         }
     }
 
-    /// Worktrees and personas belong to one folder on one machine.
-    /// A persona picked by hand stays when the new folder has it (#9437): `loadDraftPersonas`
-    /// picks it again there, and clears it where it is not.
     func reloadDraftFolderChoices() {
-        if !draftPersonaAuto, let draftPersona { keptDraftPersona = draftPersona }
         draftWorktree = nil
         draftWorktrees = .notARepository
-        draftPersona = nil
-        draftPersonas = []
-        draftPersonaAuto = true
         draftWorktreesAnswered = false
-        draftPersonasAnswered = false
         Task { await loadDraftWorktrees() }
-        Task { await loadDraftPersonas() }
     }
     var draftRuntimeID: String? {
         didSet {
@@ -1123,18 +1068,6 @@ final class AppModel {
         guard draftHost == .mac, let runtimeID = draftRuntimeID, runtimeID != LevelWords.autoID else { return nil }
         return AccountChoices(runtimeID: runtimeID, profiles: accountProfiles, policy: policyState?.policy)
     }
-    /// The kinds of session the draft folder offers (#760): the folder's personas and
-    /// the home's, as the host lists them.
-    var draftPersonas: [Persona] = []
-    /// The one picked, by id, sent with the start so the agent gets its prompt.
-    var draftPersona: String?
-    /// A persona picked while its runtime's options were still to come: laid over them
-    /// when they arrive.
-    var pendingPersona: Persona?
-    /// The live pick (#4559, #4721): always on for a new draft, until a segment is picked
-    /// by hand, and the pick it made from the prompt as it is typed.
-    var draftPersonaAuto = true
-    /// The draft's prompt, as the live pick last read it, so new personas are read against it.
     var draftPromptWords = ""
     /// Where in the folder the next agent works, when not the folder (030).
     /// Deliberately not kept with the rest of the form: a worktree is decided per
@@ -1151,16 +1084,10 @@ final class AppModel {
     /// older answer that comes last does not replace a newer one.
     @ObservationIgnored var worktreeReadsStarted = 0
     @ObservationIgnored var worktreeReadsApplied: [WorktreeReadKey: Int] = [:]
-    /// Whether the draft folder's worktrees and personas have answered: a form is parked
-    /// only with both (#8888).
     @ObservationIgnored var draftWorktreesAnswered = false
-    @ObservationIgnored var draftPersonasAnswered = false
-    /// The persona picked by hand before the draft's folder changed, to pick again in the new
-    /// folder when it has it (#9437).
-    @ObservationIgnored var keptDraftPersona: String?
     /// Each open agent's folder's worktrees, for the Worktree choice on its page (053).
     /// Asked when the page opens and after each move, never polled.
-    var agentWorktrees: [URL: DaemonAPI.WorktreesListResponse] = [:]
+    var agentWorktrees: [FolderKey: DaemonAPI.WorktreesListResponse] = [:]
     /// Why the last move asked for an agent was refused, shown under its choice until
     /// the next one. A move that fails later, when it is made, says so in the chat.
     var moveProblems: [UUID: String] = [:]
@@ -1381,9 +1308,6 @@ final class AppModel {
     private(set) var controlPlaneIndex = ControlPlaneIndex(ControlConfig.endpoint == nil ? nil : [])
     private(set) var controlPlaneMachineTotal: Int?
     private(set) var controlPlaneMachineOS: Set<String> = []
-    /// `control/status.maturity` (#6579): the levels of the control plane's capabilities that are
-    /// not GA. Nil from one older than that, or before its status arrives.
-    var controlPlaneMaturity: [String: String]?
     var autoSelectionWritesSupported: Bool?
     var allowanceContinuationWritesSupported = false
     var canRetryMachineSetupStep = false
@@ -1393,12 +1317,6 @@ final class AppModel {
     /// when the sheet opens again, then read again. At most one per provider and region.
     var machineImageReads: [String: NewMachineImageRead] = [:]
     var machineSetupReadAt: Date?
-    /// What each part says of its levels, for Features (#6579): the control plane's and each
-    /// host's. None without a control plane, and the window reads its own list.
-    var partsMaturity: [[String: String]?] {
-        guard let hosts = controlPlaneHosts else { return [] }
-        return [controlPlaneMaturity] + hosts.map(\.maturity)
-    }
     /// The control plane's list has arrived at least once, so an empty one means none.
     private(set) var controlPlaneListed = false
     /// `control/status.thisMacHost` (#303): how this Mac's host says its join stands.
@@ -1921,16 +1839,6 @@ final class AppModel {
                 DaemonAPI.WorkflowEnableRequest(folder: summary.folder,
                                                 workflowID: summary.workflowID,
                                                 enabled: enabled))
-        }
-    }
-
-    /// Mute Notifications for every run of one, or Unmute (#2003): `muted: true` in its file.
-    func setWorkflowMuted(_ summary: WorkflowSummary, _ muted: Bool, on host: MachineRef? = nil) async {
-        let host = host ?? selectedFolderHost
-        await attempt(on: host) {
-            try await self.client(for: host).call(
-                DaemonAPI.Method.workflowsSetMuted,
-                DaemonAPI.WorkflowMuteRequest(folder: summary.folder, workflowID: summary.workflowID, muted: muted))
         }
     }
 
@@ -2618,17 +2526,8 @@ final class AppModel {
         clientPermissions = settings
     }
 
-    /// The feature flags the person has on (#6572), as the mirror keeps them.
-    let flags = FeatureFlagStates(defaults: WindowDefaults.store)
-
     /// Send Set-up's sends that wait for a machine to be online (#7155).
     let setupSends = SetupSendState()
-
-    /// The control plane as a machine in Machines, with its level, its page and a strip (#6591):
-    /// for an admin only. Its flag went with the web page's part (#6592).
-    var showsControlPlaneMachine: Bool {
-        people.you?.isAdmin == true
-    }
 
     /// Make This the Control Plane… on a machine's page, and the strip of a move (#6614): for an
     /// admin only. Its flag came out in #7390.
@@ -2656,22 +2555,6 @@ final class AppModel {
         ControlPlaneMachine.runsControl(record, copies: controlCapacity.readLooks, controlMachines: controlPlaneMachineCount)
     }
 
-    /// The machine runs the control plane and the person sees it as one (#6591). This Mac too,
-    /// which `hosts.controlRows` leaves out.
-    func runsControlPlane(_ host: MachineRef) -> Bool {
-        showsControlPlaneMachine && ControlPlaneMachine.showsCopy(
-            controlPlaneHost(host), copies: controlCapacity.readLooks, controlMachines: controlPlaneMachineCount
-        )
-    }
-
-    func showsControlPlanePage(_ host: MachineRef) -> Bool {
-        runsControlPlane(host) && ControlPlaneMachine.controlOnly(controlPlaneHost(host))
-    }
-
-    /// The latest look of the control plane on that machine; nil when it runs none, or before the first.
-    func controlPlaneLook(_ host: MachineRef) -> DaemonAPI.ControlCapacityCopy? {
-        controlCapacity.look(for: host, controlMachines: controlPlaneMachineCount)
-    }
 
     /// The person's display choices (#1033): this Mac's host keeps them, and the window's
     /// defaults mirror them so every view reads them where it always did.
@@ -3923,7 +3806,6 @@ final class AppModel {
         }
         controlPlaneListed = true
         controlPlaneName = status.name
-        controlPlaneMaturity = status.maturity
         allowanceContinuationWritesSupported = status.capabilities?.contains(Capability.user8) == true
         autoSelectionWritesSupported = status.capabilities?.contains(Capability.user7) == true
         canRetryMachineSetupStep = status.capabilities?.contains(Capability.machinesSetupStepRetry1) == true
@@ -5416,7 +5298,7 @@ final class AppModel {
         if archiveUndo?.id == undo.id { archiveUndo = nil }
     }
 
-    /// The last Unarchive, Rename, label change, Mute or Later, while Undo is offered for it
+    /// The last Unarchive, Rename, label change, while Undo is offered for it
     /// (#4793). One toast at a time: it and Archive's replace each other.
     var sessionUndo: SessionUndo?
 
@@ -5438,7 +5320,7 @@ final class AppModel {
         archiveUndo = nil
     }
 
-    /// Undo (⌘Z) after Unarchive, Rename, the labels, Mute or Later (#4793): the inverse,
+    /// Undo (⌘Z) after Unarchive, Rename, the labels (#4793): the inverse,
     /// sent with no Undo of its own.
     func undoSessionChange() async {
         guard let undo = sessionUndo else { return }
@@ -5446,8 +5328,6 @@ final class AppModel {
         switch undo.inverse {
         case .archive(let id): await archiveOne(id, andLeave: false)
         case .rename(let id, let title): await rename(id, to: title, offeringUndo: false)
-        case .mute(let id, let muted): await setMuted(id, muted, offeringUndo: false)
-        case .bringBack(let request): await undeferRequest(request)
         }
     }
 
@@ -5507,16 +5387,6 @@ final class AppModel {
         }
     }
 
-    /// Mute Notifications, or Unmute, from the row's or the Session menu (#2003).
-    func setMuted(_ id: UUID, _ muted: Bool, offeringUndo: Bool = true) async {
-        let undo = offeringUndo ? work.agent(id).flatMap { SessionUndo.muted($0, muted) } : nil
-        let sent = await optimistic(.mute(muted), on: id) {
-            try await self.client(forAgent: id).call(DaemonAPI.Method.agentsSetMuted,
-                                                     DaemonAPI.SetMutedRequest(agentID: id, muted: muted))
-        }
-        if sent { offer(undo) }
-    }
-
     /// Priority ▸ from the row's or the Session menu (#5849): a level set on the session, or nil
     /// to follow its issue again. The host's agent.updated then redraws the chip.
     func setPriority(_ id: UUID, _ priority: SessionPriority?) async {
@@ -5524,11 +5394,6 @@ final class AppModel {
             try await self.client(forAgent: id).call(DaemonAPI.Method.agentsSetPriority,
                                                      DaemonAPI.SetPriorityRequest(agentID: id, priority: priority))
         }
-    }
-
-    /// Whether the host of this session can mute it: one from before #2003 cannot.
-    func canMute(_ agent: Agent) -> Bool {
-        agent.state != .archived && host(agent.host, has: Capability.mute1)
     }
 
     /// Whether the answer went, so the card can give its buttons back when it did not.
@@ -5785,14 +5650,9 @@ final class AppModel {
 
     // MARK: Lineage
 
-    /// A lead's epic progress, "5/7", by session (#3270), for its sidebar row.
-    var leadProgress: [UUID: String] = [:]
-    /// The state and labels each lead was last asked at: asked again when they change, as a lead
-    /// wakes for each child.
-    @ObservationIgnored var leadAsked: [UUID: String] = [:]
     /// What each session's open pull requests say, by session (#9943): its quiet
     /// row shows one pull request icon while it has one. No entry for none.
-    var openPulls: [UUID: String] = [:]
+    var sessionPullMarks: [UUID: SessionPulls.Mark] = [:]
     /// The state and pull request refs each session's pull requests were last read at.
     @ObservationIgnored var pullsAsked: [UUID: String] = [:]
 

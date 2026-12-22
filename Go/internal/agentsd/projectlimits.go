@@ -48,19 +48,16 @@ type projectCounts struct {
 	last   map[string]projectCount
 }
 
-// isAutopilotLane is a lane that Autopilot started (autopilotLaneRequest): it has no starting
-// agent, workflow or run, but it has the Software Engineer persona that the loop gave it (#9857:
-// its persona, not a label). The folder's helper limits count it as they count an agent's
-// helper (#8110).
+// isAutopilotLane includes lanes saved with the old persona marker.
 func isAutopilotLane(a *wire.Agent) bool {
 	return a.StartedByAgent == nil && a.StartedByWorkflow == nil && a.StartedByRun == nil &&
-		deref(a.Persona) == autopilotLanePersona
+		((a.AutopilotLane != nil && *a.AutopilotLane) || deref(a.Persona) == autopilotLanePersona)
 }
 
-// isLead says a is a lead (#3265): it holds a lead target (#8105), or it has the Lead persona
-// (#9857). It counts in the total as every session does (#8784).
+// isLead says a is a lead (#3265): it has the Lead persona (#9857). No new lead starts (#10153);
+// an old one counts in the total as every session does (#8784).
 func isLead(a *wire.Agent) bool {
-	return a.LeadTarget != nil || deref(a.Persona) == leadPersona
+	return deref(a.Persona) == leadPersona
 }
 
 // limitScope is what folder's helper limits count in: its project, or the folder alone.
@@ -112,21 +109,6 @@ func (d *Daemon) forgetCounted(session wire.UUID) {
 			d.projectCounts.last[project] = c
 		}
 	}
-}
-
-// Invalidate the count after a remote start, including a count already in flight.
-func (d *Daemon) invalidateProjectCount(project string) {
-	d.projectCounts.mu.Lock()
-	one := d.projectCounts.asking[project]
-	d.projectCounts.mu.Unlock()
-	if one == nil {
-		return
-	}
-	one.Lock()
-	defer one.Unlock()
-	d.projectCounts.mu.Lock()
-	delete(d.projectCounts.last, project)
-	d.projectCounts.mu.Unlock()
 }
 
 // countProject asks the control plane for the other machines' helpers of folder's project

@@ -516,11 +516,6 @@ struct SectionPagesList: View {
                 SectionListEmpty(words: "Artifacts are kept for a project. This folder is in none.")
             }
         }
-        // Docs (#10024, was in Work, #3321): the folders' docs and the docs connectors'.
-        if finds.shows(page: "Docs") {
-            pageRow("Docs", icon: "doc.text", item: .docs, count: nil,
-                    help: "Every folder’s Markdown docs and your docs connectors’ pages, read only")
-        }
     }
 
     // MARK: Connectors
@@ -689,7 +684,7 @@ struct SectionPageDetail: View {
     /// Whether a pick is one of these pages.
     static func shows(_ pick: SidebarItem?) -> Bool {
         switch pick {
-        case .spending, .tokens, .time, .velocity, .cycletime, .achievements, .work, .docs, .messages:
+        case .spending, .tokens, .time, .velocity, .cycletime, .achievements, .work, .messages:
             true
         default:
             false
@@ -722,12 +717,6 @@ struct SectionPageDetail: View {
                 } else {
                     WorkView(model: model).webPlaceLinks()
                 }
-            case .docs:
-                if let window {
-                    ProjectDocsPage(window: window)
-                } else {
-                    DocsView()
-                }
             case .messages:
                 if let window {
                     ProjectMessagesPage(window: window)
@@ -758,25 +747,6 @@ private struct ProjectWorkPage: View {
             .webPlaceLinks()
             .onChange(of: model.workProject(of: window), initial: true) { _, project in
                 if lists.project != project { lists.project = project }
-            }
-    }
-}
-
-/// Docs in a project's window (#8766): the window's own list, of its project's folders only, which follows the
-/// project's folders as they are added or go.
-private struct ProjectDocsPage: View {
-    @Environment(AppModel.self) private var model
-    let window: FolderWindowState
-
-    var body: some View {
-        let list = model.docsList(for: window)
-        DocsView(list: list)
-            .onChange(of: model.workProject(of: window), initial: true) { _, project in
-                if list.project != project { list.project = project }
-            }
-            // A doc opened or the list again goes on the window's Back and Forward (#9471).
-            .onChange(of: model.docsHistory.current, initial: true) { _, place in
-                window.showDocs(place ?? DocsPlace())
             }
     }
 }
@@ -843,7 +813,6 @@ struct SectionSearchFinds {
         var ids = Set<UUID>()
         for fold in folds {
             ids.formUnion((fold.pinned + fold.sessions + fold.archived).map(\.id))
-            for group in fold.issueGroups { ids.formUnion(group.sessions.map(\.id)) }
         }
         return ids.count
     }
@@ -902,7 +871,7 @@ struct SectionSearchFinds {
     func shows(page title: String) -> Bool { !isSearching || SectionSearch.matches(title, words) }
 
     static let reportPages = ["Cost", "Velocity", "Cycle time", "Achievements"]
-    static let artifactPages = ["All artifacts", "Docs"]
+    static let artifactPages = ["All artifacts"]
     static let connectorPages = ["All connectors"]
 
     // MARK: Workflows
@@ -990,7 +959,6 @@ struct SectionNoMatch: View {
 }
 
 extension WorkSectionList {
-    /// The rows of a group on the Mac: Docs is in Artifacts there (#10024). The Remote keeps
-    /// it in Work until the one-window port.
+    /// The Remote also shows Docs in Work.
     static func macRows(_ group: Group) -> [Row] { rows(group).filter { $0 != .docs } }
 }

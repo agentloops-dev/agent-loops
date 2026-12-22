@@ -4,7 +4,7 @@ import Observation
 
 /// The session's panes. Page opens when a Markdown file is sent to the chat.
 enum Pane: String, CaseIterable, Identifiable, Hashable {
-    case page, files, changes, terminal, exchanged, simulator, tasks, background, browser
+    case page, files, changes, terminal, exchanged, simulator, tasks, background, browser, storedArtifact
 
     static let phonePrimary: [Pane] = [.tasks, .changes, .files, .terminal]
     static let phoneMore: [Pane] = [.page, .exchanged, .background, .simulator]
@@ -23,6 +23,7 @@ enum Pane: String, CaseIterable, Identifiable, Hashable {
         case .tasks: "Tasks"
         case .background: "Background"
         case .browser: "Browser"
+        case .storedArtifact: "Artifact"
         }
     }
 
@@ -37,13 +38,14 @@ enum Pane: String, CaseIterable, Identifiable, Hashable {
         case .background: "person.crop.circle.badge.clock"
         case .simulator: "iphone"
         case .tasks: "checklist"
+        case .storedArtifact: "shippingbox"
         }
     }
 
     var needsFilePanes: Bool {
         switch self {
         case .page, .files, .changes, .terminal: true
-        case .browser, .exchanged, .background, .simulator, .tasks: false
+        case .browser, .exchanged, .background, .simulator, .tasks, .storedArtifact: false
         }
     }
 
@@ -66,6 +68,8 @@ final class PaneState {
     /// The Markdown file on the Page. Nil until one has been opened, and the Page is
     /// not offered until then.
     var pagePath: String?
+    /// The last version opened by a publication from this session.
+    var publishedArtifact: DaemonAPI.ArtifactPublishedNotification?
     /// The folder Files is showing. Nil means the agent's own folder.
     var folder: URL?
     /// Folders open in the iPad's Files tree, by `FileTree.key` (#345). The phone shows

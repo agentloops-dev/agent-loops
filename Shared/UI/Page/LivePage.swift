@@ -10,11 +10,10 @@ import SwiftUI
 /// uses and inherits that renderer's shape; the split is `Passage`'s, in the kit, where
 /// the tests can reach it.
 ///
-/// It follows the agent. When `text` changes, a caret with the agent's name over it
-/// appears at the first block that changed and types it in, then moves to the next,
-/// with the view going along with it — unless the person is typing (FR-013), in which
-/// case the agent's caret carries on and the view stays put. The person's own caret,
-/// in the passage they have open, carries their name, so the two are never confused.
+/// It follows the agent. When `text` changes, the new text is shown whole at once and
+/// the view goes to the first passage that changed — unless the person is typing
+/// (FR-013), in which case the view stays put. No caret types the agent's words in
+/// (#10157). The person's own caret, in the passage they have open, carries their name.
 /// That the view always follows otherwise, even when the reader has scrolled off to
 /// read something else, is the proof of concept's rule, and whether it should be
 /// softer is one of the things it exists to find out (spec, US1 scenario 6).
@@ -38,8 +37,6 @@ struct LivePage: View {
     /// The line an agent named, or nil. Read once when it changes: the view goes to
     /// the passage holding it and marks it (FR-007), and then the line is spent.
     let line: Int?
-    /// What the agent is called, for the name over its caret: its runtime's name.
-    var agentName = "Agent"
     /// Bumped by the pane on every folder event, including the ones that leave the
     /// document's text alone. That is when a picture beside it may have changed, and
     /// a picture is not in the text (FR-020).
@@ -52,13 +49,11 @@ struct LivePage: View {
     var place: Binding<Int?>? = nil
 
     @State private var page = PageFollower()
-    @State private var typist: Task<Void, Never>?
     /// Which passages are marked, and when each mark was set. A mark is not a flag
     /// but a moment, so a passage marked twice in a second fades from the second.
     ///
-    /// Only the line an agent names is marked now (FR-007). A write is not: the caret
-    /// typing it in is how the page says where it changed, and a tint flashing behind
-    /// each block as well was one signal too many.
+    /// Only the line an agent names is marked now (FR-007). A write is not: the view
+    /// going to it is how the page says where it changed.
     @State private var marked: [Int: Date] = [:]
     /// The pictures on the page and when each file last changed.
     @State private var images = ImageStamps()
@@ -74,10 +69,6 @@ struct LivePage: View {
     @AppStorage(PageZoom.defaultsKey, store: WindowDefaults.store) private var zoomLevel = PageZoom.actualSize
     /// The level a pinch started at, while the fingers are down.
     @State private var pinchStart: Double?
-
-    /// The caret's beat: `PageFollower.typingStep` characters every tick, two
-    /// hundred a second.
-    private static let typingTick: Duration = .milliseconds(40)
 
     /// How long a mark stays before it starts to fade (the fade is `ResponseMotion.response`).
     /// Long enough to be found by an eye that was elsewhere; short enough that a
@@ -126,7 +117,6 @@ struct LivePage: View {
                 .onAppear { load(text) }
                 .onChange(of: text) { _, new in
                     perform(page.follow(new), proxy: proxy)
-                    startTyping()
                     Task { await retakeImages() }
                 }
                 .onChange(of: folderEvent) {
@@ -140,19 +130,9 @@ struct LivePage: View {
                 }
                 .onChange(of: reconnection) {
                     perform(page.reconnected(text), proxy: proxy)
-                    startTyping()
-                }
-                // The view follows the caret from block to block, which is the whole
-                // of what a reader has to do to read along with it. It stays put while
-                // the person is typing, the same as every other move this page makes.
-                .onChange(of: page.revealing?.index) { _, new in
-                    guard let new, !page.isEditing else { return }
-                    Task { await go(to: new, proxy: proxy) }
                 }
                 .onChange(of: page.isEditing) { _, now in actions.typing(now) }
                 .onDisappear {
-                    typist?.cancel()
-                    page.complete()
                     if page.isEditing { actions.typing(false) }
                 }
                 .task(id: line) {
@@ -270,9 +250,8 @@ struct LivePage: View {
     /// button in another's label would get no press from VoiceOver.
     @ViewBuilder
     private func reading(_ index: Int) -> some View {
-        let caret: CursorFlag? = page.revealing?.index == index ? .agent(agentName) : nil
-        let shown = page.shown(index)
-        let pieces = caret == nil ? ImageSequence.pieces(of: MarkdownBlock.parsed(shown)) : []
+        let shown = page.passages[index].source
+        let pieces = ImageSequence.pieces(of: MarkdownBlock.parsed(shown))
         Group {
             if pieces.contains(where: \.isImage) {
                 VStack(alignment: .leading, spacing: 10) {
@@ -292,7 +271,7 @@ struct LivePage: View {
                     }
                 }
             } else {
-                words(index, MarkdownText(markdown: shown, base: url, caret: caret))
+                words(index, MarkdownText(markdown: shown, base: url))
             }
         }
         // A new identity when a picture in it changed, which is what
@@ -387,19 +366,6 @@ struct LivePage: View {
         save(effects)
         for effect in effects {
             if case .scroll(let index) = effect { Task { await go(to: index, proxy: proxy) } }
-        }
-    }
-
-    // MARK: Typing it out
-
-    private func startTyping() {
-        guard page.revealing != nil else { return }
-        typist?.cancel()
-        typist = Task {
-            while !Task.isCancelled {
-                try? await Task.sleep(for: Self.typingTick)
-                guard !Task.isCancelled, page.tick() else { return }
-            }
         }
     }
 

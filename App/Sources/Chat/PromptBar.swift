@@ -407,10 +407,12 @@ struct PromptBar: View {
                     title: folder?.name ?? agent.folderPath.lastPathComponent, icon: "folder")
         settledPill(name: "Machine", title: agent.host == .mac ? "This Mac" : model.hosts.label(agent.host),
                     icon: agent.host == .mac ? "desktopcomputer" : "cloud")
-        if let place = agentPlace(agent) {
+        let listed = model.agentWorktrees[FolderKey(host: agent.host, folder: agent.folderPath)]
+        let title = ReachWords.sessionPlace(agent.worktree, listed: listed)
+        if let listed, let place = agentPlace(agent, listed: listed, title: title) {
             place
-        } else if let worktree = agent.worktree {
-            settledPill(name: "Worktree", title: worktree.name, icon: "arrow.triangle.branch")
+        } else if let title {
+            settledPill(name: "Worktree", title: title, icon: "arrow.triangle.branch")
         }
     }
 
@@ -504,13 +506,13 @@ struct PromptBar: View {
     /// The runtime the conversation is on, where a new chat chooses one. Said, not
     /// offered: a conversation stays on the runtime it started on.
     private func runtimeLabel(_ agent: Agent) -> some View {
-        let name = PromptWords.runtimeName(agent, accounts: model.accountProfiles)
+        let name = PromptWords.runtimeName(agent.runtimeID)
         // Words, as New Session's runtime is (#10093), with no chevron: it is not chosen again.
         return Text(name)
             .lineLimit(1)
             .appText(.fine)
             .fixedSize()
-            .help(agent.accountID == nil ? "Runtime" : "Runtime and account")
+            .help(agent.accountID == nil ? "Runtime" : PromptWords.runtimeName(agent, accounts: model.accountProfiles))
             .accessibilityLabel("Runtime: \(name)")
     }
 
@@ -675,8 +677,7 @@ struct PromptBar: View {
                     updateMentions()
                     // Typed while dictating: theirs, and never written over (#427).
                     dictation.edited(text)
-                    // Auto picks the persona the words name (#4559).
-                    if isNew { model.draftPromptChanged(text) }
+                    if isNew { model.draftPromptWords = text }
                     // Typing is a prompt coming (#183).
                     if !text.isEmpty, let id = agent?.id { Task { await model.prewarm(id, .typing) } }
                 }
@@ -1697,7 +1698,6 @@ struct PromptBar: View {
             Task { await model.loadDraftOptions() }
         }
         if model.draftCwd != nil { Task { await model.loadDraftWorktrees() } }
-        if model.draftCwd != nil, model.draftPersonas.isEmpty { Task { await model.loadDraftPersonas() } }
     }
 }
 
@@ -1789,22 +1789,21 @@ extension PromptBar {
     /// The Worktree choice on an agent's page, where the header names its place: where it
     /// works now, and every other place in the folder it could move to. Only for an agent
     /// on this Mac, in a repository; anywhere else the header keeps its label.
-    private func agentPlace(_ agent: Agent) -> AnyView? {
-        guard agent.host == .mac, agent.state != .archived,
-              let listed = model.agentWorktrees[agent.folderPath], listed.isRepository else { return nil }
+    private func agentPlace(_ agent: Agent, listed: DaemonAPI.WorktreesListResponse, title: String?) -> AnyView? {
+        guard agent.host == .mac, agent.state != .archived, listed.isRepository else { return nil }
         // Shown but not opened on a runtime that would forget its conversation in another
         // folder (053), with the reason where the pointer finds it.
         guard RuntimeCatalog.canMoveFolders(runtimeID: agent.runtimeID) else {
-            return AnyView(SelectCapsule(name: "Worktree", title: placeTitle(agent, listed), icon: "arrow.triangle.branch",
-                                 iconOnly: agent.worktree == nil && agent.pendingMove == nil) { _ in EmptyView() }
+            return AnyView(SelectCapsule(name: "Worktree", title: placeTitle(agent, title: title), icon: "arrow.triangle.branch",
+                                 iconOnly: title == nil && agent.pendingMove == nil) { _ in EmptyView() }
                 .disabled(true)
                 .help(RuntimeCatalog.whyCannotMoveFolders(runtimeID: agent.runtimeID)))
         }
         let here = agent.worktree?.root.resolvingSymlinksInPath().path
         let waiting = agent.pendingMove
         return AnyView(VStack(alignment: .leading, spacing: 4) {
-            SelectCapsule(name: "Worktree", title: placeTitle(agent, listed), icon: "arrow.triangle.branch",
-                                 iconOnly: agent.worktree == nil && agent.pendingMove == nil) { dismiss in
+            SelectCapsule(name: "Worktree", title: placeTitle(agent, title: title), icon: "arrow.triangle.branch",
+                                 iconOnly: title == nil && agent.pendingMove == nil) { dismiss in
                 SelectChoice(title: "Folder",
                              description: listed.folderPathDescription,
                              isChosen: waiting == nil ? here == nil : waiting?.target == .folderPath) {
@@ -1856,7 +1855,7 @@ extension PromptBar {
     }
 
     /// Where it works, or where it is going once this turn is over.
-    private func placeTitle(_ agent: Agent, _ listed: DaemonAPI.WorktreesListResponse) -> String {
+    private func placeTitle(_ agent: Agent, title: String?) -> String {
         if let waiting = agent.pendingMove {
             switch waiting.target {
             case .folderPath: return "Moving to folder…"
@@ -1864,8 +1863,7 @@ extension PromptBar {
             case .existing(let root): return "Moving to \(root.lastPathComponent)…"
             }
         }
-        if let worktree = agent.worktree { return worktree.name }
-        return listed.folderPathBranch ?? "Folder"
+        return title ?? "Folder"
     }
 
     private var chosenBranch: String? {

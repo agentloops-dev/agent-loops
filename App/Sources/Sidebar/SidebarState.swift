@@ -7,7 +7,7 @@ import Observation
 /// One column, panes taking turns. The spec's assumption, and the reason a pane
 /// is a single case rather than a set.
 enum SidebarPane: String, CaseIterable, Identifiable, Sendable {
-    case files, changes, terminal, browser, artifacts, background, simulator, tasks
+    case files, changes, terminal, browser, artifacts, background, simulator, tasks, storedArtifact
 
     var id: String { rawValue }
 
@@ -18,6 +18,7 @@ enum SidebarPane: String, CaseIterable, Identifiable, Sendable {
         case .terminal: return "Terminal"
         case .browser: return "Browser"
         case .artifacts: return "Exchanged"
+        case .storedArtifact: return "Artifacts"
         case .background: return "Background"
         case .simulator: return "Simulator"
         case .tasks: return "Tasks"
@@ -31,6 +32,7 @@ enum SidebarPane: String, CaseIterable, Identifiable, Sendable {
         case .terminal: return "apple.terminal"
         case .browser: return "globe"
         case .artifacts: return "tray.full"
+        case .storedArtifact: return "shippingbox"
         case .background: return "person.crop.circle.badge.clock"
         case .simulator: return "iphone"
         case .tasks: return "checklist"
@@ -55,17 +57,14 @@ final class SidebarFrame {
     private let widthKey: String
     private let paneKey: String
 
-    private let defaults: UserDefaults
+    private let defaults: UserDefaults?
 
-    /// Closed until asked for. Feature 001 is what you get until you want more, which
-    /// is FR-006 expressed as a default rather than as a promise. Not stored: a window
-    /// opens with it shut, and so does a chat just started (#358), whatever the last
-    /// one had open.
-    var isOpen = false
+    /// Detached chats start open and keep their preferences only for the life of the window.
+    var isOpen: Bool
 
     var width: Double {
         didSet {
-            guard hasRoom(widthKey) else { return }
+            guard let defaults, hasRoom(widthKey, in: defaults) else { return }
             // store-bounds: kind=key-value; count=2000; age=until-deleted; action=refuse; record=2KiB; applied=on write, and when a machine lists its folders or leaves
             defaults.set(width, forKey: widthKey)
         }
@@ -73,14 +72,14 @@ final class SidebarFrame {
 
     var pane: SidebarPane {
         didSet {
-            guard hasRoom(paneKey) else { return }
+            guard pane != .storedArtifact, let defaults, hasRoom(paneKey, in: defaults) else { return }
             // store-bounds: not a store: one of the entries that `width` declares
             defaults.set(pane.rawValue, forKey: paneKey)
         }
     }
 
     /// Whether a width or a pane can be kept: one past the limit holds while the window is open (#7252).
-    private func hasRoom(_ key: String) -> Bool {
+    private func hasRoom(_ key: String, in defaults: UserDefaults) -> Bool {
         key.utf8.count <= KeyValueBounds.folds.bytes
             && defaults.hasRoom(forKey: key, most: KeyValueBounds.folderWindows) {
                 $0.hasPrefix("sidebar.") && ($0.hasSuffix(".width") || $0.hasSuffix(".pane"))
@@ -92,22 +91,23 @@ final class SidebarFrame {
     var windowWidth: Double = 0
 
     /// `keyedBy` names a folder's window, whose inspector is its own (#1089, Alex).
-    init(defaults: UserDefaults = WindowDefaults.store, keyedBy window: String? = nil) {
+    init(defaults: UserDefaults? = WindowDefaults.store, keyedBy window: String? = nil, initiallyOpen: Bool = false) {
+        isOpen = initiallyOpen
         self.defaults = defaults
         let prefix = window.map { "sidebar.\($0)" } ?? "sidebar"
         widthKey = "\(prefix).width"
         paneKey = "\(prefix).pane"
         // Kept through #358, and read back into every launch since.
-        defaults.removeObject(forKey: "sidebar.isOpen")
+        defaults?.removeObject(forKey: "sidebar.isOpen")
         // A width kept from before is held inside the room's limits where it is drawn, so
         // one kept on a larger screen does not leave the session too little on a smaller one.
-        width = max(0, (defaults.object(forKey: widthKey) as? Double) ?? 0)
-        pane = (defaults.string(forKey: paneKey).flatMap(SidebarPane.init(rawValue:))) ?? .files
+        width = max(0, (defaults?.object(forKey: widthKey) as? Double) ?? 0)
+        pane = (defaults?.string(forKey: paneKey).flatMap(SidebarPane.init(rawValue:))) ?? .files
     }
 
     /// The column's width as drawn: the width kept, inside the room's limits.
     static func drawnWidth(_ width: Double, inWindowOf total: Double) -> Double {
-        InspectorSplit.clamp(width, inRoomOf: total)
+        width == 0 ? InspectorSplit.opening(inRoomOf: total) : InspectorSplit.clamp(width, inRoomOf: total)
     }
 
     /// Whether there is room for the column at all. Below this the control says why
@@ -138,6 +138,7 @@ final class SidebarFrame {
 @MainActor
 @Observable
 final class AgentPaneState {
+    var publishedArtifact: DaemonAPI.ArtifactPublishedNotification?
     /// Nil means the agent's own folder. The pane resolves it, so an agent whose folder
     /// moved does not carry a stale path around.
     var folder: URL?

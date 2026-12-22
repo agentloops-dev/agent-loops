@@ -302,7 +302,7 @@ struct PromptBar: View {
             .menuStyle(.button)
             .buttonStyle(.plain) // design-token-ignore button-style: StartChip draws the placement labels.
             Spacer(minLength: 0)
-            Text(PromptWords.runtimeName(agent, accounts: model.accountProfiles))
+            Text(PromptWords.runtimeName(agent.runtimeID))
                 .appText(.fine)
                 .lineLimit(1)
                 .fixedSize()
@@ -687,8 +687,7 @@ private struct SessionPlaceChips: View {
     @Environment(RemoteModel.self) private var model
     let agent: Agent
     let openReach: () -> Void
-    /// The folder's branch, for an agent working there rather than in a worktree.
-    @State private var folderBranch: String?
+    @State private var listed: DaemonAPI.WorktreesListResponse?
 
     var body: some View {
         let folder = FolderKey(host: agent.host, folder: agent.folderPath)
@@ -710,21 +709,23 @@ private struct SessionPlaceChips: View {
                 Text(reachTitle)
             }
         } label: {
-            // No worktree is the icon alone, as before it started.
-            StartChip(title: agent.worktree?.name, systemImage: "arrow.triangle.branch", maxTitleWidth: 140)
+            StartChip(title: placeTitle, systemImage: "arrow.triangle.branch", maxTitleWidth: 140)
         }
         .accessibilityLabel("Worktree")
         .accessibilityValue(place)
         // Asked once a chat, as the window asks: the branch is not on the agent's record.
         .task(id: "\(agent.id)-\(agent.cwd.path)") {
-            folderBranch = agent.worktree == nil ? await model.folderPathBranch(of: agent) : nil
+            listed = nil
+            let response = await model.sessionWorktrees(of: agent)
+            if !Task.isCancelled { listed = response }
         }
     }
 
-    /// Its worktree, or the folder's branch, else No worktree.
-    private var place: String {
-        ReachWords.worktreeTitle(chosen: agent.worktree?.name, folderBranch: folderBranch)
+    private var placeTitle: String? {
+        ReachWords.sessionPlace(agent.worktree, listed: listed)
     }
+
+    private var place: String { placeTitle ?? "No worktree" }
 
     private var reachTitle: String {
         if agent.additionalDirectories.isEmpty, agent.mcpServers.isEmpty { return ReachWords.title }

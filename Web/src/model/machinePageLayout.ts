@@ -19,7 +19,7 @@ export const machinePageGroups: readonly MachinePageGroup[] = [
   { id: "capacity", title: "Capacity", fold: "never", sections: ["disks"] },
   { id: "software", title: "Software", fold: "whenQuiet", sections: ["agents", "runtimes"] },
   { id: "identityLinks", title: "Identity & links", fold: "whenQuiet", sections: ["labels", "providerLink", "yourSetup"] },
-  { id: "controlPlane", title: "Control plane", fold: "never", adminOnly: true, sections: ["controlFigures", "controlMove"] },
+  { id: "controlPlane", title: "Control plane", fold: "never", adminOnly: true, sections: ["controlMove"] },
 ];
 
 export function machinePageGroup(id: MachinePageGroup["id"]): MachinePageGroup {

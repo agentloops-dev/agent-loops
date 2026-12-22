@@ -1508,9 +1508,6 @@ func (d *Daemon) registerWorkflows() {
 	On(d, wire.CallWorkflowsReadyMadeKeep, func(ctx context.Context, c *Client, r wire.WorkflowRequest) (wire.WorkflowSummary, error) {
 		return d.keepReadyMade(r)
 	})
-	On(d, wire.CallWorkflowsSetMuted, func(ctx context.Context, c *Client, r wire.WorkflowMuteRequest) (wire.WorkflowSummary, error) {
-		return d.muteWorkflow(r, d.byPerson(c))
-	})
 	On(d, wire.CallWorkflowsSettings, func(ctx context.Context, c *Client, r wire.WorkflowSettingsRequest) (wire.WorkflowSummary, error) {
 		return d.workflowSettingsChange(r, d.byPerson(c))
 	})

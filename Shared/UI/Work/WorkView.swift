@@ -8,6 +8,8 @@ import SwiftUI
 /// window and the Remote (#3256): on a phone the filters scroll sideways and a row wraps.
 struct WorkView: View {
     let model: any WorkModel
+    /// The new main window's Work (#10012) is one page with tabs: its title is the page's, not the list's.
+    @Environment(\.workPageTitle) private var pageTitle
 
     var body: some View {
         let place = model.workPlace
@@ -23,8 +25,6 @@ struct WorkView: View {
             } else if place.kind == .next {
                 // Not a forge list: the subscript would read `reports/nodes` of kind `next` (#8211).
                 WorkNextPage(model: model)
-            } else if place.kind == .autopilot {
-                WorkAutopilotPage(model: model)
             } else {
                 WorkListPane(model: model, kind: place.kind, list: model.workLists[place.kind]).id(place.kind)
             }
@@ -32,7 +32,7 @@ struct WorkView: View {
         .modifier(WorkWindows())
         // The list's own title: its row in the sidebar chose it (#4004). On the Remote an item's
         // page says its number, *#4331*, as the bar's title (#4401).
-        .navigationTitle(Self.title(place))
+        .navigationTitle(pageTitle ?? Self.title(place))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -93,7 +93,6 @@ extension WorkList.Kind {
         case .release: "shippingbox"
         case .deploy: "server.rack"
         case .next: "list.number"
-        case .autopilot: "clock.arrow.circlepath"
         }
     }
 
@@ -107,8 +106,7 @@ extension WorkList.Kind {
         case .pr: "Every pull request in \(repos), and what agents spent on each"
         case .release: "The releases lineage knows, and what went into each"
         case .deploy: "Every component in every environment: what is live, since when, and what goes next"
-        case .next: "The epics Autopilot works on, in the order it starts them, and why each one waits"
-        case .autopilot: "What Autopilot started, paused, resumed or skipped, and why"
+        case .next: "The ready issues Autopilot works on, in the order it starts them, and why each one waits"
         }
     }
 }
@@ -124,6 +122,7 @@ private struct WorkListPane: View {
     private let compact = false
     @Environment(\.openSettings) private var openSettings
     #endif
+    @Environment(\.workFindInToolbar) private var findInToolbar
     /// The list's state lives in the model (#3257), so an item's page can go through it and Back finds it as it was.
     @Bindable var list: WorkListState
 
@@ -152,6 +151,17 @@ private struct WorkListPane: View {
         #endif
         // Refresh in the toolbar; a phone has pull to refresh in its place (lists.md section 3).
         .toolbar {
+            #if os(macOS)
+            // The new main window's Work (#10012): Find in the toolbar, as on its other list pages.
+            if findInToolbar {
+                ToolbarItem {
+                    TextField(MainWindowWork.findPrompt(kind), text: $list.filter.text)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 160)
+                }
+                .paperToolbarBackground()
+            }
+            #endif
             if !compact {
                 ToolbarItem(placement: .primaryAction) {
                     WorkRefreshButton(running: list.reading || list.loadingMore) { list.asked += 1 }
@@ -349,11 +359,17 @@ private struct WorkRowsList: View {
     @FocusState private var focused: Bool
     @Environment(\.openWorkWindow) private var openWorkWindow
 
+    @State private var starting: Set<String> = []
+
     /// A row's menu: Open in New Window (#5475), then Priority and On hold.
     @ViewBuilder
     private func rowMenu(_ ref: String) -> some View {
         if openWorkWindow != nil {
             Section { WorkWindowButton(WorkPlace(kind: kind, ref: ref)) }
+        }
+        if let row = list.all.first(where: { $0.id == ref }) {
+            let actions = issueActions(row)
+            actions.menu
         }
         priorityMenu(ref)
     }
@@ -365,6 +381,34 @@ private struct WorkRowsList: View {
             WorkRowPriorityMenu(priority: row.priority, onHold: row.onHold, sets: list.setsPriority(row, model: model),
                                 setPriority: { list.set(priority: $0, on: row, model: model) },
                                 setHold: { list.set(hold: $0, on: row, model: model) })
+        }
+    }
+
+    private func issueActions(_ row: WorkList.Row) -> WorkIssueActions {
+        guard kind == .issue, row.state == "open", !list.fromDevice, let host = row.host,
+              model.forgeWrites(on: host) else { return .init() }
+        let sets = list.setsPriority(row, model: model)
+        let next = WorkIssueActions.lower(row.priority, held: row.onHold, canSetPriority: sets.priority, canHold: sets.hold)
+        let canStart = !row.onHold
+        return WorkIssueActions(start: canStart ? { start(row, on: host) } : nil,
+                                lowerTitle: next?.title, lower: next.map { step in
+            {
+                guard let current = list.all.first(where: { $0.id == row.id }),
+                      current.priority == row.priority, current.onHold == row.onHold else { return }
+                switch step {
+                case .hold: list.set(hold: true, on: current, model: model)
+                case let .priority(value): list.set(priority: value, on: current, model: model)
+                }
+            }
+        })
+    }
+
+    private func start(_ row: WorkList.Row, on host: MachineRef) {
+        guard starting.insert(row.id).inserted else { return }
+        Task {
+            defer { starting.remove(row.id) }
+            do { list.writeProblem = try await model.offerIssueStart(row.node, on: host) }
+            catch { list.writeProblem = WorkList.failureWords(error) }
         }
     }
 
@@ -391,9 +435,9 @@ private struct WorkRowsList: View {
                     // One view a row, with no modifier outside it: SwiftUI's list walks each element's modifiers for
                     // every row it diffs (#6633). The ForEach gives the row its id, which `scrollTo` finds; the row tags
                     // itself for the selection.
-                    WorkListRow(model: model, row: row, several: several, compact: compact, latest: latest.contains(row.id), pick: pick,
+                    WorkListRow(model: model, row: row, several: several, compact: compact, latest: latest.contains(row.id),
                                 session: kind == .release ? nil : working[WorkSessions.itemLabel(row.node)],
-                                selected: list.selected == row.id, open: open, menu: { rowMenu(row.id) })
+                                selected: list.selected == row.id, open: open, actions: issueActions(row), menu: { rowMenu(row.id) })
                 }
                 WorkListFooter(model: model, list: list, kind: kind)
                 if !kind.fromForge {
@@ -444,14 +488,7 @@ private struct WorkRowsList: View {
         #endif
     }
 
-    /// A click on a chip sets the Label filter to it (Mac); on a phone a tap opens the row.
-    private var pick: ((String) -> Void)? {
-        #if os(macOS)
-        { list.filter.label = $0 }
-        #else
-        nil
-        #endif
-    }
+
 }
 
 /// The end of a Work list (lists.md sections 2 and 5), apart from the rows (#6633): a page read or a save changes it
@@ -648,18 +685,19 @@ private struct WorkListRow<Menu: View>: View {
     let several: Bool
     let compact: Bool
     let latest: Bool
-    let pick: ((String) -> Void)?
     let session: Agent?
     let selected: Bool
     let open: (String) -> Void
+    let actions: WorkIssueActions
     @ViewBuilder let menu: () -> Menu
 
     var body: some View {
         Button { open(row.id) } label: {
-            WorkItemRow(row: row, several: several, compact: compact, latest: latest, pick: pick, session: session,
+            WorkItemRow(row: row, several: several, compact: compact, latest: latest, session: session,
                         openSession: { model.openWorkSession($0) })
         }
         .paperRowButton(pressed: true)
+        .modifier(actions)
         #if os(macOS)
         .paperRowSelected(selected)
         .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))

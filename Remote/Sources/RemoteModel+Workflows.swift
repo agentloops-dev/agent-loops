@@ -106,22 +106,6 @@ extension RemoteModel {
         }
     }
 
-    /// Whether a workflow's host can mute its runs: one from before #2003 cannot.
-    func canMute(_ summary: WorkflowSummary) -> Bool {
-        let host = work.folders.first { $0.folder.folder.absoluteString == summary.folder.absoluteString }?.host ?? .mac
-        return !summary.isArchived && self.host(host, has: Capability.mute1)
-    }
-
-    /// Mute Notifications for a workflow's runs, or Unmute (#2003): `muted: true` in its file.
-    func setWorkflowMuted(_ summary: WorkflowSummary, _ muted: Bool) async {
-        do {
-            let request = DaemonAPI.WorkflowMuteRequest(folder: summary.folder, workflowID: summary.workflowID, muted: muted)
-            try await client(for: request).call(DaemonAPI.Method.workflowsSetMuted, request)
-        } catch {
-            problem = sentence(for: error)
-        }
-    }
-
     /// Keep a workflow the host still runs (#317). The host is the one the call named.
     func keepWorkflow(_ summary: WorkflowSummary, named params: some Encodable) {
         let host = otherHost(named: params) ?? controlHome ?? .mac

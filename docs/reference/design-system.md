@@ -173,8 +173,9 @@ inbox, no cross-project Work view and no All Folders window.
   selected session, else the last folder used. The draft is a "New session" row at the top
   of its folder until you send. **New Session in Background (⇧⌘N)** uses the same heading and
   prompt bar in a small window. It opens in the front project. The Project pill changes where the
-  draft starts. Machine lists Auto with an OS preference and the named machines. The draft
-  text stays with its project when the person selects another machine (#5376).
+  draft starts, and its folder pill is Start in for the project's folders on every machine.
+  Machine lists Auto with an OS preference and the named machines. The draft text stays with
+  its project when the person selects another machine (#5376).
 - **Closing the last window** does not quit. The items that need a project are off, with
   the help tag "Open a project first". The badge and notifications continue. ⌘Q quits.
 - **Restore at start-up:** each project window that was open opens again, at its place,
@@ -227,7 +228,7 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
     the ones that need you too, newest created first); each session is in it once, and no line
     says "Nothing needs you now". The Remote has the same two groups (#9838); a device's ask
     stays a card at the top of Recent. The help text includes the folder and status.
-  - **Work:** Plan (Next, Autopilot activity) · Forge (Issues and
+  - **Work:** Plan (Next) · Forge (Issues and
     pull requests, Releases, Deploys; the header names the forge) · Team (Messages, Docs).
   - Each section shows only the project's items (#9218). What is not the project's is on
     Welcome's rail (Projects, Workflows and Machines).
@@ -424,8 +425,9 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   and an open session use one layout (#10093). Linked work refs are above the prompt on
   the left and Charge to on the right. Attach and the placement controls (Project,
   Machine, Worktree) sit below the prompt on the left. Runtime, model options, Dictate,
-  Voice mode, and Send sit on the right where available. Auto shows only the Machine
-  icon and No worktree only the Worktree icon; the value stays in the accessible name.
+  Voice mode, and Send sit on the right where available. An open session shows the
+  selected runtime and the Git branch, with the worktree name if it differs.
+  In New Session, Auto shows only the Machine icon and No worktree only the Worktree icon; the value stays in the accessible name.
   Reach is in the Worktree pill's list. Once a session starts, Project and Machine are
   said, not offered. On iPhone the placement pills scroll sideways so Send stays in view.
   Charge to and Reach open sheets. Each work ref opens its item on the forge. An Ask card stays above the keyboard. A message
@@ -525,6 +527,7 @@ lets one use through.
 | Link | The ways to say no or not now, help, navigation, or showing more in a line of text. It never starts work. | `AskDecline` (`Chat/AskCard.swift`). `AskDecline(title, action:)` for a way to say no or not now on a card or a sheet's foot: `accent` words, no edge, underline on hover (#8720). A SwiftUI `Link` for a URL, or `.paperLink()` (`PaperControls.swift`) on a `Button` with a local action in a line of text. On iOS it is a borderless button in the tint. | `button.link` (`Web/src/styles/status-marks.css`). An anchor for a URL, or `<button class="link">` for a local action. | normal, disabled, focused | Core |
 | Icon button | A compact action with an icon and an accessible name. | `PaperIconButton` (`PaperControls.swift`). `PaperIconButton(title, icon:, shortcut:, isOn:)`: a label and a help tag with its key. `.paperIconButton()` on an icon-only button with its own label; `.paperIconButton(.borderless)` for the native borderless treatment; `.paperIconButton(.inField)` for a glyph in a field, chip or tab. On the Mac: icon 16 in 28 × 28 (24 small), `wash` on hover, `selection` pressed or on (#8721). | `button.icon` (`Web/src/styles/status-marks.css`). `<button class="icon">` with an `Icon` and an `aria-label`. | normal, hover, pressed, disabled, focused | Core |
 | Menu and split button | A choice of actions under one button (Later ▾), or the primary action with its other forms (Approve ▸ Approve for This Session). | `PaperSplitButton` (`PaperControls.swift`). `Menu { … } label: { PaperMenuLabel("Later") }.paperMenu()` for a menu button: the words and a `chevron-down` of 12. `PaperSplitButton(title, menuLabel:, action:) { … }` for a split button: one accent fill with a rule between the parts (#8720). | Not yet: the port epic of #8718. | menu, split | Mac only |
+| List page | Find, open or add an item in a collection. | `PaperListPage` (`PaperListPage.swift`). Toolbar with Find and one add button. The table has Name, Kind, State and Project columns. Each row opens its item. | The main-window port is #10020. | rows, empty, no matches | Mac only |
 | Card button | A button whose label wraps. | `paperCard` (`PaperControls.swift`). `.buttonStyle(.paperCard)`, or `.paperProminentCard` for the primary action. | `button` (`Web/src/styles/base.css`). The same `<button>`: its label wraps. | normal, hover, pressed, disabled, focused | Core |
 | Row | One item in a list (#8583): a session, folder, request, page, machine, work item or inspector row, in the sidebars and the settings rails too. It takes the place of `.paperRow()` and `PaperSelectionRow`. | `PaperRow` (`PaperRow.swift`). `PaperRow(title, icon:, tint:, time:)`, or `lead:` and `trailing:` views of its own. `dot:` and `.paperRowDots()` (a quiet row: the title on the left and the 8 pt `PaperRowDot` on the right, with `pullRequest:` one pull request icon between them, #9943; the rest in the help tag; `PaperRowSkeleton` while it loads; `QuietNeedRow` for a Needs-you row; #9832; the Remote too, #9838, with the help tag's words above the long-press menu), `.paperRowSelected()`, `.paperRowDropTarget()`, `.paperRowMatch(words)` (a search, #8739) and `.paperRowTree(depth:isOpen:)` (a tree: 16 a level and a chevron, the inspector's Files and Changes, #8748) from the list; `size: .reading` for a page's list (#8722). The Remote keeps `.paperRow()` and `PaperSelectionRow` (`Paper.swift`, `PaperControls.swift`) until the port epic of #8718. | `SessionRow` (`SessionRow.tsx`). Reuse `SessionRow` for sessions (`chosen` marks the chosen row) and `RequestRow` (`RequestRow.tsx`) for requests, until the port epic of #8718. On the web (#9839): `QuietRow` (`Web/src/views/QuietRow.tsx`), the title on the left and `RowDotMark` (8 px, `.row-dot`) on the right, with `pull:` one `PullMark` between them, or `icon:` a grey icon and the title; the rest in its `title`. `QuietSessionRow`, and `quiet` on `RequestRow`, `ApprovalRow`, `FailedWorkflowRow`, `WorkflowRow` and `MachineRow`, draw it; the dot is `Web/src/model/rowDot.ts`. | normal, hover, selected, selected, window behind, unread, place and marks, needs you, indented, drop target, machine offline, folder missing, search match, reading size | Mac + web |
 | Group header | The header of a group of rows in a list (#8722): a project, a folder, a smart group, Needs you. | `PaperGroupHeader` (`PaperRow.swift`). `PaperGroupHeader(title, kind:, isExpanded:, count:)`; `PaperGroupHeader.gap` between groups. | Not yet: the port epic of #8718. | project, folder, smart group, needs you, folded, folded, needs you, hover, pinned, machine offline, folder missing, drop target, focused | Mac only |
@@ -696,9 +699,8 @@ hand-off, sandbox and policy stops).
 - **Two kinds:** **Ask** (edge `tint.attention`, counts in the Sessions and Dock badges)
   and **Notice** (edge `rule`, the icon in its own tint, never counts). Cap reached and
   the achievement are Notices.
-- **One foot:** Deny / Skip / Dismiss / Cancel, then Later ▾, as links on the left; at
-  most two buttons on the right, the primary last. On a secret offer, Keep Yours is the
-  primary.
+- **One foot:** Deny, Skip, Dismiss or Cancel links on the left. Up to two buttons on
+  the right, with the primary last. On a secret offer, Keep Yours is the primary.
 - **Five states:** loaded; answering (spinner + verb); failed answer (a sheet note above
   the foot); answered elsewhere (a settled line for 4 s, then it leaves); dismissed or
   answered here (a toast, Undo for a dismiss). In the chat an answer becomes a Line.
@@ -1253,7 +1255,7 @@ Use `FieldNote` for a field error and `SheetNote` for a sheet or card action.
 3. Run `DesignTokensTests`, and change the Swift files or the AccentColor assets that it
    names.
 4. The pull request auto-merges when CI is green, like any other (#9184). Alex chooses a
-   design at the design epic's gates (`epic-lifecycle` gates 1 and 2), not in a PR review.
+   design in the issue (`feature-lifecycle`), not in a PR review.
 
 ## How fresh the data is
 

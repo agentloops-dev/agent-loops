@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -210,150 +211,64 @@ func TestRequestsAreBounded(t *testing.T) {
 	}
 }
 
-// #4233: Later. A deferred request stays open but is no need until it comes back, at its
-// time or when the person is next at the Mac.
-
-func formRequest(t *testing.T, d *Daemon, c *conn, root string) wire.UUID {
-	t.Helper()
-	var id wire.UUID
-	mustUnmarshal(t, c.call(t, 100, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + root,
-		"prompt": "a form please"}), &id)
-	var form wire.ElicitationRequest
-	c.until(t, "a form", asked(&form))
-	return form.ID
-}
-
-func isNeed(d *Daemon, id wire.UUID) bool {
-	list := d.attentionPending().Needs
-	for i := range list {
-		n := &list[i]
-		if n.ID.Elicitation != nil && *n.ID.Elicitation == id {
-			return true
-		}
-	}
-	return false
-}
-
-func TestARequestDeferredToATimeComesBack(t *testing.T) {
+// Old request records can still be listed and answered after an upgrade and restart.
+func TestLegacyDeferredRequestRemainsActionable(t *testing.T) {
 	t.Parallel()
 
 	fakeRuntimes(t)
-	d, c := start(t, t.TempDir())
-	defer d.Shutdown()
-	id := formRequest(t, d, c, t.TempDir())
-	if !isNeed(d, id) {
-		t.Fatal("not a need")
-	}
-	if e := c.callError(t, 1, "requests/defer", map[string]any{"id": id}); e.Code != CodeInvalidParams {
-		t.Fatalf("no when: %+v", e)
-	}
-	if e := c.callError(t, 2, "requests/defer", map[string]any{"id": id, "until": wire.DateOf(time.Now().Add(-time.Minute))}); e.Code != CodeInvalidParams {
-		t.Fatalf("a past time: %+v", e)
-	}
-	var got wire.RequestUpdate
-	// An hour, so a slow runner cannot see it come back before it looks (#4389).
-	mustUnmarshal(t, c.call(t, 3, "requests/defer", map[string]any{"id": id, "until": wire.DateOf(time.Now().Add(time.Hour))}), &got)
-	if got.Request.Deferred == nil || got.Request.Deferred.Until == nil || got.Request.State != wire.RequestStateOpen {
-		t.Fatalf("%+v", got.Request)
-	}
-	if isNeed(d, id) || !contains(names(d), "request.deferred") {
-		t.Fatalf("still a need, or no event: %v", names(d))
-	}
-	// Its time comes: the timer, aimed again, brings it back.
-	past := wire.DateOf(time.Now().Add(-time.Millisecond))
-	d.requests.mu.Lock()
-	d.requests.byID[id].Deferred.Until = &past
-	d.requests.mu.Unlock()
-	d.armRequestTimer()
-	waitFor(t, "it comes back", func() bool { r := d.request(id); return r.Deferred == nil && isNeed(d, id) })
-	// request.opened is raised after the deferral is cleared, so wait for it too.
-	waitFor(t, "request.opened again", func() bool { return countEvents(d, "request.opened") >= 2 })
-	if n := countEvents(d, "request.opened"); n != 2 {
-		t.Fatalf("request.opened %d times", n)
-	}
-	// Bring back now.
-	c.call(t, 4, "requests/defer", map[string]any{"id": id, "until": wire.DateOf(time.Now().Add(time.Hour))})
-	c.call(t, 5, "requests/undefer", map[string]any{"id": id})
-	if r := d.request(id); r.Deferred != nil || !isNeed(d, id) {
-		t.Fatalf("%+v", r)
-	}
-}
-
-func TestARequestDeferredAtTheMacComesBackWhenThePersonDoes(t *testing.T) {
-	fakeRuntimes(t)
-	setFor(t, &macIdle, 300*time.Millisecond)
-	d, c := start(t, t.TempDir())
-	defer d.Shutdown()
-	id := formRequest(t, d, c, t.TempDir())
-	c.call(t, 1, "presence/report", map[string]any{"active": true})
-	c.call(t, 2, "requests/defer", map[string]any{"id": id, "atMac": true})
-	// Here at the time it was deferred: another report while here does not bring it back.
-	c.call(t, 3, "presence/report", map[string]any{"active": true})
-	if r := d.request(id); r.Deferred == nil || isNeed(d, id) {
-		t.Fatalf("back while the person never left: %+v", r)
-	}
-	// Away, then here again.
-	time.Sleep(2 * macIdle)
-	c.call(t, 4, "presence/report", map[string]any{"active": true})
-	waitFor(t, "it comes back", func() bool { return d.request(id).Deferred == nil })
-	if !isNeed(d, id) {
-		t.Fatal("not a need again")
-	}
-}
-
-func TestADeferralSurvivesARestart(t *testing.T) {
-	t.Parallel()
-
 	root := t.TempDir()
-	d, c := start(t, root)
+	d, _ := start(t, root)
 	asker := seeded(t, d, t.TempDir(), nil)
 	msg := "Which port?"
 	req := wire.ElicitationRequest{ID: store.NewUUID(), AgentID: asker.ID, Message: &msg, AskedAt: now()}
 	d.openFormRequest(&req)
-	// An hour, so a slow restart cannot see it come back before it looks (#7680): with a
-	// second, a restart of more than a second on a loaded runner found its time come already.
-	until := wire.DateOf(time.Now().Add(time.Hour))
-	c.call(t, 1, "requests/defer", map[string]any{"id": req.ID, "until": until, "atMac": true})
+	original := d.request(req.ID)
+	records := d.requestRecords()
+	saved, err := records.Get(string(req.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var legacy map[string]json.RawMessage
+	mustUnmarshal(t, saved, &legacy)
+	deferral, err := json.Marshal(map[string]any{
+		"at": now(), "atMac": true, "until": wire.DateOf(time.Now().Add(time.Hour)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy["deferred"] = deferral
+	saved, err = json.Marshal(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := records.Put(string(req.ID), saved); err != nil {
+		t.Fatal(err)
+	}
 	d.Shutdown()
-	d2, _ := start(t, root)
-	defer d2.Shutdown()
-	r := d2.request(req.ID)
-	if r == nil || r.State != wire.RequestStateOpen || r.Deferred == nil || r.Deferred.AtMac == nil || !*r.Deferred.AtMac ||
-		r.Deferred.Until == nil || !r.Deferred.Until.Time().Equal(until.Time()) {
-		t.Fatalf("%+v", r)
-	}
-	// The restarted daemon aims its timer at the deferral it read.
-	d2.requests.mu.Lock()
-	armed := d2.requests.timer != nil
-	d2.requests.mu.Unlock()
-	if !armed {
-		t.Fatal("no timer for the deferral after the restart")
-	}
-	// Its time comes: the timer, aimed again, brings it back.
-	past := wire.DateOf(time.Now().Add(-time.Millisecond))
-	d2.requests.mu.Lock()
-	d2.requests.byID[req.ID].Deferred.Until = &past
-	d2.requests.mu.Unlock()
-	d2.armRequestTimer()
-	waitFor(t, "it comes back at its time", func() bool { return d2.request(req.ID).Deferred == nil })
-}
 
-func TestAnAnswerWhileDeferredClearsIt(t *testing.T) {
-	t.Parallel()
-
-	fakeRuntimes(t)
-	d, c := start(t, t.TempDir())
-	defer d.Shutdown()
-	id := formRequest(t, d, c, t.TempDir())
-	c.call(t, 1, "requests/defer", map[string]any{"id": id, "until": wire.DateOf(time.Now().Add(time.Hour))})
-	c.call(t, 2, "requests/answer", map[string]any{"id": id, "answer": map[string]any{"form": map[string]any{
-		"action": "accept", "content": map[string]any{"colour": "blue"}}}})
-	r := d.request(id)
-	if r.State != wire.RequestStateAnswered || r.Deferred != nil {
-		t.Fatalf("%+v", r)
+	upgraded, c := start(t, root)
+	for i, method := range []string{"requests/defer", "requests/undefer"} {
+		if e := c.callError(t, i+1, method, map[string]any{"id": req.ID, "atMac": true}); e.Code != CodeMethodNotFound {
+			t.Fatalf("%s: %+v", method, e)
+		}
 	}
-	if e := c.callError(t, 3, "requests/defer", map[string]any{"id": id, "atMac": true}); e.Code != wire.FailureNoSuchAgent {
-		t.Fatalf("deferred once ended: %+v", e)
+	checkOpen := func(c *conn, callID int) {
+		t.Helper()
+		open := listedRequests(t, c, callID, "open")
+		if len(open) != 1 || open[0].ID != req.ID || open[0].State != wire.RequestStateOpen ||
+			!slices.Equal(open[0].Waiters, original.Waiters) {
+			t.Fatalf("request or waiters changed: %+v", open)
+		}
+	}
+	checkOpen(c, 3)
+	upgraded.Shutdown()
+
+	restarted, c := start(t, root)
+	defer restarted.Shutdown()
+	checkOpen(c, 1)
+	c.call(t, 2, "requests/answer", map[string]any{"id": req.ID, "answer": map[string]any{"form": map[string]any{"action": "decline"}}})
+	if r := restarted.request(req.ID); r.State != wire.RequestStateAnswered {
+		t.Fatalf("request was not answered: %+v", r)
 	}
 }
 

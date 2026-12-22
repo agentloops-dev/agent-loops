@@ -346,11 +346,6 @@ export interface Agent {
    */
   browserUsedAt?: WireDate;
   isUnread?: boolean;
-  /**
-   * Mute Notifications (#2003): the session still goes under Needs you and counts in the badge, but
-   * sends no push, no Mac notification and no banner. A muted workflow's runs start muted.
-   */
-  isMuted?: boolean;
   reportSeenAt?: WireDate;
   endedReason?: EndedReason;
   /**
@@ -394,7 +389,10 @@ export interface Agent {
   startRequestID?: UUID;
   /** Project run IDs recorded with a session start or prompt enqueue. */
   projectRunReceipts?: Record<string, ProjectDeliveryScope>;
+  /** Historical persona identifier. New starts ignore it. */
   persona?: string;
+  /** Marks a lane started by Autopilot for project limits. */
+  autopilotLane?: boolean;
   restartPickUps?: number;
   report?: WorkReport;
   outcomeAsked?: boolean;
@@ -421,11 +419,6 @@ export interface Agent {
   titleIsPersons?: boolean;
   runtimeTitle?: string;
   madeInRoot?: string;
-  /**
-   * What the session leads, when it is a lead started through work/start-lead (#8105): chat and
-   * Work link to each other by it. It stays when the session moves to another machine.
-   */
-  leadTarget?: LeadTarget;
   queuedStart?: QueuedStart;
   /**
    * The session this one was branched from at one of its prompts (#1658). Until it has a
@@ -1271,6 +1264,14 @@ export interface ArtifactPolicySet {
   hold?: boolean;
 }
 
+/** A session published a stored artifact version. */
+export interface ArtifactPublishedNotification {
+  agentID: UUID;
+  project: string;
+  /** The immutable reference to the version that was published. */
+  versionRef: string;
+}
+
 /**
  * artifacts/put: a new version of an artifact, or its first, which makes the record. At most 64
  * layers and 24 MiB in all.
@@ -1856,59 +1857,6 @@ export interface AutopilotBudget {
 }
 
 /**
- * The newest Autopilot decisions for a folder (#8185): at most 500 entries, the newest first,
- * covering the last 200 runs. A run that started nothing is one entry, and only when its reason
- * changed.
- */
-export interface AutopilotLog {
-  entries: AutopilotLogEntry[];
-  /** When the daemon last wrote the log. The page shows the time of its own read. */
-  updated?: WireDate;
-}
-
-export interface AutopilotLogEntry {
-  /** When this decision was recorded, or the latest run time for a repeated skip. */
-  at: WireDate;
-  kind: AutopilotLogKind;
-  /**
-   * Why: `top of forge/next`, `place N in forge/next`, `limit open-prs (7/7)`, `capacity near`,
-   * `main red`, or empty when a resume names no reason.
-   */
-  reason: string;
-  /**
-   * The run this decision belongs to. Entries of one run share it, so the last 200 runs stay
-   * together.
-   */
-  run: WireDate;
-  /**
-   * Consecutive skips with this reason, including the newest run. An older skip with no count
-   * represents one occurrence. Absent for other decisions.
-   */
-  count?: number;
-  /**
-   * The issue or epic, as the forge names it (#123). `main` when the decision is about main. Absent
-   * when a skip names no item.
-   */
-  ref?: string;
-  /** Lead or lane. Absent when a skip names no item. `main` is a ref, not a role. */
-  role?: AutopilotRowKind;
-  /** The session this decision started. Absent for a skip, a pause or a resume. */
-  session?: UUID;
-  /** Its place in forge/next, 1 at the top. Absent when the decision names no rank. */
-  place?: number;
-  /** The machine a lane started on, when that machine is not this one. Absent otherwise. */
-  machine?: string;
-}
-
-/** What one Autopilot decision did (#8185). */
-export type AutopilotLogKind =
-  | "paused"
-  | "resumed"
-  | "skipped"
-  | "startedLane"
-  | "startedLead";
-
-/**
  * What Autopilot starts in a folder (#8977). Off starts nothing. A priority starts ready work at
  * that priority or higher, using the effective forge/next priority. Absent is off. The daemon reads
  * legacy on as lowest.
@@ -1964,29 +1912,34 @@ export interface AutopilotRoom {
 }
 
 export interface AutopilotRow {
-  /** The issue or epic, as the forge names it (#123). */
+  /** The issue, as the forge names it (#123), or main for the folder's main-red pause. */
   ref: string;
   kind: AutopilotRowKind;
   state: AutopilotRowState;
   /**
    * Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity
-   * full`, `on hold`, `blocked by #n`, `paused: main red`, `paused: over budget`, `mode <minimum
-   * priority>`. Empty when it started.
+   * full`, `on hold`, `main red`, `mode <minimum priority>`, `one lane a run`, `start failed: …`;
+   * for main, how long it has been red. Empty when it started.
    */
   reason: string;
   /**
-   * The session Autopilot started for it; absent until it started one. For an epic whose lead keeps
-   * stopping, its last lead; for main, the open Fix main session (#8278).
+   * The session Autopilot started for it; absent until it started one. For main, the open Fix main
+   * session (#8278).
    */
   session?: UUID;
   since: WireDate;
-  /** An epic paused over budget: its spend against its estimate (#8278). */
+  /**
+   * Unused since #10152 (no epics); older daemons set it for an epic paused over budget (#8278).
+   */
   budget?: AutopilotBudget;
   /** For main red: the newest failed run of main on the forge (#8278). */
   url?: string;
 }
 
-/** A lead is for an epic; a lane is for an issue. */
+/**
+ * A lane is for an issue, and the main pause. Since #10152 Autopilot starts no lead: lead is only
+ * in rows of older daemons.
+ */
 export type AutopilotRowKind =
   | "lead"
   | "lane";
@@ -2005,6 +1958,11 @@ export interface AutopilotSetRequest {
   project?: string;
   folder: URLString;
   mode: AutopilotMode;
+  /**
+   * The label filter (#10152), any one of them; empty means every issue. Absent keeps the folder's
+   * current list.
+   */
+  labels?: string[];
 }
 
 export interface AutopilotStatus {
@@ -2018,6 +1976,8 @@ export interface AutopilotStatus {
    * Absent when Autopilot is off.
    */
   room?: AutopilotRoom;
+  /** The folder's label filter (#10152), any one of them; absent or empty means every issue. */
+  labels?: string[];
 }
 
 export interface BackgroundItem {
@@ -7312,6 +7272,11 @@ export interface FolderAutopilot {
   /** Who chose the mode: a person's name, or the name of what set it. */
   setBy: string;
   setAt: WireDate;
+  /**
+   * The label filter (#10152): Autopilot starts a lane only for an issue that has any one of these
+   * labels. Absent or empty means every issue.
+   */
+  labels?: string[];
 }
 
 export interface FolderHunk {
@@ -8310,10 +8275,10 @@ export interface ForgeNext {
 }
 
 /**
- * forge/next (#5689): the folder whose work is read. epic (an issue's lineage node) gives only that
- * epic's children, or a standing epic's query (#3661). level epic gives the open epics instead of
- * the issues, in the same order, to choose which epic gets a lead; it takes no epic. blocked
- * includes blocked rows for Work Next.
+ * forge/next (#5689): the folder's open issues that are ready, in one order: on hold last, then
+ * priority, size, age and number; a blocker takes the priority of the work that waits for it.
+ * blocked includes blocked rows for Work Next. Epics are gone (#10152): a call with level or epic
+ * gives no rows, until the clients stop sending them (#10154).
  */
 export interface ForgeNextRequest {
   /**
@@ -8323,7 +8288,9 @@ export interface ForgeNextRequest {
    */
   project?: string;
   folder: string;
+  /** Deprecated (#10152): a call with it gives no rows. */
   epic?: LineageNode;
+  /** Deprecated (#10152): a call with it gives no rows. */
   level?: string;
   blocked?: boolean;
 }
@@ -9086,17 +9053,6 @@ export interface KeptRequestID {
   id: UUID;
 }
 
-/**
- * What a lead leads (#7946, #8105): a lane (kind lane, the lane's lineage ref, as
- * github:lane:owner/repo#name) or an issue (kind issue, its forge ref in the full form, as
- * github:issue:owner/repo#12). An open issue can have a lead with no planning label and no
- * sub-issues; labels never grant, change or remove a lead.
- */
-export interface LeadTarget {
-  kind: "lane" | "issue";
-  ref: string;
-}
-
 export interface Lease {
   resource: ResourceName;
   displayName: string;
@@ -9246,11 +9202,6 @@ export interface LineageCostNode {
    * actual when it closes.
    */
   estimate?: LineageEstimateKept;
-  /**
-   * An epic's first landing forecast (#4526), kept once made, for the forecast against when it
-   * lands.
-   */
-  forecast?: LineageForecastKept;
   /**
    * A merged PR's files, by path, at most 100, as the forge said them when it merged (#4552), for
    * the rework rate. Dropped 60 days after its merge.
@@ -9416,17 +9367,14 @@ export interface LineageEndRequest {
 }
 
 /**
- * lineage/estimate (#3559): what an issue or an epic will probably cost and take, from the closed
- * issues like it on this machine (specs/3557-estimates/spec.md). An issue matches the closed issues
- * with its type (bug or enhancement) and level (story, task, spike or bug); when fewer than 5
- * match, those with its type; then all of them (matchedBy says level, type or all). Only issues
- * that closed with a merged PR that fixes them count, and no epic. Each figure is the median and
- * the P10 to P90 range of the matches (8 in 10 like it land there), absent when fewer than 5 of
- * them have it; with fewer than 5 closed issues in all there are no figures (closedIssues says how
- * many there are). An epic adds up its open children by a simulation with a fixed seed: one match
- * per child, 1,000 times. Its times follow its steps: the children of one step run at the same
- * time, so a draw's time is the sum over the steps of its longest child. spent is what its closed
- * children cost. landsAt is startAt (now when the request has none) plus the cycle time.
+ * lineage/estimate (#3559): what an issue will probably cost and take, from the closed issues like
+ * it on this machine (specs/3557-estimates/spec.md). An issue matches the closed issues with its
+ * type (bug or enhancement) and level (story, task, spike or bug); when fewer than 5 match, those
+ * with its type; then all of them (matchedBy says level, type or all). Only issues that closed with
+ * a merged PR that fixes them count. Each figure is the median and the P10 to P90 range of the
+ * matches (8 in 10 like it land there), absent when fewer than 5 of them have it; with fewer than 5
+ * closed issues in all there are no figures (closedIssues says how many there are). Estimates per
+ * epic are gone (#10156). landsAt is startAt (now when the request has none) plus the cycle time.
  */
 export interface LineageEstimate {
   node: LineageNode;
@@ -9434,16 +9382,14 @@ export interface LineageEstimate {
   type?: string;
   /** epic, story, task, spike or bug, from its labels; absent with none. */
   level?: string;
-  /** An epic's child's step in its plan (forge/plan). */
-  step?: number;
   /** The closed issues there are to match, on this machine. */
   closedIssues: number;
   /**
-   * An issue's rule: level (the same type and level), type or all. Absent for an epic, and with too
-   * few closed issues.
+   * An issue's rule: level (the same type and level), type or all. Absent with too few closed
+   * issues.
    */
   matchedBy?: string;
-  /** The closed issues the estimate used; for an epic, those its open children used, each once. */
+  /** The closed issues the estimate used. */
   matches: number;
   /** Dollars, by currency, as LineageCost.cost. */
   cost?: Record<string, LineageEstimateRange>;
@@ -9459,29 +9405,17 @@ export interface LineageEstimate {
   /** From the start of work (#3562) to the last PR merged. */
   cycleTimeSeconds?: LineageEstimateRange;
   landsAt?: LineageEstimateDates;
-  /** An epic's children that are open. */
-  openChildren?: number;
-  /** An epic's children that are closed. */
-  closedChildren?: number;
-  /** What an epic's closed children cost, each with the PRs that fix it. */
-  spent?: LineageCost;
-  /** An epic's open children, each estimated as an issue, in step order. */
-  children?: LineageEstimate[];
   /**
    * The estimate when work on it started (#3561), from the issues merged before then; absent before
-   * work starts. An issue's is kept in the cost store; an epic's is made from its plan's children,
-   * all open, at the epic's start.
+   * work starts. Kept in the cost store.
    */
   kept?: LineageEstimateKept;
-  /**
-   * What a closed issue or epic took (#3561): an issue's own cost and its PRs'; an epic's, its own
-   * and every child's. Absent while open.
-   */
+  /** What a closed issue or epic took (#3561): its own cost and its PRs'. Absent while open. */
   actual?: LineageCost;
   /**
    * cost with the overhead loaded in (#4524), by currency: each figure times (1 +
-   * overhead.unlinkedRatio), and an epic's times (1 + overhead.epicRatio) too, as "direct $100,
-   * about $165 all in". Absent when cost is, or the overhead has no ratio.
+   * overhead.unlinkedRatio), as "direct $100, about $165 all in". Absent when cost is, or the
+   * overhead has no ratio.
    */
   loaded?: Record<string, LineageEstimateRange>;
   /** The overhead that loaded is made with (#4524), on this machine. */
@@ -9546,8 +9480,7 @@ export interface LineageEstimateRange {
 }
 
 /**
- * lineage/estimate (#3559): an issue or an epic, and when work on it starts, for landsAt (now when
- * absent).
+ * lineage/estimate (#3559): an issue, and when work on it starts, for landsAt (now when absent).
  */
 export interface LineageEstimateRequest {
   /**
@@ -9582,27 +9515,21 @@ export interface LineageFigures {
 
 /**
  * lineage/forecast (#4526; the method is specs/4533-forecasting/spec.md): what comes next, from
- * this machine's totals. landings is the issues (not epics) that landed with a merged PR in the
- * window of windowDays (14) before at, in the epic's repo when a node is asked for, else in every
- * repo. milestone is the milestone asked for (#4620), whose landings are its repo's. lands is when
- * the epic or the milestone lands; noForecast says why there is none (too little history, too few
- * closed epics, nothing open). toComplete is the epic's estimate to complete, once three of its
- * children closed with an estimate kept at their start. kept is the forecast kept on the epic's
- * node, the first one made, so it can be scored when the epic lands. spend is what a week and a
- * month cost at the window's pace, burn is each weekly allowance's pace, and serviceLevels is how
- * long each level's issues took. Every figure says its window; a range is a probability, not a
- * promise.
+ * this machine's totals. landings is the issues that landed with a merged PR in the window of
+ * windowDays (14) before at, in every repo, or in the milestone's repo when one is asked for.
+ * milestone is the milestone asked for (#4620). lands is when the milestone lands; noForecast says
+ * why there is none (too little history, nothing open). Forecasts per epic are gone (#10156). spend
+ * is what a week and a month cost at the window's pace, burn is each weekly allowance's pace, and
+ * serviceLevels is how long each level's issues took. Every figure says its window; a range is a
+ * probability, not a promise.
  */
 export interface LineageForecast {
-  node?: LineageNode;
   milestone?: string;
   at: WireDate;
   windowDays: number;
   landings: number;
   lands?: LineageForecastLands;
   noForecast?: string;
-  toComplete?: LineageForecastToComplete;
-  kept?: LineageForecastKept;
   spend?: LineageForecastSpend;
   burn: LineageForecastBurn[];
   serviceLevels: LineageForecastServiceLevel[];
@@ -9652,29 +9579,13 @@ export interface LineageForecastBurn {
 }
 
 /**
- * An epic's landing forecast as it was made (#4526), kept once on its node, so it can be scored
- * when the epic lands: the P50 and P85 dates, the window, the share and the open children then.
- */
-export interface LineageForecastKept {
-  at: WireDate;
-  p50: WireDate;
-  p85: WireDate;
-  windowDays: number;
-  share: number;
-  open: number;
-}
-
-/**
- * When an epic lands (#4526, method H of specs/4533-forecasting/spec.md): a Monte Carlo of 1,000
- * draws with a fixed seed, each resampling hours of the window and keeping each landing in an hour
- * with the chance share, until the open children are done. p50 and p85 are dates. share is the
- * median share of the folder's landings that the closed epics had over their lives, from groups of
- * them. open and closed are the children as the plan says now, with no growth for children not
- * filed yet; stepsLeft is the blocked-by steps of the open ones, as context only: they do not enter
- * the dates. For a milestone (#4620), open and closed are its items in the store, the share is the
- * closed milestones', stepsLeft is 0, and growing says that less than half of its items have
- * landed, so its scope is still growing (a milestone grows about 5× after its first issue): the
- * dates are a floor.
+ * When a milestone lands (#4620, method H of specs/4533-forecasting/spec.md): a Monte Carlo of
+ * 1,000 draws with a fixed seed, each resampling hours of the window and keeping each landing in an
+ * hour with the chance share, until its open items are done. p50 and p85 are dates. open and closed
+ * are its items in the store, share is the closed milestones' median share of the folder's landings
+ * over their lives, from groups of them, stepsLeft is 0, and growing says that less than half of
+ * its items have landed, so its scope is still growing (a milestone grows about 5× after its first
+ * issue): the dates are a floor.
  */
 export interface LineageForecastLands {
   growing?: boolean;
@@ -9688,10 +9599,10 @@ export interface LineageForecastLands {
 }
 
 /**
- * lineage/forecast (#4526): an epic, for when it lands and its estimate to complete; or a milestone
- * (#4620), by name, for when it lands, in folder's repo (any repo without one); without either,
- * only the spend, the burn and the service levels, over every repo. whatIf (#4531) asks for the
- * same figures with another lane limit or runtime mix; a what-if forecast is never kept.
+ * lineage/forecast (#4526): a milestone (#4620), by name, for when it lands, in folder's repo (any
+ * repo without one); without one, only the spend, the burn and the service levels, over every repo.
+ * whatIf (#4531) asks for the same figures with another lane limit or runtime mix. Forecasts per
+ * epic are gone (#10156).
  */
 export interface LineageForecastRequest {
   /**
@@ -9699,7 +9610,6 @@ export interface LineageForecastRequest {
    * only that project's records. Optional for now; a server without it ignores the field.
    */
   project?: string;
-  node?: LineageNode;
   /** A milestone's name (#4620): its items are the store's issues in it. Not with node. */
   milestone?: string;
   /** The folder whose repo the milestone is in. */
@@ -9747,25 +9657,6 @@ export interface LineageForecastSpend {
   loadedWeek?: Record<string, LineageEstimateRange>;
   /** month, loaded as loadedWeek is. */
   loadedMonth?: Record<string, LineageEstimateRange>;
-}
-
-/**
- * An epic's estimate to complete (#4526): dollars by currency, P10 to P90, for its open children
- * and the lead. Each child's estimate is drawn from its matches and scaled by one factor per draw,
- * shared by every child, lognormal from the closed children's actual over their kept estimate
- * (ratio is its median, from closed of them). The lead's term is the epic's own cost over its
- * closed children's, leadRatio, times the children's.
- */
-export interface LineageForecastToComplete {
-  cost: Record<string, LineageEstimateRange>;
-  ratio: number;
-  closed: number;
-  leadRatio: number;
-  /**
-   * cost with the overhead loaded in (#4524): times (1 + overhead.unlinkedRatio). The lead is in
-   * cost already, so not the epic ratio. Absent with no ratio.
-   */
-  loaded?: Record<string, LineageEstimateRange>;
 }
 
 /**
@@ -9918,30 +9809,6 @@ export interface LineagePRCI {
 }
 
 /**
- * lineage/plan (#7074): the cost rollups and direct session links for the requested children, in
- * request order.
- */
-export interface LineagePlan {
-  children: LineagePlanChild[];
-}
-
-/** The cost and direct session links of one child. The rollup names the child. */
-export interface LineagePlanChild {
-  cost: LineageCostRollup;
-  links: LineageLink[];
-}
-
-/** lineage/plan (#7074): the issue nodes in an epic's plan, at most 500. */
-export interface LineagePlanRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * record belongs to it. Optional for now; a server without it ignores the field.
-   */
-  project?: string;
-  nodes: LineageNode[];
-}
-
-/**
  * A node's title, state and labels from its connector (#3089), resolved and cached on the daemon so
  * a lineage renderer shows "Fix flaky test" rather than its ref. state is open, closed or merged (a
  * pull request's; an issue's is open or closed); absent when the connector does not say. labels is
@@ -9973,17 +9840,8 @@ export interface LineageRuntimeCount {
 }
 
 /**
- * One heading of a search for an epic (#3900): the epic or one of its sub-issues, and its title,
- * absent while the host has not resolved it.
- */
-export interface LineageSessionIssue {
-  node: LineageNode;
-  title?: string;
-}
-
-/**
- * A session on the issue, and the issue it is on: the one asked for, or one of its sub-issues. A
- * session on a PR is on the issue the PR fixes.
+ * A session on the issue, and the issue it is on: the one asked for. A session on a PR is on the
+ * issue the PR fixes.
  */
 export interface LineageSessionMatch {
   agentID: UUID;
@@ -10029,18 +9887,11 @@ export type LineageSessionStateName =
   | "deleted";
 
 /**
- * The sessions on this machine that lineage links to the issue, to its sub-issues or to their PRs,
- * each once, on the first issue in issues they came by. limited says there were more sub-issues or
- * sessions than are counted.
+ * The sessions on this machine that lineage links to the issue or to its PRs, each once. limited
+ * says there were more sessions than are counted. Sub-issues are not searched (#10156).
  */
 export interface LineageSessions {
   matches: LineageSessionMatch[];
-  /**
-   * The issue asked for, then its sub-issues in the epic's order (#3900), each once, with its title
-   * when the host has it: the headings a search for an epic groups its sessions under. Only the
-   * issue asked for when it has no sub-issues; absent from a host too old to say.
-   */
-  issues?: LineageSessionIssue[];
   limited?: boolean;
 }
 
@@ -10080,19 +9931,6 @@ export interface LineageSessionsRequest {
    */
   project?: string;
   number: number;
-}
-
-export interface LineageSetEpicEstimateRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * record belongs to it. Optional for now; a server without it ignores the field.
-   */
-  project?: string;
-  node: LineageNode;
-  /** A positive amount in US dollars. */
-  dollars: number;
-  /** Hours of work. Zero or more. */
-  hours: number;
 }
 
 /**
@@ -11187,13 +11025,6 @@ export interface MachineAnnounce {
 export type MachineArch =
   | "arm64"
   | "amd64";
-
-/** Start an Autopilot lead in a folder of the project on the destination machine. */
-export interface MachineAutopilotLeadStart {
-  host: string;
-  project: string;
-  start: StartRequest;
-}
 
 /**
  * machines/botKey through machine/machines (#3950): one of the person's machines gives the bot's
@@ -13272,7 +13103,8 @@ export interface NoticeLimits {
 
 /**
  * What became of a notice an agent sent with `notify` (#2805): sent to where the person is, shown
- * here (the person was looking at that chat), muted (#2003), or held in the cool-down.
+ * here (the person was looking at that chat), muted (legacy transcript entries), or held in the
+ * cool-down.
  */
 export type NoticeOutcome =
   | "sent"
@@ -17114,20 +16946,6 @@ export interface ReportExport {
   format: ReportFormat;
 }
 
-/**
- * How the kept landing forecasts scored (#4528): of the epics that landed in the range with a
- * forecast kept on their node (lineage/forecast's first one, #4526), how many landed by its P50
- * date and by its P85 date. A good P85 holds about 85% of the time, and a P50 about half. errorDays
- * is the median of how many days the P50 date was off by. An epic lands when the last PR of it or
- * its children merges.
- */
-export interface ReportForecastScore {
-  epics: number;
-  p50Held: number;
-  p85Held: number;
-  errorDays?: number;
-}
-
 export type ReportFormat =
   | "csv"
   | "jsonl";
@@ -17488,16 +17306,6 @@ export interface ReportValue {
   cycleTimeSeconds?: number;
   estimateError?: ReportEstimateError;
   /**
-   * How the kept landing forecasts of the epics that landed in the range scored (#4528); absent
-   * when none had one.
-   */
-  forecastScore?: ReportForecastScore;
-  /**
-   * The open epics in the scope (#4528), the most recently changed first, at most 20, so Reports ▸
-   * Planning can ask lineage/forecast when each lands.
-   */
-  openEpics?: LineageNode[];
-  /**
    * The scope's delivery figures (#4555, epic #4551), a repo each: the repos with the most PRs
    * merged in the 28 days to now, at most 3, the most first, whatever the range. Absent from a
    * control plane before it; empty when no repo had a merge.
@@ -17595,11 +17403,6 @@ export interface Request {
   /** A summary for the row; never a secret's value. */
   answer?: string;
   droppedWhy?: RequestEndedWhy;
-  /**
-   * Later (#4233): the request is still open, but out of Needs you, the counts and the notices
-   * until it comes back. Absent when it is not deferred; an answer or a drop clears it.
-   */
-  deferred?: RequestDeferral;
 }
 
 /**
@@ -17633,18 +17436,6 @@ export interface RequestChecklistAnswer {
 export interface RequestChecklistLine {
   text: string;
   done: boolean;
-}
-
-/**
- * When a deferred request comes back (#4233): at until, or when the person is next at the Mac
- * (atMac: the Mac's presence changes from not here to here), whichever is first.
- */
-export interface RequestDeferral {
-  until?: WireDate;
-  atMac?: boolean;
-  /** When it was deferred. */
-  at: WireDate;
-  by?: AuditActor;
 }
 
 /** The part of a request that depends on its source. */
@@ -17822,18 +17613,6 @@ export interface RequestsAnswer {
   answer: RequestAnswer;
 }
 
-/** Later (#4233): until, atMac or both; until is after now. */
-export interface RequestsDefer {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * record belongs to it. Optional for now; a server without it ignores the field.
-   */
-  project?: string;
-  id: UUID;
-  until?: WireDate;
-  atMac?: boolean;
-}
-
 export interface RequestsDrop {
   /**
    * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
@@ -17864,16 +17643,6 @@ export type RequestsListState =
   | "open"
   | "ended"
   | "all";
-
-/** Bring back now (#4233). */
-export interface RequestsUndefer {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * record belongs to it. Optional for now; a server without it ignores the field.
-   */
-  project?: string;
-  id: UUID;
-}
 
 /**
  * What the control plane needs of a peer to route for it (#1748): a host without each of host is
@@ -19043,15 +18812,6 @@ export type SessionParentSetBy =
   | "agent";
 
 /**
- * under: under parentID; top: at the top, the starter ignored; starter: back under its starter
- * (parent cleared).
- */
-export type SessionPlacement =
-  | "under"
-  | "top"
-  | "starter";
-
-/**
  * A session's priority (#5846): the same levels as an issue's (ForgeItem.priority), in the order
  * urgent, high, medium, none, low, lowest.
  */
@@ -19280,16 +19040,6 @@ export interface SetLimitsRequest {
   dailyTokens?: number | null;
 }
 
-export interface SetMutedRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * session's folder is in it. Optional for now; a server without it ignores the field.
-   */
-  project?: string;
-  agentID: UUID;
-  muted: boolean;
-}
-
 export interface SetOptionRequest {
   /**
    * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
@@ -19310,20 +19060,6 @@ export interface SetPRCostCommentRequest {
   project?: string;
   folder: URLString;
   prCostComment: PRCostComment;
-}
-
-/** agents/setParent (#7538). */
-export interface SetParentRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * session's folder is in it. Optional for now; a server without it ignores the field.
-   */
-  project?: string;
-  agentID: UUID;
-  placement: SessionPlacement;
-  parentID?: UUID;
-  /** The child's revision the client saw; a later one refuses with changedElsewhere. */
-  expectedRevision?: number;
 }
 
 export interface SetPinnedRequest {
@@ -20379,7 +20115,10 @@ export interface StartRequest {
    * its issue, then its starter.
    */
   priority?: SessionPriority;
+  /** Historical persona identifier. New starts ignore it. */
   persona?: string;
+  /** Marks a lane started by Autopilot for project limits. */
+  autopilotLane?: boolean;
   /**
    * The values in the shared words (#2658). With runtimeID auto, the daemon picks the runtime
    * (FR-006).
@@ -20409,8 +20148,8 @@ export interface StartRequest {
    */
   autoChose?: string;
   /**
-   * Puts the new session under this parent, with the checks of agents/setParent: a live session on
-   * this host, within the depth and child limits.
+   * Puts the new session under this parent: a live session on this host, within the depth and child
+   * limits.
    */
   parentID?: UUID;
   worksOn?: SessionRefInput[];
@@ -21973,104 +21712,6 @@ export interface WhatsAppProjectMessage {
 }
 
 /**
- * work/confirm-lead (#8108), Confirm existing lead: make session the target's one lead, the lead it
- * has or a session that claims it. The other claims leave the target's record; their sessions and
- * work stay as they are. folder is a folder on this machine: its project (else the folder) is the
- * scope.
- */
-export interface WorkConfirmLeadRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * session's folder is in it. Optional for now; a server without it ignores the field.
-   */
-  project?: string;
-  target: LeadTarget;
-  folder: URLString;
-  session: UUID;
-}
-
-/**
- * A target's lead, as the authority for the target's scope (the person's project, else the local
- * folder) keeps it (#8105): one record for each target. session is the lead session's ID, reserved
- * before its start went in the queue; machine is the ID of the machine it is on now (it changes
- * when the session moves, and the session ID stays). state: pending (reserved, the start not yet
- * made), queued (waiting for a place), active (the session is there) or ended (the last lead, kept
- * at most 90 days). version goes up with each change.
- */
-export interface WorkLead {
-  target: LeadTarget;
-  session: UUID;
-  machine: string;
-  state: WorkLeadState;
-  version: number;
-  updatedAt: WireDate;
-}
-
-/**
- * work/lead's answer (#8105, #8108): the target's lead, or none when the target has none or only an
- * ended one more than 90 days old. autopilot says Autopilot may start and restart this issue's
- * lead: the person chose it (work/set-issue-lead-autopilot), or the old Autopilot's open work was
- * brought in at the cutover; a start by hand needs no such choice. conflicts are other sessions
- * that claim the target, found when the old leads were brought in: the target takes no new start
- * until a person confirms one lead (work/confirm-lead); both sessions and their work stay. cutover
- * says every machine of the scope brought its old leads in, so every start goes through the target
- * records; until then waitingFor names the machines not yet heard from, and a start is deferred.
- */
-export interface WorkLeadAnswer {
-  lead?: WorkLead;
-  autopilot?: boolean;
-  conflicts?: WorkLeadClaim[];
-  cutover?: boolean;
-  waitingFor?: string[];
-}
-
-/**
- * A session that claims a target it does not lead (#8108): an old lead session brought in when the
- * target had another lead already. machine is the machine it is on.
- */
-export interface WorkLeadClaim {
-  session: UUID;
-  machine: string;
-  state: WorkLeadState;
-}
-
-/**
- * Why work/start-lead started nothing (#8105). full: the scope has its 2,000 lead records, and the
- * current leads stay; closed: the target is closed, deleted or not there; unavailable: the scope's
- * authority (the control plane, for a project joined to one) cannot be reached now, so the start is
- * deferred: nothing was reserved, and the same call again (the same request ID) may start it;
- * invalid: the call is not one that can start a lead; deferred (#8108): a machine of the project
- * has not brought its old leads in yet, so a start could make a second lead, and nothing was
- * reserved; conflict (#8108): two sessions claim the target, and a person confirms one with
- * work/confirm-lead first.
- */
-export interface WorkLeadRefusal {
-  code: "full" | "closed" | "unavailable" | "invalid" | "deferred" | "conflict";
-  message: string;
-}
-
-/**
- * work/lead (#8105): read one target's lead. folder is a folder on this machine: its project (else
- * the folder itself) is the scope.
- */
-export interface WorkLeadRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
-   * the field.
-   */
-  project?: string;
-  target: LeadTarget;
-  folder: URLString;
-}
-
-export type WorkLeadState =
-  | "pending"
-  | "queued"
-  | "active"
-  | "ended";
-
-/**
  * How a turn ended (#1916): only a question needs the person. A value this build does not know,
  * such as an old record's `blocked`, `stuck` or `partly_done`, reads as `done`.
  */
@@ -22085,56 +21726,6 @@ export interface WorkReport {
   message: string;
   at: WireDate;
   block?: Block;
-}
-
-/**
- * work/set-issue-lead-autopilot (#8108): the person's choice whether Autopilot may start and
- * restart this issue's lead in the background. A label never makes this choice, and a start by hand
- * needs none. target is an issue. folder is a folder on this machine: its project (else the folder)
- * is the scope.
- */
-export interface WorkSetIssueLeadAutopilotRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
-   * the field.
-   */
-  project?: string;
-  target: LeadTarget;
-  folder: URLString;
-  autopilot: boolean;
-}
-
-/**
- * work/start-lead's answer (#8105): the target's lead (started says this call made it; a lead
- * already there or queued, from any start path or any folder of the project, comes back with
- * started false), or why nothing started.
- */
-export interface WorkStartLead {
-  lead?: WorkLead;
-  started?: boolean;
-  refusal?: WorkLeadRefusal;
-}
-
-/**
- * work/start-lead (#8105): start the target's lead, through the one reservation of the target.
- * folder is a folder on this machine; the session starts there, and its project (else the folder)
- * is the scope. requestId is the caller's: a retry with the same one gets the same session. start
- * is the new-session form (Start lead's prompt, labels and work refs); with none, the daemon writes
- * one from the target. runtimeId is the runtime, Auto when none.
- */
-export interface WorkStartLeadRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
-   * the field.
-   */
-  project?: string;
-  target: LeadTarget;
-  folder: URLString;
-  requestId: UUID;
-  start?: ForgeStart;
-  runtimeId?: string;
 }
 
 export interface Workflow {
@@ -22157,11 +21748,6 @@ export interface Workflow {
    * if the person had chosen Continue (#1918).
    */
   continueWhenBack?: boolean;
-  /**
-   * `muted: true`: every run of the workflow starts muted (#2003), and muting or unmuting the
-   * workflow mutes or unmutes its runs.
-   */
-  muted?: boolean;
   /**
    * runs-on: (#1761, FR-034), which replaced hosts:: labels a machine must all have to run it: its
    * id, its os (macos, linux), its provider, and its user's or bot's name. None runs on every
@@ -22379,18 +21965,6 @@ export type WorkflowMode =
   | "new"
   | "standing"
   | "triggering";
-
-export interface WorkflowMuteRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
-   * the field.
-   */
-  project?: string;
-  folder: URLString;
-  workflowID: string;
-  muted: boolean;
-}
 
 export type WorkflowOffReason =
   | "file"
@@ -22789,7 +22363,6 @@ export interface Methods {
   "agents/setCeiling": { params: SetCeilingRequest; result: Agent };
   "agents/setClientPermission": { params: SetClientPermissionRequest; result: Agent };
   "agents/setLevels": { params: SetLevelsRequest; result: Agent };
-  "agents/setMuted": { params: SetMutedRequest; result: Empty };
   "agents/setOption": { params: SetOptionRequest; result: ConfigOption[] };
   "agents/setPriority": { params: SetPriorityRequest; result: Agent };
   "agents/setSandbox": { params: SetSandboxRequest; result: Agent };
@@ -22818,7 +22391,6 @@ export interface Methods {
   "auto/preview": { params: AutoPreviewRequest; result: AutoPreview };
   "auto/set": { params: AutoSettings; result: AutoSettings };
   "auto/state": { params: Empty; result: AutoSettings };
-  "autopilot/log": { params: AutopilotRequest; result: AutopilotLog };
   "autopilot/resume": { params: AutopilotResumeRequest; result: AutopilotStatus };
   "autopilot/set": { params: AutopilotSetRequest; result: AutopilotStatus };
   "autopilot/status": { params: AutopilotRequest; result: AutopilotStatus };
@@ -23021,10 +22593,8 @@ export interface Methods {
   "lineage/figures": { params: LineageNodeRequest; result: LineageFigures };
   "lineage/forecast": { params: LineageForecastRequest; result: LineageForecast };
   "lineage/forecastAll": { params: LineageForecastRequest; result: LineageForecastAll };
-  "lineage/plan": { params: LineagePlanRequest; result: LineagePlan };
   "lineage/sessions": { params: LineageSessionsRequest; result: LineageSessions };
   "lineage/sessionsOn": { params: LineageSessionsOnRequest; result: LineageSessionsOn };
-  "lineage/setEpicEstimate": { params: LineageSetEpicEstimateRequest; result: LineageEstimateKept };
   "lineage/walk": { params: LineageNodeRequest; result: LineageGraph };
   "lineage/walkAll": { params: LineageWalkAllRequest; result: LineageGraph };
   "links/approve": { params: ChannelLinkDecide; result: Empty };
@@ -23212,9 +22782,7 @@ export interface Methods {
   "reports/value": { params: ReportQuery; result: ReportValue };
   "reports/views": { params: Empty; result: ReportViews };
   "requests/answer": { params: RequestsAnswer; result: RequestUpdate };
-  "requests/defer": { params: RequestsDefer; result: RequestUpdate };
   "requests/list": { params: RequestsList; result: RequestsListResult };
-  "requests/undefer": { params: RequestsUndefer; result: RequestUpdate };
   "resources/snapshot": { params: Empty; result: LeaseSnapshot };
   "reviews/dismiss": { params: ReviewDismissRequest; result: Empty };
   "reviews/open": { params: ReviewOpenRequest; result: Empty };
@@ -23298,10 +22866,6 @@ export interface Methods {
   "views/show": { params: ViewShowRequest; result: Empty };
   "wake/set": { params: WakeSettings; result: WakeSettings };
   "wake/settings": { params: Empty; result: WakeSettings };
-  "work/confirm-lead": { params: WorkConfirmLeadRequest; result: WorkLeadAnswer };
-  "work/lead": { params: WorkLeadRequest; result: WorkLeadAnswer };
-  "work/set-issue-lead-autopilot": { params: WorkSetIssueLeadAutopilotRequest; result: WorkLeadAnswer };
-  "work/start-lead": { params: WorkStartLeadRequest; result: WorkStartLead };
   "workflows/approve": { params: WorkflowApproveRequest; result: WorkflowSummary };
   "workflows/archive": { params: WorkflowArchiveRequest; result: WorkflowSummary };
   "workflows/delete": { params: WorkflowRequest; result: Empty };
@@ -23312,7 +22876,6 @@ export interface Methods {
   "workflows/readyMade/keep": { params: WorkflowRequest; result: WorkflowSummary };
   "workflows/readyMade/take": { params: WorkflowRequest; result: WorkflowSummary };
   "workflows/run": { params: WorkflowRequest; result: WorkflowSummary };
-  "workflows/setMuted": { params: WorkflowMuteRequest; result: WorkflowSummary };
   "workflows/settings": { params: WorkflowSettingsRequest; result: WorkflowSummary };
   "workflows/write": { params: WorkflowWriteRequest; result: WorkflowSummary };
   "worktrees/all": { params: ProjectScope; result: FolderWorktrees[] };
@@ -23360,7 +22923,6 @@ export const HostMethods = new Set<keyof Methods>([
   "agents/setCeiling",
   "agents/setClientPermission",
   "agents/setLevels",
-  "agents/setMuted",
   "agents/setOption",
   "agents/setPriority",
   "agents/setSandbox",
@@ -23382,7 +22944,6 @@ export const HostMethods = new Set<keyof Methods>([
   "auto/preview",
   "auto/set",
   "auto/state",
-  "autopilot/log",
   "autopilot/resume",
   "autopilot/set",
   "autopilot/status",
@@ -23519,9 +23080,7 @@ export const HostMethods = new Set<keyof Methods>([
   "lineage/estimate",
   "lineage/figures",
   "lineage/forecast",
-  "lineage/plan",
   "lineage/sessions",
-  "lineage/setEpicEstimate",
   "lineage/walk",
   "lock/hello",
   "machine/usage",
@@ -23579,9 +23138,7 @@ export const HostMethods = new Set<keyof Methods>([
   "reports/features",
   "reports/problem",
   "requests/answer",
-  "requests/defer",
   "requests/list",
-  "requests/undefer",
   "resources/snapshot",
   "reviews/dismiss",
   "reviews/open",
@@ -23633,10 +23190,6 @@ export const HostMethods = new Set<keyof Methods>([
   "views/show",
   "wake/set",
   "wake/settings",
-  "work/confirm-lead",
-  "work/lead",
-  "work/set-issue-lead-autopilot",
-  "work/start-lead",
   "workflows/approve",
   "workflows/archive",
   "workflows/delete",
@@ -23647,7 +23200,6 @@ export const HostMethods = new Set<keyof Methods>([
   "workflows/readyMade/keep",
   "workflows/readyMade/take",
   "workflows/run",
-  "workflows/setMuted",
   "workflows/settings",
   "workflows/write",
   "worktrees/all",
@@ -23660,6 +23212,7 @@ export const HostMethods = new Set<keyof Methods>([
 /** Every notification the web remote hears, and its params. */
 export interface Notifications {
   "achievements/changed": Achievements;
+  "agent/artifactPublished": ArtifactPublishedNotification;
   "agent/changed": Agent;
   "agent/elicitation": ElicitationNotification;
   "agent/entry": EntryNotification;
@@ -23753,7 +23306,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AddFolderRequest: { required: ["folder"], optional: ["project"] },
   Admitted: { required: [], optional: ["environment", "client", "host"] },
   AdoptRequest: { required: ["runtimeID", "sessionID", "cwd"], optional: ["project"] },
-  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "projectRunReceipts", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "leadTarget", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "worksOn", "chargeAssignment", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
+  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "projectRunReceipts", "persona", "autopilotLane", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "worksOn", "chargeAssignment", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
   AgentChanges: { required: ["epoch", "revision", "removed", "all"], optional: [] },
   AgentConfigEditorFile: { required: ["path", "content"], optional: [] },
   AgentConfigEditorRequest: { required: ["kind"], optional: ["project", "folder"] },
@@ -23806,6 +23359,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ArtifactPolicyResult: { required: ["revision", "configured", "effective", "enforcement"], optional: ["lockMode", "retainUntil", "hold", "notice"] },
   ArtifactPolicyRules: { required: ["mutability", "retainDays"], optional: ["mode"] },
   ArtifactPolicySet: { required: ["topic", "revision"], optional: ["id", "number", "policy", "mode", "retainUntil", "hold"] },
+  ArtifactPublishedNotification: { required: ["agentID", "project", "versionRef"], optional: [] },
   ArtifactPut: { required: ["topic", "id", "layers"], optional: ["project", "name", "kind", "labels", "subject", "parents", "capture", "tombstone", "resolutionBranch"] },
   ArtifactPutResult: { required: ["artifact", "version"], optional: ["diverged"] },
   ArtifactRestore: { required: ["ref", "version", "expectedHead"], optional: ["project", "branch"] },
@@ -23849,14 +23403,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AutoSettings: { required: ["order", "excluded", "overrides"], optional: ["selectionMode", "weights", "allowanceContinuation", "selectionRevision", "setBy"] },
   AutoSkip: { required: ["runtimeID", "reason"], optional: [] },
   AutopilotBudget: { required: ["currency", "spent", "estimate", "pauseAt"], optional: ["spentSeconds", "estimateSeconds"] },
-  AutopilotLog: { required: ["entries"], optional: ["updated"] },
-  AutopilotLogEntry: { required: ["at", "kind", "reason", "run"], optional: ["count", "ref", "role", "session", "place", "machine"] },
   AutopilotRequest: { required: ["folder"], optional: ["project"] },
   AutopilotResumeRequest: { required: ["folder", "ref"], optional: ["project"] },
   AutopilotRoom: { required: ["working", "mostWorking", "places", "mostOpenPRs", "capacity"], optional: ["total", "mostTotal", "openPRs"] },
   AutopilotRow: { required: ["ref", "kind", "state", "reason", "since"], optional: ["session", "budget", "url"] },
-  AutopilotSetRequest: { required: ["folder", "mode"], optional: ["project"] },
-  AutopilotStatus: { required: ["mode", "rows"], optional: ["lastRunAt", "room"] },
+  AutopilotSetRequest: { required: ["folder", "mode"], optional: ["project", "labels"] },
+  AutopilotStatus: { required: ["mode", "rows"], optional: ["lastRunAt", "room", "labels"] },
   BackgroundItem: { required: ["id", "kind", "name", "state", "canStop", "isStopping", "startedAt"], optional: ["taskType", "detail", "command", "parentID", "toolCallID", "outputFilePath", "summary", "lastToolName", "endedAt"] },
   Backup: { required: ["id", "machine", "rootID", "madeAt", "bytes", "agents", "thisMachine"], optional: [] },
   BackupMakeRequest: { required: [], optional: ["wait"] },
@@ -24220,7 +23772,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   FleetBoard: { required: ["machines"], optional: [] },
   FleetMachine: { required: ["host", "ownerName", "bot"], optional: ["running", "heardAt"] },
   Folder: { required: ["folder", "addedAt"], optional: ["archivedAt", "helperLimits", "autopilot", "diskSpace", "pinned", "prCostComment", "workingHours"] },
-  FolderAutopilot: { required: ["mode", "setBy", "setAt"], optional: [] },
+  FolderAutopilot: { required: ["mode", "setBy", "setAt"], optional: ["labels"] },
   FolderHunk: { required: ["oldStart", "newStart", "noNewlineAtEnd", "lines"], optional: [] },
   FolderMCPServer: { required: ["name", "summary", "approval", "missingSecrets", "secretNames", "entryDigest"], optional: ["managed", "signIn", "views", "approvedFrom"] },
   FolderPins: { required: ["folder", "pins"], optional: ["sessions", "workflows", "views", "reviews"] },
@@ -24349,7 +23901,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   KeptListQuery: { required: [], optional: ["query", "kind", "limit", "cursor"] },
   KeptRequest: { required: ["id", "host", "kind", "text", "at"], optional: ["agentID", "folder", "runtimeID", "failed"] },
   KeptRequestID: { required: ["host", "id"], optional: [] },
-  LeadTarget: { required: ["kind", "ref"], optional: [] },
   Lease: { required: ["resource", "displayName", "holder", "grantedAt", "expiresAt", "warned"], optional: [] },
   LeaseNameRequest: { required: ["token", "name"], optional: [] },
   LeaseNote: { required: ["note"], optional: [] },
@@ -24360,29 +23911,27 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineMember: { required: ["agentID", "askedAt", "isCallOpen"], optional: [] },
   LineageChanged: { required: ["host", "states"], optional: ["links"] },
   LineageCost: { required: ["cost", "inputTokens", "outputTokens", "turns", "workingSeconds", "waitingSeconds"], optional: ["limitTokens"] },
-  LineageCostNode: { required: ["node", "banked", "lastAt"], optional: ["repo", "fixes", "partOf", "outcome", "failedChecks", "firstAt", "startedAt", "level", "feature", "parent", "milestone", "endedAt", "resolved", "sessions", "estimate", "forecast", "files", "followOnCommits", "reverts", "openedAt", "askedAt", "answeredAt", "ci"] },
+  LineageCostNode: { required: ["node", "banked", "lastAt"], optional: ["repo", "fixes", "partOf", "outcome", "failedChecks", "firstAt", "startedAt", "level", "feature", "parent", "milestone", "endedAt", "resolved", "sessions", "estimate", "files", "followOnCommits", "reverts", "openedAt", "askedAt", "answeredAt", "ci"] },
   LineageCostRollup: { required: ["node", "own", "total", "waste", "unlinked", "prsMerged", "prsClosed", "prsReverted", "failedChecks", "parts"], optional: ["limited"] },
   LineageDelivery: { required: ["since", "at", "windowDays", "leadTime", "deploymentFrequency", "changeFailureRate", "recoveryTime", "reworkRate", "flowEfficiency", "approvalWait", "approvalShare", "ciTimeToGreen", "failedRounds"], optional: [] },
   LineageDeliveryFigure: { required: ["count", "weeks"], optional: ["value", "p90", "band"] },
   LineageDeliveryWeek: { required: ["since", "count"], optional: ["value"] },
   LineageEndRequest: { required: ["from", "to", "rel"], optional: ["project"] },
-  LineageEstimate: { required: ["node", "closedIssues", "matches"], optional: ["type", "level", "step", "matchedBy", "cost", "inputTokens", "outputTokens", "workingSeconds", "leadTimeSeconds", "cycleTimeSeconds", "landsAt", "openChildren", "closedChildren", "spent", "children", "kept", "actual", "loaded", "overhead"] },
+  LineageEstimate: { required: ["node", "closedIssues", "matches"], optional: ["type", "level", "matchedBy", "cost", "inputTokens", "outputTokens", "workingSeconds", "leadTimeSeconds", "cycleTimeSeconds", "landsAt", "kept", "actual", "loaded", "overhead"] },
   LineageEstimateDates: { required: ["median", "p10", "p90"], optional: [] },
   LineageEstimateKept: { required: ["at", "matches"], optional: ["setBy", "matchedBy", "cost", "costP10", "costP90", "outputTokens", "outputTokensP10", "outputTokensP90", "workingSeconds", "workingSecondsP10", "workingSecondsP90", "cycleTimeSeconds", "landsAt"] },
   LineageEstimateRange: { required: ["median", "p10", "p90"], optional: [] },
   LineageEstimateRequest: { required: ["node"], optional: ["project", "startAt"] },
   LineageFigures: { required: ["node", "cost", "sessions", "running", "runtimes"], optional: ["leadTimeSeconds", "limited", "delivery"] },
-  LineageForecast: { required: ["at", "windowDays", "landings", "burn", "serviceLevels"], optional: ["node", "milestone", "lands", "noForecast", "toComplete", "kept", "spend", "overhead", "assumes", "whatIf"] },
+  LineageForecast: { required: ["at", "windowDays", "landings", "burn", "serviceLevels"], optional: ["milestone", "lands", "noForecast", "spend", "overhead", "assumes", "whatIf"] },
   LineageForecastAll: { required: ["forecasts", "unreached", "notAsked"], optional: [] },
   LineageForecastAssumes: { required: ["lanes", "peakLanes", "runtimes"], optional: [] },
   LineageForecastBurn: { required: ["credentialKey", "window", "used", "at", "resetsAt", "lasts"], optional: ["runsOutAt"] },
-  LineageForecastKept: { required: ["at", "p50", "p85", "windowDays", "share", "open"], optional: [] },
   LineageForecastLands: { required: ["p50", "p85", "open", "closed", "stepsLeft", "share", "groups"], optional: ["growing"] },
-  LineageForecastRequest: { required: [], optional: ["project", "node", "milestone", "folder", "whatIf"] },
+  LineageForecastRequest: { required: [], optional: ["project", "milestone", "folder", "whatIf"] },
   LineageForecastRuntime: { required: ["runtime", "share", "hours", "rate"], optional: [] },
   LineageForecastServiceLevel: { required: ["level", "closed", "p50Seconds", "p85Seconds"], optional: [] },
   LineageForecastSpend: { required: ["week", "month"], optional: ["loadedWeek", "loadedMonth"] },
-  LineageForecastToComplete: { required: ["cost", "ratio", "closed", "leadRatio"], optional: ["loaded"] },
   LineageForecastWhatIf: { required: [], optional: ["lanes", "mix"] },
   LineageForecastWhatIfEffect: { required: ["pace", "cost"], optional: ["lanes", "mix"] },
   LineageGraph: { required: ["nodes", "links"], optional: ["limited", "resolving", "resolved", "states"] },
@@ -24393,20 +23942,15 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineageNodeRequest: { required: ["node"], optional: ["project", "depth"] },
   LineageOverhead: { required: ["windowDays", "linked", "unlinked", "uncounted"], optional: ["currency", "unlinkedRatio", "epicRatio"] },
   LineagePRCI: { required: ["headSha"], optional: ["pushedAt", "greenAt"] },
-  LineagePlan: { required: ["children"], optional: [] },
-  LineagePlanChild: { required: ["cost", "links"], optional: [] },
-  LineagePlanRequest: { required: ["nodes"], optional: ["project"] },
   LineageResolved: { required: ["title"], optional: ["state", "labels", "closedAt", "createdAt", "deploy"] },
   LineageRuntimeCount: { required: ["runtimeID", "sessions"], optional: [] },
-  LineageSessionIssue: { required: ["node"], optional: ["title"] },
   LineageSessionMatch: { required: ["agentID", "on"], optional: [] },
   LineageSessionOn: { required: ["node", "host", "on", "at"], optional: ["state"] },
   LineageSessionState: { required: ["state", "at"], optional: [] },
-  LineageSessions: { required: ["matches"], optional: ["issues", "limited"] },
+  LineageSessions: { required: ["matches"], optional: ["limited"] },
   LineageSessionsOn: { required: ["sessions"], optional: ["limited"] },
   LineageSessionsOnRequest: { required: ["nodes"], optional: ["project", "scope"] },
   LineageSessionsRequest: { required: ["number"], optional: ["project"] },
-  LineageSetEpicEstimateRequest: { required: ["node", "dollars", "hours"], optional: ["project"] },
   LineageStateChange: { required: ["node", "state", "at"], optional: [] },
   LineageSync: { required: [], optional: ["links", "states", "reset"] },
   LineageSyncAnswer: { required: [], optional: ["full"] },
@@ -24492,7 +24036,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineAgentsOther: { required: ["host", "name", "version"], optional: ["since", "ahead", "behind"] },
   MachineAgentsVersion: { required: ["version"], optional: ["since"] },
   MachineAnnounce: { required: ["publicKey", "name", "platform", "version", "machineID"], optional: ["os", "arch", "implementation", "roles"] },
-  MachineAutopilotLeadStart: { required: ["host", "project", "start"], optional: [] },
   MachineBotKey: { required: ["host"], optional: ["copy", "drop"] },
   MachineCancelSetup: { required: ["setupId", "aws"], optional: [] },
   MachineCatalog: { required: ["items"], optional: [] },
@@ -24926,7 +24469,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ReportDelivery: { required: ["repo", "figures"], optional: [] },
   ReportEstimateError: { required: ["issues"], optional: ["cost", "workingSeconds", "coverage", "landsAtErrorDays"] },
   ReportExport: { required: ["text", "count", "format"], optional: [] },
-  ReportForecastScore: { required: ["epics", "p50Held", "p85Held"], optional: ["errorDays"] },
   ReportNode: { required: ["node", "cost", "sessions", "lastAt"], optional: ["repo", "resolved", "leadTimeSeconds", "cycleTimeSeconds", "startedAt", "level", "feature", "outcome"] },
   ReportNodeCost: { required: ["own", "total", "waste"], optional: [] },
   ReportNodes: { required: ["nodes", "limited", "unresolved"], optional: ["cursor"] },
@@ -24941,18 +24483,17 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ReportStatementLine: { required: ["key", "kind", "name", "direct", "shared", "total"], optional: ["estimated", "seatSpread"] },
   ReportStatementQuery: { required: ["month"], optional: ["scope", "centre"] },
   ReportStatementTable: { required: ["currency", "lines", "work", "total"], optional: [] },
-  ReportValue: { required: ["range", "scope", "total", "waste", "unlinked", "perMergedPR", "prsMerged", "prsClosed", "prsReverted", "failedChecks", "issues", "releases"], optional: ["loaded", "overhead", "leadTimeSeconds", "cycleTimeSeconds", "estimateError", "forecastScore", "openEpics", "delivery", "limited"] },
+  ReportValue: { required: ["range", "scope", "total", "waste", "unlinked", "perMergedPR", "prsMerged", "prsClosed", "prsReverted", "failedChecks", "issues", "releases"], optional: ["loaded", "overhead", "leadTimeSeconds", "cycleTimeSeconds", "estimateError", "delivery", "limited"] },
   ReportValueRow: { required: ["node", "total", "waste", "prsMerged", "prsClosed", "prsReverted", "failedChecks"], optional: ["leadTimeSeconds", "cycleTimeSeconds", "level"] },
   ReportView: { required: ["id", "name", "page", "scope", "range"], optional: ["by"] },
   ReportViewID: { required: ["id"], optional: [] },
   ReportViews: { required: ["views"], optional: [] },
   ReportedEdit: { required: ["path", "newText", "toolCallID", "index", "entryIndex", "replaceAll", "at"], optional: ["oldText"] },
-  Request: { required: ["id", "kind", "source", "state", "title", "detail", "folder", "waiters", "askedAt"], optional: ["askedBy", "forge", "answeredAt", "answeredBy", "answer", "droppedWhy", "deferred"] },
+  Request: { required: ["id", "kind", "source", "state", "title", "detail", "folder", "waiters", "askedAt"], optional: ["askedBy", "forge", "answeredAt", "answeredBy", "answer", "droppedWhy"] },
   RequestAnswer: { required: [], optional: ["form", "checklist", "approval", "secretUse"] },
   RequestApprovalAnswer: { required: ["action"], optional: ["note"] },
   RequestChecklistAnswer: { required: ["done"], optional: [] },
   RequestChecklistLine: { required: ["text", "done"], optional: [] },
-  RequestDeferral: { required: ["at"], optional: ["until", "atMac", "by"] },
   RequestDetail: { required: [], optional: ["elicitation", "secretUse"] },
   RequestForge: { required: ["provider", "repo", "item", "number", "url", "label", "checklist", "seenAt"], optional: ["screenshots", "author", "updatedAt"] },
   RequestFormAnswer: { required: ["action"], optional: ["content"] },
@@ -24961,11 +24502,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   RequestUpdate: { required: ["request"], optional: ["project"] },
   RequestWaiter: { required: ["agent", "since"], optional: [] },
   RequestsAnswer: { required: ["id", "answer"], optional: ["project"] },
-  RequestsDefer: { required: ["id"], optional: ["project", "until", "atMac"] },
   RequestsDrop: { required: ["id"], optional: ["project", "why"] },
   RequestsList: { required: [], optional: ["project", "state", "folder"] },
   RequestsListResult: { required: ["requests"], optional: [] },
-  RequestsUndefer: { required: ["id"], optional: ["project"] },
   RequiredCapabilities: { required: ["host", "client"], optional: [] },
   ResourceState: { required: ["name", "kind", "displayName", "isGone", "line", "endingSoon"], optional: ["holds", "lease", "places", "declared", "capacityWait"] },
   ResumingNotification: { required: ["agentID", "isResuming"], optional: ["project"] },
@@ -25076,10 +24615,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SetHelperLimitsRequest: { required: ["folder", "limits"], optional: ["project"] },
   SetLevelsRequest: { required: ["agentID", "levels"], optional: ["project"] },
   SetLimitsRequest: { required: [], optional: ["perAgent", "daily", "perAgentTokens", "dailyTokens"] },
-  SetMutedRequest: { required: ["agentID", "muted"], optional: ["project"] },
   SetOptionRequest: { required: ["agentID", "optionID", "value"], optional: ["project"] },
   SetPRCostCommentRequest: { required: ["folder", "prCostComment"], optional: ["project"] },
-  SetParentRequest: { required: ["agentID", "placement"], optional: ["project", "parentID", "expectedRevision"] },
   SetPinnedRequest: { required: ["folder", "pinned"], optional: ["project"] },
   SetPriorityRequest: { required: ["agentID"], optional: ["project", "priority"] },
   SetProviderRequest: { required: ["runtimeID", "providerID"], optional: [] },
@@ -25179,7 +24716,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SpendRequest: { required: ["range"], optional: ["exportCSV"] },
   SpendTotal: { required: ["key", "cost"], optional: ["shared"] },
   StartOptions: { required: ["values", "extraArguments"], optional: [] },
-  StartRequest: { required: ["runtimeID", "cwd", "prompt", "attachments", "startOptions", "additionalDirectories", "mcpServers"], optional: ["project", "draftID", "worktree", "requestID", "sandbox", "priority", "persona", "levels", "purpose", "accountID", "voice", "startedFrom", "startedVia", "autoChose", "parentID", "worksOn"] },
+  StartRequest: { required: ["runtimeID", "cwd", "prompt", "attachments", "startOptions", "additionalDirectories", "mcpServers"], optional: ["project", "draftID", "worktree", "requestID", "sandbox", "priority", "persona", "autopilotLane", "levels", "purpose", "accountID", "voice", "startedFrom", "startedVia", "autoChose", "parentID", "worksOn"] },
   StartedFrom: { required: ["machine", "agent", "who"], optional: [] },
   StartedMachinePreview: { required: ["host", "name", "state", "unpushed"], optional: ["unknown"] },
   StartingPoint: { required: ["repository", "commit"], optional: [] },
@@ -25285,17 +24822,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WhatsAppPlatformRegister: { required: ["projectId", "hook", "businessAccount", "phoneNumber", "webhookSecret", "verifyToken"], optional: ["accessTokenSecret"] },
   WhatsAppPlatformVerify: { required: ["projectId", "hook", "businessAccount", "phoneNumber", "accessTokenSecret", "appSecretName", "verifyTokenSecret"], optional: [] },
   WhatsAppProjectMessage: { required: ["projectId", "topicId", "phoneNumber", "messageId", "person", "receivedAt", "text", "replyTo"], optional: [] },
-  WorkConfirmLeadRequest: { required: ["target", "folder", "session"], optional: ["project"] },
-  WorkLead: { required: ["target", "session", "machine", "state", "version", "updatedAt"], optional: [] },
-  WorkLeadAnswer: { required: [], optional: ["lead", "autopilot", "conflicts", "cutover", "waitingFor"] },
-  WorkLeadClaim: { required: ["session", "machine", "state"], optional: [] },
-  WorkLeadRefusal: { required: ["code", "message"], optional: [] },
-  WorkLeadRequest: { required: ["target", "folder"], optional: ["project"] },
   WorkReport: { required: ["outcome", "message", "at"], optional: ["block"] },
-  WorkSetIssueLeadAutopilotRequest: { required: ["target", "folder", "autopilot"], optional: ["project"] },
-  WorkStartLead: { required: [], optional: ["lead", "started", "refusal"] },
-  WorkStartLeadRequest: { required: ["target", "folder", "requestId"], optional: ["project", "start", "runtimeId"] },
-  Workflow: { required: ["workflowID", "folder", "name", "triggers", "mode", "prompt", "unknownFields", "settings"], optional: ["problem", "cooldown", "hours", "enabled", "archived", "whenDone", "continueWhenBack", "muted", "runsOn", "to", "deliver", "until", "for", "match", "endMessage", "holdStarts", "holdStartsExceptHigh", "priority"] },
+  Workflow: { required: ["workflowID", "folder", "name", "triggers", "mode", "prompt", "unknownFields", "settings"], optional: ["problem", "cooldown", "hours", "enabled", "archived", "whenDone", "continueWhenBack", "runsOn", "to", "deliver", "until", "for", "match", "endMessage", "holdStarts", "holdStartsExceptHigh", "priority"] },
   WorkflowApproval: { required: ["digest", "isNew"], optional: ["note"] },
   WorkflowApproveRequest: { required: ["folder", "workflowID", "digest"], optional: ["project"] },
   WorkflowArchiveRequest: { required: ["folder", "workflowID", "archived"], optional: ["project"] },
@@ -25307,7 +24835,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkflowHours: { required: [], optional: ["between", "days", "timeZone", "named"] },
   WorkflowLimitSettings: { required: [], optional: ["total"] },
   WorkflowMCPClearMissedRequest: { required: ["folder", "workflowID", "name"], optional: ["project", "server"] },
-  WorkflowMuteRequest: { required: ["folder", "workflowID", "muted"], optional: ["project"] },
   WorkflowRemovedNotification: { required: ["folder", "workflowID"], optional: ["project"] },
   WorkflowRequest: { required: ["folder", "workflowID"], optional: ["project"] },
   WorkflowSchedule: { required: ["minutes", "hours", "startMinute", "endMinute", "days"], optional: [] },

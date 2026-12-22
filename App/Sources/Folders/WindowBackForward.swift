@@ -53,12 +53,9 @@ extension AppModel {
         showPagePlace(in: window)
     }
 
-    /// Docs and Messages show the place Back or Forward went to (#9471): a doc or the list, a
-    /// conversation or the list. A conversation no longer in the list shows the list.
+    /// Show the conversation Back or Forward went to (#9471). If it is gone, show the list.
     private func showPagePlace(in window: FolderWindowState) {
         switch window.pick {
-        case .docs?:
-            if (docsHistory.current ?? DocsPlace()) != window.history.docs { showDocs(window.history.docs) }
         case .messages?:
             let list = messagesList(for: window)
             let id = window.history.conversation
@@ -88,7 +85,6 @@ extension AppModel {
         case .velocity: return "Velocity"
         case .cycletime: return "Cycle time"
         case .achievements: return "Achievements"
-        case .docs: return "Docs"
         case .messages: return "Messages"
         default: return ProjectWindowTitle.section(of: place.item).rawValue
         }

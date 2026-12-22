@@ -3,9 +3,8 @@ import { sendPreferencesWith } from "./preferences";
 import { computed, effect, signal, type ReadonlySignal } from "@preact/signals";
 import { pickChoices, pickedProject, shownProject, wireProject } from "./projectPick";
 import { orderedFolders } from "./sidebar";
-import type { BrowserFrame, ControlMachine, JSONValue, RuntimeAccount, RuntimeStatus, UUID, AutoMappings, AutoSettings, BusEvent, CostState, ListRequest, SandboxChoice, PolicySetBy, RuntimeAllowances, MachineJoinStatus, KeptDelivered, KeptList, UsageHistory, TimeHistory, VelocityHistory, CycleTimeHistory, FollowOnHistory, CapReached, ChannelLinkDecided, ChannelLinkRequest, ConnectReport, JoinDecided, JoinRequest, SecretsLeft, SignInDecided, PolicyView, SignInRequest, CatalogRequest, BudgetRequest, ClientPermissionSettings, LineageNode, LineageSessionIssue, PlaneMoveReport, WebRemoteStatus, ControlMove, ControlCapacityCopy, MachineGroupSummary } from "../protocol/generated";
+import type { BrowserFrame, ControlMachine, JSONValue, RuntimeAccount, RuntimeStatus, UUID, AutoMappings, AutoSettings, BusEvent, CostState, ListRequest, SandboxChoice, PolicySetBy, RuntimeAllowances, MachineJoinStatus, KeptDelivered, KeptList, UsageHistory, TimeHistory, VelocityHistory, CycleTimeHistory, FollowOnHistory, CapReached, ChannelLinkDecided, ChannelLinkRequest, ConnectReport, JoinDecided, JoinRequest, SecretsLeft, SignInDecided, PolicyView, SignInRequest, CatalogRequest, BudgetRequest, ClientPermissionSettings, LineageNode, PlaneMoveReport, WebRemoteStatus, ControlMove, MachineGroupSummary } from "../protocol/generated";
 import { takeMove } from "./controlMove";
-import { takeLook } from "./controlPlaneMachine";
 import { type Link } from "../wire/link";
 import type { FolderGoneAsk } from "./missingFolder";
 import type { HostNote } from "./hostNotes";
@@ -150,11 +149,6 @@ export class Store extends Work {
       if (method === "control/moveChanged") {
         // A move of the control plane changed its step (#6614).
         if (params) takeMove(params as ControlMove);
-        return;
-      }
-      if (method === "control/capacityChanged") {
-        // A copy of the control plane changed its level (#6592).
-        if (params) takeLook(params as ControlCapacityCopy);
         return;
       }
       if (method === "control/providersChanged") {
@@ -391,16 +385,6 @@ export class Store extends Work {
 
   /** While the sidebar searches for #<n>: the issue each session on it is on, by its id (lineage/sessions, #3899). */
   readonly issueSessions = signal<Record<string, LineageNode>>({});
-
-  /** While the sidebar searches for #<n>: the issue, then its sub-issues in the epic's order, from each
-   *  host that said them, each once (#3900). More than one is an epic, whose sessions the sidebar groups. */
-  readonly issueHeadings = signal<LineageSessionIssue[]>([]);
-
-  /** A lead's epic progress, "5/7", by host and session id (#3270), for its sidebar row. */
-  readonly leadProgress = signal<Record<string, string>>({});
-
-  /** The state and labels each lead was last asked at: asked again when they change, as a lead wakes for each child. */
-  readonly leadAsked = new Map<string, string>();
 
   /** This device's copy of a chat (#4790), set by `startLocalCopy`: read before a chat with nothing held is asked for. */
   readCopy: ((session: string) => Promise<TranscriptCopy | null | undefined>) | undefined;

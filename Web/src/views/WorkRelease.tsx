@@ -18,13 +18,13 @@ import {
   runtimesWords, stateWords,
 } from "../model/workRelease";
 import { lineageUrl } from "../model/lineage";
-import { planSessions } from "../model/epicPlan";
+import { nodeSessions } from "../model/workSessions";
 import { allRows, askKey, loadList, workList } from "../model/workLists";
 import { go, routeHash } from "../route";
 import { buildsRunLinkHelp, buildsRunLinkQuery } from "../model/builds";
 import { PlaceholderRows, RefreshButton, StateIcon, WorkFooter } from "./WorkParts";
 import { noLineage, pageFooterState, type FooterState } from "../model/workFooter";
-import { Choice, OpenGlyph, ReleaseChip, ReleaseGlyph, SideSection, Stepper, WorkRowView, WorkSession, pictureReader } from "./Work";
+import { Choice, OpenGlyph, ReleaseChip, ReleaseGlyph, SideSection, Stepper, WorkRowView, WorkSession } from "./Work";
 import { Icon } from "./Icon";
 import { DeployRows } from "./WorkDeploys";
 import { deployedRows, noDeploys, targetsWords } from "../model/deployRows";
@@ -114,7 +114,7 @@ export function WorkReleasePage({ store, ref }: { store: Store; ref: string }) {
     .find((name) => name) || id;
   const lineageLine = (figures.value && figuresWords(figures.value)) ?? lineageWords(row?.lineage);
   const runtimes = figures.value ? runtimesWords(figures.value, runtimeName) : undefined;
-  const sessions = planSessions(node, g?.links ?? [], rollup.value);
+  const sessions = nodeSessions(node, g?.links ?? [], rollup.value);
   const stages = g ? pipeline(node, g) : [];
   // Build trends at the release's CI run, on Reports ▸ Delivery ▸ Builds (#5180).
   const run = g?.links.find((l) => l.rel === "builds" && l.to.kind === node.kind && l.to.ref === node.ref && l.from.kind === "ci-run")?.from;
@@ -136,7 +136,7 @@ export function WorkReleasePage({ store, ref }: { store: Store; ref: string }) {
         <button type="button" class="link" onClick={() => { filter.value = allPulls; }}>Clear filters</button></p>
     ) : (
       <ul class="work-rows work-item-rows work-release-pulls">
-        {shown.map((r) => <WorkRowView key={r.node.ref} row={r} several={false} dim={false} pick={(label) => set({ label })} read={pictureReader(store, r.host)} open={() => openPull(r.node.ref)} />)}
+        {shown.map((r) => <WorkRowView key={r.node.ref} row={r} several={false} dim={false} open={() => openPull(r.node.ref)} />)}
       </ul>
     );
   const pullsFilters = pulls !== undefined && pulls.length > 0 && (

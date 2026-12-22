@@ -60,21 +60,17 @@ protocol WorkModel: AnyObject, Sendable {
     /// A page of the lineage nodes of a kind, from the control plane; nil with none.
     func reportNodes(_ query: DaemonAPI.ReportNodesQuery) async throws -> DaemonAPI.ReportNodes?
     /// Goes up on each new issue, pull request or Autopilot event this app hears (#9468): Next and
-    /// Autopilot activity read again. 0 where the app hears none.
+    /// Next reads again. 0 where the app hears none.
     var workChanges: Int { get }
     /// What a node is linked to, `depth` links away (1 to 4).
     func lineageWalk(_ node: DaemonAPI.LineageNode, depth: Int, on host: MachineRef) async throws -> DaemonAPI.LineageGraph
     func lineageCost(_ node: DaemonAPI.LineageNode, on host: MachineRef) async -> DaemonAPI.LineageCostRollup?
-    /// An issue's or an epic's estimate from past work (#3560); nil where the machine cannot make one.
+    /// An issue's estimate from past work (#3560); nil where the machine cannot make one.
     func lineageEstimate(_ node: DaemonAPI.LineageNode, on host: MachineRef) async -> DaemonAPI.LineageEstimate?
-    /// An epic's forecast (#4527): when it lands and its estimate to complete; nil where the machine cannot make one.
-    func lineageForecast(_ node: DaemonAPI.LineageNode, on host: MachineRef) async -> DaemonAPI.LineageForecast?
     /// A session's title, or nil when this app does not know the session.
     func workSessionTitle(_ id: UUID) -> String?
-    /// A session's state, or nil when this app does not know the session (#3268, a plan's marks).
+    /// A session's state, or nil when this app does not know the session.
     func workSessionState(_ id: UUID) -> AgentState?
-    /// The session that leads an epic, of those this app knows (#3269, an epic's page); nil with none.
-    func workLead(of epic: DaemonAPI.LineageNode) -> Agent?
     /// The sessions this app knows, of every machine (#4115).
     var workAgents: [Agent] { get }
     /// Show a session's chat.
@@ -100,6 +96,19 @@ protocol WorkModel: AnyObject, Sendable {
 }
 
 extension WorkModel {
+    /// Opens the usual Start Agent form, unless a session already works on the issue.
+    func offerIssueStart(_ node: DaemonAPI.LineageNode, on host: MachineRef) async throws -> String? {
+        let detail = try await forgeItem(node, cursor: nil, on: host)
+        guard detail.item.state == "open", detail.item.onHold != true else { return nil }
+        guard let start = detail.start, let folder = detail.item.folder else {
+            return "No folder on this machine can start an agent for this issue."
+        }
+        let refs = start.worksOn ?? SessionWorkRefs.input(of: detail.item).map { [$0] } ?? []
+        guard !WorkSessions.hasActiveSession(on: refs, in: workAgents) else { return nil }
+        return offerStart(AppViewStart(prompt: start.prompt, worktree: start.worktree, worksOn: start.worksOn),
+                          in: FolderKey(host: host, folder: URL(fileURLWithPath: folder)))
+    }
+
     var isOwnWindow: Bool { false }
     var isProjectWindow: Bool { false }
     var workProjects: [WorkList.Project] { [] }

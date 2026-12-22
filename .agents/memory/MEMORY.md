@@ -32,7 +32,6 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Integration videos (#1793)](integration-videos-1793.md) — a scripted video per integration, tokens blurred + revoked, private YouTube up…
 - [Lanes follow CI time](lanes-follow-ci-time.md) — Alex 2026-11-01: up to 7 lanes (was 4); open-PR limit 6; folder limits are Alex's; CI-to-merge past ~15m means fewer
 - [Launch the app with a clean environment](launch-the-app-with-a-clean-environment.md) — `open` from this session leaks CLAUDE_* into th…
-- [Lead waits 30m on many events](lead-waits-30m-on-many-events.md) — until_minutes 30; pr.merged + pr.blocked (#5433) + agent.f…
 - [leftover-launchd-jobs-look-like-crashes](leftover-launchd-jobs-look-like-crashes.md) — An app that "keeps crashing" every ~60s with no crash report is usually a leftover launchctl-submitted helper 
 - [Local first, no cloud login](local-first-no-cloud-login.md) — every cloud service has a local version; backend store is plain files, no SQLite; client caches may use SQLite/IndexedDB (#6253)
 - [Mac is for engineers, no reports](mac-is-for-engineers-no-reports.md) — Alex 2026-11-01: reports + other people's data are web only (#3224); Mac = personal usage
@@ -96,10 +95,9 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Held calls and Mac sleep](held-calls-and-mac-sleep.md) — a call open over a sleep ends in the client's timeout; match timeouts to `pmset -g log` first (#6310)
 - [Periphery removed](periphery-removed.md) — Alex 2026-11-21 (#6526): no Swift dead-code gate; it cost ~8.5 min warm per swift-lint run and a 2.6 GB cache
 - [@AppStorage hears no key with a dot](appstorage-key-with-a-dot.md) — KVO reads a dot as a key path: a mirrored display key a view reads must have none (#6254, flag:<name>)
-- [Fix main root-cause handoff](fix-main-root-cause-handoff.md) — file a priority bug for the #4207 query and put the quarantine PR link and probable cause on it.
+- [Fix main root-cause handoff](fix-main-root-cause-handoff.md) — file a priority bug, start no lane; Autopilot or a person starts it
 - [No changed HOME for agentsd on a Mac](no-changed-home-for-agentsd-on-a-mac.md) — #6890: "Keychain Not Found" dialogs that stay; a pool-machine walk needs Linux
 - [Scratch server host on the Mac](scratch-server-host-on-the-mac.md) — a second agentsd as a server by a Go overlay; a fake HOME alone raises a Keychain dialog
-- [autopilot-lead-restart](autopilot-lead-restart.md) — Autopilot replaces a stalled lead; cancelled = person's stop, never restarted
 - [Second scratch host by a second root](second-scratch-host-by-a-second-root.md) — an online second machine for a walk: agentsd on its own root, real HOME, --control-code + --host-name; set-up records are store files (#7558)
 - [Control calls through the scratch web page](control-calls-through-the-scratch-web-page.md) — rpc.py reaches only the host; send providers/add (a preset's api) or machineGroups/* over the paired page's WebSocket
 - [Xcode tests see a mapped #filePath](xcode-tests-see-a-mapped-filepath.md) — build-cache.sh maps it to /^worktree; pass the root by TEST_RUNNER_ env (#8629)
@@ -112,6 +110,7 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [go2lean proofs](go2lean-proofs.md) — Lean sits next to Go source; gen ./... then check under "build"
 - [Runtime-made worktrees](runtime-made-worktrees.md) — OpenCode worktrees live in runtimes/opencode/data/opencode/worktree, not .agents/worktrees; swept on archive since #9185
 - [Scratch Coder deployment](coder-scratch-deployment.md) — darwin coder + zonky arm64 PostgreSQL; authcheck needs organization_id; a scoped key cannot revoke itself (#9829); agent in the devbox, loopback access URL for OAuth (#9831)
-- [No feature flags](no-feature-flags.md) — Alex 2026-12-20: thin slices on for everyone, no flag, no design gates; rule change waits on #10029
+- [No feature flags](no-feature-flags.md) — Alex 2026-12-20: thin slices on for everyone, no flag, no design gates
 - [Walk reads slow list sweeps](walk-reads-slow-list-sweeps.md) — each AX read (find/tree/press/sweep TEXT) makes SwiftUI List scrolls slower; sweep with no TEXT on a fresh launch (#10079)
 - [Lock join cards are in a project window](lock-join-cards-are-in-a-project-window.md) — open the project, press the folded browser line, Compare Digits, Approve; flags via preferences/set
+- [No epics, no leads](no-epics-no-leads.md) — Alex 2026-12-21: Autopilot starts a lane per issue in forge/next order, label filter; #10151–#10155

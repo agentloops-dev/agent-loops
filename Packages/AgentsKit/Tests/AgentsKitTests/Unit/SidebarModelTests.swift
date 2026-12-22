@@ -303,37 +303,6 @@ struct SidebarModelTests {
         #expect(SidebarFolderFold(key, label: "api", in: model, isOpen: false).sessions.isEmpty)
     }
 
-    /// #3900: a search for an epic lists what it found under each issue, the epic's own
-    /// first, then the children in the epic's order; live before archived; a session no
-    /// host placed (found by its title) under the epic; no smart row takes one.
-    @Test func aSearchForAnEpicGroupsItsSessionsUnderEachIssue() {
-        let model = AgentsModel()
-        let lead = started(api, .running, "lead", at: 1)
-        let lane = started(api, .finished, "lane", at: 2)
-        let merged = started(api, .archived, "merged", at: 3)
-        let named = started(api, .finished, "Work on #40", at: 4)
-        let other = started(api, .finished, "other", at: 5)
-        model.replaceAgents([lead, lane, merged, named, other])
-        let node = { (n: Int) in DaemonAPI.LineageNode(kind: "issue", ref: "github:o/r#\(n)") }
-        model.searchFinds["#40"] = SessionSearchFinds()
-        model.noteIssueSessions(DaemonAPI.LineageSessions(
-            matches: [.init(agentID: lead.id, on: node(40)), .init(agentID: lane.id, on: node(42)),
-                      .init(agentID: merged.id, on: node(41))],
-            issues: [.init(node: node(40), title: "Epic"), .init(node: node(41)), .init(node: node(42), title: "Second")]),
-            for: "#40")
-
-        let fold = SidebarFolderFold(key, label: "api", in: model, query: "#40", isOpen: false)
-        #expect(fold.issueGroups.map(\.title) == ["#40 Epic", "#41", "#42 Second"])
-        #expect(fold.issueGroups.map { $0.sessions.map(\.id) } == [[named.id, lead.id], [merged.id], [lane.id]])
-        #expect(fold.sessions.isEmpty && fold.archived.isEmpty)
-        #expect(SidebarSmartRow.working.agents(in: model, folders: [key], query: "#40").isEmpty)
-        #expect(SidebarSmartRow.working.agents(in: model, folders: [key]).map(\.id) == [lead.id])
-
-        // An issue with no sub-issues, or another search, keeps one list.
-        model.searchFinds["#40"]?.issueHeadings = [.init(node: node(40))]
-        #expect(SidebarFolderFold(key, label: "api", in: model, query: "#40", isOpen: false).issueGroups.isEmpty)
-    }
-
     /// The smart rows gather across every folder (#495), by what each session wants.
     @Test func smartRowsGatherAcrossFolders() {
         let model = AgentsModel()
@@ -392,80 +361,21 @@ struct SidebarModelTests {
         model.replaceAgents([asking])
         let request = NeedRequest(id: UUID(), kind: .decide, source: "question", title: "Which port?", folder: api,
                                   askedBy: asking.id, askedAt: Date(timeIntervalSince1970: 10))
-        var later = NeedRequest(id: UUID(), kind: .decide, source: "question", title: "Which name?", folder: api,
-                                askedBy: asking.id, askedAt: Date(timeIntervalSince1970: 20))
-        later.deferred = .init(until: Date(timeIntervalSince1970: 1000), at: Date(timeIntervalSince1970: 20))
-        model.replaceRequests([request, later])
+        model.replaceRequests([request])
         let folders = [key, FolderKey(host: other, folder: api)]
 
         let rows = SidebarSmartRow.needsYou.requests(in: model, folders: folders)
         #expect(rows.map(\.request.id) == [request.id])
         #expect(rows.map(\.folder) == [key])
-        #expect(SidebarSmartRow.needsYou.laterRequests(in: model, folders: folders).map(\.request.id) == [later.id])
         #expect(SidebarSmartRow.needsYou.count(in: model, folders: folders) == 1)
         #expect(SidebarSmartRow.needsYou.count(in: model, folders: folders, on: [.needsYou]) == 1)
     }
 
-    /// Later (#4234): a deferred request leaves Needs You's rows, its count and the badge,
-    /// and its asker is not a session row there either; it is a row of Later, which keeps
-    /// Needs You drawn on its own. Bring back now puts it back.
-    @Test func aDeferredRequestIsInLaterAndInNoCount() {
-        let model = AgentsModel()
-        let asking = started(api, .waitingOnUser, "asking", at: 1)
-        model.replaceAgents([asking])
-        var request = NeedRequest(id: UUID(), kind: .decide, source: "question", title: "Which port?", folder: api,
-                                  askedBy: asking.id, waiters: [.init(agent: asking.id, since: t0)], askedAt: t0)
-        model.replaceRequests([request])
-        #expect(SidebarSmartRow.needsYou.count(in: model, folders: [key]) == 1)
-
-        request.deferred = .init(atMac: true, at: t0)
-        model.apply(.requestChanged(request))
-        #expect(SidebarSmartRow.needsYou.requests(in: model, folders: [key]).isEmpty)
-        #expect(SidebarSmartRow.needsYou.agents(in: model, folders: [key]).isEmpty)
-        #expect(SidebarSmartRow.needsYou.count(in: model, folders: [key]) == 0)
-        #expect(model.attentionCount(in: key) + model.requestBadgeShift(in: api) == 0)
-        #expect(SidebarSmartRow.needsYou.laterRequests(in: model, folders: [key]).map(\.request.id) == [request.id])
-        #expect(SidebarSmartRow.needsYou.isShown(in: model, folders: [key]))
-        #expect(SidebarSmartRow.needsYou.isShown(in: model, folders: [key], query: "port"))
-
-        request.deferred = nil
-        model.apply(.requestChanged(request))
-        #expect(SidebarSmartRow.needsYou.laterRequests(in: model, folders: [key]).isEmpty)
-        #expect(SidebarSmartRow.needsYou.count(in: model, folders: [key]) == 1)
-    }
-
-    /// Later's choices (#4234): 1h, 4h, 8h and 1d on from now; At my Mac, no time. Its row
-    /// says when it comes back.
-    @Test func laterChoicesAndWhenItComesBack() throws {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
-        func at(_ day: Int, _ hour: Int) -> Date {
-            calendar.date(from: DateComponents(year: 2026, month: 11, day: day, hour: hour))!
-        }
-        let noon = at(10, 12)
-        #expect(NeedRequest.Later.timed.map(\.short) == ["1h", "4h", "8h", "1d"])
-        #expect(NeedRequest.Later.hour.until(from: noon) == at(10, 13))
-        #expect(NeedRequest.Later.fourHours.until(from: noon) == at(10, 16))
-        #expect(NeedRequest.Later.eightHours.until(from: noon) == at(10, 20))
-        #expect(NeedRequest.Later.day.until(from: noon) == at(11, 12))
-        #expect(NeedRequest.Later.atMac.until(from: noon) == nil)
-        #expect(NeedRequest.Later.atMac.params(id: UUID(), now: noon).atMac == true)
-
-        #expect(NeedRequest.Deferral(atMac: true, at: noon).back(now: noon, calendar: calendar) == "At my Mac")
-        #expect(NeedRequest.Deferral(until: at(10, 18), at: noon).back(now: noon, calendar: calendar).hasPrefix("Back at "))
-        #expect(NeedRequest.Deferral(until: at(11, 9), atMac: true, at: noon).back(now: noon, calendar: calendar)
-            .hasPrefix("Back tomorrow at "))
-        #expect(NeedRequest.Deferral(until: at(11, 9), atMac: true, at: noon).back(now: noon, calendar: calendar)
-            .hasSuffix(" or at my Mac"))
-        #expect(NeedRequest.Deferral(until: at(14, 9), at: noon).back(now: noon, calendar: calendar).hasPrefix("Back on "))
-    }
-
-    /// A request read off the wire keeps its deferral (#4233).
-    @Test func aRequestDecodesItsDeferral() throws {
+    /// A request from an older host still decodes as open.
+    @Test func aRequestDecodesWithLegacyDeferral() throws {
         let json = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","kind":"decide","source":"question","state":"open","title":"t","detail":{},"folder":"file:///tmp/a/","waiters":[],"askedAt":784468800,"deferred":{"atMac":true,"at":784468800,"by":{"user":"alex"}}}"#
         let request = try JSONValue.parse(Data(json.utf8)).decode(NeedRequest.self)
-        #expect(request.deferred?.atMac == true)
-        #expect(request.deferred?.by?.user == "alex")
+        #expect(request.state == .open)
     }
 
     /// A terminal's agents-secret (#4179) has no session and no folder of the sidebar: Needs

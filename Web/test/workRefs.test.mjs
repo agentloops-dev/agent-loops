@@ -5,7 +5,6 @@ import { load } from "./load.mjs";
 
 const work = await load("src/model/work.ts");
 const value = await load("src/model/value.ts");
-const lead = await load("src/model/leadProgress.ts");
 
 test("work refs: the full form reads as the old form did", () => {
   for (const [full, old] of [
@@ -21,13 +20,6 @@ test("work refs: the full form reads as the old form did", () => {
     assert.equal(value.nodeUrl({ kind, ref: full }), value.nodeUrl({ kind, ref: old }), full);
   }
   assert.equal(work.repoName("github:repo:#alexec/agents"), "alexec/agents");
-});
-
-test("work refs: a lead's epic is found by its session's id, with or without its project", () => {
-  const to = { kind: "issue", ref: "github:issue:alexec/agents#7" };
-  const links = [{ from: { kind: "session", ref: "agents:session:alexec/agents#A1" }, to, rel: "works-on", source: "start", at: 1 }];
-  assert.deepEqual(lead.leadEpic("A1", links), to);
-  assert.deepEqual(lead.leadEpic("A1", [{ ...links[0], from: { kind: "session", ref: "session:A1" } }]), to);
 });
 
 const { workRefItem, workRefURL } = await load("src/model/workRefWords.ts");

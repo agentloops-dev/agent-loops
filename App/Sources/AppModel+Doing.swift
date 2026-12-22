@@ -193,39 +193,6 @@ extension AppModel {
         if !answer.isRepository { draftWorktree = nil }
     }
 
-    /// The personas the draft folder offers (#760). A host too old to know the method
-    /// offers none, and the choice is not drawn.
-    func loadDraftPersonas() async {
-        guard let key = draftFolderKey else { return }
-        draftPersonasAnswered = false
-        let answered = try? await draftHostClient.callWithin(StartPageAsks.patience(for: DaemonAPI.Method.personasList),
-                                                             DaemonAPI.Method.personasList,
-                                                             DaemonAPI.PersonasListRequest(folder: key.folder),
-                                                             returning: [Persona].self)
-        guard key == draftFolderKey else { return }
-        let listed = answered ?? []
-        draftPersonas = listed
-        draftPersonasAnswered = answered != nil
-        if let draftPersona, !listed.contains(where: { $0.id == draftPersona && $0.problem == nil }) {
-            self.draftPersona = nil
-        }
-        // The one picked by hand in the last folder, when this one has it (#9437).
-        if let kept = keptDraftPersona {
-            keptDraftPersona = nil
-            if answered != nil, let persona = BackgroundStart.keptPersona(kept, in: listed) { choosePersona(persona) }
-        }
-        draftPromptChanged(draftPromptWords)
-    }
-
-    /// The draft's prompt as it is typed (#4559): while the pick is live, the persona its words
-    /// name is picked as a hand pick is, and none when no word matches.
-    func draftPromptChanged(_ text: String) {
-        draftPromptWords = text
-        guard draftPersonaAuto else { return }
-        let pick = Persona.autoPick(text, among: draftPersonas)
-        if pick?.persona.id != draftPersona { choosePersona(pick?.persona, auto: true) }
-    }
-
     func agentConfigEditorFiles(on host: MachineRef, folder: URL?, kind: DaemonAPI.AgentConfigEditorKind)
         async -> [DaemonAPI.AgentConfigEditorFile]? {
         let request = DaemonAPI.AgentConfigEditorRequest(folder: folder, kind: kind)
@@ -244,28 +211,6 @@ extension AppModel {
         } catch { return describe(error) }
     }
 
-    /// Pick a kind of session (#760): every setting it names is set, and every one it
-    /// leaves out stays as the form has it. Nil picks none, and changes nothing else. A
-    /// pick by hand sticks for the draft (#4559): typing no longer moves it.
-    func choosePersona(_ persona: Persona?, auto: Bool = false) {
-        if !auto { draftPersonaAuto = false }
-        draftPersona = persona?.id
-        pendingPersona = nil
-        guard let persona else { return }
-        if let runtimeID = persona.settings.runtimeID, runtimeID != draftRuntimeID,
-           availableRuntimes.contains(where: { $0.runtime.id == runtimeID }) {
-            draftRuntimeID = runtimeID
-            pendingPersona = persona
-            Task { await loadDraftOptions() }
-            return
-        }
-        if draftOptions.isEmpty {
-            pendingPersona = persona
-        } else {
-            draftChosen.merge(persona.choices(against: draftOptions)) { _, new in new }
-        }
-    }
-
     /// What the open agent's folder has, for the Worktree choice on its page (053).
     func loadAgentWorktrees(of agent: Agent) async {
         let folder = agent.folderPath
@@ -273,7 +218,7 @@ extension AppModel {
                                                                 DaemonAPI.WorktreesListRequest(folder: folder),
                                                                 returning: DaemonAPI.WorktreesListResponse.self))
             ?? .notARepository
-        agentWorktrees[folder] = answer
+        agentWorktrees[FolderKey(host: agent.host, folder: folder)] = answer
     }
 
     /// Move an agent, or with no target take back the move that is waiting (053). Made
@@ -398,11 +343,6 @@ extension AppModel {
             applyDraftLevel(.model)
             applyDraftLevel(.permission)
         }
-        // Over the mode remembered, because the persona was picked after it (#760).
-        if let persona = pendingPersona, !draftOptions.isEmpty {
-            draftChosen.merge(persona.choices(against: draftOptions)) { _, new in new }
-            pendingPersona = nil
-        }
     }
 
     /// The runtime starting behind a form drawn from memory has answered at last, and
@@ -456,7 +396,7 @@ extension AppModel {
                                              additionalDirectories: moved ? [] : draftFolders,
                                              mcpServers: draftServers,
                                              worktree: moved ? nil : draftWorktree,
-                                             sandbox: draftSandbox, persona: draftPersona,
+                                             sandbox: draftSandbox,
                                              accountID: isAutoDraft || moved ? nil : draftAccountChoices?.sent(draftAccountID),
                                              voice: voice ? true : nil,
                                              levels: Levels(model: draftLevels.model, permission: draftLevels.permission,
@@ -485,8 +425,7 @@ extension AppModel {
                 draftMachineOS = nil
             }
             // The next draft starts live again (#4559, #4721).
-            draftPersonaAuto = true
-            draftPromptChanged("")
+            draftPromptWords = ""
             // The last folder used is the one a session was started in, from any window (#2160).
             rememberNewSessionFolder(FolderKey(host: host, folder: startCwd))
             // Back to the folder, and the list fetched again: the start may

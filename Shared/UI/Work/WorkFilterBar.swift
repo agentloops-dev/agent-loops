@@ -17,6 +17,8 @@ struct WorkFilterBar<Menus: View, More: View, Trailing: View>: View {
     @ViewBuilder var more: () -> More
     /// Sort, at the trailing edge.
     @ViewBuilder var trailing: () -> Trailing
+    /// The new main window's Work (#10012) has Find in the toolbar: the bar then has no field of its own.
+    @Environment(\.workFindInToolbar) private var findInToolbar
 
     var body: some View {
         if compact {
@@ -55,8 +57,10 @@ struct WorkFilterBar<Menus: View, More: View, Trailing: View>: View {
 
     private func line(search: Double, folded: Bool) -> some View {
         HStack(spacing: 14) {
-            WorkSearchField(prompt: WorkLook.searchPrompt(kind), text: $text)
-                .frame(width: search)
+            if !findInToolbar {
+                WorkSearchField(prompt: WorkLook.searchPrompt(kind), text: $text)
+                    .frame(width: search)
+            }
             menus(folded)
             if folded {
                 moreMenu
@@ -209,4 +213,11 @@ struct WorkRefreshButton: View {
         .keyboardShortcut("r", modifiers: .command)
         .paperToolbarButton()
     }
+}
+
+extension EnvironmentValues {
+    /// Set by the new main window's Work (#10012): a list's Find field is in the toolbar, not in its filter bar.
+    @Entry var workFindInToolbar = false
+    /// Set by the new main window's Work (#10012): the window's title for every tab and item page.
+    @Entry var workPageTitle: String?
 }

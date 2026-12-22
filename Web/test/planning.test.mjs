@@ -1,4 +1,4 @@
-// Reports ▸ Planning's words (#4528): what comes next, from lineage/forecast, and how the forecasts scored.
+// Reports ▸ Planning's words (#4528): what comes next, from lineage/forecast.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./load.mjs";
@@ -33,20 +33,9 @@ test("each allowance once, the newest reading from any machine", () => {
   assert.deepEqual(merged.map((m) => [m.credentialKey, m.used]), [["claude:me", 0.4], ["codex:me", 0.1]]);
 });
 
-test("a service level and an epic's landing", () => {
+test("a service level", () => {
   assert.equal(p.serviceLevelLine({ level: "story", closed: 31, p50Seconds: 2 * 3600, p85Seconds: 6 * 3600 }),
     "Stories: half within 2 hours, 85% within 6 hours (31 landed)");
-  const f = { at: wire(now), windowDays: 14, landings: 40, burn: [], serviceLevels: [],
-    lands: { p50: wire(now + 3 * day), p85: wire(now + 4 * day), open: 6, closed: 2, stepsLeft: 2, share: 0.06, groups: 9 },
-    toComplete: { cost: range(60, 40, 90), ratio: 1.2, closed: 3, leadRatio: 0.3, loaded: range(80, 50, 120) } };
-  assert.match(p.landsLine(f, now), /^6 open children: P50 .+, P85 .+ · \$40 to \$90, typically \$60 \(about \$80 all in\) to complete$/);
-  assert.equal(p.landsLine({ ...f, lands: undefined, toComplete: undefined, noForecast: "Too few closed epics" }, now), "Too few closed epics");
-});
-
-test("how the kept forecasts scored", () => {
-  assert.equal(p.forecastScoreLine({ epics: 11, p50Held: 6, p85Held: 9, errorDays: 1 }),
-    "The P85 landing date held 9 of 11 epics (it should hold about 85%); the P50 held 6 of 11 (about half); the P50 was off by a median of 1 day");
-  assert.equal(p.forecastScoreLine(undefined), undefined);
 });
 
 test("the cost all in, with the overhead ratio", () => {

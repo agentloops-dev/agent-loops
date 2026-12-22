@@ -18,7 +18,7 @@ struct AgentConfigurationView: View {
     var waiting: Set<AgentConfigurationPage> = []
     /// Read the snapshot again, after something was added from a catalogue (059).
     var refresh: () async -> Void = {}
-    /// The Skills, Personas or Workflows page has edits not saved (#2745): the container's,
+    /// The Skills or Workflows page has edits not saved (#2745): the container's,
     /// when it has ways out of its own to guard, such as Folder Settings' Done.
     var unsaved: Binding<Bool>?
     /// Whether the pane lists its pages: Project Settings' rail lists them itself (#8753).
@@ -114,7 +114,6 @@ struct AgentConfigurationView: View {
         case .skills:
             AgentConfigurationFilesPage(place: place, kind: .skills, unsaved: unsavedEdits,
                                         looks: snapshot.needsALook.filter { $0.page == .skills })
-        case .personas: AgentConfigurationFilesPage(place: place, kind: .personas, unsaved: unsavedEdits)
         case .workflows: AgentConfigurationFilesPage(place: place, kind: .workflows, unsaved: unsavedEdits)
         case .mcp: AgentsSetupPage { FolderMCPSection(place: place) }
         case .plugins: AgentsSetupPage { AgentsPluginsSection(place: place) }
@@ -125,12 +124,11 @@ struct AgentConfigurationView: View {
 
 /// Every page, in the order the pane lists them.
 enum AgentConfigurationPage: String, Hashable, CaseIterable {
-    case overview, instructions, skills, personas, workflows, mcp, plugins, other
+    case overview, instructions, skills, workflows, mcp, plugins, other
 
     init(_ kind: DaemonAPI.AgentConfigEditorKind) {
         switch kind {
         case .skills: self = .skills
-        case .personas: self = .personas
         case .workflows: self = .workflows
         }
     }
@@ -150,7 +148,6 @@ enum AgentConfigurationPage: String, Hashable, CaseIterable {
         case .overview: "Overview"
         case .instructions: "Instructions"
         case .skills: "Skills"
-        case .personas: "Personas"
         case .workflows: "Workflows"
         case .mcp: "Connectors"
         case .plugins: "Plugins"
@@ -165,17 +162,16 @@ enum AgentConfigurationPage: String, Hashable, CaseIterable {
         case .overview: nil
         case .instructions: snapshot.instructions?.exists == true ? 1 : 0
         case .skills: snapshot.skills.count
-        case .personas: snapshot.otherFiles.filter { $0.kind == .persona }.count
         case .workflows: workflows
         case .mcp: snapshot.mcp.problem == nil ? snapshot.mcp.servers.count : nil
         case .plugins: snapshot.plugins.count
-        case .other: snapshot.otherFiles.filter { $0.kind != .persona }.count
+        case .other: snapshot.otherFiles.count
         }
     }
 
     func warns(in snapshot: DaemonAPI.SharedSnapshot) -> Bool {
         switch self {
-        case .overview, .other, .personas, .workflows: false
+        case .overview, .other, .workflows: false
         case .instructions: snapshot.warns(.instructions)
         case .skills: snapshot.warns(.skills)
         case .mcp: snapshot.warns(.mcp)
@@ -234,9 +230,9 @@ private struct SharedEmptyState: View {
     private var words: String {
         switch place {
         case .you:
-            "Put things in ~/.agents once and every agent gets them, on every runtime: AGENTS.md for instructions · skills/ · personas/ · workflows/ · mcp.json for connectors · plugins/"
+            "Put things in ~/.agents once and every agent gets them, on every runtime: AGENTS.md for instructions · skills/ · workflows/ · mcp.json for connectors · plugins/"
         case .folder:
-            "Put things in this folder’s .agents and every agent here gets them, and everyone who clones it: skills/ · personas/ · workflows/ · mcp.json for connectors · plugins/. Its instructions are AGENTS.md at the top of the folder."
+            "Put things in this folder’s .agents and every agent here gets them, and everyone who clones it: skills/ · workflows/ · mcp.json for connectors · plugins/. Its instructions are AGENTS.md at the top of the folder."
         }
     }
 }

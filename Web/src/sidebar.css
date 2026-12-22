@@ -56,12 +56,12 @@
    and a grey count, and its workflows one level in. Measured from a session's row (#1079): its 8px
    edge, then the chevron in the 18px mark column, the word at the title (8px on), and each
    workflow's mark under the word. */
-.with-sidebar details:is(.workflows, .sessions, .later) > summary { display: flex; align-items: baseline; list-style: none; cursor: pointer;
+.with-sidebar details:is(.workflows, .sessions) > summary { display: flex; align-items: baseline; list-style: none; cursor: pointer;
   padding: 5px 8px; font-size: var(--type-fine); color: color-mix(in srgb, currentColor 60%, transparent); }
-.with-sidebar details:is(.workflows, .sessions, .later) > summary::-webkit-details-marker { display: none; }
-.with-sidebar details:is(.workflows, .sessions, .later) > summary::before { content: "›"; display: inline-block; width: 18px; margin-right: 8px; text-align: center; opacity: 0.7; }
-.with-sidebar details:is(.workflows, .sessions, .later)[open] > summary::before { content: "⌄"; }
-.with-sidebar details:is(.workflows, .sessions, .later) > summary .count { margin-left: auto; font-variant-numeric: tabular-nums; }
+.with-sidebar details:is(.workflows, .sessions) > summary::-webkit-details-marker { display: none; }
+.with-sidebar details:is(.workflows, .sessions) > summary::before { content: "›"; display: inline-block; width: 18px; margin-right: 8px; text-align: center; opacity: 0.7; }
+.with-sidebar details:is(.workflows, .sessions)[open] > summary::before { content: "⌄"; }
+.with-sidebar details:is(.workflows, .sessions) > summary .count { margin-left: auto; font-variant-numeric: tabular-nums; }
 .with-sidebar details.workflows .row.workflow .pick { padding-left: calc(8px + 26px); }
 .with-sidebar details.workflows .workflow-group-heading { display: flex; padding: 5px 8px 3px 34px;
   font-size: var(--type-fine); color: color-mix(in srgb, currentColor 60%, transparent); }
@@ -69,13 +69,6 @@
 /* A folder's sessions under its Sessions row (#2312): one level in, as the workflows; a child one more a level. */
 .with-sidebar details.sessions .nav-item > .row.session { padding-left: calc(8px + 26px); }
 .with-sidebar details.sessions .nav-item.child > .row.session { padding-left: calc(8px + 26px + 26px * var(--indent, 1)); }
-/* A search for an epic (#3900): a heading for each issue, one level in as the Sessions row's title, its rows one more. */
-.with-sidebar .issue-group-heading { display: flex; gap: 6px; padding: 5px 8px 3px 34px;
-  font-size: var(--type-fine); color: color-mix(in srgb, currentColor 60%, transparent); }
-.with-sidebar .issue-group-heading .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.with-sidebar .issue-group-heading .count { margin-left: auto; font-variant-numeric: tabular-nums; }
-.with-sidebar .issue-group .nav-item > .row.session { padding-left: calc(8px + 26px); }
-.with-sidebar .issue-group .nav-item.child > .row.session { padding-left: calc(8px + 26px + 26px * var(--indent, 1)); }
 
 /* The groups at the top (#495): Pinned, Needs You, Working, Unread, headed and folding as Activity
    is, the count on the right, Needs You's in the attention tint. */
@@ -83,8 +76,6 @@
   color: color-mix(in srgb, currentColor 50%, transparent); }
 .with-sidebar details.smart > summary .count { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 500; }
 .with-sidebar details.smart > summary .count.needs { color: var(--tint-attention); }
-/* Needs You's folded Later group (#4236), at its end, folding as Workflows does; its rows grey. */
-.with-sidebar details.smart details.later .row.session .name { opacity: 0.7; }
 .with-sidebar details.smart > summary .last-update { margin-left: 0.5em; font-weight: 400; color: var(--paper-secondary); white-space: nowrap; }
 
 /* Which folder a row is in, after its title, under a group at the top (#495). */
@@ -96,7 +87,6 @@
 .with-sidebar .sidebar .title.placed :is(.place, .started-by, .session-priority) { flex: none; white-space: pre; }
 .with-sidebar .sidebar .title.placed .place { max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
 /* A lead's epic progress (#3270), whole after its title, in the grey of the row's second line. */
-.with-sidebar .sidebar .title.placed .lead-progress { flex: none; white-space: pre; font-weight: 400; color: var(--paper-secondary); }
 
 /* A session's mark in the sidebar (#495): an orange hand, the working ring (#2044, #2332), a list when queued,
    the breathing beacon (#2456, #2657), a pause mark (#630), a tick once done, read or not (#1323, #2363); every icon in the
@@ -111,7 +101,6 @@
 .sidebar-mark.asksToArchive { color: var(--tint-attention); font-size: var(--type-fine); }
 /* Waiting for an OK (#773): a shield, in the attention tint as the hand is, whatever its kind. */
 .sidebar-mark.approval { color: var(--tint-attention); }
-.sidebar-mark.later { color: color-mix(in srgb, var(--paper-ink) 55%, transparent); }
 /* For Review's pull requests (#3330): the accent, as a page's row; Dismiss over the time on hover. */
 .sidebar-mark.pull { color: var(--accent); }
 .nav-item.review-pull { position: relative; }
@@ -474,6 +463,9 @@ button.prominent.destructive { background: var(--paper-raised); border-color: va
 .row.quiet.faded .title { color: var(--paper-tertiary); }
 .row.quiet .row-icon { flex: none; color: var(--paper-tertiary); }
 .row-pull { flex: none; display: inline-flex; color: var(--paper-tertiary); font-size: var(--type-fine); }
+.row-pull.open { color: var(--forge-fill-open); }
+.row-pull.draft { color: var(--forge-fill-draft); }
+.row-pull.merged { color: var(--forge-fill-done); }
 .row-dot { flex: none; position: relative; width: 8px; height: 8px; border-radius: var(--radius-round); box-sizing: border-box;
   background: var(--paper-tertiary); }
 .row-dot.attention { background: var(--paper-row-dot-attention); }
