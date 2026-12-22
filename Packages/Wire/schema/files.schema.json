@@ -3039,7 +3039,7 @@
       "type": "object",
       "description": "A project connector's non-secret settings. Credentials are names in the machine's secret store.",
       "properties": {
-        "kind": { "type": "string", "enum": ["email", "github", "googlechat", "slack", "whatsapp", "sentry", "betterstack", "gitlab", "forgejo", "bitbucket"] },
+        "kind": { "type": "string", "enum": ["email", "github", "googlechat", "slack", "whatsapp", "sentry", "betterstack", "gitlab", "forgejo", "bitbucket", "azuredevops", "azureboards", "linear", "jira"] },
         "endpoint": { "type": "string" },
         "userSecret": { "type": "string" },
         "passwordSecret": { "type": "string" },

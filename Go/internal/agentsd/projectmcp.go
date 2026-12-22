@@ -208,8 +208,15 @@ func projectConnectorMCP(entry *wire.ProjectConnector, secrets map[string]string
 		if provider.SiteEnv != "" && deref(settings.Server) != "" {
 			values = []sdk.EnvVariable{{Name: provider.SiteEnv, Value: *settings.Server}}
 		}
-		if provider.Kind == "bitbucket" && deref(settings.IdentitySecret) != "" {
-			names["BITBUCKET_EMAIL"] = *settings.IdentitySecret
+		if provider.IdentityEnv != "" && deref(settings.IdentitySecret) != "" {
+			names[provider.IdentityEnv] = *settings.IdentitySecret
+		}
+		switch provider.Kind {
+		case "azureboards":
+			values = append(values, sdk.EnvVariable{Name: "AZURE_BOARDS_PROJECT", Value: settings.Endpoint})
+		case "linear":
+			workspace, _, _ := strings.Cut(settings.Endpoint, "/")
+			values = append(values, sdk.EnvVariable{Name: "LINEAR_PROJECT_WORKSPACE", Value: workspace})
 		}
 	}
 	raw := make(map[string]string, len(names))

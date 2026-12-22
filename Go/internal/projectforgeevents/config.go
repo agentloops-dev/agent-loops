@@ -6,21 +6,26 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/azureboardsmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/azuredevopsmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/bitbucketmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/forgejomcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/gitlabmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/jiramcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/linearmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 type Provider struct {
-	Kind       string
-	Argument   string
-	AuthEnv    string // Environment variable name; the credential is supplied by the machine.
-	SiteEnv    string
-	PRKind     string
-	RunKind    string
-	EventNames func() []string
+	Kind        string
+	Argument    string
+	AuthEnv     string // Environment variable name; the credential is supplied by the machine.
+	SiteEnv     string
+	IdentityEnv string
+	PRKind      string
+	RunKind     string
+	EventNames  func() []string
 }
 
 func For(kind string) (Provider, bool) {
@@ -32,8 +37,19 @@ func For(kind string) (Provider, bool) {
 		return Provider{Kind: kind, Argument: "repo", AuthEnv: "FORGEJO_TOKEN", SiteEnv: "FORGEJO_URL",
 			PRKind: "pr", RunKind: "run", EventNames: forgejomcp.EventNames}, true
 	case "bitbucket":
-		return Provider{Kind: kind, Argument: "repo", AuthEnv: "BITBUCKET_TOKEN",
+		return Provider{Kind: kind, Argument: "repo", AuthEnv: "BITBUCKET_TOKEN", IdentityEnv: "BITBUCKET_EMAIL",
 			PRKind: "pr", RunKind: "run", EventNames: bitbucketmcp.EventNames}, true
+	case "azuredevops":
+		return Provider{Kind: kind, Argument: "repo", AuthEnv: "AZURE_DEVOPS_TOKEN", SiteEnv: "AZURE_DEVOPS_URL",
+			PRKind: "pr", RunKind: "run", EventNames: azuredevopsmcp.EventNames}, true
+	case "azureboards":
+		return Provider{Kind: kind, AuthEnv: "AZURE_DEVOPS_TOKEN", SiteEnv: "AZURE_DEVOPS_URL",
+			EventNames: azureboardsmcp.EventNames}, true
+	case "linear":
+		return Provider{Kind: kind, Argument: "team", AuthEnv: "LINEAR_API_KEY", EventNames: linearmcp.EventNames}, true
+	case "jira":
+		return Provider{Kind: kind, Argument: "project", AuthEnv: "JIRA_API_TOKEN", SiteEnv: "JIRA_URL", IdentityEnv: "JIRA_EMAIL",
+			EventNames: jiramcp.EventNames}, true
 	default:
 		return Provider{}, false
 	}
@@ -49,26 +65,52 @@ func ForConnection(connection string) (Provider, bool) {
 }
 
 var scopePart = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$`)
+var azureScopePart = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_. -]{0,99}$`)
 
 func (p *Provider) ValidScope(scope string) bool {
 	if len(scope) > 240 {
 		return false
 	}
 	parts := strings.Split(scope, "/")
-	if len(parts) < 2 || p.Kind != "gitlab" && len(parts) != 2 {
+	if !p.validScopeLength(len(parts)) {
 		return false
 	}
+	check := scopePart
+	if p.Kind == "azuredevops" || p.Kind == "azureboards" {
+		check = azureScopePart
+	}
 	for _, part := range parts {
-		if !scopePart.MatchString(part) {
+		if !check.MatchString(part) || part != strings.TrimSpace(part) {
 			return false
 		}
 	}
 	return true
 }
 
+func (p *Provider) validScopeLength(length int) bool {
+	switch p.Kind {
+	case "gitlab":
+		return length >= 2
+	case "azuredevops":
+		return length == 3
+	case "jira":
+		return length == 1
+	default:
+		return length == 2
+	}
+}
+
+func (p *Provider) PollValue(scope string) string {
+	if p.Kind == "linear" {
+		_, team, _ := strings.Cut(scope, "/")
+		return team
+	}
+	return scope
+}
+
 func (p *Provider) ValidSite(site string) bool {
 	if site == "" {
-		return true
+		return p.Kind != "jira"
 	}
 	if p.SiteEnv == "" || len(site) > 240 {
 		return false
@@ -83,7 +125,7 @@ func (p *Provider) OccurrenceInScope(scope, event string, occurrence *wire.MCPOc
 	switch {
 	case strings.HasPrefix(event, "checks.") && p.Kind == "gitlab", strings.HasPrefix(event, "deploy."):
 		resource = p.RunKind
-	case strings.HasPrefix(event, "pr."), strings.HasPrefix(event, "checks."):
+	case strings.HasPrefix(event, "pr."), strings.HasPrefix(event, "checks."), strings.HasPrefix(event, "review."):
 		resource = p.PRKind
 	case strings.HasPrefix(event, "run."):
 		resource = p.RunKind

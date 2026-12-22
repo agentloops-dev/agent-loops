@@ -430,7 +430,7 @@ func cleanProjectConnector(definition *wire.ProjectConnectorDefinition) (*wire.P
 		identity := deref(definition.IdentitySecret)
 		if !provider.ValidScope(definition.Endpoint) || !provider.ValidSite(deref(definition.Server)) ||
 			!projectConnectorSecret.MatchString(definition.UserSecret) || definition.PasswordSecret != "" || definition.Subscription != nil ||
-			identity != "" && (provider.Kind != "bitbucket" || !projectConnectorSecret.MatchString(identity)) {
+			identity != "" && (provider.IdentityEnv == "" || !projectConnectorSecret.MatchString(identity)) {
 			return nil, fail(invalidParams, "Give a repository, an allowed HTTPS server and local forge secret names.")
 		}
 		clean := *definition

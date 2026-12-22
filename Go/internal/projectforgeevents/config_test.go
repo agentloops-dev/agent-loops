@@ -18,6 +18,11 @@ func TestScopedForgeReferencesMatchTheRepositoryAndEvent(t *testing.T) {
 		{"forgejo", "owner/repo", "run.completed", "run"},
 		{"bitbucket", "workspace/repo", "checks.passed", "pr"},
 		{"bitbucket", "workspace/repo", "issue.opened", "issue"},
+		{"azuredevops", "org/Web App/repo", "deploy.waiting", "run"},
+		{"azuredevops", "org/project/repo", "review.comment", "pr"},
+		{"azureboards", "org/Web App", "issue.opened", "issue"},
+		{"linear", "workspace/ENG", "issue.opened", "issue"},
+		{"jira", "ENG", "issue.opened", "issue"},
 	} {
 		t.Run(test.provider+"/"+test.event, func(t *testing.T) {
 			provider, ok := ForConnection("project-" + test.provider + ":project:2")

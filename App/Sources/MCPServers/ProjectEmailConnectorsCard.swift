@@ -27,7 +27,7 @@ struct ProjectPollingConnectorsCard: View {
                             }
                         }
                         Spacer()
-                        if ["email", "googlechat", "sentry", "betterstack", "gitlab", "forgejo", "bitbucket"].contains(connector.definition.kind) {
+                        if !["slack", "whatsapp"].contains(connector.definition.kind) {
                             Button("Edit…") { editing = connector }
                         }
                     }
@@ -42,6 +42,10 @@ struct ProjectPollingConnectorsCard: View {
                             Button("GitLab…") { editing = .init(definition: .init(kind: "gitlab")) }
                             Button("Forgejo…") { editing = .init(definition: .init(kind: "forgejo")) }
                             Button("Bitbucket…") { editing = .init(definition: .init(kind: "bitbucket")) }
+                            Button("Azure Repos and Pipelines…") { editing = .init(definition: .init(kind: "azuredevops")) }
+                            Button("Azure Boards…") { editing = .init(definition: .init(kind: "azureboards")) }
+                            Button("Linear…") { editing = .init(definition: .init(kind: "linear")) }
+                            Button("Jira…") { editing = .init(definition: .init(kind: "jira")) }
                         }
                     }
                 }
@@ -116,7 +120,10 @@ private struct ProjectPollingConnectorEditor: View {
     private var isChat: Bool { draft.definition.kind == "googlechat" }
     private var isSentry: Bool { draft.definition.kind == "sentry" }
     private var isBetterStack: Bool { draft.definition.kind == "betterstack" }
-    private var isForge: Bool { ["gitlab", "forgejo", "bitbucket"].contains(draft.definition.kind) }
+    private var isForge: Bool { ["gitlab", "forgejo", "bitbucket", "azuredevops", "azureboards", "linear", "jira"].contains(draft.definition.kind) }
+    private var needsServer: Bool { draft.definition.kind == "jira" }
+    private var allowsServer: Bool { ["gitlab", "forgejo", "azuredevops", "azureboards", "jira"].contains(draft.definition.kind) }
+    private var allowsIdentity: Bool { ["bitbucket", "jira"].contains(draft.definition.kind) }
 
     private var title: String {
         switch draft.definition.kind {
@@ -126,7 +133,21 @@ private struct ProjectPollingConnectorEditor: View {
         case "gitlab": "Project GitLab events"
         case "forgejo": "Project Forgejo events"
         case "bitbucket": "Project Bitbucket events"
+        case "azuredevops": "Project Azure Repos and Pipelines events"
+        case "azureboards": "Project Azure Boards events"
+        case "linear": "Project Linear events"
+        case "jira": "Project Jira events"
         default: "Project email connector"
+        }
+    }
+
+    private var endpointHint: String {
+        switch draft.definition.kind {
+        case "azuredevops": "organisation/project/repository"
+        case "azureboards": "organisation/project"
+        case "linear": "workspace/TEAM"
+        case "jira": "PROJECT"
+        default: "owner/repository"
         }
     }
 
@@ -149,14 +170,15 @@ private struct ProjectPollingConnectorEditor: View {
                     TextField("Team and monitor ID", text: $draft.definition.endpoint, prompt: Text("team/123"))
                     TextField("Uptime token secret name", text: $draft.definition.userSecret)
                 } else if isForge {
-                    TextField("Repository", text: $draft.definition.endpoint, prompt: Text("owner/repository"))
+                    TextField("Scope", text: $draft.definition.endpoint, prompt: Text(endpointHint))
                     TextField("Event token secret name", text: $draft.definition.userSecret)
-                    if draft.definition.kind == "bitbucket" {
+                    if allowsIdentity {
                         TextField("Account email secret name (optional)", text: Binding(
                             get: { draft.definition.identitySecret ?? "" }, set: { draft.definition.identitySecret = $0.isEmpty ? nil : $0 }
                         ))
-                    } else {
-                        TextField("HTTPS server (optional)", text: Binding(
+                    }
+                    if allowsServer {
+                        TextField(needsServer ? "HTTPS server" : "HTTPS server (optional)", text: Binding(
                             get: { draft.definition.server ?? "" }, set: { draft.definition.server = $0.isEmpty ? nil : $0 }
                         ))
                     }
@@ -180,6 +202,7 @@ private struct ProjectPollingConnectorEditor: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(draft.name.isEmpty || draft.definition.endpoint.isEmpty
                               || draft.definition.userSecret.isEmpty
+                              || needsServer && (draft.definition.server ?? "").isEmpty
                               || (isChat ? (draft.definition.subscription ?? "").isEmpty :
                                     !isSentry && !isBetterStack && !isForge && draft.definition.passwordSecret.isEmpty))
             }

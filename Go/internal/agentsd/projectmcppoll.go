@@ -175,7 +175,11 @@ func projectConnectorPollInput(plan *wire.ProjectEventPoll, space string) (strin
 		if !provider.ValidScope(space) || !slices.Contains(provider.EventNames(), event) {
 			return "", nil, errors.New("the forge connector has no scoped repository event")
 		}
-		return event, map[string]json.RawMessage{provider.Argument: mustRaw(space)}, nil
+		args := map[string]json.RawMessage{}
+		if provider.Argument != "" {
+			args[provider.Argument] = mustRaw(provider.PollValue(space))
+		}
+		return event, args, nil
 	}
 	eventName := emailmcp.EventName
 	args := map[string]json.RawMessage{}

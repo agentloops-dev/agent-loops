@@ -15275,7 +15275,7 @@ export interface ProjectConnector {
  * A project connector's non-secret settings. Credentials are names in the machine's secret store.
  */
 export interface ProjectConnectorDefinition {
-  kind: "email" | "github" | "googlechat" | "slack" | "whatsapp" | "sentry" | "betterstack" | "gitlab" | "forgejo" | "bitbucket";
+  kind: "email" | "github" | "googlechat" | "slack" | "whatsapp" | "sentry" | "betterstack" | "gitlab" | "forgejo" | "bitbucket" | "azuredevops" | "azureboards" | "linear" | "jira";
   endpoint: string;
   userSecret: string;
   passwordSecret: string;

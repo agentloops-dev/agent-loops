@@ -139,6 +139,12 @@ repository path and the name of a local token secret. GitLab and Forgejo accept
 an HTTPS server for a self-hosted service. For a Bitbucket API token, also give
 the local secret name for the Atlassian account email.
 
+The same menu adds Azure Repos and Pipelines, Azure Boards, Linear, and Jira.
+Use `organisation/project/repository` for Azure Repos and Pipelines,
+`organisation/project` for Azure Boards, `workspace/TEAM` for Linear, or a
+project key and HTTPS site for Jira. If the Jira token requires an account
+email, give its local secret name.
+
 ## Runtimes
 
 **Runtimes** is not a Settings pane either. It is a page under **Activity**, at the foot

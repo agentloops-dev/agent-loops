@@ -251,7 +251,7 @@ function ProjectPollingConnectors({ store, project, sourceRevision, health, refr
             entry.definition.kind === "whatsapp" ? "WhatsApp" : entry.name}</p>
             <p class="quiet small">{projectConnectorStatus(health.find((state) => state.name === entry.name))}</p>
             {entry.topicId && <p class="quiet small">Event topic <code>{entry.topicId}</code></p>}</div>
-          {(["email", "googlechat", "sentry", "betterstack", "gitlab", "forgejo", "bitbucket"].includes(entry.definition.kind)) &&
+          {(!["slack", "whatsapp"].includes(entry.definition.kind)) &&
             <button onClick={() => setEditing(entry)} disabled={busy}>Edit…</button>}
         </div>)}
         <button onClick={() => setEditing({ name: "", revision: 0, definition: {
@@ -298,9 +298,9 @@ function ProjectPollingConnectors({ store, project, sourceRevision, health, refr
             <input value={editing.name} disabled={busy || editing.revision > 0} required
               onInput={(e) => setEditing({ ...editing, name: e.currentTarget.value })} />
           </label>
-          <label class="field">{isChat ? "Space" : isSentry ? "Organisation and project" : isBetterStack ? "Team and monitor ID" : forge ? "Repository" : "IMAP server"}
+          <label class="field">{isChat ? "Space" : isSentry ? "Organisation and project" : isBetterStack ? "Team and monitor ID" : forge ? "Scope" : "IMAP server"}
             <input value={editing.definition.endpoint} placeholder={isChat ? "spaces/…" : isSentry ? "organisation/project" :
-              isBetterStack ? "team/123" : forge ? "owner/repository" : "imap.example.com"}
+              isBetterStack ? "team/123" : forge ? forge.scope : "imap.example.com"}
               disabled={busy} required
               onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, endpoint: e.currentTarget.value } })} />
           </label>
@@ -316,13 +316,14 @@ function ProjectPollingConnectors({ store, project, sourceRevision, health, refr
             <input value={editing.definition.passwordSecret} disabled={busy} required
               onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, passwordSecret: e.currentTarget.value.trim() } })} />
           </label>}
-          {forge && (forge.kind === "bitbucket" ? <label class="field">Account email secret name (optional)
+          {forge && "identity" in forge && <label class="field">Account email secret name (optional)
             <input value={editing.definition.identitySecret ?? ""} disabled={busy}
               onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, identitySecret: e.currentTarget.value.trim() } })} />
-          </label> : <label class="field">HTTPS server (optional)
-            <input value={editing.definition.server ?? ""} disabled={busy}
+          </label>}
+          {forge && "server" in forge && <label class="field">{forge.server === "required" ? "HTTPS server" : "HTTPS server (optional)"}
+            <input value={editing.definition.server ?? ""} disabled={busy} required={forge.server === "required"}
               onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, server: e.currentTarget.value.trim() } })} />
-          </label>)}
+          </label>}
           {problem && <p class="small failure" role="alert">{problem}</p>}
           <div class="sheet-actions">
             {editing.revision > 0 && <button class="destructive" type="button" disabled={busy}
@@ -338,9 +339,13 @@ function ProjectPollingConnectors({ store, project, sourceRevision, health, refr
 }
 
 const projectEventForges = [
-  { kind: "gitlab", label: "GitLab" },
-  { kind: "forgejo", label: "Forgejo" },
-  { kind: "bitbucket", label: "Bitbucket" },
+  { kind: "gitlab", label: "GitLab", scope: "owner/repository", server: "optional" },
+  { kind: "forgejo", label: "Forgejo", scope: "owner/repository", server: "optional" },
+  { kind: "bitbucket", label: "Bitbucket", scope: "workspace/repository", identity: true },
+  { kind: "azuredevops", label: "Azure Repos and Pipelines", scope: "organisation/project/repository", server: "optional" },
+  { kind: "azureboards", label: "Azure Boards", scope: "organisation/project", server: "optional" },
+  { kind: "linear", label: "Linear", scope: "workspace/TEAM" },
+  { kind: "jira", label: "Jira", scope: "PROJECT", server: "required", identity: true },
 ] as const;
 
 function eventSourceProvider(provider: string): string {
