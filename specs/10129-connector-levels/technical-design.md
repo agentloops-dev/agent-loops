@@ -5,7 +5,6 @@ and organisation-owned Hosted Apps in FR-019 and FR-020.
 
 Use the approved [connector routes](routing.md) for provider-specific identifiers.
 The [feature spec](spec.md) records the product decisions.
-See the [HTML C4 diagrams](c4-diagrams.html) for the system context and control-plane components.
 The [transport contract](#portable-event-transport) and [sequence diagrams](#sequence-diagrams)
 are part of this design.
 
