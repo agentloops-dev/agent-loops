@@ -70,6 +70,7 @@ func (d *Daemon) verifyWhatsAppPlatform(ctx context.Context, request *wire.Whats
 	raw, err := (*ask)(work, wire.CallConnectorsWhatsAppPlatformRegister.Name, wire.WhatsAppPlatformRegister{
 		ProjectId: request.ProjectId, Hook: request.Hook, BusinessAccount: request.BusinessAccount,
 		PhoneNumber: request.PhoneNumber, WebhookSecret: appSecret, VerifyToken: verifyToken,
+		AccessTokenSecret: &request.AccessTokenSecret,
 	})
 	if err != nil {
 		return route, err

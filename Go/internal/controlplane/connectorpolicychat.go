@@ -6,6 +6,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/slackmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -52,6 +53,8 @@ func validProjectMessageAction(target *wire.ConnectorActionTarget, operation *wi
 		return slackmcp.ValidProjectAction(operation, item, grant)
 	case "googlechat":
 		return googlechatmcp.ValidProjectAction(target.Container, operation, item, grant)
+	case "whatsapp":
+		return whatsappmcp.ValidProjectAction(target.Container, operation, item, grant)
 	default:
 		return false
 	}

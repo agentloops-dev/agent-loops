@@ -215,8 +215,8 @@ func replaceProjectConnector(project *records.Project, request *wire.ProjectConn
 	index := slices.IndexFunc(entries, func(c wire.ProjectConnector) bool { return c.Name == request.Name })
 	var revision int64
 	if index >= 0 {
-		if entries[index].Definition.Kind == "slack" {
-			return nil, fail(invalidParams, "Change the verified Slack connector through Slack platform setup.")
+		if entries[index].Definition.Kind == "slack" || entries[index].Definition.Kind == "whatsapp" {
+			return nil, fail(invalidParams, "Change the verified connector through platform setup.")
 		}
 		revision = entries[index].Revision
 	}

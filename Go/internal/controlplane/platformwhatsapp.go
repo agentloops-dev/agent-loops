@@ -79,6 +79,13 @@ func (s *Service) registerWhatsAppPlatform(ctx context.Context, host string, req
 		len(request.WebhookSecret) > 1024 || request.VerifyToken == "" || len(request.VerifyToken) > 1024 {
 		return route, fail(invalidParams, "Give the verified business account, receiving number and webhook verification settings.")
 	}
+	var definition *wire.ProjectConnectorDefinition
+	if request.AccessTokenSecret != nil {
+		if !projectConnectorSecret.MatchString(*request.AccessTokenSecret) {
+			return route, fail(invalidParams, "Give a valid local name for the WhatsApp access token secret.")
+		}
+		definition = &wire.ProjectConnectorDefinition{Kind: "whatsapp", Endpoint: request.BusinessAccount + "/" + request.PhoneNumber, UserSecret: *request.AccessTokenSecret}
+	}
 	key := whatsAppPlatformKey(request.Hook)
 	err = store.RetryConflicts(5, errors.New("WhatsApp endpoint changed during registration"), func() error {
 		return s.keepWhatsAppRegistration(ctx, key, host, request)
@@ -86,8 +93,8 @@ func (s *Service) registerWhatsAppPlatform(ctx context.Context, host string, req
 	if err != nil {
 		return route, err
 	}
-	route.TopicId, err = s.registerNamedProjectEventRoute(ctx, admin, request.ProjectId,
-		"whatsapp:"+strings.ToLower(request.Hook), request.PhoneNumber, request.PhoneNumber)
+	route.TopicId, err = s.registerProjectEventRouteWithTools(ctx, admin, request.ProjectId,
+		"whatsapp:"+strings.ToLower(request.Hook), request.PhoneNumber, request.PhoneNumber, definition)
 	if err == nil {
 		s.projectsChanged(request.ProjectId, false)
 	}

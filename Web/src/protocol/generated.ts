@@ -15275,7 +15275,7 @@ export interface ProjectConnector {
  * A project connector's non-secret settings. Credentials are names in the machine's secret store.
  */
 export interface ProjectConnectorDefinition {
-  kind: "email" | "github" | "googlechat" | "slack";
+  kind: "email" | "github" | "googlechat" | "slack" | "whatsapp";
   endpoint: string;
   userSecret: string;
   passwordSecret: string;
@@ -21909,6 +21909,8 @@ export interface WhatsAppPlatformRegister {
   hook: string;
   businessAccount: string;
   phoneNumber: string;
+  /** Name of the local WhatsApp access token secret, without its value. */
+  accessTokenSecret?: string;
   webhookSecret: string;
   verifyToken: string;
 }
@@ -25233,7 +25235,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WebRemoteStatus: { required: ["port", "served"], optional: ["reason", "detail"] },
   WebServe: { required: ["on"], optional: [] },
   WhatsAppPlatformAccess: { required: ["projectId", "topicId", "phoneNumber"], optional: [] },
-  WhatsAppPlatformRegister: { required: ["projectId", "hook", "businessAccount", "phoneNumber", "webhookSecret", "verifyToken"], optional: [] },
+  WhatsAppPlatformRegister: { required: ["projectId", "hook", "businessAccount", "phoneNumber", "webhookSecret", "verifyToken"], optional: ["accessTokenSecret"] },
   WhatsAppPlatformVerify: { required: ["projectId", "hook", "businessAccount", "phoneNumber", "accessTokenSecret", "appSecretName", "verifyTokenSecret"], optional: [] },
   WhatsAppProjectMessage: { required: ["projectId", "topicId", "phoneNumber", "messageId", "person", "receivedAt", "text", "replyTo"], optional: [] },
   WorkConfirmLeadRequest: { required: ["target", "folder", "session"], optional: ["project"] },

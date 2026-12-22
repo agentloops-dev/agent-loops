@@ -14,6 +14,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
 	"github.com/agentloops-dev/agent-loops/Go/internal/slackmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -78,6 +79,11 @@ func projectToolScope(connector *projectMCPUse, tool *projectToolCall) (wire.Con
 		operation, thread, err := slackmcp.ProjectToolScope(connector.space, tool.Name, tool.Arguments)
 		check.Action.Operation, check.Action.Item = operation, thread
 		check.Containers = []string{connector.space}
+		return check, err
+	case "whatsapp":
+		operation, person, item, err := whatsappmcp.ProjectToolScope(tool.Name, tool.Arguments)
+		check.Action.Operation, check.Action.Item = operation, item
+		check.Containers = []string{connector.space, person}
 		return check, err
 	default:
 		return check, errors.New("this project connector does not support actions")

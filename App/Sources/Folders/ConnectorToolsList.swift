@@ -148,6 +148,10 @@ struct ProjectConnectorGrants: View {
         case readSlack = "slack/read_messages"
         case sendSlack = "slack/send_message"
         case replySlack = "slack/reply_message"
+        case readWhatsApp = "whatsapp/read_messages"
+        case sendWhatsApp = "whatsapp/send_message"
+        case replyWhatsApp = "whatsapp/reply_message"
+        case templateWhatsApp = "whatsapp/send_template"
 
         var title: String {
             switch self {
@@ -163,7 +167,10 @@ struct ProjectConnectorGrants: View {
             case .readChat: "Read a message"
             case .sendChat, .sendSlack: "Start a thread"
             case .replyChat, .replySlack: "Reply in a thread"
-            case .readSlack: "Read messages"
+            case .readSlack, .readWhatsApp: "Read messages"
+            case .sendWhatsApp: "Send a message"
+            case .replyWhatsApp: "Reply to a message"
+            case .templateWhatsApp: "Send a template"
             }
         }
 
@@ -181,15 +188,17 @@ struct ProjectConnectorGrants: View {
         }
         var writes: Bool {
             switch self {
-            case .comment, .markMail, .moveMail, .sendChat, .replyChat, .sendSlack, .replySlack: true
+            case .comment, .markMail, .moveMail, .sendChat, .replyChat, .sendSlack, .replySlack,
+                 .sendWhatsApp, .replyWhatsApp, .templateWhatsApp: true
             default: false
             }
         }
 
-        var threadLabel: String? {
+        var scopeLabel: String? {
             switch self {
             case .replyChat: "Thread name (optional)"
             case .readSlack, .replySlack: "Thread timestamp (optional)"
+            case .templateWhatsApp: "Template name (optional)"
             default: nil
             }
         }
@@ -218,7 +227,7 @@ struct ProjectConnectorGrants: View {
                           destinations: [DaemonAPI.ConnectorGrantDestination]) -> some View {
         let destination = destinations.first {
             $0.connection == grant.connection && $0.target.account == grant.target.account &&
-                (grant.target.provider == "email" || $0.target.container == grant.target.container)
+                (grant.target.provider == "email" || grant.target.provider == "whatsapp" || $0.target.container == grant.target.container)
         }
         let label = destination?.label ?? grant.connector
         let title = ConnectorAction(rawValue: grant.operation.name)?.title ?? grant.operation.name
@@ -238,14 +247,16 @@ struct ProjectConnectorGrants: View {
     private func editor(_ destinations: [DaemonAPI.ConnectorGrantDestination], selected: DaemonAPI.ConnectorGrantDestination,
                         scope: DaemonAPI.ConnectorGrantScope, person: String) -> some View {
         let mail = selected.target.provider == "email"
+        let whatsApp = selected.target.provider == "whatsapp"
         let ownerAllowed = selected.target.provider == "github"
         let actions = ConnectorAction.allCases.filter { $0.provider == selected.target.provider }
         let chosenAction = actions.contains(action) ? action : (actions.first ?? .issues)
         let chosenCaller = !ownerAllowed && kind == .person ? .session : kind
-        let thread = item.trimmingCharacters(in: .whitespacesAndNewlines)
-        let itemIsValid = chosenAction.threadLabel == nil ? validItem : validThread(thread, destination: selected)
+        let itemScope = item.trimmingCharacters(in: .whitespacesAndNewlines)
+        let itemIsValid = chosenAction.scopeLabel == nil ? validItem : validScope(itemScope, destination: selected)
+        let conversation = folder.trimmingCharacters(in: .whitespacesAndNewlines)
         return VStack(alignment: .leading, spacing: 6) {
-            Picker("Connector account", selection: Binding(get: { selected.id }, set: { destinationID = $0; item = "" })) {
+            Picker("Connector account", selection: Binding(get: { selected.id }, set: { destinationID = $0; item = ""; folder = "" })) {
                 ForEach(destinations) { destination in
                     Text(destinationLabel(destination)).tag(destination.id)
                 }
@@ -256,8 +267,9 @@ struct ProjectConnectorGrants: View {
             if let itemKind = chosenAction.itemKind {
                 TextField(itemKind == "pr" ? "Pull request number (optional)" : "Issue number (optional)", text: $item)
             }
-            if let threadLabel = chosenAction.threadLabel { TextField(threadLabel, text: $item) }
+            if let scopeLabel = chosenAction.scopeLabel { TextField(scopeLabel, text: $item) }
             if mail { TextField("Mailbox folder", text: $folder) }
+            if whatsApp { TextField("Conversation number with country code", text: $folder) }
             Picker("Caller", selection: Binding(get: { chosenCaller }, set: { kind = $0 })) {
                 ForEach(CallerKind.allCases.filter { ownerAllowed || $0 != .person }, id: \.self) { entry in Text(entry.title).tag(entry) }
             }
@@ -274,12 +286,13 @@ struct ProjectConnectorGrants: View {
                 let name = chosenCaller == .person ? person : caller.trimmingCharacters(in: .whitespacesAndNewlines)
                 let identity = DaemonAPI.ConnectorGrantCaller(scope: scope, kind: chosenCaller.rawValue, id: name, person: person)
                 let operation = DaemonAPI.ConnectorGrantOperation(name: chosenAction.rawValue, writes: chosenAction.writes)
-                let resource = chosenAction.threadLabel != nil ? (thread.isEmpty ? nil : thread) :
+                let resource = chosenAction.scopeLabel != nil ? (itemScope.isEmpty ? nil : itemScope) :
                     chosenAction.itemKind.flatMap { item.isEmpty ? nil : "\($0):\(item)" }
                 update(id: id, grant: .init(id: id, destination: selected, caller: identity,
-                                            operation: operation, folder: mail ? mailboxFolder : nil, item: resource, level: level))
+                                            operation: operation, folder: mail ? mailboxFolder : whatsApp ? conversation : nil, item: resource, level: level))
             }
             .disabled(chosenCaller != .person && caller.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                      whatsApp && conversation.wholeMatch(of: /[0-9]{6,15}/) == nil ||
                       (mail ? mailboxFolder.isEmpty : !item.isEmpty && !itemIsValid))
         }
         .disabled(busy)
@@ -288,6 +301,7 @@ struct ProjectConnectorGrants: View {
     private func destinationLabel(_ destination: DaemonAPI.ConnectorGrantDestination) -> String {
         if destination.target.provider == "email" { return "Email · \(destination.label)" }
         if destination.target.provider == "slack" { return "Slack · \(destination.target.container)" }
+        if destination.target.provider == "whatsapp" { return "WhatsApp · \(destination.label)" }
         return "\(destination.label) · \(grantResource(destination.target))"
     }
 
@@ -295,15 +309,19 @@ struct ProjectConnectorGrants: View {
         switch target.provider {
         case "email": "Folder \(target.container)"
         case "googlechat", "slack": target.container
+        case "whatsapp": "Conversation \(target.container)"
         default: "Installation \(target.account)"
         }
     }
 
-    private func validThread(_ thread: String, destination: DaemonAPI.ConnectorGrantDestination) -> Bool {
+    private func validScope(_ scope: String, destination: DaemonAPI.ConnectorGrantDestination) -> Bool {
         if destination.target.provider == "slack" {
-            return thread.wholeMatch(of: /[0-9]{1,12}\.[0-9]{6}/) != nil
+            return scope.wholeMatch(of: /[0-9]{1,12}\.[0-9]{6}/) != nil
         }
-        return thread.hasPrefix("\(destination.target.container)/threads/")
+        if destination.target.provider == "whatsapp" {
+            return scope.wholeMatch(of: /[a-z0-9_]{1,512}/) != nil
+        }
+        return scope.hasPrefix("\(destination.target.container)/threads/")
     }
 
     private var mailboxFolder: String {

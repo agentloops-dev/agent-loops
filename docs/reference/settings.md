@@ -120,9 +120,12 @@ permission. For GitHub, enter an issue or pull request number to limit the grant
 one item. For Email, enter the mailbox folder. For Google Chat, select the space and
 enter a thread name to limit a reply grant to that thread. For Slack, select the
 verified channel and enter a thread timestamp to limit a read or reply grant to a
-thread. To add tools to a Slack source registered before project grants, verify the
-source again with the local bot token secret name. A grant to reply does not allow
-new threads. Select **Revoke** on the row to remove the grant.
+thread. For WhatsApp, select the receiving business number and enter the other
+person's number with its country code. To limit a template grant to one template,
+enter its name. To add tools to a Slack or WhatsApp source registered before
+project grants, verify the source again with the local token secret name. A grant
+to reply does not allow a new thread or message. Select **Revoke** on the row to
+remove the grant.
 
 See [Project GitHub action grants](policy.md#project-github-action-grants).
 

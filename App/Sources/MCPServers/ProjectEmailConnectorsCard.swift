@@ -19,7 +19,7 @@ struct ProjectPollingConnectorsCard: View {
                 ForEach(entries ?? []) { connector in
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(connector.definition.kind == "slack" ? "Slack" : connector.name).fontWeight(.semibold)
+                            Text(connectorTitle(connector)).fontWeight(.semibold)
                             Text(health.first { $0.name == connector.name }?.words ?? "Waiting for this machine")
                                 .appText(.fine).foregroundStyle(.secondary)
                             if let topic = connector.topicId {
@@ -27,7 +27,7 @@ struct ProjectPollingConnectorsCard: View {
                             }
                         }
                         Spacer()
-                        if connector.definition.kind != "slack" {
+                        if connector.definition.kind == "email" || connector.definition.kind == "googlechat" {
                             Button("Edit…") { editing = connector }
                         }
                     }
@@ -71,6 +71,14 @@ struct ProjectPollingConnectorsCard: View {
         } else {
             Color.clear.frame(height: 0)
                 .task { await read() }
+        }
+    }
+
+    private func connectorTitle(_ connector: DaemonAPI.ProjectConnector) -> String {
+        switch connector.definition.kind {
+        case "slack": "Slack"
+        case "whatsapp": "WhatsApp"
+        default: connector.name
         }
     }
 

@@ -22473,6 +22473,9 @@ type WhatsAppPlatformRegister struct {
 
 	PhoneNumber string `json:"phoneNumber"`
 
+	// Name of the local WhatsApp access token secret, without its value.
+	AccessTokenSecret *string `json:"accessTokenSecret,omitzero"`
+
 	WebhookSecret string `json:"webhookSecret"`
 
 	VerifyToken string `json:"verifyToken"`

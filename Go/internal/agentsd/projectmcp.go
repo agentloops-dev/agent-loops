@@ -12,6 +12,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/mcpcatalog"
 	"github.com/agentloops-dev/agent-loops/Go/internal/slackmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -114,6 +115,9 @@ func (d *Daemon) projectMCPEntries(folder string, secrets map[string]string, fla
 				channel, _ := slackmcp.ParseProjectEndpoint(entry.Definition.Endpoint)
 				use.space = channel.Channel
 			}
+			if entry.Definition.Kind == "whatsapp" {
+				_, use.space, _ = whatsappmcp.ParseProjectEndpoint(entry.Definition.Endpoint)
+			}
 			entries = append(entries, sessionEntry{mcpEntry: ready, folder: &folder, cwd: folder, project: use})
 		}
 	}
@@ -161,6 +165,15 @@ func projectConnectorMCP(entry *wire.ProjectConnector, secrets map[string]string
 		command = "slack-mcp"
 		values = []sdk.EnvVariable{{Name: "SLACK_PROJECT_ENDPOINT", Value: settings.Endpoint}}
 		names = map[string]string{"SLACK_BOT_TOKEN": settings.UserSecret}
+	case "whatsapp":
+		_, number, ok := whatsappmcp.ParseProjectEndpoint(settings.Endpoint)
+		if !ok || number != secrets["WHATSAPP_PHONE_NUMBER_ID"] {
+			return mcpEntry{}, []string{"WHATSAPP_PHONE_NUMBER_ID"}
+		}
+		command = "whatsapp-mcp"
+		values = []sdk.EnvVariable{{Name: "WHATSAPP_PROJECT_ENDPOINT", Value: settings.Endpoint},
+			{Name: "WHATSAPP_STORE_DIR", Value: whatsappmcp.DefaultStoreDir(func(name string) string { return secrets[name] })}}
+		names = map[string]string{"WHATSAPP_TOKEN": settings.UserSecret}
 	default:
 		return mcpEntry{}, nil
 	}

@@ -108,6 +108,16 @@ func (s *Service) projectActionGrantOptions(ctx context.Context, project *record
 		}
 	}
 	for i := range project.Connectors {
+		if destination, route := projectWhatsAppDestination(project, project.Connectors[i].Name); destination != nil {
+			endpoint, err := s.activeWhatsAppGrantRoute(ctx, destination, &route)
+			if err != nil {
+				return out, err
+			}
+			if endpoint != nil {
+				out.Destinations = append(out.Destinations, *destination)
+			}
+			continue
+		}
 		if destination, route := projectSlackDestination(project, project.Connectors[i].Name); destination != nil {
 			active, err := s.platformEventSourceActive(ctx, route)
 			if err != nil {
@@ -240,6 +250,17 @@ func (s *Service) projectGrantTargetActive(ctx context.Context, project *records
 			return false, nil
 		}
 		return s.platformEventSourceActive(ctx, route)
+	case "whatsapp":
+		destination, route := projectWhatsAppDestination(project, grant.Connector)
+		if destination == nil {
+			return false, nil
+		}
+		destination.Target.Container = grant.Target.Container
+		if !validMessagingGrant(destination, grant) {
+			return false, nil
+		}
+		endpoint, err := s.activeWhatsAppGrantRoute(ctx, destination, &route)
+		return endpoint != nil, err
 	default:
 		return false, nil
 	}
@@ -294,6 +315,9 @@ func (s *Service) checkProjectConnectorAction(ctx context.Context, host string, 
 			return wire.ConnectorToolLevelOff, err
 		}
 		return s.projectMessagingGrantLevel(project, host, request, destination), nil
+	}
+	if destination, route := projectWhatsAppDestination(project, request.Connector); destination != nil {
+		return s.projectWhatsAppGrantLevel(ctx, project, host, request, destination, &route)
 	}
 	return s.projectMailGrantLevel(project, host, request), nil
 }

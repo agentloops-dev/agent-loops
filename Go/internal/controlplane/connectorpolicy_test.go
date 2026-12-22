@@ -7,26 +7,43 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/emailmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/slackmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-func TestProjectGoogleChatGrantSeparatesThreadReplyAndSend(t *testing.T) {
+func TestProjectMessagingGrantSeparatesThreadReplyAndSend(t *testing.T) {
 	t.Parallel()
+	for _, tc := range []struct {
+		name, space, endpoint, source, connection, thread, otherThread, reply, send string
+	}{
+		{"googlechat", "spaces/AAA", "spaces/AAA", "support", "project-googlechat:project:7", "spaces/AAA/threads/123", "spaces/AAA/threads/456", googlechatmcp.ProjectReplyMessage, googlechatmcp.ProjectSendMessage},
+		{"slack", "C123", "T123/C123/A123/B123", "T123/C123", "slack:hook", "123.000001", "123.000002", slackmcp.ProjectReplyMessage, slackmcp.ProjectSendMessage},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkProjectMessagingGrant(t, tc.name, tc.space, tc.endpoint, tc.source, tc.connection, tc.thread, tc.otherThread, tc.reply, tc.send)
+		})
+	}
+}
+
+func checkProjectMessagingGrant(t *testing.T, provider, space, endpoint, source, connection, thread, otherThread, replyName, sendName string) {
+	t.Helper()
 	s := &Service{}
-	const space = "spaces/AAA"
 	topic := wire.VerifiedEventTopicId("urn:agentloops:topic:org:chat")
 	entry := wire.ProjectConnector{Name: "support", Revision: 3, TopicId: &topic,
-		Definition: wire.ProjectConnectorDefinition{Kind: "googlechat", Endpoint: space}}
+		Definition: wire.ProjectConnectorDefinition{Kind: provider, Endpoint: endpoint}}
 	project := &records.Project{ID: "project", Owner: "owner", Connectors: []wire.ProjectConnector{entry},
 		Events: &records.ProjectEventState{Organisation: "org", Routes: map[string]records.ProjectEventRoute{
-			string(topic): {Connection: "project-googlechat:project:7", Source: entry.Name, Active: true},
+			string(topic): {Connection: connection, Source: source, Active: true},
 		}}}
 	destination := projectGoogleChatDestination(project, entry.Name)
+	if provider == "slack" {
+		destination, _ = projectSlackDestination(project, entry.Name)
+	}
 	if destination == nil {
 		t.Fatal("the configured space has no grant destination")
 	}
-	actor, thread := records.NewUUID(), space+"/threads/123"
-	reply := wire.ConnectorActionOperation{Name: googlechatmcp.ProjectReplyMessage, Writes: true}
+	actor := records.NewUUID()
+	reply := wire.ConnectorActionOperation{Name: replyName, Writes: true}
 	target := destination.Target
 	target.Item = &thread
 	project.Events.ActionGrants = []wire.ConnectorActionGrant{{ID: records.NewUUID(), Connector: entry.Name,
@@ -38,9 +55,9 @@ func TestProjectGoogleChatGrantSeparatesThreadReplyAndSend(t *testing.T) {
 			Action: wire.ConnectorActionUse{Kind: "session", ID: actor, Operation: operation, Item: item}, Containers: []string{container}}
 		return s.projectMessagingGrantLevel(project, "machine", &request, destination)
 	}
-	if level(reply, space, &thread) != wire.ConnectorToolLevelAllow || level(reply, space, new(space+"/threads/456")) != wire.ConnectorToolLevelOff ||
+	if level(reply, space, &thread) != wire.ConnectorToolLevelAllow || level(reply, space, &otherThread) != wire.ConnectorToolLevelOff ||
 		level(reply, "spaces/BBB", &thread) != wire.ConnectorToolLevelOff ||
-		level(wire.ConnectorActionOperation{Name: googlechatmcp.ProjectSendMessage, Writes: true}, space, nil) != wire.ConnectorToolLevelOff {
+		level(wire.ConnectorActionOperation{Name: sendName, Writes: true}, space, nil) != wire.ConnectorToolLevelOff {
 		t.Fatal("the reply grant did not match only the approved thread")
 	}
 	project.Events.ActionGrants = nil

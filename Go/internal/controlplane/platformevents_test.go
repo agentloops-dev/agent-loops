@@ -21,6 +21,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/kms"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -350,6 +351,54 @@ func TestSlackPlatformWebhookSeparatesChannelAndSender(t *testing.T) {
 	}
 }
 
+func checkWhatsAppProjectGrants(t *testing.T, s *Service, host string) {
+	t.Helper()
+	const project = "whatsapp-project"
+	owner := s.ownerOf(host)
+	entry, err := s.readEventProject(t.Context(), project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	options, err := s.projectActionGrantOptions(t.Context(), entry)
+	if err != nil || len(options.Destinations) != 1 {
+		t.Fatalf("WhatsApp grant options: %+v, %v", options, err)
+	}
+	destination := options.Destinations[0]
+	actor, target := records.NewUUID(), destination.Target
+	target.Container = "15550001234"
+	grant := wire.ConnectorActionGrant{ID: records.NewUUID(), Connector: destination.Connector, Connection: destination.Connection,
+		Revision: destination.Revision, Level: wire.ConnectorToolLevelAllow, Target: target,
+		Operation: wire.ConnectorActionOperation{Name: whatsappmcp.ProjectReplyMessage, Writes: true},
+		Caller:    wire.ConnectorActionCaller{Kind: "session", ID: actor, Person: owner, Scope: *options.Scope}}
+	saved, err := s.setProjectActionGrant(t.Context(), owner, &wire.ConnectorActionGrantSet{Project: project, ID: grant.ID, Grant: &grant})
+	if err != nil {
+		t.Fatalf("save a WhatsApp reply grant: %v", err)
+	}
+	level := func(number, person string, operation wire.ConnectorActionOperation) wire.ConnectorToolLevel {
+		t.Helper()
+		value, err := s.checkProjectConnectorAction(t.Context(), host, &wire.ConnectorActionCheck{
+			Project: project, Connector: grant.Connector, Revision: grant.Revision, Containers: []string{number, person},
+			Action: wire.ConnectorActionUse{Kind: "session", ID: actor, Operation: operation},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	if level("48123", target.Container, grant.Operation) != wire.ConnectorToolLevelAllow ||
+		level("48124", target.Container, grant.Operation) != wire.ConnectorToolLevelOff ||
+		level("48123", "15550009999", grant.Operation) != wire.ConnectorToolLevelOff ||
+		level("48123", target.Container, wire.ConnectorActionOperation{Name: whatsappmcp.ProjectSendMessage, Writes: true}) != wire.ConnectorToolLevelOff {
+		t.Fatal("the reply grant did not match only the verified inbox and conversation")
+	}
+	if _, err := s.setProjectActionGrant(t.Context(), owner, &wire.ConnectorActionGrantSet{Project: project, ID: grant.ID, Revision: saved.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	if level("48123", target.Container, grant.Operation) != wire.ConnectorToolLevelOff {
+		t.Fatal("a revoked WhatsApp reply was allowed")
+	}
+}
+
 func TestWhatsAppWebhookRequiresCustomerHistoryBeforeCommittingReference(t *testing.T) {
 	t.Parallel()
 
@@ -384,11 +433,12 @@ func TestWhatsAppWebhookRequiresCustomerHistoryBeforeCommittingReference(t *test
 	secret, challengeToken := records.NewUUID(), records.NewUUID()
 	route, err := p.s.registerWhatsAppPlatform(t.Context(), host, &wire.WhatsAppPlatformRegister{
 		ProjectId: "whatsapp-project", Hook: hook, BusinessAccount: "719123", PhoneNumber: "48123",
-		WebhookSecret: secret, VerifyToken: challengeToken,
+		WebhookSecret: secret, VerifyToken: challengeToken, AccessTokenSecret: new("WHATSAPP_TOKEN"),
 	})
 	if err != nil || route.TopicId == "" {
 		t.Fatalf("register the inbox: %+v, %v", route, err)
 	}
+	checkWhatsAppProjectGrants(t, p.s, host)
 	user := p.s.ownerOf(host)
 	link := linkRecord{Channel: "whatsapp", Identity: "15550001234", User: user, ApprovedBy: user, ApprovedAt: records.Now()}
 	raw, err := records.Encode(link)

@@ -17,6 +17,26 @@ import (
 	"time"
 )
 
+func TestProjectWhatsAppChecksQuotedMessageConversation(t *testing.T) {
+	f := newFakeMeta(t)
+	inbox := NewInbox(f.accountFunc(), nil)
+	inbox.Store = &Store{}
+	if err := inbox.Store.Add(fakePhoneNumberID, Stored{ID: "wamid.first", Person: "15550000001", At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	args := sendArgs{To: "15550000002", ReplyTo: "wamid.first", Text: "Hello"}
+	if _, err := sendProjectMessage(t.Context(), f.meta(), inbox, "719123", args); err == nil {
+		t.Fatal("a reply quoted a message from another conversation")
+	}
+	args.To = "15550000001"
+	if _, err := sendProjectMessage(t.Context(), f.meta(), inbox, "719123", args); err != nil {
+		t.Fatal(err)
+	}
+	if sent, _ := f.snapshot(); len(sent) != 1 || sent[0]["to"] != args.To || sent[0]["context"].(map[string]any)["message_id"] != args.ReplyTo {
+		t.Fatalf("wrong conversation or quoted message: %v", sent)
+	}
+}
+
 func TestTheAccountComesFromTheEnvironment(t *testing.T) {
 	env := func(vars map[string]string) func(string) string { return func(k string) string { return vars[k] } }
 	all := map[string]string{"WHATSAPP_TOKEN": "t", "WHATSAPP_PHONE_NUMBER_ID": "1065403522", "WHATSAPP_APP_SECRET": "s", "WHATSAPP_VERIFY_TOKEN": "v"}

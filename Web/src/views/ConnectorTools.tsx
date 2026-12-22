@@ -38,6 +38,13 @@ const slackProjectActions = [
   { name: "slack/reply_message", label: "Reply in a thread", item: "timestamp", writes: true },
 ] as const;
 
+const whatsAppProjectActions = [
+  { name: "whatsapp/read_messages", label: "Read messages" },
+  { name: "whatsapp/send_message", label: "Send a message", writes: true },
+  { name: "whatsapp/reply_message", label: "Reply to a message", writes: true },
+  { name: "whatsapp/send_template", label: "Send a template", item: "template", writes: true },
+] as const;
+
 const destinationKey = (destination: ConnectorActionDestination) =>
   `${destination.connection}/${destination.target.account}/${destination.target.container}`;
 
@@ -65,15 +72,19 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
   const mail = chosen?.target.provider === "email";
   const chat = chosen?.target.provider === "googlechat";
   const slack = chosen?.target.provider === "slack";
-  const actions = slack ? slackProjectActions : chat ? chatProjectActions : mail ? emailProjectActions : projectActions;
+  const whatsApp = chosen?.target.provider === "whatsapp";
+  const actions = whatsApp ? whatsAppProjectActions : slack ? slackProjectActions : chat ? chatProjectActions : mail ? emailProjectActions : projectActions;
   const action = actions.find((candidate) => candidate.name === operation) ?? actions[0];
   const itemKind = action && "item" in action ? action.item : undefined;
-  const callerKind = (mail || chat || slack) && kind === "person" ? "session" : kind;
-  const resourceItem = itemKind === "thread" || itemKind === "timestamp" ? item.trim() : itemKind && item ? `${itemKind}:${item}` : undefined;
+  const ownerAllowed = chosen?.target.provider === "github";
+  const callerKind = !ownerAllowed && kind === "person" ? "session" : kind;
+  const resourceItem = itemKind === "thread" || itemKind === "timestamp" || itemKind === "template" ? item.trim() :
+    itemKind && item ? `${itemKind}:${item}` : undefined;
   const validItem = itemKind === "thread" ? item.trim().startsWith(`${chosen?.target.container}/threads/`) :
-    itemKind === "timestamp" ? /^[0-9]{1,12}\.[0-9]{6}$/.test(item.trim()) : /^[1-9][0-9]*$/.test(item);
+    itemKind === "timestamp" ? /^[0-9]{1,12}\.[0-9]{6}$/.test(item.trim()) : itemKind === "template" ?
+      /^[a-z0-9_]{1,512}$/.test(item.trim()) : /^[1-9][0-9]*$/.test(item);
   const valid = !!chosen && !!action && (callerKind === "person" || !!caller.trim()) &&
-    (mail ? !!folder.trim() : (!itemKind || !item || validItem));
+    (mail ? !!folder.trim() : (!whatsApp || /^[0-9]{6,15}$/.test(folder.trim())) && (!itemKind || !item || validItem));
   const update = async (id: string, grant?: ConnectorActionGrant) => {
     setBusy(true);
     setFailure(undefined);
@@ -95,6 +106,7 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
     void update(id, {
       id, connector: chosen.connector, connection: chosen.connection, revision: chosen.revision,
       target: { ...chosen.target, ...(mail && { container: /^inbox$/i.test(folder.trim()) ? "INBOX" : folder.trim() }),
+        ...(whatsApp && { container: folder.trim() }),
         ...(resourceItem && { item: resourceItem }) },
       caller: { scope: answer.scope, person: answer.person, kind: callerKind, id: callerKind === "person" ? answer.person : caller.trim() },
       operation: { name: action.name, writes: "writes" in action },
@@ -108,10 +120,12 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
         {answer.grants.map((grant) => {
           const destination = destinations.find((entry) => entry.connection === grant.connection &&
             entry.target.account === grant.target.account &&
-            (grant.target.provider === "email" || entry.target.container === grant.target.container));
-          const label = [...projectActions, ...emailProjectActions, ...chatProjectActions, ...slackProjectActions].find((entry) => entry.name === grant.operation.name)?.label ?? grant.operation.name;
+            (grant.target.provider === "email" || grant.target.provider === "whatsapp" || entry.target.container === grant.target.container));
+          const label = [...projectActions, ...emailProjectActions, ...chatProjectActions, ...slackProjectActions, ...whatsAppProjectActions]
+            .find((entry) => entry.name === grant.operation.name)?.label ?? grant.operation.name;
           const resource = grant.target.provider === "email" ? `Folder ${grant.target.container}` :
-            grant.target.provider === "googlechat" || grant.target.provider === "slack" ? grant.target.container : `Installation ${grant.target.account}`;
+            grant.target.provider === "googlechat" || grant.target.provider === "slack" ? grant.target.container :
+              grant.target.provider === "whatsapp" ? `Conversation ${grant.target.container}` : `Installation ${grant.target.account}`;
           return (
             <div key={grant.id} class="setup-row">
               <div class="grow">
@@ -125,11 +139,12 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
         })}
         {chosen && <form class="connect-sheet" onSubmit={(event) => { event.preventDefault(); add(); }}>
           <label class="field">Connector account
-            <select value={destinationKey(chosen)} disabled={busy} onChange={(event) => { setTargetKey(event.currentTarget.value); setItem(""); }}>
+            <select value={destinationKey(chosen)} disabled={busy} onChange={(event) => { setTargetKey(event.currentTarget.value); setItem(""); setFolder(""); }}>
               {destinations.map((option) => <option key={destinationKey(option)} value={destinationKey(option)}>
                 {option.target.provider === "email" ? `Email · ${option.label}` : option.target.provider === "googlechat" ?
                   `${option.label} · ${option.target.container}` : option.target.provider === "slack" ?
-                    `Slack · ${option.target.container}` : `${option.label} · Installation ${option.target.account}`}
+                    `Slack · ${option.target.container}` : option.target.provider === "whatsapp" ?
+                      `WhatsApp · ${option.label}` : `${option.label} · Installation ${option.target.account}`}
               </option>)}
             </select>
           </label>
@@ -139,15 +154,18 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
             </select>
           </label>
           {itemKind && <label class="field">{itemKind === "thread" ? "Thread name" : itemKind === "timestamp" ? "Thread timestamp" :
-            itemKind === "pr" ? "Pull request number" : "Issue number"} (optional)
-            <input inputMode={itemKind === "thread" || itemKind === "timestamp" ? "text" : "numeric"} value={item} disabled={busy} onInput={(event) => setItem(event.currentTarget.value)} />
+            itemKind === "template" ? "Template name" : itemKind === "pr" ? "Pull request number" : "Issue number"} (optional)
+            <input inputMode={itemKind === "pr" || itemKind === "issue" ? "numeric" : "text"} value={item} disabled={busy} onInput={(event) => setItem(event.currentTarget.value)} />
           </label>}
           {mail && <label class="field">Mailbox folder
             <input required value={folder} disabled={busy} onInput={(event) => setFolder(event.currentTarget.value)} />
           </label>}
+          {whatsApp && <label class="field">Conversation number with country code
+            <input inputMode="numeric" required value={folder} disabled={busy} onInput={(event) => setFolder(event.currentTarget.value)} />
+          </label>}
           <label class="field">Caller
             <select value={callerKind} disabled={busy} onChange={(event) => setKind(event.currentTarget.value as typeof kind)}>
-              {!mail && !chat && !slack && <option value="person">Project owner</option>}
+              {ownerAllowed && <option value="person">Project owner</option>}
               <option value="session">Session</option>
               <option value="workflow">Project workflow</option>
             </select>

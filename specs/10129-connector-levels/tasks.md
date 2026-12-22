@@ -129,8 +129,8 @@ through the leader. A different project member or a replacement leader without a
 **Independent check:** An authorised workflow can reply to its Slack thread or WhatsApp
 conversation. It cannot post to a different destination with the same grant.
 
-- [ ] T053 [US3] Enforce Slack channel and thread, WhatsApp number and conversation, and Google Chat space grants in `Go/internal/slackmcp/tools.go`, `Go/internal/whatsappmcp/tools.go` and `Go/internal/googlechatmcp/tools.go`. Check mode and destination for new messages, replies and templates.
-- [ ] T054 [US3] Verify scope changes and revoked grants at provider execution in `Go/internal/slackmcp/messaging_test.go`, `Go/internal/whatsappmcp/whatsapp_test.go` and `Go/internal/googlechatmcp/googlechat_test.go`.
+- [x] T053 [US3] Enforce Slack channel and thread, WhatsApp number and conversation, and Google Chat space grants in the providers' `projecttools.go` files. Check mode and destination for new messages, replies and templates.
+- [x] T054 [US3] Verify destination changes in the three provider fixtures, and check revoked grants at the project connector boundary in `Go/internal/controlplane/connectorpolicy_test.go` and `Go/internal/controlplane/platformevents_test.go`.
 
 ### Phase 13 — US5 — ACL approvals and status (P3)
 

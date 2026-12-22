@@ -2745,6 +2745,7 @@
         "phoneNumber": {
           "type": "string"
         },
+        "accessTokenSecret": { "type": "string", "description": "Name of the local WhatsApp access token secret, without its value." },
         "webhookSecret": {
           "type": "string"
         },
