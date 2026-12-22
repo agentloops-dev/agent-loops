@@ -205,7 +205,7 @@ struct MachinePage: View {
                 }
             }
         case .controlPlane:
-            if model.runsControlPlane(host) || moveRecord != nil {
+            if moveRecord != nil {
                 Section(ControlMoveWords.section) { groupSections(group) }
             }
         }
@@ -270,8 +270,6 @@ struct MachinePage: View {
             if let row, model.showsMachineScripts(host), activeSetup == nil {
                 Section("Your set-up") { MachineScriptsSection(host: host, row: row) }
             }
-        case .controlFigures:
-            if model.runsControlPlane(host) { ControlPlaneSection(host: host) }
         case .controlMove:
             if let moveRecord { ControlMoveSection(host: host, record: moveRecord) }
         }
@@ -426,10 +424,6 @@ struct MachineRow: View {
     let host: MachineRef
     let open: () -> Void
 
-    /// "Control plane near capacity", when it runs the control plane too (#6591).
-    private var controlLine: String? {
-        model.runsControlPlane(host) ? ControlPlaneMachine.agentsRowLine(model.controlPlaneLook(host)) : nil
-    }
     @State private var deleting = false
     /// What Delete loses: the worktrees on it with work not pushed (#3979), asked as it opens.
     @State private var deleteWork: DaemonAPI.StartedMachinePreview?
@@ -454,10 +448,9 @@ struct MachineRow: View {
         let actions = MachineRowActions.of(row, isThisMac: host == .mac)
         let status = model.machineShownStatus(host)
         let dot = status.dot(online: MachineDot.of(row, online: true, starting: model.hostsBeingStarted.contains(host)))
-        // A second line only when it needs you, is being made, or failed (#8771, #8584). It runs
-        // the control plane too, and that is near or at capacity (#6591): that needs you too.
+        // A second line only when it needs you, is being made, or failed (#8771, #8584).
         let line = MachinePageWords.rowHasSecondLine(need: need, status: status.kind)
-            ? (status.kind == .online ? state : status.text) : (status.kind == .online ? controlLine : nil)
+            ? (status.kind == .online ? state : status.text) : nil
         // Offline is one line: `cloud-off` and "<name> offline", in tertiary (#8583).
         let offline = need == .offline
         let needsYou = MachinePageWords.rowNeedsYou(need: need, status: status.kind)

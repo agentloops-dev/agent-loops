@@ -8,7 +8,7 @@ enum MachinePageLayout {
     enum SectionID: String {
         case setup, summary, disks
         case agents, runtimes
-        case labels, providerLink, yourSetup, controlFigures, controlMove
+        case labels, providerLink, yourSetup, controlMove
     }
 
     struct Group: Identifiable {
@@ -21,6 +21,6 @@ enum MachinePageLayout {
         Group(id: .capacity, sections: [.disks]),
         Group(id: .software, sections: [.agents, .runtimes]),
         Group(id: .identityLinks, sections: [.labels, .providerLink, .yourSetup]),
-        Group(id: .controlPlane, sections: [.controlFigures, .controlMove]),
+        Group(id: .controlPlane, sections: [.controlMove]),
     ]
 }

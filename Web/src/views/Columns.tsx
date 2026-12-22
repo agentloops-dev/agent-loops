@@ -33,7 +33,6 @@ import { sectionOf } from "../route";
 import { SectionRail } from "./SectionRail";
 import { OrgPolicyStrip } from "./OrgPolicyLine";
 import { ControlMoveStrip } from "./ControlMove";
-import { ControlCapacityStrip } from "./ControlPlane";
 import { Icon } from "./Icon";
 import { RuntimeSignInPanel } from "./RuntimeSignInDialog";
 
@@ -104,7 +103,6 @@ export function Columns({ session, store }: { session: Session; store: Store }) 
       {/* The control plane moving to another machine, or just moved, for an admin (#6614). */}
       <ControlMoveStrip store={store} />
       {/* A copy of the control plane near or at capacity, for an admin (#6592). */}
-      <ControlCapacityStrip store={store} down={down} />
       {store.newMachineAsk.value && <NewMachineSheet key={JSON.stringify(store.newMachineAsk.value)} store={store} ask={store.newMachineAsk.value} />}
       <div class="section-workspace">
         <SectionRail store={store} machines={machinesNeedingYou(store).size} status={railStatus(store)} />
