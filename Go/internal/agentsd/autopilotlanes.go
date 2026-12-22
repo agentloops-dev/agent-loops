@@ -39,11 +39,13 @@ func autopilotLabelled(i *wire.ForgeItem, labels []string) bool {
 }
 
 // autopilotLaneWhy is why an issue Autopilot may take waits, "" when it starts: it is on hold, it
-// is under the minimum priority, a lane started or was tried this run, or the room's wait.
+// has no priority (#10209), it is under the minimum priority, a lane started or was tried this run, or the room's wait.
 func autopilotLaneWhy(r *wire.ForgeNextRow, mode wire.AutopilotMode, rank int, tried bool, wait string) string {
 	switch {
 	case r.OnHold:
 		return autopilotOnHold
+	case rank == autopilotNoPriorityRank:
+		return autopilotNoPriority
 	case !autopilotAllows(mode, rank):
 		return "mode " + string(mode)
 	case tried:

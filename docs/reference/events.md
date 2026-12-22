@@ -160,7 +160,7 @@ one of the labels. It starts no lead: there are no epics, and an issue's parent 
 most 100 rows, one for each issue it passed: `kind` (`lane`; `lead` only in an older daemon's
 rows), `state` (`started`, `waiting` or `paused`), `reason` and `since`. A row waits for one of
 `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `main red`, `on hold`,
-`mode <minimum priority>`, `one lane a run` or `start failed: …`. A run drops the waiting rows of
+`no priority` (an issue with no priority never starts, #10209), `mode <minimum priority>`, `one lane a run` or `start failed: …`. A run drops the waiting rows of
 issues it no longer sees. The daemon keeps the rows in `autopilot-status.json`, a bounded small
 file (the newest 100 rows of each folder, 90 days). With the mode off there are no rows.
 `autopilot/resume { folder, ref }` drops a paused row, raises `autopilot.resumed` with the reason it cleared and wakes the loop (#5905); a `ref` that is not paused is left as it is.

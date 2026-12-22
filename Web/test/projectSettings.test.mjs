@@ -59,7 +59,7 @@ test("Autopilot starts from Work and asks once when turned on", async () => {
   assert.deepEqual(a.autopilotLevels.map((l) => l.title), ["Urgent", "High", "Medium", "None", "Low", "Lowest"]);
   assert.deepEqual(a.autopilotLevels.map((l) => a.startsLine(l.mode)), [
     "Starts Urgent work", "Starts High and Urgent work", "Starts Medium, High and Urgent work",
-    "Starts all work except Low and Lowest", "Starts all work except Lowest", "Starts all work",
+    "Starts Medium, High and Urgent work", "Starts all work with a priority except Lowest", "Starts all work with a priority",
   ]);
   assert.equal(a.startsLine("off"), "Starts nothing");
   assert.equal(a.modeTitle("off"), "Off");

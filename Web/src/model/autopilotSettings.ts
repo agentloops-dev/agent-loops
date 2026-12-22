@@ -6,14 +6,14 @@ import { lastUpdateAge } from "./lastUpdate";
 interface AutopilotLevel { mode: Exclude<AutopilotMode, "off">; title: string; starts: string }
 
 /** The last step: all work, which the switch turns Autopilot on at. */
-const allWork: AutopilotLevel = { mode: "lowest", title: "Lowest", starts: "Starts all work" };
+const allWork: AutopilotLevel = { mode: "lowest", title: "Lowest", starts: "Starts all work with a priority" };
 
 export const autopilotLevels: readonly AutopilotLevel[] = [
   { mode: "urgent", title: "Urgent", starts: "Starts Urgent work" },
   { mode: "high", title: "High", starts: "Starts High and Urgent work" },
   { mode: "medium", title: "Medium", starts: "Starts Medium, High and Urgent work" },
-  { mode: "none", title: "None", starts: "Starts all work except Low and Lowest" },
-  { mode: "low", title: "Low", starts: "Starts all work except Lowest" },
+  { mode: "none", title: "None", starts: "Starts Medium, High and Urgent work" },
+  { mode: "low", title: "Low", starts: "Starts all work with a priority except Lowest" },
   allWork,
 ];
 

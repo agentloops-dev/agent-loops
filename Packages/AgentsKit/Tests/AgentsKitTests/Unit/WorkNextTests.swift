@@ -112,6 +112,11 @@ struct WorkNextTests {
         #expect(WorkNext.state(st, rows[5], starts: false)?.words == "Waits: on hold")
         // An issue with no row of Autopilot's yet starts next when it is the first.
         #expect(WorkNext.startsNext(status(.lowest), [rows[4], rows[2]]) == "github:issue:alexec/agents#3")
+        // An issue with no priority never starts (#10209).
+        let unprioritised = status(.lowest, [
+            DaemonAPI.AutopilotRow(ref: "github:issue:alexec/agents#3", kind: .lane, state: .waiting, reason: WorkNext.noPriority, since: now),
+        ])
+        #expect(WorkNext.startsNext(unprioritised, [rows[2], rows[1]]) == "github:issue:alexec/agents#2")
         // Autopilot off: only what the forge says.
         #expect(WorkNext.state(status(.off), rows[2], starts: true) == nil)
         #expect(WorkNext.state(nil, rows[4], starts: false)?.words == "Waits: blocked by #7")
@@ -139,7 +144,7 @@ struct WorkNextTests {
         #expect(AutopilotWords.labelsWords(["bug", "polish"]) == "bug, polish")
         #expect(AutopilotWords.startsLine(.high, labels: []) == "Starts High and Urgent work")
         #expect(AutopilotWords.startsLine(.high, labels: ["bug"]) == "Starts High and Urgent work with the label bug")
-        #expect(AutopilotWords.startsLine(.lowest, labels: ["bug", "polish"]) == "Starts all work with any of the labels bug, polish")
+        #expect(AutopilotWords.startsLine(.lowest, labels: ["bug", "polish"]) == "Starts all work with a priority with any of the labels bug, polish")
         #expect(AutopilotWords.startsLine(.off, labels: ["bug"]) == "Starts nothing")
     }
 

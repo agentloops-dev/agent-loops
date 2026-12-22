@@ -48,7 +48,11 @@ clients' epic controls in #10154.
 
 ## Its limits
 
-An issue `on hold` is never started. Because the order comes from the priority, the Product
+An issue `on hold` is never started. An issue with no priority is under the lowest priority, and
+Autopilot never starts it at any minimum (#10209): its row waits with `no priority`. Thus the
+`none` minimum starts urgent, high and medium work, and `low` and `lowest` add low and lowest work.
+A blocker with no priority takes the priority of the work it blocks, so it can start. The order of
+`forge/next` does not change. Because the order comes from the priority, the Product
 Owner sets the priority with care.
 
 ### How Autopilot's starts are limited (#8555)
@@ -74,7 +78,7 @@ Running.
 ## What it says
 
 Each issue that Autopilot passes has one row in `autopilot/status`, with the reason it waits:
-`limit running`, `capacity near`, `capacity full`, `on hold`, `main red`,
+`limit running`, `capacity near`, `capacity full`, `on hold`, `main red`, `no priority`,
 `mode <minimum priority>`, `one lane a run` or `start failed: …`. A run drops the waiting rows of
 issues it no longer sees. An issue without one of the filter's labels has no row.
 Each start, pause and resume is an event: `autopilot.started`, `autopilot.paused` and
