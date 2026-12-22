@@ -78,6 +78,44 @@ func TestConfiguredGitLabWorkRequiresAGrantAndScopedList(t *testing.T) {
 	checkConfiguredMCPGrant(t, p.s, current, &destination, host)
 }
 
+func TestConfiguredWorkStopsWhenItsConnectionIsUnavailable(t *testing.T) {
+	t.Parallel()
+	const topic = "topic-gitlab"
+	project := records.Project{
+		Connectors: []wire.ProjectConnector{
+			{Name: "gitlab", TopicId: new(wire.VerifiedEventTopicId(topic)),
+				Definition: wire.ProjectConnectorDefinition{Kind: "gitlab", Endpoint: "group/repo"}},
+		},
+		Events: &records.ProjectEventState{Routes: map[string]records.ProjectEventRoute{
+			topic: {Connection: "project-gitlab:group/repo", Source: "gitlab"},
+		}},
+	}
+	closeScope := projectForgeScope{Node: wire.LineageNode{Kind: "issue", Ref: "gitlab:issue:group/repo#12"}}
+	for _, action := range []struct {
+		operation string
+		scope     *projectForgeScope
+	}{
+		{wire.CallForgeIssues.Name, &projectForgeScope{}},
+		{wire.CallForgeClose.Name, &closeScope},
+	} {
+		_, err := findConfiguredWorkDestination(&project, action.scope, action.operation)
+		var failure *RPCError
+		if !errors.As(err, &failure) || failure.Code != storeUnavailable {
+			t.Fatalf("%s: unavailable project route must prevent a legacy call, got %v", action.operation, err)
+		}
+	}
+	other := projectForgeScope{Node: wire.LineageNode{Kind: "issue", Ref: "gitlab:issue:group/other#12"}}
+	if destination, err := findConfiguredWorkDestination(&project, &other, wire.CallForgeIssue.Name); err != nil || destination.connector != "" {
+		t.Fatalf("the connection was applied to an unrelated repository: %+v, %v", destination, err)
+	}
+	route := project.Events.Routes[topic]
+	route.Active = true
+	project.Events.Routes[topic] = route
+	if destination, err := findConfiguredWorkDestination(&project, &closeScope, wire.CallForgeClose.Name); err != nil || destination.connector != "gitlab" {
+		t.Fatalf("the restored project route was unavailable: %+v, %v", destination, err)
+	}
+}
+
 func checkConfiguredMCPGrant(t *testing.T, s *Service, project *records.Project, destination *projectForgeDestination, host string) {
 	t.Helper()
 	actor := records.NewUUID()

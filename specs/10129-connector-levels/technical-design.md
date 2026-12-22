@@ -515,8 +515,9 @@ For a list across projects, read each authorised source once when projects share
 the source and the applicable read context. Keep pagination cursors bound to the caller,
 source, query and project scope. Combine results and report errors per source. If a source
 has no authorised machine, Work can show its device-cached results as stale. Hide cached
-results if the caller loses access. Return an unavailable source rather than silently
-dropping it from the list.
+results if the caller loses access. When a registered forge connection is unavailable,
+report the problem in Work. A legacy machine connection is available only for a source
+that has no matching project registration.
 
 Events such as `pr.opened` can invalidate the Work cache for the source. The next read
 gets the PR's current state from the provider. The control plane does not keep event

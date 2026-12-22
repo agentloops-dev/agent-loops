@@ -111,14 +111,18 @@ func findConfiguredWorkDestination(project *records.Project, scope *projectForge
 		return projectForgeDestination{}, nil
 	}
 	var found projectForgeDestination
+	configured := false
 	for i := range project.Connectors {
 		entry := &project.Connectors[i]
-		candidate, ok := configuredForgeDestination(project, entry)
-		if !ok || provider != "" && (candidate.target.Provider != provider || candidate.target.Container != repository) ||
-			(operation == wire.CallForgeReleases.Name || operation == wire.CallForgeRelease.Name) && !wire.ConfiguredProjectReleaseForge(entry.Definition.Kind) ||
-			operation == wire.CallForgeIssues.Name && entry.Definition.Kind == "azuredevops" ||
-			operation == wire.CallForgePulls.Name && wire.ProjectIssueTracker(entry.Definition.Kind) ||
+		kind := entry.Definition.Kind
+		if !supportsConfiguredWorkSource(kind, operation) ||
+			provider != "" && (kind != provider || wire.ConfiguredProjectForgeContainer(kind, entry.Definition.Endpoint) != repository) ||
 			provider == "" && !configuredForgeIsPrimary(project, entry) {
+			continue
+		}
+		configured = true
+		candidate, ok := configuredForgeDestination(project, entry)
+		if !ok {
 			continue
 		}
 		if found.connector != "" {
@@ -126,7 +130,26 @@ func findConfiguredWorkDestination(project *records.Project, scope *projectForge
 		}
 		found = candidate
 	}
+	if configured && found.connector == "" {
+		return projectForgeDestination{}, fail(storeUnavailable, "The project's registered forge connection is unavailable.")
+	}
 	return found, nil
+}
+
+func supportsConfiguredWorkSource(provider, operation string) bool {
+	if !wire.ConfiguredProjectForge(provider) {
+		return false
+	}
+	switch operation {
+	case wire.CallForgeReleases.Name, wire.CallForgeRelease.Name:
+		return wire.ConfiguredProjectReleaseForge(provider)
+	case wire.CallForgeIssues.Name:
+		return provider != "azuredevops"
+	case wire.CallForgePulls.Name:
+		return !wire.ProjectIssueTracker(provider)
+	default:
+		return true
+	}
 }
 
 func configuredForgeIsPrimary(project *records.Project, entry *wire.ProjectConnector) bool {
