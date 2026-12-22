@@ -11,5 +11,5 @@ What `dragon` has of Core:
 - **Pairing:** `dragon auth login` with a Mac code from **Pair a Client…**, `dragon auth logout` and `dragon auth status`.
 - **Add Folder:** `dragon folders add`, for this computer's machine or `--machine`.
 
-What it does not have: approvals and Changes, notices, the Brief, terminals, files, diffs, worktrees, the Simulator pane and the Agent Browser, runtimes' details, personas, workflows, Settings and every Mac + web, Web + Mac link and Web only feature. Its own, by design: print mode for scripts (`-p`, `--json`, `--detach`, `--timeout`) and its exit codes.
+What it does not have: approvals and Changes, notices, the Brief, terminals, files, diffs, worktrees, the Simulator pane and the Agent Browser, runtimes' details, workflows, Settings and every Mac + web, Web + Mac link and Web only feature. Its own, by design: print mode for scripts (`-p`, `--json`, `--detach`, `--timeout`) and its exit codes.
 

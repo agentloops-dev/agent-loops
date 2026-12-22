@@ -141,12 +141,18 @@ func briefOutOfPrompt(runtimeID string) bool {
 // brief is the whole of it for an agent, in the order it is said: who is who first, since
 // the paragraphs after it say "I" and "me" and that is the person it names; then the three
 // of #1801; then the rest of Briefing.lines(for:), the ones that depend on the runtime
-// last; then the persona the agent was started as (#760), standing context like the rest.
+// last.
 func (d *Daemon) brief(a *wire.Agent) string {
 	parts := []string{d.namingBrief(a), leasesWithDeclared(d.declaredResources()), eventsBriefFor(a.RuntimeID),
 		endingBrief(a.RuntimeID), liveDocumentBrief, escalationBrief(a.RuntimeID),
 		workflowsBrief(a.RuntimeID), helpersBrief, sessionsBrief, memoryBriefFor(a),
 		toolsBrief(d.offersBrowser(), d.offersDriveScreen(), d.isBot(), d.hasGitHub())}
+	if isLead(a) {
+		parts = append(parts, "Lead this epic. Follow the project's lead skill when it is available.")
+	}
+	if isAutopilotLane(a) {
+		parts = append(parts, "Work on the assigned issue through pull request and merge.")
+	}
 	if appToolServed("move_worktree") && runtimeCanMove(a.RuntimeID) {
 		parts = append(parts, worktreesBrief)
 	}
@@ -166,9 +172,6 @@ func (d *Daemon) brief(a *wire.Agent) string {
 	}
 	if c := firstPromptCards[a.RuntimeID]; c != "" {
 		parts = append(parts, c)
-	}
-	if p := personaPrompt(a, d.personaHome()); p != "" {
-		parts = append(parts, p)
 	}
 	return strings.Join(parts, "\n\n")
 }
@@ -415,33 +418,6 @@ func appToolServed(name string) bool {
 		}
 	}
 	return false
-}
-
-// personaPrompt is the prompt of the persona the agent was started as (#760): the folder's
-// .agents/personas/<id>.md, else the person's, read now so an edit reaches the next
-// conversation. None for a persona that is not there or will not parse.
-func personaPrompt(a *wire.Agent, home string) string {
-	if a.Persona == nil {
-		return ""
-	}
-	id := *a.Persona
-	if id == "" || strings.Contains(id, "/") || strings.HasPrefix(id, ".") {
-		return ""
-	}
-	for _, from := range []struct{ base, origin string }{{folderPath(a), "folder"}, {home, "personal"}} {
-		if from.base == "" {
-			continue
-		}
-		b, ok := regularFileBytes(filepath.Join(from.base, ".agents", "personas", id+".md"))
-		if !ok {
-			continue
-		}
-		if parsePersona(string(b), id, from.origin).Problem != nil {
-			return ""
-		}
-		return strings.TrimSpace(stripFrontMatter(string(b)))
-	}
-	return ""
 }
 
 // grokRules is AppToolPreface.rules: Grok puts an MCP server's tools behind search_tool and

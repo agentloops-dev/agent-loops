@@ -1,8 +1,8 @@
 // Part of the Store (#5384): agentSettings.
-import type { SessionPriority, WorkflowSummary, JSONValue, StartRequest, UUID, WorktreesListResponse, Persona, ConfigOption, WorkflowSettings, WorkflowHours, FileMentionDTO, KeptRequest, BuildOutputRemoved, RemovalCheck, WorktreeSize, WorktreeSummary } from "../../protocol/generated";
+import type { SessionPriority, WorkflowSummary, JSONValue, StartRequest, UUID, WorktreesListResponse, ConfigOption, WorkflowSettings, WorkflowHours, FileMentionDTO, KeptRequest, BuildOutputRemoved, RemovalCheck, WorktreeSize, WorktreeSummary } from "../../protocol/generated";
 import { Failure } from "../../protocol/generated";
 import { CallFailed } from "../../wire/link";
-import { describe, methodNotFound } from "../errors";
+import { describe } from "../errors";
 import { log } from "../../log";
 import { folderKey } from "../groups";
 import type { WhenDone } from "../workflowSettings";
@@ -111,12 +111,6 @@ export const agentSettingsMethods = {
     const mine = { ...this.pendingOptions.value[agentID] };
     if (JSON.stringify(mine[optionID]) === JSON.stringify(value)) delete mine[optionID];
     this.pendingOptions.value = { ...this.pendingOptions.value, [agentID]: mine };
-  },
-  /** The personas a start in this folder can pick (#760); none from a host too old to know them,
-   *  and null when the host did not answer, so the page asks again once it does (#1096). */
-  async personas(this: Store, host: string, folder: string): Promise<Persona[] | null> {
-    return this.link.call("personas/list", { folder: folder as never }, host)
-      .catch((error: unknown) => (error instanceof CallFailed && error.code === methodNotFound ? [] : null));
   },
   async worktrees(this: Store, host: string, folder: string): Promise<WorktreesListResponse | null> {
     return this.link.call("worktrees/list", { folder: folder as never }, host).catch(() => null);

@@ -7,7 +7,7 @@ public extension DaemonAPI.Method {
 
 public extension DaemonAPI {
     enum AgentConfigEditorKind: String, Codable, Sendable, CaseIterable {
-        case skills, personas, workflows
+        case skills, workflows
 
         public var title: String { rawValue.capitalized }
     }

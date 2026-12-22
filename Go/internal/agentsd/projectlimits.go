@@ -48,13 +48,10 @@ type projectCounts struct {
 	last   map[string]projectCount
 }
 
-// isAutopilotLane is a lane that Autopilot started (autopilotLaneRequest): it has no starting
-// agent, workflow or run, but it has the Software Engineer persona that the loop gave it (#9857:
-// its persona, not a label). The folder's helper limits count it as they count an agent's
-// helper (#8110).
+// isAutopilotLane includes lanes saved with the old persona marker.
 func isAutopilotLane(a *wire.Agent) bool {
 	return a.StartedByAgent == nil && a.StartedByWorkflow == nil && a.StartedByRun == nil &&
-		deref(a.Persona) == autopilotLanePersona
+		((a.AutopilotLane != nil && *a.AutopilotLane) || deref(a.Persona) == autopilotLanePersona)
 }
 
 // isLead says a is a lead (#3265): it holds a lead target (#8105), or it has the Lead persona

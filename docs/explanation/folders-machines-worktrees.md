@@ -179,7 +179,7 @@ The control plane keeps the slots in the project's record, and sends them to eac
 whose folders are in the project. The machine keeps the last copy in `<root>/project-tools.json`,
 so a folder keeps its project's slots while the control plane is away.
 
-`.agents/mcp.json`, the Where agents run slot, helper limits, disk space, skills, personas
+`.agents/mcp.json`, the Where agents run slot, helper limits, disk space, skills
 and workflows stay with each folder.
 
 ### A project's sessions on every machine

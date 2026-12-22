@@ -4,14 +4,10 @@ import Foundation
 /// wireframes, section 9). The window starts a session in the
 /// front project: its subtitle is the project, and the folder pill (Start in, #8746) is the one
 /// picker for that project's folders and machines. The Project pill moves the window to
-/// another project, and the Persona pill picks the kind of session (#9437).
+/// another project (#9437).
 public enum BackgroundStart {
     /// The Project pill's name, at the top of its list and in its help tag (#9437).
     public static let projectField = "Project"
-    /// The Persona pill's name (#9437).
-    public static let personaField = "Persona"
-    /// The Persona pill when none is picked.
-    public static let noPersona = "No persona"
 
     /// One project the window can start in: its window's key and its name.
     public struct Project: Equatable, Sendable, Identifiable {
@@ -39,11 +35,6 @@ public enum BackgroundStart {
         return list
     }
 
-    /// What the Persona pill says: the picked one's name, else "No persona".
-    public static func personaTitle(picked: String?, usable: [Persona]) -> String {
-        usable.first { $0.id == picked }?.name ?? noPersona
-    }
-
     /// The words in the bar after the Project pill (or the folder pill) moves the window's draft
     /// to another project's (#9437): the words typed go with it. When that project kept words of
     /// its own, they stay too, after them, so nothing typed is lost.
@@ -53,13 +44,6 @@ public enum BackgroundStart {
         if typedWords.isEmpty { return kept }
         if kept.trimmingCharacters(in: .whitespacesAndNewlines) == typedWords { return typed }
         return typed + "\n\n" + kept
-    }
-
-    /// The persona picked by hand before the folder changed, when the new folder has it and can
-    /// read it (#9437); nil clears the choice.
-    public static func keptPersona(_ id: String?, in listed: [Persona]) -> Persona? {
-        guard let id else { return nil }
-        return listed.first { $0.id == id && $0.problem == nil }
     }
 
     /// The foot's line beside Start.

@@ -30,7 +30,7 @@ import (
 // or secrets change. Each part goes into the file this machine already reads:
 //
 //	mcpServers    ~/.agents/mcp.json's mcpServers
-//	agentConfig   ~/.agents/AGENTS.md, ~/.agents/personas/<name>.md, ~/.agents/skills/<name>/SKILL.md
+//	agentConfig   ~/.agents/AGENTS.md, ~/.agents/skills/<name>/SKILL.md
 //	runtimes      <settings>/sandbox.json and <settings>/client-permissions.json
 //	costLimits    <settings>/limits.json
 //	notifications <settings>/display.json's noticeBurst and noticeCooldownMinutes (#2859)
@@ -305,7 +305,7 @@ func writeIfChanged(path string, b []byte) error {
 	return store.WriteAtomically(path, b, 0o644)
 }
 
-// writeAgentConfig writes the instructions, personas and skills, and takes away the files
+// writeAgentConfig writes the instructions and skills, and takes away the files
 // it wrote before that are no longer sent. It gives the files it wrote.
 func writeAgentConfig(home string, raw wire.JSONValue, wroteBefore []string) ([]string, error) {
 	if home == "" {
@@ -318,12 +318,6 @@ func writeAgentConfig(home string, raw wire.JSONValue, wroteBefore []string) ([]
 	files := map[string]string{}
 	if config.Instructions != nil {
 		files["AGENTS.md"] = *config.Instructions
-	}
-	for name, text := range config.Personas {
-		if !agentConfigName.MatchString(name) || strings.Contains(name, "..") {
-			return wroteBefore, fmt.Errorf("%q is not a persona's name", name)
-		}
-		files[filepath.Join("personas", name+".md")] = text
 	}
 	for name, text := range config.Skills {
 		if !agentConfigName.MatchString(name) || strings.Contains(name, "..") {
@@ -372,7 +366,7 @@ func agentConfigWrote(files []string) []string {
 	var out []string
 	for _, rel := range files {
 		parts := strings.Split(filepath.ToSlash(rel), "/")
-		if rel == "AGENTS.md" || len(parts) == 2 && parts[0] == "personas" && strings.HasSuffix(parts[1], ".md") ||
+		if rel == "AGENTS.md" ||
 			len(parts) == 3 && parts[0] == "skills" && parts[2] == "SKILL.md" {
 			out = append(out, rel)
 		}
@@ -386,7 +380,7 @@ func safeRelative(rel string) bool {
 	if clean != rel || filepath.IsAbs(rel) || strings.Contains(rel, "..") {
 		return false
 	}
-	return rel == "AGENTS.md" || rel == "mcp.json" || strings.HasPrefix(rel, "personas"+string(filepath.Separator)) ||
+	return rel == "AGENTS.md" || rel == "mcp.json" ||
 		strings.HasPrefix(rel, "skills"+string(filepath.Separator)) || strings.HasPrefix(rel, "plugins"+string(filepath.Separator))
 }
 
@@ -409,9 +403,6 @@ func safeAgentConfigPath(rel string) bool {
 	}
 	if len(parts) < 2 || !agentConfigName.MatchString(parts[1]) || strings.Contains(parts[1], "..") {
 		return false
-	}
-	if parts[0] == "personas" {
-		return len(parts) == 2 && strings.HasSuffix(parts[1], ".md")
 	}
 	return len(parts) >= 3
 }
@@ -690,7 +681,7 @@ func tokensInClear(servers json.RawMessage) error {
 	return nil
 }
 
-// agentConfigHere is ~/.agents' instructions, personas and one-file skills. A skill with
+// agentConfigHere is ~/.agents' instructions and one-file skills. A skill with
 // other files beside its SKILL.md is left out, by name: the user settings keep text only.
 func agentConfigHere(home string) (wire.UserAgentConfig, []string) {
 	var config wire.UserAgentConfig
@@ -703,7 +694,6 @@ func agentConfigHere(home string) (wire.UserAgentConfig, []string) {
 		text := string(b)
 		config.Instructions = &text
 	}
-	config.Personas = agentConfigPersonasHere(base)
 	config.Skills, left = agentConfigSkillsHere(base)
 	sort.Strings(left)
 	return config, left
@@ -768,28 +758,6 @@ func keepSecretHintsHere(home string, hints map[string]secretHintRecord, names [
 		}
 	}
 	writeSecretHints(home, hints, names)
-}
-
-// agentConfigPersonasHere reads the personas under base, by name, or nil when there are none.
-func agentConfigPersonasHere(base string) map[string]string {
-	var personas map[string]string
-	entries, err := os.ReadDir(filepath.Join(base, "personas"))
-	if err != nil {
-		return nil
-	}
-	for _, e := range entries {
-		name, ok := strings.CutSuffix(e.Name(), ".md")
-		if !ok || !e.Type().IsRegular() || !agentConfigName.MatchString(name) {
-			continue
-		}
-		if b, err := os.ReadFile(filepath.Join(base, "personas", e.Name())); err == nil {
-			if personas == nil {
-				personas = map[string]string{}
-			}
-			personas[name] = string(b)
-		}
-	}
-	return personas
 }
 
 // agentConfigSkillsHere reads the skills under base, by name, or nil when there are none.

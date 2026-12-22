@@ -38,7 +38,7 @@ Each setting has one scope:
 | Part | Its pane on the Mac | On each machine |
 |---|---|---|
 | MCP servers | Agent Configuration ▸ Connectors | `~/.agents/mcp.json`'s `mcpServers` |
-| Agent configuration | Agent Configuration, its other pages | `~/.agents/AGENTS.md`, `personas/<name>.md`, `skills/<name>/SKILL.md` |
+| Agent configuration | Agent Configuration, its other pages | `~/.agents/AGENTS.md`, `skills/<name>/SKILL.md` |
 | Agent runtime choices | Chat prompt (permission); Agent Runtimes (sandbox) | `sandbox.json` and `client-permissions.json` in the settings folder |
 | Cost limits | Cost | `limits.json` |
 | Resources | Resources | `resources.json` |

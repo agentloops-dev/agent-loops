@@ -20,7 +20,7 @@ struct SettingsWindow: View {
     /// pane is chosen. Asked for when the window appears, when it is chosen, and whenever the app comes
     /// back to the front, which is when an edit made elsewhere shows.
     @State private var sharedSnapshot: DaemonAPI.SharedSnapshot?
-    /// A Skills, Personas or Workflows file has edits not saved: another pane asks first (#2745).
+    /// A Skills or Workflows file has edits not saved: another pane asks first (#2745).
     @State private var unsaved = false
     @State private var leaving: UnsavedLeave?
     /// Settings ▸ Control plane's own view of the control plane, while the window has one

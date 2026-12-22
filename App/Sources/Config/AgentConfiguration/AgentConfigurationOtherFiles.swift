@@ -7,7 +7,7 @@ struct AgentConfigurationOtherFiles: View {
     let place: AgentsPlace
     let snapshot: DaemonAPI.SharedSnapshot
 
-    private var files: [DaemonAPI.OtherFile] { snapshot.otherFiles.filter { $0.kind != .persona } }
+    private var files: [DaemonAPI.OtherFile] { snapshot.otherFiles }
 
     var body: some View {
         ScrollView {
@@ -43,7 +43,7 @@ struct AgentConfigurationOtherFiles: View {
 
     static func use(_ kind: DaemonAPI.OtherFile.Kind, in place: AgentsPlace) -> String {
         switch kind {
-        case .persona: "A persona: picked when an agent starts"
+        case .persona: "A retired persona file"
         case .git: "\(place.folderName) is a git repository"
         case .managed: "Kept by the skills installer; the app leaves it alone"
         case .app: "The app’s own: the folder’s settings, pins and workflows, and what it keeps as it works"

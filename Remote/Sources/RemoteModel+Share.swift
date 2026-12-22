@@ -102,10 +102,6 @@ extension RemoteModel {
         startWorktree = nil
         startWorktrees = .notARepository
         Task { await loadStartWorktrees(in: folder) }
-        startPersona = nil
-        pendingStartPersona = nil
-        startPersonas = []
-        Task { await loadStartPersonas(in: folder) }
         // Each with a deadline, and waited on only when the page has no runtimes to pick
         // from yet (#1096): one lost reply here used to hold the page on "Asking…" before
         // it had asked anything, with nothing that would ask again.
@@ -169,7 +165,7 @@ extension RemoteModel {
         Task { await loadStartChoices() }
     }
 
-    /// Back in touch (#1044): a page whose choices, personas or worktrees failed, or never
+    /// Back in touch (#1044): a page whose choices or worktrees failed, or never
     /// came, asks again for each, as Try again would, rather than staying dead until the
     /// app is killed. A reply lost with the link is one that never came (#1096).
     func reopenStartChoices() async {
@@ -177,7 +173,6 @@ extension RemoteModel {
         let again = startAsks.toAskAgain
         guard !again.isEmpty else { return }
         note("start: back in touch; asking again for \(again.map(\.rawValue).sorted().joined(separator: ", "))")
-        if again.contains(.personas) { Task { await loadStartPersonas(in: folder) } }
         if again.contains(.worktrees) { Task { await loadStartWorktrees(in: folder) } }
         guard again.contains(.choices) else { return }
         if startRuntimeID == nil { startRuntimeID = pickedStartRuntime }
@@ -251,24 +246,6 @@ extension RemoteModel {
         }
     }
 
-    /// The folder's personas (#760). A host too old to know the method offers none; one
-    /// that did not answer is asked again once it does (#1096).
-    func loadStartPersonas(in folder: FolderKey) async {
-        let request = DaemonAPI.PersonasListRequest(folder: folder.folder)
-        startAsks.asking(.personas)
-        let listed: [Persona]
-        do {
-            listed = try await askForStart(DaemonAPI.Method.personasList, request, returning: [Persona].self)
-        } catch let error as JSONRPCError where error.isMethodNotFound {
-            listed = []
-        } catch {
-            return
-        }
-        guard startingIn == folder else { return }
-        startAsks.answered(.personas)
-        startPersonas = listed
-    }
-
     /// The current checkout for the session's place below the prompt.
     func sessionWorktrees(of agent: Agent) async -> DaemonAPI.WorktreesListResponse? {
         let request = DaemonAPI.WorktreesListRequest(folder: agent.folderPath)
@@ -289,25 +266,6 @@ extension RemoteModel {
         startWorktree = choice
         startRefusal = nil
         if startOptionsFolder != before { await loadStartChoices() }
-    }
-
-    /// Pick a kind of session (#760): every setting it names is set, every one it leaves
-    /// out stays as the page has it. Nil picks none and changes nothing else.
-    func choosePersona(_ persona: Persona?) async {
-        startPersona = persona?.id
-        pendingStartPersona = nil
-        guard let persona else { return }
-        if let runtimeID = persona.settings.runtimeID, runtimeID != startRuntimeID,
-           startAvailableRuntimeIDs.contains(runtimeID) {
-            pendingStartPersona = persona
-            await chooseRuntime(runtimeID)
-            return
-        }
-        if startChoicesState != .ready {
-            pendingStartPersona = persona
-        } else {
-            startChosen.merge(persona.choices(against: startOptions)) { _, new in new }
-        }
     }
 
     func chooseRuntime(_ runtimeID: String) async {
