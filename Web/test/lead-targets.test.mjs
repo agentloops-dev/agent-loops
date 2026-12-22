@@ -1,20 +1,19 @@
-// Lane and issue leads on the web page (#8106, the approved UX of #7948): the card's states and words, a member's
-// issue lead, and the members that left a lane.
+// Issue lead cards and links (#8106, #8107).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./load.mjs";
 
 const m = await load("src/model/leadTargets.ts");
-const lead = (state, ref = "github:lane:acme/app#delivery", kind = "lane") =>
-  ({ target: { kind, ref }, session: "A1", machine: "m1", state, version: 1, updatedAt: 0 });
+const lead = (state) =>
+  ({ target: { kind: "issue", ref: "github:issue:acme/app#1" }, session: "A1", machine: "m1", state, version: 1, updatedAt: 0 });
 
 test("a card shows no lead, a lead, or an ended lead as none", () => {
   assert.deepEqual(m.readState(undefined), { kind: "none" });
   assert.deepEqual(m.readState(lead("ended")), { kind: "none" });
   assert.equal(m.readState(lead("active")).kind, "lead");
-  assert.equal(m.startWords("lane"), "Start lane lead");
-  assert.equal(m.openWords("issue"), "Open issue lead");
-  assert.equal(m.noLeadWords("lane"), "No lane lead");
+  assert.equal(m.startWords, "Start issue lead");
+  assert.equal(m.openWords, "Open issue lead");
+  assert.equal(m.noLeadWords, "No issue lead");
 });
 
 test("a start gives the lead, or puts the old state back with the reason", () => {
@@ -31,17 +30,6 @@ test("a queued lead waits for a place; an active one says its machine and state"
   assert.equal(m.leadLine(lead("pending"), "Mac Studio", undefined), "Queued · Waiting for a place");
   assert.equal(m.leadLine(lead("active"), "Mac Studio", "running"), "Session on Mac Studio · working");
   assert.equal(m.leadLine(lead("active"), undefined, undefined), "Session on another machine");
-});
-
-test("a member's lead opens where this page has its chat, else says where it runs and has no button (#8448)", () => {
-  const issue = (state) => lead(state, "github:issue:acme/app#1", "issue");
-  assert.deepEqual(m.memberLead(undefined, false, undefined), { open: false, words: "No issue lead" });
-  assert.deepEqual(m.memberLead(issue("ended"), true, "Mac Studio"), { open: false, words: "No issue lead" });
-  assert.deepEqual(m.memberLead(issue("active"), true, "Mac Studio"), { open: true });
-  assert.deepEqual(m.memberLead(issue("active"), false, "Mac Studio"), { open: false, words: "Session on Mac Studio" });
-  assert.deepEqual(m.memberLead(issue("active"), false, undefined), { open: false, words: "Session on another machine" });
-  assert.deepEqual(m.memberLead(issue("queued"), true, undefined), { open: true, words: "Queued · Waiting for a place" });
-  assert.deepEqual(m.memberLead(issue("queued"), false, undefined), { open: false, words: "Queued · Waiting for a place" });
 });
 
 test("a lead card names the machines that have yet to import their leads", () => {
@@ -113,9 +101,6 @@ test("two claims with one title on one machine say when each started and last di
 
 test("a lead target's name and the Work place it opens (#8107)", () => {
   assert.equal(m.leadTargetName({ kind: "issue", ref: "github:issue:acme/app#12" }), "#12");
-  assert.equal(m.leadTargetName({ kind: "lane", ref: "github:lane:acme/app#session-coordination" }), "session-coordination");
   const issue = m.leadTargetHref({ kind: "issue", ref: "github:issue:acme/app#12" });
-  const lane = m.leadTargetHref({ kind: "lane", ref: "github:lane:acme/app#session-coordination" });
   assert.equal(decodeURIComponent(issue), "#/work/issue/github:issue:acme/app#12");
-  assert.equal(lane, "#/work/next");
 });

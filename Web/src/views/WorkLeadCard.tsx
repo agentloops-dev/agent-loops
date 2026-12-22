@@ -1,12 +1,11 @@
-// The lane lead and issue lead card (#8106, the approved UX of #7948): Start lane lead or Start issue lead when the
-// target has no lead, Open lane lead or Open issue lead when it has one, Open queued session while it waits for a place.
+// The issue lead card (#8106): start or open a lead, or open the session while it waits.
 // Start changes the button at once (Starting…); a start that fails puts the old state back with the reason and Try
 // again. Behind the person's `lane-leads` flag (#6254). work/start-lead reserves one lead for the target in the whole
 // project, so a second start from any page or machine gets the same session.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { describe } from "../model/errors";
 import {
-  type ClaimTimes, type LeadCardState, type LeadKind, autopilotFailedWords, autopilotWords, claimLine, claimsOf, confirmFailedWords, confirmNote, confirmTitle,
+  type ClaimTimes, type LeadCardState, autopilotFailedWords, autopilotWords, claimLine, claimsOf, confirmFailedWords, confirmNote, confirmTitle,
   confirmWords, confirmingWords, conflictChooseWords, conflictNoticeWords, conflictReviewWords, conflictTitle, failedWords, leadImportWait, leadLine, newRequestId,
   noLeadWords, noSubIssuesWords, openClaimWords, openQueuedWords, openWords, readState, requestingWords, startAnswered, startFailed, startingWords,
   startWords, tryAgainWords, updateWords, waits,
@@ -20,11 +19,8 @@ import type { Store } from "../model/store";
 
 export interface LeadCardProps {
   store: Store;
-  kind: LeadKind;
-  /** The lane's or the issue's ref, in the full form. */
+  /** The issue's ref, in the full form. */
   target: string;
-  /** "Session coordination lead", "Issue lead". */
-  title: string;
   /** The lead the last read gave; absent for none. */
   lead: WorkLead | undefined;
   /** The last scope status from work/lead. */
@@ -40,7 +36,7 @@ export interface LeadCardProps {
   reload: () => void;
 }
 
-export function WorkLeadCard({ store, kind, target, title, lead, answer, readProblem, host, folder, note, reload }: LeadCardProps) {
+export function WorkLeadCard({ store, target, lead, answer, readProblem, host, folder, note, reload }: LeadCardProps) {
   const [state, setState] = useState<LeadCardState>(() => readState(lead));
   // One request ID until a lead comes back: Try again after a link failure gets the session the first try made.
   const request = useRef<UUID | undefined>(undefined);
@@ -61,7 +57,7 @@ export function WorkLeadCard({ store, kind, target, title, lead, answer, readPro
     request.current ??= newRequestId();
     setState({ kind: "starting" });
     try {
-      const answer = await store.link.call("work/start-lead", { target: { kind, ref: target }, folder, requestId: request.current }, host);
+      const answer = await store.link.call("work/start-lead", { target: { kind: "issue", ref: target }, folder, requestId: request.current }, host);
       const next = startAnswered(answer, before);
       if (next.kind === "lead") request.current = undefined;
       setState(next);
@@ -72,21 +68,21 @@ export function WorkLeadCard({ store, kind, target, title, lead, answer, readPro
   };
 
   return (
-    <section class="work-lead-card" aria-label={kind === "lane" ? "Lane lead" : "Issue lead"}>
+    <section class="work-lead-card" aria-label="Issue lead">
       <div class="work-lead-card-text">
-        <h3>{title}</h3>
+        <h3>Issue lead</h3>
         {state.kind === "starting" ? <p role="status">{requestingWords}</p>
           : shown ? <LeadText store={store} lead={shown} />
           : wait && !deferred ? <p role="status">{wait}</p>
           : blocked && !answer && !readProblem ? <p role="status">Checking earlier leads…</p>
-          : <p>{noLeadWords(kind)}{!blocked && note ? ` · ${note}` : ""}</p>}
+          : <p>{noLeadWords}{!blocked && note ? ` · ${note}` : ""}</p>}
       </div>
       {state.kind === "starting"
         ? <button type="button" disabled>{startingWords}</button>
-        : shown ? <OpenLead store={store} kind={kind} lead={shown} />
+        : shown ? <OpenLead store={store} lead={shown} />
         : canStart && <button type="button" class={state.kind === "failed" && !blocked ? undefined : "prominent"}
           disabled={blocked} onClick={() => void start()}>
-          {state.kind === "failed" && !blocked ? tryAgainWords : startWords(kind)}</button>}
+          {state.kind === "failed" && !blocked ? tryAgainWords : startWords}</button>}
       {state.kind === "failed" && <p class="work-lead-card-problem" role="alert">
         {failedWords(deferred && wait ? `${wait}.` : state.problem)}
       </p>}
@@ -113,14 +109,14 @@ function LeadText({ store, lead }: { store: Store; lead: WorkLead }) {
   return <p>{leadLine(lead, machine, chatOf(store, lead)?.chat?.state)}</p>;
 }
 
-/** Open lane lead (prominent), or Open queued session while it waits; it opens the chat where this page has it. */
-export function OpenLead({ store, kind, lead, link }: { store: Store; kind: LeadKind; lead: WorkLead; link?: boolean }) {
+/** Open issue lead (prominent), or Open queued session while it waits; it opens the chat where this page has it. */
+function OpenLead({ store, lead }: { store: Store; lead: WorkLead }) {
   const at = chatOf(store, lead);
-  const words = waits(lead) ? openQueuedWords : openWords(kind);
+  const words = waits(lead) ? openQueuedWords : openWords;
   const open = () => { if (at?.chat) go({ host: at.host, folder: at.chat.worktree?.folder || at.chat.cwd, session: at.chat.id }); };
   const why = at?.chat ? undefined : "The session is on a machine this page cannot open";
   return (
-    <button type="button" class={link ? "link" : waits(lead) ? undefined : "prominent"} disabled={!at?.chat} title={why} onClick={open}>
+    <button type="button" class={waits(lead) ? undefined : "prominent"} disabled={!at?.chat} title={why} onClick={open}>
       {words}
     </button>
   );
@@ -178,7 +174,7 @@ export function WorkIssueLead({ store, host, folder, issue, subIssues, asked }: 
           : <ConflictCard store={store} claims={claims} canReview={migration && folder !== undefined} onReview={() => setReviewing(true)} />
       ) : (
         <>
-          <WorkLeadCard store={store} kind="issue" target={issue} title="Issue lead" lead={answer?.lead} host={folder ? host : undefined}
+          <WorkLeadCard store={store} target={issue} lead={answer?.lead} host={folder ? host : undefined}
             folder={folder} answer={answer} readProblem={problem}
             note={subIssues === 0 ? noSubIssuesWords : `The lead will work on its ${subIssues === 1 ? "sub-issue" : `${subIssues} sub-issues`}.`}
             reload={() => setAgain((n) => n + 1)} />

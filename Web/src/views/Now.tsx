@@ -64,14 +64,14 @@ export function NowTop({ agent }: { agent: Agent | undefined }) {
   return (
     <div class="now-top">
       <div class="now-card">
-        {lead && <LeadRow target={lead} />}
+        {lead?.kind === "issue" && <LeadRow target={lead} />}
         {goal && <GoalRow agent={agent!} />}
       </div>
     </div>
   );
 }
 
-/** "Leading <target>": a lead session links back to the issue or lane it leads (#8107). */
+/** "Leading <target>": a lead session links back to the issue it leads (#8107). */
 function LeadRow({ target }: { target: LeadTarget }) {
   return (
     <div class="now-row lead-row">
