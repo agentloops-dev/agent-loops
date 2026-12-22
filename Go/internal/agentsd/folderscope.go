@@ -35,7 +35,6 @@ var folderMethods = map[string]folderKey{
 	wire.CallApprovalsRead.Name:                    folderParam,
 	wire.CallArtifactsOwned.Name:                   folderParam,
 	wire.CallAutoPreview.Name:                      folderCwd,
-	wire.CallAutopilotLog.Name:                     folderParam,
 	wire.CallAutopilotResume.Name:                  folderParam,
 	wire.CallAutopilotSet.Name:                     folderParam,
 	wire.CallAutopilotStatus.Name:                  folderParam,

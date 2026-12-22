@@ -95,14 +95,11 @@ struct WorkNextPage: View {
     private func card(rows: [DaemonAPI.ForgeNextRow]) -> some View {
         if let held = autopilot {
             let next = WorkNext.startsNext(held.status, rows)
-            if let card = WorkNext.card(held.status, starts: rows.first { $0.item.node.ref == next }, log: held.log) {
+            if let card = WorkNext.card(held.status, starts: rows.first { $0.item.node.ref == next }) {
                 AutopilotCard(card: card, mode: settingMode ?? held.status.mode, labels: labels,
-                              setting: settingMode != nil || settingLabels != nil,
-                              problem: held.activity.problem, narrow: narrow,
+                              setting: settingMode != nil || settingLabels != nil, narrow: narrow,
                               act: { act($0, rows: rows, proxy: nil) }, setMode: chooseMode,
-                              setLabels: { labels in Task { await setLabels(labels) } },
-                              retry: { asked += 1 },
-                              activity: { model.showWork(WorkPlace(kind: .autopilot)) })
+                              setLabels: { labels in Task { await setLabels(labels) } })
             }
         }
     }
@@ -407,7 +404,7 @@ struct WorkNextPage: View {
             let status = try await model.forge(DaemonAPI.Method.autopilotSet,
                                                DaemonAPI.AutopilotSetRequest(folder: held.folder.url, mode: mode),
                                                returning: DaemonAPI.AutopilotStatus.self, on: held.folder.host)
-            let updated = await WorkAutopilotHeld(status: status, folder: held.folder).withLog(model, keeping: held)
+            let updated = WorkAutopilotHeld(status: status, folder: held.folder)
             if autopilot?.folder == folder { autopilot = updated }
         } catch {
             fixProblem = "\(WorkNext.cardSetFailed): \(WorkList.failureWords(error))"
@@ -427,7 +424,7 @@ struct WorkNextPage: View {
             let status = try await model.forge(DaemonAPI.Method.autopilotSet,
                                                DaemonAPI.AutopilotSetRequest(folder: held.folder.url, mode: held.status.mode, labels: labels),
                                                returning: DaemonAPI.AutopilotStatus.self, on: held.folder.host)
-            let updated = await WorkAutopilotHeld(status: status, folder: held.folder).withLog(model, keeping: held)
+            let updated = WorkAutopilotHeld(status: status, folder: held.folder)
             if autopilot?.folder == held.folder { autopilot = updated }
         } catch {
             fixProblem = "\(WorkNext.cardSetFailed): \(WorkList.failureWords(error))"
@@ -563,7 +560,7 @@ struct WorkNextPage: View {
             let status = try await model.forge(DaemonAPI.Method.autopilotResume,
                                                DaemonAPI.AutopilotResumeRequest(folder: held.folder.url, ref: ref),
                                                returning: DaemonAPI.AutopilotStatus.self, on: held.folder.host)
-            autopilot = await WorkAutopilotHeld(status: status, folder: held.folder).withLog(model, keeping: held)
+            autopilot = WorkAutopilotHeld(status: status, folder: held.folder)
         } catch {
             problem = [WorkList.failureWords(error)]
         }
@@ -580,8 +577,6 @@ private struct AutopilotCard: View {
     let labels: [String]
     /// The control's change is on its way.
     var setting = false
-    /// Why the last read of the activity failed (#8274): the last read stays, with this and Try Again.
-    var problem: String?
     var narrow = false
     let act: (WorkNext.Fix) -> Void
     let setMode: (DaemonAPI.AutopilotMode) -> Void
@@ -591,8 +586,6 @@ private struct AutopilotCard: View {
     /// The label field's words while they change; nil when it shows `labels`.
     @State private var labelWords: String?
     @FocusState private var labelsFocused: Bool
-    let retry: () -> Void
-    let activity: () -> Void
 
     #if os(iOS)
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -622,23 +615,8 @@ private struct AutopilotCard: View {
             if mode != .off {
                 minimum
             }
-            let actionsLayout = narrow
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Paper.Space.s))
-                : AnyLayout(HStackLayout(spacing: Paper.Space.m))
-            actionsLayout {
-                if let link = card.link {
-                    Button(link.title) { act(link) }.paperLink().help(link.help)
-                }
-                if card.kind != .off {
-                    Button(WorkNext.cardActivity, action: activity).paperLink().help("Open Work ▸ Autopilot activity")
-                }
-                if let problem {
-                    Text(WorkNext.activityNotUpdated)
-                        .foregroundStyle(StateTint.warning.style(or: .primary))
-                        .lineLimit(1)
-                        .help(problem)
-                    Button(WorkLook.tryAgain, action: retry).paperLink()
-                }
+            if let link = card.link {
+                Button(link.title) { act(link) }.paperLink().help(link.help)
             }
         }
         .appText(.supporting)

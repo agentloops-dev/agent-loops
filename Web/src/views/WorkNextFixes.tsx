@@ -1,23 +1,19 @@
 // The Fix column of Work ▸ Autopilot (#8278, epic #8210; wireframes v2): next to each reason a row waits for, the action that
-// fixes it. The first is prominent. Show places opens a popover with the sessions that use the places; Raise estimate…
-// opens a sheet with the spend against the estimate; Limits… and Turn Autopilot on… open Project Settings at that pane.
-// Work ▸ Autopilot activity draws one fix on a line with the same buttons. The Mac draws the same
+// fixes it. The first is prominent. Show places opens a popover with the sessions that use the places; Limits… and Turn
+// Autopilot on… open Project Settings at that pane.
+// The Mac draws the same
 // (Shared/UI/Work/WorkNextFixes.swift).
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
-import type { AutopilotRoom, AutopilotStatus, ForgeProgress, URLString, AutopilotBudget } from "../protocol/generated";
+import type { AutopilotRoom, AutopilotStatus } from "../protocol/generated";
 import type { Store } from "../model/store";
 import { sessionHost } from "../model/lineage";
-import {
-  itemNode, fixHelp, fixTitle, noPlaces, placesHead, placesTitle, raiseLine, raiseNow, raiseResumes, raiseSpent, raiseSuggested,
-  raiseTitle, raiseVerdict, raiseWords, autopilotRowOf, type ActivityLog, type Fix,
-} from "../model/workNext";
+import { fixHelp, fixTitle, noPlaces, placesHead, placesTitle, type Fix } from "../model/workNext";
 import { go, route, routeHash } from "../route";
 import { policyItem } from "../model/policyLayers";
-import { Modal } from "./Modal";
 
-/** Autopilot's answer for a project's folder, as Next and Autopilot activity hold it. */
-export type Held = { status: AutopilotStatus; host: string; folder: string } & ActivityLog;
+/** Autopilot's answer for a project's folder. */
+export type Held = { status: AutopilotStatus; host: string; folder: string };
 
 /** A session's chat, when the page knows it. */
 export function chatOf(store: Store, id: string | undefined) {
@@ -78,56 +74,6 @@ function PlacesPopover({ store, room, close }: { store: Store; room: AutopilotRo
       ) : <p class="quiet small">{noPlaces}</p>}
     </div>
   );
-}
-
-/** What Raise estimate… opens for. */
-export type RaiseAsk = { ref: string; title: string; progress?: ForgeProgress | undefined; budget: AutopilotBudget };
-
-/** Raise estimate… (#8278 with #8277): spend against the estimate, a new estimate in dollars and hours, and whether
- * that value resumes the epic. */
-export function RaiseEstimateModal({ ask, close, raise }: { ask: RaiseAsk; close: () => void; raise: (dollars: number, hours: number) => void }) {
-  const suggested = raiseSuggested(ask.budget);
-  const dollars = useSignal(String(suggested.dollars));
-  const hours = useSignal(String(suggested.hours));
-  const d = Number(dollars.value), h = Number(hours.value);
-  const ok = d > 0 && h >= 0 && dollars.value.trim() !== "" && hours.value.trim() !== "";
-  const resumes = ok && raiseResumes(ask.budget, d);
-  const b = ask.budget;
-  return (
-    <Modal label={raiseTitle(ask.ref, ask.title)} close={close}>
-      <form class="sheet-body next-raise" onSubmit={(e) => { e.preventDefault(); if (ok) { raise(d, h); close(); } }}>
-        <h2>{raiseTitle(ask.ref, ask.title)}</h2>
-        <p class="sheet-note">{raiseLine(b)}</p>
-        <p>{raiseSpent(b, ask.progress)}<br />{raiseNow(b)}</p>
-        <label class="field">
-          <span>{raiseWords.dollarsLabel}</span>
-          <input type="number" min="0" step="any" inputMode="decimal" value={dollars.value} autoFocus
-            onInput={(e) => { dollars.value = e.currentTarget.value; }} />
-        </label>
-        <label class="field">
-          <span>{raiseWords.hoursLabel}</span>
-          <input type="number" min="0" step="any" inputMode="decimal" value={hours.value}
-            onInput={(e) => { hours.value = e.currentTarget.value; }} />
-        </label>
-        <p class={`sheet-note${resumes ? "" : " attention"}`} role="status">{raiseVerdict(b, Number.isFinite(d) ? d : 0)}</p>
-        <div class="sheet-actions">
-          <button type="button" onClick={close}>{raiseWords.cancel}</button>
-          <button type="submit" class="prominent" disabled={!ok}>{resumes ? raiseWords.raiseAndResume : raiseWords.raise}</button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-/** Raise and resume (#8278): the epic's new estimate (#8277), then, when it resumes the epic, autopilot/resume, so its
- * row does not wait for the next run. The status after the resume, or null when it did not resume. */
-export async function raiseEstimate(store: Store, held: Held, ask: RaiseAsk, dollars: number, hours: number): Promise<AutopilotStatus | null> {
-  const node = itemNode(ask.ref);
-  if (!node) return null;
-  await store.link.call("lineage/setEpicEstimate", { node, dollars, hours }, held.host);
-  const row = autopilotRowOf(held.status, ask.ref);
-  if (!raiseResumes(ask.budget, dollars) || !row) return null;
-  return store.link.call("autopilot/resume", { folder: held.folder as URLString, ref: row.ref }, held.host);
 }
 
 /** A fix that only opens a place: a session, a page of Work, a run on the forge, Project Settings or a machine's page.

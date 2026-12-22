@@ -22,7 +22,7 @@ function row(number, place, { onHold = false, reasons = ["priority high"], title
 test("Next is a page of Work, after Issues", () => {
   const ids = nav.navPages.work.map((p) => p.id);
   assert.equal(ids[ids.indexOf("issue") + 1], "next");
-  assert.equal(ids[ids.indexOf("next") + 1], "autopilot");
+  assert.ok(!ids.includes("autopilot"));
   assert.deepEqual(nav.navPages.work.find((p) => p.id === "next").draw, { kind: "next" });
 });
 
@@ -120,49 +120,16 @@ test("the label filter keeps an issue with any one of its labels (#10152, #10154
   assert.equal(s.startsLabelledLine("off", ["bug"]), "Starts nothing");
 });
 
-test("Autopilot activity says what a run decided (#8185)", () => {
-  const at = (ms) => (ms - Date.UTC(2001, 0, 1)) / 1000;
-  const now = Date.parse("2026-11-26T12:00:00Z");
-  const entry = (kind, extra = {}) => ({ at: at(now), kind, reason: "", run: at(now), ...extra });
-  const lead = entry("startedLead", { ref: "github:issue:alexec/agents#123", role: "lead", reason: "top of forge/next", place: 1 });
-  assert.equal(n.activityPhrase(lead), "started a lead for epic #123 (top of forge/next)");
-  assert.equal(n.activityPhrase(entry("startedLead", { ref: "github:issue:alexec/agents#4", role: "lead", reason: "place 4 in forge/next", place: 4 })),
-    "started a lead for epic #4 (place 4 in forge/next)");
-  assert.equal(n.activityPhrase(entry("startedLane", { ref: "github:issue:alexec/agents#789", role: "lane", reason: "top of forge/next", place: 1, machine: "box" })),
-    "started a lane for #789 on box (top of forge/next)");
-  assert.equal(n.activityPhrase(entry("skipped", { reason: "limit open-prs (7/7)" })), "started nothing: limit open-prs (7/7)");
-  assert.equal(n.activityPhrase(entry("paused", { ref: "main", role: "lead", reason: "main red" })), "paused main: main red");
-  assert.equal(n.activityPhrase(entry("paused", { ref: "github:issue:alexec/agents#456", role: "lead", reason: "main red" })), "paused epic #456: main red");
-  assert.equal(n.activityPhrase(entry("resumed", { ref: "github:issue:alexec/agents#456", role: "lead" })), "resumed epic #456");
-  assert.equal(n.activityPhrase(entry("resumed", { ref: "github:issue:alexec/agents#456", role: "lead", reason: "main is green" })),
-    "resumed epic #456: main is green");
-  assert.equal(n.latestDecision(entry("skipped", { reason: "capacity near" }), at(now - 180_000), now),
-    "Last run 3 min ago: started nothing: capacity near");
-  assert.match(n.activityClock(now, now), /^\d{2}:\d{2}$/);
-  assert.match(n.activityClock(now - 86_400_000, now), /^\d{1,2} [A-Z][a-z]{2} \d{2}:\d{2}$/);
-});
-
-test("a failed activity read keeps the last log and its own time, with why; an older machine is not a failure (#8274)", () => {
-  const log = { entries: [{ at: 0, kind: "skipped", reason: "capacity near", run: 0 }] };
-  const read = n.activityAfter({ log }, null, 1000);
-  assert.deepEqual(read, { log, logRead: 1000 });
-  assert.deepEqual(n.activityAfter({ failed: "bad JSON" }, read, 5000), { log, logRead: 1000, logProblem: "bad JSON" });
-  assert.deepEqual(n.activityAfter({ failed: "bad JSON" }, null, 5000), { log: null, logProblem: "bad JSON" });
-  assert.deepEqual(n.activityAfter({ missing: true }, read, 5000), { log: null, logMissing: true });
-  assert.deepEqual(n.activityAfter({ log }, { log, logRead: 1000, logProblem: "bad JSON" }, 9000), { log, logRead: 9000 });
-});
-
 test("Next's summary, a state's detail line and a row's line (wireframes v2, #8276)", () => {
   const at = (ms) => (ms - Date.UTC(2001, 0, 1)) / 1000;
   const now = Date.parse("2026-11-26T12:00:00Z");
   const status = (mode, rows = [], lastRunAt) => ({ mode, rows, ...lastRunAt ? { lastRunAt: at(lastRunAt) } : {} });
   const r = row(812, 3, { title: "Calendar import" });
-  const log = { entries: [{ at: at(now - 120_000), kind: "skipped", reason: "limit running", run: at(now - 120_000) }] };
-  assert.deepEqual(n.nextSummary(status("on", [], now - 120_000), r, log, now),
-    { head: "Autopilot: On, all work", paused: false, starts: "Starts next: #812 Calendar import", lastRun: "Last run 2 min ago: started nothing: limit running" });
-  assert.equal(n.nextSummary(status("on"), undefined, null, now).lastRun, "Not run yet");
-  assert.deepEqual(n.nextSummary(status("off"), undefined, null, now), { head: "Autopilot: Off · nothing starts on its own", paused: false, off: true });
-  assert.equal(n.nextSummary(null, r, log, now), null);
+  assert.deepEqual(n.nextSummary(status("on", [], now - 120_000), r, now),
+    { head: "Autopilot: On, all work", paused: false, starts: "Starts next: #812 Calendar import", lastRun: "Last run 2 min ago" });
+  assert.equal(n.nextSummary(status("on"), undefined, now).lastRun, "Not run yet");
+  assert.deepEqual(n.nextSummary(status("off"), undefined, now), { head: "Autopilot: Off · nothing starts on its own", paused: false, off: true });
+  assert.equal(n.nextSummary(null, r, now), null);
   const blocker = { ref: "github:issue:alexec/agents#790", title: "Offline sync", why: "open", workedOn: [] };
   const blocked = row(701, 2, { ready: false, waitsFor: [blocker] });
   const rows = [row(790, 1), blocked];
@@ -176,27 +143,6 @@ test("Next's summary, a state's detail line and a row's line (wireframes v2, #82
   withProgress.item.priority = "high";
   withProgress.item.priorityName = "Critical";
   assert.equal(n.rowLine(withProgress), "#790 · priority Critical");
-});
-
-test("Autopilot activity: filters by kind and by epic, and the cells (#8276)", () => {
-  const e = (kind, extra = {}) => ({ at: 1, kind, reason: "", run: 1, ...extra });
-  const epic = "github:issue:alexec/agents#790";
-  const entries = [
-    e("skipped", { reason: "limit running (5 of 5)" }),
-    e("startedLead", { ref: epic, role: "lead", reason: "top of forge/next" }),
-    e("resumed", { ref: epic, role: "lead", reason: "its blocker #702 closed" }),
-    e("paused", { ref: "main", role: "lead", reason: "main red" }),
-    e("startedLane", { ref: "github:issue:alexec/agents#8102", role: "lane", reason: "top ready bug", machine: "box" }),
-    e("skipped", { ref: "github:issue:alexec/agents#733", role: "lead", reason: "on hold" }),
-  ];
-  assert.equal(n.filteredActivity(entries, "all", "").length, 6);
-  assert.deepEqual(n.filteredActivity(entries, "started", "").map((x) => x.kind), ["startedLead", "startedLane"]);
-  assert.equal(n.filteredActivity(entries, "skipped", "").length, 2);
-  assert.equal(n.filteredActivity(entries, "all", epic).length, 2);
-  assert.deepEqual(n.activityEpics(entries), [epic, "github:issue:alexec/agents#733"]);
-  assert.deepEqual(entries.map(n.activityWhat), ["Started nothing", "Started lead", "Resumed", "Paused", "Started lane", "Skipped"]);
-  assert.deepEqual(entries.map(n.activityItem), ["", "#790", "#790", "main", "#8102", "#733"]);
-  assert.equal(n.activityWhy(entries[4]), "top ready bug · on box");
 });
 
 // The Fix column (#8278): the same words as WorkNextTests.swift.
@@ -240,28 +186,15 @@ test("each reason offers its fix", () => {
     "Take off hold failed for #733: no permission to edit labels. The row is back as it was.");
 });
 
-test("activity lines offer the same fix (#8278)", () => {
-  const budget = { currency: "USD", spent: 41, estimate: 20, pauseAt: 2 };
-  const st = { mode: "lowest", rows: [{ ref: "#655", kind: "lead", state: "paused", reason: "paused: over budget", since: 0, budget }] };
-  const e = (kind, { ref, reason = "", session } = {}) => ({ at: 0, kind, reason, run: 0, role: "lead", ...ref ? { ref } : {}, ...session ? { session } : {} });
-  assert.deepEqual(n.activityFix(e("skipped", { reason: "limit running (5 of 5)" }), st), { kind: "showPlaces" });
-  assert.deepEqual(n.activityFix(e("startedLead", { ref: "#790", session: "lead" }), st), { kind: "openLead", session: "lead" });
-  assert.deepEqual(n.activityFix(e("paused", { ref: "#655", reason: "over budget: $41 spent" }), st), { kind: "raiseEstimate", ref: "#655" });
-  assert.equal(n.activityFix(e("paused", { ref: "#656", reason: "over budget: $41 spent" }), st), undefined);
-  assert.deepEqual(n.activityFix(e("skipped", { reason: "capacity near" }), st), { kind: "machineUse" });
-  assert.equal(n.activityFix(e("resumed", { ref: "#790" }), st), undefined);
-  assert.equal(n.activityFix(e("skipped", { ref: "#733", reason: "on hold" }), st), undefined);
-});
-
 test("the summary says the room (#8278)", () => {
   const room = { working: 5, mostWorking: 5, places: [], openPRs: 3, mostOpenPRs: 7, capacity: "ok", total: 12, mostTotal: 50 };
-  assert.equal(n.nextSummary({ mode: "lowest", lastRunAt: 0, rows: [], room }, undefined, null, 0).room,
+  assert.equal(n.nextSummary({ mode: "lowest", lastRunAt: 0, rows: [], room }, undefined, 0).room,
     "12 of 50 sessions · 38 places available · capacity OK");
   assert.equal(n.roomWords({ ...room, openPRs: undefined, capacity: "full" }), "12 of 50 sessions · 38 places available · capacity full");
-  const off = n.nextSummary({ mode: "off", rows: [] }, undefined, null, 0);
+  const off = n.nextSummary({ mode: "off", rows: [] }, undefined, 0);
   assert.equal(off.off, true);
   assert.equal(off.room, undefined);
-  assert.equal(n.nextSummary({ mode: "lowest", lastRunAt: 0, rows: [] }, undefined, null, 0).room, undefined);
+  assert.equal(n.nextSummary({ mode: "lowest", lastRunAt: 0, rows: [] }, undefined, 0).room, undefined);
   assert.equal(n.placesHead(room), "12 of 50 sessions · 38 places available");
   // An epic's own pause is on its row, not the strip.
   const over = { ref: "#655", kind: "lead", state: "paused", reason: "over budget: $48 spent", since: 0 };

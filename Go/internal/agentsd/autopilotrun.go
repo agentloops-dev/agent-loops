@@ -81,10 +81,8 @@ func (d *Daemon) autopilotRun(ctx context.Context) {
 			continue
 		}
 		folder := store.FolderPath(p.Folder)
-		d.autopilotBegin(folder)
 		d.autopilotMainCheck(folder)
 		d.autopilotLanes(ctx, folder, mode, autopilotLabelsOf(&p))
-		d.autopilotFinish(folder)
 	}
 }
 
@@ -95,11 +93,9 @@ func (d *Daemon) autopilotMainCheck(folder string) {
 	if red {
 		d.autopilotPause(folder, autopilotMainRef, autopilotMainWords(since))
 	} else if d.autopilotRowState(folder, autopilotMainRef) == wire.AutopilotRowStatePaused {
-		cleared, err := d.autopilotClearPause(folder, autopilotMainRef)
+		_, err := d.autopilotClearPause(folder, autopilotMainRef)
 		if err != nil {
 			log.Printf("autopilot: %s: %v", folder, err)
-		} else if cleared != nil {
-			d.autopilotRecordResume(folder, cleared.Ref, cleared.Kind, "main is green", 0)
 		}
 	}
 }
@@ -159,9 +155,7 @@ func (d *Daemon) autopilotRepair(folder string) {
 		row := wire.AutopilotRow{Ref: ref, Kind: wire.AutopilotRowKindLane, State: wire.AutopilotRowStateStarted, Session: &id}
 		if err := d.autopilotNote(folder, row); err != nil {
 			log.Printf("autopilot: %s: %v", folder, err)
-			continue
 		}
-		d.autopilotRecordRepair(folder, ref, id)
 	}
 }
 

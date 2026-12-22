@@ -253,9 +253,6 @@ func (d *Daemon) resumeAutopilot(r wire.AutopilotResumeRequest) (wire.AutopilotS
 		return wire.AutopilotStatus{}, &Error{Code: CodeInternal, Message: "Autopilot's status could not be written: " + err.Error()}
 	}
 	if cleared != nil {
-		at := now()
-		// A person resumed it. The reason stays empty, so the line names the item and not the old pause.
-		d.autopilotRecordResume(folder, cleared.Ref, cleared.Kind, "", at)
 		d.autopilotHear(&wire.Event{Name: "forge.changed"})
 	}
 	return d.autopilotStatus(wire.AutopilotRequest{Folder: r.Folder})
@@ -283,8 +280,7 @@ func (d *Daemon) autopilotClearPause(folder, ref string) (*wire.AutopilotRow, er
 	return cleared, err
 }
 
-// autopilotForget drops the folder's status rows. The activity log stays: turning Autopilot off
-// does not forget what it did (#8185).
+// autopilotForget drops the folder's status rows.
 func (d *Daemon) autopilotForget(folder string) {
 	if err := d.autopilotFile.Update(func(m map[string]autopilotRecord) error {
 		delete(m, folder)

@@ -189,7 +189,7 @@ struct RemoteSidebar: View {
     }
 
     /// Work's lists on the Remote.
-    private static let workKinds: [WorkList.Kind] = WorkList.Kind.allCases.filter { $0 != .deploy && $0 != .next && $0 != .autopilot }
+    private static let workKinds: [WorkList.Kind] = WorkList.Kind.allCases.filter { $0 != .deploy && $0 != .next }
 
     private var servers: [MachineRef] {
         model.hostSections.map(\.id).filter { $0 != .mac }

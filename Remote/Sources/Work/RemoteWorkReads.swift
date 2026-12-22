@@ -43,15 +43,6 @@ extension RemoteModel {
                                               returning: DaemonAPI.ForgeNext.self)
             guard answer.errors?.isEmpty != false else { throw WorkReadFailure.unavailable }
             return "\(answer.rows.filter { $0.ready == true }.count) ready"
-        case .list(.autopilot):
-            let folders = WorkNext.folders(project, hosts: forgeMachines.map(\.id))
-            guard let held = await WorkAutopilotHeld.ask(self, folders) else { throw WorkReadFailure.unavailable }
-            switch held.status.mode {
-            case .off: return "Off"
-            case .lowest: return "On"
-            case .high: return "High and above"
-            default: return AutopilotWords.title(of: held.status.mode)
-            }
         case .list(.deploy):
             await lists.deploys.load(model: self)
             guard lists.deploys.problem == nil else { throw WorkReadFailure.unavailable }

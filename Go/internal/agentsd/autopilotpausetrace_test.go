@@ -88,20 +88,6 @@ func TestAutopilotMainCIRecovery(t *testing.T) {
 	if state := d.autopilotRowState(folder, autopilotMainRef); state != "" {
 		t.Fatalf("the main row remains in the store: %s", state)
 	}
-	var activity wire.AutopilotLog
-	mustUnmarshal(t, c.call(t, 205, "autopilot/log", params), &activity)
-	resumes := 0
-	for _, entry := range activity.Entries {
-		if entry.Kind == wire.AutopilotLogKindResumed && entry.Ref != nil && *entry.Ref == autopilotMainRef {
-			if entry.Reason != "main is green" {
-				t.Fatalf("resume reason: %q", entry.Reason)
-			}
-			resumes++
-		}
-	}
-	if resumes != 1 {
-		t.Fatalf("got %d main resume entries, want 1", resumes)
-	}
 }
 
 // TestAutopilotLanesHonourMainPause replays the model's Pause counterexample (#8111,

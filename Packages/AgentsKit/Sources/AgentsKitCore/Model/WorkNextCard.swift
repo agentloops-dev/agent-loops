@@ -18,7 +18,6 @@ public extension WorkNext {
         public var link: Fix?
     }
 
-    static let cardActivity = "Autopilot activity"
     static let cardOffLine = "Nothing starts on its own. The order is still shown."
     static let cardModeHelp = "Whether Autopilot starts work in this project. It changes at once."
     static let cardMinimumHelp = "The lowest priority Autopilot starts. It changes when you let go."
@@ -29,8 +28,7 @@ public extension WorkNext {
     static let cardSetFailed = "Could not change Autopilot"
 
     /// The card, or nil when Autopilot was not read: Next does not depend on it.
-    static func card(_ status: DaemonAPI.AutopilotStatus?, starts: DaemonAPI.ForgeNextRow?,
-                     log: DaemonAPI.AutopilotLog?, now: Date = Date()) -> Card? {
+    static func card(_ status: DaemonAPI.AutopilotStatus?, starts: DaemonAPI.ForgeNextRow?, now: Date = Date()) -> Card? {
         guard let status else { return nil }
         if status.mode == .off {
             return Card(kind: .off, head: "Autopilot: Off", line: cardOffLine, action: .turnOn)
@@ -44,12 +42,7 @@ public extension WorkNext {
                         action: .resume(ref: paused.ref),
                         link: fixes(red ? mainRed : why, ref: nil, main: autopilotRow(status, "main")).first)
         }
-        var parts: [String] = []
-        if let entry = log?.entries.first {
-            parts.append(latestDecision(entry, lastRun: status.lastRunAt, now: now))
-        } else {
-            parts.append(status.lastRunAt.map { "Last run \(LastUpdate.age(since: $0, now: now))" } ?? "Not run yet")
-        }
+        var parts = [status.lastRunAt.map { "Last run \(LastUpdate.age(since: $0, now: now))" } ?? "Not run yet"]
         if let starts {
             parts.append("starts \(number(starts.item.node.ref)) \(starts.item.title) next, when a place is free")
         }
