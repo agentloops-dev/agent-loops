@@ -119,8 +119,15 @@ struct RailSessionRows: View {
             }
         }
         ForEach(FoldedRow.rows(list.recentRows, in: .sessions)) { row in
-            TreeSessionRow(tree: row.item, folds: folds, places: places.isEmpty ? nil : places,
-                           showsTopRule: row.item.id == firstAfterNeedsYou && row.item.depth == 0)
+            // TreeSessionRow can disappear while its agent is being removed. Give List one
+            // tagged row per ID so it need not walk every conditional row on each pick (#10079).
+            VStack {
+                TreeSessionRow(tree: row.item, folds: folds, places: places.isEmpty ? nil : places,
+                               showsTopRule: row.item.id == firstAfterNeedsYou && row.item.depth == 0)
+            }
+            .listRowInsets(EdgeInsets())
+            .tag(SidebarItem.session(row.item.id))
+            .sessionSwipes(model: model) { model.work.agent(row.item.id, pace: pace) }
         }
         let archived = showsAllMatches ? list.archived[...] : list.archived.prefix(SidebarFolderFold.matchesShown)
         ForEach(FoldedRow.rows(archived.map(RailRowID.init), in: .archivedSessions)) { row in

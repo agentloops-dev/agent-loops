@@ -922,9 +922,17 @@ struct SessionSidebarRow: View {
             // Into its folder's drop box, never its worktree (#231).
             .dropsIntoDropbox(of: FolderKey(host: agent.host, folder: agent.folderPath))
             .help(ifAny: parentHelp)
+            .sessionSwipes(model: model) { agent }
+    }
+}
+
+extension View {
+    /// Swipe actions belong on the list item. Look up its session only when needed.
+    func sessionSwipes(model: AppModel, lookup: @escaping @MainActor () -> Agent?) -> some View {
+        self
             // Pin or Unpin (#180), from the other edge.
             .swipeActions(edge: .leading) {
-                if agent.state != .archived {
+                if let agent = lookup(), agent.state != .archived {
                     let pinned = model.isPinned(agent)
                     SwipeAction(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin") {
                         await model.setPinned(agent, !pinned)
@@ -934,13 +942,15 @@ struct SessionSidebarRow: View {
             }
             // The list's own swipe, in place of the cards' hand-built one.
             .swipeActions(edge: .trailing) {
-                if agent.state == .archived {
-                    SwipeAction("Unarchive") { await model.unarchive(agent.id) }
-                } else {
-                    SwipeAction("Archive", systemImage: "archivebox") {
-                        await model.archive(agent.id, andLeave: true)
+                if let agent = lookup() {
+                    if agent.state == .archived {
+                        SwipeAction("Unarchive") { await model.unarchive(agent.id) }
+                    } else {
+                        SwipeAction("Archive", systemImage: "archivebox") {
+                            await model.archive(agent.id, andLeave: true)
+                        }
+                        .tint(Paper.edge)
                     }
-                    .tint(Paper.edge)
                 }
             }
     }
