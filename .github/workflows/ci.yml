@@ -407,6 +407,8 @@ jobs:
       # On every run, as in test-go (#7480).
       - name: Upload the Go test logs
         if: ${{ always() && matrix.task == 'race' && steps.nx.outcome != 'skipped' }}
+        # The logs are diagnostics, not a check: an artifact service timeout must not fail a green job (#7629).
+        continue-on-error: true
         uses: actions/upload-artifact@v5
         with:
           name: go-test-logs-linux-${{ github.run_attempt }}
@@ -1166,6 +1168,8 @@ jobs:
       # limit, and what it waited on (#7480).
       - name: Upload the Go test logs
         if: ${{ always() && steps.go-nx.outcome != 'skipped' }}
+        # The logs are diagnostics, not a check: an artifact service timeout must not fail a green job (#7629).
+        continue-on-error: true
         uses: actions/upload-artifact@v5
         with:
           name: go-test-logs-mac-${{ github.run_attempt }}
@@ -1200,6 +1204,8 @@ jobs:
             | zstd -1 -q -o "$RUNNER_TEMP/go-race-cache.tar.zst"
       - name: Save Go build cache
         if: steps.go-grew.outputs.save == 'true'
+        # A cache, not a check: a failed upload must not fail a green job (#7629).
+        continue-on-error: true
         uses: actions/upload-artifact@v5
         with:
           name: go-race-macos-${{ runner.arch }}
