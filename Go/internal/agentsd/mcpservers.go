@@ -462,6 +462,11 @@ func (d *Daemon) sessionMCP(folder string) []sdk.McpServer {
 // an http server's ${NAME} with Ask before use stays for agentsd to fill (secretproxy.go);
 // with no agent, its server is left out.
 func (d *Daemon) sessionEntries(folder string, agent wire.UUID) []sessionEntry {
+	if record := d.Store.Agent(agent); record != nil && record.StartedByWorkflow != nil && len(record.ProjectRunReceipts) != 0 {
+		// Project runs receive approved project connectors from their own paths.
+		// Folder and person entries can carry credentials outside the project.
+		return nil
+	}
 	secrets := d.secrets()
 	maps.Copy(secrets, d.sessionSecretValues(agent))
 	var flagged func(string) bool

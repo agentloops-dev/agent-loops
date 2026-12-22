@@ -1,10 +1,13 @@
 package agentsd
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -383,4 +386,160 @@ func alarmPromptWords(fr *fireRequest, personZone string, at time.Time) string {
 		words += ". It fired " + lateWords(late) + " late, as Dragon Rider was off or asleep at that time"
 	}
 	return words + ". It runs once: the workflow is now archived.)"
+}
+
+// projectRunStart is the data the host preserves if session admission queues a
+// project run. Its receipt is written with the session record.
+type projectRunStart struct {
+	ID       string                    `json:"id"`
+	Workflow string                    `json:"workflow"`
+	Version  string                    `json:"version"`
+	Scope    wire.ProjectDeliveryScope `json:"scope"`
+	LocalID  wire.UUID                 `json:"localId"`
+}
+
+const projectRunReceiptsMost = 128
+
+func (d *Daemon) projectRunReceipt(lookup wire.ProjectWorkflowRunLookup) wire.ProjectWorkflowRunReceipt {
+	reply := wire.ProjectWorkflowRunReceipt{RunId: lookup.RunId, Status: wire.ProjectWorkflowRunStatusUnknown}
+	if _, ok := validProjectRunID(lookup.RunId); !ok || lookup.Scope.OrganisationId == "" || !wire.ValidProjectID(lookup.Scope.ProjectId) {
+		return reply
+	}
+	list := d.Store.Agents()
+	for i := range list {
+		agent := &list[i]
+		if scope, ok := agent.ProjectRunReceipts[lookup.RunId]; ok && scope == lookup.Scope {
+			reply.Status = wire.ProjectWorkflowRunStatusStarted
+			reply.SessionId = new(string(agent.ID))
+			return reply
+		}
+	}
+	return reply
+}
+
+func validProjectRunID(id string) (wire.UUID, bool) {
+	if len(id) != 64 {
+		return "", false
+	}
+	_, err := hex.DecodeString(id)
+	if err != nil || id != strings.ToLower(id) {
+		return "", false
+	}
+	return wire.UUID(id), true
+}
+
+func (d *Daemon) startProjectRun(start wire.ProjectWorkflowStart) wire.ProjectWorkflowRunReceipt {
+	lookup := wire.ProjectWorkflowRunLookup{Scope: start.Scope, RunId: start.RunId}
+	reply := d.projectRunReceipt(lookup)
+	rawID, valid := validProjectRunID(start.RunId)
+	if !valid || reply.Status == wire.ProjectWorkflowRunStatusStarted ||
+		start.Scope != start.Event.Scope || start.Scope.OrganisationId == "" ||
+		start.Event.Source.TopicId.Organisation() != start.Scope.OrganisationId ||
+		start.Event.Occurrence.EventId == "" || start.WorkflowId == "" || start.WorkflowVersion == "" {
+		return reply
+	}
+	folder := store.FolderPath(wire.URL(start.FolderId))
+	if !wire.ValidProjectID(start.Scope.ProjectId) || projectOfFolder(folder) != start.Scope.ProjectId {
+		return reply
+	}
+	at, err := time.Parse(time.RFC3339Nano, start.Event.Occurrence.Timestamp)
+	if err != nil {
+		return reply
+	}
+	occurrence := start.Event.Occurrence
+	topic := start.Event.Source.TopicId
+	event := wire.Event{
+		Name: occurrence.Name, At: wire.DateOf(at), Scope: folderScope(folder), Sentence: occurrence.Name,
+		Details: map[string]string{"bus_producer": "control plane", "occurrence": occurrence.EventId},
+	}
+	provider, _, _ := strings.Cut(start.Event.Source.ConnectionId, ":")
+	setEnvelope(&event, occurrence.EventId, provider, string(topic), nil, occurrence.Timestamp, "control plane", nil)
+	run := projectRunStart{
+		ID: start.RunId, Workflow: start.WorkflowId, Version: start.WorkflowVersion,
+		Scope: start.Scope, LocalID: d.admissionStartID(rawID),
+	}
+	d.projectRunMu.Lock()
+	defer d.projectRunMu.Unlock()
+	if d.projectRunsHere[run.ID] || len(d.projectRunsHere) >= projectRunReceiptsMost {
+		return reply
+	}
+	if d.projectRunsHere == nil {
+		d.projectRunsHere = make(map[string]bool)
+	}
+	d.projectRunsHere[run.ID] = true
+	if !d.goAfterTurn("project workflow start", func() {
+		defer func() {
+			d.projectRunMu.Lock()
+			delete(d.projectRunsHere, run.ID)
+			d.projectRunMu.Unlock()
+		}()
+		if d.projectRunReceipt(lookup).Status != wire.ProjectWorkflowRunStatusStarted {
+			d.fireProjectRun(folder, &event, &run, topic)
+		}
+	}) {
+		delete(d.projectRunsHere, run.ID)
+	}
+	return reply
+}
+
+func (d *Daemon) fireProjectRun(folder string, event *wire.Event, run *projectRunStart, topic wire.VerifiedEventTopicId) {
+	d.workflowMu.Lock()
+	file := d.fileLocked(folder, run.Workflow)
+	if file == nil || file.scope == "user" || file.digest != run.Version || file.wf.Mode == wire.WorkflowModeTriggering {
+		d.workflowMu.Unlock()
+		return
+	}
+	triggers := file.wf.Triggers
+	d.workflowMu.Unlock()
+	for _, trigger := range triggers {
+		filter, narrowed, ok := triggerBus(trigger)
+		if !ok || narrowed || !slices.Contains(filter.topics, string(topic)) || !triggerMatches(trigger, event) {
+			continue
+		}
+		d.fire(&fireRequest{
+			folder: folder, id: run.Workflow, trigger: trigger,
+			event: event, fromControl: true, projectRun: run,
+		})
+		return
+	}
+}
+
+func (d *Daemon) promptProjectStandingRun(fr *fireRequest, prompt string) (wire.UUID, bool, error) {
+	d.workflowMu.Lock()
+	standing := d.stateLocked(fr.folder, fr.id, true).StandingAgentID
+	d.workflowMu.Unlock()
+	if standing == nil {
+		return "", false, nil
+	}
+	agent := d.Store.Agent(*standing)
+	if agent == nil || agent.State == wire.AgentStateArchived {
+		return "", false, nil
+	}
+	run := fr.projectRun
+	q := d.withViewContext(agent.ID, wire.QueuedPrompt{
+		ID: run.LocalID, Text: prompt, QueuedAt: now(), From: wire.PromptOriginApp, Attachments: []wire.Attachment{},
+	})
+	_, err := d.editAgentRecord(agent.ID, true, false, func(current *wire.Agent) (bool, error) {
+		if current.ProjectRunReceipts[run.ID] == run.Scope {
+			return false, nil
+		}
+		if current.State == wire.AgentStateArchived || len(current.ProjectRunReceipts) >= projectRunReceiptsMost ||
+			projectOfFolder(folderPath(current)) != run.Scope.ProjectId {
+			return false, Invalid("The standing session cannot accept this project run.")
+		}
+		if err := handoffRefusal(current); err != nil {
+			return false, err
+		}
+		receipts := make(map[string]wire.ProjectDeliveryScope, len(current.ProjectRunReceipts)+1)
+		maps.Copy(receipts, current.ProjectRunReceipts)
+		receipts[run.ID] = run.Scope
+		current.ProjectRunReceipts = receipts
+		current.QueuedPrompts = append(slices.Clone(current.QueuedPrompts), q)
+		current.ContinueWhenBack = nil
+		return true, nil
+	})
+	if err == nil {
+		d.live(agent.ID).kick()
+	}
+	return agent.ID, true, err
 }

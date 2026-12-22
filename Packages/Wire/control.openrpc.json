@@ -802,6 +802,85 @@
       }
     },
     {
+      "name": "bus/projectCommit",
+      "x-capability": "events.project/1",
+      "description": "On the machine channel, commit a poll batch and checkpoint under the current project lease.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/workflows.schema.json#/definitions/ProjectEventBatch"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/workflows.schema.json#/definitions/ProjectEventCommitResult"
+        }
+      }
+    },
+    {
+      "name": "bus/projectDeliver",
+      "x-capability": "events.project/1",
+      "description": "On the machine channel, deliver a project occurrence to the machine's matching waits.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/workflows.schema.json#/definitions/ProjectEventDelivery"
+          }
+        }
+      ],
+      "x-notification": true
+    },
+    {
+      "name": "bus/projectLease",
+      "x-capability": "events.project/1",
+      "description": "On the machine channel, manage the polling grant for a registered project folder.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/workflows.schema.json#/definitions/ProjectEventLeaseRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/workflows.schema.json#/definitions/ProjectEventLeaseResult"
+        }
+      }
+    },
+    {
+      "name": "bus/projectSubscribe",
+      "x-capability": "events.project/1",
+      "description": "On the machine channel, replace the complete set of active project waits.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/workflows.schema.json#/definitions/ProjectEventSubscribe"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/workflows.schema.json#/definitions/BusSubscribed"
+        }
+      }
+    },
+    {
       "name": "bus/publish",
       "x-capability": "events.bus/1",
       "description": "A machine, on its channel 0 (#4729, spec 4724-event-bus): events it recorded, envelope only. The control plane keeps the first copy of each id in the bus log (the last 100,000 of each person's bus), drops and counts a later copy, and delivers it to each machine with a matching subscription (bus/deliver).",
@@ -1186,6 +1265,69 @@
         "name": "result",
         "schema": {
           "$ref": "schema/machines.schema.json#/definitions/ConnectionsListAll"
+        }
+      }
+    },
+    {
+      "name": "connectors/githubPlatformAccess",
+      "x-capability": "connectors.github-platform/1",
+      "description": "Check that the authenticated machine can use this registered GitHub repository for its project.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/connections.schema.json#/definitions/GitHubPlatformAccess"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/connections.schema.json#/definitions/GitHubPlatformRoute"
+        }
+      }
+    },
+    {
+      "name": "connectors/githubPlatformPrepare",
+      "x-capability": "connectors.github-platform/1",
+      "description": "On an organisation administrator's machine channel, reserve an address for the GitHub App setup.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/core.schema.json#/definitions/Empty"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/connections.schema.json#/definitions/GitHubPlatformSetup"
+        }
+      }
+    },
+    {
+      "name": "connectors/githubPlatformRegister",
+      "x-capability": "connectors.github-platform/1",
+      "description": "On an organisation administrator's machine channel, register a verified installation and project route.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/connections.schema.json#/definitions/GitHubPlatformRegister"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/connections.schema.json#/definitions/GitHubPlatformRoute"
         }
       }
     },
@@ -2656,6 +2798,162 @@
           "$ref": "schema/machines.schema.json#/definitions/ForgeListAll"
         }
       }
+    },
+    {
+      "name": "forge/projectChecks",
+      "x-capability": "forge.project/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/forge.schema.json#/definitions/ForgeChecksRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/forge.schema.json#/definitions/ForgeChecks"
+        }
+      },
+      "description": "The control-plane Work API for an approved project GitHub source."
+    },
+    {
+      "name": "forge/projectComment",
+      "x-capability": "forge.project/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/forge.schema.json#/definitions/ForgeCommentRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/forge.schema.json#/definitions/ForgeDone"
+        }
+      },
+      "description": "The control-plane Work API for an approved project GitHub source."
+    },
+    {
+      "name": "forge/projectIssue",
+      "x-capability": "forge.project/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/forge.schema.json#/definitions/ForgeItemRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/forge.schema.json#/definitions/ForgeItemDetail"
+        }
+      },
+      "description": "The control-plane Work API for an approved project GitHub source."
+    },
+    {
+      "name": "forge/projectIssues",
+      "x-capability": "forge.project/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/forge.schema.json#/definitions/ForgeListRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/forge.schema.json#/definitions/ForgeList"
+        }
+      },
+      "description": "The control-plane Work API for an approved project GitHub source."
+    },
+    {
+      "name": "forge/projectPull",
+      "x-capability": "forge.project/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/forge.schema.json#/definitions/ForgeItemRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/forge.schema.json#/definitions/ForgeItemDetail"
+        }
+      },
+      "description": "The control-plane Work API for an approved project GitHub source."
+    },
+    {
+      "name": "forge/projectPulls",
+      "x-capability": "forge.project/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/forge.schema.json#/definitions/ForgeListRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/forge.schema.json#/definitions/ForgeList"
+        }
+      },
+      "description": "The control-plane Work API for an approved project GitHub source."
     },
     {
       "name": "governance/approvals",
@@ -8657,6 +8955,48 @@
         "name": "result",
         "schema": {
           "$ref": "schema/workflows.schema.json#/definitions/TeamTriggerFired"
+        }
+      }
+    },
+    {
+      "name": "workflows/startProjectRun",
+      "x-capability": "events.project/1",
+      "description": "On the machine channel, start an admitted run or return the receipt of an earlier start.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/workflows.schema.json#/definitions/ProjectWorkflowStart"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/workflows.schema.json#/definitions/ProjectWorkflowRunReceipt"
+        }
+      }
+    },
+    {
+      "name": "workflows/syncProjectEvents",
+      "x-capability": "events.project/1",
+      "description": "On the machine channel, replace approved project workflow registrations for a project folder.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/workflows.schema.json#/definitions/ProjectWorkflowSync"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/core.schema.json#/definitions/Empty"
         }
       }
     },

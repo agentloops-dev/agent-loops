@@ -26,6 +26,7 @@ type pendingAdmissionStart struct {
 	Actor   *wire.AuditActor       `json:"actor,omitempty"`
 	// LeadTarget is what the session leads, when work/start-lead reserved it (#8105).
 	LeadTarget *wire.LeadTarget `json:"leadTarget,omitempty"`
+	ProjectRun *projectRunStart `json:"projectRun,omitempty"`
 	// Wait is why it waits, as the last reservation answered: what its row says while it
 	// is open (#8343). Empty until a reservation has answered.
 	Wait string `json:"wait,omitempty"`
@@ -392,7 +393,7 @@ func (d *Daemon) identifyAdmissionStart(a *wire.Agent, request *wire.StartReques
 		a.ID = d.admissionStartID(*request.RequestID)
 	}
 	return pendingAdmissionStart{ID: a.ID, At: time.Now().UTC(), Request: *request,
-		Starter: by.agent, Owner: by.owner, Actor: by.actor, LeadTarget: by.leadTarget}
+		Starter: by.agent, Owner: by.owner, Actor: by.actor, LeadTarget: by.leadTarget, ProjectRun: by.projectRun}
 }
 
 // saveAdmittedStart keeps the admission and parent locks through the durable save.

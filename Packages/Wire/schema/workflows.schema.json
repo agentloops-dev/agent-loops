@@ -2041,6 +2041,36 @@
       ],
       "additionalProperties": false
     },
+    "MCPOccurrence": {
+      "type": "object",
+      "description": "An MCP event occurrence. Project delivery carries safe reference data.",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "description": "The stable occurrence ID."
+        },
+        "name": {
+          "type": "string"
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "core.schema.json#/definitions/JSONValue"
+          }
+        }
+      },
+      "required": [
+        "eventId",
+        "name",
+        "timestamp",
+        "data"
+      ],
+      "additionalProperties": false
+    },
     "Need": {
       "type": "object",
       "properties": {
@@ -2217,6 +2247,358 @@
         "current",
         "withdrawn"
       ]
+    },
+    "ProjectDeliveryScope": {
+      "type": "object",
+      "description": "The organisation and project authority for the delivery.",
+      "properties": {
+        "organisationId": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "organisationId",
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectEventBatch": {
+      "type": "object",
+      "description": "A poll batch and its proposed checkpoint. Reuse the batch ID when retrying the same batch.",
+      "properties": {
+        "scope": {
+          "$ref": "#/definitions/ProjectDeliveryScope"
+        },
+        "source": {
+          "$ref": "#/definitions/ProjectEventSource"
+        },
+        "folderId": {
+          "type": "string"
+        },
+        "generation": {
+          "$ref": "#/definitions/ProjectEventLeaseGeneration"
+        },
+        "batchId": {
+          "type": "string"
+        },
+        "subscriptionId": {
+          "type": "string"
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/MCPOccurrence"
+          }
+        },
+        "previousCursor": {
+          "type": "string"
+        },
+        "cursor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope",
+        "source",
+        "folderId",
+        "generation",
+        "batchId",
+        "subscriptionId",
+        "events"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectEventCommitResult": {
+      "type": "object",
+      "description": "The stable identity of the durably committed batch.",
+      "properties": {
+        "batchId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "batchId"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectEventDelivery": {
+      "type": "object",
+      "description": "An occurrence with its authorised destination and matching live waits.",
+      "properties": {
+        "scope": {
+          "$ref": "#/definitions/ProjectDeliveryScope"
+        },
+        "source": {
+          "$ref": "#/definitions/ProjectEventSource"
+        },
+        "occurrence": {
+          "$ref": "#/definitions/MCPOccurrence"
+        },
+        "waitIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "scope",
+        "source",
+        "occurrence",
+        "waitIds"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectEventLeaseGeneration": {
+      "type": "integer",
+      "description": "A positive fencing generation that increases on each new grant and fits in a JSON safe integer."
+    },
+    "ProjectEventLeaseRequest": {
+      "type": "object",
+      "description": "Acquire, renew or release the lease for an authenticated machine's registered folder.",
+      "properties": {
+        "scope": {
+          "$ref": "#/definitions/ProjectDeliveryScope"
+        },
+        "folderId": {
+          "type": "string"
+        },
+        "release": {
+          "type": "boolean"
+        },
+        "generation": {
+          "$ref": "#/definitions/ProjectEventLeaseGeneration"
+        }
+      },
+      "required": [
+        "scope",
+        "folderId"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectEventLeaseResult": {
+      "type": "object",
+      "description": "The current grant. Include generation and expiry only when granted.",
+      "properties": {
+        "granted": {
+          "type": "boolean"
+        },
+        "generation": {
+          "$ref": "#/definitions/ProjectEventLeaseGeneration"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "granted"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectEventSource": {
+      "type": "object",
+      "description": "A stable topic from a verified connection.",
+      "properties": {
+        "connectionId": {
+          "type": "string"
+        },
+        "topicId": {
+          "$ref": "#/definitions/VerifiedEventTopicId"
+        }
+      },
+      "required": [
+        "connectionId",
+        "topicId"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectEventSubscribe": {
+      "type": "object",
+      "description": "The connected machine's complete project wait set.",
+      "properties": {
+        "waits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ProjectEventWait"
+          }
+        }
+      },
+      "required": [
+        "waits"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectEventWait": {
+      "type": "object",
+      "description": "A live wait for an approved project source.",
+      "properties": {
+        "scope": {
+          "$ref": "#/definitions/ProjectDeliveryScope"
+        },
+        "topicId": {
+          "$ref": "#/definitions/VerifiedEventTopicId"
+        },
+        "name": {
+          "type": "string"
+        },
+        "waitId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope",
+        "topicId",
+        "name",
+        "waitId"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectWorkflowRegistration": {
+      "type": "object",
+      "description": "The approved version and subscribed project event types of a workflow.",
+      "properties": {
+        "workflowId": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "triggers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ProjectWorkflowTrigger"
+          }
+        }
+      },
+      "required": [
+        "workflowId",
+        "version",
+        "triggers"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectWorkflowRunLookup": {
+      "type": "object",
+      "description": "Look up a run on the original execution target.",
+      "properties": {
+        "scope": {
+          "$ref": "#/definitions/ProjectDeliveryScope"
+        },
+        "runId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope",
+        "runId"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectWorkflowRunReceipt": {
+      "type": "object",
+      "description": "The target's durable receipt. An unknown run supplies no session ID.",
+      "properties": {
+        "runId": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/definitions/ProjectWorkflowRunStatus"
+        },
+        "sessionId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "runId",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectWorkflowRunStatus": {
+      "type": "string",
+      "enum": [
+        "started",
+        "cancelled",
+        "unknown"
+      ]
+    },
+    "ProjectWorkflowStart": {
+      "type": "object",
+      "description": "Start an admitted workflow run on its selected target.",
+      "properties": {
+        "scope": {
+          "$ref": "#/definitions/ProjectDeliveryScope"
+        },
+        "runId": {
+          "type": "string"
+        },
+        "workflowId": {
+          "type": "string"
+        },
+        "workflowVersion": {
+          "type": "string"
+        },
+        "folderId": {
+          "type": "string"
+        },
+        "event": {
+          "$ref": "#/definitions/ProjectEventDelivery"
+        }
+      },
+      "required": [
+        "scope",
+        "runId",
+        "workflowId",
+        "workflowVersion",
+        "folderId",
+        "event"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectWorkflowSync": {
+      "type": "object",
+      "description": "The complete project workflow registrations for this machine's folder.",
+      "properties": {
+        "projectId": {
+          "type": "string"
+        },
+        "folderId": {
+          "type": "string"
+        },
+        "workflows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ProjectWorkflowRegistration"
+          }
+        }
+      },
+      "required": [
+        "projectId",
+        "folderId",
+        "workflows"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectWorkflowTrigger": {
+      "type": "object",
+      "description": "An event name on a verified project topic.",
+      "properties": {
+        "topicId": {
+          "$ref": "#/definitions/VerifiedEventTopicId"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "topicId",
+        "name"
+      ],
+      "additionalProperties": false
     },
     "QuickAnswer": {
       "type": "object",
@@ -2919,6 +3301,10 @@
         "bots"
       ],
       "additionalProperties": false
+    },
+    "VerifiedEventTopicId": {
+      "type": "string",
+      "description": "An authority-qualified topic ID. The receiver verifies the binding to the registered source."
     },
     "ViewResource": {
       "type": "object",

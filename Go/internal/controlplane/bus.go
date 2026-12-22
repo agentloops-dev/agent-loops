@@ -79,7 +79,8 @@ const (
 type eventBus struct {
 	mu sync.Mutex
 	// subs is each machine's subscriptions, as its last bus/subscribe sent them.
-	subs map[string][]wire.BusSubscription
+	subs         map[string][]wire.BusSubscription
+	projectWaits map[string][]wire.ProjectEventWait
 	// standby is the polls each machine stands by on (#4731), and when it last asked.
 	standby map[string]map[string]time.Time
 	// wants is each machine's wanted polls (#8311), its own copy's and its peers'; told is
@@ -633,4 +634,159 @@ func (r *busLogReader) older(ctx context.Context) (string, bool, error) {
 func (r *busLogReader) more(ctx context.Context) (bool, error) {
 	err := r.fill(ctx)
 	return len(r.keys) > 0, err
+}
+
+func (s *Service) forgetProjectWaits(host string) {
+	s.bus.mu.Lock()
+	delete(s.bus.projectWaits, host)
+	s.bus.mu.Unlock()
+}
+
+func (s *Service) subscribeProjectWaits(ctx context.Context, host string, sub wire.ProjectEventSubscribe) (wire.BusSubscribed, error) {
+	if s.records.Host(host) == nil {
+		return wire.BusSubscribed{}, fail(noSuchHost, "No machine is called %s.", host)
+	}
+	if len(sub.Waits) > busSubscriptionsMost {
+		return wire.BusSubscribed{}, fail(invalidParams, "Send at most %d subscriptions.", busSubscriptionsMost)
+	}
+	if len(sub.Waits) == 0 {
+		s.forgetProjectWaits(host)
+		return wire.BusSubscribed{}, nil
+	}
+	folders, err := s.eventFoldersOnHost(ctx, host)
+	if err != nil {
+		return wire.BusSubscribed{}, err
+	}
+	projects := map[string]*records.Project{}
+	waits := make([]wire.ProjectEventWait, 0, len(sub.Waits))
+	for _, wait := range sub.Waits {
+		if wait.WaitId == "" || len(wait.WaitId) > 128 || wait.Name == "" || len(wait.Name) > 128 ||
+			!wire.ValidProjectID(wait.Scope.ProjectId) || wait.Scope.OrganisationId != wait.TopicId.Organisation() ||
+			wait.Scope.OrganisationId == "" {
+			return wire.BusSubscribed{}, fail(invalidParams, "Give the project wait ID, topic and event name.")
+		}
+		if !folders[wait.Scope.ProjectId] {
+			continue
+		}
+		project, read := projects[wait.Scope.ProjectId]
+		if !read {
+			project, err = s.readEventProject(ctx, wait.Scope.ProjectId)
+			if err != nil {
+				return wire.BusSubscribed{}, err
+			}
+			projects[wait.Scope.ProjectId] = project
+		}
+		if s.canHearProjectEvents(host, project, wait.Scope.OrganisationId) && project.Events.Routes[string(wait.TopicId)].Active {
+			waits = append(waits, wait)
+		}
+	}
+	s.bus.mu.Lock()
+	if s.bus.projectWaits == nil {
+		s.bus.projectWaits = map[string][]wire.ProjectEventWait{}
+	}
+	if len(waits) == 0 {
+		delete(s.bus.projectWaits, host)
+	} else {
+		s.bus.projectWaits[host] = waits
+	}
+	s.bus.mu.Unlock()
+	return wire.BusSubscribed{Count: int64(len(waits))}, nil
+}
+
+func (s *Service) eventFoldersOnHost(ctx context.Context, host string) (map[string]bool, error) {
+	folders, err := s.joinedEventFolders(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	projects := make(map[string]bool, len(folders))
+	for _, folder := range folders {
+		projects[folder.Project] = true
+	}
+	return projects, nil
+}
+
+func (s *Service) eventFolderIsOnHost(ctx context.Context, host, project, folder string) (bool, error) {
+	folders, err := s.joinedEventFolders(ctx, host)
+	return slices.ContainsFunc(folders, func(joined wire.JoinedFolder) bool {
+		return joined.Project == project && string(joined.Folder) == folder
+	}), err
+}
+
+func (s *Service) joinedEventFolders(ctx context.Context, host string) ([]wire.JoinedFolder, error) {
+	object, err := s.cfg.Store.Get(ctx, projectFoldersKey(host))
+	if err != nil || object == nil {
+		return nil, err
+	}
+	var joined storedProjectFolders
+	if err := json.Unmarshal(object.Data, &joined); err != nil {
+		return nil, err
+	}
+	return joined.Folders, nil
+}
+
+func (s *Service) readEventProject(ctx context.Context, projectID string) (*records.Project, error) {
+	if !wire.ValidProjectID(projectID) {
+		return nil, fail(invalidParams, "Give a valid project ID.")
+	}
+	object, err := s.cfg.Store.Get(ctx, records.ProjectKey(projectID))
+	if err != nil || object == nil {
+		return nil, err
+	}
+	var project records.Project
+	if err := json.Unmarshal(object.Data, &project); err != nil {
+		return nil, err
+	}
+	if project.ID != projectID || project.IsRemoved() {
+		return nil, nil
+	}
+	return &project, nil
+}
+
+func (s *Service) canHearProjectEvents(host string, project *records.Project, organisation string) bool {
+	owner := s.ownerOf(host)
+	return owner != "" && !s.suspended(owner) && project != nil && project.Owner == owner &&
+		project.Events != nil && project.Events.Organisation == organisation
+}
+
+func (s *Service) deliverProjectWaits(ctx context.Context, event projectEventRecord) error {
+	scope := wire.ProjectDeliveryScope{OrganisationId: event.Routing.Organisation, ProjectId: event.Routing.Project}
+	project, err := s.readEventProject(ctx, scope.ProjectId)
+	if err != nil || project == nil || project.Events == nil || project.Events.Organisation != scope.OrganisationId {
+		return err
+	}
+	source := wire.ProjectEventSource{ConnectionId: event.Routing.Connection, TopicId: event.Routing.Topic}
+	route := project.Events.Routes[string(source.TopicId)]
+	if !route.Active || route.Connection != source.ConnectionId {
+		return nil
+	}
+	s.bus.mu.Lock()
+	matches := make(map[string][]string)
+	for host, waits := range s.bus.projectWaits {
+		if !s.router.Holds(host) {
+			delete(s.bus.projectWaits, host)
+			continue
+		}
+		for _, wait := range waits {
+			if wait.Matches(scope, source.TopicId, event.Occurrence.Name) {
+				matches[host] = append(matches[host], wait.WaitId)
+			}
+		}
+	}
+	s.bus.mu.Unlock()
+	for host, ids := range matches {
+		if !s.canHearProjectEvents(host, project, scope.OrganisationId) {
+			continue
+		}
+		folders, err := s.eventFoldersOnHost(ctx, host)
+		if err != nil {
+			return err
+		}
+		if folders[scope.ProjectId] {
+			slices.Sort(ids)
+			s.router.Tell(host, wire.NotifyBusProjectDeliver.Name, wire.ProjectEventDelivery{
+				Scope: scope, Source: source, Occurrence: event.Occurrence, WaitIds: slices.Compact(ids),
+			})
+		}
+	}
+	return nil
 }

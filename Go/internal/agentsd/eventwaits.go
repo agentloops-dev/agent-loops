@@ -1591,6 +1591,14 @@ func (d *Daemon) matchWaits(e *wire.Event) {
 // but for its own grant, which is the one thing its place in a line waits for (#2361), and
 // the end of its own background commands, which wakes only it (#4577).
 func (d *Daemon) wakesOn(a *wire.Agent, w *wire.EventWait, e wire.Event) bool { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+	if waitID := e.Details["project_event_wait"]; waitID != "" {
+		topic := wire.VerifiedEventTopicId(e.Details["project_event_topic"])
+		scope := wire.ProjectDeliveryScope{OrganisationId: topic.Organisation(), ProjectId: e.Details["project_event_project"]}
+		return w.Ending == nil && e.Position > w.From && string(w.ID) == waitID && d.inScope(&e, a) &&
+			slices.ContainsFunc(projectWaitsOf(a), func(wait wire.ProjectEventWait) bool {
+				return wait.Matches(scope, topic, e.Name)
+			})
+	}
 	own := e.Details["agent"] == string(a.ID)
 	return d.inScope(&e, a) && waitMatches(w, &e) && (!own || e.Name == "lease.granted" || e.Name == backgroundEndedEvent) &&
 		(own || e.Name != backgroundEndedEvent)

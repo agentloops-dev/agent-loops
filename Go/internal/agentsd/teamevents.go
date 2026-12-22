@@ -100,6 +100,18 @@ func (d *Daemon) Asked(method string, params json.RawMessage) (any, bool) {
 		// The control plane moves here (#6612): only a machine with the control role has a
 		// copy to start.
 		return d.controlReceive(params), true
+	case wire.CallWorkflowsStartProjectRun.Name:
+		var start wire.ProjectWorkflowStart
+		if json.Unmarshal(params, &start) != nil {
+			return wire.ProjectWorkflowRunReceipt{Status: wire.ProjectWorkflowRunStatusUnknown}, true
+		}
+		return d.startProjectRun(start), true
+	case wire.CallWorkflowsProjectRunReceipt.Name:
+		var lookup wire.ProjectWorkflowRunLookup
+		if json.Unmarshal(params, &lookup) != nil {
+			return wire.ProjectWorkflowRunReceipt{Status: wire.ProjectWorkflowRunStatusUnknown}, true
+		}
+		return d.projectRunReceipt(lookup), true
 	case wire.CallWorkflowsFire.Name:
 		var t wire.TeamTrigger
 		if err := json.Unmarshal(params, &t); err != nil {

@@ -203,3 +203,39 @@ func TestALateTimeWaitSaysHowLate(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+func TestProjectStandingRunReceiptPreventsDuplicatePrompt(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	d, _ := start(t, root)
+	defer d.Shutdown()
+	folder := projectFolder(t, "project")
+	agent := seeded(t, d, folder, nil)
+	d.workflowMu.Lock()
+	d.stateLocked(folder, "workflow", true).StandingAgentID = &agent.ID
+	d.workflowMu.Unlock()
+	run := &projectRunStart{
+		ID: strings.Repeat("b", 64), Workflow: "workflow", LocalID: store.NewUUID(),
+		Scope: wire.ProjectDeliveryScope{OrganisationId: "org", ProjectId: "project"},
+	}
+	fr := &fireRequest{folder: folder, id: "workflow", projectRun: run}
+	first, found, err := d.promptProjectStandingRun(fr, "Run this once.")
+	if err != nil || !found || first != agent.ID {
+		t.Fatalf("first enqueue = %v, %v, %v", first, found, err)
+	}
+	before := d.Store.Agent(agent.ID)
+	again, found, err := d.promptProjectStandingRun(fr, "A duplicate must not enqueue.")
+	if err != nil || !found || again != first {
+		t.Fatalf("retry = %v, %v, %v", again, found, err)
+	}
+	after := d.Store.Agent(agent.ID)
+	if len(after.ProjectRunReceipts) != 1 || after.ProjectRunReceipts[run.ID] != run.Scope ||
+		len(after.QueuedPrompts) > len(before.QueuedPrompts) {
+		t.Fatalf("retry changed the receipt or added a prompt: %+v", after)
+	}
+	receipt := d.projectRunReceipt(wire.ProjectWorkflowRunLookup{Scope: run.Scope, RunId: run.ID})
+	if receipt.Status != wire.ProjectWorkflowRunStatusStarted || receipt.SessionId == nil || *receipt.SessionId != string(agent.ID) {
+		t.Fatalf("receipt = %+v", receipt)
+	}
+}

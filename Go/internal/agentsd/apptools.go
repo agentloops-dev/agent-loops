@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,9 +37,10 @@ const (
 )
 
 type appGrant struct {
-	agent       wire.UUID
-	movesItself bool
-	sessions    map[string]chan struct{} // Mcp-Session-Id → closed when the session ends
+	agent         wire.UUID
+	movesItself   bool
+	sessions      map[string]chan struct{} // Mcp-Session-Id → closed when the session ends
+	projectGitHub http.Handler
 }
 
 type appToolsState struct {
@@ -178,12 +180,16 @@ func (d *Daemon) mcpServersFor(id wire.UUID) []sdk.McpServer {
 	}
 	a := d.Store.Agent(id)
 	token := string(store.NewUUID())
+	var projectGitHub http.Handler
+	if a != nil {
+		projectGitHub = d.projectGitHubMCP(a)
+	}
 	d.dropAppTokens(id)
 	d.appMu.Lock()
 	if d.appTokens == nil {
 		d.appTokens = map[string]*appGrant{}
 	}
-	d.appTokens[token] = &appGrant{agent: id, movesItself: a != nil && runtimeCanMove(a.RuntimeID), sessions: map[string]chan struct{}{}}
+	d.appTokens[token] = &appGrant{agent: id, movesItself: a != nil && runtimeCanMove(a.RuntimeID), sessions: map[string]chan struct{}{}, projectGitHub: projectGitHub}
 	d.appMu.Unlock()
 	servers := []sdk.McpServer{{Http: &sdk.McpServerHttpInline{Name: appServerName, Type: "http",
 		Url:     "http://127.0.0.1:" + strconv.Itoa(port) + appToolsPath,
@@ -193,6 +199,13 @@ func (d *Daemon) mcpServersFor(id wire.UUID) []sdk.McpServer {
 	// secret that asks before use for its route through agentsd (#4120).
 	if a != nil {
 		entries := d.sessionEntries(folderPath(a), id)
+		if projectGitHub != nil {
+			entries = slices.DeleteFunc(entries, func(entry sessionEntry) bool { return entry.name == "github" })
+			servers = append(servers, sdk.McpServer{Http: &sdk.McpServerHttpInline{
+				Name: "github", Type: "http", Url: "http://127.0.0.1:" + strconv.Itoa(port) + projectGitHubMCPPath,
+				Headers: []sdk.HttpHeader{{Name: "Authorization", Value: "Bearer " + token}},
+			}})
+		}
 		d.noteStartSecrets(id, entries)
 		entries = d.secretProxySwapped(entries, port, token, id)
 		servers = append(servers, d.hostedSwapped(entries, port, token, a.RuntimeID)...)
@@ -251,6 +264,10 @@ func (d *Daemon) serveAppTools(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasPrefix(r.URL.Path, secretProxyPathPrefix) {
 		d.serveSecretProxy(w, r)
+		return
+	}
+	if r.URL.Path == projectGitHubMCPPath {
+		d.serveProjectGitHubMCP(w, r)
 		return
 	}
 	if r.URL.Path == githubCredentialPath {

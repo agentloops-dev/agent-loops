@@ -514,6 +514,13 @@ func (m *mesh) received(line string, link *peerLink) {
 	case o["bus"] != nil:
 		// A new event another copy took (#4729): for the machines held here.
 		m.s.busFromPeer(o["bus"])
+	case o["projectEvent"] != nil:
+		var event projectEventRecord
+		if json.Unmarshal(o["projectEvent"], &event) == nil && event.validate() == nil {
+			ctx, cancel := context.WithTimeout(context.Background(), projectEventProcessTime)
+			defer cancel()
+			_ = m.s.deliverProjectWaits(ctx, event)
+		}
 	case o["busWants"] != nil:
 		// A machine's wanted polls changed at another copy (#8311).
 		m.s.busWantsFromPeer(o["busWants"])

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -15,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/repoalias"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -316,9 +318,12 @@ func (d *Daemon) holdBurst(owner string, wait time.Duration, e wire.Event, deliv
 // Bus subscriptions: every open wait's and every workflow trigger's wide pattern.
 
 type busSubBook struct {
-	busSubMu    sync.Mutex
-	busSubTimer *time.Timer
-	busSubSent  string
+	busSubMu            sync.Mutex
+	busSubTimer         *time.Timer
+	busSubSent          string
+	projectBusSubMu     sync.Mutex
+	projectBusSubSent   [32]byte
+	projectWorkflowSent map[string][32]byte
 }
 
 // busSubscribeSoon sends this machine's subscriptions a short time after a change.
@@ -337,6 +342,8 @@ func (d *Daemon) busSubscribeSoon() {
 
 // sendBusSubscriptions sends them when they changed since the last send, or always.
 func (d *Daemon) sendBusSubscriptions(always bool) {
+	d.sendProjectWaits(always)
+	d.syncProjectWorkflowChanges(always)
 	ask := d.askControl.Load()
 	if ask == nil || !d.controlHas(wire.CapEventsBus1) || d.ctx.Err() != nil {
 		return
@@ -368,6 +375,13 @@ func (d *Daemon) busSubscriptions() []wire.BusSubscription {
 	out := []wire.BusSubscription{}
 	add := func(id, name string, f busFilter) {
 		if !f.wide() {
+			return
+		}
+		hadTopics := len(f.topics) > 0
+		f.topics = slices.DeleteFunc(slices.Clone(f.topics), func(topic string) bool {
+			return wire.VerifiedEventTopicId(topic).Organisation() != ""
+		})
+		if hadTopics && len(f.topics) == 0 {
 			return
 		}
 		s := wire.BusSubscription{ID: id, Topics: f.topics, Subject: f.subject}
@@ -481,4 +495,193 @@ func triggerMatches(t wire.WorkflowTrigger, e *wire.Event) bool {
 func triggerDebounce(t wire.WorkflowTrigger) time.Duration {
 	f, _, _ := triggerBus(t)
 	return f.debounce
+}
+
+func projectWaitsOf(agent *wire.Agent) []wire.ProjectEventWait {
+	w := agent.EventWait
+	if w == nil || w.Ending != nil {
+		return nil
+	}
+	var waits []wire.ProjectEventWait
+	for _, pattern := range waitPatterns(w) {
+		if len(pattern.filters) != 0 || pattern.bus.provider != "" || pattern.bus.subject != nil {
+			continue
+		}
+		for _, topic := range pattern.bus.topics {
+			topicID := wire.VerifiedEventTopicId(topic)
+			org := topicID.Organisation()
+			if org == "" {
+				continue
+			}
+			project := projectOfFolder(folderPath(agent))
+			if project == "" {
+				return nil
+			}
+			waits = append(waits, wire.ProjectEventWait{
+				Scope:   wire.ProjectDeliveryScope{OrganisationId: org, ProjectId: project},
+				TopicId: topicID, Name: pattern.name, WaitId: string(w.ID),
+			})
+		}
+	}
+	return waits
+}
+
+func (d *Daemon) sendProjectWaits(always bool) {
+	ask := d.askControl.Load()
+	if ask == nil || !d.controlHas(wire.CapEventsProject1) || d.ctx.Err() != nil {
+		return
+	}
+	d.projectBusSubMu.Lock()
+	defer d.projectBusSubMu.Unlock()
+	waits := []wire.ProjectEventWait{}
+	for _, agent := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: reads each agent's current wait
+		waits = append(waits, projectWaitsOf(&agent)...)
+	}
+	slices.SortFunc(waits, func(a, b wire.ProjectEventWait) int {
+		if byWait := strings.Compare(a.WaitId, b.WaitId); byWait != 0 {
+			return byWait
+		}
+		if byTopic := strings.Compare(string(a.TopicId), string(b.TopicId)); byTopic != 0 {
+			return byTopic
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	waits = slices.Compact(waits)
+	if len(waits) > 1_000 {
+		waits = waits[:1_000]
+	}
+	raw, _ := json.Marshal(waits)
+	digest := sha256.Sum256(raw)
+	if !always && digest == d.projectBusSubSent || len(waits) == 0 && d.projectBusSubSent == ([32]byte{}) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(d.ctx, reportPatience)
+	defer cancel()
+	if _, err := (*ask)(ctx, wire.CallBusProjectSubscribe.Name, wire.ProjectEventSubscribe{Waits: waits}); err != nil {
+		log.Printf("bus/projectSubscribe: %d waits not sent: %v", len(waits), err)
+		return
+	}
+	d.projectBusSubSent = digest
+}
+
+func (d *Daemon) toldProjectWait(raw json.RawMessage) {
+	var delivery wire.ProjectEventDelivery
+	if json.Unmarshal(raw, &delivery) != nil || len(delivery.WaitIds) == 0 || delivery.Occurrence.EventId == "" {
+		return
+	}
+	at, err := time.Parse(time.RFC3339Nano, delivery.Occurrence.Timestamp)
+	if err != nil {
+		return
+	}
+	for _, agent := range d.Store.LiveAgents() { //nolint:gocritic // rangeValCopy: reads each agent's current wait
+		w := agent.EventWait
+		if w == nil || w.Ending != nil || !slices.Contains(delivery.WaitIds, string(w.ID)) {
+			continue
+		}
+		if !slices.ContainsFunc(projectWaitsOf(&agent), func(wait wire.ProjectEventWait) bool {
+			return wait.Matches(delivery.Scope, delivery.Source.TopicId, delivery.Occurrence.Name)
+		}) {
+			continue
+		}
+		d.recordProjectWaitEvent(folderPath(&agent), w.ID, delivery, at)
+	}
+}
+
+func (d *Daemon) recordProjectWaitEvent(folder string, wait wire.UUID, delivery wire.ProjectEventDelivery, at time.Time) {
+	topic := string(delivery.Source.TopicId)
+	id := topic + "/" + string(wait) + "/" + delivery.Occurrence.EventId
+	if d.hasEventID(id) {
+		return
+	}
+	draft := wire.EventDraft{
+		Name: delivery.Occurrence.Name, At: wire.DateOf(at), Scope: folderScope(folder),
+		Sentence: delivery.Occurrence.Name,
+		Details: map[string]string{
+			"project_event_wait": string(wait), "project_event_topic": topic,
+			"project_event_project": delivery.Scope.ProjectId,
+		},
+	}
+	envelope := wire.BusEvent{ID: id, Type: draft.Name, Provider: "project", Topic: topic, Time: delivery.Occurrence.Timestamp}
+	event, _ := d.logEvent(draft, nil, &serverEnvelope{bus: &envelope})
+	d.tellEvents(&event)
+	d.matchWaits(&event)
+}
+
+func (d *Daemon) syncProjectWorkflowChanges(always bool) {
+	ask := d.askControl.Load()
+	if ask == nil || !d.controlHas(wire.CapEventsProject1) || d.ctx.Err() != nil {
+		return
+	}
+	d.projectBusSubMu.Lock()
+	defer d.projectBusSubMu.Unlock()
+	if d.projectWorkflowSent == nil {
+		d.projectWorkflowSent = make(map[string][32]byte)
+	}
+	next := d.projectWorkflowRegistrations()
+	for folder := range d.projectWorkflowSent {
+		if _, found := next[folder]; !found {
+			delete(d.projectWorkflowSent, folder)
+		}
+	}
+	for folder, request := range next {
+		last, sent := d.projectWorkflowSent[folder]
+		if len(request.Workflows) == 0 && !sent {
+			continue
+		}
+		raw, _ := json.Marshal(request)
+		digest := sha256.Sum256(raw)
+		if !always && digest == last {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(d.ctx, reportPatience)
+		_, err := (*ask)(ctx, wire.CallWorkflowsSyncProjectEvents.Name, request)
+		cancel()
+		if err == nil {
+			d.projectWorkflowSent[folder] = digest
+		}
+	}
+}
+
+func (d *Daemon) projectWorkflowRegistrations() map[string]wire.ProjectWorkflowSync {
+	d.workflowMu.Lock()
+	defer d.workflowMu.Unlock()
+	result := make(map[string]wire.ProjectWorkflowSync)
+	for folder, files := range d.workflowFiles {
+		project := projectOfFolder(folder)
+		if project == "" {
+			continue
+		}
+		request := wire.ProjectWorkflowSync{ProjectId: project, FolderId: string(store.FolderURL(folder)), Workflows: []wire.ProjectWorkflowRegistration{}}
+		for _, id := range slices.Sorted(maps.Keys(files)) {
+			file := files[id]
+			w := &file.wf
+			if file.scope == "user" || w.Problem != nil || isArchived(w) || isOff(w) || isLabelled(w) ||
+				w.Mode == wire.WorkflowModeTriggering || !d.runsHere(w) {
+				continue
+			}
+			if awaiting, denied := d.approvalOf(folder, id, file); awaiting != nil || denied != nil {
+				continue
+			}
+			registration := wire.ProjectWorkflowRegistration{WorkflowId: id, Version: file.digest}
+			for _, trigger := range w.Triggers {
+				filter, narrowed, ok := triggerBus(trigger)
+				if !ok || narrowed {
+					continue
+				}
+				for _, topic := range filter.topics {
+					topicID := wire.VerifiedEventTopicId(topic)
+					if topicID.Organisation() != "" {
+						registration.Triggers = append(registration.Triggers, wire.ProjectWorkflowTrigger{
+							TopicId: topicID, Name: triggerName(trigger),
+						})
+					}
+				}
+			}
+			if len(registration.Triggers) != 0 {
+				request.Workflows = append(request.Workflows, registration)
+			}
+		}
+		result[folder] = request
+	}
+	return result
 }

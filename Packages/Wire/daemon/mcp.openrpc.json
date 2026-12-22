@@ -304,6 +304,69 @@
       }
     },
     {
+      "name": "connections/githubPlatformComplete",
+      "x-capability": "connectors.github-platform/1",
+      "description": "Convert a GitHub manifest code and save the App's private key on this machine.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/connections.schema.json#/definitions/ConnectionBotCompleteRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/connections.schema.json#/definitions/GitHubPlatformApp"
+        }
+      }
+    },
+    {
+      "name": "connections/githubPlatformInstall",
+      "x-capability": "connectors.github-platform/1",
+      "description": "Verify the App installation and register a project route through the control plane.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/connections.schema.json#/definitions/GitHubPlatformInstall"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/connections.schema.json#/definitions/GitHubPlatformRoute"
+        }
+      }
+    },
+    {
+      "name": "connections/githubPlatformStart",
+      "x-capability": "connectors.github-platform/1",
+      "description": "Start the manifest flow on this machine for an organisation-owned GitHub App.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/connections.schema.json#/definitions/GitHubPlatformCreate"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/connections.schema.json#/definitions/ConnectionBotStart"
+        }
+      }
+    },
+    {
       "name": "connections/list",
       "x-capability": "connections/1",
       "tags": [

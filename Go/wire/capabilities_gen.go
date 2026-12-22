@@ -62,6 +62,7 @@ const CapConnectionsBot1 = "connections.bot/1"
 const CapConnectionsBotkey1 = "connections.botkey/1"
 const CapConnectionsEmail1 = "connections.email/1"
 const CapConnections1 = "connections/1"
+const CapConnectorsGithubPlatform1 = "connectors.github-platform/1"
 const CapConnectorsSetup1 = "connectors.setup/1"
 const CapConsole1 = "console/1"
 const CapControlConnectAnother1 = "control.connect-another/1"
@@ -92,6 +93,7 @@ const CapEnv1 = "env/1"
 const CapEventsAudit1 = "events.audit/1"
 const CapEventsBus1 = "events.bus/1"
 const CapEventsLeases1 = "events.leases/1"
+const CapEventsProject1 = "events.project/1"
 const CapEventsRelay1 = "events.relay/1"
 const CapEventsTeam1 = "events.team/1"
 const CapEvents1 = "events/1"
@@ -117,6 +119,7 @@ const CapForgeBoards1 = "forge.boards/1"
 const CapForgeCancelAutoMerge1 = "forge.cancel-auto-merge/1"
 const CapForgeImage1 = "forge.image/1"
 const CapForgeNext2 = "forge.next/2"
+const CapForgeProject1 = "forge.project/1"
 const CapForgeReady1 = "forge.ready/1"
 const CapForgeReleases1 = "forge.releases/1"
 const CapForge1 = "forge/1"
@@ -435,6 +438,9 @@ var HostCapabilities = pairs([][2]string{
 	{"connections/bot/start", "connections.bot/1"},
 	{"connections/bot/take", "connections.botkey/1"},
 	{"connections/disconnect", "connections/1"},
+	{"connections/githubPlatformComplete", "connectors.github-platform/1"},
+	{"connections/githubPlatformInstall", "connectors.github-platform/1"},
+	{"connections/githubPlatformStart", "connectors.github-platform/1"},
 	{"connections/list", "connections/1"},
 	{"connections/sign-in", "connections/1"},
 	{"connections/sign-in/cancel", "connections/1"},
@@ -769,6 +775,7 @@ var HostCapabilities = pairs([][2]string{
 	{"workflows/limit", "workflows/1"},
 	{"workflows/list", "workflows/1"},
 	{"workflows/mcpTrigger/clearMissed", "workflows/1"},
+	{"workflows/projectRunReceipt", "events.project/1"},
 	{"workflows/readyMade/keep", "workflows/1"},
 	{"workflows/readyMade/take", "workflows/1"},
 	{"workflows/run", "workflows/1"},
@@ -934,6 +941,9 @@ var ControlCapabilities = pairs([][2]string{
 	{"builds/sync", "builds.copy/1"},
 	{"bus/lease", "events.leases/1"},
 	{"bus/log", "events.bus/1"},
+	{"bus/projectCommit", "events.project/1"},
+	{"bus/projectLease", "events.project/1"},
+	{"bus/projectSubscribe", "events.project/1"},
 	{"bus/publish", "events.bus/1"},
 	{"bus/subscribe", "events.bus/1"},
 	{"bus/want", "events.relay/1"},
@@ -950,6 +960,9 @@ var ControlCapabilities = pairs([][2]string{
 	{"clients/stopPairing", "clients/1"},
 	{"clients/webPushKey", "clients/1"},
 	{"connections/listAll", "machines.all/1"},
+	{"connectors/githubPlatformAccess", "connectors.github-platform/1"},
+	{"connectors/githubPlatformPrepare", "connectors.github-platform/1"},
+	{"connectors/githubPlatformRegister", "connectors.github-platform/1"},
 	{"console/fleet", "console/1"},
 	{"console/live", "console/1"},
 	{"console/stopAgent", "console/1"},
@@ -976,6 +989,12 @@ var ControlCapabilities = pairs([][2]string{
 	{"events/listAll", "machines.all/1"},
 	{"forge/boardsAll", "machines.all/1"},
 	{"forge/listAll", "machines.all/1"},
+	{"forge/projectChecks", "forge.project/1"},
+	{"forge/projectComment", "forge.project/1"},
+	{"forge/projectIssue", "forge.project/1"},
+	{"forge/projectIssues", "forge.project/1"},
+	{"forge/projectPull", "forge.project/1"},
+	{"forge/projectPulls", "forge.project/1"},
 	{"governance/approvals", "governance/1"},
 	{"governance/decide", "governance/1"},
 	{"governance/report", "governance/1"},
@@ -1211,8 +1230,11 @@ var ControlCapabilities = pairs([][2]string{
 	{"user/settings", "user/1"},
 	{"workflows/claimRun", "bots/1"},
 	{"workflows/fire", "events.team/1"},
+	{"workflows/startProjectRun", "events.project/1"},
+	{"workflows/syncProjectEvents", "events.project/1"},
 	{"workflows/trigger", "events.team/1"},
 	{"bus/deliver", "events.bus/1"},
+	{"bus/projectDeliver", "events.project/1"},
 	{"bus/wanted", "events.relay/1"},
 	{"control/budgetRequested", "policy.ask/1"},
 	{"control/capReached", "bots/1"},
@@ -1278,6 +1300,7 @@ var ControlCapabilities = pairs([][2]string{
 // ControlNotifications is each notification in control.openrpc.json: what its server sends, not serves.
 var ControlNotifications = set([]string{
 	"bus/deliver",
+	"bus/projectDeliver",
 	"bus/wanted",
 	"control/budgetRequested",
 	"control/capReached",

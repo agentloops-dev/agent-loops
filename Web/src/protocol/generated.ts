@@ -392,6 +392,8 @@ export interface Agent {
   pendingMove?: PendingMove;
   startingPoint?: StartingPoint;
   startRequestID?: UUID;
+  /** Project run IDs recorded with a session start or prompt enqueue. */
+  projectRunReceipts?: Record<string, ProjectDeliveryScope>;
   persona?: string;
   restartPickUps?: number;
   report?: WorkReport;
@@ -8548,6 +8550,57 @@ export interface FoundFolder {
   isFolder: boolean;
 }
 
+/** Check the verified repository route for a project on this machine. */
+export interface GitHubPlatformAccess {
+  projectId: string;
+  hook: string;
+  repository: number;
+}
+
+/** The registered App's public install link. */
+export interface GitHubPlatformApp {
+  installUrl: string;
+}
+
+/** The organisation name and the web page origin for the manifest return. */
+export interface GitHubPlatformCreate {
+  organisation: string;
+  origin: string;
+}
+
+/** Connect a verified repository in the App's installation to this project. */
+export interface GitHubPlatformInstall {
+  projectId: string;
+  repository: string;
+}
+
+/**
+ * A verified GitHub App installation from its administrator's machine. This request carries the
+ * inbound webhook secret.
+ */
+export interface GitHubPlatformRegister {
+  hook: string;
+  app: number;
+  installation: number;
+  owner: number;
+  repositories: number[];
+  webhookSecret: string;
+  projectId: string;
+  repository: number;
+  repositoryName: string;
+}
+
+/** The verified source topic registered for this project. */
+export interface GitHubPlatformRoute {
+  topicId: string;
+}
+
+/** A control-plane webhook address for a new GitHub App. */
+export interface GitHubPlatformSetup {
+  hook: string;
+  webhookUrl: string;
+}
+
 /**
  * The trailer block for a commit or a squash message (#6365), in order, one "Key: value" line each;
  * empty when the rule turns every trailer off.
@@ -10572,6 +10625,15 @@ export interface MCPListRequest {
    */
   project?: string;
   destination: SkillDestination;
+}
+
+/** An MCP event occurrence. Project delivery carries safe reference data. */
+export interface MCPOccurrence {
+  /** The stable occurrence ID. */
+  eventId: string;
+  name: string;
+  timestamp: string;
+  data: Record<string, JSONValue>;
 }
 
 export interface MCPPreview {
@@ -15083,6 +15145,77 @@ export interface ProjectBoardsSet {
   boards: ProjectBoard[];
 }
 
+/** The organisation and project authority for the delivery. */
+export interface ProjectDeliveryScope {
+  organisationId: string;
+  projectId: string;
+}
+
+/** A poll batch and its proposed checkpoint. Reuse the batch ID when retrying the same batch. */
+export interface ProjectEventBatch {
+  scope: ProjectDeliveryScope;
+  source: ProjectEventSource;
+  folderId: string;
+  generation: ProjectEventLeaseGeneration;
+  batchId: string;
+  subscriptionId: string;
+  events: MCPOccurrence[];
+  previousCursor?: string;
+  cursor?: string;
+}
+
+/** The stable identity of the durably committed batch. */
+export interface ProjectEventCommitResult {
+  batchId: string;
+}
+
+/** An occurrence with its authorised destination and matching live waits. */
+export interface ProjectEventDelivery {
+  scope: ProjectDeliveryScope;
+  source: ProjectEventSource;
+  occurrence: MCPOccurrence;
+  waitIds: string[];
+}
+
+/**
+ * A positive fencing generation that increases on each new grant and fits in a JSON safe integer.
+ */
+export type ProjectEventLeaseGeneration = number;
+
+/** Acquire, renew or release the lease for an authenticated machine's registered folder. */
+export interface ProjectEventLeaseRequest {
+  scope: ProjectDeliveryScope;
+  folderId: string;
+  release?: boolean;
+  generation?: ProjectEventLeaseGeneration;
+}
+
+/** The current grant. Include generation and expiry only when granted. */
+export interface ProjectEventLeaseResult {
+  granted: boolean;
+  generation?: ProjectEventLeaseGeneration;
+  expiresAt?: string;
+}
+
+/** A stable topic from a verified connection. */
+export interface ProjectEventSource {
+  connectionId: string;
+  topicId: VerifiedEventTopicId;
+}
+
+/** The connected machine's complete project wait set. */
+export interface ProjectEventSubscribe {
+  waits: ProjectEventWait[];
+}
+
+/** A live wait for an approved project source. */
+export interface ProjectEventWait {
+  scope: ProjectDeliveryScope;
+  topicId: VerifiedEventTopicId;
+  name: string;
+  waitId: string;
+}
+
 /** A folder in a project (#2317), as its machine last reported it. */
 export interface ProjectFolder {
   machine: MachineRef;
@@ -15324,6 +15457,54 @@ export interface ProjectUsageRequest {
   /** Only this runtime; absent for every runtime. */
   runtime?: string;
   exportCSV?: boolean;
+}
+
+/** The approved version and subscribed project event types of a workflow. */
+export interface ProjectWorkflowRegistration {
+  workflowId: string;
+  version: string;
+  triggers: ProjectWorkflowTrigger[];
+}
+
+/** Look up a run on the original execution target. */
+export interface ProjectWorkflowRunLookup {
+  scope: ProjectDeliveryScope;
+  runId: string;
+}
+
+/** The target's durable receipt. An unknown run supplies no session ID. */
+export interface ProjectWorkflowRunReceipt {
+  runId: string;
+  status: ProjectWorkflowRunStatus;
+  sessionId?: string;
+}
+
+export type ProjectWorkflowRunStatus =
+  | "started"
+  | "cancelled"
+  | "unknown";
+
+/** Start an admitted workflow run on its selected target. */
+export interface ProjectWorkflowStart {
+  scope: ProjectDeliveryScope;
+  runId: string;
+  workflowId: string;
+  workflowVersion: string;
+  folderId: string;
+  event: ProjectEventDelivery;
+}
+
+/** The complete project workflow registrations for this machine's folder. */
+export interface ProjectWorkflowSync {
+  projectId: string;
+  folderId: string;
+  workflows: ProjectWorkflowRegistration[];
+}
+
+/** An event name on a verified project topic. */
+export interface ProjectWorkflowTrigger {
+  topicId: VerifiedEventTopicId;
+  name: string;
 }
 
 /**
@@ -21097,6 +21278,9 @@ export interface VelocityHistory {
   timeZone?: string;
 }
 
+/** An authority-qualified topic ID. The receiver verifies the binding to the registered source. */
+export type VerifiedEventTopicId = string;
+
 /**
  * What a third-party server's view waits on before it is drawn: the person's Show (#191). The data
  * of a viewNeedsShow failure.
@@ -22494,6 +22678,12 @@ export interface Methods {
   "forge/next": { params: ForgeNextRequest; result: ForgeNext };
   "forge/plan": { params: ForgePlanRequest; result: ForgePlan };
   "forge/priority": { params: ForgePriorityRequest; result: ForgeDone };
+  "forge/projectChecks": { params: ForgeChecksRequest; result: ForgeChecks };
+  "forge/projectComment": { params: ForgeCommentRequest; result: ForgeDone };
+  "forge/projectIssue": { params: ForgeItemRequest; result: ForgeItemDetail };
+  "forge/projectIssues": { params: ForgeListRequest; result: ForgeList };
+  "forge/projectPull": { params: ForgeItemRequest; result: ForgeItemDetail };
+  "forge/projectPulls": { params: ForgeListRequest; result: ForgeList };
   "forge/pull": { params: ForgeItemRequest; result: ForgeItemDetail };
   "forge/pulls": { params: ForgeListRequest; result: ForgeList };
   "forge/ready": { params: ForgeNodeRequest; result: ForgeDone };
@@ -23240,7 +23430,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AddFolderRequest: { required: ["folder"], optional: ["project"] },
   Admitted: { required: [], optional: ["environment", "client", "host"] },
   AdoptRequest: { required: ["runtimeID", "sessionID", "cwd"], optional: ["project"] },
-  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "leadTarget", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "worksOn", "chargeAssignment", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
+  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "projectRunReceipts", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "leadTarget", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "worksOn", "chargeAssignment", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
   AgentChanges: { required: ["epoch", "revision", "removed", "all"], optional: [] },
   AgentConfigEditorFile: { required: ["path", "content"], optional: [] },
   AgentConfigEditorRequest: { required: ["kind"], optional: ["project", "folder"] },
@@ -23782,6 +23972,13 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ForgeStart: { required: ["prompt"], optional: ["worktree", "worksOn"] },
   ForgeTransition: { required: ["id", "name"], optional: ["category"] },
   FoundFolder: { required: ["folder", "exists", "isRepository", "isFolder"], optional: ["typed"] },
+  GitHubPlatformAccess: { required: ["projectId", "hook", "repository"], optional: [] },
+  GitHubPlatformApp: { required: ["installUrl"], optional: [] },
+  GitHubPlatformCreate: { required: ["organisation", "origin"], optional: [] },
+  GitHubPlatformInstall: { required: ["projectId", "repository"], optional: [] },
+  GitHubPlatformRegister: { required: ["hook", "app", "installation", "owner", "repositories", "webhookSecret", "projectId", "repository", "repositoryName"], optional: [] },
+  GitHubPlatformRoute: { required: ["topicId"], optional: [] },
+  GitHubPlatformSetup: { required: ["hook", "webhookUrl"], optional: [] },
   GitTrailers: { required: ["lines"], optional: [] },
   GitTrailersRequest: { required: ["session"], optional: ["project", "pr"] },
   Goal: { required: ["objective", "status", "at"], optional: ["iterations", "reason", "tokensUsed", "tokenBudget", "timeUsedSeconds"] },
@@ -23922,6 +24119,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MCPLevels: { required: ["tools", "events", "views", "workflows", "tested"], optional: [] },
   MCPListAnswer: { required: ["servers"], optional: ["problem", "approvalsProblem"] },
   MCPListRequest: { required: ["destination"], optional: ["project"] },
+  MCPOccurrence: { required: ["eventId", "name", "timestamp", "data"], optional: [] },
   MCPPreview: { required: ["previewID", "result", "nameHere", "chosenRun", "commandOrURL", "entry", "variables", "reach", "destinationState", "problems"], optional: ["host"] },
   MCPPreviewAnswer: { required: [], optional: ["preview", "error"] },
   MCPPreviewRequest: { required: ["result", "destination"], optional: ["project", "run"] },
@@ -24263,6 +24461,15 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectAdmissionSummary: { required: ["preparing", "active", "available", "limits", "working", "total", "readAt"], optional: [] },
   ProjectBoard: { required: ["name", "url"], optional: ["forge", "key", "site"] },
   ProjectBoardsSet: { required: ["id", "boards"], optional: [] },
+  ProjectDeliveryScope: { required: ["organisationId", "projectId"], optional: [] },
+  ProjectEventBatch: { required: ["scope", "source", "folderId", "generation", "batchId", "subscriptionId", "events"], optional: ["previousCursor", "cursor"] },
+  ProjectEventCommitResult: { required: ["batchId"], optional: [] },
+  ProjectEventDelivery: { required: ["scope", "source", "occurrence", "waitIds"], optional: [] },
+  ProjectEventLeaseRequest: { required: ["scope", "folderId"], optional: ["release", "generation"] },
+  ProjectEventLeaseResult: { required: ["granted"], optional: ["generation", "expiresAt"] },
+  ProjectEventSource: { required: ["connectionId", "topicId"], optional: [] },
+  ProjectEventSubscribe: { required: ["waits"], optional: [] },
+  ProjectEventWait: { required: ["scope", "topicId", "name", "waitId"], optional: [] },
   ProjectFolder: { required: ["machine", "folder", "name"], optional: [] },
   ProjectFolders: { required: ["machines"], optional: [] },
   ProjectFoldersRequest: { required: ["project"], optional: [] },
@@ -24287,6 +24494,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectUsage: { required: ["range", "periods", "byFolder", "byRuntime", "byFeature", "byEpic", "today", "allTime", "folders", "runtimes"], optional: ["since", "csv"] },
   ProjectUsagePeriod: { required: ["at", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds"], optional: [] },
   ProjectUsageRequest: { required: ["project", "range"], optional: ["folders", "folder", "runtime", "exportCSV"] },
+  ProjectWorkflowRegistration: { required: ["workflowId", "version", "triggers"], optional: [] },
+  ProjectWorkflowRunLookup: { required: ["scope", "runId"], optional: [] },
+  ProjectWorkflowRunReceipt: { required: ["runId", "status"], optional: ["sessionId"] },
+  ProjectWorkflowStart: { required: ["scope", "runId", "workflowId", "workflowVersion", "folderId", "event"], optional: [] },
+  ProjectWorkflowSync: { required: ["projectId", "folderId", "workflows"], optional: [] },
+  ProjectWorkflowTrigger: { required: ["topicId", "name"], optional: [] },
   ProjectsChanged: { required: [], optional: ["id", "removed"] },
   ProjectsJoined: { required: ["folders"], optional: [] },
   PromptRequest: { required: ["agentID", "text", "attachments", "from"], optional: ["project", "sendID", "voice"] },

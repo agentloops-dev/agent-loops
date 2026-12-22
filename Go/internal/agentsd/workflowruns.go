@@ -39,7 +39,8 @@ type fireRequest struct {
 	fromQueue       bool
 	event           *wire.Event // the event that fired it, for a bot's claim (#1761)
 	fromControl     bool        // sent by the control plane, which took it once (#2011)
-	burst           string      // what a debounce held, said in the prompt (#4730)
+	projectRun      *projectRunStart
+	burst           string // what a debounce held, said in the prompt (#4730)
 }
 
 // refusalWords is WorkflowRefusal.message.
@@ -430,7 +431,9 @@ func (d *Daemon) runOnRuntimeLocked(folder, id, runtimeID string) bool {
 func (d *Daemon) fire(fr *fireRequest) {
 	d.workflowMu.Lock()
 	f := d.fileLocked(fr.folder, fr.id)
-	if f == nil || !d.runsHere(&f.wf) {
+	if f == nil || !d.runsHere(&f.wf) ||
+		fr.projectRun != nil && (f.scope == "user" || f.digest != fr.projectRun.Version ||
+			projectOfFolder(fr.folder) != fr.projectRun.Scope.ProjectId || isLabelled(&f.wf)) {
 		d.workflowMu.Unlock()
 		return
 	}
@@ -473,7 +476,9 @@ func (d *Daemon) fire(fr *fireRequest) {
 		d.clearStoppedRunLocked(fr.folder, fr.id)
 	}
 	if refused := d.refusalLocked(*fr, f); refused != nil {
-		d.holdRefusedFireLocked(fr, refused)
+		if fr.projectRun == nil {
+			d.holdRefusedFireLocked(fr, refused)
+		}
 		name := f.wf.Name
 		d.workflowMu.Unlock()
 		d.recordOutcome(fr, name, wire.WorkflowOutcome{Refused: &wire.WorkflowOutcomeRefused{Value: *refused, At: now()}}, nil)
@@ -488,6 +493,9 @@ func (d *Daemon) fire(fr *fireRequest) {
 	}
 	run := workflowRun{ID: store.NewUUID(), WorkflowID: fr.id, Folder: store.FolderURL(fr.folder), Trigger: fr.trigger,
 		TriggeringAgentID: fr.triggeringAgent, Depth: fr.depth, StartedAt: now()}
+	if fr.projectRun != nil {
+		run.ID = fr.projectRun.LocalID
+	}
 	rec := d.recordsLocked()
 	rec.Runs = append(rec.Runs, run)
 	if d.workflowStarting == nil {
@@ -610,7 +618,15 @@ func (d *Daemon) runAgent(w wire.Workflow, run workflowRun, fr fireRequest) (wir
 		return d.runAgentPromptTriggering(&fr, prompt)
 	}
 	if w.Mode == wire.WorkflowModeStanding {
-		if id, ok := d.runAgentPromptStanding(&fr, prompt); ok {
+		if fr.projectRun != nil {
+			if id, found, err := d.promptProjectStandingRun(&fr, prompt); found {
+				if err != nil {
+					_, message := errMessage(err)
+					return "", &wire.WorkflowRefusal{Unreadable: &wire.WorkflowRefusalUnreadable{Value: message}}
+				}
+				return id, nil
+			}
+		} else if id, ok := d.runAgentPromptStanding(&fr, prompt); ok {
 			return id, nil
 		}
 	}
@@ -625,7 +641,10 @@ func (d *Daemon) runAgent(w wire.Workflow, run workflowRun, fr fireRequest) (wir
 	if event != nil {
 		r.WorksOn = d.eventWorkRefs(event)
 	}
-	id, err := d.startForWorkflow(r, startedBy{owner: wire.SessionLabelOwnerAgent}, &w.WorkflowID)
+	if fr.projectRun != nil {
+		r.RequestID = &fr.projectRun.LocalID
+	}
+	id, err := d.startForWorkflow(r, startedBy{owner: wire.SessionLabelOwnerAgent, projectRun: fr.projectRun}, &w.WorkflowID)
 	if err != nil {
 		_, msg := errMessage(err)
 		return "", &wire.WorkflowRefusal{Unreadable: &wire.WorkflowRefusalUnreadable{Value: msg}}

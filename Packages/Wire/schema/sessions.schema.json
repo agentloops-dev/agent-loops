@@ -221,6 +221,13 @@
         "startRequestID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
+        "projectRunReceipts": {
+          "type": "object",
+          "description": "Project run IDs recorded with a session start or prompt enqueue.",
+          "additionalProperties": {
+            "$ref": "workflows.schema.json#/definitions/ProjectDeliveryScope"
+          }
+        },
         "persona": {
           "type": "string"
         },

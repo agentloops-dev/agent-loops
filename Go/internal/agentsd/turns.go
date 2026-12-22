@@ -344,6 +344,7 @@ type startedBy struct {
 	// lead started through work/start-lead (#8105).
 	id         *wire.UUID
 	leadTarget *wire.LeadTarget
+	projectRun *projectRunStart
 }
 
 func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) { //nolint:gocritic // hugeParam: the function is used as a value of this type
@@ -433,6 +434,15 @@ func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, p
 	t := now()
 	a := d.newStartedAgent(&r, by, path, options, pick, client, t)
 	a.StartedByWorkflow = workflow
+	projectRun := by.projectRun
+	if by.pending != nil && by.pending.ProjectRun != nil {
+		projectRun = by.pending.ProjectRun
+	}
+	if projectRun != nil {
+		a.StartedByWorkflow = &projectRun.Workflow
+		a.StartedByRun = &projectRun.LocalID
+		a.ProjectRunReceipts = map[string]wire.ProjectDeliveryScope{projectRun.ID: projectRun.Scope}
+	}
 	a.Worktree = wt
 	// An attached owned document is checked out in the final folder before the session
 	// is saved (#7995); the Brief names it once it is there.

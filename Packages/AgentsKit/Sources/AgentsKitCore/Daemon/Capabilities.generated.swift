@@ -63,6 +63,7 @@ public enum Capability {
     public static let connectionsBotkey1 = "connections.botkey/1"
     public static let connectionsEmail1 = "connections.email/1"
     public static let connections1 = "connections/1"
+    public static let connectorsGithubPlatform1 = "connectors.github-platform/1"
     public static let connectorsSetup1 = "connectors.setup/1"
     public static let console1 = "console/1"
     public static let controlConnectAnother1 = "control.connect-another/1"
@@ -93,6 +94,7 @@ public enum Capability {
     public static let eventsAudit1 = "events.audit/1"
     public static let eventsBus1 = "events.bus/1"
     public static let eventsLeases1 = "events.leases/1"
+    public static let eventsProject1 = "events.project/1"
     public static let eventsRelay1 = "events.relay/1"
     public static let eventsTeam1 = "events.team/1"
     public static let events1 = "events/1"
@@ -118,6 +120,7 @@ public enum Capability {
     public static let forgeCancelAutoMerge1 = "forge.cancel-auto-merge/1"
     public static let forgeImage1 = "forge.image/1"
     public static let forgeNext2 = "forge.next/2"
+    public static let forgeProject1 = "forge.project/1"
     public static let forgeReady1 = "forge.ready/1"
     public static let forgeReleases1 = "forge.releases/1"
     public static let forge1 = "forge/1"
@@ -436,6 +439,9 @@ public enum Capability {
         "connections/bot/start": "connections.bot/1",
         "connections/bot/take": "connections.botkey/1",
         "connections/disconnect": "connections/1",
+        "connections/githubPlatformComplete": "connectors.github-platform/1",
+        "connections/githubPlatformInstall": "connectors.github-platform/1",
+        "connections/githubPlatformStart": "connectors.github-platform/1",
         "connections/list": "connections/1",
         "connections/sign-in": "connections/1",
         "connections/sign-in/cancel": "connections/1",
@@ -770,6 +776,7 @@ public enum Capability {
         "workflows/limit": "workflows/1",
         "workflows/list": "workflows/1",
         "workflows/mcpTrigger/clearMissed": "workflows/1",
+        "workflows/projectRunReceipt": "events.project/1",
         "workflows/readyMade/keep": "workflows/1",
         "workflows/readyMade/take": "workflows/1",
         "workflows/run": "workflows/1",
@@ -874,6 +881,9 @@ public enum Capability {
         "builds/sync": "builds.copy/1",
         "bus/lease": "events.leases/1",
         "bus/log": "events.bus/1",
+        "bus/projectCommit": "events.project/1",
+        "bus/projectLease": "events.project/1",
+        "bus/projectSubscribe": "events.project/1",
         "bus/publish": "events.bus/1",
         "bus/subscribe": "events.bus/1",
         "bus/want": "events.relay/1",
@@ -890,6 +900,9 @@ public enum Capability {
         "clients/stopPairing": "clients/1",
         "clients/webPushKey": "clients/1",
         "connections/listAll": "machines.all/1",
+        "connectors/githubPlatformAccess": "connectors.github-platform/1",
+        "connectors/githubPlatformPrepare": "connectors.github-platform/1",
+        "connectors/githubPlatformRegister": "connectors.github-platform/1",
         "console/fleet": "console/1",
         "console/live": "console/1",
         "console/stopAgent": "console/1",
@@ -916,6 +929,12 @@ public enum Capability {
         "events/listAll": "machines.all/1",
         "forge/boardsAll": "machines.all/1",
         "forge/listAll": "machines.all/1",
+        "forge/projectChecks": "forge.project/1",
+        "forge/projectComment": "forge.project/1",
+        "forge/projectIssue": "forge.project/1",
+        "forge/projectIssues": "forge.project/1",
+        "forge/projectPull": "forge.project/1",
+        "forge/projectPulls": "forge.project/1",
         "governance/approvals": "governance/1",
         "governance/decide": "governance/1",
         "governance/report": "governance/1",
@@ -1151,8 +1170,11 @@ public enum Capability {
         "user/settings": "user/1",
         "workflows/claimRun": "bots/1",
         "workflows/fire": "events.team/1",
+        "workflows/startProjectRun": "events.project/1",
+        "workflows/syncProjectEvents": "events.project/1",
         "workflows/trigger": "events.team/1",
         "bus/deliver": "events.bus/1",
+        "bus/projectDeliver": "events.project/1",
         "bus/wanted": "events.relay/1",
         "control/budgetRequested": "policy.ask/1",
         "control/capReached": "bots/1",
@@ -1378,6 +1400,12 @@ public enum Capability {
         "forge/next",
         "forge/plan",
         "forge/priority",
+        "forge/projectChecks",
+        "forge/projectComment",
+        "forge/projectIssue",
+        "forge/projectIssues",
+        "forge/projectPull",
+        "forge/projectPulls",
         "forge/pull",
         "forge/pulls",
         "forge/ready",

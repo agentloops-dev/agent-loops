@@ -217,6 +217,31 @@ broker-side filtering, Kafka Streams, a schema registry, or broker-specific topi
 administration. The same MCP occurrence fixtures must pass on each supported service before
 it is listed as supported. [Azure compatibility guide](https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-migration-guide)
 
+### Broker authentication and conformance
+
+Use [franz-go v1.22.4](https://github.com/twmb/franz-go/tree/v1.22.4) for the Kafka
+adapter. It is a BSD-3-Clause Go client. The Go module archive is about 1 MiB.
+The adapter must refresh cloud credentials through the provider SDK and use TLS
+for all managed brokers.
+
+| Service | Authentication to verify |
+| --- | --- |
+| GCP Managed Kafka | SASL OAUTHBEARER using Application Default Credentials and the Google Managed Kafka token format. Grant the service identity the Managed Kafka client role. [GCP authentication](https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/authentication-kafka) |
+| Amazon MSK | SASL OAUTHBEARER using the AWS Go signer and a role that grants access to the cluster, topics and consumer group. [MSK IAM clients](https://docs.aws.amazon.com/msk/latest/developerguide/configure-clients-for-iam-access-control.html) |
+| Azure Event Hubs | SASL OAUTHBEARER with a Microsoft Entra token for the Event Hubs resource. Assign the sender and receiver roles to their respective service identities. [Event Hubs authentication](https://learn.microsoft.com/en-us/azure/event-hubs/azure-event-hubs-apache-kafka-overview#security-and-authentication) |
+
+Run these admission fixtures against the same adapter on each service. Record
+live results before listing a service as supported.
+
+| Fixture | Expected observation |
+| --- | --- |
+| Two records for one scope and a record for a second scope | The first two share a partition and keep their append order. Each project receives only its accepted occurrences. |
+| Retry an append after the acknowledgement is lost | Replaying the same occurrence yields the same run ID and at most one run for the project and workflow. |
+| Consumer exits before it commits its offset | A replacement can read the record again. It commits the offset only after the processing state is durable. |
+| A committed offset falls outside retention | The consumer reports a gap and starts reconciliation before accepting a later offset. |
+| Token expires or the broker rejects the role | A fresh token restores an authorised session. A denied principal cannot append, fetch or commit. |
+| Two organisations use the same provider source ID | A route registered by the other organisation receives no delivery, even when both organisations share a partition. |
+
 ### What a topic means
 
 | Term | Meaning | Example |
@@ -290,8 +315,9 @@ between provider occurrences delivered out of order.
 ### MCP Events at the connector boundary
 
 Use the [Beta Events specification](https://github.com/modelcontextprotocol/ext-events/blob/main/specification/beta/events/events.mdx)
-for revision `2026-07-28` or later. Pin the extension schema to a reviewed commit when
-implementation begins. Negotiate `io.modelcontextprotocol/events` before using its methods.
+for revision `2026-07-28` or later. The conformance fixtures use the
+[Beta schema pinned at commit 537c03d](https://github.com/modelcontextprotocol/ext-events/blob/537c03d0815f422ce2b347651185164d53abbd32/schema/beta/schema.json).
+The local copy is in `Go/internal/mcpevents/testdata/events-beta/`. Negotiate `io.modelcontextprotocol/events` before using its methods.
 Use `events/list` to discover each event name, its subscription argument schema, payload
 schema and supported delivery modes. Validate the producer's payload and treat it as
 outside data. Authorise the subscription against the source and destination using trusted
@@ -1049,7 +1075,7 @@ at the edges of the pure Go contracts.
 
 Align the Go tool, the Lean dependency and its lockfile to v0.33.0 in a separate toolchain
 change. Regenerate the translated files and run the existing go2lean CI checks for the
-upgrade and the new contracts. This checkout has v0.13.0 in `Go/go.mod` and v0.6.0 in
+upgrade and the new contracts. The previous pins were v0.13.0 in `Go/go.mod` and v0.6.0 in
 `Go/lakefile.toml`. The scratch isolation prototype pins v0.33.0 without changing the
 main module. It uses verified organisation and source records as inputs and represents
 each destination with a type-qualified project ID, such as `project:<id>`.

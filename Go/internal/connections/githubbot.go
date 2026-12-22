@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/go-github/v92/github"
 )
 
 // The person's agents' bot (#3858, spike #3856, specs/3856-agent-identity-github-app): a
@@ -30,6 +31,9 @@ import (
 // GitHubBot is the bot's provider in the store. It is not in Providers: the bot is a part of
 // the GitHub connection, not a connection of its own.
 const GitHubBot = "github-bot"
+
+// GitHubPlatform is the local credential for an organisation-owned GitHub App.
+const GitHubPlatform = "github-platform"
 
 // BotPermissions is the bot's fixed permissions (spec 3856 §1). Workflows, so a lane can push
 // a change to .github/workflows (#4291). Never administration, secrets, variables,
@@ -61,14 +65,20 @@ func BotName(login string) string {
 // webhook: the github server polls. public is false for an App on the person's own account,
 // true when an organisation must install it (only the owning account installs a private App).
 type BotManifest struct {
-	Name                  string            `json:"name"`
-	URL                   string            `json:"url"`
-	Description           string            `json:"description"`
-	RedirectURL           string            `json:"redirect_url"`
-	Public                bool              `json:"public"`
-	DefaultPermissions    map[string]string `json:"default_permissions"`
-	DefaultEvents         []string          `json:"default_events"`
-	RequestOAuthOnInstall bool              `json:"request_oauth_on_install"`
+	Name                  string                `json:"name"`
+	URL                   string                `json:"url"`
+	Description           string                `json:"description"`
+	RedirectURL           string                `json:"redirect_url"`
+	Public                bool                  `json:"public"`
+	DefaultPermissions    map[string]string     `json:"default_permissions"`
+	DefaultEvents         []string              `json:"default_events"`
+	RequestOAuthOnInstall bool                  `json:"request_oauth_on_install"`
+	HookAttributes        *GitHubHookAttributes `json:"hook_attributes,omitempty"`
+}
+
+type GitHubHookAttributes struct {
+	URL    string `json:"url"`
+	Active bool   `json:"active"`
 }
 
 // NewBotManifest is the manifest of login's bot.
@@ -187,40 +197,147 @@ func (c *BotClient) now() time.Time {
 // Convert turns the manifest's code into the App (POST /app-manifests/{code}/conversions,
 // no authentication, once, within an hour). person is who the bot acts for.
 func (c *BotClient) Convert(ctx context.Context, code, person string) (Bot, error) {
-	if code == "" || strings.ContainsAny(code, "/?#") {
-		return Bot{}, errors.New("GitHub gave back no code")
-	}
-	var a struct {
-		ID    int64  `json:"id"`
-		Slug  string `json:"slug"`
-		PEM   string `json:"pem"`
-		Owner struct {
-			Login string `json:"login"`
-		} `json:"owner"`
-	}
-	status, err := c.call(ctx, http.MethodPost, "/app-manifests/"+url.PathEscape(code)+"/conversions", "", &a)
+	app, err := c.convertManifest(ctx, code)
 	if err != nil {
 		return Bot{}, err
 	}
+	return Bot{AppID: app.ID, Slug: app.Slug, Owner: app.Owner.Login, Person: person, PrivateKey: app.PEM, MadeAt: c.now()}, nil
+}
+
+type gitHubManifestApp struct {
+	ID            int64  `json:"id"`
+	Slug          string `json:"slug"`
+	PEM           string `json:"pem"`
+	WebhookSecret string `json:"webhook_secret"`
+	Owner         struct {
+		ID    int64  `json:"id"`
+		Login string `json:"login"`
+		Type  string `json:"type"`
+	} `json:"owner"`
+}
+
+func (c *BotClient) convertManifest(ctx context.Context, code string) (gitHubManifestApp, error) {
+	var app gitHubManifestApp
+	if code == "" || strings.ContainsAny(code, "/?#") {
+		return app, errors.New("GitHub gave back no code")
+	}
+	status, err := c.call(ctx, http.MethodPost, "/app-manifests/"+url.PathEscape(code)+"/conversions", "", &app)
+	if err != nil {
+		return gitHubManifestApp{}, err
+	}
 	switch {
 	case status == http.StatusNotFound || status == http.StatusUnprocessableEntity:
-		return Bot{}, ErrCodeUsed
+		return gitHubManifestApp{}, ErrCodeUsed
 	case status != http.StatusCreated && status != http.StatusOK:
-		return Bot{}, fmt.Errorf("GitHub answered %d when asked for the App", status)
-	case a.ID == 0 || a.Slug == "" || a.PEM == "":
-		return Bot{}, errors.New("GitHub's answer had no App")
+		return gitHubManifestApp{}, fmt.Errorf("GitHub answered %d when asked for the App", status)
+	case app.ID == 0 || app.Slug == "" || app.PEM == "":
+		return gitHubManifestApp{}, errors.New("GitHub's answer had no App")
 	}
-	if _, err := parseKey(a.PEM); err != nil {
-		return Bot{}, err
+	if _, err := parseKey(app.PEM); err != nil {
+		return gitHubManifestApp{}, err
 	}
-	return Bot{AppID: a.ID, Slug: a.Slug, Owner: a.Owner.Login, Person: person, PrivateKey: a.PEM, MadeAt: c.now()}, nil
+	return app, nil
+}
+
+// NewPlatformGitHubStart prepares a private GitHub App owned by the organisation
+// selected for the project.
+func NewPlatformGitHubStart(organisation, origin, webhook string) (BotStart, error) {
+	if !plainWord(organisation) {
+		return BotStart{}, errors.New("that is not a GitHub organisation name")
+	}
+	p, err := NewPKCE(origin)
+	if err != nil {
+		return BotStart{}, err
+	}
+	hook, err := url.Parse(webhook)
+	if err != nil || hook.Scheme != "https" || hook.Hostname() == "" || hook.User != nil {
+		return BotStart{}, errors.New("the control plane needs an HTTPS webhook address")
+	}
+	manifest := BotManifest{
+		Name: BotName(organisation), URL: "https://agentloops.dev",
+		Description: "Deliver GitHub pull request events to Dragon Rider projects.",
+		RedirectURL: HandBackURL, HookAttributes: &GitHubHookAttributes{URL: webhook, Active: true},
+		DefaultEvents: []string{"pull_request"},
+		DefaultPermissions: map[string]string{
+			"pull_requests": "write", "issues": "read", "checks": "read", "actions": "read", "contents": "read",
+		},
+	}
+	raw, err := json.Marshal(manifest)
+	if err != nil {
+		return BotStart{}, err
+	}
+	action := "https://github.com/organizations/" + url.PathEscape(organisation) + "/settings/apps/new?state=" + url.QueryEscape(p.State)
+	return BotStart{Action: action, Manifest: string(raw), State: p.State}, nil
+}
+
+// ConvertPlatformGitHub returns a credential for the host's secure store. Access
+// holds the PEM and Refresh holds the inbound signing secret until registration.
+func (c *BotClient) ConvertPlatformGitHub(ctx context.Context, code, organisation, hook string) (Connection, error) {
+	app, err := c.convertManifest(ctx, code)
+	if err != nil {
+		return Connection{}, err
+	}
+	if app.Owner.ID <= 0 || app.Owner.Type != "Organization" ||
+		!strings.EqualFold(app.Owner.Login, organisation) || app.WebhookSecret == "" {
+		return Connection{}, errors.New("GitHub did not return a webhook App owned by the selected organisation")
+	}
+	return Connection{Provider: GitHubPlatform, Login: app.Slug, Workspace: app.Owner.Login, URL: hook,
+		Resource: strconv.FormatInt(app.ID, 10), User: strconv.FormatInt(app.Owner.ID, 10),
+		Access: app.PEM, Refresh: app.WebhookSecret, ConnectedAt: c.now()}, nil
+}
+
+// PlatformGitHubRepository verifies that the organisation's App installation
+// can read the selected repository. The installation token stays on this machine.
+func (c *BotClient) PlatformGitHubRepository(ctx context.Context, connection *Connection, repository string) (appID, installationID, ownerID, repoID int64, err error) {
+	owner, repo, ok := strings.Cut(repository, "/")
+	if !ok || !plainWord(owner) || !plainWord(repo) || !strings.EqualFold(owner, connection.Workspace) {
+		return 0, 0, 0, 0, errors.New("give a repository in the App's GitHub organisation")
+	}
+	appID, _ = strconv.ParseInt(connection.Resource, 10, 64)
+	ownerID, _ = strconv.ParseInt(connection.User, 10, 64)
+	if connection.Provider != GitHubPlatform || appID <= 0 || ownerID <= 0 {
+		return 0, 0, 0, 0, errors.New("the GitHub App is not registered on this machine")
+	}
+	bot := Bot{AppID: appID, Slug: connection.Login, Owner: connection.Workspace, PrivateKey: connection.Access}
+	installations, err := c.Installations(ctx, &bot)
+	if err != nil {
+		return 0, 0, 0, 0, err
+	}
+	for _, installation := range installations {
+		if installation.Org && installation.AccountID == ownerID && strings.EqualFold(installation.Account, owner) {
+			installationID = installation.ID
+			break
+		}
+	}
+	if installationID <= 0 {
+		return 0, 0, 0, 0, errors.New("install the GitHub App in the selected organisation")
+	}
+	token, _, err := c.InstallationToken(ctx, &bot, installationID)
+	if err != nil {
+		return 0, 0, 0, 0, err
+	}
+	var result struct {
+		ID    int64 `json:"id"`
+		Owner struct {
+			ID int64 `json:"id"`
+		} `json:"owner"`
+	}
+	status, err := c.call(ctx, http.MethodGet, "/repos/"+url.PathEscape(owner)+"/"+url.PathEscape(repo), token, &result)
+	if err != nil {
+		return 0, 0, 0, 0, err
+	}
+	if status != http.StatusOK || result.ID <= 0 || result.Owner.ID != ownerID {
+		return 0, 0, 0, 0, errors.New("the App installation cannot read this organisation's repository")
+	}
+	return appID, installationID, ownerID, result.ID, nil
 }
 
 // Installation is one account the bot is installed on.
 type Installation struct {
 	ID int64 `json:"id"`
 	// Account is the user or organisation it is installed on.
-	Account string `json:"account"`
+	Account   string `json:"account"`
+	AccountID int64  `json:"accountId,omitempty"`
 	// All is true when it reaches every repository of the account, false for selected ones.
 	All bool `json:"all"`
 	// Org is true for an organisation's account.
@@ -247,6 +364,7 @@ func (c *BotClient) Installations(ctx context.Context, b *Bot) ([]Installation, 
 		Account struct {
 			Login string `json:"login"`
 			Type  string `json:"type"`
+			ID    int64  `json:"id"`
 		} `json:"account"`
 		RepositorySelection string `json:"repository_selection"`
 	}
@@ -259,7 +377,7 @@ func (c *BotClient) Installations(ctx context.Context, b *Bot) ([]Installation, 
 	}
 	out := make([]Installation, 0, len(list))
 	for _, i := range list {
-		out = append(out, Installation{ID: i.ID, Account: i.Account.Login, All: i.RepositorySelection == "all", Org: i.Account.Type == "Organization"})
+		out = append(out, Installation{ID: i.ID, Account: i.Account.Login, AccountID: i.Account.ID, All: i.RepositorySelection == "all", Org: i.Account.Type == "Organization"})
 	}
 	return out, nil
 }
@@ -408,4 +526,37 @@ func (t *BotTokens) For(ctx context.Context, account string) (string, Bot) {
 	}
 	t.tokens[account] = heldToken{token: token, until: until}
 	return token, b
+}
+
+// PlatformGitHubClient mints an installation token scoped to exactly one
+// repository. Callers keep the client and token on this machine.
+func (c *BotClient) PlatformGitHubClient(ctx context.Context, connection *Connection, installation, repository int64, writePR bool) (*github.Client, error) {
+	app, _ := strconv.ParseInt(connection.Resource, 10, 64)
+	if connection.Provider != GitHubPlatform || app <= 0 || installation <= 0 || repository <= 0 {
+		return nil, errors.New("GitHub App repository access is missing")
+	}
+	bot := Bot{AppID: app, PrivateKey: connection.Access}
+	token, err := bot.jwt(c.now())
+	if err != nil {
+		return nil, err
+	}
+	root := strings.TrimRight(c.API, "/") + "/"
+	options := []github.ClientOptionsFunc{github.WithHTTPClient(c.HTTP), github.WithURLs(&root, nil)}
+	client, err := github.NewClient(append(options, github.WithAuthToken(token))...)
+	if err != nil {
+		return nil, errors.New("GitHub API address is invalid")
+	}
+	permissions := &github.InstallationPermissions{
+		PullRequests: new("read"), Issues: new("read"), Actions: new("read"), Checks: new("read"), Contents: new("read"),
+	}
+	if writePR {
+		permissions = &github.InstallationPermissions{PullRequests: new("write")}
+	}
+	access, _, err := client.Apps.CreateInstallationToken(ctx, installation, &github.InstallationTokenOptions{
+		RepositoryIDs: []int64{repository}, Permissions: permissions,
+	})
+	if err != nil || access.GetToken() == "" {
+		return nil, errors.New("GitHub would not issue a token for the project's repository")
+	}
+	return github.NewClient(append(options, github.WithAuthToken(access.GetToken()))...)
 }

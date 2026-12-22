@@ -21,6 +21,8 @@ roots = [
   "internal.sizewords.sizewords_proofs",
   "internal.verified.artifacts.artifacts_gen",
   "internal.verified.artifacts.artifacts_proofs",
+  "internal.verified.connectorroute.connectorroute_gen",
+  "internal.verified.connectorroute.connectorroute_proofs",
   "internal.verified.controlplane.controlplane_gen",
   "internal.verified.controlplane.controlplane_proofs",
   "internal.verified.forgenext.forgenext_gen",

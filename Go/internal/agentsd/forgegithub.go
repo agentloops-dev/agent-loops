@@ -2,12 +2,16 @@ package agentsd
 
 import (
 	"context"
+	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/connections"
 	"github.com/agentloops-dev/agent-loops/Go/internal/githubmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/internal/repoalias"
@@ -612,4 +616,146 @@ func (g githubForge) SetPriority(ctx context.Context, r forgeRef, priority strin
 // SetHold is the label on hold: GitHub has no hold field (#6091).
 func (g githubForge) SetHold(ctx context.Context, r forgeRef, on bool) error {
 	return labelHold(ctx, g, r, on)
+}
+
+type gitHubPlatformSetup struct {
+	organisation string
+	hook         string
+	expiresAt    time.Time
+}
+
+func (d *Daemon) registerGitHubPlatformTools() {
+	On(d, wire.CallConnectionsGithubPlatformStart, func(ctx context.Context, _ *Client, req wire.GitHubPlatformCreate) (wire.ConnectionBotStart, error) {
+		return d.startGitHubPlatform(ctx, req)
+	})
+	On(d, wire.CallConnectionsGithubPlatformComplete, func(ctx context.Context, _ *Client, req wire.ConnectionBotCompleteRequest) (wire.GitHubPlatformApp, error) {
+		return d.completeGitHubPlatform(ctx, req)
+	})
+	On(d, wire.CallConnectionsGithubPlatformInstall, func(ctx context.Context, _ *Client, req wire.GitHubPlatformInstall) (wire.GitHubPlatformRoute, error) {
+		return d.installGitHubPlatform(ctx, req)
+	})
+}
+
+func (d *Daemon) startGitHubPlatform(ctx context.Context, req wire.GitHubPlatformCreate) (wire.ConnectionBotStart, error) {
+	var result wire.ConnectionBotStart
+	ask := d.askControl.Load()
+	if ask == nil || !d.controlHas(wire.CapConnectorsGithubPlatform1) {
+		return result, invalid("This machine needs a control plane with platform connector setup.")
+	}
+	if _, err := d.connectionStore(); err != nil {
+		return result, err
+	}
+	origin, err := connections.CleanOrigin(req.Origin)
+	if err != nil && req.Origin != "" {
+		return result, invalid("The GitHub App setup did not come from a recognised page.")
+	}
+	raw, err := (*ask)(ctx, wire.CallConnectorsGithubPlatformPrepare.Name, wire.Empty{})
+	if err != nil {
+		return result, err
+	}
+	var setup wire.GitHubPlatformSetup
+	if err := json.Unmarshal(raw, &setup); err != nil || setup.Hook == "" {
+		return result, invalid("The control plane did not return a GitHub webhook address.")
+	}
+	start, err := connections.NewPlatformGitHubStart(req.Organisation, origin, setup.WebhookUrl)
+	if err != nil {
+		return result, invalid("The GitHub App setup could not start: " + err.Error() + ".")
+	}
+	now := time.Now()
+	expires := now.Add(botSetupLimit)
+	d.botMu.Lock()
+	defer d.botMu.Unlock()
+	if d.platformGitHubSetups == nil {
+		d.platformGitHubSetups = make(map[string]gitHubPlatformSetup)
+	}
+	for state, pending := range d.platformGitHubSetups {
+		if !now.Before(pending.expiresAt) {
+			delete(d.platformGitHubSetups, state)
+		}
+	}
+	if len(d.platformGitHubSetups) >= 8 {
+		return result, invalid("Too many GitHub App setups are already open.")
+	}
+	d.platformGitHubSetups[start.State] = gitHubPlatformSetup{organisation: req.Organisation, hook: setup.Hook, expiresAt: expires}
+	return wire.ConnectionBotStart{
+		Action: start.Action, Manifest: start.Manifest, State: start.State, ExpiresAt: wire.DateOf(expires),
+	}, nil
+}
+
+func (d *Daemon) takeGitHubPlatformSetup(state string) (gitHubPlatformSetup, bool) {
+	d.botMu.Lock()
+	defer d.botMu.Unlock()
+	for expected, pending := range d.platformGitHubSetups {
+		if subtle.ConstantTimeCompare([]byte(expected), []byte(state)) == 1 {
+			delete(d.platformGitHubSetups, expected)
+			return pending, time.Now().Before(pending.expiresAt)
+		}
+	}
+	return gitHubPlatformSetup{}, false
+}
+
+func (d *Daemon) completeGitHubPlatform(ctx context.Context, req wire.ConnectionBotCompleteRequest) (wire.GitHubPlatformApp, error) {
+	var result wire.GitHubPlatformApp
+	setup, ok := d.takeGitHubPlatformSetup(req.State)
+	if !ok || deref(req.Code) == "" || deref(req.Error) != "" {
+		return result, invalid("GitHub App setup ended or returned without a matching code.")
+	}
+	store, err := d.connectionStore()
+	if err != nil {
+		return result, err
+	}
+	work, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	credential, err := d.botClient().ConvertPlatformGitHub(work, *req.Code, setup.organisation, setup.hook)
+	if err != nil {
+		return result, err
+	}
+	d.connRenew.Lock()
+	err = store.Put(credential)
+	d.connRenew.Unlock()
+	if err != nil {
+		return result, invalid("This machine could not keep the GitHub App's key.")
+	}
+	bot := connections.Bot{Slug: credential.Login}
+	return wire.GitHubPlatformApp{InstallUrl: bot.InstallURL()}, nil
+}
+
+func (d *Daemon) installGitHubPlatform(ctx context.Context, req wire.GitHubPlatformInstall) (wire.GitHubPlatformRoute, error) {
+	var result wire.GitHubPlatformRoute
+	ask := d.askControl.Load()
+	if ask == nil || !d.controlHas(wire.CapConnectorsGithubPlatform1) {
+		return result, invalid("This machine needs a control plane with platform connector setup.")
+	}
+	if !wire.ValidProjectID(req.ProjectId) || len(d.foldersInProject(req.ProjectId)) == 0 {
+		return result, invalid("This machine has no folder in the selected project.")
+	}
+	store, err := d.connectionStore()
+	if err != nil {
+		return result, err
+	}
+	credential, found, err := store.Get(connections.GitHubPlatform)
+	if err != nil {
+		return result, err
+	}
+	if !found {
+		return result, invalid("Set up the organisation's GitHub App on this machine first.")
+	}
+	work, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	app, installation, owner, repository, err := d.botClient().PlatformGitHubRepository(work, &credential, req.Repository)
+	if err != nil {
+		return result, err
+	}
+	raw, err := (*ask)(work, wire.CallConnectorsGithubPlatformRegister.Name, wire.GitHubPlatformRegister{
+		Hook: credential.URL, App: app, Installation: installation, Owner: owner, WebhookSecret: credential.Refresh,
+		Repositories: []int64{repository}, ProjectId: req.ProjectId, Repository: repository, RepositoryName: req.Repository,
+	})
+	if err != nil {
+		return result, err
+	}
+	if err := json.Unmarshal(raw, &result); err != nil || result.TopicId == "" {
+		return wire.GitHubPlatformRoute{}, invalid("The control plane did not return the registered GitHub topic.")
+	}
+	d.goJob("sync project GitHub workflows", func() { d.syncProjectWorkflowChanges(true) })
+	return result, nil
 }

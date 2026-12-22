@@ -3,6 +3,7 @@ package records
 import (
 	"context"
 	"sort"
+	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -35,7 +36,59 @@ type Project struct {
 	// Boards is the boards in the project's Tasks slot (#3282), in their order.
 	Boards     []wire.ProjectBoard
 	Repository *wire.ProjectRepository
+	Events     *ProjectEventState
 	Extra      Extra
+}
+
+// ProjectEventState keeps event access and commit heads inside the project's
+// conditional write boundary. An older project record has no event state.
+type ProjectEventState struct {
+	Organisation  string                            `json:"organisation"`
+	Routes        map[string]ProjectEventRoute      `json:"routes,omitempty"`
+	Lease         *ProjectEventLease                `json:"lease,omitempty"`
+	Subscriptions map[string]ProjectEventCheckpoint `json:"subscriptions,omitempty"`
+	Workflows     map[string]ProjectEventWorkflow   `json:"workflows,omitempty"`
+	Runs          map[string]ProjectEventRun        `json:"runs,omitempty"`
+}
+
+// ProjectEventRoute binds a registered topic to this project.
+type ProjectEventRoute struct {
+	Label      string `json:"label,omitempty"`
+	Connection string `json:"connection"`
+	Source     string `json:"source"`
+	Active     bool   `json:"active"`
+}
+
+// ProjectEventLease is the current polling grant. Keep the generation when the grant ends.
+type ProjectEventLease struct {
+	Machine    string    `json:"machine,omitempty"`
+	Folder     string    `json:"folder,omitempty"`
+	Generation int64     `json:"generation"`
+	ExpiresAt  time.Time `json:"expiresAt"`
+}
+
+// ProjectEventCheckpoint names a committed batch and the cursor accepted with it.
+type ProjectEventCheckpoint struct {
+	Topic     string   `json:"topic"`
+	Head      string   `json:"head"`
+	Pending   []string `json:"pending,omitempty"`
+	Published []string `json:"published,omitempty"`
+	Cursor    *string  `json:"cursor,omitempty"`
+}
+
+// ProjectEventWorkflow is the registered version and triggers of a project workflow.
+type ProjectEventWorkflow struct {
+	Machine  string              `json:"machine"`
+	Folder   string              `json:"folder"`
+	Version  string              `json:"version"`
+	Triggers map[string][]string `json:"triggers"`
+}
+
+// ProjectEventRun retains the target even while the result of a start is unknown.
+type ProjectEventRun struct {
+	Machine string                          `json:"machine"`
+	Start   wire.ProjectWorkflowStart       `json:"start"`
+	Receipt *wire.ProjectWorkflowRunReceipt `json:"receipt,omitempty"`
 }
 
 type projectJSON struct {
@@ -49,10 +102,11 @@ type projectJSON struct {
 	Slots      []wire.ProjectSlot      `json:"slots,omitempty"`
 	Boards     []wire.ProjectBoard     `json:"boards,omitempty"`
 	Repository *wire.ProjectRepository `json:"repository,omitempty"`
+	Events     *ProjectEventState      `json:"events,omitempty"`
 }
 
 func (p Project) MarshalJSON() ([]byte, error) { //nolint:gocritic // hugeParam: a value receiver marshals values too
-	return encodeKeeping(projectJSON{p.ID, p.Name, p.Owner, p.MadeAt, p.Rev, p.Removed, p.RemovedAt, p.Slots, p.Boards, p.Repository}, p.Extra)
+	return encodeKeeping(projectJSON{p.ID, p.Name, p.Owner, p.MadeAt, p.Rev, p.Removed, p.RemovedAt, p.Slots, p.Boards, p.Repository, p.Events}, p.Extra)
 }
 
 func (p *Project) UnmarshalJSON(data []byte) error {
@@ -61,7 +115,7 @@ func (p *Project) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
-	*p = Project{j.ID, j.Name, j.Owner, j.MadeAt, j.Rev, j.Removed, j.RemovedAt, j.Slots, j.Boards, j.Repository, extra}
+	*p = Project{j.ID, j.Name, j.Owner, j.MadeAt, j.Rev, j.Removed, j.RemovedAt, j.Slots, j.Boards, j.Repository, j.Events, extra}
 	return nil
 }
 

@@ -137,6 +137,12 @@ var own = methodSet(
 	"events/listAll",
 	"forge/boardsAll",
 	"forge/listAll",
+	"forge/projectChecks",
+	"forge/projectComment",
+	"forge/projectIssue",
+	"forge/projectIssues",
+	"forge/projectPull",
+	"forge/projectPulls",
 	"governance/approvals",
 	"governance/decide",
 	"governance/request",
@@ -463,6 +469,8 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.peopleMethod(ctx, method, params, from)
 	case "groups/list", "groups/set", "groups/remove", "groups/setRole", "providers/setGroup":
 		return m.groupsMethod(ctx, method, params, from)
+	case "forge/projectChecks", "forge/projectComment", "forge/projectIssue", "forge/projectIssues", "forge/projectPull", "forge/projectPulls":
+		return m.projectForgeMethod(ctx, method, params, from)
 	case "projects/list", "projects/set", "projects/remove", "projects/setSlot", "projects/setBoards", "projects/setRepository", "projects/sessions":
 		return m.projectsMethod(ctx, method, params, from)
 	case wire.CallSessionsPreviewStart.Name:
@@ -1671,6 +1679,7 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 		if err := m.hello(ctx, host, hello); err != nil {
 			return nil, err
 		}
+		m.s.forgetProjectWaits(host)
 		return m.helloAnswer(host), nil
 	case "attention/need":
 		m.s.heard(host, params)
@@ -1723,12 +1732,38 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 			return nil, err
 		}
 		return m.s.busWantCall(ctx, host, want, time.Now())
+	case wire.CallConnectorsGithubPlatformAccess.Name:
+		request, err := require[wire.GitHubPlatformAccess](params, "GitHubPlatformAccess")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.gitHubPlatformAccess(ctx, host, request)
+	case wire.CallConnectorsGithubPlatformPrepare.Name:
+		return m.s.prepareGitHubPlatform(host)
+	case wire.CallConnectorsGithubPlatformRegister.Name:
+		register, err := require[wire.GitHubPlatformRegister](params, "GitHubPlatformRegister")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.registerGitHubPlatform(ctx, host, register)
+	case wire.CallBusProjectSubscribe.Name:
+		sub, err := require[wire.ProjectEventSubscribe](params, "ProjectEventSubscribe")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.subscribeProjectWaits(ctx, host, sub)
 	case wire.CallBusSubscribe.Name:
 		sub, err := require[wire.BusSubscribe](params, "BusSubscribe")
 		if err != nil {
 			return nil, err
 		}
 		return m.s.busSubscribe(host, sub)
+	case wire.CallWorkflowsSyncProjectEvents.Name:
+		sync, err := require[wire.ProjectWorkflowSync](params, "ProjectWorkflowSync")
+		if err != nil {
+			return nil, err
+		}
+		return wire.Empty{}, m.s.syncProjectWorkflows(ctx, host, sync)
 	case "workflows/claimRun":
 		claim, err := require[wire.WorkflowClaim](params, "WorkflowClaim")
 		if err != nil {

@@ -1,0 +1,269 @@
+package controlplane
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/githubmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/verified/connectorroute"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
+	"github.com/google/go-github/v92/github"
+)
+
+const (
+	gitHubWebhookBase      = "/v1/platform/github/"
+	gitHubWebhookMostBytes = 2 << 20
+)
+
+func (s *Service) serveGitHubWebhook(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		plain(w, http.StatusMethodNotAllowed, "Use POST for GitHub webhook deliveries.\n")
+		return
+	}
+	if s.cfg.ProjectEventKafka == nil {
+		plain(w, http.StatusServiceUnavailable, "Project event transport is unavailable.\n")
+		return
+	}
+	signature := r.Header.Get(github.SHA256SignatureHeader)
+	if !strings.HasPrefix(signature, "sha256=") || len(signature) != len("sha256=")+64 {
+		plain(w, http.StatusForbidden, "A GitHub signature is required.\n")
+		return
+	}
+
+	hook := strings.TrimPrefix(r.URL.Path, gitHubWebhookBase)
+	ctx := r.Context()
+	installation, err := s.readGitHubPlatformInstallation(ctx, hook)
+	if err != nil {
+		plain(w, http.StatusServiceUnavailable, "GitHub connections are unavailable.\n")
+		return
+	}
+	if installation == nil {
+		plain(w, http.StatusForbidden, "The GitHub delivery could not be verified.\n")
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, gitHubWebhookMostBytes))
+	if err != nil {
+		var limit *http.MaxBytesError
+		if errors.As(err, &limit) {
+			plain(w, http.StatusRequestEntityTooLarge, "The GitHub delivery is too large.\n")
+		} else {
+			plain(w, http.StatusBadRequest, "The GitHub delivery could not be read.\n")
+		}
+		return
+	}
+	secret, err := s.users.OpenFor(ctx, installation.Verification, []byte(gitHubPlatformKey(hook)))
+	if err != nil {
+		plain(w, http.StatusServiceUnavailable, "The GitHub verification secret is unavailable.\n")
+		return
+	}
+	if github.ValidateSignature(signature, body, secret) != nil {
+		plain(w, http.StatusForbidden, "The GitHub delivery could not be verified.\n")
+		return
+	}
+	kind := github.WebHookType(r)
+	if kind != "pull_request" && kind != "installation" && kind != "installation_repositories" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	decoded, err := github.ParseWebHook(kind, body)
+	if err != nil {
+		plain(w, http.StatusBadRequest, "The GitHub delivery could not be read.\n")
+		return
+	}
+	if kind != "pull_request" {
+		if err := s.updateGitHubPlatformAccess(ctx, hook, installation, decoded); err != nil {
+			plain(w, http.StatusServiceUnavailable, "The GitHub installation change could not be committed.\n")
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	pr, ok := decoded.(*github.PullRequestEvent)
+	if !ok || pr.GetInstallation().GetID() != installation.Installation ||
+		pr.GetOrganization().GetID() != installation.Owner || !installation.includes(pr.GetRepo().GetID()) {
+		plain(w, http.StatusForbidden, "The repository is outside this GitHub installation.\n")
+		return
+	}
+	event, ok := githubmcp.ProjectPullRequestOpened(pr)
+	if !ok {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if err := s.routeGitHubOccurrence(ctx, hook, pr.GetRepo().GetID(), event); err != nil {
+		plain(w, http.StatusServiceUnavailable, "The GitHub delivery could not be committed.\n")
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
+func (s *Service) routeGitHubOccurrence(ctx context.Context, hook string, repo int64, event wire.MCPOccurrence) error {
+	directory, _, err := s.readProjectEventDirectory(ctx)
+	if err != nil {
+		return err
+	}
+	connection, source := gitHubPlatformConnection(hook), strconv.FormatInt(repo, 10)
+	identity, _ := json.Marshal([2]string{connection, source})
+	topicID := directory.Topics[string(identity)]
+	if topicID == "" {
+		return nil
+	}
+	topic := "urn:agentloops:topic:" + directory.Organisation + ":" + topicID
+	verified := connectorroute.Source{Organisation: directory.Organisation, Connection: connection, ID: source, Active: true}
+	// Read the store's current index so an accepted webhook cannot miss a route
+	// just registered by a different replica.
+	entries, err := s.cfg.Store.List(ctx, records.ProjectsPrefix)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		project := strings.TrimSuffix(strings.TrimPrefix(entry.Key, records.ProjectsPrefix), ".json")
+		if !wire.ValidProjectID(project) {
+			continue
+		}
+		current, err := s.readEventProject(ctx, project)
+		if err != nil {
+			return err
+		}
+		if !allowsPlatformEvent(current, verified, topic) {
+			continue
+		}
+		if err := s.commitPlatformEvent(ctx, project, verified, topic, event); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func allowsPlatformEvent(project *records.Project, source connectorroute.Source, topic string) bool {
+	if project == nil || project.IsRemoved() || project.Events == nil {
+		return false
+	}
+	state := project.Events
+	route := state.Routes[topic]
+	return connectorroute.RouteAllowed(source, connectorroute.Route{
+		Organisation: state.Organisation, ProjectOrganisation: state.Organisation,
+		Connection: route.Connection, Source: route.Source, Project: project.ID, Active: route.Active,
+	})
+}
+
+func (s *Service) commitPlatformEvent(ctx context.Context, project string, source connectorroute.Source, topic string, event wire.MCPOccurrence) error {
+	batch := wire.ProjectEventBatch{
+		Scope:          wire.ProjectDeliveryScope{OrganisationId: source.Organisation, ProjectId: project},
+		Source:         wire.ProjectEventSource{ConnectionId: source.Connection, TopicId: wire.VerifiedEventTopicId(topic)},
+		SubscriptionId: "webhook:" + topic, BatchId: event.EventId, Events: []wire.MCPOccurrence{event},
+	}
+	data, err := json.Marshal(projectEventSegment{Batch: batch})
+	if err != nil {
+		return err
+	}
+	if len(data) > projectEventSegmentBytes {
+		return fail(invalidParams, "The event envelope is too large.")
+	}
+	id := fmt.Sprintf("%x", sha256.Sum256(data))
+	return store.RetryConflicts(5, errors.New("project changed during platform event commit"), func() error {
+		_, err := s.records.ChangeProject(ctx, project, func(current *records.Project) (*records.Project, error) {
+			if !allowsPlatformEvent(current, source, topic) {
+				return nil, nil
+			}
+			state := *current.Events
+			checkpoint := state.Subscriptions[batch.SubscriptionId]
+			if slices.Contains(checkpoint.Pending, id) || slices.Contains(checkpoint.Published, id) {
+				return nil, nil
+			}
+			if projectEventPendingCount(&state) >= projectEventMostPending {
+				return nil, fail(notPermitted, "The project event queue is full.")
+			}
+			if err := s.stageProjectEventSegment(ctx, id, data); err != nil {
+				return nil, err
+			}
+			checkpoint.Topic, checkpoint.Head = topic, id
+			checkpoint.Pending = append(slices.Clone(checkpoint.Pending), id)
+			checkpoints := make(map[string]records.ProjectEventCheckpoint, len(state.Subscriptions)+1)
+			for key, value := range state.Subscriptions {
+				checkpoints[key] = value
+			}
+			checkpoints[batch.SubscriptionId] = checkpoint
+			state.Subscriptions = checkpoints
+			next := *current
+			next.Events = &state
+			return &next, nil
+		})
+		return err
+	})
+}
+
+// Changes from GitHub can remove access. Adding a repository requires fresh
+// verification on the organisation administrator's machine.
+func (s *Service) updateGitHubPlatformAccess(ctx context.Context, hook string, installation *gitHubPlatformInstallation, change any) error {
+	var disable bool
+	var removed []*github.Repository
+	switch change := change.(type) {
+	case *github.InstallationEvent:
+		if change.GetInstallation().GetID() != installation.Installation ||
+			change.GetInstallation().GetAccount().GetID() != installation.Owner {
+			return nil
+		}
+		disable = change.GetAction() == "suspend" || change.GetAction() == "deleted"
+	case *github.InstallationRepositoriesEvent:
+		if change.GetInstallation().GetID() != installation.Installation ||
+			change.GetInstallation().GetAccount().GetID() != installation.Owner {
+			return nil
+		}
+		if change.GetAction() == "removed" {
+			removed = change.RepositoriesRemoved
+		}
+	}
+	if !disable && len(removed) == 0 {
+		return nil
+	}
+	key := gitHubPlatformKey(hook)
+	return store.RetryConflicts(5, errors.New("GitHub connection changed during revocation"), func() error {
+		object, err := s.cfg.Store.Get(ctx, key)
+		if err != nil || object == nil {
+			return err
+		}
+		var kept gitHubPlatformInstallation
+		if len(object.Data) > gitHubPlatformRecordBytes || json.Unmarshal(object.Data, &kept) != nil {
+			return errors.New("invalid GitHub platform connection record")
+		}
+		if kept.Installation != installation.Installation || kept.Owner != installation.Owner {
+			return nil
+		}
+		if disable {
+			kept.Active = false
+		}
+		kept.Repositories = slices.DeleteFunc(kept.Repositories, func(repository int64) bool {
+			return slices.ContainsFunc(removed, func(item *github.Repository) bool { return item.GetID() == repository })
+		})
+		raw, err := json.Marshal(kept)
+		if err != nil {
+			return err
+		}
+		_, err = s.cfg.Store.Put(ctx, key, raw, store.Matching(object.ETag))
+		return err
+	})
+}
+
+func (s *Service) platformEventSourceActive(ctx context.Context, route records.ProjectEventRoute) (bool, error) {
+	hook, github := strings.CutPrefix(route.Connection, "github:")
+	if !github {
+		return route.Active, nil
+	}
+	installation, err := s.readGitHubPlatformInstallation(ctx, hook)
+	if err != nil {
+		return false, err
+	}
+	repository, err := strconv.ParseInt(route.Source, 10, 64)
+	return err == nil && route.Active && installation.includes(repository), nil
+}

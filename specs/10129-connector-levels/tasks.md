@@ -11,19 +11,19 @@ tasks in its group once the stated prerequisites are complete.
 
 ## Phase 1 — Setup
 
-- [ ] T001 Record supported Kafka capabilities and admission test fixtures in `specs/10129-connector-levels/technical-design.md`. Pin the reviewed MCP Events Beta schema and Kafka client in `Go/internal/mcpevents` and `Go/go.mod` after checking client authentication for GCP, AWS and Azure.
-- [ ] T002 Align the go2lean tool, Lean dependency and lockfile on v0.33.0 in `Go/go.mod`, `Go/lakefile.toml` and `Go/lake-manifest.json`. Run the existing checks in `.github/workflows/go2lean.yml`.
+- [x] T001 Record supported Kafka capabilities and admission test fixtures in `specs/10129-connector-levels/technical-design.md`. Pin the reviewed MCP Events Beta schema and Kafka client in `Go/internal/mcpevents` and `Go/go.mod` after checking client authentication for GCP, AWS and Azure.
+- [x] T002 Align the go2lean tool, Lean dependency and lockfile on v0.33.0 in `Go/go.mod`, `Go/lakefile.toml` and `Go/lake-manifest.json`. Run the existing checks in `.github/workflows/go2lean.yml`.
 
 ## Phase 2 — Shared transport and admission
 
-- [ ] T003 [P] Add schema and method definitions for MCP occurrences, verified topic IDs, project delivery scope, lease generations and run receipts in `Packages/Wire/control.openrpc.json`, `Packages/Wire/daemon/workflows.openrpc.json` and `Packages/Wire/schema/workflows.schema.json`. Run `scripts/wire.sh gen`.
-- [ ] T004 [P] Implement and check the organisation and recipient isolation predicates with go2lean in `Go/internal/verified/connectorroute/route.go`. Include denial fixtures for a foreign organisation, inactive route and revoked recipient.
-- [ ] T005 Define the project connection, topic, route and admission state in `Go/internal/controlplane/records/projects.go`. Register stable topics by verified source and enforce project membership before accepting a route.
-- [ ] T006 Implement fenced project state commits and committed segments in `Go/internal/controlplane/projectevents.go`. Advance the batch pointer and its cursor in the same conditional write and recover after an ambiguous write.
-- [ ] T007 Implement the Kafka publish and consume path in `Go/internal/controlplane/eventtransport.go`. Use scope keys, durable append and offset commits after processing state is durable. Keep all broker credentials on control-plane services.
-- [ ] T008 Connect project subscriptions to the authenticated machine WebSocket in `Go/internal/controlplane/bus.go` and `Go/internal/agentsd/subscribe.go`. Replace the active wait set on reconnect and drop late deliveries to closed waits.
-- [ ] T009 Admit one run per project, workflow and canonical occurrence in `Go/internal/controlplane/projectevents.go`. Record the stable run ID and execution target before dispatch.
-- [ ] T010 Make session start and prompt enqueue idempotent by run ID in `Go/internal/agentsd/workflowruns.go` and `Go/internal/agentsd/workflowonce.go`. Recover the stored receipt on the same target after a lost response.
+- [x] T003 [P] Add schema and method definitions for MCP occurrences, verified topic IDs, project delivery scope, lease generations and run receipts in `Packages/Wire/control.openrpc.json`, `Packages/Wire/daemon/workflows.openrpc.json` and `Packages/Wire/schema/workflows.schema.json`. Run `scripts/wire.sh gen`.
+- [x] T004 [P] Implement and check the organisation and recipient isolation predicates with go2lean in `Go/internal/verified/connectorroute/route.go`. Include denial fixtures for a foreign organisation, inactive route and revoked recipient.
+- [x] T005 Define the project connection, topic, route and admission state in `Go/internal/controlplane/records/projects.go`. Register stable topics by verified source and enforce project membership before accepting a route.
+- [x] T006 Implement fenced project state commits and committed segments in `Go/internal/controlplane/projectevents.go`. Advance the batch pointer and its cursor in the same conditional write and recover after an ambiguous write.
+- [x] T007 Implement the Kafka publish and consume path in `Go/internal/controlplane/eventtransport.go`. Use scope keys, durable append and offset commits after processing state is durable. Keep all broker credentials on control-plane services.
+- [x] T008 Connect project subscriptions to the authenticated machine WebSocket in `Go/internal/controlplane/bus.go` and `Go/internal/agentsd/subscribe.go`. Replace the active wait set on reconnect and drop late deliveries to closed waits.
+- [x] T009 Admit one run per project, workflow and canonical occurrence in `Go/internal/controlplane/projectevents.go`. Record the stable run ID and execution target before dispatch.
+- [x] T010 Make session start and prompt enqueue idempotent by run ID in `Go/internal/agentsd/workflowruns.go` and `Go/internal/agentsd/workflowonce.go`. Recover the stored receipt on the same target after a lost response.
 - [ ] T011 Verify duplicate delivery, store conflicts, scope collision, reconnect, expired offsets and lost execution receipts in `Go/internal/controlplane/projectevents_test.go` and `Go/internal/agentsd/workflowonce_test.go`.
 
 ## Part 1 — Events and tools
@@ -34,8 +34,8 @@ tasks in its group once the stated prerequisites are complete.
 A PR event starts one workflow after retries, Work reads the PR through the control-plane
 API, and the agent can discover the approved GitHub comment tool.
 
-- [ ] T012 [US1] Register an organisation-owned GitHub installation in `Go/internal/controlplane/platformconnectors.go`. Complete the manifest exchange on an authorised machine in `Go/internal/agentsd/forgegithub.go` and send only inbound verification settings and identifiers to the control plane.
-- [ ] T013 [US1] Implement signed GitHub webhook ingress and repository route lookup in `Go/internal/hosted/github.go` and `Go/internal/controlplane/platformevents.go`. Discard raw bodies and reject delivery to projects outside the verified organisation.
+- [x] T012 [US1] Register an organisation-owned GitHub installation in `Go/internal/controlplane/platformconnectors.go`. Complete the manifest exchange on an authorised machine in `Go/internal/agentsd/forgegithub.go` and send only inbound verification settings and identifiers to the control plane.
+- [x] T013 [US1] Implement signed GitHub webhook ingress and repository route lookup in `Go/internal/hosted/github.go` and `Go/internal/controlplane/platformevents.go`. Discard raw bodies and reject delivery to projects outside the verified organisation.
 - [ ] T014 [US1] Normalize the first GitHub PR events in `Go/internal/githubmcp/events.go` and `Go/internal/controlplane/platformevents.go`. Verify matching occurrence IDs before webhook and poll delivery can overlap.
 - [ ] T015 [US1] Expose approved GitHub MCP tools at session start in `Go/internal/agentsd/mcpservers.go` and `Go/internal/agentsd/acp/session.go`. Leave out unusable connectors and check the existing tool policy before execution.
 - [ ] T016 [US1] Move Work's GitHub forge API to `Go/internal/controlplane/forge.go` using `Packages/Wire/daemon/forge.openrpc.json`. Resolve approved project sources and send each request to one authorised provider executor in `Go/internal/agentsd/forge.go` or `Go/internal/agentsd/forgewrite.go`.

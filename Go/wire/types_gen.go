@@ -312,6 +312,9 @@ type Agent struct {
 
 	StartRequestID *UUID `json:"startRequestID,omitzero"`
 
+	// Project run IDs recorded with a session start or prompt enqueue.
+	ProjectRunReceipts map[string]ProjectDeliveryScope `json:"projectRunReceipts,omitzero"`
+
 	Persona *string `json:"persona,omitzero"`
 
 	RestartPickUps *int64 `json:"restartPickUps,omitzero"`
@@ -8664,6 +8667,67 @@ type FoundFolder struct {
 	IsFolder bool `json:"isFolder"`
 }
 
+// Check the verified repository route for a project on this machine.
+type GitHubPlatformAccess struct {
+	ProjectId string `json:"projectId"`
+
+	Hook string `json:"hook"`
+
+	Repository int64 `json:"repository"`
+}
+
+// The registered App's public install link.
+type GitHubPlatformApp struct {
+	InstallUrl string `json:"installUrl"`
+}
+
+// The organisation name and the web page origin for the manifest return.
+type GitHubPlatformCreate struct {
+	Organisation string `json:"organisation"`
+
+	Origin string `json:"origin"`
+}
+
+// Connect a verified repository in the App's installation to this project.
+type GitHubPlatformInstall struct {
+	ProjectId string `json:"projectId"`
+
+	Repository string `json:"repository"`
+}
+
+// A verified GitHub App installation from its administrator's machine. This request carries the inbound webhook secret.
+type GitHubPlatformRegister struct {
+	Hook string `json:"hook"`
+
+	App int64 `json:"app"`
+
+	Installation int64 `json:"installation"`
+
+	Owner int64 `json:"owner"`
+
+	Repositories []int64 `json:"repositories"`
+
+	WebhookSecret string `json:"webhookSecret"`
+
+	ProjectId string `json:"projectId"`
+
+	Repository int64 `json:"repository"`
+
+	RepositoryName string `json:"repositoryName"`
+}
+
+// The verified source topic registered for this project.
+type GitHubPlatformRoute struct {
+	TopicId string `json:"topicId"`
+}
+
+// A control-plane webhook address for a new GitHub App.
+type GitHubPlatformSetup struct {
+	Hook string `json:"hook"`
+
+	WebhookUrl string `json:"webhookUrl"`
+}
+
 // The trailer block for a commit or a squash message (#6365), in order, one "Key: value" line each; empty when the rule turns every trailer off.
 type GitTrailers struct {
 	Lines []string `json:"lines"`
@@ -10654,6 +10718,18 @@ type MCPListRequest struct {
 	Project *string `json:"project,omitzero"`
 
 	Destination SkillDestination `json:"destination"`
+}
+
+// An MCP event occurrence. Project delivery carries safe reference data.
+type MCPOccurrence struct {
+	// The stable occurrence ID.
+	EventId string `json:"eventId"`
+
+	Name string `json:"name"`
+
+	Timestamp string `json:"timestamp"`
+
+	Data map[string]JSONValue `json:"data"`
 }
 
 type MCPPreview struct {
@@ -15357,6 +15433,96 @@ type ProjectBoardsSet struct {
 	Boards []ProjectBoard `json:"boards"`
 }
 
+// The organisation and project authority for the delivery.
+type ProjectDeliveryScope struct {
+	OrganisationId string `json:"organisationId"`
+
+	ProjectId string `json:"projectId"`
+}
+
+// A poll batch and its proposed checkpoint. Reuse the batch ID when retrying the same batch.
+type ProjectEventBatch struct {
+	Scope ProjectDeliveryScope `json:"scope"`
+
+	Source ProjectEventSource `json:"source"`
+
+	FolderId string `json:"folderId"`
+
+	Generation ProjectEventLeaseGeneration `json:"generation"`
+
+	BatchId string `json:"batchId"`
+
+	SubscriptionId string `json:"subscriptionId"`
+
+	Events []MCPOccurrence `json:"events"`
+
+	PreviousCursor *string `json:"previousCursor,omitzero"`
+
+	Cursor *string `json:"cursor,omitzero"`
+}
+
+// The stable identity of the durably committed batch.
+type ProjectEventCommitResult struct {
+	BatchId string `json:"batchId"`
+}
+
+// An occurrence with its authorised destination and matching live waits.
+type ProjectEventDelivery struct {
+	Scope ProjectDeliveryScope `json:"scope"`
+
+	Source ProjectEventSource `json:"source"`
+
+	Occurrence MCPOccurrence `json:"occurrence"`
+
+	WaitIds []string `json:"waitIds"`
+}
+
+// A positive fencing generation that increases on each new grant and fits in a JSON safe integer.
+type ProjectEventLeaseGeneration int64
+
+// Acquire, renew or release the lease for an authenticated machine's registered folder.
+type ProjectEventLeaseRequest struct {
+	Scope ProjectDeliveryScope `json:"scope"`
+
+	FolderId string `json:"folderId"`
+
+	Release *bool `json:"release,omitzero"`
+
+	Generation *ProjectEventLeaseGeneration `json:"generation,omitzero"`
+}
+
+// The current grant. Include generation and expiry only when granted.
+type ProjectEventLeaseResult struct {
+	Granted bool `json:"granted"`
+
+	Generation *ProjectEventLeaseGeneration `json:"generation,omitzero"`
+
+	ExpiresAt *string `json:"expiresAt,omitzero"`
+}
+
+// A stable topic from a verified connection.
+type ProjectEventSource struct {
+	ConnectionId string `json:"connectionId"`
+
+	TopicId VerifiedEventTopicId `json:"topicId"`
+}
+
+// The connected machine's complete project wait set.
+type ProjectEventSubscribe struct {
+	Waits []ProjectEventWait `json:"waits"`
+}
+
+// A live wait for an approved project source.
+type ProjectEventWait struct {
+	Scope ProjectDeliveryScope `json:"scope"`
+
+	TopicId VerifiedEventTopicId `json:"topicId"`
+
+	Name string `json:"name"`
+
+	WaitId string `json:"waitId"`
+}
+
 // A folder in a project (#2317), as its machine last reported it.
 type ProjectFolder struct {
 	Machine MachineRef `json:"machine"`
@@ -15606,6 +15772,68 @@ type ProjectUsageRequest struct {
 	Runtime *string `json:"runtime,omitzero"`
 
 	ExportCSV *bool `json:"exportCSV,omitzero"`
+}
+
+// The approved version and subscribed project event types of a workflow.
+type ProjectWorkflowRegistration struct {
+	WorkflowId string `json:"workflowId"`
+
+	Version string `json:"version"`
+
+	Triggers []ProjectWorkflowTrigger `json:"triggers"`
+}
+
+// Look up a run on the original execution target.
+type ProjectWorkflowRunLookup struct {
+	Scope ProjectDeliveryScope `json:"scope"`
+
+	RunId string `json:"runId"`
+}
+
+// The target's durable receipt. An unknown run supplies no session ID.
+type ProjectWorkflowRunReceipt struct {
+	RunId string `json:"runId"`
+
+	Status ProjectWorkflowRunStatus `json:"status"`
+
+	SessionId *string `json:"sessionId,omitzero"`
+}
+
+type ProjectWorkflowRunStatus string
+
+const ProjectWorkflowRunStatusStarted ProjectWorkflowRunStatus = "started"
+const ProjectWorkflowRunStatusCancelled ProjectWorkflowRunStatus = "cancelled"
+const ProjectWorkflowRunStatusUnknown ProjectWorkflowRunStatus = "unknown"
+
+// Start an admitted workflow run on its selected target.
+type ProjectWorkflowStart struct {
+	Scope ProjectDeliveryScope `json:"scope"`
+
+	RunId string `json:"runId"`
+
+	WorkflowId string `json:"workflowId"`
+
+	WorkflowVersion string `json:"workflowVersion"`
+
+	FolderId string `json:"folderId"`
+
+	Event ProjectEventDelivery `json:"event"`
+}
+
+// The complete project workflow registrations for this machine's folder.
+type ProjectWorkflowSync struct {
+	ProjectId string `json:"projectId"`
+
+	FolderId string `json:"folderId"`
+
+	Workflows []ProjectWorkflowRegistration `json:"workflows"`
+}
+
+// An event name on a verified project topic.
+type ProjectWorkflowTrigger struct {
+	TopicId VerifiedEventTopicId `json:"topicId"`
+
+	Name string `json:"name"`
 }
 
 // control/projectsChanged (#2317): a project was made, renamed, adopted or removed, or a folder joined one.
@@ -21495,6 +21723,9 @@ type VelocityHistory struct {
 	// The host's time zone, an IANA identifier such as America/Los_Angeles, that its hour and day stamps are in (#1267). Absent from a host too old to say: read as the viewer's own.
 	TimeZone *string `json:"timeZone,omitzero"`
 }
+
+// An authority-qualified topic ID. The receiver verifies the binding to the registered source.
+type VerifiedEventTopicId string
 
 // What a third-party server's view waits on before it is drawn: the person's Show (#191). The data of a viewNeedsShow failure.
 type ViewAsk struct {

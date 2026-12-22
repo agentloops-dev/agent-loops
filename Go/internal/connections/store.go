@@ -360,7 +360,7 @@ func (k *Keychain) Put(c Connection) error { //nolint:gocritic // hugeParam: the
 		return errors.New("a connection's service and provider are plain words")
 	}
 	// One item for each provider the app knows is the Keychain's count.
-	if c.Provider != GitHubBot && !slices.Contains(Providers, c.Provider) {
+	if c.Provider != GitHubBot && c.Provider != GitHubPlatform && !slices.Contains(Providers, c.Provider) {
 		return fmt.Errorf("the Keychain keeps no connection to %s", c.Provider)
 	}
 	b, err := json.Marshal(c)

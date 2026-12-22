@@ -1410,6 +1410,152 @@
       ],
       "additionalProperties": false
     },
+    "GitHubPlatformAccess": {
+      "type": "object",
+      "description": "Check the verified repository route for a project on this machine.",
+      "properties": {
+        "projectId": {
+          "type": "string"
+        },
+        "hook": {
+          "type": "string"
+        },
+        "repository": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "projectId",
+        "hook",
+        "repository"
+      ],
+      "additionalProperties": false
+    },
+    "GitHubPlatformApp": {
+      "type": "object",
+      "description": "The registered App's public install link.",
+      "properties": {
+        "installUrl": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "installUrl"
+      ],
+      "additionalProperties": false
+    },
+    "GitHubPlatformCreate": {
+      "type": "object",
+      "description": "The organisation name and the web page origin for the manifest return.",
+      "properties": {
+        "organisation": {
+          "type": "string"
+        },
+        "origin": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "organisation",
+        "origin"
+      ],
+      "additionalProperties": false
+    },
+    "GitHubPlatformInstall": {
+      "type": "object",
+      "description": "Connect a verified repository in the App's installation to this project.",
+      "properties": {
+        "projectId": {
+          "type": "string"
+        },
+        "repository": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "projectId",
+        "repository"
+      ],
+      "additionalProperties": false
+    },
+    "GitHubPlatformRegister": {
+      "type": "object",
+      "description": "A verified GitHub App installation from its administrator's machine. This request carries the inbound webhook secret.",
+      "properties": {
+        "hook": {
+          "type": "string"
+        },
+        "app": {
+          "type": "integer"
+        },
+        "installation": {
+          "type": "integer"
+        },
+        "owner": {
+          "type": "integer"
+        },
+        "repositories": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "webhookSecret": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string"
+        },
+        "repository": {
+          "type": "integer"
+        },
+        "repositoryName": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "hook",
+        "app",
+        "installation",
+        "owner",
+        "repositories",
+        "webhookSecret",
+        "projectId",
+        "repository",
+        "repositoryName"
+      ],
+      "additionalProperties": false
+    },
+    "GitHubPlatformRoute": {
+      "type": "object",
+      "description": "The verified source topic registered for this project.",
+      "properties": {
+        "topicId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "topicId"
+      ],
+      "additionalProperties": false
+    },
+    "GitHubPlatformSetup": {
+      "type": "object",
+      "description": "A control-plane webhook address for a new GitHub App.",
+      "properties": {
+        "hook": {
+          "type": "string"
+        },
+        "webhookUrl": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "hook",
+        "webhookUrl"
+      ],
+      "additionalProperties": false
+    },
     "MachineBotKey": {
       "type": "object",
       "description": "machines/botKey through machine/machines (#3950): one of the person's machines gives the bot's key, sealed, to another of theirs (copy), or tells it to forget it (drop). Exactly one of them.",
