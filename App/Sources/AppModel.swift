@@ -1160,7 +1160,7 @@ final class AppModel {
     @ObservationIgnored var keptDraftPersona: String?
     /// Each open agent's folder's worktrees, for the Worktree choice on its page (053).
     /// Asked when the page opens and after each move, never polled.
-    var agentWorktrees: [URL: DaemonAPI.WorktreesListResponse] = [:]
+    var agentWorktrees: [FolderKey: DaemonAPI.WorktreesListResponse] = [:]
     /// Why the last move asked for an agent was refused, shown under its choice until
     /// the next one. A move that fails later, when it is made, says so in the chat.
     var moveProblems: [UUID: String] = [:]

@@ -424,7 +424,7 @@ the host picks the first runtime in your order (**Settings ▸ Agent Runtimes �
 included, installed, signed in, not out, and can give every value asked for; a rate-limited
 runtime is tried after the others. The agent keeps that runtime, and records what Auto
 picked, the values asked for, the runtime's own settings it gave, and why each runtime before
-it was not used. Its header says **Auto · Claude**. See [Use Auto](../how-to/use-auto.md).
+it was not used. The prompt bar shows the selected runtime, for example **Claude**. See [Use Auto](../how-to/use-auto.md).
 
 The same words apply on every runtime, on Auto or not:
 

@@ -269,13 +269,11 @@ extension RemoteModel {
         startPersonas = listed
     }
 
-    /// The branch an agent's folder is on, for the place over its prompt (#242).
-    /// Nil outside a repository or when its host does not answer.
-    func folderPathBranch(of agent: Agent) async -> String? {
+    /// The current checkout for the session's place below the prompt.
+    func sessionWorktrees(of agent: Agent) async -> DaemonAPI.WorktreesListResponse? {
         let request = DaemonAPI.WorktreesListRequest(folder: agent.folderPath)
-        return (try? await client(for: request).call(DaemonAPI.Method.worktreesList, request,
-                                                     returning: DaemonAPI.WorktreesListResponse.self))?
-            .folderPathBranch
+        return try? await client(for: request, on: agent.host).call(
+            DaemonAPI.Method.worktreesList, request, returning: DaemonAPI.WorktreesListResponse.self)
     }
 
     /// Where the draft is made: in a worktree already there when one is chosen, so the

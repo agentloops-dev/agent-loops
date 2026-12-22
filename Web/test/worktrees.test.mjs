@@ -48,3 +48,16 @@ test("worktrees: Clean up worktrees keeps a half-typed draft and its files (#186
   assert.deepEqual(w.cleanUpDraft({ text: "Half a thought", attachments: [file] }),
     { text: `Half a thought\n\n${w.cleanUpPrompt}`, attachments: [file] });
 });
+
+test("session place follows Git and keeps a distinct worktree name", () => {
+  for (const branch of ["main", "master", "release/next", undefined]) {
+    assert.equal(w.sessionPlace(undefined, [{ isFolder: true, branch }]), branch);
+  }
+  assert.equal(w.sessionPlace(undefined, []), undefined);
+  const selected = tree("shop", 1);
+  assert.equal(w.sessionPlace(selected, []), "agents/shop · shop");
+  for (const branch of ["shop", undefined, "feature/cart"]) {
+    const listed = [{ ...selected, branch }, { isFolder: true, branch: "main", root: "file:///p" }];
+    assert.equal(w.sessionPlace(selected, listed), branch === "feature/cart" ? "feature/cart · shop" : "shop");
+  }
+});

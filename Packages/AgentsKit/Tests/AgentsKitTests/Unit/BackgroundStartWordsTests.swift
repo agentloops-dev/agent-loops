@@ -9,6 +9,31 @@ struct BackgroundStartWordsTests {
     private let api = FolderKey(host: MachineRef(rawValue: "build-01"), folder: URL(filePath: "/srv/shop/api"))
     private let other = FolderKey(host: .mac, folder: URL(filePath: "/Users/me/code/docs"))
 
+    @Test func sessionPlaceFollowsTheCurrentCheckout() {
+        let root = web.folder
+        func list(_ branch: String?, folder: Bool) -> DaemonAPI.WorktreesListResponse {
+            .init(isRepository: true, worktrees: [
+                .init(name: "shop", root: root, branch: branch, isFolderPath: folder,
+                      exists: true, madeByApp: false, agents: [])
+            ])
+        }
+        for branch in ["main", "master", "release/next", nil] {
+            #expect(ReachWords.sessionPlace(nil, listed: list(branch, folder: true)) == branch)
+        }
+        #expect(ReachWords.sessionPlace(nil, listed: .notARepository) == nil)
+        let tree = AgentWorktree(name: "shop", root: root, branch: "agents/shop", folder: api.folder,
+                                 base: nil, madeByApp: true)
+        #expect(ReachWords.sessionPlace(tree, listed: nil) == "agents/shop · shop")
+        #expect(ReachWords.sessionPlace(tree, listed: list("cart", folder: false)) == "cart · shop")
+        #expect(ReachWords.sessionPlace(tree, listed: list("shop", folder: false)) == "shop")
+        #expect(ReachWords.sessionPlace(tree, listed: list(nil, folder: false)) == "shop")
+    }
+
+    @Test func sessionRuntimeUsesTheResolvedID() {
+        #expect(LevelWords.runtimeName("codex") == "Codex")
+        #expect(LevelWords.runtimeName("auto") == "Auto")
+    }
+
     @Test func keepsItsFolderWhileItIsTheProjects() {
         #expect(BackgroundStart.folder(kept: api, front: web, folders: [web, api]) == api)
     }

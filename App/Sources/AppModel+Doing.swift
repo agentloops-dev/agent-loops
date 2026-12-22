@@ -273,7 +273,7 @@ extension AppModel {
                                                                 DaemonAPI.WorktreesListRequest(folder: folder),
                                                                 returning: DaemonAPI.WorktreesListResponse.self))
             ?? .notARepository
-        agentWorktrees[folder] = answer
+        agentWorktrees[FolderKey(host: agent.host, folder: folder)] = answer
     }
 
     /// Move an agent, or with no target take back the move that is waiting (053). Made

@@ -424,8 +424,9 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   and an open session use one layout (#10093). Linked work refs are above the prompt on
   the left and Charge to on the right. Attach and the placement controls (Project,
   Machine, Worktree) sit below the prompt on the left. Runtime, model options, Dictate,
-  Voice mode, and Send sit on the right where available. Auto shows only the Machine
-  icon and No worktree only the Worktree icon; the value stays in the accessible name.
+  Voice mode, and Send sit on the right where available. An open session shows the
+  selected runtime and the Git branch, with the worktree name if it differs.
+  In New Session, Auto shows only the Machine icon and No worktree only the Worktree icon; the value stays in the accessible name.
   Reach is in the Worktree pill's list. Once a session starts, Project and Machine are
   said, not offered. On iPhone the placement pills scroll sideways so Send stays in view.
   Charge to and Reach open sheets. Each work ref opens its item on the forge. An Ask card stays above the keyboard. A message

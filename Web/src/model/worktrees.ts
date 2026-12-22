@@ -1,11 +1,20 @@
 // A machine's worktrees on its page (#790, #3627), as AgentsKitCore's WorktreeTally and
 // WorktreeSummary.cleanupOrder say it, so the page says what the window's says: idle ones first, largest first.
 import type {
-  BuildOutputRemoved, FolderWorktrees, RemovalCheck, WorktreeSize, WorktreeStatus, WorktreeSummary,
+  AgentWorktree, BuildOutputRemoved, FolderWorktrees, RemovalCheck, WorktreeSize, WorktreeStatus, WorktreeSummary,
 } from "../protocol/generated";
+import { folderKey } from "./groups";
 import { diskWords } from "./disk";
 import type { Draft } from "./drafts";
 import { giveBackInto } from "./promptQuote";
+
+/** The checked-out branch, with the worktree name when it differs (ReachWords.sessionPlace). */
+export function sessionPlace(tree: AgentWorktree | undefined, listed: readonly WorktreeSummary[]): string | undefined {
+  if (!tree) return listed.find((w) => w.isFolder)?.branch;
+  const current = listed.find((w) => folderKey(w.root) === folderKey(tree.root));
+  const branch = current ? current.branch : tree.branch;
+  return branch && branch !== tree.name ? `${branch} · ${tree.name}` : tree.name;
+}
 
 /** "4.1 GB", or "over 4.1 GB" when the walk ran out: WorktreeSize.words. */
 export function sizeWords(size: WorktreeSize): string {
