@@ -459,14 +459,15 @@ func (d *Daemon) authorizedHostedSessionCall(r *http.Request, server *hostedServ
 				return nil, err
 			}
 		}
-		if err := d.authorizeProjectTool(r.Context(), bearer(r.Header.Get("Authorization")), server.project, call); err != nil {
+		level, err := d.authorizeProjectTool(r.Context(), bearer(r.Header.Get("Authorization")), server.project, call)
+		if err != nil {
 			return nil, &Error{Code: CodeNotPermitted, Message: err.Error()}
 		}
 		if call.Method == "tools/call" {
-			if server.project.kind == "googlechat" {
+			if server.project.kind == "googlechat" || server.project.kind == "whatsapp" {
 				var tool projectToolCall
 				if json.Unmarshal(call.Params, &tool) == nil && tool.Name == "ask_question" {
-					return d.postProjectChatQuestion(r.Context(), bearer(r.Header.Get("Authorization")), server, &tool, call.Params)
+					return d.postProjectChatQuestion(r.Context(), bearer(r.Header.Get("Authorization")), server, &tool, call.Params, level)
 				}
 			}
 			return d.hostedSend(server, call.Method, call.Params, hostedCallTimeout)

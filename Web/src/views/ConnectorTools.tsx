@@ -49,6 +49,8 @@ const whatsAppProjectActions = [
   { name: "whatsapp/send_message", label: "Send a message", writes: true },
   { name: "whatsapp/reply_message", label: "Reply to a message", writes: true },
   { name: "whatsapp/send_template", label: "Send a template", item: "template", writes: true },
+  { name: "whatsapp/ask_question", label: "Ask a question", writes: true },
+  { name: "whatsapp/ask_reply", label: "Ask a question in a reply", item: "message", writes: true },
 ] as const;
 
 const destinationKey = (destination: ConnectorActionDestination) =>
@@ -108,11 +110,12 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
   const itemKind = tracker && action?.name === "forge/comment" ? "issue" : action && "item" in action ? action.item : undefined;
   const ownerAllowed = forge;
   const callerKind = !ownerAllowed && kind === "person" ? "session" : kind;
-  const resourceItem = itemKind === "thread" || itemKind === "timestamp" || itemKind === "template" ? item.trim() :
+  const resourceItem = itemKind === "thread" || itemKind === "timestamp" || itemKind === "template" || itemKind === "message" ? item.trim() :
     itemKind && item ? `${itemKind === "pr" && chosen?.target.provider === "gitlab" ? "mr" : itemKind}:${keyed ? item.toUpperCase() : item}` : undefined;
   const validItem = itemKind === "thread" ? item.trim().startsWith(`${chosen?.target.container}/threads/`) :
     itemKind === "timestamp" ? /^[0-9]{1,12}\.[0-9]{6}$/.test(item.trim()) : itemKind === "template" ?
-      /^[a-z0-9_]{1,512}$/.test(item.trim()) : itemKind === "release" ? /^\S+$/.test(item) :
+      /^[a-z0-9_]{1,512}$/.test(item.trim()) : itemKind === "message" ? /^wamid\.[A-Za-z0-9_+=.\/-]{1,256}$/.test(item.trim()) :
+        itemKind === "release" ? /^\S+$/.test(item) :
         keyed ? /^[a-z0-9_]+-[1-9][0-9]*$/i.test(item) : /^[1-9][0-9]*$/.test(item);
   const valid = !!chosen && !!action && (callerKind === "person" || !!caller.trim()) &&
     (mail ? !!folder.trim() : (!whatsApp || /^[0-9]{6,15}$/.test(folder.trim())) && (!itemKind || !item || validItem));
@@ -189,7 +192,7 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
             </select>
           </label>
           {itemKind && <label class="field">{itemKind === "thread" ? "Thread name" : itemKind === "timestamp" ? "Thread timestamp" :
-            itemKind === "template" ? "Template name" : itemKind === "release" ? "Release tag" :
+            itemKind === "template" ? "Template name" : itemKind === "message" ? "Quoted message ID" : itemKind === "release" ? "Release tag" :
               itemKind === "pr" ? "Pull request number" : keyed ? "Issue key" : "Issue number"} (optional)
             <input inputMode={!keyed && (itemKind === "pr" || itemKind === "issue") ? "numeric" : "text"} value={item} disabled={busy} onInput={(event) => setItem(event.currentTarget.value)} />
           </label>}

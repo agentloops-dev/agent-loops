@@ -159,6 +159,8 @@ struct ProjectConnectorGrants: View {
         case sendWhatsApp = "whatsapp/send_message"
         case replyWhatsApp = "whatsapp/reply_message"
         case templateWhatsApp = "whatsapp/send_template"
+        case askWhatsApp = "whatsapp/ask_question"
+        case askWhatsAppReply = "whatsapp/ask_reply"
 
         var title: String {
             switch self {
@@ -184,6 +186,8 @@ struct ProjectConnectorGrants: View {
             case .sendWhatsApp: "Send a message"
             case .replyWhatsApp: "Reply to a message"
             case .templateWhatsApp: "Send a template"
+            case .askWhatsApp: "Ask a question"
+            case .askWhatsAppReply: "Ask a question in a reply"
             }
         }
 
@@ -203,7 +207,7 @@ struct ProjectConnectorGrants: View {
         var writes: Bool {
             switch self {
             case .comment, .label, .markMail, .moveMail, .sendChat, .replyChat, .askChat, .askChatThread, .sendSlack, .replySlack,
-                 .sendWhatsApp, .replyWhatsApp, .templateWhatsApp: true
+                 .sendWhatsApp, .replyWhatsApp, .templateWhatsApp, .askWhatsApp, .askWhatsAppReply: true
             default: false
             }
         }
@@ -213,6 +217,7 @@ struct ProjectConnectorGrants: View {
             case .replyChat, .askChatThread: "Thread name (optional)"
             case .readSlack, .replySlack: "Thread timestamp (optional)"
             case .templateWhatsApp: "Template name (optional)"
+            case .askWhatsAppReply: "Quoted message ID (optional)"
             default: nil
             }
         }
@@ -283,7 +288,7 @@ struct ProjectConnectorGrants: View {
         let chosenCaller = !ownerAllowed && kind == .person ? .session : kind
         let itemScope = item.trimmingCharacters(in: .whitespacesAndNewlines)
         let itemKind = tracker && chosenAction == .comment ? "issue" : chosenAction.itemKind
-        let itemIsValid = chosenAction.scopeLabel != nil ? validScope(itemScope, destination: selected) :
+        let itemIsValid = chosenAction.scopeLabel != nil ? validScope(itemScope, action: chosenAction, destination: selected) :
             itemKind == "release" ? !item.contains(where: \.isWhitespace) :
             keyed ? item.wholeMatch(of: /[A-Za-z0-9_]+-[1-9][0-9]*/) != nil : validItem
         let conversation = folder.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -353,11 +358,14 @@ struct ProjectConnectorGrants: View {
         }
     }
 
-    private func validScope(_ scope: String, destination: DaemonAPI.ConnectorGrantDestination) -> Bool {
+    private func validScope(_ scope: String, action: ConnectorAction, destination: DaemonAPI.ConnectorGrantDestination) -> Bool {
         if destination.target.provider == "slack" {
             return scope.wholeMatch(of: /[0-9]{1,12}\.[0-9]{6}/) != nil
         }
         if destination.target.provider == "whatsapp" {
+            if action == .askWhatsAppReply {
+                return scope.wholeMatch(of: /wamid\.[A-Za-z0-9_+=.\/-]{1,256}/) != nil
+            }
             return scope.wholeMatch(of: /[a-z0-9_]{1,512}/) != nil
         }
         return scope.hasPrefix("\(destination.target.container)/threads/")

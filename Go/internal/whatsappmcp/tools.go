@@ -14,6 +14,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // The WhatsApp server's tools (#1352): send a message, ask a question with its options as
@@ -134,6 +135,9 @@ func AddTools(server *mcp.Server, m *Meta, inbox *Inbox) {
 			"to a person who is not at the app. Like send_message, only within 24 hours of the person's last message.",
 		Annotations: sends},
 		func(ctx context.Context, in askArgs) (*mcp.CallToolResult, error) {
+			if wire.ValidProjectChatQuestionID(strings.TrimSpace(in.ID)) {
+				return nil, errors.New("this question ID is reserved for project questions")
+			}
 			return askQuestion(ctx, m, inbox, &in)
 		})
 

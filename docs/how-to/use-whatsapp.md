@@ -34,6 +34,16 @@ WhatsApp approved, with `send_template`. So an agent that writes first sends a t
 as "An agent needs you", and asks its question when the person answers. When WhatsApp refuses
 a message for the window, the tool says to use `send_template`.
 
+## Ask a question in a project inbox
+
+Grant the session or project workflow permission to ask a question in the
+conversation. A question that quotes a message needs the reply grant. Call
+`ask_question` with an empty ID. In the same session, wait for
+`question.answered` with the returned topic and question ID.
+
+The signed reply must come from the approved conversation and refer to the
+question's original message. The wait receives the option ID.
+
 ## Use a project inbox or a local webhook
 
 An organisation administrator can register a WhatsApp number for one project in

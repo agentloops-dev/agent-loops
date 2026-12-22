@@ -48,15 +48,10 @@ type projectMessageBatch struct {
 }
 
 var projectChatID = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,128}$`)
-var projectQuestionID = regexp.MustCompile(`^project-[A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12}$`)
-
-const ProjectQuestionPrefix = "project-"
-
-func IsProjectQuestionID(id string) bool { return projectQuestionID.MatchString(id) }
 
 // ValidProjectQuestion checks the references kept by the control plane.
 func ValidProjectQuestion(question, space string, thread, message *string, options []string) bool {
-	if !projectQuestionID.MatchString(question) || !spaceRule.MatchString(space) ||
+	if !wire.ValidProjectChatQuestionID(question) || !spaceRule.MatchString(space) ||
 		thread != nil && (!threadRule.MatchString(*thread) || !strings.HasPrefix(*thread, space+"/")) ||
 		message != nil && (thread == nil || !validProjectChatMessage(space, *message)) ||
 		len(options) < 2 || len(options) > maxOptions {
@@ -279,14 +274,8 @@ func ProjectMessageSender(occurrence *wire.MCPOccurrence, space string) (wire.Ch
 	return wire.ChannelSender{Channel: Provider, Identity: sender}, true
 }
 
-// ProjectAnswerReference contains identifiers from the card the Chat app posted.
-// The control plane checks the original post and the linked respondent.
-type ProjectAnswerReference struct {
-	Question, Space, Message, Thread, Option, Sender string
-}
-
-func ProjectAnswer(occurrence *wire.MCPOccurrence, space string) (ProjectAnswerReference, bool) {
-	var ref ProjectAnswerReference
+func ProjectAnswer(occurrence *wire.MCPOccurrence, space string) (wire.ProjectChatAnswerReference, bool) {
+	var ref wire.ProjectChatAnswerReference
 	if occurrence.Name != AnswerEvent || len(occurrence.Data) != 6 {
 		return ref, false
 	}
@@ -300,7 +289,7 @@ func ProjectAnswer(occurrence *wire.MCPOccurrence, space string) (ProjectAnswerR
 	}
 	sender, isUser := strings.CutPrefix(ref.Sender, "users/")
 	ok := (space == "" || ref.Space == space) && occurrence.EventId == "googlechat:answer:"+ref.Question &&
-		projectQuestionID.MatchString(ref.Question) && idRule.MatchString(ref.Option) &&
+		wire.ValidProjectChatQuestionID(ref.Question) && idRule.MatchString(ref.Option) &&
 		validProjectChatMessage(ref.Space, ref.Message) && threadRule.MatchString(ref.Thread) &&
 		strings.HasPrefix(ref.Thread, ref.Space+"/") && isUser && projectChatID.MatchString(sender)
 	return ref, ok
@@ -353,7 +342,7 @@ func projectMessageOccurrence(space string, received *Received) (wireOccurrence,
 		return wireOccurrence{}, false
 	}
 	if item.Kind == Answer {
-		if !projectQuestionID.MatchString(item.Question) || !threadRule.MatchString(item.Thread) ||
+		if !wire.ValidProjectChatQuestionID(item.Question) || !threadRule.MatchString(item.Thread) ||
 			!strings.HasPrefix(item.Thread, space+"/") || !idRule.MatchString(item.Answer) {
 			return wireOccurrence{}, false
 		}

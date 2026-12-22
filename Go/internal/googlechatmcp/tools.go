@@ -15,6 +15,7 @@ import (
 	chat "google.golang.org/api/chat/v1"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // The Google Chat server's tools (#1016): list the spaces the app is in, post a message as
@@ -196,13 +197,13 @@ func askQuestion(e *Events) func(context.Context, askArgs) (*mcp.CallToolResult,
 		}
 		post := e.Inbox.Google.Post
 		if e.project != nil {
-			if space != e.project.space || !projectQuestionID.MatchString(id) {
+			if space != e.project.space || !wire.ValidProjectChatQuestionID(id) {
 				return nil, errors.New("give a registered question in the project's Google Chat space")
 			}
 			post = func(ctx context.Context, space, thread string, message *chat.Message) (*chat.Message, error) {
 				return e.Inbox.Google.post(ctx, space, thread, message, "REPLY_MESSAGE_OR_FAIL")
 			}
-		} else if projectQuestionID.MatchString(id) {
+		} else if wire.ValidProjectChatQuestionID(id) {
 			return nil, errors.New("this question ID is reserved for project questions")
 		}
 		title := strings.TrimSpace(in.Title)

@@ -147,6 +147,9 @@ func (s *Service) routePlatformOccurrence(ctx context.Context, connection, sourc
 		if !allowsPlatformEvent(current, verified, topic) {
 			continue
 		}
+		if event.Name == googlechatmcp.AnswerEvent && !s.matchesPlatformChatQuestion(current, connection, wire.VerifiedEventTopicId(topic), &event) {
+			continue
+		}
 		allowed, err := s.platformActorAllowed(ctx, current, connection, &event)
 		if err != nil {
 			return err
@@ -189,6 +192,9 @@ func (s *Service) commitPlatformEvent(ctx context.Context, project string, sourc
 	id := fmt.Sprintf("%x", sha256.Sum256(data))
 	checkAdmission := func(current *records.Project) (bool, error) {
 		if !allowsPlatformEvent(current, source, topic) {
+			return false, nil
+		}
+		if event.Name == googlechatmcp.AnswerEvent && !s.matchesPlatformChatQuestion(current, source.Connection, batch.Source.TopicId, &event) {
 			return false, nil
 		}
 		checkpoint := current.Events.Subscriptions[batch.SubscriptionId]
@@ -317,7 +323,7 @@ func (s *Service) platformActorAllowed(ctx context.Context, project *records.Pro
 	if err != nil || linked == nil || linked.User != project.Owner || s.suspended(linked.User) {
 		return false, err
 	}
-	if strings.HasPrefix(connection, "project-googlechat:") {
+	if strings.HasPrefix(connection, "project-googlechat:") || occurrence.Name == googlechatmcp.AnswerEvent {
 		// A replay from before the link was approved cannot start work.
 		at, err := time.Parse(time.RFC3339Nano, occurrence.Timestamp)
 		return err == nil && !at.Before(linked.ApprovedAt.Time), nil

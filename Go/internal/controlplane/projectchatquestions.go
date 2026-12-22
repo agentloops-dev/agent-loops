@@ -6,11 +6,13 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -33,7 +35,7 @@ func (s *Service) postProjectChatQuestion(ctx context.Context, host string, post
 	}
 	if !wire.ValidProjectID(post.Scope.ProjectId) || post.TopicId.Organisation() != post.Scope.OrganisationId ||
 		!records.IsUUID(string(post.Question.Session)) || post.Caller.ID != string(post.Question.Session) ||
-		!googlechatmcp.ValidProjectQuestion(post.Question.ID, post.Space, post.Thread, post.Message, post.Options) {
+		!validProjectChatQuestion(post) {
 		return fail(invalidParams, "Give the project question, original session and provider references.")
 	}
 	folders, err := s.eventFoldersOnHost(ctx, host)
@@ -45,7 +47,7 @@ func (s *Service) postProjectChatQuestion(ctx context.Context, host string, post
 	}
 	err = store.RetryConflicts(5, errors.New("the project question changed"), func() error {
 		_, err := s.records.ChangeProject(ctx, post.Scope.ProjectId, func(project *records.Project) (*records.Project, error) {
-			return s.updateProjectChatQuestion(project, host, post)
+			return s.updateProjectChatQuestion(ctx, project, host, post)
 		})
 		return err
 	})
@@ -55,12 +57,23 @@ func (s *Service) postProjectChatQuestion(ctx context.Context, host string, post
 	return s.replayProjectChatAnswer(ctx, post.Scope, post.Question.ID)
 }
 
-func (s *Service) updateProjectChatQuestion(project *records.Project, host string, post *wire.ProjectChatQuestionPost) (*records.Project, error) {
+func validProjectChatQuestion(post *wire.ProjectChatQuestionPost) bool {
+	switch post.Provider {
+	case googlechatmcp.Provider:
+		return googlechatmcp.ValidProjectQuestion(post.Question.ID, post.Space, post.Thread, post.Message, post.Options)
+	case whatsappmcp.Provider:
+		return whatsappmcp.ValidProjectQuestion(post.Question.ID, post.Space, post.Thread, post.Message, post.Options)
+	default:
+		return false
+	}
+}
+
+func (s *Service) updateProjectChatQuestion(ctx context.Context, project *records.Project, host string, post *wire.ProjectChatQuestionPost) (*records.Project, error) {
 	if !s.canHearProjectEvents(host, project, post.Scope.OrganisationId) {
 		return nil, fail(notPermitted, "This machine cannot ask a question in this project.")
 	}
-	destination := projectGoogleChatDestination(project, post.Connector)
-	if !sameProjectChatQuestionDestination(destination, post) {
+	destination, route := projectChatQuestionDestination(project, post)
+	if destination == nil {
 		return nil, fail(notPermitted, "The project question's connector changed.")
 	}
 	state := *project.Events
@@ -78,13 +91,13 @@ func (s *Service) updateProjectChatQuestion(project *records.Project, host strin
 		}
 		question.Post.Message, question.Post.Thread = post.Message, post.Thread
 		if answer := question.Answer; answer != nil {
-			ref, valid := googlechatmcp.ProjectAnswer(answer, post.Space)
-			if !valid || ref.Message != *post.Message || ref.Thread != *post.Thread {
+			ref, valid := projectChatAnswer(route.Connection, answer)
+			if !valid || !matchesProjectChatAnswer(&question.Post, &ref) {
 				question.Answer = nil
 			}
 		}
 	} else {
-		if post.Message != nil || !s.projectChatQuestionGranted(project, host, destination, post) {
+		if post.Message != nil || !s.projectChatQuestionGranted(ctx, project, host, destination, &route, post) {
 			return nil, fail(notPermitted, "The original session has no grant to post this question.")
 		}
 		question = records.ProjectChatQuestion{Post: *post, Machine: host, ExpiresAt: now.Add(projectChatQuestionLife)}
@@ -103,20 +116,37 @@ func (s *Service) updateProjectChatQuestion(project *records.Project, host strin
 	return &next, nil
 }
 
-func sameProjectChatQuestionDestination(dest *wire.ConnectorActionDestination, post *wire.ProjectChatQuestionPost) bool {
-	return dest != nil && dest.Revision == post.Revision && dest.Target.Account == string(post.TopicId) && dest.Target.Container == post.Space
+func projectChatQuestionDestination(project *records.Project, post *wire.ProjectChatQuestionPost) (*wire.ConnectorActionDestination, records.ProjectEventRoute) {
+	route := project.Events.Routes[string(post.TopicId)]
+	var dest *wire.ConnectorActionDestination
+	switch post.Provider {
+	case googlechatmcp.Provider:
+		dest = projectGoogleChatDestination(project, post.Connector)
+		if dest == nil || dest.Target.Account != string(post.TopicId) || dest.Target.Container != post.Space {
+			return nil, route
+		}
+	case whatsappmcp.Provider:
+		dest, _ = projectWhatsAppDestination(project, post.Connector)
+	}
+	if dest == nil || dest.Connection != route.Connection || !route.Active || dest.Revision != post.Revision {
+		return nil, route
+	}
+	return dest, route
 }
 
 func sameProjectChatQuestion(q *records.ProjectChatQuestion, host string, post *wire.ProjectChatQuestionPost) bool {
 	original := &q.Post
+	sameThread := deref(original.Thread) == deref(post.Thread) ||
+		original.Provider == googlechatmcp.Provider && original.Thread == nil && post.Message != nil
 	return q.Machine == host && original.Scope == post.Scope && original.TopicId == post.TopicId &&
-		original.Connector == post.Connector && original.Revision == post.Revision && original.Question == post.Question &&
+		original.Connector == post.Connector && original.Provider == post.Provider && original.Revision == post.Revision && original.Question == post.Question &&
 		original.Caller.Kind == post.Caller.Kind && deref(original.Caller.Run) == deref(post.Caller.Run) &&
-		original.Space == post.Space && (post.Message == nil || original.Thread == nil || deref(original.Thread) == deref(post.Thread)) &&
+		original.Space == post.Space && sameThread &&
 		slices.Equal(original.Options, post.Options)
 }
 
-func (s *Service) projectChatQuestionGranted(project *records.Project, host string, dest *wire.ConnectorActionDestination, post *wire.ProjectChatQuestionPost) bool {
+func (s *Service) projectChatQuestionGranted(ctx context.Context, project *records.Project, host string, dest *wire.ConnectorActionDestination,
+	route *records.ProjectEventRoute, post *wire.ProjectChatQuestionPost) bool {
 	action := post.Caller
 	action.Operation = wire.ConnectorActionOperation{Name: googlechatmcp.ProjectAskQuestion, Writes: true}
 	action.Item = post.Thread
@@ -124,6 +154,15 @@ func (s *Service) projectChatQuestionGranted(project *records.Project, host stri
 		action.Operation.Name = googlechatmcp.ProjectAskThread
 	}
 	check := wire.ConnectorActionCheck{Project: project.ID, Connector: post.Connector, Revision: post.Revision, Action: action, Containers: []string{post.Space}}
+	if post.Provider == whatsappmcp.Provider {
+		check.Containers = []string{route.Source, post.Space}
+		check.Action.Operation.Name = whatsappmcp.ProjectAskQuestion
+		if post.Thread != nil {
+			check.Action.Operation.Name = whatsappmcp.ProjectAskReply
+		}
+		level, err := s.projectWhatsAppGrantLevel(ctx, project, host, &check, dest, route)
+		return err == nil && (level == wire.ConnectorToolLevelAsk || level == wire.ConnectorToolLevelAllow)
+	}
 	level := s.projectMessagingGrantLevel(project, host, &check, dest)
 	return level == wire.ConnectorToolLevelAsk || level == wire.ConnectorToolLevelAllow
 }
@@ -136,7 +175,8 @@ func liveProjectChatQuestion(project *records.Project, scope wire.ProjectDeliver
 	if !ok || q.Post.Scope != scope || !now.Before(q.ExpiresAt) {
 		return records.ProjectChatQuestion{}, false
 	}
-	return q, sameProjectChatQuestionDestination(projectGoogleChatDestination(project, q.Post.Connector), &q.Post)
+	destination, _ := projectChatQuestionDestination(project, &q.Post)
+	return q, destination != nil
 }
 
 func (s *Service) changeProjectChatQuestion(ctx context.Context, scope wire.ProjectDeliveryScope, id string,
@@ -173,19 +213,49 @@ func (s *Service) bindProjectChatWait(ctx context.Context, host string, wait *wi
 }
 
 func (s *Service) rememberProjectChatAnswer(ctx context.Context, event *projectEventRecord) error {
-	ref, ok := googlechatmcp.ProjectAnswer(&event.Occurrence, "")
+	ref, ok := projectChatAnswer(event.Routing.Connection, &event.Occurrence)
 	if !ok {
 		return nil
 	}
 	scope := wire.ProjectDeliveryScope{OrganisationId: event.Routing.Organisation, ProjectId: event.Routing.Project}
 	return s.changeProjectChatQuestion(ctx, scope, ref.Question, func(q *records.ProjectChatQuestion) bool {
-		if q.Answer != nil || q.Post.TopicId != event.Routing.Topic || q.Post.Space != ref.Space || !slices.Contains(q.Post.Options, ref.Option) ||
-			q.Post.Thread != nil && *q.Post.Thread != ref.Thread || q.Post.Message != nil && *q.Post.Message != ref.Message {
+		if q.Answer != nil || q.Post.TopicId != event.Routing.Topic || !matchesProjectChatAnswer(&q.Post, &ref) {
 			return false
 		}
 		q.Answer = &event.Occurrence
 		return true
 	})
+}
+
+func projectChatAnswer(connection string, occurrence *wire.MCPOccurrence) (wire.ProjectChatAnswerReference, bool) {
+	provider, _, _ := strings.Cut(connection, ":")
+	switch provider {
+	case googlechatmcp.ProjectProvider:
+		return googlechatmcp.ProjectAnswer(occurrence, "")
+	case whatsappmcp.Provider:
+		return whatsappmcp.ProjectAnswer(occurrence, "")
+	default:
+		return wire.ProjectChatAnswerReference{}, false
+	}
+}
+
+func (s *Service) matchesPlatformChatQuestion(project *records.Project, connection string, topic wire.VerifiedEventTopicId,
+	occurrence *wire.MCPOccurrence) bool {
+	ref, ok := projectChatAnswer(connection, occurrence)
+	if !ok {
+		return false
+	}
+	scope := wire.ProjectDeliveryScope{OrganisationId: topic.Organisation(), ProjectId: project.ID}
+	q, live := liveProjectChatQuestion(project, scope, ref.Question, s.now())
+	return live && q.Post.TopicId == topic && project.Events.Routes[string(topic)].Source == ref.Number &&
+		matchesProjectChatAnswer(&q.Post, &ref)
+}
+
+func matchesProjectChatAnswer(post *wire.ProjectChatQuestionPost, ref *wire.ProjectChatAnswerReference) bool {
+	return (post.Provider == whatsappmcp.Provider) == (ref.Number != "") &&
+		post.Space == ref.Space && slices.Contains(post.Options, ref.Option) &&
+		(post.Provider != googlechatmcp.Provider || post.Thread == nil || *post.Thread == ref.Thread) &&
+		(post.Message == nil || *post.Message == ref.Message)
 }
 
 func (s *Service) replayProjectChatAnswer(ctx context.Context, scope wire.ProjectDeliveryScope, id string) error {
@@ -214,16 +284,24 @@ func (s *Service) replayProjectChatWaits(ctx context.Context, waits []wire.Proje
 	return nil
 }
 
-func (s *Service) projectChatAnswerTarget(project *records.Project, scope wire.ProjectDeliveryScope, event *projectEventRecord) (records.ProjectChatQuestion, bool) {
-	ref, valid := googlechatmcp.ProjectAnswer(&event.Occurrence, "")
+func (s *Service) projectChatWaitTarget(ctx context.Context, project *records.Project, scope wire.ProjectDeliveryScope,
+	event *projectEventRecord, route *records.ProjectEventRoute) (records.ProjectChatQuestion, bool, error) {
+	if event.Occurrence.Name != googlechatmcp.AnswerEvent {
+		return records.ProjectChatQuestion{}, true, nil
+	}
+	active, err := s.platformEventSourceActive(ctx, *route)
+	if err != nil || !active {
+		return records.ProjectChatQuestion{}, false, err
+	}
+	ref, valid := projectChatAnswer(event.Routing.Connection, &event.Occurrence)
 	if !valid {
-		return records.ProjectChatQuestion{}, false
+		return records.ProjectChatQuestion{}, false, nil
 	}
 	q, live := liveProjectChatQuestion(project, scope, ref.Question, s.now())
 	if !live || q.Answer == nil || q.WaitID == "" || q.Post.TopicId != event.Routing.Topic ||
-		q.Post.Space != ref.Space || deref(q.Post.Message) != ref.Message || deref(q.Post.Thread) != ref.Thread {
-		return records.ProjectChatQuestion{}, false
+		q.Post.Message == nil || !matchesProjectChatAnswer(&q.Post, &ref) {
+		return records.ProjectChatQuestion{}, false, nil
 	}
-	accepted, valid := googlechatmcp.ProjectAnswer(q.Answer, q.Post.Space)
-	return q, valid && accepted == ref
+	accepted, valid := projectChatAnswer(event.Routing.Connection, q.Answer)
+	return q, valid && accepted == ref, nil
 }

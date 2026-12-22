@@ -213,8 +213,11 @@ func (s *Service) serveWhatsAppWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	for i := range messages {
 		message := &messages[i]
-		receive := func(project *records.Project, topic wire.VerifiedEventTopicId) error {
-			return s.keepWhatsAppProjectHistory(ctx, endpoint, project, topic, &message.History)
+		var receive func(*records.Project, wire.VerifiedEventTopicId) error
+		if message.Occurrence.Name == whatsappmcp.MessageEvent {
+			receive = func(project *records.Project, topic wire.VerifiedEventTopicId) error {
+				return s.keepWhatsAppProjectHistory(ctx, endpoint, project, topic, &message.History)
+			}
 		}
 		err := s.routePlatformOccurrence(ctx, "whatsapp:"+strings.ToLower(hook), endpoint.PhoneNumber, message.Occurrence, receive)
 		if err != nil {

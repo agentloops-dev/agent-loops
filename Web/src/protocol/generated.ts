@@ -15271,6 +15271,7 @@ export interface ProjectChatQuestionPost {
   scope: ProjectDeliveryScope;
   topicId: VerifiedEventTopicId;
   connector: string;
+  provider: string;
   revision: number;
   question: ProjectChatQuestionWait;
   caller: ConnectorActionUse;
@@ -24786,7 +24787,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectAdmissionSummary: { required: ["preparing", "active", "available", "limits", "working", "total", "readAt"], optional: [] },
   ProjectBoard: { required: ["name", "url"], optional: ["forge", "key", "site"] },
   ProjectBoardsSet: { required: ["id", "boards"], optional: [] },
-  ProjectChatQuestionPost: { required: ["scope", "topicId", "connector", "revision", "question", "caller", "space", "options"], optional: ["thread", "message"] },
+  ProjectChatQuestionPost: { required: ["scope", "topicId", "connector", "provider", "revision", "question", "caller", "space", "options"], optional: ["thread", "message"] },
   ProjectChatQuestionWait: { required: ["id", "session"], optional: [] },
   ProjectConnector: { required: ["name", "revision", "definition"], optional: ["topicId"] },
   ProjectConnectorDefinition: { required: ["kind", "endpoint", "userSecret", "passwordSecret"], optional: ["server", "identitySecret", "subscription"] },

@@ -1,6 +1,20 @@
 package wire
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
+
+const ProjectChatQuestionPrefix = "project-"
+
+var projectQuestionID = regexp.MustCompile(`^project-[A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12}$`)
+
+func ValidProjectChatQuestionID(id string) bool { return projectQuestionID.MatchString(id) }
+
+// ProjectChatAnswerReference is the verified provider reference used to match a question.
+type ProjectChatAnswerReference struct {
+	Question, Space, Message, Thread, Option, Sender, Number string
+}
 
 // Organisation returns the authority in a canonical project event topic ID.
 // A caller must still verify that the topic is registered in the project.

@@ -781,13 +781,9 @@ func (s *Service) deliverProjectWaits(ctx context.Context, event *projectEventRe
 	if err != nil || !allowed {
 		return err
 	}
-	var target records.ProjectChatQuestion
-	if event.Occurrence.Name == googlechatmcp.AnswerEvent {
-		var ok bool
-		target, ok = s.projectChatAnswerTarget(project, scope, event)
-		if !ok {
-			return nil
-		}
+	target, allowed, err := s.projectChatWaitTarget(ctx, project, scope, event, &route)
+	if err != nil || !allowed {
+		return err
 	}
 	s.bus.mu.Lock()
 	matches := make(map[string][]string)

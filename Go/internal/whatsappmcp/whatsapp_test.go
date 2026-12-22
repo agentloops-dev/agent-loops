@@ -15,7 +15,35 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
+
+func TestProjectWhatsAppAnswerUsesOnlyVerifiedReferences(t *testing.T) {
+	question := wire.ProjectChatQuestionPrefix + "7F8CC020-EDC6-4BC1-9D85-1FFD6FF8B944"
+	message := map[string]any{
+		"id": "wamid.answer", "type": "interactive", "from": "15551234567", "timestamp": strconv.FormatInt(time.Now().Unix(), 10),
+		"context": map[string]string{"id": "wamid.original"},
+		"interactive": map[string]any{"type": "button_reply", "button_reply": map[string]string{
+			"id": optionID(question, "yes"), "title": "Private button label",
+		}},
+	}
+	found, err := DecodePlatformMessages(call(fakePhoneNumberID, nil, message), "WABA1", fakePhoneNumberID)
+	if err != nil || len(found) != 1 || found[0].History.ID != "" {
+		t.Fatalf("answer references: %+v, %v", found, err)
+	}
+	ref, valid := ProjectAnswer(&found[0].Occurrence, fakePhoneNumberID)
+	if !valid || ref.Question != question || ref.Message != "wamid.original" || ref.Option != "yes" || ref.Space != "15551234567" {
+		t.Fatalf("wrong question reference: %+v", ref)
+	}
+	raw, err := json.Marshal(found[0].Occurrence)
+	if err != nil || strings.Contains(string(raw), "Private button label") {
+		t.Fatalf("the answer included button text: %s, %v", raw, err)
+	}
+	if _, ok := ProjectAnswer(&found[0].Occurrence, "5555555"); ok {
+		t.Fatal("accepted the answer in a different inbox")
+	}
+}
 
 func TestProjectWhatsAppChecksQuotedMessageConversation(t *testing.T) {
 	f := newFakeMeta(t)

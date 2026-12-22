@@ -15599,6 +15599,8 @@ type ProjectChatQuestionPost struct {
 
 	Connector string `json:"connector"`
 
+	Provider string `json:"provider"`
+
 	Revision int64 `json:"revision"`
 
 	Question ProjectChatQuestionWait `json:"question"`

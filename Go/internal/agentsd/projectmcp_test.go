@@ -115,7 +115,8 @@ func checkProjectMailToolGrants(t *testing.T, d *Daemon, folder string, connecto
 	d.appTokens = map[string]*appGrant{token: {agent: id}}
 	d.appMu.Unlock()
 	call := func(method, params string) error {
-		return d.authorizeProjectTool(ctx, token, connector, &message{Method: method, Params: json.RawMessage(params)})
+		_, err := d.authorizeProjectTool(ctx, token, connector, &message{Method: method, Params: json.RawMessage(params)})
+		return err
 	}
 	if err := call("tools/call", `{"name":"read_message","arguments":{"id":"INBOX:1:2"}}`); err != nil {
 		t.Fatalf("read with a grant: %v", err)

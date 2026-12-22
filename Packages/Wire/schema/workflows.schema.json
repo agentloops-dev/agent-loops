@@ -2255,6 +2255,7 @@
         "scope": { "$ref": "#/definitions/ProjectDeliveryScope" },
         "topicId": { "$ref": "#/definitions/VerifiedEventTopicId" },
         "connector": { "type": "string" },
+        "provider": { "type": "string" },
         "revision": { "type": "integer" },
         "question": { "$ref": "#/definitions/ProjectChatQuestionWait" },
         "caller": { "$ref": "connections.schema.json#/definitions/ConnectorActionUse" },
@@ -2266,7 +2267,7 @@
           "items": { "type": "string" }
         }
       },
-      "required": ["scope", "topicId", "connector", "revision", "question", "caller", "space", "options"],
+      "required": ["scope", "topicId", "connector", "provider", "revision", "question", "caller", "space", "options"],
       "additionalProperties": false
     },
     "ProjectChatQuestionWait": {

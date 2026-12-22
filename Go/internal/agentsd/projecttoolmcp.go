@@ -24,44 +24,44 @@ type projectToolCall struct {
 	Arguments json.RawMessage `json:"arguments"`
 }
 
-func (d *Daemon) authorizeProjectTool(ctx context.Context, token string, connector *projectMCPUse, request *message) error {
+func (d *Daemon) authorizeProjectTool(ctx context.Context, token string, connector *projectMCPUse, request *message) (wire.ConnectorToolLevel, error) {
 	switch request.Method {
 	case "initialize", "ping", "tools/list":
-		return nil
+		return wire.ConnectorToolLevelAllow, nil
 	case "tools/call":
 	default:
-		return errors.New("this method is unavailable for this project connector")
+		return wire.ConnectorToolLevelOff, errors.New("this method is unavailable for this project connector")
 	}
 	var tool projectToolCall
 	if json.Unmarshal(request.Params, &tool) != nil {
-		return errors.New("give a project connector tool and its arguments")
+		return wire.ConnectorToolLevelOff, errors.New("give a project connector tool and its arguments")
 	}
 	check, err := projectToolScope(connector, &tool)
 	if err != nil {
-		return err
+		return wire.ConnectorToolLevelOff, err
 	}
 	id, caller, folder, err := d.projectToolCaller(token, connector)
 	if err != nil {
-		return err
+		return wire.ConnectorToolLevelOff, err
 	}
 	caller.Operation, caller.Item = check.Action.Operation, check.Action.Item
 	check.Action = caller
 	level, err := d.projectToolLevel(ctx, folder, tool.Name, &check)
 	if err != nil || level != wire.ConnectorToolLevelAsk {
-		return err
+		return level, err
 	}
 	if !d.askProjectTool(ctx, id, connector, &tool, &check) {
-		return errors.New("the connector action was declined")
+		return wire.ConnectorToolLevelOff, errors.New("the connector action was declined")
 	}
 	_, current, folder, err := d.projectToolCaller(token, connector)
 	if err != nil {
-		return err
+		return wire.ConnectorToolLevelOff, err
 	}
 	if current.ID != caller.ID || current.Kind != caller.Kind || deref(current.Run) != deref(caller.Run) {
-		return errors.New("the connector caller changed before execution")
+		return wire.ConnectorToolLevelOff, errors.New("the connector caller changed before execution")
 	}
 	_, err = d.projectToolLevel(ctx, folder, tool.Name, &check)
-	return err
+	return level, err
 }
 
 func projectToolScope(connector *projectMCPUse, tool *projectToolCall) (wire.ConnectorActionCheck, error) {

@@ -80,8 +80,7 @@ type PlatformMessage struct {
 	History    Stored
 }
 
-// DecodePlatformMessages selects only ordinary messages for the verified
-// receiving number. Interactive answers still use the connector's own wait.
+// DecodePlatformMessages selects messages and project answers for the verified receiving number.
 func DecodePlatformMessages(body []byte, businessAccount, phone string) ([]PlatformMessage, error) {
 	var request webhook
 	if json.Unmarshal(body, &request) != nil || request.Object != "whatsapp_business_account" {
@@ -113,10 +112,23 @@ func decodePlatformMessage(raw *incoming, phone string) (PlatformMessage, bool) 
 		return PlatformMessage{}, false
 	}
 	message, ok := item(raw, nil)
-	if !ok || message.Kind != Message {
+	if !ok {
 		return PlatformMessage{}, false
 	}
 	received := time.Unix(seconds, 0).UTC()
+	if message.Kind == Answer {
+		if message.Type != "interactive" || !wire.ValidProjectChatQuestionID(message.Question) ||
+			!idRule.MatchString(message.Answer) || !platformMessageID.MatchString(message.ReplyTo) {
+			return PlatformMessage{}, false
+		}
+		return PlatformMessage{Occurrence: wire.MCPOccurrence{
+			EventId: "whatsapp:answer:" + phone + "#" + message.Question, Name: AnswerEvent, Timestamp: received.Format(time.RFC3339),
+			Data: map[string]wire.JSONValue{
+				"number": platformJSON(phone), "from": platformJSON(message.From.WaID), "message": platformJSON(message.ReplyTo),
+				"question": platformJSON(message.Question), "answer": platformJSON(message.Answer),
+			},
+		}}, true
+	}
 	data := map[string]wire.JSONValue{
 		"number": platformJSON(phone), "id": platformJSON(message.ID), "from": platformJSON(message.From.WaID),
 	}
@@ -135,11 +147,30 @@ func decodePlatformMessage(raw *incoming, phone string) (PlatformMessage, bool) 
 }
 
 func PlatformSender(occurrence *wire.MCPOccurrence) (wire.ChannelSender, bool) {
+	if ref, ok := ProjectAnswer(occurrence, ""); ok {
+		return wire.ChannelSender{Channel: Provider, Identity: ref.Sender}, true
+	}
 	var person string
 	if occurrence.Name != MessageEvent || json.Unmarshal(occurrence.Data["from"], &person) != nil || !ValidPlatformNumber(person) {
 		return wire.ChannelSender{}, false
 	}
 	return wire.ChannelSender{Channel: Provider, Identity: person}, true
+}
+
+func ProjectAnswer(occurrence *wire.MCPOccurrence, number string) (wire.ProjectChatAnswerReference, bool) {
+	var ref wire.ProjectChatAnswerReference
+	if occurrence.Name != AnswerEvent || len(occurrence.Data) != 5 {
+		return ref, false
+	}
+	for key, out := range map[string]*string{"number": &ref.Number, "from": &ref.Sender, "message": &ref.Message, "question": &ref.Question, "answer": &ref.Option} {
+		if json.Unmarshal(occurrence.Data[key], out) != nil {
+			return ref, false
+		}
+	}
+	ref.Space = ref.Sender
+	return ref, (number == "" || number == ref.Number) && ValidPlatformNumber(ref.Number) && numberRule.MatchString(ref.Sender) &&
+		platformMessageID.MatchString(ref.Message) && wire.ValidProjectChatQuestionID(ref.Question) &&
+		idRule.MatchString(ref.Option) && occurrence.EventId == "whatsapp:answer:"+ref.Number+"#"+ref.Question
 }
 
 func StorePlatformMessage(s *Store, number string, msg *Stored) error {

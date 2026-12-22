@@ -41,9 +41,9 @@ func TestProjectChatAnswerReplaysToItsOriginalWait(t *testing.T) {
 	entry := configured.Connectors[0]
 	topic := *entry.TopicId
 	scope := wire.ProjectDeliveryScope{ProjectId: project, OrganisationId: topic.Organisation()}
-	question := wire.ProjectChatQuestionWait{ID: googlechatmcp.ProjectQuestionPrefix + records.NewUUID(), Session: wire.UUID(records.NewUUID())}
+	question := wire.ProjectChatQuestionWait{ID: wire.ProjectChatQuestionPrefix + records.NewUUID(), Session: wire.UUID(records.NewUUID())}
 	thread, msg := space+"/threads/original", space+"/messages/question"
-	post := wire.ProjectChatQuestionPost{Scope: scope, TopicId: topic, Connector: connector, Revision: entry.Revision,
+	post := wire.ProjectChatQuestionPost{Scope: scope, TopicId: topic, Connector: connector, Provider: googlechatmcp.Provider, Revision: entry.Revision,
 		Question: question, Caller: wire.ConnectorActionUse{Kind: "session", ID: string(question.Session)},
 		Space: space, Thread: &thread, Options: []string{"yes", "no"}}
 	if err := p.s.postProjectChatQuestion(ctx, host, &post); err == nil {

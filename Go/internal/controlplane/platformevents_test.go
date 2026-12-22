@@ -508,6 +508,74 @@ func TestWhatsAppWebhookRequiresCustomerHistoryBeforeCommittingReference(t *test
 		t.Fatalf("message content went into the durable event: %v, %v", record, err)
 	}
 	checkWhatsAppHistoryPeer(t, p, host, route.TopicId, stored)
+	checkWhatsAppProjectAnswer(t, p, host, wire.VerifiedEventTopicId(route.TopicId), func(payload string) int {
+		body = payload
+		return post(secret).Code
+	})
+}
+
+func checkWhatsAppProjectAnswer(t *testing.T, p *plane, host string, topic wire.VerifiedEventTopicId, deliver func(string) int) {
+	t.Helper()
+	ctx := t.Context()
+	const project, recipient, messageID = "whatsapp-project", "15550001234", "wamid.original"
+	current, err := p.s.readEventProject(ctx, project)
+	if err != nil || current == nil || len(current.Connectors) != 1 {
+		t.Fatalf("read project connector: %v, %v", current, err)
+	}
+	connector := current.Connectors[0]
+	dest, route := projectWhatsAppDestination(current, connector.Name)
+	if dest == nil {
+		t.Fatal("the project has no verified WhatsApp destination")
+	}
+	dest.Target.Container = recipient
+	scope := wire.ProjectDeliveryScope{ProjectId: project, OrganisationId: topic.Organisation()}
+	id := wire.ProjectChatQuestionPrefix + records.NewUUID()
+	session := records.NewUUID()
+	post := wire.ProjectChatQuestionPost{Scope: scope, TopicId: topic, Connector: connector.Name, Provider: whatsappmcp.Provider,
+		Revision: connector.Revision, Question: wire.ProjectChatQuestionWait{ID: id, Session: wire.UUID(session)},
+		Space: recipient, Options: []string{"yes", "no"}, Caller: wire.ConnectorActionUse{Kind: "session", ID: session}}
+	grant := wire.ConnectorActionGrant{ID: records.NewUUID(), Connector: connector.Name, Connection: dest.Connection, Revision: connector.Revision,
+		Level: wire.ConnectorToolLevelAllow, Target: dest.Target, Operation: wire.ConnectorActionOperation{Name: whatsappmcp.ProjectAskQuestion, Writes: true},
+		Caller: wire.ConnectorActionCaller{Kind: "session", ID: session, Person: current.Owner, Scope: scope}}
+	if _, err := p.s.setProjectActionGrant(ctx, current.Owner, &wire.ConnectorActionGrantSet{
+		Project: project, ID: grant.ID, Revision: current.Events.GrantRevision, Grant: &grant,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	busSay[wire.Empty](t, p, host, wire.CallProjectsChatQuestion.Name, post)
+	post.Message = new(messageID)
+	busSay[wire.Empty](t, p, host, wire.CallProjectsChatQuestion.Name, post)
+	stamp := time.Now().Add(time.Second).Unix()
+	for _, ref := range []string{"wamid.other", messageID} {
+		body := fmt.Sprintf(`{"object":"whatsapp_business_account","entry":[{"id":"719123","changes":[{"field":"messages",
+			"value":{"metadata":{"phone_number_id":"48123"},"messages":[{"from":%q,"id":"wamid.answer","timestamp":"%d","type":"interactive",
+			"context":{"id":%q},"interactive":{"type":"button_reply","button_reply":{"id":%q,"title":"PRIVATE_ANSWER_LABEL"}}}]}}]}]}`,
+			recipient, stamp, ref, "agents|"+id+"|yes")
+		if status := deliver(body); status != http.StatusOK {
+			t.Fatalf("signed reply returned %d", status)
+		}
+	}
+	checkpoint := p.s.records.Project(project).Events.Subscriptions["webhook:"+string(topic)]
+	if len(checkpoint.Pending) != 2 {
+		t.Fatalf("expected the original text and the bound answer: %+v", checkpoint)
+	}
+	object, err := p.s.cfg.Store.Get(ctx, projectEventSegmentPrefix+checkpoint.Head+".json")
+	if err != nil || object == nil || strings.Contains(string(object.Data), "PRIVATE_ANSWER_LABEL") {
+		t.Fatalf("the stored answer did not contain only references: %v", err)
+	}
+	var segment projectEventSegment
+	if err := json.Unmarshal(object.Data, &segment); err != nil || len(segment.Batch.Events) != 1 {
+		t.Fatalf("invalid answer segment: %v", err)
+	}
+	event := projectEventRecord{Version: projectEventVersion, Occurrence: segment.Batch.Events[0],
+		Routing: projectEventRouting{Organisation: scope.OrganisationId, Project: project, ScopeKind: "project", Connection: route.Connection, Topic: topic}}
+	if err := p.s.processProjectKafkaEvent(ctx, &event); err != nil {
+		t.Fatal(err)
+	}
+	q := p.s.records.Project(project).Events.ChatQuestions[id]
+	if q.Answer == nil || string(q.Answer.Data["message"]) != `"wamid.original"` {
+		t.Fatal("the signed answer did not match the posted question")
+	}
 }
 
 func checkWhatsAppHistoryPeer(t *testing.T, p *plane, host, topic string, stored <-chan wire.WhatsAppProjectMessage) {

@@ -19,6 +19,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/repoalias"
+	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -595,6 +596,9 @@ func (d *Daemon) toldProjectWait(raw json.RawMessage) {
 				return wait.ChatQuestion == nil
 			}
 			answer, ok := googlechatmcp.ProjectAnswer(&delivery.Occurrence, "")
+			if strings.HasPrefix(delivery.Source.ConnectionId, whatsappmcp.Provider+":") {
+				answer, ok = whatsappmcp.ProjectAnswer(&delivery.Occurrence, "")
+			}
 			return ok && wait.ChatQuestion != nil && wait.ChatQuestion.ID == answer.Question
 		}) {
 			continue
