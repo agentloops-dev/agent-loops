@@ -15275,7 +15275,7 @@ export interface ProjectConnector {
  * A project connector's non-secret settings. Credentials are names in the machine's secret store.
  */
 export interface ProjectConnectorDefinition {
-  kind: "email" | "github" | "googlechat";
+  kind: "email" | "github" | "googlechat" | "slack";
   endpoint: string;
   userSecret: string;
   passwordSecret: string;
@@ -20263,6 +20263,8 @@ export interface SlackPlatformRegister {
   workspace: string;
   bot: string;
   channel: string;
+  /** Name of the local bot token secret, without its value. */
+  botTokenSecret?: string;
   webhookSecret: string;
 }
 
@@ -25120,7 +25122,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SkillUpdatesAnswer: { required: ["updates"], optional: [] },
   SkillsListAnswer: { required: ["skills"], optional: [] },
   SkillsListRequest: { required: ["destination"], optional: ["project"] },
-  SlackPlatformRegister: { required: ["projectId", "hook", "app", "workspace", "bot", "channel", "webhookSecret"], optional: [] },
+  SlackPlatformRegister: { required: ["projectId", "hook", "app", "workspace", "bot", "channel", "webhookSecret"], optional: ["botTokenSecret"] },
   SlackPlatformVerify: { required: ["projectId", "hook", "channel", "botTokenSecret", "signingSecret"], optional: [] },
   SlashCommand: { required: ["name"], optional: ["description", "inputHint"] },
   SpendBreakdown: { required: ["byProject", "byEpic", "byFeature"], optional: ["byRuntime", "csv", "byCostCentre"] },

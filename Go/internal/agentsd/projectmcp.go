@@ -11,6 +11,7 @@ import (
 	sdk "github.com/coder/acp-go-sdk"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/mcpcatalog"
+	"github.com/agentloops-dev/agent-loops/Go/internal/slackmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -109,6 +110,10 @@ func (d *Daemon) projectMCPEntries(folder string, secrets map[string]string, fla
 			if entry.Definition.Kind == "googlechat" {
 				use.space = entry.Definition.Endpoint
 			}
+			if entry.Definition.Kind == "slack" {
+				channel, _ := slackmcp.ParseProjectEndpoint(entry.Definition.Endpoint)
+				use.space = channel.Channel
+			}
 			entries = append(entries, sessionEntry{mcpEntry: ready, folder: &folder, cwd: folder, project: use})
 		}
 	}
@@ -149,6 +154,13 @@ func projectConnectorMCP(entry *wire.ProjectConnector, secrets map[string]string
 			{Name: "GOOGLE_CHAT_SUBSCRIPTION", Value: deref(settings.Subscription)},
 		}
 		names = map[string]string{"GOOGLE_CHAT_CREDENTIALS": settings.UserSecret}
+	case "slack":
+		if _, ok := slackmcp.ParseProjectEndpoint(settings.Endpoint); !ok {
+			return mcpEntry{}, nil
+		}
+		command = "slack-mcp"
+		values = []sdk.EnvVariable{{Name: "SLACK_PROJECT_ENDPOINT", Value: settings.Endpoint}}
+		names = map[string]string{"SLACK_BOT_TOKEN": settings.UserSecret}
 	default:
 		return mcpEntry{}, nil
 	}

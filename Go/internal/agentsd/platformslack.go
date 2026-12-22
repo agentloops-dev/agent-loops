@@ -62,6 +62,7 @@ func (d *Daemon) verifySlackPlatform(ctx context.Context, request *wire.SlackPla
 	raw, err := (*ask)(work, wire.CallConnectorsSlackPlatformRegister.Name, wire.SlackPlatformRegister{
 		ProjectId: request.ProjectId, Hook: request.Hook, WebhookSecret: signing,
 		App: channel.App, Workspace: channel.Workspace, Bot: channel.Bot, Channel: channel.Channel,
+		BotTokenSecret: &request.BotTokenSecret,
 	})
 	if err != nil {
 		return route, err

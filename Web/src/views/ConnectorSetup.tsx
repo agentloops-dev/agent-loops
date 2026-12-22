@@ -241,13 +241,13 @@ function ProjectPollingConnectors({ store, project, sourceRevision, health, refr
 
   return (
     <>
-      <h2 class="setup-heading">Project polling connectors</h2>
+      <h2 class="setup-heading">Project connectors</h2>
       <div class="setup-card">
         {entries.map((entry) => <div class="setup-row" key={entry.name}>
-          <div class="grow"><p class="strong">{entry.name}</p>
+          <div class="grow"><p class="strong">{entry.definition.kind === "slack" ? "Slack" : entry.name}</p>
             <p class="quiet small">{projectConnectorStatus(health.find((state) => state.name === entry.name))}</p>
             {entry.topicId && <p class="quiet small">Event topic <code>{entry.topicId}</code></p>}</div>
-          <button onClick={() => setEditing(entry)} disabled={busy}>Edit…</button>
+          {entry.definition.kind !== "slack" && <button onClick={() => setEditing(entry)} disabled={busy}>Edit…</button>}
         </div>)}
         <button onClick={() => setEditing({ name: "", revision: 0, definition: {
           kind: "email", endpoint: "", userSecret: "", passwordSecret: "",

@@ -41,6 +41,11 @@ func (s *Service) registerProjectEventRoute(ctx context.Context, user, project, 
 }
 
 func (s *Service) registerNamedProjectEventRoute(ctx context.Context, user, project, connection, source, label string) (string, error) {
+	return s.registerProjectEventRouteWithTools(ctx, user, project, connection, source, label, nil)
+}
+
+func (s *Service) registerProjectEventRouteWithTools(ctx context.Context, user, project, connection, source, label string,
+	definition *wire.ProjectConnectorDefinition) (string, error) {
 	record := s.records.Project(project)
 	if record == nil || user == "" || record.Owner != user {
 		return "", fail(notPermitted, "Only the project's owner can register an event route.")
@@ -56,29 +61,40 @@ func (s *Service) registerNamedProjectEventRoute(ctx context.Context, user, proj
 	err = store.RetryConflicts(5, errors.New("project event route changed during registration"), func() error {
 		_, err := s.records.ChangeProject(ctx, project, func(current *records.Project) (*records.Project, error) {
 			next, err := addProjectEventRoute(current, user, organisation, topic, connection, source)
-			if err != nil || label == "" {
+			if err != nil {
 				return next, err
 			}
-			if next == nil && current != nil && current.Events != nil {
-				if current.Events.Routes[topic].Label == label {
-					return nil, nil
-				}
-				copy := *current
-				events := *current.Events
-				events.Routes = maps.Clone(events.Routes)
-				copy.Events = &events
-				next = &copy
+			next = labelProjectEventRoute(current, next, topic, label)
+			if definition == nil {
+				return next, nil
 			}
-			route := next.Events.Routes[topic]
-			if route.Label != label {
-				route.Label, route.Revision = label, int64(current.Rev)+1
-			}
-			next.Events.Routes[topic] = route
-			return next, nil
+			return attachPlatformProjectTools(current, next, topic, definition)
 		})
 		return err
 	})
 	return topic, err
+}
+
+func labelProjectEventRoute(current, next *records.Project, topic, label string) *records.Project {
+	if label == "" {
+		return next
+	}
+	if next == nil && current != nil && current.Events != nil {
+		if current.Events.Routes[topic].Label == label {
+			return nil
+		}
+		copy := *current
+		events := *current.Events
+		events.Routes = maps.Clone(events.Routes)
+		copy.Events = &events
+		next = &copy
+	}
+	route := next.Events.Routes[topic]
+	if route.Label != label {
+		route.Label, route.Revision = label, int64(current.Rev)+1
+	}
+	next.Events.Routes[topic] = route
+	return next
 }
 
 func addProjectEventRoute(current *records.Project, user, organisation, topic, connection, source string) (*records.Project, error) {

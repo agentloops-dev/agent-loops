@@ -43,9 +43,19 @@ func run() int {
 	defer stop()
 
 	workspace := &slackmcp.Workspace{BotToken: os.Getenv("SLACK_BOT_TOKEN"), AppToken: os.Getenv("SLACK_APP_TOKEN")}
+	if endpoint := os.Getenv("SLACK_PROJECT_ENDPOINT"); endpoint != "" {
+		project, ok := slackmcp.ParseProjectEndpoint(endpoint)
+		if !ok {
+			fmt.Fprintln(os.Stderr, "slack-mcp: the project Slack endpoint is invalid")
+			return 2
+		}
+		workspace.Project = &project
+	}
 	inbox := slackmcp.NewInbox()
 	listener := &slackmcp.Listener{Workspace: workspace, Inbox: inbox, Logger: logger}
-	go listener.Run(ctx)
+	if workspace.Project == nil {
+		go listener.Run(ctx)
+	}
 	front := slackmcp.NewFront(buildinfo.Version, &slackmcp.Events{Workspace: workspace, Inbox: inbox, Listener: listener}, slackmcp.NewServer(buildinfo.Version, workspace))
 	// A signal ends it at once: the front would otherwise wait on stdin.
 	go func() {

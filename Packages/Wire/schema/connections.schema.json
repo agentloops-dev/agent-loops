@@ -2537,6 +2537,7 @@
         "workspace": { "type": "string" },
         "bot": { "type": "string" },
         "channel": { "type": "string" },
+        "botTokenSecret": { "type": "string", "description": "Name of the local bot token secret, without its value." },
         "webhookSecret": { "type": "string" }
       },
       "required": ["projectId", "hook", "app", "workspace", "bot", "channel", "webhookSecret"],

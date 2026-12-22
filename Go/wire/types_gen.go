@@ -20599,6 +20599,9 @@ type SlackPlatformRegister struct {
 
 	Channel string `json:"channel"`
 
+	// Name of the local bot token secret, without its value.
+	BotTokenSecret *string `json:"botTokenSecret,omitzero"`
+
 	WebhookSecret string `json:"webhookSecret"`
 }
 

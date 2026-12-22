@@ -22,7 +22,11 @@ const Instructions = "One Slack workspace, as its bot. Events: message.received,
 // NewServer is the server behind the front: it answers initialize and ping, and has the tools.
 func NewServer(version string, w *Workspace) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "slack-mcp", Title: "Slack", Version: version}, nil)
-	AddTools(server, w)
+	if w.Project == nil {
+		AddTools(server, w)
+	} else {
+		AddProjectTools(server, w, w.Project.Channel)
+	}
 	return server
 }
 
@@ -30,5 +34,9 @@ func NewServer(version string, w *Workspace) *mcp.Server {
 func NewFront(version string, events *Events, upstream *mcp.Server) *mcpevents.Front {
 	front := mcpevents.Front{Events: events, List: eventsList, Upstream: upstream,
 		Name: "slack-mcp", Title: "Slack", Version: version, Instructions: Instructions}
+	if events.Workspace.Project != nil {
+		front.List = func() map[string]any { return map[string]any{"events": []any{}} }
+		front.Instructions = "Use authorised Slack tools for the project channel. The control plane receives the channel's events."
+	}
 	return &front
 }

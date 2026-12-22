@@ -15,11 +15,11 @@ struct ProjectPollingConnectorsCard: View {
     var body: some View {
         if entries != nil || problem != nil {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Project polling connectors").appText(.fine).fontWeight(.semibold)
+                Text("Project connectors").appText(.fine).fontWeight(.semibold)
                 ForEach(entries ?? []) { connector in
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(connector.name).fontWeight(.semibold)
+                            Text(connector.definition.kind == "slack" ? "Slack" : connector.name).fontWeight(.semibold)
                             Text(health.first { $0.name == connector.name }?.words ?? "Waiting for this machine")
                                 .appText(.fine).foregroundStyle(.secondary)
                             if let topic = connector.topicId {
@@ -27,7 +27,9 @@ struct ProjectPollingConnectorsCard: View {
                             }
                         }
                         Spacer()
-                        Button("Edit…") { editing = connector }
+                        if connector.definition.kind != "slack" {
+                            Button("Edit…") { editing = connector }
+                        }
                     }
                 }
                 if entries != nil {

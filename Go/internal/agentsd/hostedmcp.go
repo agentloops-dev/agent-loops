@@ -453,7 +453,7 @@ func (d *Daemon) postHosted(w http.ResponseWriter, r *http.Request, h *hostedSer
 }
 
 func (d *Daemon) authorizedHostedSessionCall(r *http.Request, server *hostedServer, call *message) (json.RawMessage, *Error) {
-	if server.project != nil && (server.project.kind == "email" || server.project.kind == "googlechat") {
+	if server.project != nil && (server.project.kind == "email" || server.project.kind == "googlechat" || server.project.kind == "slack") {
 		if call.Method == "tools/call" {
 			if _, err := d.hostedReady(server); err != nil {
 				return nil, err

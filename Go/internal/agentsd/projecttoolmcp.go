@@ -13,6 +13,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/emailmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
+	"github.com/agentloops-dev/agent-loops/Go/internal/slackmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -70,6 +71,11 @@ func projectToolScope(connector *projectMCPUse, tool *projectToolCall) (wire.Con
 		return check, err
 	case "googlechat":
 		operation, thread, err := googlechatmcp.ProjectToolScope(connector.space, tool.Name, tool.Arguments)
+		check.Action.Operation, check.Action.Item = operation, thread
+		check.Containers = []string{connector.space}
+		return check, err
+	case "slack":
+		operation, thread, err := slackmcp.ProjectToolScope(connector.space, tool.Name, tool.Arguments)
 		check.Action.Operation, check.Action.Item = operation, thread
 		check.Containers = []string{connector.space}
 		return check, err

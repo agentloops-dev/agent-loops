@@ -281,9 +281,14 @@ func TestSlackPlatformWebhookSeparatesChannelAndSender(t *testing.T) {
 		})
 		route, err := p.s.registerSlackPlatform(t.Context(), host, &wire.SlackPlatformRegister{
 			ProjectId: project, Hook: hook, App: "A123", Workspace: "T123", Bot: "B123", Channel: channel, WebhookSecret: secret,
+			BotTokenSecret: new("SLACK_BOT_TOKEN"),
 		})
 		if err != nil || route.TopicId == "" {
 			t.Fatalf("register %s: %+v, %v", project, route, err)
+		}
+		connectors, err := p.s.machineProjectConnectors(t.Context(), host, project)
+		if err != nil || len(connectors.Connectors) != 1 || connectors.Connectors[0].Definition.Endpoint != "T123/"+channel+"/A123/B123" {
+			t.Fatalf("registered tool scope for %s: %+v, %v", project, connectors, err)
 		}
 	}
 	link := linkRecord{Channel: "slack", Identity: "T123/U111", User: origin, ApprovedBy: origin, ApprovedAt: records.Now()}

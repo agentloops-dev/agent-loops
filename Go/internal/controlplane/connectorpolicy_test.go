@@ -36,7 +36,7 @@ func TestProjectGoogleChatGrantSeparatesThreadReplyAndSend(t *testing.T) {
 	level := func(operation wire.ConnectorActionOperation, container string, item *string) wire.ConnectorToolLevel {
 		request := wire.ConnectorActionCheck{Project: project.ID, Connector: entry.Name, Revision: entry.Revision,
 			Action: wire.ConnectorActionUse{Kind: "session", ID: actor, Operation: operation, Item: item}, Containers: []string{container}}
-		return s.projectGoogleChatGrantLevel(project, "machine", &request, destination)
+		return s.projectMessagingGrantLevel(project, "machine", &request, destination)
 	}
 	if level(reply, space, &thread) != wire.ConnectorToolLevelAllow || level(reply, space, new(space+"/threads/456")) != wire.ConnectorToolLevelOff ||
 		level(reply, "spaces/BBB", &thread) != wire.ConnectorToolLevelOff ||

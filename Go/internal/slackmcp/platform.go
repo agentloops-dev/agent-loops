@@ -38,6 +38,19 @@ func (c PlatformChannel) Valid() bool {
 		platformBot.MatchString(c.Bot) && platformChannel.MatchString(c.Channel)
 }
 
+func (c PlatformChannel) ProjectEndpoint() string {
+	return strings.Join([]string{c.Workspace, c.Channel, c.App, c.Bot}, "/")
+}
+
+func ParseProjectEndpoint(endpoint string) (PlatformChannel, bool) {
+	parts := strings.Split(endpoint, "/")
+	if len(parts) != 4 {
+		return PlatformChannel{}, false
+	}
+	channel := PlatformChannel{Workspace: parts[0], Channel: parts[1], App: parts[2], Bot: parts[3]}
+	return channel, channel.Valid()
+}
+
 // VerifyPlatformChannel verifies the App identity and the bot's access before
 // its administrator sends any route registration to the control plane.
 func VerifyPlatformChannel(ctx context.Context, client *slack.Client, channel string) (PlatformChannel, error) {

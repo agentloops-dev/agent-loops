@@ -14,7 +14,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/emailmcp"
-	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -109,6 +108,16 @@ func (s *Service) projectActionGrantOptions(ctx context.Context, project *record
 		}
 	}
 	for i := range project.Connectors {
+		if destination, route := projectSlackDestination(project, project.Connectors[i].Name); destination != nil {
+			active, err := s.platformEventSourceActive(ctx, route)
+			if err != nil {
+				return out, err
+			}
+			if active {
+				out.Destinations = append(out.Destinations, *destination)
+			}
+			continue
+		}
 		if destination := projectGoogleChatDestination(project, project.Connectors[i].Name); destination != nil {
 			out.Destinations = append(out.Destinations, *destination)
 			continue
@@ -224,10 +233,13 @@ func (s *Service) projectGrantTargetActive(ctx context.Context, project *records
 			string(*entry.TopicId) == grant.Target.Account && grant.Target.Item == nil && valid &&
 			folder == grant.Target.Container && grant.Caller.Kind != "person" && projectMailOperationValid(&grant.Operation), nil
 	case "googlechat":
-		destination := projectGoogleChatDestination(project, grant.Connector)
-		return destination != nil && destination.Revision == grant.Revision && destination.Connection == grant.Connection &&
-			grant.Target.Account == destination.Target.Account && grant.Target.Container == destination.Target.Container &&
-			grant.Caller.Kind != "person" && googlechatmcp.ValidProjectAction(grant.Target.Container, &grant.Operation, grant.Target.Item, true), nil
+		return validMessagingGrant(projectGoogleChatDestination(project, grant.Connector), grant), nil
+	case "slack":
+		destination, route := projectSlackDestination(project, grant.Connector)
+		if !validMessagingGrant(destination, grant) {
+			return false, nil
+		}
+		return s.platformEventSourceActive(ctx, route)
 	default:
 		return false, nil
 	}
@@ -275,7 +287,13 @@ func (s *Service) checkProjectConnectorAction(ctx context.Context, host string, 
 		return wire.ConnectorToolLevelOff, fail(notPermitted, "This machine has no registered folder in the project.")
 	}
 	if destination := projectGoogleChatDestination(project, request.Connector); destination != nil {
-		return s.projectGoogleChatGrantLevel(project, host, request, destination), nil
+		return s.projectMessagingGrantLevel(project, host, request, destination), nil
+	}
+	if destination, route := projectSlackDestination(project, request.Connector); destination != nil {
+		if active, err := s.platformEventSourceActive(ctx, route); err != nil || !active {
+			return wire.ConnectorToolLevelOff, err
+		}
+		return s.projectMessagingGrantLevel(project, host, request, destination), nil
 	}
 	return s.projectMailGrantLevel(project, host, request), nil
 }

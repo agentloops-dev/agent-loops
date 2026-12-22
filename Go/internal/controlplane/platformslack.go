@@ -66,6 +66,13 @@ func (s *Service) registerSlackPlatform(ctx context.Context, host string, reques
 	if !records.IsUUID(request.Hook) || !channel.Valid() || len(request.WebhookSecret) == 0 || len(request.WebhookSecret) > 1024 {
 		return response, fail(invalidParams, "Give the verified Slack App, channel and inbound signing secret.")
 	}
+	var definition *wire.ProjectConnectorDefinition
+	if request.BotTokenSecret != nil {
+		if !projectConnectorSecret.MatchString(*request.BotTokenSecret) {
+			return response, fail(invalidParams, "Give a valid local name for the Slack bot token secret.")
+		}
+		definition = &wire.ProjectConnectorDefinition{Kind: "slack", Endpoint: channel.ProjectEndpoint(), UserSecret: *request.BotTokenSecret}
+	}
 	key := slackPlatformKey(request.Hook)
 	source := request.Workspace + "/" + request.Channel
 	err = store.RetryConflicts(5, errors.New("slack app changed during registration"), func() error {
@@ -74,8 +81,8 @@ func (s *Service) registerSlackPlatform(ctx context.Context, host string, reques
 	if err != nil {
 		return response, err
 	}
-	response.TopicId, err = s.registerNamedProjectEventRoute(ctx, admin, request.ProjectId,
-		"slack:"+strings.ToLower(request.Hook), source, request.Channel)
+	response.TopicId, err = s.registerProjectEventRouteWithTools(ctx, admin, request.ProjectId,
+		"slack:"+strings.ToLower(request.Hook), source, request.Channel, definition)
 	if err == nil {
 		s.projectsChanged(request.ProjectId, false)
 	}
