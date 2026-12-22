@@ -393,6 +393,8 @@ the web page shows four rows with four different levels.
 
 ## Assumptions
 
+- Projects subscribe directly to approved connector sources in the first release.
+  Shared dispatcher projects and workflow publishing to other projects are follow-up work.
 - GitHub goes first, then WhatsApp and Slack, then GitLab, Linear and Jira. Sentry and
   Better Stack stay as polling user or project connectors.
 - The control-plane bus carries published machine, person, project and organisation

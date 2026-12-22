@@ -797,6 +797,10 @@ routing information. The endpoints alone open tool arguments and results. See
 
 ## Rollout and operating limits
 
+Projects subscribe directly to the approved sources they need. A shared dispatcher
+project that reads an event and publishes a new event to another project is deferred.
+It can build on the same topic, authorisation and workflow claim rules later.
+
 1. **GitHub delivery and claims.** Start with the smallest event set whose poll and
    webhook IDs agree in fixtures. Verify installation setup and multiple projects for one
    repository on a scratch control plane. Use the project-scoped admission path before
