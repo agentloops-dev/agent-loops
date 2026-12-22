@@ -783,6 +783,7 @@ public enum Capability {
         "worktrees/remove": "worktrees/1",
         "worktrees/removeBuildOutput": "worktrees/1",
         "achievements/changed": "achievements/1",
+        "agent/artifactPublished": "agent/1",
         "agent/changed": "agent/1",
         "agent/elicitation": "agent/1",
         "agent/entry": "agent/1",

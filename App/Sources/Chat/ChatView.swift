@@ -121,6 +121,12 @@ struct ChatView: View {
                 AppViewFullscreen(host: host)
             }
         }
+        .onChange(of: (popped?.work ?? model.work).artifactPublished) { _, published in
+            guard let published, published.agentID == agent?.id else { return }
+            states.state(for: published.agentID).publishedArtifact = published
+            frame.pane = .storedArtifact
+            if !frame.isOpen { frame.open() }
+        }
         .onChange(of: agent?.id) {
             views.tearDownAll()
         }

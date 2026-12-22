@@ -1,6 +1,12 @@
 import Foundation
 
 public extension DaemonAPI {
+    struct ArtifactPublishedNotification: Codable, Equatable, Sendable {
+        public let agentID: UUID
+        public let project: String
+        public let versionRef: String
+    }
+
     struct ArtifactBranchHeads: Codable, Sendable {
         public let head: String
         public let heads: [String]?

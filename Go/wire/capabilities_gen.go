@@ -782,6 +782,7 @@ var HostCapabilities = pairs([][2]string{
 	{"worktrees/remove", "worktrees/1"},
 	{"worktrees/removeBuildOutput", "worktrees/1"},
 	{"achievements/changed", "achievements/1"},
+	{"agent/artifactPublished", "agent/1"},
 	{"agent/changed", "agent/1"},
 	{"agent/elicitation", "agent/1"},
 	{"agent/entry", "agent/1"},
@@ -843,6 +844,7 @@ var HostCapabilities = pairs([][2]string{
 // HostNotifications is each notification in daemon.openrpc.json: what its server sends, not serves.
 var HostNotifications = set([]string{
 	"achievements/changed",
+	"agent/artifactPublished",
 	"agent/changed",
 	"agent/elicitation",
 	"agent/entry",

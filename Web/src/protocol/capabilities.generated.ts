@@ -784,6 +784,7 @@ export const HostCapabilities: Readonly<Record<string, Capability>> = {
   "worktrees/remove": Capability.worktrees1,
   "worktrees/removeBuildOutput": Capability.worktrees1,
   "achievements/changed": Capability.achievements1,
+  "agent/artifactPublished": Capability.agent1,
   "agent/changed": Capability.agent1,
   "agent/elicitation": Capability.agent1,
   "agent/entry": Capability.agent1,

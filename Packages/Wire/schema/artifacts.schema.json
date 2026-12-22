@@ -526,6 +526,23 @@
       ],
       "additionalProperties": false
     },
+    "ArtifactPublishedNotification": {
+      "type": "object",
+      "description": "A session published a stored artifact version.",
+      "properties": {
+        "agentID": {
+          "$ref": "core.schema.json#/definitions/UUID"
+        },
+        "project": {
+          "type": "string"
+        },
+        "versionRef": {
+          "type": "string",
+          "description": "The immutable reference to the version that was published."
+        }
+      },
+      "required": ["agentID", "project", "versionRef"]
+    },
     "ArtifactPut": {
       "type": "object",
       "description": "artifacts/put: a new version of an artifact, or its first, which makes the record. At most 64 layers and 24 MiB in all.",

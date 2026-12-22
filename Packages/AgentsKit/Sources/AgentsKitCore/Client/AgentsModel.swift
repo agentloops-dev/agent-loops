@@ -319,12 +319,16 @@ public final class AgentsModel {
     @ObservationIgnored private var titles: [UUID: String] = [:]
     private var titlesRevision = 0
 
+    /// The latest publication in the chat on screen. Publications are live events.
+    public private(set) var artifactPublished: DaemonAPI.ArtifactPublishedNotification?
+
     /// Which agent's transcript is in hand. Entries for anything else are not ours to
     /// keep: the reader is not looking at them and the next selection reloads anyway.
     public var watching: UUID? {
         didSet {
             guard watching != oldValue else { return }
             if let oldValue, let left = shownTranscript(of: oldValue) { onLeavingChat?(left) }
+            artifactPublished = nil
             shown.id = watching
             clearTranscript()
             // A prompt the host took is in the transcript the next chat loads (#4814).
@@ -660,6 +664,7 @@ public final class AgentsModel {
         case storeNotesChanged(DaemonAPI.StoreNotes)
         case achievementsChanged(Achievements)
         case multiplierChanged(DaemonAPI.Multiplier)
+        case artifactPublished(DaemonAPI.ArtifactPublishedNotification)
         case showFile(DaemonAPI.ShowFileNotification)
         case resuming(DaemonAPI.ResumingNotification)
         case terminalOutput(DaemonAPI.TerminalOutputNotification)
@@ -684,7 +689,8 @@ public final class AgentsModel {
             (try? params?.decode(type)).map(wrap) ?? .unreadable
         }
         if let showing, method == DaemonAPI.Notification.agentEntry || method == DaemonAPI.Notification.agentTerminalOutput
-            || method == DaemonAPI.Notification.desktopControlLiveFrame || method == DaemonAPI.Notification.liveFrame {
+            || method == DaemonAPI.Notification.desktopControlLiveFrame || method == DaemonAPI.Notification.liveFrame
+            || method == DaemonAPI.Notification.agentArtifactPublished {
             let agentID = params?["agentID"]?.stringValue.flatMap(UUID.init(uuidString:))
             guard let agentID, agentID == showing || alsoShowing.contains(agentID) else { return .skipped }
         }
@@ -726,6 +732,8 @@ public final class AgentsModel {
         case DaemonAPI.Notification.storeNotesChanged: return decode(DaemonAPI.StoreNotes.self, Update.storeNotesChanged)
         case DaemonAPI.Notification.achievementsChanged: return decode(Achievements.self, Update.achievementsChanged)
         case DaemonAPI.Notification.multiplierChanged: return decode(DaemonAPI.Multiplier.self, Update.multiplierChanged)
+        case DaemonAPI.Notification.agentArtifactPublished:
+            return decode(DaemonAPI.ArtifactPublishedNotification.self, Update.artifactPublished)
         case DaemonAPI.Notification.agentShowFile: return decode(DaemonAPI.ShowFileNotification.self, Update.showFile)
         case DaemonAPI.Notification.agentResuming: return decode(DaemonAPI.ResumingNotification.self, Update.resuming)
         case DaemonAPI.Notification.agentTerminalOutput: return decode(DaemonAPI.TerminalOutputNotification.self, Update.terminalOutput)
@@ -964,6 +972,10 @@ public final class AgentsModel {
         case .multiplierChanged(let multiplier):
             replaceMultiplier(multiplier)
             merges.heard(multiplier)
+
+        case .artifactPublished(let notification):
+            guard notification.agentID == watching else { return }
+            artifactPublished = notification
 
         case .showFile(let notification):
             filesToShow[notification.agentID] = notification.file

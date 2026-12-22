@@ -455,6 +455,7 @@ var CallWorktreesList = Method[WorktreesListRequest, WorktreesListResponse]{"wor
 var CallWorktreesRemove = Method[WorktreeRemovalRequest, WorktreeRemoved]{"worktrees/remove"}
 var CallWorktreesRemoveBuildOutput = Method[WorktreeRemovalRequest, BuildOutputRemoved]{"worktrees/removeBuildOutput"}
 var NotifyAchievementsChanged = Notification[Achievements]{"achievements/changed"}
+var NotifyAgentArtifactPublished = Notification[ArtifactPublishedNotification]{"agent/artifactPublished"}
 var NotifyAgentChanged = Notification[Agent]{"agent/changed"}
 var NotifyAgentElicitation = Notification[ElicitationNotification]{"agent/elicitation"}
 var NotifyAgentEntry = Notification[EntryNotification]{"agent/entry"}
