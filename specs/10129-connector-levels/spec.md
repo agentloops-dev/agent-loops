@@ -16,7 +16,7 @@ control.agentloops.com. github.<x>.com would speak to agentloops-control.<x>.com
 
 ## Context
 
-The approved [connector routing review](routing.md) gives the source, destination, and
+The approved [connector routing review](technical-design.md#connector-routes) gives the source, destination, and
 matching rules for each catalog entry.
 The [technical design](technical-design.md) describes scoped delivery, payload protection,
 and the contracts to verify with go2lean.
@@ -272,7 +272,7 @@ the web page shows four rows with four different levels.
   event only within that organisation. Repository and tracker events go only to projects
   registered for the source. Chat messages go only to linked people. Chat answers go
   only to the original wait and require an authorised respondent. An event without a
-  matching route MUST be discarded. See [connector routing](routing.md) for each source.
+  matching route MUST be discarded. See [connector routing](technical-design.md#connector-routes) for each source.
 - **FR-015**: An event from a platform connector MUST start work only when its actor has
   access to the object (#60 decision 2), unless the workflow says otherwise.
 - **FR-016**: The machine that runs the work MUST read anything more than the envelope (a
