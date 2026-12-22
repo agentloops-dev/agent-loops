@@ -88,7 +88,6 @@ struct PagePane: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             default:
                 LivePage(text: text, url: url, line: state.openLine,
-                         agentName: RuntimeCatalog.runtime(id: agent.runtimeID)?.name ?? agent.runtimeID,
                          folderEvent: model.files.anyChange[agent.id] ?? 0,
                          reconnection: readAfterReconnecting,
                          place: place(for: url))

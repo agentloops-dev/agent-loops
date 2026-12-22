@@ -15,47 +15,24 @@ struct PageFollowerTests {
         return page
     }
 
-    private func typedOut(_ page: inout PageFollower) {
-        while page.tick() {}
-    }
-
     // MARK: Following the agent
 
     @Test func loadingSplitsIntoPassages() {
         let page = loaded(three)
         #expect(page.passages.map(\.source) == ["# Title", "One.", "Two."])
-        #expect(page.revealing == nil)
     }
 
-    @Test func aWriteQueuesItsBlocksForOneCaretInDocumentOrder() {
+    @Test func aWriteShowsWholeAtOnceAndTakesTheViewToItsFirstChange() {
         var page = loaded(three)
         let effects = page.follow("# Title\n\nOne, more.\n\nTwo.\n\nThree.\n")
-        #expect(effects.isEmpty, "the caret takes the view; nothing needs moving by hand")
-        #expect(page.revealing?.index == 1)
-        #expect(page.pending.map(\.index) == [3])
-        // The rewritten block types from where it stopped agreeing, not from the top.
-        #expect(page.shown(1) == "One")
-        // The appended block is not on the page until its turn.
-        #expect(page.shown(3) == "")
-        typedOut(&page)
-        #expect(page.shown(1) == "One, more.")
-        #expect(page.shown(3) == "Three.")
+        // No caret types it in (#10157): every passage is on the page as written.
+        #expect(page.passages.map(\.source) == ["# Title", "One, more.", "Two.", "Three."])
+        #expect(effects == [.scroll(to: 1)])
     }
 
-    @Test func aSecondWriteCompletesTheFirstBeforeQueueingItsOwn() {
+    @Test func aDeletionMovesTheView() {
         var page = loaded(three)
-        _ = page.follow("# Title\n\nOne, more and more and more.\n\nTwo.\n")
-        #expect(page.revealing?.index == 1)
-        _ = page.follow("# Title\n\nOne, more and more and more.\n\nTwo, again.\n")
-        #expect(page.revealing?.index == 2, "one caret: the first block was completed, not raced")
-        #expect(page.shown(1) == "One, more and more and more.")
-    }
-
-    @Test func aDeletionHasNothingToTypeAndMovesTheViewByHand() {
-        var page = loaded(three)
-        // The last passage goes: nothing is left to type, so the view is moved.
         let effects = page.follow("# Title\n\nOne.\n")
-        #expect(page.revealing == nil)
         #expect(effects.count == 1)
         guard case .scroll = effects.first else { Issue.record("no scroll"); return }
     }
@@ -64,15 +41,6 @@ struct PageFollowerTests {
         let page = loaded(three)
         #expect(page.index(containing: 3) == 1)
         #expect(page.index(containing: 5) == 2)
-    }
-
-    @Test func openingAPassageBeingTypedGivesItWholeAndMovesTheCaretOn() {
-        var page = loaded(three)
-        _ = page.follow("# Title\n\nOne, more.\n\nTwo, more.\n")
-        #expect(page.revealing?.index == 1)
-        _ = page.begin(1)
-        #expect(page.editing?.draft == "One, more.")
-        #expect(page.revealing?.index == 2)
     }
 
     // MARK: Typing
@@ -88,7 +56,6 @@ struct PageFollowerTests {
 
         let echo = page.follow(document)
         #expect(echo.isEmpty)
-        #expect(page.revealing == nil)
         #expect(page.editing?.index == 1, "the editor stays open through its own echo")
     }
 

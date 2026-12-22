@@ -1,7 +1,7 @@
 // A live page (071 US4 scenarios 3–4; LivePage.swift and PagePane.swift): a Markdown file the
 // agent shows, drawn passage by passage, read again each time the host says its folder changed.
-// What changed is typed in by the agent's caret, one passage after another, and the view follows
-// the caret (#1236, the window's PageFollower; model/caret.ts). The person clicks a passage to type in it; what
+// What changed is shown whole at once, and the view goes to the first passage that changed, as the
+// window's PageFollower does; no caret types it in (#10157). The person clicks a passage to type in it; what
 // they type is merged with whatever the agent wrote meanwhile (PassageMerge) and written back
 // through `artifact/write`, as the window writes it. While they type, the page doesn't move.
 import { useSignal } from "@preact/signals";
@@ -9,7 +9,6 @@ import { useEffect, useMemo, useRef } from "preact/hooks";
 import type { FileReading, FileStamp } from "../protocol/generated";
 import type { Store } from "../model/store";
 import { describe } from "../model/errors";
-import { idle, reveal, shown as shownOf, skip, tick, typingTick, type Caret } from "../model/caret";
 import { pictureFromReading } from "../model/pageImage";
 import { indexContaining, merge, split, type Passage } from "../model/passages";
 import { Markdown, type PageImages, type PageLinks } from "../render/markdown";
@@ -60,10 +59,8 @@ export function LiveDocument({ store, host, agentID, path, line, source, opens }
   const editing = useSignal<Editing | null>(null);
   const theirs = useSignal<string | null>(null);
   const marked = useSignal<Set<number>>(new Set());
-  const caret = useSignal<Caret>(idle);
   // How large the page's text is drawn, and ⌘+, ⌘− and ⌘0 while it is shown (#1419).
   const zoom = usePageZoom();
-  const typist = useRef<ReturnType<typeof setInterval> | null>(null);
   const saving = useRef<ReturnType<typeof setTimeout> | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const later = (run: () => void, ms: number) => {
@@ -77,7 +74,6 @@ export function LiveDocument({ store, host, agentID, path, line, source, opens }
     for (const timer of timers.current) clearTimeout(timer);
     timers.current = [];
     if (saving.current) clearTimeout(saving.current);
-    if (typist.current) clearInterval(typist.current);
   }, []);
   const container = useRef<HTMLDivElement>(null);
   const folder = path.slice(0, path.lastIndexOf("/")) || "/";
@@ -109,18 +105,13 @@ export function LiveDocument({ store, host, agentID, path, line, source, opens }
       }
       const before = was.kind === "text" ? split(was.text) : [];
       loaded.value = { kind: "text", text: r.text, stamp: r.stamp, truncated: r.isTruncated };
-      // What changed is queued for the caret, which takes the view to each passage as it reaches
-      // it. A write is not marked as well: the caret typing it in says where it changed, as on the
-      // window. Only a change with nothing to type, a deletion, moves the view by hand.
+      // The view goes to the first passage that changed, unless the person is typing. A write is
+      // not marked as well: the view going there says where it changed, as on the window.
       const after = split(r.text);
       const changed = after.map((p, i) => (before[i]?.source === p.source ? -1 : i)).filter((i) => i >= 0);
       if (after.length < before.length) changed.push(after.length);
-      if (changed.length && was.kind === "text") {
-        const typing = editing.peek()?.index;
-        const queued = reveal(before.map((p) => p.source), after.map((p) => p.source), changed.filter((i) => i !== typing));
-        caret.value = queued;
-        if (queued.revealing) startTyping();
-        else if (typing === undefined) go(Math.min(changed[0]!, Math.max(0, after.length - 1)));
+      if (changed.length && was.kind === "text" && !editing.peek()) {
+        go(Math.min(changed[0]!, Math.max(0, after.length - 1)));
       }
     } catch (error) {
       if (n !== reads.current) return;
@@ -133,23 +124,6 @@ export function LiveDocument({ store, host, agentID, path, line, source, opens }
     }
   };
 
-  // The caret's beat: typingStep characters every typingTick, until nothing is left to type.
-  const startTyping = () => {
-    if (typist.current) return;
-    typist.current = setInterval(() => {
-      const now = loaded.peek();
-      const sources = now.kind === "text" ? split(now.text).map((p) => p.source) : [];
-      caret.value = tick(caret.peek(), sources);
-      if (!caret.peek().revealing && typist.current) { clearInterval(typist.current); typist.current = null; }
-    }, typingTick);
-  };
-
-  // The view follows the caret from passage to passage, and stays put while the person types.
-  const typingAt = caret.value.revealing?.index;
-  useEffect(() => {
-    if (typingAt !== undefined && !editing.peek()) go(typingAt);
-  }, [typingAt]);
-
   const go = (index: number) => {
     requestAnimationFrame(() => container.current?.querySelector(`[data-passage="${index}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
   };
@@ -157,7 +131,6 @@ export function LiveDocument({ store, host, agentID, path, line, source, opens }
   useEffect(() => {
     loaded.value = { kind: "reading" };
     editing.value = null;
-    caret.value = idle;
     const unwatch = page.watch();
     void read();
     return unwatch;
@@ -215,9 +188,7 @@ export function LiveDocument({ store, host, agentID, path, line, source, opens }
     else editing.value = null;
   };
 
-  // Opened while the caret is in it, or waiting for it: the person gets it whole at once.
   const open = (passage: Passage, index: number) => {
-    caret.value = skip(caret.peek(), index);
     editing.value = { base: text, mine: passage, index, draft: passage.source };
   };
 
@@ -273,8 +244,7 @@ export function LiveDocument({ store, host, agentID, path, line, source, opens }
             );
           }
           return (
-            <div key={index} data-passage={index} class={`passage${marked.value.has(index) ? " marked" : ""}${passage.isHeading ? " heading" : ""}${typingAt === index ? " typing" : ""}`}
-              aria-busy={typingAt === index ? true : undefined}
+            <div key={index} data-passage={index} class={`passage${marked.value.has(index) ? " marked" : ""}${passage.isHeading ? " heading" : ""}`}
               role={canEdit ? "button" : undefined} tabIndex={canEdit ? 0 : undefined}
               title={canEdit ? "Click to edit this passage" : undefined}
               onClick={() => {
@@ -287,7 +257,7 @@ export function LiveDocument({ store, host, agentID, path, line, source, opens }
                   open(passage, index);
                 }
               }}>
-              <Markdown text={shownOf(caret.value, index, passage.source)} images={images} links={links} />
+              <Markdown text={passage.source} images={images} links={links} />
             </div>
           );
         })}

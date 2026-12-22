@@ -7,7 +7,7 @@ import SwiftUI
 /// Used twice: for what an agent said in the conversation, and for a document on a
 /// live page. The blocks are split in AgentsKitCore, where tests can reach the
 /// decision; what each one looks like is here. There were two of these, one per app,
-/// and they had drifted: the phone's drew no pictures and no caret, the Mac's had never
+/// and they had drifted: the phone's drew no pictures, the Mac's had never
 /// been told a paragraph must not be cut off at a narrow width. This is both.
 ///
 /// Inline marks arrive as attributes on the text, from the same parse that found the
@@ -41,10 +41,6 @@ struct MarkdownText: View {
     /// found. Nil in the conversation, where there is no document to be relative to —
     /// and an image then shows its alternative text rather than being fetched (FR-013).
     var base: URL?
-    /// Somebody's caret, drawn after the last character with their name above it. Only
-    /// a live page passes one, for the passage an agent is typing into; everywhere else
-    /// this is nil and the text is drawn as it always was.
-    var caret: CursorFlag?
     /// Only these of its blocks: the chat draws a long reply as rows of a few blocks each,
     /// so only those near the screen are laid out (P20261022-18).
     var range: Range<Int>?
@@ -56,14 +52,8 @@ struct MarkdownText: View {
     @State private var gallery = ImageGallery()
 
     var body: some View {
-        Group {
-            if caret != nil {
-                content.textRenderer(CaretFlagRenderer())
-            } else {
-                content
-            }
-        }
-        .environment(\.imageSequence, sequence)
+        content
+            .environment(\.imageSequence, sequence)
     }
 
     /// A forge page's images, in their order, for the viewer; elsewhere those of the page this
@@ -79,14 +69,11 @@ struct MarkdownText: View {
     private var content: AnyView {
         // Read once per text, not once per redraw (#90).
         let parsed = MarkdownBlock.parsed(markdown)
-        // A passage whose first characters have not arrived yet — nothing, or a `#` that
-        // is not a heading until its text follows — is still somewhere the caret is.
-        if parsed.isEmpty, let caret { return AnyView(caret.caret) }
         if let range {
             let shown = range.clamped(to: parsed.indices)
-            return blocks(Array(parsed[shown]), caret: shown.upperBound == parsed.count ? caret : nil, top: true)
+            return blocks(Array(parsed[shown]), top: true)
         }
-        return blocks(parsed, caret: caret, top: true)
+        return blocks(parsed, top: true)
     }
 
     /// Erased on purpose, and this is the only place it is.
@@ -98,14 +85,14 @@ struct MarkdownText: View {
     /// thousands, so the cost is not worth a cleverer shape.
     /// `top` is the message's own blocks, not those inside a list item or a quote, which
     /// keep a `Text` each: their marker or bar is set by the first line's baseline.
-    private func blocks(_ blocks: [MarkdownBlock], caret: CursorFlag? = nil, top: Bool = false) -> AnyView {
-        AnyView(stack(blocks, caret: caret, top: top))
+    private func blocks(_ blocks: [MarkdownBlock], top: Bool = false) -> AnyView {
+        AnyView(stack(blocks, top: top))
     }
 
     @ViewBuilder
-    private func stack(_ blocks: [MarkdownBlock], caret: CursorFlag?, top: Bool) -> some View {
+    private func stack(_ blocks: [MarkdownBlock], top: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            if selectsAcross, top, caret == nil {
+            if selectsAcross, top {
                 // The words between code, tables and pictures as one text, so a drag
                 // selects across paragraphs (#5155).
                 ForEach(MarkdownBlock.segments(blocks, code: Self.codeInText), id: \.self) { segment in
@@ -113,29 +100,27 @@ struct MarkdownText: View {
                     case .prose(let range):
                         SelectableProse(blocks: Array(blocks[range]), fillsWidth: fillsWidth)
                     case .block(let index):
-                        view(for: blocks[index], caret: nil)
+                        view(for: blocks[index])
                     }
                 }
             } else {
-                each(blocks, caret: caret)
+                each(blocks)
             }
         }
         .frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .leading)
     }
 
-    private func each(_ blocks: [MarkdownBlock], caret: CursorFlag?) -> some View {
+    private func each(_ blocks: [MarkdownBlock]) -> some View {
         // Indexed, not keyed by content. Two identical paragraphs are two
         // paragraphs, and a document with two horizontal rules used to hand
         // `ForEach` the same id twice.
-        ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-            // The caret is at the end of the text, so it goes to the last block and
-            // down into whatever that block holds last.
-            view(for: block, caret: index == blocks.count - 1 ? caret : nil)
+        ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+            view(for: block)
         }
     }
 
     /// A fenced or indented block of code, coloured by its tag.
-    private func codeBlock(language: String?, text: String, caret: CursorFlag?) -> some View {
+    private func codeBlock(language: String?, text: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             if let language, !language.isEmpty {
                 Text(language).appText(.fine).foregroundStyle(.tertiary)
@@ -143,14 +128,13 @@ struct MarkdownText: View {
             // Code keeps its own shape, so it scrolls rather than wraps.
             Sideways {
                 // Coloured by its tag, in the same inks as files and diffs (041 US4).
-                CodeBlockText(text: text, language: CodeLanguage.fence(tag: language),
-                              caret: caret)
+                CodeBlockText(text: text, language: CodeLanguage.fence(tag: language))
                     .appText(.code)
                     .textSelection(.enabled)
                     .padding(10)
             }
             .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
-            if codeRuns, caret == nil, let command = ShellCommand.runnable(tag: language, text: text) {
+            if codeRuns, let command = ShellCommand.runnable(tag: language, text: text) {
                 RunCommandBar(command: command)
             }
         }
@@ -161,17 +145,17 @@ struct MarkdownText: View {
     private var overhang: Double { widensBlocks ? chatSurplus : 0 }
 
     @ViewBuilder
-    private func view(for block: MarkdownBlock, caret: CursorFlag?) -> some View {
+    private func view(for block: MarkdownBlock) -> some View {
         switch block {
         case .paragraph(let text):
-            self.text(text, caret: caret).textSelection(.enabled)
+            self.text(text).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .linkPointer(text)
 
         case .heading(let level, let text):
             // Not a step of the scale: `TextStep.heading` says why, and resolves the
             // ladder once for both apps. The consistency check allows it by name.
-            self.text(text, caret: caret)
+            self.text(text)
                 .font(TextStep.heading(level: level, zoom: zoom, dynamicType: dynamicType))
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
@@ -183,7 +167,7 @@ struct MarkdownText: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         marker(ordered: ordered, number: start + index, checked: item.checked)
                         // An item holds blocks, because that is what nesting is.
-                        blocks(item.blocks, caret: index == items.count - 1 ? caret : nil)
+                        blocks(item.blocks)
                     }
                 }
             }
@@ -192,51 +176,34 @@ struct MarkdownText: View {
         case .quote(let inner):
             HStack(alignment: .top, spacing: 10) {
                 Rectangle().frame(width: 2).foregroundStyle(.quaternary)
-                blocks(inner, caret: caret).foregroundStyle(.secondary)
+                blocks(inner).foregroundStyle(.secondary)
             }
             .textSelection(.enabled)
 
-        case .code(let language, let text) where MermaidDiagram.isFence(language) && caret == nil:
-            // A Mermaid fence is its diagram (#853). While an agent types into it, it is
-            // its code, with the caret, until the fence is finished.
-            MermaidFence(text: text) { codeBlock(language: language, text: text, caret: caret) }
+        case .code(let language, let text) where MermaidDiagram.isFence(language):
+            // A Mermaid fence is its diagram (#853).
+            MermaidFence(text: text) { codeBlock(language: language, text: text) }
 
         case .code(let language, let text):
-            codeBlock(language: language, text: text, caret: caret)
+            codeBlock(language: language, text: text)
 
         case .image(let source, let alt, let inline):
-            trailed(image(source: source, alt: alt, inline: inline), by: caret)
+            image(source: source, alt: alt, inline: inline)
 
         case .table(let table):
             // A short column keeps its width and a column of sentences wraps, so the
             // table fits the room; only one too wide at its least scrolls (#3943).
-            trailed(MarkdownTable(table: table, surplus: overhang)
-                .textSelection(.enabled), by: caret)
+            MarkdownTable(table: table, surplus: overhang)
+                .textSelection(.enabled)
 
         case .rule:
-            trailed(Divider(), by: caret)
+            Divider()
         }
     }
 
-    /// A block's text, with the caret after its last character when there is one.
-    private func text(_ text: AttributedString, caret: CursorFlag?) -> Text {
-        let drawn = Text.markingLinks(text)
-        guard let caret else { return drawn }
-        return Text("\(drawn)\(caret.caret)")
-    }
-
-    /// A block that is not text — a picture, a table, a rule — with the caret on the
-    /// line after it, which is where the next character typed would go.
-    @ViewBuilder
-    private func trailed<Content: View>(_ content: Content, by caret: CursorFlag?) -> some View {
-        if let caret {
-            VStack(alignment: .leading, spacing: 4) {
-                content
-                caret.caret
-            }
-        } else {
-            content
-        }
+    /// A block's text.
+    private func text(_ text: AttributedString) -> Text {
+        Text.markingLinks(text)
     }
 
     /// What goes in front of a list item: a number, a box, or a bullet.

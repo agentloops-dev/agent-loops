@@ -449,7 +449,6 @@ struct FilesPane: View {
                     Divider()
                 }
                 LivePage(text: probe?.text ?? "", url: url, line: state.openLine,
-                         agentName: RuntimeCatalog.runtime(id: agent.runtimeID)?.name ?? agent.runtimeID,
                          folderEvent: folderEvents)
                     // The page is shared with the phone (034); where it saves and how it
                     // reads a picture are the Mac's.
