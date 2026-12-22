@@ -49,6 +49,56 @@ struct MermaidDiagramTests {
         #expect(chart.boxes.allSatisfy { $0.x >= 0 && $0.x + $0.width <= chart.width })
     }
 
+    @Test func aMarkdownFenceDrawsFlowchartSubgraphs() throws {
+        let markdown = """
+            # Event bus
+
+            ```mermaid
+            flowchart LR
+            Outside --> A
+            subgraph mac [Machine A: Mac]
+                A[Producer] --> B[Outbox]
+            end
+            subgraph linux [Machine B: Linux]
+                C[Consumer]
+            end
+            B --> C
+            ```
+            """
+        let passage = try #require(Passage.split(markdown).last)
+        let block = try #require(MarkdownBlock.parsed(passage.source).first)
+        guard case .code(let language, let text) = block else {
+            Issue.record("Expected a code fence.")
+            return
+        }
+        #expect(MermaidDiagram.isFence(language))
+        let chart = try diagram(text)
+        let frames = chart.boxes.filter { $0.shape == .frame }
+        try #require(frames.count == 2)
+        #expect(frames[0].y + frames[0].height < frames[1].y)
+        #expect(Set(words(chart)).isSuperset(of: ["Machine A: Mac", "Machine B: Linux"]))
+        #expect(chart.lines.count == 3)
+    }
+
+    @Test func classesKeepMembersAndRelationshipDetails() throws {
+        let chart = try diagram("""
+            classDiagram
+            class Document {
+                +String title
+                +open()
+            }
+            class Diagram
+            Diagram : +String source
+            Document "1" *-- "*" Diagram : contains
+            """)
+        #expect(chart.kind == .classes)
+        #expect(chart.boxes.count == 2)
+        #expect(chart.boxes.allSatisfy { $0.headerHeight != nil })
+        #expect(chart.lines.first?.heads.first?.points.count == 5)
+        #expect(chart.lines.first?.heads.first?.filled == true)
+        #expect(Set(words(chart)) == ["Document", "Diagram", "+String title", "+open()", "+String source", "1", "*", "contains"])
+    }
+
     @Test func leftToRightPutsRanksSideBySide() throws {
         let chart = try diagram("graph LR; A --> B; B --> C")
         let xs = chart.boxes.map(\.x)
@@ -147,8 +197,8 @@ struct MermaidDiagramTests {
     @Test func outsideTheSubsetSaysWhy() {
         #expect(problem("") == "There is no diagram here.")
         #expect(problem("%% only a comment") == "There is no diagram here.")
-        #expect(problem("classDiagram\nA <|-- B") == "The app draws flowcharts and sequence diagrams, not classDiagram. Its source is below.")
-        #expect(problem("graph TD\nsubgraph one\nA-->B\nend") == "This diagram uses subgraphs, which the app does not draw. Its source is below.")
+        #expect(problem("stateDiagram-v2\nA --> B") == "This diagram type is not supported: stateDiagram-v2. Its source is below.")
+        #expect(problem("graph TD\nsubgraph one\nsubgraph two\nA-->B\nend\nend") == "This diagram uses nested subgraphs, which the app does not draw. Its source is below.")
         #expect(problem("graph TD\nA -> B") == "Line 2 does not read as Mermaid: A -> B")
         #expect(problem("graph XY") == "Line 1 does not read as Mermaid: graph XY")
         #expect(problem("sequenceDiagram\nbox Aqua Group\nend") == "This diagram uses boxes around participants, which the app does not draw. Its source is below.")

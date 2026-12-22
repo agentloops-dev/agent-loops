@@ -19,7 +19,10 @@ function shape(box: Box, key: number) {
         points={`${x + width / 2},${y} ${x + width},${y + height / 2} ${x + width / 2},${y + height} ${x},${y + height / 2}`} />;
     default: {
       const radius = box.shape === "rounded" ? 10 : box.shape === "stadium" ? height / 2 : box.shape === "frame" ? 0 : box.shape === "note" ? 2 : 3;
-      return <rect key={key} class={cls} x={x} y={y} width={width} height={height} rx={radius} />;
+      const rect = <rect key={key} class={cls} x={x} y={y} width={width} height={height} rx={radius} />;
+      if (box.headerHeight === undefined) return rect;
+      const divider = y + box.headerHeight;
+      return <g key={key}>{rect}<line class={cls} x1={x} y1={divider} x2={x + width} y2={divider} /></g>;
     }
   }
 }

@@ -47,6 +47,42 @@ flowchart TD
   assert.equal(chart.height, 334.5);
 });
 
+test("flowchart subgraphs have separate labeled frames", () => {
+  const chart = diagram(`flowchart LR
+    Outside --> A
+    subgraph mac [Machine A: Mac]
+      A[Producer] --> B[Outbox]
+    end
+    subgraph linux [Machine B: Linux]
+      C[Consumer]
+    end
+    B --> C`);
+  const frames = chart.boxes.filter((box) => box.shape === "frame");
+  assert.equal(frames.length, 2);
+  assert.ok(frames[0].y + frames[0].height < frames[1].y);
+  assert.ok(words(chart).includes("Machine A: Mac"));
+  assert.ok(words(chart).includes("Machine B: Linux"));
+  assert.equal(chart.lines.length, 3);
+});
+
+test("classes keep members and relationship details", () => {
+  const chart = diagram(`classDiagram
+    class Document {
+      +String title
+      +open()
+    }
+    class Diagram
+    Diagram : +String source
+    Document "1" *-- "*" Diagram : contains`);
+  assert.equal(chart.kind, "classes");
+  assert.equal(chart.boxes.length, 2);
+  assert.ok(chart.boxes.every((box) => box.headerHeight !== undefined));
+  assert.equal(chart.lines[0].heads[0].points.length, 5);
+  assert.equal(chart.lines[0].heads[0].filled, true);
+  assert.deepEqual(new Set(words(chart)),
+    new Set(["Document", "Diagram", "+String title", "+open()", "+String source", "1", "*", "contains"]));
+});
+
 test("left to right puts ranks side by side", () => {
   const chart = diagram("graph LR; A --> B; B --> C");
   const xs = chart.boxes.map((b) => b.x);
@@ -139,8 +175,8 @@ test("a message is wide enough for its words", () => {
 test("outside the subset says why, in the window's words", () => {
   assert.equal(problem(""), "There is no diagram here.");
   assert.equal(problem("%% only a comment"), "There is no diagram here.");
-  assert.equal(problem("classDiagram\nA <|-- B"), "The app draws flowcharts and sequence diagrams, not classDiagram. Its source is below.");
-  assert.equal(problem("graph TD\nsubgraph one\nA-->B\nend"), "This diagram uses subgraphs, which the app does not draw. Its source is below.");
+  assert.equal(problem("stateDiagram-v2\nA --> B"), "This diagram type is not supported: stateDiagram-v2. Its source is below.");
+  assert.equal(problem("graph TD\nsubgraph one\nsubgraph two\nA-->B\nend\nend"), "This diagram uses nested subgraphs, which the app does not draw. Its source is below.");
   assert.equal(problem("graph TD\nA -> B"), "Line 2 does not read as Mermaid: A -> B");
   assert.equal(problem("graph XY"), "Line 1 does not read as Mermaid: graph XY");
   assert.equal(problem("sequenceDiagram\nbox Aqua Group\nend"), "This diagram uses boxes around participants, which the app does not draw. Its source is below.");
