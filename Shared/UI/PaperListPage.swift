@@ -37,21 +37,21 @@ struct PaperListPage<ID: Hashable>: View {
             TableColumn("Name") { row in
                 Text(row.name).fontWeight(.semibold).lineLimit(1)
             }
-            .width(min: 90, ideal: 180)
+            .width(min: 90, ideal: 104)
             TableColumn("Kind") { row in
                 Text(row.kind).lineLimit(1)
             }
-            .width(min: 55, ideal: 140)
+            .width(min: 55, ideal: 76)
             TableColumn("State") { row in
                 Text(row.state).lineLimit(1)
             }
-            .width(min: 55, ideal: 110)
+            .width(min: 55, ideal: 64)
             TableColumn("Project") { row in
                 Text(row.projects.isEmpty ? "—" : row.projectNames)
                     .lineLimit(1)
                     .help(row.projectNames)
             }
-            .width(min: 60, ideal: 180)
+            .width(min: 60, ideal: 64)
         }
         .accessibilityLabel(Text(title))
         .scrollContentBackground(.hidden)

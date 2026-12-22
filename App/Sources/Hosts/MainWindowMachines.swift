@@ -13,7 +13,7 @@ struct MainWindowMachines: View {
             MachineDestination(host: machine)
                 .toolbar {
                     ToolbarItem(placement: .navigation) {
-                        Button("Back to Machines", systemImage: "chevron.left") { self.machine = nil }
+                        Button("Back to Machines", toolbarIcon: "chevron.left") { self.machine = nil }
                             .paperToolbarButton()
                             .help("Back to Machines")
                     }

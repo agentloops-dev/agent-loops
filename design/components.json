@@ -53,7 +53,7 @@
       "name": "List page",
       "need": "Find, open or add an item in a collection.",
       "states": ["rows", "empty", "no matches"],
-      "tier": "core",
+      "tier": "mac",
       "apple": {"symbol": "PaperListPage", "file": "Shared/UI/PaperListPage.swift", "note": "Toolbar with Find and one add button. The table has Name, Kind, State and Project columns. Each row opens its item."},
       "web": {"note": "The main-window port is #10020."}
     },
