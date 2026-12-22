@@ -7,7 +7,7 @@ import { log } from "../../log";
 import { folderKey } from "../groups";
 import type { WhenDone } from "../workflowSettings";
 import { type AgentWrite } from "../pendingWrites";
-import { mutedUndo, renamedUndo } from "../changeUndo";
+import { renamedUndo } from "../changeUndo";
 import type { Store } from "../store";
 import { type SandboxWillNotStart, isSandboxRefusal } from "./shared";
 
@@ -79,20 +79,6 @@ export const agentSettingsMethods = {
     const done = await this.optimistic(host, agentID, write, async () =>
       await this.act("agents/rename", { agentID: agentID as UUID, title }, host, write) !== null);
     if (done && before) this.offerUndo(host, renamedUndo(before, title));
-  },
-  /** Mute Notifications / Unmute Notifications (#2003): kept by the session's host. */
-  async setMuted(this: Store, host: string, agentID: string, muted: boolean, offeringUndo = true): Promise<void> {
-    const write: AgentWrite = { kind: "mute", muted };
-    const before = offeringUndo ? this.agent(host, agentID) : undefined;
-    const done = await this.optimistic(host, agentID, write, async () =>
-      await this.act("agents/setMuted", { agentID: agentID as UUID, muted }, host, write) !== null);
-    if (done && before) this.offerUndo(host, mutedUndo(before, muted));
-  },
-  /** Mute Notifications for a workflow's runs, or Unmute (#2003): `muted: true` in its file. */
-  async setWorkflowMuted(this: Store, host: string, summary: WorkflowSummary, muted: boolean): Promise<void> {
-    const changed = await this.act("workflows/setMuted",
-      { folder: summary.workflow.folder, workflowID: summary.workflow.workflowID, muted }, host);
-    if (changed) this.placeWorkflow(changed, host);
   },
   /** Priority ▸ (#5849): a level set on the session, or null to follow its issue again. The host's agent.updated
    *  then redraws the chip. */

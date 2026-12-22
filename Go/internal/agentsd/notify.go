@@ -16,7 +16,7 @@ import (
 )
 
 // notify is the person told something happened (#2805): a notice, which goes the way a
-// need does (spec 021: silent where the chat is in front of them, muted with the session,
+// need does (spec 021: silent where the chat is in front of them,
 // the Mac when they are at it, else the control plane's device), but asks nothing and is
 // no Needs you row. The person's attention is one bucket for every agent and every machine
 // of theirs (#2859): a short burst, then one notice back each cool-down, and nothing
@@ -239,9 +239,6 @@ func (d *Daemon) notify(id wire.UUID, args map[string]json.RawMessage) (string, 
 	entryID := store.NewUUID()
 	var reply string
 	switch {
-	case d.muted(&id):
-		notice.Outcome = wire.NoticeOutcomeMuted
-		reply = "Not sent: the person muted this conversation. It is on the record in the chat."
 	case d.watched(id):
 		notice.Outcome = wire.NoticeOutcomeShownHere
 		reply = "Not sent as a notification: the person is looking at this conversation, so it is shown here."

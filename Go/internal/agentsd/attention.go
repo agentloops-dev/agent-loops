@@ -574,16 +574,6 @@ func (c *needsCollector) addSecretUsesLocked() {
 	}
 }
 
-// muted says whether the need's session is muted (#2003): it sends no banner and no push,
-// yet stays in the model that Needs you and the badge are drawn from.
-func (d *Daemon) muted(id *wire.UUID) bool {
-	if id == nil {
-		return false
-	}
-	a := d.Store.Agent(*id)
-	return a != nil && a.IsMuted != nil && *a.IsMuted
-}
-
 func (d *Daemon) attentionPending() wire.AttentionPending {
 	d.attentionMu.Lock()
 	defer d.attentionMu.Unlock()
@@ -767,11 +757,11 @@ func (r *attentionRound) dropMetLocked(live map[string]bool) {
 }
 
 // attentionRoute is where the ladder sends one need: to a surface, with or without an
-// alert, or nowhere yet (wait), and whether it is on screen or muted.
+// alert, or nowhere yet (wait), and whether it is on screen.
 type attentionRoute struct {
-	to             *wire.Surface
-	alert, wait    bool
-	watched, muted bool
+	to          *wire.Surface
+	alert, wait bool
+	watched     bool
 }
 
 // routeLocked climbs the ladder for one outstanding need. here says whether the person is
@@ -782,9 +772,7 @@ func (r *attentionRound) routeLocked(n *wire.Need, here bool) attentionRoute {
 	for _, p := range d.presences {
 		route.watched = route.watched || (p.active && p.watching != nil && n.AgentID != nil && *p.watching == *n.AgentID)
 	}
-	route.muted = d.muted(n.AgentID)
 	switch {
-	case route.muted: // Mute Notifications (#2003): under Needs you, and nowhere else
 	case route.watched: // rung 1: it is on screen already
 	case here: // rung 2: at the window, after a moment to look
 		if r.at.Sub(n.RaisedAt.Time()) < settlingPause {
@@ -814,7 +802,7 @@ func (r *attentionRound) considerLocked(n *wire.Need, here bool) {
 	// forward: a need shown nowhere this host can see goes to the control plane, which
 	// chooses the device; one being looked at, or about to be, is withdrawn from it.
 	if r.tell != nil {
-		if route.wait || route.to != nil || route.watched || route.muted {
+		if route.wait || route.to != nil || route.watched {
 			r.withdrawLocked(t)
 		} else if _, ok := d.forwarded[t]; !ok {
 			need, buzz, headline := *n, true, n.Headline

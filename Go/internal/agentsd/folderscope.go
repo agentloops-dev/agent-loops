@@ -127,7 +127,6 @@ var folderMethods = map[string]folderKey{
 	wire.CallWorkflowsReadyMadeKeep.Name:           folderParam,
 	wire.CallWorkflowsReadyMadeTake.Name:           folderParam,
 	wire.CallWorkflowsRun.Name:                     folderParam,
-	wire.CallWorkflowsSetMuted.Name:                folderParam,
 	wire.CallWorkflowsSettings.Name:                folderParam,
 	wire.CallWorktreesCheck.Name:                   folderParam,
 	wire.CallWorktreesList.Name:                    folderParam,

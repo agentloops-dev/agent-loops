@@ -12,7 +12,6 @@ public enum AgentWrite: Sendable, Hashable {
     case stop
     /// The person's title; empty gives the runtime's title back.
     case rename(String)
-    case mute(Bool)
     case unread(Bool)
     /// A queued prompt sent into the running turn, by its id.
     case sendNow(UUID)
@@ -30,7 +29,6 @@ public enum AgentWrite: Sendable, Hashable {
         case .unarchive: return "unarchive"
         case .stop: return "stop"
         case .rename: return "rename"
-        case .mute(let muted): return muted ? "mute" : "unmute"
         case .unread(let unread): return unread ? "mark as unread" : "mark as read"
         case .sendNow: return "send now"
         case .startNow: return "start it now"
@@ -82,8 +80,6 @@ public enum AgentWrite: Sendable, Hashable {
                 agent.title = title
                 agent.titleIsPersons = true
             }
-        case .mute(let muted):
-            agent.isMuted = muted
         case .unread(let unread):
             agent.isUnread = unread
             if !unread { agent.fileToSee = nil }
@@ -110,7 +106,6 @@ public enum AgentWrite: Sendable, Hashable {
         case .rename(let title):
             let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
             return title.isEmpty ? !agent.titleIsPersons : agent.titleIsPersons && agent.title == title
-        case .mute(let muted): return agent.isMuted == muted
         case .unread(let unread): return agent.isUnread == unread && (unread || agent.fileToSee == nil)
         case .sendNow(let promptID): return !agent.queuedPrompts.contains { $0.id == promptID }
         case .startNow: return agent.state != .queued

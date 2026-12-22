@@ -291,7 +291,6 @@ Alex has a Mac and a Linux server. Alex sets the per-agent budget to $5 on the M
 - `docs/explanation/organisation-policy.md` — change: the organisation is the top layer; the pane is now Organisation Policy.
 - `docs/how-to/set-an-organisation-policy.md` — change: the new organisation rules and the four permission levels.
 - `docs/how-to/limit-spending.md` — change: the limits are set in Agents ▸ Policy; Spending keeps the report.
-- `docs/how-to/mute-notifications.md` — change: the notice burst and wait are in Agents ▸ Policy.
 - `docs/how-to/use-auto.md` — change: the permission mode, the permission requests and the sandbox are in Agents ▸ Policy.
 - `specs/071-web-remote/walks/parity/settings-and-project-settings.md` and `notifications-and-badges.md` — change: a row for Agents ▸ Policy, Folder Settings ▸ Policy and Where this comes from; the Notifications row goes.
 - `specs/071-web-remote/walks/parity/chat-turns-and-turn-detail.md` — change: a row for the Stopped by a policy card.

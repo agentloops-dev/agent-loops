@@ -2063,7 +2063,7 @@
         "muted",
         "coolingDown"
       ],
-      "description": "What became of a notice an agent sent with `notify` (#2805): sent to where the person is, shown here (the person was looking at that chat), muted (#2003), or held in the cool-down."
+      "description": "What became of a notice an agent sent with `notify` (#2805): sent to where the person is, shown here (the person was looking at that chat), muted (legacy transcript entries), or held in the cool-down."
     },
     "NoticeTaken": {
       "type": "object",

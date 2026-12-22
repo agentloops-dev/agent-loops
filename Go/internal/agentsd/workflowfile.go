@@ -519,7 +519,7 @@ func workflowApplyTiming(w *wire.Workflow, m map[string]yamlnode.Node) string {
 // workflowApplyFlags sets the true-or-false keys from m. It gives why one cannot be read,
 // or "".
 func workflowApplyFlags(w *wire.Workflow, m map[string]yamlnode.Node) string {
-	for _, key := range []string{"enabled", "archived", "continue-when-back", "muted"} {
+	for _, key := range []string{"enabled", "archived", "continue-when-back"} {
 		n, ok := m[key]
 		if !ok {
 			continue
@@ -533,11 +533,6 @@ func workflowApplyFlags(w *wire.Workflow, m map[string]yamlnode.Node) string {
 			w.Enabled = v
 		case "archived":
 			w.Archived = v
-		case "muted":
-			// Unmuted is no choice at all, as continue-when-back's off is.
-			if v != nil && *v {
-				w.Muted = v
-			}
 		default:
 			// Off is no choice at all, as when-done's keep is.
 			if v != nil && *v {
@@ -620,7 +615,8 @@ func workflowCollectUnknownFields(w *wire.Workflow, m map[string]yamlnode.Node) 
 		"continue-when-back": true, "permission-requests": true, "sandbox": true, "to": true, "deliver": true,
 		"until": true, "for": true, "match": true, "end-message": true, "hold-starts": true, "hold-starts-except-high": true, "priority": true}
 	for k, v := range m {
-		if !known[k] {
+		// Older workflow files can still contain the retired notification flag.
+		if !known[k] && k != "muted" {
 			b, _ := json.Marshal(v.JSON())
 			w.UnknownFields[k] = b
 		}

@@ -243,7 +243,7 @@ func (d *Daemon) changeFromArchive(id wire.UUID, edit func(a *wire.Agent)) *wire
 }
 
 // changeAgent is change; with moveOn false, the record keeps its last activity, so a mark
-// such as Mute (#2003) does not move the session up its list.
+// does not move the session up its list.
 func (d *Daemon) changeAgent(id wire.UUID, moveOn bool, edit func(a *wire.Agent)) *wire.Agent {
 	return d.writeChange(id, moveOn, false, edit)
 }

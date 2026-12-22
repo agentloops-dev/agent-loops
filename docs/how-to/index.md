@@ -113,7 +113,6 @@ something particular done.
   keeps.
 - [Find saved meeting notes](find-saved-meeting-notes.md): where the notes, words and
   filed issues of Meeting Mode, now removed, are kept.
-- [Mute the notifications for a session](mute-notifications.md): no alerts for a session
   or a workflow's runs, which still go under Needs You and on the badge.
 - [Sign a runtime in](sign-a-runtime-in.md): sign Claude Code, Codex, Copilot, Cursor, Grok
   or Antigravity in or out from the app.

@@ -222,14 +222,6 @@ struct WorkflowListRow: View {
             // has. A running one counts from when this run started. Off is marked where it
             // stands, rather than moved (#100), by its icon and its tooltip.
             HStack(spacing: 4) {
-                // Its runs send no notifications (#2003), marked as a muted session is.
-                if summary.workflow.isMuted, !summary.isArchived {
-                    Image(icon: MuteWords.symbol)
-                        .appText(.fine)
-                        .sidebarMark(.tertiary)
-                        .help(MuteWords.mutedHelp)
-                        .accessibilityLabel(MuteWords.muted)
-                }
                 if let at = summary.lastFiredAt {
                     ActivityTime(date: at)
                 }
@@ -293,13 +285,6 @@ private struct WorkflowRowActions: ViewModifier {
                 Button(pinned ? "Unpin" : "Pin") { Task { await model.setPinned(summary, !pinned, on: folder.host) } }
                 Button(summary.isEnabled ? "Turn Off" : "Turn On") {
                     Task { await model.setWorkflowEnabled(summary, !summary.isEnabled) }
-                }
-                if model.host(folder.host, has: Capability.mute1) {
-                    let muted = summary.workflow.isMuted
-                    Button(MuteWords.label(muted: muted)) {
-                        Task { await model.setWorkflowMuted(summary, !muted, on: folder.host) }
-                    }
-                    .help(MuteWords.workflowHelp(muted: muted))
                 }
                 Button("Archive") { Task { await model.setWorkflowArchived(summary, true) } }
             }

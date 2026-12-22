@@ -31,7 +31,7 @@ enum RemoteToast: Identifiable, Equatable {
         }
     }
     case archived(ArchiveUndo)
-    /// Undo after Unarchive, Rename, the labels, Mute or Later (#4793).
+    /// Undo after Unarchive, Rename, the labels or Later (#4793).
     case changed(SessionUndo)
 
     var id: String {

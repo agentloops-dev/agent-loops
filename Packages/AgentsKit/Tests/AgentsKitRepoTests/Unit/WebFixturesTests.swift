@@ -1071,15 +1071,13 @@ struct WebFixturesTests {
 
     // MARK: undo/
 
-    /// Undo after Unarchive, Rename, Mute or Later (#4793): the toast's line and
+    /// Undo after Unarchive, Rename or Later (#4793): the toast's line and
     /// the menu's item.
     @Test func changeUndo() throws {
         let changes: [(String, String?, JSONValue, SessionUndo.Change)] = [
             ("unarchived", "Fix the parser", .object(["kind": .string("unarchived")]), .unarchived),
             ("renamed", "Fix the parser", .object(["kind": .string("renamed"), "to": .string("Parser")]), .renamed(to: "Parser")),
             ("renamed back", "Parser", .object(["kind": .string("renamed"), "to": .string(" ")]), .renamed(to: " ")),
-            ("muted", "Fix the parser", .object(["kind": .string("muted"), "muted": .bool(true)]), .muted(true)),
-            ("unmuted", "  ", .object(["kind": .string("muted"), "muted": .bool(false)]), .muted(false)),
             ("later", "Approve the push", .object(["kind": .string("later")]), .later),
         ]
         let byName = Dictionary(uniqueKeysWithValues: changes.map { ($0.0, $0.3) })
