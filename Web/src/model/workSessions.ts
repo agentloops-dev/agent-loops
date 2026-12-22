@@ -1,5 +1,5 @@
 // The sessions that work on Work's items (#5453), of those this page knows, as the window's WorkSessions.
-import type { Agent, AgentState, LineageCostRollup, LineageLink, LineageNode } from "../protocol/generated";
+import type { Agent, AgentState, LineageCostRollup, LineageLink, LineageNode, SessionRefInput } from "../protocol/generated";
 import { sessionIdOf } from "../protocol/ref";
 import { shortRef } from "./work";
 import { workRefWords } from "./workRefWords";
