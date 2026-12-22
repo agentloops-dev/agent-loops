@@ -3478,6 +3478,11 @@ public enum DaemonAPI {
             self.size = size
         }
 
+        private enum CodingKeys: String, CodingKey {
+            case name, root, branch, exists, madeByApp, agents, status, size
+            case isFolderPath = "isFolder"
+        }
+
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             name = try c.decode(String.self, forKey: .name)

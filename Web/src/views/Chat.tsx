@@ -11,7 +11,7 @@ import { openTurnsHeld, rememberOpen, type Store } from "../model/store";
 import { backgroundAge, backgroundEnded, backgroundNoun, isRunning, subagentNoSteps, subagentStatus } from "../model/background";
 import { display, isPersonsAsk, isWorking, raisableStop, type ChatTurn, type Item } from "../model/turns";
 import { fromWireDate, toWireDate } from "../protocol/dates";
-import type { Agent, AppViewCall, BackgroundItem, ClientPermissionSettings, FileMentionDTO, FindMatch, FindResult, TranscriptEntry, UUID } from "../protocol/generated";
+import type { Agent, AppViewCall, BackgroundItem, ClientPermissionSettings, FileMentionDTO, FindMatch, FindResult, TranscriptEntry, UUID, WorktreesListResponse } from "../protocol/generated";
 import { go, openTakeOver, replace, route } from "../route";
 import { useWaitingCards, type WaitingCard } from "./Cards";
 import { OfflineStrip } from "./OfflineStrip";
@@ -67,7 +67,8 @@ import { hostNeedsUpdate } from "../model/capabilities";
 import { WorkingMark } from "./SessionRow";
 import { runningTool } from "../model/sidebar";
 import { composerReason } from "../model/orgPolicy";
-import { autoHeader, autoID, autoWords, cellOf, customWords, levelWords } from "../model/levels";
+import { sessionPlace } from "../model/worktrees";
+import { cellOf, customWords, levelWords, runtimeName } from "../model/levels";
 import { PageTitle, chatCrumbs } from "./TopBar";
 import { workRefItem, workRefURL } from "../model/workRefWords";
 import { capacityWaitWords, startLineWords } from "../model/capacity";
@@ -886,21 +887,22 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
  * not offered: moving a session to another worktree is the window's.
  */
 function Place({ store, host, agent }: { store: Store; host: string; agent: Agent }) {
-  const branch = useSignal<string | undefined>(undefined);
   const folder = folderPath(agent);
+  const listed = useSignal<WorktreesListResponse | null>(null);
   useEffect(() => {
-    branch.value = undefined;
-    if (agent.worktree) return;
+    let active = true;
+    listed.value = null;
     void store.worktrees(host, folder).then((list) => {
-      branch.value = list?.worktrees.find((w) => w.isFolder)?.branch;
+      if (active) listed.value = list;
     });
-  }, [host, folder, agent.worktree?.root]);
-  const title = agent.worktree?.name ?? branch.value ?? "No worktree";
-  const help = agent.worktree ? `Worktree ${agent.worktree.name}${agent.worktree.branch ? ` on ${agent.worktree.branch}` : ""}` : `The folder: ${title}`;
-  // No worktree is the icon alone (#10093); a worktree keeps its name.
+    return () => { active = false; };
+  }, [host, folder, agent.id, agent.worktree?.root]);
+  const place = sessionPlace(agent.worktree, listed.value?.worktrees ?? []);
+  const title = place ?? "No worktree";
+  const help = agent.worktree ? `Worktree ${agent.worktree.name}: ${title}` : `The folder: ${title}`;
   return (
     <span class="pill place pill-value" title={help} aria-label={`Works in: ${title}`}>
-      <Icon name="git-branch" />{agent.worktree && <> {agent.worktree.name}</>}
+      <Icon name="git-branch" />{place && <> {place}</>}
     </span>
   );
 }
@@ -919,17 +921,14 @@ function projectNameOf(store: Store, host: string, agent: Agent): string {
 
 /** The runtime the conversation is on (PromptBar's runtimeLabel): said, not offered. */
 function runtimeNameOn(store: Store, host: string, runtimeID: string): string {
-  if (runtimeID === autoID) return autoWords;
-  return (store.runtimes.value[host] ?? []).find((r) => r.runtime.id === runtimeID)?.runtime.name ?? runtimeID;
+  return runtimeName(runtimeID, store.runtimes.value[host] ?? []);
 }
 
-/** With the account it runs on, when that is not the runtime's own sign-in: "Claude · Work" (#2259). */
+/** Keep a named account in the tooltip. The prompt shows the resolved runtime alone. */
 function RuntimeLabel({ store, host, agent }: { store: Store; host: string; agent: Agent }) {
-  const named = sessionRuntimeName(runtimeNameOn(store, host, agent.runtimeID), agent.runtimeID, agent.accountID,
+  const name = runtimeNameOn(store, host, agent.runtimeID);
+  const title = agent.accountID === undefined ? "Runtime" : sessionRuntimeName(name, agent.runtimeID, agent.accountID,
     store.accountProfiles.value[host] ?? []);
-  // An Auto agent says so, with the runtime it picked (#2658, FR-009).
-  const name = agent.auto && agent.runtimeID !== autoID ? autoHeader(named) : named;
-  const title = agent.accountID === undefined ? "Runtime" : "Runtime and account";
   // Words, as New Session's runtime is (#10093), with no pill: it is not chosen again.
   return <span class="start-runtime-label" title={title} aria-label={`Runtime: ${name}`}>{name}</span>;
 }

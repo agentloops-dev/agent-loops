@@ -1158,7 +1158,7 @@ struct WebFixturesTests {
                 "followsSettings": .string(LevelWords.followsSettings),
                 "own": .string(LevelWords.own("Claude")),
                 "on": .string(LevelWords.on("Balanced", native: "Sonnet 5", runtimeName: "Claude")),
-                "header": .string(LevelWords.header("Claude")),
+                "header": .string(LevelWords.runtimeName("claude")),
                 "noRuntime": .string(LevelWords.noRuntime([AutoSkip(runtimeID: "claude", reason: "out"),
                                                             AutoSkip(runtimeID: "codex", reason: "not signed in")]) {
                     RuntimeCatalog.runtime(id: $0)?.name ?? $0
