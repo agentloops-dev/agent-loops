@@ -94,7 +94,7 @@ connector's owner, level, approval status, and whether it can produce project ev
 - [ ] T041 Retire user-scoped workflow launch and scheduling in `Go/internal/agentsd/workflows.go` and `Go/internal/agentsd/workflowruns.go`. Report inactive definitions, preserve their files and remove the user workflow editing surface on the clients that expose it.
 - [x] T042 Keep approved disk recovery local by invoking it from the threshold crossing in `Go/internal/agentsd/events.go` and `Go/internal/agentsd/workflowruns.go`. Confirm it runs once while disconnected and is not restarted by the later health report.
 - [ ] T043 Run managed broker conformance and account for active subscriptions and pending work before cutover in `Go/internal/controlplane/eventtransport_test.go` and `specs/10129-connector-levels/technical-design.md`. Remove the disk event publisher, dispatcher and compatibility reader in `Go/internal/controlplane/bus.go` and associated deployment configuration.
-- [ ] T044 Update the setup, migration and capability rows in `docs/explanation/connector-levels.md`, `docs/explanation/direction.md`, `docs/how-to/connect-a-platform.md`, `docs/how-to/add-a-connector-to-a-project.md`, `docs/how-to/use-whatsapp.md` and `docs-parts/integrations/`. Regenerate the integration reference.
+- [x] T044 Update the setup, migration and capability rows in `docs/explanation/connector-levels.md`, `docs/explanation/direction.md`, `docs/how-to/connect-a-platform.md`, `docs/how-to/add-a-connector-to-a-project.md`, `docs/how-to/use-whatsapp.md` and `docs-parts/integrations/`. Regenerate the integration reference.
 
 ## Part 2 — Fine-grained ACLs
 
