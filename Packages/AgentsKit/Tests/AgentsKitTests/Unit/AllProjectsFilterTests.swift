@@ -83,4 +83,19 @@ struct AllProjectsFilterTests {
     @Test func theMenuItemNamesTheProject() {
         #expect(AllProjectsFilter.openProjectWindow("Harbor") == "Open Harbor in a Project Window")
     }
+
+    /// Messages with All projects names each row's project (#10011), by its folder on its machine;
+    /// this Mac's folders under the id the pages' rows name it by.
+    @Test func eachFolderNamesItsProjectWithThisMacByItsID() {
+        let thisMac = MachineRef(rawValue: "mac-id")
+        let names = AllProjectsFilter.projectNames([harbor, lighthouse, loose], thisMac: thisMac) { group in
+            group.main.project == "p-harbor" ? "Harbor" : nil
+        }
+        #expect(names[WorkList.folderKey(host: thisMac, path: "/Users/someone/harbor-web")] == "Harbor")
+        #expect(names[WorkList.folderKey(host: devbox, path: "/Users/someone/harbor-api")] == "Harbor")
+        #expect(names[WorkList.folderKey(host: cloud, path: "/Users/someone/lighthouse")] == "lighthouse")
+        #expect(names[WorkList.folderKey(host: devbox, path: "/Users/someone/scratch")] == "scratch")
+        #expect(names[WorkList.folderKey(host: .mac, path: "/Users/someone/harbor-web")] == nil)
+        #expect(names[WorkList.folderKey(host: devbox, path: "")] == nil)
+    }
 }

@@ -43,7 +43,8 @@ extension FocusedValues {
 /// One sidebar for every project (#10006): + New session, Search, Pinned and Recent. Recent
 /// has the sessions of all projects, newest first; a row is a dot and the title (#9832), and its
 /// project is in the help tag. A picked session's chat shows in the detail, as in a session's
-/// own window (#826). The Machines row opens the list of machines across projects.
+/// own window (#826). The Messages row opens today's Messages under the project filter (#10011); the
+/// Machines row opens the list of machines across projects.
 ///
 /// With `locked`, it is that project's window (#10010): the same layout, the filter locked to the
 /// project, and Pinned and Recent of the project only.
@@ -177,13 +178,16 @@ struct AllProjectsWindow: View {
     }
 
     private var windowTitle: String {
+        if pick == .messages { return MessagesList.title }
         if pick == .allMachines { return machine.map(model.hosts.label) ?? "Machines" }
         return agent?.title ?? (locked == nil ? AllProjectsSidebar.title : filterName)
     }
 
     @ViewBuilder
     private var detail: some View {
-        if pick == .allMachines {
+        if pick == .messages {
+            AllProjectsMessagesPage(filter: activeFilter).id(activeFilter)
+        } else if pick == .allMachines {
             MainWindowMachines(filter: activeFilter, find: $machineFind, machine: $machine)
         } else if let chat, agent != nil {
             GeometryReader { pane in
@@ -269,6 +273,30 @@ struct AllProjectsWindow: View {
     }
 }
 
+/// Messages in the main window (#10011): today's page under the project filter. All projects is the
+/// app's own list, each row naming its project; a project has its own list, as its project window has.
+private struct AllProjectsMessagesPage: View {
+    @Environment(AppModel.self) private var model
+    let filter: ProjectWindowKey?
+
+    var body: some View {
+        if let filter {
+            let project = model.workProject(of: filter)
+            let list = model.messagesList(for: project)
+            MessagesView(list: list)
+                // The project's folders come and go: its list follows them.
+                .onChange(of: project, initial: true) { _, project in
+                    if list.project != project { list.project = project }
+                }
+        } else {
+            MessagesView(list: model.messagesList,
+                         projectNames: AllProjectsFilter.projectNames(model.allProjectGroups, thisMac: model.thisMacHostID) {
+                             model.projectWindowName(ProjectWindowKey($0.main))
+                         })
+        }
+    }
+}
+
 /// The sidebar’s actions and the Pinned and Recent sessions of every project.
 private struct AllProjectsSidebarList: View {
     @Environment(AppModel.self) private var model
@@ -294,6 +322,14 @@ private struct AllProjectsSidebarList: View {
             .paperRowButton()
             .listRowInsets(EdgeInsets())
             .selectionDisabled()
+            // The page rows, Messages first (#10011, epic #10005).
+            PaperRow(MessagesList.title) {
+                PaperRowIcon(icon: "bubble.left.and.bubble.right")
+            } trailing: {
+                EmptyView()
+            }
+            .listRowInsets(EdgeInsets())
+            .tag(SidebarItem.messages)
             PaperRow("Machines") {
                 PaperRowIcon(icon: "server.rack")
             } trailing: {
