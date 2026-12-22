@@ -1,6 +1,6 @@
 // The issue lead card (#8106): start or open a lead, or open the session while it waits.
 // Start changes the button at once (Starting…); a start that fails puts the old state back with the reason and Try
-// again. Behind the person's `lane-leads` flag (#6254). work/start-lead reserves one lead for the target in the whole
+// again. work/start-lead reserves one lead for the target in the whole
 // project, so a second start from any page or machine gets the same session.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { describe } from "../model/errors";

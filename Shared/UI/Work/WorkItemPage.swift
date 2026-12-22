@@ -24,8 +24,6 @@ struct WorkItemPage: View {
     @Environment(\.openWorkWindow) private var openWorkWindow
     /// Opens a place on the web page; the Mac window sets it while it can open the page (#5180).
     @Environment(\.openWebPlace) private var openWebPlace
-    /// The person's "Issue leads" flag (#7949): the issue lead link to the web page.
-    @AppStorage(FeatureFlag.laneLeads.key, store: WindowDefaults.store) private var leadsOn = false
     @State private var leadProblem: String?
     let place: WorkPlace
 
@@ -282,7 +280,7 @@ struct WorkItemPage: View {
     /// controls. A Web + Mac link (#4937), so the Remote, which sets no `openWebPlace`, has none.
     @ViewBuilder
     private var issueLeadLink: some View {
-        if isIssue, leadsOn, let openWebPlace, let target = LeadControlsLink.place(.issue, ref: node.ref) {
+        if isIssue, let openWebPlace, let target = LeadControlsLink.place(.issue, ref: node.ref) {
             Button("\(LeadControlsLink.title(.issue)) ↗") {
                 Task { leadProblem = await openWebPlace.run(target) }
             }

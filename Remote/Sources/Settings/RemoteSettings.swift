@@ -59,11 +59,6 @@ struct RemoteSettings: View {
             PaperSettingsLink("Sidebar", icon: "sidebar.left") {
                 SettingsPage("Sidebar") { SidebarSettingsSection() }
             }
-            // The feature flags in work, then the features that are not GA, a switch each, on every
-            // client (#6052, #6604, Core).
-            PaperSettingsLink(EarlyFeaturesSection.title, icon: "sparkles") {
-                SettingsPage(EarlyFeaturesSection.title) { EarlyFeaturesSection(said: model.partsMaturity) }
-            }
             #if DEBUG
             // Each standard component in each state, light and dark (#8629). Debug builds only.
             PaperSettingsLink(ComponentGallery.title, icon: "square.grid.2x2") {

@@ -1,14 +1,8 @@
 import AgentsKitCore
 import SwiftUI
 
-/// A session's work refs and a project's session capacity on the Mac (#7938, epic #7932),
-/// behind the per-person flag `session-refs`. The flag shows the controls only: the project's
-/// limits apply on every host whatever any person's flag says.
+/// A session's work refs and a project's session capacity on the Mac (#7938, epic #7932).
 extension AppModel {
-    /// The flag shows any live session as a parent and the
-    /// Session capacity section of Project Settings ▸ Policy show.
-    var sessionRefsOn: Bool { flags.isOn(.sessionRefs) }
-
     /// The cached items of these refs, by node: one cache read a ref (at most 32), no forge
     /// call. An item whose key is not the ref's (another host) is left out.
     func cachedItems(of refs: [SessionRefInput]) async -> [SessionRefKey: DaemonAPI.ForgeItem] {

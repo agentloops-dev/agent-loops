@@ -3,7 +3,7 @@ import AppKit
 import AuthenticationServices
 import SwiftUI
 
-/// The guided Coder set-up's sheet (#7801, epic #7791 W2–W5), behind the `coder-setup` flag:
+/// The guided Coder set-up's sheet (#7801, epic #7791 W2–W5):
 /// Connect, then Choose a machine, then Set up, in one sheet. Add a Provider ▸ Coder Workspaces
 /// opens it at Connect; Reconnect… on the card opens it at Connect for that provider; New
 /// Machine… on a guided Coder provider opens it at Choose a machine.

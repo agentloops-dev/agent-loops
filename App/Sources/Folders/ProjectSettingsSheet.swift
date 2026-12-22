@@ -277,14 +277,9 @@ struct ProjectSettingsSheet: View {
                                    listsPages: false)
         } else if chosen == .policy, let summary {
             // The project's Session capacity is the policy's, under Work at once (#8907).
-            if model.sessionRefsOn {
-                FolderPolicyPane(summary: summary, host: model.client(for: summary.host), revision: model.policyRevision,
-                                 offline: model.hosts.isOffline(summary.host)) {
-                    ProjectCapacitySection(summary: summary).appText(.supporting)
-                }
-            } else {
-                FolderPolicyPane(summary: summary, host: model.client(for: summary.host), revision: model.policyRevision,
-                                 offline: model.hosts.isOffline(summary.host))
+            FolderPolicyPane(summary: summary, host: model.client(for: summary.host), revision: model.policyRevision,
+                             offline: model.hosts.isOffline(summary.host)) {
+                ProjectCapacitySection(summary: summary).appText(.supporting)
             }
         } else if chosen == .tools, let summary {
             ProjectToolsPane(summary: summary)

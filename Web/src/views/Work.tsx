@@ -9,8 +9,6 @@ import { useEffect, useMemo, useRef } from "preact/hooks";
 import type {
   Agent, ForgeCloseRequest, ForgeComment, ForgeDone, ForgeEvent, ForgeLinked, ForgeItemDetail, ForgeLabel, ForgeLabelRequest, LineageCostRollup, LineageEstimate, LineageForecast, LineageGraph, URLString,
 } from "../protocol/generated";
-import { flagOn } from "../model/featureFlags";
-import { leadsFlag } from "../model/leadTargets";
 import { fileURL } from "../model/completions";
 import type { Store } from "../model/store";
 import { Capability } from "../protocol/capabilities.generated";
@@ -616,8 +614,8 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
     : kind === "pr" && got.item.state === "closed" && offers(got, "reopen") ? "closed" : undefined;
   // Start Agent: on an open issue whose read gives a start (one in a folder), when a machine of the person's writes. An
   // epic has Start lead or Open lead in its place (#4418, epic.md note 1).
-  // With the person's lane-leads flag (#8106), the issue lead card has the issue's lead, and the header Start Agent.
-  const leadCard = kind === "issue" && item?.state === "open" && flagOn(leadsFlag) && !!detail.value &&
+  // The issue lead card shows the issue's lead (#8106). The header shows Start Agent.
+  const leadCard = kind === "issue" && item?.state === "open" && !!detail.value &&
     store.has(detail.value.host, Capability.workLeadTargets1);
   const isEpic = item !== undefined && hasPlan(item) && !leadCard;
   const lead = isEpic ? epicLead(node, Object.values(store.agents.value).flat()) : undefined;

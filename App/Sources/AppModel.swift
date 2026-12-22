@@ -1354,9 +1354,6 @@ final class AppModel {
     private(set) var controlPlaneIndex = ControlPlaneIndex(ControlConfig.endpoint == nil ? nil : [])
     private(set) var controlPlaneMachineTotal: Int?
     private(set) var controlPlaneMachineOS: Set<String> = []
-    /// `control/status.maturity` (#6579): the levels of the control plane's capabilities that are
-    /// not GA. Nil from one older than that, or before its status arrives.
-    var controlPlaneMaturity: [String: String]?
     var autoSelectionWritesSupported: Bool?
     var allowanceContinuationWritesSupported = false
     var canRetryMachineSetupStep = false
@@ -1366,12 +1363,6 @@ final class AppModel {
     /// when the sheet opens again, then read again. At most one per provider and region.
     var machineImageReads: [String: NewMachineImageRead] = [:]
     var machineSetupReadAt: Date?
-    /// What each part says of its levels, for Features (#6579): the control plane's and each
-    /// host's. None without a control plane, and the window reads its own list.
-    var partsMaturity: [[String: String]?] {
-        guard let hosts = controlPlaneHosts else { return [] }
-        return [controlPlaneMaturity] + hosts.map(\.maturity)
-    }
     /// The control plane's list has arrived at least once, so an empty one means none.
     private(set) var controlPlaneListed = false
     /// `control/status.thisMacHost` (#303): how this Mac's host says its join stands.
@@ -2590,9 +2581,6 @@ final class AppModel {
                                                     returning: ClientPermissionSettings.self) else { return }
         clientPermissions = settings
     }
-
-    /// The feature flags the person has on (#6572), as the mirror keeps them.
-    let flags = FeatureFlagStates(defaults: WindowDefaults.store)
 
     /// Send Set-up's sends that wait for a machine to be online (#7155).
     let setupSends = SetupSendState()
@@ -3896,7 +3884,6 @@ final class AppModel {
         }
         controlPlaneListed = true
         controlPlaneName = status.name
-        controlPlaneMaturity = status.maturity
         allowanceContinuationWritesSupported = status.capabilities?.contains(Capability.user8) == true
         autoSelectionWritesSupported = status.capabilities?.contains(Capability.user7) == true
         canRetryMachineSetupStep = status.capabilities?.contains(Capability.machinesSetupStepRetry1) == true

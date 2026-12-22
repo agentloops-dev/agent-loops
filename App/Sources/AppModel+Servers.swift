@@ -376,11 +376,11 @@ extension AppModel {
         })
     }
 
-    /// New Machine's tested images (#9620, behind the `machine-images` flag): for a DigitalOcean
+    /// New Machine's tested images (#9620): for a DigitalOcean
     /// provider on a control plane with `machine-images/1`; nil elsewhere, so the sheet shows no
     /// image controls and makes from scratch.
     func newMachineImages(_ provider: ProviderID?) -> NewMachineImages? {
-        guard machineImagesSupported, FeatureFlag.machineImages.isOn(in: WindowDefaults.store), let provider,
+        guard machineImagesSupported, let provider,
               listedProviders.first(where: { $0.id == provider })?.preset == DaemonAPI.machineImagePreset
         else { return nil }
         let key = { (region: String) in "\(provider.rawValue)·\(region)" }

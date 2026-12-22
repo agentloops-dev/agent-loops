@@ -5,9 +5,6 @@ import { leadWords } from "./epicPlan";
 import { routeHash } from "../route";
 import { shortRef } from "./work";
 
-/** The flag the cards are behind. */
-export const leadsFlag = "lane-leads";
-
 /** What a card shows: no lead, the start in flight, a lead (queued or there), or a start that failed with the old
  *  state back. */
 export type LeadCardState =
