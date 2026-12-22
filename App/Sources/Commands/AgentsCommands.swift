@@ -315,7 +315,6 @@ struct AgentsCommands: Commands {
                     Button(kind.title) { inMain { model.sidebarItem = .work(kind) } }
                 }
             }
-            Button("Docs") { inMain { model.showDocs(model.docsHistory.current ?? DocsPlace()) } }
             Button(MessagesList.title) { inMain { model.sidebarItem = .messages } }
             // ⌘1…n are the inspector panes, so ⌘0 is next to them (#3986); Actual Size keeps it
             // while a Markdown page is in front.
@@ -768,7 +767,6 @@ struct AgentsCommands: Commands {
         }
         add("Achievements") { model.showAchievements() }
         add("Cost", MenuKeys.cost, keywords: ["spend", "tokens", "time"]) { model.showsSpending = true }
-        add("Docs") { model.showDocs(model.docsHistory.current ?? DocsPlace()) }
         add("Settings…", KeyboardShortcut(","), keywords: ["preferences"]) { openSettings() }
         return actions
     }

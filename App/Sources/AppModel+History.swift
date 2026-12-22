@@ -9,8 +9,7 @@ extension AppModel {
     /// What the detail column shows now, as a place; nil while it shows nothing a person picked.
     var pagePlace: PagePlace? {
         guard let item = sidebarItem else { return nil }
-        return PagePlace(item: item, work: showsWork ? workPlace : nil,
-                         docs: showsDocs ? docsHistory.current ?? DocsPlace() : nil)
+        return PagePlace(item: item, work: showsWork ? workPlace : nil)
     }
 
     /// The detail column came to a place.
@@ -34,6 +33,8 @@ extension AppModel {
     /// not removed. Every other page is always there.
     func isThere(_ place: PagePlace) -> Bool {
         switch place.item {
+        case .docs:
+            return false
         case .session(let id):
             guard let agent = work.agent(id) else { return false }
             return agent.state != .archived
@@ -49,8 +50,6 @@ extension AppModel {
     private func reopen(_ place: PagePlace) {
         if let work = place.work {
             showWork(work)
-        } else if let docs = place.docs {
-            showDocs(docs)
         } else {
             sidebarItem = place.item
         }

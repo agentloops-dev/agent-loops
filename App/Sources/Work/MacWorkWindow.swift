@@ -6,6 +6,7 @@ import SwiftUI
 /// one from the sidebar (#7255).
 struct WorkWindow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
     @Binding var key: WorkWindowKey?
     @State private var shown: (any WorkWindowPages)?
@@ -34,7 +35,13 @@ struct WorkWindow: View {
 
     @ViewBuilder
     private var page: some View {
-        if key?.isDocs == true {
+        if key == .docs {
+            Color.clear.task {
+                model.sidebarItem = .docs
+                showMain()
+                dismiss()
+            }
+        } else if key?.docRef != nil {
             DocWindow(key: $key, opened: { shown = $0 })
         } else if let conversation = key?.conversation {
             ConversationWindow(conversation: conversation, list: model.messagesList).id(conversation)

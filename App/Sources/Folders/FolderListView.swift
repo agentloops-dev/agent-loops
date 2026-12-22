@@ -659,8 +659,6 @@ struct FolderFold: View {
         } else {
             if summary.project != nil {
                 FolderPageRow(title: "Artifacts", systemImage: "archivebox", item: .projectArtifacts(key))
-                // Docs (#10024, was in Work, #3321): the folders' docs and the docs connectors'.
-                FolderPageRow(title: "Docs", systemImage: "doc.text", item: .docs)
             }
             // Its connectors (#753), under every group even with none yet (#1422):
             // a page, red when one does not answer or a slot's connection ended,

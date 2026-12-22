@@ -236,7 +236,6 @@ final class AppModel {
             machinePage = nil
             showsMachines = false
             showsWork = false
-            showsDocs = false
             showsMessages = false
             // The same rule as picking a folder: what you picked is what you see,
             // and a conversation or a workflow left open underneath would be waiting
@@ -261,7 +260,6 @@ final class AppModel {
             machinePage = nil
             showsMachines = false
             showsWork = false
-            showsDocs = false
             showsMessages = false
             selection = nil
             openWorkflow = nil
@@ -281,7 +279,6 @@ final class AppModel {
             machinePage = nil
             showsMachines = false
             showsWork = false
-            showsDocs = false
             showsMessages = false
             selection = nil
             openWorkflow = nil
@@ -300,7 +297,6 @@ final class AppModel {
             machinePage = nil
             showsMachines = false
             showsWork = false
-            showsDocs = false
             showsMessages = false
             selection = nil
             openWorkflow = nil
@@ -321,7 +317,6 @@ final class AppModel {
             machinePage = nil
             showsMachines = false
             showsWork = false
-            showsDocs = false
             showsMessages = false
             selection = nil
             openWorkflow = nil
@@ -340,7 +335,6 @@ final class AppModel {
         didSet {
             guard machinePage != nil, machinePage != oldValue else { return }
             showsWork = false
-            showsDocs = false
             showsMessages = false
             showsSpending = false
             showsTime = false
@@ -362,7 +356,6 @@ final class AppModel {
             guard showsMachines, showsMachines != oldValue else { return }
             machinePage = nil
             showsWork = false
-            showsDocs = false
             showsMessages = false
             showsSpending = false
             showsTime = false
@@ -382,7 +375,6 @@ final class AppModel {
     var showsWork = false {
         didSet {
             guard showsWork, showsWork != oldValue else { return }
-            showsDocs = false
             showsMessages = false
             showsSpending = false
             showsTime = false
@@ -391,27 +383,6 @@ final class AppModel {
             showsTokens = false
             machinePage = nil
             showsMachines = false
-            selection = nil
-            openWorkflow = nil
-            folderPage = nil
-            composing = false
-        }
-    }
-
-    /// Whether the window is showing Docs (#3321, spec 3319): every folder's docs and the docs
-    /// connectors', and a doc's page. A page like Work, and not persisted for the same reason.
-    var showsDocs = false {
-        didSet {
-            guard showsDocs, showsDocs != oldValue else { return }
-            showsSpending = false
-            showsTime = false
-            showsVelocity = false
-            showsCycletime = false
-            showsTokens = false
-            machinePage = nil
-            showsMachines = false
-            showsWork = false
-            showsMessages = false
             selection = nil
             openWorkflow = nil
             folderPage = nil
@@ -420,7 +391,7 @@ final class AppModel {
     }
 
     /// Whether the window is showing Messages (#4344): the messaging connectors' conversations, with a reply (#4345),
-    /// and a conversation's messages. A page like Docs, and not persisted for the same reason.
+    /// and a conversation's messages. A page like Work, and not persisted for the same reason.
     var showsMessages = false {
         didSet {
             guard showsMessages, showsMessages != oldValue else { return }
@@ -432,7 +403,6 @@ final class AppModel {
             machinePage = nil
             showsMachines = false
             showsWork = false
-            showsDocs = false
             selection = nil
             openWorkflow = nil
             folderPage = nil
@@ -446,27 +416,16 @@ final class AppModel {
     /// The window's places, every page's, for Back and Forward (#5784): see `AppModel+History`.
     var pageHistory = PageHistory()
 
-    /// Docs' place now: the list, or a doc's page. Back and Forward go by `pageHistory`.
-    var docsHistory = LineageHistory<DocsPlace>()
-    /// The list's sources, sort, filter and search, kept while the window is open, so Back finds it as left.
-    let docsList = DocsListState()
-
-    /// Open Docs at a place: the list, or a doc's page.
-    func showDocs(_ place: DocsPlace = DocsPlace()) {
-        if place.ref != nil, docsHistory.current == nil { docsHistory.go(DocsPlace()) }
-        if place != docsHistory.current { docsHistory.go(place) }
-        showsDocs = true
-    }
+    let docReading = DocReadingState()
 
     /// Work's places (#3119): the list or the item's page open, and the ones before and after it,
-    /// for Back and Forward. Kept while the window is open, as Docs' places are.
+    /// for Back and Forward. Kept while the window is open.
     var workHistory = LineageHistory<WorkPlace>()
     /// Each Work list's filters, sort and rows (#3257), so a page goes through its list and Back finds it as left.
     let workLists = WorkLists()
     /// Each project window's own Work lists (#8762), by its project: made on first show, kept while the app runs.
     @ObservationIgnored var projectWorkLists: [String: WorkLists] = [:]
-    /// A project window's Docs and Messages (#8766), by project, as `projectWorkLists`.
-    @ObservationIgnored var projectDocsLists: [String: DocsListState] = [:]
+    /// A project window's Messages (#8766), by project, as `projectWorkLists`.
     @ObservationIgnored var projectMessagesLists: [String: MessagesListState] = [:]
 
     /// Open Work at a place: a list, or an item's page.
@@ -533,7 +492,6 @@ final class AppModel {
         machinePage = nil
         showsMachines = false
         showsWork = false
-        showsDocs = false
         showsMessages = false
         if let agent = agents.first(where: { $0.id == agentID }) {
             pendingOpen = nil
@@ -558,7 +516,6 @@ final class AppModel {
         machinePage = nil
         showsMachines = false
         showsWork = false
-        showsDocs = false
         showsMessages = false
         // Not listed yet: settling the selection would pick another, so it waits (#1055).
         pendingOpen = liveFolders.contains { $0.key == key } ? nil : .folder(key)
@@ -606,7 +563,6 @@ final class AppModel {
             if showsVelocity { return .velocity }
             if showsCycletime { return .cycletime }
             if showsWork { return .work(workPlace.kind) }
-            if showsDocs { return .docs }
             if showsMessages { return .messages }
             // Nothing else open is the home page (#5696), as the detail draws it.
             guard let key = selectedFolderKey else { return selection == nil && !composing ? homeItem : nil }
@@ -635,7 +591,6 @@ final class AppModel {
                 machinePage = nil
                 showsMachines = false
                 showsWork = false
-                showsDocs = false
                 showsMessages = false
                 select(key)
                 openWorkflow = id
@@ -667,7 +622,10 @@ final class AppModel {
                 // The list's row: its list, or the place in it still open.
                 showWork(workPlace.kind == kind ? workPlace : WorkPlace(kind: kind))
             case .docs:
-                showDocs(docsHistory.current ?? DocsPlace())
+                if let folder = folders.first(where: { $0.key == selectedFolderKey && $0.project != nil })
+                    ?? folders.first(where: { $0.project != nil && !$0.folder.isArchived }) {
+                    showFolderPage(.artifacts, of: folder.key)
+                }
             case .messages:
                 showsMessages = true
             case .resources:
@@ -704,7 +662,6 @@ final class AppModel {
                 machinePage = nil
                 showsMachines = false
                 showsWork = false
-                showsDocs = false
                 showsMessages = false
                 showFolder(key)
             case nil:
@@ -739,7 +696,6 @@ final class AppModel {
         machinePage = nil
         showsMachines = false
         showsWork = false
-        showsDocs = false
         showsMessages = false
     }
 
@@ -753,7 +709,6 @@ final class AppModel {
         machinePage = nil
         showsMachines = false
         showsWork = false
-        showsDocs = false
         showsMessages = false
         select(key)
         folderPage = page
@@ -1076,7 +1031,6 @@ final class AppModel {
         machinePage = nil
         showsMachines = false
         showsWork = false
-        showsDocs = false
         showsMessages = false
         select(key)
         openPin = path
