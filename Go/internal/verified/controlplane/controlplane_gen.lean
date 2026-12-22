@@ -13,7 +13,7 @@ def OverKeep (sizes : (Slice Int64)) (keep : Int64) (quota : Int64) : GoM Int64 
   if sizes.len > keep then
     drop := sizes.len - keep
   let mut bytes : Int64 := 0
-  let mut i : Int64 := sizes.len - 1
+  let mut i : Int64 := sizes.len - (1 : Int64)
   while i ≥ drop
     invariant done =>
       (((((drop.toInt - 1) ≤ i.toInt) ∧ (i.toInt ≤ ((sizes.size : Int) - 1))) ∧ (0 ≤ drop.toInt)) ∧ (drop.toInt ≤ (sizes.size : Int))) ∧
@@ -23,8 +23,8 @@ def OverKeep (sizes : (Slice Int64)) (keep : Int64) (quota : Int64) : GoM Int64 
     decreasing (i.toInt + 1).toNat
   do
     bytes := bytes + (← sizes.get i)
-    if (bytes > quota) ∧ (i < (sizes.len - 1)) then
-      drop := i + 1
+    if (bytes > quota) ∧ (i < (sizes.len - (1 : Int64))) then
+      drop := i + (1 : Int64)
       break
     i := i - 1
   return drop
