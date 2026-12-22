@@ -997,6 +997,33 @@ needed to reconnect. Each project must have a ready source or an explicit report
 why it is unavailable. Prepare connector slices before the hard transport cutover so
 there is one active event transport and one trigger source for each event type.
 
+#### Catalog coverage before cutover
+
+| Catalog entry | Project event path | Project tool grants and remaining checks |
+| --- | --- | --- |
+| GitHub | Signed GitHub App webhook for a registered repository. | Work and MCP share grants for lists, item reads, checks and PR comments. Verify the live installation. |
+| GitLab | Polls one configured project on the selected GitLab server. | Work routing and tool grants remain open. Verify a live project. |
+| Forgejo | Polls one repository on the selected Forgejo server. | Work routing and tool grants remain open. Verify a live repository. |
+| Bitbucket | Polls one repository in the configured Bitbucket Cloud workspace. | Work routing and tool grants remain open. Verify a live repository. |
+| Azure Repos and Pipelines | Polls one repository in the configured organisation and project. | Work routing and tool grants remain open. Verify repository and pipeline activity on a live account. |
+| Azure Boards | Polls work items in the configured organisation and project. | Work routing and tool grants remain open. Verify a live project and its area filters. |
+| Linear | Polls one team after it verifies the token's workspace. | Work routing and tool grants remain open. Verify a live workspace. |
+| Jira | Polls one project key on the configured HTTPS site. | Work routing and tool grants remain open. Verify a live project. |
+| Email | The elected machine polls IMAP and commits the cursor. | Separate grants cover read, mark and move. A move checks both folders. Verify a live mailbox. |
+| Slack | Signed webhook for a verified app, workspace and channel. | Grants cover reads, new messages and thread replies. Verify live history and how an answer reaches its original wait. |
+| Google Chat | The elected machine polls a dedicated Pub/Sub subscription and checks the configured space. | Grants cover reads, new messages and thread replies. Verify live history and complete text filters and answer matching. |
+| WhatsApp | Signed webhook for a verified business number. The receiving machine stores message history. | Grants cover reads, new messages, replies and templates by conversation. Verify live history and how an answer reaches its original wait. |
+| Sentry events | Polls one project in the configured organisation. New and regressed issues have separate cursors. | The poller exposes only event references. Verify a live project, including the required environment and level filters. |
+| Sentry tools | Tools only. | The catalog fixture checks the separate OAuth endpoint. Live sign-in and common tool grants remain open. |
+| Better Stack events | Polls one monitor in the configured team. Start and resolution events have separate cursors. | The poller exposes only event references. Verify a live monitor. |
+| Better Stack tools | Tools only. | The catalog fixture checks the separate OAuth endpoint. Live sign-in and common tool grants remain open. |
+
+This worktree's `.agents/mcp.json` declares the bundled GitHub and Email servers.
+The machine's personal MCP file has no entries. Thus these two files have no
+custom event server that needs a contract upgrade. The GitHub and Email entries
+still need the organisation App and project mailbox settings on deployments that
+use the old paths. Inventory other project and machine settings before cutover.
+
 ### Part 2 fine-grained ACLs
 
 Add policy for the caller, connector account, operation, destination and arguments.

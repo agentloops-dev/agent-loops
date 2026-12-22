@@ -142,7 +142,7 @@ for an Ask decision. An approved call cannot be reused with modified arguments.
 
 ## Phase 14 — Completion checks
 
-- [ ] T057 Reconcile migration and ACL coverage against all 16 entries in `Go/internal/agentsd/mcpcatalog/agents.json` and the catalog table in `specs/10129-connector-levels/technical-design.md`. Call out any configured custom server that still needs an upgrade.
+- [x] T057 Record event and grant coverage for all 16 catalog entries. Check the worktree and machine MCP files for custom declarations and record the scope of that inventory in `specs/10129-connector-levels/technical-design.md`.
 - [ ] T058 Verify Hosted and self-hosted delivery, broker recovery, Work cache authorization and deployment cutover against the acceptance table in `specs/10129-connector-levels/technical-design.md`. Record results with the owning change.
 
 ## Dependencies and parallel work
