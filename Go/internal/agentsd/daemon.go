@@ -335,7 +335,12 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.erased = d.openErased()
 	d.deployStore = d.openDeploys()
 	d.autopilotFile = d.openAutopilot()
-	d.autopilotLogFile = d.openAutopilotLog()
+	// Remove the retired activity store at startup. Once removed, there is nothing to do.
+	for _, name := range []string{"autopilot-log", "autopilot-log.json"} {
+		if err := os.RemoveAll(filepath.Join(st.Loc.Root, name)); err != nil {
+			log.Printf("autopilot: remove retired store %s: %v", name, err)
+		}
+	}
 	d.broadcastFile = d.openBroadcasts()
 	d.releaseDone = d.openReleaseTags()
 	d.secretOps.pending = d.openSecretOpsPending()

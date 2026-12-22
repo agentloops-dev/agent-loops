@@ -59,7 +59,7 @@ protocol WorkModel: AnyObject, Sendable {
     /// A page of the lineage nodes of a kind, from the control plane; nil with none.
     func reportNodes(_ query: DaemonAPI.ReportNodesQuery) async throws -> DaemonAPI.ReportNodes?
     /// Goes up on each new issue, pull request or Autopilot event this app hears (#9468): Next and
-    /// Autopilot activity read again. 0 where the app hears none.
+    /// Next reads again. 0 where the app hears none.
     var workChanges: Int { get }
     /// What a node is linked to, `depth` links away (1 to 4).
     func lineageWalk(_ node: DaemonAPI.LineageNode, depth: Int, on host: MachineRef) async throws -> DaemonAPI.LineageGraph

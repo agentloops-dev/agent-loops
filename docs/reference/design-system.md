@@ -227,7 +227,7 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
     the ones that need you too, newest created first); each session is in it once, and no line
     says "Nothing needs you now". The Remote has the same two groups (#9838); a device's ask
     stays a card at the top of Recent. The help text includes the folder and status.
-  - **Work:** Plan (Next, Autopilot activity) · Forge (Issues and
+  - **Work:** Plan (Next) · Forge (Issues and
     pull requests, Releases, Deploys; the header names the forge) · Team (Messages, Docs).
   - Each section shows only the project's items (#9218). What is not the project's is on
     Welcome's rail (Projects, Workflows and Machines).

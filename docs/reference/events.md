@@ -164,8 +164,6 @@ rows), `state` (`started`, `waiting` or `paused`), `reason` and `since`. A row w
 issues it no longer sees. The daemon keeps the rows in `autopilot-status.json`, a bounded small
 file (the newest 100 rows of each folder, 90 days). With the mode off there are no rows.
 `autopilot/resume { folder, ref }` drops a paused row, raises `autopilot.resumed` with the reason it cleared and wakes the loop (#5905); a `ref` that is not paused is left as it is.
-`autopilot/log` is the history of decisions (#8185), newest first: `kind` is `startedLead` (older daemons only), `startedLane`, `paused`, `resumed` or `skipped`, with `reason`, the `run` they belong to, and, when the decision has them, `ref`, `role`, `session`, `place` and `machine`. Consecutive skips with the same reason update one entry with the latest run time and an occurrence `count`. An older skip with no count represents one occurrence. The daemon keeps the last 200 run groups, and at most 500 entries, per folder in `autopilot-log/`. Turning Autopilot off does not clear it.
-
 Autopilot pauses itself when main goes bad (#5902). Main red for more than 60 minutes (the newest `ci.yml` runs on the default branch fail) pauses the row `main`: nothing new starts in the folder until main is green. The pause posts one notice, on the folder's newest session, with the reason. It does not restart leads or pause epics over budget any more (#10152).
 
 ## Files

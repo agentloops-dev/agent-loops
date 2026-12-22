@@ -1,4 +1,4 @@
-// Work ▸ Next and Autopilot activity use the Mac's refresh rules (#9468, #9492).
+// Work ▸ Next uses the Mac's refresh rules (#9468, #9492).
 import type { Signal } from "@preact/signals";
 
 const settle = 2_000;

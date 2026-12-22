@@ -1,7 +1,7 @@
 // The Fix column of Work ▸ Next (#8278, epic #8210; wireframes v2): next to each reason a row waits for, the action that
 // fixes it. The first is prominent. Show places opens a popover with the sessions that use the places; Raise estimate…
 // opens a sheet with the spend against the estimate; Limits… and Turn Autopilot on… open Project Settings at that pane.
-// Work ▸ Autopilot activity draws one fix on a line with the same buttons. The Mac draws the same
+// The Mac draws the same
 // (Shared/UI/Work/WorkNextFixes.swift).
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
@@ -10,14 +10,14 @@ import type { Store } from "../model/store";
 import { sessionHost } from "../model/lineage";
 import {
   epicNode, fixHelp, fixTitle, noPlaces, placesHead, placesTitle, raiseLine, raiseNow, raiseResumes, raiseSpent, raiseSuggested,
-  raiseTitle, raiseVerdict, raiseWords, autopilotRowOf, type ActivityLog, type Fix,
+  raiseTitle, raiseVerdict, raiseWords, autopilotRowOf, type Fix,
 } from "../model/workNext";
 import { go, route, routeHash } from "../route";
 import { policyItem } from "../model/policyLayers";
 import { Modal } from "./Modal";
 
-/** Autopilot's answer for a project's folder, as Next and Autopilot activity hold it. */
-export type Held = { status: AutopilotStatus; host: string; folder: string } & ActivityLog;
+/** Autopilot's answer for a project's folder. */
+export type Held = { status: AutopilotStatus; host: string; folder: string };
 
 /** A session's chat, when the page knows it. */
 export function chatOf(store: Store, id: string | undefined) {

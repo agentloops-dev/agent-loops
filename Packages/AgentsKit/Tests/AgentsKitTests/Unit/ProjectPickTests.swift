@@ -40,7 +40,7 @@ struct ProjectPickTests {
         #expect(ProjectPick.withProject("agents/list", .object([:]), project: nil) == .object([:]))
     }
 
-    @Test(arguments: [DaemonAPI.Method.forgeNext, DaemonAPI.Method.autopilotStatus, DaemonAPI.Method.autopilotLog,
+    @Test(arguments: [DaemonAPI.Method.forgeNext, DaemonAPI.Method.autopilotStatus,
                       DaemonAPI.Method.autopilotSet, DaemonAPI.Method.autopilotResume, DaemonAPI.Method.forgeHold,
                       DaemonAPI.Method.lineageSetEpicEstimate])
     func workNextCallsSendTheProject(_ method: String) {
