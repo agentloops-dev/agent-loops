@@ -15188,10 +15188,12 @@ export interface ProjectConnector {
  * A project connector's non-secret settings. Credentials are names in the machine's secret store.
  */
 export interface ProjectConnectorDefinition {
-  kind: "email" | "github";
+  kind: "email" | "github" | "googlechat";
   endpoint: string;
   userSecret: string;
   passwordSecret: string;
+  /** A dedicated Google Chat Pub/Sub subscription. */
+  subscription?: string;
 }
 
 /** Status of a verified event source the project is authorised to see. */
@@ -24649,7 +24651,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectBoard: { required: ["name", "url"], optional: ["forge", "key", "site"] },
   ProjectBoardsSet: { required: ["id", "boards"], optional: [] },
   ProjectConnector: { required: ["name", "revision", "definition"], optional: ["topicId"] },
-  ProjectConnectorDefinition: { required: ["kind", "endpoint", "userSecret", "passwordSecret"], optional: [] },
+  ProjectConnectorDefinition: { required: ["kind", "endpoint", "userSecret", "passwordSecret"], optional: ["subscription"] },
   ProjectConnectorEventSource: { required: ["topicId", "provider", "label", "level", "owner", "state"], optional: ["machine"] },
   ProjectConnectorHealth: { required: ["name", "state"], optional: ["missingSecrets"] },
   ProjectConnectorSet: { required: ["project", "name", "revision"], optional: ["definition"] },

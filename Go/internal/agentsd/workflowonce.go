@@ -428,7 +428,7 @@ func validProjectRunID(id string) (wire.UUID, bool) {
 	return wire.UUID(id), true
 }
 
-func (d *Daemon) startProjectRun(start wire.ProjectWorkflowStart) wire.ProjectWorkflowRunReceipt {
+func (d *Daemon) startProjectRun(start *wire.ProjectWorkflowStart) wire.ProjectWorkflowRunReceipt {
 	lookup := wire.ProjectWorkflowRunLookup{Scope: start.Scope, RunId: start.RunId}
 	reply := d.projectRunReceipt(lookup)
 	rawID, valid := validProjectRunID(start.RunId)
@@ -460,7 +460,7 @@ func (d *Daemon) startProjectRun(start wire.ProjectWorkflowStart) wire.ProjectWo
 	setEnvelope(&event, occurrence.EventId, provider, string(topic), nil, occurrence.Timestamp, "control plane", data)
 	var localTrigger *wire.WorkflowTrigger
 	if provider == "whatsapp" {
-		localTrigger, err = d.selectProjectWhatsAppTrigger(folder, &start, &event)
+		localTrigger, err = d.selectProjectWhatsAppTrigger(folder, start, &event)
 		if err != nil {
 			return reply
 		}

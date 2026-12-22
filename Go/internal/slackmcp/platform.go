@@ -51,16 +51,16 @@ func VerifyPlatformChannel(ctx context.Context, client *slack.Client, channel st
 	}
 	bot, err := client.GetBotInfoContext(ctx, slack.GetBotInfoParameters{Bot: auth.BotID})
 	if err != nil || bot.AppID == "" || bot.ID != auth.BotID || bot.Deleted {
-		return out, errors.New("Slack could not verify the app for this token")
+		return out, errors.New("could not verify with Slack the app for this token")
 	}
 	info, err := client.GetConversationInfoContext(ctx, &slack.GetConversationInfoInput{ChannelID: channel})
 	if err != nil || info.ID != channel || info.IsExtShared ||
-		(!info.IsMember && !(info.IsIM && strings.HasPrefix(channel, "D"))) || info.IsArchived {
+		(!info.IsMember && (!info.IsIM || !strings.HasPrefix(channel, "D"))) || info.IsArchived {
 		return out, errors.New("the Slack App cannot read this channel or inbox")
 	}
 	out = PlatformChannel{App: bot.AppID, Workspace: auth.TeamID, Bot: auth.BotID, Channel: channel}
 	if !out.Valid() {
-		return PlatformChannel{}, errors.New("Slack returned unexpected app or channel identifiers")
+		return PlatformChannel{}, errors.New("unexpected Slack app or channel identifiers")
 	}
 	return out, nil
 }

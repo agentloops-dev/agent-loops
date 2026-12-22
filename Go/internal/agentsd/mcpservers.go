@@ -498,10 +498,11 @@ func (d *Daemon) sessionEntries(folder string, agent wire.UUID) []sessionEntry {
 			out = append(out, sessionEntry{mcpEntry: entry, folder: &f, cwd: folder})
 		}
 	}
-	for _, entry := range projectEntries {
+	for i := range projectEntries {
+		entry := &projectEntries[i]
 		if !seen[entry.name] {
 			seen[entry.name] = true
-			out = append(out, entry)
+			out = append(out, *entry)
 		}
 	}
 	for _, entry := range personal {

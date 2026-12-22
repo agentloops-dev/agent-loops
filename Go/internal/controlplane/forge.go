@@ -95,7 +95,7 @@ func (m *Methods) callProjectForge(ctx context.Context, method string, params js
 	}
 	if operation == wire.CallForgeIssues.Name || operation == wire.CallForgePulls.Name {
 		var list wire.ForgeList
-		if json.Unmarshal(answer.Result, &list) != nil || !singleGitHubForgeList(list, repository) {
+		if json.Unmarshal(answer.Result, &list) != nil || !singleGitHubForgeList(&list, repository) {
 			return result, fail(storeUnavailable, "The GitHub executor did not return a repository-scoped list.")
 		}
 	}
@@ -125,23 +125,10 @@ func (s *Service) projectForgeRepository(ctx context.Context, project *records.P
 			repo = strings.ToLower(ref.Topic)
 		}
 	default:
-		if project.Repository != nil {
-			remote, ok := gitremote.ParseAddress(project.Repository.URL)
-			if ok && remote.Host == "github.com" {
-				repo = remote.Path
-			}
-		}
-		// A project with one approved GitHub repository may have no primary clone URL.
-		if repo == "" {
-			for _, route := range project.Events.Routes {
-				if !route.Active || route.Label == "" || !strings.HasPrefix(route.Connection, "github:") {
-					continue
-				}
-				if repo != "" && repo != route.Label {
-					return "", fail(invalidParams, "Set the project's GitHub repository before listing its Work items.")
-				}
-				repo = route.Label
-			}
+		var err error
+		repo, err = defaultProjectForgeRepository(project)
+		if err != nil {
+			return "", err
 		}
 	}
 	if repo == "" {
@@ -160,6 +147,29 @@ func (s *Service) projectForgeRepository(ctx context.Context, project *records.P
 		}
 	}
 	return "", fail(notPermitted, "The GitHub repository has no active project route.")
+}
+
+func defaultProjectForgeRepository(project *records.Project) (string, error) {
+	var repo string
+	if project.Repository != nil {
+		remote, ok := gitremote.ParseAddress(project.Repository.URL)
+		if ok && remote.Host == "github.com" {
+			repo = remote.Path
+		}
+	}
+	// A project with one approved GitHub repository may have no primary clone URL.
+	if repo == "" {
+		for _, route := range project.Events.Routes {
+			if !route.Active || route.Label == "" || !strings.HasPrefix(route.Connection, "github:") {
+				continue
+			}
+			if repo != "" && repo != route.Label {
+				return "", fail(invalidParams, "Set the project's GitHub repository before listing its Work items.")
+			}
+			repo = route.Label
+		}
+	}
+	return repo, nil
 }
 
 func (m *Methods) projectForgeExecutor(ctx context.Context, project *records.Project, repo string) (string, error) {
@@ -192,12 +202,12 @@ func (m *Methods) projectForgeExecutor(ctx context.Context, project *records.Pro
 	return "", fail(storeUnavailable, "There is no connected executor for the project's GitHub repository.")
 }
 
-func singleGitHubForgeList(list wire.ForgeList, repo string) bool {
+func singleGitHubForgeList(list *wire.ForgeList, repo string) bool {
 	if !slices.Equal(list.Scopes, []string{"github:" + repo}) {
 		return false
 	}
-	for _, item := range list.Items {
-		ref, err := wire.ParseRef(item.Node.Ref)
+	for i := range list.Items {
+		ref, err := wire.ParseRef(list.Items[i].Node.Ref)
 		if err != nil || ref.Provider != "github" || !strings.EqualFold(ref.Topic, repo) {
 			return false
 		}
@@ -205,7 +215,7 @@ func singleGitHubForgeList(list wire.ForgeList, repo string) bool {
 	return true
 }
 
-func (m *Methods) listProjectForgeAll(ctx context.Context, request wire.ForgeListAllRequest, from Caller) (wire.ForgeListAll, error) {
+func (m *Methods) listProjectForgeAll(ctx context.Context, request *wire.ForgeListAllRequest, from Caller) (wire.ForgeListAll, error) {
 	var result wire.ForgeListAll
 	if deref(request.Project) == "" {
 		return result, fail(invalidParams, "Select a GitHub project before listing its Work items.")

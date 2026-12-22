@@ -145,6 +145,31 @@ func listSpaces(g *Google) func(context.Context, spacesArgs) (*mcp.CallToolResul
 	}
 }
 
+type projectMessageRead struct {
+	Message string `json:"message" jsonschema:"the message name from a project event"`
+}
+
+func readProjectMessage(g *Google, space string) func(context.Context, projectMessageRead) (*mcp.CallToolResult, error) {
+	return func(ctx context.Context, in projectMessageRead) (*mcp.CallToolResult, error) {
+		key, inSpace := strings.CutPrefix(in.Message, space+"/messages/")
+		if !inSpace || !projectChatID.MatchString(key) {
+			return nil, errors.New("give a message in the configured project space")
+		}
+		client, _, _, err := g.services(ctx)
+		if err != nil {
+			return nil, err
+		}
+		message, err := client.Spaces.Messages.Get(in.Message).Context(ctx).Do()
+		if err != nil {
+			return nil, apiError("Google Chat", err)
+		}
+		if message.Name != in.Message {
+			return nil, errors.New("Google Chat returned a different message")
+		}
+		return structured(map[string]any{"message": message.Name, "text": message.Text, "thread": threadOf(message, "")}), nil
+	}
+}
+
 // sendMessage is send_message: it posts the text as the app and keeps it in the inbox.
 func sendMessage(e *Events) func(context.Context, sendArgs) (*mcp.CallToolResult, error) {
 	return func(ctx context.Context, in sendArgs) (*mcp.CallToolResult, error) {

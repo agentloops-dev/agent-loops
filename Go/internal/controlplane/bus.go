@@ -748,7 +748,7 @@ func (s *Service) canHearProjectEvents(host string, project *records.Project, or
 		project.Events != nil && project.Events.Organisation == organisation
 }
 
-func (s *Service) deliverProjectWaits(ctx context.Context, event projectEventRecord) error {
+func (s *Service) deliverProjectWaits(ctx context.Context, event *projectEventRecord) error {
 	scope := wire.ProjectDeliveryScope{OrganisationId: event.Routing.Organisation, ProjectId: event.Routing.Project}
 	project, err := s.readEventProject(ctx, scope.ProjectId)
 	if err != nil || project == nil || project.Events == nil || project.Events.Organisation != scope.OrganisationId {

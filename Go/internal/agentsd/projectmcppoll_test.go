@@ -69,7 +69,7 @@ func TestProjectEmailPollUsesCommittedCursorAndOnlySendsReferences(t *testing.T)
 		batch = params.(wire.ProjectEventBatch)
 		return mustRaw(wire.ProjectEventCommitResult{BatchId: batch.BatchId}), nil
 	})
-	more, err := d.pollProjectEmail(t.Context(), conns, server, lease, plan)
+	more, err := d.pollProjectConnector(t.Context(), conns, server, &lease, plan, "")
 	if err != nil || !more || batch.BatchId == "" || batch.Generation != 7 || deref(batch.Cursor) != "current" ||
 		deref(batch.PreviousCursor) != "held-cursor" || batch.Truncated == nil || !*batch.Truncated || len(batch.Events) != 1 {
 		t.Fatalf("poll did not commit its checkpoint: %+v, %t, %v", batch, more, err)

@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"log"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/emailmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -28,7 +30,7 @@ func (d *Daemon) projectMCPPollClock(ctx context.Context) {
 	leases := map[string]projectPollLease{}
 	defer func() {
 		for _, lease := range leases {
-			d.releaseProjectPollLease(lease)
+			d.releaseProjectPollLease(&lease)
 		}
 	}()
 	timer := time.NewTimer(0)
@@ -63,42 +65,12 @@ func (d *Daemon) pollProjectConnectors(ctx context.Context, leases map[string]pr
 		}
 		projects[project] = true
 		scope := wire.ProjectDeliveryScope{OrganisationId: entries[0].project.topic.Organisation(), ProjectId: project}
-		lease := leases[project]
-		if lease.request.Generation != nil && lease.request.FolderId != string(store.FolderURL(folder)) {
-			d.releaseProjectPollLease(lease)
-			lease = projectPollLease{}
-		}
-		if lease.request.Generation == nil {
-			lease.request.Scope, lease.request.FolderId = scope, string(store.FolderURL(folder))
-			wanted, err := projectPollAsk[wire.ProjectEventPolls](ctx, d, wire.CallBusProjectPolls.Name, lease.request)
-			if err != nil || len(wanted.Polls) == 0 {
-				continue
-			}
-		}
-		if lease.request.Generation == nil || !time.Now().Before(lease.renewAt) {
-			lease.request.Scope, lease.request.FolderId = scope, string(store.FolderURL(folder))
-			grant, err := projectPollAsk[wire.ProjectEventLeaseResult](ctx, d, wire.CallBusProjectLease.Name, lease.request)
-			if err != nil || !grant.Granted || grant.Generation == nil {
-				delete(leases, project)
-				continue
-			}
-			lease.request.Generation = grant.Generation
-			lease.renewAt = time.Now().Add(projectPollInterval)
-			leases[project] = lease
-		}
-		polls, err := projectPollAsk[wire.ProjectEventPolls](ctx, d, wire.CallBusProjectPolls.Name, lease.request)
-		if err != nil {
-			d.releaseProjectPollLease(lease)
-			delete(leases, project)
+		lease, polls, ok := d.projectPollPlan(ctx, project, folder, scope, leases)
+		if !ok {
 			continue
 		}
-		if len(polls.Polls) == 0 {
-			d.releaseProjectPollLease(lease)
-			delete(leases, project)
-			continue
-		}
-		for i := range polls.Polls {
-			poll := &polls.Polls[i]
+		for i := range polls {
+			poll := &polls[i]
 			index := slices.IndexFunc(entries, func(entry sessionEntry) bool {
 				return entry.name == poll.Connector && entry.project.revision == poll.Revision && entry.project.topic == poll.Source.TopicId
 			})
@@ -109,7 +81,7 @@ func (d *Daemon) pollProjectConnectors(ctx context.Context, leases map[string]pr
 			server := eventServer{name: entry.name, scope: project, cwd: folder, beta: true,
 				entry: entry.project.digest + ":" + serverDigest(entry.server), filled: entry.server}
 			used[server.pool()] = true
-			more, err := d.pollProjectEmail(ctx, connections, &server, lease.request, poll)
+			more, err := d.pollProjectConnector(ctx, connections, &server, &lease.request, poll, entry.project.space)
 			if err != nil {
 				continue
 			}
@@ -120,12 +92,45 @@ func (d *Daemon) pollProjectConnectors(ctx context.Context, leases map[string]pr
 	}
 	for project, lease := range leases {
 		if !projects[project] {
-			d.releaseProjectPollLease(lease)
+			d.releaseProjectPollLease(&lease)
 			delete(leases, project)
 		}
 	}
 	connections.keepOnly(used)
 	return delay
+}
+
+func (d *Daemon) projectPollPlan(ctx context.Context, project, folder string, scope wire.ProjectDeliveryScope, leases map[string]projectPollLease) (projectPollLease, []wire.ProjectEventPoll, bool) {
+	lease := leases[project]
+	if lease.request.Generation != nil && lease.request.FolderId != string(store.FolderURL(folder)) {
+		d.releaseProjectPollLease(&lease)
+		lease = projectPollLease{}
+	}
+	if lease.request.Generation == nil {
+		lease.request.Scope, lease.request.FolderId = scope, string(store.FolderURL(folder))
+		wanted, err := projectPollAsk[wire.ProjectEventPolls](ctx, d, wire.CallBusProjectPolls.Name, lease.request)
+		if err != nil || len(wanted.Polls) == 0 {
+			return projectPollLease{}, nil, false
+		}
+	}
+	if lease.request.Generation == nil || !time.Now().Before(lease.renewAt) {
+		lease.request.Scope, lease.request.FolderId = scope, string(store.FolderURL(folder))
+		grant, err := projectPollAsk[wire.ProjectEventLeaseResult](ctx, d, wire.CallBusProjectLease.Name, lease.request)
+		if err != nil || !grant.Granted || grant.Generation == nil {
+			delete(leases, project)
+			return projectPollLease{}, nil, false
+		}
+		lease.request.Generation = grant.Generation
+		lease.renewAt = time.Now().Add(projectPollInterval)
+		leases[project] = lease
+	}
+	polls, err := projectPollAsk[wire.ProjectEventPolls](ctx, d, wire.CallBusProjectPolls.Name, lease.request)
+	if err != nil || len(polls.Polls) == 0 {
+		d.releaseProjectPollLease(&lease)
+		delete(leases, project)
+		return projectPollLease{}, nil, false
+	}
+	return lease, polls.Polls, true
 }
 
 func projectPollAsk[R any](ctx context.Context, d *Daemon, method string, params any) (R, error) {
@@ -143,7 +148,7 @@ func projectPollAsk[R any](ctx context.Context, d *Daemon, method string, params
 	return result, err
 }
 
-func (d *Daemon) releaseProjectPollLease(lease projectPollLease) {
+func (d *Daemon) releaseProjectPollLease(lease *projectPollLease) {
 	if lease.request.Generation == nil {
 		return
 	}
@@ -153,42 +158,41 @@ func (d *Daemon) releaseProjectPollLease(lease projectPollLease) {
 	_, _ = projectPollAsk[wire.ProjectEventLeaseResult](ctx, d, wire.CallBusProjectLease.Name, lease.request)
 }
 
-func (d *Daemon) pollProjectEmail(ctx context.Context, conns *mcpEventConns, server *eventServer, lease wire.ProjectEventLeaseRequest, plan *wire.ProjectEventPoll) (bool, error) {
+func (d *Daemon) pollProjectConnector(ctx context.Context, conns *mcpEventConns, server *eventServer, lease *wire.ProjectEventLeaseRequest, plan *wire.ProjectEventPoll, space string) (bool, error) {
+	eventName := emailmcp.EventName
+	args := map[string]json.RawMessage{}
+	if strings.HasPrefix(plan.Source.ConnectionId, "project-googlechat:") {
+		if space == "" {
+			return false, errors.New("the Google Chat connector has no project space")
+		}
+		eventName = googlechatmcp.MessageEvent
+		args["space"] = mustRaw(space)
+	}
 	var result mcpPollResult
 	err := conns.with(server, func(conn *mcpEventConn) error {
-		if !conn.listedEmail {
+		if conn.listedProjectEvent != eventName {
 			defs, err := conn.listEvents(conns.timeout)
 			if err != nil {
 				return err
 			}
-			conn.listedEmail = slices.ContainsFunc(defs, func(def mcpEventDef) bool {
-				return def.Name == emailmcp.EventName && def.offersPoll()
-			})
-			if !conn.listedEmail {
-				return errors.New("the project email connector did not offer email.received polling")
+			if !slices.ContainsFunc(defs, func(def mcpEventDef) bool { return def.Name == eventName && def.offersPoll() }) {
+				return fmt.Errorf("the project connector did not offer %s polling", eventName)
 			}
+			conn.listedProjectEvent = eventName
 		}
 		var err error
-		result, err = conn.poll(conns.timeout, emailmcp.EventName, map[string]json.RawMessage{}, plan.Cursor)
+		result, err = conn.poll(conns.timeout, eventName, args, plan.Cursor)
 		return err
 	})
 	if err != nil {
 		return false, err
 	}
 	if result.Cursor == nil || *result.Cursor == "" {
-		return false, errors.New("the project email connector returned no replay cursor")
+		return false, errors.New("the project connector returned no replay cursor")
 	}
-	events := make([]wire.MCPOccurrence, 0, len(result.Events))
-	for _, occurrence := range result.Events {
-		var data struct {
-			ID string `json:"id"`
-		}
-		if deref(occurrence.Name) != emailmcp.EventName || occurrence.Timestamp == nil ||
-			json.Unmarshal(occurrence.Data, &data) != nil || !emailmcp.EventMessageIDValid(data.ID) {
-			return false, errors.New("the project email connector returned an invalid occurrence")
-		}
-		events = append(events, wire.MCPOccurrence{Name: emailmcp.EventName, Timestamp: *occurrence.Timestamp,
-			EventId: emailmcp.ProjectOccurrenceID(plan.Source.TopicId, data.ID), Data: map[string]wire.JSONValue{"id": mustRaw(data.ID)}})
+	events, err := projectPollReferences(result.Events, eventName, space, plan.Source.TopicId)
+	if err != nil {
+		return false, err
 	}
 	if len(events) == 0 && !result.Truncated && plan.Cursor != nil && *plan.Cursor == *result.Cursor {
 		return result.HasMore, nil
@@ -207,7 +211,37 @@ func (d *Daemon) pollProjectEmail(ctx context.Context, conns *mcpEventConns, ser
 		return false, err
 	}
 	if result.Truncated {
-		log.Printf("project email poll: the connector could not replay all messages after its committed cursor")
+		log.Printf("project connector poll: %s could not replay all events after its committed cursor", plan.Connector)
 	}
 	return result.HasMore, nil
+}
+
+func projectPollReferences(occurrences []mcpPolled, eventName, space string, topic wire.VerifiedEventTopicId) ([]wire.MCPOccurrence, error) {
+	events := make([]wire.MCPOccurrence, 0, len(occurrences))
+	for i := range occurrences {
+		occurrence := &occurrences[i]
+		if deref(occurrence.Name) != eventName || occurrence.Timestamp == nil || occurrence.EventID == nil {
+			return nil, errors.New("the project connector returned an invalid occurrence")
+		}
+		if eventName == googlechatmcp.MessageEvent {
+			event := wire.MCPOccurrence{Name: eventName, EventId: *occurrence.EventID, Timestamp: *occurrence.Timestamp}
+			if err := json.Unmarshal(occurrence.Data, &event.Data); err != nil {
+				return nil, errors.New("the Google Chat connector returned an invalid message reference")
+			}
+			if _, ok := googlechatmcp.ProjectMessageSender(&event, space); !ok {
+				return nil, errors.New("the Google Chat message is outside the project space")
+			}
+			events = append(events, event)
+			continue
+		}
+		var data struct {
+			ID string `json:"id"`
+		}
+		if json.Unmarshal(occurrence.Data, &data) != nil || !emailmcp.EventMessageIDValid(data.ID) {
+			return nil, errors.New("the project email connector returned an invalid occurrence")
+		}
+		events = append(events, wire.MCPOccurrence{Name: emailmcp.EventName, Timestamp: *occurrence.Timestamp,
+			EventId: emailmcp.ProjectOccurrenceID(topic, data.ID), Data: map[string]wire.JSONValue{"id": mustRaw(data.ID)}})
+	}
+	return events, nil
 }

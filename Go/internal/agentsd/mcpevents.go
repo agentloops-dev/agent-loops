@@ -1218,7 +1218,7 @@ func (d *Daemon) pollMCPPages(ctx context.Context, id string, s *mcpSubscription
 			d.mcpCooldown(s.pool, hold)
 		}
 		if ctx.Err() != nil || d.mcpSubscription(id) == nil {
-			return wait, nil, true
+			return wait, err, true
 		}
 		if err != nil {
 			return wait, err, false

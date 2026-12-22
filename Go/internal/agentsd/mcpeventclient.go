@@ -181,12 +181,12 @@ func (e *mcpEventsError) logWord() string {
 
 // mcpEventConn is one server's connection, a call at a time.
 type mcpEventConn struct {
-	mu          sync.Mutex
-	c           mcpConn
-	next        int
-	hasEvents   bool
-	betaEvents  bool
-	listedEmail bool
+	mu                 sync.Mutex
+	c                  mcpConn
+	next               int
+	hasEvents          bool
+	betaEvents         bool
+	listedProjectEvent string
 }
 
 type mcpEventConns struct {
@@ -279,7 +279,7 @@ func (p *mcpEventConns) connect(key string, c *mcpEventConn, es *eventServer) er
 	default:
 		return &mcpEventsError{kind: "serverError", message: "It uses the old sse transport."}
 	}
-	c.hasEvents, c.betaEvents, c.listedEmail = false, false, false
+	c.hasEvents, c.betaEvents, c.listedProjectEvent = false, false, ""
 	if es.beta {
 		if err := c.discoverEventsBeta(p.timeout); err != nil {
 			c.c.end()

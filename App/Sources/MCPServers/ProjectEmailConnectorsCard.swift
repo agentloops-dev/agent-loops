@@ -1,7 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-struct ProjectEmailConnectorsCard: View {
+struct ProjectPollingConnectorsCard: View {
     let client: DaemonClient
     let project: String
     let health: [DaemonAPI.ProjectConnectorHealth]
@@ -15,7 +15,7 @@ struct ProjectEmailConnectorsCard: View {
     var body: some View {
         if entries != nil || problem != nil {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Project email connectors").appText(.fine).fontWeight(.semibold)
+                Text("Project polling connectors").appText(.fine).fontWeight(.semibold)
                 ForEach(entries ?? []) { connector in
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
@@ -31,7 +31,10 @@ struct ProjectEmailConnectorsCard: View {
                     }
                 }
                 if entries != nil {
-                    Button("Add Email…") { editing = .init() }
+                    HStack {
+                        Button("Add Email…") { editing = .init() }
+                        Button("Add Google Chat…") { editing = .init(definition: .init(kind: "googlechat")) }
+                    }
                 }
                 if !eventSources.isEmpty {
                     Text("Event sources").appText(.fine).fontWeight(.semibold)
@@ -52,7 +55,7 @@ struct ProjectEmailConnectorsCard: View {
                 }
             }
             .sheet(item: $editing) { connector in
-                ProjectEmailConnectorEditor(project: project, draft: connector) { request in
+                ProjectPollingConnectorEditor(project: project, draft: connector) { request in
                     let answer = try await client.call("projects/setConnector", request, returning: DaemonAPI.ProjectConnectors.self)
                     entries = answer.connectors
                     eventSources = answer.eventSources ?? []
@@ -83,7 +86,7 @@ struct ProjectEmailConnectorsCard: View {
     }
 }
 
-private struct ProjectEmailConnectorEditor: View {
+private struct ProjectPollingConnectorEditor: View {
     @Environment(\.dismiss) private var dismiss
     let project: String
     @State var draft: DaemonAPI.ProjectConnector
@@ -91,14 +94,25 @@ private struct ProjectEmailConnectorEditor: View {
     @State private var busy = false
     @State private var problem: String?
 
+    private var isChat: Bool { draft.definition.kind == "googlechat" }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Project email connector").appText(.title).fontWeight(.semibold)
+            Text(isChat ? "Project Google Chat connector" : "Project email connector").appText(.title).fontWeight(.semibold)
             Form {
                 TextField("Name", text: $draft.name).disabled(draft.revision > 0)
-                TextField("IMAP server", text: $draft.definition.endpoint, prompt: Text("imaps://imap.example.com"))
-                TextField("User secret name", text: $draft.definition.userSecret)
-                TextField("Password secret name", text: $draft.definition.passwordSecret)
+                if isChat {
+                    TextField("Space", text: $draft.definition.endpoint, prompt: Text("spaces/…"))
+                    TextField("Dedicated Pub/Sub subscription", text: Binding(
+                        get: { draft.definition.subscription ?? "" },
+                        set: { draft.definition.subscription = $0 }
+                    ), prompt: Text("projects/…/subscriptions/…"))
+                    TextField("Credentials secret name", text: $draft.definition.userSecret)
+                } else {
+                    TextField("IMAP server", text: $draft.definition.endpoint, prompt: Text("imaps://imap.example.com"))
+                    TextField("User secret name", text: $draft.definition.userSecret)
+                    TextField("Password secret name", text: $draft.definition.passwordSecret)
+                }
             }
             .disabled(busy)
             if let problem {
@@ -113,7 +127,8 @@ private struct ProjectEmailConnectorEditor: View {
                 Button("Save") { submit(remove: false) }
                     .keyboardShortcut(.defaultAction)
                     .disabled(draft.name.isEmpty || draft.definition.endpoint.isEmpty
-                              || draft.definition.userSecret.isEmpty || draft.definition.passwordSecret.isEmpty)
+                              || draft.definition.userSecret.isEmpty
+                              || (isChat ? (draft.definition.subscription ?? "").isEmpty : draft.definition.passwordSecret.isEmpty))
             }
             .disabled(busy)
         }

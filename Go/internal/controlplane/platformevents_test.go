@@ -37,7 +37,7 @@ func TestGitHubPlatformWebhookCommitsVerifiedProjectRoutes(t *testing.T) {
 	admin := service.localOwner()
 	hook := records.NewUUID()
 	const secret = "test-hook-secret"
-	err = service.registerGitHubPlatformInstallation(t.Context(), admin, hook, gitHubPlatformInstallation{
+	err = service.registerGitHubPlatformInstallation(t.Context(), admin, hook, &gitHubPlatformInstallation{
 		App: 3, Owner: 4, Installation: 5, Repositories: []int64{6},
 	}, secret)
 	if err != nil {
@@ -61,7 +61,7 @@ func TestGitHubPlatformWebhookCommitsVerifiedProjectRoutes(t *testing.T) {
 	"author_association":"MEMBER","user":{"login":"octocat","type":"User"},"head":{"repo":{"id":6}}}}`
 	post := func(payload, key string) int {
 		t.Helper()
-		req := httptest.NewRequest(http.MethodPost, gitHubWebhookBase+hook, strings.NewReader(payload))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, gitHubWebhookBase+hook, strings.NewReader(payload))
 		mac := hmac.New(sha256.New, []byte(key))
 		_, _ = mac.Write([]byte(payload))
 		req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
@@ -147,7 +147,7 @@ func TestGitHubProjectForgeUsesRegisteredExecutor(t *testing.T) {
 	if err := comment(ref); !errors.As(err, &rpc) || rpc.Code != methodNotFound {
 		t.Fatalf("project without route: %v", err)
 	}
-	_, err = p.s.registerGitHubPlatform(t.Context(), host, wire.GitHubPlatformRegister{
+	_, err = p.s.registerGitHubPlatform(t.Context(), host, &wire.GitHubPlatformRegister{
 		Hook: records.NewUUID(), App: 3, Owner: 4, Installation: 5, Repositories: []int64{6},
 		Repository: 6, RepositoryName: "example/repo", ProjectId: "project", WebhookSecret: "test-secret",
 	})
@@ -188,7 +188,7 @@ func TestSlackPlatformWebhookSeparatesChannelAndSender(t *testing.T) {
 		busSay[wire.MachineProjects](t, p, host, wire.CallProjectsJoined.Name, wire.ProjectsJoined{
 			Folders: []wire.JoinedFolder{{Project: project, Name: project, Folder: wire.URL("file:///" + project)}},
 		})
-		route, err := p.s.registerSlackPlatform(t.Context(), host, wire.SlackPlatformRegister{
+		route, err := p.s.registerSlackPlatform(t.Context(), host, &wire.SlackPlatformRegister{
 			ProjectId: project, Hook: hook, App: "A123", Workspace: "T123", Bot: "B123", Channel: channel, WebhookSecret: secret,
 		})
 		if err != nil || route.TopicId == "" {
@@ -206,7 +206,7 @@ func TestSlackPlatformWebhookSeparatesChannelAndSender(t *testing.T) {
 	signed := func(body, key string) *httptest.ResponseRecorder {
 		t.Helper()
 		ts := strconv.FormatInt(time.Now().Unix(), 10)
-		req := httptest.NewRequest(http.MethodPost, slackWebhookBase+hook, strings.NewReader(body))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, slackWebhookBase+hook, strings.NewReader(body))
 		mac := hmac.New(sha256.New, []byte(key))
 		_, _ = fmt.Fprintf(mac, "v0:%s:%s", ts, body)
 		req.Header.Set("X-Slack-Signature", "v0="+hex.EncodeToString(mac.Sum(nil)))
@@ -285,8 +285,8 @@ func TestWhatsAppWebhookRequiresCustomerHistoryBeforeCommittingReference(t *test
 		Folders: []wire.JoinedFolder{{Project: "whatsapp-project", Name: "WhatsApp", Folder: "file:///whatsapp"}},
 	})
 	hook := records.NewUUID()
-	const secret, challengeToken = "test-meta-app-secret", "test-inbound-verify-token"
-	route, err := p.s.registerWhatsAppPlatform(t.Context(), host, wire.WhatsAppPlatformRegister{
+	secret, challengeToken := records.NewUUID(), records.NewUUID()
+	route, err := p.s.registerWhatsAppPlatform(t.Context(), host, &wire.WhatsAppPlatformRegister{
 		ProjectId: "whatsapp-project", Hook: hook, BusinessAccount: "719123", PhoneNumber: "48123",
 		WebhookSecret: secret, VerifyToken: challengeToken,
 	})
@@ -312,7 +312,7 @@ func TestWhatsAppWebhookRequiresCustomerHistoryBeforeCommittingReference(t *test
 	]}`
 	post := func(secret string) *httptest.ResponseRecorder {
 		t.Helper()
-		r := httptest.NewRequest(http.MethodPost, whatsAppWebhookBase+hook, strings.NewReader(body))
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, whatsAppIngressPath+hook, strings.NewReader(body))
 		mac := hmac.New(sha256.New, []byte(secret))
 		_, _ = mac.Write([]byte(body))
 		r.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
@@ -323,7 +323,7 @@ func TestWhatsAppWebhookRequiresCustomerHistoryBeforeCommittingReference(t *test
 	if got := post("wrong"); got.Code != http.StatusForbidden {
 		t.Fatalf("invalid signature: %d", got.Code)
 	}
-	r := httptest.NewRequest(http.MethodGet, whatsAppWebhookBase+hook+"?hub.mode=subscribe&hub.verify_token="+challengeToken+"&hub.challenge=9", nil)
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, whatsAppIngressPath+hook+"?hub.mode=subscribe&hub.verify_token="+challengeToken+"&hub.challenge=9", nil)
 	w := httptest.NewRecorder()
 	p.s.serveHTTP(w, r)
 	if w.Code != http.StatusOK || w.Body.String() != "9" {
@@ -361,8 +361,13 @@ func TestWhatsAppWebhookRequiresCustomerHistoryBeforeCommittingReference(t *test
 		strings.Contains(string(record.Data), "WRONG_ACCOUNT") {
 		t.Fatalf("message content went into the durable event: %v, %v", record, err)
 	}
+	checkWhatsAppHistoryPeer(t, p, host, route.TopicId, stored)
+}
+
+func checkWhatsAppHistoryPeer(t *testing.T, p *plane, host, topic string, stored <-chan wire.WhatsAppProjectMessage) {
+	t.Helper()
 	delivery := wire.WhatsAppProjectMessage{
-		ProjectId: "whatsapp-project", TopicId: string(route.TopicId), PhoneNumber: "48123", MessageId: "wamid.peer",
+		ProjectId: "whatsapp-project", TopicId: topic, PhoneNumber: "48123", MessageId: "wamid.peer",
 	}
 	peer := peerMethods[wire.CallConnectorsWhatsAppProjectMessage.Name]
 	if _, ok := peer(t.Context(), p.s, host, json.RawMessage(mustMarshal(delivery))); !ok {

@@ -3039,10 +3039,11 @@
       "type": "object",
       "description": "A project connector's non-secret settings. Credentials are names in the machine's secret store.",
       "properties": {
-        "kind": { "type": "string", "enum": ["email", "github"] },
+        "kind": { "type": "string", "enum": ["email", "github", "googlechat"] },
         "endpoint": { "type": "string" },
         "userSecret": { "type": "string" },
-        "passwordSecret": { "type": "string" }
+        "passwordSecret": { "type": "string" },
+        "subscription": { "type": "string", "description": "A dedicated Google Chat Pub/Sub subscription." }
       },
       "required": ["kind", "endpoint", "userSecret", "passwordSecret"],
       "additionalProperties": false

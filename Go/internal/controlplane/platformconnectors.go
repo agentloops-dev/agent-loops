@@ -14,8 +14,8 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// store-bounds: kind=document; count=128 per control plane; size=32KiB each; age=until-deleted; applied=on write
 const (
+	// store-bounds: kind=document; count=128 per control plane; size=32KiB; age=until-deleted; applied=on write
 	gitHubPlatformPrefix           = "v1/platform-connectors/github/"
 	gitHubPlatformMost             = 128
 	gitHubPlatformRecordBytes      = 32 << 10
@@ -40,7 +40,7 @@ func gitHubPlatformConnection(hook string) string { return "github:" + strings.T
 
 // registerGitHubPlatformInstallation accepts verified identifiers from an
 // organisation administrator's machine. The API key and PEM stay on that machine.
-func (s *Service) registerGitHubPlatformInstallation(ctx context.Context, admin, hook string, installation gitHubPlatformInstallation, secret string) error {
+func (s *Service) registerGitHubPlatformInstallation(ctx context.Context, admin, hook string, installation *gitHubPlatformInstallation, secret string) error {
 	if !s.isAdmin(admin) || s.suspended(admin) {
 		return fail(notPermitted, "Only an organisation admin can register a GitHub App.")
 	}
@@ -56,55 +56,59 @@ func (s *Service) registerGitHubPlatformInstallation(ctx context.Context, admin,
 	}
 	key := gitHubPlatformKey(hook)
 	return store.RetryConflicts(5, errors.New("GitHub connection changed during registration"), func() error {
-		record, err := s.cfg.Store.Get(ctx, key)
-		if err != nil {
-			return err
-		}
-		next := installation
-		condition := store.Absent
-		if record == nil {
-			directory, err := s.cfg.Store.List(ctx, gitHubPlatformPrefix)
-			if err != nil {
-				return err
-			}
-			if len(directory) >= gitHubPlatformMost {
-				return fail(invalidParams, "The control plane has too many GitHub connections.")
-			}
-			sealed, err := s.users.SealFor(ctx, []byte(secret), []byte(key))
-			if err != nil {
-				return fail(storeUnavailable, "The GitHub webhook verification secret could not be stored.")
-			}
-			next.Verification, next.Active = sealed, true
-			next.Repositories = slices.Clone(installation.Repositories)
-		} else {
-			if len(record.Data) > gitHubPlatformRecordBytes || json.Unmarshal(record.Data, &next) != nil {
-				return errors.New("invalid GitHub platform connection record")
-			}
-			if !next.Active || next.App != installation.App || next.Owner != installation.Owner ||
-				next.Installation != installation.Installation {
-				return fail(notPermitted, "This address is assigned to another GitHub installation or was revoked.")
-			}
-			if installation.Executor != "" {
-				next.Executor = installation.Executor
-			}
-			condition = store.Matching(record.ETag)
-			next.Repositories = append(next.Repositories, installation.Repositories...)
-		}
-		slices.Sort(next.Repositories)
-		next.Repositories = slices.Compact(next.Repositories)
-		if len(next.Repositories) > gitHubPlatformRepositoriesMost {
-			return fail(invalidParams, "The GitHub installation has too many registered repositories.")
-		}
-		raw, err := json.Marshal(next)
-		if err != nil {
-			return err
-		}
-		if len(raw) > gitHubPlatformRecordBytes {
-			return fail(invalidParams, "The GitHub connection record is too large.")
-		}
-		_, err = s.cfg.Store.Put(ctx, key, raw, condition)
-		return err
+		return s.keepGitHubInstallation(ctx, key, installation, secret)
 	})
+}
+
+func (s *Service) keepGitHubInstallation(ctx context.Context, key string, installation *gitHubPlatformInstallation, secret string) error {
+	record, err := s.cfg.Store.Get(ctx, key)
+	if err != nil {
+		return err
+	}
+	next := *installation
+	condition := store.Absent
+	if record == nil {
+		directory, err := s.cfg.Store.List(ctx, gitHubPlatformPrefix)
+		if err != nil {
+			return err
+		}
+		if len(directory) >= gitHubPlatformMost {
+			return fail(invalidParams, "The control plane has too many GitHub connections.")
+		}
+		sealed, err := s.users.SealFor(ctx, []byte(secret), []byte(key))
+		if err != nil {
+			return fail(storeUnavailable, "The GitHub webhook verification secret could not be stored.")
+		}
+		next.Verification, next.Active = sealed, true
+		next.Repositories = slices.Clone(installation.Repositories)
+	} else {
+		if len(record.Data) > gitHubPlatformRecordBytes || json.Unmarshal(record.Data, &next) != nil {
+			return errors.New("invalid GitHub platform connection record")
+		}
+		if !next.Active || next.App != installation.App || next.Owner != installation.Owner ||
+			next.Installation != installation.Installation {
+			return fail(notPermitted, "This address is assigned to another GitHub installation or was revoked.")
+		}
+		if installation.Executor != "" {
+			next.Executor = installation.Executor
+		}
+		condition = store.Matching(record.ETag)
+		next.Repositories = append(next.Repositories, installation.Repositories...)
+	}
+	slices.Sort(next.Repositories)
+	next.Repositories = slices.Compact(next.Repositories)
+	if len(next.Repositories) > gitHubPlatformRepositoriesMost {
+		return fail(invalidParams, "The GitHub installation has too many registered repositories.")
+	}
+	raw, err := json.Marshal(next)
+	if err != nil {
+		return err
+	}
+	if len(raw) > gitHubPlatformRecordBytes {
+		return fail(invalidParams, "The GitHub connection record is too large.")
+	}
+	_, err = s.cfg.Store.Put(ctx, key, raw, condition)
+	return err
 }
 
 func (s *Service) readGitHubPlatformInstallation(ctx context.Context, hook string) (*gitHubPlatformInstallation, error) {
@@ -161,7 +165,7 @@ func (s *Service) prepareGitHubPlatform(host string) (wire.GitHubPlatformSetup, 
 	return wire.GitHubPlatformSetup{Hook: hook, WebhookUrl: s.origin + gitHubWebhookBase + hook}, nil
 }
 
-func (s *Service) registerGitHubPlatform(ctx context.Context, host string, request wire.GitHubPlatformRegister) (wire.GitHubPlatformRoute, error) {
+func (s *Service) registerGitHubPlatform(ctx context.Context, host string, request *wire.GitHubPlatformRegister) (wire.GitHubPlatformRoute, error) {
 	var response wire.GitHubPlatformRoute
 	admin := s.ownerOf(host)
 	project, err := s.readEventProject(ctx, request.ProjectId)
@@ -177,7 +181,7 @@ func (s *Service) registerGitHubPlatform(ctx context.Context, host string, reque
 	if !installation.includes(request.Repository) {
 		return response, fail(notPermitted, "The GitHub installation does not cover the selected repository.")
 	}
-	if err := s.registerGitHubPlatformInstallation(ctx, admin, request.Hook, installation, request.WebhookSecret); err != nil {
+	if err := s.registerGitHubPlatformInstallation(ctx, admin, request.Hook, &installation, request.WebhookSecret); err != nil {
 		return response, err
 	}
 	repo := strings.ToLower(request.RepositoryName)

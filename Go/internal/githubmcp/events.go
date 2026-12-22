@@ -381,8 +381,9 @@ func (s *Events) pollBeta(ctx context.Context, raw json.RawMessage) (map[string]
 	if bad != nil {
 		return nil, bad
 	}
-	if p.MaxAgeMs != nil && *p.MaxAgeMs < 0 {
-		return nil, invalidParams("maxAgeMs must be zero or greater")
+	maxAge, bad := mcpevents.ReplayAgeLimit(raw)
+	if bad != nil {
+		return nil, bad
 	}
 	if a.repo == "" {
 		repo, bad := s.defaultRepo(ctx)
@@ -405,9 +406,9 @@ func (s *Events) pollBeta(ctx context.Context, raw json.RawMessage) (map[string]
 		}
 		return states, err
 	})
-	if bad == nil && p.MaxAgeMs != nil {
+	if bad == nil && maxAge != nil {
 		const ageLimit = historyDays * 24 * time.Hour
-		cutoff := s.now().Add(-time.Duration(min(*p.MaxAgeMs, ageLimit.Milliseconds())) * time.Millisecond)
+		cutoff := s.now().Add(-time.Duration(min(*maxAge, ageLimit.Milliseconds())) * time.Millisecond)
 		items := reply["events"].([]any)
 		kept := slices.DeleteFunc(items, func(item any) bool {
 			stamp, _ := time.Parse(time.RFC3339Nano, item.(*wire.MCPOccurrence).Timestamp)
@@ -489,7 +490,8 @@ func (s *Events) states(ctx context.Context, name string, a *args, p pollParams,
 // reviewRequestedStates is review.requested's states: the PRs that ask the owner's review.
 func reviewRequestedStates(yours *Yours) []state {
 	var out []state //nolint:prealloc // Keep the result nil when there are no entries.
-	for _, r := range yours.Reviews {
+	for i := range yours.Reviews {
+		r := &yours.Reviews[i]
 		j := r.PR.json()
 		j["author"] = r.Author
 		out = append(out, state{pr: r.PR, on: new(true), json: j})
@@ -543,7 +545,8 @@ func (s *Events) blockedStates(ctx context.Context, name string, a *args, yours 
 func (s *Events) openedStates(ctx context.Context, a *args) ([]state, error) {
 	prs, err := s.GitHub.OpenPRs(ctx, a.repo)
 	var out []state
-	for _, o := range prs {
+	for i := range prs {
+		o := &prs[i]
 		if !a.anyone && !o.Trusted {
 			continue
 		}

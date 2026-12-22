@@ -22,6 +22,7 @@ type projectMCPUse struct {
 	digest   string
 	revision int64
 	topic    wire.VerifiedEventTopicId
+	space    string
 }
 
 func (d *Daemon) projectMCPAllowed(use *projectMCPUse) bool {
@@ -97,11 +98,14 @@ func (d *Daemon) projectMCPEntries(folder string, secrets map[string]string, fla
 		if approved[key] != digest || denied[key] == digest {
 			continue
 		}
-		ready, missing := projectEmailMCP(entry, secrets, flagged)
+		ready, missing := projectConnectorMCP(entry, secrets, flagged)
 		if len(missing) == 0 && ready.server.Stdio != nil {
 			use := &projectMCPUse{project: project, name: entry.Name, digest: digest, revision: entry.Revision}
 			if entry.TopicId != nil {
 				use.topic = *entry.TopicId
+			}
+			if entry.Definition.Kind == "googlechat" {
+				use.space = entry.Definition.Endpoint
 			}
 			entries = append(entries, sessionEntry{mcpEntry: ready, folder: &folder, cwd: folder, project: use})
 		}
@@ -109,29 +113,45 @@ func (d *Daemon) projectMCPEntries(folder string, secrets map[string]string, fla
 	return entries, names
 }
 
-func projectEmailMCP(entry *wire.ProjectConnector, secrets map[string]string, flagged func(string) bool) (mcpEntry, []string) {
-	if string(entry.Definition.Kind) != "email" {
+func projectConnectorMCP(entry *wire.ProjectConnector, secrets map[string]string, flagged func(string) bool) (mcpEntry, []string) {
+	settings := entry.Definition
+	var command string
+	var values []sdk.EnvVariable
+	var names map[string]string
+	switch settings.Kind {
+	case "email":
+		command = "email-mcp"
+		values = []sdk.EnvVariable{{Name: "EMAIL_IMAP_URL", Value: settings.Endpoint}}
+		names = map[string]string{"EMAIL_USER": settings.UserSecret, "EMAIL_PASSWORD": settings.PasswordSecret}
+	case "googlechat":
+		command = "googlechat-mcp"
+		values = []sdk.EnvVariable{
+			{Name: "GOOGLE_CHAT_PROJECT_SPACE", Value: settings.Endpoint},
+			{Name: "GOOGLE_CHAT_SUBSCRIPTION", Value: deref(settings.Subscription)},
+		}
+		names = map[string]string{"GOOGLE_CHAT_CREDENTIALS": settings.UserSecret}
+	default:
 		return mcpEntry{}, nil
 	}
-	settings := entry.Definition
+	raw := make(map[string]string, len(names))
 	var missing []string
-	for _, name := range []string{settings.UserSecret, settings.PasswordSecret} {
+	for env, name := range names {
 		if strings.TrimSpace(secrets[name]) == "" || (flagged != nil && flagged(name)) {
 			missing = append(missing, name)
+		} else {
+			values = append(values, sdk.EnvVariable{Name: env, Value: secrets[name]})
+			raw[env] = "${" + name + "}"
 		}
 	}
 	if len(missing) > 0 {
+		slices.Sort(missing)
 		return mcpEntry{}, missing
 	}
+	slices.SortFunc(values, func(a, b sdk.EnvVariable) int { return strings.Compare(a.Name, b.Name) })
 	return mcpEntry{name: entry.Name, hosted: true, kind: wire.MCPTransportNameStdio,
-		raw: mustRaw(map[string]string{"user": "${" + settings.UserSecret + "}", "password": "${" + settings.PasswordSecret + "}"}),
+		raw: mustRaw(raw),
 		server: sdk.McpServer{Stdio: &sdk.McpServerStdio{
-			Name: entry.Name, Command: "email-mcp", Args: []string{},
-			Env: []sdk.EnvVariable{
-				{Name: "EMAIL_IMAP_URL", Value: settings.Endpoint},
-				{Name: "EMAIL_USER", Value: secrets[settings.UserSecret]},
-				{Name: "EMAIL_PASSWORD", Value: secrets[settings.PasswordSecret]},
-			},
+			Name: entry.Name, Command: command, Args: []string{}, Env: values,
 		}},
 	}, nil
 }
@@ -166,7 +186,7 @@ func (d *Daemon) projectConnectorHealth(folder string) []wire.ProjectConnectorHe
 				health.State = "ready"
 			}
 		default:
-			server, missing := projectEmailMCP(entry, secrets, nil)
+			server, missing := projectConnectorMCP(entry, secrets, nil)
 			if len(missing) > 0 {
 				health.State, health.MissingSecrets = "missingSecret", missing
 			} else if server.server.Stdio == nil {

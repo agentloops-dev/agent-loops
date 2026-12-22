@@ -196,7 +196,7 @@ func (d *Daemon) registerConnections() {
 		if err != nil {
 			log.Printf("connections: %s disconnect failed", r.Provider)
 			why := err.Error()
-			return wire.ConnectionDisconnectAnswer{Error: &why}, nil
+			return wire.ConnectionDisconnectAnswer{Error: &why}, nil //nolint:nilerr // the public answer carries the disconnect error
 		}
 		log.Printf("connections: %s disconnected", r.Provider)
 		return wire.ConnectionDisconnectAnswer{}, nil

@@ -13,6 +13,8 @@
 //	GOOGLE_CHAT_CREDENTIALS          the service account key: its JSON, or the path of its file
 //	GOOGLE_CHAT_SUBSCRIPTION         the Pub/Sub subscription: projects/<p>/subscriptions/<s>, or a name in
 //	                                 the key's project; agents-chat when left out
+//	GOOGLE_CHAT_PROJECT_SPACE        optional space for project message polling. Requires a
+//	                                 dedicated GOOGLE_CHAT_SUBSCRIPTION.
 //	GOOGLE_CHAT_API_URL              for a fake on this machine: where the Chat API is, with
 //	GOOGLE_CHAT_PUBSUB_URL           where Pub/Sub is; no key is then needed or sent
 package main
@@ -51,6 +53,16 @@ func run() int {
 	inbox := googlechatmcp.NewInbox(google, logger)
 	inbox.Answered = googlechatmcp.MarkAnswered(google, logger)
 	events := &googlechatmcp.Events{Inbox: inbox, Context: ctx}
+	if space := os.Getenv("GOOGLE_CHAT_PROJECT_SPACE"); space != "" {
+		if os.Getenv("GOOGLE_CHAT_SUBSCRIPTION") == "" {
+			fmt.Fprintln(os.Stderr, "googlechat-mcp: set a dedicated GOOGLE_CHAT_SUBSCRIPTION for project polling")
+			return 1
+		}
+		if err := events.UseProjectMessagePolling(space); err != nil {
+			fmt.Fprintln(os.Stderr, "googlechat-mcp:", err)
+			return 1
+		}
+	}
 	front := &googlechatmcp.Front{
 		Events:   events,
 		Upstream: googlechatmcp.NewServer(buildinfo.Version, events), Version: buildinfo.Version, Logger: logger,

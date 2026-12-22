@@ -26,11 +26,11 @@ func (d *Daemon) registerWhatsAppPlatformTools() {
 		return setup, err
 	})
 	On(d, wire.CallConnectionsWhatsAppPlatformVerify, func(ctx context.Context, _ *Client, request wire.WhatsAppPlatformVerify) (wire.PlatformWebhookRoute, error) {
-		return d.verifyWhatsAppPlatform(ctx, request)
+		return d.verifyWhatsAppPlatform(ctx, &request)
 	})
 }
 
-func (d *Daemon) verifyWhatsAppPlatform(ctx context.Context, request wire.WhatsAppPlatformVerify) (wire.PlatformWebhookRoute, error) {
+func (d *Daemon) verifyWhatsAppPlatform(ctx context.Context, request *wire.WhatsAppPlatformVerify) (wire.PlatformWebhookRoute, error) {
 	var route wire.PlatformWebhookRoute
 	ask := d.askControl.Load()
 	if ask == nil || !d.controlHas(wire.CapConnectorsWhatsappPlatform1) {
@@ -81,7 +81,7 @@ func (d *Daemon) verifyWhatsAppPlatform(ctx context.Context, request wire.WhatsA
 	return route, nil
 }
 
-func (d *Daemon) keepWhatsAppProjectMessage(delivery wire.WhatsAppProjectMessage) error {
+func (d *Daemon) keepWhatsAppProjectMessage(delivery *wire.WhatsAppProjectMessage) error {
 	at, err := time.Parse(time.RFC3339Nano, delivery.ReceivedAt)
 	if err != nil {
 		return errors.New("the WhatsApp message has no valid receipt time")
@@ -90,7 +90,7 @@ func (d *Daemon) keepWhatsAppProjectMessage(delivery wire.WhatsAppProjectMessage
 	if err != nil {
 		return err
 	}
-	err = whatsappmcp.StorePlatformMessage(history, delivery.PhoneNumber, whatsappmcp.Stored{
+	err = whatsappmcp.StorePlatformMessage(history, delivery.PhoneNumber, &whatsappmcp.Stored{
 		ID: delivery.MessageId, Person: delivery.Person, At: at, Text: delivery.Text, ReplyTo: delivery.ReplyTo,
 	})
 	if err != nil {

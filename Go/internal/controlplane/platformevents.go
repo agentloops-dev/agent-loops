@@ -11,10 +11,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/githubmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/slackmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/verified/connectorroute"
 	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
@@ -300,6 +302,8 @@ func (s *Service) platformActorAllowed(ctx context.Context, project *records.Pro
 		sender, valid = slackmcp.PlatformSender(occurrence)
 	case strings.HasPrefix(connection, "whatsapp:"):
 		sender, valid = whatsappmcp.PlatformSender(occurrence)
+	case strings.HasPrefix(connection, "project-googlechat:"):
+		sender, valid = googlechatmcp.ProjectMessageSender(occurrence, "")
 	default:
 		return true, nil
 	}
@@ -307,7 +311,15 @@ func (s *Service) platformActorAllowed(ctx context.Context, project *records.Pro
 		return false, nil
 	}
 	linked, err := s.links.linked(ctx, sender)
-	return err == nil && linked != nil && linked.User == project.Owner && !s.suspended(linked.User), err
+	if err != nil || linked == nil || linked.User != project.Owner || s.suspended(linked.User) {
+		return false, err
+	}
+	if strings.HasPrefix(connection, "project-googlechat:") {
+		// A replay from before the link was approved cannot start work.
+		at, err := time.Parse(time.RFC3339Nano, occurrence.Timestamp)
+		return err == nil && !at.Before(linked.ApprovedAt.Time), nil
+	}
+	return true, nil
 }
 
 func (s *Service) platformEventSourceActive(ctx context.Context, route records.ProjectEventRoute) (bool, error) {

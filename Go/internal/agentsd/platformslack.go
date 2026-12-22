@@ -26,11 +26,11 @@ func (d *Daemon) registerSlackPlatformTools() {
 		return setup, err
 	})
 	On(d, wire.CallConnectionsSlackPlatformVerify, func(ctx context.Context, _ *Client, request wire.SlackPlatformVerify) (wire.PlatformWebhookRoute, error) {
-		return d.verifySlackPlatform(ctx, request)
+		return d.verifySlackPlatform(ctx, &request)
 	})
 }
 
-func (d *Daemon) verifySlackPlatform(ctx context.Context, request wire.SlackPlatformVerify) (wire.PlatformWebhookRoute, error) {
+func (d *Daemon) verifySlackPlatform(ctx context.Context, request *wire.SlackPlatformVerify) (wire.PlatformWebhookRoute, error) {
 	var route wire.PlatformWebhookRoute
 	ask := d.askControl.Load()
 	if ask == nil || !d.controlHas(wire.CapConnectorsSlackPlatform1) {

@@ -15487,6 +15487,9 @@ type ProjectConnectorDefinition struct {
 	UserSecret string `json:"userSecret"`
 
 	PasswordSecret string `json:"passwordSecret"`
+
+	// A dedicated Google Chat Pub/Sub subscription.
+	Subscription *string `json:"subscription,omitzero"`
 }
 
 // Status of a verified event source the project is authorised to see.

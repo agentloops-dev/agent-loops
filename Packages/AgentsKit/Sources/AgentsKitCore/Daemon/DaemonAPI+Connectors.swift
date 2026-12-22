@@ -460,17 +460,66 @@ extension DaemonAPI {
         }
     }
 
+    public struct GitHubPlatformCreate: Codable, Sendable {
+        public var organisation: String
+        public var origin: String
+    }
+
+    public struct GitHubPlatformInstall: Codable, Sendable {
+        public var projectId: String
+        public var repository: String
+    }
+
+    public struct GitHubPlatformApp: Codable, Sendable {
+        public var installUrl: String
+    }
+
+    public struct GitHubPlatformStatus: Codable, Sendable {
+        public var installUrl: String?
+        public var topicId: String?
+    }
+
+    public struct PlatformWebhookSetup: Codable, Sendable {
+        public var hook: String
+        public var webhookUrl: String
+    }
+
+    public struct PlatformWebhookRoute: Codable, Sendable {
+        public var topicId: String
+    }
+
+    public struct SlackPlatformVerify: Codable, Sendable {
+        public var projectId: String
+        public var hook: String
+        public var channel: String
+        public var botTokenSecret: String
+        public var signingSecret: String
+    }
+
+    public struct WhatsAppPlatformVerify: Codable, Sendable {
+        public var projectId: String
+        public var hook: String
+        public var businessAccount: String
+        public var phoneNumber: String
+        public var accessTokenSecret: String
+        public var appSecretName: String
+        public var verifyTokenSecret: String
+    }
+
     public struct ProjectConnectorDefinition: Codable, Sendable, Hashable {
         public var kind: String
         public var endpoint: String
         public var userSecret: String
         public var passwordSecret: String
+        public var subscription: String?
 
-        public init(kind: String = "email", endpoint: String = "", userSecret: String = "", passwordSecret: String = "") {
+        public init(kind: String = "email", endpoint: String = "", userSecret: String = "", passwordSecret: String = "",
+                    subscription: String? = nil) {
             self.kind = kind
             self.endpoint = endpoint
             self.userSecret = userSecret
             self.passwordSecret = passwordSecret
+            self.subscription = subscription
         }
     }
 
@@ -523,6 +572,7 @@ extension DaemonAPI {
             case "slack": "Slack"
             case "whatsapp": "WhatsApp"
             case "email": "Email"
+            case "googlechat": "Google Chat"
             default: provider
             }
         }

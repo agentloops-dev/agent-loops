@@ -2,10 +2,14 @@ package controlplane
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
+	"github.com/twmb/franz-go/pkg/kerr"
+	"github.com/twmb/franz-go/pkg/kgo"
 )
 
 func TestProjectEventRecordScope(t *testing.T) {
@@ -45,5 +49,38 @@ func TestProjectEventRecordScope(t *testing.T) {
 	event.Version++
 	if err := event.validate(); err == nil {
 		t.Fatal("accepted an unsupported record version")
+	}
+}
+
+type retentionGapReader struct {
+	committed, rebalanced bool
+}
+
+func (*retentionGapReader) PollRecords(context.Context, int) kgo.Fetches {
+	return kgo.Fetches{{Topics: []kgo.FetchTopic{{Partitions: []kgo.FetchPartition{
+		{Partition: 1, Err: kerr.OffsetOutOfRange},
+		{Partition: 2, Records: []*kgo.Record{{Partition: 2, Offset: 10}}},
+	}}}}}
+}
+
+func (r *retentionGapReader) AllowRebalance() { r.rebalanced = true }
+func (r *retentionGapReader) CommitRecords(context.Context, ...*kgo.Record) error {
+	r.committed = true
+	return nil
+}
+
+func TestProjectEventConsumerStopsAtRetentionGap(t *testing.T) {
+	t.Parallel()
+
+	reader := &retentionGapReader{}
+	err := consumeProjectEvent(t.Context(), reader, func(context.Context, *projectEventRecord) error {
+		t.Fatal("the reader delivered an event after a retention gap")
+		return nil
+	}, func(context.Context, projectEventPosition, error) error {
+		t.Fatal("the reader quarantined a later event after a retention gap")
+		return nil
+	})
+	if !errors.Is(err, kerr.OffsetOutOfRange) || reader.committed || !reader.rebalanced {
+		t.Fatalf("retention gap: %v, committed=%v, released=%v", err, reader.committed, reader.rebalanced)
 	}
 }

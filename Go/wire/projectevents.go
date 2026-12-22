@@ -18,7 +18,7 @@ func (topic VerifiedEventTopicId) Organisation() string {
 }
 
 // Matches reports whether the occurrence matches this specific project wait.
-func (wait ProjectEventWait) Matches(scope ProjectDeliveryScope, topic VerifiedEventTopicId, name string) bool {
+func (wait *ProjectEventWait) Matches(scope ProjectDeliveryScope, topic VerifiedEventTopicId, name string) bool {
 	if wait.Scope != scope || wait.TopicId != topic {
 		return false
 	}

@@ -149,7 +149,10 @@ func (s *Service) busLetGo(ctx context.Context, bus, host, poll string, now time
 		return err
 	}
 	var l busLease
-	if json.Unmarshal(obj.Data, &l) != nil || l.Holder != host || !now.Before(l.Until) {
+	if err := json.Unmarshal(obj.Data, &l); err != nil {
+		return err
+	}
+	if l.Holder != host || !now.Before(l.Until) {
 		return nil
 	}
 	body, _ := json.Marshal(busLease{Holder: host, Until: now, Kept: l.Kept})
@@ -244,55 +247,10 @@ func (s *Service) projectEventLease(ctx context.Context, machine string, request
 	if s.cfg.ProjectEventKafka == nil {
 		return grant, fail(storeUnavailable, "The project event broker is unavailable.")
 	}
-	release := deref(request.Release)
 	err := store.RetryConflicts(5, errors.New("project changed during the polling lease update"), func() error {
 		grant = wire.ProjectEventLeaseResult{}
 		_, err := s.records.ChangeProject(ctx, scope.ProjectId, func(project *records.Project) (*records.Project, error) {
-			if !s.canHearProjectEvents(machine, project, scope.OrganisationId) {
-				return nil, fail(notPermitted, "This machine cannot poll the project.")
-			}
-			state := *project.Events
-			now := s.now()
-			var previous records.ProjectEventLease
-			if state.Lease != nil {
-				previous = *state.Lease
-			}
-			holder := previous.Machine == machine && previous.Folder == request.FolderId
-			current := request.Generation != nil && int64(*request.Generation) == previous.Generation
-			active := now.Before(previous.ExpiresAt)
-			if release {
-				if !holder || !current {
-					return nil, nil
-				}
-				previous.Machine, previous.Folder, previous.ExpiresAt = "", "", time.Time{}
-				state.Lease = &previous
-			} else {
-				eligible, err := s.eventFolderIsOnHost(ctx, machine, scope.ProjectId, request.FolderId)
-				if err != nil {
-					return nil, err
-				}
-				if !eligible || (active && !holder) || (request.Generation != nil && (!active || !current)) {
-					return nil, nil
-				}
-				if active && request.Generation == nil {
-					grant = projectLeaseGrant(previous)
-					return nil, nil
-				}
-				generation := previous.Generation
-				if !active {
-					if generation >= 1<<53-1 {
-						return nil, fail(storeUnavailable, "The project has no polling lease generations left.")
-					}
-					generation++
-				}
-				lease := records.ProjectEventLease{
-					Machine: machine, Folder: request.FolderId, Generation: generation, ExpiresAt: now.Add(busLeaseFor),
-				}
-				grant, state.Lease = projectLeaseGrant(lease), &lease
-			}
-			next := *project
-			next.Events = &state
-			return &next, nil
+			return s.changeProjectEventLease(ctx, project, machine, &request, &grant)
 		})
 		return err
 	})
@@ -300,6 +258,54 @@ func (s *Service) projectEventLease(ctx context.Context, machine string, request
 		return wire.ProjectEventLeaseResult{}, err
 	}
 	return grant, nil
+}
+
+func (s *Service) changeProjectEventLease(ctx context.Context, project *records.Project, machine string, request *wire.ProjectEventLeaseRequest, grant *wire.ProjectEventLeaseResult) (*records.Project, error) {
+	if !s.canHearProjectEvents(machine, project, request.Scope.OrganisationId) {
+		return nil, fail(notPermitted, "This machine cannot poll the project.")
+	}
+	state := *project.Events
+	now := s.now()
+	var previous records.ProjectEventLease
+	if state.Lease != nil {
+		previous = *state.Lease
+	}
+	holder := previous.Machine == machine && previous.Folder == request.FolderId
+	current := request.Generation != nil && int64(*request.Generation) == previous.Generation
+	active := now.Before(previous.ExpiresAt)
+	if deref(request.Release) {
+		if !holder || !current {
+			return nil, nil
+		}
+		previous.Machine, previous.Folder, previous.ExpiresAt = "", "", time.Time{}
+		state.Lease = &previous
+	} else {
+		eligible, err := s.eventFolderIsOnHost(ctx, machine, request.Scope.ProjectId, request.FolderId)
+		if err != nil {
+			return nil, err
+		}
+		if !eligible || (active && !holder) || (request.Generation != nil && (!active || !current)) {
+			return nil, nil
+		}
+		if active && request.Generation == nil {
+			*grant = projectLeaseGrant(previous)
+			return nil, nil
+		}
+		generation := previous.Generation
+		if !active {
+			if generation >= 1<<53-1 {
+				return nil, fail(storeUnavailable, "The project has no polling lease generations left.")
+			}
+			generation++
+		}
+		lease := records.ProjectEventLease{
+			Machine: machine, Folder: request.FolderId, Generation: generation, ExpiresAt: now.Add(busLeaseFor),
+		}
+		*grant, state.Lease = projectLeaseGrant(lease), &lease
+	}
+	next := *project
+	next.Events = &state
+	return &next, nil
 }
 
 func projectLeaseGrant(lease records.ProjectEventLease) wire.ProjectEventLeaseResult {

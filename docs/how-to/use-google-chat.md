@@ -97,6 +97,23 @@ is the user's email to approve the link. See [Channels](../reference/channels.md
    `googlechat`. See [Add a connector by hand](add-a-connector-by-hand.md).
 4. In Google Chat, find the app by its name and send it a message, or add it to a space.
 
+## Poll for a project
+
+In the project's **Connectors** on Mac or web, select **Add Google Chat…** under
+**Project polling connectors**. Enter the space name, the full name of a dedicated
+Pub/Sub subscription for this project connector, and the name of the local secret for
+the Chat app's credentials. Give the Chat app access to the space. Use a separate
+subscription for the host connector that handles replies.
+
+Approve the project connector in **Needs You** on each machine that can poll for the
+project. Copy the event topic from **Event sources** into the workflow's
+`message.received` trigger. The event supplies the message reference and the sender's
+Google Chat ID. The connector's `read_message` tool reads that reference from the
+same space with the app's permissions. A sender must be linked to the project owner
+before their message can start a workflow.
+
+Use the host connector for question replies and workflows that filter by message text.
+
 ## Start an agent from Google Chat
 
 A workflow on `message.received` starts an agent on each message. Save this as

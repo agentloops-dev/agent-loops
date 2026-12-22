@@ -107,7 +107,7 @@ func (d *Daemon) Asked(method string, params json.RawMessage) (any, bool) {
 		if json.Unmarshal(params, &message) != nil {
 			return controllink.AskFailure{Code: CodeInvalidParams, Message: "Give a verified WhatsApp message."}, true
 		}
-		if err := d.keepWhatsAppProjectMessage(message); err != nil {
+		if err := d.keepWhatsAppProjectMessage(&message); err != nil {
 			return controllink.AskFailure{Code: CodeInternal, Message: err.Error()}, true
 		}
 		return wire.Empty{}, true
@@ -130,7 +130,7 @@ func (d *Daemon) Asked(method string, params json.RawMessage) (any, bool) {
 		if json.Unmarshal(params, &start) != nil {
 			return wire.ProjectWorkflowRunReceipt{Status: wire.ProjectWorkflowRunStatusUnknown}, true
 		}
-		return d.startProjectRun(start), true
+		return d.startProjectRun(&start), true
 	case wire.CallWorkflowsProjectRunReceipt.Name:
 		var lookup wire.ProjectWorkflowRunLookup
 		if json.Unmarshal(params, &lookup) != nil {

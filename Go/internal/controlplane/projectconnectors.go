@@ -1,7 +1,9 @@
 package controlplane
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"maps"
@@ -13,6 +15,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/emailmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/gitremote"
+	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -45,49 +48,56 @@ func (m *Methods) projectConnectorEventSources(ctx context.Context, project *rec
 		if source.Label == "" {
 			source.Label = route.Source
 		}
-		if provider == "project-email" {
-			// Replaced email revisions have distinct topics. Show the current one.
+		if _, polls := projectPollEvent(route.Connection); polls {
 			current := slices.ContainsFunc(project.Connectors, func(entry wire.ProjectConnector) bool {
 				return entry.TopicId != nil && string(*entry.TopicId) == topic
 			})
 			if !current {
 				continue
 			}
-			source.Provider, source.Level = "email", "project"
+			source.Provider, source.Level = strings.TrimPrefix(provider, "project-"), "project"
 			source.Owner = m.s.personName(project.Owner)
 			if source.Owner == "" {
 				source.Owner = "Project owner"
 			}
-			if route.Active && m.s.cfg.ProjectEventKafka != nil {
-				source.State = "waitingForLeader"
-				if lease := state.Lease; lease != nil && lease.Machine != "" && m.s.now().Before(lease.ExpiresAt) {
-					name := m.hostName(lease.Machine)
-					source.Machine = &name
-					if m.s.router.Reaches(lease.Machine) {
-						source.State = "available"
-					}
-				}
-			}
+			m.pollingEventSourceStatus(&source, state.Lease, route.Active)
 		} else if route.Active && m.s.cfg.ProjectEventKafka != nil {
-			switch provider {
-			case "whatsapp":
-				endpoint, err := m.s.readWhatsAppPlatform(ctx, reference)
-				if err == nil && endpoint != nil && endpoint.PhoneNumber == route.Source {
-					name := m.hostName(endpoint.Receiver)
-					source.Machine = &name
-					if m.s.router.Reaches(endpoint.Receiver) {
-						source.State = "available"
-					}
-				}
-			default:
-				if active, err := m.s.platformEventSourceActive(ctx, route); err == nil && active {
-					source.State = "available"
-				}
-			}
+			m.platformEventSourceStatus(ctx, &source, route, reference)
 		}
 		sources = append(sources, source)
 	}
 	return sources
+}
+
+func (m *Methods) pollingEventSourceStatus(source *wire.ProjectConnectorEventSource, lease *records.ProjectEventLease, active bool) {
+	if !active || m.s.cfg.ProjectEventKafka == nil {
+		return
+	}
+	source.State = "waitingForLeader"
+	if lease == nil || lease.Machine == "" || !m.s.now().Before(lease.ExpiresAt) {
+		return
+	}
+	source.Machine = new(m.hostName(lease.Machine))
+	if m.s.router.Reaches(lease.Machine) {
+		source.State = "available"
+	}
+}
+
+func (m *Methods) platformEventSourceStatus(ctx context.Context, source *wire.ProjectConnectorEventSource, route records.ProjectEventRoute, reference string) {
+	if source.Provider != "whatsapp" {
+		if active, err := m.s.platformEventSourceActive(ctx, route); err == nil && active {
+			source.State = "available"
+		}
+		return
+	}
+	endpoint, err := m.s.readWhatsAppPlatform(ctx, reference)
+	if err != nil || endpoint == nil || endpoint.PhoneNumber != route.Source {
+		return
+	}
+	source.Machine = new(m.hostName(endpoint.Receiver))
+	if m.s.router.Reaches(endpoint.Receiver) {
+		source.State = "available"
+	}
 }
 
 func (s *Service) machineProjectConnectors(ctx context.Context, host, projectID string) (wire.ProjectConnectors, error) {
@@ -166,7 +176,12 @@ func (m *Methods) setProjectConnector(ctx context.Context, request wire.ProjectC
 		if request.Revision == 0 && len(current.Connectors) >= projectConnectorsMost {
 			return result, fail(invalidParams, "This project has reached its connector limit.")
 		}
-		organisation, topic, err = m.s.registerProjectEventTopic(ctx, "project-email:"+request.Project, request.Name)
+		if definition.Kind == "googlechat" {
+			if err := m.s.reserveProjectChatSubscription(ctx, request.Project, request.Name, deref(definition.Subscription)); err != nil {
+				return result, err
+			}
+		}
+		organisation, topic, err = m.s.registerProjectEventTopic(ctx, "project-"+string(definition.Kind)+":"+request.Project, request.Name)
 		if err != nil {
 			return result, err
 		}
@@ -178,49 +193,9 @@ func (m *Methods) setProjectConnector(ctx context.Context, request wire.ProjectC
 			if !m.s.canEditProjectConnectors(project, user, admin) {
 				return nil, fail(notInProject, "The project's connectors are unavailable to this caller.")
 			}
-			entries := project.Connectors
-			index := slices.IndexFunc(entries, func(c wire.ProjectConnector) bool { return c.Name == request.Name })
-			var revision int64
-			if index >= 0 {
-				revision = entries[index].Revision
-			}
-			if revision != request.Revision {
-				return nil, fail(changedElsewhere, "The connector changed. Read the current revision before saving.")
-			}
-			result = projectConnectorList(project)
-			if (index < 0 && definition == nil) || (index >= 0 && definition != nil &&
-				entries[index].Definition == *definition && entries[index].TopicId != nil) {
-				return nil, nil
-			}
-			next := *project
-			next.Connectors = slices.Clone(entries)
-			var prior string
-			if index >= 0 && entries[index].TopicId != nil {
-				prior = string(*entries[index].TopicId)
-			}
-			switch {
-			case definition == nil:
-				next.Connectors = slices.Delete(next.Connectors, index, index+1)
-			case index >= 0:
-				next.Connectors[index] = wire.ProjectConnector{
-					Name: request.Name, Revision: int64(project.Rev) + 1, Definition: *definition,
-					TopicId: new(wire.VerifiedEventTopicId(topic)),
-				}
-			default:
-				if len(next.Connectors) >= projectConnectorsMost {
-					return nil, fail(invalidParams, "This project has reached its connector limit.")
-				}
-				next.Connectors = append(next.Connectors, wire.ProjectConnector{
-					Name: request.Name, Revision: int64(project.Rev) + 1, Definition: *definition,
-					TopicId: new(wire.VerifiedEventTopicId(topic)),
-				})
-				slices.SortFunc(next.Connectors, func(a, b wire.ProjectConnector) int { return strings.Compare(a.Name, b.Name) })
-			}
-			if err := setProjectConnectorRoute(&next, request.Name, organisation, topic, prior); err != nil {
-				return nil, err
-			}
-			changed = true
-			return &next, nil
+			next, err := replaceProjectConnector(project, &request, definition, organisation, topic)
+			changed = next != nil
+			return next, err
 		})
 		if err == nil && kept != nil {
 			result = projectConnectorList(kept)
@@ -234,7 +209,52 @@ func (m *Methods) setProjectConnector(ctx context.Context, request wire.ProjectC
 	return result, err
 }
 
-func setProjectConnectorRoute(project *records.Project, name, organisation, topic, prior string) error {
+func replaceProjectConnector(project *records.Project, request *wire.ProjectConnectorSet, definition *wire.ProjectConnectorDefinition,
+	organisation, topic string) (*records.Project, error) {
+	entries := project.Connectors
+	index := slices.IndexFunc(entries, func(c wire.ProjectConnector) bool { return c.Name == request.Name })
+	var revision int64
+	if index >= 0 {
+		revision = entries[index].Revision
+	}
+	if revision != request.Revision {
+		return nil, fail(changedElsewhere, "The connector changed. Read the current revision before saving.")
+	}
+	if (index < 0 && definition == nil) || (index >= 0 && definition != nil &&
+		sameProjectConnectorDefinition(entries[index].Definition, *definition) && entries[index].TopicId != nil) {
+		return nil, nil
+	}
+	next := *project
+	next.Connectors = slices.Clone(entries)
+	var prior string
+	if index >= 0 && entries[index].TopicId != nil {
+		prior = string(*entries[index].TopicId)
+	}
+	switch {
+	case definition == nil:
+		next.Connectors = slices.Delete(next.Connectors, index, index+1)
+	case index >= 0:
+		next.Connectors[index] = wire.ProjectConnector{
+			Name: request.Name, Revision: int64(project.Rev) + 1, Definition: *definition,
+			TopicId: new(wire.VerifiedEventTopicId(topic)),
+		}
+	default:
+		if len(next.Connectors) >= projectConnectorsMost {
+			return nil, fail(invalidParams, "This project has reached its connector limit.")
+		}
+		next.Connectors = append(next.Connectors, wire.ProjectConnector{
+			Name: request.Name, Revision: int64(project.Rev) + 1, Definition: *definition,
+			TopicId: new(wire.VerifiedEventTopicId(topic)),
+		})
+		slices.SortFunc(next.Connectors, func(a, b wire.ProjectConnector) int { return strings.Compare(a.Name, b.Name) })
+	}
+	if err := setProjectConnectorRoute(&next, request.Name, organisation, topic, prior, definition); err != nil {
+		return nil, err
+	}
+	return &next, nil
+}
+
+func setProjectConnectorRoute(project *records.Project, name, organisation, topic, prior string, definition *wire.ProjectConnectorDefinition) error {
 	if topic == "" && prior == "" {
 		return nil
 	}
@@ -249,24 +269,32 @@ func setProjectConnectorRoute(project *records.Project, name, organisation, topi
 	if state.Routes == nil {
 		state.Routes = map[string]records.ProjectEventRoute{}
 	}
-	if topic == "" {
+	if prior != "" && prior != topic {
 		route := state.Routes[prior]
 		route.Active = false
 		state.Routes[prior] = route
-	} else {
+	}
+	if topic != "" {
 		if _, exists := state.Routes[topic]; !exists && len(state.Routes) >= projectEventMostRoutes {
 			return fail(invalidParams, "The project has too many event routes.")
 		}
 		state.Routes[topic] = records.ProjectEventRoute{Active: true, Source: name,
-			Connection: fmt.Sprintf("project-email:%s:%d", project.ID, project.Rev+1)}
+			Connection: fmt.Sprintf("project-%s:%s:%d", definition.Kind, project.ID, project.Rev+1)}
+		if definition.Kind == "googlechat" {
+			route := state.Routes[topic]
+			route.Label = definition.Endpoint
+			state.Routes[topic] = route
+		}
 	}
 	// A changed mailbox must start with a new cursor. A staged segment from the
 	// old connection can finish publishing but cannot start a new project run.
 	state.Subscriptions = maps.Clone(state.Subscriptions)
-	subscription := projectEmailSubscription(name)
-	if checkpoint, exists := state.Subscriptions[subscription]; exists {
-		checkpoint.Cursor, checkpoint.TruncatedAt = nil, nil
-		state.Subscriptions[subscription] = checkpoint
+	for _, candidate := range []string{topic, prior} {
+		subscription := projectPollSubscription(state.Routes[candidate].Connection, name)
+		if checkpoint, exists := state.Subscriptions[subscription]; exists {
+			checkpoint.Cursor, checkpoint.TruncatedAt = nil, nil
+			state.Subscriptions[subscription] = checkpoint
+		}
 	}
 	if state.Lease != nil {
 		state.Lease = &records.ProjectEventLease{Generation: state.Lease.Generation}
@@ -275,7 +303,21 @@ func setProjectConnectorRoute(project *records.Project, name, organisation, topi
 	return nil
 }
 
-func projectEmailSubscription(name string) string { return "email:" + name }
+func projectPollSubscription(connection, name string) string {
+	kind, _, _ := strings.Cut(strings.TrimPrefix(connection, "project-"), ":")
+	return kind + ":" + name
+}
+
+func projectPollEvent(connection string) (string, bool) {
+	switch {
+	case strings.HasPrefix(connection, "project-email:"):
+		return emailmcp.EventName, true
+	case strings.HasPrefix(connection, "project-googlechat:"):
+		return googlechatmcp.MessageEvent, true
+	default:
+		return "", false
+	}
+}
 
 func (s *Service) projectConnectorPolls(ctx context.Context, machine string, request wire.ProjectEventLeaseRequest) (wire.ProjectEventPolls, error) {
 	result := wire.ProjectEventPolls{Polls: []wire.ProjectEventPoll{}}
@@ -301,14 +343,15 @@ func (s *Service) projectConnectorPolls(ctx context.Context, machine string, req
 	}
 	for i := range project.Connectors {
 		entry := &project.Connectors[i]
-		if entry.TopicId == nil || !s.projectPollHasListener(project, *entry.TopicId) {
+		if entry.TopicId == nil {
 			continue
 		}
 		route := project.Events.Routes[string(*entry.TopicId)]
-		if !route.Active || route.Source != entry.Name {
+		name, polls := projectPollEvent(route.Connection)
+		if !polls || !route.Active || route.Source != entry.Name || !s.projectPollHasListener(project, *entry.TopicId, name) {
 			continue
 		}
-		subscription := projectEmailSubscription(entry.Name)
+		subscription := projectPollSubscription(route.Connection, entry.Name)
 		var cursor *string
 		if hasGrant {
 			cursor = project.Events.Subscriptions[subscription].Cursor
@@ -320,9 +363,9 @@ func (s *Service) projectConnectorPolls(ctx context.Context, machine string, req
 	return result, nil
 }
 
-func (s *Service) projectPollHasListener(project *records.Project, topic wire.VerifiedEventTopicId) bool {
+func (s *Service) projectPollHasListener(project *records.Project, topic wire.VerifiedEventTopicId, name string) bool {
 	for _, workflow := range project.Events.Workflows {
-		if slices.Contains(workflow.Triggers[string(topic)], emailmcp.EventName) {
+		if slices.Contains(workflow.Triggers[string(topic)], name) {
 			return true
 		}
 	}
@@ -330,7 +373,7 @@ func (s *Service) projectPollHasListener(project *records.Project, topic wire.Ve
 	s.bus.mu.Lock()
 	defer s.bus.mu.Unlock()
 	for _, waits := range s.bus.projectWaits {
-		if slices.ContainsFunc(waits, func(wait wire.ProjectEventWait) bool { return wait.Matches(scope, topic, emailmcp.EventName) }) {
+		if slices.ContainsFunc(waits, func(wait wire.ProjectEventWait) bool { return wait.Matches(scope, topic, name) }) {
 			return true
 		}
 	}
@@ -340,6 +383,14 @@ func (s *Service) projectPollHasListener(project *records.Project, topic wire.Ve
 func cleanProjectConnector(definition *wire.ProjectConnectorDefinition) (*wire.ProjectConnectorDefinition, error) {
 	if definition == nil {
 		return nil, nil
+	}
+	if definition.Kind == "googlechat" {
+		if !googlechatmcp.ValidProjectScope(definition.Endpoint, deref(definition.Subscription)) ||
+			!projectConnectorSecret.MatchString(definition.UserSecret) || definition.PasswordSecret != "" {
+			return nil, fail(invalidParams, "Give the Google Chat space, dedicated Pub/Sub subscription and credentials secret name.")
+		}
+		clean := *definition
+		return &clean, nil
 	}
 	if string(definition.Kind) != "email" || len(definition.Endpoint) > 512 ||
 		!projectConnectorSecret.MatchString(definition.UserSecret) || !projectConnectorSecret.MatchString(definition.PasswordSecret) ||
@@ -352,5 +403,30 @@ func cleanProjectConnector(definition *wire.ProjectConnectorDefinition) (*wire.P
 	}
 	clean := *definition
 	clean.Endpoint = emailmcp.ServerURL(address, security)
+	clean.Subscription = nil
 	return &clean, nil
+}
+
+func sameProjectConnectorDefinition(a, b wire.ProjectConnectorDefinition) bool {
+	return a.Kind == b.Kind && a.Endpoint == b.Endpoint && a.UserSecret == b.UserSecret &&
+		a.PasswordSecret == b.PasswordSecret && deref(a.Subscription) == deref(b.Subscription)
+}
+
+// store-bounds: kind=key-value; size=256 bytes; age=until-deleted; applied=on write
+const projectChatSubscriptionPrefix = "v1/project-events/chat-subscriptions/"
+
+func (s *Service) reserveProjectChatSubscription(ctx context.Context, project, connector, subscription string) error {
+	key := fmt.Sprintf("%s%x.json", projectChatSubscriptionPrefix, sha256.Sum256([]byte(subscription)))
+	reservation := []byte(project + "/" + connector)
+	if _, err := s.cfg.Store.Put(ctx, key, reservation, store.Absent); err != nil {
+		held, readErr := s.cfg.Store.Get(ctx, key)
+		if readErr == nil && held != nil {
+			if bytes.Equal(held.Data, reservation) {
+				return nil
+			}
+			return fail(notPermitted, "That Pub/Sub subscription is reserved for another project connector.")
+		}
+		return err
+	}
+	return nil
 }

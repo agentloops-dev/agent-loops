@@ -29,7 +29,12 @@ const Instructions = "One Google Chat app: what people send it as events, and to
 // which read and keep e's inbox.
 func NewServer(version string, e *Events) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "googlechat-mcp", Title: "Google Chat", Version: version}, nil)
-	AddTools(server, e)
+	if e.project == nil {
+		AddTools(server, e)
+	} else {
+		tool(server, &mcp.Tool{Name: "read_message", Description: "Read a message in the configured project space."},
+			readProjectMessage(e.Inbox.Google, e.project.space))
+	}
 	return server
 }
 
@@ -45,5 +50,10 @@ type Front struct {
 func (f *Front) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 	front := mcpevents.Front{Events: f.Events, List: eventsList, Upstream: f.Upstream,
 		Name: "googlechat-mcp", Title: "Google Chat", Version: f.Version, Instructions: Instructions}
+	if f.Events.project != nil {
+		front.List = func() map[string]any { return map[string]any{"events": []any{}} }
+		front.BetaList, front.BetaPoll = projectEventsList, f.Events.pollProjectMessages
+		front.Instructions = "Poll message references for one project space from its dedicated subscription."
+	}
 	return front.Serve(ctx, in, out)
 }

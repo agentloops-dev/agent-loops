@@ -356,6 +356,10 @@ func TestEveryClientMethodChecksTheOwner(t *testing.T) {
 		"groups/setRole": true, "people/removeRequests": true,
 		"projects/list": true, "projects/set": true, "projects/remove": true, "projects/setSlot": true, "projects/setBoards": true, "projects/setRepository": true, "projects/sessions": true, "sessions/previewStart": true, "docs/listAll": true, "messages/conversationsAll": true,
 		"forge/listAll": true, "forge/boardsAll": true, "lineage/forecastAll": true, "reports/featuresAll": true, "events/listAll": true, "connections/listAll": true,
+		// These methods name a project. The control plane checks access before choosing a machine.
+		"forge/projectChecks": true, "forge/projectComment": true, "forge/projectIssue": true, "forge/projectIssues": true,
+		"forge/projectList": true, "forge/projectPull": true, "forge/projectPulls": true,
+		"projects/connectors": true, "projects/setConnector": true,
 		"governance/usage": true, "governance/request": true, "governance/requests": true, "governance/decide": true,
 		"governance/approvals": true, "governance/revoke": true,
 		"readApi/list": true, "readApi/make": true, "readApi/revoke": true,

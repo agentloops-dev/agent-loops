@@ -58,7 +58,7 @@ func (m *Meta) VerifyBusinessNumber(ctx context.Context, businessAccount string)
 			} `json:"paging"`
 		}
 		decodeErr := json.NewDecoder(io.LimitReader(response.Body, 256<<10)).Decode(&listed)
-		response.Body.Close()
+		_ = response.Body.Close()
 		if response.StatusCode != http.StatusOK || decodeErr != nil {
 			return errors.New("Meta could not verify the account's phone numbers")
 		}
@@ -97,36 +97,41 @@ func DecodePlatformMessages(body []byte, businessAccount, phone string) ([]Platf
 				continue
 			}
 			for i := range change.Value.Messages {
-				raw := &change.Value.Messages[i]
-				seconds, err := strconv.ParseInt(raw.Timestamp, 10, 64)
-				if err != nil || seconds <= 0 || time.Unix(seconds, 0).UTC().Year() > 9999 ||
-					!platformMessageID.MatchString(raw.ID) || !ValidPlatformNumber(raw.From) {
-					continue
+				if message, ok := decodePlatformMessage(&change.Value.Messages[i], phone); ok {
+					out = append(out, message)
 				}
-				message, ok := item(raw, nil)
-				if !ok || message.Kind != Message {
-					continue
-				}
-				received := time.Unix(seconds, 0).UTC()
-				data := map[string]wire.JSONValue{
-					"number": platformJSON(phone), "id": platformJSON(message.ID), "from": platformJSON(message.From.WaID),
-				}
-				reply := message.ReplyTo
-				if !platformMessageID.MatchString(reply) {
-					reply = ""
-				}
-				if reply != "" {
-					data["replyTo"] = platformJSON(reply)
-				}
-				out = append(out, PlatformMessage{
-					Occurrence: wire.MCPOccurrence{EventId: "whatsapp:message:" + phone + "#" + message.ID,
-						Name: MessageEvent, Timestamp: received.Format(time.RFC3339), Data: data},
-					History: Stored{ID: message.ID, Person: message.From.WaID, Text: cutText(message.Text), ReplyTo: reply, At: received},
-				})
 			}
 		}
 	}
 	return out, nil
+}
+
+func decodePlatformMessage(raw *incoming, phone string) (PlatformMessage, bool) {
+	seconds, err := strconv.ParseInt(raw.Timestamp, 10, 64)
+	if err != nil || seconds <= 0 || time.Unix(seconds, 0).UTC().Year() > 9999 ||
+		!platformMessageID.MatchString(raw.ID) || !ValidPlatformNumber(raw.From) {
+		return PlatformMessage{}, false
+	}
+	message, ok := item(raw, nil)
+	if !ok || message.Kind != Message {
+		return PlatformMessage{}, false
+	}
+	received := time.Unix(seconds, 0).UTC()
+	data := map[string]wire.JSONValue{
+		"number": platformJSON(phone), "id": platformJSON(message.ID), "from": platformJSON(message.From.WaID),
+	}
+	reply := message.ReplyTo
+	if !platformMessageID.MatchString(reply) {
+		reply = ""
+	}
+	if reply != "" {
+		data["replyTo"] = platformJSON(reply)
+	}
+	return PlatformMessage{
+		Occurrence: wire.MCPOccurrence{EventId: "whatsapp:message:" + phone + "#" + message.ID,
+			Name: MessageEvent, Timestamp: received.Format(time.RFC3339), Data: data},
+		History: Stored{ID: message.ID, Person: message.From.WaID, Text: cutText(message.Text), ReplyTo: reply, At: received},
+	}, true
 }
 
 func PlatformSender(occurrence *wire.MCPOccurrence) (wire.ChannelSender, bool) {
@@ -137,12 +142,12 @@ func PlatformSender(occurrence *wire.MCPOccurrence) (wire.ChannelSender, bool) {
 	return wire.ChannelSender{Channel: Provider, Identity: person}, true
 }
 
-func StorePlatformMessage(s *Store, number string, msg Stored) error {
+func StorePlatformMessage(s *Store, number string, msg *Stored) error {
 	if s.Dir == "" || !ValidPlatformNumber(number) || !ValidPlatformNumber(msg.Person) ||
 		!platformMessageID.MatchString(msg.ID) || msg.At.IsZero() || msg.Text == "" {
 		return errors.New("give a WhatsApp inbox and a verified message for its local history")
 	}
-	return s.Add(number, msg)
+	return s.Add(number, *msg)
 }
 
 func platformJSON(value string) json.RawMessage {

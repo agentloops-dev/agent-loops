@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -111,10 +112,10 @@ func TestCommitProjectEventBatch(t *testing.T) {
 	wrongSource.Source = wire.ProjectEventSource{ConnectionId: "github:app", TopicId: platformTopic}
 	wrongSource.Generation, wrongSource.SubscriptionId = 2, "webhook:"+platformTopic
 	var refused *RPCError
-	if _, err := service.commitProjectEventBatch(ctx, "machine", wrongSource); !errors.As(err, &refused) || refused.Code != notPermitted {
+	if _, err := service.commitProjectEventBatch(ctx, "machine", &wrongSource); !errors.As(err, &refused) || refused.Code != notPermitted {
 		t.Fatalf("machine batch on a webhook source: %v", err)
 	}
-	if _, err := service.commitProjectEventBatch(ctx, "machine", batch); err == nil {
+	if _, err := service.commitProjectEventBatch(ctx, "machine", &batch); err == nil {
 		t.Fatal("a former leader committed a batch")
 	}
 	if entries, err := st.List(ctx, projectEventSegmentPrefix); err != nil || len(entries) != 0 {
@@ -124,7 +125,7 @@ func TestCommitProjectEventBatch(t *testing.T) {
 	batch.Generation = 2
 	st.loseNextProjectReply = true
 	for range 2 {
-		result, err := service.commitProjectEventBatch(ctx, "machine", batch)
+		result, err := service.commitProjectEventBatch(ctx, "machine", &batch)
 		if err != nil || result.BatchId != batch.BatchId {
 			t.Fatalf("commit result = %v, %v", result, err)
 		}
@@ -141,7 +142,7 @@ func TestCommitProjectEventBatch(t *testing.T) {
 	}
 	changed := "different"
 	batch.Cursor = &changed
-	if _, err := service.commitProjectEventBatch(ctx, "machine", batch); err == nil {
+	if _, err := service.commitProjectEventBatch(ctx, "machine", &batch); err == nil {
 		t.Fatal("a retry with a different cursor was accepted")
 	}
 }
@@ -200,11 +201,11 @@ func TestProjectWaitSubscriptionsReplaceOnAuthenticatedLink(t *testing.T) {
 			Organisation: wait.Scope.OrganisationId, Project: "other", ScopeKind: "project", Connection: "app", Topic: wait.TopicId,
 		},
 	}
-	if err := plane.s.deliverProjectWaits(t.Context(), event); err != nil {
+	if err := plane.s.deliverProjectWaits(t.Context(), &event); err != nil {
 		t.Fatal(err)
 	}
 	event.Routing.Project = wait.Scope.ProjectId
-	if err := plane.s.deliverProjectWaits(t.Context(), event); err != nil {
+	if err := plane.s.deliverProjectWaits(t.Context(), &event); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -221,6 +222,27 @@ func TestProjectEventAdmissionKeepsOriginalRunAndTarget(t *testing.T) {
 	t.Parallel()
 
 	plane := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	var starts atomic.Int32
+	plane.asked = func(_ string, method string, params json.RawMessage) (any, bool) {
+		switch method {
+		case wire.CallWorkflowsStartProjectRun.Name:
+			starts.Add(1)
+			return controllink.AskFailure{Code: storeUnavailable, Message: "start reply lost"}, true
+		case wire.CallWorkflowsProjectRunReceipt.Name:
+			var lookup wire.ProjectWorkflowRunLookup
+			if err := json.Unmarshal(params, &lookup); err != nil {
+				return nil, false
+			}
+			receipt := wire.ProjectWorkflowRunReceipt{RunId: lookup.RunId, Status: wire.ProjectWorkflowRunStatusUnknown}
+			if starts.Load() != 0 {
+				receipt.Status = wire.ProjectWorkflowRunStatusStarted
+				receipt.SessionId = new("saved-session")
+			}
+			return receipt, true
+		default:
+			return nil, false
+		}
+	}
 	first := plane.host("FIRST-RUN-TARGET").member.Host
 	second := plane.host("SECOND-RUN-TARGET").member.Host
 	plane.waitFor(func() bool { return plane.s.router.Holds(first) && plane.s.router.Holds(second) }, "both run targets connected")
@@ -255,16 +277,30 @@ func TestProjectEventAdmissionKeepsOriginalRunAndTarget(t *testing.T) {
 			Data: map[string]wire.JSONValue{},
 		},
 	}
-	run, err := plane.s.admitProjectRun(t.Context(), event, "one", first, folder)
+	run, err := plane.s.admitProjectRun(t.Context(), &event, "one", first, folder)
 	if err != nil || run.Start.RunId == "" || run.Machine != first {
 		t.Fatalf("initial run = %+v, %v", run, err)
 	}
-	retry, err := plane.s.admitProjectRun(t.Context(), event, "one", second, folder)
+	retry, err := plane.s.admitProjectRun(t.Context(), &event, "one", second, folder)
 	if err != nil || retry.Start.RunId != run.Start.RunId || retry.Machine != first {
 		t.Fatalf("retry changed the original run: %+v, %v", retry, err)
 	}
-	other, err := plane.s.admitProjectRun(t.Context(), event, "two", second, folder)
+	other, err := plane.s.admitProjectRun(t.Context(), &event, "two", second, folder)
 	if err != nil || other.Start.RunId == run.Start.RunId || other.Machine != second {
 		t.Fatalf("another workflow got the same claim: %+v, %v", other, err)
+	}
+	scope := run.Start.Scope
+	lost, err := plane.s.dispatchProjectRun(t.Context(), scope, run.Start.RunId)
+	if err != nil || lost.Status != wire.ProjectWorkflowRunStatusUnknown {
+		t.Fatalf("expected an unknown reply after starting: %+v, %v", lost, err)
+	}
+	for range 2 {
+		recovered, err := plane.s.dispatchProjectRun(t.Context(), scope, run.Start.RunId)
+		if err != nil || recovered.Status != wire.ProjectWorkflowRunStatusStarted || deref(recovered.SessionId) != "saved-session" {
+			t.Fatalf("did not recover the stored receipt: %+v, %v", recovered, err)
+		}
+	}
+	if got := starts.Load(); got != 1 {
+		t.Fatalf("dispatch asked the target to start %d times", got)
 	}
 }

@@ -24,7 +24,7 @@ tasks in its group once the stated prerequisites are complete.
 - [x] T008 Connect project subscriptions to the authenticated machine WebSocket in `Go/internal/controlplane/bus.go` and `Go/internal/agentsd/subscribe.go`. Replace the active wait set on reconnect and drop late deliveries to closed waits.
 - [x] T009 Admit one run per project, workflow and canonical occurrence in `Go/internal/controlplane/projectevents.go`. Record the stable run ID and execution target before dispatch.
 - [x] T010 Make session start and prompt enqueue idempotent by run ID in `Go/internal/agentsd/workflowruns.go` and `Go/internal/agentsd/workflowonce.go`. Recover the stored receipt on the same target after a lost response.
-- [ ] T011 Verify duplicate delivery, store conflicts, scope collision, reconnect, expired offsets and lost execution receipts in `Go/internal/controlplane/projectevents_test.go` and `Go/internal/agentsd/workflowonce_test.go`.
+- [x] T011 Verify duplicate delivery, store conflicts, scope collision, reconnect, expired offsets and lost execution receipts in the project event transport and workflow fixtures.
 
 ## Part 1 — Events and tools
 
@@ -71,7 +71,7 @@ sources. The authorised project receives each event, other projects receive none
 an interactive answer reaches its original wait.
 
 - [x] T029 [US3] Register Slack apps, channels and inboxes and route signed message events by project in `Go/internal/controlplane/platformevents.go` and `Go/internal/slackmcp/events.go`. Check sender policy separately from the destination.
-- [ ] T030 [US3] Route Meta webhooks by verified WhatsApp receiving number in `Go/internal/controlplane/platformevents.go` and `Go/internal/whatsappmcp/events.go`. Preserve required message reads and filters before retiring the host listener.
+- [x] T030 [US3] Route Meta webhooks by verified WhatsApp receiving number in `Go/internal/controlplane/platformwhatsapp.go` and `Go/internal/whatsappmcp/platform.go`. Preserve message reads and workflow filters on the receiving machine. Keep the host listener until T032 verifies the live paths.
 - [ ] T031 [US3] Migrate Google Chat project polling and space filters in `Go/internal/googlechatmcp/events.go`. Correlate chat answers to the original authorised project wait in `Go/internal/agentsd/eventwaits.go`.
 - [ ] T032 [US3] Verify channel and inbox isolation, correct question correlation and real-account message reads before switching source ownership in `Go/internal/controlplane/platformevents_test.go`, `Go/internal/slackmcp/events_test.go` and `Go/internal/whatsappmcp/whatsapp_test.go`.
 

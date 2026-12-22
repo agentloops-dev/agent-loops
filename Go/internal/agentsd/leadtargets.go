@@ -281,7 +281,7 @@ func (d *Daemon) startLeadThrough(folder string, target wire.LeadTarget, t leadt
 	if _, there := d.localLeadState(session); !there {
 		d.leads.setStarting(session, true)
 		req.RequestID = &request
-		by.id, by.leadTarget = &session, &target
+		by.identity, by.leadTarget = &reservedStartIdentity{id: &session}, &target
 		_, err = start(req, by)
 		d.leads.setStarting(session, false)
 	}

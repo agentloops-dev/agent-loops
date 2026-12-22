@@ -41,7 +41,7 @@ func TestProjectWhatsAppMessageRemainsReadableOnReceiver(t *testing.T) {
 		Person: "15550001234", Text: "Text for the local history", ReceivedAt: time.Now().UTC().Format(time.RFC3339),
 	}
 	for range 2 {
-		if err := d.keepWhatsAppProjectMessage(delivery); err != nil {
+		if err := d.keepWhatsAppProjectMessage(&delivery); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -74,7 +74,7 @@ func TestProjectWhatsAppMessageRemainsReadableOnReceiver(t *testing.T) {
 		t.Fatalf("missing history was treated as a filter result: %v, %v", match, err)
 	}
 	delivery.TopicId, delivery.MessageId = "urn:agentloops:topic:org:revoked", "wamid.revoked"
-	if err := d.keepWhatsAppProjectMessage(delivery); err == nil {
+	if err := d.keepWhatsAppProjectMessage(&delivery); err == nil {
 		t.Fatal("the receiver kept a message for a revoked route")
 	}
 }

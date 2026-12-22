@@ -320,11 +320,12 @@ func (s *Events) poll(ctx context.Context, raw json.RawMessage, beta bool) (map[
 	if beta {
 		const history = 90 * 24 * time.Hour
 		age := history
-		if p.MaxAgeMs != nil {
-			if *p.MaxAgeMs < 0 {
-				return nil, invalidParams("maxAgeMs must be zero or greater")
-			}
-			age = time.Duration(min(*p.MaxAgeMs, history.Milliseconds())) * time.Millisecond
+		limit, bad := mcpevents.ReplayAgeLimit(raw)
+		if bad != nil {
+			return nil, bad
+		}
+		if limit != nil {
+			age = time.Duration(min(*limit, history.Milliseconds())) * time.Millisecond
 		}
 		cutoff = time.Now().Add(-age)
 	}

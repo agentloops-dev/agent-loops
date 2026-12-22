@@ -677,7 +677,11 @@ func (d *Daemon) runAgent(w wire.Workflow, run workflowRun, fr fireRequest) (wir
 	if fr.projectRun != nil {
 		r.RequestID = &fr.projectRun.LocalID
 	}
-	id, err := d.startForWorkflow(r, startedBy{owner: wire.SessionLabelOwnerAgent, projectRun: fr.projectRun}, &w.WorkflowID)
+	by := startedBy{owner: wire.SessionLabelOwnerAgent}
+	if fr.projectRun != nil {
+		by.identity = &reservedStartIdentity{projectRun: fr.projectRun}
+	}
+	id, err := d.startForWorkflow(r, by, &w.WorkflowID)
 	if err != nil {
 		_, msg := errMessage(err)
 		return "", &wire.WorkflowRefusal{Unreadable: &wire.WorkflowRefusalUnreadable{Value: msg}}

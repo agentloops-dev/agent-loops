@@ -305,7 +305,7 @@ func TestProjectWaitDropsForeignAndLateDeliveries(t *testing.T) {
 		wait = sub.Waits[0]
 	case answer := <-answered:
 		t.Fatalf("wait ended without a subscription: %s", answer)
-	case <-time.After(5 * time.Second):
+	case <-afterLimit(t):
 		t.Fatal("project wait was not sent")
 	}
 	if wait.Scope.ProjectId != "p-one" || wait.Scope.OrganisationId != "org" || string(wait.TopicId) != topic {
@@ -336,7 +336,7 @@ func TestProjectWaitDropsForeignAndLateDeliveries(t *testing.T) {
 		if !strings.Contains(answer, "server.offline happened") {
 			t.Fatal(answer)
 		}
-	case <-time.After(5 * time.Second):
+	case <-afterLimit(t):
 		t.Fatal("matching delivery did not wake the wait")
 	}
 	select {
@@ -344,7 +344,7 @@ func TestProjectWaitDropsForeignAndLateDeliveries(t *testing.T) {
 		if len(sub.Waits) != 0 {
 			t.Fatalf("the closed wait was sent again: %+v", sub.Waits)
 		}
-	case <-time.After(5 * time.Second):
+	case <-afterLimit(t):
 		t.Fatal("closed wait was not removed from subscriptions")
 	}
 	deliver("p-one", "late")

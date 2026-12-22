@@ -80,7 +80,7 @@ func TestProjectMCPApprovalAndCredentialsStayOnTheMachine(t *testing.T) {
 	if len(resolve()) != 0 || len(d.projectConnectorApprovals(folder)) != 1 {
 		t.Fatal("a new revision reused the old approval")
 	}
-	request := httptest.NewRequest(http.MethodPost, got[0].Http.Url, nil)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, got[0].Http.Url, nil)
 	request.Header.Set("Authorization", "Bearer test-hosted-token")
 	reply := httptest.NewRecorder()
 	d.serveHosted(reply, request)

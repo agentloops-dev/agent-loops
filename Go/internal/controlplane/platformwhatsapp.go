@@ -21,11 +21,12 @@ import (
 )
 
 const (
-	whatsAppWebhookBase      = "/v1/platform/whatsapp/"
+	whatsAppIngressPath      = "/v1/platform/whatsapp/"
 	whatsAppWebhookMostBytes = 4 << 20
-	whatsAppPlatformPrefix   = "v1/platform/whatsapp/"
-	whatsAppPlatformMost     = 128
-	whatsAppPlatformBytes    = 8 << 10
+	// store-bounds: kind=document; count=128 per control plane; size=8KiB; age=until-deleted; applied=on write
+	whatsAppPlatformPrefix = "v1/platform/whatsapp/"
+	whatsAppPlatformMost   = 128
+	whatsAppPlatformBytes  = 8 << 10
 )
 
 type whatsAppPlatformEndpoint struct {
@@ -53,10 +54,10 @@ func (s *Service) prepareWhatsAppPlatform(host string) (wire.PlatformWebhookSetu
 		return wire.PlatformWebhookSetup{}, fail(storeUnavailable, "Set up the project event transport, secret keeper and HTTPS before connecting WhatsApp.")
 	}
 	hook := strings.ToLower(records.NewUUID())
-	return wire.PlatformWebhookSetup{Hook: hook, WebhookUrl: s.origin + whatsAppWebhookBase + hook}, nil
+	return wire.PlatformWebhookSetup{Hook: hook, WebhookUrl: s.origin + whatsAppIngressPath + hook}, nil
 }
 
-func (s *Service) registerWhatsAppPlatform(ctx context.Context, host string, request wire.WhatsAppPlatformRegister) (wire.PlatformWebhookRoute, error) {
+func (s *Service) registerWhatsAppPlatform(ctx context.Context, host string, request *wire.WhatsAppPlatformRegister) (wire.PlatformWebhookRoute, error) {
 	var route wire.PlatformWebhookRoute
 	admin := s.ownerOf(host)
 	project, err := s.readEventProject(ctx, request.ProjectId)
@@ -80,48 +81,7 @@ func (s *Service) registerWhatsAppPlatform(ctx context.Context, host string, req
 	}
 	key := whatsAppPlatformKey(request.Hook)
 	err = store.RetryConflicts(5, errors.New("WhatsApp endpoint changed during registration"), func() error {
-		endpoint, err := s.readWhatsAppPlatform(ctx, request.Hook)
-		if err != nil {
-			return err
-		}
-		raw, err := json.Marshal(whatsAppVerification{AppSecret: request.WebhookSecret, VerifyToken: request.VerifyToken})
-		if err != nil {
-			return err
-		}
-		if endpoint != nil {
-			if endpoint.BusinessAccount != request.BusinessAccount || endpoint.PhoneNumber != request.PhoneNumber || endpoint.Receiver != host {
-				return fail(notPermitted, "This address belongs to another WhatsApp account, number or receiver.")
-			}
-			kept, err := s.users.OpenFor(ctx, endpoint.Verification, []byte(key))
-			if err != nil {
-				return err
-			}
-			if subtle.ConstantTimeCompare(kept, raw) != 1 {
-				return fail(invalidParams, "The verification settings changed. Prepare a new WhatsApp webhook address.")
-			}
-			return nil
-		}
-		list, err := s.cfg.Store.List(ctx, whatsAppPlatformPrefix)
-		if err != nil {
-			return err
-		}
-		if len(list) >= whatsAppPlatformMost {
-			return fail(invalidParams, "The control plane has too many WhatsApp connections.")
-		}
-		verification, err := s.users.SealFor(ctx, raw, []byte(key))
-		if err != nil {
-			return err
-		}
-		record, err := json.Marshal(whatsAppPlatformEndpoint{BusinessAccount: request.BusinessAccount,
-			PhoneNumber: request.PhoneNumber, Receiver: host, Verification: verification})
-		if err != nil {
-			return err
-		}
-		if len(record) > whatsAppPlatformBytes {
-			return fail(invalidParams, "The WhatsApp connection record is too large.")
-		}
-		_, err = s.cfg.Store.Put(ctx, key, record, store.Absent)
-		return err
+		return s.keepWhatsAppRegistration(ctx, key, host, request)
 	})
 	if err != nil {
 		return route, err
@@ -132,6 +92,51 @@ func (s *Service) registerWhatsAppPlatform(ctx context.Context, host string, req
 		s.projectsChanged(request.ProjectId, false)
 	}
 	return route, err
+}
+
+func (s *Service) keepWhatsAppRegistration(ctx context.Context, key, host string, request *wire.WhatsAppPlatformRegister) error {
+	endpoint, err := s.readWhatsAppPlatform(ctx, request.Hook)
+	if err != nil {
+		return err
+	}
+	raw, err := json.Marshal(whatsAppVerification{AppSecret: request.WebhookSecret, VerifyToken: request.VerifyToken})
+	if err != nil {
+		return err
+	}
+	if endpoint != nil {
+		if endpoint.BusinessAccount != request.BusinessAccount || endpoint.PhoneNumber != request.PhoneNumber || endpoint.Receiver != host {
+			return fail(notPermitted, "This address belongs to another WhatsApp account, number or receiver.")
+		}
+		kept, err := s.users.OpenFor(ctx, endpoint.Verification, []byte(key))
+		if err != nil {
+			return err
+		}
+		if subtle.ConstantTimeCompare(kept, raw) != 1 {
+			return fail(invalidParams, "The verification settings changed. Prepare a new WhatsApp webhook address.")
+		}
+		return nil
+	}
+	list, err := s.cfg.Store.List(ctx, whatsAppPlatformPrefix)
+	if err != nil {
+		return err
+	}
+	if len(list) >= whatsAppPlatformMost {
+		return fail(invalidParams, "The control plane has too many WhatsApp connections.")
+	}
+	verification, err := s.users.SealFor(ctx, raw, []byte(key))
+	if err != nil {
+		return err
+	}
+	record, err := json.Marshal(whatsAppPlatformEndpoint{BusinessAccount: request.BusinessAccount,
+		PhoneNumber: request.PhoneNumber, Receiver: host, Verification: verification})
+	if err != nil {
+		return err
+	}
+	if len(record) > whatsAppPlatformBytes {
+		return fail(invalidParams, "The WhatsApp connection record is too large.")
+	}
+	_, err = s.cfg.Store.Put(ctx, key, record, store.Absent)
+	return err
 }
 
 func (s *Service) readWhatsAppPlatform(ctx context.Context, hook string) (*whatsAppPlatformEndpoint, error) {
@@ -160,7 +165,7 @@ func (s *Service) serveWhatsAppWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	hook := strings.TrimPrefix(r.URL.Path, whatsAppWebhookBase)
+	hook := strings.TrimPrefix(r.URL.Path, whatsAppIngressPath)
 	endpoint, err := s.readWhatsAppPlatform(ctx, hook)
 	if err != nil {
 		plain(w, http.StatusServiceUnavailable, "WhatsApp connections are unavailable.\n")
@@ -268,7 +273,7 @@ func (s *Service) keepWhatsAppProjectHistory(ctx context.Context, endpoint *what
 		ReceivedAt: message.At.UTC().Format(time.RFC3339Nano), ReplyTo: message.ReplyTo,
 	}
 	if s.router.Holds(endpoint.Receiver) {
-		if s.askWhatsAppHistory(endpoint.Receiver, delivery) {
+		if s.askWhatsAppHistory(endpoint.Receiver, &delivery) {
 			return nil
 		}
 	} else if s.mesh != nil {
@@ -281,7 +286,7 @@ func (s *Service) keepWhatsAppProjectHistory(ctx context.Context, endpoint *what
 	return fail(storeUnavailable, "The WhatsApp receiver did not confirm the message in local history.")
 }
 
-func (s *Service) askWhatsAppHistory(host string, delivery wire.WhatsAppProjectMessage) bool {
+func (s *Service) askWhatsAppHistory(host string, delivery *wire.WhatsAppProjectMessage) bool {
 	answer := s.router.Ask(host, wire.CallConnectorsWhatsAppProjectMessage.Name, delivery, 2*time.Second)
 	return answer != nil && len(answer.Error) == 0 && len(answer.Result) != 0
 }
@@ -301,5 +306,5 @@ func keepWhatsAppHistoryForPeer(ctx context.Context, s *Service, host string, ra
 	if err != nil || !joined[delivery.ProjectId] {
 		return nil, false
 	}
-	return wire.Empty{}, s.askWhatsAppHistory(host, delivery)
+	return wire.Empty{}, s.askWhatsAppHistory(host, &delivery)
 }

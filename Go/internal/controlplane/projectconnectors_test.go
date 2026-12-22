@@ -11,6 +11,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/emailmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -140,7 +141,7 @@ func TestProjectEmailPollResumesCommittedCursorOnSecondMachine(t *testing.T) {
 	bad.Data = map[string]wire.JSONValue{"id": event.Data["id"], "subject": []byte(`"subject text"`)}
 	refused := batch
 	refused.Events = []wire.MCPOccurrence{bad}
-	if _, err := p.s.commitProjectEventBatch(t.Context(), first, refused); err == nil {
+	if _, err := p.s.commitProjectEventBatch(t.Context(), first, &refused); err == nil {
 		t.Fatal("the control plane accepted message text")
 	}
 	busSay[wire.ProjectEventCommitResult](t, p, first, wire.CallBusProjectCommit.Name, batch)
@@ -157,7 +158,7 @@ func TestProjectEmailPollResumesCommittedCursorOnSecondMachine(t *testing.T) {
 		t.Fatalf("resume plan: %+v", resumed)
 	}
 	batch.BatchId, batch.PreviousCursor, batch.Cursor = "stale", new("cursor-1"), new("wrong")
-	if _, err := p.s.commitProjectEventBatch(t.Context(), first, batch); err == nil {
+	if _, err := p.s.commitProjectEventBatch(t.Context(), first, &batch); err == nil {
 		t.Fatal("the old leader moved the cursor")
 	}
 	batch.FolderId, batch.Generation, batch.BatchId, batch.Cursor = folderB, *grantB.Generation, "empty", new("cursor-2")
@@ -173,7 +174,7 @@ func TestProjectEmailPollResumesCommittedCursorOnSecondMachine(t *testing.T) {
 			Connection: batch.Source.ConnectionId, Topic: topic},
 	}
 	for range 2 {
-		if err := p.s.processProjectKafkaEvent(t.Context(), replayed); err != nil {
+		if err := p.s.processProjectKafkaEvent(t.Context(), &replayed); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -185,5 +186,102 @@ func TestProjectEmailPollResumesCommittedCursorOnSecondMachine(t *testing.T) {
 		if run.Machine != first || run.Start.Event.Occurrence.EventId != event.EventId {
 			t.Fatalf("the repeated Email reference changed the workflow target: %+v", run)
 		}
+	}
+}
+
+func TestProjectGoogleChatSourceAcceptsOnlyScopedMessageReferences(t *testing.T) {
+	t.Parallel()
+
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	p.s.cfg.ProjectEventKafka = &ProjectEventKafkaConfig{}
+	host := p.host("CHAT-PROJECT-POLL").member.Host
+	const project, folder, space = "chat-project", "file:///chat", "spaces/AAAA"
+	busSay[wire.MachineProjects](t, p, host, wire.CallProjectsJoined.Name, wire.ProjectsJoined{
+		Folders: []wire.JoinedFolder{{Project: project, Name: "Chat", Folder: folder}},
+	})
+	owner := p.s.ownerOf(host)
+	request := wire.ProjectConnectorSet{Project: project, Name: "team-chat", Definition: &wire.ProjectConnectorDefinition{
+		Kind: "googlechat", Endpoint: space, UserSecret: "CHAT_KEY",
+		Subscription: new("projects/agents-chat/subscriptions/team-chat"),
+	}}
+	configured, err := p.s.methods.setProjectConnector(t.Context(), request, owner, false)
+	if err != nil || len(configured.Connectors) != 1 || configured.Connectors[0].TopicId == nil {
+		t.Fatalf("register Google Chat: %+v, %v", configured, err)
+	}
+	request.Name = "other-chat"
+	var refusal *RPCError
+	if _, err := p.s.methods.setProjectConnector(t.Context(), request, owner, false); !errors.As(err, &refusal) || refusal.Code != notPermitted {
+		t.Fatalf("the dedicated subscription was reused: %v", err)
+	}
+	topic := *configured.Connectors[0].TopicId
+	if err := p.s.syncProjectWorkflows(t.Context(), host, wire.ProjectWorkflowSync{ProjectId: project, FolderId: folder,
+		Workflows: []wire.ProjectWorkflowRegistration{{WorkflowId: "hear-chat", Version: "approved",
+			Triggers: []wire.ProjectWorkflowTrigger{{TopicId: topic, Name: googlechatmcp.MessageEvent}}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	scope := wire.ProjectDeliveryScope{OrganisationId: topic.Organisation(), ProjectId: project}
+	lease := wire.ProjectEventLeaseRequest{Scope: scope, FolderId: folder}
+	grant := busSay[wire.ProjectEventLeaseResult](t, p, host, wire.CallBusProjectLease.Name, lease)
+	if !grant.Granted || grant.Generation == nil {
+		t.Fatalf("Google Chat lease: %+v", grant)
+	}
+	lease.Generation = grant.Generation
+	polls := busSay[wire.ProjectEventPolls](t, p, host, wire.CallBusProjectPolls.Name, lease)
+	if len(polls.Polls) != 1 {
+		t.Fatalf("Google Chat plan: %+v", polls)
+	}
+	plan := polls.Polls[0]
+	makeOccurrence := func(source, id string, at time.Time) wire.MCPOccurrence {
+		message := source + "/messages/" + id
+		return wire.MCPOccurrence{
+			EventId: "googlechat:message:" + message, Name: googlechatmcp.MessageEvent, Timestamp: at.UTC().Format(time.RFC3339Nano),
+			Data: map[string]wire.JSONValue{
+				"space": []byte(mustMarshal(source)), "message": []byte(mustMarshal(message)),
+				"sender": []byte(`"users/123"`),
+			},
+		}
+	}
+	beforeLink := time.Now().Add(-time.Minute)
+	batch := wire.ProjectEventBatch{Scope: scope, Source: plan.Source, SubscriptionId: plan.SubscriptionId, FolderId: folder,
+		Generation: *grant.Generation, BatchId: "chat", Cursor: new("next"), Events: []wire.MCPOccurrence{makeOccurrence("spaces/BBBB", "abc", beforeLink)}}
+	if _, err := p.s.commitProjectEventBatch(t.Context(), host, &batch); err == nil {
+		t.Fatal("the project accepted an event from another space")
+	}
+	batch.Events[0] = makeOccurrence(space, "abc", beforeLink)
+	batch.Events[0].Data["text"] = []byte(`"private text"`)
+	if _, err := p.s.commitProjectEventBatch(t.Context(), host, &batch); err == nil {
+		t.Fatal("the project accepted message text")
+	}
+	delete(batch.Events[0].Data, "text")
+	busSay[wire.ProjectEventCommitResult](t, p, host, wire.CallBusProjectCommit.Name, batch)
+	event := projectEventRecord{Version: projectEventVersion, Occurrence: batch.Events[0],
+		Routing: projectEventRouting{Organisation: topic.Organisation(), Project: project, ScopeKind: "project",
+			Connection: plan.Source.ConnectionId, Topic: topic}}
+	if err := p.s.processProjectKafkaEvent(t.Context(), &event); err != nil {
+		t.Fatal(err)
+	}
+	if runs := p.s.records.Project(project).Events.Runs; len(runs) != 0 {
+		t.Fatal("an unlinked Google Chat sender started a project workflow")
+	}
+	link, err := records.Encode(linkRecord{Channel: googlechatmcp.Provider, Identity: "users/123", User: owner, ApprovedBy: owner, ApprovedAt: records.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.s.cfg.Store.Put(t.Context(), linkKey(googlechatmcp.Provider, "users/123"), link, store.Absent); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.s.processProjectKafkaEvent(t.Context(), &event); err != nil {
+		t.Fatal(err)
+	}
+	if runs := p.s.records.Project(project).Events.Runs; len(runs) != 0 {
+		t.Fatal("a message from before the approval started a project workflow")
+	}
+	event.Occurrence = makeOccurrence(space, "def", time.Now())
+	if err := p.s.processProjectKafkaEvent(t.Context(), &event); err != nil {
+		t.Fatal(err)
+	}
+	if runs := p.s.records.Project(project).Events.Runs; len(runs) != 1 {
+		t.Fatalf("then the linked sender should admit one workflow, got %d", len(runs))
 	}
 }

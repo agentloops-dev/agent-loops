@@ -81,7 +81,7 @@ struct ConnectorSetupView: View {
                 if let project = setup.project {
                     ProjectBoardsCard(control: model.controlRequests, project: project)
                     if let client = model.controlRequests {
-                        ProjectEmailConnectorsCard(client: client, project: project, health: setup.projectConnectors ?? []) {
+                        ProjectPollingConnectorsCard(client: client, project: project, health: setup.projectConnectors ?? []) {
                             await load(.cached)
                         }
                         .id(project)

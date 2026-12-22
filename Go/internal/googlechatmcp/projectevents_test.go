@@ -1,0 +1,103 @@
+package googlechatmcp
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"io"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
+)
+
+func TestProjectChatPollAcknowledgesOnlyTheCommittedCursor(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	pubsub := newFakeGoogle(t)
+	events := &Events{Inbox: NewInbox(pubsub.google(), nil), Context: ctx}
+	if err := events.UseProjectMessagePolling("spaces/AAA"); err != nil {
+		t.Fatal(err)
+	}
+	front := &Front{Events: events, Upstream: NewServer("test", events), Version: "test"}
+	read, output := io.Pipe()
+	input, write := io.Pipe()
+	go func() { _ = front.Serve(ctx, input, output); _ = output.Close() }()
+	defer write.Close()
+	client := &frontClient{t: t, out: write, lines: bufio.NewScanner(read)}
+	meta := mcpevents.BetaRequestMeta()
+	describe := client.call(1, "events/list", map[string]any{"_meta": meta})
+	list := describe["result"].(map[string]any)
+	if list["resultType"] != "complete" || len(list["events"].([]any)) != 1 {
+		t.Fatalf("the project connector declares: %v", describe)
+	}
+	base := map[string]any{"_meta": meta, "name": MessageEvent, "arguments": map[string]string{"space": "spaces/AAA"}}
+	result := func(id int) map[string]any {
+		t.Helper()
+		reply := client.call(id, "events/poll", base)
+		body, ok := reply["result"].(map[string]any)
+		if !ok {
+			t.Fatalf("project poll: %v", reply)
+		}
+		return body
+	}
+	first := result(2)
+	if len(first["events"].([]any)) != 0 || first["cursor"] == nil {
+		t.Fatalf("initial cursor: %v", first)
+	}
+	sender := map[string]any{"name": "users/123", "displayName": "Private profile", "type": "HUMAN"}
+	message := func(space, name string) map[string]any {
+		return chatEvent("MESSAGE", space, "SPACE", sender, map[string]any{"message": map[string]any{
+			"name": space + "/messages/" + name, "text": "Private message text",
+		}})
+	}
+	main := pubsub.send(message("spaces/AAA", "matching"))
+	other := pubsub.send(message("spaces/BBB", "foreign"))
+	base["cursor"] = first["cursor"]
+	base["arguments"] = map[string]string{"space": "spaces/BBB"}
+	if foreign := client.call(6, "events/poll", base); foreign["error"] == nil {
+		t.Fatal("the project connector accepted a different space")
+	}
+	base["arguments"] = map[string]string{"space": "spaces/AAA"}
+	next := result(3)
+	pulled := next["events"].([]any)
+	if len(pulled) != 1 {
+		t.Fatalf("the poll did not restrict the space: %v", pulled)
+	}
+	event := pulled[0].(map[string]any)
+	if event["eventId"] != "googlechat:message:spaces/AAA/messages/matching" ||
+		!reflect.DeepEqual(event["data"], map[string]any{"space": "spaces/AAA", "message": "spaces/AAA/messages/matching", "sender": "users/123"}) {
+		t.Fatalf("the poll did not return only a message reference: %v", event)
+	}
+	if again := result(4); !reflect.DeepEqual(again, next) {
+		t.Fatalf("an uncommitted poll did not replay its batch: %v", again)
+	}
+	if acked, _, _ := pubsub.snapshot(); len(acked) != 0 {
+		t.Fatalf("Pub/Sub was acknowledged before the cursor advanced: %v", acked)
+	}
+	base["cursor"] = next["cursor"]
+	if confirmed := result(5); len(confirmed["events"].([]any)) != 0 {
+		t.Fatalf("the next poll still had events: %v", confirmed)
+	}
+	if acked, _, _ := pubsub.snapshot(); !reflect.DeepEqual(acked, []string{"ack-" + main, "ack-" + other}) {
+		t.Fatalf("Pub/Sub acknowledgement after cursor advance: %v", acked)
+	}
+	// Pub/Sub can redeliver after the first process exits. The provider
+	// reference must have the same occurrence ID on the next process.
+	restarted := &Events{Inbox: NewInbox(pubsub.google(), nil), Context: ctx}
+	if err := restarted.UseProjectMessagePolling("spaces/AAA"); err != nil {
+		t.Fatal(err)
+	}
+	pubsub.send(message("spaces/AAA", "matching"))
+	raw, _ := json.Marshal(base)
+	replay, problem := restarted.pollProjectMessages(ctx, raw)
+	if problem != nil {
+		t.Fatal(problem)
+	}
+	if returned := replay["events"].([]wireOccurrence); len(returned) != 1 || returned[0].EventID != event["eventId"] {
+		t.Fatalf("the replay changed the message identity: %v", returned)
+	}
+}

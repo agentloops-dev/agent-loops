@@ -32,7 +32,7 @@ type Recipient struct {
 // RouteAllowed reports whether an active source can deliver on this project route.
 //
 //lean:ensures result == (source.Active && source.Organisation != "" && source.Connection != "" && source.ID != "" && route.Active && route.Organisation == source.Organisation && route.ProjectOrganisation == source.Organisation && route.Connection == source.Connection && route.Source == source.ID && route.Project != "")
-func RouteAllowed(source Source, route Route) bool {
+func RouteAllowed(source Source, route Route) bool { //nolint:gocritic // keep the value signature used by the route proof
 	return source.Active && source.Organisation != "" && source.Connection != "" && source.ID != "" &&
 		route.Active && route.Organisation == source.Organisation && route.ProjectOrganisation == source.Organisation &&
 		route.Connection == source.Connection && route.Source == source.ID && route.Project != ""

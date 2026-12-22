@@ -15,12 +15,13 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/emailmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/verified/connectorroute"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// store-bounds: kind=document; count=1 per control plane; size=512KiB; age=until-deleted; applied=on write
 const (
+	// store-bounds: kind=document; count=1 per control plane; size=512KiB; age=until-deleted; applied=on write
 	projectEventDirectoryKey   = "v1/project-events/directory.json"
 	projectEventDirectoryBytes = 512 << 10
 	projectEventMostTopics     = 4096
@@ -173,6 +174,7 @@ func (s *Service) readProjectEventDirectory(ctx context.Context) (projectEventDi
 
 // Staged batches stay invisible until the project state points to them.
 const (
+	// store-bounds: kind=document; size=64KiB; age=until-deleted; applied=on write
 	projectEventSegmentPrefix = "v1/project-events/segments/"
 	projectEventSegmentBytes  = 64 << 10
 	projectEventMostPending   = 64
@@ -184,7 +186,7 @@ type projectEventSegment struct {
 	Batch   wire.ProjectEventBatch `json:"batch"`
 }
 
-func (s *Service) commitProjectEventBatch(ctx context.Context, machine string, batch wire.ProjectEventBatch) (wire.ProjectEventCommitResult, error) {
+func (s *Service) commitProjectEventBatch(ctx context.Context, machine string, batch *wire.ProjectEventBatch) (wire.ProjectEventCommitResult, error) {
 	var result wire.ProjectEventCommitResult
 	if machine == "" || !wire.ValidProjectID(batch.Scope.ProjectId) || batch.Scope.OrganisationId == "" ||
 		batch.BatchId == "" || len(batch.BatchId) > 128 || batch.FolderId == "" ||
@@ -200,7 +202,7 @@ func (s *Service) commitProjectEventBatch(ctx context.Context, machine string, b
 			return result, fail(invalidParams, "Each occurrence needs an RFC 3339 timestamp.")
 		}
 	}
-	data, err := json.Marshal(projectEventSegment{Machine: machine, Batch: batch})
+	data, err := json.Marshal(projectEventSegment{Machine: machine, Batch: *batch})
 	if err != nil {
 		return result, err
 	}
@@ -228,7 +230,7 @@ func (s *Service) commitProjectEventBatch(ctx context.Context, machine string, b
 	return wire.ProjectEventCommitResult{BatchId: batch.BatchId}, nil
 }
 
-func (s *Service) prepareProjectEventCommit(ctx context.Context, project *records.Project, machine, id string, data []byte, batch wire.ProjectEventBatch) (*records.Project, error) {
+func (s *Service) prepareProjectEventCommit(ctx context.Context, project *records.Project, machine, id string, data []byte, batch *wire.ProjectEventBatch) (*records.Project, error) {
 	if project == nil || project.IsRemoved() || project.Events == nil || project.Events.Organisation != batch.Scope.OrganisationId {
 		return nil, fail(notPermitted, "The project does not own this event scope.")
 	}
@@ -239,14 +241,8 @@ func (s *Service) prepareProjectEventCommit(ctx context.Context, project *record
 	if !route.Active || route.Connection != batch.Source.ConnectionId || (exists && checkpoint.Topic != topic) {
 		return nil, fail(notPermitted, "The project does not have an active route for this subscription.")
 	}
-	if !strings.HasPrefix(route.Connection, "project-email:") {
-		return nil, fail(notPermitted, "This event source does not accept batches from a polling machine.")
-	}
-	if batch.SubscriptionId != projectEmailSubscription(route.Source) || !validProjectEmailOccurrences(batch.Source.TopicId, batch.Events) {
-		return nil, fail(invalidParams, "A mailbox batch contains only reference events from its connector.")
-	}
-	if !s.projectPollHasListener(project, batch.Source.TopicId) {
-		return nil, fail(notPermitted, "There are no listeners for this project subscription.")
+	if err := s.validateProjectPollBatch(project, route, batch); err != nil {
+		return nil, err
 	}
 	if slices.Contains(checkpoint.Pending, id) || slices.Contains(checkpoint.Published, id) {
 		return nil, s.sameProjectEventSegment(ctx, id, data)
@@ -280,6 +276,32 @@ func (s *Service) prepareProjectEventCommit(ctx context.Context, project *record
 	next := *project
 	next.Events = &state
 	return &next, nil
+}
+
+func (s *Service) validateProjectPollBatch(project *records.Project, route records.ProjectEventRoute, batch *wire.ProjectEventBatch) error {
+	name, polls := projectPollEvent(route.Connection)
+	if !polls {
+		return fail(notPermitted, "This event source does not accept batches from a polling machine.")
+	}
+	if batch.SubscriptionId != projectPollSubscription(route.Connection, route.Source) {
+		return fail(invalidParams, "Give the subscription for this project's event source.")
+	}
+	switch name {
+	case emailmcp.EventName:
+		if !validProjectEmailOccurrences(batch.Source.TopicId, batch.Events) {
+			return fail(invalidParams, "A mailbox batch contains only reference events from its connector.")
+		}
+	case googlechatmcp.MessageEvent:
+		for i := range batch.Events {
+			if _, ok := googlechatmcp.ProjectMessageSender(&batch.Events[i], route.Label); !ok {
+				return fail(invalidParams, "A Google Chat batch contains only message references from the project's space.")
+			}
+		}
+	}
+	if !s.projectPollHasListener(project, batch.Source.TopicId, name) {
+		return fail(notPermitted, "There are no listeners for this project subscription.")
+	}
+	return nil
 }
 
 func validProjectEmailOccurrences(topic wire.VerifiedEventTopicId, events []wire.MCPOccurrence) bool {
@@ -320,7 +342,7 @@ func (s *Service) sameProjectEventSegment(ctx context.Context, id string, data [
 	return nil
 }
 
-func (s *Service) projectEventBatchCommitted(ctx context.Context, batch wire.ProjectEventBatch, id string, data []byte) bool {
+func (s *Service) projectEventBatchCommitted(ctx context.Context, batch *wire.ProjectEventBatch, id string, data []byte) bool {
 	object, err := s.cfg.Store.Get(ctx, records.ProjectKey(batch.Scope.ProjectId))
 	if err != nil || object == nil {
 		return false
@@ -339,7 +361,7 @@ const projectEventMostRuns = 128
 
 // admitProjectRun records one selected target under the project revision that
 // authorises the event and workflow. A replay gets the original reservation.
-func (s *Service) admitProjectRun(ctx context.Context, event projectEventRecord, workflowID, machine, folder string) (records.ProjectEventRun, error) {
+func (s *Service) admitProjectRun(ctx context.Context, event *projectEventRecord, workflowID, machine, folder string) (records.ProjectEventRun, error) {
 	var run records.ProjectEventRun
 	if err := event.validate(); err != nil {
 		return run, err
@@ -406,7 +428,7 @@ func (s *Service) admitProjectRun(ctx context.Context, event projectEventRecord,
 	return run, nil
 }
 
-func projectAllowsWorkflowEvent(project *records.Project, workflowID string, event projectEventRecord) bool {
+func projectAllowsWorkflowEvent(project *records.Project, workflowID string, event *projectEventRecord) bool {
 	routing := event.Routing
 	if project == nil || project.IsRemoved() || project.ID != routing.Project ||
 		project.Events == nil || project.Events.Organisation != routing.Organisation {
@@ -446,7 +468,10 @@ func (s *Service) dispatchProjectRun(ctx context.Context, scope wire.ProjectDeli
 	// when its route or workflow version was revoked after admission.
 	lookup := wire.ProjectWorkflowRunLookup{Scope: scope, RunId: runID}
 	receipt := s.askProjectRun(ctx, run.Machine, wire.CallWorkflowsProjectRunReceipt.Name, lookup)
-	if receipt == nil && (s.mesh == nil && !s.router.Holds(run.Machine) || ctx.Err() != nil) {
+	if ctx.Err() != nil {
+		return unknown, ctx.Err()
+	}
+	if receipt == nil && s.mesh == nil && !s.router.Holds(run.Machine) {
 		return unknown, nil
 	}
 	event := projectEventRecord{Version: projectEventVersion, Occurrence: run.Start.Event.Occurrence,
@@ -464,7 +489,7 @@ func (s *Service) dispatchProjectRun(ctx context.Context, scope wire.ProjectDeli
 	}
 	if active && allowed && !isProjectRunReceipt(receipt, runID) &&
 		project.Events.Workflows[run.Start.WorkflowId].Version == run.Start.WorkflowVersion &&
-		projectAllowsWorkflowEvent(project, run.Start.WorkflowId, event) {
+		projectAllowsWorkflowEvent(project, run.Start.WorkflowId, &event) {
 		receipt = s.askProjectRun(ctx, run.Machine, wire.CallWorkflowsStartProjectRun.Name, run.Start)
 	}
 	if !isProjectRunReceipt(receipt, runID) {
@@ -580,37 +605,9 @@ func (s *Service) syncProjectWorkflows(ctx context.Context, machine string, requ
 				return nil, fail(notPermitted, "The machine cannot set this project's event workflows.")
 			}
 			state := *project.Events
-			next := make(map[string]records.ProjectEventWorkflow, len(state.Workflows))
-			for id, workflow := range state.Workflows {
-				if workflow.Machine != machine || workflow.Folder != request.FolderId {
-					next[id] = workflow
-				}
-			}
-			for _, registered := range request.Workflows {
-				if registered.WorkflowId == "" || len(registered.WorkflowId) > 128 || registered.Version == "" ||
-					len(registered.Version) > 128 || len(registered.Triggers) == 0 || len(registered.Triggers) > 64 {
-					return nil, fail(invalidParams, "Give a workflow ID, approved version and bounded trigger list.")
-				}
-				if _, exists := next[registered.WorkflowId]; exists {
-					continue
-				}
-				triggers := make(map[string][]string)
-				for _, trigger := range registered.Triggers {
-					topic := string(trigger.TopicId)
-					if trigger.Name == "" || len(trigger.Name) > 128 {
-						return nil, fail(invalidParams, "Give the project event name.")
-					}
-					route := state.Routes[topic]
-					provider, _, _ := strings.Cut(route.Connection, ":")
-					if route.Active && (trigger.Provider == nil || *trigger.Provider == provider) {
-						triggers[topic] = append(triggers[topic], trigger.Name)
-					}
-				}
-				if len(triggers) != 0 {
-					next[registered.WorkflowId] = records.ProjectEventWorkflow{
-						Machine: machine, Folder: request.FolderId, Version: registered.Version, Triggers: triggers,
-					}
-				}
+			next, err := registeredProjectWorkflows(&state, machine, &request)
+			if err != nil {
+				return nil, err
 			}
 			if len(next) > 64 {
 				return nil, fail(invalidParams, "The project has too many event workflows.")
@@ -625,6 +622,42 @@ func (s *Service) syncProjectWorkflows(ctx context.Context, machine string, requ
 		})
 		return err
 	})
+}
+
+func registeredProjectWorkflows(state *records.ProjectEventState, machine string, request *wire.ProjectWorkflowSync) (map[string]records.ProjectEventWorkflow, error) {
+	next := make(map[string]records.ProjectEventWorkflow, len(state.Workflows))
+	for id, workflow := range state.Workflows {
+		if workflow.Machine != machine || workflow.Folder != request.FolderId {
+			next[id] = workflow
+		}
+	}
+	for _, registered := range request.Workflows {
+		if registered.WorkflowId == "" || len(registered.WorkflowId) > 128 || registered.Version == "" ||
+			len(registered.Version) > 128 || len(registered.Triggers) == 0 || len(registered.Triggers) > 64 {
+			return nil, fail(invalidParams, "Give a workflow ID, approved version and bounded trigger list.")
+		}
+		if _, exists := next[registered.WorkflowId]; exists {
+			continue
+		}
+		triggers := make(map[string][]string)
+		for _, trigger := range registered.Triggers {
+			topic := string(trigger.TopicId)
+			if trigger.Name == "" || len(trigger.Name) > 128 {
+				return nil, fail(invalidParams, "Give the project event name.")
+			}
+			route := state.Routes[topic]
+			provider, _, _ := strings.Cut(route.Connection, ":")
+			if route.Active && (trigger.Provider == nil || *trigger.Provider == provider) {
+				triggers[topic] = append(triggers[topic], trigger.Name)
+			}
+		}
+		if len(triggers) != 0 {
+			next[registered.WorkflowId] = records.ProjectEventWorkflow{
+				Machine: machine, Folder: request.FolderId, Version: registered.Version, Triggers: triggers,
+			}
+		}
+	}
+	return next, nil
 }
 
 func sameProjectEventWorkflow(a, b records.ProjectEventWorkflow) bool {

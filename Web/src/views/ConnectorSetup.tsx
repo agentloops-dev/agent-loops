@@ -138,7 +138,7 @@ export function ConnectorSetupSection({ store, host, folder, folderName, go }: {
           </div>
           {setup.project && <ProjectSlots store={store} setup={setup} changed={() => void load("cached")} />}
           {setup.project && store.planeHas(Capability.projectsConnectors1) &&
-            <ProjectEmailConnectors key={setup.project} store={store} project={setup.project}
+            <ProjectPollingConnectors key={setup.project} store={store} project={setup.project}
               sourceRevision={sourceRevision} health={setup.projectConnectors ?? []} refresh={() => void load("cached")} />}
           {setup.project && showPlatform && <section ref={platformSection} aria-labelledby="platform-connectors">
             <h2 id="platform-connectors" class="setup-heading">Platform connectors</h2>
@@ -187,7 +187,7 @@ export function ConnectorSetupSection({ store, host, folder, folderName, go }: {
   );
 }
 
-const emailConnectorStatus = (health?: ProjectConnectorHealth) => {
+const projectConnectorStatus = (health?: ProjectConnectorHealth) => {
   switch (health?.state) {
     case "ready": return "Ready on this machine";
     case "waiting": return "Approve on this machine in Needs You";
@@ -198,7 +198,7 @@ const emailConnectorStatus = (health?: ProjectConnectorHealth) => {
   }
 };
 
-function ProjectEmailConnectors({ store, project, sourceRevision, health, refresh }: {
+function ProjectPollingConnectors({ store, project, sourceRevision, health, refresh }: {
   store: Store; project: string; sourceRevision: number; health: ProjectConnectorHealth[]; refresh: () => void;
 }) {
   const [entries, setEntries] = useState<ProjectConnector[]>([]);
@@ -206,6 +206,7 @@ function ProjectEmailConnectors({ store, project, sourceRevision, health, refres
   const [editing, setEditing] = useState<ProjectConnector>();
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const isChat = editing?.definition.kind === "googlechat";
   useEffect(() => {
     let active = true;
     void store.link.call("projects/connectors", { project }).then((answer) => {
@@ -237,17 +238,20 @@ function ProjectEmailConnectors({ store, project, sourceRevision, health, refres
 
   return (
     <>
-      <h2 class="setup-heading">Project email connectors</h2>
+      <h2 class="setup-heading">Project polling connectors</h2>
       <div class="setup-card">
         {entries.map((entry) => <div class="setup-row" key={entry.name}>
           <div class="grow"><p class="strong">{entry.name}</p>
-            <p class="quiet small">{emailConnectorStatus(health.find((state) => state.name === entry.name))}</p>
+            <p class="quiet small">{projectConnectorStatus(health.find((state) => state.name === entry.name))}</p>
             {entry.topicId && <p class="quiet small">Event topic <code>{entry.topicId}</code></p>}</div>
           <button onClick={() => setEditing(entry)} disabled={busy}>Edit…</button>
         </div>)}
         <button onClick={() => setEditing({ name: "", revision: 0, definition: {
           kind: "email", endpoint: "", userSecret: "", passwordSecret: "",
         } })} disabled={busy}>Add Email…</button>
+        <button onClick={() => setEditing({ name: "", revision: 0, definition: {
+          kind: "googlechat", endpoint: "", userSecret: "", passwordSecret: "", subscription: "",
+        } })} disabled={busy}>Add Google Chat…</button>
         {problem && !editing && <p class="small failure" role="alert">{problem}</p>}
       </div>
       {eventSources.length > 0 && <>
@@ -265,24 +269,29 @@ function ProjectEmailConnectors({ store, project, sourceRevision, health, refres
           </div>)}
         </div>
       </>}
-      {editing && <Modal label="Project email connector" close={() => { if (!busy) setEditing(undefined); }}>
+      {editing && <Modal label={isChat ? "Project Google Chat connector" : "Project email connector"}
+        close={() => { if (!busy) setEditing(undefined); }}>
         <form class="sheet-body connect-sheet" onSubmit={(event) => { event.preventDefault(); void save(editing); }}>
           <label class="field">Name
             <input value={editing.name} disabled={busy || editing.revision > 0} required
               onInput={(e) => setEditing({ ...editing, name: e.currentTarget.value })} />
           </label>
-          <label class="field">IMAP server
-            <input value={editing.definition.endpoint} placeholder="imaps://imap.example.com" disabled={busy} required
+          <label class="field">{isChat ? "Space" : "IMAP server"}
+            <input value={editing.definition.endpoint} placeholder={isChat ? "spaces/…" : "imaps://imap.example.com"}
+              disabled={busy} required
               onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, endpoint: e.currentTarget.value } })} />
           </label>
-          <label class="field">User secret name
+          <label class="field">{isChat ? "Credentials secret name" : "User secret name"}
             <input value={editing.definition.userSecret} disabled={busy} required
               onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, userSecret: e.currentTarget.value.trim() } })} />
           </label>
-          <label class="field">Password secret name
+          {isChat ? <label class="field">Dedicated Pub/Sub subscription
+            <input value={editing.definition.subscription ?? ""} placeholder="projects/…/subscriptions/…" disabled={busy} required
+              onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, subscription: e.currentTarget.value.trim() } })} />
+          </label> : <label class="field">Password secret name
             <input value={editing.definition.passwordSecret} disabled={busy} required
               onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, passwordSecret: e.currentTarget.value.trim() } })} />
-          </label>
+          </label>}
           {problem && <p class="small failure" role="alert">{problem}</p>}
           <div class="sheet-actions">
             {editing.revision > 0 && <button class="destructive" type="button" disabled={busy}
@@ -303,6 +312,7 @@ function eventSourceProvider(provider: string): string {
     case "slack": return "Slack";
     case "whatsapp": return "WhatsApp";
     case "email": return "Email";
+    case "googlechat": return "Google Chat";
     default: return provider;
   }
 }

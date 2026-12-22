@@ -388,12 +388,12 @@ func (d *Daemon) identifyAdmissionStart(a *wire.Agent, request *wire.StartReques
 		a.ID = by.pending.ID
 		return *by.pending
 	}
-	if by.replaces == nil && by.queued == nil && by.id == nil && request.RequestID != nil &&
+	if by.replaces == nil && by.queued == nil && by.reservedID() == nil && request.RequestID != nil &&
 		records.IsUUID(string(*request.RequestID)) && d.hasProjectAdmission(folderPath(a)) {
 		a.ID = d.admissionStartID(*request.RequestID)
 	}
 	return pendingAdmissionStart{ID: a.ID, At: time.Now().UTC(), Request: *request,
-		Starter: by.agent, Owner: by.owner, Actor: by.actor, LeadTarget: by.leadTarget, ProjectRun: by.projectRun}
+		Starter: by.agent, Owner: by.owner, Actor: by.actor, LeadTarget: by.leadTarget, ProjectRun: by.projectRun()}
 }
 
 // saveAdmittedStart keeps the admission and parent locks through the durable save.

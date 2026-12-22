@@ -587,11 +587,11 @@ func (d *Daemon) toldProjectWait(raw json.RawMessage) {
 		}) {
 			continue
 		}
-		d.recordProjectWaitEvent(folderPath(&agent), w.ID, delivery, at)
+		d.recordProjectWaitEvent(folderPath(&agent), w.ID, &delivery, at)
 	}
 }
 
-func (d *Daemon) recordProjectWaitEvent(folder string, wait wire.UUID, delivery wire.ProjectEventDelivery, at time.Time) {
+func (d *Daemon) recordProjectWaitEvent(folder string, wait wire.UUID, delivery *wire.ProjectEventDelivery, at time.Time) {
 	topic := string(delivery.Source.TopicId)
 	id := topic + "/" + string(wait) + "/" + delivery.Occurrence.EventId
 	if d.hasEventID(id) {
@@ -671,24 +671,7 @@ func (d *Daemon) projectWorkflowRegistrations() map[string]wire.ProjectWorkflowS
 				continue
 			}
 			registration := wire.ProjectWorkflowRegistration{WorkflowId: id, Version: file.digest}
-			for _, trigger := range w.Triggers {
-				filter, narrowed, ok := triggerBus(trigger)
-				_, whatsapp := projectWhatsAppTrigger(trigger)
-				if !ok || narrowed && !whatsapp {
-					continue
-				}
-				for _, topic := range filter.topics {
-					topicID := wire.VerifiedEventTopicId(topic)
-					if topicID.Organisation() != "" {
-						registered := wire.ProjectWorkflowTrigger{TopicId: topicID, Name: triggerName(trigger)}
-						if narrowed {
-							provider := whatsappmcp.Provider
-							registered.Provider = &provider
-						}
-						registration.Triggers = append(registration.Triggers, registered)
-					}
-				}
-			}
+			registration.Triggers = verifiedProjectTriggers(w.Triggers)
 			if len(registration.Triggers) != 0 {
 				request.Workflows = append(request.Workflows, registration)
 			}
@@ -696,4 +679,27 @@ func (d *Daemon) projectWorkflowRegistrations() map[string]wire.ProjectWorkflowS
 		result[folder] = request
 	}
 	return result
+}
+
+func verifiedProjectTriggers(triggers []wire.WorkflowTrigger) []wire.ProjectWorkflowTrigger {
+	var registeredTriggers []wire.ProjectWorkflowTrigger
+	for _, trigger := range triggers {
+		filter, narrowed, ok := triggerBus(trigger)
+		_, whatsapp := projectWhatsAppTrigger(trigger)
+		if !ok || narrowed && !whatsapp {
+			continue
+		}
+		for _, topic := range filter.topics {
+			topicID := wire.VerifiedEventTopicId(topic)
+			if topicID.Organisation() != "" {
+				registered := wire.ProjectWorkflowTrigger{TopicId: topicID, Name: triggerName(trigger)}
+				if narrowed {
+					provider := whatsappmcp.Provider
+					registered.Provider = &provider
+				}
+				registeredTriggers = append(registeredTriggers, registered)
+			}
+		}
+	}
+	return registeredTriggers
 }

@@ -668,7 +668,7 @@ func (d *Daemon) gitHubPlatformStatus(ctx context.Context, req wire.GitHubPlatfo
 	}
 	_, _, _, repository, err := d.botClient().PlatformGitHubRepository(ctx, &credential, req.Repository)
 	if err != nil {
-		return status, nil
+		return status, nil //nolint:nilerr // keep installation instructions when verification cannot complete
 	}
 	raw, err := (*ask)(ctx, wire.CallConnectorsGithubPlatformAccess.Name, wire.GitHubPlatformAccess{
 		ProjectId: req.ProjectId, Hook: credential.URL, Repository: repository,

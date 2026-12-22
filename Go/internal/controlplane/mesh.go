@@ -519,7 +519,7 @@ func (m *mesh) received(line string, link *peerLink) {
 		if json.Unmarshal(o["projectEvent"], &event) == nil && event.validate() == nil {
 			ctx, cancel := context.WithTimeout(context.Background(), projectEventProcessTime)
 			defer cancel()
-			_ = m.s.deliverProjectWaits(ctx, event)
+			_ = m.s.deliverProjectWaits(ctx, &event)
 		}
 	case o["busWants"] != nil:
 		// A machine's wanted polls changed at another copy (#8311).

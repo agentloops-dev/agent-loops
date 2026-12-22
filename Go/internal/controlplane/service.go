@@ -1260,7 +1260,7 @@ func (s *Service) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		s.serveGitHubWebhook(w, r)
 	case strings.HasPrefix(path, slackWebhookBase):
 		s.serveSlackWebhook(w, r)
-	case strings.HasPrefix(path, whatsAppWebhookBase):
+	case strings.HasPrefix(path, whatsAppIngressPath):
 		s.serveWhatsAppWebhook(w, r)
 	case path == "/healthz":
 		plain(w, http.StatusOK, "ok\n")

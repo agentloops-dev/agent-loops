@@ -340,11 +340,28 @@ type startedBy struct {
 	replaces *wire.Agent
 	// actor is the person whose call started it, when one did (#1751).
 	actor *wire.AuditActor
-	// id is the session ID reserved for it before the start, and leadTarget what it leads: a
-	// lead started through work/start-lead (#8105).
-	id         *wire.UUID
+	// identity records the reservation for a start sent by the control plane.
+	identity   *reservedStartIdentity
 	leadTarget *wire.LeadTarget
+}
+
+type reservedStartIdentity struct {
+	id         *wire.UUID
 	projectRun *projectRunStart
+}
+
+func (by startedBy) reservedID() *wire.UUID {
+	if by.identity == nil {
+		return nil
+	}
+	return by.identity.id
+}
+
+func (by startedBy) projectRun() *projectRunStart {
+	if by.identity == nil {
+		return nil
+	}
+	return by.identity.projectRun
 }
 
 func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) { //nolint:gocritic // hugeParam: the function is used as a value of this type
@@ -434,7 +451,7 @@ func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, p
 	t := now()
 	a := d.newStartedAgent(&r, by, path, options, pick, client, t)
 	a.StartedByWorkflow = workflow
-	projectRun := by.projectRun
+	projectRun := by.projectRun()
 	if by.pending != nil && by.pending.ProjectRun != nil {
 		projectRun = by.pending.ProjectRun
 	}
@@ -609,8 +626,8 @@ func (d *Daemon) newStartedAgent(r *wire.StartRequest, by startedBy, path string
 		StartedByAgent: by.agent, SandboxOverride: r.Sandbox, Persona: r.Persona, AccountID: r.AccountID,
 		Auto: pick, ClientPermission: client, PrioritySet: r.Priority, LeadTarget: by.leadTarget,
 	}
-	if by.id != nil {
-		a.ID = *by.id
+	if id := by.reservedID(); id != nil {
+		a.ID = *id
 	}
 	// Start from what was asked for, or Auto's pick: OpenCode's Ask and Approve for me cells
 	// set the same native options, and without this the first match would always win (#6822).

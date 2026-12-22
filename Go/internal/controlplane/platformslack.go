@@ -20,10 +20,11 @@ import (
 const (
 	slackWebhookBase      = "/v1/platform/slack/"
 	slackWebhookMostBytes = 1 << 20
-	slackPlatformPrefix   = "v1/platform/slack/"
-	slackPlatformMost     = 128
-	slackPlatformBytes    = 16 << 10
-	slackChannelsMost     = 128
+	// store-bounds: kind=document; count=128 per control plane; size=16KiB; age=until-deleted; applied=on write
+	slackPlatformPrefix = "v1/platform/slack/"
+	slackPlatformMost   = 128
+	slackPlatformBytes  = 16 << 10
+	slackChannelsMost   = 128
 )
 
 type slackPlatformApp struct {
@@ -51,7 +52,7 @@ func (s *Service) prepareSlackPlatform(host string) (wire.PlatformWebhookSetup, 
 	return wire.PlatformWebhookSetup{Hook: hook, WebhookUrl: s.origin + slackWebhookBase + hook}, nil
 }
 
-func (s *Service) registerSlackPlatform(ctx context.Context, host string, request wire.SlackPlatformRegister) (wire.PlatformWebhookRoute, error) {
+func (s *Service) registerSlackPlatform(ctx context.Context, host string, request *wire.SlackPlatformRegister) (wire.PlatformWebhookRoute, error) {
 	var response wire.PlatformWebhookRoute
 	admin := s.ownerOf(host)
 	project, err := s.readEventProject(ctx, request.ProjectId)
@@ -67,53 +68,8 @@ func (s *Service) registerSlackPlatform(ctx context.Context, host string, reques
 	}
 	key := slackPlatformKey(request.Hook)
 	source := request.Workspace + "/" + request.Channel
-	err = store.RetryConflicts(5, errors.New("Slack app changed during registration"), func() error {
-		app, revision, err := s.readSlackPlatformApp(ctx, request.Hook)
-		if err != nil {
-			return err
-		}
-		if app == nil {
-			list, err := s.cfg.Store.List(ctx, slackPlatformPrefix)
-			if err != nil {
-				return err
-			}
-			if len(list) >= slackPlatformMost {
-				return fail(invalidParams, "The control plane has too many Slack connections.")
-			}
-			secret, err := s.users.SealFor(ctx, []byte(request.WebhookSecret), []byte(key))
-			if err != nil {
-				return err
-			}
-			app = &slackPlatformApp{App: request.App, Workspace: request.Workspace, Bot: request.Bot, Active: true, Verification: secret}
-		} else if !app.Active || app.App != request.App || app.Workspace != request.Workspace || app.Bot != request.Bot {
-			return fail(notPermitted, "This address belongs to a different Slack App or was revoked.")
-		}
-		if revision != store.Absent {
-			secret, err := s.users.OpenFor(ctx, app.Verification, []byte(key))
-			if err != nil {
-				return err
-			}
-			if subtle.ConstantTimeCompare(secret, []byte(request.WebhookSecret)) != 1 {
-				return fail(invalidParams, "The signing secret changed. Prepare a new Slack webhook address.")
-			}
-		}
-		if slices.Contains(app.Channels, source) {
-			return nil
-		}
-		if len(app.Channels) >= slackChannelsMost {
-			return fail(invalidParams, "The Slack App has too many authorised channels.")
-		}
-		app.Channels = append(app.Channels, source)
-		slices.Sort(app.Channels)
-		raw, err := json.Marshal(app)
-		if err != nil {
-			return err
-		}
-		if len(raw) > slackPlatformBytes {
-			return fail(invalidParams, "The Slack registration is too large.")
-		}
-		_, err = s.cfg.Store.Put(ctx, key, raw, revision)
-		return err
+	err = store.RetryConflicts(5, errors.New("slack app changed during registration"), func() error {
+		return s.keepSlackRegistration(ctx, key, source, request)
 	})
 	if err != nil {
 		return response, err
@@ -124,6 +80,55 @@ func (s *Service) registerSlackPlatform(ctx context.Context, host string, reques
 		s.projectsChanged(request.ProjectId, false)
 	}
 	return response, err
+}
+
+func (s *Service) keepSlackRegistration(ctx context.Context, key, source string, request *wire.SlackPlatformRegister) error {
+	app, revision, err := s.readSlackPlatformApp(ctx, request.Hook)
+	if err != nil {
+		return err
+	}
+	if app == nil {
+		list, err := s.cfg.Store.List(ctx, slackPlatformPrefix)
+		if err != nil {
+			return err
+		}
+		if len(list) >= slackPlatformMost {
+			return fail(invalidParams, "The control plane has too many Slack connections.")
+		}
+		secret, err := s.users.SealFor(ctx, []byte(request.WebhookSecret), []byte(key))
+		if err != nil {
+			return err
+		}
+		app = &slackPlatformApp{App: request.App, Workspace: request.Workspace, Bot: request.Bot, Active: true, Verification: secret}
+	} else if !app.Active || app.App != request.App || app.Workspace != request.Workspace || app.Bot != request.Bot {
+		return fail(notPermitted, "This address belongs to a different Slack App or was revoked.")
+	}
+	if revision != store.Absent {
+		secret, err := s.users.OpenFor(ctx, app.Verification, []byte(key))
+		if err != nil {
+			return err
+		}
+		if subtle.ConstantTimeCompare(secret, []byte(request.WebhookSecret)) != 1 {
+			return fail(invalidParams, "The signing secret changed. Prepare a new Slack webhook address.")
+		}
+	}
+	if slices.Contains(app.Channels, source) {
+		return nil
+	}
+	if len(app.Channels) >= slackChannelsMost {
+		return fail(invalidParams, "The Slack App has too many authorised channels.")
+	}
+	app.Channels = append(app.Channels, source)
+	slices.Sort(app.Channels)
+	raw, err := json.Marshal(app)
+	if err != nil {
+		return err
+	}
+	if len(raw) > slackPlatformBytes {
+		return fail(invalidParams, "The Slack registration is too large.")
+	}
+	_, err = s.cfg.Store.Put(ctx, key, raw, revision)
+	return err
 }
 
 func (s *Service) readSlackPlatformApp(ctx context.Context, hook string) (*slackPlatformApp, store.Condition, error) {
