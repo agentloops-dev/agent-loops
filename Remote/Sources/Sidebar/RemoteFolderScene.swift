@@ -128,7 +128,7 @@ private struct RemoteFolderColumns: View {
     let chat: PoppedChat?
     let back: (() -> Void)?
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var compactColumn = NavigationSplitViewColumn.detail
+    @State private var compactColumn = NavigationSplitViewColumn.sidebar
 
     var body: some View {
         NavigationSplitView(preferredCompactColumn: $compactColumn) {
@@ -141,9 +141,13 @@ private struct RemoteFolderColumns: View {
         }
         .navigationSplitViewStyle(.balanced)
         .environment(\.sceneFolder, state.key)
-        .onChange(of: state.pick) { _, pick in
+        .onChange(of: state.pick, initial: true) { _, pick in
             model.startPagesMoved()
-            if pick != nil { compactColumn = .detail }
+            if pick != nil {
+                compactColumn = .detail
+            } else if sizeClass == .compact {
+                compactColumn = .sidebar
+            }
         }
         // Back to the list on an iPhone puts the pick down, so the same row opens it
         // again (#2191), as the main scene's.
@@ -161,9 +165,11 @@ private struct RemoteFolderColumns: View {
                     .paperGround()
                     .environment(\.poppedChat, chat)
             }
-        case .folder, nil:
+        case .folder:
             StartAgentView(key: summary.key)
                 .paperGround()
+        case nil:
+            Color.clear.paperGround()
         default:
             ContentUnavailableView("Open it in All Folders", icon: "sidebar.left",
                                    description: Text("This page opens in the sidebar of every folder."))

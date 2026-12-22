@@ -292,14 +292,10 @@ struct RemoteView: View {
             model.startPagesMoved()
             if item != nil {
                 compactColumn = .detail
-            } else if sizeClass == .compact, model.defaultNewSessionFolder == nil {
+            } else if sizeClass == .compact {
                 compactColumn = .sidebar
             }
         }
-        .onChange(of: model.featuredProject, initial: true) { _, _ in
-            if sizeClass == .compact, model.defaultNewSessionFolder != nil { compactColumn = .detail }
-        }
-        .onChange(of: model.defaultNewSessionFolder) { model.startPagesMoved() }
         .onChange(of: compactColumn) { _, column in
             if column == .sidebar, sizeClass == .compact { model.sidebarItem = nil }
         }
@@ -382,8 +378,6 @@ struct RemoteView: View {
                     page(root)
                 } else if let activity = model.openActivity {
                     activityPage(activity)
-                } else if let key = model.defaultNewSessionFolder {
-                    StartAgentView(key: key).id(key).paperGround()
                 } else {
                     Color.clear.paperGround()
                 }

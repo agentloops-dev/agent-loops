@@ -28,12 +28,8 @@ extension RemoteModel {
     var startPagesWanted: [FolderKey] {
         var wanted: [FolderKey] = []
         if case .folder(let key) = sidebarItem { wanted.append(key) }
-        if let key = defaultNewSessionFolder { wanted.append(key) }
         for state in folderScenes.values {
-            switch state.pick {
-            case .folder, nil: wanted.append(state.key)
-            default: break
-            }
+            if case .folder = state.pick { wanted.append(state.key) }
         }
         return wanted
     }
