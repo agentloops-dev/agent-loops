@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // The inbox (#1352): what people sent the number, as Meta's webhook calls give it, kept in
@@ -343,7 +345,7 @@ func (in *Inbox) keep(number string, got []Item) {
 	in.mu.Lock()
 	for i := range got {
 		it := got[i] // a copy: Seq is set on the inbox's copy, not the caller's
-		if in.has(it.ID) || it.Kind == Answer && in.answered(it.Question) {
+		if in.has(it.ID) || it.Kind == Answer && (wire.ValidProjectChatQuestionID(it.Question) || in.answered(it.Question)) {
 			continue
 		}
 		in.seq++

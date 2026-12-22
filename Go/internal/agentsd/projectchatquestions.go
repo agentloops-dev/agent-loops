@@ -8,6 +8,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
+	"github.com/agentloops-dev/agent-loops/Go/internal/slackmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -41,6 +42,9 @@ func (d *Daemon) postProjectChatQuestion(ctx context.Context, token string, serv
 		return nil, &Error{Code: CodeInvalidParams, Message: "Give a project chat question."}
 	}
 	args["id"] = mustRaw(question)
+	if connector.kind == slackmcp.Provider {
+		args["project"] = mustRaw(connector.project)
+	}
 	request["arguments"] = mustRaw(args)
 	if !d.projectChatQuestionStillAllowed(ctx, token, connector, tool, &caller, previous) {
 		return nil, &Error{Code: CodeNotPermitted, Message: "The session's connector approval changed before posting."}
@@ -55,6 +59,10 @@ func (d *Daemon) postProjectChatQuestion(ctx context.Context, token string, serv
 func projectChatQuestionCall(connector *projectMCPUse, arguments json.RawMessage) (string, *string, []string, error) {
 	if connector.kind == whatsappmcp.Provider {
 		return whatsappmcp.ProjectQuestionCall(arguments)
+	}
+	if connector.kind == slackmcp.Provider {
+		thread, options, err := slackmcp.ProjectQuestionCall(connector.space, arguments)
+		return connector.space, thread, options, err
 	}
 	thread, options, err := googlechatmcp.ProjectQuestionCall(connector.space, arguments)
 	return connector.space, thread, options, err
@@ -80,10 +88,13 @@ func (d *Daemon) confirmProjectChatQuestion(ctx context.Context, post *wire.Proj
 	var response struct {
 		IsError bool `json:"isError"`
 		Data    struct {
-			Question string `json:"question"`
-			Thread   string `json:"thread"`
-			Message  string `json:"message"`
-			To       string `json:"to"`
+			Question     string `json:"question"`
+			Thread       string `json:"thread"`
+			Message      string `json:"message"`
+			To           string `json:"to"`
+			Channel      string `json:"channel"`
+			SlackMessage string `json:"ts"`
+			SlackThread  string `json:"threadTs"`
 		} `json:"structuredContent"`
 	}
 	if json.Unmarshal(result, &response) != nil {
@@ -95,11 +106,22 @@ func (d *Daemon) confirmProjectChatQuestion(ctx context.Context, post *wire.Proj
 	if response.Data.Question != post.Question.ID {
 		return nil, hostedFailure("The provider returned a different chat question.")
 	}
-	if post.Provider == whatsappmcp.Provider {
+	switch post.Provider {
+	case whatsappmcp.Provider:
 		if response.Data.To != post.Space || !whatsappmcp.ValidProjectQuestion(post.Question.ID, post.Space, post.Thread, &response.Data.Message, post.Options) {
 			return nil, hostedFailure("WhatsApp did not confirm the question's message and conversation.")
 		}
-	} else {
+	case slackmcp.Provider:
+		if response.Data.SlackThread == "" {
+			response.Data.SlackThread = response.Data.SlackMessage
+		}
+		if response.Data.Channel != post.Space ||
+			!slackmcp.ValidProjectQuestion(post.Question.ID, post.Space, &response.Data.SlackThread, &response.Data.SlackMessage, post.Options) {
+			return nil, hostedFailure("Slack did not confirm the question's message and channel.")
+		}
+		response.Data.Message, response.Data.Thread = response.Data.SlackMessage, response.Data.SlackThread
+		post.Thread = &response.Data.Thread
+	default:
 		if !googlechatmcp.ValidProjectQuestion(post.Question.ID, post.Space, &response.Data.Thread, &response.Data.Message, post.Options) {
 			return nil, hostedFailure("Google Chat did not confirm the question's message and thread.")
 		}

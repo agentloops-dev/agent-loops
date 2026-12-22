@@ -13,6 +13,8 @@ import (
 	"github.com/coder/chat/adapters/slack/slackapi"
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
+
+	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // The listener holds the Socket Mode connection open while the server runs, acknowledges
@@ -237,6 +239,9 @@ func (l *Listener) interaction(ctx context.Context, payload json.RawMessage) {
 	for _, act := range cb.Actions {
 		question, ok := strings.CutPrefix(act.BlockID, questionBlock)
 		if !ok || question == "" {
+			continue
+		}
+		if id, _, scoped := strings.Cut(question, "|"); scoped && wire.ValidProjectChatQuestionID(id) {
 			continue
 		}
 		index, err := strconv.Atoi(act.Value)

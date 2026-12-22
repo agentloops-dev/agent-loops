@@ -13,7 +13,7 @@ func ValidProjectChatQuestionID(id string) bool { return projectQuestionID.Match
 
 // ProjectChatAnswerReference is the verified provider reference used to match a question.
 type ProjectChatAnswerReference struct {
-	Question, Space, Message, Thread, Option, Sender, Number string
+	Provider, Source, Question, Space, Message, Thread, Option, Sender string
 }
 
 // Organisation returns the authority in a canonical project event topic ID.

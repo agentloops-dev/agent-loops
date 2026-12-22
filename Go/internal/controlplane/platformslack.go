@@ -6,14 +6,17 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"mime"
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/kms"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/slackmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/verified/connectorroute"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -167,7 +170,8 @@ func (s *Service) serveSlackWebhook(w http.ResponseWriter, r *http.Request) {
 		plain(w, http.StatusForbidden, "A Slack signature is required.\n")
 		return
 	}
-	ctx := r.Context()
+	ctx, cancel, interactive := slackWebhookContext(r)
+	defer cancel()
 	hook := strings.TrimPrefix(r.URL.Path, slackWebhookBase)
 	app, revision, err := s.readSlackPlatformApp(ctx, hook)
 	if err != nil {
@@ -192,7 +196,7 @@ func (s *Service) serveSlackWebhook(w http.ResponseWriter, r *http.Request) {
 		plain(w, http.StatusForbidden, "The Slack delivery could not be verified.\n")
 		return
 	}
-	delivery, err := slackmcp.DecodePlatformDelivery(body)
+	delivery, err := decodeSlackDelivery(body, interactive)
 	if err != nil {
 		plain(w, http.StatusBadRequest, "The Slack delivery could not be read.\n")
 		return
@@ -218,15 +222,64 @@ func (s *Service) serveSlackWebhook(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if delivery.Occurrence != nil {
-		source := delivery.Workspace + "/" + delivery.Channel
-		if !slices.Contains(app.Channels, source) {
-			w.WriteHeader(http.StatusOK)
-			return
-		}
-		if err := s.routePlatformOccurrence(ctx, "slack:"+strings.ToLower(hook), source, *delivery.Occurrence, nil); err != nil {
+		if err := s.routeSlackDelivery(ctx, hook, app.Channels, &delivery); err != nil {
 			plain(w, http.StatusServiceUnavailable, "The Slack delivery could not be committed.\n")
 			return
 		}
 	}
 	w.WriteHeader(http.StatusOK)
+}
+
+func slackWebhookContext(r *http.Request) (context.Context, context.CancelFunc, bool) {
+	contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if contentType == "application/x-www-form-urlencoded" {
+		ctx, cancel := context.WithTimeout(r.Context(), 2500*time.Millisecond)
+		return ctx, cancel, true
+	}
+	return r.Context(), func() {}, false
+}
+
+func decodeSlackDelivery(body []byte, interactive bool) (slackmcp.PlatformDelivery, error) {
+	if interactive {
+		return slackmcp.DecodePlatformInteraction(body)
+	}
+	return slackmcp.DecodePlatformDelivery(body)
+}
+
+func (s *Service) routeSlackDelivery(ctx context.Context, hook string, channels []string, delivery *slackmcp.PlatformDelivery) error {
+	source := delivery.Workspace + "/" + delivery.Channel
+	if !slices.Contains(channels, source) {
+		return nil
+	}
+	connection := "slack:" + strings.ToLower(hook)
+	if delivery.Project != "" {
+		return s.routeSlackProjectAnswer(ctx, connection, source, delivery)
+	}
+	return s.routePlatformOccurrence(ctx, connection, source, *delivery.Occurrence, nil)
+}
+
+func (s *Service) routeSlackProjectAnswer(ctx context.Context, connection, source string, delivery *slackmcp.PlatformDelivery) error {
+	project, err := s.readEventProject(ctx, delivery.Project)
+	if err != nil || project == nil || project.Events == nil {
+		return err
+	}
+	answer, ok := slackmcp.ProjectAnswer(delivery.Occurrence)
+	if !ok {
+		return nil
+	}
+	scope := wire.ProjectDeliveryScope{OrganisationId: project.Events.Organisation, ProjectId: project.ID}
+	question, bound := liveProjectChatQuestion(project, scope, answer.Question, s.now())
+	if !bound || question.Post.Provider != slackmcp.Provider || !matchesProjectChatAnswer(&question.Post, &answer) {
+		return nil
+	}
+	topic := string(question.Post.TopicId)
+	verified := connectorroute.Source{Organisation: scope.OrganisationId, Connection: connection, ID: source, Active: true}
+	if !allowsPlatformEvent(project, verified, topic) {
+		return nil
+	}
+	allowed, err := s.platformActorAllowed(ctx, project, connection, delivery.Occurrence)
+	if err != nil || !allowed {
+		return err
+	}
+	return s.commitPlatformEvent(ctx, project.ID, verified, topic, *delivery.Occurrence, nil)
 }

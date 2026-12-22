@@ -17,6 +17,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/repoalias"
+	"github.com/agentloops-dev/agent-loops/Go/internal/slackmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -1292,7 +1293,8 @@ func serverWaitWhere(bus busFilter, filters map[string][]string) map[string][]st
 func projectChatWaitQuestion(pattern *waitPattern) string {
 	if pattern.name != googlechatmcp.AnswerEvent || pattern.bus.subject != nil || len(pattern.bus.topics) != 1 ||
 		wire.VerifiedEventTopicId(pattern.bus.topics[0]).Organisation() == "" ||
-		pattern.bus.provider != "" && pattern.bus.provider != googlechatmcp.ProjectProvider && pattern.bus.provider != whatsappmcp.Provider ||
+		pattern.bus.provider != "" && pattern.bus.provider != googlechatmcp.ProjectProvider &&
+			pattern.bus.provider != whatsappmcp.Provider && pattern.bus.provider != slackmcp.Provider ||
 		len(pattern.filters) != 1 {
 		return ""
 	}

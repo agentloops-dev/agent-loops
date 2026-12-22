@@ -162,15 +162,16 @@ func ProjectAnswer(occurrence *wire.MCPOccurrence, number string) (wire.ProjectC
 	if occurrence.Name != AnswerEvent || len(occurrence.Data) != 5 {
 		return ref, false
 	}
-	for key, out := range map[string]*string{"number": &ref.Number, "from": &ref.Sender, "message": &ref.Message, "question": &ref.Question, "answer": &ref.Option} {
+	for key, out := range map[string]*string{"number": &ref.Source, "from": &ref.Sender, "message": &ref.Message, "question": &ref.Question, "answer": &ref.Option} {
 		if json.Unmarshal(occurrence.Data[key], out) != nil {
 			return ref, false
 		}
 	}
 	ref.Space = ref.Sender
-	return ref, (number == "" || number == ref.Number) && ValidPlatformNumber(ref.Number) && numberRule.MatchString(ref.Sender) &&
+	ref.Provider = Provider
+	return ref, (number == "" || number == ref.Source) && ValidPlatformNumber(ref.Source) && numberRule.MatchString(ref.Sender) &&
 		platformMessageID.MatchString(ref.Message) && wire.ValidProjectChatQuestionID(ref.Question) &&
-		idRule.MatchString(ref.Option) && occurrence.EventId == "whatsapp:answer:"+ref.Number+"#"+ref.Question
+		idRule.MatchString(ref.Option) && occurrence.EventId == "whatsapp:answer:"+ref.Source+"#"+ref.Question
 }
 
 func StorePlatformMessage(s *Store, number string, msg *Stored) error {

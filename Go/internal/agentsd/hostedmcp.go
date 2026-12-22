@@ -464,7 +464,7 @@ func (d *Daemon) authorizedHostedSessionCall(r *http.Request, server *hostedServ
 			return nil, &Error{Code: CodeNotPermitted, Message: err.Error()}
 		}
 		if call.Method == "tools/call" {
-			if server.project.kind == "googlechat" || server.project.kind == "whatsapp" {
+			if server.project.kind == "googlechat" || server.project.kind == "whatsapp" || server.project.kind == "slack" {
 				var tool projectToolCall
 				if json.Unmarshal(call.Params, &tool) == nil && tool.Name == "ask_question" {
 					return d.postProjectChatQuestion(r.Context(), bearer(r.Header.Get("Authorization")), server, &tool, call.Params, level)

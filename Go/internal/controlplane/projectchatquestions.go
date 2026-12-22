@@ -12,6 +12,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/slackmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -33,7 +34,7 @@ func (s *Service) postProjectChatQuestion(ctx context.Context, host string, post
 	if s.cfg.ProjectEventKafka == nil {
 		return fail(notPermitted, "The project event broker is unavailable.")
 	}
-	if !wire.ValidProjectID(post.Scope.ProjectId) || post.TopicId.Organisation() != post.Scope.OrganisationId ||
+	if !wire.ValidProjectID(post.Scope.ProjectId) || post.Scope.OrganisationId == "" || post.TopicId.Organisation() != post.Scope.OrganisationId ||
 		!records.IsUUID(string(post.Question.Session)) || post.Caller.ID != string(post.Question.Session) ||
 		!validProjectChatQuestion(post) {
 		return fail(invalidParams, "Give the project question, original session and provider references.")
@@ -63,6 +64,8 @@ func validProjectChatQuestion(post *wire.ProjectChatQuestionPost) bool {
 		return googlechatmcp.ValidProjectQuestion(post.Question.ID, post.Space, post.Thread, post.Message, post.Options)
 	case whatsappmcp.Provider:
 		return whatsappmcp.ValidProjectQuestion(post.Question.ID, post.Space, post.Thread, post.Message, post.Options)
+	case slackmcp.Provider:
+		return slackmcp.ValidProjectQuestion(post.Question.ID, post.Space, post.Thread, post.Message, post.Options)
 	default:
 		return false
 	}
@@ -127,6 +130,18 @@ func projectChatQuestionDestination(project *records.Project, post *wire.Project
 		}
 	case whatsappmcp.Provider:
 		dest, _ = projectWhatsAppDestination(project, post.Connector)
+		if dest == nil {
+			return nil, route
+		}
+		_, number, ok := whatsappmcp.ParseProjectEndpoint(dest.Target.Account)
+		if !ok || route.Source != number {
+			return nil, route
+		}
+	case slackmcp.Provider:
+		dest, _ = projectSlackDestination(project, post.Connector)
+		if dest == nil || dest.Target.Container != post.Space || route.Source != dest.Target.Account+"/"+dest.Target.Container {
+			return nil, route
+		}
 	}
 	if dest == nil || dest.Connection != route.Connection || !route.Active || dest.Revision != post.Revision {
 		return nil, route
@@ -137,7 +152,7 @@ func projectChatQuestionDestination(project *records.Project, post *wire.Project
 func sameProjectChatQuestion(q *records.ProjectChatQuestion, host string, post *wire.ProjectChatQuestionPost) bool {
 	original := &q.Post
 	sameThread := deref(original.Thread) == deref(post.Thread) ||
-		original.Provider == googlechatmcp.Provider && original.Thread == nil && post.Message != nil
+		original.Provider != whatsappmcp.Provider && original.Thread == nil && post.Message != nil
 	return q.Machine == host && original.Scope == post.Scope && original.TopicId == post.TopicId &&
 		original.Connector == post.Connector && original.Provider == post.Provider && original.Revision == post.Revision && original.Question == post.Question &&
 		original.Caller.Kind == post.Caller.Kind && deref(original.Caller.Run) == deref(post.Caller.Run) &&
@@ -162,6 +177,15 @@ func (s *Service) projectChatQuestionGranted(ctx context.Context, project *recor
 		}
 		level, err := s.projectWhatsAppGrantLevel(ctx, project, host, &check, dest, route)
 		return err == nil && (level == wire.ConnectorToolLevelAsk || level == wire.ConnectorToolLevelAllow)
+	}
+	if post.Provider == slackmcp.Provider {
+		if active, err := s.platformEventSourceActive(ctx, *route); err != nil || !active {
+			return false
+		}
+		check.Action.Operation.Name = slackmcp.ProjectAskQuestion
+		if post.Thread != nil {
+			check.Action.Operation.Name = slackmcp.ProjectAskThread
+		}
 	}
 	level := s.projectMessagingGrantLevel(project, host, &check, dest)
 	return level == wire.ConnectorToolLevelAsk || level == wire.ConnectorToolLevelAllow
@@ -234,6 +258,8 @@ func projectChatAnswer(connection string, occurrence *wire.MCPOccurrence) (wire.
 		return googlechatmcp.ProjectAnswer(occurrence, "")
 	case whatsappmcp.Provider:
 		return whatsappmcp.ProjectAnswer(occurrence, "")
+	case slackmcp.Provider:
+		return slackmcp.ProjectAnswer(occurrence)
 	default:
 		return wire.ProjectChatAnswerReference{}, false
 	}
@@ -247,14 +273,14 @@ func (s *Service) matchesPlatformChatQuestion(project *records.Project, connecti
 	}
 	scope := wire.ProjectDeliveryScope{OrganisationId: topic.Organisation(), ProjectId: project.ID}
 	q, live := liveProjectChatQuestion(project, scope, ref.Question, s.now())
-	return live && q.Post.TopicId == topic && project.Events.Routes[string(topic)].Source == ref.Number &&
+	return live && q.Post.TopicId == topic && project.Events.Routes[string(topic)].Source == ref.Source &&
 		matchesProjectChatAnswer(&q.Post, &ref)
 }
 
 func matchesProjectChatAnswer(post *wire.ProjectChatQuestionPost, ref *wire.ProjectChatAnswerReference) bool {
-	return (post.Provider == whatsappmcp.Provider) == (ref.Number != "") &&
+	return post.Provider == ref.Provider &&
 		post.Space == ref.Space && slices.Contains(post.Options, ref.Option) &&
-		(post.Provider != googlechatmcp.Provider || post.Thread == nil || *post.Thread == ref.Thread) &&
+		(post.Provider == whatsappmcp.Provider || post.Thread == nil || *post.Thread == ref.Thread) &&
 		(post.Message == nil || *post.Message == ref.Message)
 }
 

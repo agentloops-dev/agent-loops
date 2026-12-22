@@ -10,6 +10,8 @@ import (
 	"time"
 
 	chat "google.golang.org/api/chat/v1"
+
+	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // The inbox (#1016): what the app was sent, pulled from its Pub/Sub subscription by one loop
@@ -234,7 +236,7 @@ func (in *Inbox) keep(ctx context.Context, got []Received) error {
 		r := &got[i]
 		acks = append(acks, r.AckID)
 		it, ok := parse(r)
-		if !ok || in.has(r.ID) || it.Kind == Answer && in.answered(it.Question) {
+		if !ok || in.has(r.ID) || it.Kind == Answer && (wire.ValidProjectChatQuestionID(it.Question) || in.answered(it.Question)) {
 			continue
 		}
 		in.seq++

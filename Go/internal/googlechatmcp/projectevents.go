@@ -288,6 +288,7 @@ func ProjectAnswer(occurrence *wire.MCPOccurrence, space string) (wire.ProjectCh
 		}
 	}
 	sender, isUser := strings.CutPrefix(ref.Sender, "users/")
+	ref.Provider = Provider
 	ok := (space == "" || ref.Space == space) && occurrence.EventId == "googlechat:answer:"+ref.Question &&
 		wire.ValidProjectChatQuestionID(ref.Question) && idRule.MatchString(ref.Option) &&
 		validProjectChatMessage(ref.Space, ref.Message) && threadRule.MatchString(ref.Thread) &&

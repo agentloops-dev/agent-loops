@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -91,9 +92,86 @@ func VerifyPlatformSignature(header http.Header, body []byte, secret []byte) err
 
 type PlatformDelivery struct {
 	Workspace, App, Channel string
+	Project                 string
 	Challenge               string
 	Uninstalled             bool
 	Occurrence              *wire.MCPOccurrence
+}
+
+// DecodePlatformInteraction reads a signed Slack form after the caller checks the original body.
+func DecodePlatformInteraction(body []byte) (PlatformDelivery, error) {
+	form, err := url.ParseQuery(string(body))
+	if err != nil || len(form["payload"]) != 1 {
+		return PlatformDelivery{}, errors.New("invalid Slack interaction form")
+	}
+	var payload slack.InteractionCallback
+	if err := json.Unmarshal([]byte(form.Get("payload")), &payload); err != nil {
+		return PlatformDelivery{}, err
+	}
+	if payload.Type != slack.InteractionTypeBlockActions || len(payload.ActionCallback.BlockActions) != 1 ||
+		payload.Container.Type != "message" || payload.Container.IsEphemeral || payload.Container.IsAppUnfurl {
+		return PlatformDelivery{}, nil
+	}
+	action := payload.ActionCallback.BlockActions[0]
+	if action == nil {
+		return PlatformDelivery{}, nil
+	}
+	marker, owned := strings.CutPrefix(action.BlockID, questionBlock)
+	question, project, scoped := strings.Cut(marker, "|")
+	if !owned || !scoped || !wire.ValidProjectID(project) || !wire.ValidProjectChatQuestionID(question) ||
+		action.Type != "button" || action.ActionID != "answer-"+action.Value || !validProjectSlackOption(action.Value) ||
+		!platformTimestamp.MatchString(action.ActionTs) || !platformApp.MatchString(payload.APIAppID) ||
+		payload.User.TeamID != "" && payload.User.TeamID != payload.Team.ID {
+		return PlatformDelivery{}, nil
+	}
+	thread := payload.Container.ThreadTs
+	if thread == "" {
+		thread = payload.Message.ThreadTimestamp
+	}
+	if thread == "" {
+		thread = payload.Container.MessageTs
+	}
+	at := tsTime(action.ActionTs).UTC()
+	if at.Year() > 9999 {
+		return PlatformDelivery{}, nil
+	}
+	out := PlatformDelivery{Workspace: payload.Team.ID, App: payload.APIAppID, Channel: payload.Container.ChannelID, Project: project}
+	out.Occurrence = &wire.MCPOccurrence{
+		EventId: "slack:answer:" + out.Workspace + "/" + out.Channel + "#" + question, Name: QuestionAnswered,
+		Timestamp: at.Format(time.RFC3339Nano),
+		Data: map[string]wire.JSONValue{"team": platformString(out.Workspace), "channel": platformString(out.Channel), "user": platformString(payload.User.ID),
+			"message": platformString(payload.Container.MessageTs), "thread": platformString(thread), "question": platformString(question), "answer": platformString(action.Value)},
+	}
+	if _, ok := ProjectAnswer(out.Occurrence); !ok {
+		return PlatformDelivery{}, nil
+	}
+	return out, nil
+}
+
+func validProjectSlackOption(id string) bool {
+	index, err := strconv.Atoi(id)
+	return err == nil && index >= 0 && index < maxOptions && strconv.Itoa(index) == id
+}
+
+func ProjectAnswer(occurrence *wire.MCPOccurrence) (wire.ProjectChatAnswerReference, bool) {
+	var ref wire.ProjectChatAnswerReference
+	if occurrence.Name != QuestionAnswered || len(occurrence.Data) != 7 {
+		return ref, false
+	}
+	var team, user string
+	for key, value := range map[string]*string{
+		"team": &team, "user": &user, "channel": &ref.Space, "message": &ref.Message,
+		"thread": &ref.Thread, "question": &ref.Question, "answer": &ref.Option,
+	} {
+		if json.Unmarshal(occurrence.Data[key], value) != nil {
+			return ref, false
+		}
+	}
+	ref.Provider, ref.Source, ref.Sender = Provider, team+"/"+ref.Space, team+"/"+user
+	return ref, platformWorkspace.MatchString(team) && platformUser.MatchString(user) &&
+		platformChannel.MatchString(ref.Space) && platformTimestamp.MatchString(ref.Message) &&
+		platformTimestamp.MatchString(ref.Thread) && wire.ValidProjectChatQuestionID(ref.Question) &&
+		validProjectSlackOption(ref.Option) && occurrence.EventId == "slack:answer:"+ref.Source+"#"+ref.Question
 }
 
 // DecodePlatformDelivery extracts provider references. Call it only after
@@ -159,6 +237,9 @@ func platformString(value string) json.RawMessage {
 }
 
 func PlatformSender(occurrence *wire.MCPOccurrence) (wire.ChannelSender, bool) {
+	if ref, ok := ProjectAnswer(occurrence); ok {
+		return wire.ChannelSender{Channel: Provider, Identity: ref.Sender}, true
+	}
 	var team, user string
 	if occurrence.Name != MessageReceived || json.Unmarshal(occurrence.Data["team"], &team) != nil ||
 		json.Unmarshal(occurrence.Data["user"], &user) != nil || !platformWorkspace.MatchString(team) || !platformUser.MatchString(user) {

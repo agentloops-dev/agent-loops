@@ -39,6 +39,18 @@ asks the person whose sign-in email is that email.
 - A Slack workspace where you can make and install an app.
 - Dragon Rider on the Mac carries `slack-mcp`, and every Linux host installs it beside agentsd.
 
+## Ask a question from a project
+
+In the Slack app settings, open **Interactivity & Shortcuts** and turn on
+**Interactivity**. Set **Request URL** to the HTTPS webhook URL you registered for
+this Slack app on the control plane. [Slack app settings](https://docs.slack.dev/interactivity/handling-user-interaction/)
+
+In the project connector, grant **Ask a question in a new thread** or **Ask a
+question in a reply** for the approved channel. Call `ask_question` and use its
+returned `topic` and `question` in `wait_for_event` in the same session. A linked
+Slack user must choose an option on the original message. The event contains the
+option number.
+
 ## Make the Slack app
 
 1. Open <https://api.slack.com/apps>, choose **Create New App ▸ From a manifest**, and

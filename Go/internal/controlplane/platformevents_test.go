@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -21,6 +22,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/kms"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/slackmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -276,10 +278,13 @@ func TestSlackPlatformWebhookSeparatesChannelAndSender(t *testing.T) {
 	const secret = "test-slack-signing-secret"
 	hook := records.NewUUID()
 	origin := p.s.ownerOf(host)
+	busSay[wire.MachineProjects](t, p, host, wire.CallProjectsJoined.Name, wire.ProjectsJoined{
+		Folders: []wire.JoinedFolder{
+			{Project: "first-slack", Name: "First Slack", Folder: "file:///first-slack"},
+			{Project: "second-slack", Name: "Second Slack", Folder: "file:///second-slack"},
+		},
+	})
 	for project, channel := range map[string]string{"first-slack": "C111", "second-slack": "C222"} {
-		busSay[wire.MachineProjects](t, p, host, wire.CallProjectsJoined.Name, wire.ProjectsJoined{
-			Folders: []wire.JoinedFolder{{Project: project, Name: project, Folder: wire.URL("file:///" + project)}},
-		})
 		route, err := p.s.registerSlackPlatform(t.Context(), host, &wire.SlackPlatformRegister{
 			ProjectId: project, Hook: hook, App: "A123", Workspace: "T123", Bot: "B123", Channel: channel, WebhookSecret: secret,
 			BotTokenSecret: new("SLACK_BOT_TOKEN"),
@@ -304,6 +309,9 @@ func TestSlackPlatformWebhookSeparatesChannelAndSender(t *testing.T) {
 		t.Helper()
 		ts := strconv.FormatInt(time.Now().Unix(), 10)
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, slackWebhookBase+hook, strings.NewReader(body))
+		if strings.HasPrefix(body, "payload=") {
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
 		mac := hmac.New(sha256.New, []byte(key))
 		_, _ = fmt.Fprintf(mac, "v0:%s:%s", ts, body)
 		req.Header.Set("X-Slack-Signature", "v0="+hex.EncodeToString(mac.Sum(nil)))
@@ -348,6 +356,74 @@ func TestSlackPlatformWebhookSeparatesChannelAndSender(t *testing.T) {
 	if err != nil || object == nil || !strings.Contains(string(object.Data), "first-slack") ||
 		strings.Contains(string(object.Data), "second-slack") || strings.Contains(string(object.Data), "PRIVATE_SLACK_MESSAGE") {
 		t.Fatalf("Slack routing or payload: %+v, %v", object, err)
+	}
+	checkSlackProjectAnswer(t, p, host, func(payload string) int { return signed(payload, secret).Code })
+}
+
+func checkSlackProjectAnswer(t *testing.T, p *plane, host string, deliver func(string) int) {
+	t.Helper()
+	ctx := t.Context()
+	const project, channel = "first-slack", "C111"
+	current, err := p.s.readEventProject(ctx, project)
+	if err != nil || current == nil || len(current.Connectors) != 1 {
+		t.Fatalf("read the Slack question connector: %v", err)
+	}
+	connector := current.Connectors[0]
+	topic := *connector.TopicId
+	dest, route := projectSlackDestination(current, connector.Name)
+	if dest == nil {
+		t.Fatal("the Slack project has no verified destination")
+	}
+	scope := wire.ProjectDeliveryScope{ProjectId: project, OrganisationId: topic.Organisation()}
+	session := records.NewUUID()
+	question := wire.ProjectChatQuestionWait{ID: wire.ProjectChatQuestionPrefix + records.NewUUID(), Session: wire.UUID(session)}
+	stamp := strconv.FormatInt(time.Now().Add(time.Second).Unix(), 10) + ".000001"
+	post := wire.ProjectChatQuestionPost{Scope: scope, TopicId: topic, Connector: connector.Name, Provider: slackmcp.Provider,
+		Revision: connector.Revision, Question: question, Space: channel, Options: []string{"0", "1"},
+		Caller: wire.ConnectorActionUse{Kind: "session", ID: session}}
+	grant := wire.ConnectorActionGrant{ID: records.NewUUID(), Connector: connector.Name, Connection: dest.Connection,
+		Revision: connector.Revision, Level: wire.ConnectorToolLevelAllow, Target: dest.Target,
+		Operation: wire.ConnectorActionOperation{Name: slackmcp.ProjectAskQuestion, Writes: true},
+		Caller:    wire.ConnectorActionCaller{Kind: "session", ID: session, Person: current.Owner, Scope: scope}}
+	if _, err := p.s.setProjectActionGrant(ctx, current.Owner, &wire.ConnectorActionGrantSet{
+		Project: project, ID: grant.ID, Revision: current.Events.GrantRevision, Grant: &grant,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	busSay[wire.Empty](t, p, host, wire.CallProjectsChatQuestion.Name, post)
+	post.Message, post.Thread = &stamp, &stamp
+	busSay[wire.Empty](t, p, host, wire.CallProjectsChatQuestion.Name, post)
+	for _, target := range []struct{ project, channel, sender string }{
+		{"second-slack", channel, "U111"}, {project, "C222", "U111"}, {project, channel, "U999"}, {project, channel, "U111"},
+	} {
+		body := fmt.Sprintf(`{"type":"block_actions","api_app_id":"A123","team":{"id":"T123"},"user":{"id":%q,"team_id":"T123"},
+			"container":{"type":"message","channel_id":%q,"message_ts":%q},"actions":[{"type":"button","block_id":%q,
+			"action_id":"answer-1","value":"1","action_ts":%q,"text":{"type":"plain_text","text":"PRIVATE_SLACK_ANSWER"}}]}`,
+			target.sender, target.channel, stamp, "agents-question:"+question.ID+"|"+target.project, stamp)
+		if got := deliver(url.Values{"payload": {body}}.Encode()); got != http.StatusOK {
+			t.Fatalf("Slack interaction %v returned %d", target, got)
+		}
+	}
+	checkpoint := p.s.records.Project(project).Events.Subscriptions["webhook:"+string(topic)]
+	if len(checkpoint.Pending) != 2 || len(p.s.records.Project("second-slack").Events.Subscriptions) != 0 {
+		t.Fatalf("the answer escaped its registered channel: %+v", checkpoint)
+	}
+	object, err := p.s.cfg.Store.Get(ctx, projectEventSegmentPrefix+checkpoint.Head+".json")
+	if err != nil || object == nil || strings.Contains(string(object.Data), "PRIVATE_SLACK_ANSWER") {
+		t.Fatalf("Slack answer retained private content: %v", err)
+	}
+	var segment projectEventSegment
+	if err := json.Unmarshal(object.Data, &segment); err != nil || len(segment.Batch.Events) != 1 {
+		t.Fatalf("Slack answer segment: %v", err)
+	}
+	event := projectEventRecord{Version: projectEventVersion, Occurrence: segment.Batch.Events[0],
+		Routing: projectEventRouting{Organisation: scope.OrganisationId, Project: project, ScopeKind: "project", Connection: route.Connection, Topic: topic}}
+	if err := p.s.processProjectKafkaEvent(ctx, &event); err != nil {
+		t.Fatal(err)
+	}
+	q := p.s.records.Project(project).Events.ChatQuestions[question.ID]
+	if q.Answer == nil || string(q.Answer.Data["answer"]) != `"1"` {
+		t.Fatal("the signed Slack answer did not match the original question")
 	}
 }
 

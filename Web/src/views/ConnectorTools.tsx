@@ -42,6 +42,8 @@ const slackProjectActions = [
   { name: "slack/read_messages", label: "Read messages", item: "timestamp" },
   { name: "slack/send_message", label: "Start a thread", writes: true },
   { name: "slack/reply_message", label: "Reply in a thread", item: "timestamp", writes: true },
+  { name: "slack/ask_question", label: "Ask a question in a new thread", writes: true },
+  { name: "slack/ask_in_thread", label: "Ask a question in a thread", item: "timestamp", writes: true },
 ] as const;
 
 const whatsAppProjectActions = [

@@ -132,6 +132,11 @@ func (w *Workspace) sendMessage(ctx context.Context, in sendArgs) (*mcp.CallTool
 
 // askQuestion is the ask_question tool.
 func (w *Workspace) askQuestion(ctx context.Context, in askArgs) (*mcp.CallToolResult, error) {
+	id := newID()
+	return w.askWithID(ctx, &in, id, id)
+}
+
+func (w *Workspace) askWithID(ctx context.Context, in *askArgs, id, block string) (*mcp.CallToolResult, error) {
 	text, err := checkText(in.Channel, in.Text)
 	if err != nil {
 		return nil, err
@@ -140,14 +145,13 @@ func (w *Workspace) askQuestion(ctx context.Context, in askArgs) (*mcp.CallToolR
 	if err != nil {
 		return nil, err
 	}
-	id := newID()
 	api, err := w.client()
 	if err != nil {
 		return nil, err
 	}
 	blocks := []slackapi.Block{
 		slackBlock{"type": "section", "text": markdown(text)},
-		slackapi.ActionsBlock{BlockID: questionBlock + id, Elements: buttons},
+		slackapi.ActionsBlock{BlockID: questionBlock + block, Elements: buttons},
 	}
 	r, err := api.PostMessage(ctx, slackapi.PostMessageRequest{
 		Channel: strings.TrimSpace(in.Channel), Text: text, ThreadTS: strings.TrimSpace(in.Thread), Blocks: blocks,
