@@ -17,12 +17,15 @@ extension AppModel {
 struct ProjectArtifactsPage: View {
     @Environment(AppModel.self) private var model
     let folder: FolderKey
+    var openedArtifact: DaemonAPI.StoredArtifact? = nil
+    var closeArtifact: ((Bool) -> Void)? = nil
 
     var body: some View {
         if let summary = model.work.folder(folder), let project = summary.project,
            let client = model.controlRequests, let pairing = ControlConfig.client, let store = model.workCache {
             ProjectArtifactBrowser(project: project, title: model.projectNames.name(of: project) ?? summary.name,
-                                   client: client, cache: ProjectArtifactCache(store: store, client: pairing, project: project)) {
+                                   client: client, cache: ProjectArtifactCache(store: store, client: pairing, project: project),
+                                   openedArtifact: openedArtifact, closeArtifact: closeArtifact) {
                 let worktrees = try? await model.worktreeClient(folder.host).call(
                     DaemonAPI.Method.worktreesList, DaemonAPI.WorktreesListRequest(folder: folder.folder),
                     returning: DaemonAPI.WorktreesListResponse.self)
@@ -48,6 +51,20 @@ struct ProjectArtifactBrowser: View {
     @State var cache: ProjectArtifactCache
     var publishedVersion: String? = nil
     let checkoutBranch: () async -> String?
+    let closeArtifact: ((Bool) -> Void)?
+
+    init(project: String, title: String, client: DaemonClient, cache: ProjectArtifactCache,
+         publishedVersion: String? = nil, openedArtifact: DaemonAPI.StoredArtifact? = nil,
+         closeArtifact: ((Bool) -> Void)? = nil, checkoutBranch: @escaping () async -> String?) {
+        self.project = project
+        self.title = title
+        self.client = client
+        _cache = State(initialValue: cache)
+        self.publishedVersion = publishedVersion
+        self.closeArtifact = closeArtifact
+        self.checkoutBranch = checkoutBranch
+        _selected = State(initialValue: openedArtifact.map { Selection(artifact: $0) })
+    }
 
     @State private var didOpenPublication = false
     @State private var publicationProblem: String?
@@ -84,7 +101,13 @@ struct ProjectArtifactBrowser: View {
             HStack {
                 if selected != nil {
                     Button(back.isEmpty ? "Artifacts" : "Back", icon: "chevron.left") {
-                        selected = back.popLast()
+                        if let previous = back.popLast() {
+                            selected = previous
+                        } else if let closeArtifact {
+                            closeArtifact(false)
+                        } else {
+                            selected = nil
+                        }
                     }
                         .buttonStyle(.paper)
                 }
@@ -324,6 +347,7 @@ struct ProjectArtifactBrowser: View {
         rows = []
         next = nil
         read = nil
+        closeArtifact?(true)
     }
 
     private func filter(_ value: String) -> String? {
