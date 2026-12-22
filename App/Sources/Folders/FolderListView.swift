@@ -756,8 +756,8 @@ struct DraftSessionRow: View {
             }
             Spacer(minLength: 0)
         }
-        .activityIcon("square.and.pencil")
         .appText(.supporting)
+        .padding(.horizontal, Paper.Space.s)
         .padding(.vertical, 2)
         .listRowInsets(.vertical, 2)
         .sidebarInk(.folder(folder.key))
