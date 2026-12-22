@@ -9,8 +9,8 @@
 // open pull requests with a review requested from the person (#3330, #5803).
 import { putEntry } from "./keyValue";
 import type { ControlMachine, FolderSummary } from "../protocol/generated";
-import type { Agent, Approval, LineageNode, LineageSessionIssue, ReviewPull, WorkflowSummary } from "../protocol/generated";
-import { asksToArchive, byArchived, byStart, folderKey, groupOf, showsUnread } from "./groups";
+import type { Agent, Approval, ReviewPull, WorkflowSummary } from "../protocol/generated";
+import { asksToArchive, byStart, folderKey, groupOf, showsUnread } from "./groups";
 import { queryMatches, type SessionQuery } from "./sessionSearch";
 import { isSessionApproval, kindWords } from "./approvals";
 
@@ -91,7 +91,6 @@ export function sessionMark(agent: Agent): SessionMark | null {
 
 /** One folder's pinned sessions, held and not archived, in the order they were put in, as a search leaves them. */
 export function pinnedSessions(live: readonly Agent[], pins: readonly string[], query?: SessionQuery): Agent[] {
-  if (groupsByIssue(query)) return [];
   const pinned = pins.flatMap((id) => live.filter((a) => a.id === id && a.state !== "archived"));
   return query ? pinned.filter((a) => queryMatches(query, a)) : pinned;
 }
@@ -128,58 +127,8 @@ export function keepsInUnread(agent: Agent, pins: readonly string[], on: Readonl
  */
 export function smartAgents(row: Exclude<SmartRow, "pinned">, live: readonly Agent[], query?: SessionQuery,
   pins: readonly string[] = [], on: ReadonlySet<SmartRow> = allSmartRows): Agent[] {
-  if (groupsByIssue(query)) return [];
   const pinned = new Set(pins);
   return live.filter((a) => home(a, pinned.has(a.id), on) === row && (!query || queryMatches(query, a))).sort(byStart);
-}
-
-/**
- * A search for an epic (#3900), as `SidebarIssueGroup`: what it found under a heading for each of its
- * issues, the epic's own (its lead) first, then each child's in the epic's order. A session on two
- * children is under the first; one no host placed (found by its label or title) under the epic. Only
- * while a search names an issue the hosts said has sub-issues: the sidebar stays one list (#495, #2381).
- */
-export interface IssueGroup {
-  issue: LineageSessionIssue;
-  title: string;
-  /** The live newest started first, then the archived newest archived first. */
-  sessions: Agent[];
-}
-
-/** Whether the search names an epic, so its folders group what it found by issue. */
-export function groupsByIssue(query?: SessionQuery): boolean {
-  return !!query && query.issue !== null && (query.issueHeadings?.length ?? 0) > 1;
-}
-
-/** `#3898 Session search: …`, or `#3898` while its title is not known. */
-export function issueGroupTitle(issue: LineageSessionIssue): string {
-  const ref = issue.node.ref;
-  const at = ref.lastIndexOf("#");
-  const number = at < 0 ? ref : ref.slice(at);
-  const title = issue.title?.trim() ?? "";
-  return title ? `${number} ${title}` : number;
-}
-
-/** The sessions under their issues' headings, the headings with none left out. */
-export function issueGroups(found: readonly Agent[], query: SessionQuery): IssueGroup[] {
-  const headings = query.issueHeadings ?? [];
-  const epic = headings[0];
-  if (!epic) return [];
-  const key = (node: LineageNode) => `${node.kind}|${node.ref}`;
-  const known = new Set(headings.map((h) => key(h.node)));
-  const under = new Map<string, Agent[]>();
-  for (const agent of found) {
-    const on = query.onIssue?.[agent.id] as LineageNode | undefined;
-    const at = on && known.has(key(on)) ? key(on) : key(epic.node);
-    under.set(at, [...(under.get(at) ?? []), agent]);
-  }
-  return headings.flatMap((issue) => {
-    const held = under.get(key(issue.node)) ?? [];
-    if (held.length === 0) return [];
-    const live = held.filter((a) => a.state !== "archived").sort(byStart);
-    const archived = held.filter((a) => a.state === "archived").sort(byArchived);
-    return [{ issue, title: issueGroupTitle(issue), sessions: [...live, ...archived] }];
-  });
 }
 
 /**

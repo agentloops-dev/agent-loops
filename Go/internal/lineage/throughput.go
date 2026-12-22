@@ -1,7 +1,6 @@
 package lineage
 
 import (
-	"math"
 	"math/rand/v2"
 	"slices"
 	"sort"
@@ -13,27 +12,23 @@ import (
 // lineage/forecast (#4526; the method is the #4523 spike's, specs/4533-forecasting/spec.md):
 //
 //   - A landing is an issue (not an epic) that landed with a merged PR: History's issues.
-//   - When an epic lands is method H: ThroughputDraws draws, each resampling hours of the last
-//     ThroughputWindow and keeping each landing in an hour with the chance share, counting hours
-//     until the open children are done. P50 and P85, no P10. The share is the median of the
-//     closed epics' shares: a group's landings over all of its repo's landings from its start
-//     to its last landing. No step floor and no growth: the open children as filed.
-//   - The estimate to complete scales each open child's drawn cost by one lognormal factor per
-//     draw, from the closed children's actual over their kept estimates, and adds the lead's term.
+//   - When a milestone lands is method H (milestone.go): ThroughputDraws draws, each resampling
+//     hours of the last ThroughputWindow and keeping each landing in an hour with the chance
+//     share, counting hours until its open items are done. P50 and P85, no P10.
 //   - A week's and a month's spend resample the window's days; service levels are each level's
 //     P50 and P85 cycle time in the window.
+//
+// Forecasts per epic are gone (#10156).
 
 const (
 	// ThroughputWindow is how far back the throughput, the spend and the service levels look.
 	ThroughputWindow = 14 * 24 * time.Hour
 	// ThroughputMinHistory is the least history a forecast is made from.
 	ThroughputMinHistory = 7 * 24 * time.Hour
-	// ThroughputMinGroups is the fewest closed epics a share is made from.
+	// ThroughputMinGroups is the fewest closed milestones a share is made from.
 	ThroughputMinGroups = 5
 	// ThroughputDraws is each simulation's draws.
 	ThroughputDraws = 1000
-	// ToCompleteMinClosed is the fewest closed children with a kept estimate that scale the open ones.
-	ToCompleteMinClosed = 3
 	// ServiceLevelMin is the fewest issues of a level that make its service level.
 	ServiceLevelMin = 5
 	// throughputMaxHours stops a draw that would never finish: a year.
@@ -42,10 +37,7 @@ const (
 
 // Why there is no landing date.
 const (
-	NoForecastNotEpic   = "not an epic"
-	NoForecastNothing   = "no open children"
 	NoForecastHistory   = "less than 7 days of landings"
-	NoForecastGroups    = "fewer than 5 closed epics"
 	NoForecastNoLanding = "no landings in the window"
 	NoForecastTooSlow   = "more than a year at this pace"
 )
@@ -101,58 +93,6 @@ func inRepo(landings []Landing, repo string) []Landing {
 		}
 	}
 	return out
-}
-
-// EpicShares is the share of the closed epics in nodes (not not): each one's landings over all
-// of its repo's landings from its start (the first work on it or a child, else its first
-// landing) to its last landing, by the hour.
-func EpicShares(nodes []wire.LineageCostNode, landings []Landing, not string) []float64 {
-	byRef := map[string]wire.LineageCostNode{}
-	kids := map[string][]wire.LineageCostNode{}
-	for ix := range nodes {
-		n := &nodes[ix]
-		byRef[n.Node.Ref] = *n
-		if n.Parent != nil {
-			kids[*n.Parent] = append(kids[*n.Parent], *n)
-		}
-	}
-	items := map[string][]Landing{}
-	for ix := range landings {
-		l := &landings[ix]
-		if l.Parent != "" {
-			items[l.Parent] = append(items[l.Parent], *l)
-		}
-	}
-	closed := func(n wire.LineageCostNode) bool {
-		return n.Resolved != nil && n.Resolved.State != nil && *n.Resolved.State == "closed"
-	}
-	refs := make([]string, 0, len(kids))
-	for ref := range kids {
-		refs = append(refs, ref)
-	}
-	sort.Strings(refs)
-	var shares []float64
-	for _, ref := range refs {
-		mine := items[ref]
-		if ref == not || len(mine) == 0 {
-			continue
-		}
-		epic, have := byRef[ref]
-		if have && !closed(epic) {
-			continue
-		}
-		if !have && slices.ContainsFunc(kids[ref], func(n wire.LineageCostNode) bool { return !closed(n) }) {
-			continue
-		}
-		starts := kids[ref]
-		if have {
-			starts = append(slices.Clone(starts), epic)
-		}
-		if share, ok := groupShare(mine, starts, landings); ok {
-			shares = append(shares, share)
-		}
-	}
-	return shares
 }
 
 // groupShare is a group's landings, mine, over all of its repo's landings from its start (the
@@ -249,61 +189,12 @@ func LandsIn(bins []int, keep []float64, share float64, open int, rng *rand.Rand
 	return p50, p85, p85 < throughputMaxHours
 }
 
-// ForecastOf is lineage/forecast from nodes at now: for an epic (with its plan's children), when
-// it lands and its estimate to complete; always the spend, the service levels and what the
-// window assumes. With a what-if (#4531), its lanes move the dates and the spend, and its mix
-// the dollars. The burn is the allowances', not the store's: the daemon adds it.
-func ForecastOf(nodes []wire.LineageCostNode, epic *wire.LineageNode, isEpic bool, children []EpicChild, now time.Time, w WhatIf) wire.LineageForecast {
-	all := Landings(nodes)
-	repo := ""
-	if epic != nil {
-		repo = repoOf(nodes, *epic, children)
-	}
-	f, bins, enough, wi := forecastIn(nodes, inRepo(all, repo), repo, now, w)
-	f.Node = epic
-	if epic == nil {
-		return f
-	}
-	no := func(why string) wire.LineageForecast {
-		f.NoForecast = &why
-		return f
-	}
-	if !isEpic {
-		return no(NoForecastNotEpic)
-	}
-	f.ToComplete = ToComplete(History(nodes), nodes, *epic, children)
-	if f.ToComplete != nil && wi.cost != nil {
-		f.ToComplete.Cost = scaleRanges(f.ToComplete.Cost, wi.cost)
-	}
-	var open, closed int64
-	steps := map[int64]bool{}
-	for _, c := range children {
-		if c.Open {
-			open++
-			steps[c.Step] = true
-		} else {
-			closed++
-		}
-	}
-	shares := EpicShares(nodes, all, epic.Ref)
-	switch {
-	case open == 0:
-		return no(NoForecastNothing)
-	case !enough:
-		return no(NoForecastHistory)
-	case len(shares) < ThroughputMinGroups:
-		return no(NoForecastGroups)
-	case f.Landings == 0:
-		return no(NoForecastNoLanding)
-	}
-	share := median(shares)
-	p50, p85, ok := LandsIn(bins, wi.keep, share, int(open), Rng("lands:"+epic.Ref))
-	if !ok {
-		return no(NoForecastTooSlow)
-	}
-	at := func(h float64) wire.Date { return wire.DateOf(now.Add(time.Duration(h * float64(time.Hour)))) }
-	f.Lands = &wire.LineageForecastLands{P50: at(p50), P85: at(p85), Open: open, Closed: closed,
-		StepsLeft: int64(len(steps)), Share: share, Groups: int64(len(shares))}
+// ForecastOf is lineage/forecast from nodes at now with no milestone: the spend, the service
+// levels and what the window assumes, over every repo. With a what-if (#4531), its lanes move
+// the spend, and its mix the dollars. The burn is the allowances', not the store's: the daemon
+// adds it. Forecasts per epic are gone (#10156).
+func ForecastOf(nodes []wire.LineageCostNode, now time.Time, w WhatIf) wire.LineageForecast {
+	f, _, _, _ := forecastIn(nodes, Landings(nodes), "", now, w)
 	return f
 }
 
@@ -349,156 +240,6 @@ func forecastIn(nodes []wire.LineageCostNode, landings []Landing, repo string, n
 type whatIfIn struct {
 	keep []float64
 	cost map[string]float64
-}
-
-// repoOf is the repo of an epic: its node's, else a child's; "" when the store has neither.
-func repoOf(nodes []wire.LineageCostNode, epic wire.LineageNode, children []EpicChild) string {
-	in := map[wire.LineageNode]bool{}
-	for _, c := range children {
-		in[c.Node] = true
-	}
-	repo := ""
-	for ix := range nodes {
-		n := &nodes[ix]
-		r := deref(n.Repo)
-		if r == "" {
-			continue
-		}
-		if n.Node == epic {
-			return r
-		}
-		if in[n.Node] && repo == "" {
-			repo = r
-		}
-	}
-	return repo
-}
-
-// KeepForecast is f's landing dates as kept on the epic's node; nil without them.
-func KeepForecast(f wire.LineageForecast) *wire.LineageForecastKept { //nolint:gocritic // hugeParam: exported, and agentsd passes the forecast as a value
-	if f.Lands == nil {
-		return nil
-	}
-	return &wire.LineageForecastKept{At: f.At, P50: f.Lands.P50, P85: f.Lands.P85, WindowDays: f.WindowDays,
-		Share: f.Lands.Share, Open: f.Lands.Open}
-}
-
-// ToComplete is an epic's estimate to complete, by currency: nil with fewer than
-// ToCompleteMinClosed closed children whose kept estimate and actual cost are known in a
-// currency, or no open child.
-func ToComplete(history []Past, nodes []wire.LineageCostNode, epic wire.LineageNode, children []EpicChild) *wire.LineageForecastToComplete {
-	byNode := map[wire.LineageNode]wire.LineageCostNode{}
-	for ix := range nodes {
-		n := &nodes[ix]
-		byNode[n.Node] = *n
-	}
-	logs := map[string][]float64{}
-	actuals := map[string]float64{}
-	var open [][]Past
-	for _, c := range children {
-		if c.Open {
-			_, matches := issueEstimate(history, c.Node, c.Labels)
-			open = append(open, matches)
-			continue
-		}
-		if n, ok := byNode[c.Node]; ok && n.Estimate != nil {
-			addEstimateRatios(logs, actuals, n.Estimate.Cost, Rollup(nodes, c.Node).Total.Cost)
-		}
-	}
-	if len(open) == 0 {
-		return nil
-	}
-	currencies := make([]string, 0, len(logs))
-	for currency, l := range logs {
-		if len(l) >= ToCompleteMinClosed {
-			currencies = append(currencies, currency)
-		}
-	}
-	sort.Strings(currencies)
-	if len(currencies) == 0 {
-		return nil
-	}
-	t := &wire.LineageForecastToComplete{Cost: map[string]wire.LineageEstimateRange{}}
-	own := byNode[epic].Banked.Cost
-	for _, currency := range currencies {
-		costs := openCosts(open, currency)
-		if costs == nil {
-			continue
-		}
-		mu, sigma := meanSD(logs[currency])
-		lead := own[currency] / actuals[currency]
-		t.Cost[currency] = *rangeOf(drawToComplete(costs, mu, sigma, lead, "complete:"+currency+":"+epic.Ref))
-		if t.Closed == 0 || currency == "USD" {
-			t.Ratio, t.Closed, t.LeadRatio = math.Exp(mu), int64(len(logs[currency])), lead
-		}
-	}
-	if len(t.Cost) == 0 {
-		return nil
-	}
-	return t
-}
-
-// addEstimateRatios adds a closed child's log of actual over kept estimate, and its actual
-// cost, for each currency where both are above 0.
-func addEstimateRatios(logs map[string][]float64, actuals map[string]float64, kept, actual map[string]float64) {
-	for currency, k := range kept {
-		if a := actual[currency]; k > 0 && a > 0 {
-			logs[currency] = append(logs[currency], math.Log(a/k))
-			actuals[currency] += a
-		}
-	}
-}
-
-// openCosts is, for each open child, the costs in currency of the past issues that match
-// it, or nil when one has fewer than EstimateMinMatches.
-func openCosts(open [][]Past, currency string) [][]float64 {
-	costs := make([][]float64, 0, len(open))
-	for _, matches := range open {
-		var v []float64
-		for ix := range matches {
-			m := &matches[ix]
-			if c, ok := m.Cost.Cost[currency]; ok {
-				v = append(v, c)
-			}
-		}
-		if len(v) < EstimateMinMatches {
-			return nil
-		}
-		costs = append(costs, v)
-	}
-	return costs
-}
-
-// drawToComplete draws ThroughputDraws sums of one match's cost per open child, each scaled
-// by a drawn ratio and the epic's own lead, seeded by key.
-func drawToComplete(costs [][]float64, mu, sigma, lead float64, key string) []float64 {
-	rng := Rng(key)
-	sums := make([]float64, ThroughputDraws)
-	for i := range sums {
-		factor := math.Exp(mu + sigma*rng.NormFloat64())
-		for _, v := range costs {
-			sums[i] += v[rng.IntN(len(v))] * factor
-		}
-		sums[i] *= 1 + lead
-	}
-	return sums
-}
-
-// meanSD is the mean and the sample standard deviation of v.
-func meanSD(v []float64) (float64, float64) {
-	mean := 0.0
-	for _, x := range v {
-		mean += x
-	}
-	mean /= float64(len(v))
-	if len(v) < 2 {
-		return mean, 0
-	}
-	ss := 0.0
-	for _, x := range v {
-		ss += (x - mean) * (x - mean)
-	}
-	return mean, math.Sqrt(ss / float64(len(v)-1))
 }
 
 // Spend is what 7 and 30 of the window's days cost, drawn ThroughputDraws times: a day's cost is

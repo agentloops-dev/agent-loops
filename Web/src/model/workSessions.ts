@@ -1,6 +1,6 @@
-// The sessions that work on Work's items (#5453), and the lead of an epic (#3265), of those this page knows, as the
-// window's WorkSessions.
-import type { Agent, AgentState, LineageNode } from "../protocol/generated";
+// The sessions that work on Work's items (#5453), of those this page knows, as the window's WorkSessions.
+import type { Agent, AgentState, LineageCostRollup, LineageLink, LineageNode } from "../protocol/generated";
+import { sessionIdOf } from "../protocol/ref";
 import { shortRef } from "./work";
 import { workRefWords } from "./workRefWords";
 
@@ -32,3 +32,19 @@ export function workingSession(node: LineageNode, agents: readonly Agent[]): Age
 
 /** A row's session in words (#5453): "Working", or "Needs you" when it waits on a person. */
 export const workingWords = (state: AgentState) => state === "waitingOnUser" ? "Needs you" : "Working";
+
+/** The sessions of a node, by id in capitals: its links, then its parts' costs, each once. */
+export function nodeSessions(node: LineageNode, links: readonly LineageLink[], rollup: LineageCostRollup | undefined): string[] {
+  const refs: string[] = [];
+  for (const l of links) {
+    if (l.to.ref === node.ref && l.to.kind === node.kind && l.from.kind === "session") refs.push(l.from.ref);
+    if (l.from.ref === node.ref && l.from.kind === node.kind && l.to.kind === "session") refs.push(l.to.ref);
+  }
+  for (const part of rollup?.parts ?? []) refs.push(...part.sessions ?? []);
+  const seen: string[] = [];
+  for (const ref of refs) {
+    const id = (sessionIdOf(ref) ?? "").toUpperCase();
+    if (id && !seen.includes(id)) seen.push(id);
+  }
+  return seen;
+}

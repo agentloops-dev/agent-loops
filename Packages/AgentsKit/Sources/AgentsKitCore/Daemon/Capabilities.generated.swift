@@ -162,7 +162,6 @@ public enum Capability {
     public static let hostsJoin1 = "hosts.join/1"
     public static let imageHosts1 = "image-hosts/1"
     public static let lineageComment1 = "lineage.comment/1"
-    public static let lineageEpicEstimate1 = "lineage.epic-estimate/1"
     public static let lineageEstimate1 = "lineage.estimate/1"
     public static let lineageFigures1 = "lineage.figures/1"
     public static let lineageForecast1 = "lineage.forecast/1"
@@ -555,9 +554,7 @@ public enum Capability {
         "lineage/forecast": "lineage.forecast/1",
         "lineage/link": "lineage/1",
         "lineage/links": "lineage/1",
-        "lineage/plan": "lineage/1",
         "lineage/sessions": "lineage.sessions/1",
-        "lineage/setEpicEstimate": "lineage.epic-estimate/1",
         "lineage/walk": "lineage/1",
         "lock/hello": "host.lock/3",
         "mac/open": "mac/1",
@@ -1372,10 +1369,8 @@ public enum Capability {
         "lineage/forecastAll",
         "lineage/link",
         "lineage/links",
-        "lineage/plan",
         "lineage/sessions",
         "lineage/sessionsOn",
-        "lineage/setEpicEstimate",
         "lineage/walk",
         "lineage/walkAll",
         "machines/sessionEnded",

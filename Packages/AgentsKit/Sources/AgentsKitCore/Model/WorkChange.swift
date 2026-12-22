@@ -85,7 +85,7 @@ public enum WorkChange: Sendable, Hashable {
     public func words(_ ref: String) -> String {
         let short = WorkList.shortRef(ref)
         switch self {
-        case .priority(let priority, let name): return "set \(short) to \(WorkPlan.priorityWords(priority, name: name) ?? "no priority")"
+        case .priority(let priority, let name): return "set \(short) to \(WorkWords.priorityWords(priority, name: name) ?? "no priority")"
         case .hold(let on): return on ? "put \(short) on hold" : "take \(short) off hold"
         case let .label(name, add): return add ? "add the label \(name) to \(short)" : "take the label \(name) off \(short)"
         case .close(let reopen): return reopen ? "reopen \(short)" : "close \(short)"

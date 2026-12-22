@@ -10,12 +10,11 @@ struct SessionParentsTests {
     private let shop = URL(filePath: "/tmp/work/shop-demo")
     private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
 
-    private func session(_ title: String, at offset: Double, lead: Bool = false, by starter: Agent? = nil,
+    private func session(_ title: String, at offset: Double, by starter: Agent? = nil,
                          under parent: Agent? = nil, top: Bool = false, state: AgentState = .finished) -> Agent {
         var made = Agent(runtimeID: "claude", cwd: shop, title: title, state: state,
                          createdAt: t0.addingTimeInterval(offset), lastActivityAt: t0.addingTimeInterval(offset))
         if state == .finished { made.endedReason = .endTurn }
-        if lead { made.persona = LeadProgress.persona }
         made.startedByAgent = starter?.id
         if let parent { made.parent = SessionParent(id: parent.id, setAt: t0) }
         if top { made.parent = SessionParent(id: nil, setAt: t0) }
@@ -25,9 +24,9 @@ struct SessionParentsTests {
     /// With the flag, a parent wins over the starter, and a parent with no id is the top; the
     /// subtree goes with a moved lead. Without the flag, the tree is the starter's, as before.
     @Test func theTreeFollowsTheParentOnlyWithTheFlag() {
-        let director = session("Plan the spring release", at: 1, lead: true)
-        let billing = session("Billing page", at: 2, lead: true, by: director)
-        let docs = session("Docs refresh", at: 3, lead: true, by: director, under: billing)
+        let director = session("Plan the spring release", at: 1)
+        let billing = session("Billing page", at: 2, by: director)
+        let docs = session("Docs refresh", at: 3, by: director, under: billing)
         let guide = session("Write the setup guide", at: 4, by: docs)
         let logo = session("Try a new logo", at: 5, by: billing, top: true)
         let list = [logo, guide, docs, billing, director]
@@ -47,10 +46,10 @@ struct SessionParentsTests {
     /// A parent not in the list puts the session at the top; a loop the daemon never made
     /// is cut, so no session is lost from the list.
     @Test func aParentNotListedOrALoopIsTheTop() {
-        let gone = session("Archived lead", at: 1, lead: true)
+        let gone = session("Archived lead", at: 1)
         let child = session("Fix invoice totals", at: 2, under: gone)
-        var a = session("A", at: 3, lead: true)
-        let b = session("B", at: 4, lead: true, under: a)
+        var a = session("A", at: 3)
+        let b = session("B", at: 4, under: a)
         a.parent = SessionParent(id: b.id, setAt: t0)
         let nested = SidebarTree.nest([child, a, b], starter: { _ in nil }, followsParent: true)
         // The loop is cut at its first session in the list: B stays under A.
@@ -61,8 +60,8 @@ struct SessionParentsTests {
     /// The sidebar index: each session under its effective parent, archived
     /// ones too, and every level once.
     @Test func theIndexHoldsEachSessionUnderItsParent() {
-        let director = session("Plan the spring release", at: 1, lead: true)
-        let docs = session("Docs refresh", at: 2, lead: true, under: director)
+        let director = session("Plan the spring release", at: 1)
+        let docs = session("Docs refresh", at: 2, under: director)
         let logo = session("Try a new logo", at: 3, under: docs)
         let old = session("Old task", at: 4, under: director, state: .archived)
         let plain = session("Tax line", at: 5)

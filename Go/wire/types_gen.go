@@ -9213,9 +9213,6 @@ type LineageCostNode struct {
 	// An issue's estimate when its work started (#3561), kept once made, for the estimate against the actual when it closes.
 	Estimate *LineageEstimateKept `json:"estimate,omitzero"`
 
-	// An epic's first landing forecast (#4526), kept once made, for the forecast against when it lands.
-	Forecast *LineageForecastKept `json:"forecast,omitzero"`
-
 	// A merged PR's files, by path, at most 100, as the forge said them when it merged (#4552), for the rework rate. Dropped 60 days after its merge.
 	Files []string `json:"files,omitzero"`
 
@@ -9337,7 +9334,7 @@ type LineageEndRequest struct {
 	Rel string `json:"rel"`
 }
 
-// lineage/estimate (#3559): what an issue or an epic will probably cost and take, from the closed issues like it on this machine (specs/3557-estimates/spec.md). An issue matches the closed issues with its type (bug or enhancement) and level (story, task, spike or bug); when fewer than 5 match, those with its type; then all of them (matchedBy says level, type or all). Only issues that closed with a merged PR that fixes them count, and no epic. Each figure is the median and the P10 to P90 range of the matches (8 in 10 like it land there), absent when fewer than 5 of them have it; with fewer than 5 closed issues in all there are no figures (closedIssues says how many there are). An epic adds up its open children by a simulation with a fixed seed: one match per child, 1,000 times. Its times follow its steps: the children of one step run at the same time, so a draw's time is the sum over the steps of its longest child. spent is what its closed children cost. landsAt is startAt (now when the request has none) plus the cycle time.
+// lineage/estimate (#3559): what an issue will probably cost and take, from the closed issues like it on this machine (specs/3557-estimates/spec.md). An issue matches the closed issues with its type (bug or enhancement) and level (story, task, spike or bug); when fewer than 5 match, those with its type; then all of them (matchedBy says level, type or all). Only issues that closed with a merged PR that fixes them count. Each figure is the median and the P10 to P90 range of the matches (8 in 10 like it land there), absent when fewer than 5 of them have it; with fewer than 5 closed issues in all there are no figures (closedIssues says how many there are). Estimates per epic are gone (#10156). landsAt is startAt (now when the request has none) plus the cycle time.
 type LineageEstimate struct {
 	Node LineageNode `json:"node"`
 
@@ -9347,16 +9344,13 @@ type LineageEstimate struct {
 	// epic, story, task, spike or bug, from its labels; absent with none.
 	Level *string `json:"level,omitzero"`
 
-	// An epic's child's step in its plan (forge/plan).
-	Step *int64 `json:"step,omitzero"`
-
 	// The closed issues there are to match, on this machine.
 	ClosedIssues int64 `json:"closedIssues"`
 
-	// An issue's rule: level (the same type and level), type or all. Absent for an epic, and with too few closed issues.
+	// An issue's rule: level (the same type and level), type or all. Absent with too few closed issues.
 	MatchedBy *string `json:"matchedBy,omitzero"`
 
-	// The closed issues the estimate used; for an epic, those its open children used, each once.
+	// The closed issues the estimate used.
 	Matches int64 `json:"matches"`
 
 	// Dollars, by currency, as LineageCost.cost.
@@ -9377,25 +9371,13 @@ type LineageEstimate struct {
 
 	LandsAt *LineageEstimateDates `json:"landsAt,omitzero"`
 
-	// An epic's children that are open.
-	OpenChildren *int64 `json:"openChildren,omitzero"`
-
-	// An epic's children that are closed.
-	ClosedChildren *int64 `json:"closedChildren,omitzero"`
-
-	// What an epic's closed children cost, each with the PRs that fix it.
-	Spent *LineageCost `json:"spent,omitzero"`
-
-	// An epic's open children, each estimated as an issue, in step order.
-	Children []LineageEstimate `json:"children,omitzero"`
-
-	// The estimate when work on it started (#3561), from the issues merged before then; absent before work starts. An issue's is kept in the cost store; an epic's is made from its plan's children, all open, at the epic's start.
+	// The estimate when work on it started (#3561), from the issues merged before then; absent before work starts. Kept in the cost store.
 	Kept *LineageEstimateKept `json:"kept,omitzero"`
 
-	// What a closed issue or epic took (#3561): an issue's own cost and its PRs'; an epic's, its own and every child's. Absent while open.
+	// What a closed issue or epic took (#3561): its own cost and its PRs'. Absent while open.
 	Actual *LineageCost `json:"actual,omitzero"`
 
-	// cost with the overhead loaded in (#4524), by currency: each figure times (1 + overhead.unlinkedRatio), and an epic's times (1 + overhead.epicRatio) too, as "direct $100, about $165 all in". Absent when cost is, or the overhead has no ratio.
+	// cost with the overhead loaded in (#4524), by currency: each figure times (1 + overhead.unlinkedRatio), as "direct $100, about $165 all in". Absent when cost is, or the overhead has no ratio.
 	Loaded map[string]LineageEstimateRange `json:"loaded,omitzero"`
 
 	// The overhead that loaded is made with (#4524), on this machine.
@@ -9468,7 +9450,7 @@ type LineageEstimateRange struct {
 	P90 float64 `json:"p90"`
 }
 
-// lineage/estimate (#3559): an issue or an epic, and when work on it starts, for landsAt (now when absent).
+// lineage/estimate (#3559): an issue, and when work on it starts, for landsAt (now when absent).
 type LineageEstimateRequest struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
@@ -9497,10 +9479,8 @@ type LineageFigures struct {
 	Delivery *LineageDelivery `json:"delivery,omitzero"`
 }
 
-// lineage/forecast (#4526; the method is specs/4533-forecasting/spec.md): what comes next, from this machine's totals. landings is the issues (not epics) that landed with a merged PR in the window of windowDays (14) before at, in the epic's repo when a node is asked for, else in every repo. milestone is the milestone asked for (#4620), whose landings are its repo's. lands is when the epic or the milestone lands; noForecast says why there is none (too little history, too few closed epics, nothing open). toComplete is the epic's estimate to complete, once three of its children closed with an estimate kept at their start. kept is the forecast kept on the epic's node, the first one made, so it can be scored when the epic lands. spend is what a week and a month cost at the window's pace, burn is each weekly allowance's pace, and serviceLevels is how long each level's issues took. Every figure says its window; a range is a probability, not a promise.
+// lineage/forecast (#4526; the method is specs/4533-forecasting/spec.md): what comes next, from this machine's totals. landings is the issues that landed with a merged PR in the window of windowDays (14) before at, in every repo, or in the milestone's repo when one is asked for. milestone is the milestone asked for (#4620). lands is when the milestone lands; noForecast says why there is none (too little history, nothing open). Forecasts per epic are gone (#10156). spend is what a week and a month cost at the window's pace, burn is each weekly allowance's pace, and serviceLevels is how long each level's issues took. Every figure says its window; a range is a probability, not a promise.
 type LineageForecast struct {
-	Node *LineageNode `json:"node,omitzero"`
-
 	Milestone *string `json:"milestone,omitzero"`
 
 	At Date `json:"at"`
@@ -9512,10 +9492,6 @@ type LineageForecast struct {
 	Lands *LineageForecastLands `json:"lands,omitzero"`
 
 	NoForecast *string `json:"noForecast,omitzero"`
-
-	ToComplete *LineageForecastToComplete `json:"toComplete,omitzero"`
-
-	Kept *LineageForecastKept `json:"kept,omitzero"`
 
 	Spend *LineageForecastSpend `json:"spend,omitzero"`
 
@@ -9568,22 +9544,7 @@ type LineageForecastBurn struct {
 	Lasts bool `json:"lasts"`
 }
 
-// An epic's landing forecast as it was made (#4526), kept once on its node, so it can be scored when the epic lands: the P50 and P85 dates, the window, the share and the open children then.
-type LineageForecastKept struct {
-	At Date `json:"at"`
-
-	P50 Date `json:"p50"`
-
-	P85 Date `json:"p85"`
-
-	WindowDays int64 `json:"windowDays"`
-
-	Share float64 `json:"share"`
-
-	Open int64 `json:"open"`
-}
-
-// When an epic lands (#4526, method H of specs/4533-forecasting/spec.md): a Monte Carlo of 1,000 draws with a fixed seed, each resampling hours of the window and keeping each landing in an hour with the chance share, until the open children are done. p50 and p85 are dates. share is the median share of the folder's landings that the closed epics had over their lives, from groups of them. open and closed are the children as the plan says now, with no growth for children not filed yet; stepsLeft is the blocked-by steps of the open ones, as context only: they do not enter the dates. For a milestone (#4620), open and closed are its items in the store, the share is the closed milestones', stepsLeft is 0, and growing says that less than half of its items have landed, so its scope is still growing (a milestone grows about 5× after its first issue): the dates are a floor.
+// When a milestone lands (#4620, method H of specs/4533-forecasting/spec.md): a Monte Carlo of 1,000 draws with a fixed seed, each resampling hours of the window and keeping each landing in an hour with the chance share, until its open items are done. p50 and p85 are dates. open and closed are its items in the store, share is the closed milestones' median share of the folder's landings over their lives, from groups of them, stepsLeft is 0, and growing says that less than half of its items have landed, so its scope is still growing (a milestone grows about 5× after its first issue): the dates are a floor.
 type LineageForecastLands struct {
 	Growing *bool `json:"growing,omitzero"`
 
@@ -9602,12 +9563,10 @@ type LineageForecastLands struct {
 	Groups int64 `json:"groups"`
 }
 
-// lineage/forecast (#4526): an epic, for when it lands and its estimate to complete; or a milestone (#4620), by name, for when it lands, in folder's repo (any repo without one); without either, only the spend, the burn and the service levels, over every repo. whatIf (#4531) asks for the same figures with another lane limit or runtime mix; a what-if forecast is never kept.
+// lineage/forecast (#4526): a milestone (#4620), by name, for when it lands, in folder's repo (any repo without one); without one, only the spend, the burn and the service levels, over every repo. whatIf (#4531) asks for the same figures with another lane limit or runtime mix. Forecasts per epic are gone (#10156).
 type LineageForecastRequest struct {
 	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
-
-	Node *LineageNode `json:"node,omitzero"`
 
 	// A milestone's name (#4620): its items are the store's issues in it. Not with node.
 	Milestone *string `json:"milestone,omitzero"`
@@ -9652,20 +9611,6 @@ type LineageForecastSpend struct {
 
 	// month, loaded as loadedWeek is.
 	LoadedMonth map[string]LineageEstimateRange `json:"loadedMonth,omitzero"`
-}
-
-// An epic's estimate to complete (#4526): dollars by currency, P10 to P90, for its open children and the lead. Each child's estimate is drawn from its matches and scaled by one factor per draw, shared by every child, lognormal from the closed children's actual over their kept estimate (ratio is its median, from closed of them). The lead's term is the epic's own cost over its closed children's, leadRatio, times the children's.
-type LineageForecastToComplete struct {
-	Cost map[string]LineageEstimateRange `json:"cost"`
-
-	Ratio float64 `json:"ratio"`
-
-	Closed int64 `json:"closed"`
-
-	LeadRatio float64 `json:"leadRatio"`
-
-	// cost with the overhead loaded in (#4524): times (1 + overhead.unlinkedRatio). The lead is in cost already, so not the epic ratio. Absent with no ratio.
-	Loaded map[string]LineageEstimateRange `json:"loaded,omitzero"`
 }
 
 // A what-if for lineage/forecast (#4531): lanes is a lane limit (below 1 is as the window ran), and mix is a runtime mix, each runtime's share of the working hours, scaled to add up to 1. Absent, each is as the window ran.
@@ -9786,26 +9731,6 @@ type LineagePRCI struct {
 	GreenAt *Date `json:"greenAt,omitzero"`
 }
 
-// lineage/plan (#7074): the cost rollups and direct session links for the requested children, in request order.
-type LineagePlan struct {
-	Children []LineagePlanChild `json:"children"`
-}
-
-// The cost and direct session links of one child. The rollup names the child.
-type LineagePlanChild struct {
-	Cost LineageCostRollup `json:"cost"`
-
-	Links []LineageLink `json:"links"`
-}
-
-// lineage/plan (#7074): the issue nodes in an epic's plan, at most 500.
-type LineagePlanRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Nodes []LineageNode `json:"nodes"`
-}
-
 // A node's title, state and labels from its connector (#3089), resolved and cached on the daemon so a lineage renderer shows "Fix flaky test" rather than its ref. state is open, closed or merged (a pull request's; an issue's is open or closed); absent when the connector does not say. labels is empty when it has none. Resolved for a GitHub or GitLab issue or pull request only; Linear and releases are not resolved yet.
 type LineageResolved struct {
 	Title string `json:"title"`
@@ -9831,14 +9756,7 @@ type LineageRuntimeCount struct {
 	Sessions int64 `json:"sessions"`
 }
 
-// One heading of a search for an epic (#3900): the epic or one of its sub-issues, and its title, absent while the host has not resolved it.
-type LineageSessionIssue struct {
-	Node LineageNode `json:"node"`
-
-	Title *string `json:"title,omitzero"`
-}
-
-// A session on the issue, and the issue it is on: the one asked for, or one of its sub-issues. A session on a PR is on the issue the PR fixes.
+// A session on the issue, and the issue it is on: the one asked for. A session on a PR is on the issue the PR fixes.
 type LineageSessionMatch struct {
 	AgentID UUID `json:"agentID"`
 
@@ -9896,12 +9814,9 @@ func (v *LineageSessionStateName) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// The sessions on this machine that lineage links to the issue, to its sub-issues or to their PRs, each once, on the first issue in issues they came by. limited says there were more sub-issues or sessions than are counted.
+// The sessions on this machine that lineage links to the issue or to its PRs, each once. limited says there were more sessions than are counted. Sub-issues are not searched (#10156).
 type LineageSessions struct {
 	Matches []LineageSessionMatch `json:"matches"`
-
-	// The issue asked for, then its sub-issues in the epic's order (#3900), each once, with its title when the host has it: the headings a search for an epic groups its sessions under. Only the issue asked for when it has no sub-issues; absent from a host too old to say.
-	Issues []LineageSessionIssue `json:"issues,omitzero"`
 
 	Limited *bool `json:"limited,omitzero"`
 }
@@ -9929,19 +9844,6 @@ type LineageSessionsRequest struct {
 	Project *string `json:"project,omitzero"`
 
 	Number int64 `json:"number"`
-}
-
-type LineageSetEpicEstimateRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Node LineageNode `json:"node"`
-
-	// A positive amount in US dollars.
-	Dollars float64 `json:"dollars"`
-
-	// Hours of work. Zero or more.
-	Hours float64 `json:"hours"`
 }
 
 // A session node's change of state, and when (#4275), as lineage/sync sends it. Only the ref, the state and the time: no title or text (principle 7).
@@ -16859,17 +16761,6 @@ type ReportExport struct {
 	Format ReportFormat `json:"format"`
 }
 
-// How the kept landing forecasts scored (#4528): of the epics that landed in the range with a forecast kept on their node (lineage/forecast's first one, #4526), how many landed by its P50 date and by its P85 date. A good P85 holds about 85% of the time, and a P50 about half. errorDays is the median of how many days the P50 date was off by. An epic lands when the last PR of it or its children merges.
-type ReportForecastScore struct {
-	Epics int64 `json:"epics"`
-
-	P50Held int64 `json:"p50Held"`
-
-	P85Held int64 `json:"p85Held"`
-
-	ErrorDays *float64 `json:"errorDays,omitzero"`
-}
-
 type ReportFormat string
 
 const ReportFormatCsv ReportFormat = "csv"
@@ -17226,12 +17117,6 @@ type ReportValue struct {
 	CycleTimeSeconds *float64 `json:"cycleTimeSeconds,omitzero"`
 
 	EstimateError *ReportEstimateError `json:"estimateError,omitzero"`
-
-	// How the kept landing forecasts of the epics that landed in the range scored (#4528); absent when none had one.
-	ForecastScore *ReportForecastScore `json:"forecastScore,omitzero"`
-
-	// The open epics in the scope (#4528), the most recently changed first, at most 20, so Reports ▸ Planning can ask lineage/forecast when each lands.
-	OpenEpics []LineageNode `json:"openEpics,omitzero"`
 
 	// The scope's delivery figures (#4555, epic #4551), a repo each: the repos with the most PRs merged in the 28 days to now, at most 3, the most first, whatever the range. Absent from a control plane before it; empty when no repo had a merge.
 	Delivery []ReportDelivery `json:"delivery,omitzero"`

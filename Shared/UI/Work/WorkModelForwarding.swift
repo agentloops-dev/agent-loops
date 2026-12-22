@@ -70,7 +70,4 @@ extension WorkModelForwarding {
         await workBase.lineageEstimate(node, on: host)
     }
 
-    func lineageForecast(_ node: DaemonAPI.LineageNode, on host: MachineRef) async -> DaemonAPI.LineageForecast? {
-        await workBase.lineageForecast(node, on: host)
-    }
 }

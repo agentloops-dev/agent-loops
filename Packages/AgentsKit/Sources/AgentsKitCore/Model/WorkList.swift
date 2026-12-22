@@ -163,7 +163,7 @@ public enum WorkList {
                       stateReason: item.stateReason, avatar: item.authorAvatar, created: item.createdAt, closed: item.closedAt)
             priority = item.priority
             priorityName = item.priorityName
-            onHold = WorkPlan.onHold(item)
+            onHold = WorkWords.onHold(item)
         }
 
         /// A row lineage alone knows: a release, named by its tag until the forge names it (#4426).
@@ -638,7 +638,7 @@ public enum WorkList {
     public static func sideLabels(_ labels: [DaemonAPI.ForgeLabel]) -> [DaemonAPI.ForgeLabel] {
         labels.filter { label in
             let name = label.name.lowercased()
-            if name.hasPrefix("priority:"), WorkPlan.priorityWords(String(name.dropFirst("priority:".count))) != nil {
+            if name.hasPrefix("priority:"), WorkWords.priorityWords(String(name.dropFirst("priority:".count))) != nil {
                 return false
             }
             return name != "on hold" && name != "on-hold"

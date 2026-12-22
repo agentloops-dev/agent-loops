@@ -7,34 +7,11 @@ import os
 extension AppModel {
     // MARK: Lineage
 
-    /// What a node is linked to, on a host (#3087): an epic's plan reads its children's links.
+    /// What a node is linked to, on a host (#3087).
     func lineageWalk(_ node: DaemonAPI.LineageNode, depth: Int, on host: MachineRef) async throws -> DaemonAPI.LineageGraph {
         try await client(for: host).call(DaemonAPI.Method.lineageWalk,
                                          DaemonAPI.LineageNodeRequest(node: node, depth: depth),
                                          returning: DaemonAPI.LineageGraph.self)
-    }
-
-    /// Ask a lead's host for its epic's progress when its state, labels or work refs changed. A call
-    /// that fails keeps what the row said: the next wake asks again.
-    func loadLeadProgress(_ agent: Agent) async {
-        guard let turn = LeadProgress.turn(agent), agent.state != .archived, leadAsked[agent.id] != turn,
-              self.agent(agent.id, has: Capability.lineage1), self.agent(agent.id, has: Capability.forge1) else { return }
-        leadAsked[agent.id] = turn
-        let host = host(ofAgent: agent.id)
-        guard let walked = try? await client(for: host).call(
-            DaemonAPI.Method.lineageWalk,
-            DaemonAPI.LineageNodeRequest(node: LineageList.node(ofSession: agent.id), depth: 1),
-            returning: DaemonAPI.LineageGraph.self), leadAsked[agent.id] == turn else { return }
-        guard let epic = LeadProgress.epic(of: agent.id, in: walked.links) else {
-            if leadProgress[agent.id] != nil { leadProgress[agent.id] = nil }
-            return
-        }
-        guard let plan = try? await client(for: host).call(DaemonAPI.Method.forgePlan, DaemonAPI.ForgePlanRequest(node: epic),
-                                                           returning: DaemonAPI.ForgePlan.self) else { return }
-        guard leadAsked[agent.id] == turn else { return }
-        // Every lead's row reads this table: write it only when the words change (#10079).
-        let words = LeadProgress.words(plan)
-        if leadProgress[agent.id] != words { leadProgress[agent.id] = words }
     }
 
     /// Read a session's pull request work refs (#9943) when its refs or its state changed: the
@@ -80,10 +57,6 @@ extension AppModel {
                                           returning: DaemonAPI.LineageEstimate.self)
     }
 
-    func lineageForecast(_ node: DaemonAPI.LineageNode, on host: MachineRef) async -> DaemonAPI.LineageForecast? {
-        try? await client(for: host).call(DaemonAPI.Method.lineageForecast, DaemonAPI.LineageForecastRequest(node: node),
-                                          returning: DaemonAPI.LineageForecast.self)
-    }
 
     /// The machines that keep links (#3157), for an Issue page's estimate and an epic's plan: This
     /// Mac first, then the rest by name. Empty without a control plane, where there is only one.

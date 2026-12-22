@@ -316,21 +316,19 @@ machines' copies of one node add up, as each banked its own turns.
 - **What comes next** (#4528), from `lineage/forecast` (#4526) on the person's own machines,
   whatever the scope: each weekly allowance's burn (when it runs out at this pace, or that it
   lasts to the reset; the newest reading from any machine), what a week and a month cost at the
-  window's pace with the loaded figure beside it, each level's service level (P50 and P85
-  cycle time), and when each open epic of the scope lands (P50 and P85, with its estimate to
-  complete, direct and all in). The spend, service levels and epics are from this Mac when it
-  has landings, else the machine with the most. `specs/4533-forecasting/spec.md` has the method.
+  window's pace with the loaded figure beside it, and each level's service level (P50 and P85
+  cycle time). Forecasts per epic went with #10156. The spend and service levels are from this
+  Mac when it has landings, else the machine with the most. `specs/4533-forecasting/spec.md` has the method.
 - **What if** (#4531): a lane limit (1 to 10) and each runtime's share of the working hours
   (0% to 100%, the others share the rest), sent as `whatIf` to every machine's
-  `lineage/forecast`, so every date, spend, burn and estimate to complete above is the
+  `lineage/forecast`, so every date, spend and burn above is the
   what-if's. Under them, what the window ran with (`assumes`: the issues in flight in an
   average hour and at most, and each runtime's share and cost an hour) and what the picks moved
   (`whatIf`). A lane limit moves the dates and the dollars; a mix moves the dollars only. A
   what-if is never kept or scored.
 - **How the estimates and forecasts scored** (#3561, #4525, #4528): the estimates' error, how
-  often their P10–P90 range held, the landing date's error, and how often the epics' kept
-  landing forecasts held their P50 and P85 dates (`forecastScore`, over the epics whose last PR
-  merged in the range).
+  often their P10–P90 range held, and the landing date's error. The epics' landing forecast
+  score went with #10156.
 - **Issues and Releases:** each one's cost (its own and its PRs'), how its PRs ended, its
   waste and lead time, the most costly first, at most 100 each. Milestones went with #3878. On the Mac a GitHub one is a
   link.
@@ -427,7 +425,7 @@ machines' copies of one node add up, as each banked its own turns.
   `waits`, `workflowRuns`, `workflowFailures`; blank from a machine before #2019).
 
 - `reports/value` (#2351) with a range and a scope: Reports ▸ Delivery, Forecast and Estimates (`ReportValue`), with
-  `forecastScore` and `openEpics` (#4528), and `delivery` (#4555): a `ReportDelivery` a repo.
+  and `delivery` (#4555): a `ReportDelivery` a repo.
 - `reports/costCentres` and `reports/setCostCentres` (#5520): the organisation's cost
   centres and their dated rules. Admins only.
 - `reports/statement` (#5526) with a month, a scope and, for the organisation, a centre: the

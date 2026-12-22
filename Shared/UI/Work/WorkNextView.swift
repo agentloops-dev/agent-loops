@@ -920,7 +920,7 @@ private struct IssueRow<Fixes: View>: View {
 
     var body: some View {
         let item = row.item
-        let line = WorkPlan.issueValues(labels: item.labels, priority: item.priority, name: item.priorityName)
+        let line = WorkWords.issueValues(labels: item.labels, priority: item.priority, name: item.priorityName)
         let layout = narrow
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Paper.Space.s))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 8))

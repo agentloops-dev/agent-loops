@@ -76,10 +76,6 @@ struct AgentRow: View {
                     .opacity(model.hostUnreachable(agent.host) ? 0.55 : 1)
             }
         }
-            // A lead asks for its epic's progress again each time it wakes (#3270).
-            .task(id: LeadProgress.turn(agent)) {
-                await model.loadLeadProgress(agent)
-            }
             // A quiet row reads its pull requests when its refs or its state change (#9943).
             .task(id: dotRows ? SessionPulls.turn(agent) : nil) {
                 guard dotRows else { return }
@@ -154,16 +150,6 @@ struct AgentRow: View {
                                 .lineLimit(1)
                         }
                     }
-                    }
-                    // A lead's epic, done of all its children (#3270): whole after the
-                    // title, which is cut first.
-                    if let progress = model.leadProgress[agent.id] {
-                        Text("· \(progress)")
-                            .appText(isCompact ? .supporting : .reading)
-                            .foregroundStyle(Paper.secondary)
-                            .lineLimit(1)
-                            .fixedSize()
-                            .accessibilityLabel(LeadProgress.spoken(progress))
                     }
                     // High or low (#5849), as the Work rows mark an issue's (#5690): medium and
                     // none are the usual and show nothing. Whole after the title, which is cut first.
@@ -528,7 +514,6 @@ struct AgentRow: View {
     /// What VoiceOver says after the title.
     private var paperState: String {
         var words = [StatusShape.words(row: agent, isComingBack: isComingBack)]
-        if let progress = model.leadProgress[agent.id] { words.append(LeadProgress.spoken(progress)) }
         if let level = tree?.spokenLevel { words.append(level) }
         return words.joined(separator: ", ")
     }

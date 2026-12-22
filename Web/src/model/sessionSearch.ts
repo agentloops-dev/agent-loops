@@ -1,4 +1,4 @@
-import type { Agent, LineageSessionIssue } from "../protocol/generated";
+import type { Agent } from "../protocol/generated";
 
 export interface SessionQuery {
   /** The issue the search names (#3899): `#3465`, `issue:#3465` or `issue:3465`, as a word of its own. */
@@ -8,10 +8,8 @@ export interface SessionQuery {
   said?: Readonly<Record<string, string>>;
   /** The sessions a host's list page matched for the plain words. */
   found?: ReadonlySet<string> | undefined;
-  /** The sessions Lineage links to the issue, its sub-issues or their PRs, by id (lineage/sessions, #3899). */
+  /** The sessions Lineage links to the issue or its PRs, by id (lineage/sessions, #3899). */
   onIssue?: Readonly<Record<string, unknown>>;
-  /** The issue, then its sub-issues in the epic's order, as the hosts said them (lineage/sessions, #3900). */
-  issueHeadings?: readonly LineageSessionIssue[];
 }
 
 /** A search can name an issue with `#<n>`. The remaining words match session text. */

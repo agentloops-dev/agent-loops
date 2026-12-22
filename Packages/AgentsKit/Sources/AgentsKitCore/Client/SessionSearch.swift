@@ -91,37 +91,24 @@ public enum SessionSearch {
 
 /// What the hosts found for one search's words (#9213): the sessions whose prompts or replies
 /// hold the words and the line (`agents/said`, #1585), and for `#<n>` the sessions on that
-/// issue, its sub-issues and their PRs, with the issue each is on (`lineage/sessions`, #3899).
+/// issue and its PRs, with the issue each is on (`lineage/sessions`, #3899).
 public struct SessionSearchFinds: Equatable, Sendable {
     /// The line each session said that holds the words.
     public var saidLines: [UUID: String] = [:]
     /// The issue each session the hosts found for `#<n>` is on.
     public var issueSessions: [UUID: DaemonAPI.LineageNode] = [:]
-    /// The issue, then its sub-issues in the epic's order, from each host that said them, each
-    /// once (#3900). More than one is an epic, whose sessions the sidebar groups under them
-    /// (`SidebarIssueGroups`).
-    public var issueHeadings: [DaemonAPI.LineageSessionIssue] = []
     /// For plain words: the sessions a host's `agents/list{query}` sent, which it matched by
     /// what was said too (#9212). A page past `agents/said`'s lines still lists them.
     public var found: Set<UUID> = []
 
-    public init(saidLines: [UUID: String] = [:], issueSessions: [UUID: DaemonAPI.LineageNode] = [:],
-                issueHeadings: [DaemonAPI.LineageSessionIssue] = []) {
+    public init(saidLines: [UUID: String] = [:], issueSessions: [UUID: DaemonAPI.LineageNode] = [:]) {
         self.saidLines = saidLines
         self.issueSessions = issueSessions
-        self.issueHeadings = issueHeadings
     }
 
-    /// Takes in a host's answer to `lineage/sessions` (#3899, #3900).
+    /// Takes in a host's answer to `lineage/sessions` (#3899).
     mutating func noteIssueSessions(_ answer: DaemonAPI.LineageSessions) {
         for match in answer.matches { issueSessions[match.agentID] = match.on }
-        for issue in answer.issues ?? [] {
-            if let at = issueHeadings.firstIndex(where: { $0.node == issue.node }) {
-                if issueHeadings[at].title == nil { issueHeadings[at].title = issue.title }
-            } else {
-                issueHeadings.append(issue)
-            }
-        }
     }
 }
 

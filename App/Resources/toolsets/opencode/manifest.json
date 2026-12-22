@@ -5,68 +5,68 @@
     "darwin-aarch64": {
       "arguments": [],
       "command": "opencode",
-      "sha256": "f24bb17c7176a9064827b5098d953583aed4df89b01432ae99abfe3e6068e5ca",
-      "size": 118286994,
-      "url": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-darwin-arm64.zip"
+      "sha256": "bb743972e90a818371c432e7076646b7fb2872b94c8b3ebd31717de4c636253d",
+      "size": 114364389,
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.6.6/opencode-darwin-arm64.zip"
     },
     "darwin-x86_64": {
       "arguments": [],
       "command": "opencode",
-      "sha256": "efc0f085c91830c1de26c9022b1e0f4e620695a66f0ff4dc6070afa0236d14a2",
-      "size": 118561340,
-      "url": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-darwin-x64.zip"
+      "sha256": "2a428599e550cfd22b70a761c16d06b83f3e77f60ff6e136457e9bff33131caa",
+      "size": 114622692,
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.6.6/opencode-darwin-x64.zip"
     },
     "darwin-x86_64-baseline": {
       "arguments": [],
       "command": "opencode",
-      "sha256": "7229c7d222331360dd647ec8adb158866a53f7ee8918dfecff12e72f1ca4b437",
-      "size": 118561343,
-      "url": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-darwin-x64-baseline.zip"
+      "sha256": "49824b8285542ca3fa1650b0292ac67cc907b7b8371fa81c910281db9573043f",
+      "size": 114622696,
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.6.6/opencode-darwin-x64-baseline.zip"
     },
     "linux-aarch64": {
       "arguments": [],
       "command": "opencode",
-      "sha256": "6afc1b953127381518082622e338aec53d4f11f4840d99c3123e3b8845f23372",
-      "size": 132082464,
-      "url": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-linux-arm64.tar.gz"
+      "sha256": "503b9673ef2d38ff0ac9253388b9eb51a239d7d11af2fc8388d9872e0a67bba2",
+      "size": 128178443,
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.6.6/opencode-linux-arm64.tar.gz"
     },
     "linux-aarch64-musl": {
       "arguments": [],
       "command": "opencode",
-      "sha256": "befa94dd732dbb13cfc10c01bb5c84cba25885ee82b4fa8edf656d6958ff96d7",
-      "size": 130989675,
-      "url": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-linux-arm64-musl.tar.gz"
+      "sha256": "adeb76353e16f91794f16ee5c3c7caf547d3af40d598fe6e85a7b4256a9f9ee4",
+      "size": 127089215,
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.6.6/opencode-linux-arm64-musl.tar.gz"
     },
     "linux-x86_64": {
       "arguments": [],
       "command": "opencode",
-      "sha256": "44fb9fb3de611c98ea42a1f5b5fc016952044f69afafd392b86f867b64291def",
-      "size": 134247627,
-      "url": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-linux-x64.tar.gz"
+      "sha256": "66c939505a2f03124afbe472501be419ab12c41458563ae09932c8bc6aa5072e",
+      "size": 130344867,
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.6.6/opencode-linux-x64.tar.gz"
     },
     "linux-x86_64-baseline": {
       "arguments": [],
       "command": "opencode",
-      "sha256": "44fb9fb3de611c98ea42a1f5b5fc016952044f69afafd392b86f867b64291def",
-      "size": 134247627,
-      "url": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-linux-x64-baseline.tar.gz"
+      "sha256": "66c939505a2f03124afbe472501be419ab12c41458563ae09932c8bc6aa5072e",
+      "size": 130344867,
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.6.6/opencode-linux-x64-baseline.tar.gz"
     },
     "linux-x86_64-baseline-musl": {
       "arguments": [],
       "command": "opencode",
-      "sha256": "f63eb18f629813fa5a79585c054964bbb85d28423a70ca2602d1949b43c16ed2",
-      "size": 133692939,
-      "url": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-linux-x64-baseline-musl.tar.gz"
+      "sha256": "117d1541f8474e1d0f3d1eac39e021d2797edd445f57a27ced0489a1dcab5ac3",
+      "size": 129808191,
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.6.6/opencode-linux-x64-baseline-musl.tar.gz"
     },
     "linux-x86_64-musl": {
       "arguments": [],
       "command": "opencode",
-      "sha256": "f63eb18f629813fa5a79585c054964bbb85d28423a70ca2602d1949b43c16ed2",
-      "size": 133692939,
-      "url": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-linux-x64-musl.tar.gz"
+      "sha256": "117d1541f8474e1d0f3d1eac39e021d2797edd445f57a27ced0489a1dcab5ac3",
+      "size": 129808191,
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.6.6/opencode-linux-x64-musl.tar.gz"
     }
   },
   "runtimeID": "opencode",
-  "source": "github:anomalyco/opencode@v2.5.1",
-  "version": "2.5.1"
+  "source": "github:anomalyco/opencode@v2.6.6",
+  "version": "2.6.6"
 }

@@ -30,8 +30,7 @@ import { liveInRows, notLiveYet } from "../model/deployRows";
 import { DeployRows } from "./WorkDeploys";
 import { buildsRunLinkHelp, buildsRunLinkQuery } from "../model/builds";
 import { costWords, nodeName, spent } from "../model/value";
-import { actualWords, estimateLine, estimateRangeWords, estimateSpentWords, showsEstimate } from "../model/estimate";
-import { forecastHelp, keptHelp, keptLine, landsLine, toCompleteLine } from "../model/forecast";
+import { actualWords, estimateLine, estimateRangeWords } from "../model/estimate";
 import { offerStart } from "./NewAgent";
 import { ago } from "../model/connectorSetup";
 import { fromWireDate } from "../protocol/dates";
@@ -45,13 +44,12 @@ import { ForgeTitle } from "../render/ForgeTitle";
 import {
   Avatar, EmptyState, ErrorStrip, FilterMenu, LabelChip, PlaceholderRows, RefreshButton, StateIcon, WorkFooter, picture, type MenuChoice, type ReadPicture,
 } from "./WorkParts";
-import { footerState, listBody, oldestRead, pageFooterState } from "../model/workFooter";
+import { footerState, listBody, pageFooterState } from "../model/workFooter";
 import { WorkChecksPage, WorkCommentBox, WorkFilesChanged, WorkLabelsPicker, WorkMergeBox, WorkStatusMenu } from "./WorkActions";
 import { WorkFilesPage } from "./WorkFilesPage";
 import { branchWords, mergeBox, mergedStrip, offers, pullStateWords, reviewersWords } from "../model/workPull";
-import { type PlanRead, WorkPlan } from "./WorkPlan";
 import { WorkDocs } from "./Docs";
-import { hasPlan, planSessions } from "../model/epicPlan";
+import { nodeSessions } from "../model/workSessions";
 import {
   couldNotSetPriority, holdToggleWords, priorityChoiceWords, priorityChoices, priorityTitle, issueValues, sideLabels,
 } from "../model/forgeNextOrder";
@@ -458,11 +456,8 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
   const fromDevice = useSignal(false);
   /** When the item on screen was read (#5142): this device's copy's time, or the last read that worked. */
   const detailAt = useSignal<number | undefined>(undefined);
-  /** The Plan's read, while the page shows one (#5971): the footer says the item's and the plan's together. */
-  const planRead = useSignal<PlanRead | undefined>(undefined);
   const older = useSignal(false);
   const estimate = useSignal<LineageEstimate | null>(null);
-  const forecast = useSignal<LineageForecast | null>(null);
   const pipeline = useSignal<PipelineStep[]>([]);
   /** The pipeline's walk, for a pull request's Live in (#5243); null until it comes. */
   const walked = useSignal<LineageGraph | null>(null);
@@ -545,20 +540,6 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
     return () => { current = false; };
   }, [kind, ref, lineageHost, isIssue, isOpen, asked.value]);
   const actual = estimate.value && !isOpen ? actualWords(estimate.value) : undefined;
-  // An epic's forecast (#4527): when an open one lands and what it costs to complete, and a closed one's first
-  // forecast against when it landed. A standing epic never lands (#3662).
-  const forecasts = isIssue && !!detail.value && hasPlan(detail.value.got.item) && detail.value.got.item.standing !== true;
-  useEffect(() => {
-    let current = true;
-    forecast.value = null;
-    if (!lineageHost || !forecasts) return;
-    void store.link.call("lineage/forecast", { node }, lineageHost).then((r) => { if (current) forecast.value = r; }, () => {});
-    return () => { current = false; };
-  }, [kind, ref, lineageHost, forecasts, isOpen, asked.value]);
-  const f = forecasts ? forecast.value : null;
-  const forecastLines = !f ? [] : isOpen ? [landsLine(f), toCompleteLine(f)].filter((l) => l !== undefined)
-    : [keptLine(f, detail.value?.got.item.closedAt)].filter((l) => l !== undefined);
-  const forecastTitle = f ? isOpen ? forecastHelp(f) : keptHelp(f) : undefined;
   // The outer loop in reach (#3588): its releases, CI runs, deploys and health, and what it came from.
   useEffect(() => {
     let current = true;
@@ -578,7 +559,7 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
     void Promise.all([
       store.link.call("lineage/cost", { node }, lineageHost).catch(() => undefined),
       store.link.call("lineage/walk", { node }, lineageHost).catch(() => undefined),
-    ]).then(([cost, walk]) => { if (current) lineageGot.value = { cost, sessions: planSessions(node, walk?.links ?? [], cost) }; });
+    ]).then(([cost, walk]) => { if (current) lineageGot.value = { cost, sessions: nodeSessions(node, walk?.links ?? [], cost) }; });
     return () => { current = false; };
   }, [kind, ref, lineageHost, hasDetail, asked.value]);
 
@@ -598,12 +579,10 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
   };
   // None while the page is this device's copy (#4930): a write acts on the machine's own answer.
   const writes = detail.value !== null && !fromDevice.value && store.has(detail.value.host, Capability.forgeWrite1);
-  // The footer (#5971, as the Mac's #5970): what runs or failed of the item and its Plan, else from this device's copy;
-  // Last update the older of the item's and the Plan's reads.
-  const planNow = planRead.value;
-  const footer = pageFooterState(detail.value !== null, reading.value || planNow?.reading === true, fromDevice.value || planNow?.fromDevice === true,
-    [forgeProblem.value, planNow?.problem ?? null].filter((x): x is string => x !== null));
-  const shownAt = detail.value ? oldestRead(planNow ? [detailAt.value, planNow.at] : [detailAt.value]) : undefined;
+  // The footer (#5971, as the Mac's #5970): what runs or failed of the item, else from this device's copy.
+  const footer = pageFooterState(detail.value !== null, reading.value, fromDevice.value,
+    [forgeProblem.value].filter((x): x is string => x !== null));
+  const shownAt = detail.value ? detailAt.value : undefined;
   // A write from the header or the side panel (the status menu, a label); what it did is the line under the comment box.
   const act = async (method: "forge/close" | "forge/label", params: ForgeCloseRequest | ForgeLabelRequest) => {
     const host = detail.value?.host;
@@ -694,9 +673,8 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
   const cost = lineageGot.value?.cost && spent(lineageGot.value.cost.total) ? costWords(lineageGot.value.cost.total) : undefined;
   const sessions = lineageGot.value?.sessions ?? [];
   const counts = lineageCountWords(cost, sessions.length);
-  const showsEst = estimate.value && isOpen && showsEstimate(estimate.value);
-  const spentWords = estimate.value ? estimateSpentWords(estimate.value) : undefined;
-  const hasLineage = counts !== "" || showsEst || actual !== undefined || forecastLines.length > 0 || pipeline.value.length > 0;
+  const showsEst = estimate.value && isOpen;
+  const hasLineage = counts !== "" || showsEst || actual !== undefined || pipeline.value.length > 0;
   const session = (id: string) => <WorkSession key={id} store={store} id={id} />;
 
   const nothingRead = !detail.value && forgeProblem.value !== null;
@@ -809,11 +787,6 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
         </aside>
       )}
       <div class="work-main">
-        {detail.value && hasPlan(detail.value.got.item) && (
-          <WorkPlan store={store} host={detail.value.host} lineageHost={lineageHost} detail={detail.value.got} asked={asked.value}
-            estimates={estimate.value?.children ?? []}
-            writes={writes} waiting={fromDevice.value} wrote={() => void reread()} onRead={(r) => { planRead.value = r; }} />
-        )}
         {loading && (
           <div class="work-timeline" aria-hidden="true">
             <div class="work-comment placeholder"><span class="work-avatar" /><div class="work-comment-main">
@@ -889,10 +862,9 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
               {sessions.map(session)}
               {showsEst && estimate.value && (
                 <span class="quiet small work-estimate" title={estimateRangeWords(estimate.value)}>
-                  {[estimateLine(estimate.value), ...spentWords ? [spentWords] : []].join(" · ")}</span>
+                  {estimateLine(estimate.value)}</span>
               )}
               {!isOpen && actual && <span class="quiet small">{actual}</span>}
-              {forecastLines.map((line) => <span key={line} class="quiet small work-forecast" title={forecastTitle}>{line}</span>)}
               {pipeline.value.length > 0 && <PipelineLine steps={pipeline.value} kind={node.kind} />}
             </SideSection>
           )}

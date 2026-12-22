@@ -28,7 +28,7 @@ struct WorkItemRow: View {
         let number = issue ? WorkList.shortRef(row.node.ref) : nil
         let title = number.flatMap { plainTitle.hasSuffix($0) ? String(plainTitle.dropLast($0.count)).trimmingCharacters(in: .whitespaces) : nil }
             ?? plainTitle
-        let detail = issue ? WorkPlan.issueValues(labels: row.labels, priority: row.priority, name: row.priorityName)
+        let detail = issue ? WorkWords.issueValues(labels: row.labels, priority: row.priority, name: row.priorityName)
             : WorkLook.rowLine(row, compact: true)
         PaperRow(title, place: issue ? number : (several ? WorkList.repoName(row.repo) : nil),
                  detail: detail.isEmpty ? nil : detail, size: .reading,
@@ -38,7 +38,7 @@ struct WorkItemRow: View {
         } trailing: {
             HStack(spacing: Paper.Space.s) {
                 if row.onHold {
-                    Text(WorkPlan.onHoldWords).appText(.fine).foregroundStyle(Paper.secondary)
+                    Text(WorkWords.onHoldWords).appText(.fine).foregroundStyle(Paper.secondary)
                 }
                 if latest { WorkReleaseChip.latest }
                 sessionMark
@@ -70,7 +70,7 @@ struct WorkItemRow: View {
     /// What VoiceOver says after the title: the state, or "Waits for you" first.
     private var stateWords: String? {
         if waits { return WorkSessions.rowWords(.waitingOnUser) }
-        if row.onHold { return WorkPlan.onHoldWords }
+        if row.onHold { return WorkWords.onHoldWords }
         return WorkLook.glyph(kind: row.node.kind, state: row.state, draft: row.draft, stateReason: row.stateReason)?
             .accessibilityLabel ?? (row.node.kind == "release" ? "Release" : nil)
     }

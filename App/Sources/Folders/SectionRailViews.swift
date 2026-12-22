@@ -843,7 +843,6 @@ struct SectionSearchFinds {
         var ids = Set<UUID>()
         for fold in folds {
             ids.formUnion((fold.pinned + fold.sessions + fold.archived).map(\.id))
-            for group in fold.issueGroups { ids.formUnion(group.sessions.map(\.id)) }
         }
         return ids.count
     }

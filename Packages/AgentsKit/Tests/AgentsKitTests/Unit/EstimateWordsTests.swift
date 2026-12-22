@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import AgentsKitCore
 
-/// #3560: the estimate on Work's issue and epic pages, as `Web/test/estimate.test.mjs` has it.
+/// #3560: the estimate on Work's issue page, as `Web/test/estimate.test.mjs` has it.
 @Suite("Estimate words")
 struct EstimateWordsTests {
     typealias Range = DaemonAPI.LineageEstimateRange
@@ -17,8 +17,6 @@ struct EstimateWordsTests {
         #expect(EstimateWords.line(story) == "Estimate: $1 to $10, typically $3; 30 min to 6 hours of agents' compute time (from 31 closed stories)")
         #expect(EstimateWords.rangeWords(story)
             == "8 in 10 like it: $1.10 to $9.80, 12K to 140K output tokens, 30m to 6h of work. Lead time 3h to 40h: it varies with the queue.")
-        #expect(EstimateWords.spentWords(story) == nil)
-        #expect(EstimateWords.shows(story))
         var bug = story
         bug.matchedBy = "type"
         bug.type = "bug"
@@ -49,19 +47,6 @@ struct EstimateWordsTests {
         let none = DaemonAPI.LineageEstimate(node: Self.issue(2), closedIssues: 3)
         #expect(EstimateWords.line(none) == "Not enough past work to estimate")
         #expect(EstimateWords.rangeWords(none) == nil)
-        #expect(EstimateWords.childWords(none) == nil)
-    }
-
-    @Test func anEpicAddsUpItsOpenChildrenAndSaysWhatTheClosedSpent() {
-        var epic = DaemonAPI.LineageEstimate(
-            node: Self.issue(3), closedIssues: 40, matches: 60, cost: ["USD": Range(median: 12, p10: 6, p90: 30)],
-            workingSeconds: Range(median: 36000, p10: 18000, p90: 72000), openChildren: 3, closedChildren: 2,
-            spent: .init(cost: ["USD": 4.1], turns: 2), children: [story])
-        #expect(EstimateWords.line(epic) == "Estimate for 3 open children: $6 to $30, typically $10; 5 to 20 hours of agents' compute time (from 60 closed issues)")
-        #expect(EstimateWords.spentWords(epic) == "Spent $4.10 on 2 closed children")
-        #expect(EstimateWords.childWords(story) == "est. $3 · 2 hours")
-        epic.openChildren = 0
-        #expect(!EstimateWords.shows(epic))
     }
 
     @Test func aClosedIssueSaysTheEstimateAtItsStartAgainstTheActual() {

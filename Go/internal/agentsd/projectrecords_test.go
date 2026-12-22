@@ -4,8 +4,10 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -52,14 +54,20 @@ func TestRecordMethodsCheckTheirProject(t *testing.T) {
 	}
 
 	// lineage/sessions names an issue by its number: a project narrows it to its own repositories.
+	mine, other := sessionNode("00000000-0000-0000-0000-000000000001"), sessionNode("00000000-0000-0000-0000-000000000002")
+	d.lineageDo(func() {
+		d.link(mine, node, lineage.RelWorksOn, lineage.SourceStart)
+		d.link(other, theirs.issue(7), lineage.RelWorksOn, lineage.SourceStart)
+	})
+	d.lineageSettle(2 * time.Second)
 	var got wire.LineageSessions
 	mustUnmarshal(t, c.call(t, 9, "lineage/sessions", map[string]any{"number": 7, "project": "p-one"}), &got)
-	if len(got.Issues) != 1 || got.Issues[0].Node != node {
-		t.Fatalf("p-one's #7: %+v", got.Issues)
+	if len(got.Matches) != 1 || got.Matches[0].On != node {
+		t.Fatalf("p-one's #7: %+v", got.Matches)
 	}
 	mustUnmarshal(t, c.call(t, 10, "lineage/sessions", map[string]any{"number": 7}), &got)
-	if len(got.Issues) != 2 {
-		t.Fatalf("every #7 with no project: %+v", got.Issues)
+	if len(got.Matches) != 2 {
+		t.Fatalf("every #7 with no project: %+v", got.Matches)
 	}
 }
 

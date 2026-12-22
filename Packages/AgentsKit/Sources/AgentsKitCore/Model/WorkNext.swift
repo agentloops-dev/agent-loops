@@ -130,7 +130,7 @@ public enum WorkNext {
 
     /// The label chips of a row: not `priority:` (that is the chip) and not `on hold` (that is the section).
     public static func rowLabels(_ item: DaemonAPI.ForgeItem) -> [DaemonAPI.ForgeLabel] {
-        WorkPlan.labels(item.labels, onHold: item.onHold == true).filter { !$0.name.lowercased().hasPrefix("priority:") }
+        WorkWords.labels(item.labels, onHold: item.onHold == true).filter { !$0.name.lowercased().hasPrefix("priority:") }
     }
 
     /// The fallback read of Next while open (#9468): it reads again on an event
