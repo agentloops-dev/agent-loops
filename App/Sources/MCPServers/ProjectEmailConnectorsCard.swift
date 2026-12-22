@@ -50,7 +50,8 @@ struct ProjectPollingConnectorsCard: View {
                         }
                     }
                 }
-                ProjectConnectorGrants(client: client, project: project, sources: eventSources.map(\.topicId)).id(project)
+                ProjectConnectorGrants(client: client, project: project, sources: eventSources.map(\.topicId) +
+                    (entries ?? []).map { "\($0.name):\($0.revision)" }).id(project)
                 if let problem {
                     SheetNote(text: problem, reservesSpace: false)
                 }

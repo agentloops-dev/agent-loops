@@ -571,18 +571,19 @@ extension DaemonAPI {
     public struct ConnectorGrantTarget: Codable, Sendable {
         public let provider: String
         public let account: String
-        public let container: String
+        public var container: String
         public var item: String?
 
-        fileprivate func withItem(_ item: String?) -> Self {
+        fileprivate func scoped(folder: String?, item: String?) -> Self {
             var target = self
+            if let folder { target.container = folder }
             target.item = item
             return target
         }
     }
 
     public struct ConnectorGrantDestination: Codable, Identifiable, Sendable {
-        public var id: String { "\(connection)/\(target.container)" }
+        public var id: String { "\(connection)/\(target.account)/\(target.container)" }
         public let label: String
         public let connector: String
         public let connection: String
@@ -602,14 +603,14 @@ extension DaemonAPI {
         public let expires: Date?
 
         public init(id: String, destination: ConnectorGrantDestination, caller: ConnectorGrantCaller,
-                    operation: ConnectorGrantOperation, item: String?, level: ConnectorToolLevel) {
+                    operation: ConnectorGrantOperation, folder: String? = nil, item: String?, level: ConnectorToolLevel) {
             self.id = id
             self.connector = destination.connector
             self.connection = destination.connection
             self.revision = destination.revision
             self.caller = caller
             self.operation = operation
-            self.target = destination.target.withItem(item)
+            self.target = destination.target.scoped(folder: folder, item: item)
             self.level = level
             self.expires = nil
         }

@@ -242,21 +242,10 @@ func (d *Daemon) checkProjectGitHubCommentIdentity(id wire.UUID, project string,
 }
 
 func projectGitHubCommentAction(agent *wire.Agent, project string, number int) (wire.ConnectorActionUse, error) {
-	action := wire.ConnectorActionUse{Kind: "session", ID: string(agent.ID), Item: new("pr:" + strconv.Itoa(number)),
-		Operation: wire.ConnectorActionOperation{Name: wire.CallForgeComment.Name, Writes: true}}
-	for id, scope := range agent.ProjectRunReceipts {
-		if scope.ProjectId != project {
-			continue
-		}
-		if action.Run != nil {
-			return action, errors.New("the session has more than one project run for this GitHub action")
-		}
-		action.Kind, action.Run = "workflow", new(id)
-	}
-	if agent.StartedByWorkflow != nil && action.Run == nil {
-		return action, errors.New("this workflow has no project run grant")
-	}
-	return action, nil
+	action, err := projectConnectorActionIdentity(agent, project)
+	action.Item = new("pr:" + strconv.Itoa(number))
+	action.Operation = wire.ConnectorActionOperation{Name: wire.CallForgeComment.Name, Writes: true}
+	return action, err
 }
 
 func (d *Daemon) projectGitHubActionLevel(ctx context.Context, folder string, target projectGitHubToolTarget, action *wire.ConnectorActionUse) (wire.ConnectorToolLevel, error) {

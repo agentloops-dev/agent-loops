@@ -4,8 +4,54 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
+	"github.com/agentloops-dev/agent-loops/Go/internal/emailmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
+
+func TestProjectEmailGrantsCoverEachFolderAndOperation(t *testing.T) {
+	t.Parallel()
+	s := &Service{}
+	topic := wire.VerifiedEventTopicId("urn:agentloops:topic:org:mail")
+	entry := wire.ProjectConnector{Name: "email", Revision: 3, TopicId: &topic, Definition: wire.ProjectConnectorDefinition{Kind: "email"}}
+	route := records.ProjectEventRoute{Connection: "project-email:project:3", Source: entry.Name, Active: true}
+	project := &records.Project{ID: "project", Owner: "owner", Connectors: []wire.ProjectConnector{entry},
+		Events: &records.ProjectEventState{Organisation: "org", Routes: map[string]records.ProjectEventRoute{string(topic): route}}}
+	actor := records.NewUUID()
+	read := wire.ConnectorActionOperation{Name: emailmcp.ProjectReadMail}
+	mark := wire.ConnectorActionOperation{Name: emailmcp.ProjectMarkMail, Writes: true}
+	move := wire.ConnectorActionOperation{Name: emailmcp.ProjectMoveMail, Writes: true}
+	grant := func(folder string, operation wire.ConnectorActionOperation, level wire.ConnectorToolLevel) wire.ConnectorActionGrant {
+		return wire.ConnectorActionGrant{ID: records.NewUUID(), Connector: entry.Name, Connection: route.Connection,
+			Revision: entry.Revision, Level: level, Operation: operation,
+			Caller: wire.ConnectorActionCaller{Scope: wire.ProjectDeliveryScope{ProjectId: project.ID, OrganisationId: "org"},
+				Kind: "session", ID: actor, Person: project.Owner},
+			Target: wire.ConnectorActionTarget{Provider: "email", Account: string(topic), Container: folder}}
+	}
+	level := func(operation wire.ConnectorActionOperation, folders ...string) wire.ConnectorToolLevel {
+		t.Helper()
+		req := wire.ConnectorActionCheck{Project: project.ID, Connector: entry.Name, Revision: entry.Revision,
+			Action: wire.ConnectorActionUse{Kind: "session", ID: actor, Operation: operation}, Containers: folders}
+		return s.projectMailGrantLevel(project, "machine", &req)
+	}
+	project.Events.ActionGrants = []wire.ConnectorActionGrant{grant("INBOX", read, wire.ConnectorToolLevelAllow)}
+	if level(read, "INBOX") != wire.ConnectorToolLevelAllow || level(read, "Archive") != wire.ConnectorToolLevelOff ||
+		level(mark, "INBOX") != wire.ConnectorToolLevelOff {
+		t.Fatal("an inbox read grant allowed a write or a different folder")
+	}
+	project.Events.ActionGrants = append(project.Events.ActionGrants, grant("INBOX", move, wire.ConnectorToolLevelAllow))
+	if level(move, "INBOX", "Archive") != wire.ConnectorToolLevelOff {
+		t.Fatal("a move passed without a grant for the destination")
+	}
+	project.Events.ActionGrants = append(project.Events.ActionGrants, grant("Archive", move, wire.ConnectorToolLevelAsk))
+	if level(move, "INBOX", "Archive") != wire.ConnectorToolLevelAsk {
+		t.Fatal("the destination's Ask requirement was lost")
+	}
+	project.Connectors[0].Revision++
+	if level(move, "INBOX", "Archive") != wire.ConnectorToolLevelOff {
+		t.Fatal("a grant for an older mailbox revision was accepted")
+	}
+}
 
 func TestConnectorGrantChecksCallerOperationAndDestination(t *testing.T) {
 	t.Parallel()

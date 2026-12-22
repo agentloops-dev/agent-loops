@@ -28,7 +28,7 @@ func NewServer(version string, e *Events) *mcp.Server {
 	if e.project == nil {
 		AddTools(server, e)
 	} else {
-		tool(server, &mcp.Tool{Name: "read_message", Description: "Read a message in the configured project space."},
+		mcpevents.AddProviderTool(server, &mcp.Tool{Name: "read_message", Description: "Read a message in the configured project space."},
 			readProjectMessage(e.Inbox.Google, e.project.space))
 	}
 	return server

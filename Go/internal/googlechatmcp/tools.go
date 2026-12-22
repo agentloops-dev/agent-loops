@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -14,6 +13,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	chat "google.golang.org/api/chat/v1"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 )
 
 // The Google Chat server's tools (#1016): list the spaces the app is in, post a message as
@@ -58,27 +59,6 @@ type askArgs struct {
 	Title    string   `json:"title,omitempty" jsonschema:"a line above the question, such as the asking session's title"`
 }
 
-// structured is a tool's answer: the data, and the same as JSON text for a client that
-// reads only text.
-func structured(data map[string]any) *mcp.CallToolResult {
-	text, _ := json.Marshal(data)
-	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(text)}}, StructuredContent: data}
-}
-
-func failed(err error) *mcp.CallToolResult {
-	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}, IsError: true}
-}
-
-func tool[In any](server *mcp.Server, t *mcp.Tool, f func(context.Context, In) (*mcp.CallToolResult, error)) {
-	mcp.AddTool(server, t, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
-		r, err := f(ctx, in)
-		if err != nil {
-			return failed(err), nil, nil
-		}
-		return r, nil, nil
-	})
-}
-
 func checkPlace(space, thread string) (string, string, error) {
 	space, thread = strings.TrimSpace(space), strings.TrimSpace(thread)
 	if !spaceRule.MatchString(space) {
@@ -108,16 +88,16 @@ func AddTools(server *mcp.Server, e *Events) {
 	openWorld := true
 	posts := &mcp.ToolAnnotations{DestructiveHint: &notDestructive, OpenWorldHint: &openWorld}
 
-	tool(server, &mcp.Tool{Name: "list_spaces", Title: "List spaces",
+	mcpevents.AddProviderTool(server, &mcp.Tool{Name: "list_spaces", Title: "List spaces",
 		Description: "The spaces, group chats and direct messages the Chat app is in: each one's name (spaces/…), its title and its type. The app can post only in these.",
 		Annotations: readOnly}, listSpaces(e.Inbox.Google))
 
-	tool(server, &mcp.Tool{Name: "send_message", Title: "Send a message",
+	mcpevents.AddProviderTool(server, &mcp.Tool{Name: "send_message", Title: "Send a message",
 		Description: "Posts a message as the Chat app in a space it is in, in a thread when one is given (answer a message.received in its thread). " +
 			"Everyone in the space sees it: write only what they may read.",
 		Annotations: posts}, sendMessage(e))
 
-	tool(server, &mcp.Tool{Name: "ask_question", Title: "Ask a question",
+	mcpevents.AddProviderTool(server, &mcp.Tool{Name: "ask_question", Title: "Ask a question",
 		Description: "Posts a question as the Chat app, with a button for each option. The first press comes back as the event question.answered, with the question's id " +
 			"and the option's id; the card then says who answered and what. Use it to bring an agent's question to a person who is not at the app.",
 		Annotations: posts}, askQuestion(e))
@@ -141,7 +121,7 @@ func listSpaces(g *Google) func(context.Context, spacesArgs) (*mcp.CallToolResul
 		for i, s := range spaces {
 			list[i] = map[string]any{"name": s.Name, "title": s.DisplayName, "type": s.Type}
 		}
-		return structured(map[string]any{"spaces": list}), nil
+		return mcpevents.StructuredToolResult(map[string]any{"spaces": list}), nil
 	}
 }
 
@@ -166,7 +146,7 @@ func readProjectMessage(g *Google, space string) func(context.Context, projectMe
 		if message.Name != in.Message {
 			return nil, errors.New("Google Chat returned a different message")
 		}
-		return structured(map[string]any{"message": message.Name, "text": message.Text, "thread": threadOf(message, "")}), nil
+		return mcpevents.StructuredToolResult(map[string]any{"message": message.Name, "text": message.Text, "thread": threadOf(message, "")}), nil
 	}
 }
 
@@ -181,7 +161,7 @@ func sendMessage(e *Events) func(context.Context, sendArgs) (*mcp.CallToolResult
 		if err != nil {
 			return nil, err
 		}
-		return structured(map[string]any{"message": posted.Name, "thread": threadOf(posted, thread)}), nil
+		return mcpevents.StructuredToolResult(map[string]any{"message": posted.Name, "thread": threadOf(posted, thread)}), nil
 	}
 }
 
@@ -228,7 +208,7 @@ func askQuestion(e *Events) func(context.Context, askArgs) (*mcp.CallToolResult,
 			return nil, err
 		}
 		e.Inbox.Posted(space, thread, posted, question)
-		return structured(map[string]any{"question": id, "message": posted.Name, "thread": threadOf(posted, thread)}), nil
+		return mcpevents.StructuredToolResult(map[string]any{"question": id, "message": posted.Name, "thread": threadOf(posted, thread)}), nil
 	}
 }
 

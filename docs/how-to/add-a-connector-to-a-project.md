@@ -23,6 +23,10 @@ Google Chat connector polls for the active waits and enabled workflows of this p
 **Event sources** shows the route status and the polling machine when it holds a lease.
 If a connector is unavailable, check its approval and credentials on that machine.
 
+For project Email tools, the project owner adds a **Project action grant** for a
+session or workflow and one mailbox folder. Reading, marking and moving require
+separate grants. A move needs a move grant for both the source and destination folders.
+
 When you move a personal event trigger to a project, first check that the project route
 supplies the events and filters the trigger uses. Google Chat project polling supplies
 message references. Keep the local connector for `question.answered` and triggers that

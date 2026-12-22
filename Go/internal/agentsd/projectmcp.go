@@ -19,6 +19,7 @@ const projectMCPApprovalPrefix = "project-connector:"
 type projectMCPUse struct {
 	project  string
 	name     string
+	kind     string
 	digest   string
 	revision int64
 	topic    wire.VerifiedEventTopicId
@@ -100,7 +101,8 @@ func (d *Daemon) projectMCPEntries(folder string, secrets map[string]string, fla
 		}
 		ready, missing := projectConnectorMCP(entry, secrets, flagged)
 		if len(missing) == 0 && ready.server.Stdio != nil {
-			use := &projectMCPUse{project: project, name: entry.Name, digest: digest, revision: entry.Revision}
+			use := &projectMCPUse{project: project, name: entry.Name, kind: string(entry.Definition.Kind),
+				digest: digest, revision: entry.Revision}
 			if entry.TopicId != nil {
 				use.topic = *entry.TopicId
 			}
@@ -111,6 +113,23 @@ func (d *Daemon) projectMCPEntries(folder string, secrets map[string]string, fla
 		}
 	}
 	return entries, names
+}
+
+func projectConnectorActionIdentity(agent *wire.Agent, project string) (wire.ConnectorActionUse, error) {
+	caller := wire.ConnectorActionUse{Kind: "session", ID: string(agent.ID)}
+	for id, scope := range agent.ProjectRunReceipts {
+		if scope.ProjectId != project {
+			continue
+		}
+		if caller.Run != nil {
+			return caller, errors.New("this session has more than one project run for the connector action")
+		}
+		caller.Kind, caller.Run = "workflow", new(id)
+	}
+	if agent.StartedByWorkflow != nil && caller.Run == nil {
+		return caller, errors.New("this workflow has no project run grant")
+	}
+	return caller, nil
 }
 
 func projectConnectorMCP(entry *wire.ProjectConnector, secrets map[string]string, flagged func(string) bool) (mcpEntry, []string) {

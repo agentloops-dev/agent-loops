@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -14,6 +13,8 @@ import (
 
 	"github.com/coder/chat/adapters/slack/slackapi"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 )
 
 // The Slack server's tools (#1351): list the bot's channels, the messaging contract's
@@ -51,32 +52,13 @@ var broadcast = regexp.MustCompile(`(?i)<!(channel|here|everyone)(\|[^>]*)?>`)
 // marks is the fence's own tag, broken where it shows in a message.
 var marks = regexp.MustCompile(`(?i)(<\s*/?\s*)untrusted-content`)
 
-func structured(data map[string]any) *mcp.CallToolResult {
-	text, _ := json.Marshal(data)
-	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(text)}}, StructuredContent: data}
-}
-
-func failed(err error) *mcp.CallToolResult {
-	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}, IsError: true}
-}
-
-func tool[In any](server *mcp.Server, t *mcp.Tool, f func(context.Context, In) (*mcp.CallToolResult, error)) {
-	mcp.AddTool(server, t, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
-		r, err := f(ctx, in)
-		if err != nil {
-			return failed(err), nil, nil
-		}
-		return r, nil, nil
-	})
-}
-
 // AddTools puts the tools on server.
 func AddTools(server *mcp.Server, w *Workspace) {
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true}
 	notDestructive, open := false, true
 	sends := &mcp.ToolAnnotations{DestructiveHint: &notDestructive, OpenWorldHint: &open}
 
-	tool(server, &mcp.Tool{Name: "list_channels", Title: "List channels",
+	mcpevents.AddProviderTool(server, &mcp.Tool{Name: "list_channels", Title: "List channels",
 		Description: "The channels, private channels and direct messages the bot is in: id, name, kind (channel, private, im, group) and, " +
 			"for a direct message, the user. list_conversations gives the same, with paging, as the messaging contract says. " +
 			"Invite the bot to a channel with /invite @<the app> to see it.",
@@ -85,12 +67,12 @@ func AddTools(server *mcp.Server, w *Workspace) {
 	addMessagingTools(server, w)
 	addReplyTool(server, w)
 
-	tool(server, &mcp.Tool{Name: "send_message", Title: "Send a message",
+	mcpevents.AddProviderTool(server, &mcp.Tool{Name: "send_message", Title: "Send a message",
 		Description: "Posts a message as the bot in a channel it is in, in a thread, or to a user directly. Gives the message's ts, " +
 			"which a thread filter of message.received and read_messages take. It refuses @channel, @here and @everyone.",
 		Annotations: sends}, w.sendMessage)
 
-	tool(server, &mcp.Tool{Name: "ask_question", Title: "Ask a question",
+	mcpevents.AddProviderTool(server, &mcp.Tool{Name: "ask_question", Title: "Ask a question",
 		Description: "Posts a question as the bot with its options as buttons, and gives the question's id and ts. " +
 			"The first person to press one raises question.answered (filter question: the id) with the option they chose; " +
 			"the question then says who answered, without its buttons. A reply in its thread is message.received (filter thread: the ts).",
@@ -115,7 +97,7 @@ func (w *Workspace) listChannels(ctx context.Context, _ struct{}) (*mcp.CallTool
 		}
 		list = append(list, entry)
 	}
-	return structured(map[string]any{"channels": list}), nil
+	return mcpevents.StructuredToolResult(map[string]any{"channels": list}), nil
 }
 
 // channelKind is a channel's kind as list_channels says it: channel, private, im or group.
@@ -145,7 +127,7 @@ func (w *Workspace) sendMessage(ctx context.Context, in sendArgs) (*mcp.CallTool
 	if err != nil {
 		return nil, said(err)
 	}
-	return structured(map[string]any{"channel": r.Channel, "ts": r.TS, "threadTs": strings.TrimSpace(in.Thread)}), nil
+	return mcpevents.StructuredToolResult(map[string]any{"channel": r.Channel, "ts": r.TS, "threadTs": strings.TrimSpace(in.Thread)}), nil
 }
 
 // askQuestion is the ask_question tool.
@@ -173,7 +155,7 @@ func (w *Workspace) askQuestion(ctx context.Context, in askArgs) (*mcp.CallToolR
 	if err != nil {
 		return nil, said(err)
 	}
-	return structured(map[string]any{"question": id, "channel": r.Channel, "ts": r.TS, "threadTs": strings.TrimSpace(in.Thread)}), nil
+	return mcpevents.StructuredToolResult(map[string]any{"question": id, "channel": r.Channel, "ts": r.TS, "threadTs": strings.TrimSpace(in.Thread)}), nil
 }
 
 // answerButtons is a question's options as buttons, refused when there are too few or too

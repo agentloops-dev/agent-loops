@@ -425,7 +425,7 @@ func (d *Daemon) postHosted(w http.ResponseWriter, r *http.Request, h *hostedSer
 		if m.Method == "" || len(m.ID) == 0 || string(m.ID) == "null" {
 			continue
 		}
-		result, rerr := d.hostedSessionCall(h, m.Method, m.Params)
+		result, rerr := d.authorizedHostedSessionCall(r, h, &m)
 		if rerr != nil {
 			answers = append(answers, mcpFailure(m.ID, rerr.Code, rerr.Message))
 			continue
@@ -450,6 +450,15 @@ func (d *Daemon) postHosted(w http.ResponseWriter, r *http.Request, h *hostedSer
 	} else {
 		writeJSON(w, answers, opened)
 	}
+}
+
+func (d *Daemon) authorizedHostedSessionCall(r *http.Request, server *hostedServer, call *message) (json.RawMessage, *Error) {
+	if server.project != nil && server.project.kind == "email" {
+		if err := d.authorizeProjectMailTool(r.Context(), bearer(r.Header.Get("Authorization")), server.project, call); err != nil {
+			return nil, &Error{Code: CodeNotPermitted, Message: err.Error()}
+		}
+	}
+	return d.hostedSessionCall(server, call.Method, call.Params)
 }
 
 // withProtocolVersion is the server's initialize result with the version the client asked

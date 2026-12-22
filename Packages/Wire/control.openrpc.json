@@ -6863,6 +6863,14 @@
       "result": { "name": "result", "schema": { "$ref": "schema/connections.schema.json#/definitions/ConnectorActionGrants" } }
     },
     {
+      "name": "projects/checkAction",
+      "description": "On the authenticated machine channel, check the current grant for a project connector action.",
+      "x-capability": "projects.connector-actions/1",
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/connections.schema.json#/definitions/ConnectorActionCheck" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/connections.schema.json#/definitions/ConnectorToolLevel" } }
+    },
+    {
       "name": "projects/connectors",
       "description": "List the project's connector definitions and the current status of its verified event sources.",
       "x-capability": "projects.connectors/1",

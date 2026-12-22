@@ -20,7 +20,14 @@ const projectActions = [
   { name: "forge/comment", label: "Comment on a pull request", item: "pr", writes: true },
 ] as const;
 
-const destinationKey = (destination: ConnectorActionDestination) => `${destination.connection}/${destination.target.container}`;
+const emailProjectActions = [
+  { name: "email/read", label: "Read messages" },
+  { name: "email/mark", label: "Mark a message read or unread", writes: true },
+  { name: "email/move", label: "Move a message", writes: true },
+] as const;
+
+const destinationKey = (destination: ConnectorActionDestination) =>
+  `${destination.connection}/${destination.target.account}/${destination.target.container}`;
 
 export function ProjectConnectorGrants({ store, project, sourceRevision }: { store: Store; project: string; sourceRevision: number }) {
   const [answer, setAnswer] = useState<ConnectorActionGrants>();
@@ -31,6 +38,7 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
   const [kind, setKind] = useState<ConnectorActionGrant["caller"]["kind"]>("person");
   const [caller, setCaller] = useState("");
   const [item, setItem] = useState("");
+  const [folder, setFolder] = useState("");
   const [level, setLevel] = useState<ConnectorToolLevel>("ask");
   useEffect(() => {
     let active = true;
@@ -42,10 +50,13 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
   const destinations = answer?.destinations ?? [];
   if (!answer?.scope || !answer.person || (destinations.length === 0 && answer.grants.length === 0)) return null;
   const chosen = destinations.find((candidate) => destinationKey(candidate) === targetKey) ?? destinations[0];
-  const action = projectActions.find((candidate) => candidate.name === operation);
+  const mail = chosen?.target.provider === "email";
+  const actions = mail ? emailProjectActions : projectActions;
+  const action = actions.find((candidate) => candidate.name === operation) ?? actions[0];
   const itemKind = action && "item" in action ? action.item : undefined;
-  const valid = !!chosen && !!action && (kind === "person" || !!caller.trim()) &&
-    (!itemKind || !item || /^[1-9][0-9]*$/.test(item));
+  const callerKind = mail && kind === "person" ? "session" : kind;
+  const valid = !!chosen && !!action && (callerKind === "person" || !!caller.trim()) &&
+    (mail ? !!folder.trim() : (!itemKind || !item || /^[1-9][0-9]*$/.test(item)));
   const update = async (id: string, grant?: ConnectorActionGrant) => {
     setBusy(true);
     setFailure(undefined);
@@ -66,8 +77,9 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
     const id = crypto.randomUUID();
     void update(id, {
       id, connector: chosen.connector, connection: chosen.connection, revision: chosen.revision,
-      target: { ...chosen.target, ...(itemKind && item && { item: `${itemKind}:${item}` }) },
-      caller: { scope: answer.scope, person: answer.person, kind, id: kind === "person" ? answer.person : caller.trim() },
+      target: { ...chosen.target, ...(mail && { container: /^inbox$/i.test(folder.trim()) ? "INBOX" : folder.trim() }),
+        ...(itemKind && item && { item: `${itemKind}:${item}` }) },
+      caller: { scope: answer.scope, person: answer.person, kind: callerKind, id: callerKind === "person" ? answer.person : caller.trim() },
       operation: { name: action.name, writes: "writes" in action },
       level,
     });
@@ -77,13 +89,17 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
       <h2 class="setup-heading">Project action grants</h2>
       <div class="setup-card">
         {answer.grants.map((grant) => {
-          const destination = destinations.find((entry) => entry.connection === grant.connection && entry.target.container === grant.target.container);
-          const label = projectActions.find((entry) => entry.name === grant.operation.name)?.label ?? grant.operation.name;
+          const destination = destinations.find((entry) => entry.connection === grant.connection &&
+            entry.target.account === grant.target.account &&
+            (grant.target.provider === "email" || entry.target.container === grant.target.container));
+          const label = [...projectActions, ...emailProjectActions].find((entry) => entry.name === grant.operation.name)?.label ?? grant.operation.name;
+          const resource = grant.target.provider === "email" ? `Folder ${grant.target.container}` :
+            `Installation ${grant.target.account}${grant.target.item ? ` · ${grant.target.item}` : ""}`;
           return (
             <div key={grant.id} class="setup-row">
               <div class="grow">
-                <p class="strong">{label} · {destination?.label ?? `Repository ${grant.target.container}`}</p>
-                <p class="quiet small">Installation {grant.target.account}{grant.target.item ? ` · ${grant.target.item}` : ""}
+                <p class="strong">{label} · {destination?.label ?? grant.connector}</p>
+                <p class="quiet small">{resource}
                   {" · "}{grant.caller.kind === "person" ? "Project owner" : grant.caller.id} · {toolLevelTitle(grant.level)}</p>
               </div>
               <button disabled={busy} onClick={() => void update(grant.id)}>Revoke</button>
@@ -91,29 +107,32 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
           );
         })}
         {chosen && <form class="connect-sheet" onSubmit={(event) => { event.preventDefault(); add(); }}>
-          <label class="field">GitHub repository
-            <select value={destinationKey(chosen)} disabled={busy} onChange={(event) => setTargetKey(event.currentTarget.value)}>
+          <label class="field">Connector account
+            <select value={destinationKey(chosen)} disabled={busy} onChange={(event) => { setTargetKey(event.currentTarget.value); setItem(""); }}>
               {destinations.map((option) => <option key={destinationKey(option)} value={destinationKey(option)}>
-                {option.label} · Installation {option.target.account}
+                {option.target.provider === "email" ? `Email · ${option.label}` : `${option.label} · Installation ${option.target.account}`}
               </option>)}
             </select>
           </label>
           <label class="field">Action
-            <select value={operation} disabled={busy} onChange={(event) => { setOperation(event.currentTarget.value); setItem(""); }}>
-              {projectActions.map((option) => <option key={option.name} value={option.name}>{option.label}</option>)}
+            <select value={action?.name ?? ""} disabled={busy} onChange={(event) => { setOperation(event.currentTarget.value); setItem(""); }}>
+              {actions.map((option) => <option key={option.name} value={option.name}>{option.label}</option>)}
             </select>
           </label>
           {itemKind && <label class="field">{itemKind === "pr" ? "Pull request number" : "Issue number"} (optional)
             <input inputMode="numeric" value={item} disabled={busy} onInput={(event) => setItem(event.currentTarget.value)} />
           </label>}
+          {mail && <label class="field">Mailbox folder
+            <input required value={folder} disabled={busy} onInput={(event) => setFolder(event.currentTarget.value)} />
+          </label>}
           <label class="field">Caller
-            <select value={kind} disabled={busy} onChange={(event) => setKind(event.currentTarget.value as typeof kind)}>
-              <option value="person">Project owner</option>
+            <select value={callerKind} disabled={busy} onChange={(event) => setKind(event.currentTarget.value as typeof kind)}>
+              {!mail && <option value="person">Project owner</option>}
               <option value="session">Session</option>
               <option value="workflow">Project workflow</option>
             </select>
           </label>
-          {kind !== "person" && <label class="field">{kind === "session" ? "Session ID" : "Workflow ID"}
+          {callerKind !== "person" && <label class="field">{callerKind === "session" ? "Session ID" : "Workflow ID"}
             <input required value={caller} disabled={busy} onInput={(event) => setCaller(event.currentTarget.value)} />
           </label>}
           <label class="field">Permission

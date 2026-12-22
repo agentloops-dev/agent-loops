@@ -1098,6 +1098,7 @@ public enum Capability {
         "pool/list": "pools/1",
         "pool/set": "pools/1",
         "projects/actionGrants": "projects.connector-actions/1",
+        "projects/checkAction": "projects.connector-actions/1",
         "projects/connectors": "projects.connectors/1",
         "projects/joined": "projects/1",
         "projects/list": "projects/1",

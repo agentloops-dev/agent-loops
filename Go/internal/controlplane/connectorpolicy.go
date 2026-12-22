@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strconv"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/emailmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -105,6 +107,15 @@ func (s *Service) projectActionGrantOptions(ctx context.Context, project *record
 			out.Destinations = append(out.Destinations, *destination)
 		}
 	}
+	for i := range project.Connectors {
+		entry, route := projectMailConnector(project, project.Connectors[i].Name)
+		if entry != nil {
+			out.Destinations = append(out.Destinations, wire.ConnectorActionDestination{
+				Label: entry.Name, Connector: entry.Name, Connection: route.Connection, Revision: entry.Revision,
+				Target: wire.ConnectorActionTarget{Provider: "email", Account: string(*entry.TopicId)},
+			})
+		}
+	}
 	slices.SortFunc(out.Destinations, func(a, b wire.ConnectorActionDestination) int {
 		return strings.Compare(a.Label, b.Label)
 	})
@@ -188,13 +199,104 @@ func (s *Service) validateProjectActionGrant(ctx context.Context, project *recor
 		grant.Expires != nil && !s.now().Before(grant.Expires.Time()) || !projectGrantCallerValid(project.Events, caller) {
 		return fail(invalidParams, "Give an active project caller, operation, destination and grant level.")
 	}
-	if ok, err := s.gitHubGrantTargetActive(ctx, project, grant); !ok || err != nil {
+	if ok, err := s.projectGrantTargetActive(ctx, project, grant); !ok || err != nil {
 		if err != nil {
 			return err
 		}
-		return fail(invalidParams, "Give a supported operation on an active GitHub project destination.")
+		return fail(invalidParams, "Give a supported operation on an active project connector destination.")
 	}
 	return nil
+}
+
+func (s *Service) projectGrantTargetActive(ctx context.Context, project *records.Project, grant *wire.ConnectorActionGrant) (bool, error) {
+	switch grant.Target.Provider {
+	case "github":
+		return s.gitHubGrantTargetActive(ctx, project, grant)
+	case "email":
+		entry, route := projectMailConnector(project, grant.Connector)
+		folder, valid := emailmcp.ProjectFolder(grant.Target.Container)
+		return entry != nil && entry.Revision == grant.Revision && route.Connection == grant.Connection &&
+			string(*entry.TopicId) == grant.Target.Account && grant.Target.Item == nil && valid &&
+			folder == grant.Target.Container && grant.Caller.Kind != "person" && projectMailOperationValid(&grant.Operation), nil
+	default:
+		return false, nil
+	}
+}
+
+func projectMailConnector(project *records.Project, name string) (*wire.ProjectConnector, records.ProjectEventRoute) {
+	for i := range project.Connectors {
+		entry := &project.Connectors[i]
+		if entry.Name != name || entry.Definition.Kind != "email" || entry.TopicId == nil {
+			continue
+		}
+		route := project.Events.Routes[string(*entry.TopicId)]
+		if route.Active && route.Source == name &&
+			(route.Connection == "project-email:"+project.ID || route.Connection == fmt.Sprintf("project-email:%s:%d", project.ID, entry.Revision)) {
+			return entry, route
+		}
+	}
+	return nil, records.ProjectEventRoute{}
+}
+
+func projectMailOperationValid(operation *wire.ConnectorActionOperation) bool {
+	switch operation.Name {
+	case emailmcp.ProjectReadMail:
+		return !operation.Writes
+	case emailmcp.ProjectMarkMail, emailmcp.ProjectMoveMail:
+		return operation.Writes
+	default:
+		return false
+	}
+}
+
+func (s *Service) checkProjectConnectorAction(ctx context.Context, host string, request *wire.ConnectorActionCheck) (wire.ConnectorToolLevel, error) {
+	project, err := s.readEventProject(ctx, request.Project)
+	if err != nil {
+		return wire.ConnectorToolLevelOff, err
+	}
+	if project == nil || project.Events == nil || !s.canHearProjectEvents(host, project, project.Events.Organisation) {
+		return wire.ConnectorToolLevelOff, fail(notPermitted, "This machine cannot use this project's connector grants.")
+	}
+	folders, err := s.eventFoldersOnHost(ctx, host)
+	if err != nil {
+		return wire.ConnectorToolLevelOff, err
+	}
+	if !folders[project.ID] {
+		return wire.ConnectorToolLevelOff, fail(notPermitted, "This machine has no registered folder in the project.")
+	}
+	return s.projectMailGrantLevel(project, host, request), nil
+}
+
+func (s *Service) projectMailGrantLevel(project *records.Project, host string, request *wire.ConnectorActionCheck) wire.ConnectorToolLevel {
+	entry, route := projectMailConnector(project, request.Connector)
+	if entry == nil || entry.Revision != request.Revision || request.Action.Item != nil || request.Action.Kind == "person" ||
+		!projectMailOperationValid(&request.Action.Operation) {
+		return wire.ConnectorToolLevelOff
+	}
+	most := 1
+	if request.Action.Operation.Name == emailmcp.ProjectMoveMail {
+		most = 2
+	}
+	caller, ok := projectConnectorCaller(project, host, &request.Action)
+	if !ok || len(request.Containers) != most {
+		return wire.ConnectorToolLevelOff
+	}
+	action := connectorAction{Connector: entry.Name, Connection: route.Connection, Revision: entry.Revision,
+		Caller: caller, Operation: request.Action.Operation,
+		Target: wire.ConnectorActionTarget{Provider: "email", Account: string(*entry.TopicId)}}
+	level := wire.ConnectorToolLevelAllow
+	for _, folder := range request.Containers {
+		canonical, valid := emailmcp.ProjectFolder(folder)
+		if !valid || canonical != folder {
+			return wire.ConnectorToolLevelOff
+		}
+		action.Target.Container = folder
+		next := s.projectActionGrantLevel(project.Events, &action, wire.ConnectorToolLevelAllow)
+		if policylayers.ConnectorToolLevelOrder(next) > policylayers.ConnectorToolLevelOrder(level) {
+			level = next
+		}
+	}
+	return level
 }
 
 func projectGrantCallerValid(state *records.ProjectEventState, caller *wire.ConnectorActionCaller) bool {

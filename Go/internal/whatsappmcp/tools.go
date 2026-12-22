@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -13,6 +12,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 )
 
 // The WhatsApp server's tools (#1352): send a message, ask a question with its options as
@@ -73,27 +74,6 @@ type templateArgs struct {
 	Parameters []string `json:"parameters,omitempty" jsonschema:"the words for the template's body's {{1}}, {{2}}… in order"`
 }
 
-// structured is a tool's answer: the data, and the same as JSON text for a client that
-// reads only text.
-func structured(data map[string]any) *mcp.CallToolResult {
-	text, _ := json.Marshal(data)
-	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(text)}}, StructuredContent: data}
-}
-
-func failed(err error) *mcp.CallToolResult {
-	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}, IsError: true}
-}
-
-func tool[In any](server *mcp.Server, t *mcp.Tool, f func(context.Context, In) (*mcp.CallToolResult, error)) {
-	mcp.AddTool(server, t, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
-		r, err := f(ctx, in)
-		if err != nil {
-			return failed(err), nil, nil
-		}
-		return r, nil, nil
-	})
-}
-
 // checkTo is the person's number, digits only.
 func checkTo(to, replyTo string) (string, string, error) {
 	to = strings.NewReplacer("+", "", " ", "", "-", "").Replace(strings.TrimSpace(to))
@@ -140,7 +120,7 @@ func AddTools(server *mcp.Server, m *Meta, inbox *Inbox) {
 	openWorld := true
 	sends := &mcp.ToolAnnotations{DestructiveHint: &notDestructive, OpenWorldHint: &openWorld}
 
-	tool(server, &mcp.Tool{Name: "send_message", Title: "Send a message",
+	mcpevents.AddProviderTool(server, &mcp.Tool{Name: "send_message", Title: "Send a message",
 		Description: "Sends a text as the WhatsApp number to one person, quoting a message when reply_to is given (answer a message.received with its message). " +
 			"WhatsApp takes it only within 24 hours of the person's last message; after that, use send_template.",
 		Annotations: sends},
@@ -148,7 +128,7 @@ func AddTools(server *mcp.Server, m *Meta, inbox *Inbox) {
 			return sendMessage(ctx, m, inbox, in)
 		})
 
-	tool(server, &mcp.Tool{Name: "ask_question", Title: "Ask a question",
+	mcpevents.AddProviderTool(server, &mcp.Tool{Name: "ask_question", Title: "Ask a question",
 		Description: "Sends a question as the WhatsApp number with its options: a button each for up to three, a list for four to ten. The first press comes back " +
 			"as the event question.answered, with the question's id and the option's id; later presses are not raised. Use it to bring an agent's question " +
 			"to a person who is not at the app. Like send_message, only within 24 hours of the person's last message.",
@@ -157,7 +137,7 @@ func AddTools(server *mcp.Server, m *Meta, inbox *Inbox) {
 			return askQuestion(ctx, m, inbox, &in)
 		})
 
-	tool(server, &mcp.Tool{Name: "send_template", Title: "Send a template",
+	mcpevents.AddProviderTool(server, &mcp.Tool{Name: "send_template", Title: "Send a template",
 		Description: "Sends a message template that WhatsApp approved, as the WhatsApp number, to one person: the only message WhatsApp takes more than 24 hours " +
 			"after the person last wrote, so the way to write first. The template is made and approved in WhatsApp Manager; parameters fill its body's {{1}}, {{2}}….",
 		Annotations: sends},
@@ -184,7 +164,7 @@ func sendMessage(ctx context.Context, m *Meta, inbox *Inbox, in sendArgs) (*mcp.
 		return nil, err
 	}
 	inbox.sent(id, to, replyTo, text)
-	return structured(map[string]any{"message": id, "to": to}), nil
+	return mcpevents.StructuredToolResult(map[string]any{"message": id, "to": to}), nil
 }
 
 // askQuestion is ask_question: a question with its options as buttons or a list, kept in
@@ -215,7 +195,7 @@ func askQuestion(ctx context.Context, m *Meta, inbox *Inbox, in *askArgs) (*mcp.
 		labels[i] = o.Label
 	}
 	inbox.sent(sent, to, replyTo, question+"\n("+strings.Join(labels, " / ")+")")
-	return structured(map[string]any{"question": id, "message": sent, "to": to}), nil
+	return mcpevents.StructuredToolResult(map[string]any{"question": id, "message": sent, "to": to}), nil
 }
 
 // checkOptions is a question's options, trimmed: two to ten, each with a unique id and a
@@ -279,7 +259,7 @@ func sendTemplate(ctx context.Context, m *Meta, inbox *Inbox, in templateArgs) (
 		words += ": " + strings.Join(in.Parameters, ", ")
 	}
 	inbox.sent(id, to, "", words)
-	return structured(map[string]any{"message": id, "to": to, "template": name}), nil
+	return mcpevents.StructuredToolResult(map[string]any{"message": id, "to": to, "template": name}), nil
 }
 
 // templateContent is a template message's content: its name, its language (en_US when left

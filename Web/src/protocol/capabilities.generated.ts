@@ -1099,6 +1099,7 @@ export const ControlCapabilities: Readonly<Record<string, Capability>> = {
   "pool/list": Capability.pools1,
   "pool/set": Capability.pools1,
   "projects/actionGrants": Capability.projectsConnectorActions1,
+  "projects/checkAction": Capability.projectsConnectorActions1,
   "projects/connectors": Capability.projectsConnectors1,
   "projects/joined": Capability.projects1,
   "projects/list": Capability.projects1,

@@ -4677,6 +4677,19 @@ type ConnectorActionCaller struct {
 	Run *string `json:"run,omitzero"`
 }
 
+// Check the current grant at the executing machine before a project connector call.
+type ConnectorActionCheck struct {
+	Project string `json:"project"`
+
+	Connector string `json:"connector"`
+
+	Revision int64 `json:"revision"`
+
+	Action ConnectorActionUse `json:"action"`
+
+	Containers []string `json:"containers"`
+}
+
 // An active provider destination available when creating a project action grant.
 type ConnectorActionDestination struct {
 	Label string `json:"label"`

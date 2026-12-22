@@ -4480,6 +4480,15 @@ export interface ConnectorActionCaller {
   run?: string;
 }
 
+/** Check the current grant at the executing machine before a project connector call. */
+export interface ConnectorActionCheck {
+  project: string;
+  connector: string;
+  revision: number;
+  action: ConnectorActionUse;
+  containers: string[];
+}
+
 /** An active provider destination available when creating a project action grant. */
 export interface ConnectorActionDestination {
   label: string;
@@ -23968,6 +23977,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ConnectionsList: { required: ["connections"], optional: ["providers"] },
   ConnectionsListAll: { required: ["lists", "unreached", "notAsked"], optional: [] },
   ConnectorActionCaller: { required: ["scope", "kind", "id", "person"], optional: ["run"] },
+  ConnectorActionCheck: { required: ["project", "connector", "revision", "action", "containers"], optional: [] },
   ConnectorActionDestination: { required: ["label", "connector", "connection", "revision", "target"], optional: [] },
   ConnectorActionGrant: { required: ["id", "connector", "connection", "revision", "caller", "operation", "target", "level"], optional: ["expires"] },
   ConnectorActionGrantSet: { required: ["project", "id", "revision"], optional: ["grant"] },

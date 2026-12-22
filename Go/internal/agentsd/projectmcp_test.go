@@ -7,10 +7,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/emailmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -32,11 +35,22 @@ func TestProjectMCPApprovalAndCredentialsStayOnTheMachine(t *testing.T) {
 		Kind: "email", Endpoint: "imaps://imap.example.com:993", UserSecret: "MAIL_USER", PasswordSecret: "MAIL_PASSWORD",
 	}}
 	var held atomic.Pointer[wire.ProjectConnector]
+	var mayMark atomic.Bool
 	held.Store(&entry)
-	d.SetControlCapabilities(func() []string { return []string{wire.CapProjectsConnectors1} })
-	d.SetControlAsk(func(_ context.Context, method string, _ any) (json.RawMessage, error) {
-		if method == wire.CallProjectsConnectors.Name {
+	d.SetControlCapabilities(func() []string { return []string{wire.CapProjectsConnectors1, wire.CapProjectsConnectorActions1} })
+	d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
+		switch method {
+		case wire.CallProjectsConnectors.Name:
 			return mustRaw(wire.ProjectConnectors{Connectors: []wire.ProjectConnector{*held.Load()}}), nil
+		case wire.CallProjectsCheckAction.Name:
+			check := params.(*wire.ConnectorActionCheck)
+			if check.Action.Operation.Name == emailmcp.ProjectReadMail && len(check.Containers) == 1 && check.Containers[0] == "INBOX" {
+				return mustRaw(wire.ConnectorToolLevelAllow), nil
+			}
+			if check.Action.Operation.Name == emailmcp.ProjectMarkMail && mayMark.Load() {
+				return mustRaw(wire.ConnectorToolLevelAsk), nil
+			}
+			return mustRaw(wire.ConnectorToolLevelOff), nil
 		}
 		return mustRaw(wire.Empty{}), nil
 	})
@@ -73,6 +87,7 @@ func TestProjectMCPApprovalAndCredentialsStayOnTheMachine(t *testing.T) {
 	if len(got) != 1 || got[0].Http == nil {
 		t.Fatal("approved connector did not get a hosted route")
 	}
+	checkProjectMailToolGrants(t, d, folder, entries[0].project, &mayMark)
 	revised := entry
 	revised.Revision = 2
 	held.Store(&revised)
@@ -86,5 +101,57 @@ func TestProjectMCPApprovalAndCredentialsStayOnTheMachine(t *testing.T) {
 	d.serveHosted(reply, request)
 	if reply.Code != http.StatusNotFound {
 		t.Fatalf("the old session's route returned %d after revision", reply.Code)
+	}
+}
+
+func checkProjectMailToolGrants(t *testing.T, d *Daemon, folder string, connector *projectMCPUse, mayMark *atomic.Bool) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	const token = "mail-session-token"
+	id := store.NewUUID()
+	must(t, d.Store.Save(wire.Agent{ID: id, Cwd: store.FolderURL(folder)}))
+	d.appMu.Lock()
+	d.appTokens = map[string]*appGrant{token: {agent: id}}
+	d.appMu.Unlock()
+	call := func(method, params string) error {
+		return d.authorizeProjectMailTool(ctx, token, connector, &message{Method: method, Params: json.RawMessage(params)})
+	}
+	if err := call("tools/call", `{"name":"read_message","arguments":{"id":"INBOX:1:2"}}`); err != nil {
+		t.Fatalf("read with a grant: %v", err)
+	}
+	for _, req := range []string{
+		`{"name":"read_message","arguments":{"id":"Archive:1:2"}}`,
+		`{"name":"mark_read","arguments":{"id":"INBOX:1:2"}}`,
+		`{"name":"move_message","arguments":{"id":"INBOX:1:2","folder":"Archive"}}`,
+		`{"name":"list_folders","arguments":{}}`,
+	} {
+		if err := call("tools/call", req); err == nil {
+			t.Fatalf("accepted an Email action outside the grant: %s", req)
+		}
+	}
+	if err := call("events/poll", `{}`); err == nil {
+		t.Fatal("the hosted tool endpoint let a session poll the mailbox")
+	}
+	mayMark.Store(true)
+	done := make(chan error, 1)
+	go func() { done <- call("tools/call", `{"name":"mark_read","arguments":{"id":"INBOX:1:2","read":false}}`) }()
+	live := d.live(id)
+	var card wire.UUID
+	waitFor(t, "the project Email approval", func() bool {
+		card = firstPending(live)
+		return card != ""
+	})
+	mayMark.Store(false)
+	if !live.answer(card, "allow") {
+		t.Fatal("could not answer the Email approval")
+	}
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "grant does not cover") {
+			t.Fatalf("the revoked mark grant passed after approval: %v", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("the Email action did not finish after approval")
 	}
 }

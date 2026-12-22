@@ -6,12 +6,45 @@ import (
 	"encoding/json"
 	"io"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 )
+
+func TestProjectEmailToolsIdentifyEveryFolder(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		tool, args, operation string
+		folders               []string
+	}{
+		{"list_messages", `{}`, ProjectReadMail, []string{"INBOX"}},
+		{"search_messages", `{"folder":"Work:Receipts"}`, ProjectReadMail, []string{"Work:Receipts"}},
+		{"read_message", `{"id":"Work:Receipts:1:2"}`, ProjectReadMail, []string{"Work:Receipts"}},
+		{"mark_read", `{"id":"Inbox:1:2","read":false}`, ProjectMarkMail, []string{"INBOX"}},
+		{"move_message", `{"id":"Work:Receipts:1:2","folder":"Archive"}`, ProjectMoveMail, []string{"Work:Receipts", "Archive"}},
+		{"move_message", `{"id":"Work:Receipts:1:2"}`, "", nil},
+		{"read_message", `{"id":"Work:Receipts:0:2"}`, "", nil},
+		{"list_folders", `{}`, "", nil},
+		{"read_messages", `{"id":"thread"}`, "", nil},
+	} {
+		t.Run(tt.tool+"/"+tt.args, func(t *testing.T) {
+			operation, folders, err := ProjectToolScope(tt.tool, json.RawMessage(tt.args))
+			if tt.operation == "" {
+				if err == nil {
+					t.Fatal("accepted a tool without an exact scope")
+				}
+				return
+			}
+			if err != nil || operation.Name != tt.operation || operation.Writes != (tt.operation != ProjectReadMail) ||
+				!slices.Equal(folders, tt.folders) {
+				t.Fatalf("scope = %+v %v, error = %v", operation, folders, err)
+			}
+		})
+	}
+}
 
 // The front as the Agents daemon talks to it, over the fake mailbox: initialize carries the
 // events capability, the events are answered here, and the tools read the mailbox.

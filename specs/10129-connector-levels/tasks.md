@@ -112,8 +112,8 @@ an approved target and denied for a different repository. A revoked grant stops 
 **Independent check:** Grant a project workflow read access to one mailbox folder. It can
 read that folder and gets no write or cross-folder access from the same grant.
 
-- [ ] T048 [US2] Enforce separate read, mark and move operations with mailbox and folder limits in `Go/internal/emailmcp/tools.go` and `Go/internal/controlplane/connectorpolicy.go`. Check both folders on a move.
-- [ ] T049 [US2] Verify mailbox access, approval for writes and denial outside the granted folder in `Go/internal/emailmcp/front_test.go`.
+- [x] T048 [US2] Enforce separate read, mark and move operations with mailbox and folder limits in `Go/internal/emailmcp/tools.go` and `Go/internal/controlplane/connectorpolicy.go`. Check both folders on a move.
+- [x] T049 [US2] Verify mailbox access, approval for writes and denial outside the granted folder in `Go/internal/emailmcp/front_test.go`.
 - [ ] T050 [US2] Apply the common action policy to GitLab, Forgejo, Bitbucket, Azure, Linear, Jira, Sentry and Better Stack tools and their Work methods where present in `Go/internal/agentsd/forgewrite.go`, `Go/internal/agentsd/hostedmcp.go` and `Go/internal/controlplane/forge.go`. Cover read-only tools and approved write destinations.
 
 ### Phase 11 — US4 — Leader and user tool grants (P2)

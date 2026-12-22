@@ -113,10 +113,11 @@ struct ProjectConnectorGrants: View {
     @State private var failure: String?
     @State private var busy = false
     @State private var destinationID = ""
-    @State private var action = GitHubAction.issues
+    @State private var action = ConnectorAction.issues
     @State private var kind = CallerKind.person
     @State private var caller = ""
     @State private var item = ""
+    @State private var folder = ""
     @State private var level = DaemonAPI.ConnectorToolLevel.ask
 
     private enum CallerKind: String, CaseIterable {
@@ -131,13 +132,16 @@ struct ProjectConnectorGrants: View {
         }
     }
 
-    private enum GitHubAction: String, CaseIterable {
+    private enum ConnectorAction: String, CaseIterable {
         case issues = "forge/issues"
         case issue = "forge/issue"
         case pulls = "forge/pulls"
         case pull = "forge/pull"
         case checks = "forge/checks"
         case comment = "forge/comment"
+        case readMail = "email/read"
+        case markMail = "email/mark"
+        case moveMail = "email/move"
 
         var title: String {
             switch self {
@@ -147,6 +151,9 @@ struct ProjectConnectorGrants: View {
             case .pull: "Read a pull request"
             case .checks: "Read checks"
             case .comment: "Comment on a pull request"
+            case .readMail: "Read messages"
+            case .markMail: "Mark a message read or unread"
+            case .moveMail: "Move a message"
             }
         }
 
@@ -157,6 +164,9 @@ struct ProjectConnectorGrants: View {
             default: nil
             }
         }
+
+        var isMail: Bool { self == .readMail || self == .markMail || self == .moveMail }
+        var writes: Bool { self == .comment || self == .markMail || self == .moveMail }
     }
 
     var body: some View {
@@ -181,15 +191,17 @@ struct ProjectConnectorGrants: View {
     private func grantRow(_ grant: DaemonAPI.ConnectorActionGrant,
                           destinations: [DaemonAPI.ConnectorGrantDestination]) -> some View {
         let destination = destinations.first {
-            $0.connection == grant.connection && $0.target.container == grant.target.container
+            $0.connection == grant.connection && $0.target.account == grant.target.account &&
+                (grant.target.provider == "email" || $0.target.container == grant.target.container)
         }
-        let label = destination?.label ?? "Repository \(grant.target.container)"
-        let title = GitHubAction(rawValue: grant.operation.name)?.title ?? grant.operation.name
+        let label = destination?.label ?? grant.connector
+        let title = ConnectorAction(rawValue: grant.operation.name)?.title ?? grant.operation.name
         let caller = grant.caller.kind == "person" ? "Project owner" : grant.caller.id
+        let resource = grant.target.provider == "email" ? "Folder \(grant.target.container)" : "Installation \(grant.target.account)"
         return HStack {
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(title) · \(label)").fontWeight(.semibold)
-                let parts = ["Installation \(grant.target.account)", grant.target.item, caller, ConnectorToolWords.title(grant.level)]
+                let parts = [resource, grant.target.item, caller, ConnectorToolWords.title(grant.level)]
                 Text(parts.compactMap { $0 }.joined(separator: " · ")).appText(.fine).foregroundStyle(.secondary)
             }
             Spacer()
@@ -199,24 +211,29 @@ struct ProjectConnectorGrants: View {
 
     private func editor(_ destinations: [DaemonAPI.ConnectorGrantDestination], selected: DaemonAPI.ConnectorGrantDestination,
                         scope: DaemonAPI.ConnectorGrantScope, person: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Picker("GitHub repository", selection: Binding(get: { selected.id }, set: { destinationID = $0 })) {
+        let mail = selected.target.provider == "email"
+        let actions = ConnectorAction.allCases.filter { $0.isMail == mail }
+        let chosenAction = action.isMail == mail ? action : (mail ? .readMail : .issues)
+        let chosenCaller = mail && kind == .person ? .session : kind
+        return VStack(alignment: .leading, spacing: 6) {
+            Picker("Connector account", selection: Binding(get: { selected.id }, set: { destinationID = $0; item = "" })) {
                 ForEach(destinations) { destination in
-                    Text("\(destination.label) · Installation \(destination.target.account)").tag(destination.id)
+                    Text(destination.target.provider == "email" ? "Email · \(destination.label)" :
+                            "\(destination.label) · Installation \(destination.target.account)").tag(destination.id)
                 }
             }
-            Picker("Action", selection: $action) {
-                ForEach(GitHubAction.allCases, id: \.self) { entry in Text(entry.title).tag(entry) }
+            Picker("Action", selection: Binding(get: { chosenAction }, set: { action = $0; item = "" })) {
+                ForEach(actions, id: \.self) { entry in Text(entry.title).tag(entry) }
             }
-            .onChange(of: action) { _, _ in item = "" }
-            if let itemKind = action.itemKind {
+            if let itemKind = chosenAction.itemKind {
                 TextField(itemKind == "pr" ? "Pull request number (optional)" : "Issue number (optional)", text: $item)
             }
-            Picker("Caller", selection: $kind) {
-                ForEach(CallerKind.allCases, id: \.self) { entry in Text(entry.title).tag(entry) }
+            if mail { TextField("Mailbox folder", text: $folder) }
+            Picker("Caller", selection: Binding(get: { chosenCaller }, set: { kind = $0 })) {
+                ForEach(CallerKind.allCases.filter { !mail || $0 != .person }, id: \.self) { entry in Text(entry.title).tag(entry) }
             }
-            if kind != .person {
-                TextField(kind == .session ? "Session ID" : "Workflow ID", text: $caller)
+            if chosenCaller != .person {
+                TextField(chosenCaller == .session ? "Session ID" : "Workflow ID", text: $caller)
             }
             Picker("Permission", selection: $level) {
                 ForEach(DaemonAPI.ConnectorToolLevel.allCases, id: \.self) { entry in
@@ -225,17 +242,22 @@ struct ProjectConnectorGrants: View {
             }
             Button("Add Grant") {
                 let id = UUID().uuidString
-                let name = kind == .person ? person : caller.trimmingCharacters(in: .whitespacesAndNewlines)
-                let identity = DaemonAPI.ConnectorGrantCaller(scope: scope, kind: kind.rawValue, id: name, person: person)
-                let operation = DaemonAPI.ConnectorGrantOperation(name: action.rawValue, writes: action == .comment)
-                let resource = action.itemKind.flatMap { item.isEmpty ? nil : "\($0):\(item)" }
+                let name = chosenCaller == .person ? person : caller.trimmingCharacters(in: .whitespacesAndNewlines)
+                let identity = DaemonAPI.ConnectorGrantCaller(scope: scope, kind: chosenCaller.rawValue, id: name, person: person)
+                let operation = DaemonAPI.ConnectorGrantOperation(name: chosenAction.rawValue, writes: chosenAction.writes)
+                let resource = chosenAction.itemKind.flatMap { item.isEmpty ? nil : "\($0):\(item)" }
                 update(id: id, grant: .init(id: id, destination: selected, caller: identity,
-                                            operation: operation, item: resource, level: level))
+                                            operation: operation, folder: mail ? mailboxFolder : nil, item: resource, level: level))
             }
-            .disabled(kind != .person && caller.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                      !item.isEmpty && !validItem)
+            .disabled(chosenCaller != .person && caller.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                      (mail ? mailboxFolder.isEmpty : !item.isEmpty && !validItem))
         }
         .disabled(busy)
+    }
+
+    private var mailboxFolder: String {
+        let value = folder.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.caseInsensitiveCompare("INBOX") == .orderedSame ? "INBOX" : value
     }
 
     private var validItem: Bool {

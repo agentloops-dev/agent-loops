@@ -140,7 +140,7 @@ export function ConnectorSetupSection({ store, host, folder, folderName, go }: {
           {setup.project && <ProjectSlots store={store} setup={setup} changed={() => void load("cached")} />}
           {setup.project && store.planeHas(Capability.projectsConnectors1) &&
             <ProjectPollingConnectors key={setup.project} store={store} project={setup.project}
-              sourceRevision={sourceRevision} health={setup.projectConnectors ?? []} refresh={() => void load("cached")} />}
+              sourceRevision={sourceRevision} health={setup.projectConnectors ?? []} refresh={() => { sourcesChanged(); void load("cached"); }} />}
           {setup.project && store.planeHas(Capability.projectsConnectorActions1) &&
             <ProjectConnectorGrants key={setup.project} store={store} project={setup.project} sourceRevision={sourceRevision} />}
           {setup.project && showPlatform && <section ref={platformSection} aria-labelledby="platform-connectors">

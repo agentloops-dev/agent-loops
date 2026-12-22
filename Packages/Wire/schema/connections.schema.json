@@ -905,6 +905,19 @@
       "required": ["scope", "kind", "id", "person"],
       "additionalProperties": false
     },
+    "ConnectorActionCheck": {
+      "type": "object",
+      "description": "Check the current grant at the executing machine before a project connector call.",
+      "properties": {
+        "project": { "type": "string" },
+        "connector": { "type": "string" },
+        "revision": { "type": "integer" },
+        "action": { "$ref": "#/definitions/ConnectorActionUse" },
+        "containers": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["project", "connector", "revision", "action", "containers"],
+      "additionalProperties": false
+    },
     "ConnectorActionDestination": {
       "type": "object",
       "description": "An active provider destination available when creating a project action grant.",
