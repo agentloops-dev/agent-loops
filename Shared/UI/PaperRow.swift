@@ -78,8 +78,8 @@ struct PaperRowTime: View {
 
 /// One row in a list (#8722): 28 or 46 high on the Mac, 44 or 60 with `radius.row-touch` on
 /// iPhone and iPad (#9233, `Paper.Metrics`). A lead mark of 16, the title, the place, at most 3
-/// marks and a trailing time or count that is never cut. Hover draws `wash`; selected draws `selection` and
-/// the 3 pt accent bar (tertiary when the window is behind); a drop target draws a 2 pt accent
+/// marks and a trailing time or count that is never cut. Hover draws `wash`; selection draws
+/// `selection`; a drop target draws a 2 pt accent
 /// line inside the edge. One VoiceOver element: the title, then the state, place and time.
 ///
 ///     PaperRow("Add Apple Pay to checkout", place: "shop-web", icon: "checkmark", time: "4 min")
@@ -361,8 +361,10 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
 
     @ViewBuilder private var surface: some View {
         if isSelected {
-            // The grey only: no leading accent bar (#9993).
             RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius).fill(Paper.selection)
+#if os(macOS)
+                .background { SidebarHighlightOff(inRow: true).allowsHitTesting(false).accessibilityHidden(true) }
+#endif
         } else if isHovered {
             RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius).fill(Paper.wash)
         }
@@ -491,7 +493,7 @@ private struct PaperRowTitleLine: Layout {
 }
 
 extension EnvironmentValues {
-    /// Set by the list on its chosen row: `selection` and the 3 pt accent bar.
+    /// Set by the list on its chosen row to draw the `selection` fill.
     @Entry var paperRowSelected = false
     /// Set by the list on the row a drag is over: the 2 pt accent line.
     @Entry var paperRowDropTarget = false

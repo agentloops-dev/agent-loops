@@ -572,6 +572,9 @@ struct PaperSelectionRow: View {
     var body: some View {
         RoundedRectangle(cornerRadius: Paper.Radius.control)
             .fill(Paper.selection)
+#if os(macOS)
+            .background { SidebarHighlightOff(inRow: true).allowsHitTesting(false).accessibilityHidden(true) }
+#endif
             .padding(.horizontal, inset)
     }
 }
