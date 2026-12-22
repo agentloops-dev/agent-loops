@@ -24,7 +24,7 @@
 <text x="56" y="159" font-size="11.5" fill="#fff" opacity=".9">App/, Shared/UI · SwiftUI · one app with the host</text>
 <rect x="56.0" y="178" width="92" height="20" rx="10" fill="#fbe9d4" stroke="#c07a2c" stroke-width="1.2"/>
 <text x="102.0" y="192" font-size="11" font-weight="600" fill="#6b3f0c" text-anchor="middle">Preferences</text>
-<text x="158.0" y="189" font-size="12.5" font-weight="600" fill="#222">Window settings, drafts, feature flags</text>
+<text x="158.0" y="189" font-size="12.5" font-weight="600" fill="#222">Window settings and drafts</text>
 <text x="158.0" y="204" font-size="11" fill="#666" font-family="Menlo, monospace">UserDefaults (WindowDefaults.store)</text>
 <rect x="56.0" y="214" width="92" height="20" rx="10" fill="#fbe9d4" stroke="#c07a2c" stroke-width="1.2"/>
 <text x="102.0" y="228" font-size="11" font-weight="600" fill="#6b3f0c" text-anchor="middle">Preferences</text>

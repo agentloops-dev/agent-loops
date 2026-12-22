@@ -38,7 +38,6 @@ extension SettingsPane {
         switch self {
         case .appearance: ["theme", "dark", "light"]
         case .voice: ["speech", "sound", "dictate"]
-        case .earlyFeatures: ["flags", "beta"]
         case .machines: ["wake", "update", "backup", "recovery key", "archive"]
         case .autoMachine: ["auto machine"]
         case .providers: ["DigitalOcean", "Docker", "Codespaces", "cloud"]

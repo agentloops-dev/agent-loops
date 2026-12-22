@@ -20,14 +20,13 @@ struct ControlProvidersPage: View {
     @State private var openGroup: String?
     /// The guided Coder set-up (#7801), at Connect (Reconnect…) or Choose a machine (New Machine…).
     @State private var coderSetup: CoderSetupAsk?
-    @AppStorage(FeatureFlag.coderSetup.key, store: WindowDefaults.store) private var coderOn = false
 
     struct CoderSetupAsk: Identifiable {
         let id = UUID()
         let start: CoderSetupSheet.Start
     }
 
-    private func guided(_ provider: DaemonAPI.ProviderSummary) -> Bool { coderOn && CoderSetupWords.isGuided(provider) }
+    private func guided(_ provider: DaemonAPI.ProviderSummary) -> Bool { CoderSetupWords.isGuided(provider) }
     /// Whether this page draws machine groups: the control plane has them.
     private var showsGroups: Bool { control.machineGroups.here }
 
@@ -348,7 +347,6 @@ struct AddProviderSheet: View {
 
     @State private var kind: Kind?
     /// Coder Workspaces is guided behind the flag (#7801).
-    @AppStorage(FeatureFlag.coderSetup.key, store: WindowDefaults.store) private var coderOn = false
     @State private var name = ""
     // Presets
     @State private var containers = ""
@@ -397,7 +395,7 @@ struct AddProviderSheet: View {
 
     var body: some View {
         Group {
-            if kind == .coder, coderOn {
+            if kind == .coder, supportsGuidedCoder {
                 CoderSetupSheet(control: control, step: .connect(reconnecting: nil), back: { kind = nil }, close: { dismiss() })
             } else if kind == .digitalOcean {
                 DigitalOceanConnect(control: control, back: { kind = nil }, cancel: { dismiss() }) { added in
@@ -419,6 +417,10 @@ struct AddProviderSheet: View {
         .task { carrier = ProviderCarrier.start(nil, choices: control.carriers) }
     }
 
+    private var supportsGuidedCoder: Bool {
+        control.status?.capabilities?.contains(Capability.providersCoder1) == true
+    }
+
     private var title: String { kind.map { "Add \($0.title)" } ?? "Add a provider" }
 
     // MARK: Pick a kind
@@ -436,7 +438,7 @@ struct AddProviderSheet: View {
                             Button { choose(each) } label: { kindRow(each) }
                                 .paperRowButton()
                                 .accessibilityLabel(each.title)
-                                .accessibilityHint(each == .coder && coderOn ? CoderSetupWords.rowSummary : each.summary)
+                                .accessibilityHint(each == .coder && supportsGuidedCoder ? CoderSetupWords.rowSummary : each.summary)
                         }
                     }
                 }
@@ -454,12 +456,12 @@ struct AddProviderSheet: View {
                 .frame(width: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(each.title)
-                Text(each == .coder && coderOn ? CoderSetupWords.rowSummary : each.summary)
+                Text(each == .coder && supportsGuidedCoder ? CoderSetupWords.rowSummary : each.summary)
                     .appText(.supporting).foregroundStyle(.secondary)
             }
             Spacer()
             // W1 (#6074): the guided kind says so.
-            if each == .digitalOcean || each == .coder && coderOn {
+            if each == .digitalOcean || (each == .coder && supportsGuidedCoder) {
                 Text(DigitalOceanConnectWords.guidedChip).appText(.fine).foregroundStyle(.secondary)
                     .padding(.horizontal, 6).padding(.vertical, 1)
                     .overlay(Capsule().strokeBorder(Paper.rule))

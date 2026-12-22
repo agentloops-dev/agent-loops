@@ -1,6 +1,6 @@
 // Lane and issue leads on the web page (#8106, build step 3 of #7946; the approved UX of #7948):
 // the words and the states of a lead card, the issue lead of each member of a lane, and the
-// members that left a lane since the last read. Behind the person's `lane-leads` flag (#6254).
+// members that left a lane since the last read.
 import type { AgentState, LeadTarget, UUID, WorkLead, WorkLeadAnswer, WorkLeadClaim, WorkStartLead } from "../protocol/generated";
 import { agoWords } from "./activity";
 import { leadWords } from "./epicPlan";
@@ -10,7 +10,6 @@ import { shortRef } from "./work";
 export type LeadKind = "lane" | "issue";
 
 /** The flag the cards are behind. */
-export const leadsFlag = "lane-leads";
 
 /** What a card shows: no lead, the start in flight, a lead (queued or there), or a start that failed with the old
  *  state back. */

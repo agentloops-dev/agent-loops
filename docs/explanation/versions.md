@@ -180,11 +180,6 @@ Each capability has a **maturity** (#6052): how ready its feature is.
 - Each client shows the badge, with its help line, where a person goes into the feature: the
   sidebar row, the menu item, the Settings section title, the page or sheet title
   (`MaturityBadge` on the three clients).
-- Settings ▸ This app ▸ **Features** has a switch for each feature in the list that this
-  client shows, on by default. A feature turned off shows nowhere on that person's clients
-  (`EarlyFeatures.shows` in Swift, `showsFeature` on the web page). The switch is kept as
-  `flag:<capability>` in the person's display settings, with the feature flags (#6254). When
-  the feature becomes GA, it leaves the list and its switch has no effect.
 - To change a level, edit the list and run `scripts/wire.sh gen`, and set the **Maturity**
   cell of the feature's row in the parity table (`specs/071-web-remote/walks/parity/`, #6580)
   to the same level with the capability, as `beta (`chat.branch/1`)`. To make a feature GA,
@@ -204,10 +199,7 @@ host's level:
   does not know is read from the client's own list too.
 - When the two differ, the client shows the part's level. A feature that runs on one host shows
   that host's level (`EarlyFeatures.level(of:said:)`, `saidMaturity`). Where no one part runs it,
-  as in Features, the client shows the lowest level that the control plane and its hosts
-  say (`EarlyFeatures.lowest`, `lowestMaturity`), so a person is told the least ready one.
-  Features has rows only for capabilities in the client's own list, as only that list
-  has the title of each feature.
+  the client can show the lowest level that the control plane and its hosts say.
 
 ## Version numbers
 

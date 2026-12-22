@@ -38,7 +38,6 @@
   {"id": "client.web-achievements", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 100, "atLimit": "write", "sources": ["Web/src/model/achievements.ts"]},
   {"id": "client.web-agent-filters", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 2, "atLimit": "write", "sources": ["Web/src/model/agentFilters.ts"]},
   {"id": "client.web-drafts", "owner": "client", "scope": "person", "kind": "document", "maxRecords": 40, "atLimit": "hourly", "sources": ["Web/src/model/drafts.ts"]},
-  {"id": "client.web-feature-flags", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 1, "atLimit": "write", "sources": ["Web/src/model/featureFlags.ts"]},
   {"id": "client.web-folds", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 2000, "atLimit": "write", "sources": ["Web/src/model/folds.ts"]},
   {"id": "client.web-local-copy", "owner": "client", "scope": "person", "kind": "cache", "maxBytes": 52428800, "atLimit": "hourly", "sources": ["Web/src/model/localCopy.ts"]},
   {"id": "client.web-lock-pins", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 5000, "atLimit": "write", "sources": ["Web/src/model/machineLock.ts"]},

@@ -50,14 +50,9 @@ public enum DisplayPreference {
     /// the host once, so the move loses nothing.
     public static let moved = [personasMarketplace, reviewDiffLayout]
 
-    /// The ones kept as a plain value in a client's defaults, and the kind of each: each
-    /// feature flag in work too (`FeatureFlag.key`, #6254), and each toggle in Features
-    /// (`EarlyFeature.key`, #6052).
+    /// The preferences mirrored as plain values in the client's defaults.
     public enum Kind: Sendable { case bool, string, int }
-    public static let mirrored: [String: Kind] = Dictionary(uniqueKeysWithValues: FeatureFlag.allCases.map { ($0.key, Kind.bool) })
-        .merging(EarlyFeature.all.map { ($0.key, Kind.bool) }) { kept, _ in kept }
-        .merging(plain) { kept, _ in kept }
-    private static let plain: [String: Kind] = [
+    public static let mirrored: [String: Kind] = [
         smartGroupsOff: .string,
         showsArchivedFolders: .bool, showsActivity: .bool, showsUsage: .bool,
         startRuntimeID: .string, skillsMarketplace: .string, mcpMarketplace: .string,

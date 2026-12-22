@@ -350,12 +350,6 @@ final class RemoteModel {
     let userScope = UserScopeState()
     /// What `control/status` last said: its version and capabilities, for Settings (#1748).
     var controlStatus: DaemonAPI.ControlStatus?
-    /// What each part says of its levels, for Features (#6579): the control plane's and each
-    /// host's. None before the control plane's status arrives, and the Remote reads its own list.
-    var partsMaturity: [[String: String]?] {
-        guard let controlStatus else { return [] }
-        return [controlStatus.maturity] + controlHosts.map(\.maturity)
-    }
     /// Where the control plane runs, for the words said when it can't be reached (#4916):
     /// the Mac's name when it is in Agents on the home Mac, the control plane and its address
     /// when it is not. Kept across launches, so a phone opened while nothing answers still
@@ -988,12 +982,6 @@ final class RemoteModel {
     /// The folder whose Project Settings page is open (#2798 reversed for Work at Once,
     /// Sessions and Policy), asked at the root as Move to Machine… is: the menu is gone by now.
     var projectSettingsFolder: FolderKey?
-
-    /// The mode last chosen for each runtime, on any device. `modes/changed` keeps it
-    /// current afterwards. A Mac too old to know the method leaves the sheet opening
-    /// on each runtime's own current mode.
-    /// The feature flags the person has on (#6572), as the mirror keeps them.
-    let flags = FeatureFlagStates(defaults: .standard)
 
     /// The person's display choices (#1033), kept on the Mac. This device's defaults mirror
     /// them, so every view reads them where it always did.

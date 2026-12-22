@@ -1,7 +1,7 @@
 // The lane lead and issue lead card (#8106, the approved UX of #7948): Start lane lead or Start issue lead when the
 // target has no lead, Open lane lead or Open issue lead when it has one, Open queued session while it waits for a place.
 // Start changes the button at once (Starting…); a start that fails puts the old state back with the reason and Try
-// again. Behind the person's `lane-leads` flag (#6254). work/start-lead reserves one lead for the target in the whole
+// again. work/start-lead reserves one lead for the target in the whole
 // project, so a second start from any page or machine gets the same session.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { describe } from "../model/errors";
