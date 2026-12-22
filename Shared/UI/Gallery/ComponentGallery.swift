@@ -485,13 +485,30 @@ extension ComponentGallery {
         return macButtons + paperRows + groupHeaders + popoverAndHelpTag + [
             GalleryEntry("Machine project choices", "normal", width: 420, height: 300) { section(search: false) },
             GalleryEntry("Machine project choices", "filtered", width: 420, height: 380) { section(search: true) },
-        ] + settings + toolbar + chatLines + startIn + pageFigures
+        ] + settings + toolbar + chatLines + startIn + pageFigures + listPages
         #else
         return []
         #endif
     }
 
     #if os(macOS)
+    @MainActor private static var listPages: [GalleryEntry] {
+        let rows = [
+            PaperListPageRow(id: 1, name: "build-01", kind: "Linux · GCE", state: "Online", projects: ["shop-web"]),
+            PaperListPageRow(id: 2, name: "build-02", kind: "Linux · GCE", state: "Stopped", projects: ["payments-api"]),
+        ]
+        func page(_ rows: [PaperListPageRow<Int>], find: String = "") -> some View {
+            PaperListPage(title: "Machines", findPrompt: "Find machines", addTitle: "Add Machine…",
+                          emptyMessage: "No machines.", noMatchesMessage: "No machines match.",
+                          rows: rows, find: .constant(find), open: { _ in }, add: nothing)
+        }
+        return [
+            GalleryEntry("List page", "rows", width: 540, height: 128) { page(rows) },
+            GalleryEntry("List page", "empty", width: 540, height: 128) { page([]) },
+            GalleryEntry("List page", "no matches", width: 540, height: 128) { page(rows, find: "build-03") },
+        ]
+    }
+
     /// The destructive button and the menu and split buttons (#8720): today's look, and the
     /// sharpened one.
     @MainActor private static var macButtons: [GalleryEntry] {

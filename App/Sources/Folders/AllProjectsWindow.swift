@@ -27,7 +27,7 @@ extension FocusedValues {
 /// One sidebar for every project (#10006): + New session, Search, Pinned and Recent. Recent
 /// has the sessions of all projects, newest first; a row is a dot and the title (#9832), and its
 /// project is in the help tag. A picked session's chat shows in the detail, as in a session's
-/// own window (#826). No section rail and no page rows yet: each later slice of #10005 adds one.
+/// own window (#826). The Machines row opens the list of machines across projects.
 struct AllProjectsWindow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
@@ -36,6 +36,8 @@ struct AllProjectsWindow: View {
     @SceneStorage("allProjectsWindow.pick") private var storedPick = ""
     @State private var pick: SidebarItem?
     @State private var query = ""
+    @State private var machineFind = ""
+    @State private var machine: MachineRef?
     /// The picked session's own page of its transcript, as a session's own window has.
     @State private var chat: PoppedChat?
     @State private var frame = SidebarFrame(defaults: nil, initiallyOpen: false)
@@ -64,7 +66,7 @@ struct AllProjectsWindow: View {
         // Its content cannot make it taller than the screen (#5739).
         .windowFloor(width: 640, height: 420)
         .toolbar { toolbar }
-        .navigationTitle(AppCheckout.windowTitle(agent?.title ?? AllProjectsSidebar.title))
+        .navigationTitle(AppCheckout.windowTitle(windowTitle))
         .navigationSubtitle(agent.flatMap { projectName(of: $0) } ?? "")
         .focusedSceneValue(\.poppedChat, chat)
         .focusedSceneValue(\.poppedFrame, frame)
@@ -110,9 +112,16 @@ struct AllProjectsWindow: View {
         }
     }
 
+    private var windowTitle: String {
+        if pick == .allMachines { return machine.map(model.hosts.label) ?? "Machines" }
+        return agent?.title ?? AllProjectsSidebar.title
+    }
+
     @ViewBuilder
     private var detail: some View {
-        if let chat, agent != nil {
+        if pick == .allMachines {
+            MainWindowMachines(find: $machineFind, machine: $machine)
+        } else if let chat, agent != nil {
             GeometryReader { pane in
                 ChatWithInspector(chat: chat, width: pane.size.width,
                                   overChat: InspectorPlace.isOver(windowWidth: pane.size.width))
@@ -171,7 +180,7 @@ struct AllProjectsWindow: View {
     }
 }
 
-/// The sidebar's list: + New session, then Pinned and Recent of every project.
+/// The sidebar’s actions and the Pinned and Recent sessions of every project.
 private struct AllProjectsSidebarList: View {
     @Environment(AppModel.self) private var model
     @Binding var pick: SidebarItem?
@@ -195,6 +204,13 @@ private struct AllProjectsSidebarList: View {
             .paperRowButton()
             .listRowInsets(EdgeInsets())
             .selectionDisabled()
+            PaperRow("Machines") {
+                PaperRowIcon(icon: "server.rack")
+            } trailing: {
+                EmptyView()
+            }
+            .listRowInsets(EdgeInsets())
+            .tag(SidebarItem.allMachines)
             if !model.firstListDrawn {
                 PaperRowSkeleton(share: 0.7)
                     .selectionDisabled()
