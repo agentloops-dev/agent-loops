@@ -19,6 +19,15 @@ public enum InspectorSplit {
     /// three of these, the inspector does not open and its control says why.
     public static let leastColumn: Double = 200
 
+    /// A project overlay can cover the chat's prompt. Give it the same sizing limits
+    /// as the smallest split, even when the docked sidebar leaves less room (#10133).
+    /// Ignore transient measurements too small for that overlay and its handle.
+    public static func projectRoom(detailWidth: Double, overChat: Bool) -> Double {
+        let minimum = leastColumn / leastShare
+        guard overChat, detailWidth >= most(inRoomOf: minimum) + 8 else { return detailWidth }
+        return max(detailWidth, minimum)
+    }
+
     /// The inspector's width when it opens.
     public static func opening(inRoomOf total: Double) -> Double {
         clamp(total * openingShare, inRoomOf: total)

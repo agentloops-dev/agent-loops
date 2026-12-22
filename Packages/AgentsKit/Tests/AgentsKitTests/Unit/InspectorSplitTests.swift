@@ -45,6 +45,15 @@ struct InspectorSplitTests {
         #expect(abs(InspectorSplit.most(inRoomOf: 450) - 150) < 0.001)
     }
 
+    @Test(arguments: [443.0, 513.0, 553.0, 584.0, 599.0, 600.0, 744.0])
+    func projectOverlayFitsWithTheSidebar(detail: Double) {
+        let room = InspectorSplit.projectRoom(detailWidth: detail, overChat: true)
+        #expect(InspectorSplit.fits(inRoomOf: room))
+        #expect(InspectorSplit.most(inRoomOf: room) + 8 <= detail)
+        #expect(InspectorSplit.projectRoom(detailWidth: detail, overChat: false) == detail)
+        if detail >= 600 { #expect(room == detail) }
+    }
+
     @Test func aRoomTooNarrowForThreeColumnsHasNoInspector() {
         #expect(!InspectorSplit.fits(inRoomOf: 599))
         #expect(InspectorSplit.fits(inRoomOf: 600))

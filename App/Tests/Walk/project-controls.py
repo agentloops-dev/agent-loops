@@ -76,6 +76,25 @@ def test_sidebar(walk, _shots):
     sidebar()
     action("key", key="0", modifiers=["cmd", "option"])
     assert walk.wait("=Inspector", window=PROJECT), "The inspector did not open"
+    for width in (1250, 1061, 1060, 1059, 900, 860, 800):
+        resize(width)
+        sidebar(shown=width >= 860)
+        if width < 860:
+            action("press", text="Show Sidebar")
+            sidebar()
+        assert walk.wait("=Inspector", window=PROJECT), f"The inspector disappeared at {width}"
+        buttons = action("tree")["text"]
+        assert buttons.count("AXButton · Hide Sidebar") == 1, "Duplicate sidebar toggle"
+        action("press", text="Hide Sidebar")
+        sidebar(shown=False)
+        action("press", text="Show Sidebar")
+        sidebar()
+        assert walk.wait("=Inspector", window=PROJECT), f"Showing the sidebar hid the inspector at {width}"
+        action("press", text="Hide Inspector")
+        assert walk.wait("=Inspector", gone=True, window=PROJECT)
+        action("press", text="Show Inspector")
+        assert walk.wait("=Inspector", window=PROJECT), f"Cannot open the inspector at {width}"
+    action("press", text="Hide Sidebar")
     for width in (1061, 1059, 900):
         resize(width)
         sidebar()
@@ -89,11 +108,11 @@ def test_sidebar(walk, _shots):
     assert walk.wait("=Inspector", window=PROJECT), "The toolbar docked the sidebar over the inspector"
     action("key", key="s", modifiers=["cmd", "control"])
     sidebar(shown=False)
-    action("press", text="tab 2 of 8")
+    action("press", text="Work | tab 2 of")
     sidebar("Work")
     action("key", key="1", modifiers=["cmd"])
     sidebar()
-    action("press", text="tab 1 of 8")
+    action("press", text="tab 1 of 7")
     sidebar(shown=False)
 
     resize(860)
@@ -108,7 +127,7 @@ def test_sidebar(walk, _shots):
     sidebar()
     resize(1250)
     sidebar(shown=False)
-    action("press", text="tab 1 of 8")
+    action("press", text="tab 1 of 7")
     sidebar()
     action("key", key="s", modifiers=["cmd", "control"])
     sidebar(shown=False)
