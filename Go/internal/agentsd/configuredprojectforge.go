@@ -75,6 +75,8 @@ func (d *Daemon) runConfiguredProjectForge(ctx context.Context, folder string, d
 		return d.configuredProjectForgeLabels(ctx, forge, call, check)
 	case wire.CallForgeClose.Name:
 		return d.configuredProjectForgeClose(ctx, forge, call, check)
+	case wire.CallForgeApprove.Name, wire.CallForgeRequestChanges.Name:
+		return d.configuredProjectForgeReview(ctx, forge, call, check)
 	case wire.CallForgeRelease.Name, wire.CallForgeReleases.Name:
 		return configuredProjectForgeReleases(ctx, forge, scope, call, check)
 	default:

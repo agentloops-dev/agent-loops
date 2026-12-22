@@ -1002,10 +1002,10 @@ there is one active event transport and one trigger source for each event type.
 | Catalog entry | Project event path | Project tool grants and remaining checks |
 | --- | --- | --- |
 | GitHub | Signed GitHub App webhook for a registered repository. | Work and MCP share grants for lists, item reads, checks and PR comments. Verify the live installation. |
-| GitLab | Polls one configured project on the selected GitLab server. | Work and project MCP share grants for lists, item reads, comments, label changes, status changes, and release reads. Verify a live project and complete the remaining Work actions. |
-| Forgejo | Polls one repository on the selected Forgejo server. | Work and project MCP share grants for lists, item reads, comments, label changes, status changes, and release reads. Verify a live repository and complete the remaining Work actions. |
-| Bitbucket | Polls one repository in the configured Bitbucket Cloud workspace. | Work and project MCP share grants for lists, item reads, comments, status changes and issue label changes. Verify a live repository and complete the remaining Work actions. |
-| Azure Repos and Pipelines | Polls one repository in the configured organisation and project. | Work and project MCP share grants for pull request lists, reads, comments, label changes and status changes. Verify repository and pipeline activity on a live account. |
+| GitLab | Polls one configured project on the selected GitLab server. | Work and project MCP share grants for lists, item reads, comments, label changes, status changes, merge request approvals, and release reads. Verify a live project and complete the remaining Work actions. |
+| Forgejo | Polls one repository on the selected Forgejo server. | Work and project MCP share grants for lists, item reads, comments, label changes, status changes, pull request reviews, and release reads. Verify a live repository and complete the remaining Work actions. |
+| Bitbucket | Polls one repository in the configured Bitbucket Cloud workspace. | Work and project MCP share grants for lists, item reads, comments, status changes, pull request reviews and issue label changes. Verify a live repository and complete the remaining Work actions. |
+| Azure Repos and Pipelines | Polls one repository in the configured organisation and project. | Work and project MCP share grants for pull request lists, reads, comments, label changes, status changes and reviews. Verify repository and pipeline activity on a live account. |
 | Azure Boards | Polls work items in the configured organisation and project. | Work and project MCP share grants for work item lists, reads, comments, label changes and status changes. Verify a live project and its area filters. |
 | Linear | Polls one team after it verifies the token's workspace. | Work and project MCP share grants for issue lists, reads, comments, label changes and status changes. Verify a live workspace. |
 | Jira | Polls one project key on the configured HTTPS site. | Work and project MCP share grants for issue lists, reads, comments, label changes and status changes. Verify a live project. |
@@ -1017,6 +1017,11 @@ there is one active event transport and one trigger source for each event type.
 | Sentry tools | Tools only. | The catalog fixture checks the separate OAuth endpoint. Live sign-in and common tool grants remain open. |
 | Better Stack events | Polls one monitor in the configured team. Start and resolution events have separate cursors. | The poller exposes only event references. Verify a live monitor. |
 | Better Stack tools | Tools only. | The catalog fixture checks the separate OAuth endpoint. Live sign-in and common tool grants remain open. |
+
+Project reviews check the pull request's head and the grant before the write.
+Bitbucket and Azure Repos check the head before sending the vote. A request for
+changes on either service posts the review text as a comment first. If the vote
+fails, the comment can still be present.
 
 This worktree's `.agents/mcp.json` declares the bundled GitHub and Email servers.
 The machine's personal MCP file has no entries. Thus these two files have no

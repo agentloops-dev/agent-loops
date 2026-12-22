@@ -22974,6 +22974,7 @@ export interface Methods {
   "forge/next": { params: ForgeNextRequest; result: ForgeNext };
   "forge/plan": { params: ForgePlanRequest; result: ForgePlan };
   "forge/priority": { params: ForgePriorityRequest; result: ForgeDone };
+  "forge/projectApprove": { params: ForgeApproveRequest; result: ForgeDone };
   "forge/projectChecks": { params: ForgeChecksRequest; result: ForgeChecks };
   "forge/projectClose": { params: ForgeCloseRequest; result: ForgeDone };
   "forge/projectComment": { params: ForgeCommentRequest; result: ForgeDone };
@@ -22986,6 +22987,7 @@ export interface Methods {
   "forge/projectPulls": { params: ForgeListRequest; result: ForgeList };
   "forge/projectRelease": { params: ForgeReleaseRequest; result: ForgeReleaseDetail };
   "forge/projectReleases": { params: ForgeReleasesRequest; result: ForgeReleases };
+  "forge/projectRequestChanges": { params: ForgeRequestChangesRequest; result: ForgeDone };
   "forge/pull": { params: ForgeItemRequest; result: ForgeItemDetail };
   "forge/pulls": { params: ForgeListRequest; result: ForgeList };
   "forge/ready": { params: ForgeNodeRequest; result: ForgeDone };

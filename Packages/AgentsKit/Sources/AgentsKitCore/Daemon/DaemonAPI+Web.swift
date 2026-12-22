@@ -555,6 +555,7 @@ public extension DaemonAPI {
                     kind: .controlRequest),
                 // Every machine's Work lists, boards, forecast, features, events and connections in one call (#5592).
                 Row(Method.forgeListAll, params: ForgeListAllRequest.self, result: ForgeListAll.self, kind: .controlRequest),
+                Row("forge/projectApprove", params: ForgeApproveRequest.self, result: ForgeDone.self, kind: .controlRequest),
                 Row("forge/projectChecks", params: ForgeChecksRequest.self, result: ForgeChecks.self, kind: .controlRequest),
                 Row("forge/projectClose", params: ForgeCloseRequest.self, result: ForgeDone.self, kind: .controlRequest),
                 Row("forge/projectComment", params: ForgeCommentRequest.self, result: ForgeDone.self, kind: .controlRequest),
@@ -567,6 +568,7 @@ public extension DaemonAPI {
                 Row("forge/projectPulls", params: ForgeListRequest.self, result: ForgeList.self, kind: .controlRequest),
                 Row("forge/projectRelease", params: ForgeReleaseRequest.self, result: ForgeReleaseDetail.self, kind: .controlRequest),
                 Row("forge/projectReleases", params: ForgeReleasesRequest.self, result: ForgeReleases.self, kind: .controlRequest),
+                Row("forge/projectRequestChanges", params: ForgeRequestChangesRequest.self, result: ForgeDone.self, kind: .controlRequest),
                 Row(Method.forgeBoardsAll, params: Empty.self, result: ForgeBoardsAll.self, kind: .controlRequest),
                 Row(Method.lineageForecastAll, params: LineageForecastRequest.self, result: LineageForecastAll.self, kind: .controlRequest),
                 Row(Method.reportsFeaturesAll, params: Empty.self, result: FeatureUsageAll.self, kind: .controlRequest),

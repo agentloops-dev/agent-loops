@@ -13,17 +13,19 @@ import (
 )
 
 var projectForgeMethods = map[string]string{
-	"forge/projectChecks":   "forge/checks",
-	"forge/projectClose":    "forge/close",
-	"forge/projectComment":  "forge/comment",
-	"forge/projectIssue":    "forge/issue",
-	"forge/projectIssues":   "forge/issues",
-	"forge/projectLabel":    "forge/label",
-	"forge/projectLabels":   "forge/labels",
-	"forge/projectPull":     "forge/pull",
-	"forge/projectPulls":    "forge/pulls",
-	"forge/projectRelease":  "forge/release",
-	"forge/projectReleases": "forge/releases",
+	"forge/projectApprove":        "forge/approve",
+	"forge/projectChecks":         "forge/checks",
+	"forge/projectClose":          "forge/close",
+	"forge/projectComment":        "forge/comment",
+	"forge/projectIssue":          "forge/issue",
+	"forge/projectIssues":         "forge/issues",
+	"forge/projectLabel":          "forge/label",
+	"forge/projectLabels":         "forge/labels",
+	"forge/projectPull":           "forge/pull",
+	"forge/projectPulls":          "forge/pulls",
+	"forge/projectRelease":        "forge/release",
+	"forge/projectReleases":       "forge/releases",
+	"forge/projectRequestChanges": "forge/request-changes",
 }
 
 type projectForgeScope struct {
@@ -106,6 +108,9 @@ func (m *Methods) callProjectForge(ctx context.Context, method string, params js
 		if operation == wire.CallForgeClose.Name {
 			return result, fail(storeUnavailable, "The forge executor did not confirm whether it changed the status.")
 		}
+		if operation == wire.CallForgeApprove.Name || operation == wire.CallForgeRequestChanges.Name {
+			return result, fail(storeUnavailable, "The forge executor did not confirm whether it submitted the review.")
+		}
 		return result, fail(storeUnavailable, "The project forge executor did not answer.")
 	}
 	if len(answer.Error) != 0 {
@@ -140,7 +145,8 @@ func (s *Service) routeProjectWork(ctx context.Context, project *records.Project
 	ref, _ := wire.ParseRef(scope.Node.Ref)
 	if !projectHasGitHubRoute(project) || ref.Provider != "" && ref.Provider != "github" ||
 		operation == wire.CallForgeLabel.Name || operation == wire.CallForgeLabels.Name || operation == wire.CallForgeClose.Name ||
-		operation == wire.CallForgeRelease.Name || operation == wire.CallForgeReleases.Name {
+		operation == wire.CallForgeRelease.Name || operation == wire.CallForgeReleases.Name ||
+		operation == wire.CallForgeApprove.Name || operation == wire.CallForgeRequestChanges.Name {
 		return projectForgeDestination{}, "", notFound(method)
 	}
 	repository, err := projectForgeRepository(project, scope, operation)

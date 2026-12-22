@@ -24,6 +24,11 @@ func ConfiguredProjectReleaseForge(provider string) bool {
 	return provider == "gitlab" || provider == "forgejo"
 }
 
+func ConfiguredProjectReviewForge(provider, operation string) bool {
+	return provider == "forgejo" || provider == "bitbucket" || provider == "azuredevops" ||
+		provider == "gitlab" && operation == CallForgeApprove.Name
+}
+
 func ConfiguredProjectForgeContainer(provider, endpoint string) string {
 	if provider == "linear" {
 		_, endpoint, _ = strings.Cut(endpoint, "/")
@@ -73,7 +78,8 @@ func GitHubActionScope(operation string, request json.RawMessage) (ConnectorActi
 
 func ProjectForgeActionScope(provider, operation string, request json.RawMessage) (ConnectorActionUse, bool) {
 	action := ConnectorActionUse{Operation: ConnectorActionOperation{
-		Name: operation, Writes: operation == CallForgeComment.Name || operation == CallForgeLabel.Name || operation == CallForgeClose.Name,
+		Name: operation, Writes: operation == CallForgeComment.Name || operation == CallForgeLabel.Name || operation == CallForgeClose.Name ||
+			operation == CallForgeApprove.Name || operation == CallForgeRequestChanges.Name,
 	}}
 	switch operation {
 	case CallForgeChecks.Name:
@@ -95,7 +101,8 @@ func ProjectForgeActionScope(provider, operation string, request json.RawMessage
 		}
 		action.Item = new("release:" + ref.ID)
 		return action, true
-	case CallForgeIssue.Name, CallForgePull.Name, CallForgeComment.Name, CallForgeLabels.Name, CallForgeLabel.Name, CallForgeClose.Name:
+	case CallForgeIssue.Name, CallForgePull.Name, CallForgeComment.Name, CallForgeLabels.Name, CallForgeLabel.Name, CallForgeClose.Name,
+		CallForgeApprove.Name, CallForgeRequestChanges.Name:
 		item := projectForgeActionItem(provider, operation, request)
 		if item == "" {
 			return action, false
@@ -136,6 +143,10 @@ func projectForgeActionItem(provider, operation string, request json.RawMessage)
 	if operation == CallForgeClose.Name && !ConfiguredProjectForge(provider) {
 		return ""
 	}
+	if (operation == CallForgeApprove.Name || operation == CallForgeRequestChanges.Name) &&
+		(kind != "pr" || !ConfiguredProjectReviewForge(provider, operation)) {
+		return ""
+	}
 	if kind == "issue" && provider == "azuredevops" || kind == "pr" && ProjectIssueTracker(provider) {
 		return ""
 	}
@@ -173,6 +184,10 @@ func GitHubActionToolName(operation string) string {
 		return "set_labels"
 	case CallForgeClose.Name:
 		return "change_status"
+	case CallForgeApprove.Name:
+		return "approve_pull_request"
+	case CallForgeRequestChanges.Name:
+		return "request_pull_request_changes"
 	case CallForgeReleases.Name:
 		return "list_releases"
 	case CallForgeRelease.Name:

@@ -72,6 +72,7 @@ func (f *configuredForgeTools) handler() http.Handler {
 	addProjectForgeReads(server, provider, repository, f.call)
 	f.addLabelTools(server, provider, repository)
 	f.addStatusTool(server, provider, repository)
+	f.addReviewTools(server, provider, repository)
 	if wire.ConfiguredProjectReleaseForge(provider) {
 		f.addReleaseTools(server, provider, repository)
 	}
@@ -87,6 +88,40 @@ func (f *configuredForgeTools) handler() http.Handler {
 		})
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+}
+
+func (f *configuredForgeTools) addReviewTools(server *mcp.Server, provider, repository string) {
+	const approve = "Approve a pull request"
+	if wire.ConfiguredProjectReviewForge(provider, wire.CallForgeApprove.Name) {
+		mcpevents.AddProviderTool(server, &mcp.Tool{Name: wire.GitHubActionToolName(wire.CallForgeApprove.Name), Title: approve,
+			Description: "Approve the current head of a pull request in " + repository + "."},
+			func(ctx context.Context, args struct {
+				Number int64  `json:"number" jsonschema:"Pull request number"`
+				Sha    string `json:"sha" jsonschema:"Head commit from the pull request detail"`
+			}) (*mcp.CallToolResult, error) {
+				node, err := configuredForgeToolTarget(provider, repository, args.Number, "", true)
+				if err != nil {
+					return nil, err
+				}
+				return f.call(ctx, wire.CallForgeApprove.Name, approve, wire.ForgeApproveRequest{Node: node, Sha: args.Sha})
+			})
+	}
+	const changes = "Request changes on a pull request"
+	if wire.ConfiguredProjectReviewForge(provider, wire.CallForgeRequestChanges.Name) {
+		mcpevents.AddProviderTool(server, &mcp.Tool{Name: wire.GitHubActionToolName(wire.CallForgeRequestChanges.Name), Title: changes,
+			Description: "Request changes on the current head of a pull request in " + repository + "."},
+			func(ctx context.Context, args struct {
+				Number int64  `json:"number" jsonschema:"Pull request number"`
+				Sha    string `json:"sha" jsonschema:"Head commit from the pull request detail"`
+				Body   string `json:"body" jsonschema:"Review text"`
+			}) (*mcp.CallToolResult, error) {
+				node, err := configuredForgeToolTarget(provider, repository, args.Number, "", true)
+				if err != nil {
+					return nil, err
+				}
+				return f.call(ctx, wire.CallForgeRequestChanges.Name, changes, wire.ForgeRequestChangesRequest{Node: node, Sha: args.Sha, Body: args.Body})
+			})
+	}
 }
 
 func (f *configuredForgeTools) addStatusTool(server *mcp.Server, provider, repository string) {

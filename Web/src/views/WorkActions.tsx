@@ -5,7 +5,9 @@
 import { FieldNote } from "./MessageKinds";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
-import type { ForgeCheck, ForgeDone, ForgeItemDetail, ForgeLabel, ForgeMergeMethod, LineageNode } from "../protocol/generated";
+import type {
+  ForgeApproveRequest, ForgeCheck, ForgeDone, ForgeItemDetail, ForgeLabel, ForgeMergeMethod, ForgeRequestChangesRequest, LineageNode,
+} from "../protocol/generated";
 import type { Store } from "../model/store";
 import { describe } from "../model/errors";
 import { projectForge, routesConfiguredForgeRef, routesProjectForgeRef } from "../model/projectForge";
@@ -80,8 +82,15 @@ export function WorkMergeBox({ store, host, detail, box, writes, waiting = false
   const act = async (method: "forge/merge" | "forge/approve" | "forge/request-changes" | "forge/close" | "forge/rerun", params: unknown): Promise<boolean> => {
     busy.value = true;
     try {
-      const routed = method === "forge/close" ?
-        await projectForge(store, "forge/projectClose", { node }, routesConfiguredForgeRef(node.ref)) : undefined;
+      const route = routesConfiguredForgeRef(node.ref);
+      let routed: ForgeDone | undefined;
+      switch (method) {
+        case "forge/close": routed = await projectForge(store, "forge/projectClose", { node }, route); break;
+        case "forge/approve": routed = await projectForge(store, "forge/projectApprove", params as ForgeApproveRequest, route); break;
+        case "forge/request-changes":
+          routed = await projectForge(store, "forge/projectRequestChanges", params as ForgeRequestChangesRequest, route);
+          break;
+      }
       const done = routed ?? await store.link.call(method, params as never, host) as ForgeDone;
       said.value = { words: doneWords(method, done), failed: false };
       wrote();

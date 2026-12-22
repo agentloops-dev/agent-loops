@@ -175,7 +175,8 @@ func projectForgeItem(ctx context.Context, forge Forge, call *wire.ForgeProjectE
 		out.Actions = append(out.Actions, wire.ForgeActionComment)
 	}
 	if wire.ConfiguredProjectForge(forge.Name()) {
-		available := []wire.ForgeAction{wire.ForgeActionLabel, wire.ForgeActionClose, wire.ForgeActionReopen, wire.ForgeActionTransition}
+		available := []wire.ForgeAction{wire.ForgeActionLabel, wire.ForgeActionClose, wire.ForgeActionReopen, wire.ForgeActionTransition,
+			wire.ForgeActionApprove, wire.ForgeActionRequestChanges}
 		for _, action := range forge.Caps().itemActions(out) {
 			if slices.Contains(available, action) {
 				out.Actions = append(out.Actions, action)

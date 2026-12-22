@@ -58,3 +58,27 @@ func TestProjectForgeLabelActionsBindTheItemAndMode(t *testing.T) {
 		})
 	}
 }
+
+func TestProjectForgeReviewActionsBindThePullRequest(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		provider, operation, kind, ref, item string
+	}{
+		{"gitlab", CallForgeApprove.Name, "pr", "gitlab:mr:group/repo#12", "mr:12"},
+		{"gitlab", CallForgeRequestChanges.Name, "pr", "gitlab:mr:group/repo#12", ""},
+		{"forgejo", CallForgeRequestChanges.Name, "pr", "forgejo:pr:group/repo#12", "pr:12"},
+		{"forgejo", CallForgeApprove.Name, "issue", "forgejo:issue:group/repo#12", ""},
+	} {
+		t.Run(tc.provider+"/"+tc.operation+"/"+tc.kind, func(t *testing.T) {
+			request, err := json.Marshal(ForgeApproveRequest{Node: LineageNode{Kind: tc.kind, Ref: tc.ref}, Sha: "abc123"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			action, ok := ProjectForgeActionScope(tc.provider, tc.operation, request)
+			if ok != (tc.item != "") || !action.Operation.Writes ||
+				tc.item != "" && (action.Item == nil || *action.Item != tc.item) {
+				t.Fatalf("unexpected review operation scope: %+v, %t", action, ok)
+			}
+		})
+	}
+}
