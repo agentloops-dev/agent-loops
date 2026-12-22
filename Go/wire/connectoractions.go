@@ -7,6 +7,11 @@ import (
 	"strings"
 )
 
+// ConfiguredProjectForge identifies repository forges that use the project's own connection.
+func ConfiguredProjectForge(provider string) bool {
+	return provider == "gitlab" || provider == "forgejo" || provider == "bitbucket"
+}
+
 // GitHubConnectorTarget uses the installation and repository IDs from GitHub.
 // The repository name can change without changing either ID.
 func GitHubConnectorTarget(installation, repository int64) ConnectorActionTarget {
@@ -63,6 +68,16 @@ func ProjectForgeActionScope(provider, operation string, request json.RawMessage
 		}
 		ref, err := ParseRef(item.Node.Ref)
 		if err != nil || ref.Provider != provider {
+			return action, false
+		}
+		kind := item.Node.Kind
+		if kind != "issue" && kind != "pr" {
+			return action, false
+		}
+		if kind == "pr" && provider == "gitlab" {
+			kind = "mr"
+		}
+		if ref.Type != kind {
 			return action, false
 		}
 		action.Item = new(ref.Type + ":" + ref.ID)

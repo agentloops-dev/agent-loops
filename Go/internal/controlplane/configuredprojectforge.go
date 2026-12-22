@@ -11,12 +11,8 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-func configuredWorkProvider(provider string) bool {
-	return provider == "gitlab" || provider == "forgejo" || provider == "bitbucket"
-}
-
 func configuredForgeDestination(project *records.Project, entry *wire.ProjectConnector) (projectForgeDestination, bool) {
-	if project.Events == nil || entry.TopicId == nil || !configuredWorkProvider(entry.Definition.Kind) {
+	if project.Events == nil || entry.TopicId == nil || !wire.ConfiguredProjectForge(entry.Definition.Kind) {
 		return projectForgeDestination{}, false
 	}
 	route := project.Events.Routes[string(*entry.TopicId)]
@@ -41,7 +37,7 @@ func validConfiguredForgeGrant(destination *projectForgeDestination, grant *wire
 	target := grant.Target
 	target.Item = nil
 	if destination.target != target || destination.route.Connection != grant.Connection || destination.revision != grant.Revision ||
-		grant.Caller.Kind != "person" || !validConfiguredForgeOperation(&grant.Operation) {
+		!validConfiguredForgeOperation(&grant.Operation) {
 		return false
 	}
 	item := deref(grant.Target.Item)
@@ -63,7 +59,7 @@ func findConfiguredWorkDestination(project *records.Project, scope *projectForge
 		if err != nil {
 			return projectForgeDestination{}, fail(invalidParams, "Give a valid forge item reference.")
 		}
-		if !configuredWorkProvider(ref.Provider) {
+		if !wire.ConfiguredProjectForge(ref.Provider) {
 			return projectForgeDestination{}, nil
 		}
 		provider, repository = ref.Provider, ref.Topic

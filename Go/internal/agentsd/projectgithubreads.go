@@ -15,15 +15,15 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-type projectGitHubListArgs struct {
+type projectForgeListArgs struct {
 	State  *string `json:"state,omitempty" jsonschema:"State to list: open, closed, or all"`
 	Label  *string `json:"label,omitempty" jsonschema:"Only items with this label"`
 	Limit  *int64  `json:"limit,omitempty" jsonschema:"Maximum number of items"`
 	Cursor *string `json:"cursor,omitempty" jsonschema:"Cursor returned with the previous page"`
 }
 
-type projectGitHubItemArgs struct {
-	Number int64   `json:"number" jsonschema:"Number of the item in this project's GitHub repository"`
+type projectForgeItemArgs struct {
+	Number int64   `json:"number" jsonschema:"Number of the item in this project's repository"`
 	Cursor *string `json:"cursor,omitempty" jsonschema:"Cursor returned with the previous page of comments"`
 }
 
@@ -40,32 +40,9 @@ type projectGitHubReader struct {
 
 func (d *Daemon) addProjectGitHubReads(server *mcp.Server, id wire.UUID, target projectGitHubToolTarget, use *projectMCPUse) {
 	reader := &projectGitHubReader{d: d, id: id, target: target, use: use}
-	for _, list := range []struct{ operation, title string }{
-		{wire.CallForgeIssues.Name, "List issues"},
-		{wire.CallForgePulls.Name, "List pull requests"},
-	} {
-		mcpevents.AddProviderTool(server, projectGitHubReadTool(list.operation, list.title, target.repo),
-			func(ctx context.Context, args projectGitHubListArgs) (*mcp.CallToolResult, error) {
-				request := wire.ForgeListRequest{State: args.State, Label: args.Label, Limit: args.Limit, Cursor: args.Cursor}
-				return reader.read(ctx, list.operation, list.title, request)
-			})
-	}
-	for _, item := range []struct{ operation, title, kind string }{
-		{wire.CallForgeIssue.Name, "Read an issue", "issue"},
-		{wire.CallForgePull.Name, "Read a pull request", "pr"},
-	} {
-		mcpevents.AddProviderTool(server, projectGitHubReadTool(item.operation, item.title, target.repo),
-			func(ctx context.Context, args projectGitHubItemArgs) (*mcp.CallToolResult, error) {
-				if args.Number <= 0 {
-					return nil, errors.New("give a positive GitHub item number")
-				}
-				ref := fmt.Sprintf("github:%s:%s#%d", item.kind, target.repo, args.Number)
-				request := wire.ForgeItemRequest{Node: wire.LineageNode{Kind: item.kind, Ref: ref}, Cursor: args.Cursor}
-				return reader.read(ctx, item.operation, item.title, request)
-			})
-	}
+	addProjectForgeReads(server, "github", target.repo, reader.read)
 	const checksTitle = "Read pull request checks"
-	mcpevents.AddProviderTool(server, projectGitHubReadTool(wire.CallForgeChecks.Name, checksTitle, target.repo),
+	mcpevents.AddProviderTool(server, projectForgeReadTool(wire.CallForgeChecks.Name, checksTitle, target.repo),
 		func(ctx context.Context, args projectGitHubChecksArgs) (*mcp.CallToolResult, error) {
 			if args.Number <= 0 {
 				return nil, errors.New("give a positive GitHub pull request number")
@@ -75,7 +52,39 @@ func (d *Daemon) addProjectGitHubReads(server *mcp.Server, id wire.UUID, target 
 		})
 }
 
-func projectGitHubReadTool(operation, title, repository string) *mcp.Tool {
+func addProjectForgeReads(server *mcp.Server, provider, repository string,
+	read func(context.Context, string, string, any) (*mcp.CallToolResult, error)) {
+	for _, list := range []struct{ operation, title string }{
+		{wire.CallForgeIssues.Name, "List issues"},
+		{wire.CallForgePulls.Name, "List pull requests"},
+	} {
+		mcpevents.AddProviderTool(server, projectForgeReadTool(list.operation, list.title, repository),
+			func(ctx context.Context, args projectForgeListArgs) (*mcp.CallToolResult, error) {
+				request := wire.ForgeListRequest{State: args.State, Label: args.Label, Limit: args.Limit, Cursor: args.Cursor}
+				return read(ctx, list.operation, list.title, request)
+			})
+	}
+	for _, item := range []struct{ operation, title, kind string }{
+		{wire.CallForgeIssue.Name, "Read an issue", "issue"},
+		{wire.CallForgePull.Name, "Read a pull request", "pr"},
+	} {
+		mcpevents.AddProviderTool(server, projectForgeReadTool(item.operation, item.title, repository),
+			func(ctx context.Context, args projectForgeItemArgs) (*mcp.CallToolResult, error) {
+				if args.Number <= 0 {
+					return nil, errors.New("give a positive item number")
+				}
+				resource := item.kind
+				if provider == "gitlab" && resource == "pr" {
+					resource = "mr"
+				}
+				ref := fmt.Sprintf("%s:%s:%s#%d", provider, resource, repository, args.Number)
+				request := wire.ForgeItemRequest{Node: wire.LineageNode{Kind: item.kind, Ref: ref}, Cursor: args.Cursor}
+				return read(ctx, item.operation, item.title, request)
+			})
+	}
+}
+
+func projectForgeReadTool(operation, title, repository string) *mcp.Tool {
 	return &mcp.Tool{Name: wire.GitHubActionToolName(operation), Title: title,
 		Description: title + " in " + repository + ".", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}
 }

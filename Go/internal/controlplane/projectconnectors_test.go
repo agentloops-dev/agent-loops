@@ -75,6 +75,42 @@ func TestConfiguredGitLabWorkRequiresAGrantAndScopedList(t *testing.T) {
 	if answer, err := list(); err == nil || answer != nil || sent.Load() != 2 {
 		t.Fatalf("a foreign GitLab row was returned: %+v, %v", answer, err)
 	}
+	checkConfiguredMCPGrant(t, p.s, current, &destination, host)
+}
+
+func checkConfiguredMCPGrant(t *testing.T, s *Service, project *records.Project, destination *projectForgeDestination, host string) {
+	t.Helper()
+	actor := records.NewUUID()
+	operation := wire.ConnectorActionOperation{Name: wire.CallForgeIssues.Name}
+	request := wire.ConnectorActionCheck{Project: project.ID, Connector: destination.connector, Revision: destination.revision,
+		Containers: []string{destination.target.Container}, Action: wire.ConnectorActionUse{Kind: "session", ID: actor, Operation: operation}}
+	check := func(want wire.ConnectorToolLevel) {
+		t.Helper()
+		if got, err := s.checkProjectConnectorAction(t.Context(), host, &request); got != want || err != nil {
+			t.Fatalf("project MCP grant: got %s, %v; want %s", got, err, want)
+		}
+	}
+	check(wire.ConnectorToolLevelOff)
+	grant := wire.ConnectorActionGrant{ID: records.NewUUID(), Connector: destination.connector, Revision: destination.revision,
+		Connection: destination.route.Connection, Target: destination.target, Level: wire.ConnectorToolLevelAllow, Operation: operation,
+		Caller: wire.ConnectorActionCaller{Kind: "session", Person: project.Owner, ID: actor,
+			Scope: wire.ProjectDeliveryScope{OrganisationId: project.Events.Organisation, ProjectId: project.ID}}}
+	saved, err := s.setProjectActionGrant(t.Context(), project.Owner, &wire.ConnectorActionGrantSet{
+		Project: project.ID, ID: grant.ID, Revision: 1, Grant: &grant,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(wire.ConnectorToolLevelAllow)
+	request.Containers = []string{"other/repo"}
+	check(wire.ConnectorToolLevelOff)
+	request.Containers = []string{destination.target.Container}
+	if _, err := s.setProjectActionGrant(t.Context(), project.Owner, &wire.ConnectorActionGrantSet{
+		Project: project.ID, ID: grant.ID, Revision: saved.Revision,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check(wire.ConnectorToolLevelOff)
 }
 
 func saveConfiguredGitLabReadGrant(t *testing.T, s *Service, project *records.Project, destination *projectForgeDestination) {

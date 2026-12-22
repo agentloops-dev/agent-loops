@@ -321,7 +321,7 @@ func (s *Service) checkProjectConnectorAction(ctx context.Context, host string, 
 		return wire.ConnectorToolLevelOff, fail(notPermitted, "This machine has no registered folder in the project.")
 	}
 	if configured, ok := configuredForgeNamed(project, request.Connector); ok {
-		if request.Revision != configured.revision || request.Action.Kind != "person" || s.ownerOf(host) != project.Owner ||
+		if request.Revision != configured.revision || s.ownerOf(host) != project.Owner ||
 			len(request.Containers) != 1 || request.Containers[0] != configured.target.Container {
 			return wire.ConnectorToolLevelOff, nil
 		}

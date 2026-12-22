@@ -36,7 +36,7 @@ func (d *Daemon) executeConfiguredProjectForge(call *wire.ForgeProjectExecute) (
 		}
 		request := wire.ConnectorActionCheck{Project: use.project, Connector: use.name, Revision: use.revision,
 			Action: action, Containers: []string{call.Repository}}
-		level, err := d.projectToolLevel(ctx, folder, call.Operation, &request)
+		level, err := d.projectToolLevel(ctx, folder, wire.GitHubActionToolName(call.Operation), &request)
 		if err != nil || level == wire.ConnectorToolLevelOff {
 			return errors.New("the project grant does not cover this Work action")
 		}
@@ -47,7 +47,12 @@ func (d *Daemon) executeConfiguredProjectForge(call *wire.ForgeProjectExecute) (
 	if err := check(ctx); err != nil {
 		return nil, err
 	}
-	forge, scope := d.scopedProjectForge(&entry.Definition, folder)
+	return d.runConfiguredProjectForge(ctx, folder, &entry.Definition, call, check)
+}
+
+func (d *Daemon) runConfiguredProjectForge(ctx context.Context, folder string, definition *wire.ProjectConnectorDefinition,
+	call *wire.ForgeProjectExecute, check func(context.Context) error) (any, error) {
+	forge, scope := d.scopedProjectForge(definition, folder)
 	if forge == nil {
 		return nil, errors.New("this machine does not have the registered forge credential")
 	}
