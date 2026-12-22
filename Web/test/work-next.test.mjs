@@ -21,7 +21,7 @@ function row(number, place, { onHold = false, reasons = ["priority high"], title
 test("Next is a page of Work, after Issues", () => {
   const ids = nav.navPages.work.map((p) => p.id);
   assert.equal(ids[ids.indexOf("issue") + 1], "next");
-  assert.equal(ids[ids.indexOf("next") + 1], "autopilot");
+  assert.ok(!ids.includes("autopilot"));
   assert.deepEqual(nav.navPages.work.find((p) => p.id === "next").draw, { kind: "next" });
 });
 
