@@ -1,0 +1,228 @@
+import AgentsKitCore
+import AppKit
+import SwiftUI
+
+/// The scene of Window ▸ New Main Window (#10006, epic #10005): the main window of every
+/// project, beside today's windows, which stay until the epic's last slice.
+enum AllProjectsWindowScene {
+    /// The scene id (`AgentsApp`). Renaming it renames the saved windows.
+    static let id = "all-projects"
+}
+
+/// One sidebar for every project (#10006): + New session, Search, Pinned and Recent. Recent
+/// has the sessions of all projects, newest first; a row is a dot and the title (#9832), and its
+/// project is in the help tag. A picked session's chat shows in the detail, as in a session's
+/// own window (#826). No section rail and no page rows yet: each later slice of #10005 adds one.
+struct AllProjectsWindow: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.appearsActive) private var appearsActive
+    /// The session picked in the sidebar, kept with the window.
+    @SceneStorage("allProjectsWindow.pick") private var storedPick = ""
+    @State private var pick: SidebarItem?
+    @State private var query = ""
+    /// The picked session's own page of its transcript, as a session's own window has.
+    @State private var chat: PoppedChat?
+    @State private var frame = SidebarFrame(defaults: nil, initiallyOpen: false)
+    @State private var webHolders = WebHolders()
+    @State private var states = SidebarStates()
+    @State private var requests = WindowRequests()
+
+    private var pickedID: UUID? {
+        if case .session(let id) = pick { return id }
+        return nil
+    }
+
+    private var agent: Agent? { pickedID.flatMap { model.work.agent($0) } }
+
+    var body: some View {
+        NavigationSplitView {
+            AllProjectsSidebarList(pick: $pick, query: query, newSession: newSession)
+                .searchable(text: $query, placement: .sidebar, prompt: Text("Search"))
+                .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 380)
+        } detail: {
+            detail
+                .columnFloor()
+        }
+        .paperGround()
+        // Its content cannot make it taller than the screen (#5739).
+        .windowFloor(width: 640, height: 420)
+        .toolbar { toolbar }
+        .navigationTitle(AppCheckout.windowTitle(agent?.title ?? AllProjectsSidebar.title))
+        .navigationSubtitle(agent.flatMap { projectName(of: $0) } ?? "")
+        .focusedSceneValue(\.poppedChat, chat)
+        .focusedSceneValue(\.poppedFrame, frame)
+        .environment(webHolders)
+        .environment(frame)
+        .environment(states)
+        .environment(requests)
+        .tint(Paper.accent)
+        // A file a chat links to is on its host. A session's link picks it here.
+        .environment(\.openURL, OpenURLAction { url in
+            if case .agent(let id) = AttentionLink.parse(url) {
+                pick = .session(id)
+                return .handled
+            }
+            guard let fileURL = ChatLinkURL.fileURL(from: url) else { return .systemAction }
+            model.open(fileURL, on: agent?.host ?? .mac)
+            return .handled
+        })
+        .onAppear {
+            if pick == nil, let id = UUID(uuidString: storedPick) { pick = .session(id) }
+            // Opened with no other window, it is what connects (#8733).
+            model.keepConnected()
+        }
+        .onChange(of: pick) { _, pick in
+            if case .session(let id)? = pick { storedPick = id.uuidString } else { storedPick = "" }
+        }
+        .task(id: pickedID) {
+            guard chat?.id != pickedID else { return }
+            if let chat { model.closePopout(chat) }
+            chat = pickedID.map { model.openPopout($0) }
+            if let pickedID { model.popout(pickedID, isInFront: appearsActive) }
+        }
+        .onDisappear {
+            if let chat { model.closePopout(chat) }
+            chat = nil
+        }
+        // In front, its session is the one being watched, and is read there (#70).
+        .onChange(of: appearsActive) {
+            if let pickedID { model.popout(pickedID, isInFront: appearsActive) }
+        }
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        if let chat, agent != nil {
+            GeometryReader { pane in
+                ChatWithInspector(chat: chat, width: pane.size.width,
+                                  overChat: InspectorPlace.isOver(windowWidth: pane.size.width))
+            }
+            .onGeometryChange(for: Double.self) { $0.size.width } action: { frame.windowWidth = $0 }
+        } else if pickedID == nil {
+            ContentUnavailableView(AllProjectsSidebar.pickSession, icon: "bubble.left.and.bubble.right",
+                                   description: Text(AllProjectsSidebar.pickSessionNote))
+        } else if chat?.looked == true {
+            SessionDeletedPage(next: .closeWindow)
+        } else if let chat, let failure = chat.work.transcriptLoadFailure {
+            // Not looked for: its host did not answer, so it is not called deleted (#2743).
+            SessionNotLoadedPage(failure: failure) { await model.loadTranscript(of: chat) }
+        } else {
+            ProgressView()
+                .controlSize(.small)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    /// Pin, Rename and Archive, as a session's own window has them.
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        if let agent, chat != nil {
+            ToolbarItemGroup {
+                PinButton(agent: agent)
+                RenameButton(agent: agent, place: .ownWindow)
+                ArchiveButton(agent: agent)
+            }
+            .paperToolbarBackground()
+            ToolbarItem { SidebarToggle() }
+                .visibilityPriority(.high)
+                .paperToolbarBackground()
+        }
+    }
+
+    /// A session's project, by name.
+    private func projectName(of agent: Agent) -> String? {
+        model.work.folder(FolderKey(host: agent.host, folder: agent.folderPath))
+            .flatMap { model.projectWindowName(ProjectWindowKey($0)) }
+    }
+
+    /// + New session: today's form (#5798), in the picked session's project, else the newest's.
+    private func newSession() {
+        let groups = model.allProjectGroups
+        let newest = SessionsRailList(AllProjectsSidebar.folders(groups), in: model.work).recent.first
+            .flatMap { model.work.agent($0) }
+            .map { FolderKey(host: $0.host, folder: $0.folderPath) }
+        let picked = agent.map { FolderKey(host: $0.host, folder: $0.folderPath) }
+        if let project = AllProjectsSidebar.newSessionProject(picked: picked, newest: newest, groups: groups) {
+            model.backgroundStartProject = project
+        }
+        openWindow(id: BackgroundStartScene.id)
+    }
+}
+
+/// The sidebar's list: + New session, then Pinned and Recent of every project.
+private struct AllProjectsSidebarList: View {
+    @Environment(AppModel.self) private var model
+    @Binding var pick: SidebarItem?
+    let query: String
+    let newSession: () -> Void
+    @State private var folds = SidebarFolds(defaults: WindowDefaults.store, scope: ".allProjectsWindow")
+
+    var body: some View {
+        let groups = model.allProjectGroups
+        let labels = AllProjectsSidebar.labels(groups) { model.projectWindowName(ProjectWindowKey($0.main)) }
+        let list = SessionsRailList(AllProjectsSidebar.folders(groups), labels: labels, in: model.work,
+                                    query: query.trimmingCharacters(in: .whitespacesAndNewlines))
+        List(selection: $pick) {
+            Button(action: newSession) {
+                PaperRow(AllProjectsSidebar.newSession) {
+                    PaperRowIcon(icon: "square.and.pencil")
+                } trailing: {
+                    EmptyView()
+                }
+            }
+            .paperRowButton()
+            .listRowInsets(EdgeInsets())
+            .selectionDisabled()
+            if !model.firstListDrawn {
+                PaperRowSkeleton(share: 0.7)
+                    .selectionDisabled()
+            }
+            if !list.pinned.isEmpty {
+                header(SessionsRailList.pinnedTitle)
+            }
+            ForEach(list.pinned, id: \.folder) { pins in
+                rows(list.pinnedRows[pins.folder] ?? [], in: .smart(.pinned), labels: labels)
+            }
+            if model.firstListDrawn {
+                header(SessionsRailList.recentTitle)
+            }
+            if model.firstListDrawn, list.pinned.isEmpty, list.recentRows.isEmpty {
+                Text(list.isSearching ? "No sessions match." : SessionsRailList.emptyWords)
+                    .appText(.supporting)
+                    .foregroundStyle(Paper.tertiary)
+                    .padding(.horizontal, Paper.Space.s)
+                    .selectionDisabled()
+            }
+            rows(list.recentRows, in: .sessions, labels: labels)
+        }
+        .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        .background(Paper.sidebar)
+        .environment(\.paperSessionList, true)
+        .environment(\.sidebarPicks, SidebarPicks(items: Set([pick].compactMap { $0 })))
+        .paperRowMatch(query)
+        .paperRowDots()
+        .background { SidebarHighlightOff() }
+    }
+
+    /// One tagged row per session, so List need not walk each row's conditions on a pick (#10079).
+    private func rows(_ rows: [SidebarTree.Row], in place: SidebarFolds.Fold, labels: [FolderKey: String]) -> some View {
+        ForEach(FoldedRow.rows(rows, in: place)) { row in
+            VStack {
+                TreeSessionRow(tree: row.item, folds: folds, places: labels)
+            }
+            .listRowInsets(EdgeInsets())
+            .tag(SidebarItem.session(row.item.id))
+            .sessionSwipes(model: model) { model.work.agent(row.item.id) }
+        }
+    }
+
+    /// Pinned or Recent: a group that does not fold (#9968).
+    private func header(_ title: String) -> some View {
+        PaperGroupHeader(title, kind: .smart)
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            .selectionDisabled()
+    }
+}
