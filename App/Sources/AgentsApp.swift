@@ -86,6 +86,14 @@ struct AgentsApp: App {
         }
         .defaultSize(width: 1_240, height: 760)
 
+        // A project window of the new layout (#10010, epic #10005): the main window's layout,
+        // the filter locked to one project. One per project: opening it again brings it forward.
+        WindowGroup(id: AllProjectsWindowScene.projectID, for: ProjectWindowKey.self) { $key in
+            AllProjectsWindow(locked: key)
+                .environment(model)
+        }
+        .defaultSize(width: 1_240, height: 760)
+
         // File ▸ Open Project… (⌘O, #8732): a small window of its own,
         // never a sheet, so it works with no project window. One only; never restored at launch.
         Window(OpenProjectScene.title, id: OpenProjectScene.id) {

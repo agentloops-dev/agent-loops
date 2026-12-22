@@ -23,6 +23,19 @@ public enum AllProjectsFilter {
             + groups.map { Choice(key: ProjectWindowKey($0.main), name: name($0) ?? $0.main.name) }
     }
 
+    /// The filter menu's item that opens a project's own window (#10010): "Open Harbor in a
+    /// Project Window".
+    public static func openProjectWindow(_ name: String) -> String { "Open \(name) in a Project Window" }
+
+    /// The groups a window shows: every group in the main window, only the locked project's in a
+    /// project window (#10010), so its Pinned and Recent are that project's only. None when the
+    /// locked project has no folder any more.
+    public static func groups(_ groups: [SidebarProjects.Group],
+                              locked: ProjectWindowKey?) -> [SidebarProjects.Group] {
+        guard let locked else { return groups }
+        return locked.group(in: groups).map { [$0] } ?? []
+    }
+
     /// The project the filter shows: nil for All projects, or when the picked project has no
     /// folder any more.
     public static func active(_ filter: ProjectWindowKey?,
