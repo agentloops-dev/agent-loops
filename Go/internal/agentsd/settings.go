@@ -243,16 +243,6 @@ func (d *Daemon) rememberedOptions(r wire.RememberedOptionsRequest) []wire.Confi
 	return e.Options
 }
 
-// regularFileBytes is WorkflowFile.bytes: a regular file with one link, never followed.
-func regularFileBytes(path string) ([]byte, bool) {
-	fi, err := os.Lstat(path)
-	if err != nil || !fi.Mode().IsRegular() || links(fi) != 1 {
-		return nil, false
-	}
-	b, err := os.ReadFile(path)
-	return b, err == nil
-}
-
 // workflowSettings is WorkflowFile.settings(from:).
 func workflowSettings(m map[string]yamlnode.Node) (wire.WorkflowSettings, error) {
 	s := wire.WorkflowSettings{Options: map[string]string{}}

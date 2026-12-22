@@ -2,7 +2,7 @@
 import type { SessionPriority, WorkflowSummary, JSONValue, StartRequest, UUID, WorktreesListResponse, ConfigOption, WorkflowSettings, WorkflowHours, FileMentionDTO, KeptRequest, BuildOutputRemoved, RemovalCheck, WorktreeSize, WorktreeSummary } from "../../protocol/generated";
 import { Failure } from "../../protocol/generated";
 import { CallFailed } from "../../wire/link";
-import { describe, methodNotFound } from "../errors";
+import { describe } from "../errors";
 import { log } from "../../log";
 import { folderKey } from "../groups";
 import type { WhenDone } from "../workflowSettings";
