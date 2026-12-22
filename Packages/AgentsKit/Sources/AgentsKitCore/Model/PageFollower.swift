@@ -7,9 +7,8 @@ import Foundation
 /// decide the same way, and a page that is typed on from two devices over a connection
 /// that drops has more ways to lose somebody's words than one on a Mac did.
 ///
-/// It holds no clock and draws nothing. The view calls `tick()` on the caret's beat,
-/// performs the effects it is handed (go somewhere, save this document), and tells it
-/// how a save went. The marks, which are moments rather than facts, and the pictures,
+/// It holds no clock and draws nothing. The view performs the effects it is handed (go
+/// somewhere, save this document), and tells it how a save went. The marks, which are moments rather than facts, and the pictures,
 /// which are the platform's, stay in the view.
 public struct PageFollower: Sendable, Equatable {
     /// The one passage open for typing, if any. It holds only its own source, so an
@@ -27,22 +26,6 @@ public struct PageFollower: Sendable, Equatable {
         public var isSaved = true
     }
 
-    /// A passage being typed, or waiting to be: where the caret began and how far it
-    /// has got. It begins where the passage stopped agreeing with what was there
-    /// before, so a rewritten sentence types from the sentence rather than from the
-    /// top of the paragraph.
-    public struct Reveal: Sendable, Equatable {
-        public var index: Int
-        /// How many characters are drawn now.
-        public var shown: Int
-        /// What this block said before the write. Drawn while it waits its turn, so
-        /// the page goes on looking like the page until the caret reaches it — an
-        /// appended block has nothing here and shows nothing, and a rewritten one
-        /// keeps its old words rather than being cut back to the few characters the
-        /// two versions happen to share.
-        public var before: String
-    }
-
     /// What the view should do after a change.
     public enum Effect: Sendable, Equatable {
         /// Take the view to this passage.
@@ -51,16 +34,6 @@ public struct PageFollower: Sendable, Equatable {
         case save(String)
     }
 
-    /// The caret's pace: `typingStep` characters every tick, two hundred a second at
-    /// the view's 40 ms. 240 words a minute was tried first and was too slow to sit
-    /// through; fifty, then a hundred characters a second were still slower than
-    /// wanted (#1236). The step grew rather than the tick shortening, so the caret
-    /// moves as smoothly as before and the page redraws no more often. Nothing hurries
-    /// a long block along; what keeps a long document from taking a long time is the
-    /// agent's next write, which completes whatever is still on its way rather than
-    /// racing it. The web page types at the same pace (`Web/src/model/caret.ts`).
-    public static let typingStep = 8
-
     public private(set) var passages: [Passage] = []
     /// The text `passages` came from: the base for the next diff.
     public private(set) var lastLoaded = ""
@@ -68,16 +41,6 @@ public struct PageFollower: Sendable, Equatable {
     /// folder watch is recognised and not treated as news.
     public private(set) var lastWritten: String?
     public private(set) var editing: Editing?
-    /// The one passage the caret is in, and the ones waiting their turn.
-    ///
-    /// There is exactly one caret on a page. A write that changes six passages does
-    /// not start six of them typing at once, which is what this used to do and what
-    /// read as six hands on one document. They queue in document order, the caret
-    /// goes to each in turn, and until its turn comes a passage shows what was there
-    /// before the write — nothing at all, for a passage that is new. So the document
-    /// grows a block at a time instead of arriving whole and being typed over.
-    public private(set) var revealing: Reveal?
-    public private(set) var pending: [Reveal] = []
     /// The agent rewrote the very passage the person was typing in. Theirs is shown
     /// under the editor until the person takes it or dismisses it (022 FR-014).
     public private(set) var collision: String?
@@ -91,20 +54,6 @@ public struct PageFollower: Sendable, Equatable {
 
     // MARK: What is on the page
 
-    /// What the passage shows right now: all of it; or, when the caret is in it, as
-    /// much as has been typed; or, when it is still waiting its turn, only what was
-    /// there before the write.
-    public func shown(_ index: Int) -> String {
-        guard passages.indices.contains(index) else { return "" }
-        if let current = revealing, current.index == index {
-            return String(passages[index].source.prefix(current.shown))
-        }
-        if let waiting = pending.first(where: { $0.index == index }) {
-            return waiting.before
-        }
-        return passages[index].source
-    }
-
     /// The passage holding a line an agent named, counted from one.
     public func index(containing line: Int) -> Int? {
         Passage.index(containing: line, in: passages)
@@ -117,12 +66,13 @@ public struct PageFollower: Sendable, Equatable {
         lastLoaded = text
     }
 
-    /// New text on disk: what changed is queued for the caret, and the view goes to
-    /// the first of it unless the person is typing.
+    /// New text on disk: it is shown whole at once, and the view goes to the first
+    /// passage that changed unless the person is typing. An agent's write is not typed
+    /// in by a caret (#10157).
     public mutating func follow(_ new: String) -> [Effect] {
         if new == lastWritten {
             // The person's own save, back through the folder watch. Not news: no
-            // reveal, no scroll. The passages are re-split because the draft may have
+            // scroll. The passages are re-split because the draft may have
             // gained or lost a blank line; if it did, the editor's index no longer
             // names one passage and it closes rather than guess.
             let fresh = Passage.split(new)
@@ -135,16 +85,11 @@ public struct PageFollower: Sendable, Equatable {
             return []
         }
         let change = PassageChange.between(old: lastLoaded, new: new)
-        let previous = passages
         guard let current = editing, passages.indices.contains(current.index) else {
             passages = Passage.split(new)
             lastLoaded = new
             guard let first = change.first else { return [] }
-            let typed = reveal(Array(change.changed), previous: previous)
-            // A block being typed is taken to by the caret, which moves the view to
-            // each one as it reaches it. Only a change with nothing to type — a
-            // deletion — needs the view moved by hand.
-            return typed.isEmpty ? [.scroll(to: first)] : []
+            return [.scroll(to: first)]
         }
         // Somebody else wrote while a passage is open. The draft is carried across:
         // spliced in where its lines now are, or kept in place of what they wrote
@@ -165,7 +110,6 @@ public struct PageFollower: Sendable, Equatable {
         lastLoaded = merged
         editing = Editing(index: index, base: current.draft, draft: current.draft,
                           isSaved: merged == new ? current.isSaved : false)
-        reveal(Array(change.changed).filter { $0 != index }, previous: previous)
         guard merged != new else { return [] }
         lastWritten = merged
         return [.save(merged)]
@@ -189,10 +133,6 @@ public struct PageFollower: Sendable, Equatable {
         var effects: [Effect] = []
         if editing != nil { effects = close() }
         guard passages.indices.contains(index) else { return effects }
-        // Opened while the agent's caret is in it, or waiting for it: the person gets
-        // the whole of it at once, and the agent's caret moves on to the next block.
-        pending.removeAll { $0.index == index }
-        if revealing?.index == index { next() }
         editing = Editing(index: index, base: passages[index].source, draft: passages[index].source)
         saveProblem = nil
         return effects
@@ -249,58 +189,5 @@ public struct PageFollower: Sendable, Equatable {
     /// "Keep mine": the card goes. Theirs is already gone from the file.
     public mutating func keepMine() {
         collision = nil
-    }
-
-    // MARK: The caret
-
-    /// One beat of the caret. Returns whether anything is still being typed.
-    @discardableResult
-    public mutating func tick() -> Bool {
-        guard var current = revealing else { return false }
-        guard passages.indices.contains(current.index) else { next(); return revealing != nil }
-        current.shown += Self.typingStep
-        if current.shown >= passages[current.index].source.count {
-            next()
-        } else {
-            revealing = current
-        }
-        return revealing != nil
-    }
-
-    /// Everything on its way is shown whole, now: the caret goes, and every queued
-    /// passage draws in full.
-    public mutating func complete() {
-        revealing = nil
-        pending = []
-    }
-
-    /// Queue these passages to be typed, in document order, and put the caret in the
-    /// first of them. Returns the ones it took, so the caller knows whether the caret
-    /// will take the view there or it has to go by hand.
-    @discardableResult
-    private mutating func reveal(_ indices: [Int], previous: [Passage]) -> Set<Int> {
-        // Whatever is still on its way is completed rather than raced. This is the
-        // rule that keeps one caret on the page: the agent writing again is what
-        // finishes the block being typed, so text never types over text that is
-        // itself still typing.
-        complete()
-        var queue: [Reveal] = []
-        for index in indices.sorted() where passages.indices.contains(index) {
-            let new = passages[index].source
-            let old = previous.indices.contains(index) ? previous[index].source : ""
-            let agreed = zip(old, new).prefix { $0 == $1 }.count
-            guard agreed < new.count else { continue }
-            queue.append(Reveal(index: index, shown: agreed, before: old))
-        }
-        guard !queue.isEmpty else { return [] }
-        let first = queue.removeFirst()
-        revealing = first
-        pending = queue
-        return Set([first.index] + queue.map(\.index))
-    }
-
-    /// The caret has finished a block: on to the next one, or off the page.
-    private mutating func next() {
-        revealing = pending.isEmpty ? nil : pending.removeFirst()
     }
 }
