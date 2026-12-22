@@ -52,6 +52,17 @@ type ProjectEventState struct {
 	Runs          map[string]ProjectEventRun        `json:"runs,omitempty"`
 	GrantRevision int64                             `json:"grantRevision,omitempty"`
 	ActionGrants  []wire.ConnectorActionGrant       `json:"actionGrants,omitempty"`
+	ChatQuestions map[string]ProjectChatQuestion    `json:"chatQuestions,omitempty"`
+}
+
+// ProjectChatQuestion is bounded by expiry. It contains provider references, not
+// the question text or choice labels.
+type ProjectChatQuestion struct {
+	Post      wire.ProjectChatQuestionPost `json:"post"`
+	Machine   string                       `json:"machine"`
+	ExpiresAt time.Time                    `json:"expiresAt"`
+	Answer    *wire.MCPOccurrence          `json:"answer,omitempty"`
+	WaitID    string                       `json:"waitId,omitempty"`
 }
 
 // ProjectEventRoute binds a registered topic to this project.

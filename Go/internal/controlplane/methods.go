@@ -1867,6 +1867,8 @@ func (m *Methods) hostReported(ctx context.Context, host, method string, params 
 			return nil, true, err
 		}
 		return map[string]any{}, true, m.s.keepGovernanceReport(ctx, host, report, time.Now())
+	case wire.CallProjectsChatQuestion.Name:
+		return wire.Empty{}, true, m.s.postProjectChatQuestionReport(ctx, host, params)
 	case wire.CallProjectsCheckAction.Name:
 		request, err := require[wire.ConnectorActionCheck](params, "ConnectorActionCheck")
 		if err != nil {

@@ -239,6 +239,7 @@ public enum Capability {
     public static let processes1 = "processes/1"
     public static let projectScope1 = "project.scope/1"
     public static let projectsBoards1 = "projects.boards/1"
+    public static let projectsChatQuestions1 = "projects.chat-questions/1"
     public static let projectsConnectorActions1 = "projects.connector-actions/1"
     public static let projectsConnectors1 = "projects.connectors/1"
     public static let projectsRepository1 = "projects.repository/1"
@@ -1099,6 +1100,7 @@ public enum Capability {
         "pool/list": "pools/1",
         "pool/set": "pools/1",
         "projects/actionGrants": "projects.connector-actions/1",
+        "projects/chatQuestion": "projects.chat-questions/1",
         "projects/checkAction": "projects.connector-actions/1",
         "projects/connectors": "projects.connectors/1",
         "projects/joined": "projects/1",

@@ -2248,6 +2248,36 @@
         "withdrawn"
       ]
     },
+    "ProjectChatQuestionPost": {
+      "type": "object",
+      "description": "Reserve a project question before posting. Confirm the provider's message and thread after posting.",
+      "properties": {
+        "scope": { "$ref": "#/definitions/ProjectDeliveryScope" },
+        "topicId": { "$ref": "#/definitions/VerifiedEventTopicId" },
+        "connector": { "type": "string" },
+        "revision": { "type": "integer" },
+        "question": { "$ref": "#/definitions/ProjectChatQuestionWait" },
+        "caller": { "$ref": "connections.schema.json#/definitions/ConnectorActionUse" },
+        "space": { "type": "string" },
+        "thread": { "type": "string" },
+        "message": { "type": "string" },
+        "options": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "required": ["scope", "topicId", "connector", "revision", "question", "caller", "space", "options"],
+      "additionalProperties": false
+    },
+    "ProjectChatQuestionWait": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "session": { "$ref": "core.schema.json#/definitions/UUID" }
+      },
+      "required": ["id", "session"],
+      "additionalProperties": false
+    },
     "ProjectDeliveryScope": {
       "type": "object",
       "description": "The organisation and project authority for the delivery.",
@@ -2473,6 +2503,10 @@
         },
         "waitId": {
           "type": "string"
+        },
+        "chatQuestion": {
+          "description": "The exact project question this session posted.",
+          "$ref": "#/definitions/ProjectChatQuestionWait"
         }
       },
       "required": [

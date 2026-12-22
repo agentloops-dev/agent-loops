@@ -48,6 +48,29 @@ type projectMessageBatch struct {
 }
 
 var projectChatID = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,128}$`)
+var projectQuestionID = regexp.MustCompile(`^project-[A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12}$`)
+
+const ProjectQuestionPrefix = "project-"
+
+func IsProjectQuestionID(id string) bool { return projectQuestionID.MatchString(id) }
+
+// ValidProjectQuestion checks the references kept by the control plane.
+func ValidProjectQuestion(question, space string, thread, message *string, options []string) bool {
+	if !projectQuestionID.MatchString(question) || !spaceRule.MatchString(space) ||
+		thread != nil && (!threadRule.MatchString(*thread) || !strings.HasPrefix(*thread, space+"/")) ||
+		message != nil && (thread == nil || !validProjectChatMessage(space, *message)) ||
+		len(options) < 2 || len(options) > maxOptions {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, id := range options {
+		if !idRule.MatchString(id) || seen[id] {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
+}
 
 func (s *Events) UseProjectMessagePolling(space string) error {
 	if !spaceRule.MatchString(space) {
@@ -256,6 +279,33 @@ func ProjectMessageSender(occurrence *wire.MCPOccurrence, space string) (wire.Ch
 	return wire.ChannelSender{Channel: Provider, Identity: sender}, true
 }
 
+// ProjectAnswerReference contains identifiers from the card the Chat app posted.
+// The control plane checks the original post and the linked respondent.
+type ProjectAnswerReference struct {
+	Question, Space, Message, Thread, Option, Sender string
+}
+
+func ProjectAnswer(occurrence *wire.MCPOccurrence, space string) (ProjectAnswerReference, bool) {
+	var ref ProjectAnswerReference
+	if occurrence.Name != AnswerEvent || len(occurrence.Data) != 6 {
+		return ref, false
+	}
+	for key, value := range map[string]*string{
+		"question": &ref.Question, "space": &ref.Space, "message": &ref.Message,
+		"thread": &ref.Thread, "answer": &ref.Option, "sender": &ref.Sender,
+	} {
+		if json.Unmarshal(occurrence.Data[key], value) != nil {
+			return ref, false
+		}
+	}
+	sender, isUser := strings.CutPrefix(ref.Sender, "users/")
+	ok := (space == "" || ref.Space == space) && occurrence.EventId == "googlechat:answer:"+ref.Question &&
+		projectQuestionID.MatchString(ref.Question) && idRule.MatchString(ref.Option) &&
+		validProjectChatMessage(ref.Space, ref.Message) && threadRule.MatchString(ref.Thread) &&
+		strings.HasPrefix(ref.Thread, ref.Space+"/") && isUser && projectChatID.MatchString(sender)
+	return ref, ok
+}
+
 func collectProjectMessages(pulled []Received, space string, start time.Time, maxAge *int64) ([]wireOccurrence, []string, bool) {
 	events := make([]wireOccurrence, 0, len(pulled))
 	acks := make([]string, 0, len(pulled))
@@ -270,10 +320,7 @@ func collectProjectMessages(pulled []Received, space string, start time.Time, ma
 		if received.AckID != "" {
 			acks = append(acks, received.AckID)
 		}
-		if received.Published.Before(start) {
-			continue
-		}
-		if event, ok := projectMessageOccurrence(space, received); ok {
+		if event, ok := projectMessageOccurrence(space, received); ok && (event.Name == AnswerEvent || !received.Published.Before(start)) {
 			if !cutoff.IsZero() && received.Published.Before(cutoff) {
 				truncated = true
 			} else {
@@ -297,13 +344,24 @@ func projectMessageResponse(cursor string, events []wireOccurrence, more, trunca
 
 func projectMessageOccurrence(space string, received *Received) (wireOccurrence, bool) {
 	item, ok := parse(received)
-	if !ok || item.Kind != Message || item.Space != space {
+	if !ok || item.Space != space {
 		return wireOccurrence{}, false
 	}
 	message, inSpace := strings.CutPrefix(item.Message, space+"/messages/")
 	sender, isUser := strings.CutPrefix(item.From.Name, "users/")
 	if !inSpace || !isUser || !projectChatID.MatchString(message) || !projectChatID.MatchString(sender) {
 		return wireOccurrence{}, false
+	}
+	if item.Kind == Answer {
+		if !projectQuestionID.MatchString(item.Question) || !threadRule.MatchString(item.Thread) ||
+			!strings.HasPrefix(item.Thread, space+"/") || !idRule.MatchString(item.Answer) {
+			return wireOccurrence{}, false
+		}
+		return wireOccurrence{
+			EventID: "googlechat:answer:" + item.Question, Name: AnswerEvent, Timestamp: item.At.UTC().Format(time.RFC3339Nano),
+			Data: map[string]string{"space": space, "message": item.Message, "thread": item.Thread,
+				"sender": item.From.Name, "question": item.Question, "answer": item.Answer},
+		}, true
 	}
 	return wireOccurrence{
 		EventID: "googlechat:message:" + item.Message, Name: MessageEvent, Timestamp: item.At.UTC().Format(time.RFC3339Nano),

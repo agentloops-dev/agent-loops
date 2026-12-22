@@ -15,6 +15,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
@@ -384,6 +385,11 @@ func (s *Service) processProjectKafkaEvent(ctx context.Context, event *projectEv
 	allowed, err := s.platformActorAllowed(ctx, project, event.Routing.Connection, &event.Occurrence)
 	if err != nil || !allowed {
 		return err
+	}
+	if event.Occurrence.Name == googlechatmcp.AnswerEvent {
+		if err := s.rememberProjectChatAnswer(ctx, event); err != nil {
+			return err
+		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(project.Events.Workflows)) {
 		if !projectAllowsWorkflowEvent(project, id, event) {

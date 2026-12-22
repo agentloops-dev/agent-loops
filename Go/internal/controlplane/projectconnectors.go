@@ -379,7 +379,7 @@ func (s *Service) projectConnectorReadyPolls(ctx context.Context, project *recor
 	var polls []wire.ProjectEventPoll
 	names := projectPollNames(route.Connection)
 	for _, event := range names {
-		if !s.projectPollHasListener(ctx, project, *entry.TopicId, event) {
+		if !s.openProjectChatQuestions(project, entry) && !s.projectPollHasListener(ctx, project, *entry.TopicId, event) {
 			continue
 		}
 		subscription := projectPollSubscription(route.Connection, entry.Name, event)
@@ -394,6 +394,19 @@ func (s *Service) projectConnectorReadyPolls(ctx context.Context, project *recor
 		polls = append(polls, poll)
 	}
 	return polls
+}
+
+func (s *Service) openProjectChatQuestions(project *records.Project, entry *wire.ProjectConnector) bool {
+	if entry.Definition.Kind != googlechatmcp.Provider {
+		return false
+	}
+	now := s.now()
+	for _, q := range project.Events.ChatQuestions { //nolint:gocritic // rangeValCopy: each bounded map entry is read once.
+		if q.Post.TopicId == *entry.TopicId && q.Post.Revision == entry.Revision && q.Answer == nil && now.Before(q.ExpiresAt) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) projectPollHasListener(ctx context.Context, project *records.Project, topic wire.VerifiedEventTopicId, name string) bool {

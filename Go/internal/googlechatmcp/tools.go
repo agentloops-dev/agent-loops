@@ -194,11 +194,22 @@ func askQuestion(e *Events) func(context.Context, askArgs) (*mcp.CallToolResult,
 		if err != nil {
 			return nil, err
 		}
+		post := e.Inbox.Google.Post
+		if e.project != nil {
+			if space != e.project.space || !projectQuestionID.MatchString(id) {
+				return nil, errors.New("give a registered question in the project's Google Chat space")
+			}
+			post = func(ctx context.Context, space, thread string, message *chat.Message) (*chat.Message, error) {
+				return e.Inbox.Google.post(ctx, space, thread, message, "REPLY_MESSAGE_OR_FAIL")
+			}
+		} else if projectQuestionID.MatchString(id) {
+			return nil, errors.New("this question ID is reserved for project questions")
+		}
 		title := strings.TrimSpace(in.Title)
 		if utf8.RuneCountInString(title) > 200 {
 			title = string([]rune(title)[:200])
 		}
-		posted, err := e.Inbox.Google.Post(ctx, space, thread, &chat.Message{FallbackText: question, CardsV2: []*chat.CardWithId{questionCard(id, title, question, options)}})
+		posted, err := post(ctx, space, thread, &chat.Message{FallbackText: question, CardsV2: []*chat.CardWithId{questionCard(id, title, question, options)}})
 		if err != nil {
 			return nil, err
 		}

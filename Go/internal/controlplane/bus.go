@@ -16,6 +16,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -676,7 +677,11 @@ func (s *Service) subscribeProjectWaits(ctx context.Context, host string, sub wi
 			}
 			projects[wait.Scope.ProjectId] = project
 		}
-		if s.canHearProjectEvents(host, project, wait.Scope.OrganisationId) && project.Events.Routes[string(wait.TopicId)].Active {
+		allowed, err := s.acceptProjectWait(ctx, host, project, &wait)
+		if err != nil {
+			return wire.BusSubscribed{}, err
+		}
+		if allowed {
 			waits = append(waits, wait)
 		}
 	}
@@ -690,7 +695,20 @@ func (s *Service) subscribeProjectWaits(ctx context.Context, host string, sub wi
 		s.bus.projectWaits[host] = waits
 	}
 	s.bus.mu.Unlock()
-	return wire.BusSubscribed{Count: int64(len(waits))}, nil
+	return wire.BusSubscribed{Count: int64(len(waits))}, s.replayProjectChatWaits(ctx, waits)
+}
+
+func (s *Service) acceptProjectWait(ctx context.Context, host string, project *records.Project, wait *wire.ProjectEventWait) (bool, error) {
+	if !s.canHearProjectEvents(host, project, wait.Scope.OrganisationId) || !project.Events.Routes[string(wait.TopicId)].Active {
+		return false, nil
+	}
+	if wait.Name != googlechatmcp.AnswerEvent {
+		return wait.ChatQuestion == nil, nil
+	}
+	if wait.ChatQuestion == nil {
+		return false, nil
+	}
+	return s.bindProjectChatWait(ctx, host, wait)
 }
 
 func (s *Service) eventFoldersOnHost(ctx context.Context, host string) (map[string]bool, error) {
@@ -763,6 +781,14 @@ func (s *Service) deliverProjectWaits(ctx context.Context, event *projectEventRe
 	if err != nil || !allowed {
 		return err
 	}
+	var target records.ProjectChatQuestion
+	if event.Occurrence.Name == googlechatmcp.AnswerEvent {
+		var ok bool
+		target, ok = s.projectChatAnswerTarget(project, scope, event)
+		if !ok {
+			return nil
+		}
+	}
 	s.bus.mu.Lock()
 	matches := make(map[string][]string)
 	for host, waits := range s.bus.projectWaits {
@@ -772,6 +798,10 @@ func (s *Service) deliverProjectWaits(ctx context.Context, event *projectEventRe
 		}
 		for _, wait := range waits {
 			if wait.Matches(scope, source.TopicId, event.Occurrence.Name) {
+				if target.WaitID != "" && (target.Machine != host || target.WaitID != wait.WaitId ||
+					wait.ChatQuestion == nil || *wait.ChatQuestion != target.Post.Question) {
+					continue
+				}
 				matches[host] = append(matches[host], wait.WaitId)
 			}
 		}

@@ -328,6 +328,9 @@ func validateProjectPollBatch(route records.ProjectEventRoute, batch *wire.Proje
 		}
 	case googlechatmcp.MessageEvent:
 		for i := range batch.Events {
+			if _, ok := googlechatmcp.ProjectAnswer(&batch.Events[i], route.Label); ok {
+				continue
+			}
 			if _, ok := googlechatmcp.ProjectMessageSender(&batch.Events[i], route.Label); !ok {
 				return fail(invalidParams, "A Google Chat batch contains only message references from the project's space.")
 			}
@@ -483,7 +486,7 @@ func (s *Service) admitProjectRun(ctx context.Context, event *projectEventRecord
 
 func projectAllowsWorkflowEvent(project *records.Project, workflowID string, event *projectEventRecord) bool {
 	routing := event.Routing
-	if project == nil || project.IsRemoved() || project.ID != routing.Project ||
+	if event.Occurrence.Name == googlechatmcp.AnswerEvent || project == nil || project.IsRemoved() || project.ID != routing.Project ||
 		project.Events == nil || project.Events.Organisation != routing.Organisation {
 		return false
 	}

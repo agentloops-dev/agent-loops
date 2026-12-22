@@ -15263,6 +15263,28 @@ export interface ProjectBoardsSet {
   boards: ProjectBoard[];
 }
 
+/**
+ * Reserve a project question before posting. Confirm the provider's message and thread after
+ * posting.
+ */
+export interface ProjectChatQuestionPost {
+  scope: ProjectDeliveryScope;
+  topicId: VerifiedEventTopicId;
+  connector: string;
+  revision: number;
+  question: ProjectChatQuestionWait;
+  caller: ConnectorActionUse;
+  space: string;
+  thread?: string;
+  message?: string;
+  options: string[];
+}
+
+export interface ProjectChatQuestionWait {
+  id: string;
+  session: UUID;
+}
+
 /** A project connector at one revision. A machine approves the current revision before use. */
 export interface ProjectConnector {
   name: string;
@@ -15407,6 +15429,8 @@ export interface ProjectEventWait {
   topicId: VerifiedEventTopicId;
   name: string;
   waitId: string;
+  /** The exact project question this session posted. */
+  chatQuestion?: ProjectChatQuestionWait;
 }
 
 /** A folder in a project (#2317), as its machine last reported it. */
@@ -24758,6 +24782,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectAdmissionSummary: { required: ["preparing", "active", "available", "limits", "working", "total", "readAt"], optional: [] },
   ProjectBoard: { required: ["name", "url"], optional: ["forge", "key", "site"] },
   ProjectBoardsSet: { required: ["id", "boards"], optional: [] },
+  ProjectChatQuestionPost: { required: ["scope", "topicId", "connector", "revision", "question", "caller", "space", "options"], optional: ["thread", "message"] },
+  ProjectChatQuestionWait: { required: ["id", "session"], optional: [] },
   ProjectConnector: { required: ["name", "revision", "definition"], optional: ["topicId"] },
   ProjectConnectorDefinition: { required: ["kind", "endpoint", "userSecret", "passwordSecret"], optional: ["server", "identitySecret", "subscription"] },
   ProjectConnectorEventSource: { required: ["topicId", "provider", "label", "level", "owner", "state"], optional: ["machine"] },
@@ -24774,7 +24800,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectEventPolls: { required: ["polls"], optional: [] },
   ProjectEventSource: { required: ["connectionId", "topicId"], optional: [] },
   ProjectEventSubscribe: { required: ["waits"], optional: [] },
-  ProjectEventWait: { required: ["scope", "topicId", "name", "waitId"], optional: [] },
+  ProjectEventWait: { required: ["scope", "topicId", "name", "waitId"], optional: ["chatQuestion"] },
   ProjectFolder: { required: ["machine", "folder", "name"], optional: [] },
   ProjectFolders: { required: ["machines"], optional: [] },
   ProjectFoldersRequest: { required: ["project"], optional: [] },

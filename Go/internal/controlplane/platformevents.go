@@ -304,6 +304,9 @@ func (s *Service) platformActorAllowed(ctx context.Context, project *records.Pro
 		sender, valid = whatsappmcp.PlatformSender(occurrence)
 	case strings.HasPrefix(connection, "project-googlechat:"):
 		sender, valid = googlechatmcp.ProjectMessageSender(occurrence, "")
+		if answer, ok := googlechatmcp.ProjectAnswer(occurrence, ""); ok {
+			sender, valid = wire.ChannelSender{Channel: googlechatmcp.Provider, Identity: answer.Sender}, true
+		}
 	default:
 		return true, nil
 	}

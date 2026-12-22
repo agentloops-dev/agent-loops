@@ -146,6 +146,8 @@ struct ProjectConnectorGrants: View {
         case readChat = "googlechat/read_message"
         case sendChat = "googlechat/send_message"
         case replyChat = "googlechat/reply_message"
+        case askChat = "googlechat/ask_question"
+        case askChatThread = "googlechat/ask_in_thread"
         case readSlack = "slack/read_messages"
         case sendSlack = "slack/send_message"
         case replySlack = "slack/reply_message"
@@ -168,6 +170,8 @@ struct ProjectConnectorGrants: View {
             case .readChat: "Read a message"
             case .sendChat, .sendSlack: "Start a thread"
             case .replyChat, .replySlack: "Reply in a thread"
+            case .askChat: "Ask a question in a new thread"
+            case .askChatThread: "Ask a question in a thread"
             case .readSlack, .readWhatsApp: "Read messages"
             case .sendWhatsApp: "Send a message"
             case .replyWhatsApp: "Reply to a message"
@@ -189,7 +193,7 @@ struct ProjectConnectorGrants: View {
         }
         var writes: Bool {
             switch self {
-            case .comment, .markMail, .moveMail, .sendChat, .replyChat, .sendSlack, .replySlack,
+            case .comment, .markMail, .moveMail, .sendChat, .replyChat, .askChat, .askChatThread, .sendSlack, .replySlack,
                  .sendWhatsApp, .replyWhatsApp, .templateWhatsApp: true
             default: false
             }
@@ -197,7 +201,7 @@ struct ProjectConnectorGrants: View {
 
         var scopeLabel: String? {
             switch self {
-            case .replyChat: "Thread name (optional)"
+            case .replyChat, .askChatThread: "Thread name (optional)"
             case .readSlack, .replySlack: "Thread timestamp (optional)"
             case .templateWhatsApp: "Template name (optional)"
             default: nil

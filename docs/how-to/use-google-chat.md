@@ -25,6 +25,26 @@ The server pulls the app's events from a Pub/Sub subscription. It connects out t
 the machine needs no public address. The app can post only in a space where a person added
 it.
 
+## Ask a question in a project
+
+Set up a Google Chat project connector for the space with a dedicated Pub/Sub subscription.
+Grant the session or project workflow permission to ask a question in a new thread or in
+an existing thread. When you call `ask_question`, leave the ID empty. Use the returned
+`topic` and `question` to call `wait_for_event` in the same session.
+
+```json
+{
+  "events": ["question.answered"],
+  "topic": "<topic from ask_question>",
+  "where": { "question": "<question from ask_question>" },
+  "until_minutes": 60
+}
+```
+
+The answer comes from the linked project owner. The control plane keeps the first valid
+answer for up to 24 hours, including an answer sent before the session starts its wait.
+The answer contains the selected option ID.
+
 ## What `read_messages` gives
 
 `list_conversations` gives the spaces, group chats and direct messages that the app is in,

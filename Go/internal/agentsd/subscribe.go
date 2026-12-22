@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/repoalias"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -507,7 +508,9 @@ func projectWaitsOf(agent *wire.Agent) []wire.ProjectEventWait {
 	}
 	var waits []wire.ProjectEventWait
 	for _, pattern := range waitPatterns(w) {
-		if len(pattern.filters) != 0 || pattern.bus.provider != "" || pattern.bus.subject != nil {
+		question := projectChatWaitQuestion(&pattern)
+		if question == "" && (len(pattern.filters) != 0 || pattern.bus.provider != "" || pattern.bus.subject != nil ||
+			pattern.name == googlechatmcp.AnswerEvent) {
 			continue
 		}
 		for _, topic := range pattern.bus.topics {
@@ -524,6 +527,9 @@ func projectWaitsOf(agent *wire.Agent) []wire.ProjectEventWait {
 				Scope:   wire.ProjectDeliveryScope{OrganisationId: org, ProjectId: project},
 				TopicId: topicID, Name: pattern.name, WaitId: string(w.ID),
 			})
+			if question != "" {
+				waits[len(waits)-1].ChatQuestion = &wire.ProjectChatQuestionWait{ID: question, Session: agent.ID}
+			}
 		}
 	}
 	return waits
@@ -582,7 +588,14 @@ func (d *Daemon) toldProjectWait(raw json.RawMessage) {
 			continue
 		}
 		if !slices.ContainsFunc(projectWaitsOf(&agent), func(wait wire.ProjectEventWait) bool {
-			return wait.Matches(delivery.Scope, delivery.Source.TopicId, delivery.Occurrence.Name)
+			if !wait.Matches(delivery.Scope, delivery.Source.TopicId, delivery.Occurrence.Name) {
+				return false
+			}
+			if delivery.Occurrence.Name != googlechatmcp.AnswerEvent {
+				return wait.ChatQuestion == nil
+			}
+			answer, ok := googlechatmcp.ProjectAnswer(&delivery.Occurrence, "")
+			return ok && wait.ChatQuestion != nil && wait.ChatQuestion.ID == answer.Question
 		}) {
 			continue
 		}

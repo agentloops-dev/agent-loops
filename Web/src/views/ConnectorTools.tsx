@@ -30,6 +30,8 @@ const chatProjectActions = [
   { name: "googlechat/read_message", label: "Read a message" },
   { name: "googlechat/send_message", label: "Start a thread", writes: true },
   { name: "googlechat/reply_message", label: "Reply in a thread", item: "thread", writes: true },
+  { name: "googlechat/ask_question", label: "Ask a question in a new thread", writes: true },
+  { name: "googlechat/ask_in_thread", label: "Ask a question in a thread", item: "thread", writes: true },
 ] as const;
 
 const slackProjectActions = [

@@ -463,6 +463,12 @@ func (d *Daemon) authorizedHostedSessionCall(r *http.Request, server *hostedServ
 			return nil, &Error{Code: CodeNotPermitted, Message: err.Error()}
 		}
 		if call.Method == "tools/call" {
+			if server.project.kind == "googlechat" {
+				var tool projectToolCall
+				if json.Unmarshal(call.Params, &tool) == nil && tool.Name == "ask_question" {
+					return d.postProjectChatQuestion(r.Context(), bearer(r.Header.Get("Authorization")), server, &tool, call.Params)
+				}
+			}
 			return d.hostedSend(server, call.Method, call.Params, hostedCallTimeout)
 		}
 	}

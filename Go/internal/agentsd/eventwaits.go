@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/repoalias"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -1054,10 +1055,6 @@ func (d *Daemon) waitForEvent(agent wire.UUID, args map[string]json.RawMessage) 
 	if name := d.queuedGrantResource(agent, patterns); name != "" {
 		return "You are already in line for " + string(name) + ". End your turn. You will be started again when you get the lease.", nil
 	}
-	warning0 := ""
-	if req.bus.wide() && len(req.filters) > 0 {
-		warning0 = "From the person's other machines, where is not checked, so their events do not wake this wait: name the thing in subject to hear them. "
-	}
 	// agent.ended on named sessions is a block on them (#3799), as a wait on sessions was:
 	// it reaches every session of the project, on every machine, and wakes on all or any.
 	if len(patterns) == 1 && patterns[0].name == "agent.ended" {
@@ -1069,12 +1066,11 @@ func (d *Daemon) waitForEvent(agent wire.UUID, args map[string]json.RawMessage) 
 	if err != nil {
 		return "", err
 	}
-	warning := warning0 + neverHereWarning
-	servers, serverWarning, err := d.checkEventWaitServersWithin(eventHoldLimit, serverNames, req, folderPath(a), appTaken)
+	servers, sourceWarning, err := d.eventWaitSources(patterns, serverNames, &req, folderPath(a), appTaken)
 	if err != nil {
 		return "", err
 	}
-	warning += serverWarning
+	warning := neverHereWarning + sourceWarning
 	d.eventMu.Lock()
 	from := d.eventHead()
 	d.eventMu.Unlock()
@@ -1290,6 +1286,33 @@ func serverWaitWhere(bus busFilter, filters map[string][]string) map[string][]st
 		}
 	}
 	return kept
+}
+
+func projectChatWaitQuestion(pattern *waitPattern) string {
+	if pattern.name != googlechatmcp.AnswerEvent || pattern.bus.subject != nil || len(pattern.bus.topics) != 1 ||
+		wire.VerifiedEventTopicId(pattern.bus.topics[0]).Organisation() == "" ||
+		pattern.bus.provider != "" && pattern.bus.provider != googlechatmcp.ProjectProvider || len(pattern.filters) != 1 {
+		return ""
+	}
+	ids := pattern.filters["question"]
+	if len(ids) == 1 && googlechatmcp.IsProjectQuestionID(ids[0]) {
+		return ids[0]
+	}
+	return ""
+}
+
+func (d *Daemon) eventWaitSources(patterns []waitPattern, names []string, req *eventWaitRequest, folder string, appTaken map[string]bool) (mcpWaitCheck, string, error) {
+	if len(patterns) == 1 && projectChatWaitQuestion(&patterns[0]) != "" {
+		if !d.controlHas(wire.CapProjectsChatQuestions1) {
+			return mcpWaitCheck{}, "", eventRefused("This connection cannot receive project chat answers.")
+		}
+		return mcpWaitCheck{}, "", nil
+	}
+	servers, warning, err := d.checkEventWaitServersWithin(eventHoldLimit, names, *req, folder, appTaken)
+	if req.bus.wide() && len(req.filters) > 0 {
+		warning = "From the person's other machines, where is not checked, so their events do not wake this wait: name the thing in subject to hear them. " + warning
+	}
+	return servers, warning, err
 }
 
 // eventWaitRefusal refuses a wait that nothing would end. Else it is the warning for
@@ -1598,6 +1621,13 @@ func (d *Daemon) wakesOn(a *wire.Agent, w *wire.EventWait, e wire.Event) bool { 
 			slices.ContainsFunc(projectWaitsOf(a), func(wait wire.ProjectEventWait) bool {
 				return wait.Matches(scope, topic, e.Name)
 			})
+	}
+	if e.Name == googlechatmcp.AnswerEvent {
+		for _, pattern := range waitPatterns(w) {
+			if projectChatWaitQuestion(&pattern) != "" {
+				return false
+			}
+		}
 	}
 	own := e.Details["agent"] == string(a.ID)
 	return d.inScope(&e, a) && waitMatches(w, &e) && (!own || e.Name == "lease.granted" || e.Name == backgroundEndedEvent) &&

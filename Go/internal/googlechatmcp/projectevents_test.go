@@ -8,12 +8,38 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
+
+func TestProjectChatAnswerPollKeepsAnEarlyReferenceWithoutLabels(t *testing.T) {
+	t.Parallel()
+	const space = "spaces/AAA"
+	const question = "project-7F8CC020-EDC6-4BC1-9D85-1FFD6FF8B944"
+	now := time.Now()
+	click := chatEvent("CARD_CLICKED", space, "SPACE", map[string]any{"name": "users/123", "type": "HUMAN"}, map[string]any{
+		"message": map[string]any{"name": space + "/messages/card", "thread": map[string]string{"name": space + "/threads/one"}},
+		"common": map[string]any{"invokedFunction": answerFunction, "parameters": map[string]string{
+			"question": question, "answer": "yes", "label": "Private choice label",
+		}},
+	})
+	raw, err := json.Marshal(click)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, acks, _ := collectProjectMessages([]Received{{ID: "card", AckID: "ack", Published: now, Data: raw}}, space, now.Add(time.Second), nil)
+	if len(events) != 1 || len(acks) != 1 || events[0].Name != AnswerEvent || events[0].Data["question"] != question {
+		t.Fatalf("the first poll lost the answer reference: %+v", events)
+	}
+	event, err := json.Marshal(events[0])
+	if err != nil || strings.Contains(string(event), "Private choice label") {
+		t.Fatalf("the poll carried a private choice label: %s, %v", event, err)
+	}
+}
 
 func TestProjectChatFiltersCheckMessageAndSpaceLocally(t *testing.T) {
 	t.Parallel()

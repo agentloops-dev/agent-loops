@@ -15591,6 +15591,35 @@ type ProjectBoardsSet struct {
 	Boards []ProjectBoard `json:"boards"`
 }
 
+// Reserve a project question before posting. Confirm the provider's message and thread after posting.
+type ProjectChatQuestionPost struct {
+	Scope ProjectDeliveryScope `json:"scope"`
+
+	TopicId VerifiedEventTopicId `json:"topicId"`
+
+	Connector string `json:"connector"`
+
+	Revision int64 `json:"revision"`
+
+	Question ProjectChatQuestionWait `json:"question"`
+
+	Caller ConnectorActionUse `json:"caller"`
+
+	Space string `json:"space"`
+
+	Thread *string `json:"thread,omitzero"`
+
+	Message *string `json:"message,omitzero"`
+
+	Options []string `json:"options"`
+}
+
+type ProjectChatQuestionWait struct {
+	ID string `json:"id"`
+
+	Session UUID `json:"session"`
+}
+
 // A project connector at one revision. A machine approves the current revision before use.
 type ProjectConnector struct {
 	Name string `json:"name"`
@@ -15777,6 +15806,9 @@ type ProjectEventWait struct {
 	Name string `json:"name"`
 
 	WaitId string `json:"waitId"`
+
+	// The exact project question this session posted.
+	ChatQuestion *ProjectChatQuestionWait `json:"chatQuestion,omitzero"`
 }
 
 // A folder in a project (#2317), as its machine last reported it.

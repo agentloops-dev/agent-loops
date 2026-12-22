@@ -854,6 +854,7 @@ var CallPoolDelete = Method[WarmPoolRequest, Empty]{"pool/delete"}
 var CallPoolList = Method[Empty, WarmPools]{"pool/list"}
 var CallPoolSet = Method[WarmPoolSet, WarmPool]{"pool/set"}
 var CallProjectsActionGrants = Method[ProjectScope, ConnectorActionGrants]{"projects/actionGrants"}
+var CallProjectsChatQuestion = Method[ProjectChatQuestionPost, Empty]{"projects/chatQuestion"}
 var CallProjectsCheckAction = Method[ConnectorActionCheck, ConnectorToolLevel]{"projects/checkAction"}
 var CallProjectsConnectors = Method[ProjectScope, ProjectConnectors]{"projects/connectors"}
 var CallProjectsJoined = Method[ProjectsJoined, MachineProjects]{"projects/joined"}

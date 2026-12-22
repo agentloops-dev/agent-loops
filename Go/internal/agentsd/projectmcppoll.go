@@ -266,7 +266,9 @@ func projectPollReferences(occurrences []mcpPolled, eventName, space string, sou
 	}
 	for i := range occurrences {
 		occurrence := &occurrences[i]
-		if deref(occurrence.Name) != eventName || occurrence.Timestamp == nil || occurrence.EventID == nil {
+		name := deref(occurrence.Name)
+		chatAnswer := eventName == googlechatmcp.MessageEvent && name == googlechatmcp.AnswerEvent
+		if (name != eventName && !chatAnswer) || occurrence.Timestamp == nil || occurrence.EventID == nil {
 			return nil, errors.New("the project connector returned an invalid occurrence")
 		}
 		if checkReference != nil {
@@ -278,12 +280,14 @@ func projectPollReferences(occurrences []mcpPolled, eventName, space string, sou
 			continue
 		}
 		if eventName == googlechatmcp.MessageEvent {
-			event := wire.MCPOccurrence{Name: eventName, EventId: *occurrence.EventID, Timestamp: *occurrence.Timestamp}
+			event := wire.MCPOccurrence{Name: name, EventId: *occurrence.EventID, Timestamp: *occurrence.Timestamp}
 			if err := json.Unmarshal(occurrence.Data, &event.Data); err != nil {
 				return nil, errors.New("the Google Chat connector returned an invalid message reference")
 			}
-			if _, ok := googlechatmcp.ProjectMessageSender(&event, space); !ok {
-				return nil, errors.New("the Google Chat message is outside the project space")
+			_, message := googlechatmcp.ProjectMessageSender(&event, space)
+			_, answer := googlechatmcp.ProjectAnswer(&event, space)
+			if !message && !answer {
+				return nil, errors.New("the Google Chat occurrence is outside the project space")
 			}
 			events = append(events, event)
 			continue
