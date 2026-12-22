@@ -6,7 +6,6 @@ import SwiftUI
 /// word, in one call a machine). Each opens the doc's page. Mac + web, so not on the Remote (#2796).
 struct WorkDocsSection: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.showMainWindow) private var showMainWindow
     @Environment(\.openWorkWindow) private var openWorkWindow
     let item: DaemonAPI.ForgeItem
     let text: String
@@ -46,7 +45,7 @@ struct WorkDocsSection: View {
 
     private func row(_ doc: DaemonAPI.Doc) -> some View {
         Button {
-            model.followDoc(DocsPlace(ref: doc.ref), window: openWorkWindow, main: showMainWindow)
+            openWorkWindow?(.doc(doc.ref))
         } label: {
             // The panel is narrow: the title goes under the doc's name.
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -63,7 +62,6 @@ struct WorkDocsSection: View {
         }
         .paperRowButton()
         .help(doc.ref)
-        .docWindowMenu(doc.ref)
     }
 
     private func load() async {
@@ -75,7 +73,7 @@ struct WorkDocsSection: View {
             for machine in machines {
                 guard let got = try? await model.docs(DaemonAPI.Method.docsRead, DaemonAPI.DocsReadRequest(ref: ref, from: 1, to: 1),
                                                       returning: DaemonAPI.DocsReading.self, on: machine.id) else { continue }
-                if model.docsList.listedOn[got.doc.ref] == nil { model.docsList.listedOn[got.doc.ref] = machine.id }
+                if model.docReading.listedOn[got.doc.ref] == nil { model.docReading.listedOn[got.doc.ref] = machine.id }
                 if !found.contains(where: { $0.ref == got.doc.ref }) { found.append(got.doc) }
                 break
             }
@@ -104,7 +102,7 @@ struct WorkDocsSection: View {
                     guard let answer = answers[machine.id] else { continue }
                     // A machine from before #7079 gives no each: its results have every word on a line.
                     let mine = answer.each?.first { $0.word == word }?.results ?? (i == 0 && answer.each == nil ? answer.results : [])
-                    for r in mine where model.docsList.listedOn[r.doc.ref] == nil { model.docsList.listedOn[r.doc.ref] = machine.id }
+                    for r in mine where model.docReading.listedOn[r.doc.ref] == nil { model.docReading.listedOn[r.doc.ref] = machine.id }
                     results += mine
                 }
                 searches.append(results)
