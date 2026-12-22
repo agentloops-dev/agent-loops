@@ -33,6 +33,22 @@ func ConfiguredProjectForgeReadsPullDetails(provider, operation string) bool {
 		(operation == CallForgeDiff.Name || operation == CallForgeLog.Name && provider != "forgejo")
 }
 
+func ConfiguredProjectForgeRunsPullAction(provider, operation string) bool {
+	if provider == "github" || !ProjectRepositoryForge(provider) {
+		return false
+	}
+	switch operation {
+	case CallForgeMerge.Name, CallForgeReady.Name:
+		return true
+	case CallForgeRerun.Name:
+		return provider != "forgejo"
+	case CallForgeCancelAutoMerge.Name:
+		return provider != "bitbucket"
+	default:
+		return false
+	}
+}
+
 func ConfiguredProjectReviewForge(provider, operation string) bool {
 	return provider == "forgejo" || provider == "bitbucket" || provider == "azuredevops" ||
 		provider == "gitlab" && operation == CallForgeApprove.Name
@@ -88,7 +104,9 @@ func GitHubActionScope(operation string, request json.RawMessage) (ConnectorActi
 func ProjectForgeActionScope(provider, operation string, request json.RawMessage) (ConnectorActionUse, bool) {
 	action := ConnectorActionUse{Operation: ConnectorActionOperation{
 		Name: operation, Writes: operation == CallForgeComment.Name || operation == CallForgeLabel.Name || operation == CallForgeClose.Name ||
-			operation == CallForgeApprove.Name || operation == CallForgeRequestChanges.Name || operation == CallForgeAssign.Name,
+			operation == CallForgeApprove.Name || operation == CallForgeRequestChanges.Name || operation == CallForgeAssign.Name ||
+			operation == CallForgeMerge.Name || operation == CallForgeRerun.Name ||
+			operation == CallForgeCancelAutoMerge.Name || operation == CallForgeReady.Name,
 	}}
 	switch operation {
 	case CallForgeChecks.Name:
@@ -111,7 +129,8 @@ func ProjectForgeActionScope(provider, operation string, request json.RawMessage
 		action.Item = new("release:" + ref.ID)
 		return action, true
 	case CallForgeIssue.Name, CallForgePull.Name, CallForgeComment.Name, CallForgeLabels.Name, CallForgeLabel.Name, CallForgeClose.Name,
-		CallForgeApprove.Name, CallForgeRequestChanges.Name, CallForgeAssign.Name, CallForgeDiff.Name, CallForgeLog.Name:
+		CallForgeApprove.Name, CallForgeRequestChanges.Name, CallForgeAssign.Name, CallForgeDiff.Name, CallForgeLog.Name,
+		CallForgeMerge.Name, CallForgeRerun.Name, CallForgeCancelAutoMerge.Name, CallForgeReady.Name:
 		item := projectForgeActionItem(provider, operation, request)
 		if item == "" {
 			return action, false
@@ -173,6 +192,8 @@ func projectForgeOperationAllowsItem(provider, operation, kind string) bool {
 		return ConfiguredProjectAssignmentForge(provider)
 	case CallForgeDiff.Name, CallForgeLog.Name:
 		return kind == "pr" && ConfiguredProjectForgeReadsPullDetails(provider, operation)
+	case CallForgeMerge.Name, CallForgeRerun.Name, CallForgeCancelAutoMerge.Name, CallForgeReady.Name:
+		return kind == "pr" && ConfiguredProjectForgeRunsPullAction(provider, operation)
 	case CallForgeApprove.Name, CallForgeRequestChanges.Name:
 		return kind == "pr" && ConfiguredProjectReviewForge(provider, operation)
 	default:
@@ -209,6 +230,14 @@ func GitHubActionToolName(operation string) string {
 		return "pull_request_diff"
 	case CallForgeLog.Name:
 		return "pull_request_log"
+	case CallForgeMerge.Name:
+		return "merge_pull_request"
+	case CallForgeRerun.Name:
+		return "rerun_pull_request_checks"
+	case CallForgeCancelAutoMerge.Name:
+		return "cancel_pull_request_auto_merge"
+	case CallForgeReady.Name:
+		return "mark_pull_request_ready"
 	case CallForgeReleases.Name:
 		return "list_releases"
 	case CallForgeRelease.Name:

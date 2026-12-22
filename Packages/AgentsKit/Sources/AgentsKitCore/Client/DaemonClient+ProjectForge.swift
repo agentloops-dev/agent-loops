@@ -18,16 +18,21 @@ public extension DaemonClient {
         case DaemonAPI.Method.forgeIssue, DaemonAPI.Method.forgePull, DaemonAPI.Method.forgeComment,
              DaemonAPI.Method.forgeLabels, DaemonAPI.Method.forgeLabel, DaemonAPI.Method.forgeClose,
              DaemonAPI.Method.forgeApprove, DaemonAPI.Method.forgeRequestChanges, DaemonAPI.Method.forgeAssign,
-             DaemonAPI.Method.forgeDiff, DaemonAPI.Method.forgeLog:
+             DaemonAPI.Method.forgeDiff, DaemonAPI.Method.forgeLog, DaemonAPI.Method.forgeMerge, DaemonAPI.Method.forgeRerun,
+             DaemonAPI.Method.forgeCancelAutoMerge, DaemonAPI.Method.forgeReady:
             guard let reference = fields["node"]?["ref"]?.stringValue,
                   let provider = reference.split(separator: ":", maxSplits: 1).first,
                   ["github", "gitlab", "forgejo", "bitbucket", "azuredevops", "azureboards", "linear", "jira"].contains(String(provider)) else { return nil }
             let configuredOnly = [DaemonAPI.Method.forgeLabels, DaemonAPI.Method.forgeLabel, DaemonAPI.Method.forgeClose,
                                   DaemonAPI.Method.forgeApprove, DaemonAPI.Method.forgeRequestChanges, DaemonAPI.Method.forgeAssign,
-                                  DaemonAPI.Method.forgeDiff, DaemonAPI.Method.forgeLog]
+                                  DaemonAPI.Method.forgeDiff, DaemonAPI.Method.forgeLog, DaemonAPI.Method.forgeMerge, DaemonAPI.Method.forgeRerun,
+                                  DaemonAPI.Method.forgeCancelAutoMerge, DaemonAPI.Method.forgeReady]
             if provider == "github", configuredOnly.contains(method) { return nil }
-            routed = method == DaemonAPI.Method.forgeRequestChanges ? "forge/projectRequestChanges"
-                : "forge/project" + method.dropFirst("forge/".count).capitalized
+            switch method {
+            case DaemonAPI.Method.forgeRequestChanges: routed = "forge/projectRequestChanges"
+            case DaemonAPI.Method.forgeCancelAutoMerge: routed = "forge/projectCancelAutoMerge"
+            default: routed = "forge/project" + method.dropFirst("forge/".count).capitalized
+            }
         case DaemonAPI.Method.forgeChecks:
             guard fields["source"]?.stringValue?.hasPrefix("github:") == true else { return nil }
             routed = "forge/projectChecks"

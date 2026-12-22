@@ -157,7 +157,14 @@ struct WorkMergeBox: View {
             } else if !writes {
                 Text(WorkLook.noWriter(node.ref)).appText(.supporting).foregroundStyle(.secondary)
             } else if item.draft == true {
-                Text(WorkLook.readyOnForge(node.ref)).appText(.supporting).foregroundStyle(.secondary)
+                if detail.executor != nil, WorkLook.offers(detail, "ready") {
+                    Button("Mark ready for review") {
+                        act(DaemonAPI.Method.forgeReady, DaemonAPI.ForgeNodeRequest(node: node), projectOnly: true)
+                    }
+                        .disabled(busy != nil)
+                } else {
+                    Text(WorkLook.readyOnForge(node.ref)).appText(.supporting).foregroundStyle(.secondary)
+                }
             } else if phone {
                 phoneButtons
             } else {
@@ -195,6 +202,12 @@ struct WorkMergeBox: View {
                     #endif
                     if asking, let head = detail.head { requestField(head) }
                 }
+            }
+            if writes, !waiting, detail.executor != nil, WorkLook.offers(detail, "cancelAutoMerge") {
+                Button("Cancel auto-merge") {
+                    act(DaemonAPI.Method.forgeCancelAutoMerge, DaemonAPI.ForgeNodeRequest(node: node), projectOnly: true)
+                }
+                    .disabled(busy != nil)
             }
             if box.ownPull, writes, !waiting {
                 Text(WorkLook.ownPullWords).appText(.supporting).foregroundStyle(.secondary)
@@ -398,12 +411,23 @@ struct WorkMergeBox: View {
         }
     }
 
-    private func act(_ method: String, _ params: some Encodable & Sendable, done ok: ((Bool) -> Void)? = nil) {
+    private func act(_ method: String, _ params: some Encodable & Sendable, projectOnly: Bool = false,
+                     done ok: ((Bool) -> Void)? = nil) {
         Task {
             busy = method
             defer { busy = nil }
             do {
-                let done = try await model.forge(method, params, returning: DaemonAPI.ForgeDone.self, on: host)
+                let done: DaemonAPI.ForgeDone
+                if projectOnly {
+                    guard let result = try await model.controlAll(method, params, returning: DaemonAPI.ForgeDone.self) else {
+                        said = ("Refresh the pull request to check its project connection.", true)
+                        ok?(false)
+                        return
+                    }
+                    done = result
+                } else {
+                    done = try await model.forge(method, params, returning: DaemonAPI.ForgeDone.self, on: host)
+                }
                 said = (WorkList.doneWords(method, done), false)
                 wrote()
                 ok?(true)

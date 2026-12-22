@@ -148,6 +148,10 @@ struct ProjectConnectorGrants: View {
         case assign = "forge/assign"
         case diff = "forge/diff"
         case log = "forge/log"
+        case merge = "forge/merge"
+        case rerun = "forge/rerun"
+        case cancelAutoMerge = "forge/cancel-auto-merge"
+        case ready = "forge/ready"
         case releases = "forge/releases"
         case release = "forge/release"
         case readMail = "email/read"
@@ -186,6 +190,10 @@ struct ProjectConnectorGrants: View {
             case .assign: "Change assignees"
             case .diff: "Read a pull request diff"
             case .log: "Read failed check logs"
+            case .merge: "Merge a pull request"
+            case .rerun: "Rerun failed checks"
+            case .cancelAutoMerge: "Cancel auto-merge"
+            case .ready: "Mark a pull request ready"
             case .releases: "List releases"
             case .release: "Read a release"
             case .readMail: "Read messages"
@@ -208,7 +216,7 @@ struct ProjectConnectorGrants: View {
         var itemKind: String? {
             switch self {
             case .issue: "issue"
-            case .pull, .comment, .approve, .requestChanges, .diff, .log: "pr"
+            case .pull, .comment, .approve, .requestChanges, .diff, .log, .merge, .rerun, .cancelAutoMerge, .ready: "pr"
             case .release: "release"
             default: nil
             }
@@ -220,7 +228,8 @@ struct ProjectConnectorGrants: View {
         }
         var writes: Bool {
             switch self {
-            case .comment, .label, .close, .approve, .requestChanges, .assign, .markMail, .moveMail, .sendChat, .replyChat, .askChat, .askChatThread, .sendSlack, .replySlack,
+            case .comment, .label, .close, .approve, .requestChanges, .assign, .merge, .rerun, .cancelAutoMerge, .ready,
+                 .markMail, .moveMail, .sendChat, .replyChat, .askChat, .askChatThread, .sendSlack, .replySlack,
                  .askSlack, .askSlackThread, .sendWhatsApp, .replyWhatsApp, .templateWhatsApp, .askWhatsApp, .askWhatsAppReply: true
             default: false
             }
@@ -294,12 +303,14 @@ struct ProjectConnectorGrants: View {
         let reviewAllowed = ["gitlab", "forgejo", "azuredevops", "bitbucket"].contains(selected.target.provider)
         let changesAllowed = reviewAllowed && selected.target.provider != "gitlab"
         let logsAllowed = reviewAllowed && selected.target.provider != "forgejo"
+        let cancelAutoMergeAllowed = reviewAllowed && selected.target.provider != "bitbucket"
         let actionProvider = ownerAllowed ? "github" : selected.target.provider
         let actions = ConnectorAction.allCases.filter { $0.provider == actionProvider &&
             ($0 != .checks || selected.target.provider == "github") &&
             (selected.target.provider != "github" || $0 != .labels && $0 != .label && $0 != .close) &&
-            (reviewAllowed || $0 != .approve) && (changesAllowed || $0 != .requestChanges) &&
-            (reviewAllowed || $0 != .diff) && (logsAllowed || $0 != .log) &&
+            (reviewAllowed || $0 != .approve && $0 != .diff && $0 != .merge && $0 != .ready) &&
+            (changesAllowed || $0 != .requestChanges) && (logsAllowed || $0 != .log && $0 != .rerun) &&
+            (cancelAutoMergeAllowed || $0 != .cancelAutoMerge) &&
             (gitLabOrForgejo || $0 != .assign && $0 != .releases && $0 != .release) &&
             (!tracker || $0 != .pull && $0 != .pulls) &&
             (selected.target.provider != "azuredevops" || $0 != .issue && $0 != .issues) }

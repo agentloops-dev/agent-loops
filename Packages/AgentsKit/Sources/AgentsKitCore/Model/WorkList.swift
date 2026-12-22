@@ -752,6 +752,8 @@ public enum WorkList {
         case DaemonAPI.Method.forgeLabel: "Labels changed."
         case DaemonAPI.Method.forgeMerge: done.auto == true ? "Auto-merge is on: it merges when its checks pass." : "Merged."
         case DaemonAPI.Method.forgeApprove: "Approved."
+        case DaemonAPI.Method.forgeReady: "Ready for review."
+        case DaemonAPI.Method.forgeCancelAutoMerge: "Auto-merge cancelled."
         case DaemonAPI.Method.forgeRequestChanges: "Changes requested."
         case DaemonAPI.Method.forgeAddChild: "Child added."
         case DaemonAPI.Method.forgeBlockedBy: "Blocked by changed."

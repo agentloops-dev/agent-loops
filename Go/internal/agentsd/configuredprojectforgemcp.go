@@ -74,6 +74,7 @@ func (f *configuredForgeTools) handler() http.Handler {
 	f.addStatusTool(server, provider, repository)
 	f.addReviewTools(server, provider, repository)
 	f.addPullReadTools(server, provider, repository)
+	f.addPullWriteTools(server, provider, repository)
 	if wire.ConfiguredProjectAssignmentForge(provider) {
 		f.addAssignmentTool(server, provider, repository)
 	}
@@ -92,6 +93,47 @@ func (f *configuredForgeTools) handler() http.Handler {
 		})
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+}
+
+func (f *configuredForgeTools) addPullWriteTools(server *mcp.Server, provider, repository string) {
+	if wire.ConfiguredProjectForgeRunsPullAction(provider, wire.CallForgeMerge.Name) {
+		const title = "Merge a pull request"
+		operation := wire.CallForgeMerge.Name
+		mcpevents.AddProviderTool(server, &mcp.Tool{Name: wire.GitHubActionToolName(operation), Title: title,
+			Description: "Merge the current head of a pull request in " + repository + ", or request auto-merge where available."},
+			func(ctx context.Context, args struct {
+				Number int64                  `json:"number" jsonschema:"Pull request number"`
+				Sha    string                 `json:"sha" jsonschema:"Head commit from the pull request detail"`
+				Method *wire.ForgeMergeMethod `json:"method,omitempty" jsonschema:"A merge method the pull request detail offers"`
+				Auto   *bool                  `json:"auto,omitempty" jsonschema:"True to request auto-merge after checks pass"`
+			}) (*mcp.CallToolResult, error) {
+				node, err := configuredForgeToolTarget(provider, repository, args.Number, "", true)
+				if err != nil {
+					return nil, err
+				}
+				return f.call(ctx, operation, title, wire.ForgeMergeRequest{Node: node, Sha: args.Sha, Method: args.Method, Auto: args.Auto})
+			})
+	}
+	for _, action := range []struct{ operation, title string }{
+		{wire.CallForgeRerun.Name, "Rerun failed checks"},
+		{wire.CallForgeReady.Name, "Mark a pull request ready"},
+		{wire.CallForgeCancelAutoMerge.Name, "Cancel auto-merge"},
+	} {
+		if !wire.ConfiguredProjectForgeRunsPullAction(provider, action.operation) {
+			continue
+		}
+		mcpevents.AddProviderTool(server, &mcp.Tool{Name: wire.GitHubActionToolName(action.operation), Title: action.title,
+			Description: action.title + " for a pull request in " + repository + "."},
+			func(ctx context.Context, args struct {
+				Number int64 `json:"number" jsonschema:"Pull request number"`
+			}) (*mcp.CallToolResult, error) {
+				node, err := configuredForgeToolTarget(provider, repository, args.Number, "", true)
+				if err != nil {
+					return nil, err
+				}
+				return f.call(ctx, action.operation, action.title, wire.ForgeNodeRequest{Node: node})
+			})
+	}
 }
 
 func (f *configuredForgeTools) addPullReadTools(server *mcp.Server, provider, repository string) {

@@ -22976,6 +22976,7 @@ export interface Methods {
   "forge/priority": { params: ForgePriorityRequest; result: ForgeDone };
   "forge/projectApprove": { params: ForgeApproveRequest; result: ForgeDone };
   "forge/projectAssign": { params: ForgeAssignRequest; result: ForgeDone };
+  "forge/projectCancelAutoMerge": { params: ForgeNodeRequest; result: ForgeDone };
   "forge/projectChecks": { params: ForgeChecksRequest; result: ForgeChecks };
   "forge/projectClose": { params: ForgeCloseRequest; result: ForgeDone };
   "forge/projectComment": { params: ForgeCommentRequest; result: ForgeDone };
@@ -22986,11 +22987,14 @@ export interface Methods {
   "forge/projectLabels": { params: ForgeNodeRequest; result: ForgeLabels };
   "forge/projectList": { params: ForgeListAllRequest; result: ForgeListAll };
   "forge/projectLog": { params: ForgeLogRequest; result: ForgeLog };
+  "forge/projectMerge": { params: ForgeMergeRequest; result: ForgeDone };
   "forge/projectPull": { params: ForgeItemRequest; result: ForgeItemDetail };
   "forge/projectPulls": { params: ForgeListRequest; result: ForgeList };
+  "forge/projectReady": { params: ForgeNodeRequest; result: ForgeDone };
   "forge/projectRelease": { params: ForgeReleaseRequest; result: ForgeReleaseDetail };
   "forge/projectReleases": { params: ForgeReleasesRequest; result: ForgeReleases };
   "forge/projectRequestChanges": { params: ForgeRequestChangesRequest; result: ForgeDone };
+  "forge/projectRerun": { params: ForgeNodeRequest; result: ForgeDone };
   "forge/pull": { params: ForgeItemRequest; result: ForgeItemDetail };
   "forge/pulls": { params: ForgeListRequest; result: ForgeList };
   "forge/ready": { params: ForgeNodeRequest; result: ForgeDone };

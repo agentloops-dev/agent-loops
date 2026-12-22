@@ -13,22 +13,26 @@ import (
 )
 
 var projectForgeMethods = map[string]string{
-	"forge/projectApprove":        "forge/approve",
-	"forge/projectAssign":         "forge/assign",
-	"forge/projectChecks":         "forge/checks",
-	"forge/projectClose":          "forge/close",
-	"forge/projectComment":        "forge/comment",
-	"forge/projectDiff":           "forge/diff",
-	"forge/projectIssue":          "forge/issue",
-	"forge/projectIssues":         "forge/issues",
-	"forge/projectLabel":          "forge/label",
-	"forge/projectLabels":         "forge/labels",
-	"forge/projectLog":            "forge/log",
-	"forge/projectPull":           "forge/pull",
-	"forge/projectPulls":          "forge/pulls",
-	"forge/projectRelease":        "forge/release",
-	"forge/projectReleases":       "forge/releases",
-	"forge/projectRequestChanges": "forge/request-changes",
+	"forge/projectApprove":         "forge/approve",
+	"forge/projectAssign":          "forge/assign",
+	"forge/projectCancelAutoMerge": "forge/cancel-auto-merge",
+	"forge/projectChecks":          "forge/checks",
+	"forge/projectClose":           "forge/close",
+	"forge/projectComment":         "forge/comment",
+	"forge/projectDiff":            "forge/diff",
+	"forge/projectIssue":           "forge/issue",
+	"forge/projectIssues":          "forge/issues",
+	"forge/projectLabel":           "forge/label",
+	"forge/projectLabels":          "forge/labels",
+	"forge/projectLog":             "forge/log",
+	"forge/projectMerge":           "forge/merge",
+	"forge/projectPull":            "forge/pull",
+	"forge/projectPulls":           "forge/pulls",
+	"forge/projectReady":           "forge/ready",
+	"forge/projectRelease":         "forge/release",
+	"forge/projectReleases":        "forge/releases",
+	"forge/projectRequestChanges":  "forge/request-changes",
+	"forge/projectRerun":           "forge/rerun",
 }
 
 type projectForgeScope struct {
@@ -135,6 +139,14 @@ func projectForgeNoReply(operation string) error {
 		return fail(storeUnavailable, "The forge executor did not confirm whether it submitted the review.")
 	case wire.CallForgeAssign.Name:
 		return fail(storeUnavailable, "The forge executor did not confirm whether it changed the assignees.")
+	case wire.CallForgeMerge.Name:
+		return fail(storeUnavailable, "The forge executor did not confirm whether it requested a merge.")
+	case wire.CallForgeRerun.Name:
+		return fail(storeUnavailable, "The forge executor did not confirm whether it reran the checks.")
+	case wire.CallForgeCancelAutoMerge.Name:
+		return fail(storeUnavailable, "The forge executor did not confirm whether it cancelled auto-merge.")
+	case wire.CallForgeReady.Name:
+		return fail(storeUnavailable, "The forge executor did not confirm whether it marked the pull request ready.")
 	default:
 		return fail(storeUnavailable, "The project forge executor did not answer.")
 	}
@@ -155,7 +167,8 @@ func (s *Service) routeProjectWork(ctx context.Context, project *records.Project
 		operation == wire.CallForgeLabel.Name || operation == wire.CallForgeLabels.Name || operation == wire.CallForgeClose.Name ||
 		operation == wire.CallForgeRelease.Name || operation == wire.CallForgeReleases.Name ||
 		operation == wire.CallForgeApprove.Name || operation == wire.CallForgeRequestChanges.Name || operation == wire.CallForgeAssign.Name ||
-		operation == wire.CallForgeDiff.Name || operation == wire.CallForgeLog.Name {
+		operation == wire.CallForgeDiff.Name || operation == wire.CallForgeLog.Name || operation == wire.CallForgeMerge.Name || operation == wire.CallForgeRerun.Name ||
+		operation == wire.CallForgeCancelAutoMerge.Name || operation == wire.CallForgeReady.Name {
 		return projectForgeDestination{}, "", notFound(method)
 	}
 	repository, err := projectForgeRepository(project, scope, operation)

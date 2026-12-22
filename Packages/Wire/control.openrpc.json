@@ -2991,6 +2991,15 @@
       "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeDone" } }
     },
     {
+      "name": "forge/projectCancelAutoMerge",
+      "description": "Cancel auto-merge through the registered project forge connector.",
+      "x-capability": "forge.project/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeNodeRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeDone" } }
+    },
+    {
       "name": "forge/projectChecks",
       "x-capability": "forge.project/1",
       "tags": [
@@ -3166,6 +3175,15 @@
       "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeLog" } }
     },
     {
+      "name": "forge/projectMerge",
+      "description": "Merge the current head of a pull request through its registered project forge connector.",
+      "x-capability": "forge.project/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeMergeRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeDone" } }
+    },
+    {
       "name": "forge/projectPull",
       "x-capability": "forge.project/1",
       "tags": [
@@ -3218,6 +3236,15 @@
       "description": "The control-plane Work API for an approved project GitHub source."
     },
     {
+      "name": "forge/projectReady",
+      "description": "Mark a draft pull request ready through the registered project forge connector.",
+      "x-capability": "forge.project/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeNodeRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeDone" } }
+    },
+    {
       "name": "forge/projectRelease",
       "description": "Read a release and its changes through the registered project repository.",
       "x-capability": "forge.project/1",
@@ -3242,6 +3269,15 @@
       "tags": [{ "name": "web" }],
       "paramStructure": "by-name",
       "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeRequestChangesRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeDone" } }
+    },
+    {
+      "name": "forge/projectRerun",
+      "description": "Rerun failed checks for a pull request through its registered project forge connector.",
+      "x-capability": "forge.project/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeNodeRequest" } }],
       "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeDone" } }
     },
     {

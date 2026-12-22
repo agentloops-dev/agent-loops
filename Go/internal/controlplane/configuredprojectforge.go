@@ -39,20 +39,7 @@ func validConfiguredForgeGrant(destination *projectForgeDestination, grant *wire
 	target := grant.Target
 	target.Item = nil
 	if destination.target != target || destination.route.Connection != grant.Connection || destination.revision != grant.Revision ||
-		!validConfiguredForgeOperation(&grant.Operation) ||
-		(grant.Operation.Name == wire.CallForgeReleases.Name || grant.Operation.Name == wire.CallForgeRelease.Name) &&
-			!wire.ConfiguredProjectReleaseForge(target.Provider) {
-		return false
-	}
-	if (grant.Operation.Name == wire.CallForgeApprove.Name || grant.Operation.Name == wire.CallForgeRequestChanges.Name) &&
-		!wire.ConfiguredProjectReviewForge(target.Provider, grant.Operation.Name) {
-		return false
-	}
-	if grant.Operation.Name == wire.CallForgeAssign.Name && !wire.ConfiguredProjectAssignmentForge(target.Provider) {
-		return false
-	}
-	if (grant.Operation.Name == wire.CallForgeDiff.Name || grant.Operation.Name == wire.CallForgeLog.Name) &&
-		!wire.ConfiguredProjectForgeReadsPullDetails(target.Provider, grant.Operation.Name) {
+		!validConfiguredForgeOperation(target.Provider, &grant.Operation) {
 		return false
 	}
 	item := deref(grant.Target.Item)
@@ -105,7 +92,7 @@ func findConfiguredWorkDestination(project *records.Project, scope *projectForge
 	switch operation {
 	case wire.CallForgeIssue.Name, wire.CallForgePull.Name, wire.CallForgeComment.Name, wire.CallForgeLabels.Name, wire.CallForgeLabel.Name,
 		wire.CallForgeRelease.Name, wire.CallForgeClose.Name, wire.CallForgeApprove.Name, wire.CallForgeRequestChanges.Name, wire.CallForgeAssign.Name,
-		wire.CallForgeDiff.Name, wire.CallForgeLog.Name:
+		wire.CallForgeDiff.Name, wire.CallForgeLog.Name, wire.CallForgeMerge.Name, wire.CallForgeRerun.Name, wire.CallForgeCancelAutoMerge.Name, wire.CallForgeReady.Name:
 		ref, err := wire.ParseRef(scope.Node.Ref)
 		if err != nil {
 			return projectForgeDestination{}, fail(invalidParams, "Give a valid forge item reference.")
@@ -223,7 +210,7 @@ func (s *Service) configuredForgeMachine(ctx context.Context, project *records.P
 
 func (s *Service) configuredForgeGrantLevel(project *records.Project, host string, destination *projectForgeDestination,
 	use *wire.ConnectorActionUse) wire.ConnectorToolLevel {
-	if !validConfiguredForgeOperation(&use.Operation) || use.Kind == "person" && use.ID != project.Owner {
+	if !validConfiguredForgeOperation(destination.target.Provider, &use.Operation) || use.Kind == "person" && use.ID != project.Owner {
 		return wire.ConnectorToolLevelOff
 	}
 	caller, ok := projectConnectorCaller(project, host, use)
@@ -236,13 +223,22 @@ func (s *Service) configuredForgeGrantLevel(project *records.Project, host strin
 		Connection: destination.route.Connection, Caller: caller, Operation: use.Operation, Target: target}, wire.ConnectorToolLevelAllow)
 }
 
-func validConfiguredForgeOperation(operation *wire.ConnectorActionOperation) bool {
+func validConfiguredForgeOperation(provider string, operation *wire.ConnectorActionOperation) bool {
 	switch operation.Name {
-	case wire.CallForgeIssues.Name, wire.CallForgePulls.Name, wire.CallForgeIssue.Name, wire.CallForgePull.Name, wire.CallForgeLabels.Name,
-		wire.CallForgeRelease.Name, wire.CallForgeReleases.Name, wire.CallForgeDiff.Name, wire.CallForgeLog.Name:
+	case wire.CallForgeIssues.Name, wire.CallForgePulls.Name, wire.CallForgeIssue.Name, wire.CallForgePull.Name, wire.CallForgeLabels.Name:
 		return !operation.Writes
-	case wire.CallForgeComment.Name, wire.CallForgeLabel.Name, wire.CallForgeClose.Name, wire.CallForgeApprove.Name, wire.CallForgeRequestChanges.Name, wire.CallForgeAssign.Name:
+	case wire.CallForgeRelease.Name, wire.CallForgeReleases.Name:
+		return !operation.Writes && wire.ConfiguredProjectReleaseForge(provider)
+	case wire.CallForgeDiff.Name, wire.CallForgeLog.Name:
+		return !operation.Writes && wire.ConfiguredProjectForgeReadsPullDetails(provider, operation.Name)
+	case wire.CallForgeComment.Name, wire.CallForgeLabel.Name, wire.CallForgeClose.Name:
 		return operation.Writes
+	case wire.CallForgeApprove.Name, wire.CallForgeRequestChanges.Name:
+		return operation.Writes && wire.ConfiguredProjectReviewForge(provider, operation.Name)
+	case wire.CallForgeAssign.Name:
+		return operation.Writes && wire.ConfiguredProjectAssignmentForge(provider)
+	case wire.CallForgeMerge.Name, wire.CallForgeRerun.Name, wire.CallForgeCancelAutoMerge.Name, wire.CallForgeReady.Name:
+		return operation.Writes && wire.ConfiguredProjectForgeRunsPullAction(provider, operation.Name)
 	default:
 		return false
 	}

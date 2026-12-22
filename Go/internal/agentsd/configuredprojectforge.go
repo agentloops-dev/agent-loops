@@ -81,6 +81,8 @@ func (d *Daemon) runConfiguredProjectForge(ctx context.Context, folder string, d
 		return d.configuredProjectForgeReview(ctx, forge, call, check)
 	case wire.CallForgeDiff.Name, wire.CallForgeLog.Name:
 		return configuredProjectForgeReadPull(ctx, forge, call)
+	case wire.CallForgeMerge.Name, wire.CallForgeRerun.Name, wire.CallForgeCancelAutoMerge.Name, wire.CallForgeReady.Name:
+		return d.configuredProjectForgeRunPullAction(ctx, forge, call, check)
 	case wire.CallForgeRelease.Name, wire.CallForgeReleases.Name:
 		return configuredProjectForgeReleases(ctx, forge, scope, call, check)
 	default:

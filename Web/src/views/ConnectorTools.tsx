@@ -26,6 +26,10 @@ const projectActions = [
   { name: "forge/assign", label: "Change assignees", writes: true },
   { name: "forge/diff", label: "Read a pull request diff", item: "pr" },
   { name: "forge/log", label: "Read failed check logs", item: "pr" },
+  { name: "forge/merge", label: "Merge a pull request", item: "pr", writes: true },
+  { name: "forge/rerun", label: "Rerun failed checks", item: "pr", writes: true },
+  { name: "forge/cancel-auto-merge", label: "Cancel auto-merge", item: "pr", writes: true },
+  { name: "forge/ready", label: "Mark a pull request ready", item: "pr", writes: true },
   { name: "forge/releases", label: "List releases" },
   { name: "forge/release", label: "Read a release", item: "release" },
 ] as const;
@@ -106,9 +110,11 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
   const forgeActions = projectActions.filter((action) => {
     if (action.name === "forge/checks") return github;
     if (action.name === "forge/label" || action.name === "forge/labels" || action.name === "forge/close") return !github;
-    if (action.name === "forge/diff" || action.name === "forge/log") {
-      return azureRepos || chosen?.target.provider === "gitlab" || chosen?.target.provider === "bitbucket" ||
-        chosen?.target.provider === "forgejo" && action.name === "forge/diff";
+    if (action.name === "forge/diff" || action.name === "forge/log" || action.name === "forge/merge" || action.name === "forge/rerun" ||
+        action.name === "forge/cancel-auto-merge" || action.name === "forge/ready") {
+      return azureRepos || chosen?.target.provider === "gitlab" ||
+        chosen?.target.provider === "bitbucket" && action.name !== "forge/cancel-auto-merge" ||
+        chosen?.target.provider === "forgejo" && action.name !== "forge/log" && action.name !== "forge/rerun";
     }
     if (action.name === "forge/approve" || action.name === "forge/request-changes") {
       return azureRepos || chosen?.target.provider === "bitbucket" || chosen?.target.provider === "forgejo" ||

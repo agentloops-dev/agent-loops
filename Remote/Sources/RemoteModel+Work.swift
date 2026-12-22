@@ -163,7 +163,8 @@ extension RemoteModel {
 
     func controlAll<R: Decodable & Sendable>(_ method: String, _ params: some Encodable & Sendable,
                                              returning: R.Type) async throws -> R? {
-        guard method == "forge/projectList" || method == DaemonAPI.Method.forgeDiff else { return nil }
+        guard ["forge/projectList", DaemonAPI.Method.forgeDiff, DaemonAPI.Method.forgeReady,
+               DaemonAPI.Method.forgeCancelAutoMerge].contains(method) else { return nil }
         return try await controlPlane?.projectForge(method, params, project: ProjectPick.wireProject(featuredProject),
                                                      returning: R.self)
     }

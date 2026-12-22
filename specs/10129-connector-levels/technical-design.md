@@ -1028,6 +1028,11 @@ Work and MCP use project read grants for pull request diffs on GitLab, Forgejo,
 Bitbucket and Azure Repos. The failed-check log grant is separate and applies to
 GitLab, Bitbucket and Azure Repos.
 
+The project merge grant covers immediate merge and auto-merge where the provider
+offers it. The executor checks the current pull request head before a merge.
+Rerunning failed checks, marking a draft ready and cancelling auto-merge each
+need a separate grant. The executor checks the current state before it acts.
+
 This worktree's `.agents/mcp.json` declares the bundled GitHub and Email servers.
 The machine's personal MCP file has no entries. Thus these two files have no
 custom event server that needs a contract upgrade. The GitHub and Email entries
