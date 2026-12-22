@@ -1,12 +1,10 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The same order and lead folds as the Mac's Sessions list. With quiet rows (#9838, flag
-/// `dot-rows`), two groups only, as the Mac's (#9968): Pinned, then Recent, which starts with
+/// The same two groups as the Mac's Sessions list (#9838, #9968): Pinned, then Recent, which starts with
 /// the device cards and the rows that wait on you, and lists every other session once.
 struct RemoteSessionRows: View {
     @Environment(RemoteModel.self) private var model
-    @Environment(\.paperRowDots) private var dotRows
     let folders: [DaemonAPI.FolderSummary]
     let query: String
     let folds: SidebarFolds
@@ -19,16 +17,11 @@ struct RemoteSessionRows: View {
         let keys = folders.map(\.key)
         let labels = Dictionary(folders.map { ($0.key, $0.name) }, uniquingKeysWith: { first, _ in first })
         let places = labels.count > 1 ? labels : [:]
-        let list = SessionsRailList(keys, labels: labels, in: model.work, query: query,
-                                    waitsFirst: !dotRows) { folds.isOpen(session: $0) }
+        let list = SessionsRailList(keys, labels: labels, in: model.work, query: query)
         let cards = query.isEmpty ? RemoteNeedsYouCard.items(in: model, folders: keys, showsDeviceCards: showsDeviceCards) : []
         let pinned = list.pinned.flatMap { list.pinnedRows[$0.folder] ?? [] }
 
-        if dotRows {
-            quiet(list, cards: cards, pinned: pinned, places: places)
-        } else {
-            full(list, cards: cards, pinned: pinned, places: places)
-        }
+        quiet(list, cards: cards, pinned: pinned, places: places)
         ForEach(list.archived, id: \.self) { id in
             RemoteSessionListRow(id: id, places: places, folds: folds)
         }
@@ -78,34 +71,6 @@ struct RemoteSessionRows: View {
         }
     }
 
-    @ViewBuilder
-    private func full(_ list: SessionsRailList, cards: [RemoteNeedsYouCard], pinned: [SidebarTree.Row],
-                      places: [FolderKey: String]) -> some View {
-        RemoteNeedsYouCards(cards: cards, places: places)
-        rows(list.waitingRows, in: .smart(.needsYou), places: places)
-        if (!cards.isEmpty || !list.waitingRows.isEmpty), (!pinned.isEmpty || !list.recentRows.isEmpty) {
-            Paper.rule
-                .frame(height: 1)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, Paper.Space.s)
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-                .accessibilityHidden(true)
-                .selectionDisabled()
-        }
-        rows(pinned, in: .smart(.pinned), places: places)
-        rows(list.recentRows, in: .sessions, places: places)
-        if cards.isEmpty, list.isEmpty, !model.needsPairing {
-            if model.sessionsSnapshot == .loading || (model.sessionsSnapshot == .waiting && !model.isStale) {
-                RemoteSessionPlaceholders()
-            } else if !folders.isEmpty, !model.isStale, model.sessionsSnapshot == .ready {
-                ContentUnavailableView(list.isSearching ? "No matching sessions" : "No sessions",
-                                       icon: "bubble.left.and.bubble.right")
-                    .listRowSeparator(.hidden)
-            }
-        }
-    }
-
     /// The header of Pinned or Recent (#9838): a group that does not fold.
     private func groupHeader(_ title: String) -> some View {
         PaperGroupHeader(title, kind: .smart)
@@ -119,21 +84,6 @@ struct RemoteSessionRows: View {
         ForEach(FoldedRow.rows(rows, in: fold)) { row in
             RemoteSessionListRow(id: row.item.id, places: places, folds: folds, tree: row.item)
         }
-    }
-}
-
-private struct RemoteSessionPlaceholders: View {
-    var body: some View {
-        ForEach(0..<3) { _ in
-            PaperRow("Session title", detail: "Session detail", icon: "circle", time: "")
-                .redacted(reason: .placeholder)
-                .accessibilityHidden(true)
-                .listRowSeparator(.hidden)
-        }
-        Text("Loading sessions…")
-            .appText(.fine)
-            .foregroundStyle(Paper.secondary)
-            .listRowSeparator(.hidden)
     }
 }
 

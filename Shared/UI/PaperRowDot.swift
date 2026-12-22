@@ -1,10 +1,10 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The 8 pt dot at the right of a quiet row (#9832, #9943, flag `dot-rows`): one colour per `RowDot`, from
+/// The 8 pt dot at the right of a quiet row (#9832, #9943): one colour per `RowDot`, from
 /// the design tokens. Working and Needs You pulse slowly, and are still with Reduce Motion; gone is a grey
 /// ring. A row draws it only under `.paperRowDots()`, which the Mac and the Remote (#9838) set
-/// while the flag is on.
+/// on sidebar lists.
 struct PaperRowDot: View {
     let dot: RowDot
 
@@ -75,7 +75,7 @@ private struct PaperRowDotHalo: View {
 }
 
 extension EnvironmentValues {
-    /// Set by a list whose rows are a dot and the title (#9832, flag `dot-rows`).
+    /// Set by a list whose rows are a dot and the title (#9832).
     @Entry var paperRowDots = false
     /// Set by a list whose rows without status are a grey icon and the title (#9836).
     @Entry var paperRowIcons = false
@@ -122,8 +122,8 @@ struct PaperRowSkeleton: View {
     }
 }
 
-/// A Needs-you row under quiet rows (#9835, flag `dot-rows`): a dot and the title, the rest in
-/// the help tag. Without the flag, the row's own label. The Mac and the Remote (#9838) draw it.
+/// A Needs-you row under quiet rows (#9835): a dot and the title, the rest in
+/// the help tag. Other lists use the row’s own label. The Mac and the Remote (#9838) draw it.
 struct QuietNeedRow<Full: View>: View {
     @Environment(\.paperRowDots) private var dotsOn
     let title: String

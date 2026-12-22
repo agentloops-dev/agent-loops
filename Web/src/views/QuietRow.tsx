@@ -1,4 +1,4 @@
-// A quiet row (#9832, #9839, flag `dot-rows`), the Mac's PaperRow under `.paperRowDots()` and `.paperRowQuiet()`:
+// A quiet row (#9832, #9839), the Mac's PaperRow under `.paperRowDots()` and `.paperRowQuiet()`:
 // a row with status is its title on the left and an 8 px coloured dot on the right, with one pull request icon between
 // them while a session has an open pull request; a row without status is a grey icon and its title, with no count and no
 // colour. The line, the place, the time and the marks move to the `title` attribute; a screen reader hears them all.

@@ -6,7 +6,7 @@ struct RemoteWorkflowsList: View {
     @Environment(RemoteModel.self) private var model
     @Environment(\.onRail) private var onRail
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// Quiet rows (#9838, flag `dot-rows`): the name and its dot; the time is in the long press.
+    /// Quiet rows (#9838): the name and its dot; the time is in the long press.
     @Environment(\.paperRowDots) private var dotRows
     @State private var search = ""
     @State private var readID: UUID?

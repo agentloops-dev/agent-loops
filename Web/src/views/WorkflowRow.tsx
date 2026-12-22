@@ -12,17 +12,13 @@ import type { Store } from "../model/store";
 import { canBeApproved, canBeDenied, hoursRowSentence, isOn, isUnapproved, runsHere, readyMadeUpdatedSentence, scopeSentence, workflowMissedRun, workflowStatus } from "../model/workflows";
 import { holdForMenu, isMenuKey, openContextMenu, type MenuItem } from "./ContextMenu";
 import { fromWireDate } from "../protocol/dates";
-import { shortAgo } from "../model/activity";
-import { isWorkflowMuted, muteLabel, muteMark, mutedHelp, mutedWords, unmuteLabel, workflowMuteHelp } from "../model/mute";
+import { isWorkflowMuted, muteLabel, mutedWords, unmuteLabel, workflowMuteHelp } from "../model/mute";
 import { Capability } from "../protocol/capabilities.generated";
 import { ask } from "./MessageKinds";
 import { QuietRow } from "./QuietRow";
-import { dotRowsOn, quietHelp, workflowDot, workflowDotWords } from "../model/rowDot";
-import { Glyph } from "./Icon";
+import { quietHelp, workflowDot, workflowDotWords } from "../model/rowDot";
 
-export function WorkflowRow({ store, host, summary, disabled, chosen, onPick, pinnedAt, place, quiet = dotRowsOn() }: {
-  /** A quiet row (#9839, flag `dot-rows`): the name and its dot; the rest in its `title`. */
-  quiet?: boolean;
+export function WorkflowRow({ store, host, summary, disabled, chosen, onPick, pinnedAt, place }: {
   store: Store; host: string; summary: WorkflowSummary; disabled: boolean; chosen: boolean; onPick: () => void;
   /** The folder's pinned workflows' order, for Move Up and Down: given only under Pinned, with no search. */
   pinnedAt?: string[] | undefined;
@@ -33,41 +29,18 @@ export function WorkflowRow({ store, host, summary, disabled, chosen, onPick, pi
   const ran = lastRan(summary);
   const menu = () => workflowMenu(store, host, summary, disabled, onPick, pinnedAt);
   // A user workflow says it is in every folder (#2759), pinned or under Needs You too.
-  const pickWords = !isOn(summary) && !summary.isArchived ? `Turned off. Open ${summary.workflow.name}` : `Open ${summary.workflow.name}`;
   const scope = scopeSentence(summary);
-  if (quiet) {
-    const dot = workflowDot(summary);
-    // A missed run says "Missed run" and its reason first (#10034), as the Mac and the Remote do.
-    const help = quietHelp(undefined, workflowDotWords(summary),
-      dot === "disabled" || summary.isArchived || workflowMissedRun(summary) ? undefined : status.words,
-      `Open ${summary.workflow.name}`, scope, hoursRowSentence(summary), readyMadeUpdatedSentence(summary),
-      isWorkflowMuted(summary) ? mutedWords : null, place, ran ? `Last ran ${ran.toLocaleString()}` : null);
-    return (
-      <div class="row workflow quiet-wrap" onContextMenu={(e) => openContextMenu(e, menu())}
-        onKeyDown={(e) => { if (isMenuKey(e)) openContextMenu(e, menu()); }} {...holdForMenu(menu)}>
-        <QuietRow kind="pick" title={summary.workflow.name} dot={dot} chosen={chosen} onClick={onPick}
-          help={help} aria-description={help} />
-      </div>
-    );
-  }
+  const dot = workflowDot(summary);
+  // A missed run says "Missed run" and its reason first (#10034), as the Mac and the Remote do.
+  const help = quietHelp(undefined, workflowDotWords(summary),
+    dot === "disabled" || summary.isArchived || workflowMissedRun(summary) ? undefined : status.words,
+    `Open ${summary.workflow.name}`, scope, hoursRowSentence(summary), readyMadeUpdatedSentence(summary),
+    isWorkflowMuted(summary) ? mutedWords : null, place, ran ? `Last ran ${ran.toLocaleString()}` : null);
   return (
-    <div class={`row workflow${chosen ? " chosen" : ""}`} onContextMenu={(e) => openContextMenu(e, menu())}
+    <div class="row workflow quiet-wrap" onContextMenu={(e) => openContextMenu(e, menu())}
       onKeyDown={(e) => { if (isMenuKey(e)) openContextMenu(e, menu()); }} {...holdForMenu(menu)}>
-      <button class="pick" aria-current={chosen} onClick={onPick}
-        title={[pickWords, scope, hoursRowSentence(summary), readyMadeUpdatedSentence(summary)].filter(Boolean).join(". ")}>
-        <span class={`workflow-mark${status.tinted ? " tinted" : ""}`} role="img" aria-label={status.words} title={status.words}><Glyph of={status.mark} /></span>
-        {/* Heavier only while it waits for an OK (#520), as a session's title is while unread. */}
-        <span class={`title${summary.awaitingApproval && !summary.isArchived ? " needs-ok" : ""}${place ? " placed" : ""}`}>
-          {/* The name gives way before its folder's, which is whole (#587). */}
-          {place ? <span class="name">{summary.workflow.name}</span> : summary.workflow.name}
-          {place && <span class="place"> {place}</span>}
-        </span>
-        {/* Its runs send no notifications (#2003), marked as a muted session is. */}
-        {isWorkflowMuted(summary) && !summary.isArchived && (
-          <span class="started-by muted" role="img" title={mutedHelp} aria-label={mutedWords}>{muteMark}</span>
-        )}
-        {ran && <time class="when" dateTime={ran.toISOString()} title={ran.toLocaleString()}>{shortAgo(ran)}</time>}
-      </button>
+      <QuietRow kind="pick" title={summary.workflow.name} dot={dot} chosen={chosen} onClick={onPick}
+        help={help} aria-description={help} />
     </div>
   );
 }

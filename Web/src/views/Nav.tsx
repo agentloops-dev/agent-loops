@@ -6,7 +6,7 @@ import { askKey, forgeFolders, forgeHosts, loadList, workList } from "../model/w
 import type { WorkKind } from "../model/work";
 import { useEffect } from "preact/hooks";
 import { useSignal } from "@preact/signals";
-import { Fragment, type ComponentChildren } from "preact";
+import { type ComponentChildren } from "preact";
 import type { Store } from "../model/store";
 import { go, route, sectionOf } from "../route";
 import { artifactPolicyPage, gated, groupedPages, machinePages, navPages, openPage, pagesShown, sectionsShown,
@@ -18,8 +18,6 @@ import { ActivityPageView } from "./Activity";
 import { ConsoleSection, MachinesPage, roleProblemOf } from "./ConsoleApp";
 import { requestCount } from "./ConsoleRecords";
 import { budgetAsks } from "./BudgetAsks";
-import { policyNotSaved } from "./ConsolePolicy";
-import { orgPolicyNotSaved } from "./ConsoleOrgPolicy";
 import { ReportsPage, lensName } from "./Reports";
 import { lensAsked, lensTitle } from "../model/reports";
 import { BuildsPage } from "./Builds";
@@ -48,18 +46,16 @@ import { SettingsPage } from "./Settings";
 import { SecretsPage } from "./SecretsPage";
 import { EnvironmentPage } from "./EnvironmentPage";
 import { AccountsPage } from "./AccountsPage";
-import { StatusListMark, StatusListLastLine, useUserScopeStatus } from "./StatusSecrets";
+import { statusHelp, useUserScopeStatus } from "./StatusSecrets";
 import { WorkflowRow } from "./WorkflowRow";
 import { BackToList } from "./BackToList";
 import { PageTitle, PersonMenu, SearchBox } from "./TopBar";
 import { pageCrumbs, type Crumb } from "../model/crumbs";
-import { availableWords, lowDetail, lowWords, runtimeTally, setupRuntimes } from "../model/runtimes";
-import { eventsWaitingLine } from "../model/eventsWaiting";
+import { lowWords, runtimeTally, setupRuntimes } from "../model/runtimes";
 import type { Session } from "../session";
 import { ask } from "./MessageKinds";
 import { CommandMenu } from "./CommandMenu";
 import { Icon, type IconName } from "./Icon";
-import { dotRowsOn } from "../model/rowDot";
 import { isRailSection } from "./SectionRail";
 import { projectPlaces } from "./NeedsYouCards";
 
@@ -125,14 +121,6 @@ export function NavBar({ store, session }: { store: Store; session: Session }) {
   );
 }
 
-/** Status ▸ Runtimes' grey line (#3956), as the window's Runtimes row: each runtime read on the machine the page reads
- * it on. `detail` is the title's and a screen reader's, with the reset when it is on course to run out (#5000). */
-function runtimesLowWords(store: Store): { words: string; detail: string } | undefined {
-  const tally = runtimesTally(store);
-  const words = lowWords(tally);
-  return words ? { words, detail: lowDetail(tally) ?? words } : undefined;
-}
-
 export function railStatus(store: Store): { words: string; tone: "warning" | "failure" } | undefined {
   const tally = runtimesTally(store);
   if (tally && tally.working === 0) return { words: "No runtimes can start", tone: "failure" };
@@ -145,29 +133,6 @@ function runtimesTally(store: Store) {
   const all = setupRuntimes(store.hosts.value, store.macHostID.value, store.runtimes.value);
   const home = new Map(all.map((r) => [r.status.runtime.id, r.home]));
   return runtimeTally(all.map((r) => r.status), (id) => store.runtimeAllowances.value[home.get(id) ?? ""]);
-}
-
-const isRuntimesPage = (page: NavPage) => page.draw.kind === "activity" && page.draw.page === "runtimes";
-
-/** A page's mark beside its row in the list: a count, or that it is not saved. */
-function PageMark({ store, page }: { store: Store; page: NavPage }) {
-  // Status ▸ Secrets and Accounts (#4161): the newest operation's age.
-  if (page.draw.kind === "secrets" || page.draw.kind === "accounts") return <StatusListMark store={store} list={page.draw.kind} />;
-  // Status ▸ Runtimes (#3956): an allowance below 10% left or on course to run out (#5000), in the warning tint, as the window's orange Runtimes icon.
-  if (isRuntimesPage(page)) {
-    const low = runtimesLowWords(store);
-    if (low) return <span class="small attention" title={low.detail} aria-hidden="true">●</span>;
-  }
-  if (page.id === "requests" && requestCount(store) > 0) return <span class="sub-app-count">{requestCount(store)}</span>;
-  if (page.id === "spend" && store.people.value?.admin !== true && budgetAsks(store).length > 0) return <span class="sub-app-count">{budgetAsks(store).length}</span>;
-  if (page.id === "reportPolicy" && policyNotSaved(store)) return <span class="quiet small attention">Not saved</span>;
-  if (page.id === "policy" && orgPolicyNotSaved(store)) return <span class="quiet small attention">Not saved</span>;
-  // Connectors: a connector of the person's that does not answer, or a connection that ended (#3407), as the window's red icon.
-  if (page.id === "mcp") {
-    const words = store.connectorsWarning();
-    if (words) return <span class="small failure" title={words} aria-label={words}>●</span>;
-  }
-  return null;
 }
 
 function needOf(store: Store, row: Store["hosts"]["value"][number]) {
@@ -185,16 +150,6 @@ export function machinesNeedingYou(store: Store): Set<string> {
   }).map((row) => row.id));
 }
 
-/** Under a machine's row (#3764), in grey: the most urgent thing it needs; Start is in the row's menu and swipe (#3974).
- * Nothing when it needs nothing. The window's MachineRow. A sign-in is what its runtimes last said. */
-function MachineNeedLine({ store, host }: { store: Store; host: string }) {
-  const words = machineNeedWords(store, host);
-  if (!words) return null;
-  return (
-    <p class="machine-need quiet small" role="status">{words}</p>
-  );
-}
-
 /** A machine row's grey line, in words; null when it says nothing. A quiet row puts it in its `title` (#9839). */
 function machineNeedWords(store: Store, host: string): string | null {
   const row = store.hosts.value.find((h) => h.id === host);
@@ -209,26 +164,6 @@ function machineNeedWords(store: Store, host: string): string | null {
     : need ? machineNeedLine(need, row) : control
       ?? runningLineOf({ running: counts?.working ?? 0, waiting: counts?.waiting ?? 0 });
   return words || null;
-}
-
-/** Under Status ▸ Runtimes (#3956), in grey: `Claude: 8% left`, or `Claude: runs out Fri at this pace` (#5000); with no
- * low allowance, `3 available` (#8546), as the window's row. Nothing until the runtimes are listed. */
-function RuntimesLowLine({ store }: { store: Store }) {
-  const low = runtimesLowWords(store);
-  const status = railStatus(store);
-  if (status?.tone === "failure") return <p class="page-need quiet small" role="status">{status.words}</p>;
-  if (low) return <p class="page-need quiet small" role="status" title={low.detail} aria-label={low.detail}>{low.words}</p>;
-  const words = availableWords(runtimesTally(store));
-  return words ? <p class="page-need quiet small">{words}</p> : null;
-}
-
-const isEventsPage = (page: NavPage) => page.draw.kind === "activity" && page.draw.page === "events";
-
-/** Under Status ▸ Events, in grey: `4 sessions waiting`, as the window's Events row. Nothing when none waits;
- * no time, as a wait's age says nothing. */
-function EventsWaitingLine({ store }: { store: Store }) {
-  const words = eventsWaitingLine(store.events.value);
-  return words ? <p class="page-need quiet small" role="status">{words}</p> : null;
 }
 
 /** The machines that run the control plane first (#6592), when the person sees them as such; a machine that runs only
@@ -258,8 +193,7 @@ export function SectionPage({ store, section, down }: {
     page.draw.kind === "machine" && needs.has(page.draw.host) ? { ...page, group: "Needs you" } : page);
   if (needs.size) list.sort((a, b) => Number(b.group === "Needs you") - Number(a.group === "Needs you"));
   const registering = useSignal(false);
-  // Quiet rows (#9839, flag `dot-rows`): a page is a grey icon and its title, a machine its name and its dot.
-  const quiet = dotRowsOn();
+  // Quiet rows (#9839): a page is a grey icon and its title, a machine its name and its dot.
   useUserScopeStatus(store, section === "status");
   // Work shown: the list it opens on read ahead (#4930), from this device's copy and then the machines, so it draws at once;
   // and again when a machine joins or a folder is added (#6152). A list read already for them is not read again.
@@ -303,26 +237,9 @@ export function SectionPage({ store, section, down }: {
               ) : p.draw.kind === "machine" ? (
                 <MachineRow key={p.id} store={store} host={p.draw.host} on={p.id === open?.id}
                   open={() => go({ nav: section, section: p.id })}
-                  quiet={quiet ? { needsYou: needs.has(p.draw.host), line: machineNeedWords(store, p.draw.host) } : undefined}>
-                  {!quiet && <MachineNeedLine store={store} host={p.draw.host} />}
-                </MachineRow>
-              ) : quiet ? (
-                <QuietPageRow key={p.id} section={section} page={p} on={p.id === (open?.tabOf ?? open?.id)} />
+                  needsYou={needs.has(p.draw.host)} line={machineNeedWords(store, p.draw.host)} />
               ) : (
-                <Fragment key={p.id}>
-                  {/* Its menu has Open in New Tab (#7255): its page, or chosen, the page this tab is at now. */}
-                  <button type="button" class={`sub-app-row${p.id === (open?.tabOf ?? open?.id) ? " on" : ""}${p.under ? " under" : ""}`}
-                    aria-current={p.id === (open?.tabOf ?? open?.id) ? "page" : undefined} onClick={() => go(pageRoute(section, p))}
-                    onContextMenu={(e) => openContextMenu(e, pageTabItems(section, p, p.id === (open?.tabOf ?? open?.id)))}
-                    onKeyDown={(e) => { if (isMenuKey(e)) openContextMenu(e, pageTabItems(section, p, p.id === (open?.tabOf ?? open?.id))); }}
-                    {...holdForMenu(() => pageTabItems(section, p, p.id === (open?.tabOf ?? open?.id)))}>
-                    {p.title}
-                    <PageMark store={store} page={p} />
-                  </button>
-                  {isRuntimesPage(p) && <RuntimesLowLine store={store} />}
-                  {isEventsPage(p) && <EventsWaitingLine store={store} />}
-                  {(p.draw.kind === "secrets" || p.draw.kind === "accounts") && <StatusListLastLine store={store} list={p.draw.kind} />}
-                </Fragment>
+                <QuietPageRow store={store} key={p.id} section={section} page={p} on={p.id === (open?.tabOf ?? open?.id)} />
               ))}
               {machinesHead(group) && making
                 .map((row) => <MakingRow key={`making-${row.provider}/${row.workspace}/${row.name}`} row={row}
@@ -341,10 +258,11 @@ export function SectionPage({ store, section, down }: {
 
 /** A page's row under quiet rows (#9836, #9839): a grey icon and the title, no count, no colour, no grey line; trouble
  *  is on the section rail's badge and on the page. Its menu has Open in New Tab (#7255). */
-function QuietPageRow({ section, page, on }: { section: Exclude<NavSection, "overview" | "agents">; page: NavPage; on: boolean }) {
+function QuietPageRow({ store, section, page, on }: { store: Store; section: Exclude<NavSection, "overview" | "agents">; page: NavPage; on: boolean }) {
   const items = () => pageTabItems(section, page, on);
+  const help = page.draw.kind === "secrets" || page.draw.kind === "accounts" ? statusHelp(store, page.draw.kind) : undefined;
   return (
-    <button type="button" class={`sub-app-row quiet-page${on ? " on" : ""}${page.under ? " under" : ""}`} title={page.title}
+    <button type="button" class={`sub-app-row quiet-page${on ? " on" : ""}${page.under ? " under" : ""}`} title={help ?? page.title} aria-description={help}
       aria-current={on ? "page" : undefined} onClick={() => go(pageRoute(section, page))}
       onContextMenu={(e) => openContextMenu(e, items())}
       onKeyDown={(e) => { if (isMenuKey(e)) openContextMenu(e, items()); }} {...holdForMenu(items)}>

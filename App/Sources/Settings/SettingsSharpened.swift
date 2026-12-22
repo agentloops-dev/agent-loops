@@ -68,8 +68,6 @@ struct SettingsSharpenedRail: View {
     @State private var folded: Set<SettingsScope> = []
     /// Machines' More, open (#8752).
     @State private var showsMore = false
-    /// Quiet rows (#9836, flag `dot-rows`): a dot or a grey icon, and the title.
-    @AppStorage(FeatureFlag.dotRows.key, store: WindowDefaults.store) private var dotRowsOn = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -97,7 +95,7 @@ struct SettingsSharpenedRail: View {
             .listStyle(.sidebar)
             .background(SidebarHighlightOff())
             .environment(\.sidebarRowSize, .small)
-            .paperRowQuiet(dotRowsOn)
+            .paperRowQuiet()
             .scrollContentBackground(.hidden)
         }
         .frame(width: SettingsWindow.sharpenedRail)
@@ -146,7 +144,7 @@ struct SettingsSharpenedRail: View {
         let countWords = count > 0 ? SettingsRailWords.needsYou(count) : nil
         return PaperRow(each.railTitle, state: warns, trailingWords: countWords) {
             // A quiet rail (#9836) keeps the pane's own icon: the warning is in the help tag.
-            PaperRowIcon(icon: warns == nil || dotRowsOn ? each.railSymbol : "exclamationmark.triangle.fill",
+            PaperRowIcon(icon: each.railSymbol,
                          tint: warns == nil ? nil : StateTint.failure.color)
         } trailing: {
             if count > 0 {

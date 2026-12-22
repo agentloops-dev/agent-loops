@@ -40,7 +40,6 @@ struct SessionsRailListTests {
         // Each folder's pins in their own order, the project's folders in theirs.
         #expect(list.pinned == [.init(folder: keys[0], ids: [pinB.id, pinA.id]), .init(folder: keys[1], ids: [pinWeb.id])])
         // Across folders, no groups, no pinned session twice, never an archived one.
-        #expect(list.waiting.isEmpty)
         #expect(list.recent == [done.id, quiet.id, busy.id])
         #expect(list.archived.isEmpty)
         #expect(list.count == 6)
@@ -61,9 +60,7 @@ struct SessionsRailListTests {
         model.replaceAgents([busy, askedLong, askedNow, pinnedAsking, unread, pinnedBusy, gone])
         model.replacePins([FolderPins(folder: api, pins: [], sessions: [pinnedBusy.id, pinnedAsking.id])])
 
-        let list = SessionsRailList(keys, in: model, waitsFirst: false)
-        #expect(list.waiting.isEmpty)
-        #expect(list.waitingRows.isEmpty)
+        let list = SessionsRailList(keys, in: model)
         // The pins in their own order, the one that asks too.
         #expect(list.pinned == [.init(folder: FolderKey(host: .mac, folder: api), ids: [pinnedBusy.id, pinnedAsking.id])])
         // Every other live session by creation, newest first, whatever its state.
@@ -73,8 +70,7 @@ struct SessionsRailListTests {
         #expect(list.count == 6)
 
         // A search keeps the two groups.
-        let searched = SessionsRailList(keys, in: model, query: "asked", waitsFirst: false)
-        #expect(searched.waiting.isEmpty)
+        let searched = SessionsRailList(keys, in: model, query: "asked")
         #expect(searched.pinned.isEmpty)
         #expect(searched.recent == [askedNow.id, askedLong.id])
     }
@@ -88,9 +84,8 @@ struct SessionsRailListTests {
         model.replacePins([FolderPins(folder: web, pins: [], sessions: [other.id])])
 
         let list = SessionsRailList([keys[0]], in: model)
-        #expect(list.waitingRows.map(\.id) == [waiting.id])
         #expect(list.pinned.isEmpty)
-        #expect(list.recentRows.map(\.id) == [recent.id])
+        #expect(list.recentRows.map(\.id) == [recent.id, waiting.id])
         #expect(list.count == 2)
     }
 
@@ -108,7 +103,7 @@ struct SessionsRailListTests {
         #expect(SessionsRailList(keys, in: model).recent == [new.id, old.id])
     }
 
-    @Test func theSessionsThatNeedYouComeFirstNewestFirstPinnedOrNot() {
+    @Test func askingDoesNotMoveAPinOrReorderRecent() {
         let model = AgentsModel()
         let busy = agent(api, .running, "busy", started: 1, active: 90)
         let askedLong = agent(api, .waitingOnUser, "asked long ago", started: 2, active: 10)
@@ -120,17 +115,14 @@ struct SessionsRailListTests {
         model.replacePins([FolderPins(folder: api, pins: [], sessions: [pinnedAsking.id, pin.id])])
 
         let list = SessionsRailList(keys, in: model)
-        // Across folders, newest first; a pinned one that asks is here, not in Pinned.
-        #expect(list.waiting == [askedNow.id, pinnedAsking.id, askedLong.id])
-        #expect(list.pinned == [.init(folder: FolderKey(host: .mac, folder: api), ids: [pin.id])])
-        #expect(list.recent == [busy.id])
+        #expect(list.pinned == [.init(folder: FolderKey(host: .mac, folder: api), ids: [pinnedAsking.id, pin.id])])
+        #expect(list.recent == [askedNow.id, askedLong.id, busy.id])
         #expect(list.count == 5)
 
         // A search keeps the order and what matches.
         let searched = SessionsRailList(keys, in: model, query: "asked")
-        #expect(searched.waiting == [askedNow.id, askedLong.id])
         #expect(searched.pinned.isEmpty)
-        #expect(searched.recent.isEmpty)
+        #expect(searched.recent == [askedNow.id, askedLong.id])
     }
 
     @Test func aSearchKeepsWhatMatchesAndAddsTheArchivedMatchesLast() {
@@ -171,7 +163,7 @@ struct SessionsRailListTests {
         return moved
     }
 
-    @Test func aLeadsSessionsAreUnderItFoldedUntilItsFoldIsOpen() {
+    @Test func aLeadsSessionsAreAlwaysUnderIt() {
         let model = AgentsModel()
         let older = agent(api, .finished, "older", started: 1, active: 1)
         let lead = agent(api, .running, "lead", started: 2, active: 2)
@@ -181,38 +173,27 @@ struct SessionsRailListTests {
         let newer = agent(web, .finished, "newer", started: 6, active: 6)
         model.replaceAgents([older, lead, first, second, third, newer])
 
-        // Folded: one row for the lead, its three under its fold; the top newest created first.
-        let folded = SessionsRailList(keys, in: model)
-        #expect(folded.recent == [newer.id, lead.id, older.id])
-        #expect(folded.recentRows.map(\.id) == [newer.id, lead.id, older.id])
-        let leadRow = folded.recentRows.first { $0.id == lead.id }
-        #expect(leadRow?.children == 3 && leadRow?.isUnfolded == false)
-        #expect(folded.count == 6)
-
         // Open: the three indented under it, oldest started first, as the tree draws them.
-        let open = SessionsRailList(keys, in: model) { $0 == lead.id }
+        let open = SessionsRailList(keys, in: model)
         #expect(open.recentRows.map(\.id) == [newer.id, lead.id, first.id, second.id, third.id, older.id])
         #expect(open.recentRows.map(\.depth) == [0, 0, 1, 1, 1, 0])
         #expect(open.recentRows.first { $0.id == lead.id }?.isUnfolded == true)
     }
 
-    @Test func aChildThatNeedsYouIsInNeedsYouAndUnderItsLead() {
+    @Test func aChildThatNeedsYouAppearsOnceUnderItsLead() {
         let model = AgentsModel()
         let lead = agent(api, .running, "lead", started: 1, active: 1)
         let asking = under(lead, agent(api, .waitingOnUser, "asking", started: 2, active: 20))
         let quiet = under(lead, agent(api, .finished, "quiet", started: 3, active: 3))
         model.replaceAgents([lead, asking, quiet])
 
-        let list = SessionsRailList(keys, in: model) { _ in true }
-        #expect(list.waiting == [asking.id])
-        // In Needs you alone, with no tree; under its lead too.
-        #expect(list.waitingRows == [SidebarTree.Row(id: asking.id, depth: 0, children: 0, isUnfolded: false)])
+        let list = SessionsRailList(keys, in: model)
         #expect(list.recent == [lead.id])
         #expect(list.recentRows.map(\.id) == [lead.id, asking.id, quiet.id])
         #expect(list.count == 3)
     }
 
-    @Test func aLeadThatNeedsYouTakesItsTreeIntoNeedsYou() {
+    @Test func aLeadThatNeedsYouKeepsItsTreeInRecent() {
         let model = AgentsModel()
         let lead = agent(api, .waitingOnUser, "lead", started: 1, active: 10)
         let asking = under(lead, agent(api, .waitingOnUser, "asking", started: 2, active: 20))
@@ -220,10 +201,8 @@ struct SessionsRailListTests {
         model.replaceAgents([lead, asking, busy])
 
         // The child is under its lead in the band, so it has no second row there.
-        let list = SessionsRailList(keys, in: model) { _ in true }
-        #expect(list.waiting == [asking.id, lead.id])
-        #expect(list.waitingRows.map(\.id) == [lead.id, asking.id, busy.id])
-        #expect(list.recent.isEmpty && list.recentRows.isEmpty)
+        let list = SessionsRailList(keys, in: model)
+        #expect(list.recentRows.map(\.id) == [lead.id, asking.id, busy.id])
     }
 
     @Test func aPinnedLeadKeepsItsTreeAndAPinMovesWithIt() {
@@ -234,7 +213,7 @@ struct SessionsRailListTests {
         model.replaceAgents([pinA, pinB, child])
         model.replacePins([FolderPins(folder: api, pins: [], sessions: [pinA.id, pinB.id])])
 
-        let list = SessionsRailList(keys, in: model) { _ in true }
+        let list = SessionsRailList(keys, in: model)
         let rows = list.pinnedRows[keys[0]] ?? []
         #expect(rows.map(\.id) == [pinA.id, child.id, pinB.id])
         #expect(list.recent.isEmpty)
@@ -255,8 +234,7 @@ struct SessionsRailListTests {
         let second = under(lead, agent(api, .finished, "second", started: 4, active: 4))
         model.replaceAgents([lead, lane, helper, second])
 
-        // A kept fold says every lead is folded: it is not read.
-        let list = SessionsRailList(keys, in: model, waitsFirst: false) { _ in false }
+        let list = SessionsRailList(keys, in: model)
         #expect(list.recentRows.map(\.id) == [lead.id, lane.id, helper.id, second.id])
         #expect(list.recentRows.map(\.depth) == [0, 1, 2, 1])
         #expect(list.recentRows.allSatisfy { $0.children == 0 || $0.isUnfolded })
@@ -275,7 +253,7 @@ struct SessionsRailListTests {
         model.replaceAgents([lead, pinnedLane, helper, other, pinnedLead, pinnedUnder])
         model.replacePins([FolderPins(folder: api, pins: [], sessions: [pinnedLane.id, pinnedLead.id, pinnedUnder.id])])
 
-        let list = SessionsRailList(keys, in: model, waitsFirst: false)
+        let list = SessionsRailList(keys, in: model)
         let pinnedRows = list.pinnedRows[keys[0]] ?? []
         // A pin under a pinned lead stays under it there.
         #expect(pinnedRows.map(\.id) == [pinnedLane.id, helper.id, pinnedLead.id, pinnedUnder.id])
@@ -293,7 +271,7 @@ struct SessionsRailListTests {
         let miss = under(lead, agent(api, .running, "other lane", started: 3, active: 3))
         model.replaceAgents([lead, match, miss])
 
-        let list = SessionsRailList(keys, in: model, query: "login", waitsFirst: false)
+        let list = SessionsRailList(keys, in: model, query: "login")
         #expect(list.recentRows.map(\.id) == [lead.id, match.id])
     }
 }

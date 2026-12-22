@@ -1,4 +1,4 @@
-// #9839: quiet rows on the web page (flag `dot-rows`): each state's dot, as the Mac's RowDot, and a session's open
+// #9839: quiet rows on the web page: each state's dot, as the Mac's RowDot, and a session's open
 // pull requests, read again only when its refs or its state change.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -108,4 +108,17 @@ test("quiet rows: open pull requests are read once a turn, and a closed one is n
   assert.equal(await pulls.loadOpenPulls(a, read), true);
   assert.equal(pulls.openPulls.value.A1, "Open pull request P#12");
   assert.equal(asked.length, 2);
+});
+
+test("a selected row shows one pull request icon before its status dot", async () => {
+  const { QuietRow, PullMark, RowDotMark } = await load("src/views/QuietRow.tsx");
+  const words = "Open pull requests P#12, P#14";
+  const row = QuietRow({ title: "Review", help: "Working", chosen: true, pull: words, dot: "working" });
+  assert.equal(row.props["aria-current"], true);
+  assert.match(row.props.class, /\bchosen\b/);
+  const [, icon, dot] = row.props.children.filter(Boolean);
+  assert.equal(icon.type, PullMark);
+  assert.equal(PullMark(icon.props).props["aria-label"], words);
+  assert.equal(dot.type, RowDotMark);
+  assert.equal(RowDotMark(dot.props).props.class, "row-dot working");
 });

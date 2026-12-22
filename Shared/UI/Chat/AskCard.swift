@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    /// The Mac project Sessions list draws its Needs you cards as rows under dot-rows.
+    /// The Mac project Sessions list draws its Needs you cards as rows.
     @Entry var askCardAsRow = false
 }
 

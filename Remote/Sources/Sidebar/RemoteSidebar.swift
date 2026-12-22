@@ -580,7 +580,7 @@ extension View {
     /// Red when the page has something wrong to say (#587): the row has no figure at its
     /// end to colour, which is only a session's.
     /// `tint` is the attention orange for a page that only warns (#4161).
-    /// With quiet rows (#9838, flag `dot-rows`) the icon is grey (tertiary) and never warns: trouble
+    /// With quiet rows (#9838) the icon is grey (tertiary) and never warns: trouble
     /// shows on the rail's badge and on the page (#9832).
     func activityIcon(_ systemImage: String, warns: Bool = false, tint: StateTint = .failure) -> some View {
         modifier(ActivityIcon(systemImage: systemImage, warns: warns, tint: tint))
@@ -667,7 +667,7 @@ struct NewSessionButton: View {
 /// (#379).
 struct RuntimesRow: View {
     @Environment(RemoteModel.self) private var model
-    /// Quiet rows (#9838, flag `dot-rows`): the title only; VoiceOver keeps the words.
+    /// Quiet rows (#9838): the title only; VoiceOver keeps the words.
     @Environment(\.paperRowIcons) private var titleOnly
 
     var title = "Runtimes"
@@ -714,19 +714,18 @@ private struct SidebarSearchField: ViewModifier {
     }
 }
 
-/// Quiet rows (#9838, flag `dot-rows`), as the Mac's (#9835, #9836): in a sidebar list, a row with
+/// Quiet rows (#9838), as the Mac's (#9835, #9836): in a sidebar list, a row with
 /// status is the title and its dot at the right, and a row without is a grey icon and the title.
 /// A long press says the rest; VoiceOver keeps the full words.
 private struct RemoteQuietRows: ViewModifier {
-    @AppStorage(FeatureFlag.dotRows.key, store: WindowDefaults.store) private var dotRowsOn = false
 
     func body(content: Content) -> some View {
-        content.paperRowQuiet(dotRowsOn)
+        content.paperRowQuiet()
     }
 }
 
 extension View {
-    /// Draws the sidebar list's rows quiet while the `dot-rows` flag is on (#9838).
+    /// Draws the sidebar list's rows quiet (#9838).
     func remoteQuietRows() -> some View {
         modifier(RemoteQuietRows())
     }

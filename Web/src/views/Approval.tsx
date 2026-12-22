@@ -1,12 +1,8 @@
 // One thing waiting for the person's OK in Needs You (#773): an MCP server, a workflow, a plugin or a
 // guarded file, as the window's and the Remote's ApprovalRowLabel (Shared/UI/ApprovalViews.swift).
-// The row is drawn as a session's is (#587): the mark, the title with its folder, the time and one
-// grey line, with the same orange shield for every kind. Opened, its Review page (Review.tsx, #1472)
-// says what it is, shows the lines being approved, and offers the answers its host does.
 import type { Approval as ApprovalItem, ApprovalAction } from "../protocol/generated";
 import type { Store } from "../model/store";
 import { actionWord, approvalID, approvalLine } from "../model/approvals";
-import { shortAgo } from "../model/activity";
 import { fromWireDate } from "../protocol/dates";
 import { holdForMenu, isMenuKey, openContextMenu, type MenuItem } from "./ContextMenu";
 import { QuietRow } from "./QuietRow";
@@ -26,28 +22,14 @@ export function ApprovalMark() {
   );
 }
 
-/** A failed workflow's mark (#989): the triangle its own row wears on its folder's page, in the attention tint. */
-export function FailedMark() {
-  return (
-    <span class="sidebar-mark approval" aria-hidden="true">
-      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"
-        stroke-linejoin="round" stroke-linecap="round">
-        <path d="M8 2 1.75 13.25h12.5z" />
-        <path d="M8 6.5v3.25M8 11.6v.01" />
-      </svg>
-    </span>
-  );
-}
 
 /**
  * A workflow that has stopped working, under Needs You (#989), as the window's FailedWorkflowRow:
- * the failure in its grey line. A press opens the run's agent, which Needs You does not list again,
+ * the failure in its help text. A press opens the run's agent, which Needs You does not list again,
  * or the workflow when no agent ran; Dismiss, in its menu, takes it out until it fails again.
  */
-export function FailedWorkflowRow({ store, host, folder, approval, place, down, chosen, quiet = false }: {
+export function FailedWorkflowRow({ store, host, folder, approval, place, down, chosen }: {
   store: Store; host: string; folder: string; approval: ApprovalItem; place: string; down: boolean; chosen: boolean;
-  /** A quiet row (#9839, flag `dot-rows`): the title and a red dot. */
-  quiet?: boolean;
 }) {
   const since = approval.since === undefined ? undefined : fromWireDate(approval.since);
   const agentID = approval.agentID as string | undefined;
@@ -60,29 +42,12 @@ export function FailedWorkflowRow({ store, host, folder, approval, place, down, 
       run: () => void store.dismissWorkflowFailure(host, folder, approval),
     }] : []),
   ];
-  if (quiet) return (
+  return (
     <div class="nav-item">
       <QuietRow kind="session approval" title={approval.title} dot="failed" chosen={chosen} onClick={open}
         help={quietHelp("failed", "Stopped working", approvalLine(approval), place, since?.toLocaleString())}
         onContextMenu={(e) => openContextMenu(e, menu())}
         onKeyDown={(e) => { if (isMenuKey(e)) openContextMenu(e, menu()); }} {...holdForMenu(menu)} />
-    </div>
-  );
-  return (
-    <div class="nav-item">
-      <button class={`row session approval${chosen ? " chosen" : ""}`} aria-current={chosen} aria-description="stopped working"
-        onClick={open} onContextMenu={(e) => openContextMenu(e, menu())}
-        onKeyDown={(e) => { if (isMenuKey(e)) openContextMenu(e, menu()); }} {...holdForMenu(menu)}>
-        <FailedMark />
-        <span class="body">
-          <span class="title placed">
-            <span class="name">{approval.title}</span>
-            <span class="place"> {place}</span>
-          </span>
-          <span class="subtitle">{approvalLine(approval)}</span>
-        </span>
-        {since && <time class="when" dateTime={since.toISOString()} title={since.toLocaleString()}>{shortAgo(since)}</time>}
-      </button>
     </div>
   );
 }
@@ -92,10 +57,8 @@ export function FailedWorkflowRow({ store, host, folder, approval, place, down, 
  * have theirs. A press, Enter or Space opens its Review page in the chat's place (#1472); its menu
  * answers at once, of the version the row was drawn from.
  */
-export function ApprovalRow({ store, host, folder, approval, place, down, chosen, quiet = false }: {
+export function ApprovalRow({ store, host, folder, approval, place, down, chosen }: {
   store: Store; host: string; folder: string; approval: ApprovalItem; place: string; down: boolean; chosen: boolean;
-  /** A quiet row (#9839, flag `dot-rows`): the title and a yellow dot. */
-  quiet?: boolean;
 }) {
   const since = approval.since === undefined ? undefined : fromWireDate(approval.since);
   const open = () => go({ host, folder: folder, review: approvalID(approval) });
@@ -107,29 +70,12 @@ export function ApprovalRow({ store, host, folder, approval, place, down, chosen
     ...(approval.actions.includes("deny") ? [{ label: actionWord(approval.kind, "deny"), disabled: down, run: answer("deny") }] : []),
     ...(approval.actions.includes("requestChanges") ? [{ label: `${actionWord(approval.kind, "requestChanges")}…`, run: open }] : []),
   ];
-  if (quiet) return (
+  return (
     <div class="nav-item">
       <QuietRow kind="session approval" title={approval.title} dot="attention" chosen={chosen} onClick={open}
         help={quietHelp("attention", "Waiting for your approval", approvalLine(approval), place, since?.toLocaleString())}
         onContextMenu={(e) => openContextMenu(e, menu())}
         onKeyDown={(e) => { if (isMenuKey(e)) openContextMenu(e, menu()); }} {...holdForMenu(menu)} />
-    </div>
-  );
-  return (
-    <div class="nav-item">
-      <button class={`row session approval${chosen ? " chosen" : ""}`} aria-current={chosen} aria-description="waiting for your approval"
-        onClick={open} onContextMenu={(e) => openContextMenu(e, menu())}
-        onKeyDown={(e) => { if (isMenuKey(e)) openContextMenu(e, menu()); }} {...holdForMenu(menu)}>
-        <ApprovalMark />
-        <span class="body">
-          <span class="title placed">
-            <span class="name">{approval.title}</span>
-            <span class="place"> {place}</span>
-          </span>
-          <span class="subtitle">{approvalLine(approval)}</span>
-        </span>
-        {since && <time class="when" dateTime={since.toISOString()} title={since.toLocaleString()}>{shortAgo(since)}</time>}
-      </button>
     </div>
   );
 }

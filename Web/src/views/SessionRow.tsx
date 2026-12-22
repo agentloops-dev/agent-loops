@@ -309,7 +309,7 @@ export function SessionRow({ agent, chosen, onPick, going, extras, inSidebar = f
 }
 
 /**
- * A session's quiet row (#9839, flag `dot-rows`), the Mac's AgentRow under `.paperRowDots()`: the title, semibold while
+ * A session's quiet row (#9839), the Mac's AgentRow under `.paperRowDots()`: the title, semibold while
  * unread, one pull request icon while it has an open one, and its dot. Its line, folder and time are its `title`.
  */
 export function QuietSessionRow({ agent, chosen, onPick, extras, place, markAgent, offline = false, pull, going }: {

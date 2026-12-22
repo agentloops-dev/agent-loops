@@ -4,11 +4,8 @@
 // that never joined swipes to the right to join and to the left to delete.
 import { useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
-import type { ComponentChildren } from "preact";
 import type { Store } from "../model/store";
-import { deleteQuestion, machineActions, machineDot, machineIcon, machineKind, machineSwipes, removeQuestion, swipeDistance,
-  type MachineIconTone, type MachineJoin, type MachineKind, type MachineMaking, joinHint, makingCanDelete, makingFailed,
-  makingLine, makingTone, shownStatusDot } from "../model/machineRow";
+import { deleteQuestion, machineActions, machineDot, machineSwipes, removeQuestion, swipeDistance, type MachineIconTone, type MachineJoin, type MachineKind, type MachineMaking, joinHint, makingCanDelete, makingFailed, makingLine, makingTone, shownStatusDot } from "../model/machineRow";
 import { machineShownStatus } from "../model/machineSetup";
 import { machineSheets } from "../model/machineSheets";
 import { placedSessions } from "../model/overview";
@@ -78,11 +75,11 @@ export function MachineIcon({ kind, tone }: { kind: MachineKind; tone: MachineIc
 
 /** The state in words, for a screen reader, as the window's row says it: the icon's colour is never the only sign. */
 
-export function MachineRow({ store, host, on, open, children, quiet }: {
-  store: Store; host: string; on: boolean; open: () => void; children: ComponentChildren;
-  /** A quiet row (#9836, #9839, flag `dot-rows`): no icon, the name and the machine's own dot at the right, its grey
+export function MachineRow({ store, host, on, open, needsYou, line }: {
+  store: Store; host: string; on: boolean; open: () => void;
+  /** A quiet row (#9836, #9839): no icon, the name and the machine's own dot at the right, its grey
    *  line in its `title`. `needsYou` makes an online machine's dot yellow. */
-  quiet?: { needsYou: boolean; line: string | null } | undefined;
+  needsYou: boolean; line: string | null;
 }) {
   const row = store.hosts.value.find((h) => h.id === host);
   const { dx, swiped, handlers } = useSwipe();
@@ -96,10 +93,7 @@ export function MachineRow({ store, host, on, open, children, quiet }: {
   const sheets = machineSheets(row, store.macHostID.value, store.hostIsOnline(host));
   const status = machineShownStatus(row.setup, store.machineStatusOnline(host));
   const dot = shownStatusDot(status, machineDot(row, true, store.hostsBeingStarted.value.includes(host)));
-  const diskLow = (store.disk.value[host]?.alarms ?? []).some((a) => a.level !== "ok");
-  const capacity = store.hostIsOnline(host) ? store.capacity.value[host]?.level : undefined;
-  const tone = machineIcon(dot, diskLow, capacity);
-  const quietDot = machineRowDot(dot, status.kind === "failed", quiet?.needsYou ?? false);
+  const quietDot = machineRowDot(dot, status.kind === "failed", needsYou);
 
   const stop = async () => {
     const asked = await store.providers.stop(host);
@@ -155,16 +149,12 @@ export function MachineRow({ store, host, on, open, children, quiet }: {
             onClick={() => { if (swiped.current) { swiped.current = false; return; } open(); }}
             onContextMenu={(e) => openContextMenu(e, items())}
             onKeyDown={(e) => { if (isMenuKey(e)) openContextMenu(e, items()); }}>
-            {quiet ? <>
-              <span class="machine-name" title={quietHelp(quietDot, status.text, quiet.line)}>{name}
-                <span class="visually-hidden">, {quietHelp(quietDot, status.text, quiet.line)}</span></span>
-              <RowDotMark dot={quietDot} />
-            </> : <span class="machine-name"><MachineIcon kind={machineKind(row, store.macHostID.value)} tone={tone} />{name}
-              <span class="visually-hidden">, {status.text}</span></span>}
+            <span class="machine-name" title={quietHelp(quietDot, status.text, line)}>{name}
+              <span class="visually-hidden">, {quietHelp(quietDot, status.text, line)}</span></span>
+            <RowDotMark dot={quietDot} />
           </button>
           {!mac && <button type="button" class="machine-more" aria-label={`More for ${name}`}
             onClick={(e) => openContextMenu(e, items())}>···</button>}
-          {children}
         </div>
       </div>
       {sheet.value && <MachineSheetDialog store={store} host={row} sheet={sheet.value} close={() => (sheet.value = null)} />}

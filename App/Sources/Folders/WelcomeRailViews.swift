@@ -135,13 +135,11 @@ struct WelcomeWorkflowsList: View {
     }
 }
 
-/// Quiet rows (#9836, flag `dot-rows`) in a Welcome list: a dot or a grey icon, and the title.
+/// Quiet rows (#9836) in a Welcome list: a dot or a grey icon, and the title.
 struct WelcomeQuietRows: ViewModifier {
-    /// Quiet rows (#9836, flag `dot-rows`): a dot or a grey icon, and the title.
-    @AppStorage(FeatureFlag.dotRows.key, store: WindowDefaults.store) private var dotRowsOn = false
 
     func body(content: Content) -> some View {
-        content.paperRowQuiet(dotRowsOn)
+        content.paperRowQuiet()
     }
 }
 

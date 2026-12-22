@@ -19,7 +19,7 @@ struct SidebarSessionRow: View {
     /// On the Archived Sessions page (#4448): the time is when it was archived.
     private let showsArchivedTime: Bool
     private let paper: Bool
-    /// Quiet rows (#9838, flag `dot-rows`): the list sets it; the row is the title and its dot.
+    /// Quiet rows (#9838): the list sets it; the row is the title and its dot.
     @Environment(\.paperRowDots) private var dotRows
     @State private var showsActions = false
     @State private var afterActions: (() -> Void)?

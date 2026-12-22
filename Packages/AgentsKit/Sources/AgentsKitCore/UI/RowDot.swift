@@ -1,6 +1,6 @@
 import Foundation
 
-/// The coloured dot that leads a row with status (#9832, flag `dot-rows`): states from the
+/// The coloured dot that leads a row with status (#9832): states from the
 /// epic's table. The row shows the dot and the title, and nothing else; the help tag and
 /// VoiceOver say the rest. With "Differentiate without colour" the row draws its state glyph
 /// in place of the dot (WCAG 1.4.1).

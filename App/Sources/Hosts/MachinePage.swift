@@ -443,7 +443,7 @@ struct MachineRow: View {
     @State private var control: ControlSettingsModel?
     /// The machines pinned to the sidebar's group (#5286).
     @AppStorage(MachinePins.key, store: WindowDefaults.store) private var machinePins = ""
-    /// Quiet rows (#9836, flag `dot-rows`): the list sets it.
+    /// Quiet rows (#9836): the list sets it.
     @Environment(\.paperRowDots) private var dotRows
 
     var body: some View {
@@ -461,7 +461,7 @@ struct MachineRow: View {
         // Offline is one line: `cloud-off` and "<name> offline", in tertiary (#8583).
         let offline = need == .offline
         let needsYou = MachinePageWords.rowNeedsYou(need: need, status: status.kind)
-        // Quiet rows (#9836, flag `dot-rows`): no machine icon; the dot at the right is the
+        // Quiet rows (#9836): no machine icon; the dot at the right is the
         // state (reverses #4113), and the rest is in the help tag.
         let quietDot = dotRows ? RowDot.machine(dot, failed: status.kind == .failed,
                                                 needsYou: needsYou || model.diskWarns(host)) : nil

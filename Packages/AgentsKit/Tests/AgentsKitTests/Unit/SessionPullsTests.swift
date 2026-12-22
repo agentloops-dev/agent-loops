@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import AgentsKitCore
 
-/// A quiet session row's pull request icon (#9943, flag `dot-rows`): one icon while a pull
+/// A quiet session row's pull request icon (#9943): one icon while a pull
 /// request work ref is open, none for no pull request or a closed or merged one.
 @Suite("Session pull requests")
 struct SessionPullsTests {

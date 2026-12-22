@@ -248,7 +248,7 @@ private struct EventSheet: View {
 /// how many sessions wait for an event; when the last event came is said to VoiceOver.
 struct EventsRow: View {
     @Environment(RemoteModel.self) private var model
-    /// Quiet rows (#9838, flag `dot-rows`): the title only; VoiceOver keeps the words.
+    /// Quiet rows (#9838): the title only; VoiceOver keeps the words.
     @Environment(\.paperRowIcons) private var titleOnly
 
     var body: some View {

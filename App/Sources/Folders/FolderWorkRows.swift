@@ -172,7 +172,7 @@ struct WorkflowListRow: View {
     let folder: FolderKey
     /// In its folder's Workflows fold: one level in, under the word Workflows (#1079).
     var isNested = false
-    /// Quiet rows (#9836, flag `dot-rows`): the list sets it; the row is the title and its dot.
+    /// Quiet rows (#9836): the list sets it; the row is the title and its dot.
     @Environment(\.paperRowDots) private var dotRows
 
     var body: some View {

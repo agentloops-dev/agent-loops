@@ -1,22 +1,13 @@
-// The coloured dot at the right of a quiet row (#9832, #9839, flag `dot-rows`), as the Mac's RowDot
+// The coloured dot at the right of a quiet row (#9832, #9839), as the Mac's RowDot
 // (Packages/AgentsKit/.../UI/RowDot.swift): states from the epic's table. A row with status shows
 // its title and the dot; the `title` attribute and the screen reader say the rest. A row without status
 // shows a grey icon and the title, with no count and no colour.
 import type { Agent, EndedReason, WorkflowSummary } from "../protocol/generated";
-import { flagOn } from "./featureFlags";
 import { asksToArchive } from "./groups";
 import { folderIsMissing } from "./missingFolder";
 import { shapeOf } from "./status";
 import { isOn, missedRunWords, workflowMissedRun, workflowNeedsAPerson } from "./workflows";
 import type { MachineDot } from "./machineRow";
-
-/** The flag that turns the quiet rows on (Packages/Wire/feature-flags.json). */
-export const dotRowsFlag = "dot-rows";
-
-/** Whether the person has the quiet rows on. Reads a signal, so a view that calls it draws again when it changes. */
-export function dotRowsOn(): boolean {
-  return flagOn(dotRowsFlag);
-}
 
 /**
  * attention: yellow with the same slow pulse as working (#10047), a question, a permission, a request, an approval, an ask to be archived.
