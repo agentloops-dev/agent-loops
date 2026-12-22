@@ -52,4 +52,20 @@ public enum AllProjectsFilter {
         guard let group = filter.group(in: groups) else { return false }
         return group.folders.contains { $0.key.host == host }
     }
+
+    /// Each folder's project by name, keyed as `WorkList.folderKey` (#10011): with All projects, a
+    /// Messages row names its project. This Mac's folders (`.mac`) are keyed by `thisMac`, as the
+    /// pages' rows name it. `name` gives a project's name, or nil for the main folder's name.
+    public static func projectNames(_ groups: [SidebarProjects.Group], thisMac: MachineRef?,
+                                    name: (SidebarProjects.Group) -> String?) -> [String: String] {
+        var names: [String: String] = [:]
+        for group in groups {
+            let label = name(group) ?? group.main.name
+            for folder in group.folders {
+                let host = folder.key.host == .mac ? (thisMac ?? .mac) : folder.key.host
+                names[WorkList.folderKey(host: host, path: folder.key.folder.path(percentEncoded: false))] = label
+            }
+        }
+        return names
+    }
 }
