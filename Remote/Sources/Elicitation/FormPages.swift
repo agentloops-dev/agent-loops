@@ -24,7 +24,6 @@ struct FormPages: View {
     /// Dismiss (#5295): the card goes with no answer, and the person replies in the prompt.
     let dismiss: () -> Void
     var optionKeys = false
-    let requestID: UUID
     var answerTitle: (String, DaemonAPI.AnswerElicitationRequest.Action) -> String = { title, _ in title }
 
     @State private var values: [String: JSONValue] = [:]
@@ -254,7 +253,6 @@ struct FormPages: View {
         HStack(spacing: Paper.Space.s) {
             AskDecline(answerTitle(AskDecline.noThanks, .decline)) { send(AskDecline.noThanks, .decline, [:]) }
             AskDecline(answerTitle(AskDecline.dismiss, .cancel), action: dismiss)
-            RemoteAskLater(id: requestID)
         }
         .appText(.fine)
     }

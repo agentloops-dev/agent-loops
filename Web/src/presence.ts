@@ -25,16 +25,16 @@ export function needsPersonCount(store: Store): number {
     for (const folder of folders) {
       if (folder.folder.archivedAt !== undefined) continue;
       // Needs you and Blocked, as the Dock badge counts (#1565), shifted by its requests (#3864):
-      // one for each not in Later, less each asker counted already. One in Later counts nothing,
-      // and its asker neither (#4236), as requestBadgeShift.
+      // One for each open request, less each asker counted already.
       const path = folder.folder.folder;
-      const askers = new Set(store.openPersonRequestsIn(host, path).map((r) => r.askedBy as string));
+      const requests = store.personRequestsIn(host, path);
+      const askers = new Set(requests.map((r) => r.askedBy as string));
       const looked = [...askers].filter((id) => {
         const agent = store.agent(host, id);
         const group = agent ? groupOf(agent) : undefined;
         return group === "needsAttention" || group === "blocked";
       }).length;
-      total += store.folderView(host, path).attention + store.personRequestsIn(host, path).length - looked;
+      total += store.folderView(host, path).attention + requests.length - looked;
     }
   }
   return total;
