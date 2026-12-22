@@ -193,6 +193,33 @@ final class WorkListState {
                 boards = keptBoards
             }
         }
+        if project?.scope != nil {
+            do {
+                if let routed = try await model.controlAll("forge/projectList", listAllRequest(fresh: fresh),
+                                                          returning: DaemonAPI.ForgeListAll.self) {
+                    guard ask == mine else { return }
+                    let hosts = routed.lists.map(\.machine)
+                    let kept = await cache.answer(query)
+                    for previous in kept?.shown(first: ids) ?? [] where !hosts.contains(previous.host) {
+                        await cache.forget(query, host: previous.host)
+                    }
+                    for entry in routed.lists {
+                        await cache.keepPage(query, host: entry.machine, page: 0, list: entry.list)
+                    }
+                    let answer = await cache.answer(query)
+                    guard ask == mine else { return }
+                    show(answer, hosts: hosts)
+                    if let known = try? await readLineage(model), ask == mine {
+                        lineage = known.nodes
+                        lineageCursor = known.cursor
+                    }
+                    return
+                }
+            } catch {
+                if ask == mine { problem = WorkList.failureWords(error) }
+                return
+            }
+        }
         guard !ids.isEmpty else {
             if lists == nil { lists = [] }
             return
@@ -353,8 +380,12 @@ final class WorkListState {
         var got: [(host: MachineRef, list: DaemonAPI.ForgeList)]
         do {
             let pages = had.compactMap { entry in cursors[entry.host].map { DaemonAPI.MachineCursor(machine: entry.host, cursor: $0) } }
-            if asksAll, let all = try await model.controlAll(DaemonAPI.Method.forgeListAll, listAllRequest(pages: pages),
-                                                    returning: DaemonAPI.ForgeListAll.self) {
+            let request = listAllRequest(pages: pages)
+            if project?.scope != nil,
+               let routed = try await model.controlAll("forge/projectList", request, returning: DaemonAPI.ForgeListAll.self) {
+                got = routed.lists.map { ($0.machine, $0.list) }
+            } else if asksAll, let all = try await model.controlAll(DaemonAPI.Method.forgeListAll, request,
+                                                                   returning: DaemonAPI.ForgeListAll.self) {
                 got = WorkList.hostLists(all, hosts: had.map(\.host).filter { cursors[$0] != nil })
             } else {
                 got = await askEach(had.map(\.host), cursors: cursors, model: model)

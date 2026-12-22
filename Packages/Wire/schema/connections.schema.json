@@ -1556,6 +1556,15 @@
       ],
       "additionalProperties": false
     },
+    "GitHubPlatformStatus": {
+      "description": "The local GitHub App install address and the project's verified repository route, when available.",
+      "type": "object",
+      "properties": {
+        "installUrl": { "type": "string" },
+        "topicId": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
     "MachineBotKey": {
       "type": "object",
       "description": "machines/botKey through machine/machines (#3950): one of the person's machines gives the bot's key, sealed, to another of theirs (copy), or tells it to forget it (drop). Exactly one of them.",

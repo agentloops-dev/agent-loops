@@ -1034,6 +1034,20 @@ struct WorkItemPage: View {
             detailRead = at
             fromDevice = true
         }
+        do {
+            if let got = try await model.forgeProjectItem(node, cursor: nil), let host = got.executor {
+                guard asked == mine else { return }
+                detail = (host, got)
+                detailRead = Date()
+                fromDevice = false
+                forgeProblem = nil
+                keep(host, got)
+                return
+            }
+        } catch {
+            if asked == mine { forgeProblem = WorkList.failureWords(error) }
+            return
+        }
         // Every machine at once, and the first that answers wins (#5449): a slow or offline machine does not hold the
         // page, and an error shows only when no machine read it.
         let (node, model) = (node, model)
@@ -1085,11 +1099,11 @@ struct WorkItemPage: View {
     private func reread() async {
         guard let had = detail else { return }
         do {
-            let got = try await model.forgeItem(node, cursor: nil, on: had.host)
-            detail = (had.host, got)
+            let got = try await readItem(on: had.host, cursor: nil)
+            detail = (got.executor ?? had.host, got)
             detailRead = Date()
             fromDevice = false
-            keep(had.host, got)
+            keep(got.executor ?? had.host, got)
         } catch {
             forgeProblem = error.localizedDescription
         }
@@ -1100,7 +1114,7 @@ struct WorkItemPage: View {
         olderLoading = true
         defer { olderLoading = false }
         do {
-            let page = try await model.forgeItem(node, cursor: cursor, on: had.host)
+            let page = try await readItem(on: had.host, cursor: cursor)
             var got = had.got
             got.comments = page.comments + got.comments
             got.cursor = page.cursor
@@ -1108,6 +1122,11 @@ struct WorkItemPage: View {
         } catch {
             forgeProblem = error.localizedDescription
         }
+    }
+
+    private func readItem(on host: MachineRef, cursor: String?) async throws -> DaemonAPI.ForgeItemDetail {
+        if let got = try await model.forgeProjectItem(node, cursor: cursor) { return got }
+        return try await model.forgeItem(node, cursor: cursor, on: host)
     }
 
     private func loadPipeline() async {

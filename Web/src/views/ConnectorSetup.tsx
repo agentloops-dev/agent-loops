@@ -19,7 +19,7 @@ import type { Project, ProjectBoard } from "../protocol/generated";
 import { addMachineWords, whereAgentsRun } from "../model/addMachine";
 import { Modal } from "./Modal";
 import { AddMachineDialog } from "./AddMachineDialog";
-import { AgentsBotRow } from "./AgentsBot";
+import { AgentsBotRow, postGitHubManifest } from "./AgentsBot";
 import { ask } from "./MessageKinds";
 
 function why(e: unknown): string {
@@ -117,6 +117,11 @@ export function ConnectorSetupSection({ store, host, folder, folderName, go }: {
             ))}
           </div>
           {setup.project && <ProjectSlots store={store} setup={setup} changed={() => void load("cached")} />}
+          {setup.project && setup.repository && (!setup.forge || setup.forge === "github")
+            && store.person.value && store.person.value.role !== "member"
+            && store.has(host, Capability.connectorsGithubPlatform1) && store.planeHas(Capability.connectorsGithubPlatform1)
+            && <ProjectGitHubSetup key={`${host}:${setup.project}`} store={store} host={host}
+              project={setup.project} repository={setup.repository} />}
           {(setup.connection || setup.events.state !== "off") && (
             <>
               <h2 class="setup-heading">Events</h2>
@@ -152,6 +157,100 @@ export function ConnectorSetupSection({ store, host, folder, folderName, go }: {
           close={() => setAdding(undefined)} />
       )}
     </div>
+  );
+}
+
+function ProjectGitHubSetup({ store, host, project, repository }: {
+  store: Store; host: string; project: string; repository: string;
+}) {
+  const [organisation, setOrganisation] = useState(repository.split("/")[0] ?? "");
+  const [install, setInstall] = useState<string>();
+  const [topic, setTopic] = useState<string>();
+  const [problem, setProblem] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const stop = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => stop.current?.(), []);
+  useEffect(() => {
+    let current = true;
+    void store.link.call("connections/githubPlatformStatus", { projectId: project, repository }, host).then((status) => {
+      if (current) { setInstall(status.installUrl); setTopic(status.topicId); }
+    }, (e: unknown) => { if (current) setProblem(why(e)); });
+    return () => { current = false; };
+  }, [host, project, repository]);
+
+  const start = async () => {
+    const target = "agentloops-project-github-app";
+    const popup = window.open("about:blank", target);
+    if (!popup) { setProblem("Allow pop-up windows to set up the GitHub App."); return; }
+    setProblem(undefined);
+    setBusy(true);
+    try {
+      const manifest = await store.link.call("connections/githubPlatformStart", {
+        organisation: organisation.trim(), origin: location.origin,
+      }, host);
+      const listen = (event: MessageEvent) => {
+        if (event.source !== popup) return;
+        const callback = words.botCallback(event, manifest.state);
+        if (!callback) return;
+        stop.current?.();
+        setBusy(true);
+        void store.link.call("connections/githubPlatformComplete", callback, host).then(
+          (app) => setInstall(app.installUrl), (e: unknown) => setProblem(why(e)),
+        ).finally(() => setBusy(false));
+      };
+      const closed = window.setInterval(() => {
+        if (popup.closed) stop.current?.();
+      }, 500);
+      stop.current = () => {
+        window.removeEventListener("message", listen);
+        window.clearInterval(closed);
+        stop.current = undefined;
+        setBusy(false);
+      };
+      window.addEventListener("message", listen);
+      postGitHubManifest(manifest, target);
+    } catch (e) {
+      popup.close();
+      stop.current?.();
+      setProblem(why(e));
+      setBusy(false);
+    }
+  };
+
+  const verify = async () => {
+    setProblem(undefined);
+    setBusy(true);
+    try {
+      const route = await store.link.call("connections/githubPlatformInstall", { projectId: project, repository }, host);
+      setTopic(route.topicId);
+    } catch (e) {
+      setProblem(why(e));
+      setTopic(undefined);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <h2 class="setup-heading">Project GitHub App</h2>
+      <div class="setup-card">
+        <p>{repository}</p>
+        {topic ? <p>Event topic <code>{topic}</code></p> : <>
+          {!install && <label class="field">GitHub organisation
+            <input value={organisation} onInput={(event) => setOrganisation(event.currentTarget.value)} disabled={busy} />
+          </label>}
+          <div class="setup-row">
+            {install
+              ? <button onClick={() => openOut(install)}>Install on GitHub</button>
+              : <button onClick={() => void start()} disabled={busy || !organisation.trim()}>Create GitHub App…</button>}
+            <button onClick={() => void verify()} disabled={busy}>Verify Repository</button>
+          </div>
+        </>}
+        {busy && <p class="quiet small" role="status">Waiting for GitHub…</p>}
+        {problem && <p class="small failure" role="alert">{problem}</p>}
+      </div>
+    </>
   );
 }
 

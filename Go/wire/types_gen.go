@@ -8104,6 +8104,9 @@ type ForgeItem struct {
 type ForgeItemDetail struct {
 	Item ForgeItem `json:"item"`
 
+	// The machine that read this item using the project's verified connection.
+	Executor *MachineRef `json:"executor,omitzero"`
+
 	Viewer *string `json:"viewer,omitzero"`
 
 	Body string `json:"body"`
@@ -8487,6 +8490,17 @@ type ForgeProgress struct {
 	Total int64 `json:"total"`
 }
 
+// A request from the control plane to the machine that can use the project's verified GitHub App.
+type ForgeProjectExecute struct {
+	Project string `json:"project"`
+
+	Repository string `json:"repository"`
+
+	Operation string `json:"operation"`
+
+	Request JSONValue `json:"request"`
+}
+
 // A release on a forge (#4426). node is its lineage node (kind release, ref <forge>:<repo>/release/<tag>), which forge/release reads and lineage keys its cost by. repo is the repo as the forge names it, and folder a folder on it. latest is the repo's newest published release that is neither a draft nor a pre-release. publishedAt is absent on a draft; author and authorAvatar when the forge says them; assets is how many files it has.
 type ForgeRelease struct {
 	Node LineageNode `json:"node"`
@@ -8726,6 +8740,13 @@ type GitHubPlatformSetup struct {
 	Hook string `json:"hook"`
 
 	WebhookUrl string `json:"webhookUrl"`
+}
+
+// The local GitHub App install address and the project's verified repository route, when available.
+type GitHubPlatformStatus struct {
+	InstallUrl *string `json:"installUrl,omitzero"`
+
+	TopicId *string `json:"topicId,omitzero"`
 }
 
 // The trailer block for a commit or a squash message (#6365), in order, one "Key: value" line each; empty when the rule turns every trailer off.

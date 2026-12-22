@@ -531,20 +531,30 @@ func (t *BotTokens) For(ctx context.Context, account string) (string, Bot) {
 // PlatformGitHubClient mints an installation token scoped to exactly one
 // repository. Callers keep the client and token on this machine.
 func (c *BotClient) PlatformGitHubClient(ctx context.Context, connection *Connection, installation, repository int64, writePR bool) (*github.Client, error) {
+	token, err := c.PlatformGitHubToken(ctx, connection, installation, repository, writePR)
+	if err != nil {
+		return nil, err
+	}
+	root := strings.TrimRight(c.API, "/") + "/"
+	return github.NewClient(github.WithHTTPClient(c.HTTP), github.WithURLs(&root, nil), github.WithAuthToken(token))
+}
+
+// PlatformGitHubToken mints a token for one repository and its requested permissions.
+func (c *BotClient) PlatformGitHubToken(ctx context.Context, connection *Connection, installation, repository int64, writePR bool) (string, error) {
 	app, _ := strconv.ParseInt(connection.Resource, 10, 64)
 	if connection.Provider != GitHubPlatform || app <= 0 || installation <= 0 || repository <= 0 {
-		return nil, errors.New("GitHub App repository access is missing")
+		return "", errors.New("GitHub App repository access is missing")
 	}
 	bot := Bot{AppID: app, PrivateKey: connection.Access}
 	token, err := bot.jwt(c.now())
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	root := strings.TrimRight(c.API, "/") + "/"
 	options := []github.ClientOptionsFunc{github.WithHTTPClient(c.HTTP), github.WithURLs(&root, nil)}
 	client, err := github.NewClient(append(options, github.WithAuthToken(token))...)
 	if err != nil {
-		return nil, errors.New("GitHub API address is invalid")
+		return "", errors.New("GitHub API address is invalid")
 	}
 	permissions := &github.InstallationPermissions{
 		PullRequests: new("read"), Issues: new("read"), Actions: new("read"), Checks: new("read"), Contents: new("read"),
@@ -556,7 +566,7 @@ func (c *BotClient) PlatformGitHubClient(ctx context.Context, connection *Connec
 		RepositoryIDs: []int64{repository}, Permissions: permissions,
 	})
 	if err != nil || access.GetToken() == "" {
-		return nil, errors.New("GitHub would not issue a token for the project's repository")
+		return "", errors.New("GitHub would not issue a token for the project's repository")
 	}
-	return github.NewClient(append(options, github.WithAuthToken(access.GetToken()))...)
+	return access.GetToken(), nil
 }

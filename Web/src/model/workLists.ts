@@ -7,6 +7,7 @@ import type { Store } from "./store";
 import { Capability } from "../protocol/capabilities.generated";
 import { CallFailed } from "../wire/link";
 import { describe } from "./errors";
+import { projectForge } from "./projectForge";
 import { hostAnswers } from "./capabilities";
 import { keepWork, keptWorkRead, queryKey, workCache, type WorkAnswer, type WorkQuery } from "./workCache";
 import { mark } from "./marks";
@@ -365,6 +366,22 @@ export async function loadList(store: Store, l: WorkListState): Promise<void> {
       if (!l.problem.peek()) keepWork("lineage", wanted, { lineage: known.nodes, lineageCursor: known.cursor } satisfies KeptLineage);
       return;
     }
+    const projectList = await projectForge(store, "forge/projectList",
+      forgeListAllRequest(kind, forgeState(state), board, undefined, query.sort, fresh));
+    if (!current()) return;
+    if (projectList) {
+      const hosts = projectList.lists.map((list) => list.machine);
+      const read = await keepAnswered(query, hostListsOf(projectList, hosts, []), hosts, []);
+      const known = await lineage;
+      if (!current()) return;
+      l.lists.value = read;
+      l.shownFor = wanted;
+      l.fromDevice.value = false;
+      l.readAt.value = listReadAt(projectList, Date.now());
+      l.lineage.value = known.nodes;
+      l.lineageCursor.value = known.cursor;
+      return;
+    }
     // The machines' lists in one call to the control plane (#5592), which waits for a slow machine at most 5 s; the first
     // machine that answers for a forge is enough (#5449). The rows read before stay until it answers. Each repo is asked
     // once (#6641): a machine that reads only what others read is left out, named in no page, unless one asked fails, when
@@ -407,6 +424,8 @@ export async function loadList(store: Store, l: WorkListState): Promise<void> {
     l.lineage.value = known.nodes;
     l.lineageCursor.value = known.cursor;
     if (!("failed" in known)) keepWork("lineage", wanted, { lineage: known.nodes, lineageCursor: known.cursor } satisfies KeptLineage);
+  } catch (e) {
+    if (current()) l.problem.value = describe(e);
   } finally {
     if (current()) l.loading.value = false;
   }
@@ -427,7 +446,8 @@ export async function loadMore(store: Store, l: WorkListState): Promise<void> {
       const pages = had.flatMap((h) => h.cursor ? [{ host: h.host, cursor: h.cursor }] : []);
       // Each machine's next page in one call to the control plane (#5592). A forge or a machine that could not read its next
       // page says so: the rows and the cursor stay, so Try again reads it again.
-      const all = await store.link.call("forge/listAll", forgeListAllRequest(l.kind, forgeState(state), board, pages, query.sort));
+      const request = forgeListAllRequest(l.kind, forgeState(state), board, pages, query.sort);
+      const all = await projectForge(store, "forge/projectList", request) ?? await store.link.call("forge/listAll", request);
       const got = new Map(all.lists.map((m) => [m.machine as string, m.list]));
       const failed: string[] = all.unreached.length > 0 ? [`${all.unreached.map((u) => u.machineName).join(", ")}: ${notAnswered}`] : [];
       l.lists.value = had.map((h) => {

@@ -23,6 +23,7 @@ const (
 )
 
 type gitHubPlatformInstallation struct {
+	Executor     string      `json:"executor,omitempty"`
 	App          int64       `json:"app"`
 	Installation int64       `json:"installation"`
 	Owner        int64       `json:"owner"`
@@ -82,6 +83,9 @@ func (s *Service) registerGitHubPlatformInstallation(ctx context.Context, admin,
 			if !next.Active || next.App != installation.App || next.Owner != installation.Owner ||
 				next.Installation != installation.Installation {
 				return fail(notPermitted, "This address is assigned to another GitHub installation or was revoked.")
+			}
+			if installation.Executor != "" {
+				next.Executor = installation.Executor
 			}
 			condition = store.Matching(record.ETag)
 			next.Repositories = append(next.Repositories, installation.Repositories...)
@@ -168,7 +172,7 @@ func (s *Service) registerGitHubPlatform(ctx context.Context, host string, reque
 		return response, fail(notPermitted, "Register the installation from the project's organisation admin.")
 	}
 	installation := gitHubPlatformInstallation{
-		App: request.App, Installation: request.Installation, Owner: request.Owner, Repositories: request.Repositories,
+		Executor: host, App: request.App, Installation: request.Installation, Owner: request.Owner, Repositories: request.Repositories,
 	}
 	if !installation.includes(request.Repository) {
 		return response, fail(notPermitted, "The GitHub installation does not cover the selected repository.")

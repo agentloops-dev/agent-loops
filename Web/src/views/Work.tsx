@@ -15,6 +15,7 @@ import { fileURL } from "../model/completions";
 import type { Store } from "../model/store";
 import { Capability } from "../protocol/capabilities.generated";
 import { describe } from "../model/errors";
+import { projectForge } from "../model/projectForge";
 import { hostAnswers } from "../model/capabilities";
 import {
   boardChoices, boardName, checksGlyph, choices, clearedFilter, connectForge, couldNotLoadMore, couldNotRead,
@@ -410,6 +411,12 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
   const checksPage = useSignal(false);
   /** The Files changed page (#5477), pushed from Files changed. */
   const filesPage = useSignal(false);
+  const github = repoOf(node.ref).startsWith("github:");
+  const pickedProject = store.shownProject.value;
+  const readProjectItem = (cursor?: string) => projectForge(store, kind === "pr" ? "forge/projectPull" : "forge/projectIssue",
+    { node, ...(cursor === undefined ? {} : { cursor }) }, github);
+  const readItem = async (host: string, cursor?: string) => (await readProjectItem(cursor))
+    ?? store.link.call(kind === "pr" ? "forge/pull" : "forge/issue", { node, ...(cursor === undefined ? {} : { cursor }) }, host);
   const forgeHosts = store.hosts.value.filter((h) => hostAnswers(h.state) && store.has(h.id, Capability.forge1));
   const lineageHosts = store.hosts.value.filter((h) => hostAnswers(h.state) && store.has(h.id, Capability.lineage1));
   // The page's images, read by the machine that read the page (#4011); without forge/image there, their words.
@@ -452,7 +459,8 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
       // and an error shows only when no machine read it.
       let last: string | null = null;
       try {
-        const won = await Promise.any(forgeHosts.map(async (h) => {
+        const routed = await readProjectItem();
+        const won = routed ? { host: routed.executor ?? forgeHosts[0]!.id, got: routed } : await Promise.any(forgeHosts.map(async (h) => {
           try {
             return { host: h.id, got: await store.link.call(kind === "pr" ? "forge/pull" : "forge/issue", { node }, h.id) };
           } catch (e) {
@@ -464,12 +472,12 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
           detail.value = won; detailAt.value = Date.now(); fromDevice.value = false; forgeProblem.value = null;
           void workCache()?.keepDetail(won.host, won.got);
         }
-      } catch {
-        if (current) forgeProblem.value = last ?? notReadHere;
+      } catch (e) {
+        if (current) forgeProblem.value = last ?? (e instanceof AggregateError ? notReadHere : describe(e));
       }
     })().finally(() => { if (current) reading.value = false; });
     return () => { current = false; };
-  }, [kind, ref, forgeHosts.map((h) => h.id).join(","), asked.value]);
+  }, [kind, ref, pickedProject, forgeHosts.map((h) => h.id).join(","), asked.value]);
   // An issue's estimate (#3560), from the machine that keeps its links: an open one's, and a closed one's as it
   // was when its work started, against what it took (#3561).
   const isIssue = detail.value?.got.item.node.kind === "issue";
@@ -524,7 +532,7 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
     const had = detail.value;
     if (!had) return;
     try {
-      const got = await store.link.call(kind === "pr" ? "forge/pull" : "forge/issue", { node }, had.host);
+      const got = await readItem(had.host);
       detail.value = { host: had.host, got };
       detailAt.value = Date.now();
       fromDevice.value = false;
@@ -563,7 +571,7 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
     if (!had?.got.cursor || fromDevice.peek()) return;
     older.value = true;
     try {
-      const page = await store.link.call(kind === "pr" ? "forge/pull" : "forge/issue", { node, cursor: had.got.cursor }, had.host);
+      const page = await readItem(had.host, had.got.cursor);
       const { cursor: _, ...rest } = had.got;
       const got: ForgeItemDetail = { ...rest, comments: [...page.comments, ...had.got.comments] };
       if (page.cursor) got.cursor = page.cursor;

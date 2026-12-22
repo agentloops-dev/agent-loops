@@ -541,3 +541,33 @@ func TestForgeWritesGoToGitLabAndLinear(t *testing.T) {
 		t.Fatalf("Linear writes:\n%q\nwant\n%q", got, want)
 	}
 }
+
+func TestProjectForgeCommentWritesOnceToVerifiedPullRequest(t *testing.T) {
+	t.Parallel()
+
+	d := &Daemon{}
+	github := &fakeForgeGitHub{}
+	forge := githubForge{d: d, scoped: github}
+	call := wire.ForgeProjectExecute{Operation: wire.CallForgeComment.Name, Repository: "alexec/agents"}
+	for _, node := range []wire.LineageNode{
+		{Kind: "pr", Ref: "github:pr:alexec/web#12"},
+		{Kind: "issue", Ref: "github:issue:alexec/agents#1"},
+		{Kind: "pr", Ref: "github:pr:alexec/agents#1"},
+	} {
+		call.Request, _ = json.Marshal(wire.ForgeCommentRequest{Node: node, Body: "Unexpected"})
+		if _, err := d.projectForgeComment(t.Context(), forge, &call); err == nil {
+			t.Fatalf("accepted %s", node.Ref)
+		}
+	}
+	if got := github.writes(); len(got) != 0 {
+		t.Fatalf("refused requests wrote %q", got)
+	}
+	call.Request, _ = json.Marshal(wire.ForgeCommentRequest{Node: ghPull, Body: "  From this project.  "})
+	result, err := d.projectForgeComment(t.Context(), forge, &call)
+	if err != nil || result.URL == nil {
+		t.Fatalf("comment result = %+v, %v", result, err)
+	}
+	if got, want := github.writes(), []string{"comment alexec/agents#12 From this project."}; !slices.Equal(got, want) {
+		t.Fatalf("comments = %q, want %q", got, want)
+	}
+}

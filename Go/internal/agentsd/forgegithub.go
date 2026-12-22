@@ -24,7 +24,15 @@ import (
 // which the rest of the daemon still asks with d.forgeGitHub. GitHub does every operation, so it
 // embeds no forgeNone.
 type githubForge struct {
-	d *Daemon
+	d      *Daemon
+	scoped forgeGitHub
+}
+
+func (g githubForge) client() (forgeGitHub, error) {
+	if g.scoped != nil {
+		return g.scoped, nil
+	}
+	return g.d.forgeGitHub()
 }
 
 func (githubForge) Name() string { return "github" }
@@ -110,7 +118,7 @@ func (g githubForge) scopeOf(folders []string) githubScope {
 // are. A board's list is of its GitHub project.
 func (g githubForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cursor string, limit int) (forgePage, error) { //nolint:gocritic // hugeParam: the interface sets this signature
 	s, _ := scope.(githubScope)
-	gh, err := g.d.forgeGitHub()
+	gh, err := g.client()
 	if err != nil {
 		return forgePage{}, err
 	}
@@ -169,7 +177,7 @@ func githubNotFound(method string, err error) error {
 
 func (g githubForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.ForgeItemDetail, error) {
 	method := itemMethod(r.Node.Kind)
-	gh, err := g.d.forgeGitHub()
+	gh, err := g.client()
 	if err != nil {
 		return wire.ForgeItemDetail{}, err
 	}
@@ -374,7 +382,7 @@ func (g githubForge) Log(ctx context.Context, r forgeRef, check string) (wire.Fo
 }
 
 func (g githubForge) Comment(ctx context.Context, r forgeRef, body string) (wire.ForgeDone, error) {
-	gh, err := g.d.forgeGitHub()
+	gh, err := g.client()
 	if err != nil {
 		return wire.ForgeDone{}, err
 	}
@@ -634,6 +642,42 @@ func (d *Daemon) registerGitHubPlatformTools() {
 	On(d, wire.CallConnectionsGithubPlatformInstall, func(ctx context.Context, _ *Client, req wire.GitHubPlatformInstall) (wire.GitHubPlatformRoute, error) {
 		return d.installGitHubPlatform(ctx, req)
 	})
+	On(d, wire.CallConnectionsGithubPlatformStatus, func(ctx context.Context, _ *Client, req wire.GitHubPlatformInstall) (wire.GitHubPlatformStatus, error) {
+		return d.gitHubPlatformStatus(ctx, req)
+	})
+}
+
+func (d *Daemon) gitHubPlatformStatus(ctx context.Context, req wire.GitHubPlatformInstall) (wire.GitHubPlatformStatus, error) {
+	var status wire.GitHubPlatformStatus
+	if !wire.ValidProjectID(req.ProjectId) || len(d.foldersInProject(req.ProjectId)) == 0 {
+		return status, invalid("This machine has no folder in the selected project.")
+	}
+	store, err := d.connectionStore()
+	if err != nil {
+		return status, err
+	}
+	credential, found, err := store.Get(connections.GitHubPlatform)
+	if err != nil || !found {
+		return status, err
+	}
+	bot := connections.Bot{Slug: credential.Login}
+	status.InstallUrl = new(bot.InstallURL())
+	ask := d.askControl.Load()
+	if ask == nil || !d.controlHas(wire.CapConnectorsGithubPlatform1) {
+		return status, nil
+	}
+	_, _, _, repository, err := d.botClient().PlatformGitHubRepository(ctx, &credential, req.Repository)
+	if err != nil {
+		return status, nil
+	}
+	raw, err := (*ask)(ctx, wire.CallConnectorsGithubPlatformAccess.Name, wire.GitHubPlatformAccess{
+		ProjectId: req.ProjectId, Hook: credential.URL, Repository: repository,
+	})
+	var route wire.GitHubPlatformRoute
+	if err == nil && json.Unmarshal(raw, &route) == nil && route.TopicId != "" {
+		status.TopicId = &route.TopicId
+	}
+	return status, nil
 }
 
 func (d *Daemon) startGitHubPlatform(ctx context.Context, req wire.GitHubPlatformCreate) (wire.ConnectionBotStart, error) {
@@ -642,8 +686,14 @@ func (d *Daemon) startGitHubPlatform(ctx context.Context, req wire.GitHubPlatfor
 	if ask == nil || !d.controlHas(wire.CapConnectorsGithubPlatform1) {
 		return result, invalid("This machine needs a control plane with platform connector setup.")
 	}
-	if _, err := d.connectionStore(); err != nil {
+	store, err := d.connectionStore()
+	if err != nil {
 		return result, err
+	}
+	if _, found, err := store.Get(connections.GitHubPlatform); err != nil {
+		return result, err
+	} else if found {
+		return result, invalid("This machine already has a GitHub App. Install or verify that App.")
 	}
 	origin, err := connections.CleanOrigin(req.Origin)
 	if err != nil && req.Origin != "" {
@@ -711,7 +761,13 @@ func (d *Daemon) completeGitHubPlatform(ctx context.Context, req wire.Connection
 		return result, err
 	}
 	d.connRenew.Lock()
-	err = store.Put(credential)
+	if _, found, readErr := store.Get(connections.GitHubPlatform); readErr != nil {
+		err = readErr
+	} else if found {
+		err = errors.New("this machine already has a GitHub App")
+	} else {
+		err = store.Put(credential)
+	}
 	d.connRenew.Unlock()
 	if err != nil {
 		return result, invalid("This machine could not keep the GitHub App's key.")

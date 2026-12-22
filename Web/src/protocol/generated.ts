@@ -7949,6 +7949,8 @@ export interface ForgeItem {
  */
 export interface ForgeItemDetail {
   item: ForgeItem;
+  /** The machine that read this item using the project's verified connection. */
+  executor?: MachineRef;
   viewer?: string;
   body: string;
   comments: ForgeComment[];
@@ -8358,6 +8360,16 @@ export interface ForgeProgress {
 }
 
 /**
+ * A request from the control plane to the machine that can use the project's verified GitHub App.
+ */
+export interface ForgeProjectExecute {
+  project: string;
+  repository: string;
+  operation: string;
+  request: JSONValue;
+}
+
+/**
  * A release on a forge (#4426). node is its lineage node (kind release, ref
  * <forge>:<repo>/release/<tag>), which forge/release reads and lineage keys its cost by. repo is
  * the repo as the forge names it, and folder a folder on it. latest is the repo's newest published
@@ -8599,6 +8611,14 @@ export interface GitHubPlatformRoute {
 export interface GitHubPlatformSetup {
   hook: string;
   webhookUrl: string;
+}
+
+/**
+ * The local GitHub App install address and the project's verified repository route, when available.
+ */
+export interface GitHubPlatformStatus {
+  installUrl?: string;
+  topicId?: string;
 }
 
 /**
@@ -22573,6 +22593,10 @@ export interface Methods {
   "connections/bot/remove": { params: Empty; result: ConnectionBot };
   "connections/bot/start": { params: ConnectionBotStartRequest; result: ConnectionBotStart };
   "connections/disconnect": { params: ConnectionProviderRequest; result: ConnectionDisconnectAnswer };
+  "connections/githubPlatformComplete": { params: ConnectionBotCompleteRequest; result: GitHubPlatformApp };
+  "connections/githubPlatformInstall": { params: GitHubPlatformInstall; result: GitHubPlatformRoute };
+  "connections/githubPlatformStart": { params: GitHubPlatformCreate; result: ConnectionBotStart };
+  "connections/githubPlatformStatus": { params: GitHubPlatformInstall; result: GitHubPlatformStatus };
   "connections/list": { params: Empty; result: ConnectionsList };
   "connections/listAll": { params: Empty; result: ConnectionsListAll };
   "connections/sign-in": { params: ConnectionProviderRequest; result: ConnectionSignIn };
@@ -22682,6 +22706,7 @@ export interface Methods {
   "forge/projectComment": { params: ForgeCommentRequest; result: ForgeDone };
   "forge/projectIssue": { params: ForgeItemRequest; result: ForgeItemDetail };
   "forge/projectIssues": { params: ForgeListRequest; result: ForgeList };
+  "forge/projectList": { params: ForgeListAllRequest; result: ForgeListAll };
   "forge/projectPull": { params: ForgeItemRequest; result: ForgeItemDetail };
   "forge/projectPulls": { params: ForgeListRequest; result: ForgeList };
   "forge/pull": { params: ForgeItemRequest; result: ForgeItemDetail };
@@ -23098,6 +23123,10 @@ export const HostMethods = new Set<keyof Methods>([
   "connections/bot/remove",
   "connections/bot/start",
   "connections/disconnect",
+  "connections/githubPlatformComplete",
+  "connections/githubPlatformInstall",
+  "connections/githubPlatformStart",
+  "connections/githubPlatformStatus",
   "connections/list",
   "connections/sign-in",
   "connections/sign-in/cancel",
@@ -23930,7 +23959,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ForgeImage: { required: ["mimeType", "data"], optional: ["keep"] },
   ForgeImageRequest: { required: ["url"], optional: ["show"] },
   ForgeItem: { required: ["node", "title", "state", "labels", "assignees", "updatedAt", "comments"], optional: ["stateReason", "status", "url", "folder", "author", "authorAvatar", "milestone", "milestoneDue", "priority", "priorityName", "onHold", "createdAt", "closedAt", "draft", "checks", "review", "mergeable", "autoMerge", "headRef", "baseRef", "mergedBy", "mergeCommit", "parent", "level", "feature", "progress", "standing"] },
-  ForgeItemDetail: { required: ["item", "body", "comments"], optional: ["viewer", "cursor", "checks", "reviewThreads", "filesChanged", "additions", "deletions", "commits", "reviewers", "closes", "head", "mergeMethods", "start", "transitions", "actions", "priorityOptions", "children", "linkedPulls", "events"] },
+  ForgeItemDetail: { required: ["item", "body", "comments"], optional: ["executor", "viewer", "cursor", "checks", "reviewThreads", "filesChanged", "additions", "deletions", "commits", "reviewers", "closes", "head", "mergeMethods", "start", "transitions", "actions", "priorityOptions", "children", "linkedPulls", "events"] },
   ForgeItemRequest: { required: ["node"], optional: ["project", "cursor"] },
   ForgeLabel: { required: ["name"], optional: ["color"] },
   ForgeLabelRequest: { required: ["node"], optional: ["project", "add", "remove"] },
@@ -23958,6 +23987,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ForgePlanStep: { required: ["step", "nodes"], optional: [] },
   ForgePriorityRequest: { required: ["node"], optional: ["project", "priority", "options"] },
   ForgeProgress: { required: ["done", "total"], optional: [] },
+  ForgeProjectExecute: { required: ["project", "repository", "operation", "request"], optional: [] },
   ForgeRelease: { required: ["node", "forge", "repo", "tag", "name", "draft", "prerelease", "latest", "assets", "url"], optional: ["folder", "body", "createdAt", "publishedAt", "author", "authorAvatar"] },
   ForgeReleaseDetail: { required: ["release", "commits", "pulls"], optional: ["previous", "compareUrl"] },
   ForgeReleasePull: { required: ["node", "number", "title", "sha"], optional: [] },
@@ -23979,6 +24009,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   GitHubPlatformRegister: { required: ["hook", "app", "installation", "owner", "repositories", "webhookSecret", "projectId", "repository", "repositoryName"], optional: [] },
   GitHubPlatformRoute: { required: ["topicId"], optional: [] },
   GitHubPlatformSetup: { required: ["hook", "webhookUrl"], optional: [] },
+  GitHubPlatformStatus: { required: [], optional: ["installUrl", "topicId"] },
   GitTrailers: { required: ["lines"], optional: [] },
   GitTrailersRequest: { required: ["session"], optional: ["project", "pr"] },
   Goal: { required: ["objective", "status", "at"], optional: ["iterations", "reason", "tokensUsed", "tokenBudget", "timeUsedSeconds"] },

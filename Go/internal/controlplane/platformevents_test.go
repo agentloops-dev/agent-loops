@@ -4,16 +4,20 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/kms"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 func TestGitHubPlatformWebhookCommitsVerifiedProjectRoutes(t *testing.T) {
@@ -94,5 +98,67 @@ func TestGitHubPlatformWebhookCommitsVerifiedProjectRoutes(t *testing.T) {
 	}
 	if service.records.Project("p-other").Events != nil {
 		t.Fatal("project without a route received an event")
+	}
+}
+
+func TestGitHubProjectForgeUsesRegisteredExecutor(t *testing.T) {
+	t.Parallel()
+
+	keeper, err := kms.LocalKeeper(filepath.Join(t.TempDir(), "keeper"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := startPlaneWith(t, store.NewMemory(), controllink.NewPrivateKey(), func(cfg *Config) { cfg.SecretKeeper = keeper })
+	var sent atomic.Int32
+	p.asked = func(_ string, method string, raw json.RawMessage) (any, bool) {
+		var ask wire.ForgeProjectExecute
+		if method != wire.CallForgeExecuteProject.Name || json.Unmarshal(raw, &ask) != nil {
+			return nil, false
+		}
+		sent.Add(1)
+		if ask.Project != "project" || ask.Repository != "example/repo" || ask.Operation != wire.CallForgeComment.Name {
+			return controllink.AskFailure{Code: invalidParams, Message: "unexpected executor request"}, true
+		}
+		return wire.ForgeDone{URL: new("https://github.com/example/repo/pull/12#issuecomment-1")}, true
+	}
+	hostHello := fakeHello("GITHUB-APP")
+	hostHello.Capabilities = append(hostHello.Capabilities, wire.CapConnectorsGithubPlatform1)
+	host := p.hostSaying(hostHello, nil).member.Host
+	p.waitFor(func() bool { return p.s.router.Holds(host) }, "GitHub executor connected")
+	joined := wire.ProjectsJoined{Folders: []wire.JoinedFolder{
+		{Project: "project", Name: "Project", Folder: "file:///project", Origin: new("https://github.com/example/repo")},
+	}}
+	busSay[wire.MachineProjects](t, p, host, "projects/joined", joined)
+	admin := p.s.ownerOf(host)
+	caller := Caller{Person: admin, Kind: records.KindMac}
+	comment := func(ref string) error {
+		t.Helper()
+		params, _ := json.Marshal(wire.ForgeCommentRequest{
+			Project: new("project"), Node: wire.LineageNode{Kind: "pr", Ref: ref}, Body: "A project comment",
+		})
+		_, err := p.s.methods.Handle("forge/projectComment", params, caller)
+		return err
+	}
+	var rpc *RPCError
+	const ref = "github:pr:example/repo#12"
+	if err := comment(ref); !errors.As(err, &rpc) || rpc.Code != methodNotFound {
+		t.Fatalf("project without route: %v", err)
+	}
+	_, err = p.s.registerGitHubPlatform(t.Context(), host, wire.GitHubPlatformRegister{
+		Hook: records.NewUUID(), App: 3, Owner: 4, Installation: 5, Repositories: []int64{6},
+		Repository: 6, RepositoryName: "example/repo", ProjectId: "project", WebhookSecret: "test-secret",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := comment("github:pr:example/other#12"); !errors.As(err, &rpc) || rpc.Code != notPermitted {
+		t.Fatalf("foreign repository: %v", err)
+	}
+	if err := comment(ref); err != nil || sent.Load() != 1 {
+		t.Fatalf("one comment should reach the registered executor: sent=%d, error=%v", sent.Load(), err)
+	}
+	p.s.router.CloseLocal(host)
+	if err := comment(ref); !errors.As(err, &rpc) || rpc.Code != storeUnavailable || sent.Load() != 1 {
+		t.Fatalf("unavailable executor: sent=%d, error=%v", sent.Load(), err)
 	}
 }

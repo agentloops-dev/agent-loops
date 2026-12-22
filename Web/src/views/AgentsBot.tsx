@@ -12,6 +12,22 @@ function why(e: unknown): string {
   return String(e);
 }
 
+export function postGitHubManifest(started: ConnectionBotStart, target: string) {
+  // GitHub's manifest flow takes a form post, not an address.
+  const form = document.createElement("form");
+  form.method = "post";
+  form.action = started.action;
+  form.target = target;
+  const field = document.createElement("input");
+  field.type = "hidden";
+  field.name = "manifest";
+  field.value = started.manifest;
+  form.appendChild(field);
+  document.body.appendChild(form);
+  form.submit();
+  form.remove();
+}
+
 function openOut(address: string) {
   window.open(address, "_blank", "noopener");
 }
@@ -104,19 +120,7 @@ function MakeAgentsBotDialog({ store, host, made, close }: {
       window.removeEventListener("message", listen);
       stopListening.current = undefined;
     };
-    // GitHub's manifest flow takes a form post, not an address.
-    const form = document.createElement("form");
-    form.method = "post";
-    form.action = started.action;
-    form.target = botWindow;
-    const field = document.createElement("input");
-    field.type = "hidden";
-    field.name = "manifest";
-    field.value = started.manifest;
-    form.appendChild(field);
-    document.body.appendChild(form);
-    form.submit();
-    form.remove();
+    postGitHubManifest(started, botWindow);
   };
 
   const busy = step.kind === "waiting" || step.kind === "finishing";

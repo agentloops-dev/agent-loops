@@ -141,6 +141,7 @@ var own = methodSet(
 	"forge/projectComment",
 	"forge/projectIssue",
 	"forge/projectIssues",
+	"forge/projectList",
 	"forge/projectPull",
 	"forge/projectPulls",
 	"governance/approvals",
@@ -469,6 +470,12 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.peopleMethod(ctx, method, params, from)
 	case "groups/list", "groups/set", "groups/remove", "groups/setRole", "providers/setGroup":
 		return m.groupsMethod(ctx, method, params, from)
+	case "forge/projectList":
+		request, err := require[wire.ForgeListAllRequest](params, "ForgeListAllRequest")
+		if err != nil {
+			return nil, err
+		}
+		return m.listProjectForgeAll(ctx, request, from)
 	case "forge/projectChecks", "forge/projectComment", "forge/projectIssue", "forge/projectIssues", "forge/projectPull", "forge/projectPulls":
 		return m.projectForgeMethod(ctx, method, params, from)
 	case "projects/list", "projects/set", "projects/remove", "projects/setSlot", "projects/setBoards", "projects/setRepository", "projects/sessions":

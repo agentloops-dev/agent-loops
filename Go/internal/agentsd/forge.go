@@ -379,7 +379,9 @@ func (d *Daemon) forgeListRead(ctx context.Context, moved []forgeListScoped, cur
 	if more {
 		out.Cursor = cursor.text()
 	}
-	d.forgeRemember(key, forgeAnswer{list: &out})
+	if key != "" {
+		d.forgeRemember(key, forgeAnswer{list: &out})
+	}
 	d.resolvedFromForge(out.Items)
 	return out
 }

@@ -48,6 +48,7 @@ protocol WorkModel: AnyObject, Sendable {
     func readsImageHosts(on host: MachineRef) -> Bool
     func forgeList(_ kind: WorkList.Kind, _ request: DaemonAPI.ForgeListRequest,
                    on host: MachineRef) async throws -> DaemonAPI.ForgeList
+    func forgeProjectItem(_ node: DaemonAPI.LineageNode, cursor: String?) async throws -> DaemonAPI.ForgeItemDetail?
     func forgeItem(_ node: DaemonAPI.LineageNode, cursor: String?,
                    on host: MachineRef) async throws -> DaemonAPI.ForgeItemDetail
     func forge<R: Decodable & Sendable>(_ method: String, _ params: some Encodable & Sendable, returning: R.Type,
@@ -108,6 +109,8 @@ extension WorkModel {
     var workCopy: LocalCopy? { nil }
     var workCache: (any WorkCaching)? { nil }
     var workSaves: WorkSaves? { nil }
+    func forgeProjectItem(_ node: DaemonAPI.LineageNode, cursor: String?) async throws -> DaemonAPI.ForgeItemDetail? { nil }
+
     func controlAll<R: Decodable & Sendable>(_ method: String, _ params: some Encodable & Sendable,
                                              returning: R.Type) async throws -> R? { nil }
 

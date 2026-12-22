@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/gitremote"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -27,63 +26,92 @@ type projectForgeScope struct {
 	Source  string           `json:"source"`
 }
 
+type projectForgeResponse struct {
+	host string
+	raw  json.RawMessage
+}
+
 func (m *Methods) projectForgeMethod(ctx context.Context, method string, params json.RawMessage, from Caller) (any, error) {
+	answer, err := m.callProjectForge(ctx, method, params, from)
+	if err != nil {
+		return nil, err
+	}
+	if method == "forge/projectIssue" || method == "forge/projectPull" {
+		item, err := require[wire.ForgeItemDetail](answer.raw, "ForgeItemDetail")
+		if err != nil {
+			return nil, fail(storeUnavailable, "The project GitHub executor did not return the item.")
+		}
+		item.Executor = new(wire.MachineRef(answer.host))
+		return item, nil
+	}
+	return answer.raw, nil
+}
+
+func (m *Methods) callProjectForge(ctx context.Context, method string, params json.RawMessage, from Caller) (projectForgeResponse, error) {
+	var result projectForgeResponse
 	operation := projectForgeMethods[method]
 	if operation == "" {
-		return nil, notFound(method)
+		return result, notFound(method)
 	}
 	scope, err := require[projectForgeScope](params, "ProjectForgeScope")
 	if err != nil {
-		return nil, err
+		return result, err
 	}
 	project, err := m.s.readEventProject(ctx, scope.Project)
 	if err != nil {
-		return nil, err
+		return result, err
 	}
 	user := m.callerPerson(from)
-	if project == nil || project.Owner != user || m.s.suspended(user) || project.Events == nil {
-		return nil, fail(notPermitted, "The caller cannot use this project's GitHub connection.")
+	if project == nil || project.Owner != user || m.s.suspended(user) {
+		return result, fail(notPermitted, "The caller cannot use this project's GitHub connection.")
+	}
+	if !projectHasGitHubRoute(project) {
+		return result, notFound(method)
 	}
 	repository, err := m.s.projectForgeRepository(ctx, project, scope, operation)
 	if err != nil {
-		return nil, err
+		return result, err
 	}
-	host, folder, err := m.projectForgeExecutor(ctx, project, repository)
+	host, err := m.projectForgeExecutor(ctx, project, repository)
 	if err != nil {
-		return nil, err
+		return result, err
 	}
 
-	var request any = params
-	isList := operation == wire.CallForgeIssues.Name || operation == wire.CallForgePulls.Name
-	if isList {
-		ask, err := require[wire.ForgeListRequest](params, "ForgeListRequest")
-		if err != nil {
-			return nil, err
-		}
-		ask.Folder = &folder
-		request = ask
-	}
-	answer := m.router.DeliverKept(operation, request, from.Client, from.Kind, host, fanPatience)
+	answer := m.router.Ask(host, wire.CallForgeExecuteProject.Name, wire.ForgeProjectExecute{
+		Project: scope.Project, Repository: repository, Operation: operation, Request: params,
+	}, fanPatience)
 	if answer == nil {
 		if operation == wire.CallForgeComment.Name {
-			return nil, fail(storeUnavailable, "The GitHub executor did not confirm whether it posted the comment.")
+			return result, fail(storeUnavailable, "The GitHub executor did not confirm whether it posted the comment.")
 		}
-		return nil, fail(storeUnavailable, "The project's GitHub executor did not answer.")
+		return result, fail(storeUnavailable, "The project's GitHub executor did not answer.")
 	}
 	if len(answer.Error) != 0 {
 		var refusal RPCError
-		if json.Unmarshal(answer.Error, &refusal) == nil {
-			return nil, &refusal
+		if json.Unmarshal(answer.Error, &refusal) == nil && refusal.Code != methodNotFound {
+			return result, &refusal
 		}
-		return nil, fail(storeUnavailable, "The project's GitHub executor refused the request.")
+		return result, fail(storeUnavailable, "The project's GitHub executor refused the request.")
 	}
-	if isList {
+	if operation == wire.CallForgeIssues.Name || operation == wire.CallForgePulls.Name {
 		var list wire.ForgeList
 		if json.Unmarshal(answer.Result, &list) != nil || !singleGitHubForgeList(list, repository) {
-			return nil, fail(storeUnavailable, "The GitHub executor did not return a repository-scoped list.")
+			return result, fail(storeUnavailable, "The GitHub executor did not return a repository-scoped list.")
 		}
 	}
-	return answer.Result, nil
+	return projectForgeResponse{host: host, raw: answer.Result}, nil
+}
+
+func projectHasGitHubRoute(project *records.Project) bool {
+	if project.Events == nil {
+		return false
+	}
+	for _, route := range project.Events.Routes {
+		if strings.HasPrefix(route.Connection, "github:") {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) projectForgeRepository(ctx context.Context, project *records.Project, scope projectForgeScope, operation string) (string, error) {
@@ -134,33 +162,34 @@ func (s *Service) projectForgeRepository(ctx context.Context, project *records.P
 	return "", fail(notPermitted, "The GitHub repository has no active project route.")
 }
 
-func (m *Methods) projectForgeExecutor(ctx context.Context, project *records.Project, repo string) (string, string, error) {
+func (m *Methods) projectForgeExecutor(ctx context.Context, project *records.Project, repo string) (string, error) {
 	projectID := project.ID
-	hosts, _, err := m.fanHostsIn(project.Owner, wire.CapForge1, &projectID)
+	hosts, _, err := m.fanHostsIn(project.Owner, wire.CapConnectorsGithubPlatform1, &projectID)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	slices.Sort(hosts)
-	for _, host := range hosts {
-		state, online := m.router.State(host)
-		if !online || !state.online() {
+	var executors []string
+	for _, route := range project.Events.Routes {
+		if !route.Active || route.Label != repo || !strings.HasPrefix(route.Connection, "github:") {
 			continue
 		}
-		folders, err := m.s.joinedEventFolders(ctx, host)
+		installation, err := m.s.readGitHubPlatformInstallation(ctx, strings.TrimPrefix(route.Connection, "github:"))
 		if err != nil {
-			return "", "", err
+			return "", err
 		}
-		for _, folder := range folders {
-			if folder.Project != projectID || folder.Origin == nil {
-				continue
-			}
-			remote, ok := gitremote.ParseAddress(*folder.Origin)
-			if ok && remote.Host == "github.com" && remote.Path == repo {
-				return host, store.FolderPath(folder.Folder), nil
-			}
+		if installation != nil && installation.Active && installation.Executor != "" {
+			executors = append(executors, installation.Executor)
 		}
 	}
-	return "", "", fail(storeUnavailable, "There is no connected executor for the project's GitHub repository.")
+	for _, host := range hosts {
+		state, online := m.router.State(host)
+		if !online || !state.online() || !m.router.Holds(host) || !slices.Contains(executors, host) {
+			continue
+		}
+		return host, nil
+	}
+	return "", fail(storeUnavailable, "There is no connected executor for the project's GitHub repository.")
 }
 
 func singleGitHubForgeList(list wire.ForgeList, repo string) bool {
@@ -174,4 +203,54 @@ func singleGitHubForgeList(list wire.ForgeList, repo string) bool {
 		}
 	}
 	return true
+}
+
+func (m *Methods) listProjectForgeAll(ctx context.Context, request wire.ForgeListAllRequest, from Caller) (wire.ForgeListAll, error) {
+	var result wire.ForgeListAll
+	if deref(request.Project) == "" {
+		return result, fail(invalidParams, "Select a GitHub project before listing its Work items.")
+	}
+	var method string
+	switch request.Kind {
+	case forgeKindIssues:
+		method = "forge/projectIssues"
+	case forgeKindPulls:
+		method = "forge/projectPulls"
+	default:
+		return result, fail(invalidParams, "Select issues or pull requests.")
+	}
+	ask := wire.ForgeListRequest{
+		Project: request.Project, State: request.State, Board: request.Board, Label: request.Label, Assignee: request.Assignee,
+		Sort: request.Sort, Limit: request.Limit, Fresh: request.Fresh,
+	}
+	var cursorHost string
+	for _, page := range request.Pages {
+		if page.Cursor == "" {
+			continue
+		}
+		if ask.Cursor != nil && (*ask.Cursor != page.Cursor || cursorHost != string(page.Machine)) {
+			return result, fail(invalidParams, "Refresh the project GitHub list before loading more.")
+		}
+		ask.Cursor = new(page.Cursor)
+		cursorHost = string(page.Machine)
+	}
+	raw, err := json.Marshal(ask)
+	if err != nil {
+		return result, err
+	}
+	response, err := m.callProjectForge(ctx, method, raw, from)
+	if err != nil {
+		return result, err
+	}
+	if cursorHost != "" && response.host != cursorHost {
+		return result, fail(storeUnavailable, "Refresh this list before loading more. The project GitHub executor changed.")
+	}
+	var list wire.ForgeList
+	if err := json.Unmarshal(response.raw, &list); err != nil {
+		return result, err
+	}
+	return wire.ForgeListAll{
+		Lists:     []wire.MachineForgeList{{Machine: wire.MachineRef(response.host), MachineName: m.hostName(response.host), List: list}},
+		Unreached: []wire.ProjectMachine{},
+	}, nil
 }

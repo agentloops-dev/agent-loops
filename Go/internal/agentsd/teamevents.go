@@ -2,12 +2,14 @@ package agentsd
 
 import (
 	"encoding/json"
+	"errors"
 	"log"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -100,6 +102,20 @@ func (d *Daemon) Asked(method string, params json.RawMessage) (any, bool) {
 		// The control plane moves here (#6612): only a machine with the control role has a
 		// copy to start.
 		return d.controlReceive(params), true
+	case wire.CallForgeExecuteProject.Name:
+		var call wire.ForgeProjectExecute
+		if json.Unmarshal(params, &call) != nil {
+			return controllink.AskFailure{Code: CodeInvalidParams, Message: "Give a project forge request."}, true
+		}
+		value, err := d.executeProjectForge(call)
+		if err != nil {
+			var rpc *Error
+			if errors.As(err, &rpc) {
+				return controllink.AskFailure{Code: rpc.Code, Message: rpc.Message}, true
+			}
+			return controllink.AskFailure{Code: CodeInternal, Message: err.Error()}, true
+		}
+		return value, true
 	case wire.CallWorkflowsStartProjectRun.Name:
 		var start wire.ProjectWorkflowStart
 		if json.Unmarshal(params, &start) != nil {

@@ -1,0 +1,28 @@
+import Foundation
+
+public extension DaemonClient {
+    /// Legacy Work calls are available only when the control plane has no project route.
+    func projectForge<R: Decodable & Sendable>(_ method: String, _ params: some Encodable & Sendable,
+                                                project: String?, returning: R.Type) async throws -> R? {
+        guard let project, case .object(var fields) = try JSONValue.encoding(params) else { return nil }
+        let routed: String
+        switch method {
+        case "forge/projectList":
+            routed = method
+        case DaemonAPI.Method.forgeIssue, DaemonAPI.Method.forgePull, DaemonAPI.Method.forgeComment:
+            guard fields["node"]?["ref"]?.stringValue?.hasPrefix("github:") == true else { return nil }
+            routed = "forge/project" + method.dropFirst("forge/".count).capitalized
+        case DaemonAPI.Method.forgeChecks:
+            guard fields["source"]?.stringValue?.hasPrefix("github:") == true else { return nil }
+            routed = "forge/projectChecks"
+        default:
+            return nil
+        }
+        fields["project"] = .string(project)
+        do {
+            return try await call(routed, JSONValue.object(fields), returning: R.self)
+        } catch let error as JSONRPCError where error.isMethodNotFound {
+            return nil
+        }
+    }
+}

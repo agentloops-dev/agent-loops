@@ -137,6 +137,12 @@ extension RemoteModel {
                                         request, returning: DaemonAPI.ForgeList.self)
     }
 
+    func forgeProjectItem(_ node: DaemonAPI.LineageNode, cursor: String?) async throws -> DaemonAPI.ForgeItemDetail? {
+        let method = node.kind == "pr" ? DaemonAPI.Method.forgePull : DaemonAPI.Method.forgeIssue
+        return try await controlPlane?.projectForge(method, DaemonAPI.ForgeItemRequest(node: node, cursor: cursor),
+            project: ProjectPick.wireProject(featuredProject), returning: DaemonAPI.ForgeItemDetail.self)
+    }
+
     func forgeItem(_ node: DaemonAPI.LineageNode, cursor: String?,
                    on host: MachineRef) async throws -> DaemonAPI.ForgeItemDetail {
         let method = node.kind == "pr" ? DaemonAPI.Method.forgePull : DaemonAPI.Method.forgeIssue
@@ -148,7 +154,18 @@ extension RemoteModel {
 
     func forge<R: Decodable & Sendable>(_ method: String, _ params: some Encodable & Sendable, returning: R.Type,
                                         on host: MachineRef) async throws -> R {
-        try await workClient(host).call(method, params, returning: R.self)
+        if let result = try await controlPlane?.projectForge(method, params, project: ProjectPick.wireProject(featuredProject),
+                                                              returning: R.self) {
+            return result
+        }
+        return try await workClient(host).call(method, params, returning: R.self)
+    }
+
+    func controlAll<R: Decodable & Sendable>(_ method: String, _ params: some Encodable & Sendable,
+                                             returning: R.Type) async throws -> R? {
+        guard method == "forge/projectList" else { return nil }
+        return try await controlPlane?.projectForge(method, params, project: ProjectPick.wireProject(featuredProject),
+                                                     returning: R.self)
     }
 
     func reportNodes(_ query: DaemonAPI.ReportNodesQuery) async throws -> DaemonAPI.ReportNodes? {
