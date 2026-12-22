@@ -34,7 +34,13 @@ export function shownLabels(labels: readonly ForgeLabel[], onHold: boolean | und
 /** The Priority menu's choices, in its order: forge/priority's values, undefined for none. */
 export const priorityChoices: readonly (ForgeItem["priority"] | undefined)[] = ["high", "medium", undefined, "low"];
 
-/** An item's priority chip in words, using the forge's name when available. */
+/** The two values shown under an issue title in Work. */
+export function issueValues(item: { labels: readonly ForgeLabel[]; priority?: ForgeItem["priority"]; priorityName?: string | undefined }): string {
+  const size = item.labels.map((label) => label.name).find((name) => /^size:/i.test(name));
+  return [size?.slice("size:".length).toUpperCase(), priorityWords(item.priority, item.priorityName)].filter(Boolean).join(" · ");
+}
+
+/** An item's priority in words, using the forge's name when available. */
 export function priorityWords(priority: ForgeItem["priority"], name?: string): string | undefined {
   if (name) return name;
   switch (priority) {

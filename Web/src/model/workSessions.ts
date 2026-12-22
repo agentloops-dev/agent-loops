@@ -1,5 +1,5 @@
 // The sessions that work on Work's items (#5453), of those this page knows, as the window's WorkSessions.
-import type { Agent, AgentState, LineageCostRollup, LineageLink, LineageNode } from "../protocol/generated";
+import type { Agent, AgentState, LineageCostRollup, LineageLink, LineageNode, SessionRefInput } from "../protocol/generated";
 import { sessionIdOf } from "../protocol/ref";
 import { shortRef } from "./work";
 import { workRefWords } from "./workRefWords";
@@ -28,6 +28,14 @@ export const itemLabel = (node: LineageNode) => (node.kind === "pr" ? "P" : "") 
  * starting, running or waiting on a person. One that needs you first, then the newest; undefined with none. */
 export function workingSession(node: LineageNode, agents: readonly Agent[]): Agent | undefined {
   return bestSession(agents, itemLabel(node), (a) => a.state === "waitingOnUser" ? 2 : holdsRuntime(a.state) ? 1 : 0);
+}
+
+/** A start uses the full forge identity, including the repository and forge instance. */
+export function hasActiveSession(refs: readonly SessionRefInput[], agents: readonly Agent[]): boolean {
+  const key = ({ key: k }: SessionRefInput) => JSON.stringify([k.provider, k.instance, k.scopeKind, k.scopeID, k.itemKind, k.itemID]);
+  const keys = new Set(refs.map(key));
+  return keys.size > 0 && agents.some((agent) => holdsRuntime(agent.state) &&
+    agent.worksOn?.some(({ ref }) => keys.has(key(ref))));
 }
 
 /** A row's session in words (#5453): "Working", or "Needs you" when it waits on a person. */

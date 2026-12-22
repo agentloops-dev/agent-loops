@@ -84,6 +84,7 @@
    panel, the comment timeline and the empty, loading and error states, wide and at 390 px. */
 .work-state-icon { flex: none; fill: none; stroke: var(--state); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
   --open: var(--forge-open); --done: var(--forge-done); --grey: var(--forge-draft); --red: var(--forge-closed); }
+.work-pr-mark { color: var(--state, var(--paper-secondary)); font-weight: 600; font-size: var(--type-fine); }
 .work-state-icon .fill { fill: var(--state); stroke: none; }
 .work-state-icon.issue-open, .work-state-icon.pr-open { --state: var(--open); }
 .work-state-icon.issue-done, .work-state-icon.pr-merged { --state: var(--done); }
@@ -229,3 +230,9 @@ a.work-row { box-sizing: border-box; text-decoration: none; color: inherit; }
 .work-footer button { font-size: inherit; }
 .work-footer-age { display: flex; align-items: center; gap: 6px; flex: none; white-space: nowrap; }
 .work-footer .last-update { font-size: inherit; }
+
+.work-item-row .work-row-number { flex: none; white-space: nowrap; }
+@media (max-width: 700px) {
+  .work-item-row .work-row-head:has(.work-row-number) { flex-wrap: nowrap; }
+  .work-item-row .work-row-head:has(.work-row-number) .work-title { flex-basis: auto; }
+}

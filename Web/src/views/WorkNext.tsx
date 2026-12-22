@@ -10,6 +10,8 @@ import type { URLString, AutopilotMode, AutopilotRoom, AutopilotRow, AutopilotSt
 import { fromWireDate, toWireDate } from "../protocol/dates";
 import type { Store } from "../model/store";
 import { watchWorkRefresh } from "../model/workRefresh";
+import { Capability } from "../protocol/capabilities.generated";
+import { issueValues } from "../model/forgeNextOrder";
 import { describe } from "../model/errors";
 import { sessionHost } from "../model/lineage";
 import { forgeHosts } from "../model/workLists";
@@ -17,16 +19,16 @@ import { keepWork, keptWorkRead } from "../model/workCache";
 import { choiceFrom, rememberEach, remembered } from "../model/workRemembered";
 import {
   emptyLabelledLine, emptyLine, emptyTitle, itemNode, itemNumber, labelled, nextFolders, nextProblem, nextQuery, nextSummary,
-  noMachine, noProject, noProjectTitle, onHoldTitle, openSession, pageLine, parseNextQuery, placeHelp, rowFixes, rowLine, rowState,
+  noMachine, noProject, noProjectTitle, onHoldTitle, openSession, pageLine, parseNextQuery, placeHelp, rowFixes, rowState,
   runningLanes, sessionHelp, startsNext, stateDetail, stateWords, fixFailed, type Fix, type NextChoice, type NextState,
 } from "../model/workNext";
 import { FixButtons, chatOf, openFix, type Held } from "./WorkNextFixes";
 import { autopilotLevels, autopilotWords, levelAt, levelIndex, needsConfirm, parseLabels, startsLabelledLine } from "../model/autopilotSettings";
 import { ask as askUser, MessageBanner } from "./MessageKinds";
 import { go, replace, route, routeHash } from "../route";
-import { ForgeTitle } from "../render/ForgeTitle";
-import { workProjects } from "./Work";
-import { EmptyState, ErrorStrip, FilterMenu, LabelChip, PlaceholderRows, PriorityChip, RefreshButton, StateIcon, WorkFooter } from "./WorkParts";
+import { lowerIssue, startWorkIssue, useIssueSwipe, WorkCardText, workProjects } from "./Work";
+import { holdForMenu, isMenuKey, openContextMenu, type MenuItem } from "./ContextMenu";
+import { EmptyState, ErrorStrip, FilterMenu, PlaceholderRows, RefreshButton, StateIcon, WorkFooter } from "./WorkParts";
 import { pageCount, pageFooterState } from "../model/workFooter";
 
 /** The middle of the page when nothing was read (#5971). */
@@ -60,6 +62,7 @@ const fixProblem = signal<string | null>(null);
 /** The folders the rows were read from, where a fix writes. */
 let readFolders: { host: string; folder: string }[] = [];
 let read: string | undefined;
+let rowsHost: string | undefined;
 
 /** autopilot/status on the project's folders: the one with Autopilot on, else the first that answers. A machine that is
  * older than Autopilot has no strip: Next does not depend on it. When none answers, `last` stays, if it
@@ -120,11 +123,11 @@ function act(store: Store, f: Fix, rows: readonly ForgeNextRow[]) {
 
 /** The minimum priority (#8978): six steps from Urgent to Lowest, set when the slider is let go (or a key moves it),
  * with what Autopilot starts at that step under it. */
-function MinimumPriority({ store, mode, labels }: { store: Store; mode: AutopilotMode; labels: readonly string[] }) {
-  const step = draftLevel.value ?? levelIndex(mode);
+function MinimumPriority({ store, mode, labels, available }: { store: Store; mode: AutopilotMode; labels: readonly string[]; available: boolean }) {
+  const step = draftLevel.value ?? levelIndex(mode === "off" ? "lowest" : mode);
   const level = levelAt(step);
   const shownLabels = labelWords.value !== null ? parseLabels(labelWords.value) : labels;
-  const busy = settingMode.value !== null || settingLabels.value !== null;
+  const busy = !available || settingMode.value !== null || settingLabels.value !== null;
   const commit = () => {
     const words = labelWords.peek();
     if (words === null) return;
@@ -133,12 +136,12 @@ function MinimumPriority({ store, mode, labels }: { store: Store; mode: Autopilo
     void setLabels(store, picked);
   };
   return (
-    <div class="next-autopilot next-minimum">
+    <div class="next-minimum">
       <label title={autopilotWords.minimumHelp}>
         {autopilotWords.minimum}: <strong>{level.title}</strong>{" "}
         <span class="quiet" aria-hidden="true">{levelAt(0).title}</span>{" "}
         <input type="range" min={0} max={autopilotLevels.length - 1} step={1} value={step}
-          aria-valuetext={level.title} disabled={busy}
+          aria-valuetext={level.title} disabled={busy || mode === "off"}
           onInput={(event) => { draftLevel.value = Number(event.currentTarget.value); }}
           onChange={(event) => {
             const picked = autopilotLevels[Number(event.currentTarget.value)]?.mode;
@@ -147,18 +150,20 @@ function MinimumPriority({ store, mode, labels }: { store: Store; mode: Autopilo
           }} />{" "}
         <span class="quiet" aria-hidden="true">{levelAt(autopilotLevels.length - 1).title}</span>
       </label>
-      {" · "}
+
       {/* The label filter (#10154): names separated by commas; set on Enter or when the field loses focus. */}
       <label class="next-labels" title={autopilotWords.labelsHelp}>
         {autopilotWords.labels}:{" "}
         <input type="text" class="next-labels-field" placeholder={autopilotWords.labelsPrompt} spellcheck={false} autocomplete="off"
-          aria-label={autopilotWords.labels} aria-describedby="next-starts" disabled={busy}
+          aria-label={autopilotWords.labels} aria-describedby={mode !== "off" ? "next-starts" : undefined} disabled={busy}
           value={labelWords.value ?? labels.join(", ")}
           onInput={(event) => { labelWords.value = event.currentTarget.value; }}
           onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commit(); } else if (event.key === "Escape") labelWords.value = null; }}
           onBlur={commit} />
       </label>
-      {" · "}<span id="next-starts">{startsLabelledLine(level.mode, shownLabels)}</span>
+      {labels.length > 0 && <button type="button" class="work-menu-button" disabled={busy}
+        onClick={() => void setLabels(store, [])}>Clear labels</button>}
+      {mode !== "off" && <span id="next-starts">{startsLabelledLine(level.mode, shownLabels)}</span>}
     </div>
   );
 }
@@ -184,7 +189,7 @@ async function setLabels(store: Store, labels: string[]) {
 
 async function setMode(store: Store, mode: AutopilotMode) {
   const held = autopilot.value;
-  if (!held || held.status.mode === mode || settingMode.value !== null) return;
+  if (!held || held.status.mode === mode || settingMode.value !== null || settingLabels.value !== null) return;
   const project = choice.value.project;
   settingMode.value = mode;
   try {
@@ -216,7 +221,7 @@ async function resume(store: Store, ref: string) {
 
 /** forge/next on the first of the project's folders that answers: they read the same repos, so one is enough. */
 async function ask(store: Store, folders: readonly { host: string; folder: string }[], params: Omit<ForgeNextRequest, "folder">):
-  Promise<{ got?: ForgeNext; failed: string[] }> {
+  Promise<{ got?: ForgeNext; failed: string[]; host?: string }> {
   const failed: string[] = [];
   for (const f of folders) {
     const name = store.hosts.value.find((h) => h.id === f.host)?.name ?? f.host;
@@ -225,7 +230,7 @@ async function ask(store: Store, folders: readonly { host: string; folder: strin
       const got: ForgeNext = await store.link.call("forge/next", { folder: f.folder, ...params }, f.host);
       // A forge that could not be read and no rows is a failed read, not an empty list: the rows on screen stay.
       if (got.rows.length === 0 && got.errors?.length) failed.push(...got.errors.map((e) => say(e.message)));
-      else return { got, failed };
+      else return { got, failed, host: f.host };
     } catch (e) {
       failed.push(say(nextProblem(describe(e))));
     }
@@ -243,7 +248,7 @@ async function load(store: Store) {
   const key = `${asked.value} ${project?.id} ${hosts.join(",")}`;
   if (read === key) return;
   read = key;
-  if (!project) { autopilot.value = null; readFolders = []; next.value = { rows: [], readAt: toWireDate(new Date()) }; return; }
+  if (!project) { rowsHost = undefined; autopilot.value = null; readFolders = []; next.value = { rows: [], readAt: toWireDate(new Date()) }; return; }
   if (c.project !== project.id) choice.value = { ...c, project: project.id };
   const folders = nextFolders(project, hosts);
   readFolders = folders;
@@ -262,6 +267,7 @@ async function load(store: Store) {
       problem.value = got.got ? null : got.failed.join("\n") || null;
       // Every folder failed: what is on screen stays, with its time in the footer.
       if (!got.got) return;
+      rowsHost = got.host;
       next.value = got.got;
       readAt.value = fromWireDate(got.got.readAt).getTime();
       fromDevice.value = false;
@@ -286,7 +292,7 @@ export function WorkNext({ store }: { store: Store }) {
   useEffect(() => {
     if (query === undefined) return;
     const said = parseNextQuery(query, projects);
-    if (nextQuery(said) !== nextQuery(choice.peek())) { choice.value = said; autopilot.value = null; next.value = null; labelWords.value = null; }
+    if (nextQuery(said) !== nextQuery(choice.peek())) { choice.value = said; autopilot.value = null; rowsHost = undefined; next.value = null; labelWords.value = null; }
   }, [query, projectKey]);
   const words = nextQuery(choice.value);
   useEffect(() => {
@@ -329,24 +335,23 @@ export function WorkNext({ store }: { store: Store }) {
         <RefreshButton busy={reading.value} onClick={refresh} />
       </div>
       <p class="next-page-line quiet small">{pageLine}</p>
-      {summary && (
-        <div class={`next-autopilot${summary.paused ? " paused" : ""}`}>
-          <strong>{summary.head}</strong>
-          {held && <>{" "}<label class="switch-row next-autopilot-switch" title={autopilotWords.switchHelp}>
-            <input type="checkbox" role="switch" aria-label={autopilotWords.title} checked={held.status.mode !== "off"}
-              disabled={settingMode.value !== null}
-              onChange={(event) => {
-                const on = event.currentTarget.checked;
-                event.currentTarget.checked = held.status.mode !== "off";
-                void setMode(store, on ? "lowest" : "off");
-              }} />
-          </label></>}
-          {summary.room && <> · <span>{summary.room}</span></>}
-          {summary.starts && <> · <span>{summary.starts}</span></>}
-          {summary.lastRun && <> · <span>{summary.lastRun}</span></>}
-        </div>
-      )}
-      {held && held.status.mode !== "off" && <MinimumPriority store={store} mode={held.status.mode} labels={labels} />}
+      <div class={`next-autopilot${summary?.paused ? " paused" : ""}`}>
+        <strong>{summary?.head ?? "Autopilot"}</strong>
+        {" "}<label class="switch-row next-autopilot-switch" title={autopilotWords.switchHelp}>
+          <input type="checkbox" role="switch" aria-label={autopilotWords.title} checked={!!held && held.status.mode !== "off"}
+            disabled={!held || settingMode.value !== null || settingLabels.value !== null}
+            onChange={(event) => {
+              const on = event.currentTarget.checked;
+              event.currentTarget.checked = !!held && held.status.mode !== "off";
+              void setMode(store, on ? "lowest" : "off");
+            }} />
+        </label>
+        {!summary && <span>{reading.value ? "Reading settings…" : "Settings are unavailable."}</span>}
+        {summary?.room && <> · <span>{summary.room}</span></>}
+        {summary?.starts && <> · <span>{summary.starts}</span></>}
+        {summary?.lastRun && <> · <span>{summary.lastRun}</span></>}
+        <MinimumPriority store={store} mode={held?.status.mode ?? "off"} labels={labels} available={held !== null} />
+      </div>
       {fixProblem.value && (
         <MessageBanner tone="failure" actions={<button type="button" onClick={() => { fixProblem.value = null; }}>Dismiss</button>}>
           {fixProblem.value}
@@ -410,6 +415,47 @@ function StateCell({ store, state, detail, fixes, room, act }: {
   );
 }
 
+const issueWrites = new Set<string>();
+
+function issueActions(store: Store, row: ForgeNextRow) {
+  const item = row.item;
+  const host = rowsHost;
+  if (!host || fromDevice.value || item.node.kind !== "issue" || item.state !== "open" ||
+      !store.has(host, Capability.forgeWrite1)) return {};
+  const next = lowerIssue({ ...item, onHold: row.onHold }, { priority: true, hold: true });
+  const run = async (action: () => Promise<void>) => {
+    if (issueWrites.has(item.node.ref)) return;
+    issueWrites.add(item.node.ref);
+    fixProblem.value = null;
+    try { await action(); }
+    catch (e) { fixProblem.value = describe(e); }
+    finally { issueWrites.delete(item.node.ref); }
+  };
+  const start = !row.onHold
+    ? () => void run(async () => { fixProblem.value = await startWorkIssue(store, item.node, host); }) : undefined;
+  const lower = next ? () => void run(async () => {
+    const detail = await store.link.call("forge/issue", { node: item.node }, host);
+    const action = "priority" in next.change ? "priority" : "hold";
+    if (detail.item.state !== "open" || detail.item.onHold || detail.item.priority !== item.priority) return;
+    if (!detail.actions?.includes(action)) {
+      fixProblem.value = "This forge does not offer that issue action.";
+      return;
+    }
+    if ("priority" in next.change) {
+      const priority = next.change.priority;
+      await store.link.call("forge/priority", priority ? { node: item.node, priority } : { node: item.node }, host);
+    } else {
+      await store.link.call("forge/hold", { node: item.node, on: true }, host);
+    }
+    asked.value++;
+  }) : undefined;
+  const menu = (): MenuItem[] => [
+    ...(start ? [{ label: "Start Agent", run: start }] : []),
+    ...(next && lower ? [{ label: next.title, run: lower }] : []),
+  ];
+  return { start, lower, menu };
+}
+
 /** An issue of forge/next: its place, the state icon, the title, the priority chip and at most three labels; under it the
  * number and the reasons for its place; then its state. The title is a link to the issue's page. */
 function IssueRow({ store, row, place, state, detail, fixes, room, act }: {
@@ -418,25 +464,20 @@ function IssueRow({ store, row, place, state, detail, fixes, room, act }: {
 }) {
   const item = row.item;
   const to = { nav: "work" as const, section: item.node.kind, item: item.node.ref };
-  const labels = item.labels.filter((l) => !/^priority:/i.test(l.name));
+  const { start, lower, menu } = issueActions(store, row);
+  const swipe = useIssueSwipe(start, lower);
   return (
     <li data-ref={item.node.ref} class={row.onHold ? "on-hold" : undefined}>
-      <a class="work-row work-item-row next-row" href={routeHash(to)} onClick={(e) => goIn(e, to)}>
+      <a class="work-row work-item-row next-row" href={routeHash(to)} onClick={(e) => goIn(e, to)}
+        {...swipe} {...menu && {
+          onContextMenu: (e: MouseEvent) => openContextMenu(e, menu()),
+          onKeyDown: (e: KeyboardEvent) => { if (isMenuKey(e)) openContextMenu(e, menu()); },
+          ...holdForMenu(menu),
+        }}>
         <span class="next-place" title={placeHelp} aria-label={row.onHold ? onHoldTitle : `Place ${place}`}>{place}</span>
         <span class="work-row-icon"><StateIcon kind={item.node.kind} state={item.state} stateReason={item.stateReason} /></span>
-        <span class="work-row-main">
-          <span class="work-row-head">
-            <span class="work-title"><ForgeTitle text={item.title} /></span>
-            <PriorityChip priority={item.priority} priorityName={item.priorityName} />
-            {labels.length > 0 && (
-              <span class="work-chips">
-                {labels.slice(0, 3).map((l) => <LabelChip key={l.name} label={l} />)}
-                {labels.length > 3 && <span class="work-chips-more quiet small">+{labels.length - 3}</span>}
-              </span>
-            )}
-          </span>
-          <span class="work-row-line quiet small"><span class="next-reasons">{rowLine(row)}</span></span>
-        </span>
+        <WorkCardText title={item.title} detail={issueValues(item)}
+          number={itemNumber(item.node.ref)} />
       </a>
       <StateCell store={store} state={state} detail={detail} fixes={fixes} room={room} act={act} />
     </li>
@@ -455,10 +496,7 @@ function RunningRow({ store, row, place }: { store: Store; row: AutopilotRow; pl
     <>
       <span class="next-place" aria-label={`Place ${place}`}>{place}</span>
       <span class="work-row-icon"><StateIcon kind="issue" state="open" /></span>
-      <span class="work-row-main">
-        <span class="work-row-head"><span class="work-title">{title ? <ForgeTitle text={title} /> : `Issue ${number}`}</span></span>
-        <span class="work-row-line quiet small"><span class="next-number">{number}</span></span>
-      </span>
+      <WorkCardText title={title || "Issue"} number={number} detail={null} />
     </>
   );
   return (

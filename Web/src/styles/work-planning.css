@@ -31,3 +31,11 @@
 @media (max-width: 600px) {
   .next-trailing { margin-left: 0; }
 }
+
+.next-minimum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 8px;
+}

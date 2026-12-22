@@ -17,6 +17,20 @@ struct WorkSessionsTests {
         return a
     }
 
+    @Test func startingWorkMatchesTheFullIssueIdentity() throws {
+        var running = agent(["#42"], state: .running)
+        let target = try #require(running.worksOn?.first?.ref)
+        var other = target
+        other.key.scopeID = "another/repo"
+        #expect(WorkSessions.hasActiveSession(on: [target], in: [running]))
+        #expect(!WorkSessions.hasActiveSession(on: [other], in: [running]))
+        other = target
+        other.key.instance = "github.example"
+        #expect(!WorkSessions.hasActiveSession(on: [other], in: [running]))
+        running.state = .stopped
+        #expect(!WorkSessions.hasActiveSession(on: [target], in: [running]))
+    }
+
     @Test func aRowsSessionIsALiveOneLabelledWithTheItemOneThatNeedsYouFirst() {
         let issue = Node(kind: "issue", ref: "github:alexec/Agents#5453")
         let stopped = agent(["#5453"], state: .stopped, at: 900)
