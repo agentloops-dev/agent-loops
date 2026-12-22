@@ -12,6 +12,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/mcpcatalog"
 	"github.com/agentloops-dev/agent-loops/Go/internal/betterstackmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/projectforgeevents"
 	"github.com/agentloops-dev/agent-loops/Go/internal/sentrymcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/slackmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
@@ -127,7 +128,8 @@ func (d *Daemon) projectMCPEntries(folder string, secrets map[string]string, fla
 }
 
 func projectEventsOnly(use *projectMCPUse) bool {
-	return use.kind == "sentry" || use.kind == "betterstack"
+	_, forge := projectforgeevents.For(use.kind)
+	return use.kind == "sentry" || use.kind == "betterstack" || forge
 }
 
 func projectConnectorActionIdentity(agent *wire.Agent, project string) (wire.ConnectorActionUse, error) {
@@ -197,7 +199,18 @@ func projectConnectorMCP(entry *wire.ProjectConnector, secrets map[string]string
 			{Name: "WHATSAPP_STORE_DIR", Value: whatsappmcp.DefaultStoreDir(func(name string) string { return secrets[name] })}}
 		names = map[string]string{"WHATSAPP_TOKEN": settings.UserSecret}
 	default:
-		return mcpEntry{}, nil
+		provider, ok := projectforgeevents.For(string(settings.Kind))
+		if !ok || !provider.ValidScope(settings.Endpoint) || !provider.ValidSite(deref(settings.Server)) {
+			return mcpEntry{}, nil
+		}
+		command = provider.Kind + "-mcp"
+		names = map[string]string{provider.AuthEnv: settings.UserSecret}
+		if provider.SiteEnv != "" && deref(settings.Server) != "" {
+			values = []sdk.EnvVariable{{Name: provider.SiteEnv, Value: *settings.Server}}
+		}
+		if provider.Kind == "bitbucket" && deref(settings.IdentitySecret) != "" {
+			names["BITBUCKET_EMAIL"] = *settings.IdentitySecret
+		}
 	}
 	raw := make(map[string]string, len(names))
 	var missing []string

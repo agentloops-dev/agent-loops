@@ -212,6 +212,7 @@ function ProjectPollingConnectors({ store, project, sourceRevision, health, refr
   const isChat = editing?.definition.kind === "googlechat";
   const isSentry = editing?.definition.kind === "sentry";
   const isBetterStack = editing?.definition.kind === "betterstack";
+  const forge = editing ? projectEventForges.find((entry) => entry.kind === editing.definition.kind) : undefined;
   useEffect(() => {
     let active = true;
     void store.link.call("projects/connectors", { project }).then((answer) => {
@@ -250,7 +251,7 @@ function ProjectPollingConnectors({ store, project, sourceRevision, health, refr
             entry.definition.kind === "whatsapp" ? "WhatsApp" : entry.name}</p>
             <p class="quiet small">{projectConnectorStatus(health.find((state) => state.name === entry.name))}</p>
             {entry.topicId && <p class="quiet small">Event topic <code>{entry.topicId}</code></p>}</div>
-          {(["email", "googlechat", "sentry", "betterstack"].includes(entry.definition.kind)) &&
+          {(["email", "googlechat", "sentry", "betterstack", "gitlab", "forgejo", "bitbucket"].includes(entry.definition.kind)) &&
             <button onClick={() => setEditing(entry)} disabled={busy}>Edit…</button>}
         </div>)}
         <button onClick={() => setEditing({ name: "", revision: 0, definition: {
@@ -265,6 +266,13 @@ function ProjectPollingConnectors({ store, project, sourceRevision, health, refr
         <button onClick={() => setEditing({ name: "", revision: 0, definition: {
           kind: "betterstack", endpoint: "", userSecret: "", passwordSecret: "",
         } })} disabled={busy}>Add Better Stack…</button>
+        <select aria-label="Add forge events" value="" disabled={busy} onChange={(event) => {
+          const option = projectEventForges.find((entry) => entry.kind === event.currentTarget.value);
+          if (option) setEditing({ name: "", revision: 0, definition: { kind: option.kind, endpoint: "", userSecret: "", passwordSecret: "" } });
+        }}>
+          <option value="" disabled>Add forge events</option>
+          {projectEventForges.map((option) => <option key={option.kind} value={option.kind}>{option.label}…</option>)}
+        </select>
         {problem && !editing && <p class="small failure" role="alert">{problem}</p>}
       </div>
       {eventSources.length > 0 && <>
@@ -283,20 +291,20 @@ function ProjectPollingConnectors({ store, project, sourceRevision, health, refr
         </div>
       </>}
       {editing && <Modal label={isChat ? "Project Google Chat connector" : isSentry ? "Project Sentry events" :
-        isBetterStack ? "Project Better Stack events" : "Project email connector"}
+        isBetterStack ? "Project Better Stack events" : forge ? `Project ${forge.label} events` : "Project email connector"}
         close={() => { if (!busy) setEditing(undefined); }}>
         <form class="sheet-body connect-sheet" onSubmit={(event) => { event.preventDefault(); void save(editing); }}>
           <label class="field">Name
             <input value={editing.name} disabled={busy || editing.revision > 0} required
               onInput={(e) => setEditing({ ...editing, name: e.currentTarget.value })} />
           </label>
-          <label class="field">{isChat ? "Space" : isSentry ? "Organisation and project" : isBetterStack ? "Team and monitor ID" : "IMAP server"}
+          <label class="field">{isChat ? "Space" : isSentry ? "Organisation and project" : isBetterStack ? "Team and monitor ID" : forge ? "Repository" : "IMAP server"}
             <input value={editing.definition.endpoint} placeholder={isChat ? "spaces/…" : isSentry ? "organisation/project" :
-              isBetterStack ? "team/123" : "imap.example.com"}
+              isBetterStack ? "team/123" : forge ? "owner/repository" : "imap.example.com"}
               disabled={busy} required
               onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, endpoint: e.currentTarget.value } })} />
           </label>
-          <label class="field">{isChat ? "Credentials secret name" : isSentry ? "Event token secret name" :
+          <label class="field">{isChat ? "Credentials secret name" : isSentry || forge ? "Event token secret name" :
             isBetterStack ? "Uptime token secret name" : "User secret name"}
             <input value={editing.definition.userSecret} disabled={busy} required
               onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, userSecret: e.currentTarget.value.trim() } })} />
@@ -304,10 +312,17 @@ function ProjectPollingConnectors({ store, project, sourceRevision, health, refr
           {isChat ? <label class="field">Dedicated Pub/Sub subscription
             <input value={editing.definition.subscription ?? ""} placeholder="projects/…/subscriptions/…" disabled={busy} required
               onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, subscription: e.currentTarget.value.trim() } })} />
-          </label> : !isSentry && !isBetterStack && <label class="field">Password secret name
+          </label> : !isSentry && !isBetterStack && !forge && <label class="field">Password secret name
             <input value={editing.definition.passwordSecret} disabled={busy} required
               onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, passwordSecret: e.currentTarget.value.trim() } })} />
           </label>}
+          {forge && (forge.kind === "bitbucket" ? <label class="field">Account email secret name (optional)
+            <input value={editing.definition.identitySecret ?? ""} disabled={busy}
+              onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, identitySecret: e.currentTarget.value.trim() } })} />
+          </label> : <label class="field">HTTPS server (optional)
+            <input value={editing.definition.server ?? ""} disabled={busy}
+              onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, server: e.currentTarget.value.trim() } })} />
+          </label>)}
           {problem && <p class="small failure" role="alert">{problem}</p>}
           <div class="sheet-actions">
             {editing.revision > 0 && <button class="destructive" type="button" disabled={busy}
@@ -321,6 +336,12 @@ function ProjectPollingConnectors({ store, project, sourceRevision, health, refr
     </>
   );
 }
+
+const projectEventForges = [
+  { kind: "gitlab", label: "GitLab" },
+  { kind: "forgejo", label: "Forgejo" },
+  { kind: "bitbucket", label: "Bitbucket" },
+] as const;
 
 function eventSourceProvider(provider: string): string {
   switch (provider) {

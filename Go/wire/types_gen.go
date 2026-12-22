@@ -15612,6 +15612,12 @@ type ProjectConnectorDefinition struct {
 
 	PasswordSecret string `json:"passwordSecret"`
 
+	// Optional HTTPS server for a self-hosted forge.
+	Server *string `json:"server,omitzero"`
+
+	// Name of the local account email secret for a provider token that requires it.
+	IdentitySecret *string `json:"identitySecret,omitzero"`
+
 	// A dedicated Google Chat Pub/Sub subscription.
 	Subscription *string `json:"subscription,omitzero"`
 }

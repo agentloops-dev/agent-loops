@@ -15,6 +15,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/betterstackmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/emailmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/projectforgeevents"
 	"github.com/agentloops-dev/agent-loops/Go/internal/sentrymcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -169,6 +170,13 @@ func (d *Daemon) pollProjectConnector(ctx context.Context, conns *mcpEventConns,
 }
 
 func projectConnectorPollInput(plan *wire.ProjectEventPoll, space string) (string, map[string]json.RawMessage, error) {
+	if provider, ok := projectforgeevents.ForConnection(plan.Source.ConnectionId); ok {
+		event := deref(plan.Event)
+		if !provider.ValidScope(space) || !slices.Contains(provider.EventNames(), event) {
+			return "", nil, errors.New("the forge connector has no scoped repository event")
+		}
+		return event, map[string]json.RawMessage{provider.Argument: mustRaw(space)}, nil
+	}
 	eventName := emailmcp.EventName
 	args := map[string]json.RawMessage{}
 	switch {
@@ -220,7 +228,7 @@ func (d *Daemon) pollProjectConnectorEvent(ctx context.Context, conns *mcpEventC
 	if result.Cursor == nil || *result.Cursor == "" {
 		return false, errors.New("the project connector returned no replay cursor")
 	}
-	events, err := projectPollReferences(result.Events, eventName, space, plan.Source.TopicId)
+	events, err := projectPollReferences(result.Events, eventName, space, &plan.Source)
 	if err != nil {
 		return false, err
 	}
@@ -246,14 +254,18 @@ func (d *Daemon) pollProjectConnectorEvent(ctx context.Context, conns *mcpEventC
 	return result.HasMore, nil
 }
 
-func projectPollReferences(occurrences []mcpPolled, eventName, space string, topic wire.VerifiedEventTopicId) ([]wire.MCPOccurrence, error) {
+func projectPollReferences(occurrences []mcpPolled, eventName, space string, source *wire.ProjectEventSource) ([]wire.MCPOccurrence, error) {
 	events := make([]wire.MCPOccurrence, 0, len(occurrences))
+	checkReference := projectHealthOccurrenceCheck(eventName)
+	if provider, ok := projectforgeevents.ForConnection(source.ConnectionId); ok {
+		checkReference = provider.OccurrenceInScope
+	}
 	for i := range occurrences {
 		occurrence := &occurrences[i]
 		if deref(occurrence.Name) != eventName || occurrence.Timestamp == nil || occurrence.EventID == nil {
 			return nil, errors.New("the project connector returned an invalid occurrence")
 		}
-		if checkReference := projectHealthOccurrenceCheck(eventName); checkReference != nil {
+		if checkReference != nil {
 			event := wire.MCPOccurrence{Name: eventName, EventId: *occurrence.EventID, Timestamp: *occurrence.Timestamp}
 			if json.Unmarshal(occurrence.Data, &event.Data) != nil || !checkReference(space, eventName, &event) {
 				return nil, errors.New("the occurrence is outside the approved project scope")
@@ -279,7 +291,7 @@ func projectPollReferences(occurrences []mcpPolled, eventName, space string, top
 			return nil, errors.New("the project email connector returned an invalid occurrence")
 		}
 		events = append(events, wire.MCPOccurrence{Name: emailmcp.EventName, Timestamp: *occurrence.Timestamp,
-			EventId: emailmcp.ProjectOccurrenceID(topic, data.ID), Data: map[string]wire.JSONValue{"id": mustRaw(data.ID)}})
+			EventId: emailmcp.ProjectOccurrenceID(source.TopicId, data.ID), Data: map[string]wire.JSONValue{"id": mustRaw(data.ID)}})
 	}
 	return events, nil
 }

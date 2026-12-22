@@ -3039,10 +3039,12 @@
       "type": "object",
       "description": "A project connector's non-secret settings. Credentials are names in the machine's secret store.",
       "properties": {
-        "kind": { "type": "string", "enum": ["email", "github", "googlechat", "slack", "whatsapp", "sentry", "betterstack"] },
+        "kind": { "type": "string", "enum": ["email", "github", "googlechat", "slack", "whatsapp", "sentry", "betterstack", "gitlab", "forgejo", "bitbucket"] },
         "endpoint": { "type": "string" },
         "userSecret": { "type": "string" },
         "passwordSecret": { "type": "string" },
+        "server": { "type": "string", "description": "Optional HTTPS server for a self-hosted forge." },
+        "identitySecret": { "type": "string", "description": "Name of the local account email secret for a provider token that requires it." },
         "subscription": { "type": "string", "description": "A dedicated Google Chat Pub/Sub subscription." }
       },
       "required": ["kind", "endpoint", "userSecret", "passwordSecret"],

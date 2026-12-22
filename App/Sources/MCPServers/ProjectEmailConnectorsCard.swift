@@ -27,7 +27,7 @@ struct ProjectPollingConnectorsCard: View {
                             }
                         }
                         Spacer()
-                        if ["email", "googlechat", "sentry", "betterstack"].contains(connector.definition.kind) {
+                        if ["email", "googlechat", "sentry", "betterstack", "gitlab", "forgejo", "bitbucket"].contains(connector.definition.kind) {
                             Button("Edit…") { editing = connector }
                         }
                     }
@@ -38,6 +38,11 @@ struct ProjectPollingConnectorsCard: View {
                         Button("Add Google Chat…") { editing = .init(definition: .init(kind: "googlechat")) }
                         Button("Add Sentry…") { editing = .init(definition: .init(kind: "sentry")) }
                         Button("Add Better Stack…") { editing = .init(definition: .init(kind: "betterstack")) }
+                        Menu("Add forge events") {
+                            Button("GitLab…") { editing = .init(definition: .init(kind: "gitlab")) }
+                            Button("Forgejo…") { editing = .init(definition: .init(kind: "forgejo")) }
+                            Button("Bitbucket…") { editing = .init(definition: .init(kind: "bitbucket")) }
+                        }
                     }
                 }
                 if !eventSources.isEmpty {
@@ -111,12 +116,16 @@ private struct ProjectPollingConnectorEditor: View {
     private var isChat: Bool { draft.definition.kind == "googlechat" }
     private var isSentry: Bool { draft.definition.kind == "sentry" }
     private var isBetterStack: Bool { draft.definition.kind == "betterstack" }
+    private var isForge: Bool { ["gitlab", "forgejo", "bitbucket"].contains(draft.definition.kind) }
 
     private var title: String {
         switch draft.definition.kind {
         case "googlechat": "Project Google Chat connector"
         case "sentry": "Project Sentry events"
         case "betterstack": "Project Better Stack events"
+        case "gitlab": "Project GitLab events"
+        case "forgejo": "Project Forgejo events"
+        case "bitbucket": "Project Bitbucket events"
         default: "Project email connector"
         }
     }
@@ -139,6 +148,18 @@ private struct ProjectPollingConnectorEditor: View {
                 } else if isBetterStack {
                     TextField("Team and monitor ID", text: $draft.definition.endpoint, prompt: Text("team/123"))
                     TextField("Uptime token secret name", text: $draft.definition.userSecret)
+                } else if isForge {
+                    TextField("Repository", text: $draft.definition.endpoint, prompt: Text("owner/repository"))
+                    TextField("Event token secret name", text: $draft.definition.userSecret)
+                    if draft.definition.kind == "bitbucket" {
+                        TextField("Account email secret name (optional)", text: Binding(
+                            get: { draft.definition.identitySecret ?? "" }, set: { draft.definition.identitySecret = $0.isEmpty ? nil : $0 }
+                        ))
+                    } else {
+                        TextField("HTTPS server (optional)", text: Binding(
+                            get: { draft.definition.server ?? "" }, set: { draft.definition.server = $0.isEmpty ? nil : $0 }
+                        ))
+                    }
                 } else {
                     TextField("IMAP server", text: $draft.definition.endpoint, prompt: Text("imaps://imap.example.com"))
                     TextField("User secret name", text: $draft.definition.userSecret)
@@ -160,7 +181,7 @@ private struct ProjectPollingConnectorEditor: View {
                     .disabled(draft.name.isEmpty || draft.definition.endpoint.isEmpty
                               || draft.definition.userSecret.isEmpty
                               || (isChat ? (draft.definition.subscription ?? "").isEmpty :
-                                    !isSentry && !isBetterStack && draft.definition.passwordSecret.isEmpty))
+                                    !isSentry && !isBetterStack && !isForge && draft.definition.passwordSecret.isEmpty))
             }
             .disabled(busy)
         }

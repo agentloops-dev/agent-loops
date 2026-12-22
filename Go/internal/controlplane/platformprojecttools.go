@@ -15,7 +15,7 @@ func attachPlatformProjectTools(current, next *records.Project, topic string, de
 	index := slices.IndexFunc(current.Connectors, func(entry wire.ProjectConnector) bool {
 		return entry.TopicId != nil && string(*entry.TopicId) == topic
 	})
-	if index >= 0 && sameProjectConnectorDefinition(current.Connectors[index].Definition, *definition) {
+	if index >= 0 && sameProjectConnectorDefinition(&current.Connectors[index].Definition, definition) {
 		return next, nil
 	}
 	if index < 0 && len(current.Connectors) >= projectConnectorsMost {

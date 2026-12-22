@@ -512,6 +512,8 @@ extension DaemonAPI {
         public var userSecret: String
         public var passwordSecret: String
         public var subscription: String?
+        public var server: String?
+        public var identitySecret: String?
 
         public init(kind: String = "email", endpoint: String = "", userSecret: String = "", passwordSecret: String = "",
                     subscription: String? = nil) {

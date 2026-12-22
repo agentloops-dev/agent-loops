@@ -17,6 +17,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/emailmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/gitremote"
 	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/projectforgeevents"
 	"github.com/agentloops-dev/agent-loops/Go/internal/sentrymcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -226,7 +227,7 @@ func replaceProjectConnector(project *records.Project, request *wire.ProjectConn
 		return nil, fail(changedElsewhere, "The connector changed. Read the current revision before saving.")
 	}
 	if (index < 0 && definition == nil) || (index >= 0 && definition != nil &&
-		sameProjectConnectorDefinition(entries[index].Definition, *definition) && entries[index].TopicId != nil) {
+		sameProjectConnectorDefinition(&entries[index].Definition, definition) && entries[index].TopicId != nil) {
 		return nil, nil
 	}
 	next := *project
@@ -320,6 +321,9 @@ func projectPollSubscription(connection, name, event string) string {
 }
 
 func projectPollNames(connection string) []string {
+	if provider, ok := projectforgeevents.ForConnection(connection); ok {
+		return provider.EventNames()
+	}
 	switch {
 	case strings.HasPrefix(connection, "project-email:"):
 		return []string{emailmcp.EventName}
@@ -422,6 +426,19 @@ func cleanProjectConnector(definition *wire.ProjectConnectorDefinition) (*wire.P
 	if definition == nil {
 		return nil, nil
 	}
+	if provider, ok := projectforgeevents.For(string(definition.Kind)); ok {
+		identity := deref(definition.IdentitySecret)
+		if !provider.ValidScope(definition.Endpoint) || !provider.ValidSite(deref(definition.Server)) ||
+			!projectConnectorSecret.MatchString(definition.UserSecret) || definition.PasswordSecret != "" || definition.Subscription != nil ||
+			identity != "" && (provider.Kind != "bitbucket" || !projectConnectorSecret.MatchString(identity)) {
+			return nil, fail(invalidParams, "Give a repository, an allowed HTTPS server and local forge secret names.")
+		}
+		clean := *definition
+		return &clean, nil
+	}
+	if definition.Server != nil || definition.IdentitySecret != nil {
+		return nil, fail(invalidParams, "This connector does not take forge server settings.")
+	}
 	if definition.Kind == "sentry" {
 		if _, _, ok := sentrymcp.ParseProjectEndpoint(definition.Endpoint); !ok || !projectConnectorSecret.MatchString(definition.UserSecret) ||
 			definition.PasswordSecret != "" || definition.Subscription != nil {
@@ -461,9 +478,10 @@ func cleanProjectConnector(definition *wire.ProjectConnectorDefinition) (*wire.P
 	return &clean, nil
 }
 
-func sameProjectConnectorDefinition(a, b wire.ProjectConnectorDefinition) bool {
+func sameProjectConnectorDefinition(a, b *wire.ProjectConnectorDefinition) bool {
 	return a.Kind == b.Kind && a.Endpoint == b.Endpoint && a.UserSecret == b.UserSecret &&
-		a.PasswordSecret == b.PasswordSecret && deref(a.Subscription) == deref(b.Subscription)
+		a.PasswordSecret == b.PasswordSecret && deref(a.Subscription) == deref(b.Subscription) &&
+		deref(a.Server) == deref(b.Server) && deref(a.IdentitySecret) == deref(b.IdentitySecret)
 }
 
 // store-bounds: kind=key-value; size=256 bytes; age=until-deleted; applied=on write

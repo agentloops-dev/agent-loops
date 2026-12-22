@@ -17,6 +17,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/emailmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/projectforgeevents"
 	"github.com/agentloops-dev/agent-loops/Go/internal/sentrymcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/verified/connectorroute"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -311,6 +312,14 @@ func validateProjectPollBatch(route records.ProjectEventRoute, batch *wire.Proje
 	name := projectPollBatchEvent(&route, batch.SubscriptionId)
 	if name == "" {
 		return fail(invalidParams, "Give the subscription for this project's event source.")
+	}
+	if provider, ok := projectforgeevents.ForConnection(route.Connection); ok {
+		for i := range batch.Events {
+			if !provider.OccurrenceInScope(route.Label, name, &batch.Events[i]) {
+				return fail(invalidParams, "A forge batch contains only references from its approved repository.")
+			}
+		}
+		return nil
 	}
 	switch name {
 	case emailmcp.EventName:

@@ -134,6 +134,11 @@ For Sentry and Better Stack workflows, add an event connector on the project's
 and monitor ID. Store the event token on each approved polling machine. The
 official Sentry and Better Stack tool connectors use their own sign-in.
 
+For GitLab, Forgejo or Bitbucket workflows, use **Add forge events**. Set the
+repository path and the name of a local token secret. GitLab and Forgejo accept
+an HTTPS server for a self-hosted service. For a Bitbucket API token, also give
+the local secret name for the Atlassian account email.
+
 ## Runtimes
 
 **Runtimes** is not a Settings pane either. It is a page under **Activity**, at the foot

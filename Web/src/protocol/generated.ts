@@ -15275,10 +15275,14 @@ export interface ProjectConnector {
  * A project connector's non-secret settings. Credentials are names in the machine's secret store.
  */
 export interface ProjectConnectorDefinition {
-  kind: "email" | "github" | "googlechat" | "slack" | "whatsapp" | "sentry" | "betterstack";
+  kind: "email" | "github" | "googlechat" | "slack" | "whatsapp" | "sentry" | "betterstack" | "gitlab" | "forgejo" | "bitbucket";
   endpoint: string;
   userSecret: string;
   passwordSecret: string;
+  /** Optional HTTPS server for a self-hosted forge. */
+  server?: string;
+  /** Name of the local account email secret for a provider token that requires it. */
+  identitySecret?: string;
   /** A dedicated Google Chat Pub/Sub subscription. */
   subscription?: string;
 }
@@ -24755,7 +24759,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectBoard: { required: ["name", "url"], optional: ["forge", "key", "site"] },
   ProjectBoardsSet: { required: ["id", "boards"], optional: [] },
   ProjectConnector: { required: ["name", "revision", "definition"], optional: ["topicId"] },
-  ProjectConnectorDefinition: { required: ["kind", "endpoint", "userSecret", "passwordSecret"], optional: ["subscription"] },
+  ProjectConnectorDefinition: { required: ["kind", "endpoint", "userSecret", "passwordSecret"], optional: ["server", "identitySecret", "subscription"] },
   ProjectConnectorEventSource: { required: ["topicId", "provider", "label", "level", "owner", "state"], optional: ["machine"] },
   ProjectConnectorHealth: { required: ["name", "state"], optional: ["missingSecrets"] },
   ProjectConnectorSet: { required: ["project", "name", "revision"], optional: ["definition"] },
