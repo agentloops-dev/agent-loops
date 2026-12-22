@@ -1,13 +1,9 @@
-// Lane and issue leads on the web page (#8106, build step 3 of #7946; the approved UX of #7948):
-// the words and the states of a lead card, the issue lead of each member of a lane, and the
-// members that left a lane since the last read. Behind the person's `lane-leads` flag (#6254).
+// The words and states of an issue lead card (#8106).
 import type { AgentState, LeadTarget, UUID, WorkLead, WorkLeadAnswer, WorkLeadClaim, WorkStartLead } from "../protocol/generated";
 import { agoWords } from "./activity";
 import { leadWords } from "./epicPlan";
 import { routeHash } from "../route";
 import { shortRef } from "./work";
-
-export type LeadKind = "lane" | "issue";
 
 /** The flag the cards are behind. */
 export const leadsFlag = "lane-leads";
@@ -48,9 +44,9 @@ export function startFailed(message: string, before: WorkLead | undefined): Lead
   return { kind: "failed", problem: message, before };
 }
 
-export const startWords = (kind: LeadKind) => kind === "lane" ? "Start lane lead" : "Start issue lead";
-export const openWords = (kind: LeadKind) => kind === "lane" ? "Open lane lead" : "Open issue lead";
-export const noLeadWords = (kind: LeadKind) => kind === "lane" ? "No lane lead" : "No issue lead";
+export const startWords = "Start issue lead";
+export const openWords = "Open issue lead";
+export const noLeadWords = "No issue lead";
 export const startingWords = "Starting…";
 export const requestingWords = "Requesting a session";
 export const openQueuedWords = "Open queued session";
@@ -70,15 +66,6 @@ export function leadLine(lead: WorkLead, machine: string | undefined, chat: Agen
 
 /** "Could not start the lead. <why>" */
 export const failedWords = (problem: string) => `Could not start the lead. ${problem}`;
-
-/** A member row's issue lead (#8106, #8448): the Open button only where this page can open the chat (`opens`), and
- *  words beside it or in its place: "No issue lead", "Queued · Waiting for a place", or the card's line, "Session on
- *  Mac Studio" or "Session on another machine", when the lead's chat is not on this page. */
-export function memberLead(lead: WorkLead | undefined, opens: boolean, machine: string | undefined): { open: boolean; words?: string } {
-  if (!lead || lead.state === "ended") return { open: false, words: noLeadWords("issue") };
-  if (waits(lead)) return { open: opens, words: leadLine(lead, machine, undefined) };
-  return opens ? { open: true } : { open: false, words: leadLine(lead, machine, undefined) };
-}
 
 /** "Last update 2 minutes ago", and "Refreshing · " before it while a read is out. */
 export function updateWords(reading: boolean, at: number | undefined, now = Date.now()): string | undefined {
@@ -148,16 +135,7 @@ export function claimsOf(answer: WorkLeadAnswer | undefined): WorkLeadClaim[] {
     ...answer.conflicts.map(({ session, machine, state }) => ({ session, machine, state }))];
 }
 
-/** The target's name for "Leading <target>": an issue's "#12", or a lane's name. */
-export function leadTargetName(target: LeadTarget): string {
-  if (target.kind === "issue") return shortRef(target.ref);
-  const hash = target.ref.indexOf("#");
-  return hash >= 0 ? target.ref.slice(hash + 1) : target.ref;
-}
-
-/** Where "Leading <target>" opens in Work: the issue's page, or the ready work list. */
-export function leadTargetHref(target: LeadTarget): string {
-  return target.kind === "issue"
-    ? routeHash({ nav: "work", section: "issue", item: target.ref })
-    : routeHash({ nav: "work", section: "next" });
-}
+/** The issue's short ref and its Work page for the "Leading" link. */
+export const leadTargetName = (target: LeadTarget): string => shortRef(target.ref);
+export const leadTargetHref = (target: LeadTarget): string =>
+  routeHash({ nav: "work", section: "issue", item: target.ref });

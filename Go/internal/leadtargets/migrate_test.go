@@ -145,7 +145,7 @@ func TestEnrollKeepsAPersonsChoice(t *testing.T) {
 	if lead, _, err := l.Reserve(ctx, "mac", issue(3), uuid(1), ""); err != nil || !lead.Autopilot || !lead.AutopilotSet {
 		t.Fatalf("a start dropped the choice: %+v %v", lead, err)
 	}
-	if _, err := l.Enroll(ctx, Target{Kind: KindLane, Ref: "github:lane:acme/app#x"}, true, false); !errors.Is(err, ErrInvalid) {
+	if _, err := l.Enroll(ctx, Target{Kind: "lane", Ref: "github:lane:acme/app#x"}, true, false); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("a lane enrolled: %v", err)
 	}
 }

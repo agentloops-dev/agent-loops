@@ -105,7 +105,6 @@ public enum DaemonAPI {
         public static let agentsSetRefs = "agents/setRefs"
         public static let agentsSetPriority = "agents/setPriority"
         /// Under a lead, at the top or back under the starter (#7538, spec 7535).
-        public static let agentsSetParent = "agents/setParent"
         public static let agentsPrompt = "agents/prompt"
         public static let agentsUnqueue = "agents/unqueue"
         /// New words for the person's queued prompt, in its place in the queue (#1552).
@@ -588,6 +587,7 @@ public enum DaemonAPI {
         /// An agent has asked that a file be shown. Unlike a suggested prompt, which
         /// goes on the agent's record, this is an event: a window that is not there to
         /// hear it has missed nothing, because the moment it was about has passed.
+        public static let agentArtifactPublished = "agent/artifactPublished"
         public static let agentShowFile = "agent/showFile"
         /// A chat has joined or left the queue to be picked back up after a restart.
         /// Like `agent/showFile` this is an event and not a field on the record: the
@@ -1358,8 +1358,7 @@ public enum DaemonAPI {
         /// The line the control plane made when Auto picked this machine (#5375): the
         /// session's chat says it first.
         public var autoChose: String?
-        /// The lead the new session works under from its start (#7538), with the checks of
-        /// `agents/setParent`. Nil: under its starter, as before.
+        /// The lead the new session works under from its start (#7538). Nil uses its starter.
         public var parentID: UUID?
 
         public init(runtimeID: String, cwd: URL, prompt: String,
@@ -1552,22 +1551,6 @@ public enum DaemonAPI {
         public init(agentID: UUID, priority: SessionPriority?) {
             self.agentID = agentID
             self.priority = priority
-        }
-    }
-
-    /// agents/setParent (#7538): `placement` "under" needs `parentID`; `expectedRevision` is
-    /// the child's revision the client saw, and a later one refuses with changedElsewhere.
-    public struct SetParentRequest: Codable, Sendable {
-        public var agentID: UUID
-        public var placement: String
-        public var parentID: UUID?
-        public var expectedRevision: Int?
-
-        public init(agentID: UUID, placement: SessionPlacement, expectedRevision: Int? = nil) {
-            self.agentID = agentID
-            self.placement = placement.wire
-            self.parentID = placement.leadID
-            self.expectedRevision = expectedRevision
         }
     }
 
@@ -2941,7 +2924,7 @@ public enum DaemonAPI {
         /// A change another copy of the control plane made first: the store refused this
         /// one's write, and nothing was changed. Try again (058, contracts/store.md).
         public static let changedElsewhere = -32093
-        /// agents/setParent and a start with a parent (#7538): the lead is not on this host,
+        /// A start with a parent (#7538): the lead is not on this host,
         /// or is archived.
         public static let parentNotFound = -32112
         /// The parent has no `lead` label.

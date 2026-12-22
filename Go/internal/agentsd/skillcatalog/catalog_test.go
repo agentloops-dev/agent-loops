@@ -170,12 +170,3 @@ func TestTheFolderLockKeepsPersonasApartFromSkills(t *testing.T) {
 		t.Fatal(string(b))
 	}
 }
-
-func TestOnlyTopLevelPersonaFilesAreListed(t *testing.T) {
-	got := PersonaFiles([]TreeEntry{{Path: "personas/a.md", Type: "blob"}, {Path: "personas/x/b.md", Type: "blob"},
-		{Path: "personas/.hidden.md", Type: "blob"}, {Path: "personas/c.txt", Type: "blob"}, {Path: "personas/l.md", Type: "blob", Mode: "120000"},
-		{Path: "other/personas/d.md", Type: "blob"}})
-	if len(got) != 1 || got[0].ID != "a" {
-		t.Fatalf("%+v", got)
-	}
-}

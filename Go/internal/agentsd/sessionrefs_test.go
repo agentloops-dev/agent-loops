@@ -146,7 +146,11 @@ func TestSessionRefsStartOnAnotherRepo(t *testing.T) {
 	epic := wire.ForgeItem{Node: remote.issue(12), Title: "Epic"}
 	r := autopilotLeadRequest(folder, epic, "")
 	r.RuntimeID = "codex"
-	id, err := d.startFor(r, startedBy{owner: wire.SessionLabelOwnerAgent})
+	target, ok := leadStartTarget(&r)
+	if !ok {
+		t.Fatal("Autopilot start has no issue target")
+	}
+	id, err := d.startFor(r, startedBy{owner: wire.SessionLabelOwnerAgent, leadTarget: &target})
 	if err != nil {
 		t.Fatal(err)
 	}

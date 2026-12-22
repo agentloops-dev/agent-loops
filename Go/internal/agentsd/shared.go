@@ -985,10 +985,6 @@ func sharedOtherFiles(shared string, appOwned map[string]bool) []wire.SharedOthe
 		name := e.Name()
 		switch {
 		case covered[name]:
-		case name == "personas":
-			for _, p := range visibleNames(filepath.Join(shared, name)) {
-				files = append(files, wire.SharedOtherFile{Path: "personas/" + p, Kind: wire.SharedOtherFileKindPersona})
-			}
 		case name == ".git":
 			files = append(files, wire.SharedOtherFile{Path: name, Kind: wire.SharedOtherFileKindGit})
 		case name == ".skill-lock.json" || name == mcpcatalog.SignInFileName:

@@ -4,6 +4,7 @@ import SwiftUI
 
 struct ProjectArtifactViewer: View {
     @State var artifact: DaemonAPI.StoredArtifact
+    let compact: Bool
     let project: String
     let client: DaemonClient
     let cache: ProjectArtifactCache
@@ -11,13 +12,14 @@ struct ProjectArtifactViewer: View {
     let revoke: () async -> Void
     let openLinked: (DaemonAPI.StoredArtifact, String, DaemonAPI.ArtifactRead) -> Void
 
-    init(artifact: DaemonAPI.StoredArtifact, pinned: String?, lineageOpen: Bool, project: String,
+    init(artifact: DaemonAPI.StoredArtifact, pinned: String?, lineageOpen: Bool, compact: Bool, project: String,
          client: DaemonClient, cache: ProjectArtifactCache, checkoutBranch: @escaping () async -> String?,
          revoke: @escaping () async -> Void,
          openLinked: @escaping (DaemonAPI.StoredArtifact, String, DaemonAPI.ArtifactRead) -> Void) {
         _artifact = State(initialValue: artifact)
         _selected = State(initialValue: pinned)
         _lineageOpen = State(initialValue: lineageOpen)
+        self.compact = compact
         self.project = project
         self.client = client
         self.cache = cache
@@ -26,6 +28,7 @@ struct ProjectArtifactViewer: View {
         self.openLinked = openLinked
     }
 
+    @State private var showingHistory = false
     @State private var branch: String?
     @State private var folderBranch: String?
     @State private var choosingBranch = true
@@ -104,15 +107,30 @@ struct ProjectArtifactViewer: View {
                     Button("Retry") { retry += 1 }.buttonStyle(.paper)
                 }
             }
-            actions
+            if compact {
+                ScrollView(.horizontal) { actions }
+                    .scrollIndicators(.hidden)
+            } else {
+                actions
+            }
             if competingHeads.count > 1 {
                 PaneBanner(tone: .attention, branch.map { "Competing versions on \($0)" } ?? "Competing versions",
                            detail: "Select a version to review its contents.")
             }
-            HStack(alignment: .top, spacing: 12) {
-                content.frame(maxWidth: .infinity, maxHeight: .infinity)
-                Divider()
-                history.frame(width: 198)
+            if compact {
+                Button(showingHistory ? "Preview" : "Versions") { showingHistory.toggle() }
+                    .buttonStyle(.paper)
+                if showingHistory {
+                    history
+                } else {
+                    content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            } else {
+                HStack(alignment: .top, spacing: 12) {
+                    content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Divider()
+                    history.frame(width: 198)
+                }
             }
         }
         .task { await selectInitialBranch() }
@@ -310,6 +328,7 @@ struct ProjectArtifactViewer: View {
             List(versions) { entry in
                 Button {
                     selected = entry.ref
+                    showingHistory = false
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(historyTitle(entry)).fontWeight(.medium)

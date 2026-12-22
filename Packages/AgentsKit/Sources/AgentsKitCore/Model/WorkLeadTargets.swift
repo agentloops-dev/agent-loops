@@ -1,9 +1,9 @@
 import Foundation
 
-/// Lane and issue lead targets (#8105, #7946): the web page reads and starts them (#8106), so
+/// Issue lead targets (#8105, #7946): the web page reads and starts them (#8106), so
 /// WebSignatures names their types. The Mac's link to the web page is #7949.
 public extension DaemonAPI {
-    /// What a lead leads: a lane (kind `lane`) or an issue (kind `issue`), by its full ref.
+    /// What a lead leads: an issue (kind `issue`), by its full ref.
     struct LeadTarget: Codable, Sendable, Hashable {
         public let kind: String
         public let ref: String

@@ -18,148 +18,52 @@ func seededLead(t *testing.T, d *Daemon, cwd, title string) wire.Agent {
 	})
 }
 
-func under(child, parent wire.UUID) map[string]any {
-	return map[string]any{"agentID": child, "placement": "under", "parentID": parent}
-}
-
-func TestSetParentChecks(t *testing.T) {
+// An older client cannot change an existing parent after a host upgrade (#10000).
+func TestSetParentRemoved(t *testing.T) {
 	t.Parallel()
-
-	d, c := start(t, t.TempDir())
-	defer d.Shutdown()
-	dir := t.TempDir()
-	a, b := seededLead(t, d, dir, "Lead A"), seededLead(t, d, dir, "Lead B")
-	plain := seeded(t, d, dir, nil)
-	child := seeded(t, d, dir, nil)
-	n := 0
-	refused := func(params map[string]any, code int) {
-		t.Helper()
-		n++
-		if e := c.callError(t, n, "agents/setParent", params); e == nil || e.Code != code {
-			t.Fatalf("%v: %+v, want %d", params, e, code)
-		}
-	}
-	ok := func(params map[string]any) wire.Agent {
-		t.Helper()
-		n++
-		var got wire.Agent
-		mustUnmarshal(t, c.call(t, n, "agents/setParent", params), &got)
-		return got
-	}
-	if got := ok(under(child.ID, plain.ID)); got.Parent == nil || got.Parent.ID == nil || *got.Parent.ID != plain.ID {
-		t.Fatalf("plain parent: %+v", got.Parent)
-	}
-	refused(under(child.ID, store.NewUUID()), wire.FailureParentNotFound)
-	refused(under(a.ID, a.ID), wire.FailureParentCycle)
-	got := ok(under(b.ID, a.ID))
-	if got.Parent == nil || got.Parent.ID == nil || *got.Parent.ID != a.ID || got.Parent.SetBy != wire.SessionParentSetByPerson {
-		t.Fatalf("%+v", got.Parent)
-	}
-	// A under B, with B under A, is a cycle.
-	refused(under(a.ID, b.ID), wire.FailureParentCycle)
-	// A stale revision is refused.
-	stale := int64(1)
-	refused(map[string]any{"agentID": child.ID, "placement": "top", "expectedRevision": stale}, wire.FailureChangedElsewhere)
-	// At the top, and back under the starter.
-	if got := ok(map[string]any{"agentID": child.ID, "placement": "top"}); got.Parent == nil || got.Parent.ID != nil {
-		t.Fatalf("%+v", got.Parent)
-	}
-	if got := ok(map[string]any{"agentID": child.ID, "placement": "starter"}); got.Parent != nil {
-		t.Fatalf("%+v", got.Parent)
-	}
-	// An archived lead is not a parent.
-	d.change(a.ID, func(x *wire.Agent) {
-		r := wire.AgentArchivedReasonByUser
-		x.State, x.ArchivedReason = wire.AgentStateArchived, &r
-	})
-	refused(under(child.ID, a.ID), wire.FailureParentNotFound)
-}
-
-func TestRestoreStarterRefusesCycle(t *testing.T) {
-	t.Parallel()
-
-	d, c := start(t, t.TempDir())
-	defer d.Shutdown()
-	dir := t.TempDir()
-	starter := seeded(t, d, dir, nil)
+	root, dir := t.TempDir(), t.TempDir()
+	d, _ := start(t, root)
 	lead := seededLead(t, d, dir, "Lead")
-	d.change(lead.ID, func(a *wire.Agent) { a.StartedByAgent = &starter.ID })
-	c.call(t, 1, "agents/setParent", map[string]any{"agentID": lead.ID, "placement": "top"})
-	c.call(t, 2, "agents/setParent", under(starter.ID, lead.ID))
-
-	ids := []wire.UUID{starter.ID, lead.ID}
-	before := make([]*wire.Agent, len(ids))
-	transcripts := make([][]wire.TranscriptEntry, len(ids))
-	for i, id := range ids {
-		before[i] = d.Store.Agent(id)
-		var err error
-		transcripts[i], _, err = d.Store.Transcript(id, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
+	other := seededLead(t, d, dir, "Other")
+	child := seeded(t, d, dir, func(a *wire.Agent) {
+		a.Parent = &wire.SessionParent{ID: &lead.ID, SetAt: now(), SetBy: wire.SessionParentSetByPerson}
+	})
+	d.Shutdown()
+	host, c := start(t, root)
+	defer host.Shutdown()
+	before := host.Store.Agent(child.ID)
+	if before == nil || before.Parent == nil || before.Parent.ID == nil || *before.Parent.ID != lead.ID {
+		t.Fatal("restart lost the stored lead")
 	}
-	restore := map[string]any{"agentID": lead.ID, "placement": "starter"}
-	if err := c.callError(t, 3, "agents/setParent", restore); err == nil || err.Code != wire.FailureParentCycle {
-		t.Fatalf("restore starter: %+v, want cycle refusal", err)
-	}
-	for i, id := range ids {
-		if got := d.Store.Agent(id); !reflect.DeepEqual(got, before[i]) {
-			t.Errorf("refusal changed the record for %s", id)
+	for i, placement := range []string{"under", "top", "starter"} {
+		params := map[string]any{"agentID": child.ID, "placement": placement}
+		if placement == "under" {
+			params["parentID"] = other.ID
 		}
-		if got, _, err := d.Store.Transcript(id, 0); err != nil || !reflect.DeepEqual(got, transcripts[i]) {
-			t.Errorf("refusal changed the transcript for %s: %v", id, err)
+		if e := c.callError(t, i+1, "agents/setParent", params); e == nil || e.Code != -32601 {
+			t.Fatalf("%s: expected method not found, got %v", placement, e)
 		}
-	}
-
-	// Break the cycle and restore under a starter with no lead label.
-	c.call(t, 4, "agents/setParent", map[string]any{"agentID": starter.ID, "placement": "top"})
-	c.call(t, 5, "agents/setParent", restore)
-	if got, ok := d.Store.ParentOf(lead.ID); !ok || got != starter.ID {
-		t.Fatalf("restored parent: %s, want %s", got, starter.ID)
+		if got := host.Store.Agent(child.ID); got == nil || !reflect.DeepEqual(got.Parent, before.Parent) {
+			t.Fatalf("%s changed the stored parent", placement)
+		}
 	}
 }
 
-func TestSetParentDepthAndChildLimits(t *testing.T) {
+func TestStartParentDepthAndChildLimits(t *testing.T) {
 	t.Parallel()
-
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := t.TempDir()
-	// A chain of 6 levels: the most.
-	chain := []wire.Agent{seededLead(t, d, dir, "L0")}
+	last := seededLead(t, d, dir, "L0").ID
 	for i := 1; i < parentLevelsMost; i++ {
-		l := seededLead(t, d, dir, "L")
-		if _, err := d.setParent(wire.SetParentRequest{AgentID: l.ID, Placement: wire.SessionPlacementUnder, ParentID: &chain[i-1].ID}, wire.SessionParentSetByPerson); err != nil {
-			t.Fatalf("level %d: %v", i, err)
-		}
-		chain = append(chain, l)
+		last = seeded(t, d, dir, func(a *wire.Agent) {
+			if err := d.startUnder(a, last, now()); err != nil {
+				t.Fatalf("level %d: %v", i, err)
+			}
+		}).ID
 	}
-	leaf := seeded(t, d, dir, nil)
-	last := chain[len(chain)-1].ID
-	if _, err := d.setParent(wire.SetParentRequest{AgentID: leaf.ID, Placement: wire.SessionPlacementUnder, ParentID: &last}, wire.SessionParentSetByPerson); err == nil || err.(*Error).Code != wire.FailureParentTooDeep {
+	if err := d.startUnder(&wire.Agent{}, last, now()); err == nil || err.(*Error).Code != wire.FailureParentTooDeep {
 		t.Fatalf("7 levels: %v", err)
-	}
-	legacy := seeded(t, d, dir, func(a *wire.Agent) {
-		a.StartedByAgent = &chain[0].ID
-		a.Persona = chain[0].Persona
-		a.Parent = &wire.SessionParent{SetAt: now(), SetBy: wire.SessionParentSetByPerson}
-	})
-	restore := wire.SetParentRequest{AgentID: legacy.ID, Placement: wire.SessionPlacementStarter}
-	// The starter is at the top, but the restored branch would be seven levels deep.
-	if _, err := d.setParent(wire.SetParentRequest{AgentID: chain[1].ID, Placement: wire.SessionPlacementUnder, ParentID: &legacy.ID}, wire.SessionParentSetByPerson); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.setParent(restore, wire.SessionParentSetByPerson); err == nil || err.(*Error).Code != wire.FailureParentTooDeep {
-		t.Fatalf("restore starter with subtree: %v", err)
-	}
-	// A lead moves with its subtree: L1 (with 4 levels below) under a new top lead is too deep
-	// only when the sum is over 6.
-	top := seededLead(t, d, dir, "Top")
-	if _, err := d.setParent(wire.SetParentRequest{AgentID: chain[1].ID, Placement: wire.SessionPlacementUnder, ParentID: &top.ID}, wire.SessionParentSetByPerson); err != nil {
-		t.Fatalf("subtree of 5 under a top lead: %v", err)
-	}
-	if p, _ := d.Store.ParentOf(chain[5].ID); p != chain[4].ID {
-		t.Fatalf("the subtree did not go with its lead: %s", p)
 	}
 	// 100 live children, the most.
 	full := seededLead(t, d, dir, "Full")
@@ -169,11 +73,6 @@ func TestSetParentDepthAndChildLimits(t *testing.T) {
 			a.Parent = &wire.SessionParent{ID: &id, SetAt: now(), SetBy: wire.SessionParentSetByPerson}
 		})
 	}
-	one := seeded(t, d, dir, nil)
-	if _, err := d.setParent(wire.SetParentRequest{AgentID: one.ID, Placement: wire.SessionPlacementUnder, ParentID: &full.ID}, wire.SessionParentSetByPerson); err == nil || err.(*Error).Code != wire.FailureParentFull {
-		t.Fatalf("101st: %v", err)
-	}
-	// A new session under it is refused the same way.
 	if _, err := d.start(&wire.StartRequest{RuntimeID: "claude", Cwd: store.FolderURL(dir), Prompt: "hi", Attachments: []wire.Attachment{},
 		AdditionalDirectories: []wire.URL{}, McpServers: []wire.MCPServer{}, ParentID: &full.ID}); err == nil || err.(*Error).Code != wire.FailureParentFull {
 		t.Fatalf("start under a full lead: %v", err)
@@ -190,49 +89,29 @@ func pendingOf(d *Daemon, id wire.UUID) []wire.ParentNotice {
 
 func TestParentNoticesCoalesce(t *testing.T) {
 	t.Parallel()
+	var child, lead wire.Agent
+	first, second, id := store.NewUUID(), store.NewUUID(), store.NewUUID()
+	addChildNotice(&child, "", false, first, true, now())
+	addChildNotice(&child, first, true, second, true, now())
+	if p := child.ParentNotices.Pending; len(p) != 1 || p[0].About != second || p[0].Was != nil {
+		t.Fatalf("child: %+v", p)
+	}
+	addChildNotice(&child, second, true, "", false, now())
+	addLeadNotice(&lead, id, wire.ParentNoticeChangeJoined, now())
+	addLeadNotice(&lead, id, wire.ParentNoticeChangeLeft, now())
+	if child.ParentNotices != nil || lead.ParentNotices != nil {
+		t.Fatal("opposite notices did not cancel")
+	}
+}
 
-	d, _ := start(t, t.TempDir())
-	defer d.Shutdown()
-	dir := t.TempDir()
-	a, b := seededLead(t, d, dir, "Lead A"), seededLead(t, d, dir, "Lead B")
-	child := seeded(t, d, dir, nil)
-	move := func(p *wire.UUID) {
-		t.Helper()
-		r := wire.SetParentRequest{AgentID: child.ID, Placement: wire.SessionPlacementStarter}
-		if p != nil {
-			r.Placement, r.ParentID = wire.SessionPlacementUnder, p
-		}
-		if _, err := d.setParent(r, wire.SessionParentSetByPerson); err != nil {
-			t.Fatal(err)
-		}
-	}
-	move(&a.ID)
-	move(&b.ID)
-	// The child is told once, of B; A's joined and left cancel; B is told it joined.
-	if p := pendingOf(d, child.ID); len(p) != 1 || p[0].Change != wire.ParentNoticeChangeParent || p[0].About != b.ID || p[0].Was != nil {
-		t.Fatalf("child %+v", p)
-	}
-	if p := pendingOf(d, a.ID); len(p) != 0 {
-		t.Fatalf("A %+v", p)
-	}
-	if p := pendingOf(d, b.ID); len(p) != 1 || p[0].Change != wire.ParentNoticeChangeJoined {
-		t.Fatalf("B %+v", p)
-	}
-	// Back where it began: nobody is told anything.
-	move(nil)
-	if p := pendingOf(d, child.ID); len(p) != 0 {
-		t.Fatalf("child after the drag back %+v", p)
-	}
-	if p := pendingOf(d, b.ID); len(p) != 0 {
-		t.Fatalf("B after the drag back %+v", p)
-	}
-	// The same placement again changes nothing.
-	move(&a.ID)
-	rev := d.Store.Agent(child.ID).Revision
-	move(&a.ID)
-	if got := d.Store.Agent(child.ID).Revision; *got != *rev {
-		t.Fatal("a no-op wrote the record")
-	}
+// Seed the parent and pending notices that an older host saved before the upgrade.
+func seedParentNotices(d *Daemon, child, lead wire.UUID) {
+	at := now()
+	d.change(child, func(a *wire.Agent) {
+		a.Parent = &wire.SessionParent{ID: &lead, SetAt: at, SetBy: wire.SessionParentSetByPerson}
+		addChildNotice(a, "", false, lead, true, at)
+	})
+	d.change(lead, func(a *wire.Agent) { addLeadNotice(a, child, wire.ParentNoticeChangeJoined, at) })
 }
 
 func TestParentNoticesBound(t *testing.T) {
@@ -257,9 +136,7 @@ func TestParentNoticeGoesWithTheNextTurnOnce(t *testing.T) {
 	dir := t.TempDir()
 	lead := seededLead(t, d, dir, "The lead")
 	child := seeded(t, d, dir, nil)
-	if _, err := d.setParent(wire.SetParentRequest{AgentID: child.ID, Placement: wire.SessionPlacementUnder, ParentID: &lead.ID}, wire.SessionParentSetByPerson); err != nil {
-		t.Fatal(err)
-	}
+	seedParentNotices(d, child.ID, lead.ID)
 	c.call(t, 1, "agents/prompt", map[string]any{"agentID": child.ID, "text": "say your brief", "from": "person"})
 	waitFor(t, "the child's turn", func() bool { return strings.Contains(agentMessages(d, child.ID), "Before:") })
 	if said := agentMessages(d, child.ID); !strings.Contains(said, "You now work under “The lead”") {
@@ -292,9 +169,7 @@ func TestParentNoticesAcrossARestart(t *testing.T) {
 	answered := seeded(t, d, dir, nil)
 	cutOff := seeded(t, d, dir, nil)
 	for _, id := range []wire.UUID{pending.ID, answered.ID, cutOff.ID} {
-		if _, err := d.setParent(wire.SetParentRequest{AgentID: id, Placement: wire.SessionPlacementUnder, ParentID: &lead.ID}, wire.SessionParentSetByPerson); err != nil {
-			t.Fatal(err)
-		}
+		seedParentNotices(d, id, lead.ID)
 	}
 	// Two turns took their notices; one runtime answered before the host went.
 	for _, id := range []wire.UUID{answered.ID, cutOff.ID} {
@@ -336,9 +211,7 @@ func TestDeletedLeadLetsGoOfItsChildren(t *testing.T) {
 	dir := t.TempDir()
 	lead := seededLead(t, d, dir, "The lead")
 	child := seeded(t, d, dir, nil)
-	if _, err := d.setParent(wire.SetParentRequest{AgentID: child.ID, Placement: wire.SessionPlacementUnder, ParentID: &lead.ID}, wire.SessionParentSetByPerson); err != nil {
-		t.Fatal(err)
-	}
+	seedParentNotices(d, child.ID, lead.ID)
 	d.change(child.ID, func(a *wire.Agent) { a.ParentNotices = nil })
 	d.change(lead.ID, func(a *wire.Agent) {
 		r := wire.AgentArchivedReasonByUser
@@ -367,6 +240,9 @@ func TestStartUnderALead(t *testing.T) {
 	lead := seededLead(t, d, dir, "The lead")
 	var id wire.UUID
 	mustUnmarshal(t, c.call(t, 1, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + dir, "prompt": "say your brief", "parentID": lead.ID}), &id)
+	if parent, ok := d.Store.ParentOf(id); !ok || parent != lead.ID {
+		t.Fatalf("child indexed under %s, want %s", parent, lead.ID)
+	}
 	waitFor(t, "the turn", func() bool { return strings.Contains(agentMessages(d, id), "Before:") })
 	if said := agentMessages(d, id); !strings.Contains(said, "you work under “The lead”") {
 		t.Fatalf("%s", said)

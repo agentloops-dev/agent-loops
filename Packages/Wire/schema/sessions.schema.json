@@ -222,7 +222,12 @@
           "$ref": "core.schema.json#/definitions/UUID"
         },
         "persona": {
-          "type": "string"
+          "type": "string",
+          "description": "Historical persona identifier. New starts ignore it."
+        },
+        "autopilotLane": {
+          "type": "boolean",
+          "description": "Marks a lane started by Autopilot for project limits."
         },
         "restartPickUps": {
           "type": "integer"
@@ -1584,15 +1589,6 @@
         "agent"
       ]
     },
-    "SessionPlacement": {
-      "type": "string",
-      "description": "under: under parentID; top: at the top, the starter ignored; starter: back under its starter (parent cleared).",
-      "enum": [
-        "under",
-        "top",
-        "starter"
-      ]
-    },
     "SessionPriority": {
       "type": "string",
       "enum": [
@@ -1776,34 +1772,6 @@
       ],
       "additionalProperties": false
     },
-    "SetParentRequest": {
-      "type": "object",
-      "description": "agents/setParent (#7538).",
-      "properties": {
-        "project": {
-          "type": "string",
-          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
-        },
-        "agentID": {
-          "$ref": "core.schema.json#/definitions/UUID"
-        },
-        "placement": {
-          "$ref": "#/definitions/SessionPlacement"
-        },
-        "parentID": {
-          "$ref": "core.schema.json#/definitions/UUID"
-        },
-        "expectedRevision": {
-          "type": "integer",
-          "description": "The child's revision the client saw; a later one refuses with changedElsewhere."
-        }
-      },
-      "required": [
-        "agentID",
-        "placement"
-      ],
-      "additionalProperties": false
-    },
     "SetPriorityRequest": {
       "type": "object",
       "description": "agents/setPriority (#5847): the priority set on a session; with no priority (absent or null), the setting is cleared and the session follows its issue again (\"From issue\").",
@@ -1975,7 +1943,12 @@
           "description": "The priority set on the new session (#5847), as agents/setPriority sets it; absent, it follows its issue, then its starter."
         },
         "persona": {
-          "type": "string"
+          "type": "string",
+          "description": "Historical persona identifier. New starts ignore it."
+        },
+        "autopilotLane": {
+          "type": "boolean",
+          "description": "Marks a lane started by Autopilot for project limits."
         },
         "levels": {
           "$ref": "core.schema.json#/definitions/Levels",
@@ -2006,7 +1979,7 @@
         },
         "parentID": {
           "$ref": "core.schema.json#/definitions/UUID",
-          "description": "Puts the new session under this parent, with the checks of agents/setParent: a live session on this host, within the depth and child limits."
+          "description": "Puts the new session under this parent: a live session on this host, within the depth and child limits."
         },
         "worksOn": {
           "type": "array",

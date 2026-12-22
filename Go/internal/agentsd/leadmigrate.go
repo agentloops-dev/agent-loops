@@ -16,17 +16,12 @@ import (
 // issue. Each machine brings its old leads of a scope in once (importLegacyLeads), with their
 // session IDs, runtimes, links, queued work and transcripts as they are: only the record of who
 // leads the issue is new. When every machine of the scope has, the scope cuts over. From then
-// on the old start paths are fenced (fencedLeadStart), and Autopilot reads and starts leads
+// Autopilot reads and starts leads
 // through the records (autopilotTargets). A second claim on a target is kept as a conflict, with
 // both sessions, until a person confirms one lead (work/confirm-lead).
 
-// leadStartTarget is the issue a lead start leads: a start with the Lead persona that works on
-// an issue (#9857; before #9848, an older client's label lead said so too). ok is false for any
-// other start.
+// leadStartTarget extracts the issue from a dedicated Autopilot lead request.
 func leadStartTarget(r *wire.StartRequest) (wire.LeadTarget, bool) {
-	if deref(r.Persona) != leadPersona {
-		return wire.LeadTarget{}, false
-	}
 	for _, ref := range r.WorksOn {
 		if ref.Key.ItemKind == "issue" {
 			t := wire.LeadTarget{Kind: leadtargets.KindIssue, Ref: refNode(&ref).Ref}
@@ -159,47 +154,6 @@ func (d *Daemon) importLeadBatch(scope admissionScope, entries []leadtargets.Imp
 
 // scopeCutOver says whether the scope has cut over, from the authority, else from what this
 // daemon saw before (an authority that cannot be reached does not undo a cutover).
-func (d *Daemon) scopeCutOver(scope admissionScope) bool {
-	d.leads.mu.Lock()
-	defer d.leads.mu.Unlock()
-	if d.reconcileLeadScope(scope) {
-		d.leads.setCut(scope.key)
-		return true
-	}
-	return d.leads.wasCut(scope.key)
-}
-
-// fencedLeadStart is an old lead start (Start lead from an older client, start_session, any
-// start labelled lead that works on an issue) once its scope has cut over: it goes through the
-// target's one reservation, and the lead already there or queued is the answer. handled is false
-// for a start that is not a lead's, or one in a scope that has not cut over: it is made as
-// before.
-func (d *Daemon) fencedLeadStart(r *wire.StartRequest, by startedBy) (id wire.UUID, handled bool, err error) {
-	target, ok := leadStartTarget(r)
-	if !ok {
-		return "", false, nil
-	}
-	folder := store.FolderPath(r.Cwd)
-	scope := d.admissionScope(folder)
-	if !d.scopeCutOver(scope) {
-		return "", false, nil
-	}
-	request := store.NewUUID()
-	if r.RequestID != nil {
-		request = *r.RequestID
-	}
-	out, err := d.startLeadThrough(folder, target, leadtargets.Target{Kind: target.Kind, Ref: target.Ref}, request, *r, by, d.startFor)
-	switch {
-	case err != nil:
-		return "", true, err
-	case out.Refusal != nil:
-		return "", true, &Error{Code: wire.FailureNotAllowed, Message: out.Refusal.Message}
-	case out.Lead == nil:
-		return "", true, &Error{Code: CodeInternal, Message: "The lead was not started."}
-	}
-	return out.Lead.Session, true, nil
-}
-
 // workConfirmLead is Confirm existing lead: session becomes the target's one lead.
 func (d *Daemon) workConfirmLead(r wire.WorkConfirmLeadRequest) (wire.WorkLeadAnswer, error) {
 	folder := store.FolderPath(r.Folder)
@@ -248,9 +202,6 @@ func (d *Daemon) workSetIssueLeadAutopilot(r wire.WorkSetIssueLeadAutopilotReque
 	t, refused := d.leadTargetOf(r.Target, false)
 	if refused != nil {
 		return wire.WorkLeadAnswer{}, Invalid("work/set-issue-lead-autopilot: %s", refused.Message)
-	}
-	if t.Kind != leadtargets.KindIssue {
-		return wire.WorkLeadAnswer{}, Invalid("work/set-issue-lead-autopilot: Autopilot starts issue leads; a lane's lead starts by request.")
 	}
 	scope := d.admissionScope(folder)
 	d.leads.mu.Lock()
@@ -385,7 +336,7 @@ func (d *Daemon) autopilotTargetEpicOf(folder string, r wire.ForgeNextRow, rec l
 }
 
 // autopilotStartTarget starts the epic's lead through its target's one reservation, within the
-// folder's limits. started is false when another start (Work, a lane lead, another machine)
+// folder's limits. started is false when another start (Work or another machine)
 // holds the target: id is that lead.
 func (d *Daemon) autopilotStartTarget(folder string, epic *wire.ForgeItem, before wire.UUID) (id wire.UUID, started bool, err error) {
 	target := wire.LeadTarget{Kind: leadtargets.KindIssue, Ref: epic.Node.Ref}

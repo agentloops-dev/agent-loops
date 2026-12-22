@@ -54,7 +54,6 @@ func TestFolderMethodsCheckTheirProject(t *testing.T) {
 		params map[string]any
 	}{
 		{"policy/folder", map[string]any{"folder": url}},
-		{"personas/list", map[string]any{"folder": url}},
 		{"skills/list", map[string]any{"destination": map[string]any{"kind": "folder", "folder": one}}},
 		{"options/remembered", map[string]any{"runtimeID": "claude-code", "cwd": url}},
 	} {

@@ -1,5 +1,9 @@
 # Session parents: a lead or director over a session (#7536, epic #7535)
 
+> Update (#10092, #10000). The clients have no manual parent controls. The host no longer
+> accepts `agents/setParent` or advertises `agents.parent/1`. Stored parents and
+> `agents/start` with `parentID` still apply. The design below records the original proposal.
+
 Spike result: the data model, its storage and access, the wire, cycle prevention, the
 next-turn notices and the flag. Gate 1 of the `epic-lifecycle` skill. It writes no product
 code. #7537 (the wireframes) and #7538 (the daemon and wire) build on it.

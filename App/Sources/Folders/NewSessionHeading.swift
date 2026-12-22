@@ -11,10 +11,6 @@ struct NewSessionHeading: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            ForEach(model.draftPersonas.filter { $0.problem != nil }) { persona in
-                Text("\(persona.id).md: \(persona.problem ?? "")")
-                    .appText(.fine).foregroundStyle(.secondary)
-            }
             if model.draftFolderKey == summary.key,
                model.composingInBackground == startsInBackground,
                let pick = model.draftAutoMachinePick(for: summary.project),

@@ -336,7 +336,7 @@ public extension DaemonAPI {
                 Row(Method.messagesRead, params: MessagesReadRequest.self, result: MessagesRead.self, kind: .hostRequest),
                 Row(Method.messagesReply, params: MessagesReplyRequest.self, result: MessagesReplied.self, kind: .hostRequest),
                 Row(Method.messagesMarkAllRead, params: MessagesMarkAllReadRequest.self, result: MessagesMarkedAllRead.self, kind: .hostRequest),
-                // Lane and issue leads on the web page (#8106, #8107).
+                // Issue leads on the web page (#8106, #8107).
                 Row(Method.workLead, params: WorkLeadRequest.self, result: WorkLeadAnswer.self, kind: .hostRequest),
                 Row(Method.workStartLead, params: WorkStartLeadRequest.self, result: WorkStartLead.self, kind: .hostRequest),
                 Row(Method.workConfirmLead, params: WorkConfirmLeadRequest.self, result: WorkLeadAnswer.self, kind: .hostRequest),
@@ -872,6 +872,8 @@ public extension DaemonAPI {
                 Row(Notification.attentionChanged, params: AttentionNotification.self, result: Empty.self,
                     kind: .hostNotification),
                 Row(Notification.filesChanged, params: FilesChangedNotification.self, result: Empty.self,
+                    kind: .hostNotification),
+                Row(Notification.agentArtifactPublished, params: ArtifactPublishedNotification.self, result: Empty.self,
                     kind: .hostNotification),
                 Row(Notification.agentShowFile, params: ShowFileNotification.self, result: Empty.self,
                     kind: .hostNotification),

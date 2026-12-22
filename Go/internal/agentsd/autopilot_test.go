@@ -142,7 +142,7 @@ func TestAutopilotLeadPlan(t *testing.T) {
 func TestAutopilotLeadRequest(t *testing.T) {
 	t.Parallel()
 	r := autopilotLeadRequest("/x", wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: "o/r#7"}, Title: "Epic"}, "")
-	if r.Worktree != nil || r.RuntimeID != autoRuntimeID || r.Persona == nil || *r.Persona != leadPersona {
+	if r.Worktree != nil || r.RuntimeID != autoRuntimeID || r.Persona != nil {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -251,12 +251,12 @@ func TestAutopilotPauseResume(t *testing.T) {
 }
 
 // A lane's request (#5900): Auto, the forge's prompt, the labels #<n> and lane, the Software
-// Engineer persona, no worktree; with no forge prompt, the issue's title.
+// lane marker, no worktree; with no forge prompt, the issue's title.
 func TestAutopilotLaneRequest(t *testing.T) {
 	t.Parallel()
 	issue := wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: "github:o/r#7"}, Title: "Fix it"}
 	r := autopilotLaneRequest("/x", &issue, &wire.ForgeStart{Prompt: "Work on this."})
-	if r.Worktree != nil || r.RuntimeID != autoRuntimeID || r.Prompt != "Work on this." || r.Persona == nil || *r.Persona != "software-engineer" {
+	if r.Worktree != nil || r.RuntimeID != autoRuntimeID || r.Prompt != "Work on this." || r.Persona != nil || r.AutopilotLane == nil || !*r.AutopilotLane {
 		t.Fatalf("%+v", r)
 	}
 	if r = autopilotLaneRequest("/x", &issue, nil); r.Prompt != "#7: Fix it" {

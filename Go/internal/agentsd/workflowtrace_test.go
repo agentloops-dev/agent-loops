@@ -168,6 +168,7 @@ func TestWorkflowHeldApprovalTrace(t *testing.T) {
 // on the Pause workflow with its triggers off starts a broadcast, the off check leaves it,
 // Turn On keeps it, and Turn Off ends it.
 func TestWorkflowRunNowOffTrace(t *testing.T) {
+	fakeRuntimes(t)
 	tr := &workflowTrace{t: t, scenario: "pause"}
 	d, c, dir, _ := diskSetUp(t, t.TempDir())
 	t.Cleanup(d.Shutdown)
