@@ -11,6 +11,10 @@ export function routesProjectForgeRef(ref: string): boolean {
     .some((provider) => ref.startsWith(`${provider}:`));
 }
 
+export function routesProjectForgeLabelRef(ref: string): boolean {
+  return routesProjectForgeRef(ref) && !ref.startsWith("github:");
+}
+
 /** Only a missing method or a project without a route permits a legacy request. */
 export async function projectForge<M extends ProjectForgeMethod>(store: Store, method: M, params: Params<M>,
   route = true): Promise<Result<M> | undefined> {

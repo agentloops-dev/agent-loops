@@ -55,7 +55,7 @@ func validConfiguredForgeGrant(destination *projectForgeDestination, grant *wire
 func findConfiguredWorkDestination(project *records.Project, scope *projectForgeScope, operation string) (projectForgeDestination, error) {
 	var provider, repository string
 	switch operation {
-	case wire.CallForgeIssue.Name, wire.CallForgePull.Name, wire.CallForgeComment.Name:
+	case wire.CallForgeIssue.Name, wire.CallForgePull.Name, wire.CallForgeComment.Name, wire.CallForgeLabels.Name, wire.CallForgeLabel.Name:
 		ref, err := wire.ParseRef(scope.Node.Ref)
 		if err != nil {
 			return projectForgeDestination{}, fail(invalidParams, "Give a valid forge item reference.")
@@ -164,9 +164,9 @@ func (s *Service) configuredForgeGrantLevel(project *records.Project, host strin
 
 func validConfiguredForgeOperation(operation *wire.ConnectorActionOperation) bool {
 	switch operation.Name {
-	case wire.CallForgeIssues.Name, wire.CallForgePulls.Name, wire.CallForgeIssue.Name, wire.CallForgePull.Name:
+	case wire.CallForgeIssues.Name, wire.CallForgePulls.Name, wire.CallForgeIssue.Name, wire.CallForgePull.Name, wire.CallForgeLabels.Name:
 		return !operation.Writes
-	case wire.CallForgeComment.Name:
+	case wire.CallForgeComment.Name, wire.CallForgeLabel.Name:
 		return operation.Writes
 	default:
 		return false

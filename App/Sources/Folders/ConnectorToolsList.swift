@@ -140,6 +140,8 @@ struct ProjectConnectorGrants: View {
         case pull = "forge/pull"
         case checks = "forge/checks"
         case comment = "forge/comment"
+        case labels = "forge/labels"
+        case label = "forge/label"
         case readMail = "email/read"
         case markMail = "email/mark"
         case moveMail = "email/move"
@@ -164,6 +166,8 @@ struct ProjectConnectorGrants: View {
             case .pull: "Read a pull request"
             case .checks: "Read checks"
             case .comment: "Comment on a pull request"
+            case .labels: "List available labels"
+            case .label: "Change labels"
             case .readMail: "Read messages"
             case .markMail: "Mark a message read or unread"
             case .moveMail: "Move a message"
@@ -193,7 +197,7 @@ struct ProjectConnectorGrants: View {
         }
         var writes: Bool {
             switch self {
-            case .comment, .markMail, .moveMail, .sendChat, .replyChat, .askChat, .askChatThread, .sendSlack, .replySlack,
+            case .comment, .label, .markMail, .moveMail, .sendChat, .replyChat, .askChat, .askChatThread, .sendSlack, .replySlack,
                  .sendWhatsApp, .replyWhatsApp, .templateWhatsApp: true
             default: false
             }
@@ -265,6 +269,7 @@ struct ProjectConnectorGrants: View {
         let actionProvider = ownerAllowed ? "github" : selected.target.provider
         let actions = ConnectorAction.allCases.filter { $0.provider == actionProvider &&
             ($0 != .checks || selected.target.provider == "github") &&
+            (selected.target.provider != "github" || $0 != .labels && $0 != .label) &&
             (!tracker || $0 != .pull && $0 != .pulls) &&
             (selected.target.provider != "azuredevops" || $0 != .issue && $0 != .issues) }
         let chosenAction = actions.contains(action) ? action : (actions.first ?? .issues)

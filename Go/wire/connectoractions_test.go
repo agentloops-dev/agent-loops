@@ -33,3 +33,28 @@ func TestProjectForgeActionRejectsAnItemOutsideItsNamedScope(t *testing.T) {
 		})
 	}
 }
+
+func TestProjectForgeLabelActionsBindTheItemAndMode(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		provider, kind, ref, operation, item string
+		writes                               bool
+	}{
+		{"gitlab", "pr", "gitlab:mr:group/repo#12", CallForgeLabels.Name, "mr:12", false},
+		{"forgejo", "issue", "forgejo:issue:group/repo#12", CallForgeLabel.Name, "issue:12", true},
+		{"bitbucket", "pr", "bitbucket:pr:group/repo#12", CallForgeLabel.Name, "", true},
+		{"github", "issue", "github:issue:group/repo#12", CallForgeLabels.Name, "", false},
+	} {
+		t.Run(tc.ref, func(t *testing.T) {
+			request, err := json.Marshal(ForgeLabelRequest{Node: LineageNode{Kind: tc.kind, Ref: tc.ref}, Add: []string{"reviewed"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			action, ok := ProjectForgeActionScope(tc.provider, tc.operation, request)
+			if ok != (tc.item != "") || action.Operation.Writes != tc.writes ||
+				tc.item != "" && (action.Item == nil || *action.Item != tc.item) {
+				t.Fatalf("unexpected label operation scope: %+v, %t", action, ok)
+			}
+		})
+	}
+}

@@ -68,7 +68,9 @@ func GitHubActionScope(operation string, request json.RawMessage) (ConnectorActi
 }
 
 func ProjectForgeActionScope(provider, operation string, request json.RawMessage) (ConnectorActionUse, bool) {
-	action := ConnectorActionUse{Operation: ConnectorActionOperation{Name: operation, Writes: operation == CallForgeComment.Name}}
+	action := ConnectorActionUse{Operation: ConnectorActionOperation{
+		Name: operation, Writes: operation == CallForgeComment.Name || operation == CallForgeLabel.Name,
+	}}
 	switch operation {
 	case CallForgeChecks.Name:
 		return action, provider == "github"
@@ -76,41 +78,53 @@ func ProjectForgeActionScope(provider, operation string, request json.RawMessage
 		return action, provider != "azuredevops"
 	case CallForgePulls.Name:
 		return action, !ProjectIssueTracker(provider)
-	case CallForgeIssue.Name, CallForgePull.Name, CallForgeComment.Name:
-		var item struct {
-			Node LineageNode `json:"node"`
-		}
-		if json.Unmarshal(request, &item) != nil {
+	case CallForgeIssue.Name, CallForgePull.Name, CallForgeComment.Name, CallForgeLabels.Name, CallForgeLabel.Name:
+		item := projectForgeActionItem(provider, operation, request)
+		if item == "" {
 			return action, false
 		}
-		ref, err := ParseRef(item.Node.Ref)
-		if err != nil || ref.Provider != provider {
-			return action, false
-		}
-		kind := item.Node.Kind
-		if kind != "issue" && kind != "pr" {
-			return action, false
-		}
-		if kind == "issue" && provider == "azuredevops" || kind == "pr" && ProjectIssueTracker(provider) {
-			return action, false
-		}
-		if kind == "pr" && provider == "gitlab" {
-			kind = "mr"
-		}
-		if ref.Type != kind {
-			return action, false
-		}
-		if provider == "linear" || provider == "jira" {
-			team, _, ok := strings.Cut(ref.ID, "-")
-			if !ok || !strings.EqualFold(team, ref.Topic) {
-				return action, false
-			}
-		}
-		action.Item = new(ref.Type + ":" + ref.ID)
+		action.Item = &item
 		return action, true
 	default:
 		return action, false
 	}
+}
+
+func projectForgeActionItem(provider, operation string, request json.RawMessage) string {
+	var item struct {
+		Node LineageNode `json:"node"`
+	}
+	if json.Unmarshal(request, &item) != nil {
+		return ""
+	}
+	ref, err := ParseRef(item.Node.Ref)
+	if err != nil || ref.Provider != provider {
+		return ""
+	}
+	kind := item.Node.Kind
+	if kind != "issue" && kind != "pr" {
+		return ""
+	}
+	if (operation == CallForgeLabels.Name || operation == CallForgeLabel.Name) &&
+		(!ConfiguredProjectForge(provider) || provider == "bitbucket" && kind == "pr") {
+		return ""
+	}
+	if kind == "issue" && provider == "azuredevops" || kind == "pr" && ProjectIssueTracker(provider) {
+		return ""
+	}
+	if kind == "pr" && provider == "gitlab" {
+		kind = "mr"
+	}
+	if ref.Type != kind {
+		return ""
+	}
+	if provider == "linear" || provider == "jira" {
+		team, _, ok := strings.Cut(ref.ID, "-")
+		if !ok || !strings.EqualFold(team, ref.Topic) {
+			return ""
+		}
+	}
+	return ref.Type + ":" + ref.ID
 }
 
 // GitHubActionToolName identifies the MCP permission for the corresponding Work action.
@@ -126,6 +140,10 @@ func GitHubActionToolName(operation string) string {
 		return "list_pull_requests"
 	case CallForgeChecks.Name:
 		return "pull_request_checks"
+	case CallForgeLabels.Name:
+		return "list_labels"
+	case CallForgeLabel.Name:
+		return "set_labels"
 	default:
 		return "pull_request_read"
 	}

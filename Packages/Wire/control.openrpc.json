@@ -3077,6 +3077,24 @@
       "description": "The control-plane Work API for an approved project GitHub source."
     },
     {
+      "name": "forge/projectLabel",
+      "description": "Change labels on an item through its registered project forge connector.",
+      "x-capability": "forge.project/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeLabelRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeDone" } }
+    },
+    {
+      "name": "forge/projectLabels",
+      "description": "Read the labels available to an item through its registered project forge connector.",
+      "x-capability": "forge.project/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeNodeRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeLabels" } }
+    },
+    {
       "name": "forge/projectList",
       "description": "Read a page from the verified GitHub App for the selected project.",
       "x-capability": "forge.project/1",

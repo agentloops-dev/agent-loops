@@ -1012,6 +1012,8 @@ var ControlCapabilities = pairs([][2]string{
 	{"forge/projectComment", "forge.project/1"},
 	{"forge/projectIssue", "forge.project/1"},
 	{"forge/projectIssues", "forge.project/1"},
+	{"forge/projectLabel", "forge.project/1"},
+	{"forge/projectLabels", "forge.project/1"},
 	{"forge/projectList", "forge.project/1"},
 	{"forge/projectPull", "forge.project/1"},
 	{"forge/projectPulls", "forge.project/1"},

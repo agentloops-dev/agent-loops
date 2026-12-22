@@ -8,7 +8,7 @@ import { useEffect, useRef } from "preact/hooks";
 import type { ForgeCheck, ForgeDone, ForgeItemDetail, ForgeLabel, ForgeMergeMethod, LineageNode } from "../protocol/generated";
 import type { Store } from "../model/store";
 import { describe } from "../model/errors";
-import { projectForge, routesProjectForgeRef } from "../model/projectForge";
+import { projectForge, routesProjectForgeLabelRef, routesProjectForgeRef } from "../model/projectForge";
 import { doneWords, forgeName, mergeButton, shortRef } from "../model/work";
 import {
   approveWords, checkSign, checksInOrder, checksPageWords, filesChangedWords, mergeMain, noWriter, offers, ownPullWords, readyOnForge,
@@ -391,11 +391,12 @@ export function WorkLabelsPicker({ store, host, node, has, close, pick }: {
   const text = useSignal("");
   useEffect(() => {
     let current = true;
-    store.link.call("forge/labels", { node }, host).then((r) => { if (current) choices.value = r.labels; }, (e) => {
+    projectForge(store, "forge/projectLabels", { node }, routesProjectForgeLabelRef(node.ref))
+      .then((result) => result ?? store.link.call("forge/labels", { node }, host)).then((r) => { if (current) choices.value = r.labels; }, (e) => {
       if (current) { choices.value = []; failed.value = describe(e); }
     });
     return () => { current = false; };
-  }, [node.ref, host]);
+  }, [node.ref, host, store, store.shownProject.value]);
   const at = useRef<HTMLDivElement>(null);
   // Escape, or a click outside it and its gear, closes it.
   useEffect(() => {

@@ -22977,6 +22977,8 @@ export interface Methods {
   "forge/projectComment": { params: ForgeCommentRequest; result: ForgeDone };
   "forge/projectIssue": { params: ForgeItemRequest; result: ForgeItemDetail };
   "forge/projectIssues": { params: ForgeListRequest; result: ForgeList };
+  "forge/projectLabel": { params: ForgeLabelRequest; result: ForgeDone };
+  "forge/projectLabels": { params: ForgeNodeRequest; result: ForgeLabels };
   "forge/projectList": { params: ForgeListAllRequest; result: ForgeListAll };
   "forge/projectPull": { params: ForgeItemRequest; result: ForgeItemDetail };
   "forge/projectPulls": { params: ForgeListRequest; result: ForgeList };

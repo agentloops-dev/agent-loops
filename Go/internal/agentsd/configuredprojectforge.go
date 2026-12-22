@@ -70,9 +70,43 @@ func (d *Daemon) runConfiguredProjectForge(ctx context.Context, folder string, d
 		return projectForgeItem(ctx, forge, call)
 	case wire.CallForgeComment.Name:
 		return d.configuredProjectForgeComment(ctx, forge, call, check)
+	case wire.CallForgeLabels.Name, wire.CallForgeLabel.Name:
+		return d.configuredProjectForgeLabels(ctx, forge, call, check)
 	default:
 		return nil, Invalid("That operation is unavailable for this project forge connection.")
 	}
+}
+
+func (d *Daemon) configuredProjectForgeLabels(ctx context.Context, forge Forge, call *wire.ForgeProjectExecute,
+	check func(context.Context) error) (any, error) {
+	var request wire.ForgeLabelRequest
+	if json.Unmarshal(call.Request, &request) != nil {
+		return nil, Invalid("Give a project forge label request.")
+	}
+	ref, ok := forge.Owns(request.Node)
+	if !ok || !wire.ProjectForgeNodeInScope(&request.Node, forge.Name(), call.Repository) {
+		return nil, Invalid("Give an item from the project's repository.")
+	}
+	if call.Operation == wire.CallForgeLabels.Name {
+		labels, err := forge.Labels(ctx, ref)
+		return wire.ForgeLabels{Labels: labels}, err
+	}
+	add, remove, err := forgeLabelChanges(&request)
+	if err != nil {
+		return nil, err
+	}
+	item, err := forge.Item(ctx, ref, "")
+	if err != nil || item.Item.Node.Ref != request.Node.Ref {
+		return nil, errors.New("the forge could not verify the item")
+	}
+	if err := check(ctx); err != nil {
+		return nil, err
+	}
+	if err := forge.SetLabels(ctx, ref, add, remove); err != nil {
+		return nil, errors.New("the forge did not confirm whether it changed the labels")
+	}
+	d.forgeWrote()
+	return wire.ForgeDone{}, nil
 }
 
 func (d *Daemon) configuredProjectForgeEntry(project string, target *wire.ConnectorActionTarget) (*wire.ProjectConnector, error) {

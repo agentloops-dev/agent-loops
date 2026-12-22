@@ -31,6 +31,14 @@ type projectForgeCommentArgs struct {
 	Body        string `json:"body" jsonschema:"Comment to post"`
 }
 
+type projectForgeLabelArgs struct {
+	Number      int64    `json:"number,omitempty" jsonschema:"Number of the issue or pull request"`
+	Key         string   `json:"key,omitempty" jsonschema:"Issue key for Linear or Jira"`
+	PullRequest bool     `json:"pullRequest,omitempty" jsonschema:"True for a pull request or merge request"`
+	Add         []string `json:"add,omitempty" jsonschema:"Labels to add when changing labels"`
+	Remove      []string `json:"remove,omitempty" jsonschema:"Labels to remove when changing labels"`
+}
+
 func (d *Daemon) configuredProjectForgeMCP(agent *wire.Agent) map[string]http.Handler {
 	project, tools, _ := d.folderProject(folderPath(agent))
 	handlers := map[string]http.Handler{}
@@ -54,25 +62,55 @@ func (f *configuredForgeTools) handler() http.Handler {
 	provider := f.definition.Kind
 	repository := wire.ConfiguredProjectForgeContainer(provider, f.definition.Endpoint)
 	addProjectForgeReads(server, provider, repository, f.call)
+	f.addLabelTools(server, provider, repository)
 	const title = "Post a comment"
 	mcpevents.AddProviderTool(server, &mcp.Tool{Name: wire.GitHubActionToolName(wire.CallForgeComment.Name), Title: title,
 		Description: "Post a comment in " + repository + "."},
 		func(ctx context.Context, args projectForgeCommentArgs) (*mcp.CallToolResult, error) {
-			kind, id := "issue", strings.TrimSpace(args.Key)
-			if provider != "linear" && provider != "jira" {
-				if args.Number <= 0 {
-					return nil, errors.New("give a positive item number")
-				}
-				id = strconv.FormatInt(args.Number, 10)
+			node, err := configuredForgeToolTarget(provider, repository, args.Number, args.Key, args.PullRequest)
+			if err != nil {
+				return nil, err
 			}
-			if args.PullRequest || provider == "azuredevops" {
-				kind = "pr"
-			}
-			node := projectForgeToolNode(provider, repository, kind, id)
 			return f.call(ctx, wire.CallForgeComment.Name, title, wire.ForgeCommentRequest{Node: node, Body: args.Body})
 		})
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+}
+
+func (f *configuredForgeTools) addLabelTools(server *mcp.Server, provider, repository string) {
+	for _, action := range []struct{ operation, title string }{
+		{wire.CallForgeLabels.Name, "List available labels"},
+		{wire.CallForgeLabel.Name, "Change labels"},
+	} {
+		tool := &mcp.Tool{Name: wire.GitHubActionToolName(action.operation), Title: action.title, Description: action.title + " on an item in " + repository + "."}
+		if action.operation == wire.CallForgeLabels.Name {
+			tool.Annotations = &mcp.ToolAnnotations{ReadOnlyHint: true}
+		}
+		mcpevents.AddProviderTool(server, tool, func(ctx context.Context, args projectForgeLabelArgs) (*mcp.CallToolResult, error) {
+			node, err := configuredForgeToolTarget(provider, repository, args.Number, args.Key, args.PullRequest)
+			if err != nil {
+				return nil, err
+			}
+			if action.operation == wire.CallForgeLabels.Name && len(args.Add)+len(args.Remove) != 0 {
+				return nil, errors.New("use the label change tool to add or remove labels")
+			}
+			return f.call(ctx, action.operation, action.title, wire.ForgeLabelRequest{Node: node, Add: args.Add, Remove: args.Remove})
+		})
+	}
+}
+
+func configuredForgeToolTarget(provider, repository string, number int64, key string, pull bool) (wire.LineageNode, error) {
+	kind, id := "issue", strings.TrimSpace(key)
+	if provider != "linear" && provider != "jira" {
+		if number <= 0 {
+			return wire.LineageNode{}, errors.New("give a positive item number")
+		}
+		id = strconv.FormatInt(number, 10)
+	}
+	if pull || provider == "azuredevops" {
+		kind = "pr"
+	}
+	return projectForgeToolNode(provider, repository, kind, id), nil
 }
 
 func (f *configuredForgeTools) call(ctx context.Context, operation, title string, args any) (*mcp.CallToolResult, error) {

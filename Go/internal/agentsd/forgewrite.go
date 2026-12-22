@@ -227,18 +227,27 @@ func labelNames(method, what string, names []string) ([]string, error) {
 	return out, nil
 }
 
-func (d *Daemon) forgeLabel(ctx context.Context, r *wire.ForgeLabelRequest) (wire.ForgeDone, error) {
+func forgeLabelChanges(r *wire.ForgeLabelRequest) ([]string, []string, error) {
 	const method = "forge/label"
 	add, err := labelNames(method, "add", r.Add)
 	if err != nil {
-		return wire.ForgeDone{}, err
+		return nil, nil, err
 	}
 	remove, err := labelNames(method, "take off", r.Remove)
 	if err != nil {
-		return wire.ForgeDone{}, err
+		return nil, nil, err
 	}
 	if len(add)+len(remove) == 0 {
-		return wire.ForgeDone{}, Invalid("%s: name a label to add or take off", method)
+		return nil, nil, Invalid("%s: name a label to add or take off", method)
+	}
+	return add, remove, nil
+}
+
+func (d *Daemon) forgeLabel(ctx context.Context, r *wire.ForgeLabelRequest) (wire.ForgeDone, error) {
+	const method = "forge/label"
+	add, remove, err := forgeLabelChanges(r)
+	if err != nil {
+		return wire.ForgeDone{}, err
 	}
 	t, err := d.forgeTargetOf(ctx, method, r.Node, false)
 	if err != nil {

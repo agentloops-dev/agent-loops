@@ -18,6 +18,8 @@ const projectActions = [
   { name: "forge/pull", label: "Read a pull request", item: "pr" },
   { name: "forge/checks", label: "Read checks" },
   { name: "forge/comment", label: "Comment on a pull request", item: "pr", writes: true },
+  { name: "forge/labels", label: "List available labels" },
+  { name: "forge/label", label: "Change labels", writes: true },
 ] as const;
 
 const emailProjectActions = [
@@ -91,6 +93,7 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
   const forge = github || tracker || azureRepos || ["gitlab", "forgejo", "bitbucket"].some((kind) => chosen?.target.provider === kind);
   const forgeActions = projectActions.filter((action) => {
     if (action.name === "forge/checks") return github;
+    if (action.name === "forge/label" || action.name === "forge/labels") return !github;
     if (action.name === "forge/pull" || action.name === "forge/pulls") return !tracker;
     if (action.name === "forge/issue" || action.name === "forge/issues") return !azureRepos;
     return true;

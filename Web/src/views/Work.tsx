@@ -15,7 +15,7 @@ import { fileURL } from "../model/completions";
 import type { Store } from "../model/store";
 import { Capability } from "../protocol/capabilities.generated";
 import { describe } from "../model/errors";
-import { projectForge, routesProjectForgeRef } from "../model/projectForge";
+import { projectForge, routesProjectForgeLabelRef, routesProjectForgeRef } from "../model/projectForge";
 import { hostAnswers } from "../model/capabilities";
 import {
   boardChoices, boardName, checksGlyph, choices, clearedFilter, connectForge, couldNotLoadMore, couldNotRead,
@@ -561,7 +561,9 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
     if (!host || writing.value) return;
     writing.value = true;
     try {
-      const done = await store.link.call(method, params as never, host) as ForgeDone;
+      const routed = method === "forge/label" ?
+        await projectForge(store, "forge/projectLabel", params as ForgeLabelRequest, routesProjectForgeLabelRef(params.node.ref)) : undefined;
+      const done = routed ?? await store.link.call(method, params as never, host) as ForgeDone;
       const close = method === "forge/close" ? params as ForgeCloseRequest : undefined;
       said.value = { words: doneWords(method, done, close?.reopen === true, close?.transition !== undefined), failed: false };
       await reread();
