@@ -280,7 +280,7 @@ struct RemotePagesList: View {
 struct PhoneRow: View {
     let title: String
     let icon: String
-    /// Quiet rows (#9838, flag `dot-rows`): the title in ink, also on a button's row.
+    /// Quiet rows (#9838): the title in ink, also on a button's row.
     @Environment(\.paperRowIcons) private var quiet
 
     var body: some View {

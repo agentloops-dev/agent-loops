@@ -313,22 +313,13 @@
 .event-detail dd { margin: 0; overflow-wrap: anywhere; user-select: text; }
 .event-detail .event-name { font-family: var(--font-mono); margin: 0; }
 
-/* Sessions under the session that started them (#835): a child one indent a level in, under its
-   parent's mark (#3553); a parent's count and fold at its end, after the time. */
-.with-sidebar .nav-item.child > .row.session { padding-left: calc(8px + 26px * var(--indent, 1)); }
 .with-sidebar .nav-item.parent { display: flex; align-items: flex-start; }
 .with-sidebar .nav-item.parent > .row { flex: 1; min-width: 0; }
-.with-sidebar .fold-count { border: none; background: none; padding: 8px 6px; font: inherit; cursor: pointer;
-  font-size: var(--type-fine); color: var(--paper-secondary); white-space: nowrap; border-radius: var(--radius-card); }
-.with-sidebar .fold-count:hover { background: var(--paper-wash); color: var(--paper-ink); }
-.with-sidebar .fold-count .chevron { display: inline-block; margin-left: 3px; transition: transform 0.1s; }
-.with-sidebar .fold-count .chevron.open { transform: rotate(90deg); }
 
 /* A finger's rows (#663): at least 44 px tall, and held without the page selecting their words or
    calling up its own sheet, since a held finger opens the row's menu. */
 @media (pointer: coarse) {
   .with-sidebar .sidebar .row { min-height: 44px; align-content: center; }
-  .with-sidebar .fold-count { min-height: 44px; min-width: 44px; }
   .with-sidebar .sidebar .row.folder .pick { align-self: stretch; justify-content: center; }
   .with-sidebar .sidebar .row, .with-sidebar .sidebar .nav-item {
     -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
@@ -474,7 +465,7 @@ button.prominent.destructive { background: var(--paper-raised); border-color: va
   }
 }
 
-/* A quiet row (#9832, #9839, flag `dot-rows`), the Mac's PaperRow under .paperRowDots(): the title on the left, one
+/* A quiet row (#9832, #9839), the Mac's PaperRow under .paperRowDots(): the title on the left, one
    pull request icon and an 8 px dot on the right; a row without status has a grey icon at the left. One line high. */
 .row.quiet { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 4px 10px; box-sizing: border-box;
   color: inherit; font: inherit; cursor: pointer; }
@@ -503,9 +494,6 @@ button.prominent.destructive { background: var(--paper-raised); border-color: va
 /* Pinned and Recent (#9968): headings that do not fold. */
 .quiet-group > .sidebar-head-label { margin: 12px 10px 4px; }
 .quiet-group .quiet-empty { margin: 4px 10px; color: var(--paper-tertiary); font-size: var(--type-supporting); }
-/* A lead's fold shows on hover only (the epic's decision), as the Mac's. */
-.quiet-group .nav-item.parent > .fold-count { visibility: hidden; }
-.quiet-group .nav-item.parent:is(:hover, :focus-within) > .fold-count { visibility: visible; }
 /* A quiet section list (Machines, Work, Reports, Status, Settings): no counts, no grey lines. */
 .sub-app-row.quiet-page { display: flex; align-items: center; gap: 8px; }
 .sub-app-row.quiet-page .row-icon { flex: none; color: var(--paper-tertiary); }

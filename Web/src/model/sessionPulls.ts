@@ -1,4 +1,4 @@
-// A session's open pull requests (#9839, flag `dot-rows`), as the Mac's SessionPulls (#9943): its quiet row shows one
+// A session's open pull requests (#9839), as the Mac's SessionPulls (#9943): its quiet row shows one
 // pull request icon between the title and the dot while one of its pull request work refs is open. A row reads its
 // refs again only when they or the session's state change (a turn that ends can merge one), and reads from the forge
 // only a ref it never read or last saw open: a closed or merged one does not open again on its own.

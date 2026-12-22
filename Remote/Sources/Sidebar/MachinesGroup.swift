@@ -46,7 +46,7 @@ struct RemoteMachineRow: View {
     @State private var stoppingNames: [String] = []
     /// The machines pinned to the sidebar's group (#5286).
     @AppStorage(MachinePins.key) private var machinePins = ""
-    /// Quiet rows (#9838, flag `dot-rows`): the list sets it; the row is the name and its dot.
+    /// Quiet rows (#9838): the list sets it; the row is the name and its dot.
     @Environment(\.paperRowDots) private var dotRows
 
     var body: some View {
@@ -203,7 +203,7 @@ struct RemoteMakingMachineRow: View {
     @Environment(RemoteModel.self) private var model
     let making: MachineMaking?
     @State private var deleting = false
-    /// Quiet rows (#9838, flag `dot-rows`): the list sets it.
+    /// Quiet rows (#9838): the list sets it.
     @Environment(\.paperRowDots) private var dotRows
 
     var body: some View {

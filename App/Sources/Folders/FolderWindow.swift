@@ -847,8 +847,6 @@ struct FolderWindowColumns: View {
 private struct FolderWindowSidebar: View {
     @Environment(AppModel.self) private var model
     @AppStorage(SidebarSmartRow.offDefaultsKey, store: WindowDefaults.store) private var smartOff = SidebarSmartRow.offAtFirst
-    /// Quiet rows (#9835): each session and needs-you row is a coloured dot and the title.
-    @AppStorage(FeatureFlag.dotRows.key, store: WindowDefaults.store) private var dotRowsOn = false
     let window: FolderWindowState
     let summary: DaemonAPI.FolderSummary
     let others: [DaemonAPI.FolderSummary]
@@ -917,11 +915,6 @@ private struct FolderWindowSidebar: View {
                     .id(window.section)
                     .transition(.opacity)
                     .frame(maxHeight: .infinity)
-
-                    // Quiet rows (#9967, flag `dot-rows`) drop the foot line: the list ends at its last row.
-                    if !dotRowsOn {
-                        SectionListFoot(folders: folders)
-                    }
                 }
                 .modifier(ProjectSearch(searcher: window.searchID, scope: window.project, query: Bindable(window).search, searched: $searched))
                 .background(Paper.sidebar)
@@ -965,13 +958,12 @@ private struct FolderWindowSidebar: View {
     private func sessions(made: [SidebarFolderFold] = []) -> some View {
         List(selection: $picked) {
             if hasRail {
-                // Needs you at the top of Sessions (#8566), with no header (#9131). With quiet rows
+                // Needs you at the top of Sessions (#8566), with no header (#9131). In the project list
                 // (#9968), its rows are in Recent, the list's second group.
                 let waits = SmartFold(row: .needsYou, folders: folders.map(\.key), folds: folds, query: searched,
                                       cards: NeedsYouCardsView(window: window, showsOffer: showsOffer), headless: true)
-                if !dotRowsOn { waits }
                 RailSessionRows(folders: folders, query: searched, searchID: window.searchID, draft: draft, folds: folds,
-                                made: made, waits: dotRowsOn ? waits : nil, showsOffer: showsOffer)
+                                made: made, waits: waits)
             } else {
                 // A folder's own window: its smart groups, then its one folder.
                 ForEach(SidebarSmartRow.allCases.filter(smartGroups.contains), id: \.self) { row in
@@ -1007,11 +999,11 @@ private struct FolderWindowSidebar: View {
         // The rail's rows are `PaperRow`s (#8738), which draw their own selection; the note at
         // the foot says what a drag's drop does.
         .environment(\.paperSessionList, hasRail)
-        .paperRowDots(dotRowsOn)
+        .paperRowDots()
         .background { if hasRail { SidebarHighlightOff() } }
         .overlay(alignment: .bottom) { if hasRail { SessionDropTipView() } }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if hasRail, dotRowsOn, let failure = window.sessionWriteFailure {
+            if hasRail, let failure = window.sessionWriteFailure {
                 Toast(tone: .failure, text: failure.text, id: failure.id, textLines: nil) {
                     if window.sessionWriteFailure?.id == failure.id { window.sessionWriteFailure = nil }
                 }

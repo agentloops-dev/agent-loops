@@ -70,8 +70,6 @@ struct ProjectSettingsSharpenedRail: View {
     let choose: (ProjectSettingsPane) -> Void
 
     @State private var pagesOpen = true
-    /// Quiet rows (#9836, flag `dot-rows`): a dot or a grey icon, and the title.
-    @AppStorage(FeatureFlag.dotRows.key, store: WindowDefaults.store) private var dotRowsOn = false
 
     var body: some View {
         List(selection: Binding(get: { chosen }, set: { if let next = $0 { choose(next) } })) {
@@ -92,7 +90,7 @@ struct ProjectSettingsSharpenedRail: View {
         .listStyle(.sidebar)
         .background(SidebarHighlightOff())
         .environment(\.sidebarRowSize, .small)
-        .paperRowQuiet(dotRowsOn)
+        .paperRowQuiet()
         .scrollContentBackground(.hidden)
         .padding(.top, Paper.Space.s)
         .frame(width: ProjectSettingsSheet.sharpenedRail)
@@ -100,24 +98,15 @@ struct ProjectSettingsSharpenedRail: View {
         .background(Paper.sidebar)
     }
 
-    /// One pane: its icon and name, and the yellow hand when it waits for the person's OK.
+    /// One pane: its icon and name, and help when it needs approval.
     private func row(_ each: ProjectSettingsPane, symbol: String) -> some View {
         let waits = waiting(each)
         let words = waits ? ProjectSettingsSharpenedWords.waiting(each.title) : nil
-        return PaperRow(each.title, state: words) {
-            PaperRowIcon(icon: symbol)
-        } trailing: {
-            if waits, !dotRowsOn {
-                Image(icon: "hand.raised")
-                    .appText(.fine)
-                    .foregroundStyle(StateTint.attention.color ?? Paper.ink)
-                    .accessibilityHidden(true)
-            }
-        }
-        .paperRowSelected(chosen == each)
-        .help(words ?? each.title)
-        .listRowInsets(EdgeInsets())
-        .tag(each)
+        return PaperRow(each.title, state: words, icon: symbol, time: nil)
+            .paperRowSelected(chosen == each)
+            .help(words ?? each.title)
+            .listRowInsets(EdgeInsets())
+            .tag(each)
     }
 }
 

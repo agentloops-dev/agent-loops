@@ -55,7 +55,7 @@ final class RemoteModel {
     var sessionsLastRead: Date?
     @ObservationIgnored var changingSessionPins: Set<UUID> = []
     @ObservationIgnored var changingSessionUnread: Set<UUID> = []
-    /// What each session's open pull requests say, by session (#9838, flag `dot-rows`): its quiet
+    /// What each session's open pull requests say, by session (#9838): its quiet
     /// row shows one pull request icon while it has one. No entry for none.
     var openPulls: [UUID: String] = [:]
     /// The state and pull request refs each session's pull requests were last read at.

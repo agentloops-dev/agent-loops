@@ -13,5 +13,4 @@ join your devices.", until it is pressed.
 
 **How to apply:** after `launch.sh`, open the project (`walk.py ROOT menu File "Open Project…"`,
 then press "NAME, project,") and press with `--window " · NAME"`: the folded line, then
-"=Compare Digits", then "=Approve". Turn on a client flag for every client with
-`rpc.py ROOT call preferences/set '{"flag:dot-rows": true}'`. Related: [[remote-walk-machine-lock]].
+"=Compare Digits", then "=Approve". Related: [[remote-walk-machine-lock]].

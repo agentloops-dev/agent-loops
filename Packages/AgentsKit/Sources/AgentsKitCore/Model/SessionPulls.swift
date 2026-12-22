@@ -1,6 +1,6 @@
 import Foundation
 
-/// A session's open pull requests, for its quiet sidebar row (#9943, flag `dot-rows`): the row
+/// A session's open pull requests, for its quiet sidebar row (#9943): the row
 /// shows one pull request icon between the title and the dot while one of its pull request work
 /// refs is open. From the session's work refs and the forge items the client keeps (Work's cache).
 public enum SessionPulls {

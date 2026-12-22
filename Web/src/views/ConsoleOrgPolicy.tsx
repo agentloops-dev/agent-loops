@@ -32,11 +32,6 @@ addEventListener("beforeunload", (e) => {
   e.returnValue = "";
 });
 
-/** Whether the store's control plane has Policy edits not saved, for the Console's list. */
-export function orgPolicyNotSaved(store: Store): boolean {
-  return draft.value?.store === store;
-}
-
 export const orgPolicyFoot = "Every machine follows the policy within seconds, and keeps it offline. A rule only caps a person’s or a folder’s own setting: it comes back when the rule does. Budgets are for each person, per UTC day.";
 
 export function OrgPolicyPage({ store, down }: { store: Store; down: boolean }) {

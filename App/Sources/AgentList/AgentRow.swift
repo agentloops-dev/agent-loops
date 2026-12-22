@@ -486,7 +486,7 @@ struct AgentRow: View {
         .paperRowSelected(picks.items.contains(.session(agent.id)))
     }
 
-    /// Quiet rows (#9835, flag `dot-rows`): the list sets it; the row is the dot and the title.
+    /// Quiet rows (#9835): the list sets it; the row is the dot and the title.
     @Environment(\.paperRowDots) private var dotRows
 
     /// The session's dot (#9832): its state in one of six colours.

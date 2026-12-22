@@ -35,11 +35,6 @@ function askBeforeClosing(e: BeforeUnloadEvent) {
 }
 addEventListener("beforeunload", askBeforeClosing);
 
-/** Whether the store's control plane has Report Policy edits not saved, for the Console's list (#2202). */
-export function policyNotSaved(store: Store): boolean {
-  return draft.value?.store === store;
-}
-
 export function ReportPolicyPage({ store, down }: { store: Store; down: boolean }) {
   const loaded = useSignal<ReportPolicy | null>(null);
   const loadedBudgets = useSignal<BudgetDraft[]>([]);

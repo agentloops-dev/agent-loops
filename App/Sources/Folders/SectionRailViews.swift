@@ -260,37 +260,6 @@ struct SectionSearchField: View {
     }
 }
 
-/// The list's foot line (#8564): "shop · 2 folders · 40 sessions".
-struct SectionListFoot: View {
-    @Environment(AppModel.self) private var model
-    let folders: [DaemonAPI.FolderSummary]
-
-    var body: some View {
-        HStack(spacing: Paper.Space.s) {
-            HStack(spacing: Paper.Space.s) {
-                Image(icon: "desktopcomputer")
-                    .foregroundStyle(Paper.tertiary)
-                Text(SectionRail.foot(project: project, folders: folders.count,
-                                      sessions: SectionRail.sessionCount(folders)))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            .appText(.fine)
-            .foregroundStyle(Paper.secondary)
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 0)
-        }
-        .padding(.leading, Paper.Space.m)
-        .padding(.trailing, Paper.Space.s)
-        .padding(.vertical, Paper.Space.xs)
-        .overlay(alignment: .top) { Divider() }
-    }
-
-    private var project: String {
-        folders.first.flatMap { model.projectNames.name(of: $0.project) } ?? folders.first?.name ?? ""
-    }
-}
-
 /// The list of Work, Workflows, Artifacts, Connectors, Machines or Reports (#8564,
 /// #8909): rows of the sidebar's list, each a page. Sessions keeps the folder window's own list.
 struct SectionPagesList: View {
@@ -304,8 +273,6 @@ struct SectionPagesList: View {
     /// The Reports rail's Cost and Velocity lines from the project's own answers (#9496).
     @State private var railCost: String?
     @State private var railVelocity: String?
-    /// Quiet rows (#9836, flag `dot-rows`): a dot or a grey icon, and the title.
-    @AppStorage(FeatureFlag.dotRows.key, store: WindowDefaults.store) private var dotRowsOn = false
 
     private var pick: Binding<SidebarItem?> {
         Binding(get: { window.pick }, set: { if let item = $0, window.pick != item { window.pick = item } })
@@ -373,7 +340,7 @@ struct SectionPagesList: View {
         .environment(\.sidebarPicks, SidebarPicks(items: Set(window.pick.map { [$0] } ?? []), listFocused: listFocused))
         .environment(\.sidebarRowSize, .small)
         .paperRowMatch(words)
-        .paperRowQuiet(dotRowsOn)
+        .paperRowQuiet()
         .scrollContentBackground(.hidden)
         // Reports' lines read the project's answers, as Cost and Achievements do, never the app's
         // day (#9496): while Reports shows, and again when a merge moves the Multiplier or the day's

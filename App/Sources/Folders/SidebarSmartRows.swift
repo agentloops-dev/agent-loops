@@ -581,7 +581,7 @@ private struct ActivityIcon: ViewModifier {
     var warns = false
     /// The warning's tint: the attention orange for a page that only warns (#4161).
     var tint: StateTint = .failure
-    /// Quiet rows (#9836, flag `dot-rows`): a grey icon, no colour; trouble is on the rail's badge.
+    /// Quiet rows (#9836): a grey icon, no colour; trouble is on the rail's badge.
     @Environment(\.paperRowIcons) private var grey
 
     func body(content: Content) -> some View {

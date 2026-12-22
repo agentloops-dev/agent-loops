@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import AgentsKitCore
 
-/// The session row's dot (#9835, flag `dot-rows`): the six states of the epic's table (#9832).
+/// The session row's dot (#9835): the six states of the epic's table (#9832).
 @Suite("Row dot")
 struct RowDotTests {
     private func agent(_ state: AgentState, report outcome: WorkOutcome? = nil,
@@ -56,7 +56,7 @@ struct RowDotTests {
     }
 }
 
-/// The other sidebar lists' dots (#9836, flag `dot-rows`): workflows, machines and Welcome's projects.
+/// The other sidebar lists' dots (#9836): workflows, machines and Welcome's projects.
 @Suite("Row dot: workflows, machines, projects")
 struct OtherRowDotTests {
     private func summary(archived: Bool = false, running: Bool = false, enabled: Bool = true,

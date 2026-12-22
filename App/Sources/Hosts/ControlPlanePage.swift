@@ -232,7 +232,7 @@ struct ControlPlaneRow: View {
         }
     }
 
-    /// Quiet rows (#9836, flag `dot-rows`): the list sets it.
+    /// Quiet rows (#9836): the list sets it.
     @Environment(\.paperRowDots) private var dotRows
 
     private func fullRow(look: DaemonAPI.ControlCapacityCopy?, reached: Bool, rows: [DaemonAPI.ControlMachine],
