@@ -1012,28 +1012,14 @@ struct WorkItemPage: View {
     private func loadForge() async {
         let mine = asked
         guard place.kind.fromForge else { return }
+        if detail?.got.executor != nil { detail = nil }
         let machines = model.forgeMachines
-        guard !machines.isEmpty else { forgeProblem = WorkList.noForgeHere; return }
+        guard !machines.isEmpty else {
+            forgeProblem = WorkList.noForgeHere
+            return
+        }
         reading = true
         defer { if asked == mine { reading = false } }
-        let cache = model.workCache
-        // Seen before, with Work's cache on (#6353): its kept page at once, with no forge call, until a machine
-        // answers. The writes wait for that answer, which says the machine that read it.
-        if detail == nil, let cache {
-            let start = ContinuousClock.now
-            if let kept = await cache.detail(node), asked == mine, detail == nil {
-                detail = (machines[0].id, kept.detail)
-                detailRead = kept.read
-                fromDevice = true
-                WorkCacheLog.note("drew \(node.kind) \(node.ref) from the kept page in \(WorkCacheLog.ms(since: start)) ms, 0 forge calls")
-            }
-        }
-        // Seen before: this device's copy at once, until a machine answers (#4930).
-        if cache == nil, detail == nil, case let (kept, at)? = await model.keptWorkRead(KeptItem.self, .item, node.ref), asked == mine, detail == nil {
-            detail = (kept.host, kept.got)
-            detailRead = at
-            fromDevice = true
-        }
         do {
             if let got = try await model.forgeProjectItem(node, cursor: nil), let host = got.executor {
                 guard asked == mine else { return }
@@ -1041,13 +1027,38 @@ struct WorkItemPage: View {
                 detailRead = Date()
                 fromDevice = false
                 forgeProblem = nil
-                keep(host, got)
                 return
             }
         } catch {
-            if asked == mine { forgeProblem = WorkList.failureWords(error) }
+            if asked == mine {
+                detail = nil
+                detailRead = nil
+                fromDevice = false
+                forgeProblem = WorkList.failureWords(error)
+            }
             return
         }
+        guard asked == mine else { return }
+        let cache = model.workCache
+        // Seen before, with Work's cache on (#6353): its kept page at once, with no forge call, until a machine
+        // answers. The writes wait for that answer, which says the machine that read it.
+        if detail == nil, let cache {
+            let start = ContinuousClock.now
+            if let kept = await cache.detail(node), kept.detail.executor == nil, asked == mine, detail == nil {
+                detail = (machines[0].id, kept.detail)
+                detailRead = kept.read
+                fromDevice = true
+                WorkCacheLog.note("drew \(node.kind) \(node.ref) from the kept page in \(WorkCacheLog.ms(since: start)) ms, 0 forge calls")
+            }
+        }
+        // Seen before: this device's copy at once, until a machine answers (#4930).
+        if cache == nil, detail == nil, case let (kept, at)? = await model.keptWorkRead(KeptItem.self, .item, node.ref),
+           kept.got.executor == nil, asked == mine, detail == nil {
+            detail = (kept.host, kept.got)
+            detailRead = at
+            fromDevice = true
+        }
+        guard asked == mine else { return }
         // Every machine at once, and the first that answers wins (#5449): a slow or offline machine does not hold the
         // page, and an error shows only when no machine read it.
         let (node, model) = (node, model)
@@ -1087,6 +1098,7 @@ struct WorkItemPage: View {
 
     /// A machine's answer, kept for the next open: in Work's cache when it is on (#6353), else in this device's copy.
     private func keep(_ host: MachineRef, _ got: DaemonAPI.ForgeItemDetail) {
+        guard got.executor == nil else { return }
         if let cache = model.workCache {
             Task { await cache.keepDetail(got) }
         } else {
@@ -1105,6 +1117,7 @@ struct WorkItemPage: View {
             fromDevice = false
             keep(got.executor ?? had.host, got)
         } catch {
+            if had.got.executor != nil { detail = nil }
             forgeProblem = error.localizedDescription
         }
     }
@@ -1115,11 +1128,17 @@ struct WorkItemPage: View {
         defer { olderLoading = false }
         do {
             let page = try await readItem(on: had.host, cursor: cursor)
+            if had.got.executor != nil, page.executor == nil {
+                detail = nil
+                forgeProblem = "Refresh Work to read the project's current source."
+                return
+            }
             var got = had.got
             got.comments = page.comments + got.comments
             got.cursor = page.cursor
             detail = (had.host, got)
         } catch {
+            if had.got.executor != nil { detail = nil }
             forgeProblem = error.localizedDescription
         }
     }

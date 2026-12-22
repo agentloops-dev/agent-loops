@@ -127,6 +127,7 @@ final class WorkListState {
     private var cacheShown: WorkCache.Query?
     /// How many pages of each machine's answer were read since the last refresh: the next page is kept after them (#6636).
     private var cachePages: [MachineRef: Int] = [:]
+    private var projectRouted = false
 
     /// The forge's order for the list's sort (#6538): Priority is the daemon's priority order, else the last updated
     /// first; Newest and Cost sort the answer on this Mac.
@@ -180,6 +181,7 @@ final class WorkListState {
         fromDeviceRead = nil
         let query = cacheQuery
         let ids = machines(model).map(\.id)
+        if await readProjectList(model, mine: mine, fresh: fresh) { return }
         if cacheShown != query {
             let start = ContinuousClock.now
             let kept = await cache.answer(query)
@@ -191,33 +193,6 @@ final class WorkListState {
             if kind == .issue, boards.isEmpty, let keptBoards = await model.keptWork([DaemonAPI.ProjectBoard].self, .boards, model.workBoardsAsked),
                ask == mine, boards.isEmpty {
                 boards = keptBoards
-            }
-        }
-        if project?.scope != nil {
-            do {
-                if let routed = try await model.controlAll("forge/projectList", listAllRequest(fresh: fresh),
-                                                          returning: DaemonAPI.ForgeListAll.self) {
-                    guard ask == mine else { return }
-                    let hosts = routed.lists.map(\.machine)
-                    let kept = await cache.answer(query)
-                    for previous in kept?.shown(first: ids) ?? [] where !hosts.contains(previous.host) {
-                        await cache.forget(query, host: previous.host)
-                    }
-                    for entry in routed.lists {
-                        await cache.keepPage(query, host: entry.machine, page: 0, list: entry.list)
-                    }
-                    let answer = await cache.answer(query)
-                    guard ask == mine else { return }
-                    show(answer, hosts: hosts)
-                    if let known = try? await readLineage(model), ask == mine {
-                        lineage = known.nodes
-                        lineageCursor = known.cursor
-                    }
-                    return
-                }
-            } catch {
-                if ask == mine { problem = WorkList.failureWords(error) }
-                return
             }
         }
         guard !ids.isEmpty else {
@@ -273,6 +248,47 @@ final class WorkListState {
             boardsRead = true
             if !read.isEmpty || boards.isEmpty { boards = read }
         }
+    }
+
+    /// Project Work requires a live grant. Keep a routed answer in the open list only.
+    private func readProjectList(_ model: any WorkModel, mine: Ask, fresh: Bool = false) async -> Bool {
+        guard kind.fromForge, project?.scope != nil else { return false }
+        if projectRouted { lists = nil }
+        do {
+            let routed = try await model.controlAll("forge/projectList", listAllRequest(fresh: fresh),
+                                                   returning: DaemonAPI.ForgeListAll.self)
+            guard ask == mine else { return true }
+            guard let routed else {
+                if projectRouted { clearProjectRows() }
+                projectRouted = false
+                return false
+            }
+            projectRouted = true
+            cacheShown = nil
+            cachePages = [:]
+            lists = routed.lists.map { ($0.machine, $0.list) }
+            cacheRead = routed.lists.compactMap(\.list.readAt).min() ?? .now
+            answered(copyAsk)
+            if let known = try? await readLineage(model), ask == mine {
+                lineage = known.nodes
+                lineageCursor = known.cursor
+            }
+        } catch {
+            if ask == mine {
+                clearProjectRows()
+                problem = WorkList.failureWords(error)
+            }
+        }
+        return true
+    }
+
+    private func clearProjectRows() {
+        lists = []
+        cacheShown = nil
+        cachePages = [:]
+        cacheRead = nil
+        fromDeviceRead = nil
+        keptRead = nil
     }
 
     /// The kept answer on screen: the machines asked now, in their order, then every other machine the cache holds an
@@ -381,10 +397,7 @@ final class WorkListState {
         do {
             let pages = had.compactMap { entry in cursors[entry.host].map { DaemonAPI.MachineCursor(machine: entry.host, cursor: $0) } }
             let request = listAllRequest(pages: pages)
-            if project?.scope != nil,
-               let routed = try await model.controlAll("forge/projectList", request, returning: DaemonAPI.ForgeListAll.self) {
-                got = routed.lists.map { ($0.machine, $0.list) }
-            } else if asksAll, let all = try await model.controlAll(DaemonAPI.Method.forgeListAll, request,
+            if asksAll, let all = try await model.controlAll(DaemonAPI.Method.forgeListAll, request,
                                                                    returning: DaemonAPI.ForgeListAll.self) {
                 got = WorkList.hostLists(all, hosts: had.map(\.host).filter { cursors[$0] != nil })
             } else {
@@ -637,6 +650,7 @@ final class WorkListState {
         pageProblem = nil
         reading = true
         defer { if ask == mine { reading = false } }
+        if await readProjectList(model, mine: mine) { return }
         await drawKept(model: model)
         guard ask == mine else { return }
         let wanted = copyAsk
@@ -854,6 +868,10 @@ final class WorkListState {
     }
 
     func loadMore(model: any WorkModel) async {
+        if projectRouted && kind.fromForge {
+            await loadMoreProject(model: model)
+            return
+        }
         if cacheOn, let cache = model.workCache {
             await loadMoreCached(cache, model: model)
             return
@@ -899,6 +917,34 @@ final class WorkListState {
             }
         } catch {
             pageProblem = ReportValueWords.sentence(error)
+        }
+    }
+
+    private func loadMoreProject(model: any WorkModel) async {
+        let mine = ask
+        let had = lists ?? []
+        let pages = had.compactMap { entry in entry.list.cursor.map { DaemonAPI.MachineCursor(machine: entry.host, cursor: $0) } }
+        guard !pages.isEmpty else { return }
+        loadingMore = true
+        pageProblem = nil
+        defer { loadingMore = false }
+        do {
+            let next = try await model.controlAll("forge/projectList", listAllRequest(pages: pages),
+                                                  returning: DaemonAPI.ForgeListAll.self)
+            guard ask == mine else { return }
+            guard let next else {
+                clearProjectRows()
+                problem = "Refresh Work to read the project's current source."
+                return
+            }
+            let (rows, failure) = WorkList.addPages(next, to: had)
+            lists = rows
+            pageProblem = failure
+        } catch {
+            if ask == mine {
+                clearProjectRows()
+                problem = WorkList.failureWords(error)
+            }
         }
     }
 }

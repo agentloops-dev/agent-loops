@@ -438,10 +438,11 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
   const lineageHost = lineageHosts.find((h) => h.id === detail.value?.host)?.id
     ?? lineageHosts.find((h) => h.id === store.macHostID.value)?.id ?? lineageHosts[0]?.id;
   // A new item starts empty; a refresh keeps the page, and Refresh spins, until the new read comes.
-  useEffect(() => { detail.value = null; fromDevice.value = false; forgeProblem.value = null; said.value = null; pickingLabels.value = false; checksPage.value = false; filesPage.value = false; }, [kind, ref]);
+  useEffect(() => { detail.value = null; fromDevice.value = false; forgeProblem.value = null; said.value = null; pickingLabels.value = false; checksPage.value = false; filesPage.value = false; }, [kind, ref, pickedProject]);
   useEffect(() => {
     let current = true;
     if (!fromForge(kind)) return;
+    if (detail.peek()?.got.executor) { detail.value = null; fromDevice.value = false; }
     reading.value = true;
     // A page opened from an address reads before the machines have said what they do: placeholders until one that
     // reads the forge comes, and "no machine" only once none came.
@@ -450,16 +451,18 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
       return () => { current = false; clearTimeout(none); };
     }
     void (async () => {
-      // Seen before: this device's copy at once, until a machine answers (#4930).
-      if (!detail.peek()) {
-        const kept = await workCache()?.detail(node);
-        if (current && kept && !detail.peek()) { detail.value = { host: kept.host, got: kept.got }; detailAt.value = kept.read; fromDevice.value = true; }
-      }
       // Every machine at once, and the first that answers wins (#5449): a slow or offline machine does not hold the page,
       // and an error shows only when no machine read it.
       let last: string | null = null;
       try {
         const routed = await readProjectItem();
+        // A project answer requires a live grant before showing the item.
+        if (!routed && !detail.peek()) {
+          const kept = await workCache()?.detail(node);
+          if (current && kept && !kept.got.executor && !detail.peek()) {
+            detail.value = { host: kept.host, got: kept.got }; detailAt.value = kept.read; fromDevice.value = true;
+          }
+        }
         const won = routed ? { host: routed.executor ?? forgeHosts[0]!.id, got: routed } : await Promise.any(forgeHosts.map(async (h) => {
           try {
             return { host: h.id, got: await store.link.call(kind === "pr" ? "forge/pull" : "forge/issue", { node }, h.id) };
@@ -470,10 +473,13 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
         }));
         if (current) {
           detail.value = won; detailAt.value = Date.now(); fromDevice.value = false; forgeProblem.value = null;
-          void workCache()?.keepDetail(won.host, won.got);
+          if (!routed) void workCache()?.keepDetail(won.host, won.got);
         }
       } catch (e) {
-        if (current) forgeProblem.value = last ?? (e instanceof AggregateError ? notReadHere : describe(e));
+        if (current) {
+          if (!last) { detail.value = null; fromDevice.value = false; }
+          forgeProblem.value = last ?? (e instanceof AggregateError ? notReadHere : describe(e));
+        }
       }
     })().finally(() => { if (current) reading.value = false; });
     return () => { current = false; };
@@ -533,11 +539,12 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
     if (!had) return;
     try {
       const got = await readItem(had.host);
-      detail.value = { host: had.host, got };
+      detail.value = { host: got.executor ?? had.host, got };
       detailAt.value = Date.now();
       fromDevice.value = false;
-      void workCache()?.keepDetail(had.host, got);
+      if (!got.executor) void workCache()?.keepDetail(had.host, got);
     } catch (e) {
+      if (had.got.executor) detail.value = null;
       forgeProblem.value = describe(e);
     }
   };
@@ -572,11 +579,17 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
     older.value = true;
     try {
       const page = await readItem(had.host, had.got.cursor);
+      if (had.got.executor && !page.executor) {
+        detail.value = null;
+        forgeProblem.value = "Refresh Work to read the project's current source.";
+        return;
+      }
       const { cursor: _, ...rest } = had.got;
       const got: ForgeItemDetail = { ...rest, comments: [...page.comments, ...had.got.comments] };
       if (page.cursor) got.cursor = page.cursor;
       detail.value = { host: had.host, got };
     } catch (e) {
+      if (had.got.executor) detail.value = null;
       forgeProblem.value = describe(e);
     } finally {
       older.value = false;
