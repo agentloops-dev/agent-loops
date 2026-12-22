@@ -4471,6 +4471,41 @@ export interface ConnectionsListAll {
   notAsked: number;
 }
 
+/** The identity resolved from the authenticated connection, session or run. */
+export interface ConnectorActionCaller {
+  scope: ProjectDeliveryScope;
+  kind: "person" | "session" | "workflow";
+  id: string;
+  person: string;
+  run?: string;
+}
+
+/** An owner-approved grant for a caller, connection revision and resolved action target. */
+export interface ConnectorActionGrant {
+  id: string;
+  connector: string;
+  revision: number;
+  caller: ConnectorActionCaller;
+  operation: ConnectorActionOperation;
+  target: ConnectorActionTarget;
+  level: ConnectorToolLevel;
+  expires?: WireDate;
+}
+
+/** The provider operation resolved by the connector from the requested action. */
+export interface ConnectorActionOperation {
+  name: string;
+  writes: boolean;
+}
+
+/** The provider account and destination, resolved to identifiers from the active connection. */
+export interface ConnectorActionTarget {
+  provider: string;
+  account: string;
+  container: string;
+  item?: string;
+}
+
 /** A GitHub Codespace for a folder's repository (#1591). */
 export interface ConnectorCodespace {
   id: string;
@@ -8607,6 +8642,7 @@ export interface GitHubPlatformRegister {
 /** The verified source topic registered for this project. */
 export interface GitHubPlatformRoute {
   topicId: string;
+  target?: ConnectorActionTarget;
 }
 
 /** A control-plane webhook address for a new GitHub App. */
@@ -23887,6 +23923,10 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ConnectionTokenRequest: { required: ["provider", "token"], optional: ["url", "user"] },
   ConnectionsList: { required: ["connections"], optional: ["providers"] },
   ConnectionsListAll: { required: ["lists", "unreached", "notAsked"], optional: [] },
+  ConnectorActionCaller: { required: ["scope", "kind", "id", "person"], optional: ["run"] },
+  ConnectorActionGrant: { required: ["id", "connector", "revision", "caller", "operation", "target", "level"], optional: ["expires"] },
+  ConnectorActionOperation: { required: ["name", "writes"], optional: [] },
+  ConnectorActionTarget: { required: ["provider", "account", "container"], optional: ["item"] },
   ConnectorCodespace: { required: ["id", "name", "repository", "state", "ssh"], optional: ["ref"] },
   ConnectorCodespaces: { required: ["codespaces"], optional: ["repository", "message"] },
   ConnectorCodespacesRequest: { required: ["folder", "action"], optional: ["project", "id", "name"] },
@@ -24163,7 +24203,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   GitHubPlatformCreate: { required: ["organisation", "origin"], optional: [] },
   GitHubPlatformInstall: { required: ["projectId", "repository"], optional: [] },
   GitHubPlatformRegister: { required: ["hook", "app", "installation", "owner", "repositories", "webhookSecret", "projectId", "repository", "repositoryName"], optional: [] },
-  GitHubPlatformRoute: { required: ["topicId"], optional: [] },
+  GitHubPlatformRoute: { required: ["topicId"], optional: ["target"] },
   GitHubPlatformSetup: { required: ["hook", "webhookUrl"], optional: [] },
   GitHubPlatformStatus: { required: [], optional: ["installUrl", "topicId"] },
   GitTrailers: { required: ["lines"], optional: [] },

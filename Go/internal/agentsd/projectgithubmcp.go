@@ -141,6 +141,9 @@ func (d *Daemon) checkProjectGitHubToolTarget(ctx context.Context, target projec
 	if json.Unmarshal(raw, &answer) != nil || answer.TopicId == "" {
 		return errors.New("the project GitHub route is unavailable")
 	}
+	if answer.Target != nil && *answer.Target != wire.GitHubConnectorTarget(target.installation, target.repository) {
+		return errors.New("the project GitHub route refers to a different installation or repository")
+	}
 	return nil
 }
 
@@ -189,6 +192,11 @@ func (d *Daemon) postProjectGitHubComment(ctx context.Context, id wire.UUID, tar
 	owner, repo, _ := strings.Cut(target.repo, "/")
 	if _, _, err := client.PullRequests.Get(work, owner, repo, args.Number); err != nil {
 		return errors.New("GitHub could not read this project's pull request")
+	}
+	current, _ := policylayers.ToolLevel(d.toolLevelLayers(folder), "github", projectGitHubCommentTool, true)
+	if !d.projectMCPAllowed(use) || current == wire.ConnectorToolLevelOff ||
+		policylayers.ConnectorToolLevelOrder(current) > policylayers.ConnectorToolLevelOrder(level) {
+		return errors.New("the project GitHub approval changed before the comment was posted")
 	}
 	if _, _, err := client.Issues.CreateComment(work, owner, repo, args.Number, github.IssueCommentRequest{Body: args.Body}); err != nil {
 		return errors.New("GitHub did not confirm the comment")

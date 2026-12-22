@@ -1292,7 +1292,7 @@
     {
       "name": "connectors/githubPlatformAccess",
       "x-capability": "connectors.github-platform/1",
-      "description": "Check that the authenticated machine can use this registered GitHub repository for its project.",
+      "description": "Check that the authenticated machine can use this registered GitHub repository for its project. Return its verified topic and canonical connector action target.",
       "paramStructure": "by-name",
       "params": [
         {

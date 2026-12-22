@@ -103,7 +103,7 @@ connector's owner, level, approval status, and whether it can produce project ev
 **Independent check:** A Work action and its GitHub MCP equivalent are both allowed for
 an approved target and denied for a different repository. A revoked grant stops a queued write.
 
-- [ ] T045 [US1] Add canonical caller, operation, provider target and grant records in `Packages/Wire/control.openrpc.json` and `Go/internal/controlplane/connectorpolicy.go`. Generate wire types before using them.
+- [x] T045 [US1] Add canonical caller, operation, provider target and grant records in `Packages/Wire/control.openrpc.json` and `Go/internal/controlplane/connectorpolicy.go`. Generate wire types before using them.
 - [ ] T046 [US1] Apply one GitHub policy decision to Work reads and writes in `Go/internal/controlplane/forge.go` and to corresponding MCP operations in `Go/internal/githubmcp/front.go`. Check the destination again on the executing machine in `Go/internal/agentsd/forgewrite.go`.
 - [ ] T047 [US1] Verify policy parity, out-of-scope list rows and counts, and revocation before provider execution in `Go/internal/controlplane/forge_test.go` and `Go/internal/agentsd/forgewrite_test.go`.
 

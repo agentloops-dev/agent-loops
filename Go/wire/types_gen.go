@@ -4664,6 +4664,56 @@ type ConnectionsListAll struct {
 	NotAsked int64 `json:"notAsked"`
 }
 
+// The identity resolved from the authenticated connection, session or run.
+type ConnectorActionCaller struct {
+	Scope ProjectDeliveryScope `json:"scope"`
+
+	Kind string `json:"kind"`
+
+	ID string `json:"id"`
+
+	Person string `json:"person"`
+
+	Run *string `json:"run,omitzero"`
+}
+
+// An owner-approved grant for a caller, connection revision and resolved action target.
+type ConnectorActionGrant struct {
+	ID string `json:"id"`
+
+	Connector string `json:"connector"`
+
+	Revision int64 `json:"revision"`
+
+	Caller ConnectorActionCaller `json:"caller"`
+
+	Operation ConnectorActionOperation `json:"operation"`
+
+	Target ConnectorActionTarget `json:"target"`
+
+	Level ConnectorToolLevel `json:"level"`
+
+	Expires *Date `json:"expires,omitzero"`
+}
+
+// The provider operation resolved by the connector from the requested action.
+type ConnectorActionOperation struct {
+	Name string `json:"name"`
+
+	Writes bool `json:"writes"`
+}
+
+// The provider account and destination, resolved to identifiers from the active connection.
+type ConnectorActionTarget struct {
+	Provider string `json:"provider"`
+
+	Account string `json:"account"`
+
+	Container string `json:"container"`
+
+	Item *string `json:"item,omitzero"`
+}
+
 // A GitHub Codespace for a folder's repository (#1591).
 type ConnectorCodespace struct {
 	ID string `json:"id"`
@@ -8736,6 +8786,8 @@ type GitHubPlatformRegister struct {
 // The verified source topic registered for this project.
 type GitHubPlatformRoute struct {
 	TopicId string `json:"topicId"`
+
+	Target *ConnectorActionTarget `json:"target,omitzero"`
 }
 
 // A control-plane webhook address for a new GitHub App.

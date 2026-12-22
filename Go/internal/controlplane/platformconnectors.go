@@ -223,7 +223,8 @@ func (s *Service) gitHubPlatformAccess(ctx context.Context, host string, request
 	connection, source := gitHubPlatformConnection(request.Hook), strconv.FormatInt(request.Repository, 10)
 	for topic, route := range project.Events.Routes {
 		if route.Active && route.Connection == connection && route.Source == source {
-			return wire.GitHubPlatformRoute{TopicId: topic}, nil
+			target := wire.GitHubConnectorTarget(installation.Installation, request.Repository)
+			return wire.GitHubPlatformRoute{TopicId: topic, Target: &target}, nil
 		}
 	}
 	return response, fail(notPermitted, "The repository has no active GitHub route in this project.")

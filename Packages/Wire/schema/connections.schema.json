@@ -892,6 +892,57 @@
       ],
       "additionalProperties": false
     },
+    "ConnectorActionCaller": {
+      "type": "object",
+      "description": "The identity resolved from the authenticated connection, session or run.",
+      "properties": {
+        "scope": { "$ref": "workflows.schema.json#/definitions/ProjectDeliveryScope" },
+        "kind": { "type": "string", "enum": ["person", "session", "workflow"] },
+        "id": { "type": "string" },
+        "person": { "type": "string" },
+        "run": { "type": "string" }
+      },
+      "required": ["scope", "kind", "id", "person"],
+      "additionalProperties": false
+    },
+    "ConnectorActionGrant": {
+      "type": "object",
+      "description": "An owner-approved grant for a caller, connection revision and resolved action target.",
+      "properties": {
+        "id": { "type": "string" },
+        "connector": { "type": "string" },
+        "revision": { "type": "integer" },
+        "caller": { "$ref": "#/definitions/ConnectorActionCaller" },
+        "operation": { "$ref": "#/definitions/ConnectorActionOperation" },
+        "target": { "$ref": "#/definitions/ConnectorActionTarget" },
+        "level": { "$ref": "#/definitions/ConnectorToolLevel" },
+        "expires": { "$ref": "core.schema.json#/definitions/WireDate" }
+      },
+      "required": ["id", "connector", "revision", "caller", "operation", "target", "level"],
+      "additionalProperties": false
+    },
+    "ConnectorActionOperation": {
+      "type": "object",
+      "description": "The provider operation resolved by the connector from the requested action.",
+      "properties": {
+        "name": { "type": "string" },
+        "writes": { "type": "boolean" }
+      },
+      "required": ["name", "writes"],
+      "additionalProperties": false
+    },
+    "ConnectorActionTarget": {
+      "type": "object",
+      "description": "The provider account and destination, resolved to identifiers from the active connection.",
+      "properties": {
+        "provider": { "type": "string" },
+        "account": { "type": "string" },
+        "container": { "type": "string" },
+        "item": { "type": "string" }
+      },
+      "required": ["provider", "account", "container"],
+      "additionalProperties": false
+    },
     "ConnectorCodespace": {
       "type": "object",
       "description": "A GitHub Codespace for a folder's repository (#1591).",
@@ -1537,7 +1588,8 @@
       "properties": {
         "topicId": {
           "type": "string"
-        }
+        },
+        "target": { "$ref": "#/definitions/ConnectorActionTarget" }
       },
       "required": [
         "topicId"
