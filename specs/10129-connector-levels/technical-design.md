@@ -180,10 +180,11 @@ the disconnect result and audit record.
 
 ## Portable event transport
 
-**Decided** — Use CloudEvents 1.0 for the wire envelope and the Apache Kafka protocol
-for the managed transport, because the event format is portable and all three target
-clouds offer Kafka producer and consumer endpoints. Remove the disk event bus when
-the Kafka transport ships. Kafka is the only transport for events that cross machines.
+**Decided** — Use the MCP Events extension for event discovery, subscriptions and the
+event occurrence format. Use the Apache Kafka protocol for the managed transport because
+all three target clouds offer Kafka producer and consumer endpoints. Remove the disk
+event bus when the Kafka transport ships. Kafka is the only transport for events that
+cross machines. [MCP Events overview](https://modelcontextprotocol.io/extensions/events/overview)
 
 **Bus topology approved by Alex** — One machine bus in each `agentsd` and one
 control-plane bus for shared events. The machine bus dispatches local events to local
@@ -202,7 +203,7 @@ producer acknowledgements, partitions, consumer groups, committed offsets and re
 Provision topics, access and retention through deployment configuration. Keep cloud
 authentication in the adapter. The application does not depend on Kafka transactions,
 broker-side filtering, Kafka Streams, a schema registry, or broker-specific topic
-administration. The same CloudEvents fixtures must pass on each supported service before
+administration. The same MCP occurrence fixtures must pass on each supported service before
 it is listed as supported. [Azure compatibility guide](https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-migration-guide)
 
 ### What a topic means
@@ -256,8 +257,10 @@ control plane derives the organisation and permitted destinations from the machi
 authenticated identity and records. The subscription narrows those destinations. It
 does not grant access to a new project or organisation. The control plane pushes only
 matching deliveries and invalidates access when the route, machine or project grant
-changes. This follows the current client interaction with
-[`bus/subscribe` and `bus/deliver`](../../Go/internal/controlplane/bus.go).
+changes. The native machine uplink can carry the same subscription rules for session
+waits. An MCP-facing subscription uses the Events extension's discovery and delivery
+methods. Both call the same authorisation and filter logic. See the current
+[`bus/subscribe` and `bus/deliver` implementation](../../Go/internal/controlplane/bus.go).
 
 A different backend can use that same client boundary. It must support durable publish,
 independent consumers, retry on unacknowledged work and a defined recovery method. Kafka
@@ -275,12 +278,49 @@ for one destination scope on the same partition. A consumer handles changes in a
 without treating offsets as domain identities. There is no required order between scopes or
 between provider occurrences delivered out of order.
 
+### MCP Events at the connector boundary
+
+Use the [Beta Events specification](https://github.com/modelcontextprotocol/ext-events/blob/main/specification/beta/events/events.mdx)
+for revision `2026-07-28` or later. Pin the extension schema to a reviewed commit when
+implementation begins. Negotiate `io.modelcontextprotocol/events` before using its methods.
+Use `events/list` to discover each event name, its subscription argument schema, payload
+schema and supported delivery modes. Validate the producer's payload and treat it as
+outside data. Authorise the subscription against the source and destination using trusted
+identity. Valid arguments can narrow access and do not grant it.
+
+| Advertised mode | Connector behaviour |
+| --- | --- |
+| Poll | The project leader calls `events/poll` with the event name, validated arguments and last durable cursor. Save the response cursor only after committing the accepted batch. Stop polling when the project removes the subscription or the folder loses leadership. |
+| Push | The leader opens `events/stream`. Commit delivered occurrences before advancing their cursor. Close or cancel the stream when the subscription ends or leadership changes. |
+| Webhook | An authorised customer machine registers the scoped HTTPS callback with `events/subscribe`. The control plane verifies signed deliveries and acknowledges accepted occurrences after durable commit. Renew before the server's deadline and call `events/unsubscribe` when the subscription ends. |
+
+Start with poll for MCP connector servers. Add push and MCP webhooks only when supported
+by the connector and tested end to end. Direct GitHub, Slack or WhatsApp webhooks still
+use provider-native verification. Their adapters publish the same occurrence format.
+A webhook from GitHub is not itself an MCP webhook. Prefer one trigger source for each
+event type during cutover unless both paths produce the same stable occurrence ID.
+
+An Agent Loops project owns its upstream subscription state. Store it separately from
+live session waits. A provider cursor is opaque and scoped to the connection, principal,
+event name and arguments. A replacement leader resumes the same subscription using the
+saved cursor only if it still has access. Handle `truncated: true` by surfacing a gap and
+reconciling authoritative state. If replay is unavailable, reconnect from now. Broker
+offsets are separate from upstream cursors. If Agent Loops exposes replay to an MCP client,
+it issues its own subscription cursor and enforces the client's access and replay window.
+
+The current [connector front end](../../Go/internal/mcpevents/front.go) advertises an
+earlier polling draft. Upgrade first-party connector front ends and the consumer together.
+Contracts and fixtures must pass the pinned Beta schema for negotiation, discovery,
+delivery, errors and resumption before claiming compatibility.
+
 ### Publish and consume
 
-Publish structured CloudEvents records with the content type
-`application/cloudevents+json`. Use an established Kafka Go client and the existing wire
-types. Select and pin the client after it passes connection and authentication checks
-against the three targets. [CloudEvents Kafka binding](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/kafka-protocol-binding.md)
+Publish a versioned Agent Loops JSON record containing an MCP `EventOccurrence` and
+separate trusted routing metadata. The occurrence carries `eventId`, `name`, `timestamp`
+and schema-checked `data`. The record carries organisation, topic ID, connection and
+delivery scope. Only Agent Loops supplies the routing metadata. Connector-supplied data
+and MCP metadata cannot override it. Use an established Kafka Go client. Select and pin
+the client after connection and authentication checks against the three targets.
 
 1. **Publish.** A verified producer submits an envelope. The application supplies the
    trusted scope, destination and stable identity. A publisher writes the encoded event
@@ -310,32 +350,37 @@ against the three targets. [CloudEvents Kafka binding](https://github.com/cloude
 
 #### Example managed record
 
-The broker record key encodes `org-42 / project / project-7`. The value is a CloudEvent
-with a namespaced source and ID stable across webhook and polling. The scope and provider
-topic are separate fields. An event for another project has a separate delivery scope
-even when it describes the same provider occurrence. The managed envelope carries no
-plaintext body. If an authorised sealed payload is required, carry only the eligible
-sealed copy or a scoped reference to it.
+The broker record key encodes `org-42 / project / project-7`. The occurrence ID stays
+stable across webhook and polling. A delivery to another project keeps the same
+occurrence ID and gets its own scope. The occurrence contains safe references. If an
+authorised sealed payload is required, carry only the eligible sealed copy or its
+scoped reference. Keep the upstream cursor in subscription state. It is not part of
+this record.
 
 ~~~json
 {
-  "specversion": "1.0",
-  "id": "github-repo-381-check-942-attempt-1-failed",
-  "source": "urn:agentloops:provider:github.com:repository:381",
-  "type": "checks.failed",
-  "subject": "checks/942/attempts/1",
-  "orgid": "org-42",
-  "scopekind": "project",
-  "scopeid": "project-7",
-  "topicid": "urn:agentloops:topic:8a6d515f-c7e2-40a6-8ec5-a45353a052c9:242603e2-0c8d-4b7a-a448-28b35a33f8d6",
-  "providertopic": "acme/api"
+  "version": 1,
+  "occurrence": {
+    "eventId": "github-repo-381-check-942-attempt-1-failed",
+    "name": "checks.failed",
+    "timestamp": "2026-12-21T18:00:00Z",
+    "data": { "repositoryId": "381", "checkId": "942", "attempt": 1 }
+  },
+  "routing": {
+    "organisationId": "org-42",
+    "connectionId": "conn-14",
+    "scopeKind": "project",
+    "scopeId": "project-7",
+    "topicId": "urn:agentloops:topic:8a6d515f-c7e2-40a6-8ec5-a45353a052c9:242603e2-0c8d-4b7a-a448-28b35a33f8d6",
+    "providerTopic": "acme/api"
+  }
 }
 ~~~
 
-Workflow subscriptions select the event type, scope and topic ID directly from
-the CloudEvents envelope. Persisted deliveries and claims use trusted scope plus the
-canonical occurrence identity. Kafka offsets identify positions in a consumer group,
-and the event ID identifies the occurrence.
+Workflow subscriptions match the occurrence name, validated arguments and trusted scope.
+An MCP endpoint returns the occurrence and the applicable MCP delivery metadata.
+Persisted deliveries and claims use trusted scope and the canonical occurrence identity.
+Kafka offsets identify positions in a consumer group.
 
 ### Cutover from the disk bus
 
@@ -596,7 +641,7 @@ sequenceDiagram
     Publisher->>Kafka: Publish scoped CloudEvent
     Kafka-->>Publisher: Acknowledge append
     Publisher->>State: Mark outbox entry published
-    Kafka->>Dispatch: Deliver scoped CloudEvent
+    Kafka->>Dispatch: Deliver scoped MCP event occurrence
     Dispatch->>State: Recheck access and claim workflow run
     alt First valid admission
       State-->>Dispatch: Return durable run ID and target
@@ -681,6 +726,32 @@ sequenceDiagram
 If A commits before B acquires the lease, B receives the newer committed cursor. Run
 claims handle a provider occurrence that is seen again after takeover. See the
 [project commit protocol](#commit-protocol).
+
+### Read events from an MCP connector
+
+```mermaid
+sequenceDiagram
+  participant Leader as Project leader machine
+  participant MCP as MCP connector server
+  participant State as Project state and outbox
+  Leader->>MCP: Discover io.modelcontextprotocol/events support
+  Leader->>MCP: events/list
+  MCP-->>Leader: Event names, schemas and supported delivery modes
+  Leader->>Leader: Validate project subscription and saved cursor
+  Leader->>MCP: events/poll with name, arguments and saved cursor
+  MCP-->>Leader: Occurrences, response cursor and truncation status
+  alt Replay range intact
+    Leader->>State: Commit occurrences and cursor under current generation
+    State-->>Leader: Confirm committed batch
+  else Cursor range truncated
+    Leader->>State: Record gap with the accepted occurrence batch
+    Leader->>MCP: Read authoritative state through authorised tools
+  end
+```
+
+The same lease fence applies to empty poll batches that advance the cursor. A response
+without a replay cursor starts from now after reconnect. See
+[MCP Events at the connector boundary](#mcp-events-at-the-connector-boundary).
 
 ### Call a personal connector through the project leader machine
 
@@ -773,6 +844,7 @@ at the edges of the pure Go contracts.
 | Two tenants on one Hosted receiver | Colliding source identifiers cannot route across organisations. The Apps have separate owners and credentials. Two registered projects in the correct organisation both receive the event. |
 | Machine-local event with two machines in one project | With the control plane disconnected, a disk-full event on A satisfies an eligible local wait on A. It cannot satisfy a wait on B or travel through project fan-out. An authorised health notification can reference A separately after reconnecting. |
 | GitHub manifest setup | The customer machine performs the code exchange. Hosted receives the scoped webhook credential and identifiers. App private keys, OAuth client secrets and API tokens do not appear in Hosted requests, records or logs. |
+| MCP discovery and resumable polling | An opted-in project discovers a descriptor, filters with valid arguments and receives schema-valid occurrences. A retry uses the same event ID. An expired cursor reports truncation and triggers reconciliation. |
 | Two folders contend and a former leader resumes | One grant wins. The old generation cannot publish an event or move a cursor. Reacquiring with the same folder gets a new generation. |
 | Crash after staging or during a conditional commit | Uncommitted segments stay invisible. A committed pointer advances the cursor and records output together. A retry does not write the batch twice. |
 | Webhook, poll and two matching subscriptions | All attempts converge on one automatic run ID. Distinct check attempts and distinct workflow IDs can each run. |

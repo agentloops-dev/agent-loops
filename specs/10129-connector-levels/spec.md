@@ -142,6 +142,9 @@ project from the web page. Both folders list it, and each machine asks for appro
 3. **Given** a project connector that names a secret, **When** a machine has no value for
    it, **Then** the connector is left out on that machine and the page says which secret
    is missing; no other machine's value is used.
+4. **Given** a connector that advertises MCP Events, **When** a project subscribes with
+   valid arguments, **Then** only matching occurrences can start the workflow. After a
+   restart, the connector resumes from the last committed cursor if the source can replay it.
 
 ---
 
@@ -253,6 +256,10 @@ the web page shows four rows with four different levels.
   connector raises events; it MUST NOT give tools of its own to a session.
 - **FR-003**: Every Connectors page (Mac and web) MUST show each connector's level and
   who added it.
+- **FR-004**: Connector event discovery and delivery MUST use the negotiated MCP Events
+  extension. Validate subscription arguments and event data against the connector's
+  advertised schemas. Publish the same event occurrence format for native webhooks,
+  with routing scope assigned by Agent Loops.
 
 **Platform connectors**
 
@@ -344,7 +351,8 @@ the web page shows four rows with four different levels.
   Agent Loops organisation, source identifier and eligible project or linked person.
 - **Project connector:** project, name, entry (command or address, arguments, named
   secrets), digest, who added it.
-- **Event envelope:** platform instance, type, object id, actor id, time, event id. No text.
+- **Event occurrence:** stable event ID, name, timestamp and schema-defined data. Agent
+  Loops carries the verified topic and delivery scope with the occurrence for routing.
 - **Approval:** machine, entry digest, level (folder or project), allowed or denied.
 - **Project leader lease:** organisation, project, holder folder, machine, generation and expiry.
 
