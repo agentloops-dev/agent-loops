@@ -227,8 +227,10 @@ struct BackgroundStartWindow: View {
         if chosen != key { model.backgroundStartKey = chosen }
     }
 
+    /// Its project's window is open, or New Main Window's New session (#10006) chose a project
+    /// that has a folder.
     private func isOpen(_ project: ProjectWindowKey?) -> Bool {
-        project.map { model.projectWindows[$0] != nil } ?? false
+        project.map { model.projectWindows[$0] != nil || model.projectGroup($0) != nil } ?? false
     }
 
     /// The draft is this window's while it is in front: its folder, and a start opens nothing.

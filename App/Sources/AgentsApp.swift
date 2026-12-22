@@ -78,6 +78,14 @@ struct AgentsApp: App {
         }
         .defaultSize(width: 1_240, height: 760)
 
+        // Window ▸ New Main Window (#10006, epic #10005): one sidebar for every project, beside
+        // today's windows. Each press opens another.
+        WindowGroup(id: AllProjectsWindowScene.id) {
+            AllProjectsWindow()
+                .environment(model)
+        }
+        .defaultSize(width: 1_240, height: 760)
+
         // File ▸ Open Project… (⌘O, #8732): a small window of its own,
         // never a sheet, so it works with no project window. One only; never restored at launch.
         Window(OpenProjectScene.title, id: OpenProjectScene.id) {
