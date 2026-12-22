@@ -219,13 +219,14 @@ func retireReadyMadeSkill(home, id, madeDigest string, knownDigests map[string]b
 }
 
 // The state keys the app writes into a workflow when the person turns it on or off,
-// archives or mutes it: they are not an edit of the ready-made text.
-var readyMadeStateKeys = []string{"enabled", "archived", "continue-when-back", "muted"}
+// archives it: they are not an edit of the ready-made text.
+var readyMadeStateKeys = []string{"enabled", "archived", "continue-when-back"}
 
 // readyMadeDigest is the digest of a workflow's text without its state keys, so a copy the
 // person only turned on or off is still unedited.
 func readyMadeDigest(text string) (string, bool) {
-	for _, key := range readyMadeStateKeys {
+	// Exclude the old mute flag to keep previously recorded digests valid.
+	for _, key := range append(readyMadeStateKeys, "muted") {
 		var err error
 		if text, err = setFrontMatter(key, nil, text); err != nil {
 			return "", false
@@ -347,8 +348,6 @@ func withStateKeys(old, workflow, id, home string) (string, error) {
 			v = oldWF.Archived
 		case "continue-when-back":
 			v = oldWF.ContinueWhenBack
-		case "muted":
-			v = oldWF.Muted
 		}
 		var value *string
 		if v != nil {

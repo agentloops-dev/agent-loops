@@ -106,7 +106,7 @@
 - [ ] T050 [P] [US1] Remove `Web/src/views/settings/Notifications.tsx`'s page (FR-023); remove the archive-switch row from `FinishedChats.tsx`.
 - [ ] T051 [P] [US2] Retitle `Web/src/views/settings/Policy.tsx` **Organisation Policy**.
 - [ ] T052 [US2] Remove the helper-limit fields from `App/Sources/Folders/FolderSettingsSheet.swift`'s General section (FR-015, FR-023); they move to Folder Settings ▸ Policy in slice 5.
-- [ ] T053 [P] Docs: `docs/explanation/policy-layers.md` (new), `docs/reference/policy.md`, `docs/reference/settings.md`, `docs/explanation/organisation-policy.md`, `docs/how-to/set-an-organisation-policy.md`, `docs/how-to/limit-spending.md`, `docs/how-to/mute-notifications.md`, `docs/how-to/use-auto.md` — the parts of the spec's Docs section this slice ships.
+- [ ] T053 [P] Docs: `docs/explanation/policy-layers.md` (new), `docs/reference/policy.md`, `docs/reference/settings.md`, `docs/explanation/organisation-policy.md`, `docs/how-to/set-an-organisation-policy.md`, `docs/how-to/limit-spending.md`, `docs/how-to/use-auto.md` — the parts of the spec's Docs section this slice ships.
 - [ ] T054 Add rows for Agents ▸ Policy and Where this comes from, and remove the Notifications row, in `specs/071-web-remote/walks/parity/settings-and-project-settings.md` and `notifications-and-badges.md`; run `scripts/parity-counts.py`.
 - [ ] T055 Lease `build`, run `scripts/web.sh build` to check the web change; walk frames A, B, C and F of quickstart.md with `run-app` (Mac) and headless Chrome; take the screenshots for Alex's approval (`pr-shots.sh`), release `build`.
 

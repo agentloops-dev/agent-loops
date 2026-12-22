@@ -670,7 +670,7 @@ It also deletes saved Daily summary pages 90 days after their last change (#6714
 
 - A newer ready-made version replaces your copy only when you did not edit it. The daemon
   keeps the digest of each copy it makes in `~/.agents/settings/ready-made-workflows.json`.
-  The copy keeps its `enabled:`, `archived:`, `muted:` and `continue-when-back:`. The new
+  The copy keeps its `enabled:`, `archived:` and `continue-when-back:`. The new
   version always asks for your approval again (#5091): it came from a repository, so a push
   there never changes what a workflow you approved does.
 - The ready-made workflows and skills are not in the app (#5091). They are in the public

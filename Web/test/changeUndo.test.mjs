@@ -26,8 +26,3 @@ test("rename gives the title it had", () => {
   assert.deepEqual(u.renamedUndo(mine, "").inverse, { kind: "rename", agentID: "a1", title: "Mine" });
   assert.equal(u.renamedUndo(mine, " Mine "), null);
 });
-
-test("mute is set back", () => {
-  assert.deepEqual(u.mutedUndo(agent(), true).inverse, { kind: "mute", agentID: "a1", muted: false });
-  assert.equal(u.mutedUndo(agent(), false), null);
-});

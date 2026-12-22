@@ -346,11 +346,6 @@ export interface Agent {
    */
   browserUsedAt?: WireDate;
   isUnread?: boolean;
-  /**
-   * Mute Notifications (#2003): the session still goes under Needs you and counts in the badge, but
-   * sends no push, no Mac notification and no banner. A muted workflow's runs start muted.
-   */
-  isMuted?: boolean;
   reportSeenAt?: WireDate;
   endedReason?: EndedReason;
   /**
@@ -13130,7 +13125,8 @@ export interface NoticeLimits {
 
 /**
  * What became of a notice an agent sent with `notify` (#2805): sent to where the person is, shown
- * here (the person was looking at that chat), muted (#2003), or held in the cool-down.
+ * here (the person was looking at that chat), muted (legacy transcript entries), or held in the
+ * cool-down.
  */
 export type NoticeOutcome =
   | "sent"
@@ -18858,16 +18854,6 @@ export interface SetLimitsRequest {
   dailyTokens?: number | null;
 }
 
-export interface SetMutedRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * session's folder is in it. Optional for now; a server without it ignores the field.
-   */
-  project?: string;
-  agentID: UUID;
-  muted: boolean;
-}
-
 export interface SetOptionRequest {
   /**
    * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
@@ -21656,11 +21642,6 @@ export interface Workflow {
    */
   continueWhenBack?: boolean;
   /**
-   * `muted: true`: every run of the workflow starts muted (#2003), and muting or unmuting the
-   * workflow mutes or unmutes its runs.
-   */
-  muted?: boolean;
-  /**
    * runs-on: (#1761, FR-034), which replaced hosts:: labels a machine must all have to run it: its
    * id, its os (macos, linux), its provider, and its user's or bot's name. None runs on every
    * machine of each person who turned it on.
@@ -21877,18 +21858,6 @@ export type WorkflowMode =
   | "new"
   | "standing"
   | "triggering";
-
-export interface WorkflowMuteRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
-   * the field.
-   */
-  project?: string;
-  folder: URLString;
-  workflowID: string;
-  muted: boolean;
-}
 
 export type WorkflowOffReason =
   | "file"
@@ -22287,7 +22256,6 @@ export interface Methods {
   "agents/setCeiling": { params: SetCeilingRequest; result: Agent };
   "agents/setClientPermission": { params: SetClientPermissionRequest; result: Agent };
   "agents/setLevels": { params: SetLevelsRequest; result: Agent };
-  "agents/setMuted": { params: SetMutedRequest; result: Empty };
   "agents/setOption": { params: SetOptionRequest; result: ConfigOption[] };
   "agents/setPriority": { params: SetPriorityRequest; result: Agent };
   "agents/setSandbox": { params: SetSandboxRequest; result: Agent };
@@ -22775,7 +22743,6 @@ export interface Methods {
   "workflows/readyMade/keep": { params: WorkflowRequest; result: WorkflowSummary };
   "workflows/readyMade/take": { params: WorkflowRequest; result: WorkflowSummary };
   "workflows/run": { params: WorkflowRequest; result: WorkflowSummary };
-  "workflows/setMuted": { params: WorkflowMuteRequest; result: WorkflowSummary };
   "workflows/settings": { params: WorkflowSettingsRequest; result: WorkflowSummary };
   "workflows/write": { params: WorkflowWriteRequest; result: WorkflowSummary };
   "worktrees/all": { params: ProjectScope; result: FolderWorktrees[] };
@@ -22823,7 +22790,6 @@ export const HostMethods = new Set<keyof Methods>([
   "agents/setCeiling",
   "agents/setClientPermission",
   "agents/setLevels",
-  "agents/setMuted",
   "agents/setOption",
   "agents/setPriority",
   "agents/setSandbox",
@@ -23100,7 +23066,6 @@ export const HostMethods = new Set<keyof Methods>([
   "workflows/readyMade/keep",
   "workflows/readyMade/take",
   "workflows/run",
-  "workflows/setMuted",
   "workflows/settings",
   "workflows/write",
   "worktrees/all",
@@ -23207,7 +23172,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AddFolderRequest: { required: ["folder"], optional: ["project"] },
   Admitted: { required: [], optional: ["environment", "client", "host"] },
   AdoptRequest: { required: ["runtimeID", "sessionID", "cwd"], optional: ["project"] },
-  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "autopilotLane", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "leadTarget", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "worksOn", "chargeAssignment", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
+  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "autopilotLane", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "leadTarget", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "worksOn", "chargeAssignment", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
   AgentChanges: { required: ["epoch", "revision", "removed", "all"], optional: [] },
   AgentConfigEditorFile: { required: ["path", "content"], optional: [] },
   AgentConfigEditorRequest: { required: ["kind"], optional: ["project", "folder"] },
@@ -24482,7 +24447,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SetHelperLimitsRequest: { required: ["folder", "limits"], optional: ["project"] },
   SetLevelsRequest: { required: ["agentID", "levels"], optional: ["project"] },
   SetLimitsRequest: { required: [], optional: ["perAgent", "daily", "perAgentTokens", "dailyTokens"] },
-  SetMutedRequest: { required: ["agentID", "muted"], optional: ["project"] },
   SetOptionRequest: { required: ["agentID", "optionID", "value"], optional: ["project"] },
   SetPRCostCommentRequest: { required: ["folder", "prCostComment"], optional: ["project"] },
   SetPinnedRequest: { required: ["folder", "pinned"], optional: ["project"] },
@@ -24694,7 +24658,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkSetIssueLeadAutopilotRequest: { required: ["target", "folder", "autopilot"], optional: ["project"] },
   WorkStartLead: { required: [], optional: ["lead", "started", "refusal"] },
   WorkStartLeadRequest: { required: ["target", "folder", "requestId"], optional: ["project", "start", "runtimeId"] },
-  Workflow: { required: ["workflowID", "folder", "name", "triggers", "mode", "prompt", "unknownFields", "settings"], optional: ["problem", "cooldown", "hours", "enabled", "archived", "whenDone", "continueWhenBack", "muted", "runsOn", "to", "deliver", "until", "for", "match", "endMessage", "holdStarts", "holdStartsExceptHigh", "priority"] },
+  Workflow: { required: ["workflowID", "folder", "name", "triggers", "mode", "prompt", "unknownFields", "settings"], optional: ["problem", "cooldown", "hours", "enabled", "archived", "whenDone", "continueWhenBack", "runsOn", "to", "deliver", "until", "for", "match", "endMessage", "holdStarts", "holdStartsExceptHigh", "priority"] },
   WorkflowApproval: { required: ["digest", "isNew"], optional: ["note"] },
   WorkflowApproveRequest: { required: ["folder", "workflowID", "digest"], optional: ["project"] },
   WorkflowArchiveRequest: { required: ["folder", "workflowID", "archived"], optional: ["project"] },
@@ -24706,7 +24670,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkflowHours: { required: [], optional: ["between", "days", "timeZone", "named"] },
   WorkflowLimitSettings: { required: [], optional: ["total"] },
   WorkflowMCPClearMissedRequest: { required: ["folder", "workflowID", "name"], optional: ["project", "server"] },
-  WorkflowMuteRequest: { required: ["folder", "workflowID", "muted"], optional: ["project"] },
   WorkflowRemovedNotification: { required: ["folder", "workflowID"], optional: ["project"] },
   WorkflowRequest: { required: ["folder", "workflowID"], optional: ["project"] },
   WorkflowSchedule: { required: ["minutes", "hours", "startMinute", "endMinute", "days"], optional: [] },

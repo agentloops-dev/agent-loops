@@ -37,16 +37,8 @@ struct SessionUndoTests {
         #expect(SessionUndo.renamed(held, to: " Mine ") == nil)
     }
 
-    @Test func muteIsSetBack() throws {
-        let held = agent()
-        let undo = try #require(SessionUndo.muted(held, true))
-        #expect(undo.inverse == .mute(held.id, false))
-        #expect(undo.menuTitle == "Undo Mute")
-        #expect(SessionUndo.muted(held, false) == nil)
-    }
-
     @Test func theAnnouncementEndsWithUndo() throws {
-        let undo = try #require(SessionUndo.muted(agent(), true))
-        #expect(undo.announcement == "Muted “Fix the parser”. Undo")
+        let undo = try #require(SessionUndo.unarchived(agent(state: .archived)))
+        #expect(undo.announcement == "Unarchived “Fix the parser”. Undo")
     }
 }

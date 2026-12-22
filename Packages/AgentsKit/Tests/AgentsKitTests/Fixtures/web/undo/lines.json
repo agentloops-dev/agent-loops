@@ -42,35 +42,5 @@
       "title" : "Parser"
     },
     "name" : "renamed back"
-  },
-  {
-    "expected" : {
-      "line" : "Muted “Fix the parser”",
-      "menu" : "Undo Mute"
-    },
-    "input" : {
-      "case" : "muted",
-      "change" : {
-        "kind" : "muted",
-        "muted" : true
-      },
-      "title" : "Fix the parser"
-    },
-    "name" : "muted"
-  },
-  {
-    "expected" : {
-      "line" : "Unmuted “Untitled”",
-      "menu" : "Undo Unmute"
-    },
-    "input" : {
-      "case" : "unmuted",
-      "change" : {
-        "kind" : "muted",
-        "muted" : false
-      },
-      "title" : "  "
-    },
-    "name" : "unmuted"
   }
 ]

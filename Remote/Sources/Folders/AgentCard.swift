@@ -55,14 +55,6 @@ struct AgentCard: View {
                                 .foregroundStyle(Paper.tertiary)
                                 .accessibilityLabel("started by the workflow \(workflowName)")
                         }
-                        // Mute Notifications (#2003), as the Mac's row marks it (#2085):
-                        // a workflow's muted runs say so on its page too.
-                        if agent.isMuted {
-                            Image(icon: MuteWords.symbol)
-                                .appText(.fine)
-                                .foregroundStyle(Paper.tertiary)
-                                .accessibilityLabel(MuteWords.muted)
-                        }
                         // Started by another agent (028), marked as the Mac's row
                         // marks it.
                         if let starter = model.startedByAgentLabel(agent) {
@@ -207,7 +199,7 @@ struct AgentCard: View {
     /// Precise where the shape is not: which outcome, and why it stopped.
     private var accessibilityLabel: String {
         let words = model.queuedLine(agent) ?? StatusShape.words(row: agent, isComingBack: isComingBack)
-        return ([agent.title ?? "Untitled", SessionPriorityWords.help(agent), agent.isMuted ? MuteWords.muted : nil,
+        return ([agent.title ?? "Untitled", SessionPriorityWords.help(agent),
                  model.startedByAgentLabel(agent), words, FileToSeeWords.reportText(agent)]
             .compactMap { $0 } + [model.work.waitMark(of: agent)?.detail, agent.asksToArchive ? ArchiveRequestWords.detail(agent) : nil,
                                 FileToSeeWords.line(agent)].compactMap { $0 })
@@ -260,8 +252,6 @@ struct AgentMenuItems: View {
         }
         // At the top of its folder whatever its state (#180), and where among the pinned.
         if agent.state != .archived {
-            // No push or banner for it, and still in Needs You (#2003).
-            MuteAgentButton(agent: agent)
             // High, Medium, Low or From issue (#5849), as the Mac's row menu has it.
             SessionPriorityMenu(agent: agent) { priority in
                 Task { await model.setPriority(agent.id, priority) }
@@ -381,25 +371,6 @@ struct UnarchiveAgentButton: View {
             Label("Unarchive", icon: "arrow.uturn.backward")
         }
         .disabled(model.isStale(agent))
-    }
-}
-
-/// Mute Notifications or Unmute (#2003): in a row's menu, and the chat's ···.
-struct MuteAgentButton: View {
-    @Environment(RemoteModel.self) private var model
-    let agent: Agent
-
-    var body: some View {
-        if model.canMute(agent) {
-            Button {
-                Task { await model.setMuted(agent.id, !agent.isMuted) }
-            } label: {
-                Label(MuteWords.label(muted: agent.isMuted), icon: MuteWords.symbol(muted: agent.isMuted))
-                // What it does, under it (#2086): iOS menus draw a second Text as a subtitle.
-                Text(MuteWords.help(muted: agent.isMuted))
-            }
-            .disabled(model.isStale(agent))
-        }
     }
 }
 

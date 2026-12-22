@@ -35,7 +35,7 @@ test("a session that asks to be archived offers Archive and Keep Session; there 
 
 test("a queued session an agent started offers Send Now (Start now) first, on a host that has it (#5156)", () => {
   const queued = { ...agents["running"], state: "queued", startedByAgent: "11111111-1111-1111-1111-111111111111" };
-  const offered = (canStart, agent = queued) => sessionActions(agent, undefined, [], false, false, canStart).map((a) => a.label);
+  const offered = (canStart, agent = queued) => sessionActions(agent, undefined, [], false, canStart).map((a) => a.label);
   assert.deepEqual(offered(true).slice(0, 2), ["Send Now", "Stop"]);
   assert.equal(offered(false).includes("Send Now"), false);
   // The person's own queued start is not past a limit, so it has none.
@@ -111,16 +111,8 @@ test("Find in Chat stays in the chat's menu on an old host, greyed, with the upd
   assert.equal(findInChatItem(true).disabled, false);
 });
 
-test("on a host that can, Mute Notifications or Unmute before Rename; never on archived (#2003)", () => {
-  assert.deepEqual(sessionActions(agents["running"], false, [], true).map((a) => a.label),
-    ["Stop", "Mute Notifications", "Rename…", "Pin", "Branch", "Archive"]);
-  assert.deepEqual(sessionActions({ ...agents["running"], isMuted: true }, false, [], true).map((a) => a.label),
-    ["Stop", "Unmute Notifications", "Rename…", "Pin", "Branch", "Archive"]);
-  assert.deepEqual(sessionActions(agents["archived"], true, [], true).map((a) => a.label), ["Unarchive", "Delete…"]);
-});
-
 test("Move to Machine… follows Branch on a host that can move it, and never on an archived session (#3790)", () => {
-  assert.deepEqual(sessionActions(agents["running"], undefined, [], false, true).map((a) => a.label),
+  assert.deepEqual(sessionActions(agents["running"], undefined, [], true).map((a) => a.label),
     ["Stop", "Rename…", "Branch", "Move to Machine…", "Archive"]);
-  assert.deepEqual(sessionActions(agents["archived"], undefined, [], false, true).map((a) => a.label), ["Unarchive", "Delete…"]);
+  assert.deepEqual(sessionActions(agents["archived"], undefined, [], true).map((a) => a.label), ["Unarchive", "Delete…"]);
 });

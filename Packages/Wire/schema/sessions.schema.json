@@ -109,10 +109,6 @@
         "isUnread": {
           "type": "boolean"
         },
-        "isMuted": {
-          "description": "Mute Notifications (#2003): the session still goes under Needs you and counts in the badge, but sends no push, no Mac notification and no banner. A muted workflow's runs start muted.",
-          "type": "boolean"
-        },
         "reportSeenAt": {
           "$ref": "core.schema.json#/definitions/WireDate"
         },
@@ -1725,26 +1721,6 @@
       "required": [
         "runtimeID",
         "cwd"
-      ],
-      "additionalProperties": false
-    },
-    "SetMutedRequest": {
-      "type": "object",
-      "properties": {
-        "project": {
-          "type": "string",
-          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
-        },
-        "agentID": {
-          "$ref": "core.schema.json#/definitions/UUID"
-        },
-        "muted": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "agentID",
-        "muted"
       ],
       "additionalProperties": false
     },

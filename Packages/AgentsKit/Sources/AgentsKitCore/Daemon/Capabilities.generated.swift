@@ -209,7 +209,6 @@ public enum Capability {
     public static let messages1 = "messages/1"
     public static let modes1 = "modes/1"
     public static let multiplier1 = "multiplier/1"
-    public static let mute1 = "mute/1"
     public static let notices1 = "notices/1"
     public static let options1 = "options/1"
     public static let orgIdentity1 = "org-identity/1"
@@ -370,7 +369,6 @@ public enum Capability {
         "agents/setCeiling": "agents/1",
         "agents/setClientPermission": "auto/1",
         "agents/setLevels": "auto/1",
-        "agents/setMuted": "mute/1",
         "agents/setOption": "agents/1",
         "agents/setPriority": "agents/2",
         "agents/setRefs": "agents.refs/1",
@@ -769,7 +767,6 @@ public enum Capability {
         "workflows/readyMade/take": "workflows/1",
         "workflows/run": "workflows/1",
         "workflows/setLimit": "workflows/1",
-        "workflows/setMuted": "mute/1",
         "workflows/settings": "workflows/2",
         "workflows/write": "workflows/1",
         "worktrees/all": "worktrees/1",
@@ -1249,7 +1246,6 @@ public enum Capability {
         "agents/setCeiling",
         "agents/setClientPermission",
         "agents/setLevels",
-        "agents/setMuted",
         "agents/setOption",
         "agents/setPriority",
         "agents/setRefs",
@@ -1495,7 +1491,6 @@ public enum Capability {
         "workflows/readyMade/keep",
         "workflows/readyMade/take",
         "workflows/run",
-        "workflows/setMuted",
         "workflows/settings",
         "workflows/trigger",
         "workflows/write",

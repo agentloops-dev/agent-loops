@@ -250,9 +250,6 @@ type Agent struct {
 
 	IsUnread *bool `json:"isUnread,omitzero"`
 
-	// Mute Notifications (#2003): the session still goes under Needs you and counts in the badge, but sends no push, no Mac notification and no banner. A muted workflow's runs start muted.
-	IsMuted *bool `json:"isMuted,omitzero"`
-
 	ReportSeenAt *Date `json:"reportSeenAt,omitzero"`
 
 	EndedReason *EndedReason `json:"endedReason,omitzero"`
@@ -13372,7 +13369,7 @@ type NoticeLimits struct {
 	CooldownMinutes float64 `json:"cooldownMinutes"`
 }
 
-// What became of a notice an agent sent with `notify` (#2805): sent to where the person is, shown here (the person was looking at that chat), muted (#2003), or held in the cool-down.
+// What became of a notice an agent sent with `notify` (#2805): sent to where the person is, shown here (the person was looking at that chat), muted (legacy transcript entries), or held in the cool-down.
 type NoticeOutcome string
 
 const NoticeOutcomeSent NoticeOutcome = "sent"
@@ -19092,15 +19089,6 @@ type SetLimitsRequest struct {
 	DailyTokens *int64 `json:"dailyTokens,omitzero"`
 }
 
-type SetMutedRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	AgentID UUID `json:"agentID"`
-
-	Muted bool `json:"muted"`
-}
-
 type SetOptionRequest struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
@@ -22088,9 +22076,6 @@ type Workflow struct {
 	// `continue-when-back: true`: a run's turn refused for a spent allowance waits for it at once, as if the person had chosen Continue (#1918).
 	ContinueWhenBack *bool `json:"continueWhenBack,omitzero"`
 
-	// `muted: true`: every run of the workflow starts muted (#2003), and muting or unmuting the workflow mutes or unmutes its runs.
-	Muted *bool `json:"muted,omitzero"`
-
 	// runs-on: (#1761, FR-034), which replaced hosts:: labels a machine must all have to run it: its id, its os (macos, linux), its provider, and its user's or bot's name. None runs on every machine of each person who turned it on.
 	RunsOn []string `json:"runsOn,omitzero"`
 
@@ -22287,17 +22272,6 @@ type WorkflowMode string
 const WorkflowModeNew WorkflowMode = "new"
 const WorkflowModeStanding WorkflowMode = "standing"
 const WorkflowModeTriggering WorkflowMode = "triggering"
-
-type WorkflowMuteRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Folder URL `json:"folder"`
-
-	WorkflowID string `json:"workflowID"`
-
-	Muted bool `json:"muted"`
-}
 
 type WorkflowOffReason string
 

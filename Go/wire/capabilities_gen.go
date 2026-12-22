@@ -208,7 +208,6 @@ const CapMessagesReply1 = "messages.reply/1"
 const CapMessages1 = "messages/1"
 const CapModes1 = "modes/1"
 const CapMultiplier1 = "multiplier/1"
-const CapMute1 = "mute/1"
 const CapNotices1 = "notices/1"
 const CapOptions1 = "options/1"
 const CapOrgIdentity1 = "org-identity/1"
@@ -369,7 +368,6 @@ var HostCapabilities = pairs([][2]string{
 	{"agents/setCeiling", "agents/1"},
 	{"agents/setClientPermission", "auto/1"},
 	{"agents/setLevels", "auto/1"},
-	{"agents/setMuted", "mute/1"},
 	{"agents/setOption", "agents/1"},
 	{"agents/setPriority", "agents/2"},
 	{"agents/setRefs", "agents.refs/1"},
@@ -768,7 +766,6 @@ var HostCapabilities = pairs([][2]string{
 	{"workflows/readyMade/take", "workflows/1"},
 	{"workflows/run", "workflows/1"},
 	{"workflows/setLimit", "workflows/1"},
-	{"workflows/setMuted", "mute/1"},
 	{"workflows/settings", "workflows/2"},
 	{"workflows/write", "workflows/1"},
 	{"worktrees/all", "worktrees/1"},

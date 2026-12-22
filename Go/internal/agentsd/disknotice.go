@@ -3,7 +3,7 @@ package agentsd
 import "github.com/agentloops-dev/agent-loops/Go/wire"
 
 // A machine's notice (#3682): a volume became critically low, so agents on it will stop.
-// It belongs to the machine, not to a chat, so it needs no agent, no mute and no chat to
+// It belongs to the machine, not to a chat, so it needs no agent and no chat to
 // open; a tap opens the machine's page. One per volume each time it becomes critical, and
 // withdrawn when the volume climbs back (machine.disk_ok). It is not taken from the
 // person's notice bucket: it comes once per crossing, and a full disk dropped in a

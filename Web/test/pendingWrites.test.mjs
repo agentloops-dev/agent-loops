@@ -24,23 +24,23 @@ test("archive shows at once and stays until the host says so (#4786)", () => {
 
 test("a failed call puts the host's newest record back (#4786)", () => {
   const writes = new pending.PendingWrites();
-  const begun = writes.begin("mac", agent(), { kind: "mute", muted: true });
-  assert.equal(begun.agent.isMuted, true);
+  const begun = writes.begin("mac", agent(), { kind: "archive" });
+  assert.equal(begun.agent.state, "archived");
   const drawn = writes.overlay("mac", agent({ title: "Renamed elsewhere" }));
-  assert.equal(drawn.isMuted, true);
+  assert.equal(drawn.state, "archived");
   assert.equal(drawn.title, "Renamed elsewhere");
   const back = writes.settle("mac", "A", begun.id, true);
-  assert.equal(back.isMuted, undefined);
+  assert.equal(back.state, "finished");
   assert.equal(back.title, "Renamed elsewhere");
   assert.ok(!writes.has("mac", "A"));
 });
 
 test("one failure leaves the other change drawn (#4786)", () => {
   const writes = new pending.PendingWrites();
-  const mute = writes.begin("mac", agent(), { kind: "mute", muted: true });
-  writes.begin("mac", mute.agent, { kind: "rename", title: "New title" });
-  const back = writes.settle("mac", "A", mute.id, true);
-  assert.equal(back.isMuted, undefined);
+  const archived = writes.begin("mac", agent(), { kind: "archive" });
+  writes.begin("mac", archived.agent, { kind: "rename", title: "New title" });
+  const back = writes.settle("mac", "A", archived.id, true);
+  assert.equal(back.state, "finished");
   assert.equal(back.title, "New title");
 });
 
@@ -60,5 +60,4 @@ test("clearing a rename gives the runtime's title back (#4786)", () => {
 
 test("the failure line says what failed, as on the Mac and the Remote (#4786)", () => {
   assert.equal(pending.writeFailure({ kind: "archive" }, "Your Mac did not answer."), "Could not archive — your Mac did not answer.");
-  assert.equal(pending.writeFailure({ kind: "mute", muted: false }, ""), "Could not unmute.");
 });

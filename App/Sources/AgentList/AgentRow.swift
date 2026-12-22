@@ -180,14 +180,6 @@ struct AgentRow: View {
                             .help("Started by the workflow \(workflowName)")
                             .accessibilityLabel("started by the workflow \(workflowName)")
                     }
-                    // Mute Notifications (#2003): a bell with a slash, as Messages marks it.
-                    if agent.isMuted {
-                        Image(icon: MuteWords.symbol)
-                            .appText(.fine)
-                            .sidebarMark(.tertiary)
-                            .help(MuteWords.mutedHelp)
-                            .accessibilityLabel(MuteWords.muted)
-                    }
                     // Voice mode listens in this chat (#2518): beside the mute mark, and
                     // gone the moment voice mode ends.
                     if VoiceMode.shared.isOn(in: agent.id) {
@@ -404,13 +396,6 @@ struct AgentRow: View {
                         }
                     }
                 }
-                // No push, banner or Mac notification, and still in Needs You (#2003).
-                if model.canMute(agent) {
-                    Button(MuteWords.label(muted: agent.isMuted), icon: MuteWords.symbol(muted: agent.isMuted)) {
-                        Task { await model.setMuted(agent.id, !agent.isMuted) }
-                    }
-                    .help(MuteWords.help(muted: agent.isMuted))
-                }
                 // High, Medium, Low or From issue (#5849): the lease lines and the start queue go by it.
                 SessionPriorityMenu(agent: agent) { priority in
                     Task { await model.setPriority(agent.id, priority) }
@@ -516,12 +501,11 @@ struct AgentRow: View {
         return SessionRowLine(FileToSeeWords.reportLine(agent))
     }
 
-    /// The marks after the title (at most 3 shown, the rest in the help tag): pinned, muted,
+    /// The marks after the title (at most 3 shown, the rest in the help tag): pinned,
     /// listening, started by a workflow or an agent, a file to see, a high or low priority.
     private var paperMarks: [PaperRowMark] {
         var marks: [PaperRowMark] = []
         if model.isPinned(agent) { marks.append(PaperRowMark(icon: "pin", name: "Pinned")) }
-        if agent.isMuted { marks.append(PaperRowMark(icon: MuteWords.symbol, name: MuteWords.muted)) }
         if let file = FileToSeeWords.line(agent) { marks.append(PaperRowMark(icon: FileToSeeWords.symbol, name: file)) }
         if let chip = SessionPriorityWords.chip(agent) {
             marks.append(PaperRowMark(icon: chip == "Low" ? "arrow.down" : "arrow.up",
@@ -617,12 +601,6 @@ struct AgentRow: View {
         }
         if agent.state != .archived {
             PinSessionButton(agent: agent)
-            if model.canMute(agent) {
-                Button(MuteWords.label(muted: agent.isMuted), icon: MuteWords.symbol(muted: agent.isMuted)) {
-                    Task { await model.setMuted(agent.id, !agent.isMuted) }
-                }
-                .help(MuteWords.help(muted: agent.isMuted))
-            }
             Button("Rename…") { model.renaming = Renaming(id: agent.id, place: .row(rowID)) }
                 .keyboardShortcut(ListKey.rename.shortcut)
             Divider()

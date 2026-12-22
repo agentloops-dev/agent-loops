@@ -112,14 +112,14 @@ struct PendingWritesTests {
         let model = AgentsModel()
         let held = agent(state: .finished)
         model.upsert(held)
-        let write = model.beginWrite(.mute(true), on: held.id)
+        let write = model.beginWrite(.unread(true), on: held.id)
         var newer = held
         newer.title = "Renamed elsewhere"
         model.upsert(newer)
-        #expect(model.agent(held.id)?.isMuted == true)
+        #expect(model.agent(held.id)?.isUnread == true)
         #expect(model.agent(held.id)?.title == "Renamed elsewhere")
         model.settleWrite(write, on: held.id, failed: true)
-        #expect(model.agent(held.id)?.isMuted == false)
+        #expect(model.agent(held.id)?.isUnread == false)
         #expect(model.agent(held.id)?.title == "Renamed elsewhere")
     }
 
@@ -128,10 +128,10 @@ struct PendingWritesTests {
         let model = AgentsModel()
         let held = agent(state: .finished)
         model.upsert(held)
-        let mute = model.beginWrite(.mute(true), on: held.id)
+        let unread = model.beginWrite(.unread(true), on: held.id)
         _ = model.beginWrite(.rename("New title"), on: held.id)
-        model.settleWrite(mute, on: held.id, failed: true)
-        #expect(model.agent(held.id)?.isMuted == false)
+        model.settleWrite(unread, on: held.id, failed: true)
+        #expect(model.agent(held.id)?.isUnread == false)
         #expect(model.agent(held.id)?.title == "New title")
     }
 
@@ -178,7 +178,6 @@ struct PendingWritesTests {
 
     @Test func theFailureLineSaysWhatFailed() {
         #expect(AgentWrite.archive.failure("Your Mac did not answer.") == "Could not archive — your Mac did not answer.")
-        #expect(AgentWrite.mute(false).failure("") == "Could not unmute.")
     }
 
     @Test func anAnsweredCardGoesAtOnceAndComesBackOnFailure() async {

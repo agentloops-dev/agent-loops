@@ -71,12 +71,9 @@ const pauseNoticePrefix = "pause:"
 
 // postPauseNotice is US4's scenario 2: a pause waits for the person, so a client in the
 // background gets a notice, as the agent's notify does. Not from the person's notice
-// bucket, as a disk notice is not: it comes once per pause. Not for a muted chat, and
+// bucket, as a disk notice is not: it comes once per pause. It is
 // dropped while the chat is in front of the person (noticeNeedsLocked).
 func (d *Daemon) postPauseNotice(agent wire.UUID, app string) {
-	if d.muted(&agent) {
-		return
-	}
 	what := "the screen"
 	if app != "" {
 		what = app

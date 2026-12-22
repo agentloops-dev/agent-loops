@@ -190,7 +190,6 @@ struct SidebarSessionRow: View {
     private var marks: [PaperRowMark] {
         var marks: [PaperRowMark] = []
         if model.isPinned(agent) { marks.append(.init(icon: "pin", name: "Pinned")) }
-        if agent.isMuted { marks.append(.init(icon: MuteWords.symbol, name: MuteWords.muted)) }
         if let name = startedByWorkflowName { marks.append(.init(icon: "flowchart", name: "Started by the workflow \(name)")) }
         if let starter = model.startedByAgentLabel(agent) { marks.append(.init(icon: AgentsModel.startedByAgentSymbol, name: starter)) }
         if let file = FileToSeeWords.line(agent) { marks.append(.init(icon: FileToSeeWords.symbol, name: file)) }
@@ -275,13 +274,6 @@ struct SidebarSessionRow: View {
                             .foregroundStyle(Paper.tertiary)
                             // Said, as the workflow mark is and the Mac's row says it (#1326).
                             .accessibilityLabel(starter)
-                    }
-                    // Mute Notifications (#2003), as on the Mac.
-                    if agent.isMuted {
-                        Image(icon: MuteWords.symbol)
-                            .appText(.fine)
-                            .foregroundStyle(Paper.tertiary)
-                            .accessibilityLabel(MuteWords.muted)
                     }
                     // High or low (#5849), as the Mac's row marks it.
                     if let chip = WorkPriorityChip(agent) { chip }
@@ -533,13 +525,6 @@ struct SidebarWorkflowRow: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 4)
-            // Its runs send no notifications (#2003), as on the Mac.
-            if summary.workflow.isMuted, !summary.isArchived {
-                Image(icon: MuteWords.symbol)
-                    .appText(.fine)
-                    .foregroundStyle(Paper.tertiary)
-                    .accessibilityLabel(MuteWords.muted)
-            }
             // A running one counts from when this run started (#755).
             if let at = summary.lastFiredAt {
                 ActivityTime(date: at)
@@ -602,16 +587,6 @@ struct SidebarWorkflowRow: View {
                 Button(summary.isEnabled ? "Turn Off" : "Turn On",
                        icon: summary.isEnabled ? "pause.circle" : "play.circle") {
                     Task { await model.setWorkflowEnabled(summary, !summary.isEnabled) }
-                }
-                if model.canMute(summary) {
-                    let muted = summary.workflow.isMuted
-                    Button {
-                        Task { await model.setWorkflowMuted(summary, !muted) }
-                    } label: {
-                        Label(MuteWords.label(muted: muted), icon: MuteWords.symbol(muted: muted))
-                        // What it does, under it (#2086).
-                        Text(MuteWords.workflowHelp(muted: muted))
-                    }
                 }
                 Button("Archive", icon: "archivebox") { Task { await model.setWorkflowArchived(summary, true) } }
             }

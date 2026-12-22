@@ -3098,10 +3098,6 @@
           "description": "`continue-when-back: true`: a run's turn refused for a spent allowance waits for it at once, as if the person had chosen Continue (#1918).",
           "type": "boolean"
         },
-        "muted": {
-          "description": "`muted: true`: every run of the workflow starts muted (#2003), and muting or unmuting the workflow mutes or unmutes its runs.",
-          "type": "boolean"
-        },
         "runsOn": {
           "type": "array",
           "items": {
@@ -3471,30 +3467,6 @@
         "standing",
         "triggering"
       ]
-    },
-    "WorkflowMuteRequest": {
-      "type": "object",
-      "properties": {
-        "project": {
-          "type": "string",
-          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
-        },
-        "folder": {
-          "$ref": "core.schema.json#/definitions/URLString"
-        },
-        "workflowID": {
-          "type": "string"
-        },
-        "muted": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "folder",
-        "workflowID",
-        "muted"
-      ],
-      "additionalProperties": false
     },
     "WorkflowOffReason": {
       "type": "string",

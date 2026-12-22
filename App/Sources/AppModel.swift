@@ -1888,16 +1888,6 @@ final class AppModel {
         }
     }
 
-    /// Mute Notifications for every run of one, or Unmute (#2003): `muted: true` in its file.
-    func setWorkflowMuted(_ summary: WorkflowSummary, _ muted: Bool, on host: MachineRef? = nil) async {
-        let host = host ?? selectedFolderHost
-        await attempt(on: host) {
-            try await self.client(for: host).call(
-                DaemonAPI.Method.workflowsSetMuted,
-                DaemonAPI.WorkflowMuteRequest(folder: summary.folder, workflowID: summary.workflowID, muted: muted))
-        }
-    }
-
     /// Clear a server's event trigger's missed-events mark (#383).
     func clearMCPMissed(_ summary: WorkflowSummary, _ status: MCPTriggerStatus) async {
         _ = try? await client(for: selectedFolderHost).call(
@@ -5376,7 +5366,7 @@ final class AppModel {
         if archiveUndo?.id == undo.id { archiveUndo = nil }
     }
 
-    /// The last Unarchive, Rename, label change, Mute or Later, while Undo is offered for it
+    /// The last Unarchive, Rename, label change, while Undo is offered for it
     /// (#4793). One toast at a time: it and Archive's replace each other.
     var sessionUndo: SessionUndo?
 
@@ -5398,7 +5388,7 @@ final class AppModel {
         archiveUndo = nil
     }
 
-    /// Undo (⌘Z) after Unarchive, Rename, the labels, Mute or Later (#4793): the inverse,
+    /// Undo (⌘Z) after Unarchive, Rename, the labels (#4793): the inverse,
     /// sent with no Undo of its own.
     func undoSessionChange() async {
         guard let undo = sessionUndo else { return }
@@ -5406,7 +5396,6 @@ final class AppModel {
         switch undo.inverse {
         case .archive(let id): await archiveOne(id, andLeave: false)
         case .rename(let id, let title): await rename(id, to: title, offeringUndo: false)
-        case .mute(let id, let muted): await setMuted(id, muted, offeringUndo: false)
         }
     }
 
@@ -5466,16 +5455,6 @@ final class AppModel {
         }
     }
 
-    /// Mute Notifications, or Unmute, from the row's or the Session menu (#2003).
-    func setMuted(_ id: UUID, _ muted: Bool, offeringUndo: Bool = true) async {
-        let undo = offeringUndo ? work.agent(id).flatMap { SessionUndo.muted($0, muted) } : nil
-        let sent = await optimistic(.mute(muted), on: id) {
-            try await self.client(forAgent: id).call(DaemonAPI.Method.agentsSetMuted,
-                                                     DaemonAPI.SetMutedRequest(agentID: id, muted: muted))
-        }
-        if sent { offer(undo) }
-    }
-
     /// Priority ▸ from the row's or the Session menu (#5849): a level set on the session, or nil
     /// to follow its issue again. The host's agent.updated then redraws the chip.
     func setPriority(_ id: UUID, _ priority: SessionPriority?) async {
@@ -5483,11 +5462,6 @@ final class AppModel {
             try await self.client(forAgent: id).call(DaemonAPI.Method.agentsSetPriority,
                                                      DaemonAPI.SetPriorityRequest(agentID: id, priority: priority))
         }
-    }
-
-    /// Whether the host of this session can mute it: one from before #2003 cannot.
-    func canMute(_ agent: Agent) -> Bool {
-        agent.state != .archived && host(agent.host, has: Capability.mute1)
     }
 
     /// Whether the answer went, so the card can give its buttons back when it did not.

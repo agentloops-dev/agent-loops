@@ -21,7 +21,6 @@ import { Telling } from "./Telling";
 import { folderIsMissing, folderPath as missingFolderPath, missingFolderLabel } from "../model/missingFolder";
 import { lastActivity, shortAgo } from "../model/activity";
 import { runningTool, runningToolLabel, sessionMark, type SessionMark } from "../model/sidebar";
-import { isMuted, muteMark, mutedHelp, mutedWords } from "../model/mute";
 import { priorityChip, priorityHelp } from "../model/sessionPriority";
 import { callLine } from "../model/turns";
 import { leadProgressSpoken } from "../model/leadProgress";
@@ -259,8 +258,6 @@ export function SessionRow({ agent, chosen, onPick, going, extras, inSidebar = f
           {showsUnassignedCharge(agent) && <span class="quiet small"> · Unassigned</span>}
           {/* High or low (#5849), as the Work rows mark an issue's (#5690): medium and none show nothing. */}
           <SessionPriorityChip agent={agent} />
-          {/* Mute Notifications (#2003): a bell with a slash, as the window's row has it. */}
-          {isMuted(agent) && <span class="started-by muted" role="img" title={mutedHelp} aria-label={mutedWords}>{muteMark}</span>}
           {/* A file it showed that the person has not looked at (#1802): a mark, never Needs you. */}
           {fileToSee && <span class="started-by file-to-see" role="img" title={fileToSee} aria-label={fileToSee}>🗎&#xFE0E;</span>}
         </span>
@@ -330,7 +327,7 @@ export function QuietSessionRow({ agent, chosen, onPick, extras, place, markAgen
     ?? (folderIsMissing(agent) ? missingFolderLabel : null);
   const help = quietHelp(dot, rowStatus(agent, comingBack).words, line, extras?.progress ? `Progress ${extras.progress}` : null,
     extras?.startedByWorkflow ? `Started by the workflow ${extras.startedByWorkflow}` : extras?.startedByAgent,
-    priorityChip(agent) ? priorityHelp(agent) ?? priorityChip(agent) : null, isMuted(agent) ? mutedWords : null,
+    priorityChip(agent) ? priorityHelp(agent) ?? priorityChip(agent) : null,
     fileToSeeLine(agent), place, activity.toLocaleString());
   return <QuietRow kind="session" title={agent.title ?? "Untitled"} dot={dot} pull={pull} help={help} chosen={chosen}
     unread={drawsUnread(agent)} faded={offline} onClick={onPick} />;

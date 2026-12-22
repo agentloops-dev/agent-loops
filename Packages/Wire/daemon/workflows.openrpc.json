@@ -1687,31 +1687,6 @@
       }
     },
     {
-      "name": "workflows/setMuted",
-      "x-capability": "mute/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/workflows.schema.json#/definitions/WorkflowMuteRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/workflows.schema.json#/definitions/WorkflowSummary"
-        }
-      }
-    },
-    {
       "name": "workflows/settings",
       "x-capability": "workflows/2",
       "tags": [

@@ -11,14 +11,12 @@ export type AgentWrite =
   | { kind: "unarchive" }
   | { kind: "stop" }
   | { kind: "rename"; title: string }
-  | { kind: "mute"; muted: boolean }
   | { kind: "sendNow"; promptID: string }
   | { kind: "startNow" };
 
 /** The verb for the line that says what failed: "Could not archive". */
 export function writeVerb(write: AgentWrite): string {
   switch (write.kind) {
-    case "mute": return write.muted ? "mute" : "unmute";
     case "sendNow": return "send now";
     case "startNow": return "start it now";
     default: return write.kind;
@@ -80,8 +78,6 @@ export function applyWrite(agent: Agent, write: AgentWrite, now = new Date()): A
       const renamed = { ...omitting(agent, "runtimeTitle"), title, titleIsPersons: true };
       return theirs === undefined ? renamed : { ...renamed, runtimeTitle: theirs };
     }
-    case "mute":
-      return { ...agent, isMuted: write.muted };
     case "sendNow":
       return { ...agent, queuedPrompts: (agent.queuedPrompts ?? []).filter((p) => p.id !== (write.promptID as UUID)) };
     case "startNow":
@@ -99,7 +95,6 @@ export function isSettled(agent: Agent, write: AgentWrite): boolean {
       const title = write.title.trim();
       return title ? !!agent.titleIsPersons && agent.title === title : !agent.titleIsPersons;
     }
-    case "mute": return !!agent.isMuted === write.muted;
     case "sendNow": return !(agent.queuedPrompts ?? []).some((p) => p.id === (write.promptID as UUID));
     case "startNow": return agent.state !== "queued";
   }

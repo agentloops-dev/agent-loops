@@ -991,7 +991,7 @@ final class RemoteModel {
     /// The last Archive, while Undo is offered for it (#1534).
     var archiveUndo: ArchiveUndo?
 
-    /// The last Unarchive, Rename, label change, Mute or Later, while Undo is offered for it
+    /// The last Unarchive, Rename, label change, while Undo is offered for it
     /// (#4793). One toast at a time: it and Archive's replace each other.
     var sessionUndo: SessionUndo?
 

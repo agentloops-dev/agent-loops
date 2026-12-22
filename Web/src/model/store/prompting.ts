@@ -199,7 +199,6 @@ export const promptingMethods = {
     switch (inverse.kind) {
       case "archive": await this.perform(host, inverse.agentID, "agents/archive"); break;
       case "rename": await this.rename(host, inverse.agentID, inverse.title, false); break;
-      case "mute": await this.setMuted(host, inverse.agentID, inverse.muted, false); break;
     }
   },
   /** Unarchive from a menu (#4793): with Undo, which archives it again. */

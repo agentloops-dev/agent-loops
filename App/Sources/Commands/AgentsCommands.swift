@@ -370,7 +370,7 @@ struct AgentsCommands: Commands {
                 Button("Undo archive") { Task { await model.undoArchive() } }
                     .keyboardShortcut("z")
             }
-            // The same for Unarchive, Rename, the labels and Mute (#4793).
+            // The same for Unarchive, Rename and label changes (#4793).
             if let undo = model.sessionUndo {
                 Button(undo.menuTitle) { Task { await model.undoSessionChange() } }
                     .keyboardShortcut("z")
@@ -390,11 +390,6 @@ struct AgentsCommands: Commands {
                 Task { await model.setPinned(agent, !pinned) }
             }
             .disabled(agent == nil || agent?.state == .archived)
-            // No push, banner or Mac notification for it, and still in Needs You (#2003).
-            let muted = agent?.isMuted ?? false
-            Button(MuteWords.label(muted: muted)) { act { await model.setMuted($0.id, !muted) } }
-                .help(MuteWords.help(muted: muted))
-                .disabled(agent.map { !model.canMute($0) } ?? true)
             // High, Medium, Low or From issue (#5849), as the row's menu has it.
             if let agent, agent.state != .archived {
                 SessionPriorityMenu(agent: agent) { priority in
