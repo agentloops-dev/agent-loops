@@ -1,0 +1,183 @@
+# Tasks for connector levels
+
+**Inputs** — [Spec](spec.md), [implementation plan](plan.md), and
+[technical design](technical-design.md). Paths for new packages, handlers, and tests are
+where this plan proposes adding them.
+
+Part 1 delivers project events and connector tools. Part 2 adds the same fine-grained
+ACLs to Work APIs and connector tools. GitHub comes first and email second in each part.
+Each task names its primary file or files. A `[P]` task can run alongside other marked
+tasks in its group once the stated prerequisites are complete.
+
+## Phase 1 — Setup
+
+- [ ] T001 Record supported Kafka capabilities and admission test fixtures in `specs/10129-connector-levels/technical-design.md`. Pin the reviewed MCP Events Beta schema and Kafka client in `Go/internal/mcpevents` and `Go/go.mod` after checking client authentication for GCP, AWS and Azure.
+- [ ] T002 Align the go2lean tool, Lean dependency and lockfile on v0.33.0 in `Go/go.mod`, `Go/lakefile.toml` and `Go/lake-manifest.json`. Run the existing checks in `.github/workflows/go2lean.yml`.
+
+## Phase 2 — Shared transport and admission
+
+- [ ] T003 [P] Add schema and method definitions for MCP occurrences, verified topic IDs, project delivery scope, lease generations and run receipts in `Packages/Wire/control.openrpc.json`, `Packages/Wire/daemon/workflows.openrpc.json` and `Packages/Wire/schema/workflows.schema.json`. Run `scripts/wire.sh gen`.
+- [ ] T004 [P] Implement and check the organisation and recipient isolation predicates with go2lean in `Go/internal/verified/connectorroute/route.go`. Include denial fixtures for a foreign organisation, inactive route and revoked recipient.
+- [ ] T005 Define the project connection, topic, route and admission state in `Go/internal/controlplane/records/projects.go`. Register stable topics by verified source and enforce project membership before accepting a route.
+- [ ] T006 Implement fenced project state commits and committed segments in `Go/internal/controlplane/projectevents.go`. Advance the batch pointer and its cursor in the same conditional write and recover after an ambiguous write.
+- [ ] T007 Implement the Kafka publish and consume path in `Go/internal/controlplane/eventtransport.go`. Use scope keys, durable append and offset commits after processing state is durable. Keep all broker credentials on control-plane services.
+- [ ] T008 Connect project subscriptions to the authenticated machine WebSocket in `Go/internal/controlplane/bus.go` and `Go/internal/agentsd/subscribe.go`. Replace the active wait set on reconnect and drop late deliveries to closed waits.
+- [ ] T009 Admit one run per project, workflow and canonical occurrence in `Go/internal/controlplane/projectevents.go`. Record the stable run ID and execution target before dispatch.
+- [ ] T010 Make session start and prompt enqueue idempotent by run ID in `Go/internal/agentsd/workflowruns.go` and `Go/internal/agentsd/workflowonce.go`. Recover the stored receipt on the same target after a lost response.
+- [ ] T011 Verify duplicate delivery, store conflicts, scope collision, reconnect, expired offsets and lost execution receipts in `Go/internal/controlplane/projectevents_test.go` and `Go/internal/agentsd/workflowonce_test.go`.
+
+## Part 1 — Events and tools
+
+### Phase 3 — US1 — Organisation GitHub setup and delivery (P1)
+
+**Independent check:** Install an organisation-owned GitHub App on a scratch project.
+A PR event starts one workflow after retries, Work reads the PR through the control-plane
+API, and the agent can discover the approved GitHub comment tool.
+
+- [ ] T012 [US1] Register an organisation-owned GitHub installation in `Go/internal/controlplane/platformconnectors.go`. Complete the manifest exchange on an authorised machine in `Go/internal/agentsd/forgegithub.go` and send only inbound verification settings and identifiers to the control plane.
+- [ ] T013 [US1] Implement signed GitHub webhook ingress and repository route lookup in `Go/internal/hosted/github.go` and `Go/internal/controlplane/platformevents.go`. Discard raw bodies and reject delivery to projects outside the verified organisation.
+- [ ] T014 [US1] Normalize the first GitHub PR events in `Go/internal/githubmcp/events.go` and `Go/internal/controlplane/platformevents.go`. Verify matching occurrence IDs before webhook and poll delivery can overlap.
+- [ ] T015 [US1] Expose approved GitHub MCP tools at session start in `Go/internal/agentsd/mcpservers.go` and `Go/internal/agentsd/acp/session.go`. Leave out unusable connectors and check the existing tool policy before execution.
+- [ ] T016 [US1] Move Work's GitHub forge API to `Go/internal/controlplane/forge.go` using `Packages/Wire/daemon/forge.openrpc.json`. Resolve approved project sources and send each request to one authorised provider executor in `Go/internal/agentsd/forge.go` or `Go/internal/agentsd/forgewrite.go`.
+- [ ] T017 [US1] Update Work's GitHub request routing in `Web/src/views/Work.tsx`, `Web/src/views/WorkActions.tsx` and `App/Sources/Work/ProjectWorkModel.swift`. Update `Remote/Sources/Work/RemoteWorkReads.swift` for parity where it reads the same forge API. Connect the GitHub installation and repository status to the platform admin entry in `Web/src/views/ConnectorSetup.tsx`.
+- [ ] T018 [US1] Check verified GitHub installation setup, rejected signatures, replay, two project routes, unavailable forge reads and a single comment execution in `Go/internal/controlplane/platformevents_test.go` and `Go/internal/agentsd/forgewrite_test.go`.
+
+### Phase 4 — US2 — Project connector configuration and email (P1)
+
+**Independent check:** Add one project mailbox to a two-machine project. Approve it on
+each eligible machine, discover its tools, and process each email event once.
+
+- [ ] T019 [US2] Store project connector entries and their revisions in `Go/internal/controlplane/records/projects.go` and `Go/internal/controlplane/projects.go`. Authorise changes by project membership and retain secret references without copying values.
+- [ ] T020 [US2] Resolve project connector entries, approval digests, and missing credentials in `Go/internal/agentsd/mcpservers.go`. Apply folder overrides for interactive sessions and expose only approved Project connectors to workflow-started sessions.
+- [ ] T021 [US2] Add project connector configuration and availability to `App/Sources/MCPServers/ConnectorSetupView.swift` and `Web/src/views/ConnectorSetup.tsx` using the project's shared settings.
+- [ ] T022 [US2] Migrate Email event discovery, schemas, filters and bounded IMAP replay to the negotiated MCP Events contract in `Go/internal/emailmcp/front.go` and `Go/internal/emailmcp/events.go`.
+- [ ] T023 [US2] Wire mailbox polls to the project outbox and committed cursor in `Go/internal/agentsd/mcpevents.go` and `Go/internal/controlplane/projectevents.go`. Continue to expose mailbox tools in `Go/internal/emailmcp/tools.go`.
+- [ ] T024 [US2] Verify one project mailbox setup, per-machine approval, tool discovery, unavailable credentials and empty/truncated cursor responses in `Go/internal/agentsd/mcpevents_test.go` and `Go/internal/emailmcp/events_test.go`.
+
+### Phase 5 — US4 — Project leadership and polling handover (P2)
+
+**Independent check:** Elect a leader from two folders, force a handover during a mailbox
+poll, and resume from the committed cursor. The former leader cannot publish or move it.
+
+- [ ] T025 [US4] Elect one project folder under a renewable generation in `Go/internal/controlplane/busleases.go` and `Go/internal/controlplane/projectevents.go`. Bind grants to folder eligibility and advance the generation after expiry, including reacquisition by the same folder.
+- [ ] T026 [US4] Run project connector polls only on the elected folder in `Go/internal/agentsd/mcpevents.go` and `Go/internal/agentsd/mcpleases.go`. Stop work on lost eligibility and reject batches and cursor updates from the former leader.
+- [ ] T027 [US4] Resume each connector from the committed project cursor after handover in `Go/internal/agentsd/mcpeventclient.go`. Reconcile truncated histories and report connectors unavailable when approval or credentials are absent.
+- [ ] T028 [US4] Verify election races, stale publish refusal, replay after handover and duplicate run protection with the Email fixtures in `Go/internal/controlplane/busleases_test.go` and `Go/internal/agentsd/mcpevents_test.go`.
+
+### Phase 6 — US3 — Chat ingress without customer tunnels (P2)
+
+**Independent check:** Send a Slack channel message and a WhatsApp message to configured
+sources. The authorised project receives each event, other projects receive none, and
+an interactive answer reaches its original wait.
+
+- [ ] T029 [US3] Register Slack apps, channels and inboxes and route signed message events by project in `Go/internal/controlplane/platformevents.go` and `Go/internal/slackmcp/events.go`. Check sender policy separately from the destination.
+- [ ] T030 [US3] Route Meta webhooks by verified WhatsApp receiving number in `Go/internal/controlplane/platformevents.go` and `Go/internal/whatsappmcp/events.go`. Preserve required message reads and filters before retiring the host listener.
+- [ ] T031 [US3] Migrate Google Chat project polling and space filters in `Go/internal/googlechatmcp/events.go`. Correlate chat answers to the original authorised project wait in `Go/internal/agentsd/eventwaits.go`.
+- [ ] T032 [US3] Verify channel and inbox isolation, correct question correlation and real-account message reads before switching source ownership in `Go/internal/controlplane/platformevents_test.go`, `Go/internal/slackmcp/events_test.go` and `Go/internal/whatsappmcp/whatsapp_test.go`.
+
+### Phase 7 — US5 — Connector levels and status (P3)
+
+**Independent check:** Open Connectors on Mac and web and identify each configured
+connector's owner, level, approval status, and whether it can produce project events.
+
+- [ ] T033 [US5] Expose connector level, owner, leader and unavailable-source state in `Go/internal/agentsd/projecttools.go` and `Packages/Wire/control.openrpc.json`. Generate affected wire types.
+- [ ] T034 [P] [US5] Show levels and status in Mac Connectors and link to platform administration from `App/Sources/MCPServers/ConnectorSetupView.swift`.
+- [ ] T035 [P] [US5] Show levels and status in web Connectors and expose the platform admin view from `Web/src/views/ConnectorSetup.tsx`.
+- [ ] T036 [US5] Verify the Connectors tier and clarify setup, approvals and unavailable sources in `docs/reference/settings.md` and `docs/reference/feature-matrix.md`.
+
+### Phase 8 — Migrate remaining sources and switch transport
+
+- [ ] T037 [P] Migrate GitLab, Forgejo and Bitbucket MCP event contracts in `Go/internal/gitlabmcp/events.go`, `Go/internal/forgejomcp/events.go` and `Go/internal/bitbucketmcp/events.go`. Route Work operations for those providers through the project API in `Go/internal/controlplane/forge.go` when their event slices pass.
+- [ ] T038 [P] Migrate Azure Repos, Pipelines and Boards, plus Linear and Jira, to project-scoped event contracts in `Go/internal/azuredevopsmcp/events.go`, `Go/internal/azureboardsmcp/events.go`, `Go/internal/linearmcp/events.go` and `Go/internal/jiramcp/events.go`.
+- [ ] T039 [P] Migrate the Sentry and Better Stack event producers in `Go/internal/sentrymcp/events.go` and `Go/internal/betterstackmcp/events.go`. Verify both independent OAuth tool entries in `Go/internal/agentsd/mcpcatalog/agents.json`.
+- [ ] T040 Check all 16 catalog entries and custom project event servers against discovery, transport, authorization and cursor readiness in `Go/internal/agentsd/mcpcatalog/agents.json` and `Go/internal/agentsd/mcpevents.go`. Complete remaining Work forge routing in `Go/internal/controlplane/forge.go`.
+- [ ] T041 Retire user-scoped workflow launch and scheduling in `Go/internal/agentsd/workflows.go` and `Go/internal/agentsd/workflowruns.go`. Report inactive definitions, preserve their files and remove the user workflow editing surface on the clients that expose it.
+- [ ] T042 Keep approved disk recovery local by invoking it from the threshold crossing in `Go/internal/agentsd/events.go` and `Go/internal/agentsd/workflowruns.go`. Confirm it runs once while disconnected and is not restarted by the later health report.
+- [ ] T043 Run managed broker conformance and account for active subscriptions and pending work before cutover in `Go/internal/controlplane/eventtransport_test.go` and `specs/10129-connector-levels/technical-design.md`. Remove the disk event publisher, dispatcher and compatibility reader in `Go/internal/controlplane/bus.go` and associated deployment configuration.
+- [ ] T044 Update the setup, migration and capability rows in `docs/explanation/connector-levels.md`, `docs/explanation/direction.md`, `docs/how-to/connect-a-platform.md`, `docs/how-to/add-a-connector-to-a-project.md`, `docs/how-to/use-whatsapp.md` and `docs-parts/integrations/`. Regenerate the integration reference.
+
+## Part 2 — Fine-grained ACLs
+
+### Phase 9 — US1 — GitHub ACLs (P1)
+
+**Independent check:** A Work action and its GitHub MCP equivalent are both allowed for
+an approved target and denied for a different repository. A revoked grant stops a queued write.
+
+- [ ] T045 [US1] Add canonical caller, operation, provider target and grant records in `Packages/Wire/control.openrpc.json` and `Go/internal/controlplane/connectorpolicy.go`. Generate wire types before using them.
+- [ ] T046 [US1] Apply one GitHub policy decision to Work reads and writes in `Go/internal/controlplane/forge.go` and to corresponding MCP operations in `Go/internal/githubmcp/front.go`. Check the destination again on the executing machine in `Go/internal/agentsd/forgewrite.go`.
+- [ ] T047 [US1] Verify policy parity, out-of-scope list rows and counts, and revocation before provider execution in `Go/internal/controlplane/forge_test.go` and `Go/internal/agentsd/forgewrite_test.go`.
+
+### Phase 10 — US2 — Email and remaining connector ACLs (P1)
+
+**Independent check:** Grant a project workflow read access to one mailbox folder. It can
+read that folder and gets no write or cross-folder access from the same grant.
+
+- [ ] T048 [US2] Enforce separate read, mark and move operations with mailbox and folder limits in `Go/internal/emailmcp/tools.go` and `Go/internal/controlplane/connectorpolicy.go`. Check both folders on a move.
+- [ ] T049 [US2] Verify mailbox access, approval for writes and denial outside the granted folder in `Go/internal/emailmcp/front_test.go`.
+- [ ] T050 [US2] Apply the common action policy to GitLab, Forgejo, Bitbucket, Azure, Linear, Jira, Sentry and Better Stack tools and their Work methods where present in `Go/internal/agentsd/forgewrite.go`, `Go/internal/agentsd/hostedmcp.go` and `Go/internal/controlplane/forge.go`. Cover read-only tools and approved write destinations.
+
+### Phase 11 — US4 — Leader and user tool grants (P2)
+
+**Independent check:** An interactive session can call its authorised user connector
+through the leader. A different project member or a replacement leader without approval cannot.
+
+- [ ] T051 [US4] Bind owner approval to the project, connector, operation and leader key in `Go/internal/controlplane/connectorpolicy.go` and `Go/internal/agentsd/hostedmcp.go`. Limit user connectors to interactive sessions.
+- [ ] T052 [US4] Check the grant, call ID and current leader generation on both sides of sealed calls in `Go/internal/agentsd/mcprelay.go`. Cover revoked recipients and ambiguous provider writes.
+
+### Phase 12 — US3 — Chat ACLs (P2)
+
+**Independent check:** An authorised workflow can reply to its Slack thread or WhatsApp
+conversation. It cannot post to a different destination with the same grant.
+
+- [ ] T053 [US3] Enforce Slack channel and thread, WhatsApp number and conversation, and Google Chat space grants in `Go/internal/slackmcp/tools.go`, `Go/internal/whatsappmcp/tools.go` and `Go/internal/googlechatmcp/tools.go`. Check mode and destination for new messages, replies and templates.
+- [ ] T054 [US3] Verify scope changes and revoked grants at provider execution in `Go/internal/slackmcp/messaging_test.go`, `Go/internal/whatsappmcp/whatsapp_test.go` and `Go/internal/googlechatmcp/googlechat_test.go`.
+
+### Phase 13 — US5 — ACL approvals and status (P3)
+
+**Independent check:** Mac and web show the exact account, action, destination and payload
+for an Ask decision. An approved call cannot be reused with modified arguments.
+
+- [ ] T055 [US5] Surface standing grants, refusal reasons and call-specific approvals in `App/Sources/Folders/ConnectorToolsList.swift` and `Web/src/views/ConnectorTools.tsx`. Verify equivalent access and approval behavior in clients that offer the action.
+- [ ] T056 [US5] Document who may grant and revoke access and how Work and MCP share the policy in `docs/reference/policy.md` and `docs/reference/settings.md`.
+
+## Phase 14 — Completion checks
+
+- [ ] T057 Reconcile migration and ACL coverage against all 16 entries in `Go/internal/agentsd/mcpcatalog/agents.json` and the catalog table in `specs/10129-connector-levels/technical-design.md`. Call out any configured custom server that still needs an upgrade.
+- [ ] T058 Verify Hosted and self-hosted delivery, broker recovery, Work cache authorization and deployment cutover against the acceptance table in `specs/10129-connector-levels/technical-design.md`. Record results with the owning change.
+
+## Dependencies and parallel work
+
+```mermaid
+graph LR
+  Setup[Setup] --> Foundation[Transport and admission]
+  Foundation --> GitHub[US1 GitHub]
+  GitHub --> Email[US2 Email setup and tools]
+  Email --> Leader[US4 Email handover]
+  Leader --> Chat[US3 Chat]
+  Leader --> Levels[US5 Connector levels]
+  Chat & Levels --> Migration[Remaining connectors and cutover]
+  Migration --> GitHubACL[GitHub ACLs]
+  GitHubACL --> EmailACL[Email ACLs then remaining tools]
+  EmailACL --> LeaderACL[User tool grants]
+  EmailACL --> ChatACL[Chat ACLs]
+  LeaderACL & ChatACL --> Approval[Approval views]
+  Approval --> Verify[Completion checks]
+```
+
+- T003 and T004 can proceed together after setup. T034 and T035 can proceed together
+  after T033. T037–T039 can proceed together after the first event paths are stable.
+- The first Email slice spans US2 and US4. US2 proves setup, tool discovery and initial
+  delivery. US4 completes the same slice by proving handover and stale-writer refusal.
+- Chat and connector visibility can proceed after the contracts they consume are stable.
+  In Part 2, the chat ACLs and user-tool grant work can proceed independently after the
+  shared policy and the first two connector slices are verified.
+- Before any live cutover, record the state of committed input and outstanding runs.
+  Production provisioning and cutover use the deployment's existing approval process.
+
+## Implementation strategy
+
+Start with T001–T018. On one scratch GitHub project, prove that a signed PR event reaches
+the right project, starts one run after a retry, exposes the approved comment tool, and
+appears in Work through the control plane. Then complete the Email handover slice. The
+GitHub proof is the MVP validation point. Production cutover follows readiness checks
+for all built-in and configured sources. Cross-project re-dispatch stays deferred.

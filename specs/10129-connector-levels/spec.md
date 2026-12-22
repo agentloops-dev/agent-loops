@@ -61,8 +61,8 @@ and the contracts to verify with go2lean.
 - **Platform connector:** one integration between one platform instance (github.com,
   github.x.com, one Slack workspace) and one control plane. The platform sends its events
   to the control plane. It is set up once, by an admin, for all the organisation's people.
-- **User connector:** an MCP server owned by one person. The project leader machine
-  runs it for that person in the project when the person has approved that machine.
+- **User connector:** an MCP server owned by one person for interactive session tools.
+  It cannot supply workflow tools or event subscriptions.
 - **Project leader machine:** the machine that hosts the project's elected folder.
   A person's usual machine can hold this role when its folder is elected.
 - **Project connector:** an MCP server for one project, on every folder of that project, on
@@ -145,15 +145,24 @@ project from the web page. Both folders list it, and each machine asks for appro
 4. **Given** a connector that advertises MCP Events, **When** a project subscribes with
    valid arguments, **Then** only matching occurrences can start the workflow. After a
    restart, the connector resumes from the last committed cursor if the source can replay it.
+5. **Given** a signed-in Slack connector approved for the project, **When** an interactive
+   session or a workflow-started session starts, **Then** its runtime discovers the Slack
+   tools through MCP, including each tool's name, description and input schema.
+6. **Given** a connector still needs sign-in or approval, **When** either kind of session
+   starts, **Then** its runtime does not receive that connector and the Connectors page
+   shows what is missing.
+7. **Given** Slack's send tool is available and the session is allowed to send only to
+   one channel, **When** the session tries a different channel, **Then** the tool call
+   follows the permission policy for that destination before any message is sent.
 
 ---
 
 ### User Story 3 - A chat platform's messages come in with no tunnel (Priority: P2)
 
 An admin connects a Slack workspace or a WhatsApp number as a platform connector. A
-message to the app reaches the control plane, and the person's workflows and waits start,
-with no tunnel and no process on a person's machine that listens for it. Agents reply with
-the platform's MCP tools, as now.
+project subscribes to a channel, a conversation or the app's inbox. Incoming messages
+reach that project's workflows and waits without a tunnel or a host listener. Agents
+reply with the platform's MCP tools.
 
 **Why this priority**: WhatsApp needs a tunnel today and works for one session only. Slack
 needs one Socket Mode connection for each app. Both break when the one Mac that holds it
@@ -165,23 +174,26 @@ machine's `message.received` wait wakes within 10 s.
 
 **Acceptance Scenarios**:
 
-1. **Given** a connected WhatsApp number, **When** a message comes from a linked sender,
-   **Then** a `message.received` event reaches that person's workflows and waits.
-2. **Given** a connected platform, **When** a message comes from a sender that nobody has
-   linked, **Then** no work starts, and the event is recorded as from an unknown sender.
+1. **Given** a project subscribed to a connected WhatsApp inbox, **When** an eligible
+   message comes to that number, **Then** a `message.received` event reaches that project's
+   workflows and waits.
+2. **Given** a Slack sender is linked to a person in a different project, **When** they
+   post to a channel subscribed by the Support project, **Then** the event reaches Support
+   if its sender policy permits it. The sender link grants no route to the other project.
 3. **Given** the WhatsApp connector of today in a folder, **When** the platform connector is
    on, **Then** the app tells the person that the host listener is no longer used.
+4. **Given** an app conversation with no authorised project subscription, **When** a
+   message arrives, **Then** no workflow starts.
 
 ---
 
 ### User Story 4 - One project leader machine runs the project's connectors (Priority: P2)
 
-The elected folder's machine runs project connectors and the user connectors that
-each person authorises for use in the project. An agent in another folder of the
-project can call an authorised user tool through the leader. The tool and its secrets
-stay under the owner's permissions.
+The elected folder's machine runs the project's connectors. An interactive session
+in another folder can also call an authorised user tool through the leader. That tool
+and its secrets stay under the owner's permissions.
 
-**Independent test:** Register two folders for one project. Authorise an email connector
+**Independent test:** Register two folders for one project. Authorise a Project email connector
 on both machines. Check that only the elected folder's machine polls. Send an email
 during leader handover and check that the same workflow starts once.
 
@@ -189,7 +201,7 @@ during leader handover and check that the same workflow starts once.
 
 1. **Given** two eligible folders in one project, **when** both request leadership,
    **then** one becomes leader and only it can publish project poll results.
-2. **Given** an agent on another project machine, **when** the owner authorises a call
+2. **Given** an interactive session on another project machine, **when** the owner authorises a call
    to their user connector, **then** the leader runs it under that person's approvals.
 3. **Given** a new leader, **when** the previous leader submits a poll result or cursor,
    **then** the control plane rejects the stale submission.
@@ -232,13 +244,13 @@ the web page shows four rows with four different levels.
 - A leader folder goes offline or is removed. Another eligible folder can take over after
   release or expiry. A user connector stays unavailable until the new leader has the owner's approval and credentials.
 - A project with one eligible folder can elect it without a second machine.
-- A person leaves the organisation. Platform events stop starting their workflows; their
-  user connectors stay on their own machines.
-- A platform connector and a user connector for the same platform both raise the same
+- A person leaves the organisation. Revoke their connector grants and access to project
+  subscriptions. Eligible project workflows can continue under their approved credentials.
+- A platform connector and a project connector for the same platform both raise the same
   event. Duplicate events are dropped by their id, so a workflow starts once.
 - A Mac-only control plane (the Mac download's default) has no public address. A platform
   connector cannot be set up on it; the page says why and offers to connect Hosted or a
-  self-hosted control plane. Polling user connectors still work.
+  self-hosted control plane. Project connectors that poll still work.
 - The webhook signing secret is changed on the platform. Requests fail the signature check
   until the admin gives the new one; the page shows "signature failing since <time>".
 
@@ -260,6 +272,11 @@ the web page shows four rows with four different levels.
   extension. Validate subscription arguments and event data against the connector's
   advertised schemas. Publish the same event occurrence format for native webhooks,
   with routing scope assigned by Agent Loops.
+- **FR-005**: At session start, `agentsd` MUST pass eligible connector servers to the
+  runtime in the ACP session request. Interactive sessions can use eligible folder,
+  project and user entries. Workflow-started sessions use only Project connectors.
+  The runtime MUST discover tools through MCP `tools/list`. A connector that needs
+  sign-in, credentials or approval MUST be left out until it is eligible.
 
 **Platform connectors**
 
@@ -275,11 +292,13 @@ the web page shows four rows with four different levels.
   MUST then drop the request body. It MUST NOT keep bodies, comments or message text
   (Principle 7, #4726 decision 1).
 - **FR-014**: The control plane MUST identify the Agent Loops organisation from the
-  platform instance and the verified installation, app, or endpoint. It MUST deliver the
-  event only within that organisation. Repository and tracker events go only to projects
-  registered for the source. Chat messages go only to linked people. Chat answers go
-  only to the original wait and require an authorised respondent. An event without a
-  matching route MUST be discarded. See [connector routing](technical-design.md#connector-routes) for each source.
+  platform instance and the verified installation, app, or endpoint. It MUST deliver
+  connector events only to authorised projects in that organisation. Chat messages
+  match project subscriptions to channels, conversations or app inboxes. The sender
+  identity can restrict who can trigger work. It MUST NOT select the destination.
+  Chat answers MUST match the original wait in its project and an authorised respondent.
+  Discard an event with no matching project route. See
+  [connector routing](technical-design.md#connector-routes) for each source.
 - **FR-015**: An event from a platform connector MUST start work only when its actor has
   access to the object (#60 decision 2), unless the workflow says otherwise.
 - **FR-016**: The machine that runs the work MUST read anything more than the envelope (a
@@ -319,16 +338,20 @@ the web page shows four rows with four different levels.
 
 - **FR-035**: Each project MUST have at most one leader folder at a time. An eligible
   folder MUST be able to take over when the current lease is released or expires.
-- **FR-036**: The project leader machine MUST be the only producer of project poll
-  results, including results from user connectors enabled for that project. Each user
-  connector MUST run with its owner's approval and credentials.
-- **FR-037**: An authorised agent in the project MUST be able to call the owner's user
+- **FR-036**: The project leader machine MUST be the only producer of poll results for
+  the project's connectors. A user connector MUST run only for interactive calls, with
+  its owner's approval and credentials.
+- **FR-037**: An authorised interactive session in the project MUST be able to call the owner's user
   connector through the project leader machine. The call MUST apply the owner's permissions.
 - **FR-038**: The control plane MUST route calls only within the authorised project and
   user scope. The control plane MUST NOT be able to read tool arguments or results.
 - **FR-039**: The control plane MUST reject poll results and cursor updates from a former
   leader. The same provider event MUST start each eligible workflow at most once in
   that project, including across subscriptions, retries and leader handovers.
+- **FR-044**: In Part 2, connector tool calls from sessions and workflows MUST use the
+  caller's identity and permissions. Before an external write, the executing machine MUST check
+  the connector account, operation, destination and applicable argument limits. An
+  event, source link or tool listing MUST NOT grant write access by itself.
 
 **Migration**
 
@@ -341,6 +364,25 @@ the web page shows four rows with four different levels.
 - **FR-042**: The WhatsApp host listener MUST stay until the platform connector preserves
   message reads and text filters for existing workflows. The docs MUST then describe how
   to move to the platform connector.
+- **FR-045**: Workflows, scheduled runs and event subscriptions MUST belong to a project.
+  Retire user-scoped workflow definitions from execution at cutover. Disable their
+  triggers and schedules. Existing definition files stay inactive and MUST NOT be
+  automatically copied into projects. Workflow sessions MUST use project-approved tools.
+- **FR-046**: The rollout MUST cover every built-in connector in the connector catalog.
+  Part 1 MUST carry over its supported tools and project event sources. Part 2 MUST
+  apply the new ACL checks to its tools. Keep tool-only connectors available as tools.
+  Before cutover, show any connection, approval, or server upgrade that a project still
+  needs. If a cursor cannot resume, show the affected source and recovery status.
+- **FR-047**: For each migrated forge, the control plane MUST serve Work's `forge/*`
+  API. Work MUST be able to read and act on approved project sources without choosing
+  a machine. Provider operations MUST execute on an authorised customer machine. If no
+  such machine is reachable, Work MUST report which source is unavailable. Part 1 MUST
+  enforce the caller's existing project, connector and provider permissions.
+- **FR-048**: In Part 2, the control plane MUST enforce ACLs for Work's forge API reads
+  and writes. Check the caller, project, connector account, operation and target. Use the
+  same action and destination rules as the corresponding MCP tool. List and aggregate
+  responses MUST exclude sources the caller cannot read. The authorised machine MUST
+  recheck the applicable grant before calling the provider.
 
 ### Key Entities
 
@@ -348,7 +390,7 @@ the web page shows four rows with four different levels.
   platform instance address, webhook address, what it covers (repositories, workspace,
   number), state (connected, signature failing, removed), who added it.
 - **Platform route:** verified installation, app, or endpoint, platform instance,
-  Agent Loops organisation, source identifier and eligible project or linked person.
+  Agent Loops organisation, source identifier and eligible project.
 - **Project connector:** project, name, entry (command or address, arguments, named
   secrets), digest, who added it.
 - **Event occurrence:** stable event ID, name, timestamp and schema-defined data. Agent
@@ -393,12 +435,20 @@ the web page shows four rows with four different levels.
 
 ## Assumptions
 
+- **Part 1** delivers webhooks, MCP Events routing and session-start connector discovery.
+  Tool calls use existing project, connector and provider permissions.
+- **Part 2** adds ACLs for connector actions and destinations in Work, sessions and
+  workflows, including argument limits and scoped approvals as specified in FR-044 and FR-048.
 - Projects subscribe directly to approved connector sources in the first release.
   Shared dispatcher projects and workflow publishing to other projects are follow-up work.
-- GitHub goes first, then WhatsApp and Slack, then GitLab, Linear and Jira. Sentry and
-  Better Stack stay as polling user or project connectors.
-- The control-plane bus carries published machine, person, project and organisation
-  events over Kafka. The rollout removes the disk transport and its compatibility paths.
+- Each part ships in slices. GitHub is first and email is second in both parts.
+  The email event slice uses project-scoped IMAP polling. The remaining catalog
+  connectors follow in later slices, using the delivery modes their sources support.
+- Part 1 moves Work's forge API to the control plane, beginning with the GitHub slice.
+  Each subsequent forge slice moves its Work operations to the same API.
+- The control-plane bus routes published events to projects over Kafka. Machine and
+  organisation identifiers can identify an event's source. They do not create personal
+  subscriptions. The rollout removes the disk transport and its compatibility paths.
   `agentsd` starts approved local disk recovery directly, even while disconnected.
 - Topics have globally unique IDs. Subscriptions match those IDs. Display
   names may repeat, and renaming a source preserves its topic ID.
@@ -406,8 +456,8 @@ the web page shows four rows with four different levels.
   does not change. Its future is #7743 and #5002, which are on hold.
 - Tools stay in MCP servers on the machines (#1223). A platform connector only brings
   events in.
-- Personal mail stays a User connector. The owner can authorise it on the project
-  leader machine. A shared mailbox can use a Project connector. Both use IMAP.
+- An IMAP mailbox used for events must be configured as a Project connector. User
+  connectors can provide mailbox tools to interactive sessions.
 - **Principle 1 ("nothing relies on the Mac"):** any eligible project folder can lead.
   If the elected folder is on a Mac, a different eligible folder can take over when
   its lease ends. A connector needs approved credentials on the new leader to resume.
