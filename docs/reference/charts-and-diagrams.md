@@ -58,7 +58,7 @@ is not a number is left out.
 
 ## Mermaid diagrams
 
-The app draws two kinds of Mermaid diagram: flowcharts and sequence diagrams.
+The app draws flowcharts, sequence diagrams, and class diagrams.
 
 **Flowcharts** start with `graph` or `flowchart`, with an optional direction: `TD` or
 `TB` (down), `BT` (up), `LR` (right) or `RL` (left).
@@ -71,7 +71,8 @@ The app draws two kinds of Mermaid diagram: flowcharts and sequence diagrams.
 | Several nodes at once | `A & B --> C`, and chains such as `A --> B --> C`. |
 | Text | Quoted text, and `<br>` for a new line. |
 | Ignored | `classDef`, `class`, `style`, `linkStyle`, `click` and `:::class`. The app uses its own colours. |
-| Not drawn | `subgraph`. |
+| Subgraphs | `subgraph Title` or `subgraph id [Title]` with nodes and links, closed by `end`. Links can join nodes in different subgraphs. |
+| Not drawn | Nested subgraphs, links to subgraph IDs, and directions inside subgraphs. |
 
 A link that would cross a box goes round its side.
 
@@ -87,6 +88,11 @@ A link that would cross a box goes round its side.
 | Ignored | `activate`, `deactivate`, `title`, `accTitle:` and `accDescr:`. |
 | Not drawn | `box`, `create`, `destroy`, `link`, `links`, `properties` and `details`. |
 
+**Class diagrams** start with `classDiagram`. Declare classes with `class Name` and
+add members inside braces or on lines such as `Name : +String title`. Relationships
+can have a label after a colon and a quoted count at each end. The app draws solid and
+dashed links with association, inheritance, composition, and aggregation markers.
+
 Comments (`%%`), directives and front matter between `---` lines are left out. A
 diagram can have up to 400 boxes and 800 links, or 40 participants and 800 messages,
 notes and frames.
@@ -96,8 +102,8 @@ notes and frames.
 A chart or a diagram outside the subset is not drawn. In its place the app shows a grey
 line that says why, and the source under it, so you can still read it. For example:
 
-- **The app draws flowcharts and sequence diagrams, not pie. Its source is below.**
-- **This diagram uses subgraphs, which the app does not draw. Its source is below.**
+- **This diagram type is not supported: pie. Its source is below.**
+- **This diagram uses nested subgraphs, which the app does not draw. Its source is below.**
 - **This chart uses layer, which the app does not draw. Its source is below.** A spec
   with `layer`, `hconcat`, `vconcat`, `concat`, `facet`, `repeat` or `transform` gets this
   line, and so does a mark that is not one of the four.

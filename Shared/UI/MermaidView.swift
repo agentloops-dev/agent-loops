@@ -52,6 +52,13 @@ struct MermaidView: View {
             context.fill(shape, with: .style(.background))
             context.fill(shape, with: box.shape == .note ? .color(Paper.wash) : .color(Paper.raised))
             context.stroke(shape, with: ink, lineWidth: 1)
+            if let headerHeight = box.headerHeight {
+                let y = box.y + headerHeight
+                var divider = Path()
+                divider.move(to: CGPoint(x: box.x, y: y))
+                divider.addLine(to: CGPoint(x: box.x + box.width, y: y))
+                context.stroke(divider, with: ink, lineWidth: 1)
+            }
         }
         let lineHeight = MermaidDiagram.lineHeight
         for label in diagram.labels {

@@ -3,9 +3,7 @@ import Foundation
 /// A Mermaid diagram the clients draw (#853): a `.mmd` file shown with `show_file`, or a
 /// ```` ```mermaid ```` fence in a Markdown page.
 ///
-/// Only a subset of Mermaid: flowcharts (`graph` or `flowchart`, its node shapes and
-/// links) and sequence diagrams (participants, messages, notes and the loop/alt/opt
-/// frames). It is read and laid out here, into boxes, lines and labels, and each client
+/// Reads flowcharts, sequence diagrams, and class diagrams into boxes, lines and labels. Each client
 /// only draws those: a Canvas on the Mac and the Remote (Shared/UI/MermaidView.swift),
 /// an SVG on the web (Web/src/model/mermaid.ts is the port of this file). Nothing runs,
 /// and no JavaScript is bundled. A diagram outside the subset is a `MermaidProblem`,
@@ -15,7 +13,7 @@ import Foundation
 /// clients lay a diagram out the same way.
 public struct MermaidDiagram: Hashable, Sendable {
     public enum Kind: String, Hashable, Sendable {
-        case flowchart, sequence
+        case flowchart, sequence, classes
     }
 
     public struct Point: Hashable, Sendable {
@@ -47,6 +45,7 @@ public struct MermaidDiagram: Hashable, Sendable {
         public var width: Double
         public var height: Double
         public var shape: Shape
+        public var headerHeight: Double? = nil
     }
 
     public enum Stroke: String, Hashable, Sendable {
@@ -141,6 +140,8 @@ public struct MermaidDiagram: Hashable, Sendable {
         switch word {
         case "graph", "flowchart":
             return MermaidFlowchart.read(statements).map { $0.laidOut() }
+        case "classDiagram":
+            return MermaidFlowchart.readClasses(statements).map { $0.laidOut(kind: .classes) }
         case "sequenceDiagram":
             return MermaidSequence.read(statements).map { $0.laidOut() }
         default:
@@ -168,7 +169,7 @@ public struct MermaidDiagram: Hashable, Sendable {
         func move(_ p: Point) -> Point { Point(x: p.x + dx, y: p.y + dy) }
         return MermaidDiagram(
             kind: kind, width: maxX - minX + margin * 2, height: maxY - minY + margin * 2,
-            boxes: boxes.map { Box(x: $0.x + dx, y: $0.y + dy, width: $0.width, height: $0.height, shape: $0.shape) },
+            boxes: boxes.map { Box(x: $0.x + dx, y: $0.y + dy, width: $0.width, height: $0.height, shape: $0.shape, headerHeight: $0.headerHeight) },
             lines: lines.map { line in
                 Line(points: line.points.map(move), stroke: line.stroke,
                      heads: line.heads.map { Head(points: $0.points.map(move), filled: $0.filled) })
@@ -183,7 +184,7 @@ public struct MermaidDiagram: Hashable, Sendable {
     }
 
     enum HeadKind: Hashable, Sendable {
-        case arrow, open, cross, circle
+        case arrow, open, cross, circle, triangle, diamond, filledDiamond
     }
 
     /// A line's end at `tip`, pointing away from `from`.
@@ -199,6 +200,10 @@ public struct MermaidDiagram: Hashable, Sendable {
         switch kind {
         case .arrow: return [Head(points: [at(9, 4.5), tip, at(9, -4.5)], filled: true)]
         case .open: return [Head(points: [at(9, 4.5), tip, at(9, -4.5)], filled: false)]
+        case .triangle:
+            return [Head(points: [at(10, 5), tip, at(10, -5), at(10, 5)], filled: false)]
+        case .diamond, .filledDiamond:
+            return [Head(points: [tip, at(6, 4), at(12, 0), at(6, -4), tip], filled: kind == .filledDiamond)]
         case .cross:
             return [Head(points: [at(9, 4), at(1, -4)], filled: false),
                     Head(points: [at(9, -4), at(1, 4)], filled: false)]
@@ -224,7 +229,7 @@ public enum MermaidProblem: Error, Hashable, Sendable {
         switch self {
         case .empty: return "There is no diagram here."
         case .unsupportedKind(let kind):
-            return "The app draws flowcharts and sequence diagrams, not \(kind.isEmpty ? "this" : kind). Its source is below."
+            return "This diagram type is not supported: \(kind.isEmpty ? "unknown" : kind). Its source is below."
         case .unsupported(let what): return "This diagram uses \(what), which the app does not draw. Its source is below."
         case .unreadable(let line, let text): return "Line \(line) does not read as Mermaid: \(text)"
         case .tooBig: return "This diagram is too big to draw here. Its source is below."
@@ -288,6 +293,7 @@ struct MermaidFlowchart {
     struct Node {
         var lines: [String]
         var shape: MermaidDiagram.Shape
+        var group: Int
     }
 
     struct Edge {
@@ -298,15 +304,21 @@ struct MermaidFlowchart {
         var stroke: MermaidDiagram.Stroke?
         var start: MermaidDiagram.HeadKind?
         var end: MermaidDiagram.HeadKind?
+        var startCount: String? = nil
+        var endCount: String? = nil
     }
 
     var direction = Direction.down
     var nodes: [Node] = []
     var edges: [Edge] = []
     var index: [String: Int] = [:]
+    // Slot zero holds nodes outside any subgraph.
+    var groups: [[String]] = [[]]
+    var group = 0
 
     static func read(_ statements: MermaidStatements) -> Result<MermaidFlowchart, MermaidProblem> {
         var chart = MermaidFlowchart()
+        var groupIDs: Set<String> = []
         for (number, statement) in statements.lines.enumerated() {
             var text = statement.text
             if number == 0 {
@@ -331,19 +343,113 @@ struct MermaidFlowchart {
             case "classDef", "class", "style", "linkStyle", "click":
                 // How it looks or what a click does: the app draws it in its own colours.
                 continue
-            case "subgraph", "end":
-                return .failure(.unsupported("subgraphs"))
+            case "subgraph":
+                guard chart.group == 0 else { return .failure(.unsupported("nested subgraphs")) }
+                let title = text.dropFirst(first.count).trimmingCharacters(in: .whitespaces)
+                guard !title.isEmpty else { return .failure(.unreadable(line: statement.line, text: text)) }
+                // The explicit ID can have a space before its bracketed title.
+                var id = title
+                var words = title
+                if let bracket = title.firstIndex(of: "["), title.hasSuffix("]") {
+                    id = String(title[..<bracket]).trimmingCharacters(in: .whitespaces)
+                    words = String(title[title.index(after: bracket)..<title.index(before: title.endIndex)])
+                }
+                id = id.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+                guard groupIDs.insert(id).inserted else { return .failure(.unreadable(line: statement.line, text: text)) }
+                chart.group = chart.groups.count
+                chart.groups.append(MermaidDiagram.textLines(words.trimmingCharacters(in: CharacterSet(charactersIn: "\""))))
+            case "end":
+                guard chart.group != 0, text == "end" else {
+                    return .failure(.unreadable(line: statement.line, text: text))
+                }
+                chart.group = 0
+            case "direction" where chart.group != 0:
+                return .failure(.unsupported("subgraph directions"))
             default:
                 guard chart.statement(text) else {
                     return .failure(.unreadable(line: statement.line, text: text))
                 }
             }
-            if chart.nodes.count > MermaidDiagram.elementLimit || chart.edges.count > MermaidDiagram.elementLimit * 2 {
+            if chart.nodes.count + chart.groups.count - 1 > MermaidDiagram.elementLimit || chart.edges.count > MermaidDiagram.elementLimit * 2 {
                 return .failure(.tooBig)
             }
         }
+        if chart.group != 0 { return .failure(.unsupported("an unclosed subgraph")) }
+        if groupIDs.contains(where: { chart.index[$0] != nil }) {
+            return .failure(.unsupported("links to subgraphs"))
+        }
         if chart.nodes.isEmpty { return .failure(.empty) }
         return .success(chart)
+    }
+
+    /// Class relationships use the same layout as flowchart links.
+    static func readClasses(_ statements: MermaidStatements) -> Result<Self, MermaidProblem> {
+        var chart = Self()
+        var membersOf: Int?
+        let declaration = /class[ \t]+([\p{L}\p{N}_][\p{L}\p{N}_-]*)(?:\["([^"]+)"\])?[ \t]*(.*)/
+        let member = /([\p{L}\p{N}_][\p{L}\p{N}_-]*)[ \t]*:[ \t]*(.+)/
+        let relationship = /([\p{L}\p{N}_][\p{L}\p{N}_-]*?)[ \t]*(?:"([^"]*)"[ \t]*)?(<\||[<*o+])?(--|\.\.)(\|>|[>*o+])?[ \t]*(?:"([^"]*)"[ \t]*)?([\p{L}\p{N}_][\p{L}\p{N}_-]*?)(?:[ \t]*:[ \t]*(.*))?/
+        let heads: [String: MermaidDiagram.HeadKind] = [
+            "<|": .triangle, "|>": .triangle, "<": .open, ">": .open,
+            "*": .filledDiamond, "o": .diamond, "+": .cross,
+        ]
+        func classIndex(_ id: Substring) -> Int { chart.add(.init(id: String(id))) }
+        var memberCount = 0
+        for statement in statements.lines.dropFirst() {
+            let text = statement.text
+            let problem = MermaidProblem.unreadable(line: statement.line, text: text)
+            if let index = membersOf {
+                if text.hasSuffix("}") { membersOf = nil }
+                let words = (membersOf == nil ? String(text.dropLast()) : text).trimmingCharacters(in: .whitespaces)
+                if !words.isEmpty {
+                    chart.nodes[index].lines.append(words)
+                    memberCount += 1
+                }
+            } else if let match = text.wholeMatch(of: declaration) {
+                let (_, id, label, tail) = match.output
+                let index = classIndex(id)
+                if let label { chart.nodes[index].lines[0] = String(label) }
+                if tail.hasPrefix("{") {
+                    let closed = tail.hasSuffix("}")
+                    if !closed { membersOf = index }
+                    let inner = closed ? tail.dropFirst().dropLast() : tail.dropFirst()
+                    let words = inner.trimmingCharacters(in: .whitespaces)
+                    if !words.isEmpty {
+                        chart.nodes[index].lines.append(words)
+                        memberCount += 1
+                    }
+                } else if !tail.isEmpty {
+                    return .failure(problem)
+                }
+            } else if let match = text.wholeMatch(of: relationship) {
+                let (_, from, firstCount, start, stroke, end, secondCount, to, words) = match.output
+                let source = classIndex(from), target = classIndex(to)
+                let label = words.map { MermaidDiagram.textLines(String($0)) } ?? []
+                let startHead = start.flatMap { heads[String($0)] }
+                let endHead = end.flatMap { heads[String($0)] }
+                chart.edges.append(Edge(from: source, to: target, lines: label, stroke: stroke == "--" ? .solid : .dashed,
+                                        start: startHead, end: endHead,
+                                        startCount: firstCount.map { String($0) }, endCount: secondCount.map { String($0) }))
+            } else if let match = text.wholeMatch(of: member) {
+                let index = classIndex(match.1)
+                chart.nodes[index].lines.append(String(match.2))
+                memberCount += 1
+            } else if text.hasPrefix("direction ") {
+                switch text.dropFirst("direction ".count) {
+                case "TD", "TB": chart.direction = .down
+                case "BT": chart.direction = .up
+                case "LR": chart.direction = .right
+                case "RL": chart.direction = .left
+                default: return .failure(problem)
+                }
+            } else {
+                return .failure(problem)
+            }
+            if chart.nodes.count > MermaidDiagram.elementLimit || chart.edges.count > MermaidDiagram.elementLimit * 2
+                || memberCount > MermaidDiagram.elementLimit * 4 { return .failure(.tooBig) }
+        }
+        if membersOf != nil { return .failure(.unsupported("an unclosed class body")) }
+        return chart.nodes.isEmpty ? .failure(.empty) : .success(chart)
     }
 
     /// `A[One] --> B & C -- label --> D`. False when it does not read.
@@ -377,6 +483,7 @@ struct MermaidFlowchart {
 
     private mutating func add(_ read: MermaidScanner.ReadNode) -> Int {
         if let known = index[read.id] {
+            if group != 0, nodes[known].group == 0 { nodes[known].group = group }
             if let shape = read.shape {
                 nodes[known].shape = shape
                 nodes[known].lines = MermaidDiagram.textLines(read.text ?? read.id)
@@ -385,7 +492,7 @@ struct MermaidFlowchart {
         }
         index[read.id] = nodes.count
         nodes.append(Node(lines: MermaidDiagram.textLines(read.text ?? read.id),
-                          shape: read.shape ?? .rectangle))
+                          shape: read.shape ?? .rectangle, group: group))
         return nodes.count - 1
     }
 
@@ -394,7 +501,7 @@ struct MermaidFlowchart {
     /// Layered: each node a rank below the deepest node with a link into it, links that
     /// go back up left out of the ranking; the order in a rank settled by a few sweeps
     /// toward the mean place of each node's neighbours.
-    func laidOut() -> MermaidDiagram {
+    func laidOut(kind: MermaidDiagram.Kind = .flowchart) -> MermaidDiagram {
         let sizes = nodes.map(Self.size)
         let ranks = ranks()
         let rankCount = (ranks.max() ?? 0) + 1
@@ -431,20 +538,36 @@ struct MermaidFlowchart {
         let nodeGap = sideways ? 22.0 : 28.0
         func along(_ size: (width: Double, height: Double)) -> Double { sideways ? size.width : size.height }
         func across(_ size: (width: Double, height: Double)) -> Double { sideways ? size.height : size.width }
-        let spans = layers.map { layer in
+        // Give each subgraph its own space across the ranks so its frame cannot
+        // include another group's nodes.
+        let grouped = layers.map { layer in
+            Dictionary(grouping: layer, by: { nodes[$0].group })
+        }
+        func span(_ layer: [Int]) -> Double {
             layer.map { across(sizes[$0]) }.reduce(0, +) + nodeGap * Double(max(0, layer.count - 1))
         }
-        let widest = spans.max() ?? 0
+        let widths = groups.indices.map { group in
+            let widest = grouped.map { span($0[group] ?? []) }.max() ?? 0
+            guard group != 0 else { return widest }
+            let title = MermaidDiagram.measure(groups[group])
+            return sideways ? widest + title.height + 36 : max(widest, title.width) + 32
+        }
         var centres = Array(repeating: MermaidDiagram.Point(x: 0, y: 0), count: nodes.count)
         var depth = 0.0
         for (rank, layer) in layers.enumerated() {
             let thickness = layer.map { along(sizes[$0]) }.max() ?? 0
-            var side = (widest - spans[rank]) / 2
-            for node in layer {
-                let middle = side + across(sizes[node]) / 2
-                let deep = depth + thickness / 2
-                centres[node] = sideways ? .init(x: deep, y: middle) : .init(x: middle, y: deep)
-                side += across(sizes[node]) + nodeGap
+            var offset = 0.0
+            for group in groups.indices {
+                let members = grouped[rank][group] ?? []
+                var side = offset + (widths[group] - span(members)) / 2
+                if sideways, group != 0 { side += MermaidDiagram.measure(groups[group]).height / 2 }
+                for node in members {
+                    let middle = side + across(sizes[node]) / 2
+                    let deep = depth + thickness / 2
+                    centres[node] = sideways ? .init(x: deep, y: middle) : .init(x: middle, y: deep)
+                    side += across(sizes[node]) + nodeGap
+                }
+                offset += widths[group] + nodeGap
             }
             depth += thickness + rankGap
         }
@@ -454,7 +577,8 @@ struct MermaidFlowchart {
 
         let boxes = nodes.indices.map { node in
             MermaidDiagram.Box(x: centres[node].x - sizes[node].width / 2, y: centres[node].y - sizes[node].height / 2,
-                               width: sizes[node].width, height: sizes[node].height, shape: nodes[node].shape)
+                               width: sizes[node].width, height: sizes[node].height, shape: nodes[node].shape,
+                               headerHeight: kind == .classes && nodes[node].lines.count > 1 ? MermaidDiagram.lineHeight + 9 : nil)
         }
         var lines: [MermaidDiagram.Line] = []
         var labels: [MermaidDiagram.Label] = []
@@ -496,6 +620,12 @@ struct MermaidFlowchart {
             if let end = edge.end { heads += MermaidDiagram.head(end, at: points[points.count - 1], from: points[points.count - 2]) }
             if let start = edge.start { heads += MermaidDiagram.head(start, at: points[0], from: points[1]) }
             lines.append(.init(points: points, stroke: stroke, heads: heads))
+            if let count = edge.startCount, !count.isEmpty {
+                labels.append(Self.countLabel(count, tip: points[0], from: points[1]))
+            }
+            if let count = edge.endCount, !count.isEmpty {
+                labels.append(Self.countLabel(count, tip: points[points.count - 1], from: points[points.count - 2]))
+            }
             if !edge.lines.isEmpty {
                 // On the middle stretch of the line: the only one, or the lane's.
                 let a = points[points.count == 4 ? 1 : 0], b = points[points.count == 4 ? 2 : 1]
@@ -504,10 +634,43 @@ struct MermaidFlowchart {
             }
         }
         for node in nodes.indices {
-            labels.append(MermaidDiagram.label(centreX: centres[node].x, centreY: centres[node].y, nodes[node].lines))
+            let words = nodes[node].lines
+            let box = boxes[node]
+            if let header = box.headerHeight {
+                labels.append(MermaidDiagram.label(centreX: centres[node].x, centreY: box.y + (header + 9) / 2, [words[0]]))
+                labels.append(MermaidDiagram.leadingLabel(x: box.x + 14,
+                    centreY: box.y + (header + box.height) / 2, Array(words.dropFirst())))
+            } else {
+                labels.append(MermaidDiagram.label(centreX: centres[node].x, centreY: centres[node].y, words))
+            }
         }
         let summary = "Flowchart · \(nodes.count) \(nodes.count == 1 ? "box" : "boxes")"
-        return MermaidDiagram.framed(kind: .flowchart, boxes: boxes, lines: lines, labels: labels, summary: summary)
+        var frames: [MermaidDiagram.Box] = []
+        for group in groups.indices.dropFirst() {
+            let members = nodes.indices.filter { nodes[$0].group == group }.map { boxes[$0] }
+            guard let left = members.map(\.x).min(), let top = members.map(\.y).min() else { continue }
+            let title = MermaidDiagram.measure(groups[group])
+            let right = members.map { $0.x + $0.width }.max() ?? left
+            let bottom = members.map { $0.y + $0.height }.max() ?? top
+            let x = min(left, (left + right - title.width) / 2) - 8
+            let width = max(right - left, title.width) + 16
+            let y = top - title.height - 12
+            frames.append(.init(x: x, y: y, width: width, height: bottom - y + 8, shape: .frame))
+            labels.append(MermaidDiagram.label(centreX: x + width / 2, centreY: y + 4 + title.height / 2, groups[group]))
+        }
+        let classSummary = "Class diagram · \(nodes.count) \(nodes.count == 1 ? "class" : "classes")"
+        return MermaidDiagram.framed(kind: kind, boxes: boxes + frames, lines: lines, labels: labels,
+                                     summary: kind == .classes ? classSummary : summary)
+    }
+
+    private static func countLabel(_ count: String, tip: MermaidDiagram.Point,
+                                   from: MermaidDiagram.Point) -> MermaidDiagram.Label {
+        let dx = from.x - tip.x, dy = from.y - tip.y
+        let length = max(1, (dx * dx + dy * dy).squareRoot())
+        let offset = min(15, length / 3)
+        let side = MermaidDiagram.measure([count]).width / 2 + 6
+        return MermaidDiagram.label(centreX: tip.x + (dx * offset - dy * side) / length,
+                                    centreY: tip.y + (dy * offset + dx * 11) / length, [count], backed: true)
     }
 
     static func size(_ node: Node) -> (width: Double, height: Double) {

@@ -1,13 +1,13 @@
-// A Mermaid diagram the page draws (#853): the port of MermaidDiagram.swift. A flowchart and
-// sequence subset, read and laid out here into boxes, lines and labels, and drawn as an SVG in
+// A Mermaid diagram the page draws (#853): the port of MermaidDiagram.swift. Flowcharts, sequence
+// diagrams, and class diagrams are laid out here into boxes, lines and labels, and drawn as an SVG in
 // MermaidView.tsx; the window and the Remote draw the same layout with a Canvas. Nothing runs,
 // and no Mermaid JavaScript is bundled. Text is measured by a fixed width per character, so the
 // three clients lay a diagram out the same way.
 
-export type Kind = "flowchart" | "sequence";
+export type Kind = "flowchart" | "sequence" | "classes";
 export interface Point { x: number; y: number }
 export type Shape = "rectangle" | "rounded" | "stadium" | "circle" | "diamond" | "note" | "frame";
-export interface Box { x: number; y: number; width: number; height: number; shape: Shape }
+export interface Box { x: number; y: number; width: number; height: number; shape: Shape; headerHeight?: number | undefined }
 export type Stroke = "solid" | "dashed" | "thick";
 /** The end of a line: a filled triangle, or strokes (an open arrow, a cross). */
 export interface Head { points: Point[]; filled: boolean }
@@ -61,7 +61,7 @@ export function problemWords(problem: MermaidProblem): string {
   switch (problem.kind) {
     case "empty": return "There is no diagram here.";
     case "unsupportedKind":
-      return `The app draws flowcharts and sequence diagrams, not ${problem.what || "this"}. Its source is below.`;
+      return `This diagram type is not supported: ${problem.what || "unknown"}. Its source is below.`;
     case "unsupported": return `This diagram uses ${problem.what}, which the app does not draw. Its source is below.`;
     case "unreadable": return `Line ${problem.line} does not read as Mermaid: ${problem.text}`;
     case "tooBig": return "This diagram is too big to draw here. Its source is below.";
@@ -105,6 +105,10 @@ export function read(text: string): MermaidResult {
       const chart = readFlowchart(statements);
       return "problem" in chart ? chart : { diagram: layOutFlowchart(chart) };
     }
+    case "classDiagram": {
+      const chart = readClasses(statements);
+      return "problem" in chart ? chart : { diagram: layOutFlowchart(chart, "classes") };
+    }
     case "sequenceDiagram": {
       const sequence = readSequence(statements);
       return "problem" in sequence ? sequence : { diagram: layOutSequence(sequence) };
@@ -140,7 +144,7 @@ function framed(kind: Kind, boxes: Box[], lines: Line[], labels: Label[], summar
   };
 }
 
-type HeadKind = "arrow" | "open" | "cross" | "circle";
+type HeadKind = "arrow" | "open" | "cross" | "circle" | "triangle" | "diamond" | "filledDiamond";
 
 /** A line's end at `tip`, pointing away from `from`. */
 function head(kind: HeadKind, tip: Point, from: Point): Head[] {
@@ -152,6 +156,9 @@ function head(kind: HeadKind, tip: Point, from: Point): Head[] {
   switch (kind) {
     case "arrow": return [{ points: [at(9, 4.5), tip, at(9, -4.5)], filled: true }];
     case "open": return [{ points: [at(9, 4.5), tip, at(9, -4.5)], filled: false }];
+    case "triangle": return [{ points: [at(10, 5), tip, at(10, -5), at(10, 5)], filled: false }];
+    case "diamond":
+    case "filledDiamond": return [{ points: [tip, at(6, 4), at(12, 0), at(6, -4), tip], filled: kind === "filledDiamond" }];
     case "cross": return [{ points: [at(9, 4), at(1, -4)], filled: false }, { points: [at(9, -4), at(1, 4)], filled: false }];
     case "circle": {
       const points: Point[] = [];
@@ -205,16 +212,22 @@ const firstWord = (text: string) => text.split(" ")[0] ?? "";
 // MARK: Flowchart
 
 type Direction = "TD" | "BT" | "LR" | "RL";
-interface FlowNode { id: string; lines: string[]; shape: Shape }
+interface FlowNode { id: string; lines: string[]; shape: Shape; group: number }
 interface FlowEdge {
   from: number; to: number; lines: string[];
   /** Null for `~~~`, a link that places the nodes and is not drawn. */
   stroke: Stroke | null; start?: HeadKind | undefined; end?: HeadKind | undefined;
+  startCount?: string | undefined; endCount?: string | undefined;
 }
-interface Flowchart { direction: Direction; nodes: FlowNode[]; edges: FlowEdge[]; index: Map<string, number> }
+interface Flowchart {
+  direction: Direction; nodes: FlowNode[]; edges: FlowEdge[]; index: Map<string, number>;
+  // Slot zero holds nodes outside any subgraph.
+  groups: string[][]; group: number;
+}
 
 function readFlowchart(statements: Statement[]): Flowchart | { problem: MermaidProblem } {
-  const chart: Flowchart = { direction: "TD", nodes: [], edges: [], index: new Map() };
+  const chart: Flowchart = { direction: "TD", nodes: [], edges: [], index: new Map(), groups: [[]], group: 0 };
+  const groupIDs = new Set<string>();
   for (const [number, statement] of statements.entries()) {
     let text = statement.text;
     if (number === 0) {
@@ -236,15 +249,104 @@ function readFlowchart(statements: Statement[]): Flowchart | { problem: MermaidP
       case "classDef": case "class": case "style": case "linkStyle": case "click":
         // How it looks or what a click does: the page draws it in its own colours.
         continue;
-      case "subgraph": case "end":
-        return fail({ kind: "unsupported", what: "subgraphs" });
+      case "subgraph": {
+        if (chart.group !== 0) return fail({ kind: "unsupported", what: "nested subgraphs" });
+        const title = trimSpaces(text.slice("subgraph".length));
+        if (!title) return fail({ kind: "unreadable", line: statement.line, text });
+        const bracket = title.indexOf("[");
+        const explicit = bracket >= 0 && title.endsWith("]");
+        const id = (explicit ? trimSpaces(title.slice(0, bracket)) : title).replace(/^"+|"+$/g, "");
+        const words = (explicit ? title.slice(bracket + 1, -1) : title).replace(/^"+|"+$/g, "");
+        if (groupIDs.has(id)) return fail({ kind: "unreadable", line: statement.line, text });
+        groupIDs.add(id);
+        chart.group = chart.groups.length;
+        chart.groups.push(textLines(words));
+        break;
+      }
+      case "end":
+        if (chart.group === 0 || text !== "end") return fail({ kind: "unreadable", line: statement.line, text });
+        chart.group = 0;
+        break;
+      case "direction":
+        if (chart.group !== 0) return fail({ kind: "unsupported", what: "subgraph directions" });
+        if (!flowStatement(chart, text)) return fail({ kind: "unreadable", line: statement.line, text });
+        break;
       default:
         if (!flowStatement(chart, text)) return fail({ kind: "unreadable", line: statement.line, text });
     }
-    if (chart.nodes.length > elementLimit || chart.edges.length > elementLimit * 2) return fail({ kind: "tooBig" });
+    if (chart.nodes.length + chart.groups.length - 1 > elementLimit || chart.edges.length > elementLimit * 2) return fail({ kind: "tooBig" });
   }
+  if (chart.group !== 0) return fail({ kind: "unsupported", what: "an unclosed subgraph" });
+  if ([...groupIDs].some((id) => chart.index.has(id))) return fail({ kind: "unsupported", what: "links to subgraphs" });
   if (chart.nodes.length === 0) return fail({ kind: "empty" });
   return chart;
+}
+
+/** Class relationships use the same layout as flowchart links. */
+function readClasses(statements: Statement[]): Flowchart | { problem: MermaidProblem } {
+  const chart: Flowchart = { direction: "TD", nodes: [], edges: [], index: new Map(), groups: [[]], group: 0 };
+  const declaration = /^class[ \t]+([\p{L}\p{N}_][\p{L}\p{N}_-]*)(?:\["([^"]+)"\])?[ \t]*(.*)$/u;
+  const member = /^([\p{L}\p{N}_][\p{L}\p{N}_-]*)[ \t]*:[ \t]*(.+)$/u;
+  const relationship = /^([\p{L}\p{N}_][\p{L}\p{N}_-]*?)[ \t]*(?:"([^"]*)"[ \t]*)?(<\||[<*o+])?(--|\.\.)(\|>|[>*o+])?[ \t]*(?:"([^"]*)"[ \t]*)?([\p{L}\p{N}_][\p{L}\p{N}_-]*?)(?:[ \t]*:[ \t]*(.*))?$/u;
+  const heads = new Map<string, HeadKind>([
+    ["<|", "triangle"], ["|>", "triangle"], ["<", "open"], [">", "open"],
+    ["*", "filledDiamond"], ["o", "diamond"], ["+", "cross"],
+  ]);
+  const classIndex = (id: string) => addNode(chart, { id });
+  let membersOf: number | undefined;
+  let memberCount = 0;
+  const addMember = (index: number, words: string) => {
+    if (words) {
+      chart.nodes[index]!.lines.push(words);
+      memberCount++;
+    }
+  };
+  for (const { text, line } of statements.slice(1)) {
+    const problem = fail({ kind: "unreadable", line, text });
+    if (membersOf !== undefined) {
+      const closed = text.endsWith("}");
+      addMember(membersOf, trimSpaces(closed ? text.slice(0, -1) : text));
+      if (closed) membersOf = undefined;
+    } else {
+      const declared = declaration.exec(text);
+      const relation = relationship.exec(text);
+      const listed = member.exec(text);
+      if (declared) {
+        const [, id, title, tail = ""] = declared;
+        const index = classIndex(id!);
+        if (title !== undefined) chart.nodes[index]!.lines[0] = title;
+        if (tail.startsWith("{")) {
+          const closed = tail.endsWith("}");
+          if (!closed) membersOf = index;
+          addMember(index, trimSpaces(tail.slice(1, closed ? -1 : undefined)));
+        } else if (tail) {
+          return problem;
+        }
+      } else if (relation) {
+        const [, from, startCount, start = "", stroke, end = "", endCount, to, words] = relation;
+        chart.edges.push({ from: classIndex(from!), to: classIndex(to!),
+          lines: words === undefined ? [] : textLines(words), stroke: stroke === "--" ? "solid" : "dashed",
+          start: heads.get(start), end: heads.get(end), startCount, endCount });
+      } else if (listed) {
+        addMember(classIndex(listed[1]!), listed[2]!);
+      } else if (text.startsWith("direction ")) {
+        switch (text.slice("direction ".length)) {
+          case "TD": case "TB": chart.direction = "TD"; break;
+          case "BT": chart.direction = "BT"; break;
+          case "LR": chart.direction = "LR"; break;
+          case "RL": chart.direction = "RL"; break;
+          default: return problem;
+        }
+      } else {
+        return problem;
+      }
+    }
+    if (chart.nodes.length > elementLimit || chart.edges.length > elementLimit * 2 || memberCount > elementLimit * 4) {
+      return fail({ kind: "tooBig" });
+    }
+  }
+  if (membersOf !== undefined) return fail({ kind: "unsupported", what: "an unclosed class body" });
+  return chart.nodes.length === 0 ? fail({ kind: "empty" }) : chart;
 }
 
 /** `A[One] --> B & C -- label --> D`. False when it does not read. */
@@ -284,6 +386,7 @@ function nodeGroup(chart: Flowchart, scanner: Scanner): number[] | null {
 function addNode(chart: Flowchart, read: ReadNode): number {
   const known = chart.index.get(read.id);
   if (known !== undefined) {
+    if (chart.group !== 0 && chart.nodes[known]!.group === 0) chart.nodes[known]!.group = chart.group;
     if (read.shape) {
       chart.nodes[known]!.shape = read.shape;
       chart.nodes[known]!.lines = textLines(read.text ?? read.id);
@@ -291,8 +394,16 @@ function addNode(chart: Flowchart, read: ReadNode): number {
     return known;
   }
   chart.index.set(read.id, chart.nodes.length);
-  chart.nodes.push({ id: read.id, lines: textLines(read.text ?? read.id), shape: read.shape ?? "rectangle" });
+  chart.nodes.push({ id: read.id, lines: textLines(read.text ?? read.id), shape: read.shape ?? "rectangle", group: chart.group });
   return chart.nodes.length - 1;
+}
+
+function countLabel(count: string, tip: Point, from: Point): Label {
+  const dx = from.x - tip.x, dy = from.y - tip.y;
+  const length = Math.max(1, Math.hypot(dx, dy));
+  const offset = Math.min(15, length / 3);
+  const side = measure([count]).width / 2 + 6;
+  return label(tip.x + (dx * offset - dy * side) / length, tip.y + (dy * offset + dx * 11) / length, [count], true);
 }
 
 function nodeSize(node: FlowNode): { width: number; height: number } {
@@ -364,7 +475,7 @@ function ranksOf(chart: Flowchart): number[] {
 }
 
 /** Layered, as MermaidFlowchart.laidOut: ranks, a few sweeps to order each rank, then places. */
-function layOutFlowchart(chart: Flowchart): MermaidDiagram {
+function layOutFlowchart(chart: Flowchart, kind: "flowchart" | "classes" = "flowchart"): MermaidDiagram {
   const { nodes, edges, direction } = chart;
   const sizes = nodes.map(nodeSize);
   const ranks = ranksOf(chart);
@@ -399,19 +510,42 @@ function layOutFlowchart(chart: Flowchart): MermaidDiagram {
   const nodeGap = sideways ? 22 : 28;
   const along = (s: { width: number; height: number }) => (sideways ? s.width : s.height);
   const across = (s: { width: number; height: number }) => (sideways ? s.height : s.width);
-  const spans = layers.map((layer) => layer.reduce((sum, n) => sum + across(sizes[n]!), 0) + nodeGap * Math.max(0, layer.length - 1));
-  const widest = Math.max(0, ...spans);
+  // Keep each subgraph in its own space across the ranks.
+  const grouped = layers.map((layer) => {
+    const groups = new Map<number, number[]>();
+    for (const node of layer) {
+      const group = nodes[node]!.group;
+      const members = groups.get(group) ?? [];
+      members.push(node);
+      groups.set(group, members);
+    }
+    return groups;
+  });
+  const span = (layer: number[]) => layer.reduce((sum, node) => sum + across(sizes[node]!), 0)
+    + nodeGap * Math.max(0, layer.length - 1);
+  const widths = chart.groups.map((words, group) => {
+    const widest = Math.max(0, ...grouped.map((layer) => span(layer.get(group) ?? [])));
+    if (group === 0) return widest;
+    const title = measure(words);
+    return sideways ? widest + title.height + 36 : Math.max(widest, title.width) + 32;
+  });
   let centres: Point[] = nodes.map(() => ({ x: 0, y: 0 }));
   let depth = 0;
   layers.forEach((layer, rank) => {
     const thickness = Math.max(0, ...layer.map((n) => along(sizes[n]!)));
-    let side = (widest - spans[rank]!) / 2;
-    for (const node of layer) {
-      const middle = side + across(sizes[node]!) / 2;
-      const deep = depth + thickness / 2;
-      centres[node] = sideways ? { x: deep, y: middle } : { x: middle, y: deep };
-      side += across(sizes[node]!) + nodeGap;
-    }
+    let offset = 0;
+    widths.forEach((width, group) => {
+      const members = grouped[rank]!.get(group) ?? [];
+      let side = offset + (width - span(members)) / 2;
+      if (sideways && group !== 0) side += measure(chart.groups[group]!).height / 2;
+      for (const node of members) {
+        const middle = side + across(sizes[node]!) / 2;
+        const deep = depth + thickness / 2;
+        centres[node] = sideways ? { x: deep, y: middle } : { x: middle, y: deep };
+        side += across(sizes[node]!) + nodeGap;
+      }
+      offset += width + nodeGap;
+    });
     depth += thickness + rankGap;
   });
   const extent = depth - rankGap;
@@ -421,6 +555,7 @@ function layOutFlowchart(chart: Flowchart): MermaidDiagram {
   const boxes: Box[] = nodes.map((node, i) => ({
     x: centres[i]!.x - sizes[i]!.width / 2, y: centres[i]!.y - sizes[i]!.height / 2,
     width: sizes[i]!.width, height: sizes[i]!.height, shape: node.shape,
+    headerHeight: kind === "classes" && node.lines.length > 1 ? lineHeight + 9 : undefined,
   }));
   const lines: Line[] = [];
   const labels: Label[] = [];
@@ -457,6 +592,8 @@ function layOutFlowchart(chart: Flowchart): MermaidDiagram {
     if (edge.end) heads.push(...head(edge.end, points[points.length - 1]!, points[points.length - 2]!));
     if (edge.start) heads.push(...head(edge.start, points[0]!, points[1]!));
     lines.push({ points, stroke: edge.stroke, heads });
+    if (edge.startCount) labels.push(countLabel(edge.startCount, points[0]!, points[1]!));
+    if (edge.endCount) labels.push(countLabel(edge.endCount, points[points.length - 1]!, points[points.length - 2]!));
     if (edge.lines.length > 0) {
       // On the middle stretch of the line: the only one, or the lane's.
       const a = points[points.length === 4 ? 1 : 0]!, b = points[points.length === 4 ? 2 : 1]!;
@@ -464,8 +601,35 @@ function layOutFlowchart(chart: Flowchart): MermaidDiagram {
       labels.push(label(centreX, (a.y + b.y) / 2, edge.lines, true));
     }
   }
-  nodes.forEach((node, i) => { labels.push(label(centres[i]!.x, centres[i]!.y, node.lines)); });
-  return framed("flowchart", boxes, lines, labels, `Flowchart · ${nodes.length} ${nodes.length === 1 ? "box" : "boxes"}`);
+  nodes.forEach((node, i) => {
+    const box = boxes[i]!;
+    const header = box.headerHeight;
+    if (header !== undefined) {
+      labels.push(label(centres[i]!.x, box.y + (header + 9) / 2, [node.lines[0]!]));
+      labels.push(leadingLabel(box.x + 14, box.y + (header + box.height) / 2, node.lines.slice(1)));
+    } else {
+      labels.push(label(centres[i]!.x, centres[i]!.y, node.lines));
+    }
+  });
+  const frames: Box[] = [];
+  chart.groups.forEach((words, group) => {
+    if (group === 0) return;
+    const members = boxes.filter((_, node) => nodes[node]!.group === group);
+    if (members.length === 0) return;
+    const title = measure(words);
+    const left = Math.min(...members.map((box) => box.x));
+    const right = Math.max(...members.map((box) => box.x + box.width));
+    const top = Math.min(...members.map((box) => box.y));
+    const bottom = Math.max(...members.map((box) => box.y + box.height));
+    const x = Math.min(left, (left + right - title.width) / 2) - 8;
+    const width = Math.max(right - left, title.width) + 16;
+    const y = top - title.height - 12;
+    frames.push({ x, y, width, height: bottom - y + 8, shape: "frame" });
+    labels.push(label(x + width / 2, y + 4 + title.height / 2, words));
+  });
+  const summary = kind === "classes" ? `Class diagram · ${nodes.length} ${nodes.length === 1 ? "class" : "classes"}`
+    : `Flowchart · ${nodes.length} ${nodes.length === 1 ? "box" : "boxes"}`;
+  return framed(kind, [...boxes, ...frames], lines, labels, summary);
 }
 
 interface ReadNode { id: string; text?: string | undefined; shape?: Shape | undefined }
