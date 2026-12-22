@@ -101,7 +101,8 @@ struct RailSessionRows: View {
             // TreeSessionRow can disappear while its agent is being removed. Give List one
             // tagged row per ID so it need not walk every conditional row on each pick (#10079).
             VStack {
-                TreeSessionRow(tree: row.item, folds: folds, places: places.isEmpty ? nil : places)
+                TreeSessionRow(tree: row.item, folds: folds, places: places.isEmpty ? nil : places,
+                               showsSwipeActions: false)
             }
             .listRowInsets(EdgeInsets())
             .tag(SidebarItem.session(row.item.id))
