@@ -34,15 +34,17 @@ public enum AllProjectsSidebar {
         return labels
     }
 
-    /// The project New session starts in: the picked session's, else the newest session's,
-    /// else the first project's. Nil with no project.
-    public static func newSessionProject(picked: FolderKey?, newest: FolderKey?,
+    /// The project New session starts in: the picked session's, else the project filter's,
+    /// else the newest session's, else the first project's. Nil with no project.
+    public static func newSessionProject(picked: FolderKey?, filter: ProjectWindowKey?,
+                                         newest: FolderKey?,
                                          groups: [SidebarProjects.Group]) -> ProjectWindowKey? {
-        for key in [picked, newest].compactMap({ $0 }) {
-            if let group = groups.first(where: { $0.folders.contains { $0.key == key } }) {
-                return ProjectWindowKey(group.main)
-            }
+        func project(of key: FolderKey) -> ProjectWindowKey? {
+            groups.first { $0.folders.contains { $0.key == key } }.map { ProjectWindowKey($0.main) }
         }
+        if let picked, let project = project(of: picked) { return project }
+        if let filter, filter.group(in: groups) != nil { return filter }
+        if let newest, let project = project(of: newest) { return project }
         return groups.first.map { ProjectWindowKey($0.main) }
     }
 }
