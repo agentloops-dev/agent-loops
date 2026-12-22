@@ -5406,7 +5406,7 @@ final class AppModel {
         if archiveUndo?.id == undo.id { archiveUndo = nil }
     }
 
-    /// The last Unarchive, Rename, label change or Later, while Undo is offered for it
+    /// The last Unarchive, Rename, label change, while Undo is offered for it
     /// (#4793). One toast at a time: it and Archive's replace each other.
     var sessionUndo: SessionUndo?
 
@@ -5428,7 +5428,7 @@ final class AppModel {
         archiveUndo = nil
     }
 
-    /// Undo (⌘Z) after Unarchive, Rename, the labels or Later (#4793): the inverse,
+    /// Undo (⌘Z) after Unarchive, Rename, the labels (#4793): the inverse,
     /// sent with no Undo of its own.
     func undoSessionChange() async {
         guard let undo = sessionUndo else { return }
@@ -5436,7 +5436,6 @@ final class AppModel {
         switch undo.inverse {
         case .archive(let id): await archiveOne(id, andLeave: false)
         case .rename(let id, let title): await rename(id, to: title, offeringUndo: false)
-        case .bringBack(let request): await undeferRequest(request)
         }
     }
 

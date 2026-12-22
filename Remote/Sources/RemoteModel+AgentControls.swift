@@ -182,7 +182,7 @@ extension RemoteModel {
         archiveUndo = nil
     }
 
-    /// Undo (⌘Z) after Unarchive, Rename, the labels or Later (#4793): the inverse,
+    /// Undo (⌘Z) after Unarchive, Rename, the labels (#4793): the inverse,
     /// sent with no Undo of its own.
     func undoSessionChange() async {
         guard let undo = sessionUndo else { return }
@@ -190,7 +190,6 @@ extension RemoteModel {
         switch undo.inverse {
         case .archive(let id): await archiveOne(id, andLeave: false)
         case .rename(let id, let title): await rename(id, to: title, offeringUndo: false)
-        case .bringBack(let request): await undeferRequest(request)
         }
     }
 

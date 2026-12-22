@@ -22,9 +22,7 @@ import { orderedFolders } from "./Sidebar";
 import { Modal } from "./Modal";
 import { backgroundStartTitle, openBackgroundStart } from "./BackgroundStart";
 import { archiveAndLeave, runSessionAction } from "./SessionMenu";
-import { laterRequestOf } from "./ListKeys";
-import { laterTime, listKeyGlyph } from "../model/listKeys";
-import { laterWords } from "../model/later";
+import { listKeyGlyph } from "../model/listKeys";
 import { Icon, type IconName } from "./Icon";
 import { setupItems, setupPlace } from "../model/commandSetup";
 import type { EnvFile, UserEnvironment } from "../protocol/generated";
@@ -95,8 +93,6 @@ export function commandItems(store: Store, apple: boolean, setup: MenuSetup = no
     if (!live && !busy) add("Unarchive Session", () => runSessionAction(store, host, agent, "agents/unarchive"));
     if (canStop(agent) && !busy) add("Stop Session", () => runSessionAction(store, host, agent, "agents/stop"));
     if (live) add("Rename Session…", () => runSessionAction(store, host, agent, "rename", true), listKeyGlyph.rename);
-    const request = live ? laterRequestOf(store, host, agent) : undefined;
-    if (request) add(laterWords[laterTime], () => void store.deferRequest(host, request.id, laterTime), listKeyGlyph.later, ["Needs You"]);
     if (live) add("Branch Session", () => runSessionAction(store, host, agent, "fork"));
     const pinned = store.sessionPinsIn(host, folderPath(agent)).includes(agent.id);
     if (live) add(pinned ? "Unpin Session" : "Pin Session", () => runSessionAction(store, host, agent, pinned ? "unpin" : "pin"));
@@ -109,7 +105,7 @@ export function commandItems(store: Store, apple: boolean, setup: MenuSetup = no
     add("Previous Session", () => pressBare("k"), listKeyGlyph.previous);
   }
   if (store.archiveUndo.value) add("Undo Archive", () => void store.undoArchive(), commandKey("z", apple));
-  // The same for Unarchive, Rename, the labels, Mute and Later (#4793).
+  // The same for Unarchive, Rename, the labels and Mute (#4793).
   const change = store.changeUndo.value;
   if (change) add(change.menu, () => void store.undoChange(), commandKey("z", apple));
   for (const s of sectionsShown(adminOf(store), "overview")) {

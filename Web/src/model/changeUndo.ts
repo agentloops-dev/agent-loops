@@ -1,19 +1,17 @@
 // Undo (⌘Z) for an optimistic action that has an inverse (#4793), as SessionUndo.swift says it:
-// Unarchive, Rename, and Later. Archive has its own (archiveWords.undoLine).
+// Unarchive and Rename. Archive has its own (archiveWords.undoLine).
 // The words are held to Fixtures/web/undo/lines.json.
-import type { Agent, Request as PersonRequest } from "../protocol/generated";
+import type { Agent } from "../protocol/generated";
 
 /** What was done, for the words. */
 export type Change =
   | { kind: "unarchived" }
-  | { kind: "renamed"; to: string }
-  | { kind: "later" };
+  | { kind: "renamed"; to: string };
 
 /** What Undo sends. */
 export type Inverse =
   | { kind: "archive"; agentID: string }
-  | { kind: "rename"; agentID: string; title: string }
-  | { kind: "bringBack"; request: string };
+  | { kind: "rename"; agentID: string; title: string };
 
 export interface ChangeUndo { change: Change; title: string | undefined | null; inverse: Inverse }
 
@@ -30,7 +28,6 @@ export function changeUndoLine(change: Change, title: string | undefined | null)
       const to = change.to.trim();
       return to ? `Renamed ${named} to “${to}”` : `Gave ${named} its runtime’s title`;
     }
-    case "later": return `Moved ${named} to Later`;
   }
 }
 
@@ -39,7 +36,6 @@ export function changeUndoMenu(change: Change): string {
   switch (change.kind) {
     case "unarchived": return "Undo Unarchive";
     case "renamed": return "Undo Rename";
-    case "later": return "Undo Later";
   }
 }
 
@@ -55,11 +51,4 @@ export function renamedUndo(agent: Agent, title: string): ChangeUndo | null {
   const back = agent.titleIsPersons ? agent.title ?? "" : "";
   if (to === back.trim()) return null;
   return { change: { kind: "renamed", to }, title: agent.title, inverse: { kind: "rename", agentID: agent.id, title: back } };
-}
-
-/** Mute or Unmute: Undo sets it back. */
-
-/** Later on a request: Undo is Bring Back Now. */
-export function laterUndo(request: PersonRequest): ChangeUndo {
-  return { change: { kind: "later" }, title: request.title, inverse: { kind: "bringBack", request: request.id } };
 }

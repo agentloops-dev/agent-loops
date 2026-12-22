@@ -1264,6 +1264,14 @@ export interface ArtifactPolicySet {
   hold?: boolean;
 }
 
+/** A session published a stored artifact version. */
+export interface ArtifactPublishedNotification {
+  agentID: UUID;
+  project: string;
+  /** The immutable reference to the version that was published. */
+  versionRef: string;
+}
+
 /**
  * artifacts/put: a new version of an artifact, or its first, which makes the record. At most 64
  * layers and 24 MiB in all.
@@ -17188,11 +17196,6 @@ export interface Request {
   /** A summary for the row; never a secret's value. */
   answer?: string;
   droppedWhy?: RequestEndedWhy;
-  /**
-   * Later (#4233): the request is still open, but out of Needs you, the counts and the notices
-   * until it comes back. Absent when it is not deferred; an answer or a drop clears it.
-   */
-  deferred?: RequestDeferral;
 }
 
 /**
@@ -17226,18 +17229,6 @@ export interface RequestChecklistAnswer {
 export interface RequestChecklistLine {
   text: string;
   done: boolean;
-}
-
-/**
- * When a deferred request comes back (#4233): at until, or when the person is next at the Mac
- * (atMac: the Mac's presence changes from not here to here), whichever is first.
- */
-export interface RequestDeferral {
-  until?: WireDate;
-  atMac?: boolean;
-  /** When it was deferred. */
-  at: WireDate;
-  by?: AuditActor;
 }
 
 /** The part of a request that depends on its source. */
@@ -17415,18 +17406,6 @@ export interface RequestsAnswer {
   answer: RequestAnswer;
 }
 
-/** Later (#4233): until, atMac or both; until is after now. */
-export interface RequestsDefer {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * record belongs to it. Optional for now; a server without it ignores the field.
-   */
-  project?: string;
-  id: UUID;
-  until?: WireDate;
-  atMac?: boolean;
-}
-
 export interface RequestsDrop {
   /**
    * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
@@ -17457,16 +17436,6 @@ export type RequestsListState =
   | "open"
   | "ended"
   | "all";
-
-/** Bring back now (#4233). */
-export interface RequestsUndefer {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * record belongs to it. Optional for now; a server without it ignores the field.
-   */
-  project?: string;
-  id: UUID;
-}
 
 /**
  * What the control plane needs of a peer to route for it (#1748): a host without each of host is
@@ -22675,9 +22644,7 @@ export interface Methods {
   "reports/value": { params: ReportQuery; result: ReportValue };
   "reports/views": { params: Empty; result: ReportViews };
   "requests/answer": { params: RequestsAnswer; result: RequestUpdate };
-  "requests/defer": { params: RequestsDefer; result: RequestUpdate };
   "requests/list": { params: RequestsList; result: RequestsListResult };
-  "requests/undefer": { params: RequestsUndefer; result: RequestUpdate };
   "resources/snapshot": { params: Empty; result: LeaseSnapshot };
   "reviews/dismiss": { params: ReviewDismissRequest; result: Empty };
   "reviews/open": { params: ReviewOpenRequest; result: Empty };
@@ -23032,9 +22999,7 @@ export const HostMethods = new Set<keyof Methods>([
   "reports/features",
   "reports/problem",
   "requests/answer",
-  "requests/defer",
   "requests/list",
-  "requests/undefer",
   "resources/snapshot",
   "reviews/dismiss",
   "reviews/open",
@@ -23112,6 +23077,7 @@ export const HostMethods = new Set<keyof Methods>([
 /** Every notification the web remote hears, and its params. */
 export interface Notifications {
   "achievements/changed": Achievements;
+  "agent/artifactPublished": ArtifactPublishedNotification;
   "agent/changed": Agent;
   "agent/elicitation": ElicitationNotification;
   "agent/entry": EntryNotification;
@@ -23258,6 +23224,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ArtifactPolicyResult: { required: ["revision", "configured", "effective", "enforcement"], optional: ["lockMode", "retainUntil", "hold", "notice"] },
   ArtifactPolicyRules: { required: ["mutability", "retainDays"], optional: ["mode"] },
   ArtifactPolicySet: { required: ["topic", "revision"], optional: ["id", "number", "policy", "mode", "retainUntil", "hold"] },
+  ArtifactPublishedNotification: { required: ["agentID", "project", "versionRef"], optional: [] },
   ArtifactPut: { required: ["topic", "id", "layers"], optional: ["project", "name", "kind", "labels", "subject", "parents", "capture", "tombstone", "resolutionBranch"] },
   ArtifactPutResult: { required: ["artifact", "version"], optional: ["diverged"] },
   ArtifactRestore: { required: ["ref", "version", "expectedHead"], optional: ["project", "branch"] },
@@ -24353,12 +24320,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ReportViewID: { required: ["id"], optional: [] },
   ReportViews: { required: ["views"], optional: [] },
   ReportedEdit: { required: ["path", "newText", "toolCallID", "index", "entryIndex", "replaceAll", "at"], optional: ["oldText"] },
-  Request: { required: ["id", "kind", "source", "state", "title", "detail", "folder", "waiters", "askedAt"], optional: ["askedBy", "forge", "answeredAt", "answeredBy", "answer", "droppedWhy", "deferred"] },
+  Request: { required: ["id", "kind", "source", "state", "title", "detail", "folder", "waiters", "askedAt"], optional: ["askedBy", "forge", "answeredAt", "answeredBy", "answer", "droppedWhy"] },
   RequestAnswer: { required: [], optional: ["form", "checklist", "approval", "secretUse"] },
   RequestApprovalAnswer: { required: ["action"], optional: ["note"] },
   RequestChecklistAnswer: { required: ["done"], optional: [] },
   RequestChecklistLine: { required: ["text", "done"], optional: [] },
-  RequestDeferral: { required: ["at"], optional: ["until", "atMac", "by"] },
   RequestDetail: { required: [], optional: ["elicitation", "secretUse"] },
   RequestForge: { required: ["provider", "repo", "item", "number", "url", "label", "checklist", "seenAt"], optional: ["screenshots", "author", "updatedAt"] },
   RequestFormAnswer: { required: ["action"], optional: ["content"] },
@@ -24367,11 +24333,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   RequestUpdate: { required: ["request"], optional: ["project"] },
   RequestWaiter: { required: ["agent", "since"], optional: [] },
   RequestsAnswer: { required: ["id", "answer"], optional: ["project"] },
-  RequestsDefer: { required: ["id"], optional: ["project", "until", "atMac"] },
   RequestsDrop: { required: ["id"], optional: ["project", "why"] },
   RequestsList: { required: [], optional: ["project", "state", "folder"] },
   RequestsListResult: { required: ["requests"], optional: [] },
-  RequestsUndefer: { required: ["id"], optional: ["project"] },
   RequiredCapabilities: { required: ["host", "client"], optional: [] },
   ResourceState: { required: ["name", "kind", "displayName", "isGone", "line", "endingSoon"], optional: ["holds", "lease", "places", "declared", "capacityWait"] },
   ResumingNotification: { required: ["agentID", "isResuming"], optional: ["project"] },

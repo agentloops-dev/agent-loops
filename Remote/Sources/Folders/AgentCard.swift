@@ -260,14 +260,6 @@ struct AgentMenuItems: View {
             // Each with the list's key (#4796), which works while the list has an iPad's keyboard.
             RenameAgentButton(agent: agent, present: present)
                 .keyboardShortcut(ListKey.rename.shortcut)
-            // A question it asked, out of Needs you for an hour, as l does (#4796).
-            if let request = model.work.laterRequest(askedBy: agent.id) {
-                Button(ListKey.laterWord, icon: "clock") {
-                    Task { await model.deferRequest(request, ListKey.laterTime) }
-                }
-                .keyboardShortcut(ListKey.later.shortcut)
-                .disabled(model.isStale(agent))
-            }
             PinAgentButton(agent: agent)
             if model.isPinned(agent) {
                 let ids = model.pinnedSessions(in: agent.folderPath)

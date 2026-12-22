@@ -582,6 +582,7 @@ public enum DaemonAPI {
         /// An agent has asked that a file be shown. Unlike a suggested prompt, which
         /// goes on the agent's record, this is an event: a window that is not there to
         /// hear it has missed nothing, because the moment it was about has passed.
+        public static let agentArtifactPublished = "agent/artifactPublished"
         public static let agentShowFile = "agent/showFile"
         /// A chat has joined or left the queue to be picked back up after a restart.
         /// Like `agent/showFile` this is an event and not a field on the record: the

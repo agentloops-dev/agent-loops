@@ -12,7 +12,7 @@ enum WindowToast: Identifiable, Equatable {
     case problem(AlertWords)
     case macRepaired(String)
     case archived(ArchiveUndo)
-    /// Undo after Unarchive, Rename, the labels or Later (#4793).
+    /// Undo after Unarchive, Rename, the labels (#4793).
     case changed(SessionUndo)
 
     var id: String {

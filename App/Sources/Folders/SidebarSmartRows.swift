@@ -25,7 +25,7 @@ struct SmartFold: View {
     var cards: NeedsYouCardsView?
     /// The rail's flat Sessions list (#9131): no header, and no session rows, which the list
     /// under it has. The cards stay, and what waits that is not a session (a terminal's
-    /// request, an approval, a pull request to review, Later), which nothing else lists.
+    /// request, an approval, a pull request to review), which nothing else lists.
     var headless = false
     /// How often this window takes its sessions' changes (#8946).
     @Environment(\.sessionPace) private var pace
@@ -105,9 +105,6 @@ struct SmartFold: View {
                 }
                 ForEach(row.pulls(in: model.work, folders: folders, query: query), id: \.pull.id) { item in
                     ReviewPullListRow(pull: item.pull, folder: item.folder, place: place(of: item.folder))
-                }
-                LaterRows(requests: row.laterRequests(in: model.work, folders: folders, query: query)) {
-                    place(of: $0)
                 }
             }
         }
@@ -202,8 +199,8 @@ private struct RequestListRow: View {
             let item = SidebarItem.session(id)
             QuietNeedRow(title: request.title(asker: model.work.agent(id)?.title),
                          detail: request.line(asker: model.work.agent(id)?.title), place: place,
-                         since: request.askedAt, dot: request.isDeferred ? .idle : .attention,
-                         icon: request.symbol, state: request.isDeferred ? "in Later" : "Needs you") {
+                         since: request.askedAt, dot: .attention,
+                         icon: request.symbol, state: "Needs you") {
                 RequestRowLabel(request: request, asker: model.work.agent(id)?.title, place: place)
             }
                 .help(request.line(asker: model.work.agent(id)?.title))
@@ -216,13 +213,11 @@ private struct RequestListRow: View {
                     Button("Open Session") {
                         if let windowOpen { windowOpen(item) } else { model.sidebarItem = item }
                     }
-                    Divider()
-                    RequestLaterMenu(request: request)
                 }
         } else if request.isTerminal {
             QuietNeedRow(title: request.title(asker: nil), detail: request.line(asker: nil), place: place,
-                         since: request.askedAt, dot: request.isDeferred ? .idle : .attention,
-                         icon: request.symbol, state: request.isDeferred ? "in Later" : "Needs you") {
+                         since: request.askedAt, dot: .attention,
+                         icon: request.symbol, state: "Needs you") {
                 RequestRowLabel(request: request, place: place)
             }
                 .help(request.line(asker: nil))
@@ -232,51 +227,7 @@ private struct RequestListRow: View {
                 .accessibilityActions { SecretUseMenu(request: request) }
                 .contextMenu {
                     SecretUseMenu(request: request)
-                    Divider()
-                    RequestLaterMenu(request: request)
                 }
-        }
-    }
-}
-
-/// Needs You's folded Later group (#4234), at its end: its heading folds it, and says how
-/// many; its rows are the deferred requests, each saying when it comes back. In no count.
-private struct LaterRows: View {
-    let requests: [(folder: FolderKey, request: NeedRequest)]
-    let place: (FolderKey) -> String?
-    /// Folded at first, and kept as it was left, in this copy's own defaults.
-    @AppStorage("sidebar.needsYou.laterOpen", store: WindowDefaults.store) private var open = false
-
-    var body: some View {
-        if !requests.isEmpty {
-            HStack(spacing: Paper.SidebarRow.gap) {
-                Image(icon: "chevron.right")
-                    .imageScale(.small)
-                    .rotationEffect(.degrees(open ? 90 : 0))
-                    .foregroundStyle(.secondary)
-                    .frame(width: Paper.SidebarRow.mark)
-                Text("Later")
-                    .lineLimit(1)
-                    .foregroundStyle(.secondary)
-                Text("\(requests.count)")
-                    .monospacedDigit()
-                    .appText(.fine)
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 4)
-            }
-            .appText(.supporting)
-            .contentShape(Rectangle())
-            .onTapGesture { withAnimation(ResponseMotion.snappy) { open.toggle() } }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Later, \(requests.count)")
-            .accessibilityValue(open ? "unfolded" : "folded")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { open.toggle() }
-            if open {
-                ForEach(requests, id: \.request.id) { item in
-                    RequestListRow(request: item.request, place: place(item.folder))
-                }
-            }
         }
     }
 }

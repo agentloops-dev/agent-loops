@@ -1,4 +1,4 @@
-// Undo after Unarchive, Rename, Mute or Later (#4793), as SessionUndo.swift says it.
+// Undo after Unarchive, Rename or Mute (#4793), as SessionUndo.swift says it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./load.mjs";
@@ -25,8 +25,4 @@ test("rename gives the title it had", () => {
   const mine = agent({ title: "Mine", titleIsPersons: true });
   assert.deepEqual(u.renamedUndo(mine, "").inverse, { kind: "rename", agentID: "a1", title: "Mine" });
   assert.equal(u.renamedUndo(mine, " Mine "), null);
-});
-
-test("later is undone by bring back", () => {
-  assert.deepEqual(u.laterUndo({ id: "r1", title: "Approve the push" }).inverse, { kind: "bringBack", request: "r1" });
 });

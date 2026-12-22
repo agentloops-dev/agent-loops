@@ -16,6 +16,7 @@ import (
 
 type artifactToolsFixture struct {
 	d      *Daemon
+	window *conn
 	folder string
 	agent  wire.Agent
 	asks   []wire.ArtifactAgentAsk
@@ -25,7 +26,7 @@ type artifactToolsFixture struct {
 // plane that keeps artifacts for agents.
 func newArtifactToolsFixture(t *testing.T) *artifactToolsFixture {
 	t.Helper()
-	d, _ := start(t, t.TempDir())
+	d, window := start(t, t.TempDir())
 	t.Cleanup(d.Shutdown)
 	folder := t.TempDir()
 	must(t, os.MkdirAll(filepath.Join(folder, ".agents"), 0o750))
@@ -34,7 +35,7 @@ func newArtifactToolsFixture(t *testing.T) *artifactToolsFixture {
 	agent := wire.Agent{ID: store.NewUUID(), RuntimeID: "claude", Cwd: store.FolderURL(folder), State: wire.AgentStateFinished,
 		EndedReason: reason(wire.EndedReasonEndTurn), CreatedAt: now(), LastActivityAt: now()}
 	must(t, d.Store.Save(agent))
-	f := &artifactToolsFixture{d: d, folder: folder, agent: agent}
+	f := &artifactToolsFixture{d: d, window: window, folder: folder, agent: agent}
 	d.documents.Lock()
 	d.documents.inventories = map[string]documentInventory{folder: {topic: attachTopic}}
 	d.documents.Unlock()
@@ -142,6 +143,18 @@ func TestPublishArtifactSendsTheFilesAsOneVersion(t *testing.T) {
 	}
 	if len(f.asks) != 1 {
 		t.Fatalf("asked %d times", len(f.asks))
+	}
+	notes := heard(t, f.window, 20)[wire.NotifyAgentArtifactPublished.Name]
+	if len(notes) != 1 {
+		t.Fatalf("got %d publication notifications, want 1", len(notes))
+	}
+	var note wire.ArtifactPublishedNotification
+	mustUnmarshal(t, notes[0], &note)
+	want := wire.ArtifactPublishedNotification{
+		AgentID: f.agent.ID, Project: attachTopic, VersionRef: "agents:artifact:" + attachTopic + "#sha256:v1",
+	}
+	if note != want {
+		t.Fatalf("publication = %+v, want %+v", note, want)
 	}
 }
 

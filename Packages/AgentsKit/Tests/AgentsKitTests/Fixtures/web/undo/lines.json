@@ -42,19 +42,5 @@
       "title" : "Parser"
     },
     "name" : "renamed back"
-  },
-  {
-    "expected" : {
-      "line" : "Moved “Approve the push” to Later",
-      "menu" : "Undo Later"
-    },
-    "input" : {
-      "case" : "later",
-      "change" : {
-        "kind" : "later"
-      },
-      "title" : "Approve the push"
-    },
-    "name" : "later"
   }
 ]
