@@ -44,8 +44,8 @@ extension FocusedValues {
 /// has the sessions of all projects, newest first; a row is a dot and the title (#9832), and its
 /// project is in the help tag. A picked session's chat shows in the detail, as in a session's
 /// own window (#826). The Messages row opens today's Messages under the project filter (#10011); the
-/// Work row opens Next, Issues, Pull requests, Releases and Deploys under it (#10012, #10013); the Machines row opens the list
-/// of machines across projects.
+/// Work row opens Next, Issues, Pull requests, Releases and Deploys under it (#10012, #10013); the Connectors
+/// row opens every project's connectors (#10014); the Machines row opens the list of machines across projects.
 ///
 /// With `locked`, it is that project's window (#10010): the same layout, the filter locked to the
 /// project, and Pinned and Recent of the project only.
@@ -66,6 +66,9 @@ struct AllProjectsWindow: View {
     @State private var projectFilter: ProjectWindowKey?
     @State private var machineFind = ""
     @State private var machine: MachineRef?
+    @State private var connectorFind = ""
+    /// A project's Connectors page, opened from a row of Connectors (#10014).
+    @State private var connectorFolder: FolderKey?
     /// Work's tab (#10012), kept with the window and across filters.
     @SceneStorage("allProjectsWindow.workTab") private var workTab = WorkList.Kind.next
     /// The picked session's own page of its transcript, as a session's own window has.
@@ -145,7 +148,10 @@ struct AllProjectsWindow: View {
             if case .session(let id)? = pick { storedPick = id.uuidString } else { storedPick = "" }
         }
         .onChange(of: projectFilter) { _, filter in storedFilter = filter?.stored ?? "" }
-        .onChange(of: activeFilter) { restoreMachineIfFilteredOut() }
+        .onChange(of: activeFilter) {
+            restoreMachineIfFilteredOut()
+            connectorFolder = nil
+        }
         // File ▸ New session (⌘N) while this window is in front (#10007).
         .onChange(of: windowState.newSessionAsked) { newSession() }
         .task(id: pickedID) {
@@ -184,6 +190,7 @@ struct AllProjectsWindow: View {
         if pick == .messages { return MessagesList.title }
         if case .work = pick { return MainWindowWork.title }
         if pick == .allMachines { return machine.map(model.hosts.label) ?? "Machines" }
+        if pick == .projectConnectorsStatus { return MainWindowConnectors.title }
         return agent?.title ?? (locked == nil ? AllProjectsSidebar.title : filterName)
     }
 
@@ -193,6 +200,8 @@ struct AllProjectsWindow: View {
             AllProjectsMessagesPage(filter: activeFilter).id(activeFilter)
         } else if case .work = pick {
             MainWindowWorkPage(filter: activeFilter, tab: $workTab).id(activeFilter)
+        } else if pick == .projectConnectorsStatus {
+            MainWindowConnectorsPage(filter: activeFilter, find: $connectorFind, opened: $connectorFolder)
         } else if pick == .allMachines {
             MainWindowMachines(filter: activeFilter, find: $machineFind, machine: $machine)
         } else if let chat, agent != nil {
@@ -345,6 +354,14 @@ private struct AllProjectsSidebarList: View {
             .help(MainWindowWork.help)
             .listRowInsets(EdgeInsets())
             .tag(SidebarItem.work(.next))
+            // Every project's connectors on the list page pattern (#10014).
+            PaperRow(MainWindowConnectors.title) {
+                PaperRowIcon(icon: "bolt.horizontal.circle")
+            } trailing: {
+                EmptyView()
+            }
+            .listRowInsets(EdgeInsets())
+            .tag(SidebarItem.projectConnectorsStatus)
             PaperRow("Machines") {
                 PaperRowIcon(icon: "server.rack")
             } trailing: {

@@ -21,6 +21,8 @@ struct PaperListPage<ID: Hashable>: View {
     let title: LocalizedStringKey
     let findPrompt: LocalizedStringKey
     let addTitle: LocalizedStringKey
+    /// The + button's help when it cannot add here; its title otherwise.
+    var addHelp: LocalizedStringKey?
     let emptyMessage: LocalizedStringKey
     let noMatchesMessage: LocalizedStringKey
     let rows: [PaperListPageRow<ID>]
@@ -82,7 +84,7 @@ struct PaperListPage<ID: Hashable>: View {
                     Label { Text(addTitle) } icon: { Image(toolbarIcon: "plus") }
                 }
                 .paperToolbarButton()
-                .help(Text(addTitle))
+                .help(Text(addHelp ?? addTitle))
                 .disabled(add == nil)
             }
             .paperToolbarBackground()
