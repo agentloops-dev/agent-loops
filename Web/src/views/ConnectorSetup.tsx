@@ -22,6 +22,7 @@ import { addMachineWords, whereAgentsRun } from "../model/addMachine";
 import { Modal } from "./Modal";
 import { AddMachineDialog } from "./AddMachineDialog";
 import { AgentsBotRow, postGitHubManifest } from "./AgentsBot";
+import { ProjectConnectorGrants } from "./ConnectorTools";
 import { ask } from "./MessageKinds";
 
 function why(e: unknown): string {
@@ -140,6 +141,8 @@ export function ConnectorSetupSection({ store, host, folder, folderName, go }: {
           {setup.project && store.planeHas(Capability.projectsConnectors1) &&
             <ProjectPollingConnectors key={setup.project} store={store} project={setup.project}
               sourceRevision={sourceRevision} health={setup.projectConnectors ?? []} refresh={() => void load("cached")} />}
+          {setup.project && store.planeHas(Capability.projectsConnectorActions1) &&
+            <ProjectConnectorGrants key={setup.project} store={store} project={setup.project} sourceRevision={sourceRevision} />}
           {setup.project && showPlatform && <section ref={platformSection} aria-labelledby="platform-connectors">
             <h2 id="platform-connectors" class="setup-heading">Platform connectors</h2>
             {githubPlatform && setup.repository && <ProjectGitHubSetup key={`${host}:${setup.project}`} store={store} host={host}

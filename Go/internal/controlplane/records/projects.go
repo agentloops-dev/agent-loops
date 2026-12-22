@@ -50,6 +50,8 @@ type ProjectEventState struct {
 	Subscriptions map[string]ProjectEventCheckpoint `json:"subscriptions,omitempty"`
 	Workflows     map[string]ProjectEventWorkflow   `json:"workflows,omitempty"`
 	Runs          map[string]ProjectEventRun        `json:"runs,omitempty"`
+	GrantRevision int64                             `json:"grantRevision,omitempty"`
+	ActionGrants  []wire.ConnectorActionGrant       `json:"actionGrants,omitempty"`
 }
 
 // ProjectEventRoute binds a registered topic to this project.

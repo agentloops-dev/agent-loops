@@ -905,12 +905,26 @@
       "required": ["scope", "kind", "id", "person"],
       "additionalProperties": false
     },
+    "ConnectorActionDestination": {
+      "type": "object",
+      "description": "An active provider destination available when creating a project action grant.",
+      "properties": {
+        "label": { "type": "string" },
+        "connector": { "type": "string" },
+        "connection": { "type": "string" },
+        "revision": { "type": "integer" },
+        "target": { "$ref": "#/definitions/ConnectorActionTarget" }
+      },
+      "required": ["label", "connector", "connection", "revision", "target"],
+      "additionalProperties": false
+    },
     "ConnectorActionGrant": {
       "type": "object",
       "description": "An owner-approved grant for a caller, connection revision and resolved action target.",
       "properties": {
         "id": { "type": "string" },
         "connector": { "type": "string" },
+        "connection": { "type": "string" },
         "revision": { "type": "integer" },
         "caller": { "$ref": "#/definitions/ConnectorActionCaller" },
         "operation": { "$ref": "#/definitions/ConnectorActionOperation" },
@@ -918,7 +932,31 @@
         "level": { "$ref": "#/definitions/ConnectorToolLevel" },
         "expires": { "$ref": "core.schema.json#/definitions/WireDate" }
       },
-      "required": ["id", "connector", "revision", "caller", "operation", "target", "level"],
+      "required": ["id", "connector", "connection", "revision", "caller", "operation", "target", "level"],
+      "additionalProperties": false
+    },
+    "ConnectorActionGrantSet": {
+      "type": "object",
+      "description": "Create an immutable connector grant, or revoke it by omitting grant.",
+      "properties": {
+        "project": { "type": "string" },
+        "id": { "type": "string" },
+        "revision": { "type": "integer" },
+        "grant": { "$ref": "#/definitions/ConnectorActionGrant" }
+      },
+      "required": ["project", "id", "revision"],
+      "additionalProperties": false
+    },
+    "ConnectorActionGrants": {
+      "type": "object",
+      "properties": {
+        "revision": { "type": "integer" },
+        "grants": { "type": "array", "items": { "$ref": "#/definitions/ConnectorActionGrant" } },
+        "scope": { "$ref": "workflows.schema.json#/definitions/ProjectDeliveryScope" },
+        "person": { "type": "string" },
+        "destinations": { "type": "array", "items": { "$ref": "#/definitions/ConnectorActionDestination" } }
+      },
+      "required": ["revision", "grants"],
       "additionalProperties": false
     },
     "ConnectorActionOperation": {
@@ -941,6 +979,19 @@
         "item": { "type": "string" }
       },
       "required": ["provider", "account", "container"],
+      "additionalProperties": false
+    },
+    "ConnectorActionUse": {
+      "type": "object",
+      "description": "A connector call described by its authenticated machine. The control plane derives its project, person and provider account from the machine and route.",
+      "properties": {
+        "kind": { "type": "string", "enum": ["person", "session", "workflow"] },
+        "id": { "type": "string" },
+        "run": { "type": "string" },
+        "operation": { "$ref": "#/definitions/ConnectorActionOperation" },
+        "item": { "type": "string" }
+      },
+      "required": ["kind", "id", "operation"],
       "additionalProperties": false
     },
     "ConnectorCodespace": {
@@ -1478,7 +1529,8 @@
         },
         "repository": {
           "type": "integer"
-        }
+        },
+        "action": { "$ref": "#/definitions/ConnectorActionUse" }
       },
       "required": [
         "projectId",
@@ -1589,7 +1641,8 @@
         "topicId": {
           "type": "string"
         },
-        "target": { "$ref": "#/definitions/ConnectorActionTarget" }
+        "target": { "$ref": "#/definitions/ConnectorActionTarget" },
+        "level": { "$ref": "#/definitions/ConnectorToolLevel" }
       },
       "required": [
         "topicId"

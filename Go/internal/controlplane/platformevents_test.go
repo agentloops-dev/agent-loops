@@ -150,31 +150,63 @@ func TestGitHubProjectForgeUsesRegisteredExecutorAcrossCopies(t *testing.T) {
 		_, err := front.s.methods.Handle("forge/projectComment", params, caller)
 		return err
 	}
-	var rpc *RPCError
-	const ref = "github:pr:example/repo#12"
-	if err := comment(ref); !errors.As(err, &rpc) || rpc.Code != methodNotFound {
-		t.Fatalf("project without route: %v", err)
+	checkCode := func(step string, err error, code int) {
+		t.Helper()
+		var rpc *RPCError
+		if !errors.As(err, &rpc) || rpc.Code != code {
+			t.Fatalf("%s: got %v, want RPC code %d", step, err, code)
+		}
 	}
-	_, err = p.s.registerGitHubPlatform(t.Context(), host, &wire.GitHubPlatformRegister{
-		Hook: records.NewUUID(), App: 3, Owner: 4, Installation: 5, Repositories: []int64{6},
+	const ref = "github:pr:example/repo#12"
+	checkCode("project without route", comment(ref), methodNotFound)
+	hook := records.NewUUID()
+	registered, err := p.s.registerGitHubPlatform(t.Context(), host, &wire.GitHubPlatformRegister{
+		Hook: hook, App: 3, Owner: 4, Installation: 5, Repositories: []int64{6},
 		Repository: 6, RepositoryName: "example/repo", ProjectId: "project", WebhookSecret: "test-secret",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := comment("github:pr:example/other#12"); !errors.As(err, &rpc) || rpc.Code != notPermitted {
-		t.Fatalf("foreign repository: %v", err)
+	checkCode("comment without grant", comment(ref), notPermitted)
+	rawGrants, err := front.s.methods.Handle(wire.CallProjectsActionGrants.Name, json.RawMessage(`{"project":"project"}`), caller)
+	options, ok := rawGrants.(wire.ConnectorActionGrants)
+	if err != nil || !ok || len(options.Destinations) != 1 || options.Destinations[0].Target != wantTarget {
+		t.Fatalf("read grant options: %+v, %v", rawGrants, err)
 	}
+	grant := wire.ConnectorActionGrant{
+		ID: records.NewUUID(), Connector: "github", Connection: gitHubPlatformConnection(hook), Revision: options.Destinations[0].Revision,
+		Caller: wire.ConnectorActionCaller{Kind: "person", ID: admin, Person: admin,
+			Scope: wire.ProjectDeliveryScope{ProjectId: "project", OrganisationId: wire.VerifiedEventTopicId(registered.TopicId).Organisation()}},
+		Operation: wire.ConnectorActionOperation{Name: wire.CallForgeComment.Name, Writes: true},
+		Target:    wantTarget, Level: wire.ConnectorToolLevelAsk,
+	}
+	grant.Target.Item = new("pr:12")
+	approve := wire.ConnectorActionGrantSet{Project: "project", ID: grant.ID, Grant: &grant}
+	_, err = front.s.setProjectActionGrant(t.Context(), "other", &approve)
+	checkCode("grant from another person", err, notInProject)
+	saved, err := front.s.setProjectActionGrant(t.Context(), admin, &approve)
+	if err != nil || saved.Revision != 1 || len(saved.Grants) != 1 {
+		t.Fatalf("save grant: %+v, %v", saved, err)
+	}
+	checkCode("foreign repository", comment("github:pr:example/other#12"), notPermitted)
+	checkCode("foreign pull request", comment("github:pr:example/repo#13"), notPermitted)
 	if err := comment(ref); err != nil || sent.Load() != 1 {
 		t.Fatalf("one comment should reach the registered executor: sent=%d, error=%v", sent.Load(), err)
 	}
 	p.s.router.CloseLocal(host)
-	if err := comment(ref); !errors.As(err, &rpc) || rpc.Code != storeUnavailable || sent.Load() != 1 {
-		t.Fatalf("unavailable executor: sent=%d, error=%v", sent.Load(), err)
-	}
+	checkCode("unavailable executor", comment(ref), storeUnavailable)
 	list, _ := json.Marshal(wire.ForgeListAllRequest{Project: new("project"), Kind: "pulls"})
-	if _, err := front.s.methods.Handle("forge/projectList", list, caller); !errors.As(err, &rpc) || rpc.Code != storeUnavailable {
-		t.Fatalf("unavailable project list: %v", err)
+	_, err = front.s.methods.Handle("forge/projectList", list, caller)
+	checkCode("project list without a grant", err, notPermitted)
+	revoke := wire.ConnectorActionGrantSet{Project: "project", ID: grant.ID, Revision: saved.Revision}
+	if _, err := front.s.setProjectActionGrant(t.Context(), admin, &revoke); err != nil {
+		t.Fatalf("revoke grant: %v", err)
+	}
+	_, err = front.s.setProjectActionGrant(t.Context(), admin, &approve)
+	checkCode("old approval after revocation", err, invalidParams)
+	checkCode("comment after revocation", comment(ref), notPermitted)
+	if sent.Load() != 1 {
+		t.Fatalf("sent %d comments, want one", sent.Load())
 	}
 }
 

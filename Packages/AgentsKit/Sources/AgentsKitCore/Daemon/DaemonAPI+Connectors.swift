@@ -537,6 +537,106 @@ extension DaemonAPI {
         }
     }
 
+    public struct ConnectorGrantScope: Codable, Sendable {
+        public let organisationId: String
+        public let projectId: String
+    }
+
+    public struct ConnectorGrantCaller: Codable, Sendable {
+        public let scope: ConnectorGrantScope
+        public let kind: String
+        public let id: String
+        public let person: String
+        public let run: String?
+
+        public init(scope: ConnectorGrantScope, kind: String, id: String, person: String) {
+            self.scope = scope
+            self.kind = kind
+            self.id = id
+            self.person = person
+            self.run = nil
+        }
+    }
+
+    public struct ConnectorGrantOperation: Codable, Sendable {
+        public let name: String
+        public let writes: Bool
+
+        public init(name: String, writes: Bool) {
+            self.name = name
+            self.writes = writes
+        }
+    }
+
+    public struct ConnectorGrantTarget: Codable, Sendable {
+        public let provider: String
+        public let account: String
+        public let container: String
+        public var item: String?
+
+        fileprivate func withItem(_ item: String?) -> Self {
+            var target = self
+            target.item = item
+            return target
+        }
+    }
+
+    public struct ConnectorGrantDestination: Codable, Identifiable, Sendable {
+        public var id: String { "\(connection)/\(target.container)" }
+        public let label: String
+        public let connector: String
+        public let connection: String
+        public let revision: Int64
+        public let target: ConnectorGrantTarget
+    }
+
+    public struct ConnectorActionGrant: Codable, Identifiable, Sendable {
+        public let id: String
+        public let connector: String
+        public let connection: String
+        public let revision: Int64
+        public let caller: ConnectorGrantCaller
+        public let operation: ConnectorGrantOperation
+        public let target: ConnectorGrantTarget
+        public let level: ConnectorToolLevel
+        public let expires: Date?
+
+        public init(id: String, destination: ConnectorGrantDestination, caller: ConnectorGrantCaller,
+                    operation: ConnectorGrantOperation, item: String?, level: ConnectorToolLevel) {
+            self.id = id
+            self.connector = destination.connector
+            self.connection = destination.connection
+            self.revision = destination.revision
+            self.caller = caller
+            self.operation = operation
+            self.target = destination.target.withItem(item)
+            self.level = level
+            self.expires = nil
+        }
+    }
+
+    public struct ConnectorActionGrants: Codable, Sendable {
+        public let revision: Int64
+        public let grants: [ConnectorActionGrant]
+        public let scope: ConnectorGrantScope?
+        public let person: String?
+        public let destinations: [ConnectorGrantDestination]?
+    }
+
+    public struct ConnectorActionGrantSet: Codable, Sendable {
+        public let project: String
+        public let id: String
+        public let revision: Int64
+        public let grant: ConnectorActionGrant?
+
+        public init(project: String, id: String, revision: Int64, grant: ConnectorActionGrant?) {
+            self.project = project
+            self.id = id
+            self.revision = revision
+            self.grant = grant
+        }
+    }
+
     public struct ProjectConnectorSet: Codable, Sendable {
         public var project: String
         public var name: String

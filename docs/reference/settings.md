@@ -112,6 +112,15 @@ Change one on any of them and the others follow. They are kept on your Mac, in
 | iPhone and iPad | Settings ▸ Agents | **Local Network** | Lets the app reach a control plane on the network you are both on, such as the one on your Mac. Without it, the app reaches only a control plane with an address on the internet. |
 | iPhone and iPad | Settings ▸ Agents | **Notifications** | Lets the control plane tell this device when an agent needs you. When it is off, the device is not chosen. |
 
+### Project action grants
+
+On Mac and web, the project owner can use **Project action grants** on the project's
+**Connectors** page. Select a registered GitHub repository, the operation, the caller and
+the permission. Enter an issue or pull request number to scope a grant to one item.
+Select **Revoke** on the row to remove the grant.
+
+See [Project GitHub action grants](policy.md#project-github-action-grants).
+
 ## Runtimes
 
 **Runtimes** is not a Settings pane either. It is a page under **Activity**, at the foot

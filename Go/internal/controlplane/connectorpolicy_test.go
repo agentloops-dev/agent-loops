@@ -17,12 +17,12 @@ func TestConnectorGrantChecksCallerOperationAndDestination(t *testing.T) {
 	target := wire.GitHubConnectorTarget(12, 34)
 	target.Item = new("pr:56")
 	action := connectorAction{
-		Connector: "github", Revision: 7, Caller: caller, Target: target,
+		Connector: "github", Connection: "github:connection", Revision: 7, Caller: caller, Target: target,
 		Operation: wire.ConnectorActionOperation{Name: "comment", Writes: true},
 	}
 	expires := wire.DateOf(now.Add(time.Hour))
 	grant := wire.ConnectorActionGrant{
-		ID: "grant", Connector: action.Connector, Revision: action.Revision,
+		ID: "grant", Connector: action.Connector, Connection: action.Connection, Revision: action.Revision,
 		Caller: caller, Target: target, Operation: action.Operation,
 		Level: wire.ConnectorToolLevelAllow, Expires: &expires,
 	}
@@ -40,6 +40,7 @@ func TestConnectorGrantChecksCallerOperationAndDestination(t *testing.T) {
 		change func(*connectorAction)
 	}{
 		{"replacement connection", func(a *connectorAction) { a.Revision++ }},
+		{"different connection", func(a *connectorAction) { a.Connection = "github:new" }},
 		{"different person", func(a *connectorAction) { a.Caller.Person = "other" }},
 		{"different run", func(a *connectorAction) { a.Caller.Run = new("run-2") }},
 		{"different project", func(a *connectorAction) { a.Caller.Scope.ProjectId = "other" }},

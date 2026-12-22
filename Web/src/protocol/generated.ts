@@ -4480,16 +4480,42 @@ export interface ConnectorActionCaller {
   run?: string;
 }
 
+/** An active provider destination available when creating a project action grant. */
+export interface ConnectorActionDestination {
+  label: string;
+  connector: string;
+  connection: string;
+  revision: number;
+  target: ConnectorActionTarget;
+}
+
 /** An owner-approved grant for a caller, connection revision and resolved action target. */
 export interface ConnectorActionGrant {
   id: string;
   connector: string;
+  connection: string;
   revision: number;
   caller: ConnectorActionCaller;
   operation: ConnectorActionOperation;
   target: ConnectorActionTarget;
   level: ConnectorToolLevel;
   expires?: WireDate;
+}
+
+/** Create an immutable connector grant, or revoke it by omitting grant. */
+export interface ConnectorActionGrantSet {
+  project: string;
+  id: string;
+  revision: number;
+  grant?: ConnectorActionGrant;
+}
+
+export interface ConnectorActionGrants {
+  revision: number;
+  grants: ConnectorActionGrant[];
+  scope?: ProjectDeliveryScope;
+  person?: string;
+  destinations?: ConnectorActionDestination[];
 }
 
 /** The provider operation resolved by the connector from the requested action. */
@@ -4503,6 +4529,18 @@ export interface ConnectorActionTarget {
   provider: string;
   account: string;
   container: string;
+  item?: string;
+}
+
+/**
+ * A connector call described by its authenticated machine. The control plane derives its project,
+ * person and provider account from the machine and route.
+ */
+export interface ConnectorActionUse {
+  kind: "person" | "session" | "workflow";
+  id: string;
+  run?: string;
+  operation: ConnectorActionOperation;
   item?: string;
 }
 
@@ -8403,6 +8441,7 @@ export interface ForgeProjectExecute {
   project: string;
   repository: string;
   operation: string;
+  person?: string;
   target?: ConnectorActionTarget;
   request: JSONValue;
 }
@@ -8605,6 +8644,7 @@ export interface GitHubPlatformAccess {
   projectId: string;
   hook: string;
   repository: number;
+  action?: ConnectorActionUse;
 }
 
 /** The registered App's public install link. */
@@ -8644,6 +8684,7 @@ export interface GitHubPlatformRegister {
 export interface GitHubPlatformRoute {
   topicId: string;
   target?: ConnectorActionTarget;
+  level?: ConnectorToolLevel;
 }
 
 /** A control-plane webhook address for a new GitHub App. */
@@ -23060,10 +23101,12 @@ export interface Methods {
   "preferences/set": { params: Record<string, JSONValue>; result: Record<string, JSONValue> };
   "presence/report": { params: PresenceReport; result: Empty };
   "processes/list": { params: Empty; result: ProcessesState };
+  "projects/actionGrants": { params: ProjectScope; result: ConnectorActionGrants };
   "projects/connectors": { params: ProjectScope; result: ProjectConnectors };
   "projects/list": { params: Empty; result: ProjectList };
   "projects/remove": { params: ProjectRequest; result: Empty };
   "projects/set": { params: ProjectSet; result: Project };
+  "projects/setActionGrant": { params: ConnectorActionGrantSet; result: ConnectorActionGrants };
   "projects/setBoards": { params: ProjectBoardsSet; result: Project };
   "projects/setConnector": { params: ProjectConnectorSet; result: ProjectConnectors };
   "projects/setRepository": { params: ProjectRepositorySet; result: Project };
@@ -23925,9 +23968,13 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ConnectionsList: { required: ["connections"], optional: ["providers"] },
   ConnectionsListAll: { required: ["lists", "unreached", "notAsked"], optional: [] },
   ConnectorActionCaller: { required: ["scope", "kind", "id", "person"], optional: ["run"] },
-  ConnectorActionGrant: { required: ["id", "connector", "revision", "caller", "operation", "target", "level"], optional: ["expires"] },
+  ConnectorActionDestination: { required: ["label", "connector", "connection", "revision", "target"], optional: [] },
+  ConnectorActionGrant: { required: ["id", "connector", "connection", "revision", "caller", "operation", "target", "level"], optional: ["expires"] },
+  ConnectorActionGrantSet: { required: ["project", "id", "revision"], optional: ["grant"] },
+  ConnectorActionGrants: { required: ["revision", "grants"], optional: ["scope", "person", "destinations"] },
   ConnectorActionOperation: { required: ["name", "writes"], optional: [] },
   ConnectorActionTarget: { required: ["provider", "account", "container"], optional: ["item"] },
+  ConnectorActionUse: { required: ["kind", "id", "operation"], optional: ["run", "item"] },
   ConnectorCodespace: { required: ["id", "name", "repository", "state", "ssh"], optional: ["ref"] },
   ConnectorCodespaces: { required: ["codespaces"], optional: ["repository", "message"] },
   ConnectorCodespacesRequest: { required: ["folder", "action"], optional: ["project", "id", "name"] },
@@ -24184,7 +24231,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ForgePlanStep: { required: ["step", "nodes"], optional: [] },
   ForgePriorityRequest: { required: ["node"], optional: ["project", "priority", "options"] },
   ForgeProgress: { required: ["done", "total"], optional: [] },
-  ForgeProjectExecute: { required: ["project", "repository", "operation", "request"], optional: ["target"] },
+  ForgeProjectExecute: { required: ["project", "repository", "operation", "request"], optional: ["person", "target"] },
   ForgeRelease: { required: ["node", "forge", "repo", "tag", "name", "draft", "prerelease", "latest", "assets", "url"], optional: ["folder", "body", "createdAt", "publishedAt", "author", "authorAvatar"] },
   ForgeReleaseDetail: { required: ["release", "commits", "pulls"], optional: ["previous", "compareUrl"] },
   ForgeReleasePull: { required: ["node", "number", "title", "sha"], optional: [] },
@@ -24199,12 +24246,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ForgeStart: { required: ["prompt"], optional: ["worktree", "worksOn"] },
   ForgeTransition: { required: ["id", "name"], optional: ["category"] },
   FoundFolder: { required: ["folder", "exists", "isRepository", "isFolder"], optional: ["typed"] },
-  GitHubPlatformAccess: { required: ["projectId", "hook", "repository"], optional: [] },
+  GitHubPlatformAccess: { required: ["projectId", "hook", "repository"], optional: ["action"] },
   GitHubPlatformApp: { required: ["installUrl"], optional: [] },
   GitHubPlatformCreate: { required: ["organisation", "origin"], optional: [] },
   GitHubPlatformInstall: { required: ["projectId", "repository"], optional: [] },
   GitHubPlatformRegister: { required: ["hook", "app", "installation", "owner", "repositories", "webhookSecret", "projectId", "repository", "repositoryName"], optional: [] },
-  GitHubPlatformRoute: { required: ["topicId"], optional: ["target"] },
+  GitHubPlatformRoute: { required: ["topicId"], optional: ["target", "level"] },
   GitHubPlatformSetup: { required: ["hook", "webhookUrl"], optional: [] },
   GitHubPlatformStatus: { required: [], optional: ["installUrl", "topicId"] },
   GitTrailers: { required: ["lines"], optional: [] },

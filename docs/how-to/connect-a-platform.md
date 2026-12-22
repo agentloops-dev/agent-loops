@@ -18,6 +18,10 @@ As an organisation administrator, open **Platform connectors** on the project's
 The verified event topic identifies that repository. The machine that completes
 setup uses the app's installation credentials for the supported project Work actions.
 
+The project owner can add a **Project action grant** for a specific caller and
+operation. Select the repository and installation. For an item read or comment,
+enter the item number to limit the grant to that item. **Revoke** removes the grant.
+
 ## Slack
 
 1. In **Project Slack app**, select **Prepare Slack Webhook**.

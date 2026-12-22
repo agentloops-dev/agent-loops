@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -127,24 +128,36 @@ func (d *Daemon) projectGitHubCredential() (connections.Connection, error) {
 }
 
 func (d *Daemon) checkProjectGitHubToolTarget(ctx context.Context, target projectGitHubToolTarget) error {
+	_, err := d.projectGitHubAccess(ctx, target, nil)
+	return err
+}
+
+func (d *Daemon) projectGitHubAccess(ctx context.Context, target projectGitHubToolTarget, action *wire.ConnectorActionUse) (wire.ConnectorToolLevel, error) {
 	ask := d.askControl.Load()
 	if ask == nil || !d.controlHas(wire.CapConnectorsGithubPlatform1) {
-		return errors.New("the project GitHub connection is unavailable")
+		return wire.ConnectorToolLevelOff, errors.New("the project GitHub connection is unavailable")
 	}
 	raw, err := (*ask)(ctx, wire.CallConnectorsGithubPlatformAccess.Name, wire.GitHubPlatformAccess{
-		ProjectId: target.project, Hook: target.hook, Repository: target.repository,
+		ProjectId: target.project, Hook: target.hook, Repository: target.repository, Action: action,
 	})
 	if err != nil {
-		return err
+		return wire.ConnectorToolLevelOff, err
 	}
 	var answer wire.GitHubPlatformRoute
 	if json.Unmarshal(raw, &answer) != nil || answer.TopicId == "" {
-		return errors.New("the project GitHub route is unavailable")
+		return wire.ConnectorToolLevelOff, errors.New("the project GitHub route is unavailable")
 	}
 	if answer.Target != nil && *answer.Target != wire.GitHubConnectorTarget(target.installation, target.repository) {
-		return errors.New("the project GitHub route refers to a different installation or repository")
+		return wire.ConnectorToolLevelOff, errors.New("the project GitHub route refers to a different installation or repository")
 	}
-	return nil
+	if action == nil {
+		return wire.ConnectorToolLevelAllow, nil
+	}
+	if answer.Target == nil || answer.Level == nil ||
+		*answer.Level != wire.ConnectorToolLevelAllow && *answer.Level != wire.ConnectorToolLevelAsk {
+		return wire.ConnectorToolLevelOff, errors.New("the project grant does not cover this GitHub action")
+	}
+	return *answer.Level, nil
 }
 
 func (d *Daemon) postProjectGitHubComment(ctx context.Context, id wire.UUID, target projectGitHubToolTarget, use *projectMCPUse, args projectGitHubComment) error {
@@ -155,13 +168,17 @@ func (d *Daemon) postProjectGitHubComment(ctx context.Context, id wire.UUID, tar
 	if agent == nil || projectOfFolder(folderPath(agent)) != target.project {
 		return errors.New("the session is outside this GitHub project")
 	}
+	action, err := projectGitHubCommentAction(agent, target.project, args.Number)
+	if err != nil {
+		return err
+	}
 	folder := folderPath(agent)
-	level, _ := policylayers.ToolLevel(d.toolLevelLayers(folder), "github", projectGitHubCommentTool, true)
-	if level == wire.ConnectorToolLevelOff {
-		return errors.New("GitHub comments are off for this project")
+	level, err := d.projectGitHubActionLevel(ctx, folder, target, &action)
+	if err != nil {
+		return err
 	}
 	if level == wire.ConnectorToolLevelAsk {
-		title := fmt.Sprintf("Post a comment on %s pull request %d", target.repo, args.Number)
+		title := fmt.Sprintf("Post a comment on %s pull request %d with GitHub installation %d", target.repo, args.Number, target.installation)
 		answer := d.live(id).Permission(ctx, sdk.RequestPermissionRequest{
 			ToolCall: sdk.ToolCallUpdate{Title: &title, ToolCallId: sdk.ToolCallId(store.NewUUID()), RawInput: args, Kind: new(sdk.ToolKindEdit)},
 			Options: []sdk.PermissionOption{
@@ -178,7 +195,7 @@ func (d *Daemon) postProjectGitHubComment(ctx context.Context, id wire.UUID, tar
 	}
 	work, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if err := d.checkProjectGitHubToolTarget(work, target); err != nil {
+	if err := d.checkProjectGitHubCommentIdentity(id, target.project, args.Number, &action); err != nil {
 		return err
 	}
 	credential, err := d.projectGitHubCredential()
@@ -193,16 +210,64 @@ func (d *Daemon) postProjectGitHubComment(ctx context.Context, id wire.UUID, tar
 	if _, _, err := client.PullRequests.Get(work, owner, repo, args.Number); err != nil {
 		return errors.New("GitHub could not read this project's pull request")
 	}
-	if err := d.checkProjectGitHubToolTarget(work, target); err != nil {
+	if err := d.checkProjectGitHubCommentIdentity(id, target.project, args.Number, &action); err != nil {
 		return err
 	}
-	current, _ := policylayers.ToolLevel(d.toolLevelLayers(folder), "github", projectGitHubCommentTool, true)
-	if !d.projectMCPAllowed(use) || current == wire.ConnectorToolLevelOff ||
-		policylayers.ConnectorToolLevelOrder(current) > policylayers.ConnectorToolLevelOrder(level) {
+	current, err := d.projectGitHubActionLevel(work, folder, target, &action)
+	if err != nil {
+		return err
+	}
+	if !d.projectMCPAllowed(use) || policylayers.ConnectorToolLevelOrder(current) > policylayers.ConnectorToolLevelOrder(level) {
 		return errors.New("the project GitHub approval changed before the comment was posted")
 	}
 	if _, _, err := client.Issues.CreateComment(work, owner, repo, args.Number, github.IssueCommentRequest{Body: args.Body}); err != nil {
 		return errors.New("GitHub did not confirm the comment")
 	}
 	return nil
+}
+
+func (d *Daemon) checkProjectGitHubCommentIdentity(id wire.UUID, project string, number int, approved *wire.ConnectorActionUse) error {
+	agent := d.Store.Agent(id)
+	if agent == nil || projectOfFolder(folderPath(agent)) != project {
+		return errors.New("the session is outside this GitHub project")
+	}
+	current, err := projectGitHubCommentAction(agent, project, number)
+	if err != nil {
+		return err
+	}
+	if current.Kind != approved.Kind || deref(current.Run) != deref(approved.Run) {
+		return errors.New("the session's GitHub caller identity changed")
+	}
+	return nil
+}
+
+func projectGitHubCommentAction(agent *wire.Agent, project string, number int) (wire.ConnectorActionUse, error) {
+	action := wire.ConnectorActionUse{Kind: "session", ID: string(agent.ID), Item: new("pr:" + strconv.Itoa(number)),
+		Operation: wire.ConnectorActionOperation{Name: wire.CallForgeComment.Name, Writes: true}}
+	for id, scope := range agent.ProjectRunReceipts {
+		if scope.ProjectId != project {
+			continue
+		}
+		if action.Run != nil {
+			return action, errors.New("the session has more than one project run for this GitHub action")
+		}
+		action.Kind, action.Run = "workflow", new(id)
+	}
+	if agent.StartedByWorkflow != nil && action.Run == nil {
+		return action, errors.New("this workflow has no project run grant")
+	}
+	return action, nil
+}
+
+func (d *Daemon) projectGitHubActionLevel(ctx context.Context, folder string, target projectGitHubToolTarget, action *wire.ConnectorActionUse) (wire.ConnectorToolLevel, error) {
+	rule := wire.GitHubActionToolName(action.Operation.Name)
+	local, _ := policylayers.ToolLevel(d.toolLevelLayers(folder), "github", rule, action.Operation.Writes)
+	if local == wire.ConnectorToolLevelOff {
+		return local, errors.New("the local connector policy refuses this GitHub action")
+	}
+	level, err := d.projectGitHubAccess(ctx, target, action)
+	if err == nil && policylayers.ConnectorToolLevelOrder(local) > policylayers.ConnectorToolLevelOrder(level) {
+		return local, nil
+	}
+	return level, err
 }

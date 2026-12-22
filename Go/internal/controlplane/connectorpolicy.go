@@ -1,8 +1,17 @@
 package controlplane
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -10,11 +19,12 @@ import (
 // connectorAction is the call after the server resolves its caller, connector
 // and destination from current records. It does not come from the tool input.
 type connectorAction struct {
-	Connector string
-	Revision  int64
-	Caller    wire.ConnectorActionCaller
-	Operation wire.ConnectorActionOperation
-	Target    wire.ConnectorActionTarget
+	Connector  string
+	Connection string
+	Revision   int64
+	Caller     wire.ConnectorActionCaller
+	Operation  wire.ConnectorActionOperation
+	Target     wire.ConnectorActionTarget
 }
 
 // connectorGrantLevel checks one current owner grant and the enclosing policy.
@@ -31,8 +41,8 @@ func connectorGrantLevel(now time.Time, grant *wire.ConnectorActionGrant, action
 }
 
 func connectorGrantMatches(now time.Time, grant *wire.ConnectorActionGrant, action *connectorAction) bool {
-	if grant == nil || grant.ID == "" || action.Connector == "" || action.Revision <= 0 ||
-		grant.Connector != action.Connector || grant.Revision != action.Revision ||
+	if grant == nil || grant.ID == "" || action.Connector == "" || action.Connection == "" || action.Revision <= 0 ||
+		grant.Connector != action.Connector || grant.Connection != action.Connection || grant.Revision != action.Revision ||
 		!validConnectorActionLevel(grant.Level) || grant.Expires != nil && !now.Before(grant.Expires.Time()) {
 		return false
 	}
@@ -40,6 +50,277 @@ func connectorGrantMatches(now time.Time, grant *wire.ConnectorActionGrant, acti
 		return false
 	}
 	return connectorCallerMatches(&grant.Caller, &action.Caller) && connectorTargetMatches(&grant.Target, &action.Target)
+}
+
+const projectActionGrantsMost = 32
+
+func (m *Methods) connectorGrantMethod(ctx context.Context, method string, params json.RawMessage, from Caller) (any, error) {
+	owner := m.callerPerson(from)
+	if method == wire.CallProjectsSetActionGrant.Name {
+		request, err := require[wire.ConnectorActionGrantSet](params, "ConnectorActionGrantSet")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.setProjectActionGrant(ctx, owner, &request)
+	}
+	request, err := require[wire.ProjectScope](params, "ProjectScope")
+	if err != nil {
+		return nil, err
+	}
+	project, err := m.s.readEventProject(ctx, deref(request.Project))
+	if err != nil {
+		return nil, err
+	}
+	if !m.s.canEditProjectConnectors(project, owner, false) {
+		return nil, fail(notInProject, "Only the project owner can read its connector grants.")
+	}
+	return m.s.projectActionGrantOptions(ctx, project)
+}
+
+func projectActionGrants(project *records.Project) wire.ConnectorActionGrants {
+	out := wire.ConnectorActionGrants{Grants: []wire.ConnectorActionGrant{}}
+	if project.Events != nil {
+		out.Revision = project.Events.GrantRevision
+		out.Grants = append(out.Grants, project.Events.ActionGrants...)
+		out.Scope = &wire.ProjectDeliveryScope{OrganisationId: project.Events.Organisation, ProjectId: project.ID}
+		out.Person = &project.Owner
+	}
+	return out
+}
+
+func (s *Service) projectActionGrantOptions(ctx context.Context, project *records.Project) (wire.ConnectorActionGrants, error) {
+	out := projectActionGrants(project)
+	if project.Events == nil {
+		return out, nil
+	}
+	for _, route := range project.Events.Routes {
+		if !route.Active || !strings.HasPrefix(route.Connection, "github:") {
+			continue
+		}
+		destination, err := s.gitHubActionGrantOption(ctx, &route)
+		if err != nil {
+			return out, err
+		}
+		if destination != nil {
+			out.Destinations = append(out.Destinations, *destination)
+		}
+	}
+	slices.SortFunc(out.Destinations, func(a, b wire.ConnectorActionDestination) int {
+		return strings.Compare(a.Label, b.Label)
+	})
+	return out, nil
+}
+
+func (s *Service) gitHubActionGrantOption(ctx context.Context, route *records.ProjectEventRoute) (*wire.ConnectorActionDestination, error) {
+	installation, err := s.readGitHubPlatformInstallation(ctx, strings.TrimPrefix(route.Connection, "github:"))
+	if err != nil {
+		return nil, err
+	}
+	repository, ok := gitHubGrantNumber(route.Source)
+	if !ok || !installation.includes(repository) {
+		return nil, nil
+	}
+	return &wire.ConnectorActionDestination{Label: route.Label, Connector: "github", Connection: route.Connection,
+		Revision: max(1, route.Revision), Target: wire.GitHubConnectorTarget(installation.Installation, repository)}, nil
+}
+
+func (s *Service) setProjectActionGrant(ctx context.Context, owner string, request *wire.ConnectorActionGrantSet) (wire.ConnectorActionGrants, error) {
+	var answer wire.ConnectorActionGrants
+	if !wire.ValidProjectID(request.Project) || !records.IsUUID(request.ID) || request.Revision < 0 {
+		return answer, fail(invalidParams, "Give the project, grant ID and current grants revision.")
+	}
+	err := store.RetryConflicts(5, errors.New("project connector grants changed during approval"), func() error {
+		project, err := s.records.ChangeProject(ctx, request.Project, func(project *records.Project) (*records.Project, error) {
+			if !s.canEditProjectConnectors(project, owner, false) || project.Events == nil {
+				return nil, fail(notInProject, "Only the project owner can change its connector grants.")
+			}
+			answer = projectActionGrants(project)
+			return s.changeProjectActionGrant(ctx, project, request)
+		})
+		if err == nil && project != nil {
+			answer = projectActionGrants(project)
+		}
+		return err
+	})
+	return answer, err
+}
+
+func (s *Service) changeProjectActionGrant(ctx context.Context, project *records.Project, request *wire.ConnectorActionGrantSet) (*records.Project, error) {
+	state := *project.Events
+	if state.GrantRevision != request.Revision {
+		return nil, fail(invalidParams, "Refresh the connector grants before making this change.")
+	}
+	index := -1
+	for i := range state.ActionGrants {
+		if state.ActionGrants[i].ID == request.ID {
+			index = i
+			break
+		}
+	}
+	if request.Grant == nil {
+		if index < 0 {
+			return nil, nil
+		}
+		state.ActionGrants = slices.Delete(slices.Clone(state.ActionGrants), index, index+1)
+	} else {
+		if index >= 0 && reflect.DeepEqual(&state.ActionGrants[index], request.Grant) {
+			return nil, nil
+		}
+		if index >= 0 || len(state.ActionGrants) >= projectActionGrantsMost {
+			return nil, fail(invalidParams, "Use a new grant ID and keep at most %d grants in the project.", projectActionGrantsMost)
+		}
+		if err := s.validateProjectActionGrant(ctx, project, request); err != nil {
+			return nil, err
+		}
+		state.ActionGrants = append(slices.Clone(state.ActionGrants), *request.Grant)
+	}
+	state.GrantRevision++
+	next := *project
+	next.Events = &state
+	return &next, nil
+}
+
+func (s *Service) validateProjectActionGrant(ctx context.Context, project *records.Project, request *wire.ConnectorActionGrantSet) error {
+	grant := request.Grant
+	caller := &grant.Caller
+	if grant.ID != request.ID || caller.Scope.ProjectId != project.ID || caller.Scope.OrganisationId != project.Events.Organisation ||
+		caller.Person != project.Owner || !validConnectorActionLevel(grant.Level) ||
+		grant.Expires != nil && !s.now().Before(grant.Expires.Time()) || !projectGrantCallerValid(project.Events, caller) {
+		return fail(invalidParams, "Give an active project caller, operation, destination and grant level.")
+	}
+	if ok, err := s.gitHubGrantTargetActive(ctx, project, grant); !ok || err != nil {
+		if err != nil {
+			return err
+		}
+		return fail(invalidParams, "Give a supported operation on an active GitHub project destination.")
+	}
+	return nil
+}
+
+func projectGrantCallerValid(state *records.ProjectEventState, caller *wire.ConnectorActionCaller) bool {
+	switch caller.Kind {
+	case "person", "session":
+		return caller.Run == nil && (caller.Kind == "person" && caller.ID == caller.Person ||
+			caller.Kind == "session" && records.IsUUID(caller.ID))
+	case "workflow":
+		if state.Workflows[caller.ID].Version == "" {
+			return false
+		}
+		return caller.Run == nil || state.Runs[*caller.Run].Start.WorkflowId == caller.ID
+	default:
+		return false
+	}
+}
+
+func (s *Service) gitHubGrantTargetActive(ctx context.Context, project *records.Project, grant *wire.ConnectorActionGrant) (bool, error) {
+	hook, isGitHub := strings.CutPrefix(grant.Connection, "github:")
+	if grant.Connector != "github" || !isGitHub || !gitHubGrantOperationValid(&grant.Operation) {
+		return false, nil
+	}
+	repository, ok := gitHubGrantNumber(grant.Target.Container)
+	if !ok {
+		return false, nil
+	}
+	installation, err := s.readGitHubPlatformInstallation(ctx, hook)
+	if err != nil || !installation.includes(repository) {
+		return false, err
+	}
+	target := wire.GitHubConnectorTarget(installation.Installation, repository)
+	if !connectorTargetMatches(&target, &grant.Target) || !gitHubGrantItemValid(&grant.Target, &grant.Operation) {
+		return false, nil
+	}
+	for _, route := range project.Events.Routes {
+		if route.Active && route.Connection == grant.Connection && route.Source == target.Container &&
+			max(1, route.Revision) == grant.Revision {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func gitHubGrantOperationValid(operation *wire.ConnectorActionOperation) bool {
+	for _, name := range projectForgeMethods {
+		if operation.Name == name {
+			return operation.Writes == (name == wire.CallForgeComment.Name)
+		}
+	}
+	return false
+}
+
+func gitHubGrantItemValid(target *wire.ConnectorActionTarget, operation *wire.ConnectorActionOperation) bool {
+	if target.Item == nil {
+		return true
+	}
+	kind, number, ok := strings.Cut(*target.Item, ":")
+	_, valid := gitHubGrantNumber(number)
+	if !ok || !valid {
+		return false
+	}
+	switch operation.Name {
+	case wire.CallForgePull.Name, wire.CallForgeComment.Name:
+		return kind == "pr"
+	case wire.CallForgeIssue.Name:
+		return kind == "issue"
+	default:
+		return false
+	}
+}
+
+func gitHubGrantNumber(number string) (int64, bool) {
+	id, err := strconv.ParseInt(number, 10, 64)
+	return id, err == nil && id > 0 && strconv.FormatInt(id, 10) == number
+}
+
+func (s *Service) gitHubProjectActionLevel(project *records.Project, host string, route *records.ProjectEventRoute,
+	target wire.ConnectorActionTarget, use *wire.ConnectorActionUse) wire.ConnectorToolLevel {
+	target.Item = use.Item
+	if !gitHubGrantOperationValid(&use.Operation) || !gitHubGrantItemValid(&target, &use.Operation) {
+		return wire.ConnectorToolLevelOff
+	}
+	caller, ok := projectConnectorCaller(project, host, use)
+	if !ok {
+		return wire.ConnectorToolLevelOff
+	}
+	action := connectorAction{Connector: "github", Connection: route.Connection, Revision: max(1, route.Revision),
+		Caller: caller, Operation: use.Operation, Target: target}
+	return s.projectActionGrantLevel(project.Events, &action, wire.ConnectorToolLevelAllow)
+}
+
+func projectConnectorCaller(project *records.Project, host string, use *wire.ConnectorActionUse) (wire.ConnectorActionCaller, bool) {
+	caller := wire.ConnectorActionCaller{Kind: use.Kind, ID: use.ID, Person: project.Owner, Run: use.Run,
+		Scope: wire.ProjectDeliveryScope{OrganisationId: project.Events.Organisation, ProjectId: project.ID}}
+	switch caller.Kind {
+	case "person":
+		return caller, caller.ID == caller.Person && caller.Run == nil
+	case "session":
+		return caller, records.IsUUID(caller.ID) && caller.Run == nil
+	case "workflow":
+		run, ok := project.Events.Runs[deref(use.Run)]
+		if !ok || run.Machine != host || run.Receipt == nil || run.Receipt.Status != wire.ProjectWorkflowRunStatusStarted ||
+			deref(run.Receipt.SessionId) != use.ID {
+			return caller, false
+		}
+		caller.ID = run.Start.WorkflowId
+		return caller, project.Events.Workflows[caller.ID].Version == run.Start.WorkflowVersion
+	default:
+		return caller, false
+	}
+}
+
+func (s *Service) projectActionGrantLevel(state *records.ProjectEventState, action *connectorAction, cap wire.ConnectorToolLevel) wire.ConnectorToolLevel {
+	now := s.now()
+	level, matched := wire.ConnectorToolLevelOff, false
+	for i := range state.ActionGrants {
+		grant := &state.ActionGrants[i]
+		if !connectorGrantMatches(now, grant, action) {
+			continue
+		}
+		next := connectorGrantLevel(now, grant, action, cap)
+		if !matched || policylayers.ConnectorToolLevelOrder(next) > policylayers.ConnectorToolLevelOrder(level) {
+			level, matched = next, true
+		}
+	}
+	return level
 }
 
 func connectorCallerMatches(grant, caller *wire.ConnectorActionCaller) bool {

@@ -224,7 +224,15 @@ func (s *Service) gitHubPlatformAccess(ctx context.Context, host string, request
 	for topic, route := range project.Events.Routes {
 		if route.Active && route.Connection == connection && route.Source == source {
 			target := wire.GitHubConnectorTarget(installation.Installation, request.Repository)
-			return wire.GitHubPlatformRoute{TopicId: topic, Target: &target}, nil
+			answer := wire.GitHubPlatformRoute{TopicId: topic, Target: &target}
+			if request.Action != nil {
+				if installation.Executor != host && request.Action.Kind == "person" {
+					return response, fail(notPermitted, "This machine is not the project's GitHub Work executor.")
+				}
+				level := s.gitHubProjectActionLevel(project, host, &route, target, request.Action)
+				answer.Level = &level
+			}
+			return answer, nil
 		}
 	}
 	return response, fail(notPermitted, "The repository has no active GitHub route in this project.")

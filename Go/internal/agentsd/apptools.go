@@ -184,11 +184,18 @@ func (d *Daemon) mcpServersFor(id wire.UUID) []sdk.McpServer {
 	var entries []sessionEntry
 	if a != nil {
 		entries = d.sessionEntries(folderPath(a), id)
-		folderOverrides := slices.ContainsFunc(entries, func(entry sessionEntry) bool {
+		projectRun := len(a.ProjectRunReceipts) != 0
+		folderOverrides := !projectRun && slices.ContainsFunc(entries, func(entry sessionEntry) bool {
 			return entry.name == "github" && entry.folder != nil && entry.project == nil
 		})
 		if !folderOverrides {
 			projectGitHub = d.projectGitHubMCP(a)
+			_, tools, _ := d.folderProject(folderPath(a))
+			if projectRun || slices.ContainsFunc(tools.Connectors, func(entry wire.ProjectConnector) bool {
+				return entry.Name == "github" && entry.Definition.Kind == "github"
+			}) {
+				entries = slices.DeleteFunc(entries, func(entry sessionEntry) bool { return entry.name == "github" })
+			}
 		}
 	}
 	d.dropAppTokens(id)
@@ -206,7 +213,6 @@ func (d *Daemon) mcpServersFor(id wire.UUID) []sdk.McpServer {
 	// secret that asks before use for its route through agentsd (#4120).
 	if a != nil {
 		if projectGitHub != nil {
-			entries = slices.DeleteFunc(entries, func(entry sessionEntry) bool { return entry.name == "github" })
 			servers = append(servers, sdk.McpServer{Http: &sdk.McpServerHttpInline{
 				Name: "github", Type: "http", Url: "http://127.0.0.1:" + strconv.Itoa(port) + projectGitHubMCPPath,
 				Headers: []sdk.HttpHeader{{Name: "Authorization", Value: "Bearer " + token}},

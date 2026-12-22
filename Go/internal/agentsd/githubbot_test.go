@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -104,7 +105,7 @@ func mustUnmarshal(t testing.TB, raw json.RawMessage, into any) {
 	}
 }
 
-func TestApprovedProjectGitHubConnectorListsOnlyScopedCommentTool(t *testing.T) {
+func TestApprovedProjectGitHubConnectorChecksCommentGrantAtExecution(t *testing.T) {
 	t.Parallel()
 
 	k, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -112,6 +113,8 @@ func TestApprovedProjectGitHubConnectorListsOnlyScopedCommentTool(t *testing.T) 
 		t.Fatal(err)
 	}
 	pemText := string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(k)}))
+	var revokeDuringRead, revoked atomic.Bool
+	var comments atomic.Int32
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -122,6 +125,15 @@ func TestApprovedProjectGitHubConnectorListsOnlyScopedCommentTool(t *testing.T) 
 			fmt.Fprint(w, `{"token":"test","expires_at":"2026-12-22T23:00:00Z"}`)
 		case "/repos/example/repo":
 			fmt.Fprint(w, `{"id":6,"owner":{"id":4}}`)
+		case "/repos/example/repo/pulls/12":
+			if revokeDuringRead.Load() {
+				revoked.Store(true)
+			}
+			fmt.Fprint(w, `{"number":12}`)
+		case "/repos/example/repo/issues/12/comments":
+			comments.Add(1)
+			w.WriteHeader(http.StatusCreated)
+			fmt.Fprint(w, `{"id":1}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -141,12 +153,25 @@ func TestApprovedProjectGitHubConnectorListsOnlyScopedCommentTool(t *testing.T) 
 	topic := wire.VerifiedEventTopicId("urn:agentloops:topic:org:repo")
 	entry := wire.ProjectConnector{Name: "github", Revision: 1, TopicId: &topic,
 		Definition: wire.ProjectConnectorDefinition{Kind: "github", Endpoint: "example/repo"}}
-	d.SetControlAsk(func(_ context.Context, method string, _ any) (json.RawMessage, error) {
+	agent := &wire.Agent{ID: store.NewUUID(), Cwd: folder}
+	must(t, d.Store.Save(*agent))
+	d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
 		switch method {
 		case wire.CallProjectsConnectors.Name:
 			return mustRaw(wire.ProjectConnectors{Connectors: []wire.ProjectConnector{entry}}), nil
 		case wire.CallConnectorsGithubPlatformAccess.Name:
-			return mustRaw(wire.GitHubPlatformRoute{TopicId: string(topic)}), nil
+			request := params.(wire.GitHubPlatformAccess)
+			route := wire.GitHubPlatformRoute{TopicId: string(topic), Target: new(wire.GitHubConnectorTarget(7, 6))}
+			if request.Action != nil {
+				level := wire.ConnectorToolLevelOff
+				action := request.Action
+				if !revoked.Load() && action.Kind == "session" && action.ID == string(agent.ID) &&
+					deref(action.Item) == "pr:12" && action.Operation == (wire.ConnectorActionOperation{Name: wire.CallForgeComment.Name, Writes: true}) {
+					level = wire.ConnectorToolLevelAllow
+				}
+				route.Level = &level
+			}
+			return mustRaw(route), nil
 		default:
 			return mustRaw(wire.Empty{}), nil
 		}
@@ -154,7 +179,6 @@ func TestApprovedProjectGitHubConnectorListsOnlyScopedCommentTool(t *testing.T) 
 	d.heardProjects(wire.MachineProjects{Projects: []wire.ProjectTools{{
 		ID: "p-github", Name: "Project", Connectors: []wire.ProjectConnector{entry},
 	}}})
-	agent := &wire.Agent{ID: store.NewUUID(), Cwd: folder}
 	if d.projectGitHubMCP(agent) != nil {
 		t.Fatal("an unapproved GitHub connector was exposed to a session")
 	}
@@ -180,5 +204,27 @@ func TestApprovedProjectGitHubConnectorListsOnlyScopedCommentTool(t *testing.T) 
 	tools, err := session.ListTools(t.Context(), nil)
 	if err != nil || len(tools.Tools) != 1 || tools.Tools[0].Name != projectGitHubCommentTool {
 		t.Fatalf("tools/list: %v, %v", tools, err)
+	}
+	must(t, d.editYoursLocked(func(rules *wire.PolicyRules) error {
+		*rules = withToolLevel(*rules, "github", new(projectGitHubCommentTool), new(wire.ConnectorToolLevelAllow))
+		return nil
+	}))
+	send := func(number int) (bool, error) {
+		result, err := session.CallTool(t.Context(), &mcp.CallToolParams{
+			Name: projectGitHubCommentTool, Arguments: projectGitHubComment{Number: number, Body: "Hello"},
+		})
+		return result != nil && !result.IsError, err
+	}
+	if ok, err := send(13); ok || comments.Load() != 0 {
+		t.Fatalf("different pull request: %v, %v", ok, err)
+	}
+	revokeDuringRead.Store(true)
+	if ok, err := send(12); ok || comments.Load() != 0 || !revoked.Load() {
+		t.Fatalf("queued comment was not revoked before posting: %v, %v", ok, err)
+	}
+	revokeDuringRead.Store(false)
+	revoked.Store(false)
+	if ok, err := send(12); !ok || err != nil || comments.Load() != 1 {
+		t.Fatalf("approved comment: %v, %v, sent %d", ok, err, comments.Load())
 	}
 }

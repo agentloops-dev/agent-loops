@@ -39,6 +39,17 @@ func (d *Daemon) executeProjectForge(call *wire.ForgeProjectExecute) (any, error
 	if call.Target != nil && *call.Target != wire.GitHubConnectorTarget(target.installation, target.repository) {
 		return nil, errors.New("the requested GitHub installation or repository no longer matches")
 	}
+	action, ok := wire.GitHubWorkAction(call.Operation, call.Request, deref(call.Person))
+	if !ok || action.ID == "" {
+		return nil, Invalid("Give an authorised GitHub Work action.")
+	}
+	checkTarget := func(ctx context.Context) error {
+		_, err := d.projectGitHubActionLevel(ctx, folder, target, &action)
+		return err
+	}
+	if err := checkTarget(ctx); err != nil {
+		return nil, err
+	}
 	credential, err := d.projectGitHubCredential()
 	if err != nil || credential.URL != target.hook {
 		return nil, errors.New("the GitHub App connection changed")
@@ -59,9 +70,7 @@ func (d *Daemon) executeProjectForge(call *wire.ForgeProjectExecute) (any, error
 	case wire.CallForgeChecks.Name:
 		return projectForgeChecks(ctx, client, call)
 	case wire.CallForgeComment.Name:
-		return d.projectForgeComment(ctx, forge, call, func(ctx context.Context) error {
-			return d.checkProjectGitHubToolTarget(ctx, target)
-		})
+		return d.projectForgeComment(ctx, forge, call, checkTarget)
 	default:
 		return nil, Invalid("That operation is unavailable for the project GitHub connection.")
 	}

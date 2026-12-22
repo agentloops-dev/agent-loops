@@ -359,7 +359,7 @@ func TestEveryClientMethodChecksTheOwner(t *testing.T) {
 		// These methods name a project. The control plane checks access before choosing a machine.
 		"forge/projectChecks": true, "forge/projectComment": true, "forge/projectIssue": true, "forge/projectIssues": true,
 		"forge/projectList": true, "forge/projectPull": true, "forge/projectPulls": true,
-		"projects/connectors": true, "projects/setConnector": true,
+		"projects/actionGrants": true, "projects/connectors": true, "projects/setActionGrant": true, "projects/setConnector": true,
 		"governance/usage": true, "governance/request": true, "governance/requests": true, "governance/decide": true,
 		"governance/approvals": true, "governance/revoke": true,
 		"readApi/list": true, "readApi/make": true, "readApi/revoke": true,

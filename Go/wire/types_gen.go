@@ -4677,11 +4677,26 @@ type ConnectorActionCaller struct {
 	Run *string `json:"run,omitzero"`
 }
 
+// An active provider destination available when creating a project action grant.
+type ConnectorActionDestination struct {
+	Label string `json:"label"`
+
+	Connector string `json:"connector"`
+
+	Connection string `json:"connection"`
+
+	Revision int64 `json:"revision"`
+
+	Target ConnectorActionTarget `json:"target"`
+}
+
 // An owner-approved grant for a caller, connection revision and resolved action target.
 type ConnectorActionGrant struct {
 	ID string `json:"id"`
 
 	Connector string `json:"connector"`
+
+	Connection string `json:"connection"`
 
 	Revision int64 `json:"revision"`
 
@@ -4694,6 +4709,29 @@ type ConnectorActionGrant struct {
 	Level ConnectorToolLevel `json:"level"`
 
 	Expires *Date `json:"expires,omitzero"`
+}
+
+// Create an immutable connector grant, or revoke it by omitting grant.
+type ConnectorActionGrantSet struct {
+	Project string `json:"project"`
+
+	ID string `json:"id"`
+
+	Revision int64 `json:"revision"`
+
+	Grant *ConnectorActionGrant `json:"grant,omitzero"`
+}
+
+type ConnectorActionGrants struct {
+	Revision int64 `json:"revision"`
+
+	Grants []ConnectorActionGrant `json:"grants"`
+
+	Scope *ProjectDeliveryScope `json:"scope,omitzero"`
+
+	Person *string `json:"person,omitzero"`
+
+	Destinations []ConnectorActionDestination `json:"destinations,omitzero"`
 }
 
 // The provider operation resolved by the connector from the requested action.
@@ -4710,6 +4748,19 @@ type ConnectorActionTarget struct {
 	Account string `json:"account"`
 
 	Container string `json:"container"`
+
+	Item *string `json:"item,omitzero"`
+}
+
+// A connector call described by its authenticated machine. The control plane derives its project, person and provider account from the machine and route.
+type ConnectorActionUse struct {
+	Kind string `json:"kind"`
+
+	ID string `json:"id"`
+
+	Run *string `json:"run,omitzero"`
+
+	Operation ConnectorActionOperation `json:"operation"`
 
 	Item *string `json:"item,omitzero"`
 }
@@ -8551,6 +8602,8 @@ type ForgeProjectExecute struct {
 
 	Operation string `json:"operation"`
 
+	Person *string `json:"person,omitzero"`
+
 	Target *ConnectorActionTarget `json:"target,omitzero"`
 
 	Request JSONValue `json:"request"`
@@ -8743,6 +8796,8 @@ type GitHubPlatformAccess struct {
 	Hook string `json:"hook"`
 
 	Repository int64 `json:"repository"`
+
+	Action *ConnectorActionUse `json:"action,omitzero"`
 }
 
 // The registered App's public install link.
@@ -8790,6 +8845,8 @@ type GitHubPlatformRoute struct {
 	TopicId string `json:"topicId"`
 
 	Target *ConnectorActionTarget `json:"target,omitzero"`
+
+	Level *ConnectorToolLevel `json:"level,omitzero"`
 }
 
 // A control-plane webhook address for a new GitHub App.

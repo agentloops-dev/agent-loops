@@ -138,7 +138,7 @@ conversation. It cannot post to a different destination with the same grant.
 for an Ask decision. An approved call cannot be reused with modified arguments.
 
 - [ ] T055 [US5] Surface standing grants, refusal reasons and call-specific approvals in `App/Sources/Folders/ConnectorToolsList.swift` and `Web/src/views/ConnectorTools.tsx`. Verify equivalent access and approval behavior in clients that offer the action.
-- [ ] T056 [US5] Document who may grant and revoke access and how Work and MCP share the policy in `docs/reference/policy.md` and `docs/reference/settings.md`.
+- [x] T056 [US5] Document who may grant and revoke access and how Work and MCP share the policy in `docs/reference/policy.md` and `docs/reference/settings.md`.
 
 ## Phase 14 — Completion checks
 
