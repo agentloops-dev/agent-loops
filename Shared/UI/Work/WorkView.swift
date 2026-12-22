@@ -8,6 +8,8 @@ import SwiftUI
 /// window and the Remote (#3256): on a phone the filters scroll sideways and a row wraps.
 struct WorkView: View {
     let model: any WorkModel
+    /// The new main window's Work (#10012) is one page with tabs: its title is the page's, not the list's.
+    @Environment(\.workPageTitle) private var pageTitle
 
     var body: some View {
         let place = model.workPlace
@@ -30,7 +32,7 @@ struct WorkView: View {
         .modifier(WorkWindows())
         // The list's own title: its row in the sidebar chose it (#4004). On the Remote an item's
         // page says its number, *#4331*, as the bar's title (#4401).
-        .navigationTitle(Self.title(place))
+        .navigationTitle(pageTitle ?? Self.title(place))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -120,6 +122,7 @@ private struct WorkListPane: View {
     private let compact = false
     @Environment(\.openSettings) private var openSettings
     #endif
+    @Environment(\.workFindInToolbar) private var findInToolbar
     /// The list's state lives in the model (#3257), so an item's page can go through it and Back finds it as it was.
     @Bindable var list: WorkListState
 
@@ -148,6 +151,17 @@ private struct WorkListPane: View {
         #endif
         // Refresh in the toolbar; a phone has pull to refresh in its place (lists.md section 3).
         .toolbar {
+            #if os(macOS)
+            // The new main window's Work (#10012): Find in the toolbar, as on its other list pages.
+            if findInToolbar {
+                ToolbarItem {
+                    TextField(MainWindowWork.findPrompt(kind), text: $list.filter.text)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 160)
+                }
+                .paperToolbarBackground()
+            }
+            #endif
             if !compact {
                 ToolbarItem(placement: .primaryAction) {
                     WorkRefreshButton(running: list.reading || list.loadingMore) { list.asked += 1 }
