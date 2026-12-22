@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -132,7 +133,10 @@ func TestGitHubProjectForgeUsesRegisteredExecutorAcrossCopies(t *testing.T) {
 	hostHello := fakeHello("GITHUB-APP")
 	hostHello.Capabilities = append(hostHello.Capabilities, wire.CapConnectorsGithubPlatform1)
 	host := p.hostSaying(hostHello, nil).member.Host
-	p.waitFor(func() bool { return p.s.router.Holds(host) }, "GitHub executor connected")
+	p.waitFor(func() bool {
+		machine := p.s.records.Host(host)
+		return machine != nil && slices.Contains(hostCapabilities(machine), wire.CapConnectorsGithubPlatform1) && p.s.router.Holds(host)
+	}, "GitHub executor connected and sent its capability")
 	front.waitFor(func() bool {
 		return front.s.records.Host(host) != nil && front.s.router.Reaches(host) && !front.s.router.Holds(host)
 	}, "the front copy can reach the executor")

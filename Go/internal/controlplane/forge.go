@@ -87,6 +87,9 @@ func (m *Methods) callProjectForge(ctx context.Context, method string, params js
 	if err := m.s.checkProjectWorkGrant(project, &destination, operation, params, user); err != nil {
 		return result, err
 	}
+	if err := m.s.checkProjectForgeExecutor(ctx, project, host); err != nil {
+		return result, err
+	}
 	if !m.s.router.Reaches(host) {
 		return result, fail(storeUnavailable, "There is no connected executor for the project's GitHub repository.")
 	}
@@ -200,18 +203,27 @@ func (s *Service) projectForgeDestination(ctx context.Context, project *records.
 	if found.target.Account == "" {
 		return projectForgeDestination{}, fail(notPermitted, "The GitHub repository has no active project route.")
 	}
-	machine := s.records.Host(found.host)
-	if machine == nil || s.ownerOf(found.host) != project.Owner || !slices.Contains(hostCapabilities(machine), wire.CapConnectorsGithubPlatform1) {
-		return projectForgeDestination{}, fail(storeUnavailable, "The project's GitHub executor is unavailable.")
+	return found, nil
+}
+
+func (s *Service) checkProjectForgeExecutor(ctx context.Context, project *records.Project, host string) error {
+	machine := s.records.Host(host)
+	if machine == nil || s.ownerOf(host) != project.Owner {
+		return fail(storeUnavailable, "The project's GitHub executor is unavailable.")
 	}
-	folders, err := s.eventFoldersOnHost(ctx, found.host)
+	// The holder has the machine's current hello. A remote copy rechecks
+	// its capability when it receives the execution request.
+	if s.router.Holds(host) && !slices.Contains(hostCapabilities(machine), wire.CapConnectorsGithubPlatform1) {
+		return fail(storeUnavailable, "The project's GitHub executor is unavailable.")
+	}
+	folders, err := s.eventFoldersOnHost(ctx, host)
 	if err != nil {
-		return projectForgeDestination{}, err
+		return err
 	}
 	if !folders[project.ID] {
-		return projectForgeDestination{}, fail(storeUnavailable, "The GitHub executor has no registered folder in the project.")
+		return fail(storeUnavailable, "The GitHub executor has no registered folder in the project.")
 	}
-	return found, nil
+	return nil
 }
 
 func (s *Service) askProjectForge(ctx context.Context, host string, call *wire.ForgeProjectExecute) *message {
@@ -245,6 +257,9 @@ func projectForgeForPeer(ctx context.Context, s *Service, host string, params js
 		return nil, false
 	}
 	if err := s.checkProjectWorkGrant(project, &destination, call.Operation, call.Request, deref(call.Person)); err != nil {
+		return nil, false
+	}
+	if err := s.checkProjectForgeExecutor(ctx, project, host); err != nil {
 		return nil, false
 	}
 	answer := s.router.Ask(host, wire.CallForgeExecuteProject.Name, &call, fanPatience)
