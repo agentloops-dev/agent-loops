@@ -1,8 +1,8 @@
-// Package leadtargets owns the bounded, conditional record of who leads each lane and issue
+// Package leadtargets owns the bounded, conditional record of who leads each issue
 // target in one scope (#8105, data model of #7946): the person's project, else a local folder.
 // One record for each (kind, ref), and one reservation for each target: a start reserves the
-// lead's session ID before the start goes in the queue, and every start path (Work, a lane
-// lead, Autopilot) goes through the same check, so a race gives one lead. The record is one
+// lead's session ID before the start goes in the queue, and every start path (Work or
+// Autopilot) goes through the same check, so a race gives one lead. The record is one
 // object in a conditional store (the control plane's for a project joined to one, a folder of
 // this machine else), as the project admission ledger is (internal/sessionadmission).
 package leadtargets
@@ -28,18 +28,14 @@ const (
 	// KeptEnded is how long the last ended lead of a target is kept.
 	KeptEnded = 90 * 24 * time.Hour
 	maxRef    = 512
-	// MaxLookup is the most targets one LookupMany reads: a lane, a page of 100 members and
-	// the members that left it since the caller's last read.
+	// MaxLookup is the most issue targets one LookupMany reads.
 	MaxLookup = 256
 	// maxBytes holds MaxLeads records of MaxLeadBytes, with room for the record's own fields.
 	maxBytes = 4 << 20
 )
 
-// The kinds of target.
-const (
-	KindLane  = "lane"
-	KindIssue = "issue"
-)
+// KindIssue identifies an issue lead target.
+const KindIssue = "issue"
 
 // The states of a lead.
 const (
@@ -76,7 +72,7 @@ type Target struct {
 
 // Valid says the target is one the ledger keeps.
 func (t Target) Valid() bool {
-	return (t.Kind == KindLane || t.Kind == KindIssue) && t.Ref != "" && len(t.Ref) <= maxRef &&
+	return t.Kind == KindIssue && t.Ref != "" && len(t.Ref) <= maxRef &&
 		!strings.ContainsAny(t.Ref, " \t\r\n")
 }
 
@@ -161,6 +157,12 @@ func (l Ledger) read(ctx context.Context) (Record, store.Condition, error) {
 	if r.Leads == nil {
 		r.Leads = make(map[string]Lead)
 	}
+	// Older ledgers can contain planning lane leads. Drop them before reads or capacity checks.
+	for key, lead := range r.Leads { //nolint:gocritic // rangeValCopy: a map value cannot be addressed
+		if !lead.Target.Valid() {
+			delete(r.Leads, key)
+		}
+	}
 	return r, store.Matching(object.ETag), nil
 }
 
@@ -228,8 +230,8 @@ func (r *Record) makeRoom(now time.Time) bool {
 	return true
 }
 
-// LookupMany is the live leads of targets, with one read (#8106: a lane board's page joins its
-// leads so). An invalid target, or more than MaxLookup, is ErrInvalid.
+// LookupMany reads the live issue leads in one call. An invalid target or more than
+// MaxLookup targets returns ErrInvalid.
 func (l Ledger) LookupMany(ctx context.Context, targets []Target) ([]Lead, error) {
 	if len(targets) > MaxLookup {
 		return nil, ErrInvalid

@@ -226,7 +226,7 @@ func (l Ledger) EnrollMany(ctx context.Context, targets []Target) error {
 }
 
 func (l Ledger) enroll(r *Record, t Target, on, imported bool) (Lead, bool, error) {
-	if !t.Valid() || t.Kind != KindIssue {
+	if !t.Valid() {
 		return Lead{}, false, ErrInvalid
 	}
 	key := t.key()

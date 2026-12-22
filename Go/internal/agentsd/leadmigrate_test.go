@@ -244,7 +244,7 @@ func TestIssueLeadAutopilotIsAChoiceNotALabel(t *testing.T) {
 	if byRef[target.Ref].Autopilot {
 		t.Fatal("an epic label enrolled the issue after the cutover")
 	}
-	lane := wire.LeadTarget{Kind: leadtargets.KindLane, Ref: "github:lane:acme/app#x"}
+	lane := wire.LeadTarget{Kind: "lane", Ref: "github:lane:acme/app#x"}
 	if _, err := d.workSetIssueLeadAutopilot(wire.WorkSetIssueLeadAutopilotRequest{Target: lane, Folder: store.FolderURL(dir), Autopilot: true}); err == nil {
 		t.Fatal("a lane was enrolled")
 	}

@@ -87,7 +87,7 @@ func TestStartLeadOnAnIssueNeedsNoLabelOrPlan(t *testing.T) {
 	}
 }
 
-// A retry with the same request ID is the same session; a closed issue or a lane not there gets
+// A retry with the same request ID is the same session; a closed issue or a removed lane target gets
 // no lead.
 func TestStartLeadRetryAndRefusals(t *testing.T) {
 	t.Parallel()
@@ -108,11 +108,11 @@ func TestStartLeadRetryAndRefusals(t *testing.T) {
 	if out := startLead(t, d, dir, closed, store.NewUUID()); out.Refusal == nil || out.Refusal.Code != "closed" {
 		t.Fatalf("a closed issue: %+v", out)
 	}
-	lane := wire.LeadTarget{Kind: leadtargets.KindLane, Ref: "github:lane:acme/app#gone"}
-	if out := startLead(t, d, dir, lane, store.NewUUID()); out.Refusal == nil || out.Refusal.Code != "closed" {
+	lane := wire.LeadTarget{Kind: "lane", Ref: "github:lane:acme/app#gone"}
+	if out := startLead(t, d, dir, lane, store.NewUUID()); out.Refusal == nil || out.Refusal.Code != "invalid" {
 		t.Fatalf("a lane not there: %+v", out)
 	}
-	wrong := wire.LeadTarget{Kind: leadtargets.KindLane, Ref: target.Ref}
+	wrong := wire.LeadTarget{Kind: "lane", Ref: target.Ref}
 	if out := startLead(t, d, dir, wrong, store.NewUUID()); out.Refusal == nil || out.Refusal.Code != "invalid" {
 		t.Fatalf("an issue named as a lane: %+v", out)
 	}

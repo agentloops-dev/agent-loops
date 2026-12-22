@@ -18,10 +18,10 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// Lane and issue lead targets (#8105, the data model of #7946): one lead for each target in a
+// Issue lead targets (#8105, the data model of #7946): one lead for each target in a
 // scope, the person's project, else the local folder. work/start-lead reserves the lead's
 // session ID with the scope's authority before the start goes in the queue, so a competing
-// start (from Work, a lane lead or Autopilot, in any folder of the project) gets the lead
+// start (from Work or Autopilot, in any folder of the project) gets the lead
 // already there or queued, and a retry with the same request ID gets the same session. The
 // authority is the control plane for a project joined to one, else a ledger in this root; the
 // scope is the one project admission uses (admissionScope). Labels never grant, change or
@@ -141,22 +141,18 @@ func (d *Daemon) leadSessionID(scope admissionScope, request wire.UUID) wire.UUI
 	return wire.UUID(fmt.Sprintf("%X-%X-%X-%X-%X", sum[:4], sum[4:6], sum[6:8], sum[8:10], sum[10:16]))
 }
 
-// leadTargetOf is the target as the ledger keeps it, or why it cannot be led: a kind that is not
-// lane or issue, a ref not in the full form of that kind, or a target closed or not there.
+// leadTargetOf checks the full issue ref and, for a start, rejects issues known to be closed.
 func (d *Daemon) leadTargetOf(t wire.LeadTarget, starting bool) (leadtargets.Target, *wire.WorkLeadRefusal) {
 	out := leadtargets.Target{Kind: t.Kind, Ref: t.Ref}
 	ref, err := wire.ParseRef(t.Ref)
 	if !out.Valid() || err != nil || ref.Type != t.Kind {
-		return out, &wire.WorkLeadRefusal{Code: "invalid", Message: "A lead target is a lane or an issue, by its full ref (github:issue:owner/repo#12)."}
+		return out, &wire.WorkLeadRefusal{Code: "invalid", Message: "A lead target needs a full issue ref (github:issue:owner/repo#12)."}
 	}
 	if !starting {
 		return out, nil
 	}
 	snapshot, known := d.lineage().Snapshot(t.Ref)
-	switch {
-	case t.Kind == leadtargets.KindLane && (!known || snapshot.State == lineage.SnapshotDeleted):
-		return out, &wire.WorkLeadRefusal{Code: "closed", Message: "The lane " + t.Ref + " is not there."}
-	case known && snapshot.State != lineage.SnapshotOpen:
+	if known && snapshot.State != lineage.SnapshotOpen {
 		return out, &wire.WorkLeadRefusal{Code: "closed", Message: t.Ref + " is " + snapshot.State + ": only an open target can have a new lead."}
 	}
 	return out, nil
@@ -309,10 +305,8 @@ func (d *Daemon) leadStartRequest(r *wire.WorkStartLeadRequest, folder string, t
 	if r.Start != nil {
 		s = *r.Start
 	} else {
-		s.Prompt = "Lead this " + t.Kind + ": " + t.Ref
-		if t.Kind == leadtargets.KindIssue {
-			s.WorksOn = forgeWorkRefs(&wire.ForgeItem{Node: wire.LineageNode{Kind: lineage.KindIssue, Ref: t.Ref}})
-		}
+		s.Prompt = "Lead this issue: " + t.Ref
+		s.WorksOn = forgeWorkRefs(&wire.ForgeItem{Node: wire.LineageNode{Kind: lineage.KindIssue, Ref: t.Ref}})
 	}
 	runtime := autoRuntimeID
 	if id := deref(r.RuntimeId); id != "" {

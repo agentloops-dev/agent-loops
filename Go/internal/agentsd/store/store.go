@@ -194,7 +194,7 @@ func wireUUID(s string) bool {
 }
 
 // load reads a record, and says whether it changed it: it filled the worktree's folder
-// (FillFolder), or it had session labels to delete.
+// (FillFolder), or it had old session labels or a removed lead target to drop.
 func (s *Store) load(id string) (*wire.Agent, bool, error) {
 	b, err := os.ReadFile(s.Loc.Record(id))
 	if err != nil {
@@ -206,6 +206,10 @@ func (s *Store) load(id string) (*wire.Agent, bool, error) {
 	}
 	a.ID = wire.UUID(strings.ToUpper(string(a.ID)))
 	changed := FillFolder(&a, b)
+	if a.LeadTarget != nil && a.LeadTarget.Kind != "issue" {
+		a.LeadTarget = nil
+		changed = true
+	}
 	// A record from before session labels were removed (#9848) is saved again without
 	// them, unless its refs are still to be made from them (TakeLegacyLabels).
 	if labels, had := legacyLabels(b); had {
