@@ -37,10 +37,6 @@ type projectGitHubComment struct {
 
 func (d *Daemon) projectGitHubMCP(agent *wire.Agent) http.Handler {
 	folder := folderPath(agent)
-	level, _ := policylayers.ToolLevel(d.toolLevelLayers(folder), "github", projectGitHubCommentTool, true)
-	if level == wire.ConnectorToolLevelOff {
-		return nil
-	}
 	if !d.controlHas(wire.CapConnectorsGithubPlatform1) || projectOfFolder(folder) == "" {
 		return nil
 	}
@@ -64,6 +60,16 @@ func (d *Daemon) projectGitHubMCP(agent *wire.Agent) http.Handler {
 		return nil
 	}
 	server := mcp.NewServer(&mcp.Implementation{Name: "github", Version: "1"}, nil)
+	d.addProjectGitHubReads(server, agent.ID, target, use)
+	level, _ := policylayers.ToolLevel(d.toolLevelLayers(folder), "github", projectGitHubCommentTool, true)
+	if level != wire.ConnectorToolLevelOff {
+		d.addProjectGitHubComment(server, agent.ID, target, use)
+	}
+	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
+		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+}
+
+func (d *Daemon) addProjectGitHubComment(server *mcp.Server, id wire.UUID, target projectGitHubToolTarget, use *projectMCPUse) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        projectGitHubCommentTool,
 		Description: "Post a comment on a pull request in " + target.repo + ".",
@@ -71,13 +77,11 @@ func (d *Daemon) projectGitHubMCP(agent *wire.Agent) http.Handler {
 		if !d.projectMCPAllowed(use) {
 			return nil, nil, errors.New("this machine's approval for the project GitHub connector changed")
 		}
-		if err := d.postProjectGitHubComment(ctx, agent.ID, target, use, args); err != nil {
+		if err := d.postProjectGitHubComment(ctx, id, target, use, args); err != nil {
 			return nil, nil, err
 		}
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "Comment posted."}}}, nil, nil
 	})
-	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
-		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 }
 
 func (d *Daemon) serveProjectGitHubMCP(w http.ResponseWriter, r *http.Request) {

@@ -117,17 +117,25 @@ func TestGitHubProjectForgeUsesRegisteredExecutorAcrossCopies(t *testing.T) {
 	p, front := startCopyWith(t, st, key, setup), startCopyWith(t, st, key, setup)
 	front.waitFor(func() bool { return len(front.s.mesh.peers()) == 1 }, "the executor's copy connected")
 	wantTarget := wire.GitHubConnectorTarget(5, 6)
-	var sent atomic.Int32
+	var sent, lists atomic.Int32
+	var foreign atomic.Bool
 	p.asked = func(_ string, method string, raw json.RawMessage) (any, bool) {
 		var ask wire.ForgeProjectExecute
 		if method != wire.CallForgeExecuteProject.Name || json.Unmarshal(raw, &ask) != nil {
 			return nil, false
 		}
-		sent.Add(1)
-		if ask.Project != "project" || ask.Repository != "example/repo" || ask.Operation != wire.CallForgeComment.Name ||
+		if ask.Project != "project" || ask.Repository != "example/repo" ||
 			ask.Target == nil || *ask.Target != wantTarget {
 			return controllink.AskFailure{Code: invalidParams, Message: "unexpected executor request"}, true
 		}
+		if ask.Operation == wire.CallForgeIssues.Name {
+			lists.Add(1)
+			return githubProjectForgeTestList(foreign.Load()), true
+		}
+		if ask.Operation != wire.CallForgeComment.Name {
+			return controllink.AskFailure{Code: invalidParams, Message: "unexpected executor operation"}, true
+		}
+		sent.Add(1)
 		return wire.ForgeDone{URL: new("https://github.com/example/repo/pull/12#issuecomment-1")}, true
 	}
 	hostHello := fakeHello("GITHUB-APP")
@@ -197,12 +205,13 @@ func TestGitHubProjectForgeUsesRegisteredExecutorAcrossCopies(t *testing.T) {
 	if err := comment(ref); err != nil || sent.Load() != 1 {
 		t.Fatalf("one comment should reach the registered executor: sent=%d, error=%v", sent.Load(), err)
 	}
+	checkGitHubProjectForgeList(t, front.s, caller, &grant, saved.Revision, &foreign, &lists, checkCode)
 	p.s.router.CloseLocal(host)
 	checkCode("unavailable executor", comment(ref), storeUnavailable)
 	list, _ := json.Marshal(wire.ForgeListAllRequest{Project: new("project"), Kind: "pulls"})
 	_, err = front.s.methods.Handle("forge/projectList", list, caller)
 	checkCode("project list without a grant", err, notPermitted)
-	revoke := wire.ConnectorActionGrantSet{Project: "project", ID: grant.ID, Revision: saved.Revision}
+	revoke := wire.ConnectorActionGrantSet{Project: "project", ID: grant.ID, Revision: saved.Revision + 1}
 	if _, err := front.s.setProjectActionGrant(t.Context(), admin, &revoke); err != nil {
 		t.Fatalf("revoke grant: %v", err)
 	}
@@ -211,6 +220,44 @@ func TestGitHubProjectForgeUsesRegisteredExecutorAcrossCopies(t *testing.T) {
 	checkCode("comment after revocation", comment(ref), notPermitted)
 	if sent.Load() != 1 {
 		t.Fatalf("sent %d comments, want one", sent.Load())
+	}
+}
+
+func githubProjectForgeTestList(foreign bool) wire.ForgeList {
+	repo := "example/repo"
+	if foreign {
+		repo = "example/other"
+	}
+	return wire.ForgeList{Scopes: []string{"github:example/repo"}, Total: new(int64(4)),
+		Items: []wire.ForgeItem{{Node: wire.LineageNode{Kind: "issue", Ref: "github:issue:" + repo + "#2"}}}}
+}
+
+func checkGitHubProjectForgeList(t *testing.T, front *Service, caller Caller, grant *wire.ConnectorActionGrant,
+	revision int64, foreign *atomic.Bool, lists *atomic.Int32, checkCode func(string, error, int)) {
+	t.Helper()
+	listIssues := func() (any, error) {
+		return front.methods.Handle("forge/projectIssues", json.RawMessage(`{"project":"project"}`), caller)
+	}
+	_, err := listIssues()
+	checkCode("comment grant cannot read the issues list", err, notPermitted)
+	readGrant := *grant
+	readGrant.ID = records.NewUUID()
+	readGrant.Target.Item = nil
+	readGrant.Operation = wire.ConnectorActionOperation{Name: wire.CallForgeIssues.Name}
+	if _, err := front.setProjectActionGrant(t.Context(), caller.Person, &wire.ConnectorActionGrantSet{
+		Project: "project", ID: readGrant.ID, Grant: &readGrant, Revision: revision,
+	}); err != nil {
+		t.Fatalf("save read grant: %v", err)
+	}
+	answer, err := listIssues()
+	if raw, _ := json.Marshal(answer); err != nil || !strings.Contains(string(raw), `"total":4`) || lists.Load() != 1 {
+		t.Fatalf("scoped list: %s, %v", raw, err)
+	}
+	foreign.Store(true)
+	answer, err = listIssues()
+	checkCode("foreign row rejects the whole list and its count", err, storeUnavailable)
+	if raw, _ := json.Marshal(answer); strings.Contains(string(raw), `"total"`) || lists.Load() != 2 {
+		t.Fatalf("rejected list returned a count: %s", raw)
 	}
 }
 

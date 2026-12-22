@@ -50,6 +50,11 @@ func (d *Daemon) executeProjectForge(call *wire.ForgeProjectExecute) (any, error
 	if err := checkTarget(ctx); err != nil {
 		return nil, err
 	}
+	return d.runProjectForge(ctx, folder, target, call, checkTarget)
+}
+
+func (d *Daemon) runProjectForge(ctx context.Context, folder string, target projectGitHubToolTarget, call *wire.ForgeProjectExecute,
+	checkTarget func(context.Context) error) (any, error) {
 	credential, err := d.projectGitHubCredential()
 	if err != nil || credential.URL != target.hook {
 		return nil, errors.New("the GitHub App connection changed")
@@ -62,6 +67,9 @@ func (d *Daemon) executeProjectForge(call *wire.ForgeProjectExecute) (any, error
 	client := githubmcp.NewRealGitHub(bot.API, func() string { return token }, nil)
 	client.Client = bot.HTTP
 	forge := githubForge{d: d, scoped: client}
+	if err := checkTarget(ctx); err != nil {
+		return nil, err
+	}
 	switch call.Operation {
 	case wire.CallForgeIssues.Name, wire.CallForgePulls.Name:
 		return d.projectForgeList(ctx, forge, folder, call)
@@ -94,13 +102,38 @@ func (d *Daemon) projectForgeList(ctx context.Context, forge githubForge, folder
 		filter.UpdatedSince = r.UpdatedSince.Time()
 	}
 	scope := githubScope{repos: []string{call.Repository}, folderOf: map[string]string{call.Repository: folder}}
-	// The project credential is checked on every request and its lists must
-	// never share a cache key with a person's GitHub connection.
-	out := d.forgeListRead(ctx, []forgeListScoped{{forge: forge, scope: scope}}, cursor, filter, limit, "")
-	if len(out.Errors) > 0 {
-		return wire.ForgeList{}, errors.New(out.Errors[0].Message)
+	// Use only the position from the cursor. Counts come from the scoped GitHub request.
+	after := cursor.At[forge.Name()]
+	page, err := forge.List(ctx, scope, filter, after, limit)
+	if err != nil {
+		return wire.ForgeList{}, err
 	}
+	page, _ = sinceBounded(&page, filter)
+	out := projectForgeListPage(&page, forge.Name(), call.Repository, after)
+	if !wire.GitHubProjectListInScope(&out, call.Repository) {
+		return wire.ForgeList{}, errors.New("GitHub did not return a repository-scoped list")
+	}
+	if len(out.Items) > 0 {
+		out.Forges = []wire.ForgeCapabilities{forge.Caps().wire(forge.Name())}
+	}
+	d.resolvedFromForge(out.Items)
 	return out, nil
+}
+
+func projectForgeListPage(page *forgePage, forge, repository, after string) wire.ForgeList {
+	out := wire.ForgeList{Items: append([]wire.ForgeItem{}, page.items...), ReadAt: new(wire.DateOf(nowFunc())),
+		Scopes: []string{"github:" + repository}}
+	if page.total != nil {
+		out.Total = new(int64(*page.total))
+	} else if after == "" && page.next == "" {
+		out.Total = new(int64(len(page.items)))
+	}
+	if page.next != "" {
+		next := forgeCursor{}
+		next.set(forge, page.next)
+		out.Cursor = next.text()
+	}
+	return out
 }
 
 func projectForgeItem(ctx context.Context, forge githubForge, call *wire.ForgeProjectExecute) (wire.ForgeItemDetail, error) {
@@ -119,6 +152,9 @@ func projectForgeItem(ctx context.Context, forge githubForge, call *wire.ForgePr
 	out, err := forge.Item(ctx, ref, deref(r.Cursor))
 	if err != nil {
 		return out, err
+	}
+	if out.Item.Node.Ref != ref.Node.Ref {
+		return wire.ForgeItemDetail{}, errors.New("GitHub did not return the requested item")
 	}
 	if out.Start != nil {
 		out.Start.WorksOn = forgeWorkRefs(&out.Item)

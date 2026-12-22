@@ -111,7 +111,7 @@ func (m *Methods) callProjectForge(ctx context.Context, method string, params js
 	}
 	if operation == wire.CallForgeIssues.Name || operation == wire.CallForgePulls.Name {
 		var list wire.ForgeList
-		if json.Unmarshal(answer.Result, &list) != nil || !singleGitHubForgeList(&list, repository) {
+		if json.Unmarshal(answer.Result, &list) != nil || !wire.GitHubProjectListInScope(&list, repository) {
 			return result, fail(storeUnavailable, "The GitHub executor did not return a repository-scoped list.")
 		}
 	}
@@ -279,19 +279,6 @@ func (s *Service) checkProjectWorkGrant(project *records.Project, destination *p
 	// The authenticated Work request is the person's action. For an Ask grant,
 	// the operation and exact arguments are the values submitted by that client.
 	return nil
-}
-
-func singleGitHubForgeList(list *wire.ForgeList, repo string) bool {
-	if !slices.Equal(list.Scopes, []string{"github:" + repo}) {
-		return false
-	}
-	for i := range list.Items {
-		ref, err := wire.ParseRef(list.Items[i].Node.Ref)
-		if err != nil || ref.Provider != "github" || !strings.EqualFold(ref.Topic, repo) {
-			return false
-		}
-	}
-	return true
 }
 
 func (m *Methods) listProjectForgeAll(ctx context.Context, request *wire.ForgeListAllRequest, from Caller) (wire.ForgeListAll, error) {

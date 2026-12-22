@@ -2,7 +2,9 @@ package wire
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
+	"strings"
 )
 
 // GitHubConnectorTarget uses the installation and repository IDs from GitHub.
@@ -14,11 +16,31 @@ func GitHubConnectorTarget(installation, repository int64) ConnectorActionTarget
 	}
 }
 
+// GitHubProjectListInScope checks the rows and count returned for one repository.
+func GitHubProjectListInScope(list *ForgeList, repository string) bool {
+	if !slices.Equal(list.Scopes, []string{"github:" + repository}) || list.Total != nil && *list.Total < int64(len(list.Items)) {
+		return false
+	}
+	for i := range list.Items {
+		ref, err := ParseRef(list.Items[i].Node.Ref)
+		if err != nil || ref.Provider != "github" || !strings.EqualFold(ref.Topic, repository) {
+			return false
+		}
+	}
+	return true
+}
+
 // GitHubWorkAction resolves the authenticated person's Work action. The
 // reference in the request supplies the item scope for item reads and comments.
 func GitHubWorkAction(operation string, request json.RawMessage, person string) (ConnectorActionUse, bool) {
-	action := ConnectorActionUse{Kind: "person", ID: person,
-		Operation: ConnectorActionOperation{Name: operation, Writes: operation == CallForgeComment.Name}}
+	action, ok := GitHubActionScope(operation, request)
+	action.Kind, action.ID = "person", person
+	return action, ok
+}
+
+// GitHubActionScope resolves the operation and item for Work and MCP.
+func GitHubActionScope(operation string, request json.RawMessage) (ConnectorActionUse, bool) {
+	action := ConnectorActionUse{Operation: ConnectorActionOperation{Name: operation, Writes: operation == CallForgeComment.Name}}
 	switch operation {
 	case CallForgeChecks.Name, CallForgeIssues.Name, CallForgePulls.Name:
 		return action, true
@@ -51,6 +73,8 @@ func GitHubActionToolName(operation string) string {
 		return "list_issues"
 	case CallForgePulls.Name:
 		return "list_pull_requests"
+	case CallForgeChecks.Name:
+		return "pull_request_checks"
 	default:
 		return "pull_request_read"
 	}

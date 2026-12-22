@@ -105,7 +105,7 @@ func mustUnmarshal(t testing.TB, raw json.RawMessage, into any) {
 	}
 }
 
-func TestApprovedProjectGitHubConnectorChecksCommentGrantAtExecution(t *testing.T) {
+func TestApprovedProjectGitHubConnectorChecksGrantsAtExecution(t *testing.T) {
 	t.Parallel()
 
 	k, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -113,31 +113,8 @@ func TestApprovedProjectGitHubConnectorChecksCommentGrantAtExecution(t *testing.
 		t.Fatal(err)
 	}
 	pemText := string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(k)}))
-	var revokeDuringRead, revoked atomic.Bool
-	var comments atomic.Int32
-	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch r.URL.Path {
-		case "/app/installations":
-			fmt.Fprint(w, `[{"id":7,"account":{"id":4,"login":"example","type":"Organization"},"repository_selection":"selected"}]`)
-		case "/app/installations/7/access_tokens":
-			w.WriteHeader(http.StatusCreated)
-			fmt.Fprint(w, `{"token":"test","expires_at":"2026-12-22T23:00:00Z"}`)
-		case "/repos/example/repo":
-			fmt.Fprint(w, `{"id":6,"owner":{"id":4}}`)
-		case "/repos/example/repo/pulls/12":
-			if revokeDuringRead.Load() {
-				revoked.Store(true)
-			}
-			fmt.Fprint(w, `{"number":12}`)
-		case "/repos/example/repo/issues/12/comments":
-			comments.Add(1)
-			w.WriteHeader(http.StatusCreated)
-			fmt.Fprint(w, `{"id":1}`)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
+	f := new(projectGitHubGrantFixture)
+	api := httptest.NewServer(http.HandlerFunc(f.serve))
 	defer api.Close()
 
 	d, c := start(t, t.TempDir())
@@ -163,13 +140,7 @@ func TestApprovedProjectGitHubConnectorChecksCommentGrantAtExecution(t *testing.
 			request := params.(wire.GitHubPlatformAccess)
 			route := wire.GitHubPlatformRoute{TopicId: string(topic), Target: new(wire.GitHubConnectorTarget(7, 6))}
 			if request.Action != nil {
-				level := wire.ConnectorToolLevelOff
-				action := request.Action
-				if !revoked.Load() && action.Kind == "session" && action.ID == string(agent.ID) &&
-					deref(action.Item) == "pr:12" && action.Operation == (wire.ConnectorActionOperation{Name: wire.CallForgeComment.Name, Writes: true}) {
-					level = wire.ConnectorToolLevelAllow
-				}
-				route.Level = &level
+				route.Level = new(f.level(request.Action, agent.ID))
 			}
 			return mustRaw(route), nil
 		default:
@@ -202,7 +173,7 @@ func TestApprovedProjectGitHubConnectorChecksCommentGrantAtExecution(t *testing.
 	}
 	defer session.Close()
 	tools, err := session.ListTools(t.Context(), nil)
-	if err != nil || len(tools.Tools) != 1 || tools.Tools[0].Name != projectGitHubCommentTool {
+	if err != nil || len(tools.Tools) != 6 {
 		t.Fatalf("tools/list: %v, %v", tools, err)
 	}
 	must(t, d.editYoursLocked(func(rules *wire.PolicyRules) error {
@@ -215,16 +186,102 @@ func TestApprovedProjectGitHubConnectorChecksCommentGrantAtExecution(t *testing.
 		})
 		return result != nil && !result.IsError, err
 	}
-	if ok, err := send(13); ok || comments.Load() != 0 {
+	if ok, err := send(13); ok || f.comments.Load() != 0 {
 		t.Fatalf("different pull request: %v, %v", ok, err)
 	}
-	revokeDuringRead.Store(true)
-	if ok, err := send(12); ok || comments.Load() != 0 || !revoked.Load() {
+	f.revokeDuringRead.Store(true)
+	if ok, err := send(12); ok || f.comments.Load() != 0 || !f.revoked.Load() {
 		t.Fatalf("queued comment was not revoked before posting: %v, %v", ok, err)
 	}
-	revokeDuringRead.Store(false)
-	revoked.Store(false)
-	if ok, err := send(12); !ok || err != nil || comments.Load() != 1 {
-		t.Fatalf("approved comment: %v, %v, sent %d", ok, err, comments.Load())
+	f.revokeDuringRead.Store(false)
+	f.revoked.Store(false)
+	if ok, err := send(12); !ok || err != nil || f.comments.Load() != 1 {
+		t.Fatalf("approved comment: %v, %v, sent %d", ok, err, f.comments.Load())
+	}
+	f.checkReads(t, session)
+}
+
+type projectGitHubGrantFixture struct {
+	revokeDuringRead, revoked                atomic.Bool
+	allowList, revokeDuringToken, foreignRow atomic.Bool
+	comments, lists                          atomic.Int32
+}
+
+func (f *projectGitHubGrantFixture) level(action *wire.ConnectorActionUse, agent wire.UUID) wire.ConnectorToolLevel {
+	if action.Kind != "session" || action.ID != string(agent) {
+		return wire.ConnectorToolLevelOff
+	}
+	if !f.revoked.Load() && deref(action.Item) == "pr:12" &&
+		action.Operation == (wire.ConnectorActionOperation{Name: wire.CallForgeComment.Name, Writes: true}) {
+		return wire.ConnectorToolLevelAllow
+	}
+	if f.allowList.Load() && action.Item == nil && action.Operation == (wire.ConnectorActionOperation{Name: wire.CallForgeIssues.Name}) {
+		return wire.ConnectorToolLevelAllow
+	}
+	return wire.ConnectorToolLevelOff
+}
+
+func (f *projectGitHubGrantFixture) serve(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	switch r.URL.Path {
+	case "/app/installations":
+		fmt.Fprint(w, `[{"id":7,"account":{"id":4,"login":"example","type":"Organization"},"repository_selection":"selected"}]`)
+	case "/app/installations/7/access_tokens":
+		if f.revokeDuringToken.Load() {
+			f.allowList.Store(false)
+		}
+		w.WriteHeader(http.StatusCreated)
+		fmt.Fprint(w, `{"token":"test","expires_at":"2026-12-22T23:00:00Z"}`)
+	case "/graphql":
+		f.lists.Add(1)
+		repository := "example/repo"
+		if f.foreignRow.Load() {
+			repository = "example/other"
+		}
+		fmt.Fprintf(w, `{"data":{"repository":{"l":{"totalCount":4,"edges":[{"node":{"number":2,"repository":{"nameWithOwner":%q}}}]}}}}`, repository)
+	case "/repos/example/repo":
+		fmt.Fprint(w, `{"id":6,"owner":{"id":4}}`)
+	case "/repos/example/repo/pulls/12":
+		if f.revokeDuringRead.Load() {
+			f.revoked.Store(true)
+		}
+		fmt.Fprint(w, `{"number":12}`)
+	case "/repos/example/repo/issues/12/comments":
+		f.comments.Add(1)
+		w.WriteHeader(http.StatusCreated)
+		fmt.Fprint(w, `{"id":1}`)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (f *projectGitHubGrantFixture) checkReads(t *testing.T, session *mcp.ClientSession) {
+	t.Helper()
+	list := func(tool string) *mcp.CallToolResult {
+		t.Helper()
+		result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: map[string]any{}})
+		must(t, err)
+		return result
+	}
+	const issues = "list_issues"
+	if result := list(issues); !result.IsError || f.lists.Load() != 0 {
+		t.Fatalf("comment grant allowed a list: %+v", result)
+	}
+	f.allowList.Store(true)
+	if result := list("list_pull_requests"); !result.IsError || f.lists.Load() != 0 {
+		t.Fatalf("issue-list grant allowed a pull request list: %+v", result)
+	}
+	f.revokeDuringToken.Store(true)
+	if result := list(issues); !result.IsError || f.lists.Load() != 0 {
+		t.Fatalf("revoked grant reached GitHub: %+v", result)
+	}
+	f.revokeDuringToken.Store(false)
+	f.allowList.Store(true)
+	if result := list(issues); result.IsError || f.lists.Load() != 1 || !strings.Contains(string(mustRaw(result.StructuredContent)), `"total":4`) {
+		t.Fatalf("approved issue list: %+v", result)
+	}
+	f.foreignRow.Store(true)
+	if result := list(issues); !result.IsError || result.StructuredContent != nil || f.lists.Load() != 2 {
+		t.Fatalf("a list with a foreign row exposed data or a count: %+v", result)
 	}
 }
