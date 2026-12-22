@@ -1,6 +1,6 @@
-// Work ▸ Next (#5691, epic #5687; #8276, epic #8210): the open epics of one project's folder, in the order of forge/next
-// (#5689) with level epic, the order Autopilot starts their leads in. Each row says Starts next, Running (with its
-// lead) or Waits: <reason>. An opened row reads that epic's children. A Mac + web page; the Mac's window draws it too.
+// Work ▸ Autopilot (#5691, #8276, #10154): the ready issues of one project's folder, in the order of forge/next (#5689),
+// the order Autopilot starts a lane for each in. Each row is one issue: Starts next, Running (with its lane's session) or
+// Waits: <reason>. No epics and no leads (#10151). A Mac + web page; the Mac's window draws it too.
 import type { AutopilotBudget, AutopilotRoom, AutopilotRow, AutopilotStatus, CapacityLevel, ForgeNextRow, ForgeProgress, LineageNode } from "../protocol/generated";
 import { fromWireDate } from "../protocol/dates";
 import { lastUpdateAge } from "./lastUpdate";
@@ -8,8 +8,7 @@ import { modeTitle } from "./autopilotSettings";
 import { shortAge } from "./work";
 import type { WorkProject } from "./work";
 
-/** The page's own state, in its address: #/work/next?project=<id>, or ?folder=<path> from the Mac. Every issue is in an
- * epic (#7033), and the epic is what starts or waits (#8276), so there is no level or epic. */
+/** The page's own state, in its address: #/work/next?project=<id>, or ?folder=<path> from the Mac. */
 export interface NextChoice {
   project: string;
 }
@@ -51,8 +50,8 @@ export function nextFolders(project: WorkProject | undefined, hosts: readonly st
   return out;
 }
 
-/** The epic as forge/next takes it, from its lineage ref (`github:issue:owner/repo#12`). */
-export function epicNode(ref: string): LineageNode | undefined {
+/** The item as the forge takes it, from its lineage ref (`github:issue:owner/repo#12`). */
+export function itemNode(ref: string): LineageNode | undefined {
   const kind = ref.split(":")[1];
   return ref && kind ? { kind, ref } : undefined;
 }
@@ -72,21 +71,29 @@ export function itemNumber(ref: string): string {
 export const onHoldTitle = "On hold";
 export const openLead = "Open lead";
 export const leadHelp = "Open the epic's lead session";
-export const childrenTitle = "Ready children, in the order its lead takes them";
-export const noChildren = "Nothing in this epic is ready or waiting.";
-export const readingChildren = "Reading its children…";
+/** A running row's link to its lane (#10154). */
+export const openSession = "Open session";
+export const sessionHelp = "Open the session Autopilot started for this issue";
 export const noMachine = "No machine reads a forge";
 export const noProjectTitle = "No project reads a forge";
 export const noProject = "Add a folder whose repo is on a forge, and its ready work shows here.";
 export const placeHelp = "Its place in the order: on hold last, then priority, the milestone’s due date and the oldest";
 
 /** The line under Next's title (wireframes v2, #8276). */
-export const pageLine = "The epics Autopilot works on, in the order it starts them, and why each one waits.";
-export const childrenRead = "read when opened";
+export const pageLine = "The ready issues Autopilot works on, in the order it starts a lane for each, and why each one waits.";
 
 /** The middle of a page with no row. */
-export const emptyTitle = "No open epics";
-export const emptyLine = "An open issue with the epic label shows here, in the order Autopilot starts their leads.";
+export const emptyTitle = "No ready issues";
+export const emptyLine = "An open issue that nothing blocks and no session works on shows here, in the order Autopilot starts them.";
+/** The empty page with a label filter (#10154). */
+export const emptyLabelledLine = "No ready issue has any of the labels in the filter. Change the filter to see more.";
+
+/** The rows the label filter keeps (#10152, #10154): an issue with any one of `labels`, as the daemon reads them (case
+ * does not matter). An empty filter keeps every row. */
+export function labelled(rows: readonly ForgeNextRow[], labels: readonly string[]): ForgeNextRow[] {
+  const want = new Set(labels.map((l) => l.toLowerCase()));
+  return want.size === 0 ? [...rows] : rows.filter((r) => r.item.labels.some((l) => want.has(l.name.toLowerCase())));
+}
 
 /** What a machine said when its Dragon Rider has no forge/next: it is older than #5689. */
 export function nextProblem(words: string): string {
@@ -99,8 +106,7 @@ export function nextProblem(words: string): string {
 export function autopilotStrip(st: AutopilotStatus | null, now: number): { text: string; paused: boolean } | null {
   if (!st) return null;
   if (st.mode === "off") return { text: "Autopilot: Off · nothing starts on its own", paused: false };
-  // An epic's own pause (over budget, a lead that keeps stopping) is on its row, with its fix (#8278); the strip says
-  // only a pause of the whole folder, as main red.
+  // An item's own pause is on its row, with its fix (#8278); the strip says only a pause of the whole folder, as main red.
   const paused = st.rows.filter((r) => r.state === "paused" && !epicPause(r.reason)).sort((a, b) => fromWireDate(a.since).getTime() - fromWireDate(b.since).getTime())[0];
   if (paused) return { text: `Paused: ${pausedReason(paused.reason)} for ${ageWords(fromWireDate(paused.since).getTime(), now)}`, paused: true };
   const mode = modeTitle(st.mode);
@@ -137,16 +143,16 @@ export function blockedWords(row: ForgeNextRow): string {
   return refs.length === 0 ? "blocked" : `blocked by ${refs.join(", ")}`;
 }
 
-/** A row's state (#8276): Starts next, Running with its lead, or Waits: <reason>, and the ref Resume sends. */
-export type NextState = { kind: "startsNext" } | { kind: "running"; lead?: string | undefined } | { kind: "waits"; why: string; resume?: string };
+/** A row's state (#8276): Starts next, Running with its lane's session, or Waits: <reason>, and the ref Resume sends. */
+export type NextState = { kind: "startsNext" } | { kind: "running"; session?: string | undefined } | { kind: "waits"; why: string; resume?: string };
 
 export function stateWords(s: NextState): string {
   return s.kind === "startsNext" ? "Starts next" : s.kind === "running" ? "Running" : `Waits: ${s.why}`;
 }
 
 /** A row's state. A pause comes first, as Resume is on it; then a blocker and on hold, which the forge says; then
- * Autopilot's reason. The first epic that is ready and that Autopilot has no row for Starts next. Null when Autopilot is
- * off and nothing blocks the row: the strip says it is off. */
+ * Autopilot's reason. The issue Autopilot takes next Starts next. Null when Autopilot is off and nothing blocks the row:
+ * the card says it is off. */
 export function rowState(st: AutopilotStatus | null, row: ForgeNextRow, starts: boolean): NextState | null {
   const on = !!st && st.mode !== "off";
   const a = on ? autopilotRowOf(st, row.item.node.ref) : undefined;
@@ -159,44 +165,33 @@ export function rowState(st: AutopilotStatus | null, row: ForgeNextRow, starts: 
   if (row.ready === false) return { kind: "waits", why: blockedWords(row) };
   if (row.onHold) return { kind: "waits", why: "on hold" };
   if (!on) return null;
-  // A started row for an epic that is in the list again is a lead that ended: it waits.
-  if (a?.state === "waiting" && a.reason) return { kind: "waits", why: a.reason };
+  // One lane a run (#10152) is its turn, not a reason of its own.
+  if (a?.state === "waiting" && a.reason && a.reason !== oneARun) return { kind: "waits", why: a.reason };
   return starts ? { kind: "startsNext" } : { kind: "waits", why: "its turn" };
 }
 
-/** The ref of the first ready row that Autopilot has no row for: the epic it starts next. */
+/** The ref of the issue Autopilot takes next: the first ready row that it did not pause and that is not under the minimum
+ * priority (#10152). */
 export function startsNext(st: AutopilotStatus | null, rows: readonly ForgeNextRow[]): string | undefined {
   if (!st || st.mode === "off") return undefined;
-  return rows.find((r) => isReady(r) && !autopilotRowOf(st, r.item.node.ref))?.item.node.ref;
+  return rows.find((r) => {
+    if (!isReady(r)) return false;
+    const a = autopilotRowOf(st, r.item.node.ref);
+    return !a || a.state !== "paused" && !a.reason.startsWith("mode ");
+  })?.item.node.ref;
 }
 
-/** The epics whose lead Autopilot started and that are not in the list (#8276): a lead takes its epic, so forge/next
- * leaves it out. The newest first, as the status has them, once each. */
-export function runningLeads(st: AutopilotStatus | null, rows: readonly ForgeNextRow[]): AutopilotRow[] {
+/** The issues whose lane Autopilot started and that are not in the list (#10154): a session takes its issue, so forge/next
+ * leaves it out. In the status's order, once each; an older machine's lead rows are not drawn. */
+export function runningLanes(st: AutopilotStatus | null, rows: readonly ForgeNextRow[]): AutopilotRow[] {
   if (!st) return [];
   const listed = new Set(rows.flatMap((r) => [r.item.node.ref, itemNumber(r.item.node.ref)]));
   const seen = new Set<string>();
   return st.rows.filter((r) => {
-    if (r.kind !== "lead" || r.state !== "started" || !r.session || listed.has(r.ref) || seen.has(r.ref)) return false;
+    if (r.kind !== "lane" || r.ref === "main" || r.state !== "started" || !r.session || listed.has(r.ref) || seen.has(r.ref)) return false;
     seen.add(r.ref);
     return true;
   });
-}
-
-/** A child's words in an opened epic: "Ready: next for the lead" for the first that is ready, Ready, or what it
- * waits for. */
-export function childWords(row: ForgeNextRow, first = false): string {
-  if (row.ready === false) return `Waits: ${blockedWords(row)}`;
-  if (row.onHold) return "Waits: on hold";
-  return first ? "Ready: next for the lead" : "Ready";
-}
-
-/** The ref of an opened epic's first ready child: the one its lead takes next. */
-export const firstReady = (rows: readonly ForgeNextRow[]) => rows.find(isReady)?.item.node.ref;
-
-/** The opened epic's rows, with blocked issues hidden until the person asks to see them. */
-export function visibleChildren(rows: readonly ForgeNextRow[], showBlocked: boolean): ForgeNextRow[] {
-  return showBlocked ? [...rows] : rows.filter((row) => row.ready !== false);
 }
 
 /** The line under a state, where there is one more thing to say: when a place is free, or the first blocker's title
@@ -217,13 +212,11 @@ export function stateDetail(state: NextState | null, row: ForgeNextRow, rows: re
   return i >= 0 ? `${title}, row ${running + i + 1}` : title;
 }
 
-/** The line under a row's title: "#790 · priority high · no size · 3 of 7 children closed". */
+/** The line under a row's title: "#790 · priority high · no size". */
 export function rowLine(row: ForgeNextRow): string {
   const parts = [itemNumber(row.item.node.ref)];
   const why = reasonsWords(row);
   if (why) parts.push(why);
-  const p = row.item.progress;
-  if (p && p.total > 0) parts.push(`${p.done} of ${p.total} children closed`);
   return parts.join(" · ");
 }
 
@@ -261,7 +254,7 @@ function sessionPlaces({ total, mostTotal }: AutopilotRoom): string | undefined 
 export const capacityWords = (level: CapacityLevel) => level === "ok" ? "capacity OK" : `capacity ${level}`;
 
 export const resumeTitle = "Resume";
-export const resumeHelp = "Autopilot may start this epic's work again";
+export const resumeHelp = "Autopilot may start this issue again";
 
 // The fix for a reason (#8278): one action next to each reason a row waits for. The same words as
 // Packages/AgentsKit/Sources/AgentsKitCore/Model/WorkNext.swift.
@@ -272,6 +265,8 @@ export const onHold = "on hold";
 export const modeHigh = "mode high";
 export const mainRed = "main red";
 export const leadStopping = "lead keeps stopping";
+/** A lane started or was tried this run (#10152): the others wait for the next run. */
+export const oneARun = "one lane a run";
 
 /** An action that addresses why a row waits. */
 export type Fix =
@@ -308,8 +303,8 @@ export function fixTitle(f: Fix): string {
 export function fixHelp(f: Fix): string {
   switch (f.kind) {
     case "raiseEstimate": return "See what the epic spent against its estimate, and set a new estimate";
-    case "goTo": return "Show the epic it waits for";
-    case "takeOffHold": return "Let Autopilot start this epic in its turn";
+    case "goTo": return "Show the issue it waits for";
+    case "takeOffHold": return "Let Autopilot start this issue in its turn";
     case "showPlaces": return "The sessions that use the places now";
     case "limits": return "Project Settings ▸ Policy: how many sessions may run and stay";
     case "machineUse": return "What uses this machine now";
@@ -359,15 +354,6 @@ export function fixFailed(f: Fix, ref: string, why: string): string {
 }
 
 // Raise estimate… (#8278, #8277)
-
-export const raiseWords = {
-  cancel: "Cancel",
-  raiseAndResume: "Raise and resume",
-  raise: "Raise",
-  dollarsLabel: "New estimate in US dollars",
-  hoursLabel: "Hours of work",
-  notPaused: "Autopilot does not pause this epic for its spend now.",
-};
 
 export function raiseTitle(ref: string, title: string): string {
   return `Raise the estimate of ${itemNumber(ref)}${title ? ` ${title}` : ""}`;

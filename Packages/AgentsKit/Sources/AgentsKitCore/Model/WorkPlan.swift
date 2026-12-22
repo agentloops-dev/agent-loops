@@ -3,7 +3,7 @@ import Foundation
 /// The Plan section on an epic's Work page (#3268, spec 3265), as the web page's `model/epicPlan.ts`:
 /// its children step by step (`forge/plan`), each with a mark, the PR and the sessions that work on
 /// it (from lineage, `lineage/cost`'s parts) and its cost; a header with the lead, the children
-/// done and running, and the total cost; and the new-session form that Start lead fills in.
+/// done and running, and the total cost.
 public enum WorkPlan {
     /// A child's mark: closed; a lane runs or a PR is open; a question waits or a check failed;
     /// waiting for its step; blocked by an open issue outside the plan. In the Work look (#4416)
@@ -344,14 +344,5 @@ public enum WorkPlan {
         -> DaemonAPI.ForgeBlockedByRequest {
         on ? DaemonAPI.ForgeBlockedByRequest(node: child.item.node, add: [blocker])
             : DaemonAPI.ForgeBlockedByRequest(node: child.item.node, remove: [blocker])
-    }
-
-    /// Start lead's form (the `lead` skill's "Starting a lead"): the issue's own first line,
-    /// "Lead this epic" and the epic's address, its work refs, and no worktree.
-    public static func leadStart(_ start: DaemonAPI.ForgeStart, url: String?) -> DaemonAPI.ForgeStart {
-        let first = start.prompt.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? start.prompt
-        let lead = "Lead this epic"
-        let prompt = "\(first)\n\n\(lead)" + (url.map { ": \($0)" } ?? ".")
-        return DaemonAPI.ForgeStart(prompt: prompt, worksOn: start.worksOn)
     }
 }

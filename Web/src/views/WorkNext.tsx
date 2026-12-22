@@ -1,9 +1,9 @@
-// Work ▸ Next (#5691, epic #5687; #8276, epic #8210): the open epics of the chosen project's folder, in the order of
-// forge/next with level epic (#5689), which is the order Autopilot starts their leads in. Each row says Starts next,
-// Running (with a link to its lead) or Waits: <reason>, from autopilot/status (#5898). An opened row reads that epic's
-// children, once, when it opens: never one read per epic. A Mac + web page; the
-// Mac's window draws the same (Shared/UI/Work/WorkNextView.swift). The state lives for the tab, so Back from an epic's
-// page finds the page as it was left.
+// Work ▸ Autopilot (#5691, #8276, #10154): the ready issues of the chosen project's folder, in the order of forge/next
+// (#5689), which is the order Autopilot starts a lane for each in. Each row is one issue: Starts next, Running (with a
+// link to its lane's session) or Waits: <reason>, from autopilot/status (#5898). The card on top has the Off switch, the
+// minimum priority and the label filter. No epics and no leads (#10151). A Mac + web page; the Mac's window draws the
+// same (Shared/UI/Work/WorkNextView.swift). The state lives for the tab, so Back from an issue's page finds the page as
+// it was left.
 import { signal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import type { URLString, AutopilotMode, AutopilotRoom, AutopilotRow, AutopilotStatus, ForgeNext, ForgeNextRequest, ForgeNextRow } from "../protocol/generated";
@@ -16,23 +16,20 @@ import { forgeHosts } from "../model/workLists";
 import { keepWork, keptWorkRead } from "../model/workCache";
 import { choiceFrom, rememberEach, remembered } from "../model/workRemembered";
 import {
-  childWords, childrenRead, childrenTitle, emptyLine, emptyTitle, epicNode, firstReady, itemNumber, leadHelp, nextFolders, nextProblem,
-  nextQuery, nextSummary, noChildren, noMachine, noProject, noProjectTitle, onHoldTitle, openLead, pageLine, parseNextQuery, placeHelp,
-  readingChildren, rowFixes, rowLine, rowState, runningLeads, startsNext, stateDetail, stateWords, autopilotRowOf, fixFailed,
-  type Fix, type NextChoice, type NextState, visibleChildren,
+  emptyLabelledLine, emptyLine, emptyTitle, itemNode, itemNumber, labelled, nextFolders, nextProblem, nextQuery, nextSummary,
+  noMachine, noProject, noProjectTitle, onHoldTitle, openSession, pageLine, parseNextQuery, placeHelp, rowFixes, rowLine, rowState,
+  runningLanes, sessionHelp, startsNext, stateDetail, stateWords, fixFailed, type Fix, type NextChoice, type NextState,
 } from "../model/workNext";
-import { FixButtons, RaiseEstimateModal, chatOf, openFix, raiseEstimate, type Held, type RaiseAsk } from "./WorkNextFixes";
-import { autopilotLevels, autopilotWords, levelAt, levelIndex, needsConfirm, startsLine } from "../model/autopilotSettings";
+import { FixButtons, chatOf, openFix, type Held } from "./WorkNextFixes";
+import { autopilotLevels, autopilotWords, levelAt, levelIndex, needsConfirm, parseLabels, startsLabelledLine } from "../model/autopilotSettings";
 import { ask as askUser, MessageBanner } from "./MessageKinds";
 import { go, replace, route, routeHash } from "../route";
 import { ForgeTitle } from "../render/ForgeTitle";
 import { workProjects } from "./Work";
 import { EmptyState, ErrorStrip, FilterMenu, LabelChip, PlaceholderRows, PriorityChip, RefreshButton, StateIcon, WorkFooter } from "./WorkParts";
-import { LastUpdate } from "./LastUpdate";
-import { Icon } from "./Icon";
 import { pageCount, pageFooterState } from "../model/workFooter";
 
-/** The middle of Next when nothing was read (#5971). */
+/** The middle of the page when nothing was read (#5971). */
 const couldNotReadNext = "Could not read the order";
 
 // The project is what the page had when it was last left (#5451).
@@ -40,8 +37,6 @@ const kept = remembered("next");
 const choice = signal<NextChoice>({ project: choiceFrom(kept, "project", "") });
 rememberEach("next", () => nextQuery(choice.value));
 const next = signal<ForgeNext | null>(null);
-/** Show blocked issues in an opened epic's child list; the choice belongs to this tab. */
-const showBlocked = signal(false);
 const problem = signal<string | null>(null);
 const reading = signal(false);
 const asked = signal(0);
@@ -54,16 +49,15 @@ const autopilot = signal<Held | null>(null);
 const settingMode = signal<AutopilotMode | null>(null);
 /** The minimum priority slider's step while it moves (#8978); null when it shows the mode. */
 const draftLevel = signal<number | null>(null);
-/** The epics whose fix is on its way (#8278): drawn as if it worked, until the next read. */
+/** The label filter on its way to the machine (#10154), drawn as set until it answers. */
+const settingLabels = signal<string[] | null>(null);
+/** The label field's words while they change; null when it shows the folder's list. */
+const labelWords = signal<string | null>(null);
+/** The issues whose fix is on its way (#8278): drawn as if it worked, until the next read. */
 const pending = signal<ReadonlySet<string>>(new Set());
 /** Why the last fix failed, with its row back as it was. */
 const fixProblem = signal<string | null>(null);
-/** The epic Raise estimate… is open for. */
-const raising = signal<RaiseAsk | null>(null);
-/** The opened epics, by ref, and their children: read when the row opens, not on each refresh (#8276). */
-type Children = { rows?: ForgeNextRow[]; read?: number; failed?: string };
-const opened = signal<ReadonlyMap<string, Children>>(new Map());
-/** The folders the rows were read from, for an opened epic's read. */
+/** The folders the rows were read from, where a fix writes. */
 let readFolders: { host: string; folder: string }[] = [];
 let read: string | undefined;
 
@@ -105,30 +99,9 @@ async function takeOffHold(store: Store, row: ForgeNextRow) {
   asked.value++;
 }
 
-async function raise(store: Store, ask: RaiseAsk, dollars: number, hours: number) {
-  const held = autopilot.value;
-  if (!held) return;
-  setPending(ask.ref, true);
-  fixProblem.value = null;
-  try {
-    const status = await raiseEstimate(store, held, ask, dollars, hours);
-    if (status) autopilot.value = { status, host: held.host, folder: held.folder };
-  } catch (e) {
-    fixProblem.value = fixFailed({ kind: "raiseEstimate", ref: ask.ref }, ask.ref, describe(e));
-  }
-  setPending(ask.ref, false);
-  asked.value++;
-}
-
 /** Does a fix (#8278). The ones that write are drawn as done at once, and put back with why when they fail. */
 function act(store: Store, f: Fix, rows: readonly ForgeNextRow[]) {
   switch (f.kind) {
-    case "raiseEstimate": {
-      const budget = autopilotRowOf(autopilot.value?.status ?? null, f.ref)?.budget;
-      const row = rows.find((r) => r.item.node.ref === f.ref);
-      if (budget) raising.value = { ref: f.ref, title: row?.item.title ?? "", progress: row?.item.progress, budget };
-      return;
-    }
     case "goTo": {
       const li = document.querySelector(`.next-rows li[data-ref="${CSS.escape(f.ref)}"]`);
       if (li) { li.scrollIntoView({ block: "center", behavior: "smooth" }); (li.querySelector("a") as HTMLElement | null)?.focus(); return; }
@@ -147,16 +120,25 @@ function act(store: Store, f: Fix, rows: readonly ForgeNextRow[]) {
 
 /** The minimum priority (#8978): six steps from Urgent to Lowest, set when the slider is let go (or a key moves it),
  * with what Autopilot starts at that step under it. */
-function MinimumPriority({ store, mode }: { store: Store; mode: AutopilotMode }) {
+function MinimumPriority({ store, mode, labels }: { store: Store; mode: AutopilotMode; labels: readonly string[] }) {
   const step = draftLevel.value ?? levelIndex(mode);
   const level = levelAt(step);
+  const shownLabels = labelWords.value !== null ? parseLabels(labelWords.value) : labels;
+  const busy = settingMode.value !== null || settingLabels.value !== null;
+  const commit = () => {
+    const words = labelWords.peek();
+    if (words === null) return;
+    const picked = parseLabels(words);
+    if (picked.join("\n") === labels.join("\n")) { labelWords.value = null; return; }
+    void setLabels(store, picked);
+  };
   return (
     <div class="next-autopilot next-minimum">
       <label title={autopilotWords.minimumHelp}>
         {autopilotWords.minimum}: <strong>{level.title}</strong>{" "}
         <span class="quiet" aria-hidden="true">{levelAt(0).title}</span>{" "}
         <input type="range" min={0} max={autopilotLevels.length - 1} step={1} value={step}
-          aria-valuetext={level.title} disabled={settingMode.value !== null}
+          aria-valuetext={level.title} disabled={busy}
           onInput={(event) => { draftLevel.value = Number(event.currentTarget.value); }}
           onChange={(event) => {
             const picked = autopilotLevels[Number(event.currentTarget.value)]?.mode;
@@ -165,9 +147,39 @@ function MinimumPriority({ store, mode }: { store: Store; mode: AutopilotMode })
           }} />{" "}
         <span class="quiet" aria-hidden="true">{levelAt(autopilotLevels.length - 1).title}</span>
       </label>
-      {" · "}<span>{startsLine(level.mode)}</span>
+      {" · "}
+      {/* The label filter (#10154): names separated by commas; set on Enter or when the field loses focus. */}
+      <label class="next-labels" title={autopilotWords.labelsHelp}>
+        {autopilotWords.labels}:{" "}
+        <input type="text" class="next-labels-field" placeholder={autopilotWords.labelsPrompt} spellcheck={false} autocomplete="off"
+          aria-label={autopilotWords.labels} aria-describedby="next-starts" disabled={busy}
+          value={labelWords.value ?? labels.join(", ")}
+          onInput={(event) => { labelWords.value = event.currentTarget.value; }}
+          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commit(); } else if (event.key === "Escape") labelWords.value = null; }}
+          onBlur={commit} />
+      </label>
+      {" · "}<span id="next-starts">{startsLabelledLine(level.mode, shownLabels)}</span>
     </div>
   );
+}
+
+/** The label filter (#10154): autopilot/set with the folder's mode and the new list, drawn as set at once and put back
+ * with why when it fails. */
+async function setLabels(store: Store, labels: string[]) {
+  const held = autopilot.value;
+  if (!held || settingMode.value !== null || settingLabels.value !== null) return;
+  settingLabels.value = labels;
+  fixProblem.value = null;
+  try {
+    const status = await store.setAutopilot(held.host, held.folder, held.status.mode, labels);
+    if (autopilot.value?.host === held.host && autopilot.value?.folder === held.folder) autopilot.value = { status, host: held.host, folder: held.folder };
+    asked.value++;
+  } catch (e) {
+    fixProblem.value = describe(e);
+  } finally {
+    settingLabels.value = null;
+    labelWords.value = null;
+  }
 }
 
 async function setMode(store: Store, mode: AutopilotMode) {
@@ -221,25 +233,6 @@ async function ask(store: Store, folders: readonly { host: string; folder: strin
   return { failed };
 }
 
-/** Opens or closes an epic's row. Opening reads its children: every candidate in its lead's order, each ready or with
- * what it waits for (the blocked view). One read, when it opens. */
-async function toggle(store: Store, ref: string) {
-  const now = new Map(opened.value);
-  if (now.has(ref)) {
-    now.delete(ref);
-    opened.value = now;
-    return;
-  }
-  now.set(ref, {});
-  opened.value = now;
-  const node = epicNode(ref);
-  const got = node ? await ask(store, readFolders, { epic: node, blocked: true }) : { failed: [] };
-  if (!opened.value.has(ref)) return;
-  const after = new Map(opened.value);
-  after.set(ref, got.got ? { rows: got.got.rows, read: Date.now() } : { failed: got.failed.join("\n") || couldNotReadNext });
-  opened.value = after;
-}
-
 let lastForgeRead: number | undefined;
 
 async function load(store: Store) {
@@ -254,7 +247,7 @@ async function load(store: Store) {
   if (c.project !== project.id) choice.value = { ...c, project: project.id };
   const folders = nextFolders(project, hosts);
   readFolders = folders;
-  const copyKey = [project.id, "epics"].join("|");
+  const copyKey = [project.id, "issues"].join("|");
   reading.value = true;
   try {
     if (next.value === null) {
@@ -262,9 +255,9 @@ async function load(store: Store) {
       if (copy && read === key && next.value === null) { next.value = copy.value; readAt.value = copy.at; fromDevice.value = true; }
     }
     // Each pane is drawn when its own read ends (#8271): a slow Autopilot feed does not hold the rows. The blocked view
-    // keeps the epics that wait for another, with what they wait for (#8263).
+    // keeps the issues that wait for another, with what they wait for (#8263).
     if (folders.length > 0) lastForgeRead = Date.now();
-    const rows = ask(store, folders, { level: "epic", blocked: true }).then((got) => {
+    const rows = ask(store, folders, { blocked: true }).then((got) => {
       if (read !== key) return;
       problem.value = got.got ? null : got.failed.join("\n") || null;
       // Every folder failed: what is on screen stays, with its time in the footer.
@@ -275,7 +268,7 @@ async function load(store: Store) {
       if (!got.got.errors?.length) keepWork("next", copyKey, got.got);
     });
     const held = askAutopilot(store, folders, autopilot.peek()).then((got) => {
-      if (read === key) autopilot.value = got;
+      if (read === key && settingLabels.peek() === null) autopilot.value = got;
     });
     await Promise.all([rows, held]);
   } finally {
@@ -293,7 +286,7 @@ export function WorkNext({ store }: { store: Store }) {
   useEffect(() => {
     if (query === undefined) return;
     const said = parseNextQuery(query, projects);
-    if (nextQuery(said) !== nextQuery(choice.peek())) { choice.value = said; autopilot.value = null; next.value = null; opened.value = new Map(); }
+    if (nextQuery(said) !== nextQuery(choice.peek())) { choice.value = said; autopilot.value = null; next.value = null; labelWords.value = null; }
   }, [query, projectKey]);
   const words = nextQuery(choice.value);
   useEffect(() => {
@@ -303,23 +296,24 @@ export function WorkNext({ store }: { store: Store }) {
   useEffect(() => watchWorkRefresh(store.workChanges, () => { asked.value++; }, () => lastForgeRead), [store]);
   const refresh = () => { asked.value++; };
   const c = choice.value;
-  const rows = next.value?.rows ?? [];
+  const held = autopilot.value;
+  // The label filter as drawn (#10154): the one on its way, else the machine's.
+  const labels = settingLabels.value ?? held?.status.labels ?? [];
+  const rows = labelled(next.value?.rows ?? [], labels);
   const errors = [...problem.value ? problem.value.split("\n") : [], ...(next.value?.errors ?? []).map((e) => e.message)];
   const n = next.value;
-  const held = autopilot.value;
-  // Autopilot's status as drawn: without the rows of the epics whose fix is on its way.
+  // Autopilot's status as drawn: without the rows of the issues whose fix is on its way.
   const waiting = pending.value;
   const ap = held && waiting.size > 0
     ? { ...held.status, rows: held.status.rows.filter((r) => ![...waiting].some((ref) => ref === r.ref || itemNumber(ref) === r.ref)) }
     : held?.status ?? null;
   const starts = startsNext(ap, rows);
   const summary = nextSummary(ap, rows.find((r) => r.item.node.ref === starts));
-  // A lead the page knows is archived has ended: its row goes.
+  // A lane the page knows is archived has ended: its row goes.
   const agents = Object.values(store.agents.value).flat();
-  const running = runningLeads(ap, rows).filter((r) => agents.find((a) => a.id === r.session)?.state !== "archived");
+  const running = runningLanes(ap, rows).filter((r) => agents.find((a) => a.id === r.session)?.state !== "archived");
   const count = rows.length + running.length;
   const doAct = (f: Fix) => act(store, f, rows);
-  const doToggle = (ref: string) => void toggle(store, ref);
   // The read's state, the count and Last update are in the footer, as on every Work page (#5971); no strip.
   const footer = hosts.length === 0 || projects.length === 0 ? { kind: "none" as const }
     : pageFooterState(n !== null, reading.value, fromDevice.value, errors);
@@ -329,14 +323,9 @@ export function WorkNext({ store }: { store: Store }) {
         <div class="work-menus">
           {projects.length > 1 && (
             <FilterMenu label="Project" value={c.project} choices={projects.map((p) => ({ value: p.id, words: p.name }))}
-              onPick={(id) => { choice.value = { project: id }; autopilot.value = null; next.value = null; opened.value = new Map(); }} />
+              onPick={(id) => { choice.value = { project: id }; autopilot.value = null; next.value = null; labelWords.value = null; }} />
           )}
         </div>
-        <label class="switch-row" title="Show issues that wait for open blockers">
-          <input type="checkbox" role="switch" checked={showBlocked.value}
-            onChange={(e) => { showBlocked.value = e.currentTarget.checked; }} />
-          Show blocked
-        </label>
         <RefreshButton busy={reading.value} onClick={refresh} />
       </div>
       <p class="next-page-line quiet small">{pageLine}</p>
@@ -357,34 +346,31 @@ export function WorkNext({ store }: { store: Store }) {
           {summary.lastRun && <> · <span>{summary.lastRun}</span></>}
         </div>
       )}
-      {held && held.status.mode !== "off" && <MinimumPriority store={store} mode={held.status.mode} />}
+      {held && held.status.mode !== "off" && <MinimumPriority store={store} mode={held.status.mode} labels={labels} />}
       {fixProblem.value && (
         <MessageBanner tone="failure" actions={<button type="button" onClick={() => { fixProblem.value = null; }}>Dismiss</button>}>
           {fixProblem.value}
         </MessageBanner>
       )}
-      {raising.value && <RaiseEstimateModal ask={raising.value} close={() => { raising.value = null; }}
-        raise={(d, h) => { const ask = raising.value; if (ask) void raise(store, ask, d, h); }} />}
       {hosts.length === 0 ? <EmptyState kind="issue" title={noMachine} />
         : projects.length === 0 ? <EmptyState kind="issue" title={noProjectTitle} line={noProject} />
         : (
           <>
             {next.value === null ? (errors.length > 0 && !reading.value ? <ErrorStrip lines={errors} retry={refresh} middle title={couldNotReadNext} /> : <PlaceholderRows />)
-              : count === 0 ? reading.value ? <PlaceholderRows /> : <EmptyState kind="issue" title={emptyTitle} line={emptyLine} />
+              : count === 0 ? reading.value ? <PlaceholderRows /> : <EmptyState kind="issue" title={emptyTitle} line={labels.length > 0 ? emptyLabelledLine : emptyLine} />
               : (
                 <>
-                  {<ul class="work-rows next-rows" aria-label="Epics in order">
+                  {<ul class="work-rows next-rows" aria-label="Issues in order">
                     {running.map((r, i) => (
-                      <RunningRow key={r.ref} store={store} row={r} place={i + 1} shown={opened.value.get(r.ref)} toggle={doToggle} />
+                      <RunningRow key={r.ref} store={store} row={r} place={i + 1} />
                     ))}
-                    {rows.map((listed) => {
+                    {rows.map((listed, i) => {
                       // Off hold while its Take off hold is on its way.
                       const r = waiting.has(listed.item.node.ref) ? { ...listed, onHold: false } : listed;
                       const state = rowState(ap, r, r.item.node.ref === starts);
                       return (
-                      <EpicRow key={r.item.node.ref} store={store} row={r} place={running.length + r.place} state={state}
-                        detail={stateDetail(state, r, rows, running.length, ap)} fixes={rowFixes(state, r, ap)} room={ap?.room}
-                        shown={opened.value.get(r.item.node.ref)} toggle={doToggle} act={doAct} />
+                      <IssueRow key={r.item.node.ref} store={store} row={r} place={running.length + i + 1} state={state}
+                        detail={stateDetail(state, r, rows, running.length, ap)} fixes={rowFixes(state, r, ap)} room={ap?.room} act={doAct} />
                       );
                     })}
                   </ul>}
@@ -393,7 +379,7 @@ export function WorkNext({ store }: { store: Store }) {
           </>
         )}
       <WorkFooter state={footer} retry={refresh} at={n !== null ? readAt.value : undefined}
-        count={n !== null ? pageCount(count, "epic") : undefined} />
+        count={n !== null ? pageCount(count, "issue") : undefined} />
     </div>
   );
 }
@@ -405,51 +391,36 @@ export function goIn(e: MouseEvent, to: Parameters<typeof go>[0]) {
   go(to);
 }
 
-/** The chat of a lead's session, when the page knows it. */
-const leadChat = chatOf;
-
-/** The button that opens a row to show its children. */
-function Fold({ epic, open, toggle }: { epic: string; open: boolean; toggle: (ref: string) => void }) {
-  const number = itemNumber(epic);
-  return (
-    <button type="button" class="next-fold" aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} the children of ${number}`}
-      title={childrenTitle} onClick={() => toggle(epic)}>
-      <Icon name={open ? "chevron-down" : "chevron-right"} class="chevron" />
-    </button>
-  );
-}
-
-/** The cell after a row: its state in words, a link to its lead when it runs, and the Fix column (#8278): the actions for
- * the reason it waits for. */
+/** The cell after a row: its state in words, a link to its lane's session when it runs, and the Fix column (#8278): the
+ * actions for the reason it waits for. */
 function StateCell({ store, state, detail, fixes, room, act }: {
   store: Store; state: NextState | null; detail?: string | undefined; fixes?: readonly Fix[]; room?: AutopilotRoom | undefined; act?: (f: Fix) => void;
 }) {
   if (!state) return null;
-  const chat = state.kind === "running" ? leadChat(store, state.lead) : undefined;
+  const chat = state.kind === "running" ? chatOf(store, state.session) : undefined;
   return (
     <span class="next-autopilot-cell" data-state={state.kind}>
       <span class="next-state">
         <strong title="Autopilot">{stateWords(state)}</strong>
         {detail && <span class="quiet small">{detail}</span>}
       </span>
-      {chat && <a class="link small" href={routeHash(chat)} title={leadHelp}>{openLead}</a>}
+      {chat && <a class="link small" href={routeHash(chat)} title={sessionHelp}>{openSession}</a>}
       {fixes && act && <FixButtons store={store} fixes={fixes} room={room} act={act} />}
     </span>
   );
 }
 
-/** An epic of forge/next: the fold, its place, the state icon, the title, the priority chip and at most three labels;
- * under it the number and the reasons for its place; then its state. The title is a link to the epic's page. */
-function EpicRow({ store, row, place, state, detail, fixes, room, shown, toggle, act }: {
+/** An issue of forge/next: its place, the state icon, the title, the priority chip and at most three labels; under it the
+ * number and the reasons for its place; then its state. The title is a link to the issue's page. */
+function IssueRow({ store, row, place, state, detail, fixes, room, act }: {
   store: Store; row: ForgeNextRow; place: number; state: NextState | null; detail: string | undefined; fixes: readonly Fix[];
-  room: AutopilotRoom | undefined; shown: Children | undefined; toggle: (ref: string) => void; act: (f: Fix) => void;
+  room: AutopilotRoom | undefined; act: (f: Fix) => void;
 }) {
   const item = row.item;
   const to = { nav: "work" as const, section: item.node.kind, item: item.node.ref };
   const labels = item.labels.filter((l) => !/^priority:/i.test(l.name));
   return (
     <li data-ref={item.node.ref} class={row.onHold ? "on-hold" : undefined}>
-      <Fold epic={item.node.ref} open={shown !== undefined} toggle={toggle} />
       <a class="work-row work-item-row next-row" href={routeHash(to)} onClick={(e) => goIn(e, to)}>
         <span class="next-place" title={placeHelp} aria-label={row.onHold ? onHoldTitle : `Place ${place}`}>{place}</span>
         <span class="work-row-icon"><StateIcon kind={item.node.kind} state={item.state} stateReason={item.stateReason} /></span>
@@ -468,15 +439,14 @@ function EpicRow({ store, row, place, state, detail, fixes, room, shown, toggle,
         </span>
       </a>
       <StateCell store={store} state={state} detail={detail} fixes={fixes} room={room} act={act} />
-      {shown && <ChildRows epic={item.node.ref} shown={shown} showBlocked={showBlocked.value} />}
     </li>
   );
 }
 
-/** An epic whose lead runs: forge/next leaves it out, as its lead takes it. Its title is the lead session's, when the
- * page knows it. */
-function RunningRow({ store, row, place, shown, toggle }: { store: Store; row: AutopilotRow; place: number; shown: Children | undefined; toggle: (ref: string) => void }) {
-  const node = epicNode(row.ref);
+/** An issue whose lane runs (#10154): forge/next leaves it out, as its session takes it. Its title is the session's, when
+ * the page knows it. */
+function RunningRow({ store, row, place }: { store: Store; row: AutopilotRow; place: number }) {
+  const node = itemNode(row.ref);
   const to = node ? { nav: "work" as const, section: node.kind, item: row.ref } : undefined;
   const host = row.session ? sessionHost(store.agents.value, row.session) : undefined;
   const title = host && row.session ? store.agent(host, row.session)?.title : undefined;
@@ -486,51 +456,16 @@ function RunningRow({ store, row, place, shown, toggle }: { store: Store; row: A
       <span class="next-place" aria-label={`Place ${place}`}>{place}</span>
       <span class="work-row-icon"><StateIcon kind="issue" state="open" /></span>
       <span class="work-row-main">
-        <span class="work-row-head"><span class="work-title">{title ? <ForgeTitle text={title} /> : `Epic ${number}`}</span></span>
+        <span class="work-row-head"><span class="work-title">{title ? <ForgeTitle text={title} /> : `Issue ${number}`}</span></span>
         <span class="work-row-line quiet small"><span class="next-number">{number}</span></span>
       </span>
     </>
   );
   return (
     <li data-ref={row.ref} class="running">
-      <Fold epic={row.ref} open={shown !== undefined} toggle={toggle} />
       {to ? <a class="work-row work-item-row next-row" href={routeHash(to)} onClick={(e) => goIn(e, to)}>{main}</a>
         : <span class="work-row work-item-row next-row">{main}</span>}
-      <StateCell store={store} state={{ kind: "running", lead: row.session }} detail={title ? `lead: “${title}”` : undefined} />
-      {shown && <ChildRows epic={row.ref} shown={shown} showBlocked={showBlocked.value} />}
+      <StateCell store={store} state={{ kind: "running", session: row.session }} detail={title ? `session: “${title}”` : undefined} />
     </li>
-  );
-}
-
-/** An opened epic's children, in the order its lead takes them, each Ready or with what it waits for. */
-function ChildRows({ epic, shown, showBlocked }: { epic: string; shown: Children; showBlocked: boolean }) {
-  const label = `Children of ${itemNumber(epic)}`;
-  if (shown.failed) return <p class="next-children quiet small" role="alert">{shown.failed}</p>;
-  if (!shown.rows) return <p class="next-children quiet small" role="status">{readingChildren}</p>;
-  const rows = visibleChildren(shown.rows, showBlocked);
-  if (rows.length === 0) return <p class="next-children quiet small">{noChildren}</p>;
-  const first = firstReady(rows);
-  return (
-    <div class="next-children">
-    <p class="quiet small next-children-head">{childrenTitle}</p>
-    <ul class="work-rows" aria-label={label}>
-      {rows.map((r) => {
-        const to = { nav: "work" as const, section: r.item.node.kind, item: r.item.node.ref };
-        return (
-          <li key={r.item.node.ref} data-ref={r.item.node.ref} class={r.ready === false ? "blocked" : undefined}>
-            <a class="work-row work-item-row next-row" href={routeHash(to)} onClick={(e) => goIn(e, to)}>
-              <span class="next-place" aria-label={`Place ${r.place}`}>{r.place}</span>
-              <span class="work-row-icon"><StateIcon kind={r.item.node.kind} state={r.item.state} stateReason={r.item.stateReason} /></span>
-              <span class="work-row-main">
-                <span class="work-row-head"><span class="work-title"><ForgeTitle text={r.item.title} /></span><PriorityChip priority={r.item.priority} priorityName={r.item.priorityName} /></span>
-                <span class="work-row-line quiet small"><span class="next-number">{itemNumber(r.item.node.ref)}</span> <span class="next-reasons">{childWords(r, r.item.node.ref === first)}</span></span>
-              </span>
-            </a>
-          </li>
-        );
-      })}
-    </ul>
-    {shown.read !== undefined && <p class="quiet small next-children-head"><LastUpdate at={shown.read} /> ({childrenRead})</p>}
-    </div>
   );
 }

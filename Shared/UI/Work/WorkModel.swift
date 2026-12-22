@@ -72,8 +72,6 @@ protocol WorkModel: AnyObject, Sendable {
     func workSessionTitle(_ id: UUID) -> String?
     /// A session's state, or nil when this app does not know the session (#3268, a plan's marks).
     func workSessionState(_ id: UUID) -> AgentState?
-    /// The session that leads an epic, of those this app knows (#3269, an epic's page); nil with none.
-    func workLead(of epic: DaemonAPI.LineageNode) -> Agent?
     /// The sessions this app knows, of every machine (#4115).
     var workAgents: [Agent] { get }
     /// Show a session's chat.

@@ -1,7 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The Fix column of Work ▸ Next (#8278, wireframes v2): next to each reason a row waits for, the
+/// The Fix column of Work ▸ Autopilot (#8278, wireframes v2): next to each reason a row waits for, the
 /// action that fixes it. The first is prominent. **Show places** opens a popover with the sessions
 /// that use the places; every other fix is the page's to do (`WorkNextPage.act`).
 struct FixButtons: View {
@@ -78,85 +78,6 @@ private struct PlacesList: View {
     }
 }
 
-/// What **Raise estimate…** opens for: the epic, its words and its budget.
-struct RaiseAsk: Identifiable, Equatable {
-    var ref: String
-    var title: String
-    var progress: DaemonAPI.ForgeProgress?
-    var budget: DaemonAPI.AutopilotBudget
-    var id: String { ref }
-}
-
-/// **Raise estimate…** (#8278 with #8277): spend against the estimate, a new estimate in dollars
-/// and hours, and whether that value resumes the epic. **Raise and resume** sets it with
-/// `lineage/setEpicEstimate`; the page puts the row back and says why when it fails.
-struct RaiseEstimateSheet: View {
-    let ask: RaiseAsk
-    let raise: (_ dollars: Double, _ hours: Double) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var dollars: Double
-    @State private var hours: Double
-
-    init(ask: RaiseAsk, raise: @escaping (_ dollars: Double, _ hours: Double) -> Void) {
-        self.ask = ask
-        self.raise = raise
-        let suggested = WorkNext.Raise.suggested(ask.budget)
-        _dollars = State(initialValue: suggested.dollars)
-        _hours = State(initialValue: suggested.hours)
-    }
-
-    var body: some View {
-        let b = ask.budget
-        let resumes = WorkNext.Raise.resumes(b, dollars: dollars)
-        PaperSheet(title: WorkNext.Raise.title(ask.ref, ask.title)) {
-            Text(WorkNext.Raise.line(b)).appText(.supporting).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(WorkNext.Raise.spent(b, progress: ask.progress))
-                Text(WorkNext.Raise.now(b))
-            }
-            .appText(.supporting)
-            Form {
-                TextField(WorkNext.Raise.dollarsLabel, value: $dollars, format: .number.precision(.fractionLength(0...2)))
-                TextField(WorkNext.Raise.hoursLabel, value: $hours, format: .number.precision(.fractionLength(0...1)))
-            }
-            .formStyle(.grouped)
-            SheetNote(tone: resumes ? .success : .attention, text: WorkNext.Raise.verdict(b, dollars: dollars), reservesSpace: false)
-        } actions: {
-            Button(WorkNext.Raise.cancel) { dismiss() }
-                .keyboardShortcut(.cancelAction)
-                .buttonStyle(.paper)
-            Button(resumes ? WorkNext.Raise.raiseAndResume : WorkNext.Raise.raise) {
-                raise(dollars, max(0, hours))
-                dismiss()
-            }
-            .keyboardShortcut(.defaultAction)
-            .buttonStyle(.paperProminent)
-            .disabled(!(dollars > 0) || !(hours >= 0))
-        }
-        #if os(macOS)
-        .frame(width: Paper.SheetWidth.regular)
-        #endif
-    }
-}
-
-extension WorkAutopilotHeld {
-    /// **Raise and resume** (#8278): the epic's new estimate (#8277), then, when it resumes the
-    /// epic, `autopilot/resume`, so its row does not wait for the next run. The status after the
-    /// resume, or nil when it did not resume.
-    func raise(_ ask: RaiseAsk, dollars: Double, hours: Double, model: any WorkModel) async throws -> WorkAutopilotHeld? {
-        guard let node = WorkNext.epicNode(ask.ref) else { return nil }
-        _ = try await model.forge(DaemonAPI.Method.lineageSetEpicEstimate,
-                                  DaemonAPI.LineageSetEpicEstimateRequest(node: node, dollars: dollars, hours: hours),
-                                  returning: DaemonAPI.LineageEstimateKept.self, on: folder.host)
-        guard WorkNext.Raise.resumes(ask.budget, dollars: dollars), let row = WorkNext.autopilotRow(status, ask.ref) else { return nil }
-        let after = try await model.forge(DaemonAPI.Method.autopilotResume,
-                                          DaemonAPI.AutopilotResumeRequest(folder: folder.url, ref: row.ref),
-                                          returning: DaemonAPI.AutopilotStatus.self, on: folder.host)
-        return WorkAutopilotHeld(status: after, folder: folder)
-    }
-}
-
 extension WorkNext {
     /// A fix that only opens a place (#8278): a session, a page of Work, a run on the forge,
     /// Project Settings or a machine's page. The ones that write are the page's.
@@ -176,20 +97,13 @@ extension WorkNext {
 }
 
 extension View {
-    /// Next's refresh in the toolbar, and the Raise estimate… sheet (#8278).
-    func refreshAndRaise(reading: Bool, raising: Binding<RaiseAsk?>, refresh: @escaping () -> Void,
-                         raise: @escaping (RaiseAsk, Double, Double) async -> Void) -> some View {
+    /// Work ▸ Autopilot's refresh in the toolbar.
+    func workRefresh(reading: Bool, refresh: @escaping () -> Void) -> some View {
         toolbar {
             ToolbarItem(placement: .primaryAction) {
                 WorkRefreshButton(running: reading, action: refresh)
             }
             .paperToolbarBackground()
-        }
-        .sheet(item: raising) { ask in
-            RaiseEstimateSheet(ask: ask) { dollars, hours in
-                Task { await raise(ask, dollars, hours) }
-            }
-            .paperSheet()
         }
     }
 }

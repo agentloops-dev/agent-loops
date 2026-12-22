@@ -104,7 +104,7 @@ extension WorkList.Kind {
         case .pr: "Every pull request in \(repos), and what agents spent on each"
         case .release: "The releases lineage knows, and what went into each"
         case .deploy: "Every component in every environment: what is live, since when, and what goes next"
-        case .next: "The epics Autopilot works on, in the order it starts them, and why each one waits"
+        case .next: "The ready issues Autopilot works on, in the order it starts them, and why each one waits"
         }
     }
 }

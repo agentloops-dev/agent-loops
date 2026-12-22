@@ -1,19 +1,8 @@
 import Foundation
 
-/// The sessions that work on Work's items (#5453), and the lead of an epic (#3265), of those
-/// this app knows, as the web page's `model/workSessions.ts`.
+/// The sessions that work on Work's items (#5453), of those this app knows, as the web page's
+/// `model/workSessions.ts`.
 public enum WorkSessions {
-    /// The session that leads an epic, of those this app knows: a lead (#9860) with a work ref on the epic's
-    /// short ref (#3265, or ENG-5 on Linear); not archived; a live one first, then the newest.
-    public static func lead(of epic: DaemonAPI.LineageNode, in agents: [Agent]) -> Agent? {
-        let ref = WorkList.shortRef(epic.ref)
-        return agents.filter { a in
-            a.state != .archived && LeadProgress.isLead(a) && a.workRefWords("issue").contains(ref)
-        }.max { a, b in
-            a.state.holdsRuntime != b.state.holdsRuntime ? b.state.holdsRuntime : a.createdAt < b.createdAt
-        }
-    }
-
     /// The word of a session's work ref on an item (#5453, #9848): "#12" for an issue (ENG-5 on
     /// Linear), "P#12" for a pull request.
     public static func itemLabel(_ node: DaemonAPI.LineageNode) -> String {

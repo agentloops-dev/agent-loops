@@ -24,7 +24,6 @@ struct WorkItemPage: View {
     @Environment(\.openWorkWindow) private var openWorkWindow
     /// Opens a place on the web page; the Mac window sets it while it can open the page (#5180).
     @Environment(\.openWebPlace) private var openWebPlace
-    @State private var leadProblem: String?
     let place: WorkPlace
 
     /// The page's images: what was shown once stays until the page closes (#7139).
@@ -258,12 +257,10 @@ struct WorkItemPage: View {
             if narrow {
                 titleLine(title)
                 stateLine
-                if isEpic { leadButton.frame(maxWidth: .infinity) }
                 if let start = startOffer { startButton(start).frame(maxWidth: .infinity) }
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     titleLine(title).frame(maxWidth: .infinity, alignment: .leading)
-                    if isEpic { leadButton }
                     if let start = startOffer { startButton(start) }
                     if let detail, detail.got.item.node.kind == "pr" {
                         WorkFilesChanged(model: model, detail: detail.got)
@@ -271,25 +268,8 @@ struct WorkItemPage: View {
                 }
                 stateLine
             }
-            issueLeadLink
         }
         .redacted(reason: title == nil ? .placeholder : [])
-    }
-
-    /// **Manage issue lead in Browser ↗** (#7949): this issue on the web page, which owns the issue lead
-    /// controls. A Web + Mac link (#4937), so the Remote, which sets no `openWebPlace`, has none.
-    @ViewBuilder
-    private var issueLeadLink: some View {
-        if isIssue, let openWebPlace, let target = LeadControlsLink.place(.issue, ref: node.ref) {
-            Button("\(LeadControlsLink.title(.issue)) ↗") {
-                Task { leadProblem = await openWebPlace.run(target) }
-            }
-            .linkStyle()
-            .appText(.supporting)
-            .help(LeadControlsLink.help(.issue))
-            .fixedSize()
-            .heldProblem(LeadControlsLink.cannotOpen, problem: { leadProblem }, dismiss: { leadProblem = nil })
-        }
     }
 
     /// The title in the title style, semibold, its number after it in the regular weight and the
@@ -359,63 +339,15 @@ struct WorkItemPage: View {
     }
 
     /// Start Agent: on an open issue whose read gives a `start` (one in a folder), when a machine
-    /// of the person's can write. A closed one has none (#4400, states); an epic has Start lead in
-    /// its place (#4416).
+    /// of the person's can write. A closed one has none (#4400, states). An issue with sub-issues
+    /// has it too: no epics, no leads (#10154).
     private var startOffer: DaemonAPI.ForgeStart? {
-        guard isIssue, !isEpic, writes, item?.state == "open" else { return nil }
+        guard isIssue, writes, item?.state == "open" else { return nil }
         return detail?.got.start
     }
 
-    /// An epic's page (#3268): it has a Plan, and Start lead or Open lead in the header.
+    /// An issue with sub-issues (#3268): it has a Plan.
     private var isEpic: Bool { item.map(WorkPlan.hasPlan) ?? false }
-
-    /// An epic's one action (epic.md note 1): with a lead, Open lead (bordered, with a dot for its
-    /// state), which opens its chat; with none, on an open epic a machine writes to, Start lead
-    /// (prominent), the new-session form in the epic's folder filled in for the lead skill.
-    @ViewBuilder
-    private var leadButton: some View {
-        if let lead = model.workLead(of: node) {
-            Button { model.openWorkSession(lead.id) } label: {
-                HStack(spacing: 6) {
-                    Label("Open lead", icon: "person")
-                    Circle().fill(leadDot(lead.state)).frame(width: 7, height: 7).accessibilityHidden(true)
-                }
-                .frame(maxWidth: narrow ? .infinity : nil)
-            }
-            .buttonStyle(.paper)
-            .controlSize(compact ? .large : .regular)
-            .help("The lead's chat")
-            .accessibilityValue(WorkPlan.leadWords(lead.state))
-        } else if writes, item?.state == "open", let start = detail?.got.start {
-            Button { startLead(start) } label: {
-                Label("Start lead", icon: "sparkle").frame(maxWidth: narrow ? .infinity : nil)
-            }
-            .buttonStyle(.paperProminent)
-            .controlSize(compact ? .large : .regular)
-            .help("The new-session form in this epic's folder, filled in for a lead")
-        }
-    }
-
-    private func leadDot(_ state: AgentState) -> Color {
-        switch state {
-        case .waitingOnUser: Paper.forgeWaiting
-        case .starting, .running: WorkLook.Tone.green.color
-        default: Paper.edge
-        }
-    }
-
-    private func startLead(_ start: DaemonAPI.ForgeStart) {
-        guard let detail else { return }
-        guard let folder = detail.got.item.folder else {
-            said = ("No folder on this machine is on this issue's repo.", true)
-            return
-        }
-        let lead = WorkPlan.leadStart(start, url: detail.got.item.url)
-        let offer = AppViewStart(prompt: lead.prompt, worktree: lead.worktree, worksOn: lead.worksOn)
-        if let why = model.offerStart(offer, in: FolderKey(host: detail.host, folder: URL(fileURLWithPath: folder))) {
-            said = (why, true)
-        }
-    }
 
     private func startButton(_ start: DaemonAPI.ForgeStart) -> some View {
         Button { startAgent(start) } label: {

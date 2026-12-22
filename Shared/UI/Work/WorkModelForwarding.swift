@@ -33,7 +33,6 @@ extension WorkModelForwarding {
     func readsImageHosts(on host: MachineRef) -> Bool { workBase.readsImageHosts(on: host) }
     func workSessionTitle(_ id: UUID) -> String? { workBase.workSessionTitle(id) }
     func workSessionState(_ id: UUID) -> AgentState? { workBase.workSessionState(id) }
-    func workLead(of epic: DaemonAPI.LineageNode) -> Agent? { workBase.workLead(of: epic) }
 
     func forgeList(_ kind: WorkList.Kind, _ request: DaemonAPI.ForgeListRequest,
                    on host: MachineRef) async throws -> DaemonAPI.ForgeList {
