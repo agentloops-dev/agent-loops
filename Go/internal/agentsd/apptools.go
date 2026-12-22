@@ -181,8 +181,15 @@ func (d *Daemon) mcpServersFor(id wire.UUID) []sdk.McpServer {
 	a := d.Store.Agent(id)
 	token := string(store.NewUUID())
 	var projectGitHub http.Handler
+	var entries []sessionEntry
 	if a != nil {
-		projectGitHub = d.projectGitHubMCP(a)
+		entries = d.sessionEntries(folderPath(a), id)
+		folderOverrides := slices.ContainsFunc(entries, func(entry sessionEntry) bool {
+			return entry.name == "github" && entry.folder != nil && entry.project == nil
+		})
+		if !folderOverrides {
+			projectGitHub = d.projectGitHubMCP(a)
+		}
 	}
 	d.dropAppTokens(id)
 	d.appMu.Lock()
@@ -198,7 +205,6 @@ func (d *Daemon) mcpServersFor(id wire.UUID) []sdk.McpServer {
 	// hosted one swapped for its route on this endpoint (#488), and each http one with a
 	// secret that asks before use for its route through agentsd (#4120).
 	if a != nil {
-		entries := d.sessionEntries(folderPath(a), id)
 		if projectGitHub != nil {
 			entries = slices.DeleteFunc(entries, func(entry sessionEntry) bool { return entry.name == "github" })
 			servers = append(servers, sdk.McpServer{Http: &sdk.McpServerHttpInline{

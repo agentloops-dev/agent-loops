@@ -36,6 +36,7 @@ type Front struct {
 // Serve reads in until it ends and writes to out, then stops the server behind it.
 func (f *Front) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 	front := mcpevents.Front{Events: f.Events, List: eventsList, Upstream: f.Upstream,
+		BetaList: betaEventsList, BetaPoll: f.Events.pollBeta,
 		Name: "github-mcp", Title: "GitHub", Version: f.Version, Instructions: Instructions,
 		Context: ghErrors.ContextWithGitHubErrors}
 	return front.Serve(ctx, in, out)

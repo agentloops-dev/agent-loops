@@ -12,6 +12,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/emailmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/gitremote"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -44,7 +45,43 @@ func (s *Service) machineProjectConnectors(ctx context.Context, host, projectID 
 	if !folders[projectID] {
 		return wire.ProjectConnectors{}, fail(notInProject, "The machine has no registered folder in the project.")
 	}
-	return projectConnectorList(project), nil
+	return wire.ProjectConnectors{Connectors: machineConnectors(project)}, nil
+}
+
+// machineConnectors supplies a project tool declaration separately from
+// webhook authority. Each machine still has to approve the tool declaration.
+func machineConnectors(project *records.Project) []wire.ProjectConnector {
+	entries := projectConnectorList(project).Connectors
+	if project.Events == nil {
+		return entries
+	}
+	for _, entry := range entries {
+		if entry.Name == "github" {
+			return entries
+		}
+	}
+	var repo string
+	if project.Repository != nil {
+		if remote, ok := gitremote.ParseAddress(project.Repository.URL); ok && remote.Host == "github.com" {
+			repo = remote.Path
+		}
+	}
+	var selected *wire.ProjectConnector
+	for topic, route := range project.Events.Routes {
+		if !route.Active || route.Label == "" || !strings.HasPrefix(route.Connection, "github:") || (repo != "" && repo != route.Label) {
+			continue
+		}
+		if selected != nil {
+			return entries
+		}
+		selected = &wire.ProjectConnector{Name: "github", Revision: max(1, route.Revision),
+			TopicId:    new(wire.VerifiedEventTopicId(topic)),
+			Definition: wire.ProjectConnectorDefinition{Kind: "github", Endpoint: route.Label}}
+	}
+	if selected != nil {
+		entries = append(entries, *selected)
+	}
+	return entries
 }
 
 func (m *Methods) setProjectConnector(ctx context.Context, request wire.ProjectConnectorSet, user string, admin bool) (wire.ProjectConnectors, error) {

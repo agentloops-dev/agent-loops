@@ -43,6 +43,19 @@ func (d *Daemon) projectGitHubMCP(agent *wire.Agent) http.Handler {
 	if !d.controlHas(wire.CapConnectorsGithubPlatform1) || projectOfFolder(folder) == "" {
 		return nil
 	}
+	project, tools, _ := d.folderProject(folder)
+	repo := d.folderRepo(folder)
+	var use *projectMCPUse
+	for i := range tools.Connectors {
+		entry := &tools.Connectors[i]
+		if entry.Name == "github" && entry.Definition.Kind == "github" && entry.Definition.Endpoint == repo.path {
+			use = &projectMCPUse{project: project, name: entry.Name, digest: projectMCPDigest(project, entry)}
+			break
+		}
+	}
+	if use == nil || !d.projectMCPAllowed(use) {
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(d.ctx, reportPatience)
 	defer cancel()
 	target, err := d.projectGitHubToolTarget(ctx, folder)
@@ -54,7 +67,10 @@ func (d *Daemon) projectGitHubMCP(agent *wire.Agent) http.Handler {
 		Name:        projectGitHubCommentTool,
 		Description: "Post a comment on a pull request in " + target.repo + ".",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args projectGitHubComment) (*mcp.CallToolResult, any, error) {
-		if err := d.postProjectGitHubComment(ctx, agent.ID, target, args); err != nil {
+		if !d.projectMCPAllowed(use) {
+			return nil, nil, errors.New("this machine's approval for the project GitHub connector changed")
+		}
+		if err := d.postProjectGitHubComment(ctx, agent.ID, target, use, args); err != nil {
 			return nil, nil, err
 		}
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "Comment posted."}}}, nil, nil
@@ -128,7 +144,7 @@ func (d *Daemon) checkProjectGitHubToolTarget(ctx context.Context, target projec
 	return nil
 }
 
-func (d *Daemon) postProjectGitHubComment(ctx context.Context, id wire.UUID, target projectGitHubToolTarget, args projectGitHubComment) error {
+func (d *Daemon) postProjectGitHubComment(ctx context.Context, id wire.UUID, target projectGitHubToolTarget, use *projectMCPUse, args projectGitHubComment) error {
 	if args.Number <= 0 || strings.TrimSpace(args.Body) == "" || len(args.Body) > 65_536 {
 		return errors.New("give a pull request number and a comment of 1 to 65,536 bytes")
 	}
@@ -153,6 +169,9 @@ func (d *Daemon) postProjectGitHubComment(ctx context.Context, id wire.UUID, tar
 		if answer != "allow" {
 			return errors.New("the GitHub comment was declined")
 		}
+	}
+	if !d.projectMCPAllowed(use) {
+		return errors.New("this machine's approval for the project GitHub connector changed")
 	}
 	work, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()

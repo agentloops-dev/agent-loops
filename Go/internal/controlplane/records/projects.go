@@ -54,6 +54,7 @@ type ProjectEventState struct {
 
 // ProjectEventRoute binds a registered topic to this project.
 type ProjectEventRoute struct {
+	Revision   int64  `json:"revision,omitempty"`
 	Label      string `json:"label,omitempty"`
 	Connection string `json:"connection"`
 	Source     string `json:"source"`

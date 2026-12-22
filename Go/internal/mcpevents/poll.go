@@ -254,6 +254,9 @@ type State struct {
 	// the key, as a state can come on again.
 	Subject wire.Ref
 	Key     string
+	// Occurrence is the provider's stable event, when polling and another
+	// delivery route use the same identity.
+	Occurrence *wire.MCPOccurrence
 }
 
 // Diff is events/poll of the event name by a state's diff: one event for each state that is
@@ -302,6 +305,10 @@ func (pl Poller) Diff(name, key string, p Params, now func() string, states func
 	out := []any{}
 	if !first {
 		for _, t := range taken {
+			if t.Occurrence != nil {
+				out = append(out, t.Occurrence)
+				continue
+			}
 			data := map[string]any{key: at}
 			for k, v := range t.Data {
 				data[k] = v

@@ -161,4 +161,8 @@ func TestGitHubProjectForgeUsesRegisteredExecutor(t *testing.T) {
 	if err := comment(ref); !errors.As(err, &rpc) || rpc.Code != storeUnavailable || sent.Load() != 1 {
 		t.Fatalf("unavailable executor: sent=%d, error=%v", sent.Load(), err)
 	}
+	list, _ := json.Marshal(wire.ForgeListAllRequest{Project: new("project"), Kind: "pulls"})
+	if _, err := p.s.methods.Handle("forge/projectList", list, caller); !errors.As(err, &rpc) || rpc.Code != storeUnavailable {
+		t.Fatalf("unavailable project list: %v", err)
+	}
 }

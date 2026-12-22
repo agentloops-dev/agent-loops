@@ -660,7 +660,7 @@ func (s *Service) machineProjects(host string, folders []wire.JoinedFolder) wire
 			}
 			tools := wire.ProjectTools{ID: p.ID, Name: p.Name, Slots: slots}
 			if owner := s.ownerOf(host); owner != "" && !s.suspended(owner) && p.Owner == owner {
-				tools.Connectors = p.Connectors
+				tools.Connectors = machineConnectors(p)
 			}
 			if len(p.Boards) > 0 {
 				tools.Boards = p.Boards

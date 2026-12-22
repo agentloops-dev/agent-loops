@@ -15179,7 +15179,7 @@ export interface ProjectConnector {
  * A project connector's non-secret settings. Credentials are names in the machine's secret store.
  */
 export interface ProjectConnectorDefinition {
-  kind: "email";
+  kind: "email" | "github";
   endpoint: string;
   userSecret: string;
   passwordSecret: string;

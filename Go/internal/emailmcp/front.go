@@ -27,10 +27,8 @@ const Instructions = "One mailbox, read over IMAP: its new mail as the event ema
 
 // NewServer is the server behind the front: it answers initialize and ping, and has the tools.
 func NewServer(version string, m *Mailbox) *mcp.Server {
-	var caps mcp.ServerCapabilities
-	caps.AddExtension(mcpevents.ExtensionID, map[string]any{"listChanged": false})
 	server := mcp.NewServer(&mcp.Implementation{Name: "email-mcp", Title: "Email", Version: version},
-		&mcp.ServerOptions{Capabilities: &caps, Instructions: Instructions})
+		&mcp.ServerOptions{Instructions: Instructions})
 	AddTools(server, m)
 	return server
 }

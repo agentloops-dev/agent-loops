@@ -186,6 +186,9 @@ func (s *Service) registerGitHubPlatform(ctx context.Context, host string, reque
 	}
 	response.TopicId, err = s.registerNamedProjectEventRoute(ctx, admin, request.ProjectId,
 		gitHubPlatformConnection(request.Hook), strconv.FormatInt(request.Repository, 10), repo)
+	if err == nil {
+		s.projectsChanged(request.ProjectId, false)
+	}
 	return response, err
 }
 

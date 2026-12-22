@@ -159,6 +159,12 @@ func (d *Daemon) projectConnectorHealth(folder string) []wire.ProjectConnectorHe
 			health.State = "denied"
 		case approved[key] != digest:
 			health.State = "waiting"
+		case entry.Definition.Kind == "github":
+			if _, err := d.projectGitHubCredential(); err != nil {
+				health.State = "offline"
+			} else {
+				health.State = "ready"
+			}
 		default:
 			server, missing := projectEmailMCP(entry, secrets, nil)
 			if len(missing) > 0 {

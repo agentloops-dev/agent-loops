@@ -26,17 +26,20 @@ func ProjectPullRequestOpened(event *github.PullRequestEvent) (wire.MCPOccurrenc
 	if pr.GetHead().GetRepo().GetID() != repo || !isOwnAuthor(pr.GetAuthorAssociation(), author.GetLogin(), author.GetType()) {
 		return wire.MCPOccurrence{}, false
 	}
-	at := pr.GetCreatedAt().Time
-	if at.IsZero() {
+	return pullRequestOpened(repo, pr.GetID(), pr.GetNumber(), pr.GetCreatedAt().Time)
+}
+
+func pullRequestOpened(repo, id int64, number int, at time.Time) (wire.MCPOccurrence, bool) {
+	if repo <= 0 || id <= 0 || number <= 0 || at.IsZero() {
 		return wire.MCPOccurrence{}, false
 	}
 	return wire.MCPOccurrence{
-		EventId: fmt.Sprintf("github.com:pr.opened:%d:%d", repo, pr.GetID()),
+		EventId: fmt.Sprintf("github.com:pr.opened:%d:%d", repo, id),
 		Name:    "pr.opened", Timestamp: at.UTC().Format(time.RFC3339Nano),
 		Data: map[string]wire.JSONValue{
 			"repositoryId":  json.RawMessage(strconv.FormatInt(repo, 10)),
-			"pullRequestId": json.RawMessage(strconv.FormatInt(pr.GetID(), 10)),
-			"number":        json.RawMessage(strconv.Itoa(pr.GetNumber())),
+			"pullRequestId": json.RawMessage(strconv.FormatInt(id, 10)),
+			"number":        json.RawMessage(strconv.Itoa(number)),
 		},
 	}, true
 }

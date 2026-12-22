@@ -69,7 +69,9 @@ func (s *Service) registerNamedProjectEventRoute(ctx context.Context, user, proj
 				next = &copy
 			}
 			route := next.Events.Routes[topic]
-			route.Label = label
+			if route.Label != label {
+				route.Label, route.Revision = label, int64(current.Rev)+1
+			}
 			next.Events.Routes[topic] = route
 			return next, nil
 		})
@@ -96,13 +98,14 @@ func addProjectEventRoute(current *records.Project, user, organisation, topic, c
 	}
 	nextRoute := records.ProjectEventRoute{Connection: connection, Source: source, Active: true}
 	oldRoute, exists := events.Routes[topic]
-	nextRoute.Label = oldRoute.Label
+	nextRoute.Label, nextRoute.Revision = oldRoute.Label, oldRoute.Revision
 	if oldRoute == nextRoute {
 		return nil, nil
 	}
 	if !exists && len(events.Routes) >= projectEventMostRoutes {
 		return nil, fail(invalidParams, "The project has too many event routes.")
 	}
+	nextRoute.Revision = int64(current.Rev) + 1
 	routes := make(map[string]records.ProjectEventRoute, len(events.Routes)+1)
 	maps.Copy(routes, events.Routes)
 	routes[topic] = nextRoute

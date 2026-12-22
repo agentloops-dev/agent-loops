@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -14,6 +15,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/connections"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -97,5 +101,84 @@ func mustUnmarshal(t testing.TB, raw json.RawMessage, into any) {
 	t.Helper()
 	if err := json.Unmarshal(raw, into); err != nil {
 		t.Fatalf("%s: %v", raw, err)
+	}
+}
+
+func TestApprovedProjectGitHubConnectorListsOnlyScopedCommentTool(t *testing.T) {
+	t.Parallel()
+
+	k, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pemText := string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(k)}))
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/app/installations":
+			fmt.Fprint(w, `[{"id":7,"account":{"id":4,"login":"example","type":"Organization"},"repository_selection":"selected"}]`)
+		case "/app/installations/7/access_tokens":
+			w.WriteHeader(http.StatusCreated)
+			fmt.Fprint(w, `{"token":"test","expires_at":"2026-12-22T23:00:00Z"}`)
+		case "/repos/example/repo":
+			fmt.Fprint(w, `{"id":6,"owner":{"id":4}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer api.Close()
+
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	creds := &connections.File{Path: filepath.Join(t.TempDir(), connections.FileName)}
+	must(t, creds.Put(connections.Connection{Provider: connections.GitHubPlatform, Access: pemText, URL: "app-hook",
+		Workspace: "example", Resource: "3", User: "4", Login: "project-app"}))
+	d.connStoreFor = func() (connections.Store, error) { return creds, nil }
+	d.newBotClient = func() *connections.BotClient { return &connections.BotClient{API: api.URL, HTTP: api.Client()} }
+	d.SetControlCapabilities(func() []string { return []string{wire.CapProjectsConnectors1, wire.CapConnectorsGithubPlatform1} })
+	folder := store.FolderURL(gitFolder(t, "https://github.com/example/repo"))
+	c.call(t, 1, "folders/add", map[string]any{"folder": folder, "project": "p-github"})
+	topic := wire.VerifiedEventTopicId("urn:agentloops:topic:org:repo")
+	entry := wire.ProjectConnector{Name: "github", Revision: 1, TopicId: &topic,
+		Definition: wire.ProjectConnectorDefinition{Kind: "github", Endpoint: "example/repo"}}
+	d.SetControlAsk(func(_ context.Context, method string, _ any) (json.RawMessage, error) {
+		switch method {
+		case wire.CallProjectsConnectors.Name:
+			return mustRaw(wire.ProjectConnectors{Connectors: []wire.ProjectConnector{entry}}), nil
+		case wire.CallConnectorsGithubPlatformAccess.Name:
+			return mustRaw(wire.GitHubPlatformRoute{TopicId: string(topic)}), nil
+		default:
+			return mustRaw(wire.Empty{}), nil
+		}
+	})
+	d.heardProjects(wire.MachineProjects{Projects: []wire.ProjectTools{{
+		ID: "p-github", Name: "Project", Connectors: []wire.ProjectConnector{entry},
+	}}})
+	agent := &wire.Agent{ID: store.NewUUID(), Cwd: folder}
+	if d.projectGitHubMCP(agent) != nil {
+		t.Fatal("an unapproved GitHub connector was exposed to a session")
+	}
+	approvals := d.projectConnectorApprovals(store.FolderPath(folder))
+	if len(approvals) != 1 {
+		t.Fatalf("GitHub connector approvals: %v", approvals)
+	}
+	if _, err := d.answerConnector(t.Context(), store.FolderPath(folder), approvals[0].Key, approvals[0].Digest, true); err != nil {
+		t.Fatal(err)
+	}
+	handler := d.projectGitHubMCP(agent)
+	if handler == nil {
+		t.Fatal("the approved connector was unavailable")
+	}
+	testServer := httptest.NewServer(handler)
+	defer testServer.Close()
+	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+	session, err := client.Connect(t.Context(), &mcp.StreamableClientTransport{Endpoint: testServer.URL}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	tools, err := session.ListTools(t.Context(), nil)
+	if err != nil || len(tools.Tools) != 1 || tools.Tools[0].Name != projectGitHubCommentTool {
+		t.Fatalf("tools/list: %v, %v", tools, err)
 	}
 }
