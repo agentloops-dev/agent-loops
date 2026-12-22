@@ -145,29 +145,15 @@ func TestSessionRefsStartOnAnotherRepo(t *testing.T) {
 	remote := forgeRepo{"github", "owner/remote"}
 	epic := wire.ForgeItem{Node: remote.issue(12), Title: "Epic"}
 	s := wire.ForgeStart{Prompt: "#12: Epic\n\nLead this epic.", WorksOn: forgeWorkRefs(&epic)}
-	r := leadRequest(autoRuntimeID, folder, &s)
-	r.RuntimeID = "codex"
-	target, ok := leadStartTarget(&r)
-	if !ok {
-		t.Fatal("Autopilot start has no issue target")
-	}
-	id, err := d.startFor(r, startedBy{owner: wire.SessionLabelOwnerAgent, leadTarget: &target})
+	r := helperRequest("codex", folder, s.Prompt, "", nil, nil)
+	r.WorksOn = s.WorksOn
+	id, err := d.startFor(r, startedBy{owner: wire.SessionLabelOwnerAgent})
 	if err != nil {
 		t.Fatal(err)
 	}
 	a := d.Store.Agent(id)
 	if len(a.WorksOn) != 1 || workRefKey(&a.WorksOn[0]).ScopeID != remote.path {
 		t.Fatalf("The start assigned work in the wrong repository: %+v", a.WorksOn)
-	}
-	if lead := d.leadOf(epic); lead == nil || lead.Session != id {
-		t.Fatalf("The typed assignment did not identify the lead: %+v", lead)
-	}
-	if _, err := d.setRefs(wire.SetRefsRequest{AgentID: id, Remove: []wire.SessionRefKey{workRefKey(&a.WorksOn[0])}},
-		wire.SessionLabelOwnerAgent); err != nil {
-		t.Fatal(err)
-	}
-	if lead := d.leadOf(epic); lead != nil {
-		t.Fatalf("An ended assignment still identified a lead: %s", lead.Session)
 	}
 }
 

@@ -336,12 +336,6 @@ public extension DaemonAPI {
                 Row(Method.messagesRead, params: MessagesReadRequest.self, result: MessagesRead.self, kind: .hostRequest),
                 Row(Method.messagesReply, params: MessagesReplyRequest.self, result: MessagesReplied.self, kind: .hostRequest),
                 Row(Method.messagesMarkAllRead, params: MessagesMarkAllReadRequest.self, result: MessagesMarkedAllRead.self, kind: .hostRequest),
-                // Issue leads on the web page (#8106, #8107).
-                Row(Method.workLead, params: WorkLeadRequest.self, result: WorkLeadAnswer.self, kind: .hostRequest),
-                Row(Method.workStartLead, params: WorkStartLeadRequest.self, result: WorkStartLead.self, kind: .hostRequest),
-                Row(Method.workConfirmLead, params: WorkConfirmLeadRequest.self, result: WorkLeadAnswer.self, kind: .hostRequest),
-                Row(Method.workSetIssueLeadAutopilot, params: WorkSetIssueLeadAutopilotRequest.self, result: WorkLeadAnswer.self,
-                    kind: .hostRequest),
                 // Work ▸ Deploys (#5270).
                 Row(Method.deploysTargets, params: DeployTargetsRequest.self, result: DeployTargets.self, kind: .hostRequest),
                 Row(Method.deploysRerun, params: DeployRerunRequest.self, result: ForgeDone.self, kind: .hostRequest),

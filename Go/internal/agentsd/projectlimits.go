@@ -54,10 +54,10 @@ func isAutopilotLane(a *wire.Agent) bool {
 		((a.AutopilotLane != nil && *a.AutopilotLane) || deref(a.Persona) == autopilotLanePersona)
 }
 
-// isLead says a is a lead (#3265): it holds a lead target (#8105), or it has the Lead persona
-// (#9857). It counts in the total as every session does (#8784).
+// isLead says a is a lead (#3265): it has the Lead persona (#9857). No new lead starts (#10153);
+// an old one counts in the total as every session does (#8784).
 func isLead(a *wire.Agent) bool {
-	return a.LeadTarget != nil || deref(a.Persona) == leadPersona
+	return deref(a.Persona) == leadPersona
 }
 
 // limitScope is what folder's helper limits count in: its project, or the folder alone.
