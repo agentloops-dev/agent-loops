@@ -54,3 +54,13 @@ export function returnAction(key: { altKey: boolean; shiftKey: boolean }, touch 
 export function onTouchScreen(): boolean {
   return typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 }
+
+/** PromptComposerLayout (#10126): whether the prompt's words take two or more lines in the field
+ * of the one-line row, so the actions go under them. `textWidth` is the words' width on one line,
+ * `inlineWidth` the field's width in the one-line row; both come from the container, never from
+ * the layout chosen, so the choice cannot go back and forth. Once stacked, it goes back to one row
+ * only with `slack` to spare, so a word on the edge does not flip it at each letter. */
+export function promptStacks(text: string, textWidth: number, inlineWidth: number, wasStacked: boolean, slack = 16): boolean {
+  if (text.includes("\n")) return true;
+  return textWidth > inlineWidth - (wasStacked ? slack : 0);
+}

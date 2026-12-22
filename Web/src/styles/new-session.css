@@ -129,10 +129,8 @@ dialog.sheet:has(.mark-picture) { width: min(var(--sheet-width-wide), calc(100vw
 .start-billing:empty { display: none; }
 .start-billing .charge-choice { margin-left: auto; max-width: 50%; }
 .start-billing .charge-choice .pill { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.bar .prompt-actions { flex-wrap: wrap; }
 .start-placement { flex: 1 1 auto; flex-wrap: wrap; }
 .start-runtime { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
-.bar .prompt-actions .send { margin-left: 0; }
 .start-placement .pill-value {
   max-width: 10rem;
   overflow: hidden;
