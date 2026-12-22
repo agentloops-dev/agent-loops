@@ -52,7 +52,6 @@ func (d *Daemon) registerAgents() {
 		d.actedOn(r.AgentID, c.actor())
 		return wire.Empty{}, d.startNow(r.AgentID)
 	})
-	d.registerParents()
 	d.registerSessionRefs()
 	On(d, wire.CallAgentsRename, func(ctx context.Context, c *Client, r wire.RenameRequest) (wire.Agent, error) {
 		return d.rename(r)

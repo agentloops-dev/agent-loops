@@ -1584,15 +1584,6 @@
         "agent"
       ]
     },
-    "SessionPlacement": {
-      "type": "string",
-      "description": "under: under parentID; top: at the top, the starter ignored; starter: back under its starter (parent cleared).",
-      "enum": [
-        "under",
-        "top",
-        "starter"
-      ]
-    },
     "SessionPriority": {
       "type": "string",
       "enum": [
@@ -1773,34 +1764,6 @@
         "agentID",
         "optionID",
         "value"
-      ],
-      "additionalProperties": false
-    },
-    "SetParentRequest": {
-      "type": "object",
-      "description": "agents/setParent (#7538).",
-      "properties": {
-        "project": {
-          "type": "string",
-          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
-        },
-        "agentID": {
-          "$ref": "core.schema.json#/definitions/UUID"
-        },
-        "placement": {
-          "$ref": "#/definitions/SessionPlacement"
-        },
-        "parentID": {
-          "$ref": "core.schema.json#/definitions/UUID"
-        },
-        "expectedRevision": {
-          "type": "integer",
-          "description": "The child's revision the client saw; a later one refuses with changedElsewhere."
-        }
-      },
-      "required": [
-        "agentID",
-        "placement"
       ],
       "additionalProperties": false
     },
@@ -2006,7 +1969,7 @@
         },
         "parentID": {
           "$ref": "core.schema.json#/definitions/UUID",
-          "description": "Puts the new session under this parent, with the checks of agents/setParent: a live session on this host, within the depth and child limits."
+          "description": "Puts the new session under this parent: a live session on this host, within the depth and child limits."
         },
         "worksOn": {
           "type": "array",

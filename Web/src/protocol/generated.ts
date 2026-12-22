@@ -18609,15 +18609,6 @@ export type SessionParentSetBy =
   | "agent";
 
 /**
- * under: under parentID; top: at the top, the starter ignored; starter: back under its starter
- * (parent cleared).
- */
-export type SessionPlacement =
-  | "under"
-  | "top"
-  | "starter";
-
-/**
  * A session's priority (#5846): the same levels as an issue's (ForgeItem.priority), in the order
  * urgent, high, medium, none, low, lowest.
  */
@@ -18876,20 +18867,6 @@ export interface SetPRCostCommentRequest {
   project?: string;
   folder: URLString;
   prCostComment: PRCostComment;
-}
-
-/** agents/setParent (#7538). */
-export interface SetParentRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * session's folder is in it. Optional for now; a server without it ignores the field.
-   */
-  project?: string;
-  agentID: UUID;
-  placement: SessionPlacement;
-  parentID?: UUID;
-  /** The child's revision the client saw; a later one refuses with changedElsewhere. */
-  expectedRevision?: number;
 }
 
 export interface SetPinnedRequest {
@@ -19953,8 +19930,8 @@ export interface StartRequest {
    */
   autoChose?: string;
   /**
-   * Puts the new session under this parent, with the checks of agents/setParent: a live session on
-   * this host, within the depth and child limits.
+   * Puts the new session under this parent: a live session on this host, within the depth and child
+   * limits.
    */
   parentID?: UUID;
   worksOn?: SessionRefInput[];
@@ -24484,7 +24461,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SetMutedRequest: { required: ["agentID", "muted"], optional: ["project"] },
   SetOptionRequest: { required: ["agentID", "optionID", "value"], optional: ["project"] },
   SetPRCostCommentRequest: { required: ["folder", "prCostComment"], optional: ["project"] },
-  SetParentRequest: { required: ["agentID", "placement"], optional: ["project", "parentID", "expectedRevision"] },
   SetPinnedRequest: { required: ["folder", "pinned"], optional: ["project"] },
   SetPriorityRequest: { required: ["agentID"], optional: ["project", "priority"] },
   SetProviderRequest: { required: ["runtimeID", "providerID"], optional: [] },
