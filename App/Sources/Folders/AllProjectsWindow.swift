@@ -66,6 +66,7 @@ struct AllProjectsWindow: View {
     /// The toolbar's project filter (#10009): nil is All projects. Shared by every page and
     /// kept when the page changes; a chat hides it.
     @State private var projectFilter: ProjectWindowKey?
+    @State private var artifactFind = ""
     @State private var machineFind = ""
     @State private var machine: MachineRef?
     @State private var connectorFind = ""
@@ -201,6 +202,7 @@ struct AllProjectsWindow: View {
         if pick == .projectConnectorsStatus { return MainWindowConnectors.title }
         if pick == .allWorkflows { return MainWindowWorkflows.title }
         if pick == .spending { return MainWindowReports.title }
+        if pick == .allArtifacts { return MainWindowArtifactsPage.title }
         return agent?.title ?? (locked == nil ? AllProjectsSidebar.title : filterName)
     }
 
@@ -218,6 +220,8 @@ struct AllProjectsWindow: View {
             MainWindowMachines(filter: activeFilter, find: $machineFind, machine: $machine)
         } else if pick == .spending {
             MainWindowReportsPage(filter: activeFilter, tab: $reportsTab)
+        } else if pick == .allArtifacts {
+            MainWindowArtifactsPage(filter: activeFilter, find: $artifactFind).id(activeFilter)
         } else if let chat, agent != nil {
             GeometryReader { pane in
                 ChatWithInspector(chat: chat, width: pane.size.width,
@@ -400,6 +404,13 @@ private struct AllProjectsSidebarList: View {
             .help(MainWindowReports.help)
             .listRowInsets(EdgeInsets())
             .tag(SidebarItem.spending)
+            PaperRow(MainWindowArtifactsPage.title) {
+                PaperRowIcon(icon: "archivebox")
+            } trailing: {
+                EmptyView()
+            }
+            .listRowInsets(EdgeInsets())
+            .tag(SidebarItem.allArtifacts)
             if !model.firstListDrawn {
                 PaperRowSkeleton(share: 0.7)
                     .selectionDisabled()

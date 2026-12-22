@@ -77,6 +77,8 @@ public enum SidebarItem: Hashable, Sendable {
     /// Every project's workflows on the list page pattern (#10015), from the new main window's
     /// Workflows row. The Mac's only until the port (#10020).
     case allWorkflows
+    /// Published artifacts in the new Mac main window (#10017).
+    case allArtifacts
     /// A folder's MCP servers (#753), under its folder when its `.agents/mcp.json` has any.
     case folderMCPServers(FolderKey)
     /// The project artifact list on the Mac (#5958).
