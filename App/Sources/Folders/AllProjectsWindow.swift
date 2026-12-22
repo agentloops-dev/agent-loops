@@ -231,7 +231,7 @@ private struct AllProjectsSidebarList: View {
     private func rows(_ rows: [SidebarTree.Row], in place: SidebarFolds.Fold, labels: [FolderKey: String]) -> some View {
         ForEach(FoldedRow.rows(rows, in: place)) { row in
             VStack {
-                TreeSessionRow(tree: row.item, folds: folds, places: labels)
+                TreeSessionRow(tree: row.item, folds: folds, places: labels, showsSwipeActions: false)
             }
             .listRowInsets(EdgeInsets())
             .tag(SidebarItem.session(row.item.id))

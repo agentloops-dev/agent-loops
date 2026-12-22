@@ -790,11 +790,13 @@ struct TreeSessionRow: View {
     /// in it goes by its own label.
     var places: [FolderKey: String]? = nil
     var showsTopRule = false
+    /// False when the enclosing list row supplies the swipe actions.
+    var showsSwipeActions = true
 
     var body: some View {
         if let agent = model.work.agent(tree.id, pace: pace) {
             SessionSidebarRow(agent: agent, place: mark(agent), tree: tree, folds: folds, isNested: isNested,
-                              showsTopRule: showsTopRule)
+                              showsTopRule: showsTopRule, showsSwipeActions: showsSwipeActions)
         }
     }
 
@@ -827,6 +829,7 @@ struct SessionSidebarRow: View {
     /// On the Archived Sessions page (#4448): its time is when it was archived.
     var showsArchivedTime = false
     var showsTopRule = false
+    var showsSwipeActions = true
     /// The row's own id: a session a smart group lists has another in its folder (#5917).
     @State private var rowID = UUID()
     @Environment(\.paperSessionList) private var paperList
@@ -881,7 +884,7 @@ struct SessionSidebarRow: View {
             // Into its folder's drop box, never its worktree (#231).
             .dropsIntoDropbox(of: FolderKey(host: agent.host, folder: agent.folderPath))
             .help(ifAny: parentHelp)
-            .sessionSwipes(model: model) { agent }
+            .sessionSwipes(model: model) { showsSwipeActions ? agent : nil }
     }
 }
 
