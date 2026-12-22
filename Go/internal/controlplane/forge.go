@@ -13,14 +13,16 @@ import (
 )
 
 var projectForgeMethods = map[string]string{
-	"forge/projectChecks":  "forge/checks",
-	"forge/projectComment": "forge/comment",
-	"forge/projectIssue":   "forge/issue",
-	"forge/projectIssues":  "forge/issues",
-	"forge/projectLabel":   "forge/label",
-	"forge/projectLabels":  "forge/labels",
-	"forge/projectPull":    "forge/pull",
-	"forge/projectPulls":   "forge/pulls",
+	"forge/projectChecks":   "forge/checks",
+	"forge/projectComment":  "forge/comment",
+	"forge/projectIssue":    "forge/issue",
+	"forge/projectIssues":   "forge/issues",
+	"forge/projectLabel":    "forge/label",
+	"forge/projectLabels":   "forge/labels",
+	"forge/projectPull":     "forge/pull",
+	"forge/projectPulls":    "forge/pulls",
+	"forge/projectRelease":  "forge/release",
+	"forge/projectReleases": "forge/releases",
 }
 
 type projectForgeScope struct {
@@ -115,6 +117,9 @@ func (m *Methods) callProjectForge(ctx context.Context, method string, params js
 			return result, fail(storeUnavailable, "The forge executor did not return a repository-scoped list.")
 		}
 	}
+	if !projectForgeReleaseResultInScope(operation, answer.Result, destination.target.Provider, repository, scope.Node.Ref) {
+		return result, fail(storeUnavailable, "The forge executor did not return a repository-scoped release.")
+	}
 	return projectForgeResponse{host: host, raw: answer.Result}, nil
 }
 
@@ -130,7 +135,8 @@ func (s *Service) routeProjectWork(ctx context.Context, project *records.Project
 	}
 	ref, _ := wire.ParseRef(scope.Node.Ref)
 	if !projectHasGitHubRoute(project) || ref.Provider != "" && ref.Provider != "github" ||
-		operation == wire.CallForgeLabel.Name || operation == wire.CallForgeLabels.Name {
+		operation == wire.CallForgeLabel.Name || operation == wire.CallForgeLabels.Name ||
+		operation == wire.CallForgeRelease.Name || operation == wire.CallForgeReleases.Name {
 		return projectForgeDestination{}, "", notFound(method)
 	}
 	repository, err := projectForgeRepository(project, scope, operation)

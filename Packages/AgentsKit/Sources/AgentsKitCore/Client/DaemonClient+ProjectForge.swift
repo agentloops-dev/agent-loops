@@ -9,6 +9,12 @@ public extension DaemonClient {
         switch method {
         case "forge/projectList":
             routed = method
+        case DaemonAPI.Method.forgeReleases:
+            routed = "forge/projectReleases"
+        case DaemonAPI.Method.forgeRelease:
+            guard let reference = fields["node"]?["ref"]?.stringValue,
+                  reference.hasPrefix("gitlab:") || reference.hasPrefix("forgejo:") else { return nil }
+            routed = "forge/projectRelease"
         case DaemonAPI.Method.forgeIssue, DaemonAPI.Method.forgePull, DaemonAPI.Method.forgeComment,
              DaemonAPI.Method.forgeLabels, DaemonAPI.Method.forgeLabel:
             guard let reference = fields["node"]?["ref"]?.stringValue,

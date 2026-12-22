@@ -1002,8 +1002,8 @@ there is one active event transport and one trigger source for each event type.
 | Catalog entry | Project event path | Project tool grants and remaining checks |
 | --- | --- | --- |
 | GitHub | Signed GitHub App webhook for a registered repository. | Work and MCP share grants for lists, item reads, checks and PR comments. Verify the live installation. |
-| GitLab | Polls one configured project on the selected GitLab server. | Work and project MCP share grants for lists, item reads, comments and label changes. Verify a live project and complete the remaining Work actions. |
-| Forgejo | Polls one repository on the selected Forgejo server. | Work and project MCP share grants for lists, item reads, comments and label changes. Verify a live repository and complete the remaining Work actions. |
+| GitLab | Polls one configured project on the selected GitLab server. | Work and project MCP share grants for lists, item reads, comments, label changes, and release reads. Verify a live project and complete the remaining Work actions. |
+| Forgejo | Polls one repository on the selected Forgejo server. | Work and project MCP share grants for lists, item reads, comments, label changes, and release reads. Verify a live repository and complete the remaining Work actions. |
 | Bitbucket | Polls one repository in the configured Bitbucket Cloud workspace. | Work and project MCP share grants for lists, item reads, comments and issue label changes. Verify a live repository and complete the remaining Work actions. |
 | Azure Repos and Pipelines | Polls one repository in the configured organisation and project. | Work and project MCP share grants for pull request lists, reads, comments and label changes. Verify repository and pipeline activity on a live account. |
 | Azure Boards | Polls work items in the configured organisation and project. | Work and project MCP share grants for work item lists, reads, comments and label changes. Verify a live project and its area filters. |

@@ -22982,6 +22982,8 @@ export interface Methods {
   "forge/projectList": { params: ForgeListAllRequest; result: ForgeListAll };
   "forge/projectPull": { params: ForgeItemRequest; result: ForgeItemDetail };
   "forge/projectPulls": { params: ForgeListRequest; result: ForgeList };
+  "forge/projectRelease": { params: ForgeReleaseRequest; result: ForgeReleaseDetail };
+  "forge/projectReleases": { params: ForgeReleasesRequest; result: ForgeReleases };
   "forge/pull": { params: ForgeItemRequest; result: ForgeItemDetail };
   "forge/pulls": { params: ForgeListRequest; result: ForgeList };
   "forge/ready": { params: ForgeNodeRequest; result: ForgeDone };

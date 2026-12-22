@@ -185,6 +185,13 @@ func (d *Daemon) forgeRelease(ctx context.Context, r wire.ForgeReleaseRequest) (
 	if err != nil {
 		return wire.ForgeReleaseDetail{}, err
 	}
+	return forgeReleaseDetail(ctx, f, repo, tag, &list, f.ReleaseCommits)
+}
+
+func forgeReleaseDetail(ctx context.Context, f Forge, repo, tag string, list *wire.ForgeReleases,
+	compare func(context.Context, string, string, string) ([]compareCommit, string, error)) (wire.ForgeReleaseDetail, error) {
+	const method = "forge/release"
+	forge := f.Name()
 	// This repo's releases, newest first.
 	var mine []wire.ForgeRelease
 	for i := range list.Releases {
@@ -214,7 +221,7 @@ func (d *Daemon) forgeRelease(ctx context.Context, r wire.ForgeReleaseRequest) (
 	}
 	previous := mine[at+1+prev].Tag
 	out.Previous = &previous
-	commits, page, err := f.ReleaseCommits(ctx, repo, previous, tag)
+	commits, page, err := compare(ctx, repo, previous, tag)
 	if err != nil {
 		return wire.ForgeReleaseDetail{}, forgeCannotErr(method, f, err)
 	}
@@ -291,7 +298,10 @@ func (g githubForge) ReleaseCommits(ctx context.Context, repo, base, head string
 // Releases are each project's, one call for each.
 func (g gitlabForge) Releases(ctx context.Context, scope forgeScope, limit int) ([]wire.ForgeRelease, error) {
 	s, _ := scope.(gitlabScope)
-	gl := g.d.forgeGitLab(s.root)
+	gl := g.scoped
+	if gl == nil {
+		gl = g.d.forgeGitLab(s.root)
+	}
 	var out []wire.ForgeRelease
 	for _, project := range s.projects {
 		list, err := gl.Releases(ctx, project, limit)
@@ -308,7 +318,7 @@ func (g gitlabForge) Releases(ctx context.Context, scope forgeScope, limit int) 
 }
 
 func (g gitlabForge) ReleaseCommits(ctx context.Context, repo, base, head string) ([]compareCommit, string, error) {
-	gl, project, _, err := g.d.gitlabOf(ctx, "forge/release", forgeRepo{"gitlab", repo})
+	gl, project, _, err := g.of(ctx, "forge/release", forgeRef{Repo: repo})
 	if err != nil {
 		return nil, "", err
 	}
@@ -324,8 +334,12 @@ func (g gitlabForge) ReleaseCommits(ctx context.Context, repo, base, head string
 		out[i] = compareCommit{SHA: c.SHA, Message: c.Message}
 	}
 	page := ""
-	if gl, ok := g.d.gitlabConnection(); ok {
-		page = fmt.Sprintf("%s%s/-/compare/%s...%s", gitlabmcp.BaseURL(gl.URL), project, url.PathEscape(base), url.PathEscape(head))
+	if client, ok := g.scoped.(*gitlabmcp.RealGitLab); ok {
+		page = fmt.Sprintf("%s%s/-/compare/%s...%s", client.Base, project, url.PathEscape(base), url.PathEscape(head))
+	} else if g.scoped == nil {
+		if gl, ok := g.d.gitlabConnection(); ok {
+			page = fmt.Sprintf("%s%s/-/compare/%s...%s", gitlabmcp.BaseURL(gl.URL), project, url.PathEscape(base), url.PathEscape(head))
+		}
 	}
 	return out, page, nil
 }
@@ -333,7 +347,10 @@ func (g gitlabForge) ReleaseCommits(ctx context.Context, repo, base, head string
 // Releases are each repository's, one call for each.
 func (g forgejoForge) Releases(ctx context.Context, scope forgeScope, limit int) ([]wire.ForgeRelease, error) {
 	s, _ := scope.(forgejoScope)
-	fj := g.d.forgeForgejo(&s.conn, s.root)
+	fj := g.scoped
+	if fj == nil {
+		fj = g.d.forgeForgejo(&s.conn, s.root)
+	}
 	var out []wire.ForgeRelease
 	for _, repo := range s.repos {
 		list, err := fj.Releases(ctx, repo, min(limit, forgejomcp.MostReleases))
@@ -350,7 +367,7 @@ func (g forgejoForge) Releases(ctx context.Context, scope forgeScope, limit int)
 }
 
 func (g forgejoForge) ReleaseCommits(ctx context.Context, repo, base, head string) ([]compareCommit, string, error) {
-	fj, named, _, err := g.d.forgejoOf(ctx, "forge/release", repo)
+	fj, named, _, err := g.of(ctx, "forge/release", forgeRef{Repo: repo})
 	if err != nil {
 		return nil, "", err
 	}
@@ -362,7 +379,12 @@ func (g forgejoForge) ReleaseCommits(ctx context.Context, repo, base, head strin
 	for i, c := range commits {
 		out[i] = compareCommit{SHA: c.SHA, Message: c.Message}
 	}
-	_, root := g.d.forgejoRoot()
+	root := ""
+	if client, ok := g.scoped.(*forgejomcp.RealForgejo); ok {
+		root = client.Base
+	} else if g.scoped == nil {
+		_, root = g.d.forgejoRoot()
+	}
 	page := ""
 	if root != "" {
 		page = fmt.Sprintf("%s%s/compare/%s...%s", root, named, url.PathEscape(base), url.PathEscape(head))

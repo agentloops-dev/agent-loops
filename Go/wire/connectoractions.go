@@ -20,6 +20,10 @@ func ProjectIssueTracker(provider string) bool {
 	return provider == "azureboards" || provider == "linear" || provider == "jira"
 }
 
+func ConfiguredProjectReleaseForge(provider string) bool {
+	return provider == "gitlab" || provider == "forgejo"
+}
+
 func ConfiguredProjectForgeContainer(provider, endpoint string) string {
 	if provider == "linear" {
 		_, endpoint, _ = strings.Cut(endpoint, "/")
@@ -78,6 +82,19 @@ func ProjectForgeActionScope(provider, operation string, request json.RawMessage
 		return action, provider != "azuredevops"
 	case CallForgePulls.Name:
 		return action, !ProjectIssueTracker(provider)
+	case CallForgeReleases.Name:
+		return action, ConfiguredProjectReleaseForge(provider)
+	case CallForgeRelease.Name:
+		var release ForgeReleaseRequest
+		if !ConfiguredProjectReleaseForge(provider) || json.Unmarshal(request, &release) != nil {
+			return action, false
+		}
+		ref, err := ParseRef(release.Node.Ref)
+		if err != nil || ref.Provider != provider || ref.Type != "release" || release.Node.Kind != "release" || ref.ID == "" {
+			return action, false
+		}
+		action.Item = new("release:" + ref.ID)
+		return action, true
 	case CallForgeIssue.Name, CallForgePull.Name, CallForgeComment.Name, CallForgeLabels.Name, CallForgeLabel.Name:
 		item := projectForgeActionItem(provider, operation, request)
 		if item == "" {
@@ -88,6 +105,13 @@ func ProjectForgeActionScope(provider, operation string, request json.RawMessage
 	default:
 		return action, false
 	}
+}
+
+func ProjectForgeReleaseInScope(release *ForgeRelease, provider, repository string) bool {
+	ref, err := ParseRef(release.Node.Ref)
+	return err == nil && ref.Provider == provider && ref.Type == "release" && ref.ID == release.Tag &&
+		release.Node.Kind == "release" && strings.EqualFold(ref.Topic, repository) &&
+		release.Forge == provider && strings.EqualFold(release.Repo, repository)
 }
 
 func projectForgeActionItem(provider, operation string, request json.RawMessage) string {
@@ -144,6 +168,10 @@ func GitHubActionToolName(operation string) string {
 		return "list_labels"
 	case CallForgeLabel.Name:
 		return "set_labels"
+	case CallForgeReleases.Name:
+		return "list_releases"
+	case CallForgeRelease.Name:
+		return "get_release"
 	default:
 		return "pull_request_read"
 	}

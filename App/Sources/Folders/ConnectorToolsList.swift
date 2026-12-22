@@ -142,6 +142,8 @@ struct ProjectConnectorGrants: View {
         case comment = "forge/comment"
         case labels = "forge/labels"
         case label = "forge/label"
+        case releases = "forge/releases"
+        case release = "forge/release"
         case readMail = "email/read"
         case markMail = "email/mark"
         case moveMail = "email/move"
@@ -168,6 +170,8 @@ struct ProjectConnectorGrants: View {
             case .comment: "Comment on a pull request"
             case .labels: "List available labels"
             case .label: "Change labels"
+            case .releases: "List releases"
+            case .release: "Read a release"
             case .readMail: "Read messages"
             case .markMail: "Mark a message read or unread"
             case .moveMail: "Move a message"
@@ -187,6 +191,7 @@ struct ProjectConnectorGrants: View {
             switch self {
             case .issue: "issue"
             case .pull, .comment: "pr"
+            case .release: "release"
             default: nil
             }
         }
@@ -266,10 +271,12 @@ struct ProjectConnectorGrants: View {
         let tracker = ["azureboards", "linear", "jira"].contains(selected.target.provider)
         let keyed = ["linear", "jira"].contains(selected.target.provider)
         let ownerAllowed = tracker || ["github", "gitlab", "forgejo", "bitbucket", "azuredevops"].contains(selected.target.provider)
+        let releasesAllowed = ["gitlab", "forgejo"].contains(selected.target.provider)
         let actionProvider = ownerAllowed ? "github" : selected.target.provider
         let actions = ConnectorAction.allCases.filter { $0.provider == actionProvider &&
             ($0 != .checks || selected.target.provider == "github") &&
             (selected.target.provider != "github" || $0 != .labels && $0 != .label) &&
+            (releasesAllowed || $0 != .releases && $0 != .release) &&
             (!tracker || $0 != .pull && $0 != .pulls) &&
             (selected.target.provider != "azuredevops" || $0 != .issue && $0 != .issues) }
         let chosenAction = actions.contains(action) ? action : (actions.first ?? .issues)
@@ -277,6 +284,7 @@ struct ProjectConnectorGrants: View {
         let itemScope = item.trimmingCharacters(in: .whitespacesAndNewlines)
         let itemKind = tracker && chosenAction == .comment ? "issue" : chosenAction.itemKind
         let itemIsValid = chosenAction.scopeLabel != nil ? validScope(itemScope, destination: selected) :
+            itemKind == "release" ? !item.contains(where: \.isWhitespace) :
             keyed ? item.wholeMatch(of: /[A-Za-z0-9_]+-[1-9][0-9]*/) != nil : validItem
         let conversation = folder.trimmingCharacters(in: .whitespacesAndNewlines)
         return VStack(alignment: .leading, spacing: 6) {
@@ -289,7 +297,8 @@ struct ProjectConnectorGrants: View {
                 ForEach(actions, id: \.self) { entry in Text(entry.title).tag(entry) }
             }
             if let itemKind {
-                TextField(itemKind == "pr" ? "Pull request number (optional)" : keyed ? "Issue key (optional)" : "Issue number (optional)", text: $item)
+                TextField(itemKind == "release" ? "Release tag (optional)" :
+                    itemKind == "pr" ? "Pull request number (optional)" : keyed ? "Issue key (optional)" : "Issue number (optional)", text: $item)
             }
             if let scopeLabel = chosenAction.scopeLabel { TextField(scopeLabel, text: $item) }
             if mail { TextField("Mailbox folder", text: $folder) }

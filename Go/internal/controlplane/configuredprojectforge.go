@@ -2,6 +2,7 @@ package controlplane
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
 	"slices"
 	"strings"
@@ -38,12 +39,21 @@ func validConfiguredForgeGrant(destination *projectForgeDestination, grant *wire
 	target := grant.Target
 	target.Item = nil
 	if destination.target != target || destination.route.Connection != grant.Connection || destination.revision != grant.Revision ||
-		!validConfiguredForgeOperation(&grant.Operation) {
+		!validConfiguredForgeOperation(&grant.Operation) ||
+		(grant.Operation.Name == wire.CallForgeReleases.Name || grant.Operation.Name == wire.CallForgeRelease.Name) &&
+			!wire.ConfiguredProjectReleaseForge(target.Provider) {
 		return false
 	}
 	item := deref(grant.Target.Item)
 	if item == "" {
 		return grant.Target.Item == nil
+	}
+	if grant.Operation.Name == wire.CallForgeRelease.Name {
+		tag, ok := strings.CutPrefix(item, "release:")
+		return ok && tag != ""
+	}
+	if grant.Operation.Name == wire.CallForgeReleases.Name {
+		return false
 	}
 	if grant.Operation.Name == wire.CallForgeIssues.Name || grant.Operation.Name == wire.CallForgePulls.Name {
 		return false
@@ -52,10 +62,37 @@ func validConfiguredForgeGrant(destination *projectForgeDestination, grant *wire
 	return ok && id != "" && (kind == "issue" || kind == "pr" || target.Provider == "gitlab" && kind == "mr")
 }
 
+func projectForgeReleaseResultInScope(operation string, raw json.RawMessage, provider, repo, ref string) bool {
+	switch operation {
+	case wire.CallForgeReleases.Name:
+		var list wire.ForgeReleases
+		if json.Unmarshal(raw, &list) != nil || list.Releases == nil {
+			return false
+		}
+		for i := range list.Releases {
+			if !wire.ProjectForgeReleaseInScope(&list.Releases[i], provider, repo) {
+				return false
+			}
+		}
+	case wire.CallForgeRelease.Name:
+		var detail wire.ForgeReleaseDetail
+		if json.Unmarshal(raw, &detail) != nil || detail.Release.Node.Ref != ref ||
+			!wire.ProjectForgeReleaseInScope(&detail.Release, provider, repo) {
+			return false
+		}
+		for i := range detail.Pulls {
+			if !wire.ProjectForgeNodeInScope(&detail.Pulls[i].Node, provider, repo) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func findConfiguredWorkDestination(project *records.Project, scope *projectForgeScope, operation string) (projectForgeDestination, error) {
 	var provider, repository string
 	switch operation {
-	case wire.CallForgeIssue.Name, wire.CallForgePull.Name, wire.CallForgeComment.Name, wire.CallForgeLabels.Name, wire.CallForgeLabel.Name:
+	case wire.CallForgeIssue.Name, wire.CallForgePull.Name, wire.CallForgeComment.Name, wire.CallForgeLabels.Name, wire.CallForgeLabel.Name, wire.CallForgeRelease.Name:
 		ref, err := wire.ParseRef(scope.Node.Ref)
 		if err != nil {
 			return projectForgeDestination{}, fail(invalidParams, "Give a valid forge item reference.")
@@ -64,7 +101,7 @@ func findConfiguredWorkDestination(project *records.Project, scope *projectForge
 			return projectForgeDestination{}, nil
 		}
 		provider, repository = ref.Provider, ref.Topic
-	case wire.CallForgeIssues.Name, wire.CallForgePulls.Name:
+	case wire.CallForgeIssues.Name, wire.CallForgePulls.Name, wire.CallForgeReleases.Name:
 	default:
 		return projectForgeDestination{}, nil
 	}
@@ -73,6 +110,7 @@ func findConfiguredWorkDestination(project *records.Project, scope *projectForge
 		entry := &project.Connectors[i]
 		candidate, ok := configuredForgeDestination(project, entry)
 		if !ok || provider != "" && (candidate.target.Provider != provider || candidate.target.Container != repository) ||
+			(operation == wire.CallForgeReleases.Name || operation == wire.CallForgeRelease.Name) && !wire.ConfiguredProjectReleaseForge(entry.Definition.Kind) ||
 			operation == wire.CallForgeIssues.Name && entry.Definition.Kind == "azuredevops" ||
 			operation == wire.CallForgePulls.Name && wire.ProjectIssueTracker(entry.Definition.Kind) ||
 			provider == "" && !configuredForgeIsPrimary(project, entry) {
@@ -164,7 +202,8 @@ func (s *Service) configuredForgeGrantLevel(project *records.Project, host strin
 
 func validConfiguredForgeOperation(operation *wire.ConnectorActionOperation) bool {
 	switch operation.Name {
-	case wire.CallForgeIssues.Name, wire.CallForgePulls.Name, wire.CallForgeIssue.Name, wire.CallForgePull.Name, wire.CallForgeLabels.Name:
+	case wire.CallForgeIssues.Name, wire.CallForgePulls.Name, wire.CallForgeIssue.Name, wire.CallForgePull.Name, wire.CallForgeLabels.Name,
+		wire.CallForgeRelease.Name, wire.CallForgeReleases.Name:
 		return !operation.Writes
 	case wire.CallForgeComment.Name, wire.CallForgeLabel.Name:
 		return operation.Writes

@@ -20,6 +20,8 @@ const projectActions = [
   { name: "forge/comment", label: "Comment on a pull request", item: "pr", writes: true },
   { name: "forge/labels", label: "List available labels" },
   { name: "forge/label", label: "Change labels", writes: true },
+  { name: "forge/releases", label: "List releases" },
+  { name: "forge/release", label: "Read a release", item: "release" },
 ] as const;
 
 const emailProjectActions = [
@@ -94,6 +96,9 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
   const forgeActions = projectActions.filter((action) => {
     if (action.name === "forge/checks") return github;
     if (action.name === "forge/label" || action.name === "forge/labels") return !github;
+    if (action.name === "forge/release" || action.name === "forge/releases") {
+      return chosen?.target.provider === "gitlab" || chosen?.target.provider === "forgejo";
+    }
     if (action.name === "forge/pull" || action.name === "forge/pulls") return !tracker;
     if (action.name === "forge/issue" || action.name === "forge/issues") return !azureRepos;
     return true;
@@ -107,7 +112,8 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
     itemKind && item ? `${itemKind === "pr" && chosen?.target.provider === "gitlab" ? "mr" : itemKind}:${keyed ? item.toUpperCase() : item}` : undefined;
   const validItem = itemKind === "thread" ? item.trim().startsWith(`${chosen?.target.container}/threads/`) :
     itemKind === "timestamp" ? /^[0-9]{1,12}\.[0-9]{6}$/.test(item.trim()) : itemKind === "template" ?
-      /^[a-z0-9_]{1,512}$/.test(item.trim()) : keyed ? /^[a-z0-9_]+-[1-9][0-9]*$/i.test(item) : /^[1-9][0-9]*$/.test(item);
+      /^[a-z0-9_]{1,512}$/.test(item.trim()) : itemKind === "release" ? /^\S+$/.test(item) :
+        keyed ? /^[a-z0-9_]+-[1-9][0-9]*$/i.test(item) : /^[1-9][0-9]*$/.test(item);
   const valid = !!chosen && !!action && (callerKind === "person" || !!caller.trim()) &&
     (mail ? !!folder.trim() : (!whatsApp || /^[0-9]{6,15}$/.test(folder.trim())) && (!itemKind || !item || validItem));
   const update = async (id: string, grant?: ConnectorActionGrant) => {
@@ -183,7 +189,8 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
             </select>
           </label>
           {itemKind && <label class="field">{itemKind === "thread" ? "Thread name" : itemKind === "timestamp" ? "Thread timestamp" :
-            itemKind === "template" ? "Template name" : itemKind === "pr" ? "Pull request number" : keyed ? "Issue key" : "Issue number"} (optional)
+            itemKind === "template" ? "Template name" : itemKind === "release" ? "Release tag" :
+              itemKind === "pr" ? "Pull request number" : keyed ? "Issue key" : "Issue number"} (optional)
             <input inputMode={!keyed && (itemKind === "pr" || itemKind === "issue") ? "numeric" : "text"} value={item} disabled={busy} onInput={(event) => setItem(event.currentTarget.value)} />
           </label>}
           {mail && <label class="field">Mailbox folder

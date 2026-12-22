@@ -3173,6 +3173,24 @@
       "description": "The control-plane Work API for an approved project GitHub source."
     },
     {
+      "name": "forge/projectRelease",
+      "description": "Read a release and its changes through the registered project repository.",
+      "x-capability": "forge.project/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeReleaseRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeReleaseDetail" } }
+    },
+    {
+      "name": "forge/projectReleases",
+      "description": "Read releases through the registered project repository.",
+      "x-capability": "forge.project/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeReleasesRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeReleases" } }
+    },
+    {
       "name": "governance/approvals",
       "x-capability": "governance/1",
       "description": "An admin's (#2019, M5): every approval.",

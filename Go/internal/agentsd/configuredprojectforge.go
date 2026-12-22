@@ -72,6 +72,8 @@ func (d *Daemon) runConfiguredProjectForge(ctx context.Context, folder string, d
 		return d.configuredProjectForgeComment(ctx, forge, call, check)
 	case wire.CallForgeLabels.Name, wire.CallForgeLabel.Name:
 		return d.configuredProjectForgeLabels(ctx, forge, call, check)
+	case wire.CallForgeRelease.Name, wire.CallForgeReleases.Name:
+		return configuredProjectForgeReleases(ctx, forge, scope, call, check)
 	default:
 		return nil, Invalid("That operation is unavailable for this project forge connection.")
 	}
