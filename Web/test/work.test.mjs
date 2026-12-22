@@ -423,7 +423,7 @@ test("a next page a forge could not read keeps the rows and the cursor, and says
   l.lists.value = [{ host: "mac", items: [item(1)], cursor: "next", errors: [] }];
   let answer = { items: [], errors: [{ forge: "github", message: "GitHub said 502" }] };
   // Each machine's next page in one call (#5592).
-  const store = { link: { call: async (method, params) => {
+  const store = { shownProject: { value: "" }, link: { call: async (method, params) => {
     assert.equal(method, "forge/listAll");
     assert.deepEqual(params.pages, [{ machine: "mac", cursor: "next" }]);
     return { lists: [{ machine: "mac", machineName: "Mac", list: answer }], unreached: [], notAsked: 0 };
