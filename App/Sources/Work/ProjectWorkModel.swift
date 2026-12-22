@@ -76,7 +76,12 @@ extension AppModel {
     /// The lists of a window of its own (#8762): made once a project, and kept while the app runs,
     /// so a window opened again finds its lists as it left them.
     func workLists(for window: FolderWindowState) -> WorkLists {
-        let project = workProject(of: window)
+        workLists(for: workProject(of: window))
+    }
+
+    /// A project's Work lists (#8762, #10012): the new main window's project filter shares them with
+    /// the project's window.
+    func workLists(for project: WorkList.Project) -> WorkLists {
         if let lists = projectWorkLists[project.id] { return lists }
         let lists = WorkLists(project: project, sharing: workLists)
         projectWorkLists[project.id] = lists

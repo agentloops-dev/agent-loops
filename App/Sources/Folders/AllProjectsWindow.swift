@@ -44,7 +44,8 @@ extension FocusedValues {
 /// has the sessions of all projects, newest first; a row is a dot and the title (#9832), and its
 /// project is in the help tag. A picked session's chat shows in the detail, as in a session's
 /// own window (#826). The Messages row opens today's Messages under the project filter (#10011); the
-/// Machines row opens the list of machines across projects.
+/// Work row opens Next, Issues and Pull requests under it (#10012); the Machines row opens the list
+/// of machines across projects.
 ///
 /// With `locked`, it is that project's window (#10010): the same layout, the filter locked to the
 /// project, and Pinned and Recent of the project only.
@@ -65,6 +66,8 @@ struct AllProjectsWindow: View {
     @State private var projectFilter: ProjectWindowKey?
     @State private var machineFind = ""
     @State private var machine: MachineRef?
+    /// Work's tab (#10012), kept with the window and across filters.
+    @SceneStorage("allProjectsWindow.workTab") private var workTab = WorkList.Kind.next
     /// The picked session's own page of its transcript, as a session's own window has.
     @State private var chat: PoppedChat?
     @State private var frame = SidebarFrame(defaults: nil, initiallyOpen: false)
@@ -179,6 +182,7 @@ struct AllProjectsWindow: View {
 
     private var windowTitle: String {
         if pick == .messages { return MessagesList.title }
+        if case .work = pick { return MainWindowWork.title }
         if pick == .allMachines { return machine.map(model.hosts.label) ?? "Machines" }
         return agent?.title ?? (locked == nil ? AllProjectsSidebar.title : filterName)
     }
@@ -187,6 +191,8 @@ struct AllProjectsWindow: View {
     private var detail: some View {
         if pick == .messages {
             AllProjectsMessagesPage(filter: activeFilter).id(activeFilter)
+        } else if case .work = pick {
+            MainWindowWorkPage(filter: activeFilter, tab: $workTab).id(activeFilter)
         } else if pick == .allMachines {
             MainWindowMachines(filter: activeFilter, find: $machineFind, machine: $machine)
         } else if let chat, agent != nil {
@@ -330,6 +336,15 @@ private struct AllProjectsSidebarList: View {
             }
             .listRowInsets(EdgeInsets())
             .tag(SidebarItem.messages)
+            // One row for Work (#10012): its tabs are on its page, so the tag names no list.
+            PaperRow(MainWindowWork.title) {
+                PaperRowIcon(icon: "list.number")
+            } trailing: {
+                EmptyView()
+            }
+            .help(MainWindowWork.help)
+            .listRowInsets(EdgeInsets())
+            .tag(SidebarItem.work(.next))
             PaperRow("Machines") {
                 PaperRowIcon(icon: "server.rack")
             } trailing: {
