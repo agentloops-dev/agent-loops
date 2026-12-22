@@ -1,5 +1,5 @@
-/* The prompt bar, as the window's (#108): where and labels over the input on the left, the runtime
-   on the right; attach and send inside the input; the runtime's menus under it. */
+/* The prompt bar, as the window's (#108, #10126): work refs over the box; attach, the field and the
+   one action inside it; where and the runtime under it; the runtime's menus under that. */
 .bar { display: flex; flex-direction: column; gap: 10px; }
 /* Why the session waits for a place (#8318), as on the Mac: fine, in the warning tint, one line. */
 .bar-notice .capacity-wait { display: block; min-width: 0; font-size: var(--type-fine); color: var(--tint-warning); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -11,7 +11,6 @@
 .prompt {
   display: flex;
   flex-direction: column;
-  min-height: 94px;
   max-height: min(50vh, 24rem);
   background: var(--paper-raised);
   border: 1px solid var(--paper-rule);
@@ -19,8 +18,24 @@
   padding: 12px 12px 12px 14px;
 }
 
-.prompt-field { display: flex; flex: 1 1 auto; min-height: 0; align-items: stretch; }
-.prompt-actions { display: flex; flex: none; align-items: center; gap: 8px; padding-top: 6px; }
+/* One visible line: Attach, the field and the action in one row. Two or more (a line break, or
+   words that wrap): the field on top, Attach and the action under it in the same box (#10126).
+   The same elements in both, so the field keeps focus and Tab keeps its order. */
+.prompt-compose {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-s);
+  row-gap: var(--space-s);
+  min-height: 0;
+}
+.prompt-compose > .attach { grid-column: 1; grid-row: 1; }
+.prompt-field { grid-column: 2; grid-row: 1; display: flex; min-height: 0; align-items: stretch; }
+.prompt-actions { grid-column: 3; grid-row: 1; display: flex; align-items: center; gap: var(--space-s); }
+.prompt-compose.stacked > .prompt-field { grid-column: 1 / -1; }
+.prompt-compose.stacked > .attach, .prompt-compose.stacked > .prompt-actions { grid-row: 2; }
+/* Under the box: Project, Machine and Worktree on the left; the runtime and its options on the right. */
+.prompt-under { display: flex; align-items: center; gap: var(--space-s); flex-wrap: wrap; min-width: 0; }
 
 /* The runtime's commands and the host's files, over the field (CommandList, MentionList; #255). */
 .completions { list-style: none; margin: 0 0 8px; padding: 6px; max-height: 220px; overflow-y: auto;
@@ -33,7 +48,6 @@
 .prompt textarea {
   flex: 1;
   min-width: 0;
-  min-height: 2.8em;
   max-height: min(40vh, 18rem);
   box-sizing: border-box;
   border: none;
@@ -55,8 +69,6 @@
 }
 .send { background: var(--paper-raised); color: var(--accent); border-color: var(--line-accent); }
 .send.stop { color: var(--paper-ink); border-color: var(--paper-rule); }
-/* Send (or Stop) at the right of the action row, Attach at the left, as on the Mac and the Remote (#2751). */
-.prompt-actions .send { margin-left: auto; }
 
 /* Wrapped, not scrolled: a tab out of sight behind a scroll says nothing of itself (#2940). */
 .files .tabs { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; padding: 6px 0; }

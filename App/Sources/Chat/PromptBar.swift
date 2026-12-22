@@ -194,7 +194,10 @@ struct PromptBar: View {
             if !preparing.isEmpty {
                 FieldNote(tone: .neutral, text: PromptWords.preparing(preparing))
             }
-            field
+            VStack(alignment: .leading, spacing: Paper.Space.s) {
+                field
+                placeRow
+            }
             if !isNew, !optionsInBar {
                 options
             }
@@ -362,7 +365,7 @@ struct PromptBar: View {
     // MARK: The folder, and what runs in it
 
     /// Over the field once it has started, as before it did (#10093): its work refs on the
-    /// left, context and Charge to on the right. Where it runs is in the row of tools under the field.
+    /// left, context and Charge to on the right. Where it runs is in the row under the box (#10126).
     private var whereAndWhat: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let agent {
@@ -537,131 +540,13 @@ struct PromptBar: View {
                                     if let index = attachments.firstIndex(where: { $0.id == copy.id }) { attachments[index] = copy }
                                 })
             }
-            // Voice mode (#2322) takes only the field's place: the pills stay, to change an
-            // option while it listens (Alex, 2026-10-29).
-            if voiceIsOn {
-                VoiceSpeechPrompt()
-                    .frame(minHeight: 44, alignment: .topLeading)
-                    // Left before its first words: a new session's voice mode ends (#2388).
-                    .onDisappear { if agent == nil { VoiceMode.shared.leave(nil) } }
-            } else {
-                // No `selection:` binding (#6878): it trails the typing by one update, and each
-                // redraw while the agent works put that old place back, so the cursor jumped
-                // back a few letters. Dictation reads the field editor instead.
-                TextField(placeholder, text: $text, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .appText(.reading)
-                    // The bar starts at one line and grows to 10, then scrolls (#8745).
-                    .lineLimit(1...10)
-                    .overlay(alignment: .topLeading) { HeardUnderline(dictation: dictation, text: text) }
-                    .focused($focused)
-                    // ⌘V attaches pictures and files too, and still pastes the words (#396).
-                    .modifier(PastesIntoPrompt(isFocused: focused, attachFile: attach,
-                                               attachPicture: attachPicture))
-                    // The wheel over a long prompt scrolls the prompt, not the chat (#6887).
-                    .modifier(ScrollsLongPrompt())
-                    // Held, words and all, while they start an agent (#87).
-                    .disabled(agent == nil && model.isStarting)
-                    // Return sends. Shift-Return and Option-Return break the line (#377,
-                    // #1514), put in here: the field editor takes Shift-Return for Return.
-                    .onKeyPress(.return, phases: .down) { press in
-                        guard PromptReturn(option: press.modifiers.contains(.option),
-                                           shift: press.modifiers.contains(.shift)) == .send else {
-                            guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return .ignored }
-                            editor.insertNewlineIgnoringFieldEditor(nil)
-                            return .handled
-                        }
-                        // While the list is up, Return takes the command rather than
-                        // sending a half-typed one.
-                        if isCompleting || isMentioning {
-                            acceptSelected()
-                        } else {
-                            send()
-                        }
-                        return .handled
-                    }
-                    .onKeyPress(.tab) {
-                        if isCompleting || isMentioning {
-                            acceptSelected()
-                            return .handled
-                        }
-                        // Tab takes what is being offered, the way it does everywhere else
-                        // something is written ahead of you.
-                        guard suggestion != nil else { return .ignored }
-                        takeSuggestion()
-                        return .handled
-                    }
-                    .onKeyPress(.downArrow) {
-                        if isCompleting {
-                            selectedCommand = min(selectedCommand + 1, matchingCommands.count - 1)
-                            return .handled
-                        }
-                        if isMentioning {
-                            selectedMention = min(selectedMention + 1, mentions.count - 1)
-                            return .handled
-                        }
-                        // The prompts sent before, as a terminal gives back its commands (#1551).
-                        if let step = PromptHistory.recall(.down, text: text, sent: sentPrompts, at: recalled) {
-                            text = step.text
-                            recalled = step.at
-                            return .handled
-                        }
-                        return .ignored
-                    }
-                    .onKeyPress(.upArrow) {
-                        if isCompleting {
-                            selectedCommand = max(selectedCommand - 1, 0)
-                            return .handled
-                        }
-                        if isMentioning {
-                            selectedMention = max(selectedMention - 1, 0)
-                            return .handled
-                        }
-                        // The prompts sent before, as a terminal gives back its commands (#1551).
-                        if let step = PromptHistory.recall(.up, text: text, sent: sentPrompts, at: recalled) {
-                            text = step.text
-                            recalled = step.at
-                            return .handled
-                        }
-                        return .ignored
-                    }
-                    .onKeyPress(.escape) {
-                        if isCompleting {
-                            dismissedCommandTerm = commandQuery?.term
-                            return .handled
-                        }
-                        if isMentioning {
-                            dismissedMentionTerm = mentionQuery?.term
-                            return .handled
-                        }
-                        // Put it away, and it stays away until the next turn ends.
-                        guard suggestion != nil else { return .ignored }
-                        dismissedSuggestions = true
-                        return .handled
-                    }
-                    .onChange(of: text) {
-                        selectedCommand = 0
-                        selectedMention = 0
-                        if dismissedCommandTerm != commandQuery?.term { dismissedCommandTerm = nil }
-                        if dismissedMentionTerm != mentionQuery?.term { dismissedMentionTerm = nil }
-                        updateMentions()
-                        // Typed while dictating: theirs, and never written over (#427).
-                        dictation.edited(text)
-                        // Auto picks the persona the words name (#4559).
-                        if isNew { model.draftPromptChanged(text) }
-                        // Typing is a prompt coming (#183).
-                        if !text.isEmpty, let id = agent?.id { Task { await model.prewarm(id, .typing) } }
-                    }
-                    // The person moved the cursor while dictating: the next words go there.
-                    .onReceive(NotificationCenter.default.publisher(for: NSTextView.didChangeSelectionNotification)) { note in
-                        guard dictation.isListening, focused, let editor = note.object as? NSTextView,
-                              let range = FieldEditorCursor.range(of: editor, in: text) else { return }
-                        dictation.selected(range)
-                    }
-                    .frame(minHeight: 24, alignment: .topLeading)
+            // One visible line: Attach, the field and the actions on one row; two or more,
+            // the actions under the words, in the same box (#10126).
+            PromptComposerLayout(hasLineBreak: !voiceIsOn && text.contains("\n")) {
+                attachButton
+                input
+                actions
             }
-
-            tools
         }
         // The bar's padding is 10 × 12 (#8582).
         .padding(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
@@ -678,44 +563,149 @@ struct PromptBar: View {
         .onChange(of: attachments, initial: true) { draftAttachmentsChanged() }
     }
 
-    /// The approved bar's one row of tools (#8582, #8745): Attach, the model and level pills
-    /// and the context meter, then Dictate and Send at the right. While the agent works, the
-    /// same place is Stop, or Queue once something is typed (#10122).
-    private var tools: some View {
+    /// The field, or voice mode's words in its place.
+    @ViewBuilder private var input: some View {
+        // Voice mode (#2322) takes only the field's place: the pills stay, to change an
+        // option while it listens (Alex, 2026-10-29).
+        if voiceIsOn {
+            VoiceSpeechPrompt()
+                .frame(minHeight: 44, alignment: .topLeading)
+                // Left before its first words: a new session's voice mode ends (#2388).
+                .onDisappear { if agent == nil { VoiceMode.shared.leave(nil) } }
+        } else {
+            // No `selection:` binding (#6878): it trails the typing by one update, and each
+            // redraw while the agent works put that old place back, so the cursor jumped
+            // back a few letters. Dictation reads the field editor instead.
+            TextField(placeholder, text: $text, axis: .vertical)
+                .textFieldStyle(.plain)
+                .appText(.reading)
+                // The bar starts at one line and grows to 10, then scrolls (#8745).
+                .lineLimit(1...10)
+                .overlay(alignment: .topLeading) { HeardUnderline(dictation: dictation, text: text) }
+                .focused($focused)
+                // ⌘V attaches pictures and files too, and still pastes the words (#396).
+                .modifier(PastesIntoPrompt(isFocused: focused, attachFile: attach,
+                                           attachPicture: attachPicture))
+                // The wheel over a long prompt scrolls the prompt, not the chat (#6887).
+                .modifier(ScrollsLongPrompt())
+                // Held, words and all, while they start an agent (#87).
+                .disabled(agent == nil && model.isStarting)
+                // Return sends. Shift-Return and Option-Return break the line (#377,
+                // #1514), put in here: the field editor takes Shift-Return for Return.
+                .onKeyPress(.return, phases: .down) { press in
+                    guard PromptReturn(option: press.modifiers.contains(.option),
+                                       shift: press.modifiers.contains(.shift)) == .send else {
+                        guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return .ignored }
+                        editor.insertNewlineIgnoringFieldEditor(nil)
+                        return .handled
+                    }
+                    // While the list is up, Return takes the command rather than
+                    // sending a half-typed one.
+                    if isCompleting || isMentioning {
+                        acceptSelected()
+                    } else {
+                        send()
+                    }
+                    return .handled
+                }
+                .onKeyPress(.tab) {
+                    if isCompleting || isMentioning {
+                        acceptSelected()
+                        return .handled
+                    }
+                    // Tab takes what is being offered, the way it does everywhere else
+                    // something is written ahead of you.
+                    guard suggestion != nil else { return .ignored }
+                    takeSuggestion()
+                    return .handled
+                }
+                .onKeyPress(.downArrow) {
+                    if isCompleting {
+                        selectedCommand = min(selectedCommand + 1, matchingCommands.count - 1)
+                        return .handled
+                    }
+                    if isMentioning {
+                        selectedMention = min(selectedMention + 1, mentions.count - 1)
+                        return .handled
+                    }
+                    // The prompts sent before, as a terminal gives back its commands (#1551).
+                    if let step = PromptHistory.recall(.down, text: text, sent: sentPrompts, at: recalled) {
+                        text = step.text
+                        recalled = step.at
+                        return .handled
+                    }
+                    return .ignored
+                }
+                .onKeyPress(.upArrow) {
+                    if isCompleting {
+                        selectedCommand = max(selectedCommand - 1, 0)
+                        return .handled
+                    }
+                    if isMentioning {
+                        selectedMention = max(selectedMention - 1, 0)
+                        return .handled
+                    }
+                    // The prompts sent before, as a terminal gives back its commands (#1551).
+                    if let step = PromptHistory.recall(.up, text: text, sent: sentPrompts, at: recalled) {
+                        text = step.text
+                        recalled = step.at
+                        return .handled
+                    }
+                    return .ignored
+                }
+                .onKeyPress(.escape) {
+                    if isCompleting {
+                        dismissedCommandTerm = commandQuery?.term
+                        return .handled
+                    }
+                    if isMentioning {
+                        dismissedMentionTerm = mentionQuery?.term
+                        return .handled
+                    }
+                    // Put it away, and it stays away until the next turn ends.
+                    guard suggestion != nil else { return .ignored }
+                    dismissedSuggestions = true
+                    return .handled
+                }
+                .onChange(of: text) {
+                    selectedCommand = 0
+                    selectedMention = 0
+                    if dismissedCommandTerm != commandQuery?.term { dismissedCommandTerm = nil }
+                    if dismissedMentionTerm != mentionQuery?.term { dismissedMentionTerm = nil }
+                    updateMentions()
+                    // Typed while dictating: theirs, and never written over (#427).
+                    dictation.edited(text)
+                    // Auto picks the persona the words name (#4559).
+                    if isNew { model.draftPromptChanged(text) }
+                    // Typing is a prompt coming (#183).
+                    if !text.isEmpty, let id = agent?.id { Task { await model.prewarm(id, .typing) } }
+                }
+                // The person moved the cursor while dictating: the next words go there.
+                .onReceive(NotificationCenter.default.publisher(for: NSTextView.didChangeSelectionNotification)) { note in
+                    guard dictation.isListening, focused, let editor = note.object as? NSTextView,
+                          let range = FieldEditorCursor.range(of: editor, in: text) else { return }
+                    dictation.selected(range)
+                }
+                .frame(minHeight: 24, alignment: .topLeading)
+        }
+    }
+
+    /// Attach, at the left of the box in both of its layouts (#10126).
+    private var attachButton: some View {
+        Button(action: chooseAttachment) {
+            Image(icon: "paperclip")
+                .glyph(size: 16)
+        }
+        .paperIconButton()
+        // No ⇧⌘A as the spec has it: that is File ▸ Add Folder (`MenuKeys.addFolder`).
+        .help("Attach a file or a picture")
+        .accessibilityLabel("Attach")
+    }
+
+    /// Dictate, Voice mode and one action at the right of the box (#10126): Send when it does
+    /// not work; while it works, Stop with nothing typed, else Queue (#10122).
+    private var actions: some View {
         HStack(spacing: 8) {
-            Button(action: chooseAttachment) {
-                Image(icon: "paperclip")
-                    .glyph(size: 16)
-            }
-            .paperIconButton()
-            // No ⇧⌘A as the spec has it: that is File ▸ Add Folder (`MenuKeys.addFolder`).
-            .help("Attach a file or a picture")
-            .accessibilityLabel("Attach")
-
-            if isNew {
-                PromptPillRow {
-                    if let newSessionControls { newSessionControls } else { startInPill }
-                    // Reach is under the Worktree pill (#10093), in a folder that is not a
-                    // repository too.
-                    worktreeChooser
-                }
-                Spacer(minLength: 0)
-                draftRuntimeControls
-                draftOptionsButton
-            } else if let agent {
-                // The same layout once it has started (#10093): where it runs on the left,
-                // said, with the worktree the one place still chosen; its runtime and options
-                // on the right.
-                PromptPillRow {
-                    sessionPlacePills(agent)
-                }
-                Spacer(minLength: 0)
-                runtimeLabel(agent)
-                if optionsInBar { sessionOptionsButton(agent) }
-            } else {
-                Spacer(minLength: 0)
-            }
-
             dictateButton
             VoiceModeButton(agentID: agent?.id, vocabulary: { speechSeeds }, send: sendSpoken, borderless: true)
 
@@ -735,6 +725,31 @@ struct PromptBar: View {
         }
     }
 
+    /// Under the box (#10126): where it runs on the left (Project, Machine, Worktree), its
+    /// runtime and options on the right, the same before and after it starts (#10093).
+    private var placeRow: some View {
+        HStack(spacing: 8) {
+            if isNew {
+                PromptPillRow {
+                    if let newSessionControls { newSessionControls } else { startInPill }
+                    // Reach is under the Worktree pill (#10093), in a folder that is not a
+                    // repository too.
+                    worktreeChooser
+                }
+                Spacer(minLength: 0)
+                draftRuntimeControls
+                draftOptionsButton
+            } else if let agent {
+                PromptPillRow {
+                    sessionPlacePills(agent)
+                }
+                Spacer(minLength: 0)
+                runtimeLabel(agent)
+                if optionsInBar { sessionOptionsButton(agent) }
+            }
+        }
+    }
+
     /// The folder pill of a new session in a project's window (#8746): Start in (⌃⌘P).
     @ViewBuilder private var startInPill: some View {
         if agent == nil, folderIsFixed, let startIn, let key = folderKey {
@@ -742,7 +757,7 @@ struct PromptBar: View {
         }
     }
 
-    /// Whether the model and level pills are in the bar's row of tools: when there are pills to
+    /// Whether the model and level pills are in the row under the box: when there are pills to
     /// show. A note (loading, failed) stays under the bar.
     private var optionsInBar: Bool {
         if case .controls = controlsState { return true }

@@ -95,7 +95,10 @@ struct PromptBar: View {
                     .transition(.opacity)
             }
             if isShowingEverything { OptionsNote(state: model.controlsState(for: agent)) }
-            field
+            VStack(alignment: .leading, spacing: Paper.Space.s) {
+                field
+                if isShowingEverything { placeRow }
+            }
         }
         // The same column the transcript draws in, so the bar's edges track its edges
         // at every width, as on the Mac (FR-020, FR-021).
@@ -185,176 +188,188 @@ struct PromptBar: View {
                                 capabilities: model.promptCapabilities(for: agent.runtimeID),
                                 runtime: model.promptRuntimeName(for: agent.runtimeID))
             }
-            // Voice mode (#2322) takes only the field's place: the options stay, to change
-            // one while it listens, as on the Mac (Alex, 2026-10-29).
-            HStack(alignment: .top, spacing: Paper.Space.xs) {
-                if voiceIsOn {
-                    VoiceSpeechPrompt()
-                        .frame(minHeight: 44, alignment: .topLeading)
-                } else {
-                    TextField(policyRefusal ?? PromptWords.placeholder(for: agent), text: $text, selection: $selection, axis: .vertical)
-                        .textFieldStyle(.plain)
-                        .appText(.reading)
-                        .lineLimit(2...8)
-                        .overlay(alignment: .topLeading) { HeardUnderline(dictation: dictation, text: text) }
-                        .focused($focused)
-                        .onChange(of: focused) { _, now in model.isTyping = now }
-                        // ⌘V of a picture from an iPad's keyboard attaches it (#396).
-                        .modifier(PastesPictures(attachments: $attachments, refusal: $attachRefusal))
-                        .accessibilityLabel("What to say to \(agent.title ?? "this agent")")
-                        // The Mac's keys, from an iPad's keyboard. SwiftUI hands these over from
-                        // a hardware keyboard only, so the on-screen one is left as iOS has it:
-                        // Return is a new line and Send is the button. From a hardware keyboard,
-                        // Return sends, and Shift-Return and Option-Return are a new line (#377, #1514).
-                        .onKeyPress(.return, phases: .down) { press in
-                            guard PromptReturn(option: press.modifiers.contains(.option),
-                                               shift: press.modifiers.contains(.shift)) == .send else { return .ignored }
-                            if isCompleting || isMentioning { acceptSelected() } else { send() }
-                            return .handled
-                        }
-                        .onKeyPress(.tab) {
-                            if isCompleting || isMentioning {
-                                acceptSelected()
-                                return .handled
-                            }
-                            guard let suggestion else { return .ignored }
-                            take(suggestion)
-                            return .handled
-                        }
-                        .onKeyPress(.downArrow) {
-                            if isCompleting {
-                                selectedCommand = min(selectedCommand + 1, matchingCommands.count - 1)
-                                return .handled
-                            }
-                            if isMentioning {
-                                selectedMention = min(selectedMention + 1, mentions.count - 1)
-                                return .handled
-                            }
-                            // The prompts sent before, as a terminal gives back its commands (#1551).
-                            if let step = PromptHistory.recall(.down, text: text, sent: sentPrompts, at: recalled) {
-                                text = step.text
-                                recalled = step.at
-                                return .handled
-                            }
-                            return .ignored
-                        }
-                        .onKeyPress(.upArrow) {
-                            if isCompleting {
-                                selectedCommand = max(selectedCommand - 1, 0)
-                                return .handled
-                            }
-                            if isMentioning {
-                                selectedMention = max(selectedMention - 1, 0)
-                                return .handled
-                            }
-                            // The prompts sent before, as a terminal gives back its commands (#1551).
-                            if let step = PromptHistory.recall(.up, text: text, sent: sentPrompts, at: recalled) {
-                                text = step.text
-                                recalled = step.at
-                                return .handled
-                            }
-                            return .ignored
-                        }
-                        .onKeyPress(.escape) {
-                            if isCompleting {
-                                dismissedCommandTerm = commandQuery?.term
-                                return .handled
-                            }
-                            if isMentioning {
-                                dismissedMentionTerm = mentionQuery?.term
-                                return .handled
-                            }
-                            guard suggestion != nil else { return .ignored }
-                            dismissedSuggestions = true
-                            return .handled
-                        }
-                        .frame(minHeight: 44, alignment: .topLeading)
-                }
-                DictateButton(dictation: dictation, begin: beginDictation, send: send)
-                VoiceModeButton(agentID: agent.id, vocabulary: { speechSeeds }) { words, stopping in
-                    if let stopping { await model.stop(stopping) }
-                    return await model.send(words, to: agent.id, voice: true) ? agent.id : nil
-                }
-            }
-            .controlSize(.small)
-
-            HStack(spacing: Paper.Space.xs) {
+            // One visible line: Attach, the field and the actions on one row; two or more,
+            // the actions under the words, in the same box, as on the Mac (#10126).
+            PromptComposerLayout(hasLineBreak: !voiceIsOn && text.contains("\n"), spacing: Paper.Space.xs) {
                 AttachButton(attachments: $attachments, refusal: $attachRefusal)
-                if isShowingEverything {
-                    // The same row as New Session's (#10093): where it runs, said, on the
-                    // left; its runtime and options on the right.
-                    PromptPillRow {
-                        SessionPlaceChips(agent: agent) {
-                            focused = false
-                            showingReach = true
-                        }
-                    }
-                    .menuStyle(.button)
-                    .buttonStyle(.plain) // design-token-ignore button-style: StartChip draws the placement labels.
-                    Text(PromptWords.runtimeName(agent, accounts: model.accountProfiles))
-                        .appText(.fine)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .accessibilityLabel("Runtime: \(PromptWords.runtimeName(agent, accounts: model.accountProfiles))")
-                    optionsButton
-                } else {
-                    Spacer(minLength: 0)
-                }
-
-                // Voice mode's Stop is where send and stop are, as on the Mac (Alex, 2026-10-29).
-                // While it works and nothing is typed, send is stop. Type and it is send
-                // again, queueing what is typed for when the turn ends.
-                if voiceIsOn {
-                    VoiceStopButton()
-                } else if model.canStop(agent), !model.isStale(agent), text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                   sending == 0 {
-                    let acting = model.acting(agent.id)
-                    Button {
-                        Task { await model.stop(agent.id) }
-                    } label: {
-                        Group {
-                            if acting == .stop {
-                                ProgressView()
-                            } else {
-                                Image(icon: PromptWords.stopSymbol)
-                                    .appText(.reading).fontWeight(.semibold)
-                            }
-                        }
-                        .frame(width: 22, height: 22)
-                    }
-                    .buttonStyle(.paper)
-                    .buttonBorderShape(.circle)
-                    // Held while something else is on its way to this agent. Not while it is Stop: (#87).
-                    // the one that went stays bright, as on the answer cards (#86), and the
-                    // model refuses a second press.
-                    .disabled(acting != nil && acting != .stop)
-                    .help(PromptWords.stopHelp)
-                    .accessibilityLabel("Stop")
-                    .accessibilityValue(acting == .stop ? Telling.words(doing: "Stopping", host: model.answerRecipient(agent.id)) : "")
-                } else {
-                    // No spinner: the prompt is in the chat at once, as the person's bubble (#4814).
-                    Button(action: send) {
-                        Image(icon: PromptWords.sendSymbol(willQueue: willQueue))
-                            .appText(.reading).fontWeight(.semibold)
-                            .frame(width: 22, height: 22)
-                    }
-                    .buttonStyle(.paperProminent)
-                    .buttonBorderShape(.circle)
-                    // Bright while a send is on its way, as the answer that went stays bright
-                    // on the cards (#86); `send()` refuses an empty field.
-                    .disabled(!canSend && sending == 0)
-                    .accessibilityLabel(PromptWords.sendLabel(willQueue: willQueue))
-                    // No line above the field (#5856): VoiceOver still hears that it is on its way.
-                    .accessibilityValue(sending > 0 ? Telling.words(doing: "Sending", host: model.answerRecipient(agent.id)) : "")
-                    .accessibilityHint(willQueue ? PromptWords.sendHelp(willQueue: true) : "")
-                }
+                input
+                actions
             }
             // Each button is drawn small, at 32, and takes a 44 pt tap (#2897, #9233).
             .controlSize(.small)
         }
         .padding(Paper.Space.m)
-        .frame(minHeight: 94, alignment: .topLeading)
         .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.floating))
+    }
+
+    /// The field, or voice mode's words in its place (#2322): the options stay under the box,
+    /// to change one while it listens, as on the Mac (Alex, 2026-10-29).
+    @ViewBuilder private var input: some View {
+        if voiceIsOn {
+            VoiceSpeechPrompt()
+                .frame(minHeight: 44, alignment: .topLeading)
+        } else {
+            TextField(policyRefusal ?? PromptWords.placeholder(for: agent), text: $text, selection: $selection, axis: .vertical)
+                .textFieldStyle(.plain)
+                .appText(.reading)
+                // One line to start, as on the Mac; it grows to 8, then scrolls (#10126).
+                .lineLimit(1...8)
+                .overlay(alignment: .topLeading) { HeardUnderline(dictation: dictation, text: text) }
+                .focused($focused)
+                .onChange(of: focused) { _, now in model.isTyping = now }
+                // ⌘V of a picture from an iPad's keyboard attaches it (#396).
+                .modifier(PastesPictures(attachments: $attachments, refusal: $attachRefusal))
+                .accessibilityLabel("What to say to \(agent.title ?? "this agent")")
+                // The Mac's keys, from an iPad's keyboard. SwiftUI hands these over from
+                // a hardware keyboard only, so the on-screen one is left as iOS has it:
+                // Return is a new line and Send is the button. From a hardware keyboard,
+                // Return sends, and Shift-Return and Option-Return are a new line (#377, #1514).
+                .onKeyPress(.return, phases: .down) { press in
+                    guard PromptReturn(option: press.modifiers.contains(.option),
+                                       shift: press.modifiers.contains(.shift)) == .send else { return .ignored }
+                    if isCompleting || isMentioning { acceptSelected() } else { send() }
+                    return .handled
+                }
+                .onKeyPress(.tab) {
+                    if isCompleting || isMentioning {
+                        acceptSelected()
+                        return .handled
+                    }
+                    guard let suggestion else { return .ignored }
+                    take(suggestion)
+                    return .handled
+                }
+                .onKeyPress(.downArrow) {
+                    if isCompleting {
+                        selectedCommand = min(selectedCommand + 1, matchingCommands.count - 1)
+                        return .handled
+                    }
+                    if isMentioning {
+                        selectedMention = min(selectedMention + 1, mentions.count - 1)
+                        return .handled
+                    }
+                    // The prompts sent before, as a terminal gives back its commands (#1551).
+                    if let step = PromptHistory.recall(.down, text: text, sent: sentPrompts, at: recalled) {
+                        text = step.text
+                        recalled = step.at
+                        return .handled
+                    }
+                    return .ignored
+                }
+                .onKeyPress(.upArrow) {
+                    if isCompleting {
+                        selectedCommand = max(selectedCommand - 1, 0)
+                        return .handled
+                    }
+                    if isMentioning {
+                        selectedMention = max(selectedMention - 1, 0)
+                        return .handled
+                    }
+                    // The prompts sent before, as a terminal gives back its commands (#1551).
+                    if let step = PromptHistory.recall(.up, text: text, sent: sentPrompts, at: recalled) {
+                        text = step.text
+                        recalled = step.at
+                        return .handled
+                    }
+                    return .ignored
+                }
+                .onKeyPress(.escape) {
+                    if isCompleting {
+                        dismissedCommandTerm = commandQuery?.term
+                        return .handled
+                    }
+                    if isMentioning {
+                        dismissedMentionTerm = mentionQuery?.term
+                        return .handled
+                    }
+                    guard suggestion != nil else { return .ignored }
+                    dismissedSuggestions = true
+                    return .handled
+                }
+        }
+    }
+
+    /// Under the box (#10126): where it runs, said, on the left; its runtime and options on
+    /// the right, the same row as New Session's (#10093).
+    private var placeRow: some View {
+        HStack(spacing: Paper.Space.xs) {
+            PromptPillRow {
+                SessionPlaceChips(agent: agent) {
+                    focused = false
+                    showingReach = true
+                }
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain) // design-token-ignore button-style: StartChip draws the placement labels.
+            Spacer(minLength: 0)
+            Text(PromptWords.runtimeName(agent, accounts: model.accountProfiles))
+                .appText(.fine)
+                .lineLimit(1)
+                .fixedSize()
+                .accessibilityLabel("Runtime: \(PromptWords.runtimeName(agent, accounts: model.accountProfiles))")
+            optionsButton
+        }
+        .controlSize(.small)
+    }
+
+    /// Dictate, Voice mode and one action at the right of the box (#10126).
+    private var actions: some View {
+    HStack(spacing: Paper.Space.xs) {
+            DictateButton(dictation: dictation, begin: beginDictation, send: send)
+            VoiceModeButton(agentID: agent.id, vocabulary: { speechSeeds }) { words, stopping in
+                if let stopping { await model.stop(stopping) }
+                return await model.send(words, to: agent.id, voice: true) ? agent.id : nil
+            }
+
+            // Voice mode's Stop is where send and stop are, as on the Mac (Alex, 2026-10-29).
+            // While it works and nothing is typed, send is stop. Type and it is send
+            // again, queueing what is typed for when the turn ends.
+            if voiceIsOn {
+                VoiceStopButton()
+            } else if model.canStop(agent), !model.isStale(agent), text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               sending == 0 {
+                let acting = model.acting(agent.id)
+                Button {
+                    Task { await model.stop(agent.id) }
+                } label: {
+                    Group {
+                        if acting == .stop {
+                            ProgressView()
+                        } else {
+                            Image(icon: PromptWords.stopSymbol)
+                                .appText(.reading).fontWeight(.semibold)
+                        }
+                    }
+                    .frame(width: 22, height: 22)
+                }
+                .buttonStyle(.paper)
+                .buttonBorderShape(.circle)
+                // Held while something else is on its way to this agent. Not while it is Stop: (#87).
+                // the one that went stays bright, as on the answer cards (#86), and the
+                // model refuses a second press.
+                .disabled(acting != nil && acting != .stop)
+                .help(PromptWords.stopHelp)
+                .accessibilityLabel("Stop")
+                .accessibilityValue(acting == .stop ? Telling.words(doing: "Stopping", host: model.answerRecipient(agent.id)) : "")
+            } else {
+                // No spinner: the prompt is in the chat at once, as the person's bubble (#4814).
+                Button(action: send) {
+                    // Queue has its own icon, as on the Mac (#10122).
+                    Image(icon: willQueue ? PromptWords.queueSymbol : PromptWords.sendSymbol(willQueue: false))
+                        .appText(.reading).fontWeight(.semibold)
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(.paperProminent)
+                .buttonBorderShape(.circle)
+                // Bright while a send is on its way, as the answer that went stays bright
+                // on the cards (#86); `send()` refuses an empty field.
+                .disabled(!canSend && sending == 0)
+                .accessibilityLabel(PromptWords.sendLabel(willQueue: willQueue))
+                // No line above the field (#5856): VoiceOver still hears that it is on its way.
+                .accessibilityValue(sending > 0 ? Telling.words(doing: "Sending", host: model.answerRecipient(agent.id)) : "")
+                .accessibilityHint(willQueue ? PromptWords.sendHelp(willQueue: true) : "")
+            }
+    }
     }
 
     /// Why nothing can be sent on the Mac's host now, in its organisation's words (#998). A

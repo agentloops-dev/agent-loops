@@ -4,9 +4,10 @@
 // is typed, Send is Stop; what is typed then is queued, and Send says so. The agent's suggestion
 // is the empty field's placeholder, taken with Tab and put away with Escape, as the window's.
 //
-// Laid out as the window's PromptBar (#108, #10093): where it works and its labels above the composer on
-// the left, the runtime above on the right, attachments above the field, and attach and send in
-// the bottom row. The runtime's menus stay under the composer.
+// Laid out as the window's PromptBar (#108, #10093, #10126): work refs above the box; attachments
+// above the field; Attach, the field and the one action (Send, Stop or Queue) in one row while the
+// words take one line, the action row under the words once they take two; where it works and the
+// runtime under the box. The runtime's menus stay under that.
 //
 // A `/` at the start of a word lists the runtime's commands, and an `@` the files the host finds
 // under the agent's folders (#255), over the field as the window's CommandList and MentionList:
@@ -15,10 +16,10 @@ import { giveBackInto, quoteInto } from "../model/promptQuote";
 import { recall } from "../model/promptHistory";
 import { carryOnOffers } from "../model/carryOn";
 import { useSignal } from "@preact/signals";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import type { ACPPromptCapabilities, Attachment, FileMentionDTO, SlashCommand, SuggestedPrompt, UUID } from "../protocol/generated";
-import { onTouchScreen, returnAction, sendHelp, sendLabel, stopHelp } from "../model/promptWords";
+import { onTouchScreen, promptStacks, returnAction, sendHelp, sendLabel, stopHelp } from "../model/promptWords";
 import { tellingWords, type AgentAct, type Store } from "../model/store";
 import { attach, pastedFiles, pastedWords, refusal, totalRefusal } from "../model/attachments";
 import { Telling } from "./Telling";
@@ -29,6 +30,16 @@ import { marked, pageColours, type MarkedPicture, type PictureMark } from "../mo
 
 /** A word typed quickly is one question to the host, not six, as the Remote's. */
 const mentionPause = 150;
+
+/** Measures the words on one line, in the field's font (#10126). */
+let measurer: CanvasRenderingContext2D | null | undefined;
+function oneLineWidth(words: string, field: HTMLTextAreaElement): number {
+  measurer ??= document.createElement("canvas").getContext("2d");
+  if (!measurer || !words) return 0;
+  const style = getComputedStyle(field);
+  measurer.font = style.font;
+  return measurer.measureText(words).width + (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+}
 
 export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName, onAttachments, disabled, send, recipient, starting = false, focusFirst = false, where, runtime, charge, workRefs, context, notice, onTyping, children,
   stop, acting, queues = false, suggestion, commands = [], findFiles, sent = [], carryOn }: {
@@ -99,12 +110,38 @@ export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName
   const putAway = useSignal<string | null>(null);
   const search = useRef(0);
 
-  useEffect(() => {
+  // One visible line: Attach, the field and the actions in one row; two or more, the actions
+  // under the words in the same box (#10126). Counted at the field's width in the one-line row,
+  // worked out from the box and the buttons, never from the layout chosen.
+  const compose = useRef<HTMLDivElement>(null);
+  const attachButton = useRef<HTMLButtonElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
+  const stacked = useSignal(false);
+  const measure = () => {
+    const box = compose.current;
+    const element = field.current;
+    if (!box || !element) return;
+    const gap = parseFloat(getComputedStyle(box).columnGap) || 0;
+    const inline = box.clientWidth - (attachButton.current?.offsetWidth ?? 0) - (actions.current?.offsetWidth ?? 0) - gap * 2;
+    const words = text.value || element.placeholder;
+    stacked.value = promptStacks(words, oneLineWidth(words, element), inline, stacked.value);
+  };
+
+  useLayoutEffect(() => {
+    measure();
     const element = field.current;
     if (!element) return;
     element.style.height = "auto";
     element.style.height = `${element.scrollHeight}px`;
-  }, [text.value]);
+  });
+
+  useEffect(() => {
+    const box = compose.current;
+    if (!box || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => measure());
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
 
   const command = commandQuery(text.value);
   const matching = command ? matchingCommands(command.term, commands) : [];
@@ -336,102 +373,109 @@ export function Prompt({ store, draftKey, placeholder, capabilities, runtimeName
             ))}
           </ul>
         )}
-        <div class="prompt-field">
-          {/* Never disabled: what is typed while the link is down is kept and sent once it's back (US7). */}
-          <textarea ref={field} aria-label="Prompt" autoFocus={takesFocus} enterkeyhint={onTouchScreen() ? "enter" : "send"} placeholder={offered ? `${offered.prompt}  (Tab)` : placeholder} rows={2} value={text.value}
-            readOnly={starting && sending.value}
-            onInput={(e) => {
-              text.value = (e.currentTarget as HTMLTextAreaElement).value;
-              selected.value = 0;
-              keep();
-              if (text.value) onTyping?.();
-            }}
-            onKeyDown={(e) => {
-              const field = e.currentTarget as HTMLTextAreaElement;
-              if (listing && !e.isComposing) {
-                // While the list is up, Return takes the command rather than sending a half-typed one.
-                if ((e.key === "Enter" && returnAction(e) === "send") || (e.key === "Tab" && !e.shiftKey)) {
-                  e.preventDefault();
-                  accept(chosenIndex);
-                  return;
-                }
-                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                  e.preventDefault();
-                  selected.value = Math.max(0, Math.min(listLength - 1, chosenIndex + (e.key === "ArrowDown" ? 1 : -1)));
-                  return;
-                }
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  putAway.value = listing === "commands" ? `/${command?.term}` : `@${mention?.term}`;
-                  return;
-                }
-              }
-              // The prompts sent before, as a terminal gives back its commands (#1551).
-              const step = (e.key === "ArrowUp" || e.key === "ArrowDown") && !e.isComposing && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey
-                ? recall(e.key === "ArrowUp" ? "up" : "down", text.value, sent, recalled.value) : null;
-              if (step) {
-                e.preventDefault();
-                text.value = step.text;
-                recalled.value = step.at;
-                keep();
-                return;
-              }
-              if (e.key === "Enter" && !e.isComposing) {
-                e.preventDefault();
-                if (returnAction(e) === "send") {
-                  void submit();
-                } else if (!field.readOnly) {
-                  // Put in by hand: not every browser breaks the line for Option- or Shift-Return itself.
-                  field.setRangeText("\n", field.selectionStart, field.selectionEnd, "end");
-                  text.value = field.value;
-                  keep();
-                }
-              } else if (e.key === "Tab" && !e.shiftKey && offered) {
-                // Taken into the field, not sent: sending it is still the person's move.
-                e.preventDefault();
-                text.value = offered.prompt;
-                keep();
-              } else if (e.key === "Escape" && offered) {
-                dismissed.value = offered.id;
-              }
-            }}
-            onPaste={(e) => {
-              // Pictures and files attach, as dropped or picked ones do (#396); words copied with
-              // them still go into the field, so the paste is only held back when there are none.
-              const files = pastedFiles(e.clipboardData);
-              if (files.length && !disabled) {
-                if (!pastedWords(e.clipboardData)) e.preventDefault();
-                void take(files);
-              }
-            }} />
-        </div>
-        <div class="prompt-actions">
-          <button class="icon attach" aria-label="Attach" title="Attach a picture or a text file" disabled={disabled}
+        {/* One row, or the actions under the words (#10126): the same elements in both, so the field keeps focus. */}
+        <div ref={compose} class={`prompt-compose${stacked.value ? " stacked" : ""}`}>
+          <button ref={attachButton} class="icon attach" aria-label="Attach" title="Attach a picture or a text file" disabled={disabled}
             onClick={() => picker.current?.click()}><Icon name="paperclip" /></button>
           <input ref={picker} type="file" multiple hidden onChange={(e) => {
             const input = e.currentTarget as HTMLInputElement;
             if (input.files) void take(Array.from(input.files));
             input.value = "";
           }} />
-          {/* The same row before and after it starts (#10093): where on the left, the runtime on the right. */}
-          {where && <div class="start-placement">{where}</div>}
-          {runtime && <div class="start-runtime">{runtime}</div>}
-          {/* Bright while its own spinner turns, as the answer that went stays bright on the cards (#86). */}
-          {stop && !sending.value && text.value.trim() === "" && attachments.value.length === 0 ? (
-            // The one way to stop it, where Send is, as PromptWords.stopSymbol (#254).
-            <button class={`send stop${acting === "agents/stop" ? " going" : ""}`} aria-label="Stop"
-              title={acting === "agents/stop" ? tellingWords("Stopping", recipient) : stopHelp}
-              disabled={disabled || (!!acting && acting !== "agents/stop")} onClick={stop}>
-              {acting === "agents/stop" ? <span class="spinner" aria-hidden="true" /> : <Icon name="circle-stop" />}
-            </button>
-          ) : (
-            <button class={`send${sending.value ? " going" : ""}`} aria-label={sending.value ? tellingLabel(starting, recipient) : sendLabel(queues)}
-              title={`${sendHelp(queues)} (Return)`} disabled={!canSend && !sending.value} onClick={() => void submit()}>
-              {sending.value ? <span class="spinner" aria-hidden="true" /> : <Icon name={queues ? "arrow-up-to-line" : "arrow-up"} />}
-            </button>
-          )}
+          <div class="prompt-field">
+            {/* Never disabled: what is typed while the link is down is kept and sent once it's back (US7). */}
+            <textarea ref={field} aria-label="Prompt" autoFocus={takesFocus} enterkeyhint={onTouchScreen() ? "enter" : "send"} placeholder={offered ? `${offered.prompt}  (Tab)` : placeholder} rows={1} value={text.value}
+              readOnly={starting && sending.value}
+              onInput={(e) => {
+                text.value = (e.currentTarget as HTMLTextAreaElement).value;
+                selected.value = 0;
+                keep();
+                if (text.value) onTyping?.();
+              }}
+              onKeyDown={(e) => {
+                const field = e.currentTarget as HTMLTextAreaElement;
+                if (listing && !e.isComposing) {
+                  // While the list is up, Return takes the command rather than sending a half-typed one.
+                  if ((e.key === "Enter" && returnAction(e) === "send") || (e.key === "Tab" && !e.shiftKey)) {
+                    e.preventDefault();
+                    accept(chosenIndex);
+                    return;
+                  }
+                  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                    e.preventDefault();
+                    selected.value = Math.max(0, Math.min(listLength - 1, chosenIndex + (e.key === "ArrowDown" ? 1 : -1)));
+                    return;
+                  }
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    putAway.value = listing === "commands" ? `/${command?.term}` : `@${mention?.term}`;
+                    return;
+                  }
+                }
+                // The prompts sent before, as a terminal gives back its commands (#1551).
+                const step = (e.key === "ArrowUp" || e.key === "ArrowDown") && !e.isComposing && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey
+                  ? recall(e.key === "ArrowUp" ? "up" : "down", text.value, sent, recalled.value) : null;
+                if (step) {
+                  e.preventDefault();
+                  text.value = step.text;
+                  recalled.value = step.at;
+                  keep();
+                  return;
+                }
+                if (e.key === "Enter" && !e.isComposing) {
+                  e.preventDefault();
+                  if (returnAction(e) === "send") {
+                    void submit();
+                  } else if (!field.readOnly) {
+                    // Put in by hand: not every browser breaks the line for Option- or Shift-Return itself.
+                    field.setRangeText("\n", field.selectionStart, field.selectionEnd, "end");
+                    text.value = field.value;
+                    keep();
+                  }
+                } else if (e.key === "Tab" && !e.shiftKey && offered) {
+                  // Taken into the field, not sent: sending it is still the person's move.
+                  e.preventDefault();
+                  text.value = offered.prompt;
+                  keep();
+                } else if (e.key === "Escape" && offered) {
+                  dismissed.value = offered.id;
+                }
+              }}
+              onPaste={(e) => {
+                // Pictures and files attach, as dropped or picked ones do (#396); words copied with
+                // them still go into the field, so the paste is only held back when there are none.
+                const files = pastedFiles(e.clipboardData);
+                if (files.length && !disabled) {
+                  if (!pastedWords(e.clipboardData)) e.preventDefault();
+                  void take(files);
+                }
+              }} />
+          </div>
+          <div ref={actions} class="prompt-actions">
+            {/* Bright while its own spinner turns, as the answer that went stays bright on the cards (#86). */}
+            {stop && !sending.value && text.value.trim() === "" && attachments.value.length === 0 ? (
+              // The one way to stop it, where Send is, as PromptWords.stopSymbol (#254).
+              <button class={`send stop${acting === "agents/stop" ? " going" : ""}`} aria-label="Stop"
+                title={acting === "agents/stop" ? tellingWords("Stopping", recipient) : stopHelp}
+                disabled={disabled || (!!acting && acting !== "agents/stop")} onClick={stop}>
+                {acting === "agents/stop" ? <span class="spinner" aria-hidden="true" /> : <Icon name="circle-stop" />}
+              </button>
+            ) : (
+              <button class={`send${sending.value ? " going" : ""}`} aria-label={sending.value ? tellingLabel(starting, recipient) : sendLabel(queues)}
+                title={`${sendHelp(queues)} (Return)`} disabled={!canSend && !sending.value} onClick={() => void submit()}>
+                {sending.value ? <span class="spinner" aria-hidden="true" /> : <Icon name={queues ? "list-end" : "arrow-up"} />}
+              </button>
+            )}
+          </div>
         </div>
       </div>
+      {/* Under the box, the same before and after it starts (#10093, #10126): where on the left, the runtime on the right. */}
+      {(where || runtime) && (
+        <div class="prompt-under">
+          {where && <div class="start-placement">{where}</div>}
+          {runtime && <div class="start-runtime">{runtime}</div>}
+        </div>
+      )}
       {(said.value || tooMuch) && <p class="failure small" role="status">{said.value ?? tooMuch}</p>}
       {children && <div class="bar-foot">{children}</div>}
     </div>
