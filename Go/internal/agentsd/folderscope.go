@@ -24,7 +24,7 @@ const (
 
 // folderMethods are the agentsd methods that name a folder, and how. Not here:
 // folders/add and folders/setProject, whose project is the one the folder joins, not one it
-// must be in; plugins/approve and personas/search, which name no folder of their own; and
+// must be in; plugins/approve, which names no folder of their own; and
 // artifacts/document and artifacts/put, which the control plane serves.
 var folderMethods = map[string]folderKey{
 	wire.CallAgentConfigEditorSave.Name:            folderParam,

@@ -677,8 +677,7 @@ struct PromptBar: View {
                     updateMentions()
                     // Typed while dictating: theirs, and never written over (#427).
                     dictation.edited(text)
-                    // Auto picks the persona the words name (#4559).
-                    if isNew { model.draftPromptChanged(text) }
+                    if isNew { model.draftPromptWords = text }
                     // Typing is a prompt coming (#183).
                     if !text.isEmpty, let id = agent?.id { Task { await model.prewarm(id, .typing) } }
                 }
@@ -1699,7 +1698,6 @@ struct PromptBar: View {
             Task { await model.loadDraftOptions() }
         }
         if model.draftCwd != nil { Task { await model.loadDraftWorktrees() } }
-        if model.draftCwd != nil, model.draftPersonas.isEmpty { Task { await model.loadDraftPersonas() } }
     }
 }
 

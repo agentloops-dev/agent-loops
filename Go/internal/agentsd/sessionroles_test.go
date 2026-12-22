@@ -16,7 +16,7 @@ func TestRolesComeFromPersonaAndLeadTarget(t *testing.T) {
 	if !isLead(&wire.Agent{LeadTarget: &wire.LeadTarget{Kind: leadtargets.KindIssue, Ref: "o/r#1"}}) {
 		t.Fatal("a lead target holder is not a lead")
 	}
-	lane := wire.Agent{Persona: new(autopilotLanePersona)}
+	lane := wire.Agent{AutopilotLane: new(true)}
 	if !isAutopilotLane(&lane) {
 		t.Fatal("Autopilot's lane is not a lane")
 	}
@@ -30,14 +30,8 @@ func TestRolesComeFromPersonaAndLeadTarget(t *testing.T) {
 	if len(refs) == 0 {
 		t.Skip("no work ref for the node")
 	}
-	if _, ok := leadStartTarget(&wire.StartRequest{Persona: new(leadPersona), WorksOn: refs}); !ok {
-		t.Fatal("a start with the Lead persona is not a lead start")
-	}
-	if _, ok := leadStartTarget(&wire.StartRequest{Persona: new(autopilotLanePersona), WorksOn: refs}); ok {
-		t.Fatal("a lane start is a lead start")
-	}
 	s := wire.ForgeStart{Prompt: "Lead", WorksOn: refs}
-	if r := leadRequest(autoRuntimeID, "/x", &s); deref(r.Persona) != leadPersona || len(r.WorksOn) != len(refs) {
+	if r := leadRequest(autoRuntimeID, "/x", &s); r.Persona != nil || len(r.WorksOn) != len(refs) {
 		t.Fatalf("%+v", r)
 	}
 }

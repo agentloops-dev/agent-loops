@@ -32,12 +32,12 @@ export const userScopeMethods = {
     }
   },
   /** The files, or why they could not be read (#3368). */
-  async agentConfigEditorFiles(this: Store, host: string, folder: string | undefined, kind: "skills" | "personas" | "workflows") {
+  async agentConfigEditorFiles(this: Store, host: string, folder: string | undefined, kind: "skills" | "workflows") {
     return this.link.call("agentConfig/editorFiles", { folder: folder as never, kind }, host)
       .catch((error: unknown) => ({ problem: describe(error) }));
   },
   async saveAgentConfigEditorFile(this: Store, host: string, folder: string | undefined,
-    kind: "skills" | "personas" | "workflows", path: string, content: string, remove: boolean): Promise<string | null> {
+    kind: "skills" | "workflows", path: string, content: string, remove: boolean): Promise<string | null> {
     try {
       await this.link.call("agentConfig/editorSave", { folder: folder as never, kind, path, content, delete: remove }, host);
       if (kind === "workflows" && folder === undefined) await this.loadUserWorkflows(host);

@@ -22,7 +22,7 @@ A folder's own `.agents` folder still applies inside that folder, as well as the
 
 ## Before you start
 
-- The app has made `~/.agents`, with `skills/` and `personas/` in it, the first time it ran.
+- The app has made `~/.agents`, with `skills/` in it, the first time it ran.
   A copy of the app built to try something out, on a folder of its own, leaves your home
   folder alone and does none of this.
 

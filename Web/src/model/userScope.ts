@@ -38,7 +38,7 @@ export const thisMacOnly = "This Mac's";
 
 /** Under thisMacOnly at the top of the ~/.agents editors (#2766, #2704): what goes to the other machines. A
  * machine does not send its ~/.agents files (#2703); the Mac's Settings window sets these parts at the user scope. */
-export const agentConfigurationFollows = "Your other machines get this Mac's instructions, personas, "
+export const agentConfigurationFollows = "Your other machines get this Mac's instructions, "
   + "skills and MCP servers from the Mac's Settings window. Workflows, plugins and a skill's other files stay on this Mac.";
 
 export const nameHint = "Capital letters, digits and _, such as GITHUB_TOKEN.";

@@ -477,18 +477,18 @@ func TestTheUserSettingsFilesOverTheirLimitsAreRefused(t *testing.T) {
 	home := t.TempDir()
 	config := func(size int) wire.JSONValue {
 		text := strings.Repeat("x", size)
-		return mustJSON(wire.UserAgentConfig{Instructions: &text, Personas: map[string]string{"p": strconv.Itoa(size)}})
+		return mustJSON(wire.UserAgentConfig{Instructions: &text, Skills: map[string]string{"p": strconv.Itoa(size)}})
 	}
 	must(t, errOnly(writeAgentConfig(home, config(agentConfigFileMost), nil)))
 	overLimit(t, errOnly(writeAgentConfig(home, config(agentConfigFileMost+1), nil)))
-	if got := readText(t, filepath.Join(home, ".agents", "personas", "p.md")); got != strconv.Itoa(agentConfigFileMost) {
+	if got := readText(t, filepath.Join(home, ".agents", "skills", "p", "SKILL.md")); got != strconv.Itoa(agentConfigFileMost) {
 		t.Errorf("the refused settings wrote %s", got)
 	}
 	many := map[string]string{}
 	for i := range agentConfigFilesMost + 1 {
 		many[fmt.Sprint("p", i)] = "x"
 	}
-	overLimit(t, errOnly(writeAgentConfig(home, mustJSON(wire.UserAgentConfig{Personas: many}), nil)))
+	overLimit(t, errOnly(writeAgentConfig(home, mustJSON(wire.UserAgentConfig{Skills: many}), nil)))
 
 	servers := func(size int) wire.JSONValue { return []byte(`{"s":{"command":"` + strings.Repeat("x", size) + `"}}`) }
 	must(t, d.writeMCPServers(home, servers(10)))

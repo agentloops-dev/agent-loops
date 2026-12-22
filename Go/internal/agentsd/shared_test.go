@@ -129,7 +129,7 @@ func TestSharedSnapshotSaysWhoGetsWhat(t *testing.T) {
 	for _, f := range s.OtherFiles {
 		other = append(other, f.Path+":"+string(f.Kind))
 	}
-	if strings.Join(other, " ") != ".skill-lock.json:managed notes.txt:unused personas/critic.md:persona" {
+	if strings.Join(other, " ") != ".skill-lock.json:managed notes.txt:unused personas:unused" {
 		t.Fatalf("other files: %v", other)
 	}
 

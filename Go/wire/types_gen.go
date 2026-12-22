@@ -312,7 +312,11 @@ type Agent struct {
 
 	StartRequestID *UUID `json:"startRequestID,omitzero"`
 
+	// Historical persona identifier. New starts ignore it.
 	Persona *string `json:"persona,omitzero"`
+
+	// Marks a lane started by Autopilot for project limits.
+	AutopilotLane *bool `json:"autopilotLane,omitzero"`
 
 	RestartPickUps *int64 `json:"restartPickUps,omitzero"`
 
@@ -20183,7 +20187,11 @@ type StartRequest struct {
 	// The priority set on the new session (#5847), as agents/setPriority sets it; absent, it follows its issue, then its starter.
 	Priority *SessionPriority `json:"priority,omitzero"`
 
+	// Historical persona identifier. New starts ignore it.
 	Persona *string `json:"persona,omitzero"`
+
+	// Marks a lane started by Autopilot for project limits.
+	AutopilotLane *bool `json:"autopilotLane,omitzero"`
 
 	// The values in the shared words (#2658). With runtimeID auto, the daemon picks the runtime (FR-006).
 	Levels *Levels `json:"levels,omitzero"`

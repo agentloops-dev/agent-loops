@@ -4,7 +4,7 @@ import Testing
 
 /// The phone's New session after reconnects (#1096): a call the page waits on ends when
 /// the link drops or its reply is lost, and each ask with no answer is asked again once
-/// the host answers, so the page gets to its choices and its personas.
+/// the host answers, so the page gets to its choices and worktrees.
 @Suite("The New session page's asks", .timeLimit(.minutes(1)))
 struct StartPageAsksTests {
     /// A host that answers pings always, and the page's calls as each connection's way says:
@@ -30,7 +30,7 @@ struct StartPageAsksTests {
             let way = nextWay()
             let (near, far) = PairedTransport.pair()
             _ = Task { [weak self] in
-                // The link drops once the page's three calls are all in, so each is heard
+                // The link drops once the page's calls are all in, so each is heard
                 // whatever order they arrive in (#1320).
                 var calls = 0
                 for try await line in far.lines() {
@@ -55,13 +55,10 @@ struct StartPageAsksTests {
 
         func start() async throws {}
 
-        static let persona = Persona(id: "reviewer", name: "Reviewer", origin: .folder)
-
         private static func reply(_ id: Int, to method: String) -> String {
             let result: JSONValue? = switch method {
             case DaemonAPI.Method.agentsOptions:
                 try? JSONValue.encoding(DaemonAPI.OptionsResponse(draftID: UUID(), options: []))
-            case DaemonAPI.Method.personasList: try? JSONValue.encoding([persona])
             default: try? JSONValue.encoding(DaemonAPI.WorktreesListResponse.notARepository)
             }
             let encoded = (try? JSONEncoder().encode(result ?? .null)).map { String(decoding: $0, as: UTF8.self) } ?? "null"
@@ -74,7 +71,7 @@ struct StartPageAsksTests {
     /// What the page asks, as the Remote's model asks it: each ask with no answer, side by
     /// side, each with its own deadline. What came back, by ask.
     private func askAgain(_ asks: inout StartPageAsks, on client: DaemonClient,
-                          patience: Duration? = nil) async -> (personas: [Persona]?, began: ContinuousClock.Instant) {
+                          patience: Duration? = nil) async -> ContinuousClock.Instant {
         let began = ContinuousClock.now
         let wanted = asks.toAskAgain
         for ask in wanted { asks.asking(ask) }
@@ -84,24 +81,20 @@ struct StartPageAsksTests {
             within(DaemonAPI.Method.agentsOptions), DaemonAPI.Method.agentsOptions,
             DaemonAPI.OptionsRequest(runtimeID: "claude", cwd: folder),
             returning: DaemonAPI.OptionsResponse.self)) != nil) : false
-        async let personas: [Persona]? = wanted.contains(.personas) ? (try? await client.callWithin(
-            within(DaemonAPI.Method.personasList), DaemonAPI.Method.personasList,
-            DaemonAPI.PersonasListRequest(folder: folder), returning: [Persona].self)) : nil
         async let worktrees: Bool = wanted.contains(.worktrees) ? ((try? await client.callWithin(
             within(DaemonAPI.Method.worktreesList), DaemonAPI.Method.worktreesList,
             DaemonAPI.WorktreesListRequest(folder: folder),
             returning: DaemonAPI.WorktreesListResponse.self)) != nil) : false
-        let (gotChoices, gotPersonas, gotWorktrees) = await (choices, personas, worktrees)
+        let (gotChoices, gotWorktrees) = await (choices, worktrees)
         if gotChoices { asks.answered(.choices) }
-        if gotPersonas != nil { asks.answered(.personas) }
         if gotWorktrees { asks.answered(.worktrees) }
-        return (gotPersonas, began)
+        return began
     }
 
     /// The issue's case: the link drops under the page's calls, twice, and comes back each
     /// time. Each drop fails the calls at once, not after their deadline, and the third
-    /// connection answers every ask: the page has its choices and its Persona row.
-    @Test func aPageWhoseLinkDropsTwiceGetsItsChoicesAndPersonas() async throws {
+    /// connection answers every ask: the page has its choices and worktrees.
+    @Test func aPageWhoseLinkDropsTwiceGetsItsChoicesAndWorktrees() async throws {
         let host = Host([.dropsLink, .dropsLink, .answers])
         let client = DaemonClient(link: host)
         var asks = StartPageAsks()
@@ -109,19 +102,17 @@ struct StartPageAsksTests {
 
         for _ in 0..<2 {
             try await client.connect(startIfNeeded: false)
-            let (personas, began) = await askAgain(&asks, on: client)
-            #expect(personas == nil)
+            let began = await askAgain(&asks, on: client)
             // The drop ended them: none waited for its 30 seconds, let alone 2 minutes.
             #expect(ContinuousClock.now - began < .seconds(10))
             #expect(asks.toAskAgain == Set(StartPageAsks.Ask.allCases))
         }
 
         try await client.connect(startIfNeeded: false)
-        let (personas, _) = await askAgain(&asks, on: client)
-        #expect(personas == [Host.persona])
+        _ = await askAgain(&asks, on: client)
         #expect(asks.toAskAgain.isEmpty)
         #expect(host.asked.filter { $0 == DaemonAPI.Method.agentsOptions }.count == 3)
-        #expect(host.asked.filter { $0 == DaemonAPI.Method.personasList }.count == 3)
+        #expect(host.asked.filter { $0 == DaemonAPI.Method.worktreesList }.count == 3)
     }
 
     /// A reply lost while the link stays up ends at the deadline, not never; the host still
@@ -144,8 +135,7 @@ struct StartPageAsksTests {
         // A reconnect: what had no answer is asked again, and answered.
         await client.disconnect()
         try await client.connect(startIfNeeded: false)
-        let (personas, _) = await askAgain(&asks, on: client)
-        #expect(personas == [Host.persona])
+        _ = await askAgain(&asks, on: client)
         #expect(asks.toAskAgain.isEmpty)
     }
 
@@ -153,14 +143,14 @@ struct StartPageAsksTests {
         var asks = StartPageAsks()
         for ask in StartPageAsks.Ask.allCases { asks.answered(ask) }
         #expect(asks.toAskAgain.isEmpty)
-        asks.asking(.personas)
-        #expect(asks.toAskAgain == [.personas])
+        asks.asking(.worktrees)
+        #expect(asks.toAskAgain == [.worktrees])
         asks.opened()
         #expect(asks.toAskAgain == Set(StartPageAsks.Ask.allCases))
     }
 
     @Test func aDraftIsGivenLongerThanAList() {
         #expect(StartPageAsks.patience(for: DaemonAPI.Method.agentsOptions) == .seconds(120))
-        #expect(StartPageAsks.patience(for: DaemonAPI.Method.personasList) == .seconds(30))
+        #expect(StartPageAsks.patience(for: DaemonAPI.Method.worktreesList) == .seconds(30))
     }
 }

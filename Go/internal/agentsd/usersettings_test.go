@@ -44,7 +44,7 @@ func TestUserSettingsGoIntoTheMachinesFiles(t *testing.T) {
 	if mcp := read(home, ".agents", "mcp.json"); !strings.Contains(mcp, "githubcopilot") || strings.Contains(mcp, `"old"`) || !strings.Contains(mcp, `"note"`) {
 		t.Fatal(mcp)
 	}
-	if read(home, ".agents", "AGENTS.md") != instructions || read(home, ".agents", "personas", "reviewer.md") != "You review." ||
+	if read(home, ".agents", "AGENTS.md") != instructions ||
 		!strings.Contains(read(home, ".agents", "skills", "release", "SKILL.md"), "name: release") {
 		t.Fatal("agent configuration not written")
 	}
@@ -87,12 +87,12 @@ func TestUserSettingsGoIntoTheMachinesFiles(t *testing.T) {
 		Name: "build", DisplayName: "Build", Description: "Build jobs", Holders: 3,
 	}})
 
-	// A removed persona and secret are taken away.
+	// A removed secret is taken away.
 	sent.Settings.AgentConfig = mustJSON(wire.UserAgentConfig{Instructions: &instructions})
 	sent.Secrets = nil
 	d.Told(wire.NotifyMachineUserSettings.Name, mustJSON(sent))
 	if _, err := os.Stat(filepath.Join(home, ".agents", "personas", "reviewer.md")); !os.IsNotExist(err) {
-		t.Fatal("the persona is still there")
+		t.Fatal("settings sync wrote a retired persona")
 	}
 	if _, err := os.Stat(filepath.Join(home, ".agents", "skills", "release")); !os.IsNotExist(err) {
 		t.Fatal("the skill is still there")
@@ -183,7 +183,7 @@ func TestAnOldMarkTakesAwayOnlyWhatAgentConfigWrote(t *testing.T) {
 	d.Told(wire.NotifyMachineUserSettings.Name, mustJSON(wire.MachineUserSettings{
 		User: "sam",
 		Settings: wire.UserSettings{McpServers: wire.JSONValue(`{"mine":{"command":"x"}}`),
-			AgentConfig: wire.JSONValue(`{"instructions":"Be brief."}`)},
+			AgentConfig: wire.JSONValue(`{"instructions":"Be brief.","personas":{"old":"Replace this file."}}`)},
 	}))
 	for _, rel := range []string{"plugins/one/plugin.json", "skills/tool/run.sh"} {
 		if _, err := os.Stat(filepath.Join(agents, rel)); err != nil {
@@ -193,8 +193,8 @@ func TestAnOldMarkTakesAwayOnlyWhatAgentConfigWrote(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(agents, "mcp.json")); !strings.Contains(string(b), `"mine"`) {
 		t.Fatalf("mcp.json: %s", b)
 	}
-	if _, err := os.Stat(filepath.Join(agents, "personas", "old.md")); err == nil {
-		t.Fatal("kept a persona the agentConfig part no longer sends")
+	if got := readText(t, filepath.Join(agents, "personas", "old.md")); got != "{}" {
+		t.Fatalf("settings sync changed a retired persona: %q", got)
 	}
 }
 
@@ -203,7 +203,7 @@ func TestAgentConfigNamesStayInTheirFolders(t *testing.T) {
 
 	home := t.TempDir()
 	for _, name := range []string{"../evil", "a/b", ".hidden", ""} {
-		raw := mustJSON(wire.UserAgentConfig{Personas: map[string]string{name: "x"}})
+		raw := mustJSON(wire.UserAgentConfig{Skills: map[string]string{name: "x"}})
 		if _, err := writeAgentConfig(home, raw, nil); err == nil {
 			t.Fatalf("%q was written", name)
 		}
@@ -281,7 +281,7 @@ func TestAnUnchangedDeliveryWritesNoFile(t *testing.T) {
 	if err := d.ApplyUserSettings(sent); err != nil {
 		t.Fatal(err)
 	}
-	files := []string{"mcp.json", "AGENTS.md", "personas/reviewer.md", "skills/one/SKILL.md", "skills/two/SKILL.md", "skills/three/SKILL.md"}
+	files := []string{"mcp.json", "AGENTS.md", "skills/one/SKILL.md", "skills/two/SKILL.md", "skills/three/SKILL.md"}
 	stat := func(rel string) os.FileInfo {
 		info, err := os.Stat(filepath.Join(home, ".agents", filepath.FromSlash(rel)))
 		if err != nil {

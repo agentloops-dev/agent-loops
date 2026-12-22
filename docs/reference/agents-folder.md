@@ -15,7 +15,7 @@ idea, in the folder's own `.agents` folder.
 | --- | --- | --- |
 | `AGENTS.md` | Instructions every agent gets | You |
 | `skills/` | Skills every agent gets | You, or **Settings ▸ Agent Configuration** |
-| `personas/` | Personas you can start an agent as | You |
+| `personas/` | [Retired persona files](personas.md) | You |
 | `plugins/` | Plugins every agent gets | **Settings ▸ Agent Configuration** |
 | `mcp.json` | Connectors (MCP servers) every agent gets. Secrets are named as `${NAME}`, never held. | You, or **Settings ▸ Agent Configuration** |
 | `env` | Environment variables every session gets, `NAME=value` ([below](#env)). Plain text: never a secret. | You, or the person's settings on every machine |

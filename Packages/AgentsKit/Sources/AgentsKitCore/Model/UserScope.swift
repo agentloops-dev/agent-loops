@@ -398,7 +398,7 @@ public enum UserScopeWords {
     /// Under "This Mac's" at the top of the `~/.agents` pages and editors (#2704): what goes to
     /// the person's other machines. A machine does not send its `~/.agents` files (#2703); the
     /// Mac's Settings window sets these parts at the user scope (`keepFollowingParts`).
-    public static let agentConfigurationFollows = "Your other machines get this Mac's instructions, personas, "
+    public static let agentConfigurationFollows = "Your other machines get this Mac's instructions, "
         + "skills and MCP servers from the Mac's Settings window. Workflows, plugins and a skill's other files stay on this Mac."
 
     public static let thisMacOnly = "This Mac's"

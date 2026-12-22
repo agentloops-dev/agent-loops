@@ -365,35 +365,6 @@ func TestTheBriefNamesEveryAppTool(t *testing.T) {
 	}
 }
 
-// The persona's prompt follows the brief: the folder's before the person's, its front
-// matter left out, none for a persona that is not there or an id that is a path (#760).
-func TestThePersonasPromptFollowsTheBrief(t *testing.T) {
-	t.Parallel()
-
-	folder, home := t.TempDir(), t.TempDir()
-	write := func(base, id, text string) {
-		must(t, os.MkdirAll(filepath.Join(base, ".agents", "personas"), 0o755))                          //nolint:gosec // G301: the mode this folder always had; only its error is new
-		must(t, os.WriteFile(filepath.Join(base, ".agents", "personas", id+".md"), []byte(text), 0o644)) //nolint:gosec // G306: the mode this file always had; only its error is new
-	}
-	write(folder, "reviewer", "---\nname: Reviewer\nmodel: x\n---\n\nReview as a sceptic.\n")
-	write(home, "reviewer", "The person's own.")
-	write(home, "writer", "Write plainly.")
-	write(folder, "broken", "---\nname: Broken\n")
-	persona := func(id string) string {
-		return personaPrompt(&wire.Agent{Cwd: store.FolderURL(folder), Persona: &id}, home)
-	}
-	if persona("reviewer") != "Review as a sceptic." || persona("writer") != "Write plainly." ||
-		persona("broken") != "" || persona("nobody") != "" || persona("../reviewer") != "" {
-		t.Fatal(persona("reviewer"), persona("writer"), persona("broken"))
-	}
-	d, _ := start(t, t.TempDir())
-	defer d.Shutdown()
-	id := "reviewer"
-	if got := d.brief(&wire.Agent{RuntimeID: "claude", Cwd: store.FolderURL(folder), Persona: &id}); !strings.HasSuffix(got, "\n\nReview as a sceptic.") {
-		t.Fatal(got)
-	}
-}
-
 // Grok's rules write out each tool this host offers it, under the name Grok calls, with
 // required arguments first (AppToolPreface).
 func TestGroksRulesWriteOutTheAppsTools(t *testing.T) {
@@ -418,24 +389,52 @@ func TestGroksRulesWriteOutTheAppsTools(t *testing.T) {
 	}
 }
 
-// A session started as a persona keeps it, and has its prompt at the end of its brief.
-func TestASessionStartedAsAPersonaHasItsPrompt(t *testing.T) {
+func TestSessionStartsIgnoreRetiredPersonas(t *testing.T) {
 	t.Parallel()
-
 	fakeRuntimes(t)
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
-	work := t.TempDir()
-	must(t, os.MkdirAll(filepath.Join(work, ".agents", "personas"), 0o755))                                                                //nolint:gosec // G301: the mode this folder always had; only its error is new
-	must(t, os.WriteFile(filepath.Join(work, ".agents", "personas", "pirate.md"), []byte("---\nname: Pirate\n---\n\nSay ARRR.\n"), 0o644)) //nolint:gosec // G306: the mode this file always had; only its error is new
-	var id wire.UUID
-	mustUnmarshal(t, c.call(t, 1, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + work, "prompt": "say your brief", "persona": "pirate"}), &id)
-	c.until(t, "the end", ended(id, wire.AgentStateFinished))
-	if a := d.Store.Agent(id); a.Persona == nil || *a.Persona != "pirate" {
-		t.Fatalf("%v", a.Persona)
-	}
-	if said := agentMessages(d, id); !strings.HasSuffix(said, "\n\nSay ARRR.\nBefore: ") {
-		t.Fatalf("said %q", said)
+
+	for i, tc := range []struct {
+		runtime string
+		old     bool
+	}{{"claude", true}, {"claude", false}, {"auto", true}, {"auto", false}} {
+		work := t.TempDir()
+		path := filepath.Join(work, ".agents", "personas", "pirate.md")
+		content := "---\nname: Pirate\nkeywords: [pirate]\nruntime: codex\nmodel: alternate\n---\n\nSay ARRR.\n"
+		params := map[string]any{"runtimeID": tc.runtime, "cwd": store.FolderURL(work), "prompt": "say your brief about a pirate"}
+		if tc.runtime == "auto" {
+			params["levels"] = map[string]string{"model": "balanced", "permission": "ask"}
+		}
+		if tc.old {
+			must(t, os.MkdirAll(filepath.Dir(path), 0o700))
+			must(t, os.WriteFile(path, []byte(content), 0o600))
+			params["persona"] = "pirate"
+		}
+		var id wire.UUID
+		mustUnmarshal(t, c.call(t, i+1, "agents/start", params), &id)
+		c.until(t, "the end", ended(id, wire.AgentStateFinished))
+		a := d.Store.Agent(id)
+		if a == nil || a.Persona != nil || a.RuntimeID != "claude" || stringValue(a.StartOptions.Values["model"]) == "alternate" {
+			t.Fatalf("unexpected start: %+v", a)
+		}
+		if said := agentMessages(d, id); strings.Contains(said, "Say ARRR.") {
+			t.Fatalf("said %q", said)
+		}
+		if tc.runtime == "auto" && (a.Auto == nil || stringValue(a.StartOptions.Values["model"]) != "sonnet") {
+			t.Fatalf("unexpected Auto defaults: model=%q, pick=%+v", stringValue(a.StartOptions.Values["model"]), a.Auto)
+		}
+		if tc.old {
+			a.Persona = new("pirate")
+			if strings.Contains(d.brief(a), "Say ARRR.") {
+				t.Fatal("brief read a historical persona file")
+			}
+			got, err := os.ReadFile(path)
+			must(t, err)
+			if string(got) != content {
+				t.Fatal("startup changed the persona file")
+			}
+		}
 	}
 }
 
