@@ -1,4 +1,5 @@
 ---
+diataxis: reference
 title: Move persona instructions to a skill
 description: Keep old persona files and reuse their instructions in new sessions.
 ---
