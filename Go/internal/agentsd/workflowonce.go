@@ -458,6 +458,17 @@ func (d *Daemon) startProjectRun(start wire.ProjectWorkflowStart) wire.ProjectWo
 	}
 	provider, _, _ := strings.Cut(start.Event.Source.ConnectionId, ":")
 	setEnvelope(&event, occurrence.EventId, provider, string(topic), nil, occurrence.Timestamp, "control plane", data)
+	var localTrigger *wire.WorkflowTrigger
+	if provider == "whatsapp" {
+		localTrigger, err = d.selectProjectWhatsAppTrigger(folder, &start, &event)
+		if err != nil {
+			return reply
+		}
+		if localTrigger == nil {
+			reply.Status = wire.ProjectWorkflowRunStatusCancelled
+			return reply
+		}
+	}
 	run := projectRunStart{
 		ID: start.RunId, Workflow: start.WorkflowId, Version: start.WorkflowVersion,
 		Scope: start.Scope, LocalID: d.admissionStartID(rawID),
@@ -478,6 +489,11 @@ func (d *Daemon) startProjectRun(start wire.ProjectWorkflowStart) wire.ProjectWo
 			d.projectRunMu.Unlock()
 		}()
 		if d.projectRunReceipt(lookup).Status != wire.ProjectWorkflowRunStatusStarted {
+			if localTrigger != nil {
+				d.fire(&fireRequest{folder: folder, id: run.Workflow, trigger: *localTrigger,
+					event: &event, fromControl: true, projectRun: &run})
+				return
+			}
 			d.fireProjectRun(folder, &event, &run, topic)
 		}
 	}) {

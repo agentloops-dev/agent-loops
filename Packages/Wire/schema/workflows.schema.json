@@ -2617,6 +2617,10 @@
         },
         "name": {
           "type": "string"
+        },
+        "provider": {
+          "type": "string",
+          "description": "When given, the verified topic must belong to this provider."
         }
       },
       "required": [

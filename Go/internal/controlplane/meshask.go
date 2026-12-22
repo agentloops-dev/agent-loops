@@ -36,9 +36,10 @@ type peerMethod func(ctx context.Context, s *Service, host string, params json.R
 
 // peerMethods are the asks a copy answers.
 var peerMethods = map[string]peerMethod{
-	peerEligible:                             eligibleForPeer,
-	wire.CallWorkflowsStartProjectRun.Name:   projectRunPeerMethod(wire.CallWorkflowsStartProjectRun.Name),
-	wire.CallWorkflowsProjectRunReceipt.Name: projectRunPeerMethod(wire.CallWorkflowsProjectRunReceipt.Name),
+	peerEligible:                                   eligibleForPeer,
+	wire.CallWorkflowsStartProjectRun.Name:         projectRunPeerMethod(wire.CallWorkflowsStartProjectRun.Name),
+	wire.CallWorkflowsProjectRunReceipt.Name:       projectRunPeerMethod(wire.CallWorkflowsProjectRunReceipt.Name),
+	wire.CallConnectorsWhatsAppProjectMessage.Name: keepWhatsAppHistoryForPeer,
 	wire.NotifyMachineSetupChanged.Name: func(_ context.Context, s *Service, host string, _ json.RawMessage) (any, bool) {
 		return wire.Empty{}, s.router.Tell(host, wire.NotifyMachineSetupChanged.Name, wire.Empty{})
 	},

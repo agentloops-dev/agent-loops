@@ -15592,6 +15592,8 @@ export interface ProjectWorkflowSync {
 export interface ProjectWorkflowTrigger {
   topicId: VerifiedEventTopicId;
   name: string;
+  /** When given, the verified topic must belong to this provider. */
+  provider?: string;
 }
 
 /**
@@ -24678,7 +24680,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectWorkflowRunReceipt: { required: ["runId", "status"], optional: ["sessionId"] },
   ProjectWorkflowStart: { required: ["scope", "runId", "workflowId", "workflowVersion", "folderId", "event"], optional: [] },
   ProjectWorkflowSync: { required: ["projectId", "folderId", "workflows"], optional: [] },
-  ProjectWorkflowTrigger: { required: ["topicId", "name"], optional: [] },
+  ProjectWorkflowTrigger: { required: ["topicId", "name"], optional: ["provider"] },
   ProjectsChanged: { required: [], optional: ["id", "removed"] },
   ProjectsJoined: { required: ["folders"], optional: [] },
   PromptRequest: { required: ["agentID", "text", "attachments", "from"], optional: ["project", "sendID", "voice"] },

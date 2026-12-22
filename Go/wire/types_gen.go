@@ -15937,6 +15937,9 @@ type ProjectWorkflowTrigger struct {
 	TopicId VerifiedEventTopicId `json:"topicId"`
 
 	Name string `json:"name"`
+
+	// When given, the verified topic must belong to this provider.
+	Provider *string `json:"provider,omitzero"`
 }
 
 // control/projectsChanged (#2317): a project was made, renamed, adopted or removed, or a folder joined one.

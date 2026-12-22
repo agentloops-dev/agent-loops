@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
@@ -81,30 +82,14 @@ func (d *Daemon) verifyWhatsAppPlatform(ctx context.Context, request wire.WhatsA
 }
 
 func (d *Daemon) keepWhatsAppProjectMessage(delivery wire.WhatsAppProjectMessage) error {
-	if !wire.ValidProjectID(delivery.ProjectId) || len(d.foldersInProject(delivery.ProjectId)) == 0 {
-		return errors.New("this machine has no folder in the WhatsApp project")
-	}
-	ask := d.askControl.Load()
-	if ask == nil || !d.controlHas(wire.CapConnectorsWhatsappPlatform1) {
-		return errors.New("the project's WhatsApp connection is unavailable")
-	}
-	secrets := d.secrets()
-	if secrets["WHATSAPP_PHONE_NUMBER_ID"] != delivery.PhoneNumber {
-		return errors.New("the WhatsApp inbox on this machine changed")
-	}
 	at, err := time.Parse(time.RFC3339Nano, delivery.ReceivedAt)
 	if err != nil {
 		return errors.New("the WhatsApp message has no valid receipt time")
 	}
-	ctx, cancel := context.WithTimeout(d.ctx, 1500*time.Millisecond)
-	defer cancel()
-	if _, err := (*ask)(ctx, wire.CallConnectorsWhatsAppPlatformAccess.Name, wire.WhatsAppPlatformAccess{
-		ProjectId: delivery.ProjectId, TopicId: delivery.TopicId, PhoneNumber: delivery.PhoneNumber,
-	}); err != nil {
-		return errors.New("the project no longer has access to this WhatsApp inbox")
+	history, err := d.whatsAppProjectHistory(delivery.ProjectId, delivery.TopicId, delivery.PhoneNumber)
+	if err != nil {
+		return err
 	}
-	dir := whatsappmcp.DefaultStoreDir(func(name string) string { return secrets[name] })
-	history := &whatsappmcp.Store{Dir: dir}
 	err = whatsappmcp.StorePlatformMessage(history, delivery.PhoneNumber, whatsappmcp.Stored{
 		ID: delivery.MessageId, Person: delivery.Person, At: at, Text: delivery.Text, ReplyTo: delivery.ReplyTo,
 	})
@@ -112,4 +97,86 @@ func (d *Daemon) keepWhatsAppProjectMessage(delivery wire.WhatsAppProjectMessage
 		return errors.New("the machine could not keep the WhatsApp message in local history")
 	}
 	return nil
+}
+
+func (d *Daemon) whatsAppProjectHistory(project, topic, number string) (*whatsappmcp.Store, error) {
+	if !wire.ValidProjectID(project) || len(d.foldersInProject(project)) == 0 {
+		return nil, errors.New("this machine has no folder in the WhatsApp project")
+	}
+	ask := d.askControl.Load()
+	if ask == nil || !d.controlHas(wire.CapConnectorsWhatsappPlatform1) {
+		return nil, errors.New("the project's WhatsApp connection is unavailable")
+	}
+	secrets := d.secrets()
+	if !whatsappmcp.ValidPlatformNumber(number) || secrets["WHATSAPP_PHONE_NUMBER_ID"] != number {
+		return nil, errors.New("the WhatsApp inbox on this machine changed")
+	}
+	ctx, cancel := context.WithTimeout(d.ctx, 1500*time.Millisecond)
+	defer cancel()
+	if _, err := (*ask)(ctx, wire.CallConnectorsWhatsAppPlatformAccess.Name, wire.WhatsAppPlatformAccess{
+		ProjectId: project, TopicId: topic, PhoneNumber: number,
+	}); err != nil {
+		return nil, errors.New("the project no longer has access to this WhatsApp inbox")
+	}
+	dir := whatsappmcp.DefaultStoreDir(func(name string) string { return secrets[name] })
+	return &whatsappmcp.Store{Dir: dir}, nil
+}
+
+func (d *Daemon) projectWhatsAppFilter(start *wire.ProjectWorkflowStart, trigger mcpTrigger) (bool, error) {
+	data := start.Event.Occurrence.Data
+	var number, id, sender string
+	if json.Unmarshal(data["number"], &number) != nil || json.Unmarshal(data["id"], &id) != nil ||
+		json.Unmarshal(data["from"], &sender) != nil || id == "" || sender == "" {
+		return false, errors.New("the WhatsApp event has no message reference")
+	}
+	history, err := d.whatsAppProjectHistory(start.Scope.ProjectId, string(start.Event.Source.TopicId), number)
+	if err != nil {
+		return false, err
+	}
+	messages, err := history.Messages(number)
+	if err != nil {
+		return false, err
+	}
+	for i := range messages {
+		message := &messages[i]
+		if message.ID == id && message.Person == sender {
+			return whatsappmcp.MatchStoredMessage(message, mustRaw(trigger.arguments))
+		}
+	}
+	return false, errors.New("the WhatsApp message is unavailable in local history")
+}
+
+func projectWhatsAppTrigger(trigger wire.WorkflowTrigger) (mcpTrigger, bool) {
+	server, ok := serverTrigger(trigger)
+	return server, ok && server.event == whatsappmcp.MessageEvent && server.hears(whatsappmcp.Provider)
+}
+
+func (d *Daemon) selectProjectWhatsAppTrigger(folder string, start *wire.ProjectWorkflowStart, event *wire.Event) (*wire.WorkflowTrigger, error) {
+	d.workflowMu.Lock()
+	file := d.fileLocked(folder, start.WorkflowId)
+	if file == nil || file.scope == "user" || file.digest != start.WorkflowVersion || file.wf.Mode == wire.WorkflowModeTriggering {
+		d.workflowMu.Unlock()
+		return nil, errors.New("the project workflow version is unavailable")
+	}
+	triggers := file.wf.Triggers
+	d.workflowMu.Unlock()
+	for i := range triggers {
+		trigger := &triggers[i]
+		bus, _, ok := triggerBus(*trigger)
+		if !ok || event.Topic == nil || !slices.Contains(bus.topics, *event.Topic) || !bus.envelopeMatches(*event) {
+			continue
+		}
+		server, ok := projectWhatsAppTrigger(*trigger)
+		if !ok || event.Name != server.event {
+			continue
+		}
+		match, err := d.projectWhatsAppFilter(start, server)
+		if err != nil {
+			return nil, err
+		}
+		if match {
+			return trigger, nil
+		}
+	}
+	return nil, nil
 }

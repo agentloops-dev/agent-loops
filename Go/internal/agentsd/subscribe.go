@@ -18,6 +18,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/repoalias"
+	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -669,15 +670,19 @@ func (d *Daemon) projectWorkflowRegistrations() map[string]wire.ProjectWorkflowS
 			registration := wire.ProjectWorkflowRegistration{WorkflowId: id, Version: file.digest}
 			for _, trigger := range w.Triggers {
 				filter, narrowed, ok := triggerBus(trigger)
-				if !ok || narrowed {
+				_, whatsapp := projectWhatsAppTrigger(trigger)
+				if !ok || narrowed && !whatsapp {
 					continue
 				}
 				for _, topic := range filter.topics {
 					topicID := wire.VerifiedEventTopicId(topic)
 					if topicID.Organisation() != "" {
-						registration.Triggers = append(registration.Triggers, wire.ProjectWorkflowTrigger{
-							TopicId: topicID, Name: triggerName(trigger),
-						})
+						registered := wire.ProjectWorkflowTrigger{TopicId: topicID, Name: triggerName(trigger)}
+						if narrowed {
+							provider := whatsappmcp.Provider
+							registered.Provider = &provider
+						}
+						registration.Triggers = append(registration.Triggers, registered)
 					}
 				}
 			}

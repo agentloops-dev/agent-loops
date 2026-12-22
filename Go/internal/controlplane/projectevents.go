@@ -601,7 +601,9 @@ func (s *Service) syncProjectWorkflows(ctx context.Context, machine string, requ
 					if trigger.Name == "" || len(trigger.Name) > 128 {
 						return nil, fail(invalidParams, "Give the project event name.")
 					}
-					if state.Routes[topic].Active {
+					route := state.Routes[topic]
+					provider, _, _ := strings.Cut(route.Connection, ":")
+					if route.Active && (trigger.Provider == nil || *trigger.Provider == provider) {
 						triggers[topic] = append(triggers[topic], trigger.Name)
 					}
 				}

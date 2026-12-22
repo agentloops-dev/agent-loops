@@ -267,9 +267,39 @@ func (s *Service) keepWhatsAppProjectHistory(ctx context.Context, endpoint *what
 		MessageId: message.ID, Person: message.Person, Text: message.Text,
 		ReceivedAt: message.At.UTC().Format(time.RFC3339Nano), ReplyTo: message.ReplyTo,
 	}
-	answer := s.router.Ask(endpoint.Receiver, wire.CallConnectorsWhatsAppProjectMessage.Name, delivery, 2*time.Second)
-	if answer == nil || len(answer.Error) != 0 || len(answer.Result) == 0 {
-		return fail(storeUnavailable, "The WhatsApp receiver did not confirm the message in local history.")
+	if s.router.Holds(endpoint.Receiver) {
+		if s.askWhatsAppHistory(endpoint.Receiver, delivery) {
+			return nil
+		}
+	} else if s.mesh != nil {
+		work, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		if _, ok := s.mesh.askHolder(work, endpoint.Receiver, wire.CallConnectorsWhatsAppProjectMessage.Name, delivery); ok {
+			return nil
+		}
 	}
-	return nil
+	return fail(storeUnavailable, "The WhatsApp receiver did not confirm the message in local history.")
+}
+
+func (s *Service) askWhatsAppHistory(host string, delivery wire.WhatsAppProjectMessage) bool {
+	answer := s.router.Ask(host, wire.CallConnectorsWhatsAppProjectMessage.Name, delivery, 2*time.Second)
+	return answer != nil && len(answer.Error) == 0 && len(answer.Result) != 0
+}
+
+func keepWhatsAppHistoryForPeer(ctx context.Context, s *Service, host string, raw json.RawMessage) (any, bool) {
+	var delivery wire.WhatsAppProjectMessage
+	if json.Unmarshal(raw, &delivery) != nil {
+		return nil, false
+	}
+	access := wire.WhatsAppPlatformAccess{
+		ProjectId: delivery.ProjectId, TopicId: delivery.TopicId, PhoneNumber: delivery.PhoneNumber,
+	}
+	if s.whatsAppPlatformAccess(ctx, host, access) != nil {
+		return nil, false
+	}
+	joined, err := s.eventFoldersOnHost(ctx, host)
+	if err != nil || !joined[delivery.ProjectId] {
+		return nil, false
+	}
+	return wire.Empty{}, s.askWhatsAppHistory(host, delivery)
 }

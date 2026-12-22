@@ -361,4 +361,18 @@ func TestWhatsAppWebhookRequiresCustomerHistoryBeforeCommittingReference(t *test
 		strings.Contains(string(record.Data), "WRONG_ACCOUNT") {
 		t.Fatalf("message content went into the durable event: %v, %v", record, err)
 	}
+	delivery := wire.WhatsAppProjectMessage{
+		ProjectId: "whatsapp-project", TopicId: string(route.TopicId), PhoneNumber: "48123", MessageId: "wamid.peer",
+	}
+	peer := peerMethods[wire.CallConnectorsWhatsAppProjectMessage.Name]
+	if _, ok := peer(t.Context(), p.s, host, json.RawMessage(mustMarshal(delivery))); !ok {
+		t.Fatal("the peer refused the authorised receiver")
+	}
+	if kept := <-stored; kept.MessageId != delivery.MessageId {
+		t.Fatalf("the peer sent the wrong message reference: %s", kept.MessageId)
+	}
+	delivery.PhoneNumber = "48124"
+	if _, ok := peer(t.Context(), p.s, host, json.RawMessage(mustMarshal(delivery))); ok || len(stored) != 0 {
+		t.Fatal("the peer forwarded a message for a different inbox")
+	}
 }
