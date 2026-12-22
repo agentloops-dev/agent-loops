@@ -134,36 +134,6 @@ struct WorkNextTests {
         #expect(WorkNext.statusLines(status(.lowest, queued), now: now) == ["#1 · queued", "#2 · queued", "#3 · queued", "1 more waiting"])
     }
 
-    @Test func theActivityLineSaysWhatARunDecided() {
-        let now = Date(timeIntervalSince1970: 1_764_144_000) // 2025-11-26 12:00 UTC, plus the zone
-        func entry(_ kind: DaemonAPI.AutopilotLogKind, ref: String? = nil, role: DaemonAPI.AutopilotRow.Kind? = nil,
-                   reason: String = "", place: Int? = nil, machine: String? = nil) -> DaemonAPI.AutopilotLogEntry {
-            .init(at: now, kind: kind, reason: reason, run: now, ref: ref, role: role, place: place, machine: machine)
-        }
-        let lead = entry(.startedLead, ref: "github:issue:alexec/agents#123", role: .lead, reason: "top of forge/next", place: 1)
-        #expect(WorkNext.phrase(lead) == "started a lead for epic #123 (top of forge/next)")
-        let later = entry(.startedLead, ref: "github:issue:alexec/agents#4", role: .lead, reason: "place 4 in forge/next", place: 4)
-        #expect(WorkNext.phrase(later) == "started a lead for epic #4 (place 4 in forge/next)")
-        let lane = entry(.startedLane, ref: "github:issue:alexec/agents#789", role: .lane, reason: "top of forge/next", place: 1, machine: "box")
-        #expect(WorkNext.phrase(lane) == "started a lane for #789 on box (top of forge/next)")
-        #expect(WorkNext.phrase(entry(.skipped, reason: "limit open-prs (7/7)")) == "started nothing: limit open-prs (7/7)")
-        #expect(WorkNext.phrase(entry(.paused, ref: "main", role: .lead, reason: "main red")) == "paused main: main red")
-        #expect(WorkNext.phrase(entry(.paused, ref: "github:issue:alexec/agents#456", role: .lead, reason: "main red")) == "paused epic #456: main red")
-        #expect(WorkNext.phrase(entry(.resumed, ref: "github:issue:alexec/agents#456", role: .lead)) == "resumed epic #456")
-        #expect(WorkNext.phrase(entry(.resumed, ref: "github:issue:alexec/agents#456", role: .lead, reason: "main is green"))
-            == "resumed epic #456: main is green")
-        #expect(WorkNext.latestDecision(entry(.skipped, reason: "capacity near"), lastRun: now.addingTimeInterval(-180), now: now)
-            == "Last run 3 min ago: started nothing: capacity near")
-        #expect(WorkNext.activity(nil, nil) == nil)
-        #expect(WorkNext.activity(.init(mode: .off), .init()) == nil)
-        #expect(WorkNext.activity(.init(mode: .lowest), .init())?.empty == AutopilotWords.never)
-        let kept = DaemonAPI.AutopilotLog(entries: [lead])
-        #expect(WorkNext.activity(.init(mode: .off), kept)?.entries == [lead])
-        #expect(WorkNext.clock(now, now: now).count == 5)
-        let yesterday = now.addingTimeInterval(-86_400)
-        #expect(WorkNext.clock(yesterday, now: now).contains(":"))
-    }
-
     @Test func nextIsAWorkListAfterLanes() {
         #expect(WorkList.Kind.allCases.prefix(2) == [.issue, .next])
         #expect(WorkList.kind(of: DaemonAPI.LineageNode(kind: "next", ref: "x")) == nil)
@@ -171,31 +141,17 @@ struct WorkNextTests {
     }
 
     /// #8274: a failed activity read keeps the last log and its own time, with why; an older machine is not a failure.
-    @Test func aFailedActivityReadKeepsTheLastLog() {
-        let then = Date(timeIntervalSince1970: 1_764_158_400)
-        let later = then.addingTimeInterval(60)
-        let log = DaemonAPI.AutopilotLog(entries: [.init(at: then, kind: .skipped, reason: "capacity near", run: then)])
-        let read = WorkNext.activityLog(.log(log), last: nil, now: then)
-        #expect(read == .init(log: log, read: then))
-        #expect(WorkNext.activityLog(.failed("bad JSON"), last: read, now: later) == .init(log: log, read: then, problem: "bad JSON"))
-        #expect(WorkNext.activityLog(.failed("bad JSON"), last: nil, now: later) == .init(problem: "bad JSON"))
-        #expect(WorkNext.activityLog(.missing, last: read, now: later) == .init(missing: true))
-        #expect(WorkNext.activityLog(.log(log), last: .init(log: log, read: then, problem: "bad JSON"), now: later) == .init(log: log, read: later))
-    }
-
     @Test func theSummaryTheDetailLineAndTheRowLine() {
         let now = Date(timeIntervalSince1970: 1_764_158_400)
         let r = row(812, 3, title: "Calendar import")
-        let log = DaemonAPI.AutopilotLog(entries: [.init(at: now.addingTimeInterval(-120), kind: .skipped, reason: "limit running",
-                                                         run: now.addingTimeInterval(-120))])
         let on = DaemonAPI.AutopilotStatus(mode: .lowest, lastRunAt: now.addingTimeInterval(-120), rows: [])
-        #expect(WorkNext.summary(on, starts: r, log: log, now: now)
+        #expect(WorkNext.summary(on, starts: r, now: now)
             == .init(head: "Autopilot: On, all work", paused: false, starts: "Starts next: #812 Calendar import",
-                     lastRun: "Last run 2 min ago: started nothing: limit running"))
-        #expect(WorkNext.summary(.init(mode: .lowest, rows: []), starts: nil, log: nil, now: now)?.lastRun == "Not run yet")
-        #expect(WorkNext.summary(.init(mode: .off, rows: []), starts: nil, log: nil, now: now)
+                     lastRun: "Last run 2 min ago"))
+        #expect(WorkNext.summary(.init(mode: .lowest, rows: []), starts: nil, now: now)?.lastRun == "Not run yet")
+        #expect(WorkNext.summary(.init(mode: .off, rows: []), starts: nil, now: now)
             == .init(head: "Autopilot: Off · nothing starts on its own", paused: false, off: true))
-        #expect(WorkNext.summary(nil, starts: r, log: log, now: now) == nil)
+        #expect(WorkNext.summary(nil, starts: r, now: now) == nil)
         let blocker = DaemonAPI.ForgeNextWait(ref: "github:issue:alexec/agents#790", title: "Offline sync", why: "open", workedOn: [])
         let blocked = row(701, 2, ready: false, waitsFor: [blocker])
         let rows = [row(790, 1), blocked]
@@ -205,32 +161,6 @@ struct WorkNextTests {
         var withProgress = row(790, 1)
         withProgress.item.progress = .init(done: 3, total: 7)
         #expect(WorkNext.rowLine(withProgress) == "#790 · priority high · 3 of 7 children closed")
-    }
-
-    @Test func autopilotActivityFiltersByKindAndByEpic() {
-        let at = Date(timeIntervalSince1970: 1_764_158_400)
-        func e(_ kind: DaemonAPI.AutopilotLogKind, ref: String? = nil, role: DaemonAPI.AutopilotRow.Kind? = nil,
-               reason: String = "", machine: String? = nil) -> DaemonAPI.AutopilotLogEntry {
-            .init(at: at, kind: kind, reason: reason, run: at, ref: ref, role: role, machine: machine)
-        }
-        let epic = "github:issue:alexec/agents#790"
-        let entries = [
-            e(.skipped, reason: "limit running (5 of 5)"),
-            e(.startedLead, ref: epic, role: .lead, reason: "top of forge/next"),
-            e(.resumed, ref: epic, role: .lead, reason: "its blocker #702 closed"),
-            e(.paused, ref: "main", role: .lead, reason: "main red"),
-            e(.startedLane, ref: "github:issue:alexec/agents#8102", role: .lane, reason: "top ready bug", machine: "box"),
-            e(.skipped, ref: "github:issue:alexec/agents#733", role: .lead, reason: "on hold"),
-        ]
-        #expect(WorkNext.filtered(entries, kind: .all, epic: "").count == 6)
-        #expect(WorkNext.filtered(entries, kind: .started, epic: "").map(\.kind) == [.startedLead, .startedLane])
-        #expect(WorkNext.filtered(entries, kind: .skipped, epic: "").count == 2)
-        #expect(WorkNext.filtered(entries, kind: .all, epic: epic).count == 2)
-        #expect(WorkNext.activityEpics(entries) == [epic, "github:issue:alexec/agents#733"])
-        #expect(entries.map(WorkNext.activityWhat) == ["Started nothing", "Started lead", "Resumed", "Paused", "Started lane", "Skipped"])
-        #expect(entries.map(WorkNext.activityItem) == ["", "#790", "#790", "main", "#8102", "#733"])
-        #expect(entries.map(WorkNext.activityWhy)
-            == ["limit running (5 of 5)", "top of forge/next", "its blocker #702 closed", "main red", "top ready bug · on box", "on hold"])
     }
 
     // MARK: The Fix column (#8278)
@@ -290,39 +220,19 @@ struct WorkNextTests {
             == "Take off hold failed for #733: no permission to edit labels. The row is back as it was.")
     }
 
-    @Test func activityLinesOfferTheSameFix() {
-        let at = Date(timeIntervalSince1970: 1_764_158_400)
-        let lead = UUID()
-        let budget = DaemonAPI.AutopilotBudget(spent: 41, estimate: 20)
-        let st = DaemonAPI.AutopilotStatus(mode: .lowest, rows: [
-            .init(ref: "#655", kind: .lead, state: .paused, reason: "paused: over budget", since: at, budget: budget),
-        ])
-        func e(_ kind: DaemonAPI.AutopilotLogKind, ref: String? = nil, reason: String = "", session: UUID? = nil) -> DaemonAPI.AutopilotLogEntry {
-            .init(at: at, kind: kind, reason: reason, run: at, ref: ref, role: .lead, session: session)
-        }
-        #expect(WorkNext.activityFix(e(.skipped, reason: "limit running (5 of 5)"), status: st) == .showPlaces)
-        #expect(WorkNext.activityFix(e(.startedLead, ref: "#790", session: lead), status: st) == .openLead(lead))
-        #expect(WorkNext.activityFix(e(.paused, ref: "#655", reason: "over budget: $41 spent"), status: st) == .raiseEstimate(ref: "#655"))
-        // No longer paused: no Raise estimate.
-        #expect(WorkNext.activityFix(e(.paused, ref: "#656", reason: "over budget: $41 spent"), status: st) == nil)
-        #expect(WorkNext.activityFix(e(.skipped, reason: "capacity near"), status: st) == .machineUse)
-        #expect(WorkNext.activityFix(e(.resumed, ref: "#790"), status: st) == nil)
-        #expect(WorkNext.activityFix(e(.skipped, ref: "#733", reason: "on hold"), status: st) == nil)
-    }
-
     @Test func theSummarySaysTheRoom() {
         let now = Date(timeIntervalSince1970: 1_764_158_400)
         let room = DaemonAPI.AutopilotRoom(working: 5, mostWorking: 5, openPRs: 3, mostOpenPRs: 7, capacity: .ok, total: 12, mostTotal: 50)
         let on = DaemonAPI.AutopilotStatus(mode: .lowest, lastRunAt: now, room: room)
-        #expect(WorkNext.summary(on, starts: nil, log: nil, now: now)?.room == "12 of 50 sessions · 38 places available · capacity OK")
+        #expect(WorkNext.summary(on, starts: nil, now: now)?.room == "12 of 50 sessions · 38 places available · capacity OK")
         var unread = room
         unread.openPRs = nil
         unread.capacity = .full
         #expect(WorkNext.roomWords(unread) == "12 of 50 sessions · 38 places available · capacity full")
-        let off = WorkNext.summary(.init(mode: .off), starts: nil, log: nil, now: now)
+        let off = WorkNext.summary(.init(mode: .off), starts: nil, now: now)
         #expect(off?.off == true && off?.room == nil)
         // An older machine sends no room.
-        #expect(WorkNext.summary(.init(mode: .lowest, lastRunAt: now), starts: nil, log: nil, now: now)?.room == nil)
+        #expect(WorkNext.summary(.init(mode: .lowest, lastRunAt: now), starts: nil, now: now)?.room == nil)
         #expect(WorkNext.placesHead(room) == "12 of 50 sessions · 38 places available")
         // An epic's own pause is on its row, not the strip.
         let over = DaemonAPI.AutopilotRow(ref: "#655", kind: .lead, state: .paused, reason: "over budget: $48 spent", since: now)
@@ -346,7 +256,7 @@ struct WorkNextTests {
         #expect(WorkNext.workTime(2700) == "45 min")
     }
 
-    /// Next and Autopilot activity read on an issue, pull request or Autopilot event (#9468), not on a tick.
+    /// Next reads on an issue, pull request or Autopilot event (#9468), not on a tick.
     @Test func issuePullRequestAndAutopilotEventsMoveWork() {
         for name in ["issue.closed", "issue.labelled", "issue.parented", "pr.merged", "pr.opened", "autopilot.started"] {
             #expect(WorkNext.movesWork(name), "\(name)")

@@ -79,12 +79,7 @@ issues it no longer sees. An issue without one of the filter's labels has no row
 Each start, pause and resume is an event: `autopilot.started`, `autopilot.paused` and
 `autopilot.resumed`.
 
-`autopilot/log` is the history (#8185): what each run started, paused, resumed or skipped, newest first.
-Consecutive runs that start nothing for the same reason share one line. The line shows the
-latest run time and the number of skips. The daemon keeps up to 200 run groups and 500 entries
-per folder in `autopilot-log/`.
-Work ▸ Autopilot links to **Autopilot activity**, which shows the history and the time of its last update.
-Turning Autopilot off clears the status and leaves the log.
+Turning Autopilot off clears the status.
 
 On the Mac, the Autopilot card shows the mode ("Autopilot: On, High and above") and offers
 **Resume** when Autopilot pauses work. The label filter and one row per issue on the clients are

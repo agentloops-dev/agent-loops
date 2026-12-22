@@ -25,7 +25,6 @@ func TestAutopilotWaitsAtCapacityAndAtTheTotal(t *testing.T) {
 
 	run := func() wire.AutopilotRow {
 		t.Helper()
-		d.autopilotBegin(folder)
 		d.autopilotLanes(t.Context(), folder, wire.AutopilotModeHigh, nil)
 		return autopilotRowOf(t, d, folder, "#500")
 	}

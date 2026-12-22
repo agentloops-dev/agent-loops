@@ -1,7 +1,7 @@
 // Work ▸ Next (#5691, epic #5687; #8276, epic #8210): the open epics of one project's folder, in the order of forge/next
 // (#5689) with level epic, the order Autopilot starts their leads in. Each row says Starts next, Running (with its
 // lead) or Waits: <reason>. An opened row reads that epic's children. A Mac + web page; the Mac's window draws it too.
-import type { AutopilotBudget, AutopilotLog, AutopilotLogEntry, AutopilotRoom, AutopilotRow, AutopilotStatus, CapacityLevel, ForgeNextRow, ForgeProgress, LineageNode, WireDate } from "../protocol/generated";
+import type { AutopilotBudget, AutopilotRoom, AutopilotRow, AutopilotStatus, CapacityLevel, ForgeNextRow, ForgeProgress, LineageNode } from "../protocol/generated";
 import { fromWireDate } from "../protocol/dates";
 import { lastUpdateAge } from "./lastUpdate";
 import { modeTitle } from "./autopilotSettings";
@@ -227,8 +227,7 @@ export function rowLine(row: ForgeNextRow): string {
   return parts.join(" · ");
 }
 
-/** Next's summary: Autopilot's mode or its pause, the epic it starts next, and the latest decision, which opens
- * Work ▸ Autopilot activity. */
+/** Autopilot’s mode or pause, its next start, and the last run time. */
 export interface NextSummary {
   head: string; paused: boolean; starts?: string; lastRun?: string;
   /** The project session totals and machine capacity. */
@@ -237,15 +236,13 @@ export interface NextSummary {
   off?: boolean;
 }
 
-export function nextSummary(st: AutopilotStatus | null, starts: ForgeNextRow | undefined, log: AutopilotLog | null, now = Date.now()): NextSummary | null {
+export function nextSummary(st: AutopilotStatus | null, starts: ForgeNextRow | undefined, now = Date.now()): NextSummary | null {
   const strip = autopilotStrip(st, now);
   if (!st || !strip) return null;
   const head = !strip.paused && st.mode !== "off" ? `Autopilot: ${modeTitle(st.mode)}` : strip.text;
   const out: NextSummary = { head, paused: strip.paused };
   if (starts) out.starts = `Starts next: ${itemNumber(starts.item.node.ref)} ${starts.item.title}`;
-  const entry = log?.entries[0];
-  if (entry) out.lastRun = latestDecision(entry, st.lastRunAt, now);
-  else if (st.mode !== "off") out.lastRun = st.lastRunAt ? `Last run ${lastUpdateAge(fromWireDate(st.lastRunAt).getTime(), now)}` : "Not run yet";
+  if (st.mode !== "off") out.lastRun = st.lastRunAt ? `Last run ${lastUpdateAge(fromWireDate(st.lastRunAt).getTime(), now)}` : "Not run yet";
   if (st.mode === "off") out.off = true;
   else if (st.room) out.room = roomWords(st.room);
   return out;
@@ -266,132 +263,6 @@ export const capacityWords = (level: CapacityLevel) => level === "ok" ? "capacit
 export const resumeTitle = "Resume";
 export const resumeHelp = "Autopilot may start this epic's work again";
 
-/** Work ▸ Autopilot activity's words (#8185, #8276). */
-export const activitySession = "Session";
-export const activityNever = "Autopilot has not run in this folder yet.";
-const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** "Last run 3 min ago: started nothing: capacity near". lastRun is a WireDate, when it last looked. */
-export function latestDecision(entry: AutopilotLogEntry, lastRun: WireDate | undefined, now = Date.now()): string {
-  const at = fromWireDate(lastRun ?? entry.at).getTime();
-  return `Last run ${lastUpdateAge(at, now)}: ${activityPhrase(entry)}`;
-}
-
-export function activityPhrase(entry: AutopilotLogEntry): string {
-  switch (entry.kind) {
-    case "skipped":
-      return `started nothing: ${entry.reason}`;
-    case "startedLead":
-      return `started a lead for ${activitySubject(entry)} (${activityRank(entry)})`;
-    case "startedLane": {
-      const on = entry.machine ? ` on ${entry.machine}` : "";
-      const rank = entry.place !== undefined ? ` (${activityRank(entry)})` : "";
-      return `started a lane for ${activitySubject(entry)}${on}${rank}`;
-    }
-    case "paused":
-      return `paused ${activitySubject(entry)}: ${entry.reason}`;
-    case "resumed":
-      return entry.reason ? `resumed ${activitySubject(entry)}: ${entry.reason}` : `resumed ${activitySubject(entry)}`;
-  }
-}
-
-/** 24-hour. The same day is HH:mm; any other day leads with "2 Dec". */
-export function activityClock(at: number, now: number): string {
-  const day = new Date(at);
-  const today = new Date(now);
-  const hh = String(day.getHours()).padStart(2, "0");
-  const mm = String(day.getMinutes()).padStart(2, "0");
-  const same = day.getFullYear() === today.getFullYear() && day.getMonth() === today.getMonth() && day.getDate() === today.getDate();
-  return same ? `${hh}:${mm}` : `${day.getDate()} ${months[day.getMonth()]} ${hh}:${mm}`;
-}
-
-function activitySubject(entry: AutopilotLogEntry): string {
-  const ref = entry.ref ?? "";
-  if (ref === "main") return "main";
-  if (!ref) return "the item";
-  const number = itemNumber(ref);
-  return entry.role === "lead" ? `epic ${number}` : number;
-}
-
-function activityRank(entry: AutopilotLogEntry): string {
-  if (entry.place === 1 || entry.reason === "top of forge/next") return "top of forge/next";
-  if (entry.place !== undefined) return `place ${entry.place} in forge/next`;
-  return entry.reason;
-}
-
-// Work ▸ Autopilot activity (#8276): its own page, with filters by kind and by epic.
-
-export const activityPageLine = "What Autopilot started, paused, resumed or skipped, and why. Consecutive skips with the same reason share a row.";
-export const activityEmpty = "Nothing matches these filters.";
-export const activityNotRead = "Could not read what Autopilot did";
-/** Next's summary line when the last read of the activity failed (#8274); the last log read stays. */
-export const activityNotUpdated = "Could not update Autopilot activity";
-/** A machine older than autopilot/log (#8185): no activity, and not a failed read (#8274). */
-export const activityMissing = "This machine does not keep Autopilot activity. Update it to see what Autopilot did.";
-
-/** The activity log as drawn (#8274): the last log read and when, why the last read failed, and whether the machine
- * keeps no log. */
-export type ActivityLog = { log: AutopilotLog | null; logRead?: number; logProblem?: string; logMissing?: boolean };
-/** What one read of autopilot/log gave. */
-export type ActivityAnswer = { log: AutopilotLog } | { missing: true } | { failed: string };
-
-/** The activity after a read (#8274). A failed read keeps the last log and its own read time, with why; a machine that
- * keeps no log has none, which is not a failure. */
-export function activityAfter(answer: ActivityAnswer, last: ActivityLog | null, now = Date.now()): ActivityLog {
-  if ("log" in answer) return { log: answer.log, logRead: now };
-  if ("missing" in answer) return { log: null, logMissing: true };
-  const log = last?.log ?? null;
-  return { log, ...log && last?.logRead !== undefined ? { logRead: last.logRead } : {}, logProblem: answer.failed };
-}
-
-/** The kind filter: All, Started (a lead or a lane), Paused, Resumed, Skipped. */
-export type ActivityKind = "all" | "started" | "paused" | "resumed" | "skipped";
-export const activityKinds: readonly ActivityKind[] = ["all", "started", "paused", "resumed", "skipped"];
-export const activityKindTitle: Record<ActivityKind, string> = { all: "All", started: "Started", paused: "Paused", resumed: "Resumed", skipped: "Skipped" };
-
-function holds(kind: ActivityKind, k: AutopilotLogEntry["kind"]): boolean {
-  if (kind === "all") return true;
-  if (kind === "started") return k === "startedLead" || k === "startedLane";
-  return k === kind;
-}
-
-/** The entries the filters keep, newest first. An empty epic is any. */
-export function filteredActivity(entries: readonly AutopilotLogEntry[], kind: ActivityKind, epic: string): AutopilotLogEntry[] {
-  return entries.filter((e) => holds(kind, e.kind) && (!epic || e.ref === epic));
-}
-
-/** The Epic filter's choices: the epics the log names, each once, in the log's order. */
-export function activityEpics(entries: readonly AutopilotLogEntry[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const e of entries) {
-    if (e.role !== "lead" || !e.ref || e.ref === "main" || seen.has(e.ref)) continue;
-    seen.add(e.ref);
-    out.push(e.ref);
-  }
-  return out;
-}
-
-/** The What cell: Started lead, Started lane, Paused, Resumed, Skipped, or Started nothing. */
-export function activityWhat(e: AutopilotLogEntry): string {
-  switch (e.kind) {
-    case "startedLead": return "Started lead";
-    case "startedLane": return "Started lane";
-    case "paused": return "Paused";
-    case "resumed": return "Resumed";
-    case "skipped": return e.ref ? "Skipped" : "Started nothing";
-  }
-}
-
-/** The Epic cell: the item's number, "main", or nothing. */
-export const activityItem = (e: AutopilotLogEntry) => !e.ref ? "" : e.ref === "main" ? "main" : itemNumber(e.ref);
-
-/** The Why cell: the reason, with where it started a lane. */
-export function activityWhy(e: AutopilotLogEntry): string {
-  if (e.kind === "startedLane" && e.machine) return e.reason ? `${e.reason} · on ${e.machine}` : `on ${e.machine}`;
-  return e.reason;
-}
-
 // The fix for a reason (#8278): one action next to each reason a row waits for. The same words as
 // Packages/AgentsKit/Sources/AgentsKitCore/Model/WorkNext.swift.
 
@@ -402,8 +273,7 @@ export const modeHigh = "mode high";
 export const mainRed = "main red";
 export const leadStopping = "lead keeps stopping";
 
-/** What a row, or a line of Autopilot activity, offers to fix its reason. The first is the main one, drawn prominent;
- * the activity page shows only that one. */
+/** An action that addresses why a row waits. */
 export type Fix =
   | { kind: "raiseEstimate"; ref: string }
   | { kind: "goTo"; ref: string }
@@ -481,24 +351,6 @@ export function rowFixes(state: NextState | null, row: ForgeNextRow, st: Autopil
   const out = reasonFixes(state.why, ref, row.waitsFor?.[0]?.ref, autopilotRowOf(st, ref), autopilotRowOf(st, "main"));
   if (state.resume && !out.some((f) => f.kind === "resume" && f.ref === state.resume)) out.push({ kind: "resume", ref: state.resume });
   return out;
-}
-
-/** A line of Autopilot activity's fix (wireframes v2): Open lead on a started lead, Raise estimate… on an epic still
- * paused over budget, and the fix of a skip's or a pause's reason. */
-export function activityFix(e: AutopilotLogEntry, st: AutopilotStatus | null): Fix | undefined {
-  switch (e.kind) {
-    case "startedLead": return e.session ? { kind: "openLead", session: e.session } : undefined;
-    case "startedLane":
-    case "resumed": return undefined;
-    default: {
-      const why = pausedReason(e.reason);
-      const row = e.ref ? autopilotRowOf(st, e.ref) : undefined;
-      if (why.startsWith(overBudget)) return row?.state === "paused" && row.budget ? { kind: "raiseEstimate", ref: row.ref } : undefined;
-      if (why.startsWith("main has been red") || why === mainRed || e.ref === "main") return reasonFixes(mainRed, undefined, undefined, undefined, autopilotRowOf(st, "main"))[0];
-      if (why === onHold || why.startsWith("blocked by") || why === leadStopping) return undefined;
-      return reasonFixes(why, e.ref, undefined, row)[0];
-    }
-  }
 }
 
 /** The words of a fix that failed, with the row put back (wireframes v2). */

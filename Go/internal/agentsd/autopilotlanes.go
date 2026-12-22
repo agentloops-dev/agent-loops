@@ -59,12 +59,10 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 	next, err := d.forgeNextWithRanks(ctx, wire.ForgeNextRequest{Folder: folder}, ranks)
 	if err != nil {
 		log.Printf("autopilot: %s: %v", folder, err)
-		d.autopilotSetQuiet(folder, "forge/next could not be read")
 		return
 	}
 	var room *autopilotRoom
-	tried, started := false, false
-	quiet, failed := "", ""
+	tried := false
 	rows := make([]wire.AutopilotRow, 0, len(next.Rows))
 	for i := range next.Rows {
 		r := &next.Rows[i]
@@ -87,33 +85,19 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 			Reason: autopilotLaneWhy(r, mode, ranks[r.Item.Node], tried, wait)}
 		if row.Reason == "" {
 			tried = true
-			id, machine, err := d.autopilotStartLane(ctx, folder, r.Item)
+			id, _, err := d.autopilotStartLane(ctx, folder, r.Item)
 			if err != nil {
 				_, why := errMessage(err)
 				row.Reason = "start failed: " + why
-				failed = row.Reason
 			} else {
-				started = true
 				row.State, row.Session = wire.AutopilotRowStateStarted, id
-				if id != nil {
-					d.autopilotRecordStart(folder, wire.AutopilotLogKindStartedLane, r.Item.Node.Ref, wire.AutopilotRowKindLane, *id, r.Place, machine)
-				}
 			}
-		} else if quiet == "" && row.Reason != autopilotOneARun {
-			quiet = row.Reason
 		}
 		rows = append(rows, row)
 	}
 	if err := d.autopilotNoteRun(folder, rows); err != nil {
 		log.Printf("autopilot: %s: %v", folder, err)
 	}
-	switch {
-	case started:
-		quiet = ""
-	case failed != "":
-		quiet = failed
-	}
-	d.autopilotSetQuiet(folder, quiet)
 }
 
 // autopilotLaneRequest starts a lane on Auto in Approve for me. The lane gets the forge's

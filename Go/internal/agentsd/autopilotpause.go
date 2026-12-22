@@ -100,7 +100,6 @@ func (d *Daemon) autopilotPause(folder, ref, why string) {
 	if err := d.autopilotNote(folder, wire.AutopilotRow{Ref: ref, Kind: kind, State: wire.AutopilotRowStatePaused, Reason: why}); err != nil || !first {
 		return
 	}
-	d.autopilotRecordPause(folder, ref, kind, why)
 	if agent, ok := d.autopilotNoticeAgent(folder); ok {
 		id := autopilotNoticeKey + folder + "\t" + ref
 		d.attentionMu.Lock()

@@ -392,7 +392,6 @@ var HostCapabilities = pairs([][2]string{
 	{"auto/preview", "auto/1"},
 	{"auto/set", "auto/1"},
 	{"auto/state", "auto/1"},
-	{"autopilot/log", "autopilot/2"},
 	{"autopilot/resume", "autopilot/2"},
 	{"autopilot/set", "autopilot/2"},
 	{"autopilot/status", "autopilot/2"},

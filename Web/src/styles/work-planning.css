@@ -5,11 +5,6 @@
 .next-row .next-place { flex: none; min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600;
   color: var(--paper-secondary); }
 .next-rows li.on-hold .work-title { color: var(--paper-secondary); }
-.next-activity { margin-top: 16px; }
-.next-activity .section-head-row { margin: 0 16px 6px; }
-.next-activity .section-head { margin: 0; }
-.next-activity > p { margin: 0 16px 6px; }
-.next-activity .activity-line { flex: 1; min-width: 0; }
 .next-rows > li { display: flex; flex-wrap: wrap; align-items: center; }
 .next-rows > li > a, .next-rows > li > span.next-row { flex: 1; min-width: 0; }
 .next-fold { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-left: 8px;
@@ -39,7 +34,6 @@ p.next-children { margin: 0 16px 8px 52px; }
 .next-autopilot-switch { display: inline-flex; vertical-align: middle; }
 .next-minimum { padding-top: 0; }
 .next-minimum input[type="range"] { vertical-align: middle; width: 12em; }
-.next-activity-problem { color: var(--tint-warning); }
 .next-number { font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) {
   .next-trailing { margin-left: 0; }

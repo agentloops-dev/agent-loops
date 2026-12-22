@@ -140,7 +140,7 @@ public enum WorkNext {
         WorkPlan.labels(item.labels, onHold: item.onHold == true).filter { !$0.name.lowercased().hasPrefix("priority:") }
     }
 
-    /// The fallback read of Next and Autopilot activity while open (#9468): they read again on an event
+    /// The fallback read of Next while open (#9468): it reads again on an event
     /// that moves them (`movesWork`), so the tick only catches what no event said, such as another machine's.
     public static let refreshEvery: Duration = .seconds(300)
 
@@ -315,8 +315,7 @@ public enum WorkNext {
         return parts.joined(separator: " · ")
     }
 
-    /// Next's summary (wireframes v2): Autopilot's mode or its pause, the epic it starts next,
-    /// and the latest decision, which opens Work ▸ Autopilot activity.
+    /// Next’s summary: Autopilot’s mode or pause, its next start, and the last run time.
     public struct Summary: Equatable, Sendable {
         public var head: String
         public var paused: Bool
@@ -328,16 +327,13 @@ public enum WorkNext {
         public var off: Bool = false
     }
 
-    public static func summary(_ status: DaemonAPI.AutopilotStatus?, starts: DaemonAPI.ForgeNextRow?,
-                               log: DaemonAPI.AutopilotLog?, now: Date = Date()) -> Summary? {
+    public static func summary(_ status: DaemonAPI.AutopilotStatus?, starts: DaemonAPI.ForgeNextRow?, now: Date = Date()) -> Summary? {
         guard let status, let strip = strip(status, now: now) else { return nil }
         var head = strip.text
         if !strip.paused, status.mode != .off { head = "Autopilot: \(AutopilotWords.title(of: status.mode))" }
         let next = starts.map { "Starts next: \(number($0.item.node.ref)) \($0.item.title)" }
         var last: String?
-        if let entry = log?.entries.first {
-            last = latestDecision(entry, lastRun: status.lastRunAt, now: now)
-        } else if status.mode != .off {
+        if status.mode != .off {
             last = status.lastRunAt.map { "Last run \(LastUpdate.age(since: $0, now: now))" } ?? "Not run yet"
         }
         return Summary(head: head, paused: strip.paused, starts: next, lastRun: last,
@@ -364,78 +360,6 @@ public enum WorkNext {
 
 
     public static let sessionTitle = "Session"
-    /// An activity line's session that this app no longer has (#8273): Work stays open and says so.
-    public static let sessionGone = "That session is no longer available. It was removed, or its machine is not connected."
-
-    /// The activity section. Nil when the log was not read, or Autopilot is off and has no history.
-    /// `empty` is the line when it is on and has not run.
-    public struct Activity: Equatable, Sendable {
-        public var entries: [DaemonAPI.AutopilotLogEntry]
-        public var empty: String?
-
-        public init(entries: [DaemonAPI.AutopilotLogEntry], empty: String? = nil) {
-            self.entries = entries
-            self.empty = empty
-        }
-    }
-
-    public static func activity(_ status: DaemonAPI.AutopilotStatus?, _ log: DaemonAPI.AutopilotLog?) -> Activity? {
-        guard let log else { return nil }
-        if log.entries.isEmpty {
-            guard let status, status.mode != .off else { return nil }
-            return Activity(entries: [], empty: AutopilotWords.never)
-        }
-        return Activity(entries: log.entries)
-    }
-
-    /// "Last run 3 min ago: started nothing: capacity near". `lastRun` is when Autopilot last
-    /// looked, so a repeated skip still says the last run was recent. With none, the entry's time.
-    public static func latestDecision(_ entry: DaemonAPI.AutopilotLogEntry, lastRun: Date?, now: Date = Date()) -> String {
-        "Last run \(LastUpdate.age(since: lastRun ?? entry.at, now: now)): \(phrase(entry))"
-    }
-
-    public static func phrase(_ entry: DaemonAPI.AutopilotLogEntry) -> String {
-        switch entry.kind {
-        case .skipped:
-            return "started nothing: \(entry.reason)"
-        case .startedLead:
-            return "started a lead for \(subject(entry)) (\(rank(entry)))"
-        case .startedLane:
-            var line = "started a lane for \(subject(entry))"
-            if let machine = entry.machine, !machine.isEmpty { line += " on \(machine)" }
-            if entry.place != nil { line += " (\(rank(entry)))" }
-            return line
-        case .paused:
-            return "paused \(subject(entry)): \(entry.reason)"
-        case .resumed:
-            return entry.reason.isEmpty ? "resumed \(subject(entry))" : "resumed \(subject(entry)): \(entry.reason)"
-        }
-    }
-
-    /// 24-hour. The same day is `HH:mm`; any other day leads with `d MMM`.
-    public static func clock(_ at: Date, now: Date = Date()) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .current
-        let format = DateFormatter()
-        format.locale = Locale(identifier: "en_US_POSIX")
-        format.timeZone = .current
-        format.dateFormat = calendar.isDate(at, inSameDayAs: now) ? "HH:mm" : "d MMM HH:mm"
-        return format.string(from: at)
-    }
-
-    private static func subject(_ entry: DaemonAPI.AutopilotLogEntry) -> String {
-        guard let ref = entry.ref, !ref.isEmpty else { return "the item" }
-        if ref == "main" { return "main" }
-        let number = number(ref)
-        return entry.role == .lead ? "epic \(number)" : number
-    }
-
-    private static func rank(_ entry: DaemonAPI.AutopilotLogEntry) -> String {
-        if entry.place == 1 || entry.reason == "top of forge/next" { return "top of forge/next" }
-        if let place = entry.place { return "place \(place) in forge/next" }
-        return entry.reason
-    }
-
     /// "2 min", "3 h": how long ago, without "ago". "a moment" under a minute.
     static func span(_ since: Date, now: Date) -> String {
         let seconds = max(0, now.timeIntervalSince(since))
@@ -443,110 +367,6 @@ public enum WorkNext {
         if seconds < 3600 { return "\(Int(seconds / 60)) min" }
         if seconds < 86_400 { return "\(Int(seconds / 3600)) h" }
         return "\(Int(seconds / 86_400)) d"
-    }
-
-    // MARK: Work ▸ Autopilot activity (#8276): its own page, with filters by kind and by epic.
-
-    public static let activityPageLine = "What Autopilot started, paused, resumed or skipped, and why. Consecutive skips with the same reason share a row."
-    /// The words at the trailing end of Autopilot activity's filter bar (#8764): which runs, in what order.
-    public static let activityBarWords = "Newest first"
-    /// The Epic cell of a run that names no epic (#8764), and what VoiceOver says for it.
-    public static let activityNoEpic = "—"
-    public static let activityNoEpicSpoken = "No epic"
-    public static let activityEmpty = "Nothing matches these filters."
-    public static let activityNotRead = "Could not read what Autopilot did"
-    /// Next's summary line when the last read of the activity failed (#8274); the last log read stays.
-    public static let activityNotUpdated = "Could not update Autopilot activity"
-    /// A machine older than `autopilot/log` (#8185): no activity, and not a failed read (#8274).
-    public static let activityMissing = "This machine does not keep Autopilot activity. Update it to see what Autopilot did."
-
-    /// The activity log as drawn (#8274): the last log read and when, why the last read failed, and
-    /// whether the machine keeps no log.
-    public struct ActivityLog: Equatable, Sendable {
-        public var log: DaemonAPI.AutopilotLog?
-        public var read: Date?
-        public var problem: String?
-        public var missing: Bool
-
-        public init(log: DaemonAPI.AutopilotLog? = nil, read: Date? = nil, problem: String? = nil, missing: Bool = false) {
-            self.log = log
-            self.read = read
-            self.problem = problem
-            self.missing = missing
-        }
-    }
-
-    /// What one read of `autopilot/log` gave.
-    public enum ActivityAnswer: Sendable {
-        case log(DaemonAPI.AutopilotLog)
-        /// The machine does not have the method.
-        case missing
-        case failed(String)
-    }
-
-    /// The activity after a read (#8274). A failed read keeps the last log and its own read time, with
-    /// why; a machine that keeps no log has none, which is not a failure.
-    public static func activityLog(_ answer: ActivityAnswer, last: ActivityLog?, now: Date = Date()) -> ActivityLog {
-        switch answer {
-        case let .log(log): ActivityLog(log: log, read: now)
-        case .missing: ActivityLog(missing: true)
-        case let .failed(why): ActivityLog(log: last?.log, read: last?.log == nil ? nil : last?.read, problem: why)
-        }
-    }
-
-    /// The kind filter: All, Started (a lead or a lane), Paused, Resumed, Skipped.
-    public enum ActivityKind: String, CaseIterable, Sendable {
-        case all, started, paused, resumed, skipped
-
-        public var title: String { rawValue.capitalized }
-
-        public func holds(_ kind: DaemonAPI.AutopilotLogKind) -> Bool {
-            switch self {
-            case .all: true
-            case .started: kind == .startedLead || kind == .startedLane
-            case .paused: kind == .paused
-            case .resumed: kind == .resumed
-            case .skipped: kind == .skipped
-            }
-        }
-    }
-
-    /// The entries the filters keep, newest first. An empty epic is any.
-    public static func filtered(_ entries: [DaemonAPI.AutopilotLogEntry], kind: ActivityKind, epic: String) -> [DaemonAPI.AutopilotLogEntry] {
-        entries.filter { kind.holds($0.kind) && (epic.isEmpty || $0.ref == epic) }
-    }
-
-    /// The Epic filter's choices: the epics the log names, by number, each once, in the log's order.
-    public static func activityEpics(_ entries: [DaemonAPI.AutopilotLogEntry]) -> [String] {
-        var seen = Set<String>()
-        return entries.compactMap { e in
-            guard e.role == .lead, let ref = e.ref, !ref.isEmpty, ref != "main", seen.insert(ref).inserted else { return nil }
-            return ref
-        }
-    }
-
-    /// The What cell: Started lead, Started lane, Paused, Resumed, Skipped, or Started nothing.
-    public static func activityWhat(_ entry: DaemonAPI.AutopilotLogEntry) -> String {
-        switch entry.kind {
-        case .startedLead: "Started lead"
-        case .startedLane: "Started lane"
-        case .paused: "Paused"
-        case .resumed: "Resumed"
-        case .skipped: entry.ref.map { $0.isEmpty ? "Started nothing" : "Skipped" } ?? "Started nothing"
-        }
-    }
-
-    /// The Epic cell: the item's number, "main", or nothing.
-    public static func activityItem(_ entry: DaemonAPI.AutopilotLogEntry) -> String {
-        guard let ref = entry.ref, !ref.isEmpty else { return "" }
-        return ref == "main" ? "main" : number(ref)
-    }
-
-    /// The Why cell: the reason, with where it started a lane.
-    public static func activityWhy(_ entry: DaemonAPI.AutopilotLogEntry) -> String {
-        var why = entry.reason
-        if entry.kind == .startedLane, let machine = entry.machine, !machine.isEmpty { why += why.isEmpty ? "on \(machine)" : " · on \(machine)" }
-        return why
     }
 
     // MARK: The fix for a reason (#8278): one action next to each reason a row waits for.
@@ -558,8 +378,7 @@ public enum WorkNext {
     public static let mainRed = "main red"
     public static let leadStopping = "lead keeps stopping"
 
-    /// What a row, or a line of Autopilot activity, offers to fix its reason. The first is the
-    /// main one, drawn prominent; the activity page shows only that one.
+    /// An action that addresses why a row waits.
     public enum Fix: Hashable, Sendable {
         /// Over budget: the Raise estimate sheet for the epic.
         case raiseEstimate(ref: String)
@@ -656,32 +475,6 @@ public enum WorkNext {
         // A paused row keeps Resume (#5905).
         if let resume, !out.contains(.resume(ref: resume)) { out.append(.resume(ref: resume)) }
         return out
-    }
-
-    /// A line of Autopilot activity's fix (wireframes v2): Open lead on a started lead, Raise
-    /// estimate… on an epic still paused over budget, and the fix of a skip's or a pause's reason.
-    public static func activityFix(_ entry: DaemonAPI.AutopilotLogEntry, status: DaemonAPI.AutopilotStatus?) -> Fix? {
-        switch entry.kind {
-        case .startedLead:
-            return entry.session.map { .openLead($0) }
-        case .startedLane:
-            return nil
-        case .resumed:
-            return nil
-        case .paused, .skipped:
-            let why = pausedReason(entry.reason)
-            let row = entry.ref.flatMap { autopilotRow(status, $0) }
-            if why.hasPrefix(overBudget) {
-                // Only while it is still paused, with what it spent.
-                guard let row, row.state == .paused, row.budget != nil else { return nil }
-                return .raiseEstimate(ref: row.ref)
-            }
-            if why.hasPrefix("main has been red") || why == mainRed || entry.ref == "main" {
-                return fixes(mainRed, ref: nil, main: autopilotRow(status, "main")).first
-            }
-            if why == onHold || why.hasPrefix("blocked by") || why == leadStopping { return nil }
-            return fixes(why, ref: entry.ref, row: row).first
-        }
     }
 
     /// The words of a fix that failed, with the row put back (wireframes v2).

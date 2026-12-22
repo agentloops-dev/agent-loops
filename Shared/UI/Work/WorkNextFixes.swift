@@ -3,15 +3,14 @@ import SwiftUI
 
 /// The Fix column of Work ▸ Next (#8278, wireframes v2): next to each reason a row waits for, the
 /// action that fixes it. The first is prominent. **Show places** opens a popover with the sessions
-/// that use the places; every other fix is the page's to do (`WorkNextPage.act`). Work ▸
-/// Autopilot activity draws one fix on a line with the same buttons.
+/// that use the places; every other fix is the page's to do (`WorkNextPage.act`).
 struct FixButtons: View {
     let fixes: [WorkNext.Fix]
     /// The room, for **Show places**.
     var room: DaemonAPI.AutopilotRoom?
     var title: (UUID) -> String? = { _ in nil }
     var openSession: (UUID) -> Void = { _ in }
-    /// Draw the first fix prominent; the activity page's link is not.
+    /// Draw the first fix prominent.
     var prominent = true
     let act: (WorkNext.Fix) -> Void
     @State private var showsPlaces = false
@@ -154,7 +153,7 @@ extension WorkAutopilotHeld {
         let after = try await model.forge(DaemonAPI.Method.autopilotResume,
                                           DaemonAPI.AutopilotResumeRequest(folder: folder.url, ref: row.ref),
                                           returning: DaemonAPI.AutopilotStatus.self, on: folder.host)
-        return await WorkAutopilotHeld(status: after, folder: folder).withLog(model, keeping: self)
+        return WorkAutopilotHeld(status: after, folder: folder)
     }
 }
 
@@ -177,7 +176,7 @@ extension WorkNext {
 }
 
 extension View {
-    /// Next's and Autopilot activity's refresh in the toolbar, and the Raise estimate… sheet (#8278).
+    /// Next's refresh in the toolbar, and the Raise estimate… sheet (#8278).
     func refreshAndRaise(reading: Bool, raising: Binding<RaiseAsk?>, refresh: @escaping () -> Void,
                          raise: @escaping (RaiseAsk, Double, Double) async -> Void) -> some View {
         toolbar {

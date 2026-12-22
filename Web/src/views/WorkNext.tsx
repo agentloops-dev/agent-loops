@@ -1,7 +1,7 @@
 // Work ▸ Next (#5691, epic #5687; #8276, epic #8210): the open epics of the chosen project's folder, in the order of
 // forge/next with level epic (#5689), which is the order Autopilot starts their leads in. Each row says Starts next,
 // Running (with a link to its lead) or Waits: <reason>, from autopilot/status (#5898). An opened row reads that epic's
-// children, once, when it opens: never one read per epic. Autopilot's activity is under the list. A Mac + web page; the
+// children, once, when it opens: never one read per epic. A Mac + web page; the
 // Mac's window draws the same (Shared/UI/Work/WorkNextView.swift). The state lives for the tab, so Back from an epic's
 // page finds the page as it was left.
 import { signal } from "@preact/signals";
@@ -10,7 +10,7 @@ import type { URLString, AutopilotMode, AutopilotRoom, AutopilotRow, AutopilotSt
 import { fromWireDate, toWireDate } from "../protocol/dates";
 import type { Store } from "../model/store";
 import { watchWorkRefresh } from "../model/workRefresh";
-import { CallFailed, describe, methodNotFound } from "../model/errors";
+import { describe } from "../model/errors";
 import { sessionHost } from "../model/lineage";
 import { forgeHosts } from "../model/workLists";
 import { keepWork, keptWorkRead } from "../model/workCache";
@@ -19,7 +19,7 @@ import {
   childWords, childrenRead, childrenTitle, emptyLine, emptyTitle, epicNode, firstReady, itemNumber, leadHelp, nextFolders, nextProblem,
   nextQuery, nextSummary, noChildren, noMachine, noProject, noProjectTitle, onHoldTitle, openLead, pageLine, parseNextQuery, placeHelp,
   readingChildren, rowFixes, rowLine, rowState, runningLeads, startsNext, stateDetail, stateWords, autopilotRowOf, fixFailed,
-  activityAfter, activityNotRead, activityNotUpdated, type ActivityAnswer, type Fix, type NextChoice, type NextState, visibleChildren,
+  type Fix, type NextChoice, type NextState, visibleChildren,
 } from "../model/workNext";
 import { FixButtons, RaiseEstimateModal, chatOf, openFix, raiseEstimate, type Held, type RaiseAsk } from "./WorkNextFixes";
 import { autopilotLevels, autopilotWords, levelAt, levelIndex, needsConfirm, startsLine } from "../model/autopilotSettings";
@@ -31,9 +31,6 @@ import { EmptyState, ErrorStrip, FilterMenu, LabelChip, PlaceholderRows, Priorit
 import { LastUpdate } from "./LastUpdate";
 import { Icon } from "./Icon";
 import { pageCount, pageFooterState } from "../model/workFooter";
-
-/** Work ▸ Autopilot activity, which the summary's last run opens (#8276). */
-const activityPage = { nav: "work" as const, section: "autopilot" };
 
 /** The middle of Next when nothing was read (#5971). */
 const couldNotReadNext = "Could not read the order";
@@ -52,7 +49,7 @@ const asked = signal(0);
 const readAt = signal<number | undefined>(undefined);
 /** What is on screen came from this device's copy (#4930), until the machine answers. */
 const fromDevice = signal(false);
-/** Autopilot's status for the project (#5905), the activity log (#8185), and the folder Resume writes to. */
+/** Autopilot's status for the project (#5905) and the folder Resume writes to. */
 const autopilot = signal<Held | null>(null);
 const settingMode = signal<AutopilotMode | null>(null);
 /** The minimum priority slider's step while it moves (#8978); null when it shows the mode. */
@@ -71,34 +68,18 @@ let readFolders: { host: string; folder: string }[] = [];
 let read: string | undefined;
 
 /** autopilot/status on the project's folders: the one with Autopilot on, else the first that answers. A machine that is
- * older than Autopilot has no strip: Next does not depend on it. When none answers, `last` stays with why (#8274), if it
+ * older than Autopilot has no strip: Next does not depend on it. When none answers, `last` stays, if it
  * is one of these folders. */
 export async function askAutopilot(store: Store, folders: readonly { host: string; folder: string }[], last: Held | null = null): Promise<Held | null> {
   let first: { status: AutopilotStatus; host: string; folder: string } | null = null;
-  let why: string | undefined;
   for (const f of folders) {
     try {
       const status: AutopilotStatus = await store.link.call("autopilot/status", { folder: f.folder as URLString }, f.host);
-      if (status.mode !== "off") return withLog(store, { status, ...f }, last);
+      if (status.mode !== "off") return { status, ...f };
       first ??= { status, ...f };
-    } catch (e) { why ??= describe(e); }
+    } catch { continue; }
   }
-  if (first) return withLog(store, first, last);
-  if (!last || !folders.some((f) => f.host === last.host && f.folder === last.folder)) return null;
-  return { ...last, logProblem: why ?? activityNotRead };
-}
-
-/** The same, with the folder's activity log. A failed read keeps `last`'s log of the same folder and its time, with why;
- * an older daemon has none (#8274). */
-async function withLog(store: Store, held: { status: AutopilotStatus; host: string; folder: string }, last: Held | null = null): Promise<Held> {
-  let answer: ActivityAnswer;
-  try {
-    answer = { log: await store.autopilotLog(held.host, held.folder) };
-  } catch (e) {
-    answer = e instanceof CallFailed && e.code === methodNotFound ? { missing: true } : { failed: describe(e) };
-  }
-  const same = last && last.host === held.host && last.folder === held.folder ? last : null;
-  return { ...held, ...activityAfter(answer, same) };
+  return first ?? (last && folders.some((f) => f.host === last.host && f.folder === last.folder) ? last : null);
 }
 
 function setPending(ref: string, on: boolean) {
@@ -131,7 +112,7 @@ async function raise(store: Store, ask: RaiseAsk, dollars: number, hours: number
   fixProblem.value = null;
   try {
     const status = await raiseEstimate(store, held, ask, dollars, hours);
-    if (status) autopilot.value = await withLog(store, { status, host: held.host, folder: held.folder }, held);
+    if (status) autopilot.value = { status, host: held.host, folder: held.folder };
   } catch (e) {
     fixProblem.value = fixFailed({ kind: "raiseEstimate", ref: ask.ref }, ask.ref, describe(e));
   }
@@ -199,7 +180,7 @@ async function setMode(store: Store, mode: AutopilotMode) {
     if (choice.value.project !== project || !readFolders.some((f) => f.host === held.host && f.folder === held.folder)) return;
     fixProblem.value = null;
     const status = await store.setAutopilot(held.host, held.folder, mode);
-    const updated = await withLog(store, { status, host: held.host, folder: held.folder }, held);
+    const updated = { status, host: held.host, folder: held.folder };
     if (autopilot.value?.host === held.host && autopilot.value?.folder === held.folder) autopilot.value = updated;
     asked.value++;
   } catch (e) {
@@ -214,7 +195,7 @@ async function resume(store: Store, ref: string) {
   if (!a) return;
   try {
     const status: AutopilotStatus = await store.link.call("autopilot/resume", { folder: a.folder as URLString, ref }, a.host);
-    autopilot.value = await withLog(store, { status, host: a.host, folder: a.folder }, a);
+    autopilot.value = { status, host: a.host, folder: a.folder };
   } catch (e) {
     problem.value = describe(e);
   }
@@ -332,7 +313,7 @@ export function WorkNext({ store }: { store: Store }) {
     ? { ...held.status, rows: held.status.rows.filter((r) => ![...waiting].some((ref) => ref === r.ref || itemNumber(ref) === r.ref)) }
     : held?.status ?? null;
   const starts = startsNext(ap, rows);
-  const summary = nextSummary(ap, rows.find((r) => r.item.node.ref === starts), autopilot.value?.log ?? null);
+  const summary = nextSummary(ap, rows.find((r) => r.item.node.ref === starts));
   // A lead the page knows is archived has ended: its row goes.
   const agents = Object.values(store.agents.value).flat();
   const running = runningLeads(ap, rows).filter((r) => agents.find((a) => a.id === r.session)?.state !== "archived");
@@ -373,9 +354,7 @@ export function WorkNext({ store }: { store: Store }) {
           </label></>}
           {summary.room && <> · <span>{summary.room}</span></>}
           {summary.starts && <> · <span>{summary.starts}</span></>}
-          {summary.lastRun && <> · <a class="link" href={routeHash(activityPage)} onClick={(e) => goIn(e, activityPage)}>{summary.lastRun} ›</a></>}
-          {held?.logProblem && <> · <span class="next-activity-problem" title={held.logProblem}>{activityNotUpdated}</span>
-            {" "}<button type="button" class="link" onClick={refresh}>Try again</button></>}
+          {summary.lastRun && <> · <span>{summary.lastRun}</span></>}
         </div>
       )}
       {held && held.status.mode !== "off" && <MinimumPriority store={store} mode={held.status.mode} />}
