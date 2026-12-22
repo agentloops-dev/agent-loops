@@ -61,10 +61,10 @@ func TestAutopilotLogDecisions(t *testing.T) {
 	}
 
 	beginPass()
-	d.autopilotSetQuiet(dir, true, "capacity near")
+	d.autopilotSetQuiet(dir, "capacity near")
 	d.autopilotFinish(dir)
 	beginPass()
-	d.autopilotSetQuiet(dir, true, "capacity near")
+	d.autopilotSetQuiet(dir, "capacity near")
 	d.autopilotFinish(dir)
 
 	var got wire.AutopilotLog
@@ -74,8 +74,7 @@ func TestAutopilotLogDecisions(t *testing.T) {
 	}
 
 	beginPass()
-	d.autopilotSetQuiet(dir, false, "on hold")
-	d.autopilotSetQuiet(dir, true, "limit open-prs (7/7)")
+	d.autopilotSetQuiet(dir, "limit open-prs (7/7)")
 	d.autopilotFinish(dir)
 	mustUnmarshal(t, c.call(t, 3, "autopilot/log", map[string]any{"folder": url}), &got)
 	if len(got.Entries) != 2 || got.Entries[0].Reason != "limit open-prs (7/7)" {
@@ -83,11 +82,11 @@ func TestAutopilotLogDecisions(t *testing.T) {
 	}
 
 	beginPass()
-	d.autopilotPause(dir, "#9", wire.AutopilotRowKindLead, "over budget", nil)
-	d.autopilotSetQuiet(dir, true, "capacity full")
+	d.autopilotPause(dir, autopilotMainRef, "main red")
+	d.autopilotSetQuiet(dir, "capacity full")
 	d.autopilotFinish(dir)
 	mustUnmarshal(t, c.call(t, 4, "autopilot/log", map[string]any{"folder": url}), &got)
-	if len(got.Entries) != 3 || got.Entries[0].Kind != wire.AutopilotLogKindPaused || got.Entries[0].Reason != "over budget" {
+	if len(got.Entries) != 3 || got.Entries[0].Kind != wire.AutopilotLogKindPaused || got.Entries[0].Reason != "main red" {
 		t.Fatalf("%+v", got.Entries)
 	}
 
@@ -118,7 +117,7 @@ func TestAutopilotLogDecisions(t *testing.T) {
 		t.Fatalf("off cleared the log: %d", len(got.Entries))
 	}
 
-	d.autopilotPause(dir, "#4", wire.AutopilotRowKindLane, "main red", nil)
+	d.autopilotPause(dir, "#4", "main red")
 	var resumed wire.AutopilotStatus
 	mustUnmarshal(t, c.call(t, 8, "autopilot/resume", map[string]any{"folder": url, "ref": "#4"}), &resumed)
 	mustUnmarshal(t, c.call(t, 9, "autopilot/log", map[string]any{"folder": url}), &got)

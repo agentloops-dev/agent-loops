@@ -1406,7 +1406,7 @@
     },
     "ForgeNextRequest": {
       "type": "object",
-      "description": "forge/next (#5689): the folder whose work is read. epic (an issue's lineage node) gives only that epic's children, or a standing epic's query (#3661). level epic gives the open epics instead of the issues, in the same order, to choose which epic gets a lead; it takes no epic. blocked includes blocked rows for Work Next.",
+      "description": "forge/next (#5689): the folder's open issues that are ready, in one order: on hold last, then priority, size, age and number; a blocker takes the priority of the work that waits for it. blocked includes blocked rows for Work Next. Epics are gone (#10152): a call with level or epic gives no rows, until the clients stop sending them (#10154).",
       "properties": {
         "project": {
           "type": "string",
@@ -1416,10 +1416,12 @@
           "type": "string"
         },
         "epic": {
-          "$ref": "lineage.schema.json#/definitions/LineageNode"
+          "$ref": "lineage.schema.json#/definitions/LineageNode",
+          "description": "Deprecated (#10152): a call with it gives no rows."
         },
         "level": {
-          "type": "string"
+          "type": "string",
+          "description": "Deprecated (#10152): a call with it gives no rows."
         },
         "blocked": {
           "type": "boolean",

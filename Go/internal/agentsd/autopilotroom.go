@@ -8,16 +8,14 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/citimings"
-	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // What autopilot/status says besides the rows (#8278): the room the folder and the machine
-// allow now, an over-budget epic's spend against its estimate, and for main red the Fix main
-// session and the failed run. Work ▸ Next shows them, so each waiting epic can offer the fix for
-// its reason: Show places and Limits… have numbers, Raise estimate… says if a new value resumes
-// the epic, and Open Fix main opens something.
+// allow now, and for main red the Fix main session and the failed run. Work ▸ Next shows them,
+// so each waiting issue can offer the fix for its reason: Show places and Limits… have numbers,
+// and Open Fix main opens something.
 
 // autopilotMostPlaces is how many sessions AutopilotRoom.places names at most.
 const autopilotMostPlaces = 20
@@ -76,56 +74,23 @@ func (d *Daemon) autopilotRoomOf(folder string) wire.AutopilotRoom {
 	return room
 }
 
-// autopilotFixes adds to the rows what their fixes need: an over-budget epic's budget, and for
-// main the Fix main session and the newest failed run.
+// autopilotFixes adds to the rows what their fixes need: for main, the Fix main session and the
+// newest failed run.
 func (d *Daemon) autopilotFixes(folder string, rows []wire.AutopilotRow) {
-	var ledger []wire.LineageCostNode
 	for i := range rows {
 		row := &rows[i]
 		if row.State != wire.AutopilotRowStatePaused {
 			continue
 		}
-		switch {
-		case row.Ref == autopilotMainRef:
+		if row.Ref == autopilotMainRef {
 			if id, ok := d.fixMainSession(folder); ok {
 				row.Session = &id
 			}
 			if url := d.autopilotMainRun(folder); url != "" {
 				row.URL = &url
 			}
-		case strings.HasPrefix(row.Reason, "over budget"):
-			if ledger == nil {
-				ledger = d.autopilotLedger()
-			}
-			if b, ok := autopilotBudgetOf(ledger, wire.LineageNode{Kind: lineage.KindIssue, Ref: row.Ref}); ok {
-				row.Budget = &b
-			}
 		}
 	}
-}
-
-// autopilotBudgetOf is an epic's spend against its kept estimate, as OverrunOf counts it, with
-// the time at work beside it. False when it has no epic's estimate or nothing is spent.
-func autopilotBudgetOf(nodes []wire.LineageCostNode, epic wire.LineageNode) (wire.AutopilotBudget, bool) {
-	o, ok := lineage.OverrunOf(nodes, epic)
-	if !ok {
-		return wire.AutopilotBudget{}, false
-	}
-	b := wire.AutopilotBudget{Currency: o.Currency, Spent: o.Spent, Estimate: o.Estimate, PauseAt: autopilotOverAt}
-	seconds := lineage.Rollup(nodes, epic).Total.WorkingSeconds
-	for i := range nodes {
-		n := &nodes[i]
-		if n.Node.Kind == lineage.KindIssue && n.Parent != nil && *n.Parent == epic.Ref && n.Node != epic {
-			seconds += lineage.Rollup(nodes, n.Node).Total.WorkingSeconds
-		}
-		if n.Node == epic && n.Estimate != nil && n.Estimate.WorkingSeconds != nil {
-			b.EstimateSeconds = new(*n.Estimate.WorkingSeconds)
-		}
-	}
-	if seconds > 0 {
-		b.SpentSeconds = &seconds
-	}
-	return b, true
 }
 
 // fixMainSession is the folder's newest session of the Fix main workflow that is not archived:

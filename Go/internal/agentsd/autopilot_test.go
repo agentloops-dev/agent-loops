@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -41,6 +42,27 @@ func TestAutopilotSettingAndStatus(t *testing.T) {
 	mustUnmarshal(t, c.call(t, 4, "autopilot/status", map[string]any{"folder": url}), &st)
 	if len(st.Rows) != 100 || st.LastRunAt == nil {
 		t.Fatalf("%d rows", len(st.Rows))
+	}
+	// The label filter (#10152): kept trimmed and once each; absent keeps it; empty clears it.
+	mustUnmarshal(t, c.call(t, 6, "autopilot/set", map[string]any{"folder": url, "mode": "high", "labels": []string{" bug ", "Bug", "", "ui"}}), &st)
+	if strings.Join(st.Labels, ",") != "bug,ui" {
+		t.Fatalf("labels %q", st.Labels)
+	}
+	mustUnmarshal(t, c.call(t, 7, "autopilot/set", map[string]any{"folder": url, "mode": "medium"}), &st)
+	if strings.Join(st.Labels, ",") != "bug,ui" || st.Mode != wire.AutopilotModeMedium {
+		t.Fatalf("absent labels: %+v", st)
+	}
+	st = wire.AutopilotStatus{}
+	mustUnmarshal(t, c.call(t, 8, "autopilot/set", map[string]any{"folder": url, "mode": "medium", "labels": []string{}}), &st)
+	if len(st.Labels) != 0 {
+		t.Fatalf("empty labels: %q", st.Labels)
+	}
+	many := make([]string, 21)
+	for i := range many {
+		many[i] = "l" + string(rune('a'+i))
+	}
+	if _, err := autopilotLabelList(many); err == nil {
+		t.Fatal("21 labels")
 	}
 	mustUnmarshal(t, c.call(t, 5, "autopilot/set", map[string]any{"folder": url, "mode": "off"}), &st)
 	if st.Mode != wire.AutopilotModeOff || len(st.Rows) != 0 {
@@ -85,65 +107,56 @@ func TestAutopilotMinimumPriority(t *testing.T) {
 	}
 }
 
-func epicRow(ref, priority string, hold bool) wire.ForgeNextRow {
+func laneRow(ref, priority string, hold bool, labels ...string) wire.ForgeNextRow {
 	i := wire.ForgeItem{Node: wire.LineageNode{Ref: ref}}
 	if priority != "" {
 		i.Priority = &priority
 	}
+	for _, l := range labels {
+		i.Labels = append(i.Labels, wire.ForgeLabel{Name: l})
+	}
 	return wire.ForgeNextRow{Item: i, OnHold: hold}
 }
 
-// The loop starts the top epic with no lead, one a run, and says why each other waits (#5899).
-func TestAutopilotLeadPlan(t *testing.T) {
+// Each issue says why it waits: on hold, under the minimum priority, one lane a run, or the
+// room's wait; the first that may start says nothing (#10152).
+func TestAutopilotLaneWhy(t *testing.T) {
 	t.Parallel()
-	epics := []autopilotEpic{
-		{row: epicRow("#1", "", false), led: true},
-		{row: epicRow("#2", "", true)},
-		{row: epicRow("#3", "", false), led: true},
-		{row: epicRow("#4", "medium", false), priorityRank: 2},
-		{row: epicRow("#5", "high", false), priorityRank: 1},
-	}
-	why := func(o []autopilotOutcome) []string {
-		var s []string
-		for _, x := range o {
-			if x.start {
-				s = append(s, x.epic.Node.Ref+" start")
-			} else {
-				s = append(s, x.epic.Node.Ref+" "+x.why)
-			}
-		}
-		return s
-	}
-	eq := func(got, want []string) {
-		t.Helper()
-		if len(got) != len(want) {
-			t.Fatalf("%q, want %q", got, want)
-		}
-		for i := range got {
-			if got[i] != want[i] {
-				t.Fatalf("%q, want %q", got, want)
-			}
+	top, held := laneRow("#1", "high", false), laneRow("#2", "", true)
+	for _, c := range []struct {
+		row   wire.ForgeNextRow
+		mode  wire.AutopilotMode
+		rank  int
+		tried bool
+		wait  string
+		want  string
+	}{
+		{top, wire.AutopilotModeLowest, 1, false, "", ""},
+		{held, wire.AutopilotModeLowest, 3, false, "", "on hold"},
+		{top, wire.AutopilotModeUrgent, 1, false, "", "mode urgent"},
+		{top, wire.AutopilotModeHigh, 1, true, "", "one lane a run"},
+		{top, wire.AutopilotModeHigh, 1, false, "limit running", "limit running"},
+		{top, wire.AutopilotModeHigh, 1, false, "main red", "main red"},
+	} {
+		if got := autopilotLaneWhy(&c.row, c.mode, c.rank, c.tried, c.wait); got != c.want {
+			t.Errorf("%+v: %q, want %q", c, got, c.want)
 		}
 	}
-	ok := autopilotRoom{capacity: wire.CapacityLevelOk}
-	eq(why(autopilotLeadPlan(epics, wire.AutopilotModeLowest, ok)), []string{"#2 on hold", "#4 start", "#5 one lead a run"})
-	eq(why(autopilotLeadPlan(epics, wire.AutopilotModeHigh, ok)), []string{"#2 on hold", "#4 mode high", "#5 start"})
-	full := ok
-	full.limit = true
-	eq(why(autopilotLeadPlan(epics, wire.AutopilotModeLowest, full)), []string{"#2 on hold", "#4 limit running", "#5 limit running"})
-	full = ok
-	full.capacity = wire.CapacityLevelNear
-	eq(why(autopilotLeadPlan(epics[3:4], wire.AutopilotModeLowest, full)), []string{"#4 capacity near"})
-	full.capacity = wire.CapacityLevelFull
-	eq(why(autopilotLeadPlan(epics[3:4], wire.AutopilotModeLowest, full)), []string{"#4 capacity full"})
 }
 
-// The lead's request is Start lead's: Auto, the lead prompt, the labels, no worktree.
-func TestAutopilotLeadRequest(t *testing.T) {
+// The filter takes an issue with any one of its labels, in any case; none takes every issue.
+func TestAutopilotLabelled(t *testing.T) {
 	t.Parallel()
-	r := autopilotLeadRequest("/x", wire.ForgeItem{Node: wire.LineageNode{Kind: "issue", Ref: "o/r#7"}, Title: "Epic"}, "")
-	if r.Worktree != nil || r.RuntimeID != autoRuntimeID || r.Persona == nil || *r.Persona != leadPersona {
-		t.Fatalf("%+v", r)
+	r := laneRow("#1", "", false, "Bug", "size:S")
+	for _, c := range []struct {
+		labels []string
+		want   bool
+	}{
+		{nil, true}, {[]string{"bug"}, true}, {[]string{"ui", "size:s"}, true}, {[]string{"ui"}, false},
+	} {
+		if got := autopilotLabelled(&r.Item, c.labels); got != c.want {
+			t.Errorf("%q: %v", c.labels, got)
+		}
 	}
 }
 
@@ -169,7 +182,7 @@ func TestAutopilotResume(t *testing.T) {
 	var st wire.AutopilotStatus
 	mustUnmarshal(t, c.call(t, 2, "autopilot/set", map[string]any{"folder": url, "mode": "on"}), &st)
 	for ref, state := range map[string]wire.AutopilotRowState{"#1": wire.AutopilotRowStatePaused, "#2": wire.AutopilotRowStateWaiting} {
-		if err := d.autopilotNote(dir, wire.AutopilotRow{Ref: ref, Kind: wire.AutopilotRowKindLead, State: state, Reason: "paused: main red"}); err != nil {
+		if err := d.autopilotNote(dir, wire.AutopilotRow{Ref: ref, Kind: wire.AutopilotRowKindLane, State: state, Reason: "paused: main red"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -212,41 +225,20 @@ func TestMainRedSince(t *testing.T) {
 	}
 }
 
-// An epic at 2× its estimate is paused; the plan puts it ahead of the started lead, with its lead (#5902).
-func TestAutopilotPausePlan(t *testing.T) {
-	t.Parallel()
-	lead := &wire.ForgeLead{Session: "x"}
-	epics := []autopilotEpic{
-		{row: epicRow("#1", "", false), led: true, over: "over budget", lead: lead},
-		{row: epicRow("#2", "", false)},
-	}
-	ok := autopilotRoom{capacity: wire.CapacityLevelOk}
-	out := autopilotLeadPlan(epics, wire.AutopilotModeLowest, ok)
-	if len(out) != 2 || !out[0].over || out[0].lead != lead || !out[1].start {
-		t.Fatalf("%+v", out)
-	}
-	red := ok
-	red.mainRed = true
-	out = autopilotLeadPlan(epics, wire.AutopilotModeLowest, red)
-	if len(out) != 2 || !out[0].over || out[1].start || out[1].why != "main red" {
-		t.Fatalf("%+v", out)
-	}
-}
-
-// A pause notes a paused row once, and a resume says so (#5902).
-func TestAutopilotPauseResume(t *testing.T) {
+// A pause of main notes a paused row once, and raises autopilot.paused once (#5902).
+func TestAutopilotPauseOnce(t *testing.T) {
 	t.Parallel()
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
-	d.autopilotPause(dir, "o/r#9", wire.AutopilotRowKindLead, "over budget", nil)
-	if d.autopilotRowState(dir, "o/r#9") != wire.AutopilotRowStatePaused {
+	d.autopilotPause(dir, autopilotMainRef, "main red")
+	if d.autopilotRowState(dir, autopilotMainRef) != wire.AutopilotRowStatePaused {
 		t.Fatal("paused")
 	}
-	d.autopilotPause(dir, "o/r#9", wire.AutopilotRowKindLead, "over budget", nil)
-	d.autopilotResume(dir, "o/r#9", wire.AutopilotRowKindLead, "back under its estimate")
-	if d.autopilotRowState(dir, "o/r#9") != wire.AutopilotRowStateWaiting {
-		t.Fatal("resumed")
+	d.autopilotPause(dir, autopilotMainRef, "main red")
+	m, err := d.autopilotFile.Read()
+	if err != nil || len(m[dir].Rows) != 1 || m[dir].Rows[0].Kind != wire.AutopilotRowKindLane {
+		t.Fatalf("%+v %v", m[dir].Rows, err)
 	}
 }
 
@@ -287,7 +279,7 @@ func TestAutopilotLaneApprovesOnFirstTurn(t *testing.T) {
 	gh.mu.Lock()
 	gh.open = []githubmcp.Item{issue}
 	gh.mu.Unlock()
-	d.autopilotLanes(t.Context(), folder, wire.AutopilotModeHigh)
+	d.autopilotLanes(t.Context(), folder, wire.AutopilotModeHigh, nil)
 
 	lanes := d.Store.AgentsIn(folder)
 	if len(lanes) != 1 {
@@ -311,7 +303,7 @@ func TestAutopilotLaneApprovesOnFirstTurn(t *testing.T) {
 	}
 }
 
-// The room says why it has no place, in the lead's words (#5899, #5900).
+// The room says why it has no place (#5899, #5900).
 func TestAutopilotRoomWait(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -329,67 +321,40 @@ func TestAutopilotRoomWait(t *testing.T) {
 	}
 }
 
-// A lead that stopped or ended for 10 minutes is replaced, except one a person stopped; an epic
-// restarted twice in a day is paused (#5901).
-func TestAutopilotStalledAndCapped(t *testing.T) {
+// A run gives one row to each issue with one of the labels, none to the others, and drops the
+// waiting row of an issue it no longer sees and an older daemon's lead row (#10152). Main red
+// holds every start.
+func TestAutopilotLanesRowsFollowTheLabels(t *testing.T) {
 	t.Parallel()
-	at := wire.Date(10000)
-	mk := func(s wire.AgentState, why *wire.EndedReason, ago float64) wire.Agent {
-		return wire.Agent{State: s, EndedReason: why, LastActivityAt: at - wire.Date(ago)}
-	}
-	died, byPerson := wire.EndedReasonProcessDied, wire.EndedReasonCancelled
-	for name, c := range map[string]struct {
-		a    wire.Agent
-		want bool
-	}{
-		"stopped 11m":     {mk(wire.AgentStateStopped, &died, 660), true},
-		"stopped 5m":      {mk(wire.AgentStateStopped, &died, 300), false},
-		"finished 11m":    {mk(wire.AgentStateFinished, nil, 660), true},
-		"person's stop":   {mk(wire.AgentStateStopped, &byPerson, 6000), false},
-		"waiting on user": {mk(wire.AgentStateWaitingOnUser, nil, 6000), false},
-		"running":         {mk(wire.AgentStateRunning, nil, 6000), false},
-	} {
-		if got := autopilotStalled(&c.a, at); got != c.want {
-			t.Errorf("%s: %v", name, got)
-		}
-	}
-	e := autopilotEpic{row: epicRow("#9", "", false), prev: "A", capped: true}
-	o := autopilotLeadPlan([]autopilotEpic{e}, wire.AutopilotModeLowest, autopilotRoom{capacity: wire.CapacityLevelOk})
-	if len(o) != 1 || o[0].start || !o[0].paused || o[0].why != autopilotLeadStopping {
-		t.Fatalf("%+v", o)
-	}
-	e.capped = false
-	o = autopilotLeadPlan([]autopilotEpic{e}, wire.AutopilotModeLowest, autopilotRoom{capacity: wire.CapacityLevelOk})
-	if !o[0].start || o[0].prev != "A" {
-		t.Fatalf("%+v", o)
-	}
-	if p := autopilotLeadRequest("/x", e.row.Item, "A").Prompt; !strings.Contains(p, "read_session") || !strings.Contains(p, "A") {
-		t.Fatal(p)
-	}
-}
 
-// A child is a stray (#5944) only when it is the epic's one ready open child and blocks none.
-func TestAutopilotStrayOf(t *testing.T) {
-	t.Parallel()
-	n := func(ref string) wire.LineageNode { return wire.LineageNode{Ref: ref} }
-	c := func(ref, state string, blockers ...planRef) planChild {
-		return planChild{item: wire.ForgeItem{Node: n(ref), State: state}, blockedBy: blockers}
-	}
-	open := func(ref string) planRef { return planRef{node: n(ref), open: true} }
-	closed := func(ref string) planRef { return planRef{node: n(ref)} }
-	for _, tc := range []struct {
-		name     string
-		children []planChild
-		want     bool
-	}{
-		{"one open", []planChild{c("#1", "closed"), c("#2", "open", closed("#1"))}, true},
-		{"two ready", []planChild{c("#2", "open"), c("#3", "open")}, false},
-		{"blocks another", []planChild{c("#2", "open"), c("#3", "open", open("#2"))}, false},
-		{"other waits on outside", []planChild{c("#2", "open"), c("#3", "open", open("#9"))}, true},
-		{"absent", []planChild{c("#3", "open")}, false},
+	d, _, gh, _ := forgeDaemon(t)
+	folder := agentsFolder(t, d)
+	gh.mu.Lock()
+	gh.open = []githubmcp.Item{planIssue(1, "open", "priority:high"), planIssue(2, "open", "bug"), planIssue(3, "open", "BUG", "size:S")}
+	gh.mu.Unlock()
+	for _, row := range []wire.AutopilotRow{
+		{Ref: "github:issue:alexec/agents#9", Kind: wire.AutopilotRowKindLane, State: wire.AutopilotRowStateWaiting, Reason: "on hold"},
+		{Ref: "github:issue:alexec/agents#8", Kind: wire.AutopilotRowKindLead, State: wire.AutopilotRowStatePaused, Reason: "over budget"},
 	} {
-		if got := strayOf(tc.children, n("#2")); got != tc.want {
-			t.Errorf("%s: %v", tc.name, got)
+		must(t, d.autopilotNote(folder, row))
+	}
+	d.autopilotPause(folder, autopilotMainRef, "main red")
+	d.autopilotLanes(t.Context(), folder, wire.AutopilotModeLowest, []string{"bug"})
+	m, err := d.autopilotFile.Read()
+	must(t, err)
+	var got []string
+	for _, r := range m[folder].Rows {
+		if i := strings.Index(r.Ref, "#"); i >= 0 {
+			got = append(got, r.Ref[i:]+" "+string(r.State)+" "+r.Reason)
+		} else {
+			got = append(got, r.Ref+" "+string(r.State))
 		}
+	}
+	slices.Sort(got)
+	if want := []string{"#2 waiting main red", "#3 waiting main red", "main paused"}; !slices.Equal(got, want) {
+		t.Fatalf("rows %q, want %q", got, want)
+	}
+	if n := len(d.Store.AgentsIn(folder)); n != 0 {
+		t.Fatalf("started %d lanes while main is red", n)
 	}
 }

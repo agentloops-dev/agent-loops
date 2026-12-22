@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log"
 	goruntime "runtime"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -12,169 +13,107 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// Autopilot's loop for lanes (#5900, epic #5897). After the leads, a folder's run reads forge/next
-// and starts a Software Engineer lane for the top ready issue that no epic and no standing epic
-// takes: no parent, and no standing epic's query matches it (the standing epics' leads start
-// those, #3659; two starters of one issue would race). It starts in the same room as a lead:
-// the folder's helper limits and the machine's capacity; at most one lane a
-// run; a ready child can run when its epic needs no lead (#5944). Only issues at or above the minimum priority run. An os: label requires that OS. The linux-ok label gives Linux preference.
-// While the folder's main pause stands (the paused
-// "main" row that autopilotLeads writes, #5902), it starts no lane and waits with "main red"; a
-// stray child of an epic whose row is paused (over budget, or its lead keeps stopping) gets none
-// (#8111).
+// Autopilot's lanes (#5900, #10152). A folder's run reads forge/next and starts a Software
+// Engineer lane for the top ready issue that has no session (forge/next leaves out an issue a
+// session or an open PR takes), at or above the minimum priority and with any one of the folder's
+// labels (none: every issue). It starts in the folder's helper limits and the machine's capacity,
+// at most one lane a run. An issue's parent changes nothing: sub-issues are only a group in the
+// forge. An os: label requires that OS; linux-ok prefers Linux. While the folder's main pause
+// stands (#5902), it starts no lane and each issue waits with "main red". Each issue it passes
+// gets one row in autopilot/status that says why it waits.
 
 // autopilotLanePersona is the persona of a lane (.agents/personas/software-engineer.md).
 const autopilotLanePersona = "software-engineer"
 
+// autopilotLabelsOf is the folder's label filter: any one of them, none for every issue.
+func autopilotLabelsOf(p *wire.Folder) []string {
+	if p.Autopilot == nil {
+		return nil
+	}
+	return p.Autopilot.Labels
+}
+
+// autopilotLabelled says the issue has one of labels, or labels is empty.
+func autopilotLabelled(i *wire.ForgeItem, labels []string) bool {
+	return len(labels) == 0 || slices.ContainsFunc(labels, func(l string) bool { return hasLabel(i, l) })
+}
+
+// autopilotLaneWhy is why an issue Autopilot may take waits, "" when it starts: it is on hold, it
+// is under the minimum priority, a lane started or was tried this run, or the room's wait.
+func autopilotLaneWhy(r *wire.ForgeNextRow, mode wire.AutopilotMode, rank int, tried bool, wait string) string {
+	switch {
+	case r.OnHold:
+		return autopilotOnHold
+	case !autopilotAllows(mode, rank):
+		return "mode " + string(mode)
+	case tried:
+		return autopilotOneARun
+	}
+	return wait
+}
+
 // autopilotLanes is a run's part for lanes in one folder.
-func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.AutopilotMode) {
+func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.AutopilotMode, labels []string) {
 	d.autopilotRepair(folder)
 	ranks := make(map[wire.LineageNode]int)
 	next, err := d.forgeNextWithRanks(ctx, wire.ForgeNextRequest{Folder: folder}, ranks)
 	if err != nil {
 		log.Printf("autopilot: %s: %v", folder, err)
-		d.autopilotSetQuiet(folder, true, "forge/next could not be read")
+		d.autopilotSetQuiet(folder, "forge/next could not be read")
 		return
 	}
-	var cands []wire.ForgeNextRow
+	var room *autopilotRoom
+	tried, started := false, false
+	quiet, failed := "", ""
+	rows := make([]wire.AutopilotRow, 0, len(next.Rows))
 	for i := range next.Rows {
 		r := &next.Rows[i]
-		if !r.OnHold && autopilotAllows(mode, ranks[r.Item.Node]) {
-			cands = append(cands, *r)
-		}
-	}
-	if len(cands) == 0 {
-		d.autopilotSetQuiet(folder, true, "")
-		return
-	}
-	standing := d.autopilotStanding(ctx, folder)
-	var top *wire.ForgeNextRow
-	why := ""
-	for _, r := range cands { //nolint:gocritic // rangeValCopy: the body passes the address of its own copy
-		if r.Item.Parent == nil {
-			if !slicesAny(standing, func(q wire.ForgeStanding) bool { return standingMatches(&q, r.Item) }) {
-				top = &r
-				break
-			}
+		if !autopilotLabelled(&r.Item, labels) {
 			continue
 		}
-		if epic, ok := d.autopilotStray(ctx, folder, &r.Item); ok {
-			top, why = &r, "child of "+epic+", which has no lead"
-			break
+		if room == nil {
+			// The recorded pause, not a fresh read of CI: it holds across a restart.
+			room = &autopilotRoom{limit: d.autopilotLimitRefusal(folder) != "", capacity: d.capacityLevel(),
+				mainRed: d.autopilotRowState(folder, autopilotMainRef) == wire.AutopilotRowStatePaused}
 		}
-	}
-	if top == nil {
-		d.autopilotSetQuiet(folder, true, "")
-		return
-	}
-	// The recorded pause, not a fresh read of CI: it holds across a restart, as the leads read it.
-	room := autopilotRoom{limit: d.autopilotLimitRefusal(folder) != "", capacity: d.capacityLevel(),
-		mainRed: d.autopilotRowState(folder, autopilotMainRef) == wire.AutopilotRowStatePaused}
-	if os, _ := laneOS(top.Item.Labels); os != "" && d.askControl.Load() != nil {
-		// The destination makes the capacity decision for an OS-bound lane.
-		room.capacity = wire.CapacityLevelOk
-	}
-	row := wire.AutopilotRow{Ref: top.Item.Node.Ref, Kind: wire.AutopilotRowKindLane, State: wire.AutopilotRowStateWaiting, Reason: room.wait()}
-	if row.Reason != "" && why != "" {
-		row.Reason += "; " + why
-	}
-	quiet := ""
-	if row.Reason != "" {
-		quiet = room.wait()
-	} else {
-		id, machine, err := d.autopilotStartLane(ctx, folder, top.Item)
-		if err != nil {
-			_, row.Reason = errMessage(err)
-			row.Reason = "start failed: " + row.Reason
-			quiet = row.Reason
-		} else {
-			row.State, row.Reason, row.Session = wire.AutopilotRowStateStarted, why, id
-			if id != nil {
-				d.autopilotRecordStart(folder, wire.AutopilotLogKindStartedLane, top.Item.Node.Ref, wire.AutopilotRowKindLane, *id, top.Place, machine)
+		wait := room.wait()
+		if os, _ := laneOS(r.Item.Labels); os != "" && d.askControl.Load() != nil {
+			// The destination makes the capacity decision for an OS-bound lane.
+			bound := *room
+			bound.capacity = wire.CapacityLevelOk
+			wait = bound.wait()
+		}
+		row := wire.AutopilotRow{Ref: r.Item.Node.Ref, Kind: wire.AutopilotRowKindLane, State: wire.AutopilotRowStateWaiting,
+			Reason: autopilotLaneWhy(r, mode, ranks[r.Item.Node], tried, wait)}
+		if row.Reason == "" {
+			tried = true
+			id, machine, err := d.autopilotStartLane(ctx, folder, r.Item)
+			if err != nil {
+				_, why := errMessage(err)
+				row.Reason = "start failed: " + why
+				failed = row.Reason
+			} else {
+				started = true
+				row.State, row.Session = wire.AutopilotRowStateStarted, id
+				if id != nil {
+					d.autopilotRecordStart(folder, wire.AutopilotLogKindStartedLane, r.Item.Node.Ref, wire.AutopilotRowKindLane, *id, r.Place, machine)
+				}
 			}
+		} else if quiet == "" && row.Reason != autopilotOneARun {
+			quiet = row.Reason
 		}
+		rows = append(rows, row)
 	}
-	if err := d.autopilotNote(folder, row); err != nil {
+	if err := d.autopilotNoteRun(folder, rows); err != nil {
 		log.Printf("autopilot: %s: %v", folder, err)
 	}
-	d.autopilotSetQuiet(folder, true, quiet)
-}
-
-// autopilotStray says whether a ready child of an open epic gets a lane with no lead (#5944): the
-// epic has no lead and does not need one, because the child is its only ready child and no other
-// open child waits for it. An epic whose row is paused (over budget, or its lead keeps stopping)
-// gets no lane (#8111). It returns the epic's ref.
-func (d *Daemon) autopilotStray(ctx context.Context, folder string, child *wire.ForgeItem) (string, bool) {
-	if child.Parent == nil || d.leadOf(wire.ForgeItem{Node: *child.Parent}) != nil ||
-		d.autopilotRowState(folder, child.Parent.Ref) == wire.AutopilotRowStatePaused {
-		return "", false
+	switch {
+	case started:
+		quiet = ""
+	case failed != "":
+		quiet = failed
 	}
-	epic, children, standing, err := d.forgePlanRead(ctx, "autopilot", *child.Parent)
-	if err != nil || standing != nil || epic.State != "open" || !hasLabel(&epic, "epic") || d.leadOf(epic) != nil {
-		return "", false
-	}
-	if !strayOf(children, child.Node) {
-		return "", false
-	}
-	return epic.Node.Ref, true
-}
-
-// strayOf is true when child is the epic's only ready open child and blocks no other open child.
-func strayOf(children []planChild, child wire.LineageNode) bool {
-	ready, found := 0, false
-	for i := range children {
-		c := &children[i]
-		if c.item.State != "open" {
-			continue
-		}
-		if c.item.Node == child {
-			found = true
-		}
-		blocked := false
-		for _, b := range c.blockedBy {
-			if b.node == child && b.open {
-				return false
-			}
-			blocked = blocked || b.open
-		}
-		if !blocked {
-			ready++
-		}
-	}
-	return found && ready == 1
-}
-
-func slicesAny[T any](s []T, f func(T) bool) bool {
-	for _, x := range s {
-		if f(x) {
-			return true
-		}
-	}
-	return false
-}
-
-// autopilotStanding is the queries of the folder's open standing epics. One whose body does not
-// read takes nothing.
-func (d *Daemon) autopilotStanding(ctx context.Context, folder string) []wire.ForgeStanding {
-	page, err := d.forgeList(ctx, false, &wire.ForgeListRequest{Folder: &folder, State: new("open"), Label: new(standingLabel), Limit: new(int64(forgeListMost))})
-	if err != nil {
-		return nil
-	}
-	var out []wire.ForgeStanding
-	for i := range page.Items {
-		e := &page.Items[i]
-		if !hasLabel(e, "epic") {
-			continue
-		}
-		detail, err := d.forgeItem(ctx, e.Node.Kind, wire.ForgeItemRequest{Node: e.Node})
-		if err != nil {
-			continue
-		}
-		if q := standingOf(detail.Body); q.Error == nil {
-			out = append(out, q)
-		}
-	}
-	return out
+	d.autopilotSetQuiet(folder, quiet)
 }
 
 // autopilotLaneRequest starts a lane on Auto in Approve for me. The lane gets the forge's

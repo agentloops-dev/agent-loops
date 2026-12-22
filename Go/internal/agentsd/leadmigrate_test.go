@@ -42,13 +42,9 @@ func leadRecord(t *testing.T, d *Daemon, dir string) leadtargets.Record {
 	return r
 }
 
-func nextRow(target wire.LeadTarget) wire.ForgeNextRow {
-	return wire.ForgeNextRow{Item: wire.ForgeItem{Node: wire.LineageNode{Kind: lineage.KindIssue, Ref: target.Ref}}, Place: 1}
-}
-
 // A running, a queued and a waiting old lead come in with their session IDs: Work (work/lead)
-// and Autopilot find the same sessions, the sessions hold their targets, and a second run
-// changes nothing (#8108).
+// finds the same sessions, the sessions hold their targets, and a second run changes nothing
+// (#8108). Autopilot starts no lead since #10152.
 func TestLegacyLeadsImportAndWorkAndAutopilotAgree(t *testing.T) {
 	t.Parallel()
 	fakeRuntimes(t)
@@ -59,11 +55,9 @@ func TestLegacyLeadsImportAndWorkAndAutopilotAgree(t *testing.T) {
 	states := map[int]wire.AgentState{70: wire.AgentStateRunning, 71: wire.AgentStateQueued, 72: wire.AgentStateWaitingOnUser}
 	want := map[int]wire.UUID{}
 	targets := map[int]wire.LeadTarget{}
-	rows := make([]wire.ForgeNextRow, 0, len(states))
 	for n, state := range states {
 		targets[n] = leadTargetIssue(t, d, n, []string{"epic"})
 		want[n] = legacyLead(t, d, dir, targets[n], state, at)
-		rows = append(rows, nextRow(targets[n]))
 	}
 
 	for n, target := range targets {
@@ -86,41 +80,21 @@ func TestLegacyLeadsImportAndWorkAndAutopilotAgree(t *testing.T) {
 		}
 	}
 
-	// Autopilot reads the same leads, and the old scheduler's work comes in enrolled.
-	byRef, cut, err := d.autopilotTargets(dir, rows)
-	must(t, err)
-	if !cut {
-		t.Fatal("Autopilot does not see the cutover")
-	}
-	for n, target := range targets {
-		rec := byRef[target.Ref]
-		if rec.Session != string(want[n]) || !rec.Autopilot {
-			t.Fatalf("%s: Autopilot reads %+v, want %s", target.Ref, rec, want[n])
-		}
-		e := d.autopilotTargetEpicOf(dir, nextRow(target), rec, nil, nil, now())
-		if !e.led || e.lead == nil || e.lead.Session != want[n] {
-			t.Fatalf("%s: Autopilot's epic %+v", target.Ref, e)
-		}
-	}
-
 	scope := d.admissionScope(dir)
 	before := leadRecord(t, d, dir).Revision
-	if before != 4 {
-		t.Fatalf("import, cutover, enrollment and scheduling made %d writes, want 4", before)
+	if before != 2 {
+		t.Fatalf("import and cutover made %d writes, want 2", before)
 	}
 	d.leads.mu.Lock()
 	cutAgain := d.importLegacyLeads(scope)
 	d.leads.mu.Unlock()
-	if _, _, err := d.autopilotTargets(dir, rows); err != nil {
-		t.Fatal(err)
-	}
 	if after := leadRecord(t, d, dir).Revision; !cutAgain || after != before {
 		t.Fatalf("a second run changed the record: revision %d, then %d", before, after)
 	}
 }
 
 // Two old leads that claim one issue: both sessions stay, every start of the issue (work/start-
-// lead, an old Start lead, Autopilot) is deferred and makes no session, until a person confirms
+// lead, an old Start lead) is deferred and makes no session, until a person confirms
 // one; then the confirmed one is the lead (#8108).
 func TestAnAmbiguousClaimDefersStartsUntilConfirmed(t *testing.T) {
 	t.Parallel()
@@ -142,15 +116,12 @@ func TestAnAmbiguousClaimDefersStartsUntilConfirmed(t *testing.T) {
 	if out := startLead(t, d, dir, target, store.NewUUID()); out.Refusal == nil || out.Refusal.Code != "conflict" {
 		t.Fatalf("work/start-lead while two claim it: %+v", out)
 	}
-	old := leadStartOf(&wire.ForgeItem{Node: wire.LineageNode{Kind: lineage.KindIssue, Ref: target.Ref}, Title: "Epic"})
-	r := helperRequest("claude", dir, old.Prompt, "", nil, nil)
-	r.WorksOn = old.WorksOn
+	item := wire.ForgeItem{Node: wire.LineageNode{Kind: lineage.KindIssue, Ref: target.Ref}, Title: "Epic"}
+	r := helperRequest("claude", dir, "#80: Epic\n\nLead this epic.", "", nil, nil)
+	r.WorksOn = forgeWorkRefs(&item)
 	r.Persona = new(leadPersona)
 	if _, err := d.start(&r); err == nil {
 		t.Fatal("an old Start lead while two claim it started a session")
-	}
-	if _, started, err := d.autopilotStartTarget(dir, &wire.ForgeItem{Node: wire.LineageNode{Kind: lineage.KindIssue, Ref: target.Ref}}, ""); err == nil || started {
-		t.Fatalf("Autopilot started a lead while two claim it: %v", err)
 	}
 	if n := len(d.Store.Agents()); n != sessions {
 		t.Fatalf("%d sessions, then %d: a deferred start made one", sessions, n)
@@ -180,7 +151,8 @@ func TestAnAmbiguousClaimDefersStartsUntilConfirmed(t *testing.T) {
 	}
 }
 
-// Autopilot's start and a manual start race for one issue: they get the same session (#8108).
+// Another machine's lead start (machines/startAutopilotLead) and a manual start race for one
+// issue: they get the same session (#8108).
 func TestAutopilotAndManualStartsRaceToOneLead(t *testing.T) {
 	t.Parallel()
 	fakeRuntimes(t)
@@ -194,7 +166,14 @@ func TestAutopilotAndManualStartsRaceToOneLead(t *testing.T) {
 	var auto wire.UUID
 	var autoErr error
 	wg.Go(func() { manual = startLead(t, d, dir, target, store.NewUUID()) })
-	wg.Go(func() { auto, _, autoErr = d.autopilotStartTarget(dir, &epic, "") })
+	wg.Go(func() {
+		s := wire.ForgeStart{Prompt: "#90: Epic\n\nLead this epic.", WorksOn: forgeWorkRefs(&epic)}
+		var out wire.WorkStartLead
+		out, autoErr = d.startAutopilotIssueLead(dir, target, leadRequest(autoRuntimeID, dir, &s))
+		if out.Lead != nil {
+			auto = out.Lead.Session
+		}
+	})
 	wg.Wait()
 	must(t, autoErr)
 	if manual.Lead == nil || manual.Lead.Session != auto {
@@ -229,20 +208,8 @@ func TestIssueLeadAutopilotIsAChoiceNotALabel(t *testing.T) {
 		t.Fatalf("on: %+v", out)
 	}
 	leadTargetIssue(t, d, 95, []string{"epic"})
-	byRef, _, err := d.autopilotTargets(dir, nil)
-	must(t, err)
-	if !byRef[target.Ref].Autopilot {
-		t.Fatal("a label change took the choice off")
-	}
 	if out := set(false); out.Autopilot != nil {
 		t.Fatalf("off: %+v", out)
-	}
-	// The import of the old scheduler's work ran with the first read: an epic label now
-	// enrolls nothing.
-	byRef, _, err = d.autopilotTargets(dir, []wire.ForgeNextRow{nextRow(target)})
-	must(t, err)
-	if byRef[target.Ref].Autopilot {
-		t.Fatal("an epic label enrolled the issue after the cutover")
 	}
 	lane := wire.LeadTarget{Kind: "lane", Ref: "github:lane:acme/app#x"}
 	if _, err := d.workSetIssueLeadAutopilot(wire.WorkSetIssueLeadAutopilotRequest{Target: lane, Folder: store.FolderURL(dir), Autopilot: true}); err == nil {

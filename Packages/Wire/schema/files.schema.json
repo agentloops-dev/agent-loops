@@ -553,7 +553,7 @@
       "properties": {
         "ref": {
           "type": "string",
-          "description": "The issue or epic, as the forge names it (#123)."
+          "description": "The issue, as the forge names it (#123), or main for the folder's main-red pause."
         },
         "kind": {
           "$ref": "#/definitions/AutopilotRowKind"
@@ -563,18 +563,18 @@
         },
         "reason": {
           "type": "string",
-          "description": "Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `on hold`, `blocked by #n`, `paused: main red`, `paused: over budget`, `mode <minimum priority>`. Empty when it started."
+          "description": "Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `on hold`, `main red`, `mode <minimum priority>`, `one lane a run`, `start failed: …`; for main, how long it has been red. Empty when it started."
         },
         "session": {
           "$ref": "core.schema.json#/definitions/UUID",
-          "description": "The session Autopilot started for it; absent until it started one. For an epic whose lead keeps stopping, its last lead; for main, the open Fix main session (#8278)."
+          "description": "The session Autopilot started for it; absent until it started one. For main, the open Fix main session (#8278)."
         },
         "since": {
           "$ref": "core.schema.json#/definitions/WireDate"
         },
         "budget": {
           "$ref": "#/definitions/AutopilotBudget",
-          "description": "An epic paused over budget: its spend against its estimate (#8278)."
+          "description": "Unused since #10152 (no epics); older daemons set it for an epic paused over budget (#8278)."
         },
         "url": {
           "type": "string",
@@ -596,7 +596,7 @@
         "lead",
         "lane"
       ],
-      "description": "A lead is for an epic; a lane is for an issue."
+      "description": "A lane is for an issue, and the main pause. Since #10152 Autopilot starts no lead: lead is only in rows of older daemons."
     },
     "AutopilotRowState": {
       "type": "string",
@@ -618,6 +618,14 @@
         },
         "mode": {
           "$ref": "#/definitions/AutopilotMode"
+        },
+        "labels": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string"
+          },
+          "description": "The label filter (#10152), any one of them; empty means every issue. Absent keeps the folder's current list."
         }
       },
       "required": [
@@ -647,6 +655,14 @@
         "room": {
           "$ref": "#/definitions/AutopilotRoom",
           "description": "What the folder and the machine allow now (#8278): places working, open PRs and capacity. Absent when Autopilot is off."
+        },
+        "labels": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string"
+          },
+          "description": "The folder's label filter (#10152), any one of them; absent or empty means every issue."
         }
       },
       "required": [
@@ -1991,6 +2007,14 @@
         },
         "setAt": {
           "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "labels": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string"
+          },
+          "description": "The label filter (#10152): Autopilot starts a lane only for an issue that has any one of these labels. Absent or empty means every issue."
         }
       },
       "required": [

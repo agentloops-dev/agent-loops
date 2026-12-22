@@ -1970,29 +1970,34 @@ export interface AutopilotRoom {
 }
 
 export interface AutopilotRow {
-  /** The issue or epic, as the forge names it (#123). */
+  /** The issue, as the forge names it (#123), or main for the folder's main-red pause. */
   ref: string;
   kind: AutopilotRowKind;
   state: AutopilotRowState;
   /**
    * Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity
-   * full`, `on hold`, `blocked by #n`, `paused: main red`, `paused: over budget`, `mode <minimum
-   * priority>`. Empty when it started.
+   * full`, `on hold`, `main red`, `mode <minimum priority>`, `one lane a run`, `start failed: …`;
+   * for main, how long it has been red. Empty when it started.
    */
   reason: string;
   /**
-   * The session Autopilot started for it; absent until it started one. For an epic whose lead keeps
-   * stopping, its last lead; for main, the open Fix main session (#8278).
+   * The session Autopilot started for it; absent until it started one. For main, the open Fix main
+   * session (#8278).
    */
   session?: UUID;
   since: WireDate;
-  /** An epic paused over budget: its spend against its estimate (#8278). */
+  /**
+   * Unused since #10152 (no epics); older daemons set it for an epic paused over budget (#8278).
+   */
   budget?: AutopilotBudget;
   /** For main red: the newest failed run of main on the forge (#8278). */
   url?: string;
 }
 
-/** A lead is for an epic; a lane is for an issue. */
+/**
+ * A lane is for an issue, and the main pause. Since #10152 Autopilot starts no lead: lead is only
+ * in rows of older daemons.
+ */
 export type AutopilotRowKind =
   | "lead"
   | "lane";
@@ -2011,6 +2016,11 @@ export interface AutopilotSetRequest {
   project?: string;
   folder: URLString;
   mode: AutopilotMode;
+  /**
+   * The label filter (#10152), any one of them; empty means every issue. Absent keeps the folder's
+   * current list.
+   */
+  labels?: string[];
 }
 
 export interface AutopilotStatus {
@@ -2024,6 +2034,8 @@ export interface AutopilotStatus {
    * Absent when Autopilot is off.
    */
   room?: AutopilotRoom;
+  /** The folder's label filter (#10152), any one of them; absent or empty means every issue. */
+  labels?: string[];
 }
 
 export interface BackgroundItem {
@@ -7234,6 +7246,11 @@ export interface FolderAutopilot {
   /** Who chose the mode: a person's name, or the name of what set it. */
   setBy: string;
   setAt: WireDate;
+  /**
+   * The label filter (#10152): Autopilot starts a lane only for an issue that has any one of these
+   * labels. Absent or empty means every issue.
+   */
+  labels?: string[];
 }
 
 export interface FolderHunk {
@@ -8230,10 +8247,10 @@ export interface ForgeNext {
 }
 
 /**
- * forge/next (#5689): the folder whose work is read. epic (an issue's lineage node) gives only that
- * epic's children, or a standing epic's query (#3661). level epic gives the open epics instead of
- * the issues, in the same order, to choose which epic gets a lead; it takes no epic. blocked
- * includes blocked rows for Work Next.
+ * forge/next (#5689): the folder's open issues that are ready, in one order: on hold last, then
+ * priority, size, age and number; a blocker takes the priority of the work that waits for it.
+ * blocked includes blocked rows for Work Next. Epics are gone (#10152): a call with level or epic
+ * gives no rows, until the clients stop sending them (#10154).
  */
 export interface ForgeNextRequest {
   /**
@@ -8243,7 +8260,9 @@ export interface ForgeNextRequest {
    */
   project?: string;
   folder: string;
+  /** Deprecated (#10152): a call with it gives no rows. */
   epic?: LineageNode;
+  /** Deprecated (#10152): a call with it gives no rows. */
   level?: string;
   blocked?: boolean;
 }
@@ -23285,8 +23304,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AutopilotResumeRequest: { required: ["folder", "ref"], optional: ["project"] },
   AutopilotRoom: { required: ["working", "mostWorking", "places", "mostOpenPRs", "capacity"], optional: ["total", "mostTotal", "openPRs"] },
   AutopilotRow: { required: ["ref", "kind", "state", "reason", "since"], optional: ["session", "budget", "url"] },
-  AutopilotSetRequest: { required: ["folder", "mode"], optional: ["project"] },
-  AutopilotStatus: { required: ["mode", "rows"], optional: ["lastRunAt", "room"] },
+  AutopilotSetRequest: { required: ["folder", "mode"], optional: ["project", "labels"] },
+  AutopilotStatus: { required: ["mode", "rows"], optional: ["lastRunAt", "room", "labels"] },
   BackgroundItem: { required: ["id", "kind", "name", "state", "canStop", "isStopping", "startedAt"], optional: ["taskType", "detail", "command", "parentID", "toolCallID", "outputFilePath", "summary", "lastToolName", "endedAt"] },
   Backup: { required: ["id", "machine", "rootID", "madeAt", "bytes", "agents", "thisMachine"], optional: [] },
   BackupMakeRequest: { required: [], optional: ["wait"] },
@@ -23641,7 +23660,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   FleetBoard: { required: ["machines"], optional: [] },
   FleetMachine: { required: ["host", "ownerName", "bot"], optional: ["running", "heardAt"] },
   Folder: { required: ["folder", "addedAt"], optional: ["archivedAt", "helperLimits", "autopilot", "diskSpace", "pinned", "prCostComment", "workingHours"] },
-  FolderAutopilot: { required: ["mode", "setBy", "setAt"], optional: [] },
+  FolderAutopilot: { required: ["mode", "setBy", "setAt"], optional: ["labels"] },
   FolderHunk: { required: ["oldStart", "newStart", "noNewlineAtEnd", "lines"], optional: [] },
   FolderMCPServer: { required: ["name", "summary", "approval", "missingSecrets", "secretNames", "entryDigest"], optional: ["managed", "signIn", "views", "approvedFrom"] },
   FolderPins: { required: ["folder", "pins"], optional: ["sessions", "workflows", "views", "reviews"] },

@@ -6,22 +6,27 @@ import (
 	"log"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// Autopilot's setting and its status (#5898, epic #5897). The setting is Folder.autopilot in the
-// folder's record: off, high or on, absent is off. The status is what Autopilot did in the folder
-// and why each item waits: at most autopilotMostRows rows, kept in autopilot-status.json, one
-// entry for each folder. The loop (autopilotrun.go, #5899) calls autopilotNote.
-// With the mode off the status has no rows.
+// Autopilot's setting and its status (#5898, #10152). The setting is Folder.autopilot in the
+// folder's record: off or a minimum priority, absent is off, with a label filter (any one of the
+// labels, none for every issue). The status is what Autopilot did in the folder and why each
+// issue waits: at most autopilotMostRows rows, kept in autopilot-status.json, one entry for each
+// folder. The loop (autopilotrun.go, #5899) calls autopilotNoteRun. With the mode off the status
+// has no rows.
 
 const (
 	autopilotMostRows  = 100
 	autopilotRefBytes  = 200
 	autopilotWhyBytes  = 200
+	// autopilotMostLabels and autopilotLabelBytes bound the label filter, as the schema does.
+	autopilotMostLabels = 20
+	autopilotLabelBytes = 100
 	autopilotSetByLeft = "this machine"
 	autopilotPaused    = "autopilot.paused"
 	autopilotResumed   = "autopilot.resumed"
@@ -32,9 +37,7 @@ const (
 type autopilotRecord struct {
 	LastRunAt *wire.Date          `json:"lastRunAt,omitzero"`
 	Rows      []wire.AutopilotRow `json:"rows"`
-	// Restarts is when Autopilot started a lead again, by epic ref, for the last day (#5901).
-	Restarts map[string][]wire.Date `json:"restarts,omitzero"`
-	Updated  wire.Date              `json:"updated"`
+	Updated   wire.Date           `json:"updated"`
 }
 
 func (d *Daemon) autopilotPath() string {
@@ -67,6 +70,7 @@ func (d *Daemon) autopilotStatus(r wire.AutopilotRequest) (wire.AutopilotStatus,
 	st := wire.AutopilotStatus{Mode: wire.AutopilotModeOff, Rows: []wire.AutopilotRow{}}
 	if i >= 0 {
 		st.Mode = autopilotModeOf(&p)
+		st.Labels = autopilotLabelsOf(&p)
 	}
 	if st.Mode == wire.AutopilotModeOff {
 		return st, nil
@@ -83,7 +87,7 @@ func (d *Daemon) autopilotStatus(r wire.AutopilotRequest) (wire.AutopilotStatus,
 }
 
 // A started row can stay in the file after its session is gone. Check the local store
-// first and use the project count for leads started on another machine.
+// first and use the project count for lanes started on another machine.
 func (d *Daemon) autopilotRowsNotEnded(folder string, rows []wire.AutopilotRow) []wire.AutopilotRow {
 	out := make([]wire.AutopilotRow, 0, len(rows))
 	remote := func() projectCount {
@@ -98,7 +102,7 @@ func (d *Daemon) autopilotRowsNotEnded(folder string, rows []wire.AutopilotRow) 
 			continue
 		}
 		if r.State == wire.AutopilotRowStateStarted && r.Session != nil {
-			if a := d.Store.Agent(*r.Session); a != nil || r.Kind != wire.AutopilotRowKindLead {
+			if a := d.Store.Agent(*r.Session); a != nil {
 				if sessionEnded(a) {
 					continue
 				}
@@ -150,6 +154,10 @@ func (d *Daemon) setAutopilot(c *Client, r wire.AutopilotSetRequest) (wire.Autop
 		return wire.AutopilotStatus{}, noSuchFolder(folder + " is not a folder.")
 	}
 	r.Mode = normalizeAutopilotMode(r.Mode)
+	labels, err := autopilotLabelList(r.Labels)
+	if err != nil {
+		return wire.AutopilotStatus{}, err
+	}
 	switch r.Mode {
 	case wire.AutopilotModeOff, wire.AutopilotModeUrgent, wire.AutopilotModeHigh, wire.AutopilotModeMedium,
 		wire.AutopilotModeNone, wire.AutopilotModeLow, wire.AutopilotModeLowest:
@@ -165,7 +173,10 @@ func (d *Daemon) setAutopilot(c *Client, r wire.AutopilotSetRequest) (wire.Autop
 		if r.Mode == wire.AutopilotModeOff {
 			p.Autopilot = nil
 		} else {
-			p.Autopilot = &wire.FolderAutopilot{Mode: r.Mode, SetBy: cutJSON(setBy, 200), SetAt: at}
+			if r.Labels == nil && p.Autopilot != nil {
+				labels = p.Autopilot.Labels
+			}
+			p.Autopilot = &wire.FolderAutopilot{Mode: r.Mode, SetBy: cutJSON(setBy, 200), SetAt: at, Labels: labels}
 		}
 	}); err != nil {
 		return wire.AutopilotStatus{}, err
@@ -187,6 +198,26 @@ func (d *Daemon) setAutopilot(c *Client, r wire.AutopilotSetRequest) (wire.Autop
 		return wire.AutopilotStatus{}, err
 	}
 	return d.autopilotStatus(wire.AutopilotRequest{Folder: r.Folder})
+}
+
+// autopilotLabelList is the label filter as kept: trimmed, without empty names or a second copy
+// of a name in another case, at most autopilotMostLabels of at most autopilotLabelBytes each.
+func autopilotLabelList(in []string) ([]string, error) {
+	var out []string
+	for _, l := range in {
+		l = strings.TrimSpace(l)
+		switch {
+		case l == "" || slices.ContainsFunc(out, func(o string) bool { return strings.EqualFold(o, l) }):
+			continue
+		case len(l) > autopilotLabelBytes:
+			return nil, Invalid("An Autopilot label has at most %d bytes.", autopilotLabelBytes)
+		}
+		out = append(out, l)
+	}
+	if len(out) > autopilotMostLabels {
+		return nil, Invalid("Autopilot takes at most %d labels.", autopilotMostLabels)
+	}
+	return out, nil
 }
 
 // autopilotSiblings is the other folders of the folder's project on this machine that have
@@ -263,43 +294,81 @@ func (d *Daemon) autopilotForget(folder string) {
 	}
 }
 
-// autopilotNote records one row of the folder's status, as the loop (#5899) finds it: a row is by
-// its ref, so a new one for a ref replaces the old. The row's time, since, stays while its state
-// and reason stay. It raises autopilot.started when the row starts a session, autopilot.paused
-// when it becomes paused and autopilot.resumed when it stops being paused. The status keeps the
-// newest 100 rows.
-func (d *Daemon) autopilotNote(folder string, row wire.AutopilotRow) error { //nolint:gocritic // hugeParam: the body changes its own copy
-	row.Ref = cutJSON(row.Ref, autopilotRefBytes)
-	row.Reason = cutJSON(row.Reason, autopilotWhyBytes)
+// autopilotNote records one row of the folder's status, as autopilotNoteRows does.
+func (d *Daemon) autopilotNote(folder string, row wire.AutopilotRow) error { //nolint:gocritic // hugeParam: the row is passed on
+	return d.autopilotNoteRows(folder, []wire.AutopilotRow{row}, false)
+}
+
+// autopilotNoteRun records the rows of one run's issues, and drops the waiting rows of issues the
+// run did not see (taken, closed or no longer labelled) and the rows of older daemons' leads.
+func (d *Daemon) autopilotNoteRun(folder string, rows []wire.AutopilotRow) error {
+	return d.autopilotNoteRows(folder, rows, true)
+}
+
+// autopilotNoteRows records rows of the folder's status: a row is by its ref, so a new one for a
+// ref replaces the old. A row's time, since, stays while its state and reason stay. It raises
+// autopilot.started when a row starts a session, autopilot.paused when one becomes paused and
+// autopilot.resumed when one stops being paused. With sweep, a waiting row that rows does not
+// name, and a lead's row (#10152), are dropped. The status keeps the newest 100 rows.
+func (d *Daemon) autopilotNoteRows(folder string, rows []wire.AutopilotRow, sweep bool) error {
 	at := now()
-	var was *wire.AutopilotRow
+	type change struct {
+		row wire.AutopilotRow
+		was *wire.AutopilotRow
+	}
+	changes := make([]change, 0, len(rows))
 	err := d.autopilotFile.Update(func(m map[string]autopilotRecord) error {
 		e := m[folder]
-		rows := make([]wire.AutopilotRow, 0, len(e.Rows)+1)
+		named := make(map[string]bool, len(rows))
+		for i := range rows {
+			rows[i].Ref = cutJSON(rows[i].Ref, autopilotRefBytes)
+			rows[i].Reason = cutJSON(rows[i].Reason, autopilotWhyBytes)
+			named[rows[i].Ref] = true
+		}
+		old := map[string]wire.AutopilotRow{}
+		kept := make([]wire.AutopilotRow, 0, len(e.Rows)+len(rows))
 		for _, r := range e.Rows {
-			if r.Ref == row.Ref {
-				r := r
-				was = &r
-				continue
+			switch {
+			case named[r.Ref]:
+				old[r.Ref] = r
+			case sweep && r.Ref != autopilotMainRef && (r.Kind == wire.AutopilotRowKindLead || r.State == wire.AutopilotRowStateWaiting):
+			default:
+				kept = append(kept, r)
 			}
-			rows = append(rows, r)
 		}
-		if was != nil && was.State == row.State && was.Reason == row.Reason {
-			row.Since = was.Since
-		} else {
-			row.Since = at
+		changes = changes[:0]
+		for _, row := range rows { //nolint:gocritic // rangeValCopy: the body changes its own copy
+			c := change{row: row}
+			if was, ok := old[row.Ref]; ok {
+				c.was = &was
+			}
+			if c.was != nil && c.was.State == row.State && c.was.Reason == row.Reason {
+				c.row.Since = c.was.Since
+			} else {
+				c.row.Since = at
+			}
+			kept = append(kept, c.row)
+			changes = append(changes, c)
 		}
-		rows = append(rows, row)
-		slices.SortStableFunc(rows, func(a, b wire.AutopilotRow) int { return cmp.Compare(b.Since, a.Since) })
-		if len(rows) > autopilotMostRows {
-			rows = rows[:autopilotMostRows]
+		slices.SortStableFunc(kept, func(a, b wire.AutopilotRow) int { return cmp.Compare(b.Since, a.Since) })
+		if len(kept) > autopilotMostRows {
+			kept = kept[:autopilotMostRows]
 		}
-		m[folder] = autopilotRecord{LastRunAt: &at, Rows: rows, Restarts: e.Restarts, Updated: at}
+		m[folder] = autopilotRecord{LastRunAt: &at, Rows: kept, Updated: at}
 		return nil
 	})
 	if err != nil {
 		return err
 	}
+	for i := range changes {
+		d.autopilotRaiseChange(folder, &changes[i].row, changes[i].was, at)
+	}
+	return nil
+}
+
+// autopilotRaiseChange raises autopilot.started, autopilot.paused or autopilot.resumed when the
+// row's state changed from was (nil for a new row) that way.
+func (d *Daemon) autopilotRaiseChange(folder string, row, was *wire.AutopilotRow, at wire.Date) {
 	switch {
 	case row.State == wire.AutopilotRowStateStarted && (was == nil || was.State != wire.AutopilotRowStateStarted):
 		session := ""
@@ -312,7 +381,6 @@ func (d *Daemon) autopilotNote(folder string, row wire.AutopilotRow) error { //n
 	case was != nil && was.State == wire.AutopilotRowStatePaused && row.State != wire.AutopilotRowStatePaused:
 		d.raise(autopilotDraft(autopilotResumed, folder, "resumed", row.Ref, map[string]string{"ref": row.Ref, "reason": was.Reason}, at))
 	}
-	return nil
 }
 
 func autopilotDraft(name, folder, what, ref string, details map[string]string, at wire.Date) wire.EventDraft {
