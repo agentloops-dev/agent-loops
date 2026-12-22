@@ -9,7 +9,22 @@ import (
 
 // ConfiguredProjectForge identifies repository forges that use the project's own connection.
 func ConfiguredProjectForge(provider string) bool {
-	return provider == "gitlab" || provider == "forgejo" || provider == "bitbucket"
+	return ProjectRepositoryForge(provider) && provider != "github" || ProjectIssueTracker(provider)
+}
+
+func ProjectRepositoryForge(provider string) bool {
+	return provider == "github" || provider == "gitlab" || provider == "forgejo" || provider == "bitbucket" || provider == "azuredevops"
+}
+
+func ProjectIssueTracker(provider string) bool {
+	return provider == "azureboards" || provider == "linear" || provider == "jira"
+}
+
+func ConfiguredProjectForgeContainer(provider, endpoint string) string {
+	if provider == "linear" {
+		_, endpoint, _ = strings.Cut(endpoint, "/")
+	}
+	return strings.ToLower(endpoint)
 }
 
 // GitHubConnectorTarget uses the installation and repository IDs from GitHub.
@@ -57,8 +72,10 @@ func ProjectForgeActionScope(provider, operation string, request json.RawMessage
 	switch operation {
 	case CallForgeChecks.Name:
 		return action, provider == "github"
-	case CallForgeIssues.Name, CallForgePulls.Name:
-		return action, true
+	case CallForgeIssues.Name:
+		return action, provider != "azuredevops"
+	case CallForgePulls.Name:
+		return action, !ProjectIssueTracker(provider)
 	case CallForgeIssue.Name, CallForgePull.Name, CallForgeComment.Name:
 		var item struct {
 			Node LineageNode `json:"node"`
@@ -74,11 +91,20 @@ func ProjectForgeActionScope(provider, operation string, request json.RawMessage
 		if kind != "issue" && kind != "pr" {
 			return action, false
 		}
+		if kind == "issue" && provider == "azuredevops" || kind == "pr" && ProjectIssueTracker(provider) {
+			return action, false
+		}
 		if kind == "pr" && provider == "gitlab" {
 			kind = "mr"
 		}
 		if ref.Type != kind {
 			return action, false
+		}
+		if provider == "linear" || provider == "jira" {
+			team, _, ok := strings.Cut(ref.ID, "-")
+			if !ok || !strings.EqualFold(team, ref.Topic) {
+				return action, false
+			}
 		}
 		action.Item = new(ref.Type + ":" + ref.ID)
 		return action, true

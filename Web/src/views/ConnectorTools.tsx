@@ -74,18 +74,26 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
   const slack = chosen?.target.provider === "slack";
   const whatsApp = chosen?.target.provider === "whatsapp";
   const github = chosen?.target.provider === "github";
-  const forge = github || ["gitlab", "forgejo", "bitbucket"].some((kind) => chosen?.target.provider === kind);
-  const forgeActions = github ? projectActions : projectActions.filter((action) => action.name !== "forge/checks");
+  const tracker = ["azureboards", "linear", "jira"].some((kind) => chosen?.target.provider === kind);
+  const azureRepos = chosen?.target.provider === "azuredevops";
+  const keyed = chosen?.target.provider === "linear" || chosen?.target.provider === "jira";
+  const forge = github || tracker || azureRepos || ["gitlab", "forgejo", "bitbucket"].some((kind) => chosen?.target.provider === kind);
+  const forgeActions = projectActions.filter((action) => {
+    if (action.name === "forge/checks") return github;
+    if (action.name === "forge/pull" || action.name === "forge/pulls") return !tracker;
+    if (action.name === "forge/issue" || action.name === "forge/issues") return !azureRepos;
+    return true;
+  });
   const actions = whatsApp ? whatsAppProjectActions : slack ? slackProjectActions : chat ? chatProjectActions : mail ? emailProjectActions : forgeActions;
   const action = actions.find((candidate) => candidate.name === operation) ?? actions[0];
-  const itemKind = action && "item" in action ? action.item : undefined;
+  const itemKind = tracker && action?.name === "forge/comment" ? "issue" : action && "item" in action ? action.item : undefined;
   const ownerAllowed = forge;
   const callerKind = !ownerAllowed && kind === "person" ? "session" : kind;
   const resourceItem = itemKind === "thread" || itemKind === "timestamp" || itemKind === "template" ? item.trim() :
-    itemKind && item ? `${itemKind === "pr" && chosen?.target.provider === "gitlab" ? "mr" : itemKind}:${item}` : undefined;
+    itemKind && item ? `${itemKind === "pr" && chosen?.target.provider === "gitlab" ? "mr" : itemKind}:${keyed ? item.toUpperCase() : item}` : undefined;
   const validItem = itemKind === "thread" ? item.trim().startsWith(`${chosen?.target.container}/threads/`) :
     itemKind === "timestamp" ? /^[0-9]{1,12}\.[0-9]{6}$/.test(item.trim()) : itemKind === "template" ?
-      /^[a-z0-9_]{1,512}$/.test(item.trim()) : /^[1-9][0-9]*$/.test(item);
+      /^[a-z0-9_]{1,512}$/.test(item.trim()) : keyed ? /^[a-z0-9_]+-[1-9][0-9]*$/i.test(item) : /^[1-9][0-9]*$/.test(item);
   const valid = !!chosen && !!action && (callerKind === "person" || !!caller.trim()) &&
     (mail ? !!folder.trim() : (!whatsApp || /^[0-9]{6,15}$/.test(folder.trim())) && (!itemKind || !item || validItem));
   const update = async (id: string, grant?: ConnectorActionGrant) => {
@@ -159,8 +167,8 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
             </select>
           </label>
           {itemKind && <label class="field">{itemKind === "thread" ? "Thread name" : itemKind === "timestamp" ? "Thread timestamp" :
-            itemKind === "template" ? "Template name" : itemKind === "pr" ? "Pull request number" : "Issue number"} (optional)
-            <input inputMode={itemKind === "pr" || itemKind === "issue" ? "numeric" : "text"} value={item} disabled={busy} onInput={(event) => setItem(event.currentTarget.value)} />
+            itemKind === "template" ? "Template name" : itemKind === "pr" ? "Pull request number" : keyed ? "Issue key" : "Issue number"} (optional)
+            <input inputMode={!keyed && (itemKind === "pr" || itemKind === "issue") ? "numeric" : "text"} value={item} disabled={busy} onInput={(event) => setItem(event.currentTarget.value)} />
           </label>}
           {mail && <label class="field">Mailbox folder
             <input required value={folder} disabled={busy} onInput={(event) => setFolder(event.currentTarget.value)} />

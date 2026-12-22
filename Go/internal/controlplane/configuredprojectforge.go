@@ -19,8 +19,9 @@ func configuredForgeDestination(project *records.Project, entry *wire.ProjectCon
 	if !route.Active || route.Source != entry.Name || !strings.HasPrefix(route.Connection, "project-"+entry.Definition.Kind+":") {
 		return projectForgeDestination{}, false
 	}
+	container := wire.ConfiguredProjectForgeContainer(entry.Definition.Kind, entry.Definition.Endpoint)
 	return projectForgeDestination{connector: entry.Name, revision: entry.Revision, route: route,
-		target: wire.ConnectorActionTarget{Provider: entry.Definition.Kind, Account: string(*entry.TopicId), Container: strings.ToLower(entry.Definition.Endpoint)}}, true
+		target: wire.ConnectorActionTarget{Provider: entry.Definition.Kind, Account: string(*entry.TopicId), Container: container}}, true
 }
 
 func configuredForgeNamed(project *records.Project, name string) (projectForgeDestination, bool) {
@@ -72,6 +73,8 @@ func findConfiguredWorkDestination(project *records.Project, scope *projectForge
 		entry := &project.Connectors[i]
 		candidate, ok := configuredForgeDestination(project, entry)
 		if !ok || provider != "" && (candidate.target.Provider != provider || candidate.target.Container != repository) ||
+			operation == wire.CallForgeIssues.Name && entry.Definition.Kind == "azuredevops" ||
+			operation == wire.CallForgePulls.Name && wire.ProjectIssueTracker(entry.Definition.Kind) ||
 			provider == "" && !configuredForgeIsPrimary(project, entry) {
 			continue
 		}
@@ -84,11 +87,14 @@ func findConfiguredWorkDestination(project *records.Project, scope *projectForge
 }
 
 func configuredForgeIsPrimary(project *records.Project, entry *wire.ProjectConnector) bool {
+	if wire.ProjectIssueTracker(entry.Definition.Kind) {
+		return true
+	}
 	if project.Repository == nil {
 		return true
 	}
 	remote, ok := gitremote.ParseAddress(project.Repository.URL)
-	if !ok || !strings.EqualFold(remote.Path, entry.Definition.Endpoint) {
+	if !ok || !configuredRepositoryMatches(entry.Definition.Kind, remote.Path, entry.Definition.Endpoint) {
 		return false
 	}
 	if site, err := url.Parse(deref(entry.Definition.Server)); err == nil && site.Host != "" {
@@ -101,9 +107,18 @@ func configuredForgeIsPrimary(project *records.Project, entry *wire.ProjectConne
 		return remote.Host == "codeberg.org"
 	case "bitbucket":
 		return remote.Host == "bitbucket.org"
+	case "azuredevops":
+		return remote.Host == "dev.azure.com" || strings.HasSuffix(remote.Host, ".visualstudio.com")
 	default:
 		return false
 	}
+}
+
+func configuredRepositoryMatches(provider, remote, repository string) bool {
+	if provider == "azuredevops" {
+		remote = strings.Replace(remote, "/_git/", "/", 1)
+	}
+	return strings.EqualFold(remote, repository)
 }
 
 func (s *Service) configuredForgeExecutor(ctx context.Context, project *records.Project) string {

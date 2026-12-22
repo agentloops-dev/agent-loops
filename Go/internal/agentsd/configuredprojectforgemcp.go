@@ -3,8 +3,8 @@ package agentsd
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,7 +25,8 @@ type configuredForgeTools struct {
 }
 
 type projectForgeCommentArgs struct {
-	Number      int64  `json:"number" jsonschema:"Number of the issue or pull request in the project repository"`
+	Number      int64  `json:"number,omitempty" jsonschema:"Number of the issue or pull request in the project repository"`
+	Key         string `json:"key,omitempty" jsonschema:"Issue key for Linear or Jira"`
 	PullRequest bool   `json:"pullRequest,omitempty" jsonschema:"True for a pull request or merge request"`
 	Body        string `json:"body" jsonschema:"Comment to post"`
 }
@@ -50,23 +51,24 @@ func (d *Daemon) configuredProjectForgeMCP(agent *wire.Agent) map[string]http.Ha
 
 func (f *configuredForgeTools) handler() http.Handler {
 	server := mcp.NewServer(&mcp.Implementation{Name: f.use.name, Version: "1"}, nil)
-	provider, repository := f.definition.Kind, strings.ToLower(f.definition.Endpoint)
+	provider := f.definition.Kind
+	repository := wire.ConfiguredProjectForgeContainer(provider, f.definition.Endpoint)
 	addProjectForgeReads(server, provider, repository, f.call)
 	const title = "Post a comment"
 	mcpevents.AddProviderTool(server, &mcp.Tool{Name: wire.GitHubActionToolName(wire.CallForgeComment.Name), Title: title,
 		Description: "Post a comment in " + repository + "."},
 		func(ctx context.Context, args projectForgeCommentArgs) (*mcp.CallToolResult, error) {
-			if args.Number <= 0 {
-				return nil, errors.New("give a positive item number")
-			}
-			kind, resource := "issue", "issue"
-			if args.PullRequest {
-				kind, resource = "pr", "pr"
-				if provider == "gitlab" {
-					resource = "mr"
+			kind, id := "issue", strings.TrimSpace(args.Key)
+			if provider != "linear" && provider != "jira" {
+				if args.Number <= 0 {
+					return nil, errors.New("give a positive item number")
 				}
+				id = strconv.FormatInt(args.Number, 10)
 			}
-			node := wire.LineageNode{Kind: kind, Ref: fmt.Sprintf("%s:%s:%s#%d", provider, resource, repository, args.Number)}
+			if args.PullRequest || provider == "azuredevops" {
+				kind = "pr"
+			}
+			node := projectForgeToolNode(provider, repository, kind, id)
 			return f.call(ctx, wire.CallForgeComment.Name, title, wire.ForgeCommentRequest{Node: node, Body: args.Body})
 		})
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
@@ -75,7 +77,8 @@ func (f *configuredForgeTools) handler() http.Handler {
 
 func (f *configuredForgeTools) call(ctx context.Context, operation, title string, args any) (*mcp.CallToolResult, error) {
 	const denied = "the project grant does not cover this forge action"
-	call := wire.ForgeProjectExecute{Project: f.use.project, Repository: strings.ToLower(f.definition.Endpoint), Operation: operation, Request: mustRaw(args)}
+	call := wire.ForgeProjectExecute{Project: f.use.project, Repository: wire.ConfiguredProjectForgeContainer(f.definition.Kind, f.definition.Endpoint),
+		Operation: operation, Request: mustRaw(args)}
 	action, ok := wire.ProjectForgeActionScope(f.definition.Kind, operation, call.Request)
 	if !ok {
 		return nil, errors.New(denied)

@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -178,7 +179,16 @@ const boardsNoPRs = "Azure Boards has work items only: a pull request is on Azur
 // no pull requests. A node is azureboards:organization/project#12.
 type azureBoardsForge struct {
 	forgeNone
-	d *Daemon
+	d               *Daemon
+	scoped          forgeAzureBoards
+	folder, project string
+}
+
+func (a azureBoardsForge) workClient() (forgeAzureBoards, error) {
+	if a.scoped != nil {
+		return a.scoped, nil
+	}
+	return a.d.forgeAzureBoards()
 }
 
 func (azureBoardsForge) Name() string { return "azureboards" }
@@ -270,7 +280,7 @@ func (a azureBoardsForge) List(ctx context.Context, scope forgeScope, f forgeFil
 	if len(projects) == 0 {
 		return forgePage{}, nil
 	}
-	ab, err := a.d.forgeAzureBoards()
+	ab, err := a.workClient()
 	if err != nil {
 		return forgePage{}, err
 	}
@@ -309,15 +319,16 @@ func boardsNotFound(method string, err error) error {
 // Item is the work item with its description, a page of its comments and the other states of
 // its type, as transitions.
 func (a azureBoardsForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.ForgeItemDetail, error) {
-	ab, err := a.d.forgeAzureBoards()
+	ab, err := a.workClient()
 	if err != nil {
 		return wire.ForgeItemDetail{}, err
 	}
-	p, err := ab.ItemPage(ctx, r.Repo, r.Number, cursor)
+	project := cmp.Or(a.project, r.Repo)
+	p, err := ab.ItemPage(ctx, project, r.Number, cursor)
 	if err != nil {
 		return wire.ForgeItemDetail{}, boardsNotFound(itemMethod(r.Node.Kind), err)
 	}
-	out := wire.ForgeItemDetail{Item: boardsItemOf(&p.Item, a.d.boardsFolder(p.Project)), Body: p.Body, Comments: []wire.ForgeComment{},
+	out := wire.ForgeItemDetail{Item: boardsItemOf(&p.Item, cmp.Or(a.folder, a.d.boardsFolder(p.Project))), Body: p.Body, Comments: []wire.ForgeComment{},
 		Cursor: optional(p.Before), Transitions: []wire.ForgeTransition{}, Children: []wire.ForgeLinked{}}
 	if p.PriorityField {
 		out.PriorityOptions = priorityChoices(map[string]string{"urgent": "1", "": "2", "low": "3", "lowest": "4"})
@@ -405,11 +416,11 @@ func (a azureBoardsForge) Blockers(ctx context.Context, children []forgeRef) (ma
 }
 
 func (a azureBoardsForge) Comment(ctx context.Context, r forgeRef, body string) (wire.ForgeDone, error) {
-	ab, err := a.d.forgeAzureBoards()
+	ab, err := a.workClient()
 	if err != nil {
 		return wire.ForgeDone{}, err
 	}
-	link, err := ab.Comment(ctx, r.Repo, r.Number, body)
+	link, err := ab.Comment(ctx, cmp.Or(a.project, r.Repo), r.Number, body)
 	return wire.ForgeDone{URL: optional(link)}, err
 }
 

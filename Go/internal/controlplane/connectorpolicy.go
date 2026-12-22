@@ -124,7 +124,7 @@ func (s *Service) projectActionGrantOptions(ctx context.Context, project *record
 
 func (s *Service) projectConnectorGrantOption(ctx context.Context, project *records.Project, entry *wire.ProjectConnector) (*wire.ConnectorActionDestination, error) {
 	switch entry.Definition.Kind {
-	case "gitlab", "forgejo", "bitbucket":
+	case "gitlab", "forgejo", "bitbucket", "azuredevops", "azureboards", "linear", "jira":
 		if configured, ok := configuredForgeDestination(project, entry); ok {
 			return &wire.ConnectorActionDestination{Label: configured.target.Container, Connector: configured.connector,
 				Connection: configured.route.Connection, Revision: configured.revision, Target: configured.target}, nil

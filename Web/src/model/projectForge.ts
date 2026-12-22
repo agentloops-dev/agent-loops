@@ -7,7 +7,8 @@ import type { Store } from "./store";
 type ProjectForgeMethod = Extract<Method, `forge/project${string}`>;
 
 export function routesProjectForgeRef(ref: string): boolean {
-  return ["github", "gitlab", "forgejo", "bitbucket"].some((provider) => ref.startsWith(`${provider}:`));
+  return ["github", "gitlab", "forgejo", "bitbucket", "azuredevops", "azureboards", "linear", "jira"]
+    .some((provider) => ref.startsWith(`${provider}:`));
 }
 
 /** Only a missing method or a project without a route permits a legacy request. */

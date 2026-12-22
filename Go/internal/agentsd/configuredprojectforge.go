@@ -7,9 +7,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/azureboardsmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/azuredevopsmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/bitbucketmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/forgejomcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/gitlabmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/jiramcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/linearmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -52,9 +56,12 @@ func (d *Daemon) executeConfiguredProjectForge(call *wire.ForgeProjectExecute) (
 
 func (d *Daemon) runConfiguredProjectForge(ctx context.Context, folder string, definition *wire.ProjectConnectorDefinition,
 	call *wire.ForgeProjectExecute, check func(context.Context) error) (any, error) {
-	forge, scope := d.scopedProjectForge(definition, folder)
-	if forge == nil {
-		return nil, errors.New("this machine does not have the registered forge credential")
+	forge, scope, err := d.scopedProjectForge(ctx, definition, folder)
+	if err != nil {
+		return nil, err
+	}
+	if err := check(ctx); err != nil {
+		return nil, err
 	}
 	switch call.Operation {
 	case wire.CallForgeIssues.Name, wire.CallForgePulls.Name:
@@ -76,18 +83,19 @@ func (d *Daemon) configuredProjectForgeEntry(project string, target *wire.Connec
 	for i := range entries {
 		entry := &entries[i]
 		if entry.TopicId != nil && string(*entry.TopicId) == target.Account && entry.Definition.Kind == target.Provider &&
-			strings.EqualFold(entry.Definition.Endpoint, target.Container) {
+			wire.ConfiguredProjectForgeContainer(entry.Definition.Kind, entry.Definition.Endpoint) == target.Container {
 			return entry, nil
 		}
 	}
 	return nil, errors.New("the project forge connector is unavailable")
 }
 
-func (d *Daemon) scopedProjectForge(settings *wire.ProjectConnectorDefinition, folder string) (Forge, forgeScope) {
+func (d *Daemon) scopedProjectForge(ctx context.Context, settings *wire.ProjectConnectorDefinition, folder string) (Forge, forgeScope, error) {
 	secrets := d.secrets()
 	value := strings.TrimSpace(secrets[settings.UserSecret])
+	missing := errors.New("this machine does not have the registered forge credential")
 	if value == "" || d.secretIsSealed("", settings.UserSecret) {
-		return nil, nil
+		return nil, nil, missing
 	}
 	token := func() string { return value }
 	server := deref(settings.Server)
@@ -96,23 +104,40 @@ func (d *Daemon) scopedProjectForge(settings *wire.ProjectConnectorDefinition, f
 	paths := []string{repository}
 	locations := map[string]string{strings.ToLower(repository): folder}
 	defaultRepo := func(context.Context) (string, error) { return repository, nil }
+	emailName := deref(settings.IdentitySecret)
+	email := strings.TrimSpace(secrets[emailName])
+	if emailName != "" && (email == "" || d.secretIsSealed("", emailName)) {
+		return nil, nil, missing
+	}
 	switch settings.Kind {
 	case "gitlab":
 		client := gitlabmcp.NewRealGitLab(server, token, defaultRepo)
-		return gitlabForge{d: d, scoped: client, folder: folder, repository: repository}, gitlabScope{root: client.Base, projects: paths, folderOf: locations}
+		return gitlabForge{d: d, scoped: client, folder: folder, repository: repository}, gitlabScope{root: client.Base, projects: paths, folderOf: locations}, nil
 	case "forgejo":
 		client := forgejomcp.NewRealForgejo(server, token, defaultRepo)
-		return forgejoForge{d: d, scoped: client, folder: folder, repository: repository}, forgejoScope{root: client.Base, repos: paths, folderOf: locations}
+		return forgejoForge{d: d, scoped: client, folder: folder, repository: repository}, forgejoScope{root: client.Base, repos: paths, folderOf: locations}, nil
 	case "bitbucket":
-		emailName := deref(settings.IdentitySecret)
-		email := strings.TrimSpace(secrets[emailName])
-		if emailName != "" && (email == "" || d.secretIsSealed("", emailName)) {
-			return nil, nil
-		}
 		client := bitbucketmcp.NewRealBitbucket(server, token, func() string { return email }, defaultRepo)
-		return bitbucketForge{d: d, scoped: client, folder: folder, repository: repository}, bitbucketScope{root: client.Base, repos: paths, folderOf: locations}
+		return bitbucketForge{d: d, scoped: client, folder: folder, repository: repository}, bitbucketScope{root: client.Base, repos: paths, folderOf: locations}, nil
+	case "azuredevops":
+		client := azuredevopsmcp.NewRealAzureDevOps(server, token, defaultRepo)
+		return azureDevOpsForge{d: d, scoped: client, folder: folder, repository: repository}, azureDevOpsScope{root: client.Base, repos: paths, folderOf: locations}, nil
+	case "azureboards":
+		client := azureboardsmcp.NewRealBoards(server, token, defaultRepo)
+		return azureBoardsForge{d: d, scoped: client, folder: folder, project: repository}, boardsScope{issues: true, projects: paths, projectFolder: locations}, nil
+	case "jira":
+		client := jiramcp.NewRealJira(func() jiramcp.Auth { return jiramcp.TokenAuth(server, email, value) })
+		return jiraForge{d: d, scoped: client, folder: folder}, jiraScope{issues: true, projects: paths, projectFolder: map[string]string{strings.ToUpper(repository): folder}}, nil
+	case "linear":
+		workspace, team, _ := strings.Cut(repository, "/")
+		client := linearmcp.NewRealLinear("", token)
+		if err := client.VerifyProjectWorkspace(ctx, workspace); err != nil {
+			return nil, nil, err
+		}
+		team = strings.ToUpper(team)
+		return linearForge{d: d, scoped: client, folder: folder}, linearScope{issues: true, teams: []string{team}, teamFolder: map[string]string{team: folder}}, nil
 	default:
-		return nil, nil
+		return nil, nil, Invalid("This forge does not have a project Work connector.")
 	}
 }
 
@@ -123,7 +148,7 @@ func (d *Daemon) configuredProjectForgeComment(ctx context.Context, forge Forge,
 		return wire.ForgeDone{}, Invalid("Give a project forge comment request.")
 	}
 	ref, ok := forge.Owns(request.Node)
-	if !ok || ref.Repo != call.Repository {
+	if !ok || !wire.ProjectForgeNodeInScope(&request.Node, forge.Name(), call.Repository) {
 		return wire.ForgeDone{}, Invalid("Give an item from the project's repository.")
 	}
 	body := strings.TrimSpace(request.Body)

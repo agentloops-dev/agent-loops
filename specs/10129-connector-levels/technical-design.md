@@ -1005,10 +1005,10 @@ there is one active event transport and one trigger source for each event type.
 | GitLab | Polls one configured project on the selected GitLab server. | Work and project MCP share grants for lists, item reads and comments. Verify a live project and complete the remaining Work actions. |
 | Forgejo | Polls one repository on the selected Forgejo server. | Work and project MCP share grants for lists, item reads and comments. Verify a live repository and complete the remaining Work actions. |
 | Bitbucket | Polls one repository in the configured Bitbucket Cloud workspace. | Work and project MCP share grants for lists, item reads and comments. Verify a live repository and complete the remaining Work actions. |
-| Azure Repos and Pipelines | Polls one repository in the configured organisation and project. | Work routing and tool grants remain open. Verify repository and pipeline activity on a live account. |
-| Azure Boards | Polls work items in the configured organisation and project. | Work routing and tool grants remain open. Verify a live project and its area filters. |
-| Linear | Polls one team after it verifies the token's workspace. | Work routing and tool grants remain open. Verify a live workspace. |
-| Jira | Polls one project key on the configured HTTPS site. | Work routing and tool grants remain open. Verify a live project. |
+| Azure Repos and Pipelines | Polls one repository in the configured organisation and project. | Work and project MCP share grants for pull request lists, reads and comments. Verify repository and pipeline activity on a live account. |
+| Azure Boards | Polls work items in the configured organisation and project. | Work and project MCP share grants for work item lists, reads and comments. Verify a live project and its area filters. |
+| Linear | Polls one team after it verifies the token's workspace. | Work and project MCP share grants for issue lists, reads and comments. Verify a live workspace. |
+| Jira | Polls one project key on the configured HTTPS site. | Work and project MCP share grants for issue lists, reads and comments. Verify a live project. |
 | Email | The elected machine polls IMAP and commits the cursor. | Separate grants cover read, mark and move. A move checks both folders. Verify a live mailbox. |
 | Slack | Signed webhook for a verified app, workspace and channel. | Grants cover reads, new messages and thread replies. Verify live history and how an answer reaches its original wait. |
 | Google Chat | The elected machine polls a dedicated Pub/Sub subscription and checks the configured space. | Grants cover reads, new messages and thread replies. Verify live history and complete text filters and answer matching. |

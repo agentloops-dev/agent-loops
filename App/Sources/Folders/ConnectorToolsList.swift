@@ -248,14 +248,20 @@ struct ProjectConnectorGrants: View {
                         scope: DaemonAPI.ConnectorGrantScope, person: String) -> some View {
         let mail = selected.target.provider == "email"
         let whatsApp = selected.target.provider == "whatsapp"
-        let ownerAllowed = ["github", "gitlab", "forgejo", "bitbucket"].contains(selected.target.provider)
+        let tracker = ["azureboards", "linear", "jira"].contains(selected.target.provider)
+        let keyed = ["linear", "jira"].contains(selected.target.provider)
+        let ownerAllowed = tracker || ["github", "gitlab", "forgejo", "bitbucket", "azuredevops"].contains(selected.target.provider)
         let actionProvider = ownerAllowed ? "github" : selected.target.provider
         let actions = ConnectorAction.allCases.filter { $0.provider == actionProvider &&
-            ($0 != .checks || selected.target.provider == "github") }
+            ($0 != .checks || selected.target.provider == "github") &&
+            (!tracker || $0 != .pull && $0 != .pulls) &&
+            (selected.target.provider != "azuredevops" || $0 != .issue && $0 != .issues) }
         let chosenAction = actions.contains(action) ? action : (actions.first ?? .issues)
         let chosenCaller = !ownerAllowed && kind == .person ? .session : kind
         let itemScope = item.trimmingCharacters(in: .whitespacesAndNewlines)
-        let itemIsValid = chosenAction.scopeLabel == nil ? validItem : validScope(itemScope, destination: selected)
+        let itemKind = tracker && chosenAction == .comment ? "issue" : chosenAction.itemKind
+        let itemIsValid = chosenAction.scopeLabel != nil ? validScope(itemScope, destination: selected) :
+            keyed ? item.wholeMatch(of: /[A-Za-z0-9_]+-[1-9][0-9]*/) != nil : validItem
         let conversation = folder.trimmingCharacters(in: .whitespacesAndNewlines)
         return VStack(alignment: .leading, spacing: 6) {
             Picker("Connector account", selection: Binding(get: { selected.id }, set: { destinationID = $0; item = ""; folder = "" })) {
@@ -266,8 +272,8 @@ struct ProjectConnectorGrants: View {
             Picker("Action", selection: Binding(get: { chosenAction }, set: { action = $0; item = "" })) {
                 ForEach(actions, id: \.self) { entry in Text(entry.title).tag(entry) }
             }
-            if let itemKind = chosenAction.itemKind {
-                TextField(itemKind == "pr" ? "Pull request number (optional)" : "Issue number (optional)", text: $item)
+            if let itemKind {
+                TextField(itemKind == "pr" ? "Pull request number (optional)" : keyed ? "Issue key (optional)" : "Issue number (optional)", text: $item)
             }
             if let scopeLabel = chosenAction.scopeLabel { TextField(scopeLabel, text: $item) }
             if mail { TextField("Mailbox folder", text: $folder) }
@@ -289,8 +295,8 @@ struct ProjectConnectorGrants: View {
                 let identity = DaemonAPI.ConnectorGrantCaller(scope: scope, kind: chosenCaller.rawValue, id: name, person: person)
                 let operation = DaemonAPI.ConnectorGrantOperation(name: chosenAction.rawValue, writes: chosenAction.writes)
                 let resource = chosenAction.scopeLabel != nil ? (itemScope.isEmpty ? nil : itemScope) :
-                    chosenAction.itemKind.flatMap { kind in
-                        item.isEmpty ? nil : "\(kind == "pr" && selected.target.provider == "gitlab" ? "mr" : kind):\(item)"
+                    itemKind.flatMap { kind in
+                        item.isEmpty ? nil : "\(kind == "pr" && selected.target.provider == "gitlab" ? "mr" : kind):\(keyed ? item.uppercased() : item)"
                     }
                 update(id: id, grant: .init(id: id, destination: selected, caller: identity,
                                             operation: operation, folder: mail ? mailboxFolder : whatsApp ? conversation : nil, item: resource, level: level))
@@ -306,7 +312,7 @@ struct ProjectConnectorGrants: View {
         if destination.target.provider == "email" { return "Email · \(destination.label)" }
         if destination.target.provider == "slack" { return "Slack · \(destination.target.container)" }
         if destination.target.provider == "whatsapp" { return "WhatsApp · \(destination.label)" }
-        if ["gitlab", "forgejo", "bitbucket"].contains(destination.target.provider) {
+        if ["gitlab", "forgejo", "bitbucket", "azuredevops", "azureboards", "linear", "jira"].contains(destination.target.provider) {
             return "\(destination.target.provider) · \(destination.label)"
         }
         return "\(destination.label) · \(grantResource(destination.target))"

@@ -100,7 +100,9 @@ const azureDevOpsNoIssues = "Azure Repos has pull requests only: its issues are 
 // plan.
 type azureDevOpsForge struct {
 	forgeNone
-	d *Daemon
+	d                  *Daemon
+	scoped             forgeAzureDevOps
+	folder, repository string
 }
 
 func (azureDevOpsForge) Name() string { return "azuredevops" }
@@ -214,7 +216,11 @@ func (a azureDevOpsForge) List(ctx context.Context, scope forgeScope, f forgeFil
 		return forgePage{}, nil
 	}
 	sf := azuredevopsmcp.SearchFilter{State: f.State, Label: f.Label, Assignee: f.Assignee, Query: f.Query, Feature: f.Feature}
-	page, err := a.d.forgeAzureDevOps(s.root).Search(ctx, repos, sf, cursor, limit)
+	ado := a.scoped
+	if ado == nil {
+		ado = a.d.forgeAzureDevOps(s.root)
+	}
+	page, err := ado.Search(ctx, repos, sf, cursor, limit)
 	var p forgePage
 	for j := range page.Items {
 		i := &page.Items[j]
@@ -227,6 +233,9 @@ func (a azureDevOpsForge) List(ctx context.Context, scope forgeScope, f forgeFil
 // of is the Azure DevOps of r's repository, the repository as its folder's remote says it, and
 // that folder.
 func (a azureDevOpsForge) of(ctx context.Context, method string, r forgeRef) (forgeAzureDevOps, string, string, error) {
+	if a.scoped != nil {
+		return a.scoped, a.repository, a.folder, nil
+	}
 	return a.d.azureDevOpsOf(ctx, method, r.Repo)
 }
 

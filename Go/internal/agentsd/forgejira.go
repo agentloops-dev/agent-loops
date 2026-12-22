@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -24,7 +25,16 @@ const jiraPlanHere = "a Jira plan is changed in Jira, not yet here"
 // here and changed in Jira. Its Caps say it has no pull requests. A node is jira:PROJ-12.
 type jiraForge struct {
 	forgeNone
-	d *Daemon
+	d      *Daemon
+	scoped forgeJira
+	folder string
+}
+
+func (j jiraForge) workClient() (forgeJira, error) {
+	if j.scoped != nil {
+		return j.scoped, nil
+	}
+	return j.d.forgeJira()
 }
 
 func (jiraForge) Name() string { return "jira" }
@@ -119,7 +129,7 @@ func (j jiraForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cu
 	if len(projects) == 0 && f.Board == nil {
 		return forgePage{}, nil
 	}
-	jr, err := j.d.forgeJira()
+	jr, err := j.workClient()
 	if err != nil {
 		return forgePage{}, err
 	}
@@ -156,7 +166,7 @@ func jiraNotFound(method string, err error) error {
 // Item is the issue with its body, a page of its comments and the transitions of its workflow.
 func (j jiraForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.ForgeItemDetail, error) {
 	method := itemMethod(r.Node.Kind)
-	jr, err := j.d.forgeJira()
+	jr, err := j.workClient()
 	if err != nil {
 		return wire.ForgeItemDetail{}, err
 	}
@@ -164,7 +174,7 @@ func (j jiraForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.Fo
 	if err != nil {
 		return wire.ForgeItemDetail{}, jiraNotFound(method, err)
 	}
-	out := wire.ForgeItemDetail{Item: jiraItemOf(&p.Item, j.d.jiraFolder(p.Project)), Body: p.Body, Comments: []wire.ForgeComment{},
+	out := wire.ForgeItemDetail{Item: jiraItemOf(&p.Item, cmp.Or(j.folder, j.d.jiraFolder(p.Project))), Body: p.Body, Comments: []wire.ForgeComment{},
 		Cursor: optional(p.Before), Transitions: []wire.ForgeTransition{}}
 	if p.PriorityField {
 		names := map[string]string{"urgent": "Highest", "high": "High", "medium": "Medium", "low": "Low", "lowest": "Lowest"}
@@ -257,7 +267,7 @@ func (j jiraForge) Blockers(ctx context.Context, children []forgeRef) (map[forge
 }
 
 func (j jiraForge) Comment(ctx context.Context, r forgeRef, body string) (wire.ForgeDone, error) {
-	jr, err := j.d.forgeJira()
+	jr, err := j.workClient()
 	if err != nil {
 		return wire.ForgeDone{}, err
 	}

@@ -1,0 +1,35 @@
+package wire
+
+import (
+	"encoding/json"
+	"testing"
+)
+
+func TestProjectForgeActionRejectsAnItemOutsideItsNamedScope(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		provider, kind, ref string
+		want                bool
+	}{
+		{"linear", "issue", "linear:issue:eng#ENG-12", true},
+		{"linear", "issue", "linear:issue:eng#SALES-12", false},
+		{"jira", "issue", "jira:issue:eng#ENG-12", true},
+		{"jira", "issue", "jira:issue:eng#ELSE-12", false},
+		{"gitlab", "pr", "gitlab:mr:group/repo#12", true},
+		{"gitlab", "issue", "gitlab:mr:group/repo#12", false},
+		{"azuredevops", "pr", "azuredevops:pr:org/project/repo#12", true},
+		{"azuredevops", "issue", "azuredevops:issue:org/project/repo#12", false},
+		{"azureboards", "pr", "azureboards:pr:org/project#12", false},
+	} {
+		t.Run(test.ref+"/"+test.kind, func(t *testing.T) {
+			raw, err := json.Marshal(ForgeCommentRequest{Node: LineageNode{Kind: test.kind, Ref: test.ref}, Body: "A note"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, allowed := ProjectForgeActionScope(test.provider, CallForgeComment.Name, raw)
+			if allowed != test.want {
+				t.Fatalf("action scope accepted = %t, want %t", allowed, test.want)
+			}
+		})
+	}
+}

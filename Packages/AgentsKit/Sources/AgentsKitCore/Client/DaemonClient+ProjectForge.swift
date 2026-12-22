@@ -12,7 +12,7 @@ public extension DaemonClient {
         case DaemonAPI.Method.forgeIssue, DaemonAPI.Method.forgePull, DaemonAPI.Method.forgeComment:
             guard let reference = fields["node"]?["ref"]?.stringValue,
                   let provider = reference.split(separator: ":", maxSplits: 1).first,
-                  ["github", "gitlab", "forgejo", "bitbucket"].contains(String(provider)) else { return nil }
+                  ["github", "gitlab", "forgejo", "bitbucket", "azuredevops", "azureboards", "linear", "jira"].contains(String(provider)) else { return nil }
             routed = "forge/project" + method.dropFirst("forge/".count).capitalized
         case DaemonAPI.Method.forgeChecks:
             guard fields["source"]?.stringValue?.hasPrefix("github:") == true else { return nil }

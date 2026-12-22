@@ -156,7 +156,7 @@ func projectForgeItem(ctx context.Context, forge Forge, call *wire.ForgeProjectE
 	if call.Operation == wire.CallForgePull.Name {
 		kind = lineage.KindPR
 	}
-	if !ok || ref.Repo != call.Repository || ref.Node.Kind != kind {
+	if !ok || !wire.ProjectForgeNodeInScope(&r.Node, forge.Name(), call.Repository) || ref.Node.Kind != kind {
 		return wire.ForgeItemDetail{}, Invalid("Give an item from the project's repository.")
 	}
 	out, err := forge.Item(ctx, ref, deref(r.Cursor))

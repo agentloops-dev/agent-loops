@@ -57,21 +57,25 @@ func (f *Front) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 func bindProjectWorkspace(references *mcpevents.ProjectReferences, endpoint *RealLinear, workspace string) {
 	workspace = strings.ToLower(workspace)
 	references.Target = func(ctx context.Context) (string, error) {
-		var out struct {
-			Organisation struct {
-				URLKey string `json:"urlKey"`
-			} `json:"organization"`
-		}
-		if err := endpoint.ask(ctx, `query ProjectEventWorkspace { organization { urlKey } }`, nil, &out, false); err != nil {
-			return "", err
-		}
-		if !strings.EqualFold(out.Organisation.URLKey, workspace) {
-			return "", errors.New("the Linear token is for a different workspace")
-		}
-		return workspace, nil
+		return workspace, endpoint.VerifyProjectWorkspace(ctx, workspace)
 	}
 	references.ScopeRef = func(ref wire.Ref, _ map[string]any) (wire.Ref, bool) {
 		ref.Topic = workspace + "/" + ref.Topic
 		return ref, true
 	}
+}
+
+func (l *RealLinear) VerifyProjectWorkspace(ctx context.Context, workspace string) error {
+	var out struct {
+		Organisation struct {
+			URLKey string `json:"urlKey"`
+		} `json:"organization"`
+	}
+	if err := l.ask(ctx, `query ProjectEventWorkspace { organization { urlKey } }`, nil, &out, false); err != nil {
+		return err
+	}
+	if workspace == "" || !strings.EqualFold(out.Organisation.URLKey, workspace) {
+		return errors.New("the Linear token is for a different workspace")
+	}
+	return nil
 }

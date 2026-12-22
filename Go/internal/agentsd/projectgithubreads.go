@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	sdk "github.com/coder/acp-go-sdk"
@@ -24,6 +25,11 @@ type projectForgeListArgs struct {
 
 type projectForgeItemArgs struct {
 	Number int64   `json:"number" jsonschema:"Number of the item in this project's repository"`
+	Cursor *string `json:"cursor,omitempty" jsonschema:"Cursor returned with the previous page of comments"`
+}
+
+type projectForgeKeyArgs struct {
+	Key    string  `json:"key" jsonschema:"Issue key from the project's issue tracker"`
 	Cursor *string `json:"cursor,omitempty" jsonschema:"Cursor returned with the previous page of comments"`
 }
 
@@ -58,6 +64,9 @@ func addProjectForgeReads(server *mcp.Server, provider, repository string,
 		{wire.CallForgeIssues.Name, "List issues"},
 		{wire.CallForgePulls.Name, "List pull requests"},
 	} {
+		if !offersProjectForgeKind(provider, list.operation == wire.CallForgePulls.Name) {
+			continue
+		}
 		mcpevents.AddProviderTool(server, projectForgeReadTool(list.operation, list.title, repository),
 			func(ctx context.Context, args projectForgeListArgs) (*mcp.CallToolResult, error) {
 				request := wire.ForgeListRequest{State: args.State, Label: args.Label, Limit: args.Limit, Cursor: args.Cursor}
@@ -68,20 +77,42 @@ func addProjectForgeReads(server *mcp.Server, provider, repository string,
 		{wire.CallForgeIssue.Name, "Read an issue", "issue"},
 		{wire.CallForgePull.Name, "Read a pull request", "pr"},
 	} {
+		if !offersProjectForgeKind(provider, item.kind == "pr") {
+			continue
+		}
+		if provider == "linear" || provider == "jira" {
+			mcpevents.AddProviderTool(server, projectForgeReadTool(item.operation, item.title, repository),
+				func(ctx context.Context, args projectForgeKeyArgs) (*mcp.CallToolResult, error) {
+					node := projectForgeToolNode(provider, repository, item.kind, args.Key)
+					return read(ctx, item.operation, item.title, wire.ForgeItemRequest{Node: node, Cursor: args.Cursor})
+				})
+			continue
+		}
 		mcpevents.AddProviderTool(server, projectForgeReadTool(item.operation, item.title, repository),
 			func(ctx context.Context, args projectForgeItemArgs) (*mcp.CallToolResult, error) {
 				if args.Number <= 0 {
 					return nil, errors.New("give a positive item number")
 				}
-				resource := item.kind
-				if provider == "gitlab" && resource == "pr" {
-					resource = "mr"
-				}
-				ref := fmt.Sprintf("%s:%s:%s#%d", provider, resource, repository, args.Number)
-				request := wire.ForgeItemRequest{Node: wire.LineageNode{Kind: item.kind, Ref: ref}, Cursor: args.Cursor}
+				node := projectForgeToolNode(provider, repository, item.kind, strconv.FormatInt(args.Number, 10))
+				request := wire.ForgeItemRequest{Node: node, Cursor: args.Cursor}
 				return read(ctx, item.operation, item.title, request)
 			})
 	}
+}
+
+func offersProjectForgeKind(provider string, pull bool) bool {
+	if pull {
+		return !wire.ProjectIssueTracker(provider)
+	}
+	return provider != "azuredevops"
+}
+
+func projectForgeToolNode(provider, repository, kind, id string) wire.LineageNode {
+	resource := kind
+	if provider == "gitlab" && kind == "pr" {
+		resource = "mr"
+	}
+	return wire.LineageNode{Kind: kind, Ref: wire.Ref{Provider: provider, Topic: repository, Type: resource, ID: id}.String()}
 }
 
 func projectForgeReadTool(operation, title, repository string) *mcp.Tool {
