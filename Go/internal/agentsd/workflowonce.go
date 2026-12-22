@@ -14,6 +14,8 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/yamlnode"
+	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -459,8 +461,8 @@ func (d *Daemon) startProjectRun(start *wire.ProjectWorkflowStart) wire.ProjectW
 	provider, _, _ := strings.Cut(start.Event.Source.ConnectionId, ":")
 	setEnvelope(&event, occurrence.EventId, provider, string(topic), nil, occurrence.Timestamp, "control plane", data)
 	var localTrigger *wire.WorkflowTrigger
-	if provider == "whatsapp" {
-		localTrigger, err = d.selectProjectWhatsAppTrigger(folder, start, &event)
+	if provider == whatsappmcp.Provider || provider == googlechatmcp.ProjectProvider {
+		localTrigger, err = d.selectProjectChatTrigger(folder, provider, start, &event)
 		if err != nil {
 			return reply
 		}

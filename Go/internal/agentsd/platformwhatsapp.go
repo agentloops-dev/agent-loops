@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"slices"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
@@ -145,39 +144,4 @@ func (d *Daemon) projectWhatsAppFilter(start *wire.ProjectWorkflowStart, trigger
 		}
 	}
 	return false, errors.New("the WhatsApp message is unavailable in local history")
-}
-
-func projectWhatsAppTrigger(trigger wire.WorkflowTrigger) (mcpTrigger, bool) {
-	server, ok := serverTrigger(trigger)
-	return server, ok && server.event == whatsappmcp.MessageEvent && server.hears(whatsappmcp.Provider)
-}
-
-func (d *Daemon) selectProjectWhatsAppTrigger(folder string, start *wire.ProjectWorkflowStart, event *wire.Event) (*wire.WorkflowTrigger, error) {
-	d.workflowMu.Lock()
-	file := d.fileLocked(folder, start.WorkflowId)
-	if file == nil || file.scope == "user" || file.digest != start.WorkflowVersion || file.wf.Mode == wire.WorkflowModeTriggering {
-		d.workflowMu.Unlock()
-		return nil, errors.New("the project workflow version is unavailable")
-	}
-	triggers := file.wf.Triggers
-	d.workflowMu.Unlock()
-	for i := range triggers {
-		trigger := &triggers[i]
-		bus, _, ok := triggerBus(*trigger)
-		if !ok || event.Topic == nil || !slices.Contains(bus.topics, *event.Topic) || !bus.envelopeMatches(*event) {
-			continue
-		}
-		server, ok := projectWhatsAppTrigger(*trigger)
-		if !ok || event.Name != server.event {
-			continue
-		}
-		match, err := d.projectWhatsAppFilter(start, server)
-		if err != nil {
-			return nil, err
-		}
-		if match {
-			return trigger, nil
-		}
-	}
-	return nil, nil
 }

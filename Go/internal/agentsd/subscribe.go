@@ -18,7 +18,6 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/repoalias"
-	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -685,19 +684,23 @@ func verifiedProjectTriggers(triggers []wire.WorkflowTrigger) []wire.ProjectWork
 	var registeredTriggers []wire.ProjectWorkflowTrigger
 	for _, trigger := range triggers {
 		filter, narrowed, ok := triggerBus(trigger)
-		_, whatsapp := projectWhatsAppTrigger(trigger)
-		if !ok || narrowed && !whatsapp {
+		if !ok {
 			continue
 		}
 		for _, topic := range filter.topics {
 			topicID := wire.VerifiedEventTopicId(topic)
 			if topicID.Organisation() != "" {
 				registered := wire.ProjectWorkflowTrigger{TopicId: topicID, Name: triggerName(trigger)}
-				if narrowed {
-					provider := whatsappmcp.Provider
-					registered.Provider = &provider
+				if !narrowed {
+					registeredTriggers = append(registeredTriggers, registered)
+					continue
 				}
-				registeredTriggers = append(registeredTriggers, registered)
+				for _, provider := range projectChatProviders {
+					if _, supported := projectChatTrigger(trigger, provider); supported && (filter.provider == "" || filter.provider == provider) {
+						registered.Provider = new(provider)
+						registeredTriggers = append(registeredTriggers, registered)
+					}
+				}
 			}
 		}
 	}

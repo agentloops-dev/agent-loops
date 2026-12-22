@@ -131,19 +131,9 @@ type projectMessageRead struct {
 
 func readProjectMessage(g *Google, space string) func(context.Context, projectMessageRead) (*mcp.CallToolResult, error) {
 	return func(ctx context.Context, in projectMessageRead) (*mcp.CallToolResult, error) {
-		if !validProjectChatMessage(space, in.Message) {
-			return nil, errors.New("give a message in the configured project space")
-		}
-		client, _, _, err := g.services(ctx)
+		message, err := g.projectMessage(ctx, space, in.Message)
 		if err != nil {
 			return nil, err
-		}
-		message, err := client.Spaces.Messages.Get(in.Message).Context(ctx).Do()
-		if err != nil {
-			return nil, apiError("Google Chat", err)
-		}
-		if message.Name != in.Message {
-			return nil, errors.New("Google Chat returned a different message")
 		}
 		return mcpevents.StructuredToolResult(map[string]any{"message": message.Name, "text": message.Text, "thread": threadOf(message, ""), "untrusted": true}), nil
 	}

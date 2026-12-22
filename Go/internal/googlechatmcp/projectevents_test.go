@@ -5,12 +5,60 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"testing"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
+
+func TestProjectChatFiltersCheckMessageAndSpaceLocally(t *testing.T) {
+	t.Parallel()
+	const space = "spaces/AAA"
+	const name = space + "/messages/one"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/" + name:
+			fakeAnswer(w, map[string]any{
+				"name": name, "text": "@app Start build", "argumentText": "Start build",
+				"sender": map[string]string{"name": "users/123"},
+			})
+		case "/v1/" + space:
+			fakeAnswer(w, map[string]string{"name": space, "spaceType": "SPACE"})
+		default:
+			t.Errorf("unexpected request to %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	g := &Google{Account: func() (Account, error) {
+		return Account{ChatURL: server.URL + "/", PubSubURL: server.URL + "/"}, nil
+	}}
+	for _, tc := range []struct {
+		name, sender, filters string
+		match                 bool
+	}{
+		{"match", "users/123", `{"space":"spaces/AAA","text":"start *","direct":false}`, true},
+		{"other space", "users/123", `{"space":"spaces/BBB"}`, false},
+		{"wrong sender", "users/456", `{"text":"start *"}`, false},
+		{"space is not direct", "users/123", `{"direct":true}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			occurrence := wire.MCPOccurrence{EventId: "googlechat:message:" + name, Name: MessageEvent,
+				Data: map[string]json.RawMessage{
+					"space": json.RawMessage(`"spaces/AAA"`), "message": json.RawMessage(`"spaces/AAA/messages/one"`),
+					"sender": json.RawMessage(`"` + tc.sender + `"`),
+				}}
+			match, err := g.MatchProjectMessage(t.Context(), &occurrence, space, json.RawMessage(tc.filters))
+			if err != nil || match != tc.match {
+				t.Fatalf("match = %t, error = %v, want %t", match, err, tc.match)
+			}
+		})
+	}
+}
 
 func TestProjectChatPollAcknowledgesOnlyTheCommittedCursor(t *testing.T) {
 	t.Parallel()

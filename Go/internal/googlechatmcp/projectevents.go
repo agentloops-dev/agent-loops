@@ -1,18 +1,26 @@
 package googlechatmcp
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"math"
+	"net/http"
 	"regexp"
 	"strings"
 	"sync"
 	"time"
 
+	chat "google.golang.org/api/chat/v1"
+	"google.golang.org/api/googleapi"
+
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
+
+// ProjectProvider is the connection prefix in the verified event source.
+const ProjectProvider = "project-" + Provider
 
 // This mode uses a dedicated Pub/Sub subscription for one project. Its MCP
 // client presents a cursor only after accepting that batch durably.
@@ -137,21 +145,92 @@ func (s *Events) pollProjectMessages(ctx context.Context, raw json.RawMessage) (
 
 // VerifyProjectSpace uses Chat app authentication to check access before a poll.
 func (g *Google) VerifyProjectSpace(ctx context.Context, space string) error {
+	_, err := g.projectSpace(ctx, space)
+	return err
+}
+
+func (g *Google) projectSpace(ctx context.Context, space string) (*chat.Space, error) {
 	if !spaceRule.MatchString(space) {
-		return errors.New("give the project's Google Chat space as spaces/<id>")
+		return nil, errors.New("give the project's Google Chat space as spaces/<id>")
 	}
 	client, _, _, err := g.services(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	found, err := client.Spaces.Get(space).Context(ctx).Do()
 	if err != nil {
-		return apiError("Google Chat", err)
+		return nil, apiError("Google Chat", err)
 	}
 	if found.Name != space {
-		return errors.New("Google Chat did not verify the project's space")
+		return nil, errors.New("Google Chat did not verify the project's space")
 	}
-	return nil
+	return found, nil
+}
+
+func (g *Google) projectMessage(ctx context.Context, space, name string) (*chat.Message, error) {
+	if !validProjectChatMessage(space, name) {
+		return nil, errors.New("give a message in the configured project space")
+	}
+	client, reader, _, _, err := g.clients(ctx)
+	if err != nil {
+		return nil, err
+	}
+	message, err := client.Spaces.Messages.Get(name).Context(ctx).Do()
+	var refusal *googleapi.Error
+	if errors.As(err, &refusal) && refusal.Code == http.StatusForbidden {
+		message, err = reader.Spaces.Messages.Get(name).Context(ctx).Do()
+	}
+	if err != nil {
+		return nil, apiError("Google Chat", err)
+	}
+	if message.Name != name {
+		return nil, errors.New("Google Chat returned a different message")
+	}
+	return message, nil
+}
+
+// MatchProjectMessage applies workflow filters on the machine that runs the workflow.
+// The event carries references only. Check the sender before using any fetched text.
+func (g *Google) MatchProjectMessage(ctx context.Context, occurrence *wire.MCPOccurrence, space string, raw json.RawMessage) (bool, error) {
+	actor, valid := ProjectMessageSender(occurrence, space)
+	if !valid || space == "" {
+		return false, nil
+	}
+	filter, problem := checkArgs(MessageEvent, raw)
+	if problem != nil {
+		return false, problem
+	}
+	if filter.space != "" && filter.space != space {
+		return false, nil
+	}
+	item := Item{Kind: Message, Space: space}
+	if filter.text != nil {
+		var name string
+		if err := json.Unmarshal(occurrence.Data["message"], &name); err != nil {
+			return false, err
+		}
+		message, err := g.projectMessage(ctx, space, name)
+		if err != nil {
+			return false, err
+		}
+		if message.Sender == nil || message.Sender.Name != actor.Identity {
+			return false, nil
+		}
+		item.Text = cmp.Or(strings.TrimSpace(message.ArgumentText), strings.TrimSpace(message.Text))
+	}
+	if filter.direct != nil {
+		found, err := g.projectSpace(ctx, space)
+		if err != nil {
+			return false, err
+		}
+		item.SpaceType = spaceType(found.SpaceType, found.Type)
+		switch item.SpaceType {
+		case "DIRECT_MESSAGE", "GROUP_CHAT", "SPACE":
+		default:
+			return false, errors.New("Google Chat returned an unknown space type")
+		}
+	}
+	return filter.match(&item), nil
 }
 
 func ValidProjectScope(space, subscription string) bool {
