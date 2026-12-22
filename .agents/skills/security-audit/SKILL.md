@@ -134,11 +134,11 @@ In the review worktree:
   title>`, a body with the alert's number and link, the advisory, the manifest, the
   patched version, Dependabot's pull request if any, and the finding's id; the labels
   `priority:high` (critical and high) or `priority:medium`, `bug` and `dependencies`,
-  and a `size:` from the rubric in `.agents/personas/product-owner.md`. It has no parent: say in
-  it that the bug lane (#4207) takes it (AGENTS.md, "Every issue has an epic", #7033). Set "blocked by" for what it
+  and a `size:` from the rubric in `.agents/personas/product-owner.md`. It has no parent
+  (AGENTS.md, "Issues", #10151). Set "blocked by" for what it
   waits for, and never add `on hold`. The release (its step 3)
   collects these issues with its other high and medium ones, so a high alert blocks the
-  release as any high finding does, and the bug lane's lanes (#4207) fix it: they bump the
+  release as any high finding does, and the release's lanes fix it: they bump the
   dependency, or land Dependabot's own pull request when it is green. A low alert is only
   recorded. The run file says each alert's issue (`filed #NNN`).
 
@@ -146,10 +146,10 @@ In the review worktree:
 
 Only **critical** and **high** findings are fixed during the security audit. A medium
 security finding stays private as a draft advisory for one release. If it is still open
-in the next release, the release gives its advisory URL to the bug lane's lead (#4207) as priority
+in the next release, the release starts a lane with its advisory URL as priority
 work; the release does not wait for the fix. Low findings stay recorded and are not
-worked. A dependency alert is not given a helper: its issue goes to the bug lane's
-lanes through the release (step 3).
+worked. A dependency alert is not given a helper: its issue gets a lane through the
+release (step 3), or Autopilot.
 
 - At most **2 helpers per run**. Call `list_sessions` with `started_by: me` first and start no more than
   the free running places allow (the folder's helper limits are 3 running and 5 not

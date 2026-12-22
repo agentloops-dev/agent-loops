@@ -133,8 +133,7 @@ gives, and Node has no race detector. An XCTest test has no `--repeat-until`: ru
    If the existing bug has no parent and no milestone, raise its priority to
    `priority:medium` when it has no priority or has `priority:low`.
    If there is no open bug for the test, file one with no milestone, no parent,
-   and the labels `bug`, `size:XS` and `priority:medium`. Say that the standing bug
-   lane (#4207) takes it. Name the failure in the title ("`<test>` times out waiting
+   and the labels `bug`, `size:XS` and `priority:medium`. Name the failure in the title ("`<test>` times out waiting
    for <what>"). Give the job, the failure lines in a fence, the run link, the
    evidence that the test is flaky (step 2.5 and the 20 runs), and the probable cause.
 2. Link the session to the bug with `set_session_refs` (its full forge ref).
@@ -157,9 +156,8 @@ gives, and Node has no race detector. An XCTest test has no `--repeat-until`: ru
    the bug is for the fix), the failing run and step 2.5's reason. Turn on squash
    auto-merge at once. Add the quarantine PR's ref with `set_session_refs`.
 7. **Hand off the root-cause work.** Add the quarantine PR link and the probable cause
-   to the bug. Leave the bug open for the lead that owns it. The standing bug lane
-   takes eligible bugs from its query in priority order. The lead starts the lane
-   that fixes the cause and removes the quarantine.
+   to the bug. Leave the bug open. Autopilot (or a person) starts the lane that fixes the
+   cause and removes the quarantine, in `forge/next` order.
 8. Go to step 6.
 
 ## 4. File a break
@@ -169,8 +167,7 @@ Search for an open bug titled "Main broken:" (`gh issue list --state open --labe
 
 - **One is open:** comment on it with this run's link, the failed jobs and the failing
   tests. Use that bug for the rest of the spell.
-- **None is open:** file one, with no milestone (AGENTS.md, "Bugs have no milestone") and no parent (the
-  bug lane, #4207, takes it; say so in it),
+- **None is open:** file one, with no milestone (AGENTS.md, "Bugs have no milestone") and no parent,
   labels `bug`, `priority:high` and `size:S`, titled "Main broken: `<job>` since
   `<short sha>`". The body gives the run's link, the failed jobs, the failing tests or the
   build error (the lines from the log, in a fence), and the batch. Write down the time of

@@ -1253,7 +1253,7 @@ Use `FieldNote` for a field error and `SheetNote` for a sheet or card action.
 3. Run `DesignTokensTests`, and change the Swift files or the AccentColor assets that it
    names.
 4. The pull request auto-merges when CI is green, like any other (#9184). Alex chooses a
-   design at the design epic's gates (`epic-lifecycle` gates 1 and 2), not in a PR review.
+   design in the issue (`feature-lifecycle`), not in a PR review.
 
 ## How fresh the data is
 

@@ -1,6 +1,6 @@
 ---
 name: release
-description: Take main to a new version with nobody watching (#914), started by Alex. Every release is a minor (x.y.0), with no patch after it (#3212). Run the three checks once each (runtimes, competitors, the feature matrix; the five reviews are not part of a release, #3215), read the Dependabot alerts, have the high issues fixed through the bug lane's lead (#4207), check the gate, choose the version, write the notes with the milestones finished, tag and push, check the GitHub release and both TestFlight builds, deploy the live control plane, close the finished milestones, and review how the release went. Use when the Release workflow runs, or when Alex asks for a release. Not for installing on Alex's Mac or devices (ship-app), and never for App Review.
+description: Take main to a new version with nobody watching (#914), started by Alex. Every release is a minor (x.y.0), with no patch after it (#3212). Run the three checks once each (runtimes, competitors, the feature matrix; the five reviews are not part of a release, #3215), read the Dependabot alerts, start a lane for each high issue, check the gate, choose the version, write the notes with the milestones finished, tag and push, check the GitHub release and both TestFlight builds, deploy the live control plane, close the finished milestones, and review how the release went. Use when the Release workflow runs, or when Alex asks for a release. Not for installing on Alex's Mac or devices (ship-app), and never for App Review.
 ---
 
 # Release
@@ -15,7 +15,7 @@ Alex decided (2026-10-13, #914):
 - **When the gate passes, push the tag.** Do not ask for approval. Alex has already started the release.
 - **Version:** every release is a minor, x.y.0 (Alex, 2026-11-01, #3212). There are no
   patch releases and no patch milestones (#3212 replaces #2801 and #2779): bugs have no
-  milestone, a standing bug lane fixes them, and a release ships what is on `main`.
+  milestone, lanes fix them in `forge/next` order, and a release ships what is on `main`.
   1.0 and major versions only when Alex says. An enhancement counts only when its files
   change a client's UI, the host or daemon, or the capability list (#2857); the plan lists
   a tooling, workflow or docs enhancement as `[tooling]`.
@@ -35,7 +35,7 @@ Alex decided (2026-10-13, #914):
 - **Only high blocks** (Alex, 2026-10-19, #1661). The release tags as soon as no high is
   open; it never waits for a medium fix. Other medium findings are filed with
   `priority:medium`, listed as known issues, and worked by the ordinary lanes after the
-  release (a bug with no parent, for the bug lane; the rest in its epic, or #4208). Low is recorded and not
+  release, in `forge/next` order. Low is recorded and not
   worked.
 - **Milestones are themes, not versions** (Alex, 2026-11-06, #3760; replaces #1348). A
   milestone is named by its theme (`Projects`, `Channels`), and its GitHub due date gives
@@ -48,14 +48,14 @@ Alex decided (2026-10-13, #914):
   (step 6), and this skill closes it (step 9).
 - **Security findings stay private** until they ship: a draft GitHub security advisory
   per finding, fixed on its private fork. The paused security review made them; the
-  release no longer makes new ones, and hands the unfixed drafts to the bug lane's lead (#4207) as
+  release no longer makes new ones, and starts a lane for each unfixed draft as
   priority work (step 3). A Dependabot alert is public already, so it gets an issue, not
   an advisory. The notes say only "Security fixes".
 
 ## Rules for the whole run
 
-- Never push to `main`, never merge, never start lanes. Fix lanes are the leads'
-  (`.agents/personas/lead.md`). You file and label issues, and you wait.
+- Never push to `main` and never merge. You file and label issues, start the fix lanes
+  of step 3 (the Software Engineer persona, one per issue), and you wait.
 - Never submit to App Review, and never change an App Store Connect record.
 - Never write a security finding anywhere public: not in an issue, a pull request, a
   commit, the notes or a message to another session. Use its id (`S20261011-2`) only in
@@ -148,8 +148,8 @@ Collect, in order:
 
 - **Dependabot alerts** (#1910, #3215): every open alert,
   `gh api --paginate 'repos/agentloops-dev/agent-loops/dependabot/alerts?state=open'`. An alert is public
-  already, so it gets an issue, not an advisory. Each **critical or high** alert gets a bug
-  for the bug lane (#3212), unless an issue is open for it already (`gh issue list --search
+  already, so it gets an issue, not an advisory. Each **critical or high** alert gets a
+  `priority:high` bug (#3212), unless an issue is open for it already (`gh issue list --search
   "<ghsa_id> in:body"`): title `Dependency (<severity>): <package> <advisory title>`, a body
   with the alert's number and link, the advisory (`security_advisory.ghsa_id`), the
   manifest, the first patched version, and Dependabot's own pull request if any (`gh pr
@@ -167,30 +167,18 @@ For each runtime finding with no issue yet, file one: title `Runtime (<severity>
 the finding's fields in the body, the labels `priority:medium`, `bug` and a
 `size:`. No milestone.
 
-Each issue that this skill files has a parent epic when one fits, else it says which standing
-epic takes it: #4207 for a bug, #4208 for all else (AGENTS.md, "Every issue has an epic", #7033). It has a priority and a `size:`
-from the rubric in `.agents/personas/product-owner.md`, and "blocked by" for what it waits
-for. Never add `on hold`.
+Each issue that this skill files has no parent (AGENTS.md, "Issues", #10151). It has a
+priority and a `size:` from the rubric in `.agents/personas/product-owner.md`, and
+"blocked by" for what it waits for. Never add `on hold`.
 
-Find the active bug lane lead with `list_sessions` and the labels `#4207` and `lead`.
-For each lead in this handoff, use `message_session` directly if you started the lead
-or if no session started it. Otherwise send the handoff to its starter (#1695).
-
-Give the bug lane's lead the high issues in priority order (security, runtimes, the rest), then the
-unfixed draft security advisory URLs as priority work. Say that the release waits for
-high issues and never waits for a draft advisory. A high issue that is a child of another epic goes to that epic's lead as well. Other medium issues go to the ordinary
-lanes after the release: each to its epic's lead, an orphan to its standing epic's (a bug to the bug lane).
-
-**No bug lane lead running, and work to hand over** (#1908; in v0.7.0 the highs sat
-40 minutes with no owner): start one when there are high issues or unfixed draft
-security advisories. Call `start_session` with the Lead persona
-(`.agents/personas/lead.md`: its `runtime:` and `labels:`), the title and labels of the
-`lead` skill's "Starting a lead" for #4207, and its prompt, followed by the version, the
-high issues in the order above, then the draft security advisory URLs as priority work,
-that the release waits for high issues but not for draft advisories, and that it reports
-to the release session (this one, by its id). The release still starts no fix lane
-itself: the lead does. With nothing to hand over, start none, and say so in
-the report.
+**The high issues get lanes at once** (#1908; in v0.7.0 the highs sat 40 minutes with no
+owner). Autopilot starts `priority:high` work first, but it may be off, or its label filter
+may leave an issue out. For each high issue, in priority order (security, runtimes, the
+rest), look for a session that works on it (`list_sessions`). With none, call
+`start_session` with the Software Engineer persona, `works_on` the issue, and a prompt that
+names the issue, says the release waits for it, and asks it to land a PR that closes it.
+Medium issues get no lane from the release: Autopilot or a person starts them after the
+release. With no high issue and no draft advisory, start none, and say so in the report.
 
 ### Security findings
 
@@ -206,9 +194,8 @@ ones. For each draft advisory
    `python3 .agents/skills/release/scripts/advisory.py fixed <ghsa_id> <merge commit>`.
    `.claude/settings.json` allows it, and no other change to an advisory. Do not hand it
    off.
-2. Otherwise leave it a draft and use the message route above to give the bug lane's
-   lead (#4207) only its private URL as
-   priority work. Its lane fixes the finding on the advisory's private fork, then opens
+2. Otherwise leave it a draft and start a lane for it, as for a high issue above, with
+   only its private URL in the prompt, as priority work. The lane fixes the finding on the advisory's private fork, then opens
    the pull request on `main` with a title and body that name no attack ("Harden token
    comparison"), and runs `advisory.py fixed <ghsa_id> <merge commit>`. A draft advisory
    never blocks the release.
@@ -265,8 +252,8 @@ open for item 2 and for the notes' known issues (`git merge-base --is-ancestor <
    woke (run `--after` as above if it did move).
    A newer push never cancels a running run on `main` (#2218), but it replaces a pending
    one: when the pin's CI was replaced and never ran, start over on the newest main. If a
-   run on `<sha>` failed, end with `partly_done`; main broken is fixed by its own PR,
-   through the bug lane's lead.
+   run on `<sha>` failed, end with `partly_done`; main broken is fixed by its own PR
+   (the Fix main workflow).
 2. **No open high:** none of step 3's high issues is open at the pin (for 1.0.0, none of
    `1.0 Public release`'s issues either, step 1, item 3). When one closed by a PR that
    merged after the pin, start over on the newest main from item 1.
@@ -287,7 +274,7 @@ open for item 2 and for the notes' known issues (`git merge-base --is-ancestor <
    runner with an empty build cache, which no lane does (#2773 spent
    v0.12.0's tag). A run of it on a pull request does not count: run it on `<sha>`. If it
    failed, end with `partly_done`, naming the job and its first error; the fix goes through
-   the bug lane's lead as for main broken.
+   a bug and its lane, as for main broken.
 
    **A job that no runner took is not a failure** (#3445). GitHub can cancel a job before
    it starts ("The job was not acquired by Runner of type hosted even after multiple
@@ -467,10 +454,7 @@ that the notes name under `## Milestones finished` (#3760):
 2. Close it: `gh api -X PATCH repos/agentloops-dev/agent-loops/milestones/<number> -f state=closed`.
 
 Make no new milestone. The next milestone is the open one with the earliest due date. Its
-work did not wait for this release (#3465), so there is nothing to unpark. A lead may not read a message from you
-until Alex speaks to it (#1728), so do the rest yourself:
-
-3. Use the message route in step 3 of this skill to tell the bug lane's lead that the release shipped.
+work did not wait for this release (#3465), so there is nothing to unpark.
 
 If step 8 failed, leave the milestones open and say so in the report.
 
