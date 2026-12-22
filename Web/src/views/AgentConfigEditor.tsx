@@ -5,12 +5,10 @@ import { Modal } from "./Modal";
 import { agentConfigurationFollows, thisMacOnly } from "../model/userScope";
 import { machineKeepsItsOwn, machineOnly } from "../model/settingsMachine";
 import { useSettingsMachine } from "./settings/SettingsMachine";
-import { MarketplacePersonasSection } from "./PersonaCatalog";
-import { Capability } from "../protocol/capabilities.generated";
 import { ask } from "./MessageKinds";
 
-export type AgentConfigKind = "skills" | "personas" | "workflows";
-const kinds: AgentConfigKind[] = ["skills", "personas", "workflows"];
+export type AgentConfigKind = "skills" | "workflows";
+const kinds: AgentConfigKind[] = ["skills", "workflows"];
 const title = (kind: AgentConfigKind) => kind.charAt(0).toUpperCase() + kind.slice(1);
 
 function parts(content: string) {
@@ -143,30 +141,20 @@ function UserScopeLines({ name }: { name?: string | undefined }) {
   </div>;
 }
 
-/** Settings' own personas: `~/.agents/personas` on the chosen machine. */
-const personal = { kind: "personal" } as const;
-
 export function AgentConfigSettingsSection({ store, down, kind }: {
   store: Store; down: boolean; kind: AgentConfigKind;
 }) {
   const { host, name, isMac, picker } = useSettingsMachine(store);
-  // A persona added, updated or removed from a marketplace: the editor reads its files again.
-  const [read, setRead] = useState(0);
   return <section aria-label={title(kind)}>
     <h3 class="section-head">{title(kind)}</h3>
     {picker}
     {host && <UserScopeLines name={isMac ? undefined : name} />}
-    {host && kind === "personas" && store.has(host, Capability.personasCatalog1) &&
-      <MarketplacePersonasSection store={store} host={host} destination={personal} down={down}
-        changed={() => setRead(read + 1)} />}
-    {host && <AgentConfigEditor key={read} store={store} host={host} kind={kind} down={down} />}
+    {host && <AgentConfigEditor store={store} host={host} kind={kind} down={down} />}
   </section>;
 }
 
 export const SkillsConfigSection = ({ store, down }: { store: Store; down: boolean }) =>
   <AgentConfigSettingsSection store={store} down={down} kind="skills" />;
-export const PersonasConfigSection = ({ store, down }: { store: Store; down: boolean }) =>
-  <AgentConfigSettingsSection store={store} down={down} kind="personas" />;
 export const WorkflowsConfigSection = ({ store, down }: { store: Store; down: boolean }) =>
   <AgentConfigSettingsSection store={store} down={down} kind="workflows" />;
 

@@ -34,10 +34,9 @@ forge, not work, and is left out. A sub-issue is like any other issue: its paren
 nothing. A run happens when the forge changes, a session ends, a machine comes back or a PR
 merges, and at least every ten minutes.
 
-The lane has the Software Engineer persona, Approve for me, the issue's work ref and the issue's
-own prompt. The daemon knows a lane by its persona and no starter, never by the `lane` label
-(#9857). An issue with `os:macos`, `os:linux` or `os:windows` starts on an online machine with
-that OS, the project folder, the runtime and sufficient capacity. If no machine meets those
+The lane runs in Approve for me with the issue's work ref and the issue's own prompt, and
+Autopilot records that it started the lane (#10049). An issue with `os:macos`, `os:linux` or
+`os:windows` starts on an online machine with that OS, the project folder, the runtime and sufficient capacity. If no machine meets those
 conditions, the issue waits. The `linux-ok` label gives Linux preference. Without an OS
 requirement, Autopilot can start the lane on this machine if the remote start fails. While
 main's pause stands (the paused `main` row, #5902), it starts no lane, and each issue waits with

@@ -15,14 +15,13 @@ extension ProjectSettingsSheet {
 extension ProjectSettingsPane {
     /// The Agent configuration pages the rail lists, in the spec's order.
     /// Overview and Other files stay reachable from the pages themselves.
-    static let agentPages: [ProjectSettingsPane] = [.instructions, .skills, .personas, .workflows, .mcp, .plugins]
+    static let agentPages: [ProjectSettingsPane] = [.instructions, .skills, .workflows, .mcp, .plugins]
 
     /// An Agent configuration page's icon in the rail.
     var pageSymbol: String {
         switch self {
         case .instructions: "doc.text"
         case .skills: "sparkles"
-        case .personas: "person.2"
         case .workflows: "flowchart"
         case .mcp: "bolt.horizontal.circle"
         case .plugins: "puzzlepiece.extension"

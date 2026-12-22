@@ -23,7 +23,7 @@ enum ProjectSettingsPane: String, Hashable, CaseIterable, Identifiable {
     case sessions
     /// The folder's own layer of the policy (#2957, FR-022): `.agents/policy.json`.
     case policy
-    case overview, instructions, skills, personas, workflows, mcp, plugins, other
+    case overview, instructions, skills, workflows, mcp, plugins, other
 
     var id: String { rawValue }
 
@@ -32,7 +32,6 @@ enum ProjectSettingsPane: String, Hashable, CaseIterable, Identifiable {
         case .overview: self = .overview
         case .instructions: self = .instructions
         case .skills: self = .skills
-        case .personas: self = .personas
         case .workflows: self = .workflows
         case .mcp: self = .mcp
         case .plugins: self = .plugins
@@ -47,7 +46,6 @@ enum ProjectSettingsPane: String, Hashable, CaseIterable, Identifiable {
         case .overview: .overview
         case .instructions: .instructions
         case .skills: .skills
-        case .personas: .personas
         case .workflows: .workflows
         case .mcp: .mcp
         case .plugins: .plugins
@@ -126,7 +124,7 @@ struct ProjectSettingsSheet: View {
     /// What the folder's `.agents` holds, for the Agent Configuration pages (#754). Read once
     /// as a page opens (by the page, #9179) and when the app comes back to the front.
     @State private var snapshot: DaemonAPI.SharedSnapshot?
-    /// A Skills, Personas or Workflows file has edits not saved: the rail and Done ask first (#2745).
+    /// A Skills or Workflows file has edits not saved: the rail and Done ask first (#2745).
     @State private var unsaved = false
     @State private var leaving: UnsavedLeave?
     /// The project, from the control plane: its name, owner and folders. Nil with none.

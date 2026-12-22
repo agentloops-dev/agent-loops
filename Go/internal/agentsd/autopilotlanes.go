@@ -13,8 +13,8 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// Autopilot's lanes (#5900, #10152). A folder's run reads forge/next and starts a Software
-// Engineer lane for the top ready issue that has no session (forge/next leaves out an issue a
+// Autopilot's lanes (#5900, #10152). A folder's run reads forge/next and starts a lane for the
+// top ready issue that has no session (forge/next leaves out an issue a
 // session or an open PR takes), at or above the minimum priority and with any one of the folder's
 // labels (none: every issue). It starts in the folder's helper limits and the machine's capacity,
 // at most one lane a run. An issue's parent changes nothing: sub-issues are only a group in the
@@ -22,7 +22,7 @@ import (
 // stands (#5902), it starts no lane and each issue waits with "main red". Each issue it passes
 // gets one row in autopilot/status that says why it waits.
 
-// autopilotLanePersona is the persona of a lane (.agents/personas/software-engineer.md).
+// autopilotLanePersona identifies lanes saved before #10049.
 const autopilotLanePersona = "software-engineer"
 
 // autopilotLabelsOf is the folder's label filter: any one of them, none for every issue.
@@ -117,8 +117,7 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 }
 
 // autopilotLaneRequest starts a lane on Auto in Approve for me. The lane gets the forge's
-// prompt, its issue's work ref and the Software Engineer persona, which says it is a lane
-// (#9857). It moves into its own worktree.
+// prompt and its issue's work ref. It moves into its own worktree.
 func autopilotLaneRequest(folder string, issue *wire.ForgeItem, start *wire.ForgeStart) wire.StartRequest {
 	prompt := issue.Title
 	if _, n, ok := nodeOfRepo(issue.Node); ok {
@@ -128,7 +127,7 @@ func autopilotLaneRequest(folder string, issue *wire.ForgeItem, start *wire.Forg
 		prompt = start.Prompt
 	}
 	r := helperRequest(autoRuntimeID, folder, prompt, "", new("approve-for-me"), nil)
-	r.Persona = new(autopilotLanePersona)
+	r.AutopilotLane = new(true)
 	r.WorksOn = forgeWorkRefs(issue)
 	return r
 }

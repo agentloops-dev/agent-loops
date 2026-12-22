@@ -267,16 +267,6 @@ func (l *Lock) personas() Value {
 	return p
 }
 
-// PersonaIDs is the lock's personas in its own order.
-func (l *Lock) PersonaIDs() []string {
-	pairs := l.personas().Pairs
-	out := make([]string, 0, len(pairs))
-	for _, p := range pairs {
-		out = append(out, p.Key)
-	}
-	return out
-}
-
 // Persona is the entry for id, if it has a GitHub source.
 func (l *Lock) Persona(id string) (PersonaEntry, bool) {
 	e, ok := l.personas().Get(id)

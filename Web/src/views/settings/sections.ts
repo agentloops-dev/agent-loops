@@ -27,7 +27,7 @@ import { ProcessesSection } from "./Processes";
 import { RecoveryKeySection } from "./RecoveryKey";
 import { SidebarGroupsSection } from "./SidebarGroups";
 import { SleepSection } from "./Sleep";
-import { PersonasConfigSection, SkillsConfigSection, WorkflowsConfigSection } from "../AgentConfigEditor";
+import { SkillsConfigSection, WorkflowsConfigSection } from "../AgentConfigEditor";
 
 /** Settings' groups by subject (#2157, was by scope #1759): this browser, what agents may do (#2957), the machines
  * that run agents, and what the control plane keeps (the person's sign-ins first). */
@@ -76,7 +76,6 @@ export const settingsSections: readonly SettingsSection[] = [
   { name: "notifications", scope: "thisApp", order: 40, Section: NotificationsSection },
   // Who belongs to the control plane, and their machines and clients (#994).
   { name: "people", scope: "controlPlane", order: 10, Section: PeopleSection },
-  { name: "personas", scope: "agentConfiguration", order: 20, Section: PersonasConfigSection },
   // Move to Another Machine…, its forwarding rows and Run It Here Again… (#4255): the window on the Mac does them.
   { name: "planeMove", scope: "controlPlane", order: 2, Section: PlaneMoveSection, shows: (store) => store.canMovePlane.value },
   // Organisation Policy (#2957, was Policy): the organisation's rules, read only, and the kill switch for an admin (#998).

@@ -207,12 +207,12 @@ func warmDecide(es []warmEntry, now time.Time, capacity, backgroundHours int, id
 
 // warmKey is what a runtime starts with, as a hash: the runtime's program and its version
 // (its file's size and time), its sandbox, its account, its folder and arguments, its
-// persona, its MCP servers and the session's secrets. A warm runtime takes a turn only when
+// MCP servers and the session's secrets. A warm runtime takes a turn only when
 // that turn's key is the same (#4044); otherwise a new one starts. Read with no side
 // effect: no token is made for it.
 func (d *Daemon) warmKey(ctx context.Context, a *wire.Agent) string {
 	k := map[string]any{"runtime": a.RuntimeID, "cwd": a.Cwd, "account": a.AccountID, "extra": a.StartOptions.ExtraArguments,
-		"persona": a.Persona, "starter": a.StartedByAgent}
+		"starter": a.StartedByAgent}
 	if rt := runtimeByID(a.RuntimeID); rt != nil {
 		path, args, _ := d.locateContext(ctx, rt)
 		k["path"], k["args"] = path, args

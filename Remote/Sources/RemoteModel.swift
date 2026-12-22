@@ -782,15 +782,6 @@ final class RemoteModel {
     /// person has since moved off is recognised as that and let go.
     var startGeneration = 0
 
-    /// The kinds of session the page's folder offers (#760), the folder's and the
-    /// home's as its host lists them, and the one picked, by id.
-    var startPersonas: [Persona] = []
-
-    var startPersona: String?
-
-    /// Picked while its runtime's choices were still to come: laid over them on arrival.
-    var pendingStartPersona: Persona?
-
     /// What the page reads: the runtimes to choose from, and, for its runtime menu, what
     /// the Mac's allowances say, before it is opened rather than after whoever happens to
     /// visit the Runtimes page.

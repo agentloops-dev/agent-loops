@@ -108,22 +108,6 @@ struct OneFolderChoiceTests {
         #expect(list.map(\.name) == ["gone", "docs"])
     }
 
-    @Test func thePersonaPillSaysThePickedOneElseNone() {
-        let reviewer = Persona(id: "reviewer", name: "Reviewer", origin: .folder)
-        #expect(BackgroundStart.personaTitle(picked: "reviewer", usable: [reviewer]) == "Reviewer")
-        #expect(BackgroundStart.personaTitle(picked: nil, usable: [reviewer]) == BackgroundStart.noPersona)
-        #expect(BackgroundStart.personaTitle(picked: "gone", usable: [reviewer]) == "No persona")
-    }
-
-    @Test func aPersonaPickedByHandStaysOnlyWhereTheNewFolderHasIt() {
-        let reviewer = Persona(id: "reviewer", name: "Reviewer", origin: .folder)
-        let broken = Persona(id: "lead", origin: .folder, problem: "no front matter")
-        #expect(BackgroundStart.keptPersona("reviewer", in: [reviewer]) == reviewer)
-        #expect(BackgroundStart.keptPersona("reviewer", in: []) == nil, "the new folder has no such persona: cleared")
-        #expect(BackgroundStart.keptPersona("lead", in: [broken]) == nil, "one that cannot be read is never picked")
-        #expect(BackgroundStart.keptPersona(nil, in: [reviewer]) == nil)
-    }
-
     @Test func theWordsTypedGoToTheNewProjectAndLoseNothingKeptThere() {
         #expect(BackgroundStart.carriedWords("Check the links", kept: nil) == "Check the links")
         #expect(BackgroundStart.carriedWords("Check the links", kept: "  ") == "Check the links")

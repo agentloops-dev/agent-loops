@@ -315,11 +315,10 @@ func (d *Daemon) leadStartRequest(r *wire.WorkStartLeadRequest, folder string, t
 	return leadRequest(runtime, folder, &s)
 }
 
-// leadRequest is a lead's start from its form: the Lead persona says it is a lead (#9857).
+// leadRequest builds the start for a dedicated lead target.
 func leadRequest(runtime, folder string, s *wire.ForgeStart) wire.StartRequest {
 	r := helperRequest(runtime, folder, s.Prompt, "", nil, nil)
 	r.WorksOn = s.WorksOn
-	r.Persona = new(leadPersona)
 	return r
 }
 
@@ -375,7 +374,7 @@ func (d *Daemon) reconcileLeadScope(scope admissionScope) (cutover bool) {
 	}
 	// Until the cutover, and once more when this daemon first sees it, the old leads are
 	// brought in again: an old start made after this machine's last import, before the
-	// cutover fenced the old paths, is then in the records too. Each import changes nothing
+	// cutover, is then in the records too. Each import changes nothing
 	// the second time.
 	if !answer.Imported || !answer.Cutover || !d.leads.wasCut(scope.key) {
 		return d.importLegacyLeads(scope)

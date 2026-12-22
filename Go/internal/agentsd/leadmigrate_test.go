@@ -94,7 +94,7 @@ func TestLegacyLeadsImportAndWorkAndAutopilotAgree(t *testing.T) {
 }
 
 // Two old leads that claim one issue: both sessions stay, every start of the issue (work/start-
-// lead, an old Start lead) is deferred and makes no session, until a person confirms
+// lead) is deferred and makes no session, until a person confirms
 // one; then the confirmed one is the lead (#8108).
 func TestAnAmbiguousClaimDefersStartsUntilConfirmed(t *testing.T) {
 	t.Parallel()
@@ -116,13 +116,6 @@ func TestAnAmbiguousClaimDefersStartsUntilConfirmed(t *testing.T) {
 	if out := startLead(t, d, dir, target, store.NewUUID()); out.Refusal == nil || out.Refusal.Code != "conflict" {
 		t.Fatalf("work/start-lead while two claim it: %+v", out)
 	}
-	item := wire.ForgeItem{Node: wire.LineageNode{Kind: lineage.KindIssue, Ref: target.Ref}, Title: "Epic"}
-	r := helperRequest("claude", dir, "#80: Epic\n\nLead this epic.", "", nil, nil)
-	r.WorksOn = forgeWorkRefs(&item)
-	r.Persona = new(leadPersona)
-	if _, err := d.start(&r); err == nil {
-		t.Fatal("an old Start lead while two claim it started a session")
-	}
 	if n := len(d.Store.Agents()); n != sessions {
 		t.Fatalf("%d sessions, then %d: a deferred start made one", sessions, n)
 	}
@@ -140,14 +133,6 @@ func TestAnAmbiguousClaimDefersStartsUntilConfirmed(t *testing.T) {
 	}
 	if a := d.Store.Agent(second); a.LeadTarget == nil || *a.LeadTarget != target {
 		t.Fatalf("the confirmed session does not hold the target: %+v", a.LeadTarget)
-	}
-	id, err := d.start(&r)
-	must(t, err)
-	if id != second {
-		t.Fatalf("an old Start lead after the confirm got %s, want the lead %s", id, second)
-	}
-	if n := len(d.Store.Agents()); n != sessions {
-		t.Fatalf("%d sessions, then %d: the old start made one", sessions, n)
 	}
 }
 
