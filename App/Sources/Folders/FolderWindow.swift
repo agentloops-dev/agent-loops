@@ -497,7 +497,8 @@ struct FolderWindowColumns: View {
     /// A project's other folders, in its window (#8729): listed under the main one.
     var others: [DaemonAPI.FolderSummary] = []
     let chat: PoppedChat?
-    @State private var columns = NavigationSplitViewVisibility.all
+    @State private var listWidth = Paper.Size.sidebarWidth
+    @GestureState private var listDrag: CGFloat = 0
     /// How far the card toast floats over a chat's prompt bar (#8951), as the main window's does.
     @State private var toastLift: CGFloat = 0
     /// The window is under 1060 pt (#8748): the inspector opens over the chat rather than
@@ -642,41 +643,73 @@ struct FolderWindowColumns: View {
         }
     }
 
-    /// The project owns sidebar visibility so a native collapse cannot change the saved
-    /// wide-window choice or open a docked column under the narrow overlay.
-    private var columnVisibility: Binding<NavigationSplitViewVisibility> {
-        if hasRail {
-            return .constant(!window.sidebarIsNarrow && window.sidebarIsShown ? .all : .detailOnly)
-        }
-        return $columns
-    }
-
+    /// Keep the detail in place. A native split can stay collapsed or keep its old
+    /// width after a toggle, even when the project requests both columns (#10133).
+    @ViewBuilder
     private var split: some View {
-        NavigationSplitView(columnVisibility: columnVisibility) {
-            FolderWindowSidebar(window: window, summary: summary, others: others, draftFolder: draftFolder)
-                .columnFloor()
-                .navigationSplitViewColumnWidth(min: hasRail ? Paper.Size.sidebarWidthMin : 220,
-                                                ideal: hasRail ? Paper.Size.sidebarWidth : 260,
-                                                max: hasRail ? Paper.Size.sidebarWidthMax : 380)
-        } detail: {
-            GeometryReader { pane in
-                VStack(spacing: 0) {
-                    detail(inPaneOf: pane.size.width)
-                        .frame(maxHeight: .infinity)
-                        // "Dismissed." with Undo, after a Needs you card (#8951).
-                        .onPreferenceChange(ToastLiftKey.self) { toastLift = $0 }
-                        .overlay(alignment: .bottom) { CardUndoToast(window: window, lift: toastLift) }
-                        .animation(ResponseMotion.response, value: window.cardUndo?.id)
+        if hasRail {
+            HStack(spacing: 0) {
+                if !window.sidebarIsNarrow && window.sidebarDocked {
+                    listColumn
+                        .frame(width: resizedListWidth(listDrag))
+                    Divider()
+                        .overlay {
+                            Color.clear
+                                .frame(width: 8)
+                                .contentShape(Rectangle())
+                                .pointerStyle(.frameResize(position: .trailing))
+                                .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                                    .updating($listDrag) { value, drag, _ in drag = value.translation.width }
+                                    .onEnded { listWidth = resizedListWidth($0.translation.width) })
+                        }
+                }
+                detailColumn
+            }
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Button(action: window.toggleSidebar) {
+                        Label(window.sidebarToggleTitle, toolbarIcon: "sidebar.left")
+                    }
+                    .help(window.sidebarToggleTitle)
                 }
             }
-            .onGeometryChange(for: Double.self) { $0.size.width } action: { window.frame.windowWidth = $0 }
-            .overlay { fileSearch }
-            .overlay { commandMenu }
-            .toolbar {
-                FolderWindowToolbar(window: window, summary: summary, others: others, showsChat: chat != nil,
-                                     agent: chatAgent)
+        } else {
+            NavigationSplitView {
+                listColumn.navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 380)
+            } detail: {
+                detailColumn
             }
-            .modifier(ProjectSidebarToolbar(window: window))
+        }
+    }
+
+    private func resizedListWidth(_ drag: CGFloat) -> CGFloat {
+        min(Paper.Size.sidebarWidthMax, max(Paper.Size.sidebarWidthMin, listWidth + drag))
+    }
+
+    private var listColumn: some View {
+        FolderWindowSidebar(window: window, summary: summary, others: others, draftFolder: draftFolder)
+            .columnFloor()
+    }
+
+    private var detailColumn: some View {
+        GeometryReader { pane in
+            VStack(spacing: 0) {
+                detail(inPaneOf: inspectorRoom(pane.size.width))
+                    .frame(maxHeight: .infinity)
+                    // "Dismissed." with Undo, after a Needs you card (#8951).
+                    .onPreferenceChange(ToastLiftKey.self) { toastLift = $0 }
+                    .overlay(alignment: .bottom) { CardUndoToast(window: window, lift: toastLift) }
+                    .animation(ResponseMotion.response, value: window.cardUndo?.id)
+            }
+        }
+        .onGeometryChange(for: Double.self) { inspectorRoom($0.size.width) } action: {
+            window.frame.windowWidth = $0
+        }
+        .overlay { fileSearch }
+        .overlay { commandMenu }
+        .toolbar {
+            FolderWindowToolbar(window: window, summary: summary, others: others, showsChat: chat != nil,
+                                 agent: chatAgent)
         }
     }
 
@@ -733,6 +766,10 @@ struct FolderWindowColumns: View {
 
     /// The inspector opens over the chat (#8748): a window under 1060 pt.
     private var overChat: Bool { inspectorOver }
+
+    private func inspectorRoom(_ width: CGFloat) -> Double {
+        hasRail ? InspectorSplit.projectRoom(detailWidth: width, overChat: overChat) : width
+    }
     /// Start in (#8746): a project's window, its folders on every machine. From its own group,
     /// not every live folder, so another project's change does not draw it again (#8883).
     private var startIn: StartInPlace? {
@@ -1095,28 +1132,6 @@ private struct FolderNewSessionButton: View {
         }
         .help(window.project == nil ? "Start a new session in this folder (⌘N)" : "Start a new session in this project (⌘N)")
         .paperToolbarButton()
-    }
-}
-
-/// Use the same sidebar action as the View menu in a project's window.
-private struct ProjectSidebarToolbar: ViewModifier {
-    let window: FolderWindowState
-
-    func body(content: Content) -> some View {
-        if window.project != nil {
-            content
-                .toolbar(removing: .sidebarToggle)
-                .toolbar {
-                    ToolbarItem(placement: .navigation) {
-                        Button(action: window.toggleSidebar) {
-                            Label(window.sidebarToggleTitle, toolbarIcon: "sidebar.left")
-                        }
-                            .help(window.sidebarToggleTitle)
-                    }
-                }
-        } else {
-            content
-        }
     }
 }
 
