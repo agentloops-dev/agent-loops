@@ -8933,13 +8933,12 @@ export interface KeptRequestID {
 }
 
 /**
- * What a lead leads (#7946, #8105): a lane (kind lane, the lane's lineage ref, as
- * github:lane:owner/repo#name) or an issue (kind issue, its forge ref in the full form, as
+ * What a lead leads (#7946, #8105): an issue (kind issue, its forge ref in the full form, as
  * github:issue:owner/repo#12). An open issue can have a lead with no planning label and no
  * sub-issues; labels never grant, change or remove a lead.
  */
 export interface LeadTarget {
-  kind: "lane" | "issue";
+  kind: "issue";
   ref: string;
 }
 

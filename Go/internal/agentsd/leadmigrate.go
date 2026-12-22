@@ -249,9 +249,6 @@ func (d *Daemon) workSetIssueLeadAutopilot(r wire.WorkSetIssueLeadAutopilotReque
 	if refused != nil {
 		return wire.WorkLeadAnswer{}, Invalid("work/set-issue-lead-autopilot: %s", refused.Message)
 	}
-	if t.Kind != leadtargets.KindIssue {
-		return wire.WorkLeadAnswer{}, Invalid("work/set-issue-lead-autopilot: Autopilot starts issue leads; a lane's lead starts by request.")
-	}
 	scope := d.admissionScope(folder)
 	d.leads.mu.Lock()
 	defer d.leads.mu.Unlock()
@@ -385,7 +382,7 @@ func (d *Daemon) autopilotTargetEpicOf(folder string, r wire.ForgeNextRow, rec l
 }
 
 // autopilotStartTarget starts the epic's lead through its target's one reservation, within the
-// folder's limits. started is false when another start (Work, a lane lead, another machine)
+// folder's limits. started is false when another start (Work or another machine)
 // holds the target: id is that lead.
 func (d *Daemon) autopilotStartTarget(folder string, epic *wire.ForgeItem, before wire.UUID) (id wire.UUID, started bool, err error) {
 	target := wire.LeadTarget{Kind: leadtargets.KindIssue, Ref: epic.Node.Ref}

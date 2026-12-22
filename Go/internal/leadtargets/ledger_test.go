@@ -329,3 +329,33 @@ func TestMigrationBatchesReadAndWriteOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadDropsOldPlanningLaneLead(t *testing.T) {
+	ctx := context.Background()
+	l := Ledger{Store: store.NewMemory(), Key: "scope.json"}
+	old := []byte(`{
+		"revision": 1,
+		"leads": {
+			"lane github:lane:acme/app#old": {
+				"target": {"kind": "lane", "ref": "github:lane:acme/app#old"},
+				"session": "00000000-0000-4000-8000-000000000001",
+				"state": "active"
+			},
+			"issue github:issue:acme/app#2": {
+				"target": {"kind": "issue", "ref": "github:issue:acme/app#2"},
+				"session": "00000000-0000-4000-8000-000000000002",
+				"state": "active"
+			}
+		}
+	}`)
+	if _, err := l.Store.Put(ctx, l.Key, old, store.Absent); err != nil {
+		t.Fatal(err)
+	}
+	record, err := l.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(record.Leads) != 1 || record.Leads[issue(2).key()].Session != uuid(2) {
+		t.Fatalf("expected only the issue lead, got %+v", record.Leads)
+	}
+}
