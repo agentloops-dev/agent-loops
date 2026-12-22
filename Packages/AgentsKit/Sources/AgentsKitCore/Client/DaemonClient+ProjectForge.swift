@@ -16,11 +16,11 @@ public extension DaemonClient {
                   reference.hasPrefix("gitlab:") || reference.hasPrefix("forgejo:") else { return nil }
             routed = "forge/projectRelease"
         case DaemonAPI.Method.forgeIssue, DaemonAPI.Method.forgePull, DaemonAPI.Method.forgeComment,
-             DaemonAPI.Method.forgeLabels, DaemonAPI.Method.forgeLabel:
+             DaemonAPI.Method.forgeLabels, DaemonAPI.Method.forgeLabel, DaemonAPI.Method.forgeClose:
             guard let reference = fields["node"]?["ref"]?.stringValue,
                   let provider = reference.split(separator: ":", maxSplits: 1).first,
                   ["github", "gitlab", "forgejo", "bitbucket", "azuredevops", "azureboards", "linear", "jira"].contains(String(provider)) else { return nil }
-            if provider == "github", method == DaemonAPI.Method.forgeLabels || method == DaemonAPI.Method.forgeLabel { return nil }
+            if provider == "github", [DaemonAPI.Method.forgeLabels, DaemonAPI.Method.forgeLabel, DaemonAPI.Method.forgeClose].contains(method) { return nil }
             routed = "forge/project" + method.dropFirst("forge/".count).capitalized
         case DaemonAPI.Method.forgeChecks:
             guard fields["source"]?.stringValue?.hasPrefix("github:") == true else { return nil }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -72,11 +73,60 @@ func (d *Daemon) runConfiguredProjectForge(ctx context.Context, folder string, d
 		return d.configuredProjectForgeComment(ctx, forge, call, check)
 	case wire.CallForgeLabels.Name, wire.CallForgeLabel.Name:
 		return d.configuredProjectForgeLabels(ctx, forge, call, check)
+	case wire.CallForgeClose.Name:
+		return d.configuredProjectForgeClose(ctx, forge, call, check)
 	case wire.CallForgeRelease.Name, wire.CallForgeReleases.Name:
 		return configuredProjectForgeReleases(ctx, forge, scope, call, check)
 	default:
 		return nil, Invalid("That operation is unavailable for this project forge connection.")
 	}
+}
+
+func (d *Daemon) configuredProjectForgeClose(ctx context.Context, forge Forge, call *wire.ForgeProjectExecute,
+	check func(context.Context) error) (wire.ForgeDone, error) {
+	var request wire.ForgeCloseRequest
+	if json.Unmarshal(call.Request, &request) != nil {
+		return wire.ForgeDone{}, Invalid("Give a project forge status request.")
+	}
+	ref, ok := forge.Owns(request.Node)
+	if !ok || !wire.ProjectForgeNodeInScope(&request.Node, forge.Name(), call.Repository) {
+		return wire.ForgeDone{}, Invalid("Give an item from the project's repository.")
+	}
+	closed, transition, reason, err := forgeCloseArguments(&request)
+	if err != nil {
+		return wire.ForgeDone{}, err
+	}
+	if !closed && transition != "" {
+		return wire.ForgeDone{}, Invalid("Choose either reopen or a status transition.")
+	}
+	if reason == wire.ForgeCloseReasonNotPlanned {
+		return wire.ForgeDone{}, Invalid("This project connector does not support closing an item as not planned.")
+	}
+	item, err := forge.Item(ctx, ref, "")
+	if err != nil || item.Item.Node.Ref != request.Node.Ref {
+		return wire.ForgeDone{}, errors.New("the forge could not verify the item")
+	}
+	action := wire.ForgeActionClose
+	switch {
+	case transition != "":
+		action = wire.ForgeActionTransition
+		if !slices.ContainsFunc(item.Transitions, func(option wire.ForgeTransition) bool { return option.ID == transition }) {
+			return wire.ForgeDone{}, Invalid("Choose a status the item can move to.")
+		}
+	case !closed:
+		action = wire.ForgeActionReopen
+	}
+	if !slices.Contains(forge.Caps().itemActions(item), action) {
+		return wire.ForgeDone{}, Invalid("This status change is unavailable for the item.")
+	}
+	if err := check(ctx); err != nil {
+		return wire.ForgeDone{}, err
+	}
+	if err := forge.SetState(ctx, ref, closed, transition); err != nil {
+		return wire.ForgeDone{}, errors.New("the forge did not confirm whether it changed the status")
+	}
+	d.forgeWrote()
+	return wire.ForgeDone{}, nil
 }
 
 func (d *Daemon) configuredProjectForgeLabels(ctx context.Context, forge Forge, call *wire.ForgeProjectExecute,

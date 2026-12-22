@@ -174,6 +174,14 @@ func projectForgeItem(ctx context.Context, forge Forge, call *wire.ForgeProjectE
 	if ref.pr() || forge.Name() != "github" {
 		out.Actions = append(out.Actions, wire.ForgeActionComment)
 	}
+	if wire.ConfiguredProjectForge(forge.Name()) {
+		available := []wire.ForgeAction{wire.ForgeActionLabel, wire.ForgeActionClose, wire.ForgeActionReopen, wire.ForgeActionTransition}
+		for _, action := range forge.Caps().itemActions(out) {
+			if slices.Contains(available, action) {
+				out.Actions = append(out.Actions, action)
+			}
+		}
+	}
 	return out, nil
 }
 

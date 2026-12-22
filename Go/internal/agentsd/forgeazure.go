@@ -349,11 +349,11 @@ func (a azureBoardsForge) Item(ctx context.Context, r forgeRef, cursor string) (
 
 // Labels are the tags in use in the work item's project.
 func (a azureBoardsForge) Labels(ctx context.Context, r forgeRef) ([]wire.ForgeLabel, error) {
-	ab, err := a.d.forgeAzureBoards()
+	ab, err := a.workClient()
 	if err != nil {
 		return nil, err
 	}
-	names, colors, err := ab.Labels(ctx, r.Repo, r.Number)
+	names, colors, err := ab.Labels(ctx, cmp.Or(a.project, r.Repo), r.Number)
 	if err != nil {
 		return nil, err
 	}
@@ -426,24 +426,24 @@ func (a azureBoardsForge) Comment(ctx context.Context, r forgeRef, body string) 
 
 // SetLabels adds and takes off the work item's tags.
 func (a azureBoardsForge) SetLabels(ctx context.Context, r forgeRef, add, remove []string) error {
-	ab, err := a.d.forgeAzureBoards()
+	ab, err := a.workClient()
 	if err != nil {
 		return err
 	}
-	return ab.SetTags(ctx, r.Repo, r.Number, add, remove)
+	return ab.SetTags(ctx, cmp.Or(a.project, r.Repo), r.Number, add, remove)
 }
 
 // SetState moves the work item to the state the page chose, or closes or reopens it by its
 // type's own states.
 func (a azureBoardsForge) SetState(ctx context.Context, r forgeRef, closed bool, transition string) error {
-	ab, err := a.d.forgeAzureBoards()
+	ab, err := a.workClient()
 	if err != nil {
 		return err
 	}
 	if transition != "" {
-		return ab.Transition(ctx, r.Repo, r.Number, transition)
+		return ab.Transition(ctx, cmp.Or(a.project, r.Repo), r.Number, transition)
 	}
-	return ab.SetState(ctx, r.Repo, r.Number, closed)
+	return ab.SetState(ctx, cmp.Or(a.project, r.Repo), r.Number, closed)
 }
 
 // AddChild makes a new work item under the epic, whose type is its level as the project's process

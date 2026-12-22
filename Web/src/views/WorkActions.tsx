@@ -8,7 +8,7 @@ import { useEffect, useRef } from "preact/hooks";
 import type { ForgeCheck, ForgeDone, ForgeItemDetail, ForgeLabel, ForgeMergeMethod, LineageNode } from "../protocol/generated";
 import type { Store } from "../model/store";
 import { describe } from "../model/errors";
-import { projectForge, routesProjectForgeLabelRef, routesProjectForgeRef } from "../model/projectForge";
+import { projectForge, routesConfiguredForgeRef, routesProjectForgeRef } from "../model/projectForge";
 import { doneWords, forgeName, mergeButton, shortRef } from "../model/work";
 import {
   approveWords, checkSign, checksInOrder, checksPageWords, filesChangedWords, mergeMain, noWriter, offers, ownPullWords, readyOnForge,
@@ -80,7 +80,9 @@ export function WorkMergeBox({ store, host, detail, box, writes, waiting = false
   const act = async (method: "forge/merge" | "forge/approve" | "forge/request-changes" | "forge/close" | "forge/rerun", params: unknown): Promise<boolean> => {
     busy.value = true;
     try {
-      const done = await store.link.call(method, params as never, host) as ForgeDone;
+      const routed = method === "forge/close" ?
+        await projectForge(store, "forge/projectClose", { node }, routesConfiguredForgeRef(node.ref)) : undefined;
+      const done = routed ?? await store.link.call(method, params as never, host) as ForgeDone;
       said.value = { words: doneWords(method, done), failed: false };
       wrote();
       return true;
@@ -333,7 +335,9 @@ export function WorkCommentBox({ store, host, node, closes, noun = "issue", said
       if (!empty && !await comment()) return;
       if (!close) return;
       const reopen = close === "reopen";
-      const done = await store.link.call("forge/close", { node, ...reopen ? { reopen: true } : {} }, host);
+      const request = { node, ...reopen ? { reopen: true } : {} };
+      const routed = await projectForge(store, "forge/projectClose", request, routesConfiguredForgeRef(node.ref));
+      const done = routed ?? await store.link.call("forge/close", request, host);
       wrote(doneWords("forge/close", done, reopen), false);
     } catch (e) {
       wrote(describe(e), true);
@@ -391,7 +395,7 @@ export function WorkLabelsPicker({ store, host, node, has, close, pick }: {
   const text = useSignal("");
   useEffect(() => {
     let current = true;
-    projectForge(store, "forge/projectLabels", { node }, routesProjectForgeLabelRef(node.ref))
+    projectForge(store, "forge/projectLabels", { node }, routesConfiguredForgeRef(node.ref))
       .then((result) => result ?? store.link.call("forge/labels", { node }, host)).then((r) => { if (current) choices.value = r.labels; }, (e) => {
       if (current) { choices.value = []; failed.value = describe(e); }
     });

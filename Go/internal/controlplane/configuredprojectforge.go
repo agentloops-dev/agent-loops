@@ -92,7 +92,8 @@ func projectForgeReleaseResultInScope(operation string, raw json.RawMessage, pro
 func findConfiguredWorkDestination(project *records.Project, scope *projectForgeScope, operation string) (projectForgeDestination, error) {
 	var provider, repository string
 	switch operation {
-	case wire.CallForgeIssue.Name, wire.CallForgePull.Name, wire.CallForgeComment.Name, wire.CallForgeLabels.Name, wire.CallForgeLabel.Name, wire.CallForgeRelease.Name:
+	case wire.CallForgeIssue.Name, wire.CallForgePull.Name, wire.CallForgeComment.Name, wire.CallForgeLabels.Name, wire.CallForgeLabel.Name,
+		wire.CallForgeRelease.Name, wire.CallForgeClose.Name:
 		ref, err := wire.ParseRef(scope.Node.Ref)
 		if err != nil {
 			return projectForgeDestination{}, fail(invalidParams, "Give a valid forge item reference.")
@@ -205,7 +206,7 @@ func validConfiguredForgeOperation(operation *wire.ConnectorActionOperation) boo
 	case wire.CallForgeIssues.Name, wire.CallForgePulls.Name, wire.CallForgeIssue.Name, wire.CallForgePull.Name, wire.CallForgeLabels.Name,
 		wire.CallForgeRelease.Name, wire.CallForgeReleases.Name:
 		return !operation.Writes
-	case wire.CallForgeComment.Name, wire.CallForgeLabel.Name:
+	case wire.CallForgeComment.Name, wire.CallForgeLabel.Name, wire.CallForgeClose.Name:
 		return operation.Writes
 	default:
 		return false

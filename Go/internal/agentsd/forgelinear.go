@@ -198,7 +198,7 @@ func (l linearForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.
 
 // Labels are the labels of the issue's team and workspace, with their colours.
 func (l linearForge) Labels(ctx context.Context, r forgeRef) ([]wire.ForgeLabel, error) {
-	ln, err := l.d.forgeLinear()
+	ln, err := l.workClient()
 	if err != nil {
 		return nil, err
 	}
@@ -264,7 +264,7 @@ func (l linearForge) Comment(ctx context.Context, r forgeRef, body string) (wire
 }
 
 func (l linearForge) SetLabels(ctx context.Context, r forgeRef, add, remove []string) error {
-	ln, err := l.d.forgeLinear()
+	ln, err := l.workClient()
 	if err != nil {
 		return err
 	}
@@ -275,7 +275,7 @@ func (l linearForge) SetState(ctx context.Context, r forgeRef, closed bool, tran
 	if transition != "" {
 		return cannot(actionTransition)
 	}
-	ln, err := l.d.forgeLinear()
+	ln, err := l.workClient()
 	if err != nil {
 		return err
 	}

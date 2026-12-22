@@ -46,7 +46,7 @@ In the Slack app settings, open **Interactivity & Shortcuts** and turn on
 this Slack app on the control plane. [Slack app settings](https://docs.slack.dev/interactivity/handling-user-interaction/)
 
 In the project connector, grant **Ask a question in a new thread** or **Ask a
-question in a reply** for the approved channel. Call `ask_question` and use its
+question in a thread** for the approved channel. Call `ask_question` and use its
 returned `topic` and `question` in `wait_for_event` in the same session. A linked
 Slack user must choose an option on the original message. The event contains the
 option number.

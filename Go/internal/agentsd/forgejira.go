@@ -209,7 +209,7 @@ func (j jiraForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.Fo
 
 // Labels are the labels in use on the site; Jira's labels have no colour.
 func (j jiraForge) Labels(ctx context.Context, r forgeRef) ([]wire.ForgeLabel, error) {
-	jr, err := j.d.forgeJira()
+	jr, err := j.workClient()
 	if err != nil {
 		return nil, err
 	}
@@ -276,7 +276,7 @@ func (j jiraForge) Comment(ctx context.Context, r forgeRef, body string) (wire.F
 }
 
 func (j jiraForge) SetLabels(ctx context.Context, r forgeRef, add, remove []string) error {
-	jr, err := j.d.forgeJira()
+	jr, err := j.workClient()
 	if err != nil {
 		return err
 	}
@@ -286,7 +286,7 @@ func (j jiraForge) SetLabels(ctx context.Context, r forgeRef, add, remove []stri
 // SetState moves the issue by the transition the page chose, or closes or reopens it by its
 // workflow's own transitions.
 func (j jiraForge) SetState(ctx context.Context, r forgeRef, closed bool, transition string) error {
-	jr, err := j.d.forgeJira()
+	jr, err := j.workClient()
 	if err != nil {
 		return err
 	}

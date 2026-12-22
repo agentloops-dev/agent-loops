@@ -11,7 +11,7 @@ export function routesProjectForgeRef(ref: string): boolean {
     .some((provider) => ref.startsWith(`${provider}:`));
 }
 
-export function routesProjectForgeLabelRef(ref: string): boolean {
+export function routesConfiguredForgeRef(ref: string): boolean {
   return routesProjectForgeRef(ref) && !ref.startsWith("github:");
 }
 

@@ -3,8 +3,10 @@ package agentsd
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/gitlabmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -64,5 +66,69 @@ func TestProjectForgeLabelsRecheckTheGrantBeforeWriting(t *testing.T) {
 	}
 	if _, err := d.configuredProjectForgeLabels(ctx, forge, &call, allow); err != nil || forge.writes != 1 {
 		t.Fatalf("granted label change: %d writes, %v", forge.writes, err)
+	}
+}
+
+type projectForgeStatusFixture struct{ fakeForgeGitLab }
+
+func (f *projectForgeStatusFixture) ItemPage(ctx context.Context, project string, number int, mr bool, before string) (gitlabmcp.ItemDetail, error) {
+	item, err := f.fakeForgeGitLab.ItemPage(ctx, project, number, mr, before)
+	item.State = "open"
+	return item, err
+}
+
+func TestProjectForgeStatusRechecksTheGrantForTheVerifiedItem(t *testing.T) {
+	t.Parallel()
+	d := &Daemon{}
+	client := &projectForgeStatusFixture{}
+	forge := gitlabForge{d: d, scoped: client, folder: t.TempDir(), repository: "group/repo"}
+	item := wire.LineageNode{Kind: "issue", Ref: "gitlab:issue:group/repo#12"}
+	call := wire.ForgeProjectExecute{Repository: "group/repo", Operation: wire.CallForgeClose.Name,
+		Request: mustRaw(wire.ForgeCloseRequest{Node: item})}
+	refusal := errors.New("revoked")
+	allow := func(context.Context) error { return nil }
+	if _, err := d.configuredProjectForgeClose(t.Context(), forge, &call, func(context.Context) error { return refusal }); !errors.Is(err, refusal) || len(client.wrote) != 0 {
+		t.Fatalf("status change did not stop at the grant check: %v", err)
+	}
+	call.Repository = "group/other"
+	if _, err := d.configuredProjectForgeClose(t.Context(), forge, &call, allow); err == nil || len(client.wrote) != 0 {
+		t.Fatal("changed the status of an item from another repository")
+	}
+	call.Repository = "group/repo"
+	if _, err := d.configuredProjectForgeClose(t.Context(), forge, &call, allow); err != nil ||
+		!slices.Equal(client.wrote, []string{"state group/repo 12 mr=false closed=true"}) {
+		t.Fatalf("granted status change: %v, %v", client.wrote, err)
+	}
+}
+
+func TestProjectForgeUsesRegisteredJiraForLabelsAndStatus(t *testing.T) {
+	t.Parallel()
+	d, _, defaultClient, folder := jiraDaemon(t)
+	projectClient := &fakeForgeJira{}
+	forge := jiraForge{d: d, folder: folder, scoped: projectClient}
+	item := wire.LineageNode{Kind: "issue", Ref: "jira:issue:proj#PROJ-12"}
+	allow := func(context.Context) error { return nil }
+	call := wire.ForgeProjectExecute{Repository: "proj", Operation: wire.CallForgeLabels.Name,
+		Request: mustRaw(wire.ForgeNodeRequest{Node: item})}
+	if _, err := d.configuredProjectForgeLabels(t.Context(), forge, &call, allow); err != nil {
+		t.Fatalf("read labels with the project credential: %v", err)
+	}
+	call.Operation = wire.CallForgeLabel.Name
+	call.Request = mustRaw(wire.ForgeLabelRequest{Node: item, Add: []string{"billing"}})
+	if _, err := d.configuredProjectForgeLabels(t.Context(), forge, &call, allow); err != nil {
+		t.Fatalf("change labels with the project credential: %v", err)
+	}
+	call.Operation = wire.CallForgeClose.Name
+	call.Request = mustRaw(wire.ForgeCloseRequest{Node: item, Transition: new("99")})
+	if _, err := d.configuredProjectForgeClose(t.Context(), forge, &call, allow); err == nil {
+		t.Fatal("accepted a transition that the item did not offer")
+	}
+	call.Request = mustRaw(wire.ForgeCloseRequest{Node: item, Transition: new("21")})
+	if _, err := d.configuredProjectForgeClose(t.Context(), forge, &call, allow); err != nil ||
+		!slices.Equal(projectClient.wrote, []string{"labels PROJ-12 +billing -", "transition PROJ-12 21"}) {
+		t.Fatalf("writes with the project credential: %v, %v", projectClient.wrote, err)
+	}
+	if _, writes := defaultClient.asked(); len(writes) != 0 {
+		t.Fatalf("the machine's default Jira connection received writes: %v", writes)
 	}
 }

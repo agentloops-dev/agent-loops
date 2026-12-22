@@ -703,6 +703,7 @@ var CallForgeBoardsAll = Method[ProjectScope, ForgeBoardsAll]{"forge/boardsAll"}
 var CallForgeExecuteProject = Method[ForgeProjectExecute, JSONValue]{"forge/executeProject"}
 var CallForgeListAll = Method[ForgeListAllRequest, ForgeListAll]{"forge/listAll"}
 var CallForgeProjectChecks = Method[ForgeChecksRequest, ForgeChecks]{"forge/projectChecks"}
+var CallForgeProjectClose = Method[ForgeCloseRequest, ForgeDone]{"forge/projectClose"}
 var CallForgeProjectComment = Method[ForgeCommentRequest, ForgeDone]{"forge/projectComment"}
 var CallForgeProjectIssue = Method[ForgeItemRequest, ForgeItemDetail]{"forge/projectIssue"}
 var CallForgeProjectIssues = Method[ForgeListRequest, ForgeList]{"forge/projectIssues"}

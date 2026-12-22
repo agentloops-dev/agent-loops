@@ -73,7 +73,7 @@ func GitHubActionScope(operation string, request json.RawMessage) (ConnectorActi
 
 func ProjectForgeActionScope(provider, operation string, request json.RawMessage) (ConnectorActionUse, bool) {
 	action := ConnectorActionUse{Operation: ConnectorActionOperation{
-		Name: operation, Writes: operation == CallForgeComment.Name || operation == CallForgeLabel.Name,
+		Name: operation, Writes: operation == CallForgeComment.Name || operation == CallForgeLabel.Name || operation == CallForgeClose.Name,
 	}}
 	switch operation {
 	case CallForgeChecks.Name:
@@ -95,7 +95,7 @@ func ProjectForgeActionScope(provider, operation string, request json.RawMessage
 		}
 		action.Item = new("release:" + ref.ID)
 		return action, true
-	case CallForgeIssue.Name, CallForgePull.Name, CallForgeComment.Name, CallForgeLabels.Name, CallForgeLabel.Name:
+	case CallForgeIssue.Name, CallForgePull.Name, CallForgeComment.Name, CallForgeLabels.Name, CallForgeLabel.Name, CallForgeClose.Name:
 		item := projectForgeActionItem(provider, operation, request)
 		if item == "" {
 			return action, false
@@ -133,6 +133,9 @@ func projectForgeActionItem(provider, operation string, request json.RawMessage)
 		(!ConfiguredProjectForge(provider) || provider == "bitbucket" && kind == "pr") {
 		return ""
 	}
+	if operation == CallForgeClose.Name && !ConfiguredProjectForge(provider) {
+		return ""
+	}
 	if kind == "issue" && provider == "azuredevops" || kind == "pr" && ProjectIssueTracker(provider) {
 		return ""
 	}
@@ -168,6 +171,8 @@ func GitHubActionToolName(operation string) string {
 		return "list_labels"
 	case CallForgeLabel.Name:
 		return "set_labels"
+	case CallForgeClose.Name:
+		return "change_status"
 	case CallForgeReleases.Name:
 		return "list_releases"
 	case CallForgeRelease.Name:

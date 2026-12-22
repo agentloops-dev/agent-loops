@@ -142,6 +142,7 @@ struct ProjectConnectorGrants: View {
         case comment = "forge/comment"
         case labels = "forge/labels"
         case label = "forge/label"
+        case close = "forge/close"
         case releases = "forge/releases"
         case release = "forge/release"
         case readMail = "email/read"
@@ -174,6 +175,7 @@ struct ProjectConnectorGrants: View {
             case .comment: "Comment on a pull request"
             case .labels: "List available labels"
             case .label: "Change labels"
+            case .close: "Change item status"
             case .releases: "List releases"
             case .release: "Read a release"
             case .readMail: "Read messages"
@@ -208,7 +210,7 @@ struct ProjectConnectorGrants: View {
         }
         var writes: Bool {
             switch self {
-            case .comment, .label, .markMail, .moveMail, .sendChat, .replyChat, .askChat, .askChatThread, .sendSlack, .replySlack,
+            case .comment, .label, .close, .markMail, .moveMail, .sendChat, .replyChat, .askChat, .askChatThread, .sendSlack, .replySlack,
                  .askSlack, .askSlackThread, .sendWhatsApp, .replyWhatsApp, .templateWhatsApp, .askWhatsApp, .askWhatsAppReply: true
             default: false
             }
@@ -282,7 +284,7 @@ struct ProjectConnectorGrants: View {
         let actionProvider = ownerAllowed ? "github" : selected.target.provider
         let actions = ConnectorAction.allCases.filter { $0.provider == actionProvider &&
             ($0 != .checks || selected.target.provider == "github") &&
-            (selected.target.provider != "github" || $0 != .labels && $0 != .label) &&
+            (selected.target.provider != "github" || $0 != .labels && $0 != .label && $0 != .close) &&
             (releasesAllowed || $0 != .releases && $0 != .release) &&
             (!tracker || $0 != .pull && $0 != .pulls) &&
             (selected.target.provider != "azuredevops" || $0 != .issue && $0 != .issues) }

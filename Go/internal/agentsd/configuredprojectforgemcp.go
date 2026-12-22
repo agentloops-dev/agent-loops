@@ -39,6 +39,14 @@ type projectForgeLabelArgs struct {
 	Remove      []string `json:"remove,omitempty" jsonschema:"Labels to remove when changing labels"`
 }
 
+type projectForgeStatusArgs struct {
+	Number      int64   `json:"number,omitempty" jsonschema:"Number of the issue or pull request"`
+	Key         string  `json:"key,omitempty" jsonschema:"Issue key for Linear or Jira"`
+	PullRequest bool    `json:"pullRequest,omitempty" jsonschema:"True for a pull request or merge request"`
+	Reopen      *bool   `json:"reopen,omitempty" jsonschema:"True to reopen the item"`
+	Transition  *string `json:"transition,omitempty" jsonschema:"Status transition ID from the item detail"`
+}
+
 func (d *Daemon) configuredProjectForgeMCP(agent *wire.Agent) map[string]http.Handler {
 	project, tools, _ := d.folderProject(folderPath(agent))
 	handlers := map[string]http.Handler{}
@@ -63,6 +71,7 @@ func (f *configuredForgeTools) handler() http.Handler {
 	repository := wire.ConfiguredProjectForgeContainer(provider, f.definition.Endpoint)
 	addProjectForgeReads(server, provider, repository, f.call)
 	f.addLabelTools(server, provider, repository)
+	f.addStatusTool(server, provider, repository)
 	if wire.ConfiguredProjectReleaseForge(provider) {
 		f.addReleaseTools(server, provider, repository)
 	}
@@ -78,6 +87,20 @@ func (f *configuredForgeTools) handler() http.Handler {
 		})
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+}
+
+func (f *configuredForgeTools) addStatusTool(server *mcp.Server, provider, repository string) {
+	const title = "Change an item's status"
+	operation := wire.CallForgeClose.Name
+	mcpevents.AddProviderTool(server, &mcp.Tool{Name: wire.GitHubActionToolName(operation), Title: title,
+		Description: "Close or reopen an item in " + repository + ", or use a status transition from the item detail."},
+		func(ctx context.Context, args projectForgeStatusArgs) (*mcp.CallToolResult, error) {
+			node, err := configuredForgeToolTarget(provider, repository, args.Number, args.Key, args.PullRequest)
+			if err != nil {
+				return nil, err
+			}
+			return f.call(ctx, operation, title, wire.ForgeCloseRequest{Node: node, Reopen: args.Reopen, Transition: args.Transition})
+		})
 }
 
 func (f *configuredForgeTools) addReleaseTools(server *mcp.Server, provider, repository string) {

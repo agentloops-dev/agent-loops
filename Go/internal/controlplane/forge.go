@@ -14,6 +14,7 @@ import (
 
 var projectForgeMethods = map[string]string{
 	"forge/projectChecks":   "forge/checks",
+	"forge/projectClose":    "forge/close",
 	"forge/projectComment":  "forge/comment",
 	"forge/projectIssue":    "forge/issue",
 	"forge/projectIssues":   "forge/issues",
@@ -102,6 +103,9 @@ func (m *Methods) callProjectForge(ctx context.Context, method string, params js
 		if operation == wire.CallForgeLabel.Name {
 			return result, fail(storeUnavailable, "The forge executor did not confirm whether it changed the labels.")
 		}
+		if operation == wire.CallForgeClose.Name {
+			return result, fail(storeUnavailable, "The forge executor did not confirm whether it changed the status.")
+		}
 		return result, fail(storeUnavailable, "The project forge executor did not answer.")
 	}
 	if len(answer.Error) != 0 {
@@ -135,7 +139,7 @@ func (s *Service) routeProjectWork(ctx context.Context, project *records.Project
 	}
 	ref, _ := wire.ParseRef(scope.Node.Ref)
 	if !projectHasGitHubRoute(project) || ref.Provider != "" && ref.Provider != "github" ||
-		operation == wire.CallForgeLabel.Name || operation == wire.CallForgeLabels.Name ||
+		operation == wire.CallForgeLabel.Name || operation == wire.CallForgeLabels.Name || operation == wire.CallForgeClose.Name ||
 		operation == wire.CallForgeRelease.Name || operation == wire.CallForgeReleases.Name {
 		return projectForgeDestination{}, "", notFound(method)
 	}

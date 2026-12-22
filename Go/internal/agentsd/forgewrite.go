@@ -314,19 +314,9 @@ func (d *Daemon) forgeClose(ctx context.Context, r wire.ForgeCloseRequest) (wire
 	if err != nil {
 		return wire.ForgeDone{}, err
 	}
-	transition := strings.TrimSpace(deref(r.Transition))
-	closed := r.Reopen == nil || !*r.Reopen
-	// A reason is a close's (#4404): completed is the close every forge does; not_planned only
-	// where the issue's actions have closeNotPlanned.
-	reason := wire.ForgeCloseReasonCompleted
-	if r.Reason != nil {
-		reason = *r.Reason
-		switch {
-		case reason != wire.ForgeCloseReasonCompleted && reason != wire.ForgeCloseReasonNotPlanned:
-			return wire.ForgeDone{}, Invalid("%s: reason is completed or not_planned, not %q", method, reason)
-		case !closed || transition != "":
-			return wire.ForgeDone{}, Invalid("%s: a reason is a close's, with no reopen and no transition", method)
-		}
+	closed, transition, reason, err := forgeCloseArguments(&r)
+	if err != nil {
+		return wire.ForgeDone{}, err
 	}
 	if reason == wire.ForgeCloseReasonNotPlanned {
 		err = t.forge.CloseNotPlanned(ctx, t.ref)
@@ -337,6 +327,25 @@ func (d *Daemon) forgeClose(ctx context.Context, r wire.ForgeCloseRequest) (wire
 		return wire.ForgeDone{}, forgeCannotErr(method, t.forge, err)
 	}
 	return d.forgeWroteOn(ctx, r.Node, wire.ForgeDone{}), nil
+}
+
+func forgeCloseArguments(r *wire.ForgeCloseRequest) (closed bool, transition string, reason wire.ForgeCloseReason, err error) {
+	const method = "forge/close"
+	transition = strings.TrimSpace(deref(r.Transition))
+	closed = r.Reopen == nil || !*r.Reopen
+	// A reason is a close's (#4404): completed is the close every forge does; not_planned only
+	// where the issue's actions have closeNotPlanned.
+	reason = wire.ForgeCloseReasonCompleted
+	if r.Reason != nil {
+		reason = *r.Reason
+		switch {
+		case reason != wire.ForgeCloseReasonCompleted && reason != wire.ForgeCloseReasonNotPlanned:
+			return false, "", "", Invalid("%s: reason is completed or not_planned, not %q", method, reason)
+		case !closed || transition != "":
+			return false, "", "", Invalid("%s: a reason is a close's, with no reopen and no transition", method)
+		}
+	}
+	return closed, transition, reason, nil
 }
 
 func (d *Daemon) forgeMerge(ctx context.Context, r wire.ForgeMergeRequest) (wire.ForgeDone, error) {
