@@ -12,7 +12,6 @@ import type { Store } from "../model/store";
 import { watchWorkRefresh } from "../model/workRefresh";
 import { Capability } from "../protocol/capabilities.generated";
 import { issueValues } from "../model/forgeNextOrder";
-import { workingSession } from "../model/workSessions";
 import { describe } from "../model/errors";
 import { sessionHost } from "../model/lineage";
 import { forgeHosts } from "../model/workLists";
@@ -432,7 +431,7 @@ function issueActions(store: Store, row: ForgeNextRow) {
     catch (e) { fixProblem.value = describe(e); }
     finally { issueWrites.delete(item.node.ref); }
   };
-  const start = !row.onHold && !workingSession(item.node, Object.values(store.agents.value).flat())
+  const start = !row.onHold
     ? () => void run(async () => { fixProblem.value = await startWorkIssue(store, item.node, host); }) : undefined;
   const lower = next ? () => void run(async () => {
     const detail = await store.link.call("forge/issue", { node: item.node }, host);

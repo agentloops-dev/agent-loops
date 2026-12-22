@@ -7,7 +7,7 @@ import { effect, useSignal } from "@preact/signals";
 import { Fragment, type ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import type {
-  Agent, ForgeItem, LineageNode, ForgeCloseRequest, ForgeComment, ForgeDone, ForgeEvent, ForgeLinked, ForgeItemDetail, ForgeLabel, ForgeLabelRequest, LineageCostRollup, LineageEstimate, LineageForecast, LineageGraph,
+  Agent, ForgeItem, LineageNode, ForgeCloseRequest, ForgeComment, ForgeDone, ForgeEvent, ForgeLinked, ForgeItemDetail, ForgeLabel, ForgeLabelRequest, LineageCostRollup, LineageEstimate, LineageGraph,
 } from "../protocol/generated";
 import type { Store } from "../model/store";
 import { Capability } from "../protocol/capabilities.generated";
@@ -54,7 +54,7 @@ import {
   couldNotSetPriority, holdToggleWords, priorityChoiceWords, priorityChoices, priorityTitle, issueValues, sideLabels,
 } from "../model/forgeNextOrder";
 import { WorkPrioritySection } from "./WorkPrioritySection";
-import { workingSession, workingWords } from "../model/workSessions";
+import { hasActiveSession, workingSession, workingWords } from "../model/workSessions";
 import { go, replace, route, routeHash } from "../route";
 import {
   allRows, askKey, boardHosts, boards, forgeHosts, fromList, hasMore, listProjects, loadBoards, loadList, loadMore, nextAfter, pageNeighbours,
@@ -185,7 +185,7 @@ export function WorkList({ store, kind }: { store: Store; kind: WorkKind }) {
     const host = r.host;
     const live = r.state === "open" && !l.fromDevice.value;
     const next = live ? lowerIssue(r, rowSets(store, l, r)) : undefined;
-    const start = live && !r.onHold && host && store.has(host, Capability.forgeWrite1) && !workingSession(r.node, agents)
+    const start = live && !r.onHold && host && store.has(host, Capability.forgeWrite1)
       ? () => void runIssueAction(r, async () => { planProblem.value = await startWorkIssue(store, r.node, host); }) : undefined;
     const lower = next ? () => void runIssueAction(r, () => setRowPlan(store, l, r, next.change, (why) => { planProblem.value = why; })) : undefined;
     return { start, lower, menu: () => [
@@ -342,11 +342,10 @@ export function lowerIssue(row: { priority?: ForgeItem["priority"]; onHold?: boo
 
 /** Both issue lists use the same start flow and check again after reading the issue. */
 export async function startWorkIssue(store: Store, node: LineageNode, host: string): Promise<string | null> {
-  const working = () => workingSession(node, Object.values(store.agents.peek()).flat());
-  if (working()) return null;
   const detail = await store.link.call("forge/issue", { node }, host);
-  if (working() || detail.item.state !== "open" || detail.item.onHold) return null;
+  if (detail.item.state !== "open" || detail.item.onHold) return null;
   if (!detail.start || !detail.item.folder) return "No folder on this machine can start an agent for this issue.";
+  if (hasActiveSession(detail.start.worksOn ?? [], Object.values(store.agents.peek()).flat())) return null;
   return offerStart(store, host, detail.item.folder, detail.start);
 }
 

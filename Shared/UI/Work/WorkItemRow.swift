@@ -42,7 +42,7 @@ struct WorkItemRow: View {
         } else {
             detail = WorkLook.rowLine(row, compact: true)
         }
-        PaperRow(title, place: number ?? (issue ? nil : repo), detail: detail, size: .reading,
+        return PaperRow(title, place: number ?? (issue ? nil : repo), detail: detail, size: .reading,
                  state: stateWords, startsWithState: waits,
                  placeOnDetail: number == nil, titleLines: 2) {
             lead

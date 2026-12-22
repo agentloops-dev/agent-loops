@@ -17,6 +17,14 @@ public enum WorkSessions {
         return agents.filter { a in a.state.holdsRuntime && a.workRefWords().contains(label) }.max(by: before)
     }
 
+    /// A start uses the full forge identity, including the repository and forge instance.
+    public static func hasActiveSession(on refs: [SessionRefInput], in agents: [Agent]) -> Bool {
+        let keys = Set(refs.map(\.key))
+        return !keys.isEmpty && agents.contains { agent in
+            agent.state.holdsRuntime && (agent.worksOn ?? []).contains { keys.contains($0.ref.key) }
+        }
+    }
+
     /// The session that works on each item now, by the item's label (#9469): one pass over the sessions, so a list
     /// finds each row's by `itemLabel` and does not read every session a row. The same session `workingSession` finds.
     public static func working(_ agents: [Agent]) -> [String: Agent] {

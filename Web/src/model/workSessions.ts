@@ -30,6 +30,14 @@ export function workingSession(node: LineageNode, agents: readonly Agent[]): Age
   return bestSession(agents, itemLabel(node), (a) => a.state === "waitingOnUser" ? 2 : holdsRuntime(a.state) ? 1 : 0);
 }
 
+/** A start uses the full forge identity, including the repository and forge instance. */
+export function hasActiveSession(refs: readonly SessionRefInput[], agents: readonly Agent[]): boolean {
+  const key = ({ key: k }: SessionRefInput) => JSON.stringify([k.provider, k.instance, k.scopeKind, k.scopeID, k.itemKind, k.itemID]);
+  const keys = new Set(refs.map(key));
+  return keys.size > 0 && agents.some((agent) => holdsRuntime(agent.state) &&
+    agent.worksOn?.some(({ ref }) => keys.has(key(ref))));
+}
+
 /** A row's session in words (#5453): "Working", or "Needs you" when it waits on a person. */
 export const workingWords = (state: AgentState) => state === "waitingOnUser" ? "Needs you" : "Working";
 

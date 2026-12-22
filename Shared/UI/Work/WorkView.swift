@@ -375,7 +375,7 @@ private struct WorkRowsList: View {
               model.forgeWrites(on: host) else { return .init() }
         let sets = list.setsPriority(row, model: model)
         let next = WorkIssueActions.lower(row.priority, held: row.onHold, canSetPriority: sets.priority, canHold: sets.hold)
-        let canStart = !row.onHold && list.working[WorkSessions.itemLabel(row.node)] == nil
+        let canStart = !row.onHold
         return WorkIssueActions(start: canStart ? { start(row, on: host) } : nil,
                                 lowerTitle: next?.title, lower: next.map { step in
             {

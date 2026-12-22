@@ -28,6 +28,18 @@ test("a row's session is a live one on the item, one that needs you first", () =
   assert.equal(s.workingWords("waitingOnUser"), "Needs you");
 });
 
+test("starting work matches the full issue identity", () => {
+  const running = agent("running", ["#42"], "running");
+  const [work] = running.worksOn;
+  const target = work.ref;
+  const withKey = (patch) => ({ key: { ...target.key, ...patch } });
+  assert.equal(s.hasActiveSession([target], [running]), true);
+  assert.equal(s.hasActiveSession([withKey({ scopeID: "another/repo" })], [running]), false);
+  assert.equal(s.hasActiveSession([withKey({ instance: "github.example" })], [running]), false);
+  assert.equal(s.hasActiveSession([withKey({ itemKind: "pullRequest" })], [running]), false);
+  assert.equal(s.hasActiveSession([target], [{ ...running, state: "stopped" }]), false);
+});
+
 test("Work lists Releases after Pull requests", () => {
   // Docs and Messages are in Work since #5267.
   assert.deepEqual(nav.navPages.work.map((p) => p.title), ["Docs", "Messages", "Issues", "Autopilot", "Pull requests", "Releases", "Deploys"]);
