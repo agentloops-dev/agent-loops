@@ -31,7 +31,6 @@ const CapAutoMachine1 = "auto-machine/1"
 const CapAutoContinuation1 = "auto.continuation/1"
 const CapAutoWeights1 = "auto.weights/1"
 const CapAuto1 = "auto/1"
-const CapAutopilotLeadPlacement1 = "autopilot.lead-placement/1"
 const CapAutopilot2 = "autopilot/2"
 const CapBackupsStore1 = "backups.store/1"
 const CapBackups1 = "backups/1"
@@ -316,9 +315,6 @@ const CapUser8 = "user/8"
 const CapVelocity1 = "velocity/1"
 const CapViews1 = "views/1"
 const CapWake1 = "wake/1"
-const CapWorkLeadMigration1 = "work.lead-migration/1"
-const CapWorkLeadTargets1 = "work.lead-targets/1"
-const CapWorkLeadTargets2 = "work.lead-targets/2"
 const CapWorkflowBroadcasts1 = "workflow-broadcasts/1"
 const CapWorkflow1 = "workflow/1"
 const CapWorkflows1 = "workflows/1"
@@ -374,7 +370,6 @@ var HostCapabilities = pairs([][2]string{
 	{"agents/setSandbox", "agents/1"},
 	{"agents/setUnread", "agents/1"},
 	{"agents/start", "agents/2"},
-	{"agents/startAutopilotLead", "autopilot.lead-placement/1"},
 	{"agents/startNow", "agents.start-now/1"},
 	{"agents/stop", "agents/1"},
 	{"agents/stopBackground", "agents/1"},
@@ -749,10 +744,6 @@ var HostCapabilities = pairs([][2]string{
 	{"wake/set", "wake/1"},
 	{"wake/settings", "wake/1"},
 	{"wake/state", "wake/1"},
-	{"work/confirm-lead", "work.lead-migration/1"},
-	{"work/lead", "work.lead-targets/1"},
-	{"work/set-issue-lead-autopilot", "work.lead-migration/1"},
-	{"work/start-lead", "work.lead-targets/2"},
 	{"workflows/approve", "workflows/1"},
 	{"workflows/archive", "workflows/1"},
 	{"workflows/delete", "workflows/1"},
@@ -1003,7 +994,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"machine/accounts", "machine.accounts/2"},
 	{"machine/capacity", "auto-machine/1"},
 	{"machine/hello", "machine/1"},
-	{"machine/leadTargets", "work.lead-targets/1"},
 	{"machine/lockAdd", "host.lock/2"},
 	{"machine/lockAgain", "host.lock/4"},
 	{"machine/lockJoin", "host.lock/2"},
@@ -1075,7 +1065,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"machines/setupDeliver", "machines.setup-deliver/1"},
 	{"machines/sshHosts", "machines/1"},
 	{"machines/start", "machines/1"},
-	{"machines/startAutopilotLead", "autopilot.lead-placement/1"},
 	{"machines/startEnroll", "machines/1"},
 	{"machines/startSession", "sessions.on-machine/2"},
 	{"machines/stop", "machines/1"},

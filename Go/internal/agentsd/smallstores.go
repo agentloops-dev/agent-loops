@@ -48,7 +48,6 @@ func (d *Daemon) sweepSmallStores(now time.Time) {
 	d.sweepCatalogItems(now, gone)
 	d.sweepAccountHomes(now)
 	d.sweepViewCatalogs()
-	d.sweepLeadTargets()
 	if d.autopilotLogFile != nil {
 		if n, err := d.autopilotLogFile.sweep(now); err != nil {
 			log.Printf("retention: autopilot activity: %v", err)

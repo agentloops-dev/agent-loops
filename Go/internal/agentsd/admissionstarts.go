@@ -24,8 +24,6 @@ type pendingAdmissionStart struct {
 	Starter *wire.UUID             `json:"starter,omitempty"`
 	Owner   wire.SessionLabelOwner `json:"owner"`
 	Actor   *wire.AuditActor       `json:"actor,omitempty"`
-	// LeadTarget is what the session leads, when work/start-lead reserved it (#8105).
-	LeadTarget *wire.LeadTarget `json:"leadTarget,omitempty"`
 	// Wait is why it waits, as the last reservation answered: what its row says while it
 	// is open (#8343). Empty until a reservation has answered.
 	Wait string `json:"wait,omitempty"`
@@ -316,8 +314,7 @@ func (d *Daemon) retryAdmissionStart(start pendingAdmissionStart) error { //noli
 			return &Error{Code: wire.FailureNotAllowed, Message: why}
 		}
 	}
-	_, err := d.startFor(start.Request, startedBy{agent: start.Starter, owner: start.Owner, actor: start.Actor, pending: &start, queued: a,
-		leadTarget: start.LeadTarget})
+	_, err := d.startFor(start.Request, startedBy{agent: start.Starter, owner: start.Owner, actor: start.Actor, pending: &start, queued: a})
 	return err
 }
 
@@ -387,12 +384,12 @@ func (d *Daemon) identifyAdmissionStart(a *wire.Agent, request *wire.StartReques
 		a.ID = by.pending.ID
 		return *by.pending
 	}
-	if by.replaces == nil && by.queued == nil && by.id == nil && request.RequestID != nil &&
+	if by.replaces == nil && by.queued == nil && request.RequestID != nil &&
 		records.IsUUID(string(*request.RequestID)) && d.hasProjectAdmission(folderPath(a)) {
 		a.ID = d.admissionStartID(*request.RequestID)
 	}
 	return pendingAdmissionStart{ID: a.ID, At: time.Now().UTC(), Request: *request,
-		Starter: by.agent, Owner: by.owner, Actor: by.actor, LeadTarget: by.leadTarget}
+		Starter: by.agent, Owner: by.owner, Actor: by.actor}
 }
 
 // saveAdmittedStart keeps the admission and parent locks through the durable save.

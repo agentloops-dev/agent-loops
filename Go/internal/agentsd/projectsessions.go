@@ -108,7 +108,6 @@ var sessionMethods = map[string]sessionKind{
 	wire.CallViewsLog.Name:                   sessionAgentID,
 	wire.CallViewsRead.Name:                  sessionAgentID,
 	wire.CallViewsShow.Name:                  sessionAgentID,
-	wire.CallWorkConfirmLead.Name:            sessionField,
 }
 
 // sessionAsk is what the methods of sessionMethods say of their session.

@@ -1,16 +1,16 @@
 import Foundation
 
-/// A lead's sidebar row (#3270, spec 3265): a lead (the Lead persona or a lead target, #9860) that works on an epic shows
+/// A lead's sidebar row (#3270, spec 3265): a lead (the Lead persona, #9860) that works on an epic shows
 /// the epic's progress after its title, "Work pages lead · 5/7", as the web page's
 /// `model/leadProgress.ts`. The epic is the issue the session works on (from Lineage); the figures are its plan's children closed of all of them, as the Plan section's header.
 public enum LeadProgress {
-    /// The persona that makes a session a lead (the `lead` skill's "Starting a lead").
+    /// The persona that made a session a lead. No new lead starts (#10153); old ones keep it.
     public static let persona = "lead"
 
-    /// Whether a session is a lead: it has the Lead persona or a lead target (#9860), as the
-    /// daemon's `isLead` (#9857). Labels never make a lead.
+    /// Whether a session is a lead: it has the Lead persona (#9860), as the daemon's `isLead`
+    /// (#9857). Labels never make a lead.
     public static func isLead(_ agent: Agent) -> Bool {
-        agent.persona == persona || agent.leadTarget != nil
+        agent.persona == persona
     }
 
     /// What a lead's progress is asked again at: its state and work ref revision, which change each time it

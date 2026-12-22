@@ -206,10 +206,6 @@ func (s *Store) load(id string) (*wire.Agent, bool, error) {
 	}
 	a.ID = wire.UUID(strings.ToUpper(string(a.ID)))
 	changed := FillFolder(&a, b)
-	if a.LeadTarget != nil && a.LeadTarget.Kind != "issue" {
-		a.LeadTarget = nil
-		changed = true
-	}
 	// A record from before session labels were removed (#9848) is saved again without
 	// them, unless its refs are still to be made from them (TakeLegacyLabels).
 	if labels, had := legacyLabels(b); had {
