@@ -69,12 +69,13 @@ export function ContextMeter({ agent, costs }: { agent: Agent; costs: CostState 
   const fraction = usage && usage.size > 0 ? Math.min(1, usage.used / usage.size) : undefined;
   const amounts = Object.entries(agent.costToDate ?? {}).sort(([a], [b]) => a.localeCompare(b))
     .map(([currency, value]) => new Intl.NumberFormat(undefined, { style: "currency", currency }).format(value)).join(" · ");
-  const cost = amounts || (usage?.cost ? new Intl.NumberFormat(undefined, { style: "currency", currency: usage.cost.currency }).format(usage.cost.amount)
-    : !costIsUnmeasured(agent) ? "$0.00" : null);
+  const latest = usage?.cost ?? agent.lastTurnUsage?.cost;
+  const cost = amounts || (latest ? new Intl.NumberFormat(undefined, { style: "currency", currency: latest.currency }).format(latest.amount) : null);
   // On an org account a figure is the runtime's list price, and says so (#999, FR-025).
-  const shown = cost === null ? tokenFigure(agent, costs?.limits) ?? "Not measured" : priced(agent, cost);
+  const shown = cost === null ? (costIsUnmeasured(agent) ? tokenFigure(agent, costs?.limits) : null) : priced(agent, cost);
+  if (shown === null && fraction === undefined) return null;
   return <span class="context-meter" title={fraction === undefined ? "Cost reported by the runtime" : `${usage!.used.toLocaleString()} of ${usage!.size.toLocaleString()} tokens`}>
-    {fraction !== undefined && <span class={`context-ring${fraction >= .85 ? " close" : ""}`} style={{ /* design-token-ignore inline-style: The ring follows the fraction of context used. */ "--used": `${fraction * 100}%` }} aria-label={`${Math.round(fraction * 100)}% context used`} />}
+    {fraction !== undefined && <span class={`context-ring${fraction >= .85 ? " close" : ""}`} style={{ /* design-token-ignore inline-style: The ring follows the fraction of context used. */ "--used": `${fraction * 100}%` }} role="img" aria-label={`${Math.round(fraction * 100)}% context used`} />}
     {shown}
   </span>;
 }

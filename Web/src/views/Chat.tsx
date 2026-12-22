@@ -843,6 +843,7 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
               })}
             </div>
           ) : undefined}
+          context={agent && <ContextMeter agent={agent} costs={store.costs.value[host]} />}
           runtime={agent && (
             // Its runtime said, its options behind the same words as New Session's (#10093).
             <>
@@ -872,7 +873,6 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
                       onChange={(choice) => void store.setAgentSandbox(host, agent.id, choice)} />} />
                 </div>
               </details>
-              <ContextMeter agent={agent} costs={store.costs.value[host]} />
             </>
           )}>
         </Prompt>

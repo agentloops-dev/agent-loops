@@ -57,10 +57,12 @@ struct PromptBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // Its work refs and Charge to over the field, as New Session has them (#10093).
+            // Work refs, context and Charge to above the field.
             HStack(spacing: Paper.Space.s) {
                 SessionWorkPills(refs: (agent.worksOn ?? []).map(\.ref), compact: true)
                 Spacer(minLength: 0)
+                ContextMeter(agent: agent)
+                    .layoutPriority(1)
                 if isShowingEverything { chargeChip }
             }
             // Show why the session waits for a place (#8318).
@@ -613,11 +615,6 @@ struct PromptBar: View {
                            setBy: model.sandboxSettings.setBy) { choice in
                 Task { await model.setAgentSandbox(agent.id, choice) }
             }
-            // What it has used, beside how it thinks.
-            ContextMeter(agent: agent)
-                .padding(.horizontal, Paper.Space.m)
-                .padding(.vertical, Paper.Space.xs)
-                .paperPill()
         }
     }
 

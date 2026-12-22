@@ -929,9 +929,7 @@ private struct ChatMenu: View, Equatable {
     }
 }
 
-/// How full the agent's context is, and what it has cost. The size is as reported and
-/// never estimated, so a runtime that sends none shows no ring; the cost is always
-/// shown, falling back to zero, so the figure never disappears mid-session.
+/// The agent's reported context and cost, or tokens under an applicable limit.
 struct ContextMeter: View {
     @Environment(RemoteModel.self) private var model
     let agent: Agent
@@ -951,25 +949,23 @@ struct ContextMeter: View {
                 .frame(width: 12, height: 12)
                 .accessibilityLabel(label(usage))
             }
-            Text(cost)
-                .monospacedDigit()
-                .foregroundStyle((isCloseToItsLimit ? StateTint.failure : .none)
-                                    .style(or: .secondary))
+            if let cost {
+                Text(cost)
+                    .monospacedDigit()
+                    .foregroundStyle((isCloseToItsLimit ? StateTint.failure : .none)
+                                        .style(or: .secondary))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .appText(.fine)
     }
 
-    /// The running total and what is left of the limit, matching the window exactly.
-    ///
-    /// Until the first turn ends there is no total, so the figure the runtime quotes
-    /// mid-turn stands in — still its own number — and before anything has been
-    /// priced at all, a plain zero. A runtime that reports no price is named as
-    /// unmeasured rather than shown as within a limit it cannot be held to.
-    private var cost: String {
-        if agent.costIsUnmeasured { return agent.tokenFigure(under: model.costLimits) ?? "Not measured" }
-        let spent = Cost.total(of: agent.costToDate)
-            ?? (agent.usage?.cost?.amount ?? 0)
-                .money(in: agent.usage?.cost?.currency ?? "USD")
+    /// The running total and what is left of the limit, as on the Mac.
+    private var cost: String? {
+        if agent.costIsUnmeasured { return agent.tokenFigure(under: model.costLimits) }
+        let latest = agent.usage?.cost ?? agent.lastTurnUsage?.cost
+        guard let spent = Cost.total(of: agent.costToDate) ?? latest.map({ $0.amount.money(in: $0.currency) })
+        else { return nil }
         // On an org account the figure is the runtime's list price, and says so (#999).
         guard let ceiling = agent.ceiling(under: model.costLimits) else { return agent.priced(spent) }
         return agent.priced("\(spent) of \(ceiling.amount.formatted(.currency(code: ceiling.currency)))")

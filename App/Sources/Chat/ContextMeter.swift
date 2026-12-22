@@ -3,15 +3,8 @@ import SwiftUI
 
 /// How full an agent's context is, and what it has cost.
 ///
-/// The runtimes send this several times a turn and 001 dropped every one. A full
-/// context is the most common reason an agent starts behaving oddly, and there is no
-/// other way to see it coming. A runtime that sends no size shows no ring: the size is
-/// as reported and never estimated.
-///
-/// The cost is the other way about. It is always shown, because a figure that comes
-/// and goes is one you stop trusting, and the row it sits in is the only place to look
-/// for it. Every number in it is the runtime's own; the only thing the app supplies is
-/// the zero before anything has been priced.
+/// The ring uses the reported context size. The cost uses the session total or
+/// the latest reported price. A token figure can stand in when a token limit applies.
 struct ContextMeter: View {
     @Environment(AppModel.self) private var model
     let agent: Agent
@@ -22,17 +15,15 @@ struct ContextMeter: View {
                 meter(usage, fraction)
                     .help(helpText(usage))
             }
-            Text(cost)
-                .appText(.fine)
-                .monospacedDigit()
-                // Colour means the limit is about to bite, on the app's one existing
-                // threshold rather than a second number for readers to learn.
-                .foregroundStyle((isCloseToItsLimit ? StateTint.failure : .none)
-                                    .style(or: .secondary))
-                .help(costHelp)
-                // Never cut (#9205): "Not measured" cut to "No" read as an answer. The
-                // prompt bar's row scrolls sideways, so a narrow window moves it out of view.
-                .fixedSize()
+            if let cost {
+                Text(cost)
+                    .appText(.fine)
+                    .monospacedDigit()
+                    .foregroundStyle((isCloseToItsLimit ? StateTint.failure : .none)
+                                        .style(or: .secondary))
+                    .help(costHelp)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -92,20 +83,11 @@ struct ContextMeter: View {
     /// The session's running total, per currency: two currencies are two numbers
     /// rather than one nobody could check.
     ///
-    /// Always shown, so the figure never disappears mid-session and leaves the row
-    /// shuffling about. Until the first turn ends there is no total, so the figure the
-    /// runtime quotes mid-turn stands in — still the runtime's own number, still
-    /// unconverted — and before anything has been priced at all, a plain zero.
-    private var cost: String {
-        // The worst failure available here is a reader believing an agent is covered
-        // by a limit that cannot touch it. A runtime that reports no price is named
-        // as such, never shown as a zero and never given a headroom.
-        if agent.costIsUnmeasured { return agent.tokenFigure(under: limits) ?? "Not measured" }
-        let spent = Cost.total(of: agent.costToDate)
-            ?? (agent.usage?.cost?.amount ?? 0)
-                .money(in: agent.usage?.cost?.currency ?? "USD")
-        // `$0.42 of $2.00`, and nothing extra when there is no limit — a figure that
-        // comes and goes is one you stop trusting.
+    private var cost: String? {
+        if agent.costIsUnmeasured { return agent.tokenFigure(under: limits) }
+        let latest = agent.usage?.cost ?? agent.lastTurnUsage?.cost
+        guard let spent = Cost.total(of: agent.costToDate) ?? latest.map({ $0.amount.money(in: $0.currency) })
+        else { return nil }
         // On an org account the figure is the runtime's list price, and says so (#999).
         guard let ceiling = agent.ceiling(under: limits) else { return agent.priced(spent) }
         return agent.priced("\(spent) of \(ceiling.amount.formatted(.currency(code: ceiling.currency)))")
