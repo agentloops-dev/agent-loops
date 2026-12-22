@@ -51,7 +51,12 @@ type Front struct {
 
 // Serve reads in until it ends and writes to out, then stops the server behind it.
 func (f *Front) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
+	references := mcpevents.ProjectReferences{Source: f.Events, List: eventsList, Scope: "repo", Provider: "azuredevops"}
+	if endpoint, ok := f.Events.AzureDevOps.(*RealAzureDevOps); ok {
+		references.Site = endpoint.Base
+	}
 	front := mcpevents.Front{Events: f.Events, List: eventsList, Upstream: f.Upstream,
+		BetaList: references.Describe, BetaPoll: references.Poll,
 		Name: "azuredevops-mcp", Title: "Azure DevOps", Version: f.Version, Instructions: Instructions}
 	return front.Serve(ctx, in, out)
 }
