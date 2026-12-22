@@ -277,7 +277,7 @@ function ProjectPollingConnectors({ store, project, sourceRevision, health, refr
               onInput={(e) => setEditing({ ...editing, name: e.currentTarget.value })} />
           </label>
           <label class="field">{isChat ? "Space" : "IMAP server"}
-            <input value={editing.definition.endpoint} placeholder={isChat ? "spaces/…" : "imaps://imap.example.com"}
+            <input value={editing.definition.endpoint} placeholder={isChat ? "spaces/…" : "imap.example.com"}
               disabled={busy} required
               onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, endpoint: e.currentTarget.value } })} />
           </label>

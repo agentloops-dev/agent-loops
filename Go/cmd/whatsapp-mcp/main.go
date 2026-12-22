@@ -63,10 +63,7 @@ func run() int {
 	if _, err := account(); err == nil {
 		inbox.Start(ctx)
 	}
-	front := &whatsappmcp.Front{
-		Events:   &whatsappmcp.Events{Inbox: inbox, Context: ctx},
-		Upstream: whatsappmcp.NewServer(buildinfo.Version, meta, inbox), Version: buildinfo.Version, Logger: logger,
-	}
+	front := whatsappmcp.NewFront(buildinfo.Version, &whatsappmcp.Events{Inbox: inbox, Context: ctx}, whatsappmcp.NewServer(buildinfo.Version, meta, inbox))
 	// A signal ends it at once: the front would otherwise wait on stdin.
 	go func() {
 		<-ctx.Done()

@@ -1,10 +1,6 @@
 package googlechatmcp
 
 import (
-	"context"
-	"io"
-	"log/slog"
-
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -38,22 +34,14 @@ func NewServer(version string, e *Events) *mcp.Server {
 	return server
 }
 
-// Front serves one client over stdio (mcpevents.Front).
-type Front struct {
-	Events   *Events
-	Upstream *mcp.Server
-	Version  string
-	Logger   *slog.Logger
-}
-
-// Serve reads in until it ends and writes to out, then stops the server behind it.
-func (f *Front) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
-	front := mcpevents.Front{Events: f.Events, List: eventsList, Upstream: f.Upstream,
-		Name: "googlechat-mcp", Title: "Google Chat", Version: f.Version, Instructions: Instructions}
-	if f.Events.project != nil {
+// NewFront configures the shared stdio front for this provider.
+func NewFront(version string, events *Events, upstream *mcp.Server) *mcpevents.Front {
+	front := mcpevents.Front{Events: events, List: eventsList, Upstream: upstream,
+		Name: "googlechat-mcp", Title: "Google Chat", Version: version, Instructions: Instructions}
+	if events.project != nil {
 		front.List = func() map[string]any { return map[string]any{"events": []any{}} }
-		front.BetaList, front.BetaPoll = projectEventsList, f.Events.pollProjectMessages
+		front.BetaList, front.BetaPoll = projectEventsList, events.pollProjectMessages
 		front.Instructions = "Poll message references for one project space from its dedicated subscription."
 	}
-	return front.Serve(ctx, in, out)
+	return &front
 }

@@ -23,7 +23,7 @@ func TestTheFrontAddsEventsToTheOfficialServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	front := &Front{Events: &Events{GitHub: newFake()}, Upstream: upstream, Version: "test", Logger: logger}
+	front := NewFront("test", &Events{GitHub: newFake()}, upstream)
 	clientIn, frontOut := io.Pipe()
 	frontIn, clientOut := io.Pipe()
 	served := make(chan error, 1)

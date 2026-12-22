@@ -251,8 +251,7 @@ func TestTheFrontOffersTheEventsAndTools(t *testing.T) {
 	f := newFakeGoogle(t)
 	g := f.google()
 	ev := &Events{Inbox: NewInbox(g, nil), Context: ctx}
-	front := &Front{Events: ev, Upstream: NewServer("test", ev), Version: "test",
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	front := NewFront("test", ev, NewServer("test", ev))
 	clientIn, frontOut := io.Pipe()
 	frontIn, clientOut := io.Pipe()
 	go func() { _ = front.Serve(ctx, frontIn, frontOut); _ = frontOut.Close() }()

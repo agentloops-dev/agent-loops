@@ -46,10 +46,7 @@ func run() int {
 	inbox := slackmcp.NewInbox()
 	listener := &slackmcp.Listener{Workspace: workspace, Inbox: inbox, Logger: logger}
 	go listener.Run(ctx)
-	front := &slackmcp.Front{
-		Events:   &slackmcp.Events{Workspace: workspace, Inbox: inbox, Listener: listener},
-		Upstream: slackmcp.NewServer(buildinfo.Version, workspace), Version: buildinfo.Version, Logger: logger,
-	}
+	front := slackmcp.NewFront(buildinfo.Version, &slackmcp.Events{Workspace: workspace, Inbox: inbox, Listener: listener}, slackmcp.NewServer(buildinfo.Version, workspace))
 	// A signal ends it at once: the front would otherwise wait on stdin.
 	go func() {
 		<-ctx.Done()

@@ -253,8 +253,7 @@ func TestTheFrontOffersTheEventsAndTools(t *testing.T) {
 	f := newFakeMeta(t)
 	m := f.meta()
 	inbox := NewInbox(f.accountFunc(), nil)
-	front := &Front{Events: &Events{Inbox: inbox, Context: ctx}, Upstream: NewServer("test", m, inbox), Version: "test",
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	front := NewFront("test", &Events{Inbox: inbox, Context: ctx}, NewServer("test", m, inbox))
 	clientIn, frontOut := io.Pipe()
 	frontIn, clientOut := io.Pipe()
 	go func() { _ = front.Serve(ctx, frontIn, frontOut); _ = frontOut.Close() }()

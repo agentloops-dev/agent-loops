@@ -22,7 +22,7 @@ func TestProjectChatPollAcknowledgesOnlyTheCommittedCursor(t *testing.T) {
 	if err := events.UseProjectMessagePolling("spaces/AAA"); err != nil {
 		t.Fatal(err)
 	}
-	front := &Front{Events: events, Upstream: NewServer("test", events), Version: "test"}
+	front := NewFront("test", events, NewServer("test", events))
 	read, output := io.Pipe()
 	input, write := io.Pipe()
 	go func() { _ = front.Serve(ctx, input, output); _ = output.Close() }()

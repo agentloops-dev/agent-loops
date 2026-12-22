@@ -63,10 +63,7 @@ func run() int {
 			return 1
 		}
 	}
-	front := &googlechatmcp.Front{
-		Events:   events,
-		Upstream: googlechatmcp.NewServer(buildinfo.Version, events), Version: buildinfo.Version, Logger: logger,
-	}
+	front := googlechatmcp.NewFront(buildinfo.Version, events, googlechatmcp.NewServer(buildinfo.Version, events))
 	// A signal ends it at once: the front would otherwise wait on stdin.
 	go func() {
 		<-ctx.Done()

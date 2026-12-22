@@ -1,10 +1,6 @@
 package emailmcp
 
 import (
-	"context"
-	"io"
-	"log/slog"
-
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -33,18 +29,11 @@ func NewServer(version string, m *Mailbox) *mcp.Server {
 	return server
 }
 
-// Front serves one client over stdio (mcpevents.Front).
-type Front struct {
-	Events   *Events
-	Upstream *mcp.Server
-	Version  string
-	Logger   *slog.Logger
-}
-
-// Serve reads in until it ends and writes to out, then stops the server behind it.
-func (f *Front) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
-	front := mcpevents.Front{Events: f.Events, List: eventsList, Upstream: f.Upstream,
-		BetaList: betaEventsList, BetaPoll: f.Events.pollBeta,
-		Name: "email-mcp", Title: "Email", Version: f.Version, Instructions: Instructions}
-	return front.Serve(ctx, in, out)
+// NewFront serves the mailbox tools and both event protocols over stdio.
+func NewFront(version string, events *Events) *mcpevents.Front {
+	return &mcpevents.Front{
+		Events: events, List: eventsList, Upstream: NewServer(version, events.Mailbox),
+		BetaList: betaEventsList, BetaPoll: events.pollBeta,
+		Name: "email-mcp", Title: "Email", Version: version, Instructions: Instructions,
+	}
 }

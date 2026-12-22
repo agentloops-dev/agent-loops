@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"log/slog"
 	"reflect"
 	"strings"
 	"testing"
@@ -26,11 +25,10 @@ func equal(t *testing.T, got, want any, what string) {
 func TestTheFrontOffersEventsAndTheIssuesView(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	fake := &fakeJira{}
 	upstream := NewServer("test")
 	AddViews(upstream, fakeViews{})
-	front := &Front{Events: &Events{Jira: fake}, Upstream: upstream, Version: "test", Logger: logger}
+	front := NewFront("test", &Events{Jira: fake}, upstream)
 	clientIn, frontOut := io.Pipe()
 	frontIn, clientOut := io.Pipe()
 	served := make(chan error, 1)
