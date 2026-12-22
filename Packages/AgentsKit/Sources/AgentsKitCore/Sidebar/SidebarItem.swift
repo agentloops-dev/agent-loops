@@ -74,6 +74,9 @@ public enum SidebarItem: Hashable, Sendable {
     /// and Start, Stop and Delete… on many, from **All Machines** at the foot of the Machines group.
     /// Core: the Remote's page is #5568, and until then nothing opens it there.
     case allMachines
+    /// Every project's workflows on the list page pattern (#10015), from the new main window's
+    /// Workflows row. The Mac's only until the port (#10020).
+    case allWorkflows
     /// A folder's MCP servers (#753), under its folder when its `.agents/mcp.json` has any.
     case folderMCPServers(FolderKey)
     /// The project artifact list on the Mac (#5958).

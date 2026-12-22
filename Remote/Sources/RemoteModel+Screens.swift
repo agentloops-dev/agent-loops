@@ -132,8 +132,9 @@ extension RemoteModel {
                 // The Achievements page (#4116), Velocity (#4758) and Cycle time (#6648).
                 openActivity = newValue
             case .tokens, .time, .archivedSessions, .archivedWorkflows,
-                 .folderMCPServers, .allMachines, .projectArtifacts, .card:
-                // Tokens, Time and a folder's connectors are Mac + web (#2798).
+                 .folderMCPServers, .allMachines, .allWorkflows, .projectArtifacts, .card:
+                // Tokens, Time and a folder's connectors are Mac + web (#2798). Workflows' list
+                // page is the Mac's main window's until its port (#10020).
                 // The Machines page comes to the Remote in #5568. A card (#8951) is the Mac's.
                 break
             }
