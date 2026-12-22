@@ -235,6 +235,7 @@ const CapPresence1 = "presence/1"
 const CapProcesses1 = "processes/1"
 const CapProjectScope1 = "project.scope/1"
 const CapProjectsBoards1 = "projects.boards/1"
+const CapProjectsConnectors1 = "projects.connectors/1"
 const CapProjectsRepository1 = "projects.repository/1"
 const CapProjectsSessions1 = "projects.sessions/1"
 const CapProjects1 = "projects/1"
@@ -1142,12 +1143,14 @@ var ControlCapabilities = pairs([][2]string{
 	{"pool/delete", "pools/1"},
 	{"pool/list", "pools/1"},
 	{"pool/set", "pools/1"},
+	{"projects/connectors", "projects.connectors/1"},
 	{"projects/joined", "projects/1"},
 	{"projects/list", "projects/1"},
 	{"projects/remove", "projects/1"},
 	{"projects/sessions", "projects.sessions/1"},
 	{"projects/set", "projects/1"},
 	{"projects/setBoards", "projects.boards/1"},
+	{"projects/setConnector", "projects.connectors/1"},
 	{"projects/setRepository", "projects.repository/1"},
 	{"projects/setSlot", "projects/1"},
 	{"providers/add", "providers/1"},

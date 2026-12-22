@@ -881,6 +881,7 @@ func (d *Daemon) connectorSetup(ctx context.Context, folder string, reading wire
 
 	out := connectorSetupHead(folder, &f, &conn, connected, usable, rec)
 	out.Slots = append(out.Slots, connectorSetupForgeSlots(sources, skipped, rec)...)
+	out.ProjectConnectors = d.projectConnectorHealth(folder)
 	if id, tools, known := d.folderProject(folder); id != "" {
 		out.Project = &id
 		if known {

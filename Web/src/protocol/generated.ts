@@ -4578,6 +4578,8 @@ export interface ConnectorSetup {
   events: ConnectorEvents;
   /** Slots that read or were skipped, of the four. */
   done: number;
+  /** States of this project's connectors on the folder's machine. */
+  projectConnectors?: ProjectConnectorHealth[];
   /**
    * The folder's project id (#2669), whose owner or an admin sets Tasks, Code review and CI for
    * every folder in it. Absent when the folder is in no project.
@@ -15165,6 +15167,44 @@ export interface ProjectBoardsSet {
   boards: ProjectBoard[];
 }
 
+/** A project connector at one revision. A machine approves the current revision before use. */
+export interface ProjectConnector {
+  name: string;
+  revision: number;
+  definition: ProjectConnectorDefinition;
+}
+
+/**
+ * A project connector's non-secret settings. Credentials are names in the machine's secret store.
+ */
+export interface ProjectConnectorDefinition {
+  kind: "email";
+  endpoint: string;
+  userSecret: string;
+  passwordSecret: string;
+}
+
+/** A project connector's approval and credential status on one machine. */
+export interface ProjectConnectorHealth {
+  name: string;
+  state: "waiting" | "denied" | "missingSecret" | "ready" | "offline";
+  missingSecrets?: string[];
+}
+
+/**
+ * Set a project connector. A revision of zero creates an entry. Omit the definition to remove it.
+ */
+export interface ProjectConnectorSet {
+  project: string;
+  name: string;
+  revision: number;
+  definition?: ProjectConnectorDefinition;
+}
+
+export interface ProjectConnectors {
+  connectors: ProjectConnector[];
+}
+
 /** The organisation and project authority for the delivery. */
 export interface ProjectDeliveryScope {
   organisationId: string;
@@ -15408,6 +15448,8 @@ export interface ProjectSlotSet {
 
 /** One project's slots, as a machine gets them (#2669). */
 export interface ProjectTools {
+  /** Connector definitions for the project's member machines, with secret names only. */
+  connectors?: ProjectConnector[];
   id: string;
   name: string;
   slots: ProjectSlot[];
@@ -22873,10 +22915,12 @@ export interface Methods {
   "preferences/set": { params: Record<string, JSONValue>; result: Record<string, JSONValue> };
   "presence/report": { params: PresenceReport; result: Empty };
   "processes/list": { params: Empty; result: ProcessesState };
+  "projects/connectors": { params: ProjectScope; result: ProjectConnectors };
   "projects/list": { params: Empty; result: ProjectList };
   "projects/remove": { params: ProjectRequest; result: Empty };
   "projects/set": { params: ProjectSet; result: Project };
   "projects/setBoards": { params: ProjectBoardsSet; result: Project };
+  "projects/setConnector": { params: ProjectConnectorSet; result: ProjectConnectors };
   "projects/setRepository": { params: ProjectRepositorySet; result: Project };
   "projects/setSlot": { params: ProjectSlotSet; result: Project };
   "providers/add": { params: ProviderAdd; result: ProviderSummary };
@@ -23736,7 +23780,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ConnectorCodespacesRequest: { required: ["folder", "action"], optional: ["project", "id", "name"] },
   ConnectorEvents: { required: ["state", "names", "workflows"], optional: ["server", "message"] },
   ConnectorProof: { required: ["title"], optional: ["number", "outcome", "url", "at"] },
-  ConnectorSetup: { required: ["folder", "slots", "events", "done"], optional: ["repository", "forge", "site", "repositoryURL", "connection", "installed", "installURL", "repositories", "project", "projectName"] },
+  ConnectorSetup: { required: ["folder", "slots", "events", "done"], optional: ["repository", "forge", "site", "repositoryURL", "connection", "installed", "installURL", "repositories", "projectConnectors", "project", "projectName"] },
   ConnectorSetupRequest: { required: ["folder"], optional: ["project", "reading"] },
   ConnectorSkipRequest: { required: ["folder", "slot", "skipped"], optional: ["project"] },
   ConnectorSlot: { required: ["slot", "choice", "state"], optional: ["proof", "readAt", "message", "repository", "fromProject", "servers", "docsServers", "messagingServers"] },
@@ -24492,6 +24536,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectAdmissionSummary: { required: ["preparing", "active", "available", "limits", "working", "total", "readAt"], optional: [] },
   ProjectBoard: { required: ["name", "url"], optional: ["forge", "key", "site"] },
   ProjectBoardsSet: { required: ["id", "boards"], optional: [] },
+  ProjectConnector: { required: ["name", "revision", "definition"], optional: [] },
+  ProjectConnectorDefinition: { required: ["kind", "endpoint", "userSecret", "passwordSecret"], optional: [] },
+  ProjectConnectorHealth: { required: ["name", "state"], optional: ["missingSecrets"] },
+  ProjectConnectorSet: { required: ["project", "name", "revision"], optional: ["definition"] },
+  ProjectConnectors: { required: ["connectors"], optional: [] },
   ProjectDeliveryScope: { required: ["organisationId", "projectId"], optional: [] },
   ProjectEventBatch: { required: ["scope", "source", "folderId", "generation", "batchId", "subscriptionId", "events"], optional: ["previousCursor", "cursor"] },
   ProjectEventCommitResult: { required: ["batchId"], optional: [] },
@@ -24521,7 +24570,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectSet: { required: ["name"], optional: ["id"] },
   ProjectSlot: { required: ["slot"], optional: ["forge", "repository", "site", "skipped"] },
   ProjectSlotSet: { required: ["id", "slot"], optional: ["value"] },
-  ProjectTools: { required: ["id", "name", "slots"], optional: ["boards"] },
+  ProjectTools: { required: ["id", "name", "slots"], optional: ["connectors", "boards"] },
   ProjectUsage: { required: ["range", "periods", "byFolder", "byRuntime", "byFeature", "byEpic", "today", "allTime", "folders", "runtimes"], optional: ["since", "csv"] },
   ProjectUsagePeriod: { required: ["at", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds"], optional: [] },
   ProjectUsageRequest: { required: ["project", "range"], optional: ["folders", "folder", "runtime", "exportCSV"] },

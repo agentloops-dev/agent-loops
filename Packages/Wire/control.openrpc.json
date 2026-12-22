@@ -6707,6 +6707,28 @@
       }
     },
     {
+      "name": "projects/connectors",
+      "description": "List the project's connector definitions.",
+      "x-capability": "projects.connectors/1",
+      "tags": [{"name": "web"}],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/core.schema.json#/definitions/ProjectScope"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/files.schema.json#/definitions/ProjectConnectors"
+        }
+      }
+    },
+    {
       "name": "projects/joined",
       "x-capability": "projects/1",
       "description": "A host, on its channel 0 (#2317): every folder it has and the project id each names. The control plane adopts the ids it does not know, and answers with those projects' slots (#2669).",
@@ -6844,6 +6866,28 @@
         "name": "result",
         "schema": {
           "$ref": "schema/files.schema.json#/definitions/Project"
+        }
+      }
+    },
+    {
+      "name": "projects/setConnector",
+      "description": "Set or remove an entry using its current revision.",
+      "x-capability": "projects.connectors/1",
+      "tags": [{"name": "web"}],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/files.schema.json#/definitions/ProjectConnectorSet"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/files.schema.json#/definitions/ProjectConnectors"
         }
       }
     },

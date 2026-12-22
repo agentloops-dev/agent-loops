@@ -37,6 +37,7 @@ type Project struct {
 	Boards     []wire.ProjectBoard
 	Repository *wire.ProjectRepository
 	Events     *ProjectEventState
+	Connectors []wire.ProjectConnector
 	Extra      Extra
 }
 
@@ -103,10 +104,11 @@ type projectJSON struct {
 	Boards     []wire.ProjectBoard     `json:"boards,omitempty"`
 	Repository *wire.ProjectRepository `json:"repository,omitempty"`
 	Events     *ProjectEventState      `json:"events,omitempty"`
+	Connectors []wire.ProjectConnector `json:"connectors,omitempty"`
 }
 
 func (p Project) MarshalJSON() ([]byte, error) { //nolint:gocritic // hugeParam: a value receiver marshals values too
-	return encodeKeeping(projectJSON{p.ID, p.Name, p.Owner, p.MadeAt, p.Rev, p.Removed, p.RemovedAt, p.Slots, p.Boards, p.Repository, p.Events}, p.Extra)
+	return encodeKeeping(projectJSON{p.ID, p.Name, p.Owner, p.MadeAt, p.Rev, p.Removed, p.RemovedAt, p.Slots, p.Boards, p.Repository, p.Events, p.Connectors}, p.Extra)
 }
 
 func (p *Project) UnmarshalJSON(data []byte) error {
@@ -115,7 +117,7 @@ func (p *Project) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
-	*p = Project{j.ID, j.Name, j.Owner, j.MadeAt, j.Rev, j.Removed, j.RemovedAt, j.Slots, j.Boards, j.Repository, j.Events, extra}
+	*p = Project{j.ID, j.Name, j.Owner, j.MadeAt, j.Rev, j.Removed, j.RemovedAt, j.Slots, j.Boards, j.Repository, j.Events, j.Connectors, extra}
 	return nil
 }
 

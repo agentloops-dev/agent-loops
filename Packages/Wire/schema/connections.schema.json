@@ -1102,6 +1102,11 @@
           "type": "integer",
           "description": "Slots that read or were skipped, of the four."
         },
+        "projectConnectors": {
+          "description": "States of this project's connectors on the folder's machine.",
+          "type": "array",
+          "items": { "$ref": "files.schema.json#/definitions/ProjectConnectorHealth" }
+        },
         "project": {
           "type": "string",
           "description": "The folder's project id (#2669), whose owner or an admin sets Tasks, Code review and CI for every folder in it. Absent when the folder is in no project."

@@ -83,12 +83,13 @@ type hostedStart struct {
 }
 
 type hostedServer struct {
-	key    hostedKey
-	route  string
-	folder *string
-	server sdk.McpServerStdio
-	cwd    string
-	users  map[string]bool
+	key     hostedKey
+	route   string
+	folder  *string
+	project *projectMCPUse
+	server  sdk.McpServerStdio
+	cwd     string
+	users   map[string]bool
 	// MCP sessions opened by clients, kept across restarts.
 	sessions map[string]bool
 	state    wire.HostedMCPState
@@ -225,11 +226,18 @@ func (d *Daemon) hostedStatus(folder *string, name string) *wire.HostedMCPStatus
 // hostedUse is HostedMCPServers.use: user (a session's token) uses server; the path it is
 // served at. Nothing starts until the first call.
 func (d *Daemon) hostedUse(server sdk.McpServerStdio, folder *string, cwd, user string) (string, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+	return d.hostedUseProject(server, folder, cwd, user, nil)
+}
+
+func (d *Daemon) hostedUseProject(server sdk.McpServerStdio, folder *string, cwd, user string, project *projectMCPUse) (string, error) { //nolint:gocritic // hugeParam: the hosted process keeps a copy
 	scope := "~"
 	if folder != nil {
 		scope = *folder
 	}
 	key := hostedKey{scope: scope, name: server.Name, entry: serverDigest(sdk.McpServer{Stdio: &server})}
+	if project != nil {
+		key.entry += ":" + project.digest
+	}
 	d.hostedMu.Lock()
 	defer d.hostedMu.Unlock()
 	if d.hostedByKey == nil {
@@ -257,7 +265,7 @@ func (d *Daemon) hostedUse(server sdk.McpServerStdio, folder *string, cwd, user 
 		}
 	}
 	route := strings.ToLower(strings.ReplaceAll(string(store.NewUUID()), "-", ""))
-	h := &hostedServer{key: key, route: route, folder: folder, server: server, cwd: cwd,
+	h := &hostedServer{key: key, route: route, folder: folder, project: project, server: server, cwd: cwd,
 		users: map[string]bool{user: true}, sessions: map[string]bool{}, state: wire.HostedMCPStateIdle,
 		waiting: map[string]chan json.RawMessage{}}
 	d.hostedByKey[key] = h
@@ -312,13 +320,17 @@ func (d *Daemon) hostedSwapped(entries []sessionEntry, port int, token, runtimeI
 	for i := range entries {
 		e := &entries[i]
 		if !e.hosted || e.server.Stdio == nil || token == "" {
-			out = append(out, withoutHostedEnv(e.server))
+			if e.project == nil {
+				out = append(out, withoutHostedEnv(e.server))
+			}
 			continue
 		}
-		path, err := d.hostedUse(*e.server.Stdio, e.folder, e.cwd, token)
+		path, err := d.hostedUseProject(*e.server.Stdio, e.folder, e.cwd, token, e.project)
 		if err != nil {
-			log.Printf("hosted mcp: %s runs in the %s session itself, without its view-only tools: %d hosted servers are in use", e.name, runtimeID, hostedLimit)
-			out = append(out, withoutHostedEnv(e.server))
+			if e.project == nil {
+				log.Printf("hosted mcp: %s runs in the %s session itself, without its view-only tools: %d hosted servers are in use", e.name, runtimeID, hostedLimit)
+				out = append(out, withoutHostedEnv(e.server))
+			}
 			continue
 		}
 		out = append(out, sdk.McpServer{Http: &sdk.McpServerHttpInline{Name: e.name, Type: "http",
@@ -357,7 +369,7 @@ func (d *Daemon) serveHosted(w http.ResponseWriter, r *http.Request) {
 	h := d.hostedByRoute[route]
 	known := token != "" && h != nil && h.users[token] && (session == "" || h.sessions[session])
 	d.hostedMu.Unlock()
-	if !known {
+	if !known || (h.project != nil && !d.projectMCPAllowed(h.project)) {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}

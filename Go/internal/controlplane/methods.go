@@ -231,11 +231,13 @@ var own = methodSet(
 	"pool/delete",
 	"pool/list",
 	"pool/set",
+	"projects/connectors",
 	"projects/list",
 	"projects/remove",
 	"projects/sessions",
 	"projects/set",
 	"projects/setBoards",
+	"projects/setConnector",
 	"projects/setRepository",
 	"projects/setSlot",
 	"providers/setGroup",
@@ -478,7 +480,7 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.listProjectForgeAll(ctx, request, from)
 	case "forge/projectChecks", "forge/projectComment", "forge/projectIssue", "forge/projectIssues", "forge/projectPull", "forge/projectPulls":
 		return m.projectForgeMethod(ctx, method, params, from)
-	case "projects/list", "projects/set", "projects/remove", "projects/setSlot", "projects/setBoards", "projects/setRepository", "projects/sessions":
+	case "projects/connectors", "projects/setConnector", "projects/list", "projects/set", "projects/remove", "projects/setSlot", "projects/setBoards", "projects/setRepository", "projects/sessions":
 		return m.projectsMethod(ctx, method, params, from)
 	case wire.CallSessionsPreviewStart.Name:
 		request, err := require[wire.AutoMachineRequest](params, "AutoMachineRequest")
@@ -1725,6 +1727,35 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 			return nil, err
 		}
 		return m.s.busPublish(ctx, host, publish, time.Now())
+	case wire.CallBusProjectLease.Name:
+		request, err := require[wire.ProjectEventLeaseRequest](params, "ProjectEventLeaseRequest")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.projectEventLease(ctx, host, request)
+	case wire.CallBusProjectCommit.Name:
+		request, err := require[wire.ProjectEventBatch](params, "ProjectEventBatch")
+		if err != nil {
+			return nil, err
+		}
+		if m.s.cfg.ProjectEventKafka == nil {
+			return nil, fail(storeUnavailable, "The project event broker is unavailable.")
+		}
+		project, err := m.s.readEventProject(ctx, request.Scope.ProjectId)
+		if err != nil {
+			return nil, err
+		}
+		if !m.s.canHearProjectEvents(host, project, request.Scope.OrganisationId) {
+			return nil, fail(notPermitted, "This machine cannot commit events for the project.")
+		}
+		joined, err := m.s.projectLeaseFolder(ctx, host, request.Scope.ProjectId, request.FolderId)
+		if err != nil {
+			return nil, err
+		}
+		if !joined {
+			return nil, fail(notPermitted, "This folder is not registered in the project.")
+		}
+		return m.s.commitProjectEventBatch(ctx, host, request)
 	case wire.CallBusLease.Name:
 		// Producer leases (#4731): which machine polls each server's poll.
 		lease, err := require[wire.BusLease](params, "BusLease")
@@ -1882,6 +1913,13 @@ func (m *Methods) hostReported(ctx context.Context, host, method string, params 
 			return nil, true, err
 		}
 		return map[string]any{}, true, m.s.keepGovernanceReport(ctx, host, report, time.Now())
+	case "projects/connectors":
+		request, err := require[wire.ProjectScope](params, "ProjectScope")
+		if err != nil {
+			return nil, true, err
+		}
+		answer, err := m.s.machineProjectConnectors(ctx, host, deref(request.Project))
+		return answer, true, err
 	case "projects/joined":
 		joined, err := require[wire.ProjectsJoined](params, "ProjectsJoined")
 		if err != nil {

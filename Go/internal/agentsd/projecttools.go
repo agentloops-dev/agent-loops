@@ -84,7 +84,9 @@ func (d *Daemon) heardProjects(m wire.MachineProjects) {
 	}
 	log.Printf("projects: %d projects' slots heard", len(next))
 	for _, p := range d.Store.Folders() {
-		d.pinsChanged(store.FolderPath(p.Folder))
+		folder := store.FolderPath(p.Folder)
+		d.pinsChanged(folder)
+		_, _ = d.sendFolder(folder)
 	}
 }
 

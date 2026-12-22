@@ -80,6 +80,12 @@ struct ConnectorSetupView: View {
                 ProjectSlotsCard(control: model.controlRequests, setup: setup) { await load(.cached) }
                 if let project = setup.project {
                     ProjectBoardsCard(control: model.controlRequests, project: project)
+                    if let client = model.controlRequests {
+                        ProjectEmailConnectorsCard(client: client, project: project, health: setup.projectConnectors ?? []) {
+                            await load(.cached)
+                        }
+                        .id(project)
+                    }
                 }
                 if setup.connection != nil || setup.events.state != .off {
                     heading("Events")

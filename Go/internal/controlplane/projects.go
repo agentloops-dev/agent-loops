@@ -181,7 +181,7 @@ func (s *Service) keepJoined(ctx context.Context, host string, joined wire.Proje
 		return wire.MachineProjects{}, err
 	}
 	changed = changed || adopted
-	answer := s.machineProjects(folders)
+	answer := s.machineProjects(host, folders)
 	s.toldProjects.note(host, answer)
 	if changed {
 		s.projectsChanged("", false)
@@ -300,6 +300,25 @@ func (m *Methods) projectsMethod(ctx context.Context, method string, params json
 	user := m.callerPerson(from)
 	admin := m.s.isAdmin(user)
 	switch method {
+	case "projects/connectors":
+		request, err := require[wire.ProjectScope](params, "ProjectScope")
+		if err != nil {
+			return nil, err
+		}
+		project, err := m.s.readEventProject(ctx, deref(request.Project))
+		if err != nil {
+			return nil, err
+		}
+		if !m.s.canEditProjectConnectors(project, user, admin) {
+			return nil, fail(notInProject, "The project's connectors are unavailable to this caller.")
+		}
+		return projectConnectorList(project), nil
+	case "projects/setConnector":
+		request, err := require[wire.ProjectConnectorSet](params, "ProjectConnectorSet")
+		if err != nil {
+			return nil, err
+		}
+		return m.setProjectConnector(ctx, request, user, admin)
 	case "projects/list":
 		joined, err := m.s.joinedFolders(ctx)
 		if err != nil {
@@ -626,7 +645,7 @@ var projectSlots = []wire.ConnectorSlotKind{wire.ConnectorSlotKindTasks, wire.Co
 const mostSlotText = 200
 
 // machineProjects is the projects that folders name, with their slots.
-func (s *Service) machineProjects(folders []wire.JoinedFolder) wire.MachineProjects {
+func (s *Service) machineProjects(host string, folders []wire.JoinedFolder) wire.MachineProjects {
 	out := wire.MachineProjects{Projects: []wire.ProjectTools{}}
 	seen := map[string]bool{}
 	for _, f := range folders {
@@ -640,6 +659,9 @@ func (s *Service) machineProjects(folders []wire.JoinedFolder) wire.MachineProje
 				slots = []wire.ProjectSlot{}
 			}
 			tools := wire.ProjectTools{ID: p.ID, Name: p.Name, Slots: slots}
+			if owner := s.ownerOf(host); owner != "" && !s.suspended(owner) && p.Owner == owner {
+				tools.Connectors = p.Connectors
+			}
 			if len(p.Boards) > 0 {
 				tools.Boards = p.Boards
 			}
@@ -751,7 +773,7 @@ func (s *Service) tellMachinesProjects() {
 		if !ok {
 			continue
 		}
-		projects := s.machineProjects(folders)
+		projects := s.machineProjects(host, folders)
 		if s.toldProjects.same(host, projects) {
 			continue
 		}

@@ -15,7 +15,7 @@ import * as words from "../model/connectorSetup";
 import {
   boardForge, boardsWith, boardsWithout, boardWords, projectSlotFrom, projectsNotRead, projectWords, setByProject, slotLine, slotsOwner,
 } from "../model/projects";
-import type { Project, ProjectBoard } from "../protocol/generated";
+import type { Project, ProjectBoard, ProjectConnector, ProjectConnectorHealth } from "../protocol/generated";
 import { addMachineWords, whereAgentsRun } from "../model/addMachine";
 import { Modal } from "./Modal";
 import { AddMachineDialog } from "./AddMachineDialog";
@@ -117,6 +117,9 @@ export function ConnectorSetupSection({ store, host, folder, folderName, go }: {
             ))}
           </div>
           {setup.project && <ProjectSlots store={store} setup={setup} changed={() => void load("cached")} />}
+          {setup.project && store.planeHas(Capability.projectsConnectors1) &&
+            <ProjectEmailConnectors key={setup.project} store={store} project={setup.project}
+              health={setup.projectConnectors ?? []} refresh={() => void load("cached")} />}
           {setup.project && setup.repository && (!setup.forge || setup.forge === "github")
             && store.person.value && store.person.value.role !== "member"
             && store.has(host, Capability.connectorsGithubPlatform1) && store.planeHas(Capability.connectorsGithubPlatform1)
@@ -157,6 +160,95 @@ export function ConnectorSetupSection({ store, host, folder, folderName, go }: {
           close={() => setAdding(undefined)} />
       )}
     </div>
+  );
+}
+
+const emailConnectorStatus = (health?: ProjectConnectorHealth) => {
+  switch (health?.state) {
+    case "ready": return "Ready on this machine";
+    case "waiting": return "Approve on this machine in Needs You";
+    case "denied": return "Declined on this machine";
+    case "missingSecret": return `Missing secrets: ${health.missingSecrets?.join(", ") ?? ""}`;
+    case "offline": return "Project connection unavailable";
+    default: return "Waiting for this machine";
+  }
+};
+
+function ProjectEmailConnectors({ store, project, health, refresh }: {
+  store: Store; project: string; health: ProjectConnectorHealth[]; refresh: () => void;
+}) {
+  const [entries, setEntries] = useState<ProjectConnector[]>([]);
+  const [editing, setEditing] = useState<ProjectConnector>();
+  const [problem, setProblem] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void store.link.call("projects/connectors", { project }).then((answer) => {
+      if (active) setEntries(answer.connectors);
+    }, (error: unknown) => { if (active) setProblem(why(error)); });
+    return () => { active = false; };
+  }, [project]);
+
+  const save = async (entry: ProjectConnector, remove = false) => {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      const answer = await store.link.call("projects/setConnector", {
+        project, name: entry.name.trim(), revision: entry.revision, ...(!remove && { definition: entry.definition }),
+      });
+      setEntries(answer.connectors);
+      setEditing(undefined);
+      refresh();
+    } catch (error) {
+      setProblem(why(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <h2 class="setup-heading">Project email connectors</h2>
+      <div class="setup-card">
+        {entries.map((entry) => <div class="setup-row" key={entry.name}>
+          <div class="grow"><p class="strong">{entry.name}</p>
+            <p class="quiet small">{emailConnectorStatus(health.find((state) => state.name === entry.name))}</p></div>
+          <button onClick={() => setEditing(entry)} disabled={busy}>Edit…</button>
+        </div>)}
+        <button onClick={() => setEditing({ name: "", revision: 0, definition: {
+          kind: "email", endpoint: "", userSecret: "", passwordSecret: "",
+        } })} disabled={busy}>Add Email…</button>
+        {problem && !editing && <p class="small failure" role="alert">{problem}</p>}
+      </div>
+      {editing && <Modal label="Project email connector" close={() => { if (!busy) setEditing(undefined); }}>
+        <form class="sheet-body connect-sheet" onSubmit={(event) => { event.preventDefault(); void save(editing); }}>
+          <label class="field">Name
+            <input value={editing.name} disabled={busy || editing.revision > 0} required
+              onInput={(e) => setEditing({ ...editing, name: e.currentTarget.value })} />
+          </label>
+          <label class="field">IMAP server
+            <input value={editing.definition.endpoint} placeholder="imaps://imap.example.com" disabled={busy} required
+              onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, endpoint: e.currentTarget.value } })} />
+          </label>
+          <label class="field">User secret name
+            <input value={editing.definition.userSecret} disabled={busy} required
+              onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, userSecret: e.currentTarget.value.trim() } })} />
+          </label>
+          <label class="field">Password secret name
+            <input value={editing.definition.passwordSecret} disabled={busy} required
+              onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, passwordSecret: e.currentTarget.value.trim() } })} />
+          </label>
+          {problem && <p class="small failure" role="alert">{problem}</p>}
+          <div class="sheet-actions">
+            {editing.revision > 0 && <button class="destructive" type="button" disabled={busy}
+              onClick={() => void save(editing, true)}>Remove</button>}
+            <span class="grow" />
+            <button type="button" disabled={busy} onClick={() => setEditing(undefined)}>Cancel</button>
+            <button type="submit" class="prominent" disabled={busy}>Save</button>
+          </div>
+        </form>
+      </Modal>}
+    </>
   );
 }
 

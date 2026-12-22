@@ -3023,6 +3023,60 @@
       ],
       "additionalProperties": false
     },
+    "ProjectConnector": {
+      "type": "object",
+      "description": "A project connector at one revision. A machine approves the current revision before use.",
+      "properties": {
+        "name": { "type": "string" },
+        "revision": { "type": "integer" },
+        "definition": { "$ref": "#/definitions/ProjectConnectorDefinition" }
+      },
+      "required": ["name", "revision", "definition"],
+      "additionalProperties": false
+    },
+    "ProjectConnectorDefinition": {
+      "type": "object",
+      "description": "A project connector's non-secret settings. Credentials are names in the machine's secret store.",
+      "properties": {
+        "kind": { "type": "string", "enum": ["email"] },
+        "endpoint": { "type": "string" },
+        "userSecret": { "type": "string" },
+        "passwordSecret": { "type": "string" }
+      },
+      "required": ["kind", "endpoint", "userSecret", "passwordSecret"],
+      "additionalProperties": false
+    },
+    "ProjectConnectorHealth": {
+      "type": "object",
+      "description": "A project connector's approval and credential status on one machine.",
+      "properties": {
+        "name": { "type": "string" },
+        "state": { "type": "string", "enum": ["waiting", "denied", "missingSecret", "ready", "offline"] },
+        "missingSecrets": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["name", "state"],
+      "additionalProperties": false
+    },
+    "ProjectConnectorSet": {
+      "type": "object",
+      "description": "Set a project connector. A revision of zero creates an entry. Omit the definition to remove it.",
+      "properties": {
+        "project": { "type": "string" },
+        "name": { "type": "string" },
+        "revision": { "type": "integer" },
+        "definition": { "$ref": "#/definitions/ProjectConnectorDefinition" }
+      },
+      "required": ["project", "name", "revision"],
+      "additionalProperties": false
+    },
+    "ProjectConnectors": {
+      "type": "object",
+      "properties": {
+        "connectors": { "type": "array", "items": { "$ref": "#/definitions/ProjectConnector" } }
+      },
+      "required": ["connectors"],
+      "additionalProperties": false
+    },
     "ProjectFolder": {
       "type": "object",
       "description": "A folder in a project (#2317), as its machine last reported it.",
@@ -3345,6 +3399,11 @@
       "type": "object",
       "description": "One project's slots, as a machine gets them (#2669).",
       "properties": {
+        "connectors": {
+          "type": "array",
+          "description": "Connector definitions for the project's member machines, with secret names only.",
+          "items": { "$ref": "#/definitions/ProjectConnector" }
+        },
         "id": {
           "type": "string"
         },

@@ -1,0 +1,117 @@
+import AgentsKitCore
+import SwiftUI
+
+struct ProjectEmailConnectorsCard: View {
+    let client: DaemonClient
+    let project: String
+    let health: [DaemonAPI.ProjectConnectorHealth]
+    let refresh: @MainActor () async -> Void
+
+    @State private var entries: [DaemonAPI.ProjectConnector]?
+    @State private var editing: DaemonAPI.ProjectConnector?
+    @State private var problem: String?
+
+    var body: some View {
+        if entries != nil || problem != nil {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Project email connectors").appText(.fine).fontWeight(.semibold)
+                ForEach(entries ?? []) { connector in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(connector.name).fontWeight(.semibold)
+                            Text(health.first { $0.name == connector.name }?.words ?? "Waiting for this machine")
+                                .appText(.fine).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Edit…") { editing = connector }
+                    }
+                }
+                if entries != nil {
+                    Button("Add Email…") { editing = .init() }
+                }
+                if let problem {
+                    SheetNote(text: problem, reservesSpace: false)
+                }
+            }
+            .sheet(item: $editing) { connector in
+                ProjectEmailConnectorEditor(project: project, draft: connector) { request in
+                    let answer = try await client.call("projects/setConnector", request, returning: DaemonAPI.ProjectConnectors.self)
+                    entries = answer.connectors
+                    editing = nil
+                    await refresh()
+                }
+                .paperSheet()
+            }
+        } else {
+            Color.clear.frame(height: 0)
+                .task { await read() }
+        }
+    }
+
+    private func read() async {
+        do {
+            let answer = try await client.call("projects/connectors", ["project": project], returning: DaemonAPI.ProjectConnectors.self)
+            entries = answer.connectors
+        } catch let error as JSONRPCError where error.isMethodNotFound {
+            return
+        } catch is CancellationError {
+            return
+        } catch {
+            problem = ReportValueWords.sentence(error)
+        }
+    }
+}
+
+private struct ProjectEmailConnectorEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    let project: String
+    @State var draft: DaemonAPI.ProjectConnector
+    let save: @MainActor (DaemonAPI.ProjectConnectorSet) async throws -> Void
+    @State private var busy = false
+    @State private var problem: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Project email connector").appText(.title).fontWeight(.semibold)
+            Form {
+                TextField("Name", text: $draft.name).disabled(draft.revision > 0)
+                TextField("IMAP server", text: $draft.definition.endpoint, prompt: Text("imaps://imap.example.com"))
+                TextField("User secret name", text: $draft.definition.userSecret)
+                TextField("Password secret name", text: $draft.definition.passwordSecret)
+            }
+            .disabled(busy)
+            if let problem {
+                SheetNote(text: problem, reservesSpace: false)
+            }
+            HStack {
+                if draft.revision > 0 {
+                    Button("Remove", role: .destructive) { submit(remove: true) }
+                }
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }
+                Button("Save") { submit(remove: false) }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(draft.name.isEmpty || draft.definition.endpoint.isEmpty
+                              || draft.definition.userSecret.isEmpty || draft.definition.passwordSecret.isEmpty)
+            }
+            .disabled(busy)
+        }
+        .padding(20)
+        .frame(width: 460)
+        .interactiveDismissDisabled(busy)
+    }
+
+    private func submit(remove: Bool) {
+        busy = true
+        problem = nil
+        Task {
+            defer { busy = false }
+            do {
+                try await save(.init(project: project, name: draft.name, revision: draft.revision,
+                                     definition: remove ? nil : draft.definition))
+            } catch {
+                problem = ReportValueWords.sentence(error)
+            }
+        }
+    }
+}

@@ -236,6 +236,7 @@ public enum Capability {
     public static let processes1 = "processes/1"
     public static let projectScope1 = "project.scope/1"
     public static let projectsBoards1 = "projects.boards/1"
+    public static let projectsConnectors1 = "projects.connectors/1"
     public static let projectsRepository1 = "projects.repository/1"
     public static let projectsSessions1 = "projects.sessions/1"
     public static let projects1 = "projects/1"
@@ -1082,12 +1083,14 @@ public enum Capability {
         "pool/delete": "pools/1",
         "pool/list": "pools/1",
         "pool/set": "pools/1",
+        "projects/connectors": "projects.connectors/1",
         "projects/joined": "projects/1",
         "projects/list": "projects/1",
         "projects/remove": "projects/1",
         "projects/sessions": "projects.sessions/1",
         "projects/set": "projects/1",
         "projects/setBoards": "projects.boards/1",
+        "projects/setConnector": "projects.connectors/1",
         "projects/setRepository": "projects.repository/1",
         "projects/setSlot": "projects/1",
         "providers/add": "providers/1",
@@ -1482,6 +1485,7 @@ public enum Capability {
         "policy/effective",
         "policy/folder",
         "policy/setFolder",
+        "projects/connectors",
         "requests/answer",
         "requests/defer",
         "requests/drop",

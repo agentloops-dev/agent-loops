@@ -3,6 +3,7 @@ package controlplane
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -131,5 +132,70 @@ func TestProducerLeaseKeepsTheHoldersNoteAcrossAMove(t *testing.T) {
 	big := strings.Repeat("x", busKeepMost+1)
 	if _, err := p.s.busLeaseCall(context.Background(), b, wire.BusLease{Polls: []string{poll}, Keep: map[string]string{poll: big}}, time.Now()); err == nil {
 		t.Fatal("a note over the bound was kept")
+	}
+}
+
+func TestProjectEventLeaseFencesRenewalAndHandover(t *testing.T) {
+	t.Parallel()
+
+	at := time.Date(2026, 12, 21, 23, 0, 0, 0, time.UTC)
+	var elapsed atomic.Int64
+	p := startPlaneWith(t, store.NewMemory(), controllink.NewPrivateKey(), func(cfg *Config) {
+		cfg.Now = func() time.Time { return at.Add(time.Duration(elapsed.Load())) }
+	})
+	p.s.cfg.ProjectEventKafka = &ProjectEventKafkaConfig{}
+	machineA, machineB := p.host("PROJECT-POLL-A").member.Host, p.host("PROJECT-POLL-B").member.Host
+	const project = "project-poll"
+	const folderA = "file:///first"
+	const folderB = "file:///second"
+	for machine, folder := range map[string]wire.URL{machineA: folderA, machineB: folderB} {
+		busSay[wire.MachineProjects](t, p, machine, wire.CallProjectsJoined.Name,
+			wire.ProjectsJoined{Folders: []wire.JoinedFolder{{Project: project, Name: "Project", Folder: folder}}})
+	}
+	topic, err := p.s.registerProjectEventRoute(t.Context(), p.s.ownerOf(machineA), project, "mail", "mailbox")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := wire.ProjectDeliveryScope{OrganisationId: wire.VerifiedEventTopicId(topic).Organisation(), ProjectId: project}
+	try := func(machine, folder string, generation *wire.ProjectEventLeaseGeneration, release bool) wire.ProjectEventLeaseResult {
+		t.Helper()
+		answer, err := p.s.projectEventLease(t.Context(), machine, wire.ProjectEventLeaseRequest{
+			Scope: scope, FolderId: folder, Generation: generation, Release: &release,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return answer
+	}
+	if try(machineA, folderB, nil, false).Granted {
+		t.Fatal("a machine obtained the lease using another machine's folder")
+	}
+	first := try(machineA, folderA, nil, false)
+	if !first.Granted || first.Generation == nil || *first.Generation != 1 {
+		t.Fatalf("first lease: %+v", first)
+	}
+	if try(machineB, folderB, nil, false).Granted {
+		t.Fatal("two machines hold the lease")
+	}
+	renewed := try(machineA, folderA, first.Generation, false)
+	if !renewed.Granted || *renewed.Generation != *first.Generation {
+		t.Fatalf("renewed lease: %+v", renewed)
+	}
+	elapsed.Store(int64(busLeaseFor + time.Second))
+	if try(machineA, folderA, first.Generation, false).Granted {
+		t.Fatal("an expired generation was renewed")
+	}
+	again := try(machineA, folderA, nil, false)
+	if !again.Granted || *again.Generation != 2 {
+		t.Fatalf("reacquisition by the same folder: %+v", again)
+	}
+	try(machineA, folderA, first.Generation, true)
+	if try(machineB, folderB, nil, false).Granted {
+		t.Fatal("an expired holder released the current generation")
+	}
+	try(machineA, folderA, again.Generation, true)
+	next := try(machineB, folderB, nil, false)
+	if !next.Granted || *next.Generation != 3 {
+		t.Fatalf("lease after handover: %+v", next)
 	}
 }

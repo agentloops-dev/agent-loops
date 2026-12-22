@@ -3,10 +3,13 @@ package controlplane
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -228,4 +231,89 @@ func sweepBusLeases(ctx context.Context, st store.Store, now time.Time, most int
 		}
 	}
 	return n, nil
+}
+
+// projectEventLease keeps the generation in the same record as event commits.
+// Acquiring after expiry, including reacquisition by the same folder, fences a
+// poll that is still running with the previous generation.
+func (s *Service) projectEventLease(ctx context.Context, machine string, request wire.ProjectEventLeaseRequest) (wire.ProjectEventLeaseResult, error) {
+	var grant wire.ProjectEventLeaseResult
+	scope := request.Scope
+	if scope.OrganisationId == "" || !wire.ValidProjectID(scope.ProjectId) || request.FolderId == "" || len(request.FolderId) > 4096 {
+		return grant, fail(invalidParams, "Give the organisation, project and registered polling folder.")
+	}
+	if s.cfg.ProjectEventKafka == nil {
+		return grant, fail(storeUnavailable, "The project event broker is unavailable.")
+	}
+	release := deref(request.Release)
+	err := store.RetryConflicts(5, errors.New("project changed during the polling lease update"), func() error {
+		grant = wire.ProjectEventLeaseResult{}
+		_, err := s.records.ChangeProject(ctx, scope.ProjectId, func(project *records.Project) (*records.Project, error) {
+			if !s.canHearProjectEvents(machine, project, scope.OrganisationId) {
+				return nil, fail(notPermitted, "This machine cannot poll the project.")
+			}
+			state := *project.Events
+			now := s.now()
+			var previous records.ProjectEventLease
+			if state.Lease != nil {
+				previous = *state.Lease
+			}
+			holder := previous.Machine == machine && previous.Folder == request.FolderId
+			current := request.Generation != nil && int64(*request.Generation) == previous.Generation
+			active := now.Before(previous.ExpiresAt)
+			if release {
+				if !holder || !current {
+					return nil, nil
+				}
+				previous.Machine, previous.Folder, previous.ExpiresAt = "", "", time.Time{}
+				state.Lease = &previous
+			} else {
+				eligible, err := s.projectLeaseFolder(ctx, machine, scope.ProjectId, request.FolderId)
+				if err != nil {
+					return nil, err
+				}
+				if !eligible || (active && !holder) || (request.Generation != nil && (!active || !current)) {
+					return nil, nil
+				}
+				if active && request.Generation == nil {
+					grant = projectLeaseGrant(previous)
+					return nil, nil
+				}
+				generation := previous.Generation
+				if !active {
+					if generation >= 1<<53-1 {
+						return nil, fail(storeUnavailable, "The project has no polling lease generations left.")
+					}
+					generation++
+				}
+				lease := records.ProjectEventLease{
+					Machine: machine, Folder: request.FolderId, Generation: generation, ExpiresAt: now.Add(busLeaseFor),
+				}
+				grant, state.Lease = projectLeaseGrant(lease), &lease
+			}
+			next := *project
+			next.Events = &state
+			return &next, nil
+		})
+		return err
+	})
+	if err != nil {
+		return wire.ProjectEventLeaseResult{}, err
+	}
+	return grant, nil
+}
+
+func projectLeaseGrant(lease records.ProjectEventLease) wire.ProjectEventLeaseResult {
+	return wire.ProjectEventLeaseResult{Granted: true, Generation: new(wire.ProjectEventLeaseGeneration(lease.Generation)),
+		ExpiresAt: new(lease.ExpiresAt.UTC().Format(time.RFC3339Nano))}
+}
+
+func (s *Service) projectLeaseFolder(ctx context.Context, machine, project, id string) (bool, error) {
+	folders, err := s.joinedEventFolders(ctx, machine)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(folders, func(folder wire.JoinedFolder) bool {
+		return folder.Project == project && string(folder.Folder) == id
+	}), nil
 }

@@ -38,8 +38,8 @@ API, and the agent can discover the approved GitHub comment tool.
 - [x] T013 [US1] Implement signed GitHub webhook ingress and repository route lookup in `Go/internal/hosted/github.go` and `Go/internal/controlplane/platformevents.go`. Discard raw bodies and reject delivery to projects outside the verified organisation.
 - [ ] T014 [US1] Normalize the first GitHub PR events in `Go/internal/githubmcp/events.go` and `Go/internal/controlplane/platformevents.go`. Verify matching occurrence IDs before webhook and poll delivery can overlap.
 - [ ] T015 [US1] Expose approved GitHub MCP tools at session start in `Go/internal/agentsd/mcpservers.go` and `Go/internal/agentsd/acp/session.go`. Leave out unusable connectors and check the existing tool policy before execution.
-- [ ] T016 [US1] Move Work's GitHub forge API to `Go/internal/controlplane/forge.go` using `Packages/Wire/daemon/forge.openrpc.json`. Resolve approved project sources and send each request to one authorised provider executor in `Go/internal/agentsd/forge.go` or `Go/internal/agentsd/forgewrite.go`.
-- [ ] T017 [US1] Update Work's GitHub request routing in `Web/src/views/Work.tsx`, `Web/src/views/WorkActions.tsx` and `App/Sources/Work/ProjectWorkModel.swift`. Update `Remote/Sources/Work/RemoteWorkReads.swift` for parity where it reads the same forge API. Connect the GitHub installation and repository status to the platform admin entry in `Web/src/views/ConnectorSetup.tsx`.
+- [x] T016 [US1] Move Work's GitHub forge API to `Go/internal/controlplane/forge.go` using `Packages/Wire/daemon/forge.openrpc.json`. Resolve approved project sources and send each request to one authorised provider executor in `Go/internal/agentsd/forge.go` or `Go/internal/agentsd/forgewrite.go`.
+- [x] T017 [US1] Update Work's GitHub request routing in `Web/src/views/Work.tsx`, `Web/src/views/WorkActions.tsx` and `App/Sources/Work/ProjectWorkModel.swift`. Update `Remote/Sources/Work/RemoteWorkReads.swift` for parity where it reads the same forge API. Connect the GitHub installation and repository status to the platform admin entry in `Web/src/views/ConnectorSetup.tsx`.
 - [ ] T018 [US1] Check verified GitHub installation setup, rejected signatures, replay, two project routes, unavailable forge reads and a single comment execution in `Go/internal/controlplane/platformevents_test.go` and `Go/internal/agentsd/forgewrite_test.go`.
 
 ### Phase 4 — US2 — Project connector configuration and email (P1)
@@ -47,9 +47,9 @@ API, and the agent can discover the approved GitHub comment tool.
 **Independent check:** Add one project mailbox to a two-machine project. Approve it on
 each eligible machine, discover its tools, and process each email event once.
 
-- [ ] T019 [US2] Store project connector entries and their revisions in `Go/internal/controlplane/records/projects.go` and `Go/internal/controlplane/projects.go`. Authorise changes by project membership and retain secret references without copying values.
-- [ ] T020 [US2] Resolve project connector entries, approval digests, and missing credentials in `Go/internal/agentsd/mcpservers.go`. Apply folder overrides for interactive sessions and expose only approved Project connectors to workflow-started sessions.
-- [ ] T021 [US2] Add project connector configuration and availability to `App/Sources/MCPServers/ConnectorSetupView.swift` and `Web/src/views/ConnectorSetup.tsx` using the project's shared settings.
+- [x] T019 [US2] Store project connector entries and their revisions in `Go/internal/controlplane/records/projects.go` and `Go/internal/controlplane/projects.go`. Authorise changes by project membership and retain secret references without copying values.
+- [x] T020 [US2] Resolve project connector entries, approval digests, and missing credentials in `Go/internal/agentsd/mcpservers.go`. Apply folder overrides for interactive sessions and expose only approved Project connectors to workflow-started sessions.
+- [x] T021 [US2] Add project connector configuration and availability to `App/Sources/MCPServers/ConnectorSetupView.swift` and `Web/src/views/ConnectorSetup.tsx` using the project's shared settings.
 - [ ] T022 [US2] Migrate Email event discovery, schemas, filters and bounded IMAP replay to the negotiated MCP Events contract in `Go/internal/emailmcp/front.go` and `Go/internal/emailmcp/events.go`.
 - [ ] T023 [US2] Wire mailbox polls to the project outbox and committed cursor in `Go/internal/agentsd/mcpevents.go` and `Go/internal/controlplane/projectevents.go`. Continue to expose mailbox tools in `Go/internal/emailmcp/tools.go`.
 - [ ] T024 [US2] Verify one project mailbox setup, per-machine approval, tool discovery, unavailable credentials and empty/truncated cursor responses in `Go/internal/agentsd/mcpevents_test.go` and `Go/internal/emailmcp/events_test.go`.
@@ -59,7 +59,7 @@ each eligible machine, discover its tools, and process each email event once.
 **Independent check:** Elect a leader from two folders, force a handover during a mailbox
 poll, and resume from the committed cursor. The former leader cannot publish or move it.
 
-- [ ] T025 [US4] Elect one project folder under a renewable generation in `Go/internal/controlplane/busleases.go` and `Go/internal/controlplane/projectevents.go`. Bind grants to folder eligibility and advance the generation after expiry, including reacquisition by the same folder.
+- [x] T025 [US4] Elect one project folder under a renewable generation in `Go/internal/controlplane/busleases.go` and `Go/internal/controlplane/projectevents.go`. Bind grants to folder eligibility and advance the generation after expiry, including reacquisition by the same folder.
 - [ ] T026 [US4] Run project connector polls only on the elected folder in `Go/internal/agentsd/mcpevents.go` and `Go/internal/agentsd/mcpleases.go`. Stop work on lost eligibility and reject batches and cursor updates from the former leader.
 - [ ] T027 [US4] Resume each connector from the committed project cursor after handover in `Go/internal/agentsd/mcpeventclient.go`. Reconcile truncated histories and report connectors unavailable when approval or credentials are absent.
 - [ ] T028 [US4] Verify election races, stale publish refusal, replay after handover and duplicate run protection with the Email fixtures in `Go/internal/controlplane/busleases_test.go` and `Go/internal/agentsd/mcpevents_test.go`.

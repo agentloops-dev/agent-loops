@@ -4773,6 +4773,9 @@ type ConnectorSetup struct {
 	// Slots that read or were skipped, of the four.
 	Done int64 `json:"done"`
 
+	// States of this project's connectors on the folder's machine.
+	ProjectConnectors []ProjectConnectorHealth `json:"projectConnectors,omitzero"`
+
 	// The folder's project id (#2669), whose owner or an admin sets Tasks, Code review and CI for every folder in it. Absent when the folder is in no project.
 	Project *string `json:"project,omitzero"`
 
@@ -15454,6 +15457,50 @@ type ProjectBoardsSet struct {
 	Boards []ProjectBoard `json:"boards"`
 }
 
+// A project connector at one revision. A machine approves the current revision before use.
+type ProjectConnector struct {
+	Name string `json:"name"`
+
+	Revision int64 `json:"revision"`
+
+	Definition ProjectConnectorDefinition `json:"definition"`
+}
+
+// A project connector's non-secret settings. Credentials are names in the machine's secret store.
+type ProjectConnectorDefinition struct {
+	Kind string `json:"kind"`
+
+	Endpoint string `json:"endpoint"`
+
+	UserSecret string `json:"userSecret"`
+
+	PasswordSecret string `json:"passwordSecret"`
+}
+
+// A project connector's approval and credential status on one machine.
+type ProjectConnectorHealth struct {
+	Name string `json:"name"`
+
+	State string `json:"state"`
+
+	MissingSecrets []string `json:"missingSecrets,omitzero"`
+}
+
+// Set a project connector. A revision of zero creates an entry. Omit the definition to remove it.
+type ProjectConnectorSet struct {
+	Project string `json:"project"`
+
+	Name string `json:"name"`
+
+	Revision int64 `json:"revision"`
+
+	Definition *ProjectConnectorDefinition `json:"definition,omitzero"`
+}
+
+type ProjectConnectors struct {
+	Connectors []ProjectConnector `json:"connectors"`
+}
+
 // The organisation and project authority for the delivery.
 type ProjectDeliveryScope struct {
 	OrganisationId string `json:"organisationId"`
@@ -15706,6 +15753,9 @@ type ProjectSlotSet struct {
 
 // One project's slots, as a machine gets them (#2669).
 type ProjectTools struct {
+	// Connector definitions for the project's member machines, with secret names only.
+	Connectors []ProjectConnector `json:"connectors,omitzero"`
+
 	ID string `json:"id"`
 
 	Name string `json:"name"`

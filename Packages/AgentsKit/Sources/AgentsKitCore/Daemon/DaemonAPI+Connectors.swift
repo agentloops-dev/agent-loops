@@ -460,6 +460,68 @@ extension DaemonAPI {
         }
     }
 
+    public struct ProjectConnectorDefinition: Codable, Sendable, Hashable {
+        public var kind: String
+        public var endpoint: String
+        public var userSecret: String
+        public var passwordSecret: String
+
+        public init(kind: String = "email", endpoint: String = "", userSecret: String = "", passwordSecret: String = "") {
+            self.kind = kind
+            self.endpoint = endpoint
+            self.userSecret = userSecret
+            self.passwordSecret = passwordSecret
+        }
+    }
+
+    public struct ProjectConnector: Codable, Sendable, Hashable, Identifiable {
+        public var name: String
+        public var revision: Int
+        public var definition: ProjectConnectorDefinition
+        public var id: String { name }
+
+        public init(name: String = "", revision: Int = 0, definition: ProjectConnectorDefinition = .init()) {
+            self.name = name
+            self.revision = revision
+            self.definition = definition
+        }
+    }
+
+    public struct ProjectConnectorSet: Codable, Sendable {
+        public var project: String
+        public var name: String
+        public var revision: Int
+        public var definition: ProjectConnectorDefinition?
+
+        public init(project: String, name: String, revision: Int, definition: ProjectConnectorDefinition?) {
+            self.project = project
+            self.name = name
+            self.revision = revision
+            self.definition = definition
+        }
+    }
+
+    public struct ProjectConnectors: Codable, Sendable {
+        public var connectors: [ProjectConnector]
+    }
+
+    public struct ProjectConnectorHealth: Codable, Sendable, Hashable {
+        public var name: String
+        public var state: String
+        public var missingSecrets: [String]?
+
+        public var words: String {
+            switch state {
+            case "ready": "Ready on this machine"
+            case "waiting": "Approve on this machine in Needs You"
+            case "denied": "Declined on this machine"
+            case "missingSecret": "Missing secrets: " + (missingSecrets ?? []).joined(separator: ", ")
+            case "offline": "Project connection unavailable"
+            default: "Waiting for this machine"
+            }
+        }
+    }
+
     /// A folder's Connectors set-up (#1336), on GitHub or GitLab (#1632).
     public struct ConnectorSetup: Codable, Sendable, Hashable {
         public var folder: String
@@ -490,21 +552,24 @@ extension DaemonAPI {
         public var project: String?
         /// The project's name, as the machine last heard it.
         public var projectName: String?
+        public var projectConnectors: [ProjectConnectorHealth]?
 
         public init(folder: String, repository: String? = nil, forge: ConnectionProvider? = nil, site: String? = nil,
                     repositoryURL: String? = nil, connection: Connection? = nil, installed: Bool? = nil,
                     installURL: String? = nil, repositories: Int? = nil, slots: [ConnectorSlot],
-                    events: ConnectorEvents, done: Int, project: String? = nil, projectName: String? = nil) {
+                    events: ConnectorEvents, done: Int, project: String? = nil, projectName: String? = nil,
+                    projectConnectors: [ProjectConnectorHealth]? = nil) {
             self.folder = folder; self.repository = repository; self.forge = forge; self.site = site
             self.repositoryURL = repositoryURL
             self.connection = connection; self.installed = installed
             self.installURL = installURL; self.repositories = repositories; self.slots = slots; self.events = events
             self.done = done; self.project = project; self.projectName = projectName
+            self.projectConnectors = projectConnectors
         }
 
         private enum CodingKeys: String, CodingKey {
             case folder, repository, forge, site, repositoryURL, connection, installed, installURL, repositories, slots, events, done
-            case project, projectName
+            case project, projectName, projectConnectors
         }
 
         public init(from decoder: Decoder) throws {
@@ -526,6 +591,7 @@ extension DaemonAPI {
             done = try c.decode(Int.self, forKey: .done)
             project = try c.decodeIfPresent(String.self, forKey: .project)
             projectName = try c.decodeIfPresent(String.self, forKey: .projectName)
+            projectConnectors = try c.decodeIfPresent([ProjectConnectorHealth].self, forKey: .projectConnectors)
         }
 
         public func slot(_ kind: ConnectorSlotKind) -> ConnectorSlot? { slots.first { $0.slot == kind } }
