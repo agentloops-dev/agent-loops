@@ -104,14 +104,18 @@ func TestGitHubPlatformWebhookCommitsVerifiedProjectRoutes(t *testing.T) {
 	}
 }
 
-func TestGitHubProjectForgeUsesRegisteredExecutor(t *testing.T) {
+func TestGitHubProjectForgeUsesRegisteredExecutorAcrossCopies(t *testing.T) {
 	t.Parallel()
 
 	keeper, err := kms.LocalKeeper(filepath.Join(t.TempDir(), "keeper"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := startPlaneWith(t, store.NewMemory(), controllink.NewPrivateKey(), func(cfg *Config) { cfg.SecretKeeper = keeper })
+	st, key := store.NewMemory(), controllink.NewPrivateKey()
+	setup := func(cfg *Config) { cfg.SecretKeeper = keeper }
+	p, front := startCopyWith(t, st, key, setup), startCopyWith(t, st, key, setup)
+	front.waitFor(func() bool { return len(front.s.mesh.peers()) == 1 }, "the executor's copy connected")
+	wantTarget := wire.GitHubConnectorTarget(5, 6)
 	var sent atomic.Int32
 	p.asked = func(_ string, method string, raw json.RawMessage) (any, bool) {
 		var ask wire.ForgeProjectExecute
@@ -119,7 +123,8 @@ func TestGitHubProjectForgeUsesRegisteredExecutor(t *testing.T) {
 			return nil, false
 		}
 		sent.Add(1)
-		if ask.Project != "project" || ask.Repository != "example/repo" || ask.Operation != wire.CallForgeComment.Name {
+		if ask.Project != "project" || ask.Repository != "example/repo" || ask.Operation != wire.CallForgeComment.Name ||
+			ask.Target == nil || *ask.Target != wantTarget {
 			return controllink.AskFailure{Code: invalidParams, Message: "unexpected executor request"}, true
 		}
 		return wire.ForgeDone{URL: new("https://github.com/example/repo/pull/12#issuecomment-1")}, true
@@ -128,6 +133,9 @@ func TestGitHubProjectForgeUsesRegisteredExecutor(t *testing.T) {
 	hostHello.Capabilities = append(hostHello.Capabilities, wire.CapConnectorsGithubPlatform1)
 	host := p.hostSaying(hostHello, nil).member.Host
 	p.waitFor(func() bool { return p.s.router.Holds(host) }, "GitHub executor connected")
+	front.waitFor(func() bool {
+		return front.s.records.Host(host) != nil && front.s.router.Reaches(host) && !front.s.router.Holds(host)
+	}, "the front copy can reach the executor")
 	joined := wire.ProjectsJoined{Folders: []wire.JoinedFolder{
 		{Project: "project", Name: "Project", Folder: "file:///project", Origin: new("https://github.com/example/repo")},
 	}}
@@ -139,7 +147,7 @@ func TestGitHubProjectForgeUsesRegisteredExecutor(t *testing.T) {
 		params, _ := json.Marshal(wire.ForgeCommentRequest{
 			Project: new("project"), Node: wire.LineageNode{Kind: "pr", Ref: ref}, Body: "A project comment",
 		})
-		_, err := p.s.methods.Handle("forge/projectComment", params, caller)
+		_, err := front.s.methods.Handle("forge/projectComment", params, caller)
 		return err
 	}
 	var rpc *RPCError
@@ -165,7 +173,7 @@ func TestGitHubProjectForgeUsesRegisteredExecutor(t *testing.T) {
 		t.Fatalf("unavailable executor: sent=%d, error=%v", sent.Load(), err)
 	}
 	list, _ := json.Marshal(wire.ForgeListAllRequest{Project: new("project"), Kind: "pulls"})
-	if _, err := p.s.methods.Handle("forge/projectList", list, caller); !errors.As(err, &rpc) || rpc.Code != storeUnavailable {
+	if _, err := front.s.methods.Handle("forge/projectList", list, caller); !errors.As(err, &rpc) || rpc.Code != storeUnavailable {
 		t.Fatalf("unavailable project list: %v", err)
 	}
 }

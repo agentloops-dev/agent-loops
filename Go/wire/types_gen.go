@@ -8551,6 +8551,8 @@ type ForgeProjectExecute struct {
 
 	Operation string `json:"operation"`
 
+	Target *ConnectorActionTarget `json:"target,omitzero"`
+
 	Request JSONValue `json:"request"`
 }
 

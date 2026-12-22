@@ -116,7 +116,7 @@ func (d *Daemon) Asked(method string, params json.RawMessage) (any, bool) {
 		if json.Unmarshal(params, &call) != nil {
 			return controllink.AskFailure{Code: CodeInvalidParams, Message: "Give a project forge request."}, true
 		}
-		value, err := d.executeProjectForge(call)
+		value, err := d.executeProjectForge(&call)
 		if err != nil {
 			var rpc *Error
 			if errors.As(err, &rpc) {

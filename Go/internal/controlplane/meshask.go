@@ -40,6 +40,7 @@ const peerProjectWait = "bus/projectHasWait"
 // peerMethods are the asks a copy answers.
 var peerMethods = map[string]peerMethod{
 	peerEligible:                                   eligibleForPeer,
+	wire.CallForgeExecuteProject.Name:              projectForgeForPeer,
 	wire.CallWorkflowsStartProjectRun.Name:         projectRunPeerMethod(wire.CallWorkflowsStartProjectRun.Name),
 	wire.CallWorkflowsProjectRunReceipt.Name:       projectRunPeerMethod(wire.CallWorkflowsProjectRunReceipt.Name),
 	wire.CallConnectorsWhatsAppProjectMessage.Name: keepWhatsAppHistoryForPeer,

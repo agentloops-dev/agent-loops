@@ -193,6 +193,9 @@ func (d *Daemon) postProjectGitHubComment(ctx context.Context, id wire.UUID, tar
 	if _, _, err := client.PullRequests.Get(work, owner, repo, args.Number); err != nil {
 		return errors.New("GitHub could not read this project's pull request")
 	}
+	if err := d.checkProjectGitHubToolTarget(work, target); err != nil {
+		return err
+	}
 	current, _ := policylayers.ToolLevel(d.toolLevelLayers(folder), "github", projectGitHubCommentTool, true)
 	if !d.projectMCPAllowed(use) || current == wire.ConnectorToolLevelOff ||
 		policylayers.ConnectorToolLevelOrder(current) > policylayers.ConnectorToolLevelOrder(level) {

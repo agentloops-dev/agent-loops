@@ -1684,6 +1684,7 @@
         "project": { "type": "string" },
         "repository": { "type": "string" },
         "operation": { "type": "string" },
+        "target": { "$ref": "connections.schema.json#/definitions/ConnectorActionTarget" },
         "request": { "$ref": "core.schema.json#/definitions/JSONValue" }
       },
       "required": ["project", "repository", "operation", "request"],

@@ -3,6 +3,7 @@ package agentsd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -549,13 +550,14 @@ func TestProjectForgeCommentWritesOnceToVerifiedPullRequest(t *testing.T) {
 	github := &fakeForgeGitHub{}
 	forge := githubForge{d: d, scoped: github}
 	call := wire.ForgeProjectExecute{Operation: wire.CallForgeComment.Name, Repository: "alexec/agents"}
+	allowed := func(context.Context) error { return nil }
 	for _, node := range []wire.LineageNode{
 		{Kind: "pr", Ref: "github:pr:alexec/web#12"},
 		{Kind: "issue", Ref: "github:issue:alexec/agents#1"},
 		{Kind: "pr", Ref: "github:pr:alexec/agents#1"},
 	} {
 		call.Request, _ = json.Marshal(wire.ForgeCommentRequest{Node: node, Body: "Unexpected"})
-		if _, err := d.projectForgeComment(t.Context(), forge, &call); err == nil {
+		if _, err := d.projectForgeComment(t.Context(), forge, &call, allowed); err == nil {
 			t.Fatalf("accepted %s", node.Ref)
 		}
 	}
@@ -563,7 +565,14 @@ func TestProjectForgeCommentWritesOnceToVerifiedPullRequest(t *testing.T) {
 		t.Fatalf("refused requests wrote %q", got)
 	}
 	call.Request, _ = json.Marshal(wire.ForgeCommentRequest{Node: ghPull, Body: "  From this project.  "})
-	result, err := d.projectForgeComment(t.Context(), forge, &call)
+	revoked := errors.New("the project route was revoked")
+	if _, err := d.projectForgeComment(t.Context(), forge, &call, func(context.Context) error { return revoked }); !errors.Is(err, revoked) {
+		t.Fatalf("revoked route: %v", err)
+	}
+	if got := github.writes(); len(got) != 0 {
+		t.Fatalf("revoked route wrote %q", got)
+	}
+	result, err := d.projectForgeComment(t.Context(), forge, &call, allowed)
 	if err != nil || result.URL == nil {
 		t.Fatalf("comment result = %+v, %v", result, err)
 	}

@@ -14,7 +14,7 @@ import (
 
 // executeProjectForge answers only on the authenticated machine channel. The
 // local folder and the current GitHub App access must both match the request.
-func (d *Daemon) executeProjectForge(call wire.ForgeProjectExecute) (any, error) {
+func (d *Daemon) executeProjectForge(call *wire.ForgeProjectExecute) (any, error) {
 	var folder string
 	if wire.ValidProjectID(call.Project) {
 		for _, candidate := range d.foldersInProject(call.Project) {
@@ -36,6 +36,9 @@ func (d *Daemon) executeProjectForge(call wire.ForgeProjectExecute) (any, error)
 	if target.project != call.Project || target.repo != call.Repository {
 		return nil, errors.New("the machine's GitHub connection does not match the requested project repository")
 	}
+	if call.Target != nil && *call.Target != wire.GitHubConnectorTarget(target.installation, target.repository) {
+		return nil, errors.New("the requested GitHub installation or repository no longer matches")
+	}
 	credential, err := d.projectGitHubCredential()
 	if err != nil || credential.URL != target.hook {
 		return nil, errors.New("the GitHub App connection changed")
@@ -50,13 +53,15 @@ func (d *Daemon) executeProjectForge(call wire.ForgeProjectExecute) (any, error)
 	forge := githubForge{d: d, scoped: client}
 	switch call.Operation {
 	case wire.CallForgeIssues.Name, wire.CallForgePulls.Name:
-		return d.projectForgeList(ctx, forge, folder, &call)
+		return d.projectForgeList(ctx, forge, folder, call)
 	case wire.CallForgeIssue.Name, wire.CallForgePull.Name:
-		return projectForgeItem(ctx, forge, &call)
+		return projectForgeItem(ctx, forge, call)
 	case wire.CallForgeChecks.Name:
-		return projectForgeChecks(ctx, client, &call)
+		return projectForgeChecks(ctx, client, call)
 	case wire.CallForgeComment.Name:
-		return d.projectForgeComment(ctx, forge, &call)
+		return d.projectForgeComment(ctx, forge, call, func(ctx context.Context) error {
+			return d.checkProjectGitHubToolTarget(ctx, target)
+		})
 	default:
 		return nil, Invalid("That operation is unavailable for the project GitHub connection.")
 	}
@@ -136,7 +141,7 @@ func projectForgeChecks(ctx context.Context, client forgeGitHubChecks, call *wir
 	return out, nil
 }
 
-func (d *Daemon) projectForgeComment(ctx context.Context, forge githubForge, call *wire.ForgeProjectExecute) (wire.ForgeDone, error) {
+func (d *Daemon) projectForgeComment(ctx context.Context, forge githubForge, call *wire.ForgeProjectExecute, checkTarget func(context.Context) error) (wire.ForgeDone, error) {
 	var r wire.ForgeCommentRequest
 	if err := json.Unmarshal(call.Request, &r); err != nil {
 		return wire.ForgeDone{}, Invalid("Give a project GitHub comment request.")
@@ -154,6 +159,9 @@ func (d *Daemon) projectForgeComment(ctx context.Context, forge githubForge, cal
 	item, err := forge.scoped.ItemPage(ctx, ref.Repo, ref.Number, "")
 	if err != nil || !item.PR {
 		return wire.ForgeDone{}, errors.New("GitHub could not verify this project's pull request")
+	}
+	if err := checkTarget(ctx); err != nil {
+		return wire.ForgeDone{}, err
 	}
 	out, err := forge.Comment(ctx, ref, body)
 	if err != nil {

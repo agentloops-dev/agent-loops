@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
@@ -29,6 +30,11 @@ type projectForgeScope struct {
 type projectForgeResponse struct {
 	host string
 	raw  json.RawMessage
+}
+
+type projectForgeDestination struct {
+	target wire.ConnectorActionTarget
+	host   string
 }
 
 func (m *Methods) projectForgeMethod(ctx context.Context, method string, params json.RawMessage, from Caller) (any, error) {
@@ -68,18 +74,21 @@ func (m *Methods) callProjectForge(ctx context.Context, method string, params js
 	if !projectHasGitHubRoute(project) {
 		return result, notFound(method)
 	}
-	repository, err := m.s.projectForgeRepository(ctx, project, scope, operation)
+	repository, err := projectForgeRepository(project, &scope, operation)
 	if err != nil {
 		return result, err
 	}
-	host, err := m.projectForgeExecutor(ctx, project, repository)
+	destination, err := m.s.projectForgeDestination(ctx, project, repository)
 	if err != nil {
 		return result, err
 	}
-
-	answer := m.router.Ask(host, wire.CallForgeExecuteProject.Name, wire.ForgeProjectExecute{
-		Project: scope.Project, Repository: repository, Operation: operation, Request: params,
-	}, fanPatience)
+	host := destination.host
+	if !m.s.router.Reaches(host) {
+		return result, fail(storeUnavailable, "There is no connected executor for the project's GitHub repository.")
+	}
+	answer := m.s.askProjectForge(ctx, host, &wire.ForgeProjectExecute{
+		Project: scope.Project, Repository: repository, Operation: operation, Target: &destination.target, Request: params,
+	})
 	if answer == nil {
 		if operation == wire.CallForgeComment.Name {
 			return result, fail(storeUnavailable, "The GitHub executor did not confirm whether it posted the comment.")
@@ -114,7 +123,7 @@ func projectHasGitHubRoute(project *records.Project) bool {
 	return false
 }
 
-func (s *Service) projectForgeRepository(ctx context.Context, project *records.Project, scope projectForgeScope, operation string) (string, error) {
+func projectForgeRepository(project *records.Project, scope *projectForgeScope, operation string) (string, error) {
 	var repo string
 	switch operation {
 	case wire.CallForgeChecks.Name:
@@ -134,19 +143,7 @@ func (s *Service) projectForgeRepository(ctx context.Context, project *records.P
 	if repo == "" {
 		return "", fail(invalidParams, "Give a GitHub repository registered to the project.")
 	}
-	for _, route := range project.Events.Routes {
-		if route.Label != repo || !strings.HasPrefix(route.Connection, "github:") {
-			continue
-		}
-		active, err := s.platformEventSourceActive(ctx, route)
-		if err != nil {
-			return "", err
-		}
-		if active {
-			return repo, nil
-		}
-	}
-	return "", fail(notPermitted, "The GitHub repository has no active project route.")
+	return repo, nil
 }
 
 func defaultProjectForgeRepository(project *records.Project) (string, error) {
@@ -172,34 +169,79 @@ func defaultProjectForgeRepository(project *records.Project) (string, error) {
 	return repo, nil
 }
 
-func (m *Methods) projectForgeExecutor(ctx context.Context, project *records.Project, repo string) (string, error) {
-	projectID := project.ID
-	hosts, _, err := m.fanHostsIn(project.Owner, wire.CapConnectorsGithubPlatform1, &projectID)
-	if err != nil {
-		return "", err
-	}
-	slices.Sort(hosts)
-	var executors []string
+func (s *Service) projectForgeDestination(ctx context.Context, project *records.Project, repo string) (projectForgeDestination, error) {
+	var found projectForgeDestination
 	for _, route := range project.Events.Routes {
-		if !route.Active || route.Label != repo || !strings.HasPrefix(route.Connection, "github:") {
+		hook, github := strings.CutPrefix(route.Connection, "github:")
+		if !github || !route.Active || route.Label != repo {
 			continue
 		}
-		installation, err := m.s.readGitHubPlatformInstallation(ctx, strings.TrimPrefix(route.Connection, "github:"))
+		repositoryID, err := strconv.ParseInt(route.Source, 10, 64)
 		if err != nil {
-			return "", err
-		}
-		if installation != nil && installation.Active && installation.Executor != "" {
-			executors = append(executors, installation.Executor)
-		}
-	}
-	for _, host := range hosts {
-		state, online := m.router.State(host)
-		if !online || !state.online() || !m.router.Holds(host) || !slices.Contains(executors, host) {
 			continue
 		}
-		return host, nil
+		installation, err := s.readGitHubPlatformInstallation(ctx, hook)
+		if err != nil {
+			return projectForgeDestination{}, err
+		}
+		if !installation.includes(repositoryID) {
+			continue
+		}
+		next := projectForgeDestination{target: wire.GitHubConnectorTarget(installation.Installation, repositoryID), host: installation.Executor}
+		if found.target.Account != "" && found != next {
+			return projectForgeDestination{}, fail(notPermitted, "More than one GitHub installation is active for this project repository.")
+		}
+		found = next
 	}
-	return "", fail(storeUnavailable, "There is no connected executor for the project's GitHub repository.")
+	if found.target.Account == "" {
+		return projectForgeDestination{}, fail(notPermitted, "The GitHub repository has no active project route.")
+	}
+	machine := s.records.Host(found.host)
+	if machine == nil || s.ownerOf(found.host) != project.Owner || !slices.Contains(hostCapabilities(machine), wire.CapConnectorsGithubPlatform1) {
+		return projectForgeDestination{}, fail(storeUnavailable, "The project's GitHub executor is unavailable.")
+	}
+	folders, err := s.eventFoldersOnHost(ctx, found.host)
+	if err != nil {
+		return projectForgeDestination{}, err
+	}
+	if !folders[project.ID] {
+		return projectForgeDestination{}, fail(storeUnavailable, "The GitHub executor has no registered folder in the project.")
+	}
+	return found, nil
+}
+
+func (s *Service) askProjectForge(ctx context.Context, host string, call *wire.ForgeProjectExecute) *message {
+	if s.router.Holds(host) {
+		return s.router.Ask(host, wire.CallForgeExecuteProject.Name, call, fanPatience)
+	}
+	if s.mesh == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, fanPatience)
+	defer cancel()
+	raw, ok := s.mesh.askHolder(ctx, host, wire.CallForgeExecuteProject.Name, call)
+	var answer message
+	if !ok || json.Unmarshal(raw, &answer) != nil {
+		return nil
+	}
+	return &answer
+}
+
+func projectForgeForPeer(ctx context.Context, s *Service, host string, params json.RawMessage) (any, bool) {
+	var call wire.ForgeProjectExecute
+	if json.Unmarshal(params, &call) != nil || call.Target == nil {
+		return nil, false
+	}
+	project, err := s.readEventProject(ctx, call.Project)
+	if err != nil || project == nil || project.Events == nil || !s.canHearProjectEvents(host, project, project.Events.Organisation) {
+		return nil, false
+	}
+	destination, err := s.projectForgeDestination(ctx, project, call.Repository)
+	if err != nil || destination.host != host || destination.target != *call.Target {
+		return nil, false
+	}
+	answer := s.router.Ask(host, wire.CallForgeExecuteProject.Name, &call, fanPatience)
+	return answer, answer != nil
 }
 
 func singleGitHubForgeList(list *wire.ForgeList, repo string) bool {

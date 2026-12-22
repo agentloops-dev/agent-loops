@@ -8403,6 +8403,7 @@ export interface ForgeProjectExecute {
   project: string;
   repository: string;
   operation: string;
+  target?: ConnectorActionTarget;
   request: JSONValue;
 }
 
@@ -24183,7 +24184,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ForgePlanStep: { required: ["step", "nodes"], optional: [] },
   ForgePriorityRequest: { required: ["node"], optional: ["project", "priority", "options"] },
   ForgeProgress: { required: ["done", "total"], optional: [] },
-  ForgeProjectExecute: { required: ["project", "repository", "operation", "request"], optional: [] },
+  ForgeProjectExecute: { required: ["project", "repository", "operation", "request"], optional: ["target"] },
   ForgeRelease: { required: ["node", "forge", "repo", "tag", "name", "draft", "prerelease", "latest", "assets", "url"], optional: ["folder", "body", "createdAt", "publishedAt", "author", "authorAvatar"] },
   ForgeReleaseDetail: { required: ["release", "commits", "pulls"], optional: ["previous", "compareUrl"] },
   ForgeReleasePull: { required: ["node", "number", "title", "sha"], optional: [] },
