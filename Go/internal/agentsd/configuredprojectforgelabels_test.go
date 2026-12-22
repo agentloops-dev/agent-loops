@@ -132,3 +132,28 @@ func TestProjectForgeUsesRegisteredJiraForLabelsAndStatus(t *testing.T) {
 		t.Fatalf("the machine's default Jira connection received writes: %v", writes)
 	}
 }
+
+func TestProjectForgeAssignmentRechecksTheGrantBeforeWriting(t *testing.T) {
+	t.Parallel()
+	d := &Daemon{}
+	client := &fakeForgeGitLab{}
+	forge := gitlabForge{d: d, scoped: client, repository: "group/repo", folder: t.TempDir()}
+	node := wire.LineageNode{Kind: "pr", Ref: "gitlab:mr:group/repo#12"}
+	request := wire.ForgeAssignRequest{Node: node, Add: []string{" @kim ", "Kim"}, Remove: []string{"jules"}}
+	call := wire.ForgeProjectExecute{Repository: "group/repo", Operation: wire.CallForgeAssign.Name, Request: mustRaw(request)}
+	allow := func(context.Context) error { return nil }
+	refused := errors.New("grant was revoked")
+	if _, err := d.configuredProjectForgeAssign(t.Context(), forge, &call, func(context.Context) error { return refused }); !errors.Is(err, refused) ||
+		len(client.wrote) != 0 {
+		t.Fatalf("changed assignees after grant revocation: %v, %v", client.wrote, err)
+	}
+	call.Repository = "group/other"
+	if _, err := d.configuredProjectForgeAssign(t.Context(), forge, &call, allow); err == nil || len(client.wrote) != 0 {
+		t.Fatalf("changed assignees in a foreign repository: %v, %v", client.wrote, err)
+	}
+	call.Repository = "group/repo"
+	if _, err := d.configuredProjectForgeAssign(t.Context(), forge, &call, allow); err != nil ||
+		!slices.Equal(client.wrote, []string{"assignees group/repo 12 mr=true +kim -jules"}) {
+		t.Fatalf("assignment on the project connection: %v, %v", client.wrote, err)
+	}
+}

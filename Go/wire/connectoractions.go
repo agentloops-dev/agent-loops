@@ -24,6 +24,10 @@ func ConfiguredProjectReleaseForge(provider string) bool {
 	return provider == "gitlab" || provider == "forgejo"
 }
 
+func ConfiguredProjectAssignmentForge(provider string) bool {
+	return provider == "gitlab" || provider == "forgejo"
+}
+
 func ConfiguredProjectReviewForge(provider, operation string) bool {
 	return provider == "forgejo" || provider == "bitbucket" || provider == "azuredevops" ||
 		provider == "gitlab" && operation == CallForgeApprove.Name
@@ -79,7 +83,7 @@ func GitHubActionScope(operation string, request json.RawMessage) (ConnectorActi
 func ProjectForgeActionScope(provider, operation string, request json.RawMessage) (ConnectorActionUse, bool) {
 	action := ConnectorActionUse{Operation: ConnectorActionOperation{
 		Name: operation, Writes: operation == CallForgeComment.Name || operation == CallForgeLabel.Name || operation == CallForgeClose.Name ||
-			operation == CallForgeApprove.Name || operation == CallForgeRequestChanges.Name,
+			operation == CallForgeApprove.Name || operation == CallForgeRequestChanges.Name || operation == CallForgeAssign.Name,
 	}}
 	switch operation {
 	case CallForgeChecks.Name:
@@ -102,7 +106,7 @@ func ProjectForgeActionScope(provider, operation string, request json.RawMessage
 		action.Item = new("release:" + ref.ID)
 		return action, true
 	case CallForgeIssue.Name, CallForgePull.Name, CallForgeComment.Name, CallForgeLabels.Name, CallForgeLabel.Name, CallForgeClose.Name,
-		CallForgeApprove.Name, CallForgeRequestChanges.Name:
+		CallForgeApprove.Name, CallForgeRequestChanges.Name, CallForgeAssign.Name:
 		item := projectForgeActionItem(provider, operation, request)
 		if item == "" {
 			return action, false
@@ -141,6 +145,9 @@ func projectForgeActionItem(provider, operation string, request json.RawMessage)
 		return ""
 	}
 	if operation == CallForgeClose.Name && !ConfiguredProjectForge(provider) {
+		return ""
+	}
+	if operation == CallForgeAssign.Name && !ConfiguredProjectAssignmentForge(provider) {
 		return ""
 	}
 	if (operation == CallForgeApprove.Name || operation == CallForgeRequestChanges.Name) &&
@@ -188,6 +195,8 @@ func GitHubActionToolName(operation string) string {
 		return "approve_pull_request"
 	case CallForgeRequestChanges.Name:
 		return "request_pull_request_changes"
+	case CallForgeAssign.Name:
+		return "set_assignees"
 	case CallForgeReleases.Name:
 		return "list_releases"
 	case CallForgeRelease.Name:

@@ -48,6 +48,9 @@ func validConfiguredForgeGrant(destination *projectForgeDestination, grant *wire
 		!wire.ConfiguredProjectReviewForge(target.Provider, grant.Operation.Name) {
 		return false
 	}
+	if grant.Operation.Name == wire.CallForgeAssign.Name && !wire.ConfiguredProjectAssignmentForge(target.Provider) {
+		return false
+	}
 	item := deref(grant.Target.Item)
 	if item == "" {
 		return grant.Target.Item == nil
@@ -97,7 +100,7 @@ func findConfiguredWorkDestination(project *records.Project, scope *projectForge
 	var provider, repository string
 	switch operation {
 	case wire.CallForgeIssue.Name, wire.CallForgePull.Name, wire.CallForgeComment.Name, wire.CallForgeLabels.Name, wire.CallForgeLabel.Name,
-		wire.CallForgeRelease.Name, wire.CallForgeClose.Name, wire.CallForgeApprove.Name, wire.CallForgeRequestChanges.Name:
+		wire.CallForgeRelease.Name, wire.CallForgeClose.Name, wire.CallForgeApprove.Name, wire.CallForgeRequestChanges.Name, wire.CallForgeAssign.Name:
 		ref, err := wire.ParseRef(scope.Node.Ref)
 		if err != nil {
 			return projectForgeDestination{}, fail(invalidParams, "Give a valid forge item reference.")
@@ -233,7 +236,7 @@ func validConfiguredForgeOperation(operation *wire.ConnectorActionOperation) boo
 	case wire.CallForgeIssues.Name, wire.CallForgePulls.Name, wire.CallForgeIssue.Name, wire.CallForgePull.Name, wire.CallForgeLabels.Name,
 		wire.CallForgeRelease.Name, wire.CallForgeReleases.Name:
 		return !operation.Writes
-	case wire.CallForgeComment.Name, wire.CallForgeLabel.Name, wire.CallForgeClose.Name, wire.CallForgeApprove.Name, wire.CallForgeRequestChanges.Name:
+	case wire.CallForgeComment.Name, wire.CallForgeLabel.Name, wire.CallForgeClose.Name, wire.CallForgeApprove.Name, wire.CallForgeRequestChanges.Name, wire.CallForgeAssign.Name:
 		return operation.Writes
 	default:
 		return false

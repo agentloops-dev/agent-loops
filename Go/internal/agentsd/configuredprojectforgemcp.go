@@ -73,6 +73,9 @@ func (f *configuredForgeTools) handler() http.Handler {
 	f.addLabelTools(server, provider, repository)
 	f.addStatusTool(server, provider, repository)
 	f.addReviewTools(server, provider, repository)
+	if wire.ConfiguredProjectAssignmentForge(provider) {
+		f.addAssignmentTool(server, provider, repository)
+	}
 	if wire.ConfiguredProjectReleaseForge(provider) {
 		f.addReleaseTools(server, provider, repository)
 	}
@@ -88,6 +91,25 @@ func (f *configuredForgeTools) handler() http.Handler {
 		})
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+}
+
+func (f *configuredForgeTools) addAssignmentTool(server *mcp.Server, provider, repository string) {
+	const title = "Change assignees"
+	operation := wire.CallForgeAssign.Name
+	mcpevents.AddProviderTool(server, &mcp.Tool{Name: wire.GitHubActionToolName(operation), Title: title,
+		Description: "Add or remove assignees on an issue or pull request in " + repository + "."},
+		func(ctx context.Context, args struct {
+			Number      int64    `json:"number" jsonschema:"Number of the issue or pull request"`
+			PullRequest bool     `json:"pullRequest,omitempty" jsonschema:"True for a pull request or merge request"`
+			Add         []string `json:"add,omitempty" jsonschema:"Logins to assign to the item"`
+			Remove      []string `json:"remove,omitempty" jsonschema:"Logins to take off the item"`
+		}) (*mcp.CallToolResult, error) {
+			node, err := configuredForgeToolTarget(provider, repository, args.Number, "", args.PullRequest)
+			if err != nil {
+				return nil, err
+			}
+			return f.call(ctx, operation, title, wire.ForgeAssignRequest{Node: node, Add: args.Add, Remove: args.Remove})
+		})
 }
 
 func (f *configuredForgeTools) addReviewTools(server *mcp.Server, provider, repository string) {

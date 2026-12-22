@@ -75,6 +75,8 @@ func (d *Daemon) runConfiguredProjectForge(ctx context.Context, folder string, d
 		return d.configuredProjectForgeLabels(ctx, forge, call, check)
 	case wire.CallForgeClose.Name:
 		return d.configuredProjectForgeClose(ctx, forge, call, check)
+	case wire.CallForgeAssign.Name:
+		return d.configuredProjectForgeAssign(ctx, forge, call, check)
 	case wire.CallForgeApprove.Name, wire.CallForgeRequestChanges.Name:
 		return d.configuredProjectForgeReview(ctx, forge, call, check)
 	case wire.CallForgeRelease.Name, wire.CallForgeReleases.Name:
@@ -82,6 +84,34 @@ func (d *Daemon) runConfiguredProjectForge(ctx context.Context, folder string, d
 	default:
 		return nil, Invalid("That operation is unavailable for this project forge connection.")
 	}
+}
+
+func (d *Daemon) configuredProjectForgeAssign(ctx context.Context, forge Forge, call *wire.ForgeProjectExecute,
+	check func(context.Context) error) (wire.ForgeDone, error) {
+	var request wire.ForgeAssignRequest
+	if json.Unmarshal(call.Request, &request) != nil || !wire.ConfiguredProjectAssignmentForge(forge.Name()) {
+		return wire.ForgeDone{}, Invalid("Give an assignment request for a supported project forge.")
+	}
+	ref, ok := forge.Owns(request.Node)
+	if !ok || !wire.ProjectForgeNodeInScope(&request.Node, forge.Name(), call.Repository) {
+		return wire.ForgeDone{}, Invalid("Give an item from the project's repository.")
+	}
+	add, remove, err := forgeAssigneeChanges(&request)
+	if err != nil {
+		return wire.ForgeDone{}, err
+	}
+	item, err := forge.Item(ctx, ref, "")
+	if err != nil || item.Item.Node.Ref != request.Node.Ref {
+		return wire.ForgeDone{}, errors.New("the forge could not verify the item")
+	}
+	if err := check(ctx); err != nil {
+		return wire.ForgeDone{}, err
+	}
+	if err := forge.SetAssignees(ctx, ref, add, remove); err != nil {
+		return wire.ForgeDone{}, errors.New("the forge did not confirm whether it changed the assignees")
+	}
+	d.forgeWrote()
+	return wire.ForgeDone{}, nil
 }
 
 func (d *Daemon) configuredProjectForgeClose(ctx context.Context, forge Forge, call *wire.ForgeProjectExecute,

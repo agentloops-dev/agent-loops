@@ -275,16 +275,9 @@ func assigneeLogins(method, what string, logins []string) ([]string, error) {
 
 func (d *Daemon) forgeAssign(ctx context.Context, r *wire.ForgeAssignRequest) (wire.ForgeDone, error) {
 	const method = "forge/assign"
-	add, err := assigneeLogins(method, "assign", r.Add)
+	add, remove, err := forgeAssigneeChanges(r)
 	if err != nil {
 		return wire.ForgeDone{}, err
-	}
-	remove, err := assigneeLogins(method, "take off", r.Remove)
-	if err != nil {
-		return wire.ForgeDone{}, err
-	}
-	if len(add)+len(remove) == 0 {
-		return wire.ForgeDone{}, Invalid("%s: name a person to assign or take off", method)
 	}
 	t, err := d.forgeTargetOf(ctx, method, r.Node, false)
 	if err != nil {
@@ -294,6 +287,22 @@ func (d *Daemon) forgeAssign(ctx context.Context, r *wire.ForgeAssignRequest) (w
 		return wire.ForgeDone{}, forgeCannotErr(method, t.forge, err)
 	}
 	return d.forgeWroteOn(ctx, r.Node, wire.ForgeDone{}), nil
+}
+
+func forgeAssigneeChanges(r *wire.ForgeAssignRequest) (add, remove []string, err error) {
+	const method = "forge/assign"
+	add, err = assigneeLogins(method, "assign", r.Add)
+	if err != nil {
+		return nil, nil, err
+	}
+	remove, err = assigneeLogins(method, "take off", r.Remove)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(add)+len(remove) == 0 {
+		return nil, nil, Invalid("%s: name a person to assign or take off", method)
+	}
+	return add, remove, nil
 }
 
 func (d *Daemon) forgeLabels(ctx context.Context, r wire.ForgeNodeRequest) (wire.ForgeLabels, error) {

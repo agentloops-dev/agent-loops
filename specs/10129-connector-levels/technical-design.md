@@ -1003,8 +1003,8 @@ there is one active event transport and one trigger source for each event type.
 | Catalog entry | Project event path | Project tool grants and remaining checks |
 | --- | --- | --- |
 | GitHub | Signed GitHub App webhook for a registered repository. | Work and MCP share grants for lists, item reads, checks and PR comments. Verify the live installation. |
-| GitLab | Polls one configured project on the selected GitLab server. | Work and project MCP share grants for lists, item reads, comments, label changes, status changes, merge request approvals, and release reads. Verify a live project and complete the remaining Work actions. |
-| Forgejo | Polls one repository on the selected Forgejo server. | Work and project MCP share grants for lists, item reads, comments, label changes, status changes, pull request reviews, and release reads. Verify a live repository and complete the remaining Work actions. |
+| GitLab | Polls one configured project on the selected GitLab server. | Work and project MCP share grants for lists, item reads, comments, label and assignee changes, status changes, merge request approvals, and release reads. Verify a live project and complete the remaining Work actions. |
+| Forgejo | Polls one repository on the selected Forgejo server. | Work and project MCP share grants for lists, item reads, comments, label and assignee changes, status changes, pull request reviews, and release reads. Verify a live repository and complete the remaining Work actions. |
 | Bitbucket | Polls one repository in the configured Bitbucket Cloud workspace. | Work and project MCP share grants for lists, item reads, comments, status changes, pull request reviews and issue label changes. Verify a live repository and complete the remaining Work actions. |
 | Azure Repos and Pipelines | Polls one repository in the configured organisation and project. | Work and project MCP share grants for pull request lists, reads, comments, label changes, status changes and reviews. Verify repository and pipeline activity on a live account. |
 | Azure Boards | Polls work items in the configured organisation and project. | Work and project MCP share grants for work item lists, reads, comments, label changes and status changes. Verify a live project and its area filters. |
@@ -1105,6 +1105,16 @@ at the edges of the pure Go contracts.
 | Route or grant revoked while work is queued | A former revision cannot admit a new run after the project-state change. A leader without an approved key cannot receive a personal payload or execute a new personal tool call. |
 | Overnight outage or queue saturation | Pending claims remain recoverable, and late provider retries outside the replay deadline cannot start old runs. |
 | Real-account compatibility | Direct GitHub ingress meets the feature's latency target for supported types. Chat keeps its required message reads and reply semantics before cutover. |
+
+### Implementation checks before cutover
+
+| Area | Local evidence | Open check |
+| --- | --- | --- |
+| Hosted and self-hosted event delivery | GitHub webhook fixtures cover signed ingress and project scope. A two-copy fixture wakes a poll from a wait on the other copy. [Webhook fixtures](../../Go/internal/controlplane/platformevents_test.go) · [Two-copy fixture](../../Go/internal/controlplane/mesh_test.go) | Check delivery on both deployments with separate test organisations and record ingress-to-admission time. |
+| Broker recovery | A consumer fixture stops at a retention gap. The Email fixture resumes from the committed cursor after handover. [Consumer fixture](../../Go/internal/controlplane/eventtransport_test.go) · [Email fixture](../../Go/internal/controlplane/projectconnectors_test.go) | Check a managed broker with an expired offset, a restart and pending work. Record the subscription and run counts before and after recovery. |
+| Work access | GitHub and GitLab fixtures check access and the executor. A GitLab response with a foreign repository returns no list. A registered source with an inactive route returns a source error. [Work route fixtures](../../Go/internal/controlplane/projectconnectors_test.go) | Check access removal and cache visibility in running clients on both deployments. |
+| Chat | Fixtures check channel and inbox scope, linked users, and replies to the originating wait. [Webhook fixtures](../../Go/internal/controlplane/platformevents_test.go) · [Early answer fixture](../../Go/internal/controlplane/projectchatquestions_test.go) | Read live history and answer a question on each provider. Check that the wait on the originating session resumes. |
+| Workflow recovery and disk alerts | The receipt fixture checks for a duplicate prompt. The disk alert fixture checks that local recovery runs once during a control-plane outage. [Receipt fixture](../../Go/internal/agentsd/workflowonce_test.go) · [Disk fixture](../../Go/internal/agentsd/workflowruns_test.go) | Record pending work and active user definitions on the deployment before source ownership changes. Check that approved project workflows continue after cutover. |
 
 Align the Go tool, the Lean dependency and its lockfile to v0.33.0 in a separate toolchain
 change. Regenerate the translated files and run the existing go2lean CI checks for the

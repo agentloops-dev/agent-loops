@@ -145,6 +145,7 @@ struct ProjectConnectorGrants: View {
         case close = "forge/close"
         case approve = "forge/approve"
         case requestChanges = "forge/request-changes"
+        case assign = "forge/assign"
         case releases = "forge/releases"
         case release = "forge/release"
         case readMail = "email/read"
@@ -180,6 +181,7 @@ struct ProjectConnectorGrants: View {
             case .close: "Change item status"
             case .approve: "Approve a pull request"
             case .requestChanges: "Request changes on a pull request"
+            case .assign: "Change assignees"
             case .releases: "List releases"
             case .release: "Read a release"
             case .readMail: "Read messages"
@@ -214,7 +216,7 @@ struct ProjectConnectorGrants: View {
         }
         var writes: Bool {
             switch self {
-            case .comment, .label, .close, .approve, .requestChanges, .markMail, .moveMail, .sendChat, .replyChat, .askChat, .askChatThread, .sendSlack, .replySlack,
+            case .comment, .label, .close, .approve, .requestChanges, .assign, .markMail, .moveMail, .sendChat, .replyChat, .askChat, .askChatThread, .sendSlack, .replySlack,
                  .askSlack, .askSlackThread, .sendWhatsApp, .replyWhatsApp, .templateWhatsApp, .askWhatsApp, .askWhatsAppReply: true
             default: false
             }
@@ -284,7 +286,7 @@ struct ProjectConnectorGrants: View {
         let tracker = ["azureboards", "linear", "jira"].contains(selected.target.provider)
         let keyed = ["linear", "jira"].contains(selected.target.provider)
         let ownerAllowed = tracker || ["github", "gitlab", "forgejo", "bitbucket", "azuredevops"].contains(selected.target.provider)
-        let releasesAllowed = ["gitlab", "forgejo"].contains(selected.target.provider)
+        let gitLabOrForgejo = ["gitlab", "forgejo"].contains(selected.target.provider)
         let reviewAllowed = ["gitlab", "forgejo", "azuredevops", "bitbucket"].contains(selected.target.provider)
         let changesAllowed = reviewAllowed && selected.target.provider != "gitlab"
         let actionProvider = ownerAllowed ? "github" : selected.target.provider
@@ -292,7 +294,7 @@ struct ProjectConnectorGrants: View {
             ($0 != .checks || selected.target.provider == "github") &&
             (selected.target.provider != "github" || $0 != .labels && $0 != .label && $0 != .close) &&
             (reviewAllowed || $0 != .approve) && (changesAllowed || $0 != .requestChanges) &&
-            (releasesAllowed || $0 != .releases && $0 != .release) &&
+            (gitLabOrForgejo || $0 != .assign && $0 != .releases && $0 != .release) &&
             (!tracker || $0 != .pull && $0 != .pulls) &&
             (selected.target.provider != "azuredevops" || $0 != .issue && $0 != .issues) }
         let chosenAction = actions.contains(action) ? action : (actions.first ?? .issues)

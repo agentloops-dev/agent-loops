@@ -17,12 +17,12 @@ public extension DaemonClient {
             routed = "forge/projectRelease"
         case DaemonAPI.Method.forgeIssue, DaemonAPI.Method.forgePull, DaemonAPI.Method.forgeComment,
              DaemonAPI.Method.forgeLabels, DaemonAPI.Method.forgeLabel, DaemonAPI.Method.forgeClose,
-             DaemonAPI.Method.forgeApprove, DaemonAPI.Method.forgeRequestChanges:
+             DaemonAPI.Method.forgeApprove, DaemonAPI.Method.forgeRequestChanges, DaemonAPI.Method.forgeAssign:
             guard let reference = fields["node"]?["ref"]?.stringValue,
                   let provider = reference.split(separator: ":", maxSplits: 1).first,
                   ["github", "gitlab", "forgejo", "bitbucket", "azuredevops", "azureboards", "linear", "jira"].contains(String(provider)) else { return nil }
             let configuredOnly = [DaemonAPI.Method.forgeLabels, DaemonAPI.Method.forgeLabel, DaemonAPI.Method.forgeClose,
-                                  DaemonAPI.Method.forgeApprove, DaemonAPI.Method.forgeRequestChanges]
+                                  DaemonAPI.Method.forgeApprove, DaemonAPI.Method.forgeRequestChanges, DaemonAPI.Method.forgeAssign]
             if provider == "github", configuredOnly.contains(method) { return nil }
             routed = method == DaemonAPI.Method.forgeRequestChanges ? "forge/projectRequestChanges"
                 : "forge/project" + method.dropFirst("forge/".count).capitalized

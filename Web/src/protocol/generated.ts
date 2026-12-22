@@ -22975,6 +22975,7 @@ export interface Methods {
   "forge/plan": { params: ForgePlanRequest; result: ForgePlan };
   "forge/priority": { params: ForgePriorityRequest; result: ForgeDone };
   "forge/projectApprove": { params: ForgeApproveRequest; result: ForgeDone };
+  "forge/projectAssign": { params: ForgeAssignRequest; result: ForgeDone };
   "forge/projectChecks": { params: ForgeChecksRequest; result: ForgeChecks };
   "forge/projectClose": { params: ForgeCloseRequest; result: ForgeDone };
   "forge/projectComment": { params: ForgeCommentRequest; result: ForgeDone };

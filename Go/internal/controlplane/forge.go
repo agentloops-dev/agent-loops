@@ -14,6 +14,7 @@ import (
 
 var projectForgeMethods = map[string]string{
 	"forge/projectApprove":        "forge/approve",
+	"forge/projectAssign":         "forge/assign",
 	"forge/projectChecks":         "forge/checks",
 	"forge/projectClose":          "forge/close",
 	"forge/projectComment":        "forge/comment",
@@ -99,19 +100,7 @@ func (m *Methods) callProjectForge(ctx context.Context, method string, params js
 		Project: scope.Project, Repository: repository, Operation: operation, Person: &user, Target: &destination.target, Request: params,
 	})
 	if answer == nil {
-		if operation == wire.CallForgeComment.Name {
-			return result, fail(storeUnavailable, "The forge executor did not confirm whether it posted the comment.")
-		}
-		if operation == wire.CallForgeLabel.Name {
-			return result, fail(storeUnavailable, "The forge executor did not confirm whether it changed the labels.")
-		}
-		if operation == wire.CallForgeClose.Name {
-			return result, fail(storeUnavailable, "The forge executor did not confirm whether it changed the status.")
-		}
-		if operation == wire.CallForgeApprove.Name || operation == wire.CallForgeRequestChanges.Name {
-			return result, fail(storeUnavailable, "The forge executor did not confirm whether it submitted the review.")
-		}
-		return result, fail(storeUnavailable, "The project forge executor did not answer.")
+		return result, projectForgeNoReply(operation)
 	}
 	if len(answer.Error) != 0 {
 		var refusal RPCError
@@ -132,6 +121,23 @@ func (m *Methods) callProjectForge(ctx context.Context, method string, params js
 	return projectForgeResponse{host: host, raw: answer.Result}, nil
 }
 
+func projectForgeNoReply(operation string) error {
+	switch operation {
+	case wire.CallForgeComment.Name:
+		return fail(storeUnavailable, "The forge executor did not confirm whether it posted the comment.")
+	case wire.CallForgeLabel.Name:
+		return fail(storeUnavailable, "The forge executor did not confirm whether it changed the labels.")
+	case wire.CallForgeClose.Name:
+		return fail(storeUnavailable, "The forge executor did not confirm whether it changed the status.")
+	case wire.CallForgeApprove.Name, wire.CallForgeRequestChanges.Name:
+		return fail(storeUnavailable, "The forge executor did not confirm whether it submitted the review.")
+	case wire.CallForgeAssign.Name:
+		return fail(storeUnavailable, "The forge executor did not confirm whether it changed the assignees.")
+	default:
+		return fail(storeUnavailable, "The project forge executor did not answer.")
+	}
+}
+
 func (s *Service) routeProjectWork(ctx context.Context, project *records.Project, scope *projectForgeScope,
 	operation, method string) (projectForgeDestination, string, error) {
 	configured, err := findConfiguredWorkDestination(project, scope, operation)
@@ -146,7 +152,7 @@ func (s *Service) routeProjectWork(ctx context.Context, project *records.Project
 	if !projectHasGitHubRoute(project) || ref.Provider != "" && ref.Provider != "github" ||
 		operation == wire.CallForgeLabel.Name || operation == wire.CallForgeLabels.Name || operation == wire.CallForgeClose.Name ||
 		operation == wire.CallForgeRelease.Name || operation == wire.CallForgeReleases.Name ||
-		operation == wire.CallForgeApprove.Name || operation == wire.CallForgeRequestChanges.Name {
+		operation == wire.CallForgeApprove.Name || operation == wire.CallForgeRequestChanges.Name || operation == wire.CallForgeAssign.Name {
 		return projectForgeDestination{}, "", notFound(method)
 	}
 	repository, err := projectForgeRepository(project, scope, operation)
