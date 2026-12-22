@@ -435,6 +435,9 @@ func (d *Daemon) busSubscriptionsOfWorkflowsLocked(add func(id, name string, f b
 				continue
 			}
 			for i, t := range w.Triggers {
+				if id == diskRecoveryWorkflow && f.scope != "user" && triggerName(t) == diskLowEvent {
+					continue
+				}
 				if bus, narrowed, ok := triggerBus(t); ok && !narrowed {
 					add(fmt.Sprintf("workflow:%s:%s:%d", folder, id, i), triggerName(t), bus)
 				}

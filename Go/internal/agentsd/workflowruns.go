@@ -129,6 +129,35 @@ func sameReason(a, b wire.WorkflowRefusal) bool { //nolint:gocritic // hugeParam
 
 func workflowKey(folder, id string) string { return folder + "/" + id }
 
+const (
+	diskLowEvent         = "machine.disk_low"
+	diskRecoveryWorkflow = "free-disk-space"
+)
+
+// The disk monitor persists the volume's threshold before it calls this path.
+// A reported machine event cannot start this recovery workflow.
+func (d *Daemon) fireDiskRecovery(event *wire.Event) {
+	d.workflowMu.Lock()
+	if d.workflowFiles == nil {
+		d.scanLocked()
+	}
+	var fires []fireRequest
+	for _, folder := range d.workflowEventFoldersLocked(event) {
+		file := d.workflowFiles[folder][diskRecoveryWorkflow]
+		if file == nil || file.scope == "user" || file.wf.Problem != nil || !d.runsHere(&file.wf) {
+			continue
+		}
+		if fire, ok := d.workflowFireForEventLocked(folder, diskRecoveryWorkflow, file, *event, nil, true); ok {
+			fires = append(fires, fire)
+		}
+	}
+	d.workflowMu.Unlock()
+	for i := range fires {
+		req := &fires[i]
+		d.goAfterTurn("local disk recovery", func() { d.fire(req) })
+	}
+}
+
 // fireWorkflows is fireWorkflows(for:): every workflow with a trigger this event matches,
 // never on news of itself or of its own agents.
 func (d *Daemon) fireWorkflows(e wire.Event) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
@@ -172,7 +201,7 @@ func (d *Daemon) fireWorkflows(e wire.Event) { //nolint:gocritic // hugeParam: t
 			if end, ok := broadcastEndForEventLocked(folder, id, &w, &e); ok {
 				ends = append(ends, end)
 			}
-			if fr, ok := d.workflowFireForEventLocked(folder, id, &w, e, triggering); ok {
+			if fr, ok := d.workflowFireForEventLocked(folder, id, f, e, triggering, false); ok {
 				fires = append(fires, fr)
 			}
 		}
@@ -209,7 +238,11 @@ func (d *Daemon) workflowEventFoldersLocked(e *wire.Event) []string {
 // workflowFireForEventLocked is the fire of the first trigger of w that e matches. ok is
 // false when none matches, when e is news of the workflow or of its own agents, or when
 // a burst holds the fire for later.
-func (d *Daemon) workflowFireForEventLocked(folder, id string, w *wire.Workflow, e wire.Event, triggering *wire.UUID) (fireRequest, bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+func (d *Daemon) workflowFireForEventLocked(folder, id string, file *workflowFile, e wire.Event, triggering *wire.UUID, diskCrossing bool) (fireRequest, bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+	if !diskCrossing && id == diskRecoveryWorkflow && file.scope != "user" && e.Name == diskLowEvent {
+		return fireRequest{}, false
+	}
+	w := &file.wf
 	if strings.HasPrefix(e.Name, "workflow.") && e.Details["workflow"] == id {
 		return fireRequest{}, false
 	}

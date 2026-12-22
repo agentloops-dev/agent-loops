@@ -87,6 +87,53 @@ func TestAWorkflowRuns(t *testing.T) {
 	})
 }
 
+func TestDiskRecoveryRunsOnceLocallyWithoutTheControlPlane(t *testing.T) {
+	t.Parallel()
+
+	fakeRuntimes(t)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := folder(t, c, 1)
+	must(t, os.MkdirAll(workflowsFolder(dir), 0o755))
+	must(t, os.WriteFile(filepath.Join(workflowsFolder(dir), diskRecoveryWorkflow+".md"),
+		[]byte("---\nname: Disk recovery\non:\n  - machine.disk_low:\n      provider: agents\n---\nRecover disk space.\n"), 0o644))
+	approveAll(t, c, store.FolderURL(dir))
+	d.checkDisk()
+	diskFreeFor(t, 100_000_000)
+	d.checkDisk()
+	waitFor(t, "disk recovery completed", func() bool {
+		return strings.Contains(strings.Join(names(d), " "), "workflow.completed")
+	})
+	d.checkDisk()
+	// A later health delivery must not start the local recovery path.
+	d.toldBusDelivery(mustRaw(wire.BusDelivery{
+		Event:         wire.BusEvent{ID: "disk-health/reconnect", Type: diskLowEvent, Provider: "agents", Producer: "control plane"},
+		Subscriptions: []string{"workflow:old-disk-recovery"},
+	}))
+	found := false
+	events := d.eventsPage(&wire.EventsListRequest{})
+	for _, event := range events.Events {
+		if event.ID == nil || *event.ID != "disk-health/reconnect" {
+			continue
+		}
+		found = true
+		d.workflowMu.Lock()
+		file := d.fileLocked(dir, diskRecoveryWorkflow)
+		_, starts := d.workflowFireForEventLocked(dir, diskRecoveryWorkflow, file, event, nil, false)
+		d.workflowMu.Unlock()
+		if starts {
+			t.Fatal("the health report can start disk recovery")
+		}
+		break
+	}
+	if !found {
+		t.Fatal("the later health report was not recorded")
+	}
+	if runs := strings.Count(strings.Join(names(d), " "), "workflow.ran"); runs != 1 {
+		t.Fatalf("disk recovery started %d times", runs)
+	}
+}
+
 // A mode the runtime does not offer stops the run, rather than leaving the agent in the
 // runtime's own default; with nothing offered yet, the mode is taken as offered.
 func TestAWorkflowModeTheRuntimeDoesNotOffer(t *testing.T) {
