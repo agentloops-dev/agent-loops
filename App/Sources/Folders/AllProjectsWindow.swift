@@ -46,7 +46,8 @@ extension FocusedValues {
 /// own window (#826). The Messages row opens today's Messages under the project filter (#10011); the
 /// Work row opens Next, Issues, Pull requests, Releases and Deploys under it (#10012, #10013); the Connectors
 /// row opens every project's connectors (#10014), the Workflows row every project's workflows (#10015); the
-/// Machines row opens the list of machines across projects.
+/// Machines row opens the list of machines across projects; the Reports row opens Cost, Velocity,
+/// Cycle time and Achievements under the filter, with the daily limit at the top of Cost (#10016).
 ///
 /// With `locked`, it is that project's window (#10010): the same layout, the filter locked to the
 /// project, and Pinned and Recent of the project only.
@@ -75,6 +76,8 @@ struct AllProjectsWindow: View {
     @State private var workflow: MainWindowWorkflowsPage.Opened?
     /// Work's tab (#10012), kept with the window and across filters.
     @SceneStorage("allProjectsWindow.workTab") private var workTab = WorkList.Kind.next
+    /// Reports' tab (#10016), kept with the window and across filters.
+    @SceneStorage("allProjectsWindow.reportsTab") private var reportsTab = MainWindowReports.Tab.cost
     /// The picked session's own page of its transcript, as a session's own window has.
     @State private var chat: PoppedChat?
     @State private var frame = SidebarFrame(defaults: nil, initiallyOpen: false)
@@ -197,6 +200,7 @@ struct AllProjectsWindow: View {
         if pick == .allMachines { return machine.map(model.hosts.label) ?? "Machines" }
         if pick == .projectConnectorsStatus { return MainWindowConnectors.title }
         if pick == .allWorkflows { return MainWindowWorkflows.title }
+        if pick == .spending { return MainWindowReports.title }
         return agent?.title ?? (locked == nil ? AllProjectsSidebar.title : filterName)
     }
 
@@ -212,6 +216,8 @@ struct AllProjectsWindow: View {
             MainWindowWorkflowsPage(filter: activeFilter, find: $workflowFind, opened: $workflow) { pick = .session($0) }
         } else if pick == .allMachines {
             MainWindowMachines(filter: activeFilter, find: $machineFind, machine: $machine)
+        } else if pick == .spending {
+            MainWindowReportsPage(filter: activeFilter, tab: $reportsTab)
         } else if let chat, agent != nil {
             GeometryReader { pane in
                 ChatWithInspector(chat: chat, width: pane.size.width,
@@ -385,6 +391,15 @@ private struct AllProjectsSidebarList: View {
             }
             .listRowInsets(EdgeInsets())
             .tag(SidebarItem.allMachines)
+            // One row for Reports (#10016): its tabs are on its page, so the tag names Cost, the first.
+            PaperRow(MainWindowReports.title) {
+                PaperRowIcon(icon: "chart.bar")
+            } trailing: {
+                EmptyView()
+            }
+            .help(MainWindowReports.help)
+            .listRowInsets(EdgeInsets())
+            .tag(SidebarItem.spending)
             if !model.firstListDrawn {
                 PaperRowSkeleton(share: 0.7)
                     .selectionDisabled()

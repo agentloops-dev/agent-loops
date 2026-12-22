@@ -56,7 +56,7 @@ struct RuntimesOverview: View {
                     .help("An allowance that is spent is not a fault: a chat on it still takes a message, "
                           + "and the runtime says no until its plan comes back.")
                 // The daily limit for all projects is the first card (#8774).
-                if let daily { dailyLimitCard(daily) }
+                if let daily { DailyLimitCard(daily: daily) }
                 if !inUse.isEmpty { runtimeList(inUse) }
                 if !others.isEmpty {
                     DisclosureGroup("Other runtimes (\(others.count))", isExpanded: $showsOthers) {
@@ -103,21 +103,6 @@ struct RuntimesOverview: View {
             Text(AccountWords.removeMessage(stopping: removing.map(model.agentsHolding(account:))?.count ?? 0,
                                             from: "this Mac"))
         }
-    }
-
-    /// The daily limit for all projects (#8774): "$34 of $40 · shop $14 · ops $20", and its meter.
-    /// It is the person's, across every project, so it is here and not in a project's Reports.
-    private func dailyLimitCard(_ daily: DailyLimitWords) -> some View {
-        VStack(alignment: .leading, spacing: Paper.Space.s) {
-            AllowanceMeter(daily.meter, width: nil)
-            Text(daily.line)
-                .appText(.supporting).monospacedDigit()
-                .foregroundStyle(Paper.secondary)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
-        .accessibilityElement(children: .combine)
     }
 
     /// A card of runtimes, each a short row (#3744): its name, one line and its allowance bar,
