@@ -354,10 +354,13 @@ public struct ProjectCost: Sendable, Equatable {
     }
 
     /// The Today tile's words for every project (#8588): "all projects: $34 of the $40 daily limit, on Status".
-    public static func allProjectsWords(today: [String: Decimal], daily: Cost?) -> String? {
+    /// Under the daily limit's card, as Reports ▸ Cost has it in the main window (#10016), they
+    /// point nowhere: "all projects: $34 of the $40 daily limit".
+    public static func allProjectsWords(today: [String: Decimal], daily: Cost?, onStatus: Bool = true) -> String? {
         guard let daily else { return nil }
         let spent = (today[daily.currency] ?? 0).money(in: daily.currency)
-        return "all projects: \(spent) of the \(daily.amount.money(in: daily.currency)) daily limit, on Status"
+        let words = "all projects: \(spent) of the \(daily.amount.money(in: daily.currency)) daily limit"
+        return onStatus ? words + ", on Status" : words
     }
 
     /// The Tokens Today tile's words for every project, with a daily token limit.
