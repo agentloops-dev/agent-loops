@@ -62,7 +62,9 @@ to `ci-speed`; do not change `ci.yml` here.
      part of waits; the waits, call to wake; the time between turns. Waits are not
      running time: the daemon holds a `wait_for_event` call for up to 45 s, and then the
      wait goes on with the turn ended. So the in-call part of a wait is a line of its
-     own, not in the running or tool totals;
+     own, not in the running or tool totals. Mac sleep inside a running turn is
+     taken out too (`pmset -g log`, #7221), and is a line of its own;
+     `--keep-sleep` counts it;
    - **waits, call to wake,** by what woke the session: the count, median, p90 and
      total from the wait call to the wake, and the share answered inside the call.
      With `--forge`, the **lost waits:** waits on `pr.merged` or `pr.closed` that timed
