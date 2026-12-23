@@ -11,10 +11,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -138,7 +138,6 @@ func TestRuntimeIDsUsesTheSetupListAndKeepsANamedOne(t *testing.T) {
 }
 
 func TestInstallRuntimesInstallsGrokWhenSetupNamesIt(t *testing.T) {
-	flaky.UnderLoad(t, "#9686")
 	o, l := options(t)
 	rep, err := NewReporter(l.Root)
 	must(t, err)
@@ -165,7 +164,9 @@ func TestInstallRuntimesInstallsGrokWhenSetupNamesIt(t *testing.T) {
 		return nil, nil
 	}}
 	d.defaults()
-	must(t, installRuntimes(t.Context(), &o, &d, rep, func(string, ...any) {}))
+	synctest.Test(t, func(t *testing.T) {
+		must(t, installRuntimes(t.Context(), &o, &d, rep, func(string, ...any) {}))
+	})
 	if got := *lastOf(reports(t, l), wire.MachineSetupStepIDRuntimes).Detail; got != "claude 1.2.claude · codex 1.2.codex · grok 1.2.grok" {
 		t.Fatalf("detail = %q", got)
 	}
