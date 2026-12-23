@@ -121,6 +121,8 @@ struct ProjectConnectorGrants: View {
     @State private var item = ""
     @State private var folder = ""
     @State private var level = DaemonAPI.ConnectorToolLevel.ask
+    @State private var userConnector = ""
+    @State private var userTools = ""
 
     private enum CallerKind: String, CaseIterable {
         case person, session, workflow
@@ -250,17 +252,30 @@ struct ProjectConnectorGrants: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let readFailure { SheetNote(text: readFailure, reservesSpace: false) }
-            if let userGrants, !userGrants.grants.isEmpty {
+            if let userGrants {
                 Text(ConnectorToolWords.userGrantsTitle).appText(.fine).fontWeight(.semibold)
                 ForEach(userGrants.grants) { grant in
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(grant.connector).fontWeight(.semibold)
-                        Text(ConnectorToolWords.userGrantLine(grant)).appText(.fine).foregroundStyle(.secondary)
-                        if let refusal = ConnectorToolWords.userGrantRefusal(grant, in: userGrants) {
-                            Text(refusal).appText(.fine).foregroundStyle(SharedInk.warning)
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(grant.connector).fontWeight(.semibold)
+                            Text(ConnectorToolWords.userGrantLine(grant)).appText(.fine).foregroundStyle(.secondary)
+                            if let refusal = ConnectorToolWords.userGrantRefusal(grant, in: userGrants) {
+                                Text(refusal).appText(.fine).foregroundStyle(SharedInk.warning)
+                            }
                         }
+                        Spacer()
+                        Button("Revoke") { changeUserGrant(id: grant.id, approve: nil) }.disabled(busy)
                     }
                 }
+                let tools = ConnectorToolWords.userGrantTools(userTools)
+                let name = userConnector.trimmingCharacters(in: .whitespaces)
+                HStack {
+                    TextField(ConnectorToolWords.userGrantConnectorLabel, text: $userConnector).textFieldStyle(.roundedBorder)
+                    TextField(ConnectorToolWords.userGrantToolsLabel, text: $userTools).textFieldStyle(.roundedBorder)
+                    Button("Approve Grant") { changeUserGrant(id: UUID().uuidString.lowercased(), approve: (name, tools)) }
+                        .disabled(busy || name.isEmpty || tools.isEmpty)
+                }
+                Text(ConnectorToolWords.userGrantAddHint).appText(.fine).foregroundStyle(.secondary)
             }
             if let approvals = userGrants?.approvals, !approvals.isEmpty {
                 Text(ConnectorToolWords.callApprovalsTitle).appText(.fine).fontWeight(.semibold)
@@ -453,6 +468,30 @@ struct ProjectConnectorGrants: View {
             guard !Task.isCancelled else { return }
             answer = nil
             readFailure = ReportValueWords.sentence(error)
+        }
+    }
+
+    /// Revoke a user grant, or have this machine sign a new one and send it as the owner (#10278).
+    private func changeUserGrant(id: String, approve: (connector: String, tools: [String])?) {
+        guard let revision = userGrants?.revision else { return }
+        busy = true
+        failure = nil
+        Task {
+            defer { busy = false }
+            do {
+                var request = DaemonAPI.UserConnectorGrantSet(project: project, id: id, revision: revision)
+                if let approve {
+                    request = try await client.call("mcp/approveUserGrant",
+                        DaemonAPI.UserConnectorGrantApprove(project: project, connector: approve.connector, operations: approve.tools),
+                        returning: DaemonAPI.UserConnectorGrantSet.self)
+                    userConnector = ""
+                    userTools = ""
+                }
+                _ = try await client.call("projects/setUserGrant", request, returning: DaemonAPI.UserConnectorGrants.self)
+            } catch {
+                failure = ReportValueWords.sentence(error)
+            }
+            userGrants = try? await client.call("projects/userGrants", ["project": project], returning: DaemonAPI.UserConnectorGrants.self)
         }
     }
 

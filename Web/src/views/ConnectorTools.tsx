@@ -8,7 +8,7 @@ import type {
   ConnectorActionDestination, ConnectorActionGrant, ConnectorActionGrants, ConnectorToolLevel, MCPToolsAnswer, UserConnectorGrants,
 } from "../protocol/generated";
 import {
-  byDefault, callApprovalLine, callApprovalsTitle, capped, defaultToolLevel, eachTool, noTools, toolLevelHelp, toolLevels, toolLevelTitle, userGrantLine, userGrantRefusal, userGrantsTitle, userRefusalLine, userRefusalsTitle, writesChip, writesTitle,
+  byDefault, callApprovalLine, callApprovalsTitle, capped, defaultToolLevel, eachTool, noTools, toolLevelHelp, toolLevels, toolLevelTitle, userGrantAddHint, userGrantConnectorLabel, userGrantToolsLabel, userGrantLine, userGrantRefusal, userGrantsTitle, userRefusalLine, userRefusalsTitle, writesChip, writesTitle,
 } from "../model/connectorTools";
 
 const projectActions = [
@@ -68,7 +68,7 @@ const whatsAppProjectActions = [
 const destinationKey = (destination: ConnectorActionDestination) =>
   `${destination.connection}/${destination.target.account}/${destination.target.container}`;
 
-export function ProjectConnectorGrants({ store, project, sourceRevision }: { store: Store; project: string; sourceRevision: number }) {
+export function ProjectConnectorGrants({ store, project, host, sourceRevision }: { store: Store; project: string; host: string; sourceRevision: number }) {
   const [answer, setAnswer] = useState<ConnectorActionGrants>();
   const [userGrants, setUserGrants] = useState<UserConnectorGrants>();
   const [readFailure, setReadFailure] = useState<string>();
@@ -81,6 +81,8 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
   const [item, setItem] = useState("");
   const [folder, setFolder] = useState("");
   const [level, setLevel] = useState<ConnectorToolLevel>("ask");
+  const [userConnector, setUserConnector] = useState("");
+  const [userTools, setUserTools] = useState("");
   useEffect(() => {
     let active = true;
     setAnswer(undefined);
@@ -99,7 +101,7 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
     return () => { active = false; };
   }, [store, project, sourceRevision]);
   const destinations = answer?.destinations ?? [];
-  if (!answer?.scope || !answer.person || (destinations.length === 0 && answer.grants.length === 0 && !userGrants?.grants.length && !userGrants?.approvals?.length && !userGrants?.refusals?.length)) {
+  if (!answer?.scope || !answer.person || (destinations.length === 0 && answer.grants.length === 0 && !userGrants)) {
     const problem = failure ?? readFailure;
     return problem ? <p class="small failure" role="alert">{problem}</p> : null;
   }
@@ -177,10 +179,32 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
       level,
     });
   };
+  // The machine signs the grant with its key and names itself the leader; the owner then sends it (#10278).
+  const changeUserGrant = async (id: string, approve?: { connector: string; operations: string[] }) => {
+    if (!userGrants) return;
+    setBusy(true);
+    setFailure(undefined);
+    try {
+      let request = { project, id, revision: userGrants.revision };
+      if (approve) request = await store.link.call("mcp/approveUserGrant", { project, ...approve }, host) as typeof request;
+      setUserGrants(await store.link.call("projects/setUserGrant", request));
+      if (approve) { setUserConnector(""); setUserTools(""); }
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error));
+      try {
+        setUserGrants(await store.link.call("projects/userGrants", { project }));
+      } catch {
+        setUserGrants(undefined);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+  const userToolNames = userTools.split(/[\s,]+/).filter((name) => name !== "");
   const now = new Date();
   return (
     <>
-      {userGrants && userGrants.grants.length > 0 && <>
+      {userGrants && <>
         <h2 class="setup-heading">{userGrantsTitle}</h2>
         <div class="setup-card">
           {userGrants.grants.map((grant) => {
@@ -192,9 +216,20 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
                   <p class="quiet small">{userGrantLine(grant)}</p>
                   {refusal && <p class="small failure" role="status">{refusal}</p>}
                 </div>
+                <button disabled={busy} onClick={() => void changeUserGrant(grant.id)}>Revoke</button>
               </div>
             );
           })}
+          <form class="connect-sheet" onSubmit={(event) => { event.preventDefault(); if (userConnector.trim() && userToolNames.length > 0) void changeUserGrant(crypto.randomUUID(), { connector: userConnector.trim(), operations: userToolNames }); }}>
+            <label class="field">{userGrantConnectorLabel}
+              <input required value={userConnector} disabled={busy} onInput={(event) => setUserConnector(event.currentTarget.value)} />
+            </label>
+            <label class="field">{userGrantToolsLabel}
+              <input required value={userTools} disabled={busy} onInput={(event) => setUserTools(event.currentTarget.value)} />
+            </label>
+            <p class="quiet small">{userGrantAddHint}</p>
+            <button type="submit" disabled={busy || !userConnector.trim() || userToolNames.length === 0}>Approve Grant</button>
+          </form>
         </div>
       </>}
       {userGrants?.approvals && userGrants.approvals.length > 0 && <>

@@ -142,7 +142,7 @@ export function ConnectorSetupSection({ store, host, folder, folderName, go }: {
             <ProjectPollingConnectors key={setup.project} store={store} project={setup.project}
               sourceRevision={sourceRevision} health={setup.projectConnectors ?? []} refresh={() => { sourcesChanged(); void load("cached"); }} />}
           {setup.project && store.planeHas(Capability.projectsConnectorActions1) &&
-            <ProjectConnectorGrants key={setup.project} store={store} project={setup.project} sourceRevision={sourceRevision} />}
+            <ProjectConnectorGrants key={setup.project} store={store} project={setup.project} host={host} sourceRevision={sourceRevision} />}
           {setup.project && showPlatform && <section ref={platformSection} aria-labelledby="platform-connectors">
             <h2 id="platform-connectors" class="setup-heading">Platform connectors</h2>
             {githubPlatform && setup.repository && <ProjectGitHubSetup key={`${host}:${setup.project}`} store={store} host={host}

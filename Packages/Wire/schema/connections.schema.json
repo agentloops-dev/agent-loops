@@ -2765,6 +2765,18 @@
       "required": ["id", "scope", "connector", "revision", "owner", "callers", "operations", "leader", "approval"],
       "additionalProperties": false
     },
+    "UserConnectorGrantApprove": {
+      "type": "object",
+      "description": "Ask the machine to sign a grant for one of the owner's user connectors, with this machine as the project leader (#10278). The owner is the machine's person. The caller is the owner's own interactive sessions.",
+      "properties": {
+        "project": { "type": "string" },
+        "connector": { "type": "string" },
+        "operations": { "type": "array", "items": { "type": "string" }, "description": "The tool names to allow." },
+        "expires": { "$ref": "core.schema.json#/definitions/WireDate" }
+      },
+      "required": ["project", "connector", "operations"],
+      "additionalProperties": false
+    },
     "UserConnectorGrantSet": {
       "type": "object",
       "description": "Create an immutable user connector grant, or revoke it by omitting grant.",

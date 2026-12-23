@@ -59,4 +59,9 @@ struct ConnectorToolWordsTests {
             #"{"id":"a","connector":"mail","caller":"ann","operation":"send","destination":"bob@example.com","status":"pending","requested":788000000}"#.utf8))
         #expect(ConnectorToolWords.callApprovalLine(approval) == "ann · send · bob@example.com · Waiting for your approval")
     }
+
+    @Test func typedToolNamesSplitAtCommasAndSpacesWithoutRepeats() {
+        #expect(ConnectorToolWords.userGrantTools("send, read  send,\nlist") == ["send", "read", "list"])
+        #expect(ConnectorToolWords.userGrantTools(" , ").isEmpty)
+    }
 }

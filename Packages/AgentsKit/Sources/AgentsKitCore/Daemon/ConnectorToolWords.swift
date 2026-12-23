@@ -37,6 +37,15 @@ public enum ConnectorToolWords {
     }
 
     public static let userGrantsTitle = "Your connectors for the project leader"
+    public static let userGrantConnectorLabel = "Connector name"
+    public static let userGrantToolsLabel = "Tools to allow, separated by commas"
+    public static let userGrantAddHint = "This machine becomes the project leader for the connector and signs the grant with its key. Only your own sessions may call. The connector must be hosted here."
+
+    /// The tool names in what a person typed: split at commas and spaces, no empty or repeated name.
+    public static func userGrantTools(_ text: String) -> [String] {
+        var seen = Set<String>()
+        return text.split(whereSeparator: { $0 == "," || $0.isWhitespace }).map(String.init).filter { seen.insert($0).inserted }
+    }
 
     /// One user connector grant's line: who may call, which tools, and when it ends.
     public static func userGrantLine(_ grant: DaemonAPI.UserConnectorGrant) -> String {

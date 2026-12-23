@@ -676,6 +676,35 @@ extension DaemonAPI {
         public let approvals: [UserConnectorCallApproval]?
     }
 
+    /// `mcp/approveUserGrant`: this machine signs a grant for one of the owner's user connectors (#10278).
+    public struct UserConnectorGrantApprove: Codable, Sendable {
+        public let project: String
+        public let connector: String
+        public let operations: [String]
+
+        public init(project: String, connector: String, operations: [String]) {
+            self.project = project
+            self.connector = connector
+            self.operations = operations
+        }
+    }
+
+    /// `projects/setUserGrant`: a grant the machine signed, kept as it came so its signature holds, or
+    /// no grant to revoke the one with this ID.
+    public struct UserConnectorGrantSet: Codable, Sendable {
+        public let project: String
+        public let id: String
+        public let revision: Int64
+        public let grant: JSONValue?
+
+        public init(project: String, id: String, revision: Int64, grant: JSONValue? = nil) {
+            self.project = project
+            self.id = id
+            self.revision = revision
+            self.grant = grant
+        }
+    }
+
     public struct ConnectorActionGrantSet: Codable, Sendable {
         public let project: String
         public let id: String

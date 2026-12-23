@@ -21647,6 +21647,18 @@ type UserConnectorGrant struct {
 	Approval UserConnectorApproval `json:"approval"`
 }
 
+// Ask the machine to sign a grant for one of the owner's user connectors, with this machine as the project leader (#10278). The owner is the machine's person. The caller is the owner's own interactive sessions.
+type UserConnectorGrantApprove struct {
+	Project string `json:"project"`
+
+	Connector string `json:"connector"`
+
+	// The tool names to allow.
+	Operations []string `json:"operations"`
+
+	Expires *Date `json:"expires,omitzero"`
+}
+
 // Create an immutable user connector grant, or revoke it by omitting grant.
 type UserConnectorGrantSet struct {
 	Project string `json:"project"`
