@@ -2798,6 +2798,15 @@
       "required": ["machine", "generation", "expiresAt"],
       "additionalProperties": false
     },
+    "UserConnectorRelay": {
+      "type": "object",
+      "description": "projects/leaderCall: a sealed call to a user connector, signed by the calling machine for the leader machine. deliver.params is the text of one UserConnectorCall, as signed. The control plane checks its routing members and the caller, then hands it on unchanged. It cannot open the call and cannot change it.",
+      "properties": {
+        "deliver": { "$ref": "org.schema.json#/definitions/LockDelivery" }
+      },
+      "required": ["deliver"],
+      "additionalProperties": false
+    },
     "UserConnectorReply": {
       "type": "object",
       "properties": {

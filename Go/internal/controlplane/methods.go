@@ -1739,6 +1739,20 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 	case wire.CallBusProjectLease.Name, wire.CallBusProjectPolls.Name, wire.CallBusProjectCommit.Name,
 		wire.CallBusProjectSubscribe.Name, wire.CallWorkflowsSyncProjectEvents.Name:
 		return m.hostProjectEvents(ctx, host, method, params)
+	case wire.CallProjectsUserGrants.Name:
+		// A machine of the project's owner reads the grants before it calls a user connector (#10246).
+		scope, err := require[wire.ProjectScope](params, "ProjectScope")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.hostUserGrants(ctx, host, scope)
+	case wire.CallProjectsLeaderCall.Name:
+		// A sealed user connector call for the project leader machine (#10246): relayed, never read.
+		relay, err := require[wire.UserConnectorRelay](params, "UserConnectorRelay")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.leaderCall(ctx, host, &relay)
 	case wire.CallBusLease.Name:
 		// Producer leases (#4731): which machine polls each server's poll.
 		lease, err := require[wire.BusLease](params, "BusLease")
