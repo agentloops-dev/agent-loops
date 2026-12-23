@@ -531,6 +531,84 @@ func TestAnUnknownUserConnectorCallIsNotSentAgain(t *testing.T) {
 	}
 }
 
+// #10248: kim is another project member. Her machine k-1 is in no lock of sam's: the owner's
+// signed grant names its key, and the leader takes a call from it for kim only.
+func TestTheLeaderRunsAnotherMembersCallOnlyFromAMachineTheOwnersGrantNames(t *testing.T) {
+	r := newUserCallRig(t)
+	kim, err := machinelock.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, _ := r.d.machineSigner()
+	grant := wire.UserConnectorGrant{ID: "g1", Scope: r.scope, Connector: "mail", Revision: "d1", Owner: "sam", Callers: []string{"sam", "kim"},
+		Operations: []string{"send"}, Leader: wire.UserConnectorLeader{Machine: "h-1", Key: machinelock.PublicKey(signer)},
+		Members: []wire.UserConnectorMember{{Person: "kim", Machine: "k-1", Key: machinelock.PublicKey(kim), SealingKey: machinelock.PublicKey(kim)}}}
+	if err := userconnector.SignGrant(r.phone, &grant); err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	r.grants.Grants = []wire.UserConnectorGrant{grant}
+	r.mu.Unlock()
+	send := func(request string, from *ecdsa.PrivateKey, mutate func(*wire.UserConnectorCall, *userconnector.Body)) (wire.UserConnectorCall, wire.UserConnectorReply) {
+		call := wire.UserConnectorCall{Scope: r.scope, Connector: "mail", Grant: "g1", Request: request, Generation: 7, Caller: "k-1", Leader: "h-1"}
+		body := userconnector.Body{Tool: "send", Arguments: json.RawMessage(`{"to":"x"}`), Person: "kim", Kind: userconnector.SessionKind, Session: "s1", At: time.Now().Unix()}
+		if mutate != nil {
+			mutate(&call, &body)
+		}
+		if err := userconnector.SealCall(from, memberOf(t, r.state, "h-1").SealingKey, &call, &body); err != nil {
+			t.Fatal(err)
+		}
+		reply := r.d.leaderUserCall(t.Context(), &call)
+		return call, reply
+	}
+	call, reply := send("m1", kim, nil)
+	if reply.Status != wire.UserConnectorStatusOk || reply.Sealed == nil || r.ran.Load() != 1 {
+		t.Fatalf("%+v, ran %d", reply, r.ran.Load())
+	}
+	// The result is sealed to kim's machine, and no one else's key opens it.
+	if _, err := userconnector.OpenResultFrom(rawKey(kim), &call, &grant, &reply); err != nil {
+		t.Fatalf("the result does not open at kim's machine: %v", err)
+	}
+	if _, err := userconnector.OpenResultFrom(rawKey(r.peer), &call, &grant, &reply); err == nil {
+		t.Fatal("another machine opened kim's result")
+	}
+	stranger, _ := machinelock.NewKey()
+	cases := map[string]func() wire.UserConnectorReply{
+		"a key the grant does not name": func() wire.UserConnectorReply { _, rep := send("m2", stranger, nil); return rep },
+		"kim's machine as sam": func() wire.UserConnectorReply {
+			_, rep := send("m3", kim, func(_ *wire.UserConnectorCall, b *userconnector.Body) { b.Person = "sam" })
+			return rep
+		},
+		"a person the grant does not list": func() wire.UserConnectorReply {
+			_, rep := send("m4", kim, func(_ *wire.UserConnectorCall, b *userconnector.Body) { b.Person = "lee" })
+			return rep
+		},
+		"a tool the grant does not allow": func() wire.UserConnectorReply {
+			_, rep := send("m5", kim, func(_ *wire.UserConnectorCall, b *userconnector.Body) { b.Tool = "delete" })
+			return rep
+		},
+		"another machine ID": func() wire.UserConnectorReply {
+			_, rep := send("m6", kim, func(c *wire.UserConnectorCall, _ *userconnector.Body) { c.Caller = "k-2" })
+			return rep
+		},
+	}
+	for name, run := range cases {
+		if got := run(); got.Status != wire.UserConnectorStatusUnavailable {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	// The owner revokes: kim's machine is no longer named.
+	r.mu.Lock()
+	r.grants.Grants[0].Members = nil
+	r.mu.Unlock()
+	if _, rep := send("m7", kim, nil); rep.Status != wire.UserConnectorStatusUnavailable {
+		t.Errorf("a revoked machine ran: %+v", rep)
+	}
+	if r.ran.Load() != 1 {
+		t.Fatalf("%d calls ran, want 1", r.ran.Load())
+	}
+}
+
 // #10305: a list call is answered with the tools the grant names, and only those, each with the
 // description and schema of the owner's own server.
 func TestTheLeaderListsOnlyTheToolsTheGrantNamesWithTheirSchemas(t *testing.T) {

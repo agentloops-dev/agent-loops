@@ -20980,6 +20980,12 @@ export interface UserConnectorGrant {
   /** The tool names that may be called. */
   operations: string[];
   leader: UserConnectorLeader;
+  /**
+   * The machines of the callers other than the owner that the owner approves, with their keys. The
+   * leader trusts such a machine's key only because the owner's signature names it. Each caller
+   * other than the owner needs one.
+   */
+  members?: UserConnectorMember[];
   expires?: WireDate;
   approval: UserConnectorApproval;
 }
@@ -21020,6 +21026,18 @@ export interface UserConnectorLease {
   machine: string;
   generation: number;
   expiresAt: WireDate;
+}
+
+/**
+ * A machine of another project member that the owner approves to call a user connector (#10248).
+ * The owner's signature of the grant names its machine key and sealing key, so the leader needs no
+ * key from the relay. A member's session can call only from a machine named here.
+ */
+export interface UserConnectorMember {
+  person: string;
+  machine: string;
+  key: Base64;
+  sealingKey: Base64;
 }
 
 /**
@@ -22730,6 +22748,7 @@ export interface Methods {
   "forge/projectClose": { params: ForgeCloseRequest; result: ForgeDone };
   "forge/projectComment": { params: ForgeCommentRequest; result: ForgeDone };
   "forge/projectDiff": { params: ForgeNodeRequest; result: ForgeDiff };
+  "forge/projectHold": { params: ForgeHoldRequest; result: ForgeDone };
   "forge/projectIssue": { params: ForgeItemRequest; result: ForgeItemDetail };
   "forge/projectIssues": { params: ForgeListRequest; result: ForgeList };
   "forge/projectLabel": { params: ForgeLabelRequest; result: ForgeDone };
@@ -22737,6 +22756,7 @@ export interface Methods {
   "forge/projectList": { params: ForgeListAllRequest; result: ForgeListAll };
   "forge/projectLog": { params: ForgeLogRequest; result: ForgeLog };
   "forge/projectMerge": { params: ForgeMergeRequest; result: ForgeDone };
+  "forge/projectPriority": { params: ForgePriorityRequest; result: ForgeDone };
   "forge/projectPull": { params: ForgeItemRequest; result: ForgeItemDetail };
   "forge/projectPulls": { params: ForgeListRequest; result: ForgeList };
   "forge/projectReady": { params: ForgeNodeRequest; result: ForgeDone };
@@ -24949,11 +24969,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UserConnectorCall: { required: ["scope", "connector", "grant", "request", "generation", "caller", "leader", "sealed"], optional: [] },
   UserConnectorCallApproval: { required: ["id", "connector", "caller", "operation", "status", "requested"], optional: ["destination", "decided"] },
   UserConnectorCallApprovalRecord: { required: ["project", "approval"], optional: [] },
-  UserConnectorGrant: { required: ["id", "scope", "connector", "revision", "owner", "callers", "operations", "leader", "approval"], optional: ["expires"] },
+  UserConnectorGrant: { required: ["id", "scope", "connector", "revision", "owner", "callers", "operations", "leader", "approval"], optional: ["members", "expires"] },
   UserConnectorGrantSet: { required: ["project", "id", "revision"], optional: ["grant"] },
   UserConnectorGrants: { required: ["revision", "grants"], optional: ["scope", "leader", "refusals", "approvals"] },
   UserConnectorLeader: { required: ["machine", "key"], optional: [] },
   UserConnectorLease: { required: ["machine", "generation", "expiresAt"], optional: [] },
+  UserConnectorMember: { required: ["person", "machine", "key", "sealingKey"], optional: [] },
   UserConnectorRefusal: { required: ["at", "connector", "reason"], optional: ["tool"] },
   UserConnectorRefusalSet: { required: ["project", "connector", "reason"], optional: ["tool"] },
   UserConnectorRelay: { required: ["deliver"], optional: [] },
