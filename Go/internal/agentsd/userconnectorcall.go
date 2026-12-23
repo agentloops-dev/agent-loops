@@ -180,9 +180,12 @@ func (d *Daemon) userCallStart(ctx context.Context, state *machinelock.State, me
 			}
 			approved = true
 			continue
-		default:
+		case wire.ConnectorToolLevelOff:
 			release()
 			return nil, "The owner's policy turns this tool off."
+		default:
+			release()
+			return nil, "The owner's policy for this tool is not known."
 		}
 		break
 	}

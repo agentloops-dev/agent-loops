@@ -2,6 +2,7 @@ package controlplane
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -24,6 +25,15 @@ const (
 	callApprovalUsed     = "used"
 	callApprovalExpired  = "expired"
 )
+
+// recordCallApprovalFrom reads the request of projects/recordCallApproval and records it.
+func (s *Service) recordCallApprovalFrom(ctx context.Context, host string, params json.RawMessage) (any, error) {
+	record, err := require[wire.UserConnectorCallApprovalRecord](params, "UserConnectorCallApprovalRecord")
+	if err != nil {
+		return nil, err
+	}
+	return s.recordCallApproval(ctx, host, &record)
+}
 
 // recordCallApproval is projects/recordCallApproval from host, a machine of the project's owner.
 func (s *Service) recordCallApproval(ctx context.Context, host string, request *wire.UserConnectorCallApprovalRecord) (wire.UserConnectorCallApproval, error) {
