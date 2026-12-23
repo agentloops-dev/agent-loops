@@ -1747,6 +1747,14 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 		// A machine of the project's owner reads the grants before it calls a user connector (#10246);
 		// a machine that an owner's grant names reads its own grants and the owner's lock (#10307).
 		return m.hostUserGrantRead(ctx, host, method, params)
+	case wire.CallProjectsMemberLock.Name:
+		// A machine of the project owner reads another member's lock, to show the owner that
+		// member's machines and key fingerprints (#10308).
+		request, err := require[wire.UserConnectorMemberMachinesRequest](params, "UserConnectorMemberMachinesRequest")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.hostMemberLock(ctx, host, &request)
 	case wire.CallProjectsRecordCallApproval.Name:
 		// The leader machine's call approval for a user connector tool that needs Ask (#10284).
 		return m.s.recordCallApprovalFrom(ctx, host, params)

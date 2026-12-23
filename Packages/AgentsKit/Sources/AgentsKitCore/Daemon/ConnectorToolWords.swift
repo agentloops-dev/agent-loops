@@ -41,6 +41,18 @@ public enum ConnectorToolWords {
     public static let userGrantToolsLabel = "Tools to allow, separated by commas"
     public static let userGrantAddHint = "This machine becomes the project leader for the connector and signs the grant with its key. Only your own sessions may call. The connector must be hosted here."
 
+    public static let userGrantMemberLabel = "Also allow a member"
+    public static let userGrantNoMember = "No member"
+    public static let userGrantNoMachines = "This member has no machines."
+    public static let userGrantMemberHint = "Pick a member to see their machines. Before you tick one, check its fingerprint with the member, on a call or in person: the control plane supplies it and cannot vouch for it. Only your own and these machines' sessions may call."
+
+    /// One member machine's line: its name and the key's fingerprint, in groups of four digits.
+    public static func memberMachineLine(_ machine: DaemonAPI.UserConnectorMemberMachine) -> String {
+        let digits = Array(machine.fingerprint)
+        let groups = stride(from: 0, to: digits.count, by: 4).map { String(digits[$0..<min($0 + 4, digits.count)]) }
+        return "\(machine.name.isEmpty ? machine.id : machine.name) · " + groups.joined(separator: " ")
+    }
+
     /// The tool names in what a person typed: split at commas and spaces, no empty or repeated name.
     public static func userGrantTools(_ text: String) -> [String] {
         var seen = Set<String>()

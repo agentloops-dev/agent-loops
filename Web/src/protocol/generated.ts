@@ -21046,6 +21046,12 @@ export interface UserConnectorGrantApprove {
   connector: string;
   /** The tool names to allow. */
   operations: string[];
+  /**
+   * Machines of other project members to approve as callers (#10308). The machine reads each
+   * member's lock again and refuses when the machine's key no longer has the fingerprint the owner
+   * saw.
+   */
+  members?: UserConnectorMemberApprove[];
   expires?: WireDate;
 }
 
@@ -21097,6 +21103,40 @@ export interface UserConnectorMember {
   machine: string;
   key: Base64;
   sealingKey: Base64;
+}
+
+/**
+ * The owner approves one machine of another project member (#10308). The fingerprint is the one the
+ * owner saw in mcp/memberMachines, and told the member or was told by them.
+ */
+export interface UserConnectorMemberApprove {
+  person: string;
+  machine: string;
+  /** The machine key's fingerprint, as mcp/memberMachines showed it. */
+  fingerprint: string;
+}
+
+export interface UserConnectorMemberMachine {
+  id: string;
+  name: string;
+  /** 32 hex digits of the SHA-256 of the machine's signing and sealing keys. */
+  fingerprint: string;
+}
+
+/**
+ * The machines in another person's machine lock, with each key's fingerprint (#10308). The control
+ * plane supplies the lock, so the owner checks each fingerprint with the member before approving.
+ */
+export interface UserConnectorMemberMachines {
+  person: string;
+  /** The lock's root fingerprint, hex. */
+  root: string;
+  machines: UserConnectorMemberMachine[];
+}
+
+export interface UserConnectorMemberMachinesRequest {
+  project: string;
+  person: string;
 }
 
 /**
@@ -22920,6 +22960,7 @@ export interface Methods {
   "mcp/health/check": { params: MCPHealthCheckRequest; result: MCPHealthSnapshot };
   "mcp/hosted": { params: Empty; result: HostedMCPSnapshot };
   "mcp/list": { params: MCPListRequest; result: MCPListAnswer };
+  "mcp/memberMachines": { params: UserConnectorMemberMachinesRequest; result: UserConnectorMemberMachines };
   "mcp/remove": { params: MCPRemoveRequest; result: MCPRemoveAnswer };
   "mcp/setToolLevel": { params: MCPSetToolLevelRequest; result: MCPToolsAnswer };
   "mcp/tools": { params: MCPToolsRequest; result: MCPToolsAnswer };
@@ -23359,6 +23400,7 @@ export const HostMethods = new Set<keyof Methods>([
   "mcp/health/check",
   "mcp/hosted",
   "mcp/list",
+  "mcp/memberMachines",
   "mcp/remove",
   "mcp/setToolLevel",
   "mcp/tools",
@@ -25045,12 +25087,16 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UserConnectorCallApprovalRecord: { required: ["project", "approval"], optional: [] },
   UserConnectorCallDecision: { required: ["project", "id", "decision"], optional: [] },
   UserConnectorGrant: { required: ["id", "scope", "connector", "revision", "owner", "callers", "operations", "leader", "approval"], optional: ["destinations", "members", "expires"] },
-  UserConnectorGrantApprove: { required: ["project", "connector", "operations"], optional: ["expires"] },
+  UserConnectorGrantApprove: { required: ["project", "connector", "operations"], optional: ["members", "expires"] },
   UserConnectorGrantSet: { required: ["project", "id", "revision"], optional: ["grant"] },
   UserConnectorGrants: { required: ["revision", "grants"], optional: ["scope", "leader", "refusals", "approvals"] },
   UserConnectorLeader: { required: ["machine", "key"], optional: [] },
   UserConnectorLease: { required: ["machine", "generation", "expiresAt"], optional: [] },
   UserConnectorMember: { required: ["person", "machine", "key", "sealingKey"], optional: [] },
+  UserConnectorMemberApprove: { required: ["person", "machine", "fingerprint"], optional: [] },
+  UserConnectorMemberMachine: { required: ["id", "name", "fingerprint"], optional: [] },
+  UserConnectorMemberMachines: { required: ["person", "root", "machines"], optional: [] },
+  UserConnectorMemberMachinesRequest: { required: ["project", "person"], optional: [] },
   UserConnectorRefusal: { required: ["at", "connector", "reason"], optional: ["tool"] },
   UserConnectorRefusalSet: { required: ["project", "connector", "reason"], optional: ["tool"] },
   UserConnectorRelay: { required: ["deliver"], optional: [] },

@@ -21666,6 +21666,9 @@ type UserConnectorGrantApprove struct {
 	// The tool names to allow.
 	Operations []string `json:"operations"`
 
+	// Machines of other project members to approve as callers (#10308). The machine reads each member's lock again and refuses when the machine's key no longer has the fingerprint the owner saw.
+	Members []UserConnectorMemberApprove `json:"members,omitzero"`
+
 	Expires *Date `json:"expires,omitzero"`
 }
 
@@ -21721,6 +21724,41 @@ type UserConnectorMember struct {
 	Key Data `json:"key"`
 
 	SealingKey Data `json:"sealingKey"`
+}
+
+// The owner approves one machine of another project member (#10308). The fingerprint is the one the owner saw in mcp/memberMachines, and told the member or was told by them.
+type UserConnectorMemberApprove struct {
+	Person string `json:"person"`
+
+	Machine string `json:"machine"`
+
+	// The machine key's fingerprint, as mcp/memberMachines showed it.
+	Fingerprint string `json:"fingerprint"`
+}
+
+type UserConnectorMemberMachine struct {
+	ID string `json:"id"`
+
+	Name string `json:"name"`
+
+	// 32 hex digits of the SHA-256 of the machine's signing and sealing keys.
+	Fingerprint string `json:"fingerprint"`
+}
+
+// The machines in another person's machine lock, with each key's fingerprint (#10308). The control plane supplies the lock, so the owner checks each fingerprint with the member before approving.
+type UserConnectorMemberMachines struct {
+	Person string `json:"person"`
+
+	// The lock's root fingerprint, hex.
+	Root string `json:"root"`
+
+	Machines []UserConnectorMemberMachine `json:"machines"`
+}
+
+type UserConnectorMemberMachinesRequest struct {
+	Project string `json:"project"`
+
+	Person string `json:"person"`
 }
 
 // One call the project leader refused (#10276): when, which connector and tool, and the reason. It keeps no arguments, results or session.

@@ -5,10 +5,10 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Store } from "../model/store";
 import type {
-  ConnectorActionDestination, ConnectorActionGrant, ConnectorActionGrants, ConnectorToolLevel, MCPToolsAnswer, UserConnectorGrants,
+  ConnectorActionDestination, ConnectorActionGrant, ConnectorActionGrants, ConnectorToolLevel, MCPToolsAnswer, TeamPerson, UserConnectorGrants, UserConnectorMemberApprove, UserConnectorMemberMachine,
 } from "../protocol/generated";
 import {
-  byDefault, callApprovalLine, callApprovalsTitle, capped, defaultToolLevel, eachTool, noTools, toolLevelHelp, toolLevels, toolLevelTitle, userGrantAddHint, userGrantConnectorLabel, userGrantToolsLabel, userGrantLine, userGrantRefusal, userGrantsTitle, userRefusalLine, userRefusalsTitle, writesChip, writesTitle,
+  byDefault, callApprovalLine, callApprovalsTitle, capped, defaultToolLevel, eachTool, noTools, toolLevelHelp, toolLevels, toolLevelTitle, memberMachineLine, userGrantAddHint, userGrantConnectorLabel, userGrantMemberHint, userGrantMemberLabel, userGrantNoMachines, userGrantNoMember, userGrantToolsLabel, userGrantLine, userGrantRefusal, userGrantsTitle, userRefusalLine, userRefusalsTitle, writesChip, writesTitle,
 } from "../model/connectorTools";
 
 const projectActions = [
@@ -83,6 +83,12 @@ export function ProjectConnectorGrants({ store, project, host, sourceRevision }:
   const [level, setLevel] = useState<ConnectorToolLevel>("ask");
   const [userConnector, setUserConnector] = useState("");
   const [userTools, setUserTools] = useState("");
+  // Another member's machines the owner may approve (#10308): the people to pick from, the one picked,
+  // the machines read from that member's lock, and the ones ticked.
+  const [members, setMembers] = useState<TeamPerson[]>([]);
+  const [memberID, setMemberID] = useState("");
+  const [memberMachines, setMemberMachines] = useState<UserConnectorMemberMachine[]>([]);
+  const [ticked, setTicked] = useState<string[]>([]);
   useEffect(() => {
     let active = true;
     setAnswer(undefined);
@@ -97,6 +103,9 @@ export function ProjectConnectorGrants({ store, project, host, sourceRevision }:
     // Only the project's owner may read user grants: any failure leaves the section out.
     void store.link.call("projects/userGrants", { project }).then((value) => {
       if (active) setUserGrants(value);
+      void store.link.call("people/forViews", {}).then((list) => {
+        if (active) setMembers(list.people.filter((person) => person.kind === "person" && person.you !== true));
+      }, () => undefined);
     }, () => undefined);
     return () => { active = false; };
   }, [store, project, sourceRevision]);
@@ -180,7 +189,7 @@ export function ProjectConnectorGrants({ store, project, host, sourceRevision }:
     });
   };
   // The machine signs the grant with its key and names itself the leader; the owner then sends it (#10278).
-  const changeUserGrant = async (id: string, approve?: { connector: string; operations: string[] }) => {
+  const changeUserGrant = async (id: string, approve?: { connector: string; operations: string[]; members: UserConnectorMemberApprove[] }) => {
     if (!userGrants) return;
     setBusy(true);
     setFailure(undefined);
@@ -188,7 +197,7 @@ export function ProjectConnectorGrants({ store, project, host, sourceRevision }:
       let request = { project, id, revision: userGrants.revision };
       if (approve) request = await store.link.call("mcp/approveUserGrant", { project, ...approve }, host) as typeof request;
       setUserGrants(await store.link.call("projects/setUserGrant", request));
-      if (approve) { setUserConnector(""); setUserTools(""); }
+      if (approve) { setUserConnector(""); setUserTools(""); void pickMember(""); }
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error));
       try {
@@ -198,6 +207,19 @@ export function ProjectConnectorGrants({ store, project, host, sourceRevision }:
       }
     } finally {
       setBusy(false);
+    }
+  };
+  // Nothing is ticked until the owner has checked a fingerprint with the member.
+  const pickMember = async (person: string) => {
+    setMemberID(person);
+    setMemberMachines([]);
+    setTicked([]);
+    if (person === "") return;
+    try {
+      const read = await store.link.call("mcp/memberMachines", { project, person }, host);
+      setMemberMachines(read.machines);
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error));
     }
   };
   // The owner decides one pending call approval, for that exact call (#10285).
@@ -237,7 +259,7 @@ export function ProjectConnectorGrants({ store, project, host, sourceRevision }:
               </div>
             );
           })}
-          <form class="connect-sheet" onSubmit={(event) => { event.preventDefault(); if (userConnector.trim() && userToolNames.length > 0) void changeUserGrant(crypto.randomUUID(), { connector: userConnector.trim(), operations: userToolNames }); }}>
+          <form class="connect-sheet" onSubmit={(event) => { event.preventDefault(); if (userConnector.trim() && userToolNames.length > 0) void changeUserGrant(crypto.randomUUID(), { connector: userConnector.trim(), operations: userToolNames, members: memberMachines.filter((machine) => ticked.includes(machine.id)).map((machine) => ({ person: memberID, machine: machine.id, fingerprint: machine.fingerprint })) }); }}>
             <label class="field">{userGrantConnectorLabel}
               <input required value={userConnector} disabled={busy} onInput={(event) => setUserConnector(event.currentTarget.value)} />
             </label>
@@ -245,6 +267,23 @@ export function ProjectConnectorGrants({ store, project, host, sourceRevision }:
               <input required value={userTools} disabled={busy} onInput={(event) => setUserTools(event.currentTarget.value)} />
             </label>
             <p class="quiet small">{userGrantAddHint}</p>
+            {members.length > 0 && <>
+              <label class="field">{userGrantMemberLabel}
+                <select value={memberID} disabled={busy} onChange={(event) => void pickMember(event.currentTarget.value)}>
+                  <option value="">{userGrantNoMember}</option>
+                  {members.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+                </select>
+              </label>
+              {memberID !== "" && memberMachines.length === 0 && <p class="quiet small">{userGrantNoMachines}</p>}
+              {memberMachines.map((machine) => (
+                <label key={machine.id} class="field">
+                  <input type="checkbox" checked={ticked.includes(machine.id)} disabled={busy}
+                    onChange={(event) => setTicked(event.currentTarget.checked ? [...ticked, machine.id] : ticked.filter((id) => id !== machine.id))} />
+                  {memberMachineLine(machine)}
+                </label>
+              ))}
+              {memberID !== "" && <p class="quiet small">{userGrantMemberHint}</p>}
+            </>}
             <button type="submit" disabled={busy || !userConnector.trim() || userToolNames.length === 0}>Approve Grant</button>
           </form>
         </div>
