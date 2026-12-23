@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./load.mjs";
 
-const { byDefault, capped, defaultToolLevel, toolLevelOrder, toolLevelTitle } = await load("src/model/connectorTools.ts");
+const { byDefault, capped, defaultToolLevel, toolLevelOrder, toolLevelTitle, userGrantLine, userGrantRefusal, callApprovalLine } = await load("src/model/connectorTools.ts");
 
 test("a tool's default is Ask when it writes and Allow when it reads, never under a cap (#4099)", () => {
   assert.equal(defaultToolLevel({ name: "a", writes: true, level: "ask" }, undefined), "ask");
@@ -17,4 +17,21 @@ test("the levels go Allow, Ask, Off, and a looser own level is capped", () => {
   assert.equal(toolLevelTitle("off"), "Off");
   assert.equal(capped({ name: "a", writes: false, level: "ask", own: "allow", cap: "ask" }), true);
   assert.equal(capped({ name: "a", writes: false, level: "off", own: "off", cap: "ask" }), false);
+});
+
+test("a user connector grant says who may call and why it is refused now (#10233)", () => {
+  const grant = { id: "g", connector: "notes", callers: ["ann"], operations: ["read", "write"], leader: { machine: "m1" } };
+  assert.equal(userGrantLine(grant), "Callers: ann · Tools: read, write");
+  const now = new Date("2026-12-22T00:00:00Z");
+  assert.equal(userGrantRefusal(grant, { grants: [grant], leader: { machine: "m1" } }, now), undefined);
+  assert.match(userGrantRefusal(grant, { grants: [grant] }, now), /no leader machine/);
+  assert.match(userGrantRefusal(grant, { grants: [grant], leader: { machine: "m2" } }, now), /another machine leads/);
+  const ended = { ...grant, expires: (Date.parse("2026-12-01T00:00:00Z") - Date.parse("2001-01-01T00:00:00Z")) / 1000 };
+  assert.match(userGrantRefusal(ended, { grants: [ended], leader: { machine: "m1" } }, now), /has ended/);
+});
+
+test("a call approval names the identity, the tool, the destination and where it stands (#10277)", () => {
+  const base = { id: "a", connector: "mail", caller: "ann", operation: "send", status: "pending", requested: 1 };
+  assert.equal(callApprovalLine(base), "ann · send · Waiting for your approval");
+  assert.equal(callApprovalLine({ ...base, destination: "bob@example.com", status: "used" }), "ann · send · bob@example.com · Approved and used");
 });

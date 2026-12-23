@@ -2719,6 +2719,22 @@
       "required": ["scope", "connector", "grant", "request", "generation", "caller", "leader", "sealed"],
       "additionalProperties": false
     },
+    "UserConnectorCallApproval": {
+      "type": "object",
+      "description": "A one-time approval for one exact call to a user connector through the project leader (Ask policy). It names the acting identity, the tool and the destination. It is valid for that call alone. It holds no arguments or results.",
+      "properties": {
+        "id": { "type": "string" },
+        "connector": { "type": "string" },
+        "caller": { "type": "string", "description": "The person whose interactive session made the call." },
+        "operation": { "type": "string", "description": "The tool name." },
+        "destination": { "type": "string", "description": "The canonical destination the call names, when it names one." },
+        "status": { "type": "string", "enum": ["pending", "approved", "denied", "used", "expired"] },
+        "requested": { "$ref": "core.schema.json#/definitions/WireDate" },
+        "decided": { "$ref": "core.schema.json#/definitions/WireDate" }
+      },
+      "required": ["id", "connector", "caller", "operation", "status", "requested"],
+      "additionalProperties": false
+    },
     "UserConnectorGrant": {
       "type": "object",
       "description": "An owner-approved grant to call one user connector through the project leader machine. It binds the project, the connector's entry revision on that machine, the callers, the operations and the leader's key. It holds no credential. User connectors serve interactive sessions only.",
@@ -2755,7 +2771,8 @@
         "revision": { "type": "integer" },
         "grants": { "type": "array", "items": { "$ref": "#/definitions/UserConnectorGrant" } },
         "scope": { "$ref": "workflows.schema.json#/definitions/ProjectDeliveryScope" },
-        "leader": { "$ref": "#/definitions/UserConnectorLease" }
+        "leader": { "$ref": "#/definitions/UserConnectorLease" },
+        "approvals": { "type": "array", "items": { "$ref": "#/definitions/UserConnectorCallApproval" }, "description": "The newest call approvals, pending and past, at most 50." }
       },
       "required": ["revision", "grants"],
       "additionalProperties": false

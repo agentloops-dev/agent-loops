@@ -29,4 +29,24 @@ struct ConnectorToolWordsTests {
         #expect(level == [.ask, .off])
         #expect(PolicyLayersWords.ruleTitle("connectorTools") == "Connector tools")
     }
+
+    @Test func aUserGrantSaysWhyItIsRefusedNow() throws {
+        let grant = try JSONDecoder().decode(DaemonAPI.UserConnectorGrant.self, from: Data(
+            #"{"id":"g","connector":"notes","callers":["ann"],"operations":["read"],"leader":{"machine":"m1"}}"#.utf8))
+        #expect(ConnectorToolWords.userGrantLine(grant) == "Callers: ann · Tools: read")
+        func answer(_ leader: String?) throws -> DaemonAPI.UserConnectorGrants {
+            let body = leader.map { #","leader":{"machine":"\#($0)","generation":1}"# } ?? ""
+            return try JSONDecoder().decode(DaemonAPI.UserConnectorGrants.self, from: Data(
+                #"{"revision":1,"grants":[]\#(body)}"#.utf8))
+        }
+        #expect(ConnectorToolWords.userGrantRefusal(grant, in: try answer("m1")) == nil)
+        #expect(ConnectorToolWords.userGrantRefusal(grant, in: try answer(nil))?.contains("no leader machine") == true)
+        #expect(ConnectorToolWords.userGrantRefusal(grant, in: try answer("m2"))?.contains("another machine leads") == true)
+    }
+
+    @Test func aCallApprovalNamesTheIdentityToolAndDestination() throws {
+        let approval = try JSONDecoder().decode(DaemonAPI.UserConnectorCallApproval.self, from: Data(
+            #"{"id":"a","connector":"mail","caller":"ann","operation":"send","destination":"bob@example.com","status":"pending","requested":788000000}"#.utf8))
+        #expect(ConnectorToolWords.callApprovalLine(approval) == "ann · send · bob@example.com · Waiting for your approval")
+    }
 }

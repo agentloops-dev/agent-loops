@@ -12,7 +12,7 @@ import { macHostNoticeDetail, macHostNoticeTitle } from "../model/macHostNotice"
 import { Capability } from "../protocol/capabilities.generated";
 import { queryMatches, type SessionQuery } from "../model/sessionSearch";
 import { orderedFolders } from "../model/sidebar";
-import { pickChoices, pickProject, projectPickWords, wireProject } from "../model/projectPick";
+import { pickChoices, wireProject } from "../model/projectPick";
 export { orderedFolders };
 import { groupLabel, newSessionFolder, pinnedSessions, pinnedWorkflows, connectorsPlace, folderSessions, projectGroups, rememberedFolder, rememberFolder, sharedProjects, smartAgents, smartApprovals, type FolderKey, type ProjectGroup } from "../model/sidebar";
 import { pageReadAt } from "../model/lastUpdate";
@@ -122,7 +122,6 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
   const every = orderedFolders(store.hosts.value, store.folders.value, store.macHostID.value);
   // Every project's folders (#10250), as the Mac's one sidebar: the project filter never filters it.
   const choices = pickChoices(every);
-  const shown = store.shownProject.value;
   const folders = held ? every.filter(({ host, folder }) => host.id === held.host
     && folderKey(folder.folder.folder) === folderKey(held.folder))
     : every;
@@ -173,7 +172,6 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
         {/* New folder, which the window has in its File menu (#115): the page has no menu bar. */}
         <NewFolderMenu store={store} newSession={start} />
       </header>
-      {!held && choices.length > 0 && <ProjectPick choices={choices} shown={shown} />}
       <div class="scroll" onKeyDown={(e) => moveWithKeys(e)}>
         {!held && <section class="sidebar-entries" aria-label="Go to">
           {entry("plus", "New session", false, start, "Start a new session")}
@@ -235,18 +233,6 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
         </div>
       </footer>
     </nav>
-  );
-}
-
-/** The project picker (#8961): the page shows one project at a time, as a Mac window does. */
-function ProjectPick({ choices, shown }: { choices: { id: string; name: string }[]; shown: string | undefined }) {
-  return (
-    <div class="project-pick">
-      <select aria-label={projectPickWords.label} title={projectPickWords.help} value={shown ?? ""}
-        onChange={(e) => pickProject((e.currentTarget as HTMLSelectElement).value)}>
-        {choices.map((c) => <option key={c.id} value={c.id}>{projectNameOf(wireProject(c.id)) ?? c.name}</option>)}
-      </select>
-    </div>
   );
 }
 

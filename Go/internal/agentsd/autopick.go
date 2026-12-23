@@ -481,6 +481,13 @@ func (d *Daemon) matchLevels(a *wire.Agent, choosing ...wire.Levels) *wire.Level
 	return d.matchLevelsWith(a, d.autoSettings(), choosing...)
 }
 
+// StartRematchLevels matches the levels that a host before this one kept, or that Auto
+// settings since changed (#5730), as a job after start (#10268). At the start it held
+// daemon.sock back: it saves each record that moved, and with 5,000 sessions that took
+// 12 s to 27 s. The list is whole without it; a level that moves comes as an ordinary
+// change. Called once SettingsDir is the person's, as StartWake is.
+func (d *Daemon) StartRematchLevels() { d.goJob("rematch levels", d.rematchLevels) }
+
 // rematchLevels matches every live agent's levels again, with the Auto settings now
 // (#5730): a record keeps the levels it was given when it last changed, so a mapping the
 // person changed since, or a record from before levels were kept, said Custom for a mode

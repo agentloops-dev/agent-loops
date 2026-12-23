@@ -100,13 +100,6 @@ export function mergeSources(lists: readonly HostDocs[], projectOf: ProjectOf = 
   return out;
 }
 
-/** The projects the sources are in, by name, for the Project filter. */
-export function docsProjects(rows: readonly DocsSourceRow[]): DocsProject[] {
-  const by = new Map<string, DocsProject>();
-  for (const r of rows) if (r.project && !by.has(r.project.id)) by.set(r.project.id, r.project);
-  return [...by.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
-}
-
 /** The sources and their docs, sorted, with the one source asked for or all of them, in the one
  * project asked for or in every one. A project's docs are those of all its folders, each ref once:
  * a doc in two clones is the first clone's. */

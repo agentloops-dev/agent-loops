@@ -1,5 +1,6 @@
 // The words for Allow, Ask or Off on a connector's tools (#4099), as the window's ConnectorToolWords.
-import type { ConnectorToolLevel, MCPToolRow } from "../protocol/generated";
+import type { ConnectorToolLevel, MCPToolRow, UserConnectorCallApproval, UserConnectorGrant, UserConnectorGrants } from "../protocol/generated";
+import { fromWireDate } from "../protocol/dates";
 
 export const toolLevels: ConnectorToolLevel[] = ["allow", "ask", "off"];
 
@@ -50,4 +51,45 @@ export function byDefault(level: ConnectorToolLevel): string {
 /** Whether a row's cap line applies: its own level is looser than the layer above allows. */
 export function capped(row: MCPToolRow): boolean {
   return row.own !== undefined && row.cap !== undefined && toolLevelOrder(row.own) < toolLevelOrder(row.cap);
+}
+
+export const userGrantsTitle = "Your connectors for the project leader";
+
+/** One user connector grant's line: who may call, which tools, and when it ends. */
+export function userGrantLine(grant: UserConnectorGrant): string {
+  const tools = grant.operations.length === 0 ? "No tools" : grant.operations.join(", ");
+  const callers = grant.callers.length === 0 ? "No callers" : grant.callers.join(", ");
+  const parts = [`Callers: ${callers}`, `Tools: ${tools}`];
+  if (grant.expires !== undefined) parts.push(`Ends ${fromWireDate(grant.expires).toISOString().slice(0, 10)}`);
+  return parts.join(" · ");
+}
+
+/** Why a grant cannot run now: the leader it names is not the leader, or there is none. */
+export function userGrantRefusal(grant: UserConnectorGrant, answer: UserConnectorGrants, now: Date): string | undefined {
+  if (grant.expires !== undefined && fromWireDate(grant.expires) <= now) return "Refused: this grant has ended.";
+  if (!answer.leader) return "Refused: the project has no leader machine now, so a call has nowhere to go.";
+  if (answer.leader.machine !== grant.leader.machine) {
+    return "Refused: another machine leads the project now. Approve this connector on the new leader.";
+  }
+  return undefined;
+}
+
+export const callApprovalsTitle = "Call approvals";
+
+export function callApprovalStatus(status: UserConnectorCallApproval["status"]): string {
+  switch (status) {
+    case "pending": return "Waiting for your approval";
+    case "approved": return "Approved for this call";
+    case "denied": return "Denied";
+    case "used": return "Approved and used";
+    case "expired": return "Expired";
+  }
+}
+
+/** One call approval's line: the acting identity, the tool, the destination and where it stands. */
+export function callApprovalLine(approval: UserConnectorCallApproval): string {
+  const parts = [approval.caller, approval.operation];
+  if (approval.destination !== undefined) parts.push(approval.destination);
+  parts.push(callApprovalStatus(approval.status));
+  return parts.join(" · ");
 }

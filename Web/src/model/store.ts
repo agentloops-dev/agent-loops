@@ -1,7 +1,7 @@
 // What the page holds and what each notification means: the Store class, in slices under ./store (#5384).
 import { sendPreferencesWith } from "./preferences";
 import { computed, effect, signal, type ReadonlySignal } from "@preact/signals";
-import { pickChoices, pickedProject, shownProject, wireProject } from "./projectPick";
+import { newestProject, pickChoices, pickedProject, settleProject, wireProject } from "./projectPick";
 import { orderedFolders } from "./sidebar";
 import type { BrowserFrame, ControlMachine, JSONValue, RuntimeAccount, RuntimeStatus, UUID, AutoMappings, AutoSettings, BusEvent, CostState, ListRequest, SandboxChoice, PolicySetBy, RuntimeAllowances, MachineJoinStatus, KeptDelivered, KeptList, UsageHistory, TimeHistory, VelocityHistory, CycleTimeHistory, FollowOnHistory, CapReached, ChannelLinkDecided, ChannelLinkRequest, ConnectReport, JoinDecided, JoinRequest, SecretsLeft, SignInDecided, PolicyView, SignInRequest, CatalogRequest, BudgetRequest, ClientPermissionSettings, LineageNode, PlaneMoveReport, WebRemoteStatus, ControlMove, MachineGroupSummary } from "../protocol/generated";
 import { takeMove } from "./controlMove";
@@ -83,9 +83,18 @@ export class Store extends Work {
   readonly readsUp: ReadonlySignal<string | null> = computed(() =>
     readsKey(this.linkOpen.value, this.opens.value, this.machineLock.device.value.kind));
 
-  /** The project the page shows (#8961): the one picked while it has a folder, else the first in the sidebar's order. */
-  readonly shownProject: ReadonlySignal<string | undefined> = computed(() =>
-    shownProject(pickChoices(orderedFolders(this.hosts.value, this.folders.value, this.macHostID.value)), pickedProject.value));
+  /** The project the page shows (#8961, #10251): always one, settled in state when the projects or the pick change, not
+   * worked out from every folder on each read (#10267). With no pick, the newest session's project, kept after. */
+  private readonly settledProject = signal<string | undefined>(undefined);
+  readonly shownProject: ReadonlySignal<string | undefined> = this.settledProject;
+  /** The names of the projects the filter offers, by id. */
+  private readonly projectIDs = computed(() =>
+    pickChoices(orderedFolders(this.hosts.value, this.folders.value, this.macHostID.value)).map((c) => `${c.id}\t${c.name}`).join("\n"));
+  /** The shown project's name, for the tab's title. */
+  readonly shownProjectName: ReadonlySignal<string | undefined> = computed(() => {
+    const id = this.settledProject.value;
+    return this.projectIDs.value.split("\n").map((l) => l.split("\t")).find(([i]) => i === id)?.[1];
+  });
 
   /** The server runtime being signed in (#3349), drawn at the page's root and not modal (#5203):
    * a sign-in waits on another tab for minutes, and the person works on meanwhile. */
@@ -117,6 +126,13 @@ export class Store extends Work {
     // One project at a time (#8961): its ID on every project-scoped call, and a host that scopes by it
     // (project.scope/1) lists again for the new one when it changes. One that does not sent everything already.
     link.setProject?.(() => wireProject(this.shownProject.peek()));
+    effect(() => {
+      const ids = this.projectIDs.value === "" ? [] : this.projectIDs.value.split("\n").map((l) => l.split("\t")[0]!);
+      const picked = pickedProject.value;
+      const now = settleProject(ids, picked, this.settledProject.peek(),
+        () => newestProject(orderedFolders(this.hosts.peek(), this.folders.peek(), this.macHostID.peek())));
+      if (now !== this.settledProject.peek()) this.settledProject.value = now;
+    });
     let shown: string | undefined;
     effect(() => {
       const now = this.shownProject.value;

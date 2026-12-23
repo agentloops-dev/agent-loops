@@ -9,8 +9,6 @@ public enum AllProjectsSidebar {
     /// The menu item that brings the main window forward, or opens one (Window ▸ Main Window,
     /// #10010): the way back from a project window.
     public static let mainWindowItem = "Main Window"
-    /// The window's title.
-    public static let title = "All projects"
     /// The first row of the sidebar: it opens New Session's form.
     public static let newSession = "New session"
     /// The detail with no session picked.

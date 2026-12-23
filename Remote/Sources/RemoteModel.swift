@@ -307,7 +307,6 @@ final class RemoteModel {
     var pickedProject: ProjectWindowKey? = WindowDefaults.store.string(forKey: RemoteModel.pickedProjectKey)
         .flatMap(ProjectWindowKey.init(stored:))
     /// All Projects was pressed (#9241): the view with no project shows until a project is picked.
-    var allProjectsAsked = false
     /// The project ID the clients send now, and `presence/report` names: nil until the folders
     /// say which project is shown, and for a folder in no project.
     @ObservationIgnored var sentProject: String?
@@ -584,14 +583,6 @@ final class RemoteModel {
             if openActivity != nil, selectedKey != nil { selectedKey = nil }
         }
     }
-
-    /// The iPhone's tabs are drawn (#9239): a pick of a page another tab holds (Work, a
-    /// machine, a Status or Reports page, a workflow) goes to that tab's stack through
-    /// `phoneOpen`, and the Sessions tab keeps what it has open.
-    var phoneTabs = false
-
-    /// A pick for another tab while the tabs are drawn: the tabs show it, then clear it.
-    var phoneOpen: SidebarItem?
 
     /// The sidebar's search field (#3898): the model's, so a label's chip in a card or the
     /// chat can ask it for that label.

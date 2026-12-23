@@ -14,6 +14,7 @@ import { artifactPolicyPage, gated, groupedPages, machinePages, navPages, openPa
 import { adminOf, adminsOnly } from "../model/console";
 import { hostAnswers } from "../model/capabilities";
 import { capacityReasons } from "../model/capacity";
+import { ProjectFilter } from "./ProjectFilter";
 import { ActivityPageView } from "./Activity";
 import { ConsoleSection, MachinesPage, roleProblemOf } from "./ConsoleApp";
 import { requestCount } from "./ConsoleRecords";
@@ -112,6 +113,7 @@ export function NavBar({ store, session }: { store: Store; session: Session }) {
           {menuOpen.value && <div class="nav-menu-list">{shown.map(item)}</div>}
         </div>
       </nav>
+      <ProjectFilter store={store} />
       <SearchBox store={store} />
       <PersonMenu store={store} session={session} />
       <CommandMenu store={store} />
