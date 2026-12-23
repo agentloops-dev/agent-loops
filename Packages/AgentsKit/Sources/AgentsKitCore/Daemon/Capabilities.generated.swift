@@ -1111,6 +1111,7 @@ public enum Capability {
         "projects/chatQuestion": "projects.chat-questions/1",
         "projects/checkAction": "projects.connector-actions/1",
         "projects/connectors": "projects.connectors/1",
+        "projects/decideUserCall": "projects.user-connector-approvals/1",
         "projects/joined": "projects/1",
         "projects/leaderCall": "projects.user-connector-calls/1",
         "projects/list": "projects/1",

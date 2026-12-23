@@ -200,6 +200,23 @@ export function ProjectConnectorGrants({ store, project, host, sourceRevision }:
       setBusy(false);
     }
   };
+  // The owner decides one pending call approval, for that exact call (#10285).
+  const decideCall = async (id: string, decision: "approved" | "denied") => {
+    setBusy(true);
+    setFailure(undefined);
+    try {
+      setUserGrants(await store.link.call("projects/decideUserCall", { project, id, decision }));
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error));
+      try {
+        setUserGrants(await store.link.call("projects/userGrants", { project }));
+      } catch {
+        setUserGrants(undefined);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
   const userToolNames = userTools.split(/[\s,]+/).filter((name) => name !== "");
   const now = new Date();
   return (
@@ -241,6 +258,10 @@ export function ProjectConnectorGrants({ store, project, host, sourceRevision }:
                 <p class="strong">{approval.connector}</p>
                 <p class={approval.status === "pending" ? "small failure" : "quiet small"}>{callApprovalLine(approval)}</p>
               </div>
+              {approval.status === "pending" && <>
+                <button disabled={busy} onClick={() => void decideCall(approval.id, "approved")}>Approve</button>
+                <button disabled={busy} onClick={() => void decideCall(approval.id, "denied")}>Deny</button>
+              </>}
             </div>
           ))}
         </div>

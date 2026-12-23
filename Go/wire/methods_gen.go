@@ -869,6 +869,7 @@ var CallProjectsActionGrants = Method[ProjectScope, ConnectorActionGrants]{"proj
 var CallProjectsChatQuestion = Method[ProjectChatQuestionPost, Empty]{"projects/chatQuestion"}
 var CallProjectsCheckAction = Method[ConnectorActionCheck, ConnectorToolLevel]{"projects/checkAction"}
 var CallProjectsConnectors = Method[ProjectScope, ProjectConnectors]{"projects/connectors"}
+var CallProjectsDecideUserCall = Method[UserConnectorCallDecision, UserConnectorGrants]{"projects/decideUserCall"}
 var CallProjectsJoined = Method[ProjectsJoined, MachineProjects]{"projects/joined"}
 var CallProjectsLeaderCall = Method[UserConnectorRelay, UserConnectorReply]{"projects/leaderCall"}
 var CallProjectsList = Method[Empty, ProjectList]{"projects/list"}
