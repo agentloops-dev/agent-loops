@@ -170,14 +170,14 @@ export function rowState(st: AutopilotStatus | null, row: ForgeNextRow, starts: 
   return starts ? { kind: "startsNext" } : { kind: "waits", why: "its turn" };
 }
 
-/** The ref of the issue Autopilot takes next: the first ready row that it did not pause and that is not under the minimum
- * priority (#10152). */
+/** The ref of the issue Autopilot takes next: the first ready row that it did not pause, that is not under the minimum
+ * priority (#10152) and that has a priority (#10209). */
 export function startsNext(st: AutopilotStatus | null, rows: readonly ForgeNextRow[]): string | undefined {
   if (!st || st.mode === "off") return undefined;
   return rows.find((r) => {
     if (!isReady(r)) return false;
     const a = autopilotRowOf(st, r.item.node.ref);
-    return !a || a.state !== "paused" && !a.reason.startsWith("mode ");
+    return !a || a.state !== "paused" && !a.reason.startsWith("mode ") && a.reason !== noPriority;
   })?.item.node.ref;
 }
 
@@ -267,6 +267,8 @@ export const mainRed = "main red";
 export const leadStopping = "lead keeps stopping";
 /** A lane started or was tried this run (#10152): the others wait for the next run. */
 export const oneARun = "one lane a run";
+/** An issue with no priority (#10209): Autopilot never starts it. */
+export const noPriority = "no priority";
 
 /** An action that addresses why a row waits. */
 export type Fix =

@@ -82,7 +82,9 @@ func TestAutopilotMinimumPriority(t *testing.T) {
 	}
 	for minimum, mode := range modes {
 		for rank, priority := range modes {
-			if got := autopilotAllows(mode, rank); got != (rank <= minimum) {
+			// No priority never starts, whatever the minimum (#10209).
+			want := rank <= minimum && priority != wire.AutopilotModeNone
+			if got := autopilotAllows(mode, rank); got != want {
 				t.Errorf("minimum %s, priority %s: allowed = %v", mode, priority, got)
 			}
 		}
@@ -330,7 +332,7 @@ func TestAutopilotLanesRowsFollowTheLabels(t *testing.T) {
 	d, _, gh, _ := forgeDaemon(t)
 	folder := agentsFolder(t, d)
 	gh.mu.Lock()
-	gh.open = []githubmcp.Item{planIssue(1, "open", "priority:high"), planIssue(2, "open", "bug"), planIssue(3, "open", "BUG", "size:S")}
+	gh.open = []githubmcp.Item{planIssue(1, "open", "priority:high"), planIssue(2, "open", "bug", "priority:low"), planIssue(3, "open", "BUG", "size:S", "priority:medium")}
 	gh.mu.Unlock()
 	for _, row := range []wire.AutopilotRow{
 		{Ref: "github:issue:alexec/agents#9", Kind: wire.AutopilotRowKindLane, State: wire.AutopilotRowStateWaiting, Reason: "on hold"},

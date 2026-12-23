@@ -254,14 +254,14 @@ public enum WorkNext {
         reason.replacingOccurrences(of: "^paused: ", with: "", options: .regularExpression)
     }
 
-    /// The ref of the issue Autopilot takes next: the first ready row that it did not pause and
-    /// that is not under the minimum priority (#10152).
+    /// The ref of the issue Autopilot takes next: the first ready row that it did not pause, that
+    /// is not under the minimum priority (#10152) and that has a priority (#10209).
     public static func startsNext(_ status: DaemonAPI.AutopilotStatus?, _ rows: [DaemonAPI.ForgeNextRow]) -> String? {
         guard let status, status.mode != .off else { return nil }
         return rows.first { row in
             guard isReady(row) else { return false }
             guard let found = autopilotRow(status, row.item.node.ref) else { return true }
-            return found.state != .paused && !found.reason.hasPrefix("mode ")
+            return found.state != .paused && !found.reason.hasPrefix("mode ") && found.reason != noPriority
         }?.item.node.ref
     }
 
@@ -373,6 +373,8 @@ public enum WorkNext {
     public static let leadStopping = "lead keeps stopping"
     /// A lane started or was tried this run (#10152): the others wait for the next run.
     public static let oneARun = "one lane a run"
+    /// An issue with no priority (#10209): Autopilot never starts it.
+    public static let noPriority = "no priority"
 
     /// An action that addresses why a row waits.
     public enum Fix: Hashable, Sendable {

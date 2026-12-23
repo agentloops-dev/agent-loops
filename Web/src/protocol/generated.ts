@@ -1916,8 +1916,8 @@ export interface AutopilotRow {
   state: AutopilotRowState;
   /**
    * Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity
-   * full`, `on hold`, `main red`, `mode <minimum priority>`, `one lane a run`, `start failed: …`;
-   * for main, how long it has been red. Empty when it started.
+   * full`, `on hold`, `main red`, `no priority`, `mode <minimum priority>`, `one lane a run`,
+   * `start failed: …`; for main, how long it has been red. Empty when it started.
    */
   reason: string;
   /**

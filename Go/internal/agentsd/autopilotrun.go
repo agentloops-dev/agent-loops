@@ -33,6 +33,7 @@ const (
 	autopilotOnHold       = "on hold"
 	autopilotMainRedWait  = "main red"
 	autopilotOneARun      = "one lane a run"
+	autopilotNoPriority   = "no priority"
 )
 
 // startAutopilot runs the loop until the daemon stops: on an event of autopilotWakes and every
@@ -100,9 +101,15 @@ func (d *Daemon) autopilotMainCheck(folder string) {
 	}
 }
 
-// autopilotAllows says the mode lets an issue of this priority rank start.
+// autopilotNoPriorityRank is the rank of an issue with no priority. It is under the lowest
+// priority, and Autopilot never starts it, whatever the minimum (#10209).
+var autopilotNoPriorityRank = itemPriorityRank(&wire.ForgeItem{})
+
+// autopilotAllows says the mode lets an issue of this priority rank start. An issue with no
+// priority never starts (#10209).
 func autopilotAllows(mode wire.AutopilotMode, priorityRank int) bool {
-	return mode != wire.AutopilotModeOff && priorityRank <= itemPriorityRank(&wire.ForgeItem{Priority: new(string(mode))})
+	return mode != wire.AutopilotModeOff && priorityRank != autopilotNoPriorityRank &&
+		priorityRank <= itemPriorityRank(&wire.ForgeItem{Priority: new(string(mode))})
 }
 
 // autopilotRoom is what the folder and the machine allow.

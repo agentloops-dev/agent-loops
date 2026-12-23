@@ -86,6 +86,9 @@ test("Autopilot: the strip, each issue's state and the issue that starts next (#
   assert.equal(n.startsNext(st, [rows[4], rows[2], rows[1]]), "github:issue:alexec/agents#2");
   assert.equal(n.startsNext(st, [rows[4], rows[2], rows[3]]), undefined);
   assert.equal(n.startsNext(status("on"), [rows[4], rows[2]]), "github:issue:alexec/agents#3");
+  // An issue with no priority never starts (#10209).
+  const unprioritised = status("lowest", [{ ref: "github:issue:alexec/agents#3", kind: "lane", state: "waiting", reason: n.noPriority, since: at(now) }]);
+  assert.equal(n.startsNext(unprioritised, [rows[2], rows[1]]), "github:issue:alexec/agents#2");
   const words = (r, starts = false) => { const s = n.rowState(st, r, starts); return s && n.stateWords(s); };
   assert.equal(words(rows[0], true), "Starts next");
   assert.equal(words(rows[0]), "Waits: its turn");
@@ -116,7 +119,7 @@ test("the label filter keeps an issue with any one of its labels (#10152, #10154
   assert.equal(s.parseLabels(Array.from({ length: 30 }, (_, i) => `l${i}`).join(",")).length, s.mostLabels);
   assert.equal(s.startsLabelledLine("high", []), "Starts High and Urgent work");
   assert.equal(s.startsLabelledLine("high", ["bug"]), "Starts High and Urgent work with the label bug");
-  assert.equal(s.startsLabelledLine("lowest", ["bug", "polish"]), "Starts all work with any of the labels bug, polish");
+  assert.equal(s.startsLabelledLine("lowest", ["bug", "polish"]), "Starts all work with a priority with any of the labels bug, polish");
   assert.equal(s.startsLabelledLine("off", ["bug"]), "Starts nothing");
 });
 

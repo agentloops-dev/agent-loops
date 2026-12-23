@@ -47,9 +47,9 @@ public enum AutopilotWords {
         case .urgent: "Starts Urgent work"
         case .high: "Starts High and Urgent work"
         case .medium: "Starts Medium, High and Urgent work"
-        case DaemonAPI.AutopilotMode.none: "Starts all work except Low and Lowest"
-        case .low: "Starts all work except Lowest"
-        case .lowest: "Starts all work"
+        case DaemonAPI.AutopilotMode.none: "Starts Medium, High and Urgent work"
+        case .low: "Starts all work with a priority except Lowest"
+        case .lowest: "Starts all work with a priority"
         }
     }
 

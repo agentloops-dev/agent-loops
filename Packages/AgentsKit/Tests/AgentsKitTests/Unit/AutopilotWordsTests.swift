@@ -16,7 +16,7 @@ struct AutopilotWordsTests {
         #expect(AutopilotWords.levels.map(AutopilotWords.level) == ["Urgent", "High", "Medium", "None", "Low", "Lowest"])
         #expect(AutopilotWords.levels.map(AutopilotWords.startsLine) == [
             "Starts Urgent work", "Starts High and Urgent work", "Starts Medium, High and Urgent work",
-            "Starts all work except Low and Lowest", "Starts all work except Lowest", "Starts all work",
+            "Starts Medium, High and Urgent work", "Starts all work with a priority except Lowest", "Starts all work with a priority",
         ])
         #expect(AutopilotWords.startsLine(.off) == "Starts nothing")
         #expect(DaemonAPI.AutopilotMode.allCases.map { AutopilotWords.title(of: $0) } == [
