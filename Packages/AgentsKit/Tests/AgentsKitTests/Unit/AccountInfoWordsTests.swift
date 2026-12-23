@@ -34,6 +34,14 @@ struct AccountInfoWordsTests {
         #expect(parts[2].help == "Read 8 Nov 2026, 08:14")
     }
 
+    /// The Mac's Settings leaves out when it was last used (#10018).
+    @Test func aLineWithoutUsedHasNoUsedPart() {
+        let account = DaemonAPI.OutsideAccount(service: "gitlab.com", made: "2026-10-30", tokenExpires: "2026-12-23",
+                                               lastOp: .init(what: "read", at: now.addingTimeInterval(-7200)))
+        #expect(SecretInfoWords.joined(AccountsWords.line(account, now: now, timeZone: utc, used: false))
+            == "Made 9 d ago · Token expires in 45 d")
+    }
+
     @Test func aNewAccountIsNeverUsed() {
         let account = DaemonAPI.OutsideAccount(service: "slack.com", made: "2026-11-08", tokenExpires: "2026-11-20")
         #expect(SecretInfoWords.joined(AccountsWords.line(account, now: now, timeZone: utc)) == "Made today · Never used")

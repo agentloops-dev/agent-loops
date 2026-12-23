@@ -84,8 +84,10 @@ public enum AccountsWords {
     }
 
     /// The line under an account (#4160): "Made 9 d ago · Edited 1 d ago · Used 2 h ago", and
-    /// "Token expires in 45 d" while that is more than 30 days away (nearer, its own line says it).
-    public static func line(_ a: DaemonAPI.OutsideAccount, now: Date = Date(), timeZone: TimeZone = .current) -> [SecretInfoWords.Part] {
+    /// "Token expires in 45 d" while that is more than 30 days away (nearer, its own line says it). With `used`
+    /// false (the Mac's Settings, #10018) it has no "Used" part.
+    public static func line(_ a: DaemonAPI.OutsideAccount, now: Date = Date(), timeZone: TimeZone = .current,
+                            used: Bool = true) -> [SecretInfoWords.Part] {
         var parts: [SecretInfoWords.Part] = []
         if let made = a.made, let day = dayFormat.date(from: made) {
             let days = Int(now.timeIntervalSince(day) / 86_400)
@@ -95,7 +97,7 @@ public enum AccountsWords {
             parts.append(.init(text: "Edited \(SecretInfoWords.age(edited, now: now))",
                                help: "Edited \(SecretInfoWords.stamp(edited, timeZone: timeZone))"))
         }
-        parts.append(used(a.lastOp, now: now, timeZone: timeZone))
+        if used { parts.append(Self.used(a.lastOp, now: now, timeZone: timeZone)) }
         if let day = a.tokenExpires, let at = dayFormat.date(from: day) {
             let days = Int((at.timeIntervalSince(now) / 86_400).rounded(.up))
             if days > 30 { parts.append(.init(text: "Token expires in \(days) d", help: "Its token expires on \(day)")) }

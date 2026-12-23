@@ -187,11 +187,13 @@ public enum SecretsPage {
         }
     }
 
-    /// The age line of the detail: "Added 27 d ago · Replaced 4 d ago · Used 2 h ago".
-    public static func ageLine(_ item: Item, now: Date = Date(), timeZone: TimeZone = .current) -> [SecretInfoWords.Part] {
+    /// The age line of the detail: "Added 27 d ago · Replaced 4 d ago · Used 2 h ago". With `used` false (the
+    /// Mac's Settings, #10018) it has no "Used" part.
+    public static func ageLine(_ item: Item, now: Date = Date(), timeZone: TimeZone = .current,
+                               used: Bool = true) -> [SecretInfoWords.Part] {
         var parts: [SecretInfoWords.Part] = []
         if let set = SecretInfoWords.set(created: item.added, updated: item.updated, now: now, timeZone: timeZone) { parts.append(set) }
-        parts.append(SecretInfoWords.used(item.lastOp, now: now, timeZone: timeZone))
+        if used { parts.append(SecretInfoWords.used(item.lastOp, now: now, timeZone: timeZone)) }
         return parts
     }
 

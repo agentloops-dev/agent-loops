@@ -8,6 +8,8 @@ import SwiftUI
 /// the read-only Status list (#4161) and Settings ▸ You ▸ Secrets. The window and the Remote draw it; the web page draws
 /// the same in `Web/src/views/SecretsPage.tsx`.
 struct SecretsPageView<Source: LocalSecretsSource>: View {
+    /// Off in the Mac's Settings (#10018): no age of last use on a row.
+    @Environment(\.showsAccessTimes) private var showsAccessTimes
     /// The control plane, or nil while it cannot be reached.
     let control: DaemonClient?
     let state: UserScopeState
@@ -260,7 +262,7 @@ struct SecretsPageView<Source: LocalSecretsSource>: View {
                     Text(SecretsPage.rowHint(item)).appText(.code).foregroundStyle(.secondary)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(item.isCard ? "Card" : item.hint.map { "Ends in \($0)" } ?? "Value hidden")
-                    if let age = SecretsPage.shortAge(item, now: context.date) {
+                    if showsAccessTimes, let age = SecretsPage.shortAge(item, now: context.date) {
                         Text(age).appText(.fine).foregroundStyle(.secondary).monospacedDigit()
                     }
                 }
@@ -485,6 +487,8 @@ struct SecretsPageView<Source: LocalSecretsSource>: View {
 /// Used by, the age line, Recent use, and Edit, Replace Value… and Remove…. Edit turns the description and Ask before use
 /// into fields in place, with the value: both are sealed with it (#4016, #4167).
 private struct SecretDetail: View {
+    /// Off in the Mac's Settings (#10018): no "Used" part and no Recent use.
+    @Environment(\.showsAccessTimes) private var showsAccessTimes
     let item: SecretsPage.Item
     let row: DaemonAPI.UserSecretRow?
     let control: DaemonClient?
@@ -545,12 +549,14 @@ private struct SecretDetail: View {
     private var facts: some View {
         VStack(alignment: .leading, spacing: 12) {
             grid
-            SecretInfoLine(parts: SecretsPage.ageLine(item))
-            VStack(alignment: .leading, spacing: 4) {
-                Text(SecretsPage.recentUse.uppercased()).appText(.fine).foregroundStyle(.secondary)
-                TimelineView(.periodic(from: .now, by: 60)) { context in
-                    Text(SecretsPage.recentLine(item, now: context.date, agentTitle: agentTitle) ?? SecretsPage.noUse)
-                        .appText(.supporting)
+            SecretInfoLine(parts: SecretsPage.ageLine(item, used: showsAccessTimes))
+            if showsAccessTimes {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(SecretsPage.recentUse.uppercased()).appText(.fine).foregroundStyle(.secondary)
+                    TimelineView(.periodic(from: .now, by: 60)) { context in
+                        Text(SecretsPage.recentLine(item, now: context.date, agentTitle: agentTitle) ?? SecretsPage.noUse)
+                            .appText(.supporting)
+                    }
                 }
             }
         }
