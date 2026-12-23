@@ -53,8 +53,9 @@ test("status secrets: short ages, as the window's", () => {
   assert.equal(s.shortAgo(now - 3 * 86_400_000, now), "3 d ago");
 });
 
-test("status secrets: two pages under Status, after Events", () => {
-  assert.deepEqual(nav.navPages.status.map((p) => p.id), ["runtimes", "events", "secrets", "accounts", "environment", "features"]);
+test("secrets, accounts and environment are Settings' pages, after Connectors (#10255)", () => {
+  assert.deepEqual(nav.navPages.status.map((p) => p.id), ["events", "features"]);
+  assert.deepEqual(nav.navPages.settings.slice(0, 5).map((p) => p.id), ["mcp", "secrets", "accounts", "environment", "runtimes"]);
 });
 
 test("status sidebar: the grey line names the newest operation", () => {
