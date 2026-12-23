@@ -91,6 +91,8 @@ public enum ConnectorToolWords {
         case "wrong-leader": "This machine was not the project leader."
         case "not-allowed": "The grant did not cover that caller or tool."
         case "no-grant": "No grant covered the call."
+        case "no-leader": "The project had no leader machine."
+        case "leader-offline": "The leader machine was offline."
         default: "The call was old, sent twice, or not from a chat session."
         }
     }
