@@ -18,7 +18,7 @@ that were active in the last N days, and prints:
   and the sessions that ran longest.
 
 Read only. Standard library only, so it runs with `python3 -I`.
-Usage: time-spent.py [--days 7] [--folder PATH] [--store PATH] [--json] [--top 15] [--forge]
+Usage: time-spent.py [--days 7] [--folder PATH] [--store PATH] [--json] [--top 15] [--forge] [--keep-sleep]
 """
 
 from __future__ import annotations
@@ -368,6 +368,41 @@ def pct(values: list[float], p: float) -> float:
     return values[min(len(values) - 1, int(p * len(values)))]
 
 
+PMSET_LINE = re.compile(r"(\S+ \S+ [+-]\d{4}) (Sleep|DarkWake|Wake)\s+\t")
+
+
+def mac_sleeps() -> list[tuple[datetime, datetime]]:
+    """The spans this Mac slept, from `pmset -g log` (#7221).
+
+    A turn that is open when the Mac sleeps stays "running" in the records
+    until the Mac wakes, so a night's sleep counted as hours of model time.
+    A sleep ends at the next DarkWake or Wake: sessions do work in a DarkWake.
+    "Wake Requests" lines are not wakes (the tab after the word excludes them).
+    Empty off macOS or when pmset fails.
+    """
+    if sys.platform != "darwin":
+        return []
+    try:
+        log = subprocess.run(["pmset", "-g", "log"], capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    spans, start = [], None
+    for line in log.splitlines():
+        m = PMSET_LINE.match(line)
+        if not m:
+            continue
+        try:
+            at = datetime.strptime(m[1], "%Y-%m-%d %H:%M:%S %z")
+        except ValueError:
+            continue
+        if m[2] == "Sleep":
+            start = start or at
+        elif start is not None:
+            spans.append((start, at))
+            start = None
+    return spans
+
+
 def lost_waits(all_waits, folder: str) -> dict:
     """Waits on pr.merged or pr.closed that timed out though the PR had already merged or closed."""
     cache: dict[tuple[str, int], dict] = {}
@@ -416,6 +451,8 @@ def main() -> int:
     ap.add_argument("--json", action="store_true", help="print the numbers as JSON")
     ap.add_argument("--forge", action="store_true",
                     help="ask the forge (gh) when each PR a timed-out wait named merged or closed, to count lost waits")
+    ap.add_argument("--keep-sleep", action="store_true",
+                    help="count the time this Mac slept inside a running turn as running (pmset -g log)")
     args = ap.parse_args()
 
     folder = os.path.abspath(args.folder or default_folder())
@@ -447,7 +484,13 @@ def main() -> int:
     slowest = []
     repeats = []
     per_session = []
+    # Sleep is not running time: the records are this Mac's only with the default store.
+    sleeps = mac_sleeps() if args.store == STORE and not args.keep_sleep else []
+    sleep_total = 0.0
     for s in sessions:
+        awake = subtract(s["running"], sleeps)
+        sleep_total += union_seconds(s["running"]) - union_seconds(awake)
+        s["running"] = awake
         wait_spans = [(c["start"], c["end"]) for c in s["calls"] if is_wait(c)]
         in_call = clip(wait_spans, s["running"])
         active = subtract(s["running"], in_call)
@@ -502,7 +545,7 @@ def main() -> int:
     if args.json:
         json.dump({
             "folder": folder, "days": args.days, "sessions": len(sessions),
-            "running_s": run_total, "tool_s": tool_total, "model_s": model_total,
+            "running_s": run_total, "tool_s": tool_total, "model_s": model_total, "sleep_s": sleep_total,
             "wait_calls": in_call_count, "waits_in_call_s": in_call_total,
             "waits": [{"woken_by": k, "count": len(v), "total_s": sum(d for d, _ in v),
                        "median_s": statistics.median([d for d, _ in v]), "p90_s": pct([d for d, _ in v], 0.9),
@@ -527,6 +570,8 @@ def main() -> int:
         return 0
     print(f"Running {fmt(run_total)}: tools {fmt(tool_total)} ({tool_total / max(run_total, 1):.0%}), "
           f"model {fmt(model_total)} ({model_total / max(run_total, 1):.0%}).")
+    print(f"Mac sleep inside running turns {fmt(sleep_total)}: taken out of running (pmset -g log; "
+          "--keep-sleep counts it).")
     print(f"In-call part of waits {fmt(in_call_total)} ({in_call_count} calls): not running, not tools. "
           "The daemon holds a wait call for up to 45 s, then the wait goes on with the turn ended.")
     if wait_s:
