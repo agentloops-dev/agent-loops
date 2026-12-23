@@ -22837,8 +22837,6 @@ export interface Methods {
   "projects/setConnector": { params: ProjectConnectorSet; result: ProjectConnectors };
   "projects/setRepository": { params: ProjectRepositorySet; result: Project };
   "projects/setSlot": { params: ProjectSlotSet; result: Project };
-  "projects/setUserGrant": { params: UserConnectorGrantSet; result: UserConnectorGrants };
-  "projects/userGrants": { params: ProjectScope; result: UserConnectorGrants };
   "providers/add": { params: ProviderAdd; result: ProviderSummary };
   "providers/awsConnectCancel": { params: ProviderAWSConnectCancel; result: ProviderAWSAttempt };
   "providers/awsConnectCheck": { params: ProviderAWSConnectCheck; result: ProviderAWSAttempt };
