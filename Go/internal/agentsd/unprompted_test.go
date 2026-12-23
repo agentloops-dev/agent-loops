@@ -153,3 +153,29 @@ func TestAnAskerBeginsATurnForALiveRuntime(t *testing.T) {
 	// daemon writes nothing in its root as the test's folders go (#4568).
 	c.until(t, "the runtime's own turn's end", ended(id, wire.AgentStateFinished))
 }
+
+// A stop that let go of the lock while session/cancel went ends only the turn it was for:
+// the runtime can end that cycle and begin another before the stop goes on (#9721).
+func TestALateStopLeavesANewerTurnTheRuntimeBegan(t *testing.T) {
+	hooks := testHooksOf(t)
+	d, err := newWith(t.Context(), t.TempDir(), hooks.options())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Shutdown()
+	a := seeded(t, d, t.TempDir(), nil)
+	l := &live{d: d, id: a.ID, session: &acp.Session{}}
+	l.Update(sdk.SessionNotification{Update: sdk.UpdateAgentMessageText("The build finished.")})
+	l.mu.Lock()
+	stopped := l.turnSeq
+	l.mu.Unlock()
+	l.cycleEnded()
+	l.Update(sdk.SessionNotification{Update: sdk.UpdateAgentMessageText("The tests ")})
+	l.endUnpromptedTurn(stopped, wire.AgentStateStopped, wire.EndedReasonCancelled)
+	if got := d.Store.Agent(a.ID); got.State != wire.AgentStateRunning {
+		t.Fatalf("state = %s, want running: the stop ended a turn it was not for", got.State)
+	}
+	if !l.leaveUnprompted() {
+		t.Fatal("the newer turn is gone")
+	}
+}
