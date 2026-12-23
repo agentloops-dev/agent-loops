@@ -2,8 +2,8 @@ import AgentsKitCore
 import SwiftUI
 
 /// Settings ▸ Runtimes ▸ Overview (#10025; was Status ▸ Runtimes, #3998, #3631): every runtime once,
-/// where its allowance stands, its accounts, and a line per machine that says whether it is
-/// installed and signed in there, each to that machine's page (#3626). The accounts and
+/// where its allowance stands and its accounts: what can be set (#10018). It has no "Last update" line
+/// and no line per machine (Alex, 2026-12-19); each machine's page says what it has. The accounts and
 /// allowances are This Mac's, where accounts are added and signed in (#2257); what a machine
 /// installs is on its page (#3629). Each runtime's own page beside it changes the runtime.
 ///
@@ -43,7 +43,6 @@ struct RuntimesOverview: View {
             VStack(alignment: .leading, spacing: 20) {
                 HStack(alignment: .firstTextBaseline) {
                     Spacer(minLength: 16)
-                    if let readAt { LastUpdateText(read: readAt) }
                     Button("Refresh") { Task { await reload() } }
                         .buttonStyle(.paper)
                         .disabled(refreshing)
@@ -148,18 +147,16 @@ struct RuntimesOverview: View {
                     }
                     .padding(.leading, 14)
                 }
-                HStack(alignment: .firstTextBaseline) {
-                    // With This Mac alone, the row's own line says it already.
-                    if machines.count > 1 { MachinesLine(summary: summary(status.id), machines: machines) }
-                    Spacer()
-                    if detailed {
+                if detailed {
+                    HStack {
+                        Spacer()
                         Button(open.wrappedValue ? "Hide Details" : "Details") { open.wrappedValue.toggle() }
                             .paperLink()
                             .appText(.fine)
                     }
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 8)
                 }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 8)
             }
         }
         .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
@@ -179,13 +176,6 @@ struct RuntimesOverview: View {
     }
 
     private var now: Date { model.runtimeAllowances?.at ?? Date() }
-
-    /// The oldest read on the page (#5145): each machine's last runtimes/list, an offline one's
-    /// kept from before it went, and the allowances'.
-    private var readAt: Date? {
-        (machines.flatMap { model.runtimes(on: $0) }.map(\.checkedAt)
-            + [model.runtimeAllowances?.at].compactMap { $0 }).min()
-    }
 
     /// What a runtime's machines say of it, in their order.
     private func summary(_ runtimeID: String) -> RuntimeMachinesSummary<MachineRef> {
@@ -229,49 +219,6 @@ struct RuntimesOverview: View {
 
     private func accountRows(for runtimeID: String) -> [RuntimeAllowances.Row] {
         model.runtimeAllowances?.rows.filter { $0.runtimeID == runtimeID && $0.accountID != nil } ?? []
-    }
-}
-
-/// A runtime's machines in one line (#3744): "On all 3 machines", or "On This Mac · Not on
-/// build-box". Each machine's name is a link to its page (#3631), which has its whole line.
-private struct MachinesLine: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.openWindow) private var openWindow
-    let summary: RuntimeMachinesSummary<MachineRef>
-    let machines: [MachineRef]
-
-    var body: some View {
-        // One Text, so a long line wraps; a name is a link that opens its machine's page.
-        Text(attributed)
-            .appText(.fine)
-            .foregroundStyle(.secondary)
-            .environment(\.openURL, OpenURLAction { url in
-                guard let index = Int(url.host() ?? ""), machines.indices.contains(index) else { return .discarded }
-                model.bringMainWindowForward(opening: openWindow)
-                model.sidebarItem = .machine(machines[index])
-                return .handled
-            })
-            .help("Each machine’s page has its runtimes, resources and disks")
-            .accessibilityLabel(summary.words { model.hosts.label($0) })
-    }
-
-    private var attributed: AttributedString {
-        var line = AttributedString()
-        for (index, part) in summary.parts.enumerated() {
-            if index > 0 { line += AttributedString(" · ") }
-            line += AttributedString(part.words)
-            // Three names, then "and N more" with no link: the Machines page is Web only (#5620).
-            for (n, host) in part.machines.prefix(MachineNames.limit).enumerated() {
-                line += AttributedString(n == 0 ? " " : ", ")
-                var name = AttributedString(model.hosts.label(host))
-                name.link = URL(string: "agents-machine://\(machines.firstIndex(of: host) ?? 0)")
-                line += name
-            }
-            if MachineNames.more(part.machines.count) > 0 {
-                line += AttributedString(" and \(MachineNames.more(part.machines.count)) more")
-            }
-        }
-        return line
     }
 }
 

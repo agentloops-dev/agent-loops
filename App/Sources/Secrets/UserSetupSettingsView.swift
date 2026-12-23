@@ -4,7 +4,8 @@ import SwiftUI
 /// Settings ▸ You ▸ Secrets (#5257), Accounts (#5258) and Environment (#5260), which were Status pages
 /// (#10025): every secret, account or variable of the person's on one pane, with the selected one's detail
 /// beside the list (`SecretsPageView`, `AccountsPageView`, `EnvironmentPageView`). A link to another of them
-/// asks Settings for its pane. The Remote and the web page draw the same as Status pages.
+/// asks Settings for its pane. The Remote and the web page draw the same as Status pages. Here a pane shows what can be
+/// set: no "Last update" line and no time one was last used (#10018, Alex 2026-12-19).
 struct UserSetupSettingsView: View {
     let kind: StatusSecretsKind
     @Environment(AppModel.self) private var model
@@ -12,6 +13,10 @@ struct UserSetupSettingsView: View {
     @State private var show = SecretShowState { ControlConfig.sealing() }
 
     var body: some View {
+        page.environment(\.showsAccessTimes, false)
+    }
+
+    @ViewBuilder private var page: some View {
         @Bindable var model = model
         let names = SecretInfoWords.names(model.controlPlaneHosts ?? [], thisMac: model.thisMacHostID)
         if kind == .environment {

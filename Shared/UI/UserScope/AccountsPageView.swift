@@ -342,6 +342,8 @@ struct AccountsPageView: View {
 /// Secrets; Ask before use as a switch, saved at once (an account is not sealed); the age line; Edit, which turns the
 /// fields into fields in place, and Remove….
 private struct AccountDetail: View {
+    /// Off in the Mac's Settings (#10018): no "Used" part.
+    @Environment(\.showsAccessTimes) private var showsAccessTimes
     let item: AccountsPage.Item
     let rows: [DaemonAPI.UserSecretRow]
     let control: DaemonClient?
@@ -370,7 +372,7 @@ private struct AccountDetail: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Divider()
                 grid
-                SecretInfoLine(parts: AccountsWords.line(account))
+                SecretInfoLine(parts: AccountsWords.line(account, used: showsAccessTimes))
             }
             PageProblemLine(problem: problem)
             if !isEditing { actions }
