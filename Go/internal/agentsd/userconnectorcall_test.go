@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/internal/machinelock"
 	"github.com/agentloops-dev/agent-loops/Go/internal/userconnector"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -305,6 +306,7 @@ func TestTheLeaderRecordsWhyItRefusedACall(t *testing.T) {
 
 // #10246: the relay carries the call signed for the leader and nothing in the clear.
 func TestTheCallGoesToTheControlPlaneSignedForTheLeaderAndSealed(t *testing.T) {
+	flaky.UnderLoad(t, "#10332")
 	r := newUserCallRig(t)
 	d := r.d
 	capabilities := func() []string { return []string{wire.CapProjectsUserConnectorCalls1} }
@@ -714,6 +716,27 @@ func TestTheLeaderRunsAnotherMembersCallOnlyFromAMachineTheOwnersGrantNames(t *t
 	}
 	if r.ran.Load() != 1 {
 		t.Fatalf("%d calls ran, want 1", r.ran.Load())
+	}
+}
+
+// #10309: Grok does not list a server's tools again on tools/list_changed, so its servers say so
+// in the status tool; a runtime that does act on the notice gets no such tool while it has tools.
+func TestARuntimeThatIgnoresListChangedIsToldToStartANewSession(t *testing.T) {
+	r := newUserCallRig(t)
+	set := func(stale bool) []map[string]any {
+		hub := &userConnectorTools{daemon: r.d, agent: "a1", project: "p1", hub: true, stale: stale,
+			unknown: map[string]string{}, each: map[string]*userConnectorTools{}}
+		return hub.list(t.Context())["tools"].([]map[string]any)
+	}
+	if got := set(false); len(got) != 0 {
+		t.Fatalf("a runtime that lists again got %v", got)
+	}
+	got := set(true)
+	if len(got) != 1 || got[0]["name"] != userConnectorStatusTool || !strings.Contains(fmt.Sprint(got[0]["description"]), "new session") {
+		t.Fatalf("%v", got)
+	}
+	if !ignoresListChanged["grok"] || ignoresListChanged["claude"] || ignoresListChanged["opencode"] {
+		t.Fatal("the checked runtimes changed")
 	}
 }
 

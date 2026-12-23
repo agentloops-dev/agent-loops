@@ -151,6 +151,8 @@ type Daemon struct {
 	machinePinState
 	hostedPool
 	userCalls userCallState
+	// ownerPinMu guards the owner lock pins file (#10307).
+	ownerPinMu sync.Mutex
 	eventWaitState
 	messageState
 	helperQueueState

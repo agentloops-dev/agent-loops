@@ -35,6 +35,11 @@ func ConfiguredProjectPlanReadForge(provider string) bool {
 	return provider == "gitlab" || provider == "forgejo"
 }
 
+// ConfiguredProjectImageForge names the forges whose images (attachments and avatars) Work reads through the project.
+func ConfiguredProjectImageForge(provider string) bool {
+	return provider == "gitlab" || provider == "forgejo" || provider == "bitbucket"
+}
+
 func ConfiguredProjectAssignmentForge(provider string) bool {
 	return provider == "gitlab" || provider == "forgejo"
 }
@@ -130,6 +135,8 @@ func ProjectForgeActionScope(provider, operation string, request json.RawMessage
 		return action, !ProjectIssueTracker(provider)
 	case CallForgeReleases.Name:
 		return action, ConfiguredProjectReleaseForge(provider)
+	case CallForgeImage.Name:
+		return action, ConfiguredProjectImageForge(provider)
 	case CallForgeRelease.Name:
 		var release ForgeReleaseRequest
 		if !ConfiguredProjectReleaseForge(provider) || json.Unmarshal(request, &release) != nil {
@@ -266,6 +273,8 @@ func GitHubActionToolName(operation string) string {
 		return "set_blocked_by"
 	case CallForgePlan.Name:
 		return "read_plan"
+	case CallForgeImage.Name:
+		return "read_image"
 	case CallForgeReleases.Name:
 		return "list_releases"
 	case CallForgeRelease.Name:

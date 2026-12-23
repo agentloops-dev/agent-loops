@@ -200,10 +200,23 @@ func (publicAvatars) authorize(*Daemon, *http.Request) {}
 // so the connected GitLab's upload is read from its API instead (GitLab 17.4 and later, a Guest
 // can), with the token; gitlab.com's, when another GitLab is connected, is read with none, as a
 // public project's is.
-type gitlabImages struct{}
+type gitlabImages struct {
+	// project is the project connector's root and token (#10319) in place of the machine's own connection; nil for the machine's.
+	project *projectImageAccess
+}
 
-// gitlabRoot is the connected GitLab's root, or "".
-func (d *Daemon) gitlabImageRoot() string {
+// projectImageAccess is the root and the Authorization header of a project's forge connector.
+// A read through the project uses these, never the machine's own sign-in.
+type projectImageAccess struct {
+	root          string
+	authorization string
+}
+
+// rootOf is the project connector's GitLab root, else the machine's connected GitLab's, or "".
+func (g gitlabImages) rootOf(d *Daemon) string {
+	if g.project != nil {
+		return g.project.root
+	}
 	if c, ok := d.gitlabConnection(); ok {
 		return gitlabmcp.BaseURL(c.URL)
 	}
@@ -283,7 +296,7 @@ func gitlabProject(p string) bool {
 	return err == nil && !strings.Contains(p, "/") && plainSegments(strings.Split(plain, "/"))
 }
 
-func (gitlabImages) allows(d *Daemon, u *url.URL) bool {
+func (g gitlabImages) allows(d *Daemon, u *url.URL) bool {
 	if publicHost(u) == "gitlab.com" {
 		if pathUnder(u, "/uploads/-/system/user/avatar/") {
 			return true
@@ -292,7 +305,7 @@ func (gitlabImages) allows(d *Daemon, u *url.URL) bool {
 			return true
 		}
 	}
-	root := d.gitlabImageRoot()
+	root := g.rootOf(d)
 	if root == "" || !onRoot(u, root) {
 		return false
 	}
@@ -305,8 +318,8 @@ func (gitlabImages) allows(d *Daemon, u *url.URL) bool {
 }
 
 // source is the connected GitLab's API URL of an upload on its root; any other URL as it is.
-func (gitlabImages) source(d *Daemon, u *url.URL) *url.URL {
-	root := d.gitlabImageRoot()
+func (g gitlabImages) source(d *Daemon, u *url.URL) *url.URL {
+	root := g.rootOf(d)
 	if root == "" || !onRoot(u, root) {
 		return u
 	}
@@ -323,9 +336,13 @@ func (gitlabImages) source(d *Daemon, u *url.URL) *url.URL {
 }
 
 // authorize sends the connected GitLab's token to its API's uploads, and nowhere else.
-func (gitlabImages) authorize(d *Daemon, req *http.Request) {
-	root := d.gitlabImageRoot()
+func (g gitlabImages) authorize(d *Daemon, req *http.Request) {
+	root := g.rootOf(d)
 	if root == "" || !onRoot(req.URL, root) || !gitlabAPIUpload(rootSegments(req.URL, root)) {
+		return
+	}
+	if g.project != nil {
+		req.Header.Set("Authorization", g.project.authorization)
 		return
 	}
 	if c, ok := d.gitlabConnection(); ok && c.Usable(nowFunc()) && c.Access != "" {
@@ -338,10 +355,16 @@ func (gitlabImages) authorize(d *Daemon, req *http.Request) {
 // the attachments an issue, a pull request or a comment links (#4544), /attachments/<uuid> or
 // /<owner>/<repo>/attachments/<uuid>. Forgejo takes a token on an attachment's web route, so the
 // connected Forgejo's token goes to its attachments, and nowhere else.
-type forgejoImages struct{}
+type forgejoImages struct {
+	// project is the project connector's root and token (#10319); nil for the machine's own connection.
+	project *projectImageAccess
+}
 
-// forgejoImageRoot is the connected Forgejo's root, or "".
-func (d *Daemon) forgejoImageRoot() string {
+// rootOf is the project connector's Forgejo root, else the machine's connected Forgejo's, or "".
+func (f forgejoImages) rootOf(d *Daemon) string {
+	if f.project != nil {
+		return f.project.root
+	}
 	if c, ok := d.forgejoConnection(); ok {
 		return forgejomcp.BaseURL(c.URL)
 	}
@@ -368,12 +391,12 @@ func forgejoAvatar(parts []string) bool {
 	return len(parts) >= 2 && (parts[0] == "avatars" || parts[0] == "avatar") && plainSegments(parts[1:])
 }
 
-func (forgejoImages) allows(d *Daemon, u *url.URL) bool {
+func (f forgejoImages) allows(d *Daemon, u *url.URL) bool {
 	if publicHost(u) == "codeberg.org" {
 		parts := rootSegments(u, forgejomcp.DefaultBase)
 		return forgejoAvatar(parts) || forgejoAttachment(parts)
 	}
-	root := d.forgejoImageRoot()
+	root := f.rootOf(d)
 	if root == "" || !onRoot(u, root) {
 		return false
 	}
@@ -381,9 +404,13 @@ func (forgejoImages) allows(d *Daemon, u *url.URL) bool {
 	return forgejoAvatar(parts) || forgejoAttachment(parts)
 }
 
-func (forgejoImages) authorize(d *Daemon, req *http.Request) {
-	root := d.forgejoImageRoot()
+func (f forgejoImages) authorize(d *Daemon, req *http.Request) {
+	root := f.rootOf(d)
 	if root == "" || !onRoot(req.URL, root) || !forgejoAttachment(rootSegments(req.URL, root)) {
+		return
+	}
+	if f.project != nil {
+		req.Header.Set("Authorization", f.project.authorization)
 		return
 	}
 	if c, ok := d.forgejoConnection(); ok && c.Usable(nowFunc()) && c.Access != "" {
@@ -396,7 +423,10 @@ func (forgejoImages) authorize(d *Daemon, req *http.Request) {
 // attachment from the API, /2.0/repositories/<workspace>/<repo>/issues/<n>/attachments/<file>.
 // Both redirect to a signed URL on Bitbucket's upload bucket, which takes no token. Bitbucket's
 // avatars are on publicAvatars' hosts.
-type bitbucketImages struct{}
+type bitbucketImages struct {
+	// project is the project connector's token (#10319); nil for the machine's own connection. Its root is unused.
+	project *projectImageAccess
+}
 
 // bitbucketUploads is the bucket Bitbucket Cloud's attachments redirect to.
 const bitbucketUploads = "bbuseruploads.s3.amazonaws.com"
@@ -424,8 +454,12 @@ func (bitbucketImages) allows(_ *Daemon, u *url.URL) bool {
 
 // authorize sends the Bitbucket connection's token as its API takes it: with its e-mail, an API
 // token; without, an OAuth token.
-func (bitbucketImages) authorize(d *Daemon, req *http.Request) {
+func (b bitbucketImages) authorize(d *Daemon, req *http.Request) {
 	if !bitbucketNeedsToken(req.URL) {
+		return
+	}
+	if b.project != nil {
+		req.Header.Set("Authorization", b.project.authorization)
 		return
 	}
 	c, ok := d.bitbucketConnection()
@@ -687,6 +721,8 @@ func (d *Daemon) forgeImageOf(u *url.URL) forgeImageHost {
 type forgeImageRead struct {
 	d    *Daemon
 	show map[string]bool
+	// only, when set, are the only forge hosts the read may use (a project's connector, #10319): the daemon's own forges are not.
+	only []forgeImageHost
 	// forge is the forge whose image the request now is, nil for a host that the person chose.
 	forge forgeImageHost
 	// tokenless says that the read left its forge, so no later request gets a token.
@@ -704,7 +740,7 @@ func (r *forgeImageRead) next(u *url.URL, from string) error {
 	if r.forge != nil && r.forge.allows(r.d, u) {
 		return nil
 	}
-	if forge := r.d.forgeImageOf(u); forge != nil {
+	if forge := r.forgeOf(u); forge != nil {
 		// A redirect from another forge, or from the person's host, carries no token here.
 		r.tokenless = r.tokenless || from != ""
 		r.forge = forge
@@ -730,6 +766,19 @@ func (r *forgeImageRead) next(u *url.URL, from string) error {
 	r.forge, r.tokenless = nil, true
 	// The host that is asked is the one that was checked, and named to the person.
 	u.Host = host
+	return nil
+}
+
+// forgeOf is the forge whose image u is, among only when it is set, else among the daemon's.
+func (r *forgeImageRead) forgeOf(u *url.URL) forgeImageHost {
+	if r.only == nil {
+		return r.d.forgeImageOf(u)
+	}
+	for _, h := range r.only {
+		if h.allows(r.d, u) {
+			return h
+		}
+	}
 	return nil
 }
 
@@ -884,6 +933,12 @@ var errImageTookTooLong = errors.New("it took too long")
 
 // forgeImage reads an image. show is the hosts that the person accepts for this one read.
 func (d *Daemon) forgeImage(ctx context.Context, raw string, show []string) (wire.ForgeImage, error) {
+	return d.forgeImageFrom(ctx, raw, show, "", nil)
+}
+
+// forgeImageFrom reads an image. With only set (a project's connector host, #10319) the read uses
+// those forge hosts and no other, and its kept images are apart from the machine's, under scope.
+func (d *Daemon) forgeImageFrom(ctx context.Context, raw string, show []string, scope string, only []forgeImageHost) (wire.ForgeImage, error) {
 	u, err := url.Parse(raw)
 	if err != nil || !u.IsAbs() {
 		return wire.ForgeImage{}, errors.New("forge/image: not a URL")
@@ -891,7 +946,7 @@ func (d *Daemon) forgeImage(ctx context.Context, raw string, show []string) (wir
 	if len(show) > imageShowMost {
 		return wire.ForgeImage{}, Invalid("forge/image: at most %d hosts are shown.", imageShowMost)
 	}
-	r := &forgeImageRead{d: d, show: map[string]bool{}}
+	r := &forgeImageRead{d: d, show: map[string]bool{}, only: only}
 	for _, s := range show {
 		host, ok := imageHostName(s)
 		if !ok {
@@ -900,6 +955,9 @@ func (d *Daemon) forgeImage(ctx context.Context, raw string, show []string) (wir
 		r.show[host] = true
 	}
 	key := u.String()
+	if scope != "" {
+		key = scope + " " + key
+	}
 	if err := r.next(u, ""); err != nil {
 		return wire.ForgeImage{}, forgeImageError(err)
 	}

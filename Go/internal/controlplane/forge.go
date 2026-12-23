@@ -22,6 +22,7 @@ var projectForgeMethods = map[string]string{
 	"forge/projectClose":           "forge/close",
 	"forge/projectComment":         "forge/comment",
 	"forge/projectDiff":            "forge/diff",
+	"forge/projectImage":           "forge/image",
 	"forge/projectIssue":           "forge/issue",
 	"forge/projectIssues":          "forge/issues",
 	"forge/projectLabel":           "forge/label",
@@ -210,7 +211,7 @@ func (s *Service) routeProjectWork(ctx context.Context, project *records.Project
 	ref, _ := wire.ParseRef(scope.Node.Ref)
 	if !projectHasGitHubRoute(project) || ref.Provider != "" && ref.Provider != "github" ||
 		operation == wire.CallForgeLabel.Name || operation == wire.CallForgeLabels.Name || operation == wire.CallForgeClose.Name ||
-		operation == wire.CallForgeRelease.Name || operation == wire.CallForgeReleases.Name ||
+		operation == wire.CallForgeRelease.Name || operation == wire.CallForgeReleases.Name || operation == wire.CallForgeImage.Name ||
 		operation == wire.CallForgeApprove.Name || operation == wire.CallForgeRequestChanges.Name || operation == wire.CallForgeAssign.Name ||
 		operation == wire.CallForgeDiff.Name || operation == wire.CallForgeLog.Name || operation == wire.CallForgeMerge.Name || operation == wire.CallForgeRerun.Name ||
 		operation == wire.CallForgeCancelAutoMerge.Name || operation == wire.CallForgeReady.Name ||
