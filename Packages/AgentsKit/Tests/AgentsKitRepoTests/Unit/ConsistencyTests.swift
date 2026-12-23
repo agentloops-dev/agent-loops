@@ -276,7 +276,7 @@ struct ConsistencyTests {
         "App/Sources/Chat/PromptBar.swift",
         "App/Sources/Permission/PermissionView.swift",
         "App/Sources/Elicitation/ElicitationView.swift",
-        "App/Sources/Folders/FolderAgentsView.swift",
+        "App/Sources/Folders/NewSessionForm.swift",
         // The phone's, in the same column since 033.
         "Shared/UI/Chat/ChatTranscript.swift",
         "Remote/Sources/Chat/PromptBar.swift",

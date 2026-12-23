@@ -21,10 +21,9 @@ struct CatalogProject: Equatable {
 }
 
 extension AppModel {
-    /// Where "this project" writes (#8759): the folder the sheet was opened on, else the folder
-    /// of the window's last session (`newSessionFolder(in:)`), else that of the last project
-    /// window used (App Settings is "Same in every window"). Never another project. Nil when
-    /// there is no project window: then only You is offered.
+    /// Where "this project" writes (#8759): the folder the sheet was opened on, else this Mac's
+    /// folder of its project. Never another project. Nil when the sheet was opened on no folder:
+    /// then only You is offered.
     func catalogProject(for destination: DaemonAPI.SkillDestination, window: FolderKey?) -> CatalogProject? {
         if case .folder(let path) = destination {
             if let summary = liveFolders.first(where: { $0.key.host == .mac && $0.key.folder.path == path }) {
@@ -33,11 +32,10 @@ extension AppModel {
             let name = URL(filePath: path).lastPathComponent
             return CatalogProject(name: name, folder: path, folderName: name)
         }
-        let state = window.flatMap(ownWindow(of:)) ?? lastProjectWindow.flatMap { projectWindows[$0] }
-        guard let state else { return nil }
-        let last = newSessionFolder(in: state)
-        let summary = liveFolders.first { $0.key == last && $0.key.host == .mac }
-            ?? state.project.flatMap { project in liveFolders.first { $0.key.host == .mac && project.holds($0) } }
+        guard let window else { return nil }
+        let project = projectWindowKey(of: window)
+        let summary = liveFolders.first { $0.key == window && $0.key.host == .mac }
+            ?? liveFolders.first { $0.key.host == .mac && project.holds($0) }
         return summary.map(catalogProject)
     }
 

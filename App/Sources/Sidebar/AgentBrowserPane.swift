@@ -83,7 +83,7 @@ struct AgentBrowserPane: View {
             Image(icon: "cursorarrow.rays")
                 .foregroundStyle(.secondary)
             Button {
-                if !model.showInFolderWindow(holder) { model.showInMainWindow(holder, opening: openWindow) }
+                model.showInMainWindow(holder, opening: openWindow)
             } label: {
                 Text(browser.state.holderTitle ?? "Another session").truncationMode(.middle)
             }
