@@ -192,6 +192,7 @@ public extension DaemonAPI {
                 // Approve on a folder's connector that waits, on the folder's own host (#5717).
                 Row(Method.mcpList, params: MCPListRequest.self, result: MCPListAnswer.self, kind: .hostRequest),
                 Row(Method.mcpApprove, params: MCPApproveRequest.self, result: MCPListAnswer.self, kind: .hostRequest),
+                Row("mcp/approveUserGrant", params: UserConnectorGrantApprove.self, result: UserConnectorGrantSet.self, kind: .hostRequest),
                 // Allow, Ask or Off for each tool of a connector (#4099).
                 Row(Method.mcpTools, params: MCPToolsRequest.self, result: MCPToolsAnswer.self, kind: .hostRequest),
                 Row(Method.mcpSetToolLevel, params: MCPSetToolLevelRequest.self, result: MCPToolsAnswer.self, kind: .hostRequest),
@@ -835,6 +836,7 @@ public extension DaemonAPI {
                 Row("projects/connectors", params: ProjectScope.self, result: ProjectConnectors.self, kind: .controlRequest),
                 Row("projects/setActionGrant", params: ConnectorActionGrantSet.self, result: ConnectorActionGrants.self, kind: .controlRequest),
                 Row("projects/setConnector", params: ProjectConnectorSet.self, result: ProjectConnectors.self, kind: .controlRequest),
+                Row("projects/setUserGrant", params: UserConnectorGrantSet.self, result: UserConnectorGrants.self, kind: .controlRequest),
                 Row("projects/userGrants", params: ProjectScope.self, result: UserConnectorGrants.self, kind: .controlRequest),
                 Row(Method.projectsSet, params: ProjectSet.self, result: Project.self, kind: .controlRequest),
                 Row(Method.projectsSetSlot, params: ProjectSlotSet.self, result: Project.self, kind: .controlRequest),
