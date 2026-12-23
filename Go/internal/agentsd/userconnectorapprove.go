@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/machinelock"
@@ -35,6 +36,9 @@ func (d *Daemon) approveUserGrant(ctx context.Context, r *wire.UserConnectorGran
 	}
 	if r.Project == "" || r.Connector == "" || len(tools) == 0 || len(tools) > approveOperationsMost {
 		return none, errors.New("Name the project, the connector and one to 32 tools")
+	}
+	if r.Expires != nil && !r.Expires.Time().After(time.Now()) {
+		return none, errors.New("the end date has passed")
 	}
 	state, pinned := d.heldLock()
 	me := d.ownHostID()

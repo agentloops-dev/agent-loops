@@ -64,4 +64,28 @@ struct ConnectorToolWordsTests {
         #expect(ConnectorToolWords.userGrantTools("send, read  send,\nlist") == ["send", "read", "list"])
         #expect(ConnectorToolWords.userGrantTools(" , ").isEmpty)
     }
+
+    @Test func leaderChoicesAreAnsweringMachinesWithAFolderThisOneFirst() throws {
+        func machine(_ id: String, _ name: String, _ state: String) throws -> DaemonAPI.ControlMachine {
+            let json = #"{"id":"\#(id)","name":"\#(name)","platform":"darwin","version":"1","state":"\#(state)","reach":"direct"}"#
+            return try JSONDecoder().decode(DaemonAPI.ControlMachine.self, from: Data(json.utf8))
+        }
+        func folder(_ id: String) throws -> DaemonAPI.ProjectFolder {
+            let json = #"{"machine":"\#(id)","folder":"file:///x","name":"x"}"#
+            return try JSONDecoder().decode(DaemonAPI.ProjectFolder.self, from: Data(json.utf8))
+        }
+        let machines = [try machine("a", "Air", "online"), try machine("b", "Build box", "online"),
+                        try machine("c", "Cloud", "offline"), try machine("d", "Desk", "online")]
+        let folders = [try folder("a"), try folder("b"), try folder("c")]
+        let choices = ConnectorToolWords.leaderChoices(folders: folders, machines: machines, first: MachineRef(rawValue: "b"))
+        #expect(choices.map(\.name) == ["Build box", "Air"])
+    }
+
+    @Test func anEndDateIsTheLastSecondOfTheDay() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let day = Date(timeIntervalSinceReferenceDate: 86_400 * 100)
+        let end = ConnectorToolWords.grantEnd(day, calendar: calendar)
+        #expect(end.timeIntervalSince(day) == 86_399)
+    }
 }

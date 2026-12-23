@@ -681,11 +681,14 @@ extension DaemonAPI {
         public let project: String
         public let connector: String
         public let operations: [String]
+        /// When the grant ends (#10338); nil for no end.
+        public let expires: Date?
 
-        public init(project: String, connector: String, operations: [String]) {
+        public init(project: String, connector: String, operations: [String], expires: Date? = nil) {
             self.project = project
             self.connector = connector
             self.operations = operations
+            self.expires = expires
         }
     }
 

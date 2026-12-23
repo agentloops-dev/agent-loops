@@ -105,6 +105,7 @@ struct ConnectorToolsList: View {
 }
 
 struct ProjectConnectorGrants: View {
+    @Environment(AppModel.self) private var model
     let client: DaemonClient
     let project: String
     let sources: [String]
@@ -123,6 +124,10 @@ struct ProjectConnectorGrants: View {
     @State private var level = DaemonAPI.ConnectorToolLevel.ask
     @State private var userConnector = ""
     @State private var userTools = ""
+    @State private var userEnds = false
+    @State private var userEnd = Date()
+    @State private var leaderID: MachineRef?
+    @State private var projectFolders: [DaemonAPI.ProjectFolder] = []
 
     private enum CallerKind: String, CaseIterable {
         case person, session, workflow
@@ -269,12 +274,31 @@ struct ProjectConnectorGrants: View {
                 }
                 let tools = ConnectorToolWords.userGrantTools(userTools)
                 let name = userConnector.trimmingCharacters(in: .whitespaces)
+                let leaders = ConnectorToolWords.leaderChoices(folders: projectFolders, machines: model.controlPlaneHosts ?? [],
+                                                               first: model.macHostElsewhere)
+                let leader = leaders.first { $0.id == leaderID } ?? leaders.first
+                let ended = userEnds && ConnectorToolWords.grantEnd(userEnd) <= Date()
                 HStack {
                     TextField(ConnectorToolWords.userGrantConnectorLabel, text: $userConnector).textFieldStyle(.roundedBorder)
                     TextField(ConnectorToolWords.userGrantToolsLabel, text: $userTools).textFieldStyle(.roundedBorder)
-                    Button("Approve Grant") { changeUserGrant(id: UUID().uuidString.lowercased(), approve: (name, tools)) }
-                        .disabled(busy || name.isEmpty || tools.isEmpty)
                 }
+                HStack {
+                    if leaders.count > 1 {
+                        Picker(ConnectorToolWords.userGrantLeaderLabel, selection: Binding(get: { leader?.id }, set: { leaderID = $0 })) {
+                            ForEach(leaders) { Text($0.name).tag(Optional($0.id)) }
+                        }
+                        .fixedSize()
+                    }
+                    Toggle(ConnectorToolWords.userGrantEndLabel, isOn: $userEnds)
+                    if userEnds { DatePicker("", selection: $userEnd, displayedComponents: .date).labelsHidden() }
+                    Spacer()
+                    Button("Approve Grant") {
+                        changeUserGrant(id: UUID().uuidString.lowercased(),
+                                        approve: (name, tools, userEnds ? ConnectorToolWords.grantEnd(userEnd) : nil, leader?.id))
+                    }
+                    .disabled(busy || ended || name.isEmpty || tools.isEmpty)
+                }
+                if ended { Text(ConnectorToolWords.userGrantEndPast).appText(.fine).foregroundStyle(SharedInk.warning) }
                 Text(ConnectorToolWords.userGrantAddHint).appText(.fine).foregroundStyle(.secondary)
             }
             if let approvals = userGrants?.approvals, !approvals.isEmpty {
@@ -321,6 +345,9 @@ struct ProjectConnectorGrants: View {
             failure = nil
             // Only the project's owner may read user grants: a failure leaves the section out.
             userGrants = try? await client.call("projects/userGrants", ["project": project], returning: DaemonAPI.UserConnectorGrants.self)
+            // The machines with a folder in the project may lead (#10338).
+            let list = try? await client.call(DaemonAPI.Method.projectsList, DaemonAPI.Empty(), returning: DaemonAPI.ProjectList.self)
+            projectFolders = list?.projects.first { $0.id == project }?.folders ?? []
             await read()
         }
     }
@@ -479,7 +506,7 @@ struct ProjectConnectorGrants: View {
     }
 
     /// Revoke a user grant, or have this machine sign a new one and send it as the owner (#10278).
-    private func changeUserGrant(id: String, approve: (connector: String, tools: [String])?) {
+    private func changeUserGrant(id: String, approve: (connector: String, tools: [String], expires: Date?, leader: MachineRef?)?) {
         guard let revision = userGrants?.revision else { return }
         busy = true
         failure = nil
@@ -488,11 +515,15 @@ struct ProjectConnectorGrants: View {
             do {
                 var request = DaemonAPI.UserConnectorGrantSet(project: project, id: id, revision: revision)
                 if let approve {
-                    request = try await client.call("mcp/approveUserGrant",
-                        DaemonAPI.UserConnectorGrantApprove(project: project, connector: approve.connector, operations: approve.tools),
+                    // The machine that leads signs, so the request goes to it (#10338).
+                    let signer = approve.leader.map { model.client(for: $0) } ?? model.macClient
+                    request = try await signer.call("mcp/approveUserGrant",
+                        DaemonAPI.UserConnectorGrantApprove(project: project, connector: approve.connector, operations: approve.tools,
+                                                            expires: approve.expires),
                         returning: DaemonAPI.UserConnectorGrantSet.self)
                     userConnector = ""
                     userTools = ""
+                    userEnds = false
                 }
                 _ = try await client.call("projects/setUserGrant", request, returning: DaemonAPI.UserConnectorGrants.self)
             } catch {
