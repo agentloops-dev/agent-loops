@@ -55,6 +55,11 @@ struct AgentRow: View {
     /// In a window that is not in front, the copy it takes at most once every 3 s (#8946).
     private var agent: Agent { model.work.agent(given.id, pace: pace) ?? given }
 
+    /// What VoiceOver says of a nested row's place (#7980, #8091): "under Billing page, level 3".
+    private var spokenPlace: String? {
+        tree?.spokenPlace(lead: tree?.parent.flatMap { model.work.agent($0) }.map(SessionParents.title))
+    }
+
     /// The dimmed row's state in words, for VoiceOver (#8620).
     static let lastKnown = "last known, its machine is not answering"
 
@@ -141,7 +146,7 @@ struct AgentRow: View {
                             // row's dimming for an unreachable host (#8620) is said in words too.
                             .accessibilityValue([agent.drawsUnread ? "unread" : nil,
                                                  model.hostUnreachable(agent.host) ? Self.lastKnown : nil,
-                                                 tree?.spokenLevel]
+                                                 spokenPlace]
                                 .compactMap(\.self).joined(separator: ", "))
                         if let place {
                             Text(place)
@@ -448,6 +453,8 @@ struct AgentRow: View {
             }
         }
         .paperRowSelected(picks.items.contains(.session(agent.id)))
+        // Its lead and real level in the tree (#8091): the indent stops at three.
+        .accessibilityValue(spokenPlace ?? "")
     }
 
     /// Quiet rows (#9835): the list sets it; the row is the dot and the title.

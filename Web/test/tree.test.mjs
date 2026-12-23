@@ -107,3 +107,13 @@ test("a folded parent shows the most urgent mark of it and its live descendants"
   assert.equal(markAgentOf(all[0], [all[1]]).id, "lane");
   assert.equal(markAgentOf(all[0], []).id, "lead");
 });
+
+test("a nested row says its lead and its real level to a screen reader (#8091)", async () => {
+  const { treeRows, spokenPlace } = await load("src/model/tree.ts");
+  const list = [agent("lead", 1, { title: "Billing page" }), agent("lane", 2, { startedByAgent: "lead" }),
+    agent("a", 3, { startedByAgent: "lane" }), agent("b", 4, { startedByAgent: "a" }), agent("c", 5, { startedByAgent: "b" })];
+  const rows = treeRows(list, none, () => true);
+  assert.deepEqual(rows.map((r) => spokenPlace(r)),
+    [undefined, "under Billing page, level 2", "under lane, level 3", "under a, level 4", "under b, level 5"]);
+  assert.equal(spokenPlace(undefined), undefined);
+});
