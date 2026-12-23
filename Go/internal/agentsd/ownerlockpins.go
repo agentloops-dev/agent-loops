@@ -52,7 +52,7 @@ func (d *Daemon) PinOwnerLock(person, root string) error {
 	if err != nil {
 		return err
 	}
-	// store-bounds: kind=key-value; count=64; size=200B an entry; age=until-deleted; applied=on write (PinOwnerLock refuses a 65th person)
+	// store-bounds: kind=key-value; count=64; size=200B an entry; age=until-deleted; applied=on write (refused)
 	return store.WriteAtomically(d.ownerLockPinPath(), b, 0o600)
 }
 
