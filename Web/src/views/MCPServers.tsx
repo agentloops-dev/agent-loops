@@ -139,7 +139,6 @@ export function MCPServersPage({ store, host, folder, folderName }: {
   const servers = folderServers(store.mcpHealthOf(host), folder);
   const problem = fileProblem(store.mcpHealthOf(host), folder);
   const project = store.shownProjectName.value ?? folderName;
-  const canSetUp = store.has(host, Capability.connectorsSetup1);
   return (
     <section class="chat activity-page mcp-page" aria-label={`${folderName}: Connectors`}>
       <header class="column-head"><BackToList /><h1>{folderName}: Connectors</h1></header>
@@ -154,7 +153,7 @@ export function MCPServersPage({ store, host, folder, folderName }: {
             {chosen !== undefined && <MCPServersList store={store} host={host} folder={folder} only={chosen} />}
             {adding && (
               // On a host too old to have it (#1748), the line that says so in its place (#1866).
-              canSetUp
+              store.has(host, Capability.connectorsSetup1)
                 ? <ConnectorSetupSection store={store} host={host} folder={folder} folderName={folderName}
                   go={(workflow) => go({ host, folder: folder, workflow })} />
                 : <p class="hint">{hostNeedsUpdate}</p>
