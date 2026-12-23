@@ -73,7 +73,7 @@ an interactive answer reaches its original wait.
 - [x] T029 [US3] Register Slack apps, channels and inboxes and route signed message events by project in `Go/internal/controlplane/platformevents.go` and `Go/internal/slackmcp/events.go`. Check sender policy separately from the destination.
 - [x] T030 [US3] Route Meta webhooks by verified WhatsApp receiving number in `Go/internal/controlplane/platformwhatsapp.go` and `Go/internal/whatsappmcp/platform.go`. Preserve message reads and workflow filters on the receiving machine. Keep the host listener until T032 verifies the live paths.
 - [x] T031 [US3] Migrate Google Chat project polling and space filters in `Go/internal/googlechatmcp/events.go`. Correlate chat answers to the original authorised project wait in `Go/internal/agentsd/eventwaits.go`.
-- [ ] T032 [US3] Verify channel and inbox isolation, correct question correlation and real-account message reads before switching source ownership in `Go/internal/controlplane/platformevents_test.go`, `Go/internal/slackmcp/events_test.go` and `Go/internal/whatsappmcp/whatsapp_test.go`.
+- [ ] T032 [US3] Verify channel and inbox isolation, correct question correlation and real-account message reads before switching source ownership in `Go/internal/controlplane/platformevents_test.go`, `Go/internal/slackmcp/events_test.go` and `Go/internal/whatsappmcp/whatsapp_test.go`. Moved to #10234.
 
 ### Phase 7 — US5 — Connector levels and status (P3)
 
@@ -87,13 +87,13 @@ connector's owner, level, approval status, and whether it can produce project ev
 
 ### Phase 8 — Migrate remaining sources and switch transport
 
-- [ ] T037 [P] Migrate GitLab, Forgejo and Bitbucket MCP event contracts in `Go/internal/gitlabmcp/events.go`, `Go/internal/forgejomcp/events.go` and `Go/internal/bitbucketmcp/events.go`. Route Work operations for those providers through the project API in `Go/internal/controlplane/forge.go` when their event slices pass.
+- [ ] T037 [P] Migrate GitLab, Forgejo and Bitbucket MCP event contracts in `Go/internal/gitlabmcp/events.go`, `Go/internal/forgejomcp/events.go` and `Go/internal/bitbucketmcp/events.go`. Route Work operations for those providers through the project API in `Go/internal/controlplane/forge.go` when their event slices pass. Moved to #10230.
 - [x] T038 [P] Migrate Azure Repos, Pipelines and Boards, plus Linear and Jira, to project-scoped event contracts. Check the Azure repository or Boards project, the Linear workspace and team, and the Jira site and project before delivering references.
 - [x] T039 [P] Migrate Sentry and Better Stack to project event subscriptions with a cursor per event. Check project and monitor references before commit. Verify both independent OAuth tool entries with the catalog fixture. Live account verification remains in T058.
-- [ ] T040 Check all 16 catalog entries and custom project event servers against discovery, transport, authorization and cursor readiness in `Go/internal/agentsd/mcpcatalog/agents.json` and `Go/internal/agentsd/mcpevents.go`. Complete remaining Work forge routing in `Go/internal/controlplane/forge.go`.
-- [ ] T041 Retire user-scoped workflow launch and scheduling in `Go/internal/agentsd/workflows.go` and `Go/internal/agentsd/workflowruns.go`. Report inactive definitions, preserve their files and remove the user workflow editing surface on the clients that expose it.
+- [ ] T040 Check all 16 catalog entries and custom project event servers against discovery, transport, authorization and cursor readiness in `Go/internal/agentsd/mcpcatalog/agents.json` and `Go/internal/agentsd/mcpevents.go`. Complete remaining Work forge routing in `Go/internal/controlplane/forge.go`. Moved to #10230.
+- [ ] T041 Retire user-scoped workflow launch and scheduling in `Go/internal/agentsd/workflows.go` and `Go/internal/agentsd/workflowruns.go`. Report inactive definitions, preserve their files and remove the user workflow editing surface on the clients that expose it. Moved to #10236.
 - [x] T042 Keep approved disk recovery local by invoking it from the threshold crossing in `Go/internal/agentsd/events.go` and `Go/internal/agentsd/workflowruns.go`. Confirm it runs once while disconnected and is not restarted by the later health report.
-- [ ] T043 Run managed broker conformance and account for active subscriptions and pending work before cutover in `Go/internal/controlplane/eventtransport_test.go` and `specs/10129-connector-levels/technical-design.md`. Remove the disk event publisher, dispatcher and compatibility reader in `Go/internal/controlplane/bus.go` and associated deployment configuration.
+- [ ] T043 Run managed broker conformance and account for active subscriptions and pending work before cutover in `Go/internal/controlplane/eventtransport_test.go` and `specs/10129-connector-levels/technical-design.md`. Remove the disk event publisher, dispatcher and compatibility reader in `Go/internal/controlplane/bus.go` and associated deployment configuration. Moved to #10235.
 - [x] T044 Update the setup, migration and capability rows in `docs/explanation/connector-levels.md`, `docs/explanation/direction.md`, `docs/how-to/connect-a-platform.md`, `docs/how-to/add-a-connector-to-a-project.md`, `docs/how-to/use-whatsapp.md` and `docs-parts/integrations/`. Regenerate the integration reference.
 
 ## Part 2 — Fine-grained ACLs
@@ -114,15 +114,15 @@ read that folder and gets no write or cross-folder access from the same grant.
 
 - [x] T048 [US2] Enforce separate read, mark and move operations with mailbox and folder limits in `Go/internal/emailmcp/tools.go` and `Go/internal/controlplane/connectorpolicy.go`. Check both folders on a move.
 - [x] T049 [US2] Verify mailbox access, approval for writes and denial outside the granted folder in `Go/internal/emailmcp/front_test.go`.
-- [ ] T050 [US2] Apply the common action policy to GitLab, Forgejo, Bitbucket, Azure, Linear, Jira, Sentry and Better Stack tools and their Work methods where present in `Go/internal/agentsd/forgewrite.go`, `Go/internal/agentsd/hostedmcp.go` and `Go/internal/controlplane/forge.go`. Cover read-only tools and approved write destinations.
+- [ ] T050 [US2] Apply the common action policy to GitLab, Forgejo, Bitbucket, Azure, Linear, Jira, Sentry and Better Stack tools and their Work methods where present in `Go/internal/agentsd/forgewrite.go`, `Go/internal/agentsd/hostedmcp.go` and `Go/internal/controlplane/forge.go`. Cover read-only tools and approved write destinations. Moved to #10231.
 
 ### Phase 11 — US4 — Leader and user tool grants (P2)
 
 **Independent check:** An interactive session can call its authorised user connector
 through the leader. A different project member or a replacement leader without approval cannot.
 
-- [ ] T051 [US4] Bind owner approval to the project, connector, operation and leader key in `Go/internal/controlplane/connectorpolicy.go` and `Go/internal/agentsd/hostedmcp.go`. Limit user connectors to interactive sessions.
-- [ ] T052 [US4] Check the grant, call ID and current leader generation on both sides of sealed calls in `Go/internal/agentsd/mcprelay.go`. Cover revoked recipients and ambiguous provider writes.
+- [ ] T051 [US4] Bind owner approval to the project, connector, operation and leader key in `Go/internal/controlplane/connectorpolicy.go` and `Go/internal/agentsd/hostedmcp.go`. Limit user connectors to interactive sessions. Moved to #10232.
+- [ ] T052 [US4] Check the grant, call ID and current leader generation on both sides of sealed calls in `Go/internal/agentsd/mcprelay.go`. Cover revoked recipients and ambiguous provider writes. Moved to #10232.
 
 ### Phase 12 — US3 — Chat ACLs (P2)
 
@@ -137,13 +137,13 @@ conversation. It cannot post to a different destination with the same grant.
 **Independent check:** Mac and web show the exact account, action, destination and payload
 for an Ask decision. An approved call cannot be reused with modified arguments.
 
-- [ ] T055 [US5] Surface standing grants, refusal reasons and call-specific approvals in `App/Sources/Folders/ConnectorToolsList.swift` and `Web/src/views/ConnectorTools.tsx`. Verify equivalent access and approval behavior in clients that offer the action.
+- [ ] T055 [US5] Surface standing grants, refusal reasons and call-specific approvals in `App/Sources/Folders/ConnectorToolsList.swift` and `Web/src/views/ConnectorTools.tsx`. Verify equivalent access and approval behavior in clients that offer the action. Moved to #10233.
 - [x] T056 [US5] Document who may grant and revoke access and how Work and MCP share the policy in `docs/reference/policy.md` and `docs/reference/settings.md`.
 
 ## Phase 14 — Completion checks
 
 - [x] T057 Record event and grant coverage for all 16 catalog entries. Check the worktree and machine MCP files for custom declarations and record the scope of that inventory in `specs/10129-connector-levels/technical-design.md`.
-- [ ] T058 Verify Hosted and self-hosted delivery, broker recovery, Work cache authorization and deployment cutover against the acceptance table in `specs/10129-connector-levels/technical-design.md`. Record results with the owning change.
+- [ ] T058 Verify Hosted and self-hosted delivery, broker recovery, Work cache authorization and deployment cutover against the acceptance table in `specs/10129-connector-levels/technical-design.md`. Record results with the owning change. Moved to #10237.
 
 ## Dependencies and parallel work
 
