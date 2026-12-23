@@ -225,7 +225,7 @@ func (u *userConnectorTools) list(ctx context.Context) map[string]any {
 	offer := u.daemon.userConnectorOffered(ctx, u.project, u.connector)
 	schemas := map[string]userConnectorSchema{}
 	if len(offer.tools) > 0 {
-		schemas = u.schemas(ctx, offer)
+		schemas = u.schemas(ctx, &offer)
 	}
 	tools := []map[string]any{}
 	for _, name := range offer.tools {
@@ -276,7 +276,7 @@ type userConnectorListed struct {
 
 // schemas reads the tools of the grants that the offer rests on from the leader, once for each
 // grant, and keeps them for userConnectorListLife. It gives what it could read.
-func (u *userConnectorTools) schemas(ctx context.Context, offer userConnectorOffer) map[string]userConnectorSchema {
+func (u *userConnectorTools) schemas(ctx context.Context, offer *userConnectorOffer) map[string]userConnectorSchema {
 	key := offer.key
 	u.mu.Lock()
 	if u.listed.key == key && time.Since(u.listed.at) < userConnectorListLife {

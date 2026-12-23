@@ -117,14 +117,8 @@ func CheckGrant(state *machinelock.State, g *wire.UserConnectorGrant, now time.T
 	return nil
 }
 
-// Covers says whether g lets person's interactive session call tool of connector at its
-// revision, at leader generation of a project scope.
-func Covers(g *wire.UserConnectorGrant, scope wire.ProjectDeliveryScope, connector, revision, person, tool string) bool {
-	return CoversList(g, scope, connector, revision, person) && slices.Contains(g.Operations, tool)
-}
-
-// CoversList says whether g lets person's interactive session list the tools of connector: the
-// same as Covers, for no tool in particular. The list it gets holds only the tools g names.
+// CoversList says whether g lets person's interactive session use connector at its revision in a
+// project scope. A call also needs its tool in g's operations; a list gets only the tools g names.
 func CoversList(g *wire.UserConnectorGrant, scope wire.ProjectDeliveryScope, connector, revision, person string) bool {
 	return g.Scope == scope && g.Connector == connector && g.Revision == revision &&
 		slices.Contains(g.Callers, person)
