@@ -77,6 +77,8 @@ func (d *Daemon) runConfiguredProjectForge(ctx context.Context, folder string, d
 		return d.configuredProjectForgeClose(ctx, forge, call, check)
 	case wire.CallForgeAssign.Name:
 		return d.configuredProjectForgeAssign(ctx, forge, call, check)
+	case wire.CallForgePriority.Name, wire.CallForgeHold.Name:
+		return d.configuredProjectForgePlanField(ctx, forge, call, check)
 	case wire.CallForgeApprove.Name, wire.CallForgeRequestChanges.Name:
 		return d.configuredProjectForgeReview(ctx, forge, call, check)
 	case wire.CallForgeDiff.Name, wire.CallForgeLog.Name:
@@ -130,6 +132,56 @@ func (d *Daemon) configuredProjectForgeAssign(ctx context.Context, forge Forge, 
 	}
 	if err := forge.SetAssignees(ctx, ref, add, remove); err != nil {
 		return wire.ForgeDone{}, errors.New("the forge did not confirm whether it changed the assignees")
+	}
+	d.forgeWrote()
+	return wire.ForgeDone{}, nil
+}
+
+// configuredProjectForgePlanField sets an issue's priority or on hold after the grant check.
+// The item is read first, so a number from another repository cannot stand in for the project's issue.
+func (d *Daemon) configuredProjectForgePlanField(ctx context.Context, forge Forge, call *wire.ForgeProjectExecute,
+	check func(context.Context) error) (wire.ForgeDone, error) {
+	var node wire.LineageNode
+	var priority string
+	var on bool
+	if call.Operation == wire.CallForgePriority.Name {
+		var request wire.ForgePriorityRequest
+		if json.Unmarshal(call.Request, &request) != nil {
+			return wire.ForgeDone{}, Invalid("Give a project forge priority request.")
+		}
+		node, priority = request.Node, deref(request.Priority)
+		if priority != "" && !slices.Contains(planPriorities, priority) {
+			return wire.ForgeDone{}, Invalid("%q is not a supported priority", priority)
+		}
+	} else {
+		var request wire.ForgeHoldRequest
+		if json.Unmarshal(call.Request, &request) != nil {
+			return wire.ForgeDone{}, Invalid("Give a project forge hold request.")
+		}
+		node, on = request.Node, request.On
+	}
+	ref, ok := forge.Owns(node)
+	if !ok || !wire.ConfiguredProjectPlanFieldForge(forge.Name()) || ref.pr() || !wire.ProjectForgeNodeInScope(&node, forge.Name(), call.Repository) {
+		return wire.ForgeDone{}, Invalid("Give an issue from the project's repository.")
+	}
+	item, err := forge.Item(ctx, ref, "")
+	if err != nil || item.Item.Node.Ref != node.Ref {
+		return wire.ForgeDone{}, errors.New("the forge could not verify the item")
+	}
+	if err := check(ctx); err != nil {
+		return wire.ForgeDone{}, err
+	}
+	if call.Operation == wire.CallForgePriority.Name {
+		err = forge.SetPriority(ctx, ref, priority)
+	} else {
+		err = forge.SetHold(ctx, ref, on)
+	}
+	if err != nil {
+		var refused *forgeCannot
+		if errors.As(err, &refused) {
+			return wire.ForgeDone{}, forgeCannotErr(call.Operation, forge, err)
+		}
+		return wire.ForgeDone{}, errors.New("the forge did not confirm whether it changed the item")
 	}
 	d.forgeWrote()
 	return wire.ForgeDone{}, nil
