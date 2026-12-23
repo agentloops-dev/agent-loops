@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -77,6 +78,9 @@ func (f *configuredForgeTools) handler() http.Handler {
 	f.addPullWriteTools(server, provider, repository)
 	if wire.ConfiguredProjectAssignmentForge(provider) {
 		f.addAssignmentTool(server, provider, repository)
+	}
+	if wire.ConfiguredProjectPlanFieldForge(provider) {
+		f.addPlanFieldTools(server, provider, repository)
 	}
 	if wire.ConfiguredProjectReleaseForge(provider) {
 		f.addReleaseTools(server, provider, repository)
@@ -184,6 +188,41 @@ func (f *configuredForgeTools) addAssignmentTool(server *mcp.Server, provider, r
 				return nil, err
 			}
 			return f.call(ctx, operation, title, wire.ForgeAssignRequest{Node: node, Add: args.Add, Remove: args.Remove})
+		})
+}
+
+// addPlanFieldTools offers set_priority and set_hold, the same grants Work uses, on forges that keep them as labels.
+func (f *configuredForgeTools) addPlanFieldTools(server *mcp.Server, provider, repository string) {
+	const priorityTitle = "Set an issue's priority"
+	priority := wire.CallForgePriority.Name
+	mcpevents.AddProviderTool(server, &mcp.Tool{Name: wire.GitHubActionToolName(priority), Title: priorityTitle,
+		Description: "Set or clear the priority of an issue in " + repository + ". Levels: " + strings.Join(planPriorities, ", ") + "."},
+		func(ctx context.Context, args struct {
+			Number   int64   `json:"number" jsonschema:"Issue number"`
+			Priority *string `json:"priority,omitempty" jsonschema:"Priority level; leave out to clear it"`
+		}) (*mcp.CallToolResult, error) {
+			node, err := configuredForgeToolTarget(provider, repository, args.Number, "", false)
+			if err != nil {
+				return nil, err
+			}
+			if level := deref(args.Priority); level != "" && !slices.Contains(planPriorities, level) {
+				return nil, errors.New("give one of the priority levels: " + strings.Join(planPriorities, ", "))
+			}
+			return f.call(ctx, priority, priorityTitle, wire.ForgePriorityRequest{Node: node, Priority: args.Priority})
+		})
+	const holdTitle = "Put an issue on hold"
+	hold := wire.CallForgeHold.Name
+	mcpevents.AddProviderTool(server, &mcp.Tool{Name: wire.GitHubActionToolName(hold), Title: holdTitle,
+		Description: "Put an issue in " + repository + " on hold, or take it off hold."},
+		func(ctx context.Context, args struct {
+			Number int64 `json:"number" jsonschema:"Issue number"`
+			On     bool  `json:"on" jsonschema:"True to put the issue on hold, false to take it off"`
+		}) (*mcp.CallToolResult, error) {
+			node, err := configuredForgeToolTarget(provider, repository, args.Number, "", false)
+			if err != nil {
+				return nil, err
+			}
+			return f.call(ctx, hold, holdTitle, wire.ForgeHoldRequest{Node: node, On: args.On})
 		})
 }
 
