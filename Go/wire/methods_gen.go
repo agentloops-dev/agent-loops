@@ -708,6 +708,7 @@ var CallForgeProjectLabels = Method[ForgeNodeRequest, ForgeLabels]{"forge/projec
 var CallForgeProjectList = Method[ForgeListAllRequest, ForgeListAll]{"forge/projectList"}
 var CallForgeProjectLog = Method[ForgeLogRequest, ForgeLog]{"forge/projectLog"}
 var CallForgeProjectMerge = Method[ForgeMergeRequest, ForgeDone]{"forge/projectMerge"}
+var CallForgeProjectPlan = Method[ForgePlanRequest, ForgePlan]{"forge/projectPlan"}
 var CallForgeProjectPriority = Method[ForgePriorityRequest, ForgeDone]{"forge/projectPriority"}
 var CallForgeProjectPull = Method[ForgeItemRequest, ForgeItemDetail]{"forge/projectPull"}
 var CallForgeProjectPulls = Method[ForgeListRequest, ForgeList]{"forge/projectPulls"}

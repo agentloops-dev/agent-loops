@@ -44,7 +44,7 @@ const FIELDS: [key: string, label: string, hint: string][] = [
 ];
 
 function open(id: string | null): void {
-  go(id ? { nav: "status", section: "accounts", item: id } : { nav: "status", section: "accounts" });
+  go(id ? { nav: "settings", section: "accounts", item: id } : { nav: "settings", section: "accounts" });
 }
 
 /** The record's fields, for Add Account… and an Edit in place: each optional but the service. */
@@ -406,7 +406,7 @@ function AccountDetail({ store, item, rows, down, save, remove }: {
           </button>
           {copyButton(key, `Copy ${row.name}`, () => void copySecret(key, key, row, row.kind === "card" ? "number" : undefined))}
           <button type="button" class="link" aria-label={`${w.openSecret}: ${row.name}`}
-            onClick={() => go({ nav: "status", section: "secrets", item: row.name })}>{w.openSecret} →</button>
+            onClick={() => go({ nav: "settings", section: "secrets", item: row.name })}>{w.openSecret} →</button>
           {card && cardParts(card).map((p: CardPart) => (
             <span class="account-card-part" key={`${key}.${p.part}`}>
               <span class="hint">{p.label}</span> <code class="no-select">{p.text}</code>

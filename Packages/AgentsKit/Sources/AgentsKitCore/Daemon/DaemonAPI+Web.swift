@@ -555,6 +555,7 @@ public extension DaemonAPI {
                 Row("forge/projectList", params: ForgeListAllRequest.self, result: ForgeListAll.self, kind: .controlRequest),
                 Row("forge/projectLog", params: ForgeLogRequest.self, result: ForgeLog.self, kind: .controlRequest),
                 Row("forge/projectMerge", params: ForgeMergeRequest.self, result: ForgeDone.self, kind: .controlRequest),
+                Row("forge/projectPlan", params: ForgePlanRequest.self, result: ForgePlan.self, kind: .controlRequest),
                 Row("forge/projectPriority", params: ForgePriorityRequest.self, result: ForgeDone.self, kind: .controlRequest),
                 Row("forge/projectPull", params: ForgeItemRequest.self, result: ForgeItemDetail.self, kind: .controlRequest),
                 Row("forge/projectPulls", params: ForgeListRequest.self, result: ForgeList.self, kind: .controlRequest),

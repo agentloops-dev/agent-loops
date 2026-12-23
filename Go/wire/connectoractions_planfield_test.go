@@ -32,3 +32,17 @@ func TestProjectForgePriorityAndHoldAreGrantedWritesOnIssues(t *testing.T) {
 		names[name] = true
 	}
 }
+
+func TestProjectForgePlanIsAGrantedReadOnIssues(t *testing.T) {
+	t.Parallel()
+	issue, _ := json.Marshal(ForgePlanRequest{Node: LineageNode{Kind: "issue", Ref: "forgejo:issue:owner/repo#4"}})
+	use, ok := ProjectForgeActionScope("forgejo", CallForgePlan.Name, issue)
+	if !ok || use.Operation.Writes || use.Item == nil || *use.Item != "issue:4" || GitHubActionToolName(CallForgePlan.Name) != "read_plan" {
+		t.Fatalf("plan on a Forgejo issue: %+v, %v", use, ok)
+	}
+	for _, provider := range []string{"github", "bitbucket", "linear"} {
+		if _, ok := ProjectForgeActionScope(provider, CallForgePlan.Name, issue); ok {
+			t.Fatalf("plan has a grant scope for %s", provider)
+		}
+	}
+}
