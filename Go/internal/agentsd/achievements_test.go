@@ -3,6 +3,7 @@ package agentsd
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -179,5 +180,30 @@ func TestMergedByDayCountsTheAppsBranchesOnce(t *testing.T) {
 	})
 	if got[dayStamp(at)] != 2 || len(got) != 1 {
 		t.Fatalf("%v", got)
+	}
+}
+
+func TestMergedPullRequestsAreAskedOncePerRemote(t *testing.T) {
+	t.Parallel()
+
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	for i := 1; i <= 6; i++ {
+		dir := folder(t, c, i)
+		gitIn(t, dir, "init", "-q")
+		gitIn(t, dir, "remote", "add", "origin", fmt.Sprintf("https://github.com/o/r%d.git", i%2))
+	}
+	log := filepath.Join(t.TempDir(), "runs")
+	gh := filepath.Join(t.TempDir(), "gh")
+	if err := execfile.Write(gh, []byte("#!/bin/sh\necho run >> '"+log+"'\necho '[]'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	d.countMergedPRsWith(context.Background(), gh)
+	out, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runs := strings.Count(string(out), "run"); runs != 2 {
+		t.Fatalf("gh ran %d times for 6 folders over 2 remotes, want 2", runs)
 	}
 }
