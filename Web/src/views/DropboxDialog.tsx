@@ -12,10 +12,6 @@ type Filling = { host: string; folder: string; label: string };
 /** The drop box being filled now, if any. */
 const filling = signal<Filling | null>(null);
 
-export function putFilesInDropbox(host: string, folder: string, label: string): void {
-  filling.value = { host, folder, label };
-}
-
 /** Whether a drag over a row carries files, which only then is a drop box drop. */
 export function carriesFiles(event: DragEvent): boolean {
   return Array.from(event.dataTransfer?.types ?? []).includes("Files");

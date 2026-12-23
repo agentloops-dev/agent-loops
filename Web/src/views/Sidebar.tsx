@@ -3,40 +3,29 @@
 // Pinned and Recent list sessions across folders. Folder pages follow.
 // One list for the keys: ↑ and ↓ move through every row shown, opening what they land on, as the
 // window's selection does; → opens and ← closes Archived folders. The menu key, Shift-F10 or a right click opens a row's menu.
-import { healthTally, folderServers } from "../model/hostedMCP";
 import { signal, useSignal } from "@preact/signals";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { FolderSettingsModal, ProjectSettingsModal } from "./ProjectSettings";
-import { projectSettingsWords } from "../model/projectSettings";
 import { actDoing, type Store } from "../model/store";
 import { byStart, folderKey } from "../model/groups";
-import { folds } from "../model/folds";
 import { smartGroupsOn } from "../model/smartGroups";
 import { macHostNoticeDetail, macHostNoticeTitle } from "../model/macHostNotice";
 import { Capability } from "../protocol/capabilities.generated";
 import { queryMatches, type SessionQuery } from "../model/sessionSearch";
 import { orderedFolders } from "../model/sidebar";
-import { inProject, pickChoices, pickProject, projectPickWords, wireProject } from "../model/projectPick";
-import { newSessionProjectID } from "../model/projects";
+import { pickChoices, pickProject, projectPickWords, wireProject } from "../model/projectPick";
 export { orderedFolders };
-import { folderLine, groupLabel, machineState, newSessionFolder, pinnedSessions, pinnedWorkflows, connectorsPlace, folderSessions, projectGroups, rememberedFolder, rememberFolder, sharedProjects, smartAgents, smartApprovals, type FolderKey, type ProjectGroup } from "../model/sidebar";
-import { endedLine } from "../model/connectorSetup";
+import { groupLabel, newSessionFolder, pinnedSessions, pinnedWorkflows, connectorsPlace, folderSessions, projectGroups, rememberedFolder, rememberFolder, sharedProjects, smartAgents, smartApprovals, type FolderKey, type ProjectGroup } from "../model/sidebar";
 import { pageReadAt } from "../model/lastUpdate";
 import { LastUpdate } from "./LastUpdate";
-import { namedRelative, workflowSummary } from "../model/workflows";
-import { fromWireDate } from "../protocol/dates";
-import type { Agent, AgentsExportRequest, ControlMachine, FolderSummary, Request as PersonRequest, WorkflowSummary } from "../protocol/generated";
-import { alone, aloneURL, go, route, showAll } from "../route";
-import { sessionCount, sessionsWords } from "../model/archivedPage";
+import { workflowSummary } from "../model/workflows";
+import type { Agent, ControlMachine, FolderSummary, Request as PersonRequest, WorkflowSummary } from "../protocol/generated";
+import { alone, go, route, sectionOf, showAll } from "../route";
 import { onThisMac } from "../place";
 import { browserName, type Session } from "../session";
-import { keptByState, machineFilter, setMachineFilter, setStateFilter, stateFilter, stateFilterTitle, stateFilters,
-  type StateFilter } from "../model/agentFilters";
-import { adminOf } from "../model/console";
 import { holdForMenu, isMenuKey, openContextMenu, type MenuItem } from "./ContextMenu";
 import { CloningRows, EmptyFolders, NewFolderMenu } from "./NewFolder";
-import { putFilesInDropbox, useDropboxDrop } from "./DropboxDialog";
-import { exportFromMenu, importFromMenu } from "../model/exports";
+import { useDropboxDrop } from "./DropboxDialog";
+import { exportFromMenu } from "../model/exports";
 import { QuietSessionRow, rowExtras, SessionRow } from "./SessionRow";
 import { QuietRow } from "./QuietRow";
 import { loadSessionPulls, sessionPullMarks, pullsRetryDelay, pullsTurn } from "../model/sessionPulls";
@@ -44,20 +33,15 @@ import { prefetchOnHover } from "./hoverPrefetch";
 import { canMoveOn, openInNewTab, priorityItems, RenameInput, runSessionAction, sessionActions, startedBy } from "./SessionMenu";
 import { spokenPlace, treeRows, type TreeRow } from "../model/tree";
 import { WorkflowRow } from "./WorkflowRow";
-import { PinnedPageRows, ServerViewRows, showHiddenViewsItem } from "./Pins";
 import { RequestRow } from "./RequestRow";
 import { ApprovalRow, FailedWorkflowRow } from "./Approval";
-import { NeedsYouCards, needsYouBadge, projectPlaces } from "./NeedsYouCards";
 import { approvalID, failedRuns, opensItsSubject } from "../model/approvals";
 import { memo } from "../render/memo";
-import { ask } from "./MessageKinds";
 import { useListKeys } from "./ListKeys";
 import { Icon, type IconName } from "./Icon";
-import { MachinePicker } from "./MachinePicker";
 
 
-/** Folder Settings asked for another folder of the project, from Project Settings' Folders (#3280). */
-const otherFolderSettings = signal<{ host: string; folder: string } | null>(null);
+
 /** The docs site: the guides and the statuses reference (#1327), as the window's Help ▸ Agents Help. */
 const helpSite = "https://docs.agentloops.dev/";
 
@@ -129,12 +113,6 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
     }, words ? searchPause : 0);
     return () => clearTimeout(timer);
   }, [search.value]);
-  useEffect(() => {
-    if (!r.host || !r.folder || !(r.session || r.workflow || r.page || r.archive || r.mcp)) return;
-    // A folder of another project (a link, a notice): the page shows that project (#8961).
-    const placed = (store.folders.peek()[r.host] ?? []).find((f) => folderKey(f.folder.folder) === folderKey(r.folder!));
-    if (placed && !alone.peek()) pickProject(newSessionProjectID(r.host, placed));
-  }, [r.host, r.folder, r.session, r.workflow, r.page, r.archive, r.mcp]);
   // The next New Session in the + menu starts here too (#495, #628).
   useEffect(() => {
     if (r.host && r.folder && r.compose) rememberFolder(storage, { host: r.host, folder: r.folder });
@@ -142,17 +120,12 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
   // A tab holding one folder alone (#1089): its sidebar is that folder's only.
   const held = alone.value;
   const every = orderedFolders(store.hosts.value, store.folders.value, store.macHostID.value);
-  // Agents' filters (#2141): one machine's folders, and only the folders with a session in the state asked for.
-  const machine = held ? null : machineFilter.value;
-  const state = held ? "any" : stateFilter.value;
-  // One project at a time (#8961), as a Mac window: the picker's, else the first.
+  // Every project's folders (#10250), as the Mac's one sidebar: the project filter never filters it.
   const choices = pickChoices(every);
   const shown = store.shownProject.value;
   const folders = held ? every.filter(({ host, folder }) => host.id === held.host
     && folderKey(folder.folder.folder) === folderKey(held.folder))
-    : every.filter(({ host, folder }) => inProject(host.id, folder, shown) && (machine === null || host.id === machine)
-      && (state === "any" || liveSessions(store, host.id, folder.folder.folder).length > 0));
-  const archived = held ? [] : archivedFolders(store.hosts.value, store.folders.value);
+    : every;
   // One group per project (#3278): a project's folders on every machine together.
   const groups = projectGroups(folders, store.macHostID.value);
   const places = groupLabels(groups, store.macHostID.value);
@@ -175,12 +148,20 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
     const every = window.setInterval(read, 5 * 60 * 1000);
     return () => window.clearInterval(every);
   }, [connectorPlacesKey]);
-  const showsArchived = folds.showsArchivedFolders.value;
   const macHost = store.hosts.value.find((h) => h.id === store.macHostID.value);
   const macNotice = store.macHostNotice.value;
   const query = searched.value;
-  // Quiet rows (#9839): Pinned and Recent, no Folders tree and no status groups (#9968).
+  // Quiet rows (#9839): the Mac's entries, then Pinned and Recent of every project (#10250).
   const readSince = pageReadAt(session.state.value, store.copyAt.value);
+  const start = newSessionStart(store, folders, linkDown);
+  const connectors = groups[0] ? connectorsPlace(groups[0], store.macHostID.value, (h) => store.hostIsOnline(h)) : undefined;
+  const here = sectionOf(r);
+  const entry = (icon: IconName, title: string, chosen: boolean, open: (() => void) | undefined, help = title) => (
+    <div class="nav-item" key={title}>
+      <QuietRow kind="pick" icon={icon} title={title} help={help} chosen={chosen} onClick={open ?? (() => {})} />
+    </div>
+  );
+  const workPage = (id: string) => here === "work" && r.section === id;
   return (
     <nav class="sidebar" aria-label="Sidebar">
       <header class="column-head sidebar-head">
@@ -189,43 +170,40 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
           <button class="link back-all" aria-label="All folders" onClick={showAll}>‹ All</button>
           <h1 class="alone-title">{folders[0] ? folderLabel(folders[0].host, folders[0].folder, store.macHostID.value) : "Folder"}</h1>
         </> : <h1 class="sessions-heading">Sessions</h1>}
-        <input class="search" type="search" placeholder="Search" aria-label="Search sessions and workflows"
-          value={search.value} onInput={(e) => (search.value = (e.currentTarget as HTMLInputElement).value)} />
         {/* New folder, which the window has in its File menu (#115): the page has no menu bar. */}
-        <NewFolderMenu store={store} newSession={newSessionStart(store, folders, linkDown)} />
+        <NewFolderMenu store={store} newSession={start} />
       </header>
       {!held && choices.length > 0 && <ProjectPick choices={choices} shown={shown} />}
-      {!held && <AgentFilters store={store} />}
       <div class="scroll" onKeyDown={(e) => moveWithKeys(e)}>
+        {!held && <section class="sidebar-entries" aria-label="Go to">
+          {entry("plus", "New session", false, start, "Start a new session")}
+          <div class="nav-item">
+            <input class="search" type="search" placeholder="Search" aria-label="Search sessions and workflows"
+              value={search.value} onInput={(e) => (search.value = (e.currentTarget as HTMLInputElement).value)} />
+          </div>
+          {entry("messages-square", "Messages", workPage("messages"), () => go({ nav: "work", section: "messages" }))}
+          {entry("square-check", "Work", here === "work" && !workPage("messages") && !workPage("docs"), () => go({ nav: "work" }))}
+          {entry("plug", "Connectors", !!r.mcp, connectors && !linkDown
+            ? () => go({ host: connectors.host.id, folder: connectors.folder.folder.folder, mcp: true }) : undefined)}
+          {entry("workflow", "Workflows", here === "workflows", () => go({ nav: "workflows" }))}
+          {entry("server", "Machines", here === "machines", () => go({ nav: "machines" }))}
+          {entry("chart-column", "Reports", here === "reports", () => go({ nav: "reports" }))}
+          {/* The web has Docs where the Mac has Artifacts: its page today (#10250); a later slice changes it. */}
+          {entry("package", "Artifacts", workPage("docs"), () => go({ nav: "work", section: "docs" }))}
+          <hr class="sidebar-rule" />
+        </section>}
+        {held && <div class="nav-item">
+          <input class="search" type="search" placeholder="Search" aria-label="Search sessions and workflows"
+            value={search.value} onInput={(e) => (search.value = (e.currentTarget as HTMLInputElement).value)} />
+        </div>}
         {folders.length > 0 && <SmartFold row="pinned" store={store} folders={folders} places={places} query={query}
           linkDown={linkDown} heading={recentWords.pinned} />}
         <RecentSessions store={store} folders={folders} places={places} query={query} linkDown={linkDown} readSince={readSince} />
         <section class="folder-list quiet-pages-list" aria-label="Folders">
-          {groups.map(({ main: { host, folder }, others }) => (
-            <FolderPages key={`${host.id}|${folder.folder.folder}`} store={store} host={host} folder={folder}
-              query={query} linkDown={linkDown} others={others}
-              groupName={others.length > 0 ? places.get(placeKey(host.id, folder.folder.folder)) : undefined} />
-          ))}
           {held && <Elsewhere store={store} folders={every.filter((p) => !folders.includes(p))} />}
           {store.hosts.value.map((host) => <CloningRows key={host.id} store={store} host={host.id} />)}
           <EmptyFolders store={store} />
         </section>
-        {/* Folders put away, under their own heading, closed until opened, as the window's (#343). */}
-        {!query && archived.length > 0 && (
-          <details class="archived archived-folders" open={showsArchived}
-            onToggle={(e) => folds.setShowsArchivedFolders((e.currentTarget as HTMLDetailsElement).open)}>
-            <summary class="sidebar-head-label" data-fold="archivedFolders">Archived folders</summary>
-            {showsArchived && archived.map(({ host, folder }) => (
-              <ArchivedFolderRow key={`${host.id}|${folder.folder.folder}`} store={store} host={host} folder={folder}
-                down={linkDown || !store.hostIsOnline(host.id)} />
-            ))}
-          </details>
-        )}
-        {/* Every person's running agents for an admin, and every project (#2141): pages in the chat's place. */}
-        {!held && <section class="agents-pages" aria-label="More">
-          {adminOf(store) === true && <AgentsPageRow id="live" title="Live Now" icon="radio" />}
-          <AgentsPageRow id="projects" title="Projects" icon="layout-grid" />
-        </section>}
       </div>
       {/* What the hosts and this browser are doing, pinned at the foot: status lines rather than
           somewhere to go. Each is absent when there is nothing to say. */}
@@ -272,29 +250,6 @@ function ProjectPick({ choices, shown }: { choices: { id: string; name: string }
   );
 }
 
-/** Agents' filters (#2141): one machine, and a state. A machine filter only with more than one machine. */
-function AgentFilters({ store }: { store: Store }) {
-  const hosts = store.hosts.value;
-  const machine = machineFilter.value;
-  return (
-    <div class="agent-filters" role="group" aria-label="Filters">
-      {(hosts.length > 1 || machine !== null) && (
-        <MachinePicker store={store} label="Machine" value={machine} any="Every machine" onPick={setMachineFilter} />
-      )}
-      <select aria-label="State" value={stateFilter.value} onChange={(e) => setStateFilter((e.currentTarget as HTMLSelectElement).value as StateFilter)}>
-        {stateFilters.map((f) => <option key={f} value={f}>{stateFilterTitle[f]}</option>)}
-      </select>
-    </div>
-  );
-}
-
-/** A row at the sidebar's foot that opens one of Agents' pages in the chat's place. */
-function AgentsPageRow({ id, title, icon }: { id: string; title: string; icon: IconName }) {
-  const chosen = route.value.nav === "agents" && route.value.section === id;
-  return <QuietRow kind="activity-row" icon={icon} title={title} help={title} chosen={chosen}
-    onClick={() => go({ nav: "agents", section: id })} />;
-}
-
 // Through window, so a test without a page reads nothing (Node warns on a bare localStorage).
 const storage = globalThis.window?.localStorage;
 
@@ -310,8 +265,7 @@ function startedByOf(store: Store, id: string): string | undefined {
 }
 
 function liveSessions(store: Store, host: string, folder: string): Agent[] {
-  const state = alone.value ? "any" : stateFilter.value;
-  return store.folderView(host, folder).headings.flatMap((h) => h.agents).filter((a) => keptByState(a, state));
+  return store.folderView(host, folder).headings.flatMap((h) => h.agents);
 }
 
 /** A search narrows workflows by name and what they are; one asking for an issue leaves them out. */
@@ -492,12 +446,10 @@ function RecentSessions({ store, folders, places, query, linkDown, readSince }: 
   // No fold (#9980): every lead shows its sessions, whatever fold was kept.
   const rows = treeRows(live, (id) => startedByOf(store, id), () => true, true);
   const shownArchived = archived.slice(0, showsAllMatches.value ? archived.length : matchesShown);
-  const asks = needsYouBadge(store) > 0;
   return (
     <section class="quiet-group" aria-labelledby="quiet-recent">
       <h2 class="sidebar-head-label" id="quiet-recent">{recentWords.title}</h2>
-      {!query && <NeedsYouCards store={store} down={linkDown} empty={false} />}
-      <SmartFold row="needsYou" store={store} folders={projectPlaces(store)} places={places} query={query}
+      <SmartFold row="needsYou" store={store} folders={folders} places={places} query={query}
         linkDown={linkDown} readSince={readSince} />
       {rows.map((tree) => row(tree.agent, tree))}
       {shownArchived.map((agent) => row(agent))}
@@ -507,7 +459,7 @@ function RecentSessions({ store, folders, places, query, linkDown, readSince }: 
       {query && Object.keys(store.searchNext.value).length > 0 && (
         <button class="link more-matches" onClick={() => void store.searchMore()}>More matches…</button>
       )}
-      {rows.length === 0 && archived.length === 0 && !asks && (
+      {rows.length === 0 && archived.length === 0 && (
         <p class="quiet-empty">{query ? recentWords.noMatches : recentWords.empty}</p>
       )}
     </section>
@@ -521,178 +473,6 @@ export const recentWords = {
   empty: "No sessions yet. Press + to start one.",
   noMatches: "No sessions match",
 } as const;
-
-/** Folder pages and the settings menu. Pinned and Recent already show the sessions. */
-const FolderPages = memo(function FolderPages({ store, host, folder: summary, query, linkDown,
-  others = [], groupName }: {
-  store: Store; host: ControlMachine; folder: FolderSummary; query: string; linkDown: boolean;
-  /** The project's other folders (#3278), whose live sessions are listed in this group too. */
-  others?: Placed[];
-  /** The group's name when it is a project's: the project's name. */
-  groupName?: string | undefined;
-}) {
-  const r = route.value;
-  const folder = summary.folder.folder;
-  const label = groupName ?? folderLabel(host, summary, store.macHostID.value);
-  const group: ProjectGroup<Placed> = { main: { host, folder: summary }, others };
-  const searching = query !== "";
-  const down = linkDown || !store.hostIsOnline(host.id);
-  const settingsOpen = useSignal<"project" | "folder" | null>(null);
-  // Folder Settings of another folder of the project, chosen in Project Settings' Folders: that folder's fold opens it.
-  const other = otherFolderSettings.value;
-  useEffect(() => {
-    if (other && other.host === host.id && folderKey(other.folder) === folderKey(folder)) {
-      otherFolderSettings.value = null;
-      settingsOpen.value = "folder";
-    }
-  }, [other]);
-  // A file dragged onto the row goes into the folder's drop box (#231). Before any early return:
-  // it is a hook.
-  const drop = useDropboxDrop(store, host.id, folder, down);
-  const here = r.host === host.id && r.folder !== undefined && folderKey(r.folder) === folderKey(folder);
-  if (searching) return null;
-
-  const archivedSessionCount = summary.counts.archived ?? 0;
-  // The project's connectors, one row for all its folders (#3407): this machine's folder, else the first online one.
-  const connectors = connectorsPlace(group, store.macHostID.value, (h) => store.hostIsOnline(h));
-  const connectorsHost = connectors.host.id;
-  const connectorsFolder = connectors.folder.folder.folder;
-  const mcpServers = folderServers(store.mcpHealthOf(connectorsHost), connectorsFolder);
-  const mcpTally = healthTally(mcpServers);
-  const endedConnection = store.endedInFolders.value[placeKey(connectorsHost, connectorsFolder)];
-  const connectorsWords = [mcpTally?.words ?? "No connectors yet", endedConnection && endedLine([endedConnection])]
-    .filter((w): w is string => !!w).join(". ");
-  const connectorsHere = r.host === connectorsHost && r.folder !== undefined && folderKey(r.folder) === folderKey(connectorsFolder);
-  const folderPinned = summary.folder.pinned === true;
-  const folderMenu: MenuItem[] = [
-    { label: "New Session", disabled: down, help: "Start a new session in this folder",
-      run: () => go({ host: host.id, folder: folder, compose: true }) },
-    // The project's folders on every machine (#3278), each with its machine and state: one opens it.
-    ...(others.length === 0 ? [] : [
-      { label: "Folders", disabled: true, run: () => {} },
-      ...[group.main, ...others].map((placed) => ({
-        label: folderLine(placed.folder.name, store.isMac(placed.host.id) ? "This Mac" : placed.host.name,
-          machineState(store.hostIsOnline(placed.host.id), placed.host.workspace?.workspaceState)),
-        disabled: linkDown || !store.hostIsOnline(placed.host.id), help: "Open this folder of the project",
-        run: () => go({ host: placed.host.id, folder: placed.folder.folder.folder, compose: true }) })),
-    ]),
-    // The folder alone, in a tab of its own (#1089), as the window opens it in a window of its own.
-    { label: "Open in New Tab", help: "Open this folder alone in a new browser tab",
-      run: () => void window.open(aloneURL(host.id, folder), "_blank", "noopener") },
-    { label: "Put Files in Drop Box…", disabled: down, help: "Put files into this folder's .agents/dropbox/ (#231)",
-      run: () => putFilesInDropbox(host.id, folder, label) },
-    // What the project's folders share, and what is this folder's alone (#3280), as the window's
-    // Project Settings… and Folder Settings…. Agent Configuration, the Project and Cost on pull requests are in them.
-    { label: projectSettingsWords.menuItem, disabled: down, help: "What every folder of this project shares",
-      run: () => { settingsOpen.value = "project"; } },
-    { label: projectSettingsWords.folderMenuItem, disabled: down, help: "This folder's place, project and disk space",
-      run: () => { settingsOpen.value = "folder"; } },
-    ...showHiddenViewsItem(store, host.id, folder, down),
-    // To the top of the sidebar, as the window's Pin.
-    { label: folderPinned ? "Unpin" : "Pin", disabled: down,
-      help: folderPinned ? "Let this folder take its place among the others" : "Keep this folder at the top of the sidebar",
-      run: () => void store.setFolderPinned(host.id, folder, !folderPinned) },
-    // Into Archived folders, asked first (#668), as the window's Archive.
-    { label: "Archive…", disabled: down, help: "Put this folder away in Archived folders",
-      run: async () => {
-        if (!await ask(`${archiveFolderTitle(label)}\n\n${archiveFolderMessage}`)) return;
-        void store.archiveFolder(host.id, folder).then((summary) => {
-          if (summary && here) go({ nav: "agents" });
-        });
-      } },
-    // Its agents as a .tar.gz, and an export brought back on its machine (#1001), as the window's.
-    ...(store.has(host.id, Capability.agentsExport1) ? [
-      { label: "Export Agents…", disabled: down || !!store.exportImport.value, help: "Download this folder's agents as a .tar.gz",
-        run: () => exportFromMenu(store, host.id, { folder: folder as NonNullable<AgentsExportRequest["folder"]> }) },
-      { label: "Import Agents…", disabled: down || !!store.exportImport.value, help: "Bring back the agents of an export, archived, into this folder",
-        run: () => importFromMenu(store, host.id, { folder, name: summary.name }) },
-    ] : []),
-  ];
-  // A quiet page row: a grey icon and the title; what it would count is its `title` (#9836).
-  const quietPage = (icon: IconName, title: string, help: string, chosen: boolean, open: () => void, menu?: MenuItem[]) => (
-    <div class="nav-item">
-      <div class="row page-row quiet-wrap">
-        <QuietRow kind="pick" icon={icon} title={title} help={help} chosen={chosen} onClick={open}
-          {...menu ? { onContextMenu: (e: MouseEvent) => openContextMenu(e, menu), ...holdForMenu(() => menu),
-            onKeyDown: (e: KeyboardEvent) => { if (isMenuKey(e)) openContextMenu(e, menu); } } : {}} />
-      </div>
-    </div>
-  );
-  return (
-    <div class={`folder-fold quiet-pages${down && !linkDown ? " greyed" : ""}${drop.targeted ? " drop-target" : ""}`} role="group"
-      aria-label={label} data-host={host.id} data-folder={folder} {...drop.props}>
-      {settingsOpen.value === "project" && <ProjectSettingsModal store={store} host={host.id} folder={folder} summary={summary}
-        down={down} close={() => { settingsOpen.value = null; }}
-        openFolder={(h, f) => {
-          settingsOpen.value = null;
-          if (h === host.id && folderKey(f) === folderKey(folder)) settingsOpen.value = "folder";
-          else otherFolderSettings.value = { host: h, folder: f };
-        }} />}
-      {settingsOpen.value === "folder" && <FolderSettingsModal store={store} host={host.id} folder={folder} summary={summary}
-        down={down} close={() => { settingsOpen.value = null; }} openProject={() => { settingsOpen.value = "project"; }} />}
-      <PinnedPageRows store={store} host={host.id} folder={folder} down={down} chosen={here ? r.page : undefined} />
-      <ServerViewRows store={store} host={host.id} folder={folder} down={down} chosen={here ? r.page : undefined} />
-      {quietPage("plug", "Connectors", connectorsWords, connectorsHere && !!r.mcp,
-        () => go({ host: connectorsHost, folder: connectorsFolder, mcp: true }))}
-      {archivedSessionCount > 0 && quietPage("archive", sessionsWords.title, sessionCount(archivedSessionCount),
-        here && r.archive === "sessions", () => go({ host: host.id, folder: folder, archive: "sessions" }))}
-      {/* The folder's menu (New Session, Project Settings, Archive…) on the row that opens its settings. */}
-      {quietPage("folder", label, [folderPath(folder), !summary.exists ? "Folder is missing" : null].filter(Boolean).join(". "),
-        false, () => { settingsOpen.value = "project"; }, folderMenu)}
-      <DropNote note={drop.note} />
-    </div>
-  );
-});
-
-/**
- * An archived folder, with when it was put away, Unarchive and Delete…, as the window's
- * ArchivedFolderRow (#343, #677), named as its live row was: `server:Folder` on a server.
- * Unarchived, it is a folder again and its new-session form opens.
- */
-function ArchivedFolderRow({ store, host, folder: summary, down }: {
-  store: Store; host: ControlMachine; folder: FolderSummary; down: boolean;
-}) {
-  const folder = summary.folder.folder;
-  const archivedAt = summary.folder.archivedAt;
-  const label = folderLabel(host, summary, store.macHostID.value);
-  const unarchive = async () => {
-    if (await store.unarchiveFolder(host.id, folder)) go({ host: host.id, folder: folder, compose: true });
-  };
-  const remove = async () => {
-    if (await ask(`${deleteFolderTitle(label)}\n\n${deleteFolderMessage}`)) void store.deleteFolder(host.id, folder);
-  };
-  const menu: MenuItem[] = [
-    { label: "Unarchive", disabled: down, run: () => void unarchive() },
-    { label: "Delete…", disabled: down, run: remove },
-  ];
-  return (
-    <div class="row archived-folder" title={folderPath(folder)}
-      onContextMenu={(e) => openContextMenu(e, menu)} {...holdForMenu(() => menu)}>
-      <span class="title">{label}</span>
-      <button class="link" disabled={down} onClick={() => void unarchive()}
-        onKeyDown={(e) => { if (isMenuKey(e)) openContextMenu(e, menu); }}>Unarchive</button>
-      {archivedAt !== undefined && <span class="subtitle">Archived {namedRelative(fromWireDate(archivedAt))}</span>}
-    </div>
-  );
-}
-
-/** FolderArchiveWords.confirmTitle: "Archive “devbox:Agents”?". */
-export function archiveFolderTitle(label: string): string {
-  return `Archive \u201C${label}\u201D?`;
-}
-
-/** FolderArchiveWords.confirmMessage. */
-export const archiveFolderMessage = "It moves to Archived folders with its sessions, and its workflows stop. "
-  + "Unarchive returns it. Its folder and files are not touched.";
-
-/** DeletionWords.folderConfirmTitle: "Delete “devbox:Agents”?". */
-export function deleteFolderTitle(label: string): string {
-  return `Delete \u201C${label}\u201D?`;
-}
-
-/** DeletionWords.folderConfirmMessage. */
-export const deleteFolderMessage = "Every session in it is deleted, with its conversation and record, "
-  + "and the folder leaves the list. Its folder and files are not touched. This cannot be undone.";
 
 /**
  * One session's row in the sidebar, drawn again only when the agent, whether it is chosen, or its
@@ -798,15 +578,6 @@ export const SidebarSession = memo(function SidebarSession({ store, host, folder
 /** Where files dropped on the row above went (#934), for a moment; read out as it comes. */
 function DropNote({ note }: { note: string | null }) {
   return <div class="drop-note" role="status">{note}</div>;
-}
-
-/** The folder as a person reads it, for the row's tooltip. */
-function folderPath(folder: string): string {
-  try {
-    return decodeURIComponent(new URL(folder).pathname).replace(/\/$/, "");
-  } catch {
-    return folder;
-  }
 }
 
 /** Every row the keys move through, in the order shown. */
