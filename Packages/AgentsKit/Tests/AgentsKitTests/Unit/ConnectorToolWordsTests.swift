@@ -88,4 +88,13 @@ struct ConnectorToolWordsTests {
         let end = ConnectorToolWords.grantEnd(day, calendar: calendar)
         #expect(end.timeIntervalSince(day) == 86_399)
     }
+
+    @Test func aMemberMachineShowsItsNameAndFingerprintInGroupsOfFour() throws {
+        let machine = try JSONDecoder().decode(DaemonAPI.UserConnectorMemberMachine.self, from: Data(
+            #"{"id":"h-2","name":"Sam's Mac","fingerprint":"0123456789abcdef0123456789abcdef"}"#.utf8))
+        #expect(ConnectorToolWords.memberMachineLine(machine) == "Sam's Mac · 0123 4567 89ab cdef 0123 4567 89ab cdef")
+        let unnamed = try JSONDecoder().decode(DaemonAPI.UserConnectorMemberMachine.self, from: Data(
+            #"{"id":"h-3","name":"","fingerprint":"abcd"}"#.utf8))
+        #expect(ConnectorToolWords.memberMachineLine(unnamed) == "h-3 · abcd")
+    }
 }

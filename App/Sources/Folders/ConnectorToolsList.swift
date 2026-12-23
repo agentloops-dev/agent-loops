@@ -128,6 +128,12 @@ struct ProjectConnectorGrants: View {
     @State private var userEnd = Date()
     @State private var leaderID: MachineRef?
     @State private var projectFolders: [DaemonAPI.ProjectFolder] = []
+    // Another member's machines the owner may approve (#10308): the people to pick from, the one picked,
+    // the machines read from that member's lock, and the ones ticked.
+    @State private var members: [DaemonAPI.TeamPerson] = []
+    @State private var memberID = ""
+    @State private var memberMachines: [DaemonAPI.UserConnectorMemberMachine] = []
+    @State private var ticked: Set<String> = []
 
     private enum CallerKind: String, CaseIterable {
         case person, session, workflow
@@ -300,6 +306,25 @@ struct ProjectConnectorGrants: View {
                 }
                 if ended { Text(ConnectorToolWords.userGrantEndPast).appText(.fine).foregroundStyle(SharedInk.warning) }
                 Text(ConnectorToolWords.userGrantAddHint).appText(.fine).foregroundStyle(.secondary)
+                if !members.isEmpty {
+                    Picker(ConnectorToolWords.userGrantMemberLabel, selection: $memberID) {
+                        Text(ConnectorToolWords.userGrantNoMember).tag("")
+                        ForEach(members) { person in Text(person.name).tag(person.id) }
+                    }
+                    .onChange(of: memberID) { _, _ in readMemberMachines() }
+                    if !memberID.isEmpty {
+                        if memberMachines.isEmpty {
+                            Text(ConnectorToolWords.userGrantNoMachines).appText(.fine).foregroundStyle(.secondary)
+                        }
+                        ForEach(memberMachines) { machine in
+                            Toggle(ConnectorToolWords.memberMachineLine(machine), isOn: Binding(
+                                get: { ticked.contains(machine.id) },
+                                set: { if $0 { ticked.insert(machine.id) } else { ticked.remove(machine.id) } }))
+                                .toggleStyle(.switch)
+                        }
+                        Text(ConnectorToolWords.userGrantMemberHint).appText(.fine).foregroundStyle(.secondary)
+                    }
+                }
             }
             if let approvals = userGrants?.approvals, !approvals.isEmpty {
                 Text(ConnectorToolWords.callApprovalsTitle).appText(.fine).fontWeight(.semibold)
@@ -348,6 +373,11 @@ struct ProjectConnectorGrants: View {
             // The machines with a folder in the project may lead (#10338).
             let list = try? await client.call(DaemonAPI.Method.projectsList, DaemonAPI.Empty(), returning: DaemonAPI.ProjectList.self)
             projectFolders = list?.projects.first { $0.id == project }?.folders ?? []
+            memberID = ""
+            members = []
+            if userGrants != nil, let list = try? await client.call("people/forViews", DaemonAPI.Empty(), returning: DaemonAPI.PeopleForViews.self) {
+                members = list.people.filter { $0.kind == .person && $0.you != true }
+            }
             await read()
         }
     }
@@ -510,6 +540,9 @@ struct ProjectConnectorGrants: View {
         guard let revision = userGrants?.revision else { return }
         busy = true
         failure = nil
+        let approved = memberMachines.filter { ticked.contains($0.id) }.map {
+            DaemonAPI.UserConnectorMemberApprove(person: memberID, machine: $0.id, fingerprint: $0.fingerprint)
+        }
         Task {
             defer { busy = false }
             do {
@@ -519,17 +552,36 @@ struct ProjectConnectorGrants: View {
                     let signer = approve.leader.map { model.client(for: $0) } ?? model.macClient
                     request = try await signer.call("mcp/approveUserGrant",
                         DaemonAPI.UserConnectorGrantApprove(project: project, connector: approve.connector, operations: approve.tools,
-                                                            expires: approve.expires),
+                                                            expires: approve.expires, members: approved.isEmpty ? nil : approved),
                         returning: DaemonAPI.UserConnectorGrantSet.self)
                     userConnector = ""
                     userTools = ""
                     userEnds = false
+                    memberID = ""
                 }
                 _ = try await client.call("projects/setUserGrant", request, returning: DaemonAPI.UserConnectorGrants.self)
             } catch {
                 failure = ReportValueWords.sentence(error)
             }
             userGrants = try? await client.call("projects/userGrants", ["project": project], returning: DaemonAPI.UserConnectorGrants.self)
+        }
+    }
+
+    /// The machines in the picked member's lock, with their key fingerprints (#10308). Nothing is ticked
+    /// until the owner has checked a fingerprint with the member.
+    private func readMemberMachines() {
+        memberMachines = []
+        ticked = []
+        guard !memberID.isEmpty else { return }
+        let person = memberID
+        Task {
+            do {
+                let read = try await client.call("mcp/memberMachines", DaemonAPI.UserConnectorMemberMachinesRequest(project: project, person: person),
+                                                 returning: DaemonAPI.UserConnectorMemberMachines.self)
+                if person == memberID { memberMachines = read.machines }
+            } catch {
+                failure = ReportValueWords.sentence(error)
+            }
         }
     }
 

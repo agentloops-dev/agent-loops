@@ -90,6 +90,32 @@ func (s *Service) hostOwnerLock(ctx context.Context, host string, scope wire.Pro
 	return wire.Lock{Person: project.Owner, Entries: chain.Entries}, nil
 }
 
+// hostMemberLock is projects/memberLock (#10308): another person's machine lock, for a machine of
+// the project owner. The lock holds public keys and names. The owner's machine checks the chain and
+// shows each key's fingerprint, and the owner checks it with the member: this service's word is
+// not the trust.
+func (s *Service) hostMemberLock(ctx context.Context, host string, request *wire.UserConnectorMemberMachinesRequest) (wire.Lock, error) {
+	var none wire.Lock
+	project, err := s.readEventProject(ctx, request.Project)
+	if err != nil {
+		return none, err
+	}
+	if project == nil || project.Events == nil || !s.canHearProjectEvents(host, project, project.Events.Organisation) {
+		return none, fail(notInProject, "Only a machine of the project owner can read a member's machines.")
+	}
+	if request.Person == "" || request.Person == project.Owner {
+		return none, fail(invalidParams, "Name a project member other than the owner.")
+	}
+	if person := s.records.Person(request.Person); person == nil || person.IsRemoved() || s.suspended(request.Person) {
+		return none, fail(invalidParams, "That person is not a member.")
+	}
+	chain, err := s.locks.Get(ctx, request.Person)
+	if err != nil {
+		return none, err
+	}
+	return wire.Lock{Person: request.Person, Entries: chain.Entries}, nil
+}
+
 // namedMember says host is a machine of a person that is not the owner, and one of the project's
 // grants names it.
 func (s *Service) namedMember(host string, project *records.Project) bool {

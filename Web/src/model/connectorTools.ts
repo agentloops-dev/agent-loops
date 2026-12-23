@@ -1,5 +1,5 @@
 // The words for Allow, Ask or Off on a connector's tools (#4099), as the window's ConnectorToolWords.
-import type { ConnectorToolLevel, MCPToolRow, UserConnectorCallApproval, UserConnectorGrant, UserConnectorGrants, UserConnectorRefusal, WireDate } from "../protocol/generated";
+import type { ConnectorToolLevel, MCPToolRow, UserConnectorCallApproval, UserConnectorGrant, UserConnectorGrants, UserConnectorMemberMachine, UserConnectorRefusal, WireDate } from "../protocol/generated";
 import { fromWireDate, toWireDate } from "../protocol/dates";
 
 export const toolLevels: ConnectorToolLevel[] = ["allow", "ask", "off"];
@@ -86,6 +86,17 @@ export function grantEnd(day: string): WireDate | undefined {
 export function grantEndHasPassed(day: string, now: Date): boolean {
   const end = grantEnd(day);
   return end !== undefined && fromWireDate(end) <= now;
+}
+
+export const userGrantMemberLabel = "Also allow a member";
+export const userGrantNoMember = "No member";
+export const userGrantNoMachines = "This member has no machines.";
+export const userGrantMemberHint = "Pick a member to see their machines. Before you tick one, check its fingerprint with the member, on a call or in person: the control plane supplies it and cannot vouch for it. Only your own and these machines' sessions may call.";
+
+/** One member machine's line: its name and the key's fingerprint, in groups of four digits. */
+export function memberMachineLine(machine: UserConnectorMemberMachine): string {
+  const groups = machine.fingerprint.match(/.{1,4}/g) ?? [];
+  return `${machine.name === "" ? machine.id : machine.name} · ${groups.join(" ")}`;
 }
 
 /** One user connector grant's line: who may call, which tools, and when it ends. */

@@ -676,20 +676,62 @@ extension DaemonAPI {
         public let approvals: [UserConnectorCallApproval]?
     }
 
-    /// `mcp/approveUserGrant`: this machine signs a grant for one of the owner's user connectors (#10278).
+    /// `mcp/approveUserGrant`: this machine signs a grant for one of the owner's user connectors (#10278),
+    /// and names the machines of other members the owner approved, each with the fingerprint they saw (#10308).
     public struct UserConnectorGrantApprove: Codable, Sendable {
         public let project: String
         public let connector: String
         public let operations: [String]
         /// When the grant ends (#10338); nil for no end.
         public let expires: Date?
+        public let members: [UserConnectorMemberApprove]?
 
-        public init(project: String, connector: String, operations: [String], expires: Date? = nil) {
+        public init(project: String, connector: String, operations: [String], expires: Date? = nil,
+                    members: [UserConnectorMemberApprove]? = nil) {
             self.project = project
             self.connector = connector
             self.operations = operations
             self.expires = expires
+            self.members = members
         }
+    }
+
+    /// One machine of another project member that the owner approves (#10308).
+    public struct UserConnectorMemberApprove: Codable, Sendable, Hashable {
+        public let person: String
+        public let machine: String
+        public let fingerprint: String
+
+        public init(person: String, machine: String, fingerprint: String) {
+            self.person = person
+            self.machine = machine
+            self.fingerprint = fingerprint
+        }
+    }
+
+    /// `mcp/memberMachines` params (#10308).
+    public struct UserConnectorMemberMachinesRequest: Codable, Sendable {
+        public let project: String
+        public let person: String
+
+        public init(project: String, person: String) {
+            self.project = project
+            self.person = person
+        }
+    }
+
+    /// One machine in a member's lock, with its key's fingerprint (#10308).
+    public struct UserConnectorMemberMachine: Codable, Sendable, Identifiable, Hashable {
+        public let id: String
+        public let name: String
+        public let fingerprint: String
+    }
+
+    /// `mcp/memberMachines`: the machines in another member's lock (#10308).
+    public struct UserConnectorMemberMachines: Codable, Sendable {
+        public let person: String
+        public let root: String
+        public let machines: [UserConnectorMemberMachine]
     }
 
     /// `projects/setUserGrant`: a grant the machine signed, kept as it came so its signature holds, or

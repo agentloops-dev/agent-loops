@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./load.mjs";
 
-const { byDefault, capped, defaultToolLevel, toolLevelOrder, toolLevelTitle, userGrantLine, userGrantRefusal, leaderChoices, grantEnd, grantEndHasPassed, callApprovalLine, userRefusalLine } = await load("src/model/connectorTools.ts");
+const { byDefault, capped, defaultToolLevel, toolLevelOrder, toolLevelTitle, userGrantLine, userGrantRefusal, leaderChoices, grantEnd, grantEndHasPassed, callApprovalLine, userRefusalLine, memberMachineLine } = await load("src/model/connectorTools.ts");
 
 test("a tool's default is Ask when it writes and Allow when it reads, never under a cap (#4099)", () => {
   assert.equal(defaultToolLevel({ name: "a", writes: true, level: "ask" }, undefined), "ask");
@@ -59,4 +59,9 @@ test("an end date is the last second of that day, and a past day is known (#1033
   assert.equal(grantEndHasPassed("2026-12-24", new Date(2026, 11, 24, 12)), false);
   assert.equal(grantEndHasPassed("2026-12-24", new Date(2026, 11, 25, 0, 0, 1)), true);
   assert.equal(grantEndHasPassed("", new Date()), false);
+});
+
+test("a member machine shows its name and key fingerprint in groups of four (#10308)", () => {
+  assert.equal(memberMachineLine({ id: "h-2", name: "Sam's Mac", fingerprint: "0123456789abcdef0123456789abcdef" }), "Sam's Mac · 0123 4567 89ab cdef 0123 4567 89ab cdef");
+  assert.equal(memberMachineLine({ id: "h-3", name: "", fingerprint: "abcd" }), "h-3 · abcd");
 });
