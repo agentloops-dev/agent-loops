@@ -120,6 +120,7 @@ func Open(root string) (*Store, error) {
 // full, and how many archived agents there are.
 func (s *Store) readAgents(summaries map[wire.UUID]summaryRecord, adoptInto *string) (read, archived int) {
 	entries, _ := os.ReadDir(s.Loc.Agents())
+	var names []string
 	for _, e := range entries {
 		name := e.Name()
 		if !wireUUID(name) {
@@ -131,23 +132,59 @@ func (s *Store) readAgents(summaries map[wire.UUID]summaryRecord, adoptInto *str
 			archived++
 			continue
 		}
-		a, ok := s.readAgent(name, adoptInto)
-		if ok && a.State == wire.AgentStateArchived {
-			if fi, err := os.Stat(s.Loc.Record(string(a.ID))); err == nil {
-				s.stamps[a.ID] = stampOf(fi)
+		names = append(names, name)
+	}
+	// Each record is read and decoded by several goroutines, a chunk at a time (so the bytes
+	// of a chunk are all that is held at once), and put in the store in order by this one
+	// (#10354): with 5,000 records the reads were a second of the start before daemon.sock.
+	for chunk := range slices.Chunk(names, readChunk) {
+		recs := make([]record, len(chunk))
+		var next atomic.Int64
+		var wg sync.WaitGroup
+		for range min(readWorkers, len(chunk)) {
+			wg.Go(func() {
+				for {
+					i := int(next.Add(1)) - 1
+					if i >= len(chunk) {
+						return
+					}
+					recs[i] = readRecord(s.Loc.Record(chunk[i]))
+				}
+			})
+		}
+		wg.Wait()
+		for i, name := range chunk {
+			a, ok := s.readAgentFrom(name, recs[i], adoptInto)
+			recs[i] = record{}
+			if ok && a.State == wire.AgentStateArchived {
+				if fi, err := os.Stat(s.Loc.Record(string(a.ID))); err == nil {
+					s.stamps[a.ID] = stampOf(fi)
+				}
+				read++
+				archived++
 			}
-			read++
-			archived++
 		}
 	}
 	return read, archived
 }
 
+const (
+	// readWorkers is how many goroutines read records at Open, and readChunk how many records
+	// they read before the store takes them.
+	readWorkers = 8
+	readChunk   = 256
+)
+
 // readAgent reads one agent's record in full, mends it and saves it when it changed, and puts
 // it in the store. A record with no root gets adoptInto when it is not nil. Without ok, the
 // record could not be read and stays on disk.
 func (s *Store) readAgent(name string, adoptInto *string) (*wire.Agent, bool) {
-	a, filled, err := s.load(name)
+	return s.readAgentFrom(name, readRecord(s.Loc.Record(name)), adoptInto)
+}
+
+// readAgentFrom is readAgent for a record that is read already.
+func (s *Store) readAgentFrom(name string, r record, adoptInto *string) (*wire.Agent, bool) {
+	a, filled, err := s.finishLoad(r)
 	if err != nil {
 		// Left where it is, for a build that can read it, and said (AgentStore.load).
 		log.Printf("could not read agent %s, left on disk: %v", name, err)
@@ -196,16 +233,37 @@ func wireUUID(s string) bool {
 // load reads a record, and says whether it changed it: it filled the worktree's folder
 // (FillFolder), or it had old session labels or a removed lead target to drop.
 func (s *Store) load(id string) (*wire.Agent, bool, error) {
-	b, err := os.ReadFile(s.Loc.Record(id))
+	return s.finishLoad(readRecord(s.Loc.Record(id)))
+}
+
+// record is a record's bytes and what they decode to: the part of a load that does not touch
+// the store, so Open can do it for many records at once (#10354).
+type record struct {
+	b   []byte
+	a   wire.Agent
+	err error
+}
+
+// readRecord reads and decodes the record at file.
+func readRecord(file string) record {
+	b, err := os.ReadFile(file)
 	if err != nil {
-		return nil, false, err
+		return record{err: err}
 	}
-	var a wire.Agent
-	if err := diskjson.Unmarshal(b, &a); err != nil {
-		return nil, false, err
+	r := record{b: b}
+	r.err = diskjson.Unmarshal(b, &r.a)
+	return r
+}
+
+// finishLoad is what load does with a record that is read: it mends it and holds what it
+// must, which touches the store, so it runs on one goroutine.
+func (s *Store) finishLoad(r record) (*wire.Agent, bool, error) {
+	if r.err != nil {
+		return nil, false, r.err
 	}
+	a, b := &r.a, r.b
 	a.ID = wire.UUID(strings.ToUpper(string(a.ID)))
-	changed := FillFolder(&a, b)
+	changed := FillFolder(a, b)
 	// A record from before session labels were removed (#9848) is saved again without
 	// them, unless its refs are still to be made from them (TakeLegacyLabels).
 	if labels, had := legacyLabels(b); had {
@@ -215,11 +273,11 @@ func (s *Store) load(id string) (*wire.Agent, bool, error) {
 			a.Persona = new(legacyLeadLabel)
 			changed = true
 		}
-		if !s.holdLegacyLabels(&a, labels) {
+		if !s.holdLegacyLabels(a, labels) {
 			changed = true
 		}
 	}
-	return &a, changed, nil
+	return a, changed, nil
 }
 
 // FillFolder gives a worktree with no folder one (#2650). #2617 renamed the record's

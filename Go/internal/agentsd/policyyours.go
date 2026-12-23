@@ -52,6 +52,59 @@ type yourPolicyBook struct {
 	// yoursMu whenever yoursNow changes, read without any lock by yourPolicyRules. The last
 	// good value stays when a later read or write fails (FR-011's "keep the last good copy").
 	yoursRulesCache atomic.Pointer[wire.PolicyRules]
+	// yoursMove is the first-start move that is made and in force, but not yet signed and kept
+	// (#10354): signing reads this machine's person key from the Keychain, which can wait on a
+	// prompt, so a host that starts with DeferFirstMove does it as a job after daemon.sock opens.
+	// Under yoursMu.
+	yoursMove *pendingMove
+	// deferFirstMove: see yoursMove. Set by Setup, so only a host's command line sets it.
+	deferFirstMove bool
+}
+
+// pendingMove is a first-start move: the layer to keep, and what to do once it is kept.
+type pendingMove struct {
+	next wire.YourPolicy
+	old  []func()
+}
+
+// readYoursSettledLocked is readYoursLocked for a caller that reads or changes the kept layer:
+// a first-start move that waits to be signed is signed and kept first (#10354), so the
+// caller sees a layer with a revision, as it does when the move is not deferred. Called
+// with yoursMu held. The rules' own lock-free read (yourPolicyRules) never waits for it.
+func (d *Daemon) readYoursSettledLocked() {
+	d.readYoursLocked()
+	d.keepFirstStartMoveLocked()
+}
+
+// keepFirstStartMoveLocked signs and keeps the deferred first-start move, once, when nobody
+// kept a layer first. Called with yoursMu held.
+func (d *Daemon) keepFirstStartMoveLocked() {
+	m := d.yoursMove
+	if m == nil {
+		return
+	}
+	d.yoursMove = nil
+	if d.yoursNow != nil || d.yoursWas.Moved {
+		return
+	}
+	if err := d.saveYoursLocked(&m.next); err != nil {
+		log.Printf("policy: the first-start move: %v", err)
+		return
+	}
+	for _, done := range m.old {
+		done()
+	}
+}
+
+// StartFirstStartMove signs and keeps the first-start move as a job after start (#10354),
+// when the host deferred it. Its rules apply from the first read; only the signature,
+// which reads the person key from the Keychain, comes after daemon.sock opens.
+func (d *Daemon) StartFirstStartMove() {
+	d.goJob("keep the first-start policy move", func() {
+		d.yoursMu.Lock()
+		d.keepFirstStartMoveLocked()
+		d.yoursMu.Unlock()
+	})
 }
 
 // WarmYourPolicy reads or makes your layer once, before any connection is accepted
@@ -306,7 +359,7 @@ func (d *Daemon) takeSignedYours(signed *wire.SignedYourPolicy, source string) (
 	}
 	d.yoursMu.Lock()
 	defer d.yoursMu.Unlock()
-	d.readYoursLocked()
+	d.readYoursSettledLocked()
 	if policy.Keeper == d.machineID() {
 		// This machine is the keeper: its own write is the truth. A copy of it, such as an
 		// echo of what this machine itself just sent, changes nothing.
@@ -406,7 +459,7 @@ func (d *Daemon) personIDLocked() string {
 func (d *Daemon) yourPolicyState() wire.YourPolicyState {
 	d.yoursMu.Lock()
 	defer d.yoursMu.Unlock()
-	d.readYoursLocked()
+	d.readYoursSettledLocked()
 	policy := wire.YourPolicy{Person: d.personIDLocked(), Keeper: d.machineID()}
 	if d.yoursNow != nil {
 		policy = d.yoursNow.policy
@@ -458,7 +511,7 @@ func changedFromFor(c *Client) *wire.YourPolicyChangedFrom {
 // mirrors of an older client call, not a client's own direct edit.
 func (d *Daemon) editYoursLocked(edit func(*wire.PolicyRules) error) error {
 	d.yoursMu.Lock()
-	d.readYoursLocked()
+	d.readYoursSettledLocked()
 	rules := wire.PolicyRules{}
 	revision := int64(0)
 	if d.yoursNow != nil {
@@ -491,7 +544,7 @@ func (d *Daemon) setYourPolicy(c *Client, r *wire.SetYourPolicyRequest) (wire.Yo
 		return wire.YourPolicy{}, Invalid("Your policy: %v", err)
 	}
 	d.yoursMu.Lock()
-	d.readYoursLocked()
+	d.readYoursSettledLocked()
 	me := d.machineID()
 	var current *wire.YourPolicy
 	if d.yoursNow != nil {
@@ -573,6 +626,12 @@ func (d *Daemon) firstStartMoveLocked() {
 		d.firstStartMoveDisplayLocked(&rules), d.firstStartMoveEnvironmentLocked(&rules)}
 
 	next := wire.YourPolicy{Rules: rules, Revision: 1, Changed: wire.DateOf(nowFunc()), Person: d.personIDLocked(), Keeper: d.machineID()}
+	if d.deferFirstMove {
+		// In force now; signed and kept by StartFirstStartMove, after daemon.sock opens.
+		d.yoursRulesCache.Store(&rules)
+		d.yoursMove = &pendingMove{next: next, old: old}
+		return
+	}
 	if err := d.saveYoursLocked(&next); err != nil {
 		log.Printf("policy: the first-start move: %v", err)
 		return

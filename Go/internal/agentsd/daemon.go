@@ -306,6 +306,10 @@ type Setup struct {
 	PersonKey    controllink.PersonKeyStore
 	SettingsDir  string
 	PersonalHome string
+	// DeferFirstMove keeps the first-start policy move's signature for StartFirstStartMove
+	// (#10354): its rules apply at once, and the person key's Keychain read, which can wait
+	// on a prompt, is no part of the start before daemon.sock.
+	DeferFirstMove bool
 }
 
 // NewSetUp is New with s applied before any work starts.
@@ -450,6 +454,7 @@ func (d *Daemon) applySetup(s Setup) {
 	if s.PersonalHome != "" {
 		d.PersonalHome = s.PersonalHome
 	}
+	d.deferFirstMove = s.DeferFirstMove
 }
 
 func (d *Daemon) addClient(c *Client) {
