@@ -8,17 +8,9 @@ import { modeTitle } from "./autopilotSettings";
 import { shortAge } from "./work";
 import type { WorkProject } from "./work";
 
-/** The page's own state, in its address: #/work/next?project=<id>, or ?folder=<path> from the Mac. */
+/** The page's own state, in its address: the filter's project (#10253). */
 export interface NextChoice {
   project: string;
-}
-
-/** The address's words: the project, or a folder's path, which the Mac's link names. An older address's epic and level
- * are not read. */
-export function parseNextQuery(query: string | undefined, projects: readonly WorkProject[]): NextChoice {
-  const q = new URLSearchParams(query ?? "");
-  const folder = q.get("folder");
-  return { project: q.get("project") ?? (folder ? projectOfFolder(projects, folder) ?? "" : "") };
 }
 
 /** The address's words for a choice, each left out while it is its default. */
@@ -30,14 +22,6 @@ export function nextQuery(c: NextChoice): string {
 
 /** A folder's path, with no slash at its end: as workFolderKey writes it after the host. */
 const pathOf = (key: string) => key.slice(key.indexOf("|") + 1);
-const trimmed = (path: string) => path.replace(/(.)\/+$/, "$1");
-
-/** The project that holds a folder at `path` on any machine: the Mac names its folder by path, as its host id may not
- * be the one this page knows. */
-export function projectOfFolder(projects: readonly WorkProject[], path: string): string | undefined {
-  const want = trimmed(path);
-  return projects.find((p) => [...p.folders].some((f) => pathOf(f) === want))?.id;
-}
 
 /** The project's folders that a machine in `hosts` reads, as forge/next asks them: the host, then the folder's path.
  * The first machine of `hosts` first, so the window's own Mac goes before the others when it is there. */

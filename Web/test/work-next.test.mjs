@@ -26,13 +26,8 @@ test("Next is a page of Work, after Issues", () => {
   assert.deepEqual(nav.navPages.work.find((p) => p.id === "next").draw, { kind: "next" });
 });
 
-test("the address says the project; the Mac's link names a folder by its path; an older epic or level is not read (#8276)", () => {
-  assert.deepEqual(n.parseNextQuery("", projects), { project: "" });
-  assert.deepEqual(n.parseNextQuery("folder=%2Fhome%2Fa%2FAgents%2F", projects), { project: "alexec/agents" });
-  assert.deepEqual(n.parseNextQuery("folder=/nowhere", projects), { project: "" });
-  const c = { project: "alexec/agents" };
-  assert.deepEqual(n.parseNextQuery(n.nextQuery(c), projects), c);
-  assert.deepEqual(n.parseNextQuery("level=epic&epic=x", projects), { project: "" });
+test("the choice says the filter's project in words (#10253)", () => {
+  assert.equal(n.nextQuery({ project: "alexec/agents" }), "project=alexec%2Fagents");
   assert.equal(n.nextQuery({ project: "" }), "");
 });
 
