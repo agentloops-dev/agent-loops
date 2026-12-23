@@ -684,7 +684,7 @@ func (d *Daemon) pickUserGrant(ctx context.Context, state *machinelock.State, me
 	owners := map[string]*machinelock.State{}
 	for i := range grants.Grants {
 		g := &grants.Grants[i]
-		covers := what.list && (what.grant == "" || g.ID == what.grant) || !what.list && contains(g.Operations, what.tool)
+		covers := what.list && (what.grant == "" || g.ID == what.grant) || !what.list && contains(g.Operations, what.tool) && userconnector.DestinationsCover(g.Destinations, what.arguments)
 		if g.Leader.Machine != grants.Leader.Machine || g.Scope != scope || g.Connector != connector || !contains(g.Callers, state.Person) || !covers {
 			continue
 		}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/userconnector"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -22,14 +23,15 @@ import (
 // grant holds no credential.
 
 const (
-	projectUserGrantsMost    = 16
-	userGrantOperationsMost  = 32
-	userGrantCallersMost     = 8
-	userGrantMembersMost     = 16
-	userGrantFieldBytesMost  = 256
-	userGrantKeyBytes        = 65
-	userGrantSignatureBytes  = 64
-	userGrantDigestBytesMost = 128
+	projectUserGrantsMost     = 16
+	userGrantOperationsMost   = 32
+	userGrantCallersMost      = 8
+	userGrantMembersMost      = 16
+	userGrantDestinationsMost = 32
+	userGrantFieldBytesMost   = 256
+	userGrantKeyBytes         = 65
+	userGrantSignatureBytes   = 64
+	userGrantDigestBytesMost  = 128
 	// userRefusalsMost and userRefusalsLife bound the refusals a project keeps (#10276).
 	userRefusalsMost      = 64
 	userRefusalsLife      = 90 * 24 * time.Hour
@@ -172,6 +174,14 @@ func (s *Service) userConnectorGrantShape(project *records.Project, request *wir
 	}
 	if err := s.userConnectorGrantMembers(project, g); err != nil {
 		return err
+	}
+	if len(g.Destinations) > userGrantDestinationsMost {
+		return bad("Name at most 32 destinations.")
+	}
+	for _, d := range g.Destinations {
+		if !userconnector.DestinationValid(d) {
+			return bad("A destination is not sentry:<organisation>, sentry:<organisation>/<project> or betterstack:<monitor id>.")
+		}
 	}
 	for _, name := range append(slices.Clone(g.Operations), g.Connector) {
 		if name == "" || len(name) > userGrantFieldBytesMost || strings.ContainsAny(name, "\n\r\x00") {

@@ -212,3 +212,23 @@ func TestOnlyAMachineAGrantNamesMayReadTheOwnersLockAndItsGrants(t *testing.T) {
 		t.Error("a grant names a machine for the wrong person")
 	}
 }
+
+func TestAGrantNamesOnlyWellFormedDestinations(t *testing.T) {
+	t.Parallel()
+	s, project, grant := userGrantFixture()
+	with := func(destinations ...string) error {
+		g := grant
+		g.Destinations = destinations
+		return s.userConnectorGrantShape(project, &wire.UserConnectorGrantSet{Project: "project", ID: g.ID, Grant: &g})
+	}
+	for _, ok := range [][]string{nil, {"sentry:acme"}, {"sentry:acme/web", "betterstack:42"}} {
+		if err := with(ok...); err != nil {
+			t.Errorf("%v: %v", ok, err)
+		}
+	}
+	for _, bad := range [][]string{{""}, {"sentry:"}, {"sentry:a/b/c"}, {"betterstack:abc"}, {"github:acme"}, slices.Repeat([]string{"sentry:acme"}, userGrantDestinationsMost+1)} {
+		if with(bad...) == nil {
+			t.Errorf("%v: the grant was taken", bad)
+		}
+	}
+}
