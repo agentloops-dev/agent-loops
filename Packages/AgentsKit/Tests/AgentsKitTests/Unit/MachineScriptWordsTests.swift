@@ -29,7 +29,12 @@ struct MachineScriptWordsTests {
         #expect(MachineScriptWords.line(.same, step: step(.done), machine: "dev-3", sender: "studio", now: now)
             .hasSuffix("The same as on studio."))
         #expect(MachineScriptWords.line(.changed, step: step(.done), machine: "dev-3", sender: "studio", now: now)
-            .hasPrefix("dev-3 ran the one of "))
+            .hasPrefix("dev-3 has the setup.sh of "))
+        #expect(MachineScriptWords.line(.changed, step: step(.done), machine: "dev-3", sender: "studio", now: now)
+            .hasSuffix("; this Mac’s is newer."))
+        let undated = DaemonAPI.MachineSetupStep(id: "user", state: .done, hash: "bb")
+        #expect(MachineScriptWords.line(.changed, step: undated, machine: "dev-3", sender: "studio", now: now)
+            == "dev-3 has an older setup.sh; this Mac’s is newer.")
         #expect(MachineScriptWords.line(.failed, step: step(.failed, error: "setup.sh failed (exit status 1).\nX bad"),
                                         machine: "dev-3", sender: "studio") == "setup.sh failed (exit status 1).")
         #expect(MachineScriptWords.sendIsMain(.changed) && !MachineScriptWords.sendIsMain(.same))
