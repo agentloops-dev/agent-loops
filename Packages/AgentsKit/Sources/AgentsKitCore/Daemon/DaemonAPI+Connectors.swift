@@ -638,6 +638,14 @@ extension DaemonAPI {
         public let operations: [String]
         public let leader: UserConnectorLeader
         public let expires: Date?
+        public let owner: String?
+        public let members: [UserConnectorMember]?
+    }
+
+    /// A machine of another project member that the owner's grant names (#10248). Its keys stay in the wire type.
+    public struct UserConnectorMember: Codable, Sendable {
+        public let person: String
+        public let machine: String
     }
 
     public struct UserConnectorLease: Codable, Sendable {
