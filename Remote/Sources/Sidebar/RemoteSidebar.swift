@@ -31,11 +31,8 @@ struct RemoteSidebar: View {
     /// The Sessions tab of an iPhone (#9239): Work, Status, Machines, Reports, the workflows,
     /// and Settings have tabs or More's rows of their own, so they leave the list.
     @Environment(\.inPhoneTabs) private var inPhoneTabs
-    /// The list column beside an iPad's rail (#9240): the rail has the other sections and Settings,
-    /// so they leave the list too; the search field stays.
-    @Environment(\.onRail) private var onRail
-    /// Work, Status, Machines, Reports, the workflows and Settings are a tab's or the rail's.
-    private var sectionsApart: Bool { inPhoneTabs || onRail }
+    /// Work, Status, Machines, Reports, the workflows and Settings are a tab's.
+    private var sectionsApart: Bool { inPhoneTabs }
     private var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
     private var searchesHere: Bool { inPhoneTabs && isPhone }
 
@@ -339,7 +336,7 @@ struct RemoteSidebar: View {
     }
 }
 
-private struct RemoteSessionsUpdateBanner: View {
+struct RemoteSessionsUpdateBanner: View {
     @Environment(RemoteModel.self) private var model
 
     var body: some View {
@@ -665,7 +662,7 @@ struct RuntimesRow: View {
 }
 
 /// The regular iPad sidebar's search field (#176).
-private struct SidebarSearchField: ViewModifier {
+struct SidebarSearchField: ViewModifier {
     @Environment(RemoteModel.self) private var model
     @Environment(\.padSessionSearch) private var padSessionSearch
     let isOn: Bool

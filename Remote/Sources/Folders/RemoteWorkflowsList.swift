@@ -1,10 +1,11 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The project’s workflows in More on iPhone and beside the rail on iPad.
+/// The project’s workflows in More on iPhone and a page of the sidebar on iPad.
 struct RemoteWorkflowsList: View {
     @Environment(RemoteModel.self) private var model
-    @Environment(\.onRail) private var onRail
+    /// Drawn as a page of the iPad's sidebar (#10256): a large title and a search field.
+    @Environment(\.inPadPage) private var inPadPage
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Quiet rows (#9838): the name and its dot; the time is in the long press.
     @Environment(\.paperRowDots) private var dotRows
@@ -18,7 +19,7 @@ struct RemoteWorkflowsList: View {
     var body: some View {
         let folders = model.shownFolders
         Group {
-            if onRail {
+            if inPadPage {
                 list.searchable(text: $search, prompt: "Search in Workflows")
             } else {
                 list
@@ -27,7 +28,7 @@ struct RemoteWorkflowsList: View {
         .remoteQuietRows()
         .phoneList()
         .navigationTitle(PhoneTabs.Section.workflows.rawValue)
-        .navigationBarTitleDisplayMode(onRail ? .large : .inline)
+        .navigationBarTitleDisplayMode(inPadPage ? .large : .inline)
         .projectTitleMenu()
         .task(id: ReadScope(folders: folders.map(\.key), connected: model.isConnected,
                             reachable: model.reachableHosts.intersection(folders.map(\.host)))) {

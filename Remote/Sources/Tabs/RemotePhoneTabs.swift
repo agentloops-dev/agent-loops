@@ -67,6 +67,8 @@ struct RemotePhoneTabs<Sessions: View>: View {
         .environment(\.inPhoneTabs, true)
         .onAppear {
             model.phoneTabs = true
+            // A page row of the iPad's sidebar (#10256) has no place in the tabs.
+            model.padPage = nil
             // An iPhone can have Search stored as its last tab from an earlier version.
             if !hasSearchTab, tab == .search { tab = .sessions }
             // A page the split view had open, as an iPad goes to a compact width: to its tab.
