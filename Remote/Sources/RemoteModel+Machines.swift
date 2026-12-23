@@ -9,10 +9,11 @@ extension RemoteModel {
     // MARK: Machines (#4034), as the window's Machines group (#3973)
 
     /// The Machines group's rows: This Mac first, then every other machine the control plane
-    /// lists. None against a bridge with no control plane.
+    /// lists, but one that only runs the control plane (#10210). None against a bridge with no
+    /// control plane.
     var machines: [MachineRef] {
         guard let home = controlHome, !controlHosts.isEmpty else { return [] }
-        return [.mac] + controlHosts.map(\.id).filter { $0 != home && $0 != .mac }
+        return [.mac] + ControlPlaneMachine.listed(controlHosts).map(\.id).filter { $0 != home && $0 != .mac }
     }
 
     var projectMachineGroups: (project: [MachineRef], others: [MachineRef]) {
@@ -845,20 +846,23 @@ extension RemoteModel {
     /// The picker's page for `search`, from `machines/list` with the words (#5283), so a person with many
     /// machines never loads them all. A control plane before `machines/2` answers every machine, and the
     /// picker filters them here; with no control plane to ask, the machines the watch last heard. This
-    /// Mac's row carries `.mac`, the id its folders are stamped with.
+    /// Mac's row carries `.mac`, the id its folders are stamped with. A machine that only runs the
+    /// control plane is not one to pick (#10210).
     func machinePickerPage(_ search: String) async throws -> MachinePickerPage {
         let all: [DaemonAPI.ControlMachine]
         if let control = controlPlane {
             let answer = try await control.call(DaemonAPI.Method.hostsList, MachinePickerChoice.query(search))
             if answer.arrayValue == nil {
                 let list = try answer.decode(DaemonAPI.MachineList.self)
-                return MachinePickerPage(machines: list.machines.map(asPickerRow), total: list.total)
+                let listed = ControlPlaneMachine.listed(list.machines)
+                return MachinePickerPage(machines: listed.map(asPickerRow),
+                                         total: max(0, list.total - (list.machines.count - listed.count)))
             }
             all = try answer.decode([DaemonAPI.ControlMachine].self)
         } else {
             all = controlHosts
         }
-        let found = MachinePickerChoice.filtered(all.map(asPickerRow), search: search)
+        let found = MachinePickerChoice.filtered(ControlPlaneMachine.listed(all).map(asPickerRow), search: search)
         return MachinePickerPage(machines: Array(found.prefix(MachinePickerChoice.limit)), total: found.count)
     }
 

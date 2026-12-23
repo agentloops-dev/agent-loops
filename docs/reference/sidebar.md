@@ -32,8 +32,8 @@ sidebar holds, in order:
 
 ⌘1 to ⌘7 open the pages, from **Messages** to **Artifacts**.
 
-- **The project filter** is one pop-up button in the toolbar, shared by every page. At first it
-  is **All projects**, and each row names its project. The filter never changes the sidebar.
+- **The project filter** is one pop-up button in the toolbar, shared by every page. It always
+  names one project (#10223): the last one, else the newest session's. It never changes the sidebar.
 - **A project window** has the same layout, with the filter locked to its project, and
   **Pinned** and **Recent** of that project only. Open one from the filter's menu. A project
   has at most one project window.

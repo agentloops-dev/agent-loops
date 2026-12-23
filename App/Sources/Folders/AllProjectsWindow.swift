@@ -83,8 +83,8 @@ struct AllProjectsWindow: View {
     /// The project filter, kept with the window.
     @SceneStorage("allProjectsWindow.filter") private var storedFilter = ""
     @State private var query = ""
-    /// The toolbar's project filter (#10009): nil is All projects. Shared by every page and
-    /// kept when the page changes; a chat hides it.
+    /// The toolbar's project filter (#10009): the project it named, always one (#10223). Shared by
+    /// every page and kept when the page changes; a chat hides it. Nil until a project is known.
     @State private var projectFilter: ProjectWindowKey?
     @State private var artifactFind = ""
     @State private var machineFind = ""
@@ -131,15 +131,26 @@ struct AllProjectsWindow: View {
         AllProjectsFilter.groups(model.allProjectGroups, locked: locked)
     }
 
-    /// The filter's active project: nil for All projects, also when its project has gone.
+    /// The filter's project (#10223): the picked one, else the newest session's project, else the
+    /// first by name, also when its project has gone. Nil only with no project.
     private var activeFilter: ProjectWindowKey? {
         if let locked { return locked }
-        return AllProjectsFilter.active(projectFilter, in: model.allProjectGroups)
+        let all = model.allProjectGroups
+        return AllProjectsFilter.active(projectFilter, in: all, newest: newestFolder(in: all)) {
+            model.projectWindowName(ProjectWindowKey($0.main))
+        }
+    }
+
+    /// The folder of the newest session of `groups`.
+    private func newestFolder(in groups: [SidebarProjects.Group]) -> FolderKey? {
+        SessionsRailList(AllProjectsSidebar.folders(groups), in: model.work).recent.first
+            .flatMap { model.work.agent($0) }
+            .map { FolderKey(host: $0.host, folder: $0.folderPath) }
     }
 
     /// The filter's choice now, by name.
     private var filterName: String {
-        projectChoices.first { $0.key == activeFilter }?.name ?? AllProjectsFilter.allProjects
+        projectChoices.first { $0.key == activeFilter }?.name ?? ""
     }
 
     private var projectChoices: [AllProjectsFilter.Choice] {
@@ -147,11 +158,15 @@ struct AllProjectsWindow: View {
     }
 
     private var filterSelection: Binding<ProjectWindowKey?> {
-        Binding(get: { activeFilter }, set: { projectFilter = $0 })
+        Binding(get: { activeFilter }, set: { if let key = $0 { projectFilter = key } })
     }
 
     var body: some View {
         asked(following(framed))
+            // The filter keeps the project it names once the projects are read, so a newer session
+            // elsewhere does not move it (#10223).
+            .onChange(of: model.allProjectGroups.map(\.id)) { settleFilter() }
+            .onChange(of: model.firstListDrawn) { settleFilter() }
     }
 
     /// The columns, the toolbar and the window's environment.
@@ -256,8 +271,16 @@ struct AllProjectsWindow: View {
         // Another project's link, while it was closed (#8763).
         if let locked, let asked = model.projectWindowWork.removeValue(forKey: locked) { windowState.showWork(asked) }
         model.keepWindowOpeners(openWindow)
+        settleFilter()
         // Opened with no other window, it is what connects (#8733).
         model.keepConnected()
+    }
+
+    /// Keeps the project the filter names (#10223), once the first list is drawn: the last one, or
+    /// else the newest session's project, or the first by name.
+    private func settleFilter() {
+        guard locked == nil, model.firstListDrawn, let active = activeFilter, projectFilter != active else { return }
+        projectFilter = active
     }
 
     /// A machine that the new filter leaves out goes back to the list.
@@ -278,9 +301,24 @@ struct AllProjectsWindow: View {
         return agent?.title ?? (locked == nil ? AllProjectsSidebar.title : filterName)
     }
 
+    /// Whether the pick is a page that the project filter serves, not a session.
+    private var isPage: Bool {
+        switch pick {
+        case .messages, .work, .projectConnectorsStatus, .allWorkflows, .allMachines, .spending, .allArtifacts: true
+        default: false
+        }
+    }
+
     @ViewBuilder
     private var detail: some View {
-        if pick == .messages {
+        if isPage, activeFilter == nil, model.firstListDrawn {
+            // With no project at all, a page has nothing to filter (#10223).
+            ContentUnavailableView(ProjectTitleMenu.noProjects, icon: "folder.badge.plus",
+                                   description: Text(ProjectTitleMenu.noProjectsLine)) {
+                Button(ProjectMenus.newProject) { Task { await model.newProject() } }
+                    .buttonStyle(.paperProminent)
+            }
+        } else if pick == .messages {
             AllProjectsMessagesPage(filter: activeFilter).id(activeFilter)
         } else if case .work = pick {
             MainWindowWorkPage(filter: activeFilter, tab: $workTab, asked: $windowState.workAsked).id(activeFilter)
@@ -407,9 +445,7 @@ struct AllProjectsWindow: View {
     /// project filter's, else the newest's.
     private func newSession() {
         let groups = self.groups
-        let newest = SessionsRailList(AllProjectsSidebar.folders(groups), in: model.work).recent.first
-            .flatMap { model.work.agent($0) }
-            .map { FolderKey(host: $0.host, folder: $0.folderPath) }
+        let newest = newestFolder(in: groups)
         let picked = agent.map { FolderKey(host: $0.host, folder: $0.folderPath) }
         guard let project = AllProjectsSidebar.newSessionProject(
             picked: picked, filter: activeFilter, newest: newest, groups: groups) else { return }
@@ -470,8 +506,8 @@ private struct MainWindowFolderSheets: ViewModifier {
     }
 }
 
-/// Messages in the main window (#10011): today's page under the project filter. All projects is the
-/// app's own list, each row naming its project; a project has its own list, as its project window has.
+/// Messages in the main window (#10011): today's page under the project filter. The project has its
+/// own list, as its project window has.
 private struct AllProjectsMessagesPage: View {
     @Environment(AppModel.self) private var model
     let filter: ProjectWindowKey?
@@ -485,11 +521,6 @@ private struct AllProjectsMessagesPage: View {
                 .onChange(of: project, initial: true) { _, project in
                     if list.project != project { list.project = project }
                 }
-        } else {
-            MessagesView(list: model.messagesList,
-                         projectNames: AllProjectsFilter.projectNames(model.allProjectGroups, thisMac: model.thisMacHostID) {
-                             model.projectWindowName(ProjectWindowKey($0.main))
-                         })
         }
     }
 }

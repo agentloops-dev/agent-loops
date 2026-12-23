@@ -156,7 +156,7 @@ page.
 
 | Window | What it is |
 |---|---|
-| **Main window (⇧⌘1)** | The sidebar of every project, the page or chat, the inspector. The toolbar's project filter is **All projects** at first and is shared by every page. It opens at start-up and is restored. |
+| **Main window (⇧⌘1)** | The sidebar of every project, the page or chat, the inspector. The toolbar's project filter always names one project (#10223) and is shared by every page. It opens at start-up and is restored. |
 | **Project window** | The main window's layout, the filter locked to one project, and Pinned and Recent of that project only. At most one per project, from the filter's menu. |
 | **A session's window** | One session's chat, from Session ▸ Open in New Window. |
 | **App Settings (⌘,)** | One window for the app, "Same in every window": You (Account, Sign-ins, Connectors, Secrets, Accounts, Environment), This app, Agents, Runtimes, Machines (This Mac, Machines with Add Machine…, Machine Providers, Warm pools, …), Control plane. Its rail uses the grey selection, not the accent fill. |
