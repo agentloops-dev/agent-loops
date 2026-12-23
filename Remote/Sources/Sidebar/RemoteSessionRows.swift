@@ -11,6 +11,10 @@ struct RemoteSessionRows: View {
     var showsDeviceCards = true
     /// The iPad's sidebar has no Needs You cards (#10256): a session that waits is a row with a dot.
     var showsNeedsYou = true
+    /// The iPhone and iPad first screen draws Needs you and Recent apart, with Places between (#10368).
+    var part = Part.all
+
+    enum Part { case all, needsYou, recent }
 
     /// The loading rows' bar widths, so they do not look like one block.
     private static let loadingShares: [CGFloat] = [0.8, 0.55, 0.7, 0.45, 0.75, 0.6]
@@ -35,7 +39,18 @@ struct RemoteSessionRows: View {
                        places: [FolderKey: String]) -> some View {
         let loading = cards.isEmpty && list.isEmpty && !model.needsPairing
             && (model.sessionsSnapshot == .loading || (model.sessionsSnapshot == .waiting && !model.isStale))
-        if loading {
+        let rowCards = cards.filter(\.isRow)
+        if part == .needsYou {
+            // Needs you (#10368): the group first, with its count, in words.
+            if !rowCards.isEmpty {
+                needsYouHeader(count: rowCards.count)
+                ForEach(rowCards) { card in
+                    RemoteNeedsYouCardRow(card: card, places: places)
+                        .listRowInsets(EdgeInsets())
+                        .listRowSeparator(.hidden)
+                }
+            }
+        } else if loading {
             ForEach(Self.loadingShares.indices, id: \.self) { index in
                 PaperRowSkeleton(share: Self.loadingShares[index])
                     .listRowInsets(EdgeInsets())
@@ -48,15 +63,17 @@ struct RemoteSessionRows: View {
                 rows(pinned, in: .smart(.pinned), places: places)
             }
             if !folders.isEmpty || !cards.isEmpty {
-                groupHeader(SessionsRailList.recentTitle)
+                recentHeader
             }
             // What waits that is not a session: a device's ask stays a card; a request, an
             // approval or a pull request is a row with a yellow dot (#9832).
             RemoteNeedsYouCards(cards: cards.filter { !$0.isRow }, places: places)
-            ForEach(cards.filter(\.isRow)) { card in
-                RemoteNeedsYouCardRow(card: card, places: places)
-                    .listRowInsets(EdgeInsets())
-                    .listRowSeparator(.hidden)
+            if part == .all {
+                ForEach(rowCards) { card in
+                    RemoteNeedsYouCardRow(card: card, places: places)
+                        .listRowInsets(EdgeInsets())
+                        .listRowSeparator(.hidden)
+                }
             }
             rows(list.recentRows, in: .sessions, places: places)
             if cards.isEmpty, !list.isSearching, list.pinned.isEmpty, list.recentRows.isEmpty, !folders.isEmpty,
@@ -72,6 +89,37 @@ struct RemoteSessionRows: View {
             }
         }
     }
+
+    /// "Needs you · 2" in the attention tint, with the words, so the state is never colour alone (#10358, problem 6).
+    private func needsYouHeader(count: Int) -> some View {
+        Text("Needs you · \(count)")
+            .appText(.fine)
+            .fontWeight(.semibold)
+            .foregroundStyle(Paper.rowDotAttention)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Paper.Space.m)
+            .padding(.top, Paper.Space.s)
+            .accessibilityAddTraits(.isHeader)
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            .selectionDisabled()
+    }
+
+    /// Recent's header. #10376 puts its Group by menu at the trailing end, in `recentAccessory`.
+    private var recentHeader: some View {
+        HStack(spacing: Paper.Space.s) {
+            PaperGroupHeader(SessionsRailList.recentTitle, kind: .smart)
+            recentAccessory
+        }
+        .listRowInsets(EdgeInsets())
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .selectionDisabled()
+    }
+
+    /// The room at the trailing end of Recent's header (#10376 draws Group by here).
+    @ViewBuilder private var recentAccessory: some View { EmptyView() }
 
     /// The header of Pinned or Recent (#9838): a group that does not fold.
     private func groupHeader(_ title: String) -> some View {
