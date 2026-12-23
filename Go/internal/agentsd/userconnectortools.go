@@ -32,21 +32,37 @@ import (
 
 const (
 	userConnectorMCPPath = "/mcp/user-connector/"
+	// userConnectorHubPath is the one server for connectors granted after the session started
+	// (#10306): a runtime fixes its server list at start, so a new connector cannot get a server of
+	// its own. Its tools are named <connector>__<tool>.
+	userConnectorHubPath = "/mcp/user-connector-hub"
+	userConnectorHubName = "user-connectors"
 	// userConnectorUnknownMost is how many unknown calls a session's server keeps.
 	userConnectorUnknownMost = 64
 	// userConnectorGrantsWait bounds the read of the grants when a session starts.
 	userConnectorGrantsWait = 3 * time.Second
 )
 
-// userConnectorServer is one connector's server for one session.
+// userConnectorWatchEvery is how often a server's event stream reads the grants to see whether the
+// offer changed (#10306). A test sets it shorter.
+var userConnectorWatchEvery = 15 * time.Second
+
+// userConnectorTools is one connector's server for one session, or, with hub set, the session's
+// one server for the connectors that have no server of their own.
 type userConnectorTools struct {
 	daemon    *Daemon
 	agent     wire.UUID
 	project   string
 	connector string
 
+	// hub: this is the server for connectors granted after the session started; fixed is the
+	// connectors that have their own server.
+	hub   bool
+	fixed map[string]bool
+
 	mu      sync.Mutex
-	unknown map[string]string // digest of tool and arguments → the call ID that has no answer
+	unknown map[string]string              // digest of tool and arguments → the call ID that has no answer
+	each    map[string]*userConnectorTools // hub: the call state of each connector
 	listed  userConnectorListed
 }
 
@@ -150,6 +166,20 @@ func (d *Daemon) userConnectorServersFor(a *wire.Agent, port int, token string, 
 			Url:     "http://127.0.0.1:" + strconv.Itoa(port) + userConnectorMCPPath + name,
 			Headers: []sdk.HttpHeader{{Name: "Authorization", Value: "Bearer " + token}}}})
 	}
+	if grant != nil {
+		// One more server for a connector granted after this session started (#10306).
+		if !taken[userConnectorHubName] {
+			fixed := map[string]bool{}
+			for _, name := range names {
+				fixed[name] = true
+			}
+			grant.userConnectorHub = &userConnectorTools{daemon: d, agent: a.ID, project: project, hub: true, fixed: fixed,
+				unknown: map[string]string{}, each: map[string]*userConnectorTools{}}
+			servers = append(servers, sdk.McpServer{Http: &sdk.McpServerHttpInline{Name: userConnectorHubName, Type: "http",
+				Url:     "http://127.0.0.1:" + strconv.Itoa(port) + userConnectorHubPath,
+				Headers: []sdk.HttpHeader{{Name: "Authorization", Value: "Bearer " + token}}}})
+		}
+	}
 	d.appMu.Unlock()
 	return servers
 }
@@ -159,7 +189,9 @@ func (d *Daemon) serveUserConnectorMCP(w http.ResponseWriter, r *http.Request) {
 	d.appMu.Lock()
 	grant := d.appTokens[bearer(r.Header.Get("Authorization"))]
 	var tools *userConnectorTools
-	if grant != nil {
+	if grant != nil && r.URL.Path == userConnectorHubPath {
+		tools = grant.userConnectorHub
+	} else if grant != nil && strings.HasPrefix(r.URL.Path, userConnectorMCPPath) {
 		tools = grant.userConnectors[name]
 	}
 	d.appMu.Unlock()
@@ -168,8 +200,12 @@ func (d *Daemon) serveUserConnectorMCP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
+	if r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/event-stream") {
+		d.streamUserConnectorChanges(w, r, tools)
+		return
+	}
 	if r.Method != http.MethodPost {
-		w.Header().Set("Allow", "POST")
+		w.Header().Set("Allow", "GET, POST")
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
@@ -205,8 +241,8 @@ func (u *userConnectorTools) handle(ctx context.Context, method string, params j
 		if p.ProtocolVersion == "" {
 			p.ProtocolVersion = mcpProtocol
 		}
-		return map[string]any{"protocolVersion": p.ProtocolVersion, "capabilities": map[string]any{"tools": map[string]any{"listChanged": false}},
-			"serverInfo": map[string]any{"name": u.connector, "version": "1"}}, nil
+		return map[string]any{"protocolVersion": p.ProtocolVersion, "capabilities": map[string]any{"tools": map[string]any{"listChanged": true}},
+			"serverInfo": map[string]any{"name": u.serverName(), "version": "1"}}, nil
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
@@ -217,11 +253,159 @@ func (u *userConnectorTools) handle(ctx context.Context, method string, params j
 	return nil, &Error{Code: CodeMethodNotFound, Message: "method not found: " + method}
 }
 
+func (u *userConnectorTools) serverName() string {
+	if u.hub {
+		return userConnectorHubName
+	}
+	return u.connector
+}
+
+// streamUserConnectorChanges keeps the server's event stream open and sends tools/list_changed
+// each time the offer is not what it was, so a client lists the tools again (#10306): a grant
+// given, taken back or changed, or the leader away, back or another machine.
+func (d *Daemon) streamUserConnectorChanges(w http.ResponseWriter, r *http.Request, u *userConnectorTools) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.WriteHeader(http.StatusOK)
+	flusher, _ := w.(http.Flusher)
+	if flusher != nil {
+		flusher.Flush()
+	}
+	last := u.offerDigest(r.Context())
+	tick := time.NewTicker(userConnectorWatchEvery)
+	defer tick.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-d.ctx.Done():
+			return
+		case <-tick.C:
+		}
+		now := u.offerDigest(r.Context())
+		if now == last {
+			continue
+		}
+		last = now
+		if _, err := io.WriteString(w, "event: message\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\"}\n\n"); err != nil {
+			return
+		}
+		if flusher != nil {
+			flusher.Flush()
+		}
+	}
+}
+
+// offerDigest is a string that differs when what the server lists differs.
+func (u *userConnectorTools) offerDigest(ctx context.Context) string {
+	var b strings.Builder
+	if !u.hub {
+		o := u.daemon.userConnectorOffered(ctx, u.project, u.connector)
+		return strings.Join(o.tools, ",") + "|" + o.why
+	}
+	names, offers := u.hubOffers(ctx)
+	for _, n := range names {
+		b.WriteString(n + ":" + strings.Join(offers[n].tools, ",") + "|" + offers[n].why + ";")
+	}
+	return b.String()
+}
+
+// hubOffers is the connectors of this person that have a grant and no server of their own, with
+// what each offers now.
+func (u *userConnectorTools) hubOffers(ctx context.Context) ([]string, map[string]userConnectorOffer) {
+	state, pinned := u.daemon.heldLock()
+	me := u.daemon.ownHostID()
+	if !pinned || state == nil || me == "" {
+		return nil, nil
+	}
+	grants, err := u.daemon.userGrants(ctx, u.project)
+	if err != nil || grants.Scope == nil {
+		return nil, nil
+	}
+	var names []string
+	offers := map[string]userConnectorOffer{}
+	for i := range grants.Grants {
+		g := &grants.Grants[i]
+		if g.Owner != state.Person || !contains(g.Callers, state.Person) || u.fixed[g.Connector] || slices.Contains(names, g.Connector) {
+			continue
+		}
+		names = append(names, g.Connector)
+		offers[g.Connector] = offeredFromGrants(state, &grants, me, state.Person, g.Connector, time.Now())
+	}
+	slices.Sort(names)
+	return names, offers
+}
+
+const userConnectorHubSep = "__"
+
+// hubList lists the tools of the connectors that have no server of their own, as <connector>__<tool>.
+func (u *userConnectorTools) hubList(ctx context.Context) map[string]any {
+	names, offers := u.hubOffers(ctx)
+	tools := []map[string]any{}
+	for _, c := range names {
+		offer := offers[c]
+		schemas := map[string]userConnectorSchema{}
+		if len(offer.tools) > 0 {
+			schemas = u.child(c).schemas(ctx, &offer)
+		}
+		for _, name := range offer.tools {
+			tools = append(tools, userConnectorToolEntry(c+userConnectorHubSep+name, name, c, schemas))
+		}
+	}
+	return map[string]any{"tools": tools}
+}
+
+// child is the call state of one connector of the hub.
+func (u *userConnectorTools) child(connector string) *userConnectorTools {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	child := u.each[connector]
+	if child == nil {
+		child = &userConnectorTools{daemon: u.daemon, agent: u.agent, project: u.project, connector: connector, unknown: map[string]string{}}
+		u.each[connector] = child
+	}
+	return child
+}
+
+// userConnectorToolEntry is one tool of tools/list: the leader's description and schema when it
+// gave them, else a permissive schema.
+func userConnectorToolEntry(listed, name, connector string, schemas map[string]userConnectorSchema) map[string]any {
+	sc, ok := schemas[name]
+	if !ok {
+		sc = userConnectorSchema{description: "The " + name + " tool of the owner's " + connector + " connector, run for you by the project leader machine with the owner's approval. Give the arguments the connector's own tool takes.",
+			input: json.RawMessage(`{"type":"object","additionalProperties":true}`)}
+	}
+	tool := map[string]any{"name": listed, "inputSchema": sc.input, "description": sc.description}
+	if sc.title != "" {
+		tool["title"] = sc.title
+	}
+	return tool
+}
+
+// hubCall sends a call of <connector>__<tool> as that connector's own server would.
+func (u *userConnectorTools) hubCall(ctx context.Context, params json.RawMessage) map[string]any {
+	var p struct {
+		Name      string          `json:"name"`
+		Arguments json.RawMessage `json:"arguments"`
+	}
+	_ = json.Unmarshal(params, &p)
+	connector, tool, ok := strings.Cut(p.Name, userConnectorHubSep)
+	if !ok || connector == "" || u.fixed[connector] {
+		return toolReply("No tool is called "+p.Name+" here.", true)
+	}
+	child := u.child(connector)
+	inner, _ := json.Marshal(map[string]any{"name": tool, "arguments": p.Arguments})
+	return child.call(ctx, inner)
+}
+
 // list is the tools a current grant names, each with the description and input schema its own
 // server gave the leader (#10305). A tool whose schema the leader did not give lists with a
 // permissive one, so a leader that is slow or old costs the detail and not the tool. With no
 // tool, it lists one status tool that says why.
 func (u *userConnectorTools) list(ctx context.Context) map[string]any {
+	if u.hub {
+		return u.hubList(ctx)
+	}
 	offer := u.daemon.userConnectorOffered(ctx, u.project, u.connector)
 	schemas := map[string]userConnectorSchema{}
 	if len(offer.tools) > 0 {
@@ -229,16 +413,7 @@ func (u *userConnectorTools) list(ctx context.Context) map[string]any {
 	}
 	tools := []map[string]any{}
 	for _, name := range offer.tools {
-		sc, ok := schemas[name]
-		if !ok {
-			sc = userConnectorSchema{description: "The " + name + " tool of the owner's " + u.connector + " connector, run for you by the project leader machine with the owner's approval. Give the arguments the connector's own tool takes.",
-				input: json.RawMessage(`{"type":"object","additionalProperties":true}`)}
-		}
-		tool := map[string]any{"name": name, "inputSchema": sc.input, "description": sc.description}
-		if sc.title != "" {
-			tool["title"] = sc.title
-		}
-		tools = append(tools, tool)
+		tools = append(tools, userConnectorToolEntry(name, name, u.connector, schemas))
 	}
 	if len(tools) == 0 {
 		tools = append(tools, map[string]any{"name": userConnectorStatusTool, "inputSchema": map[string]any{"type": "object"},
@@ -337,6 +512,9 @@ func clipRunes(s string, most int) string {
 
 
 func (u *userConnectorTools) call(ctx context.Context, params json.RawMessage) map[string]any {
+	if u.hub {
+		return u.hubCall(ctx, params)
+	}
 	var p struct {
 		Name      string          `json:"name"`
 		Arguments json.RawMessage `json:"arguments"`

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"sync"
@@ -529,6 +530,113 @@ func TestAnUnknownUserConnectorCallIsNotSentAgain(t *testing.T) {
 	if got["isError"] != true || !strings.Contains(fmt.Sprint(got["content"]), "req1") {
 		t.Fatalf("%v", got)
 	}
+}
+
+// #10306: a connector granted after the session started is listed by the hub server, and the
+// event stream says tools/list_changed when a grant or the leader changes.
+func TestTheHubOffersAConnectorGrantedAfterStartAndTellsTheClient(t *testing.T) {
+	r := newUserCallRig(t)
+	d := r.d
+	grant := wire.UserConnectorGrant{ID: "g2", Scope: r.scope, Connector: "mail", Revision: "d1", Owner: "sam", Callers: []string{"sam"},
+		Operations: []string{"send"}, Leader: wire.UserConnectorLeader{Machine: "h-2", Key: machinelock.PublicKey(r.peer)}}
+	if err := userconnector.SignGrant(r.phone, &grant); err != nil {
+		t.Fatal(err)
+	}
+	set := func(g []wire.UserConnectorGrant, leader *wire.UserConnectorLease) {
+		r.mu.Lock()
+		r.grants.Grants, r.grants.Leader = g, leader
+		r.mu.Unlock()
+	}
+	set(nil, &wire.UserConnectorLease{Machine: "h-2", Generation: 3})
+	hub := &userConnectorTools{daemon: d, agent: "a1", project: "p1", hub: true, fixed: map[string]bool{"cal": true},
+		unknown: map[string]string{}, each: map[string]*userConnectorTools{}}
+	if got := hub.list(t.Context())["tools"].([]map[string]any); len(got) != 0 {
+		t.Fatalf("no grant: %v", got)
+	}
+	before := hub.offerDigest(t.Context())
+	set([]wire.UserConnectorGrant{grant}, &wire.UserConnectorLease{Machine: "h-2", Generation: 3})
+	got := hub.list(t.Context())["tools"].([]map[string]any)
+	if len(got) != 1 || got[0]["name"] != "mail__send" {
+		t.Fatalf("%v", got)
+	}
+	if hub.offerDigest(t.Context()) == before {
+		t.Fatal("a grant given did not change the digest")
+	}
+	// A connector that has a server of its own is not listed twice.
+	hub.fixed["mail"] = true
+	if got := hub.list(t.Context())["tools"].([]map[string]any); len(got) != 0 {
+		t.Fatalf("a fixed connector listed: %v", got)
+	}
+	if got := hub.call(t.Context(), json.RawMessage(`{"name":"mail__send","arguments":{}}`)); got["isError"] != true {
+		t.Fatalf("a fixed connector was called through the hub: %v", got)
+	}
+	delete(hub.fixed, "mail")
+
+	// The stream sends one notification when the leader goes away.
+	old := userConnectorWatchEvery
+	userConnectorWatchEvery = 20 * time.Millisecond
+	defer func() { userConnectorWatchEvery = old }()
+	sw := &notifyWriter{header: http.Header{}, wrote: make(chan struct{}, 8)}
+	ctx, cancel := context.WithCancel(t.Context())
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "/mcp/user-connector-hub", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { d.streamUserConnectorChanges(sw, req, hub); close(done) }()
+	// Flip the leader until the stream says the list changed; it starts from whichever state it read.
+	leaders := []*wire.UserConnectorLease{nil, {Machine: "h-2", Generation: 3}}
+	limit := afterLimit(t)
+	flip := time.NewTicker(30 * time.Millisecond)
+	defer flip.Stop()
+	for i := 0; !sw.sawChanged(); {
+		select {
+		case <-sw.wrote:
+		case <-flip.C:
+			set([]wire.UserConnectorGrant{grant}, leaders[i%2])
+			i++
+		case <-limit:
+			cancel()
+			t.Fatal("no tools/list_changed came")
+		}
+	}
+	cancel()
+	<-done
+	if !sw.sawChanged() {
+		t.Fatal("no notification")
+	}
+}
+
+// notifyWriter is a response writer that says when a write came.
+type notifyWriter struct {
+	mu     sync.Mutex
+	header http.Header
+	body   strings.Builder
+	wrote  chan struct{}
+}
+
+func (w *notifyWriter) Header() http.Header { return w.header }
+func (w *notifyWriter) WriteHeader(int)     {}
+func (w *notifyWriter) Write(b []byte) (int, error) {
+	w.mu.Lock()
+	w.body.Write(b)
+	w.mu.Unlock()
+	select {
+	case w.wrote <- struct{}{}:
+	default:
+	}
+	return len(b), nil
+}
+func (w *notifyWriter) Flush() {
+	select {
+	case w.wrote <- struct{}{}:
+	default:
+	}
+}
+func (w *notifyWriter) sawChanged() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return strings.Contains(w.body.String(), "notifications/tools/list_changed")
 }
 
 // #10248: kim is another project member. Her machine k-1 is in no lock of sam's: the owner's
