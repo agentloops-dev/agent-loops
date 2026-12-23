@@ -57,6 +57,31 @@ struct SessionPullsTests {
         #expect(SessionPulls.mark([closed], items: items) == nil)
     }
 
+    @Test func greenOnlyWhenItCanMerge() {
+        func ready(_ id: Int, checks: String? = nil, review: String? = nil, mergeable: String? = "mergeable") -> DaemonAPI.ForgeItem {
+            DaemonAPI.ForgeItem(node: .init(kind: "pr", ref: "github:pull:acme/shop#\(id)"), title: "Pull \(id)",
+                                state: "open", labels: [], updatedAt: .distantPast,
+                                checks: checks, review: review, mergeable: mergeable)
+        }
+        let r = ref("pullRequest", 20)
+        func state(_ item: DaemonAPI.ForgeItem) -> SessionPulls.State? { SessionPulls.mark([r], items: [r.key: item])?.state }
+        #expect(state(ready(20)) == .ready)
+        #expect(state(ready(20, checks: "passing", review: "approved")) == .ready)
+        #expect(state(ready(20, checks: "none")) == .ready)
+        #expect(state(ready(20, checks: "running")) == .open)
+        #expect(state(ready(20, checks: "failing")) == .open)
+        #expect(state(ready(20, review: "review_required")) == .open)
+        #expect(state(ready(20, review: "changes_requested")) == .open)
+        #expect(state(ready(20, mergeable: "conflicting")) == .open)
+        #expect(state(ready(20, mergeable: "unknown")) == .open)
+        #expect(state(ready(20, mergeable: nil)) == .open)
+        #expect(SessionPulls.mark([r], items: [r.key: ready(20)])?.words == "Ready to merge pull request PR #20")
+        let o = ref("pullRequest", 21)
+        let both = SessionPulls.mark([o, r], items: [r.key: ready(20), o.key: ready(21, checks: "running")])
+        #expect(both?.state == .ready)
+        #expect(both?.words == "Ready to merge pull request PR #20. Open pull request PR #21")
+    }
+
     @Test func anUnreadPullRequestIsRead() {
         let refs = [ref("pullRequest", 12)]
         #expect(SessionPulls.toRead(refs, kept: [:]) == refs)

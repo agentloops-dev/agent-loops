@@ -394,7 +394,9 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
 
     private func pullTint(_ state: SessionPulls.State) -> Color {
         switch state {
-        case .open: Paper.forgeFillOpen
+        // Green only for one that can merge now; two greys for the rest (#10249).
+        case .ready: Paper.forgeFillOpen
+        case .open: Paper.secondary
         case .draft: Paper.forgeFillDraft
         case .merged: Paper.forgeFillDone
         }

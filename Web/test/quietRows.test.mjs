@@ -122,6 +122,24 @@ test("quiet rows: a failed lookup can retry on the same turn", async () => {
   assert.deepEqual(pulls.sessionPullMarks.value.A1, { state: "open", words: "Open pull request P#12" });
 });
 
+test("quiet rows: green only for a pull request that can merge now (#10249)", async () => {
+  const ok = { mergeable: "mergeable" };
+  assert.equal(pulls.canMerge(ok), true);
+  assert.equal(pulls.canMerge({ ...ok, checks: "passing", review: "approved" }), true);
+  assert.equal(pulls.canMerge({ ...ok, checks: "none" }), true);
+  for (const not of [{ checks: "running" }, { checks: "failing" }, { review: "review_required" }, { review: "changes_requested" },
+    { mergeable: "conflicting" }, { mergeable: "unknown" }, { mergeable: undefined }]) {
+    assert.equal(pulls.canMerge({ ...ok, ...not }), false, JSON.stringify(not));
+  }
+  pulls.forgetPulls();
+  const a = agent({ worksOn: [12, 13].map((n) => ({ ref: { key: { provider: "github", instance: "github.com", scopeKind: "repository",
+    scopeID: "alexec/agents", itemKind: "pullRequest", itemID: String(n) } }, owner: "agent", addedAt: 0 })) });
+  const read = async (node) => node.ref.endsWith("#12") ? { node, state: "open", checks: "running", mergeable: "mergeable" }
+    : { node, state: "open", checks: "passing", mergeable: "mergeable" };
+  await pulls.loadSessionPulls(a, read);
+  assert.deepEqual(pulls.sessionPullMarks.value.A1, { state: "ready", words: "Ready to merge pull request P#13. Open pull request P#12" });
+});
+
 test("a selected row shows one pull request icon before its status dot", async () => {
   const { QuietRow, PullMark, RowDotMark } = await load("src/views/QuietRow.tsx");
   const words = "Merged pull request P#12";
