@@ -187,10 +187,7 @@ struct RemotePadPage: View {
     private var root: some View {
         switch page {
         case .work:
-            RemoteWorkRoot { item in
-                if case .work(let kind) = item { model.openWorkList(kind) }
-                path = [.page(item)]
-            }
+            RemoteWorkRoot()
         case .workflows: RemoteWorkflowsList().id(model.shownProject)
         case .machines: RemoteMachinesRoot()
         case .artifacts: RemoteArtifactsRoot()
