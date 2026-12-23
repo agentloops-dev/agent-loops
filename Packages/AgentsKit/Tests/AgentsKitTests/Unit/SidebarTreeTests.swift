@@ -83,11 +83,12 @@ struct SidebarTreeTests {
     }
 
     /// VoiceOver names a nested row's lead and its level (#8091): "under Billing page, level 3".
-    @Test func aChildSaysItsLeadAndLevel() {
+    @Test func aChildSaysItsLeadAndLevel() throws {
         let lead = session(.finished, "Billing page", at: 0)
         let lane = session(.running, "lane", at: 1, by: lead)
         let helper = session(.running, "helper", at: 2, by: lane)
         let rows = SidebarTree.rows([lead, lane, helper], starter: { _ in nil }, isOpen: { _ in true })
+        try #require(rows.count == 3)
         #expect(rows[0].spokenPlace(lead: "nobody") == nil)
         #expect(rows[1].spokenPlace(lead: "Billing page") == "under Billing page, level 2")
         #expect(rows[2].parent == lane.id)
