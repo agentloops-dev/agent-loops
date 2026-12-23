@@ -10241,6 +10241,19 @@ export type LockEntryKind =
   | "recovery";
 
 /**
+ * The root fingerprint of a person machine lock (#10325, specs/10129-connector-levels, Recipient
+ * and call authorisation): the SHA-256 of the lock root entry, 64 hex digits. The owner reads
+ * theirs on a machine of theirs and tells another project member out of band; that member pins it
+ * for the owner, so the control plane word is never the trust.
+ */
+export interface LockFingerprint {
+  /** The person whose lock it is: the owner of a user connector grant. */
+  person: string;
+  /** Hex of the root fingerprint; 64 digits. */
+  root: string;
+}
+
+/**
  * lock/get (#3399): with no person, the caller's own lock. With person, that person's: only an
  * admin may read another's (#3491), to check the machine keys an org route is sealed to
  * (specs/3399-machine-lock D7, D8).
@@ -13695,6 +13708,15 @@ export interface OwnedDocumentsAsk {
    */
   project?: string;
   folder: URLString;
+}
+
+/** The owner locks this machine pinned (#10325), at most 64, one root for each person. */
+export interface OwnerLockPins {
+  pins: LockFingerprint[];
+}
+
+export interface OwnerLockUnpin {
+  person: string;
 }
 
 /**
@@ -24188,6 +24210,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LockBody: { required: ["v", "kind", "person", "signer", "at", "key"], optional: ["previous", "sealingKey", "id", "name", "clientKind", "expires", "sealed"] },
   LockDelivery: { required: ["method", "params", "lock"], optional: [] },
   LockEntry: { required: ["body", "sig"], optional: [] },
+  LockFingerprint: { required: ["person", "root"], optional: [] },
   LockGet: { required: [], optional: ["person"] },
   LockHead: { required: ["count", "head"], optional: [] },
   LockHello: { required: ["key", "ephemeral", "sig"], optional: [] },
@@ -24445,6 +24468,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   OwnedDocument: { required: ["ref", "path", "title"], optional: [] },
   OwnedDocumentList: { required: ["documents"], optional: [] },
   OwnedDocumentsAsk: { required: ["folder"], optional: ["project"] },
+  OwnerLockPins: { required: ["pins"], optional: [] },
+  OwnerLockUnpin: { required: ["person"], optional: [] },
   PagesChangedNotification: { required: ["folder", "folders"], optional: ["project"] },
   ParentNotice: { required: ["id", "about", "change", "at"], optional: ["runtimeID", "was", "again"] },
   ParentNotices: { required: [], optional: ["pending", "more", "sentWith", "sent"] },

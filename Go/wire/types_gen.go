@@ -10327,6 +10327,15 @@ const LockEntryKindInvite LockEntryKind = "invite"
 const LockEntryKindRemove LockEntryKind = "remove"
 const LockEntryKindRecovery LockEntryKind = "recovery"
 
+// The root fingerprint of a person machine lock (#10325, specs/10129-connector-levels, Recipient and call authorisation): the SHA-256 of the lock root entry, 64 hex digits. The owner reads theirs on a machine of theirs and tells another project member out of band; that member pins it for the owner, so the control plane word is never the trust.
+type LockFingerprint struct {
+	// The person whose lock it is: the owner of a user connector grant.
+	Person string `json:"person"`
+
+	// Hex of the root fingerprint; 64 digits.
+	Root string `json:"root"`
+}
+
 // lock/get (#3399): with no person, the caller's own lock. With person, that person's: only an admin may read another's (#3491), to check the machine keys an org route is sealed to (specs/3399-machine-lock D7, D8).
 type LockGet struct {
 	Person *string `json:"person,omitzero"`
@@ -14005,6 +14014,15 @@ type OwnedDocumentsAsk struct {
 	Project *string `json:"project,omitzero"`
 
 	Folder URL `json:"folder"`
+}
+
+// The owner locks this machine pinned (#10325), at most 64, one root for each person.
+type OwnerLockPins struct {
+	Pins []LockFingerprint `json:"pins"`
+}
+
+type OwnerLockUnpin struct {
+	Person string `json:"person"`
 }
 
 // What the host says on a folder's pull request when it merges (#2352): nothing (off, the default), the tokens and time only, or the cost too. Kept in the folder's .agents/folder.json, so the repo's people choose what a public repo publishes.

@@ -133,6 +133,7 @@ const CapHostDesktopControl1 = "host.desktop-control/1"
 const CapHostDriveApproval1 = "host.drive-approval/1"
 const CapHostLocalSecrets1 = "host.local-secrets/1"
 const CapHostLocalSecrets2 = "host.local-secrets/2"
+const CapHostLockPins1 = "host.lock-pins/1"
 const CapHostLock1 = "host.lock/1"
 const CapHostLock2 = "host.lock/2"
 const CapHostLock3 = "host.lock/3"
@@ -457,7 +458,11 @@ var HostCapabilities = pairs([][2]string{
 	{"cost/setLimits", "cost/1"},
 	{"cost/state", "cost/1"},
 	{"cycletime/history", "cycletime/1"},
+	{"daemon/lockFingerprint", "host.lock-pins/1"},
 	{"daemon/lockReset", "host.lock/4"},
+	{"daemon/ownerLockPin", "host.lock-pins/1"},
+	{"daemon/ownerLockPins", "host.lock-pins/1"},
+	{"daemon/ownerLockUnpin", "host.lock-pins/1"},
 	{"daemon/ping", "daemon/1"},
 	{"daemon/policyState", "host.policy/1"},
 	{"daemon/quit", "daemon/1"},

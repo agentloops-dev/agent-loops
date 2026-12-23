@@ -134,6 +134,7 @@ public enum Capability {
     public static let hostDriveApproval1 = "host.drive-approval/1"
     public static let hostLocalSecrets1 = "host.local-secrets/1"
     public static let hostLocalSecrets2 = "host.local-secrets/2"
+    public static let hostLockPins1 = "host.lock-pins/1"
     public static let hostLock1 = "host.lock/1"
     public static let hostLock2 = "host.lock/2"
     public static let hostLock3 = "host.lock/3"
@@ -458,7 +459,11 @@ public enum Capability {
         "cost/setLimits": "cost/1",
         "cost/state": "cost/1",
         "cycletime/history": "cycletime/1",
+        "daemon/lockFingerprint": "host.lock-pins/1",
         "daemon/lockReset": "host.lock/4",
+        "daemon/ownerLockPin": "host.lock-pins/1",
+        "daemon/ownerLockPins": "host.lock-pins/1",
+        "daemon/ownerLockUnpin": "host.lock-pins/1",
         "daemon/ping": "daemon/1",
         "daemon/policyState": "host.policy/1",
         "daemon/quit": "daemon/1",

@@ -37,6 +37,7 @@ func (d *Daemon) register() {
 	d.registerUserSetup()
 	d.registerRootSetup()
 	d.registerLockReset()
+	d.registerOwnerLockPins()
 	d.registerReceive()
 	d.registerSend()
 	On(d, wire.CallSetupPullWork, func(ctx context.Context, c *Client, _ wire.Empty) (wire.MachineSetupWork, error) {
