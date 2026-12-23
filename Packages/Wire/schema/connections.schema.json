@@ -2719,6 +2719,22 @@
       "required": ["scope", "connector", "grant", "request", "generation", "caller", "leader", "sealed"],
       "additionalProperties": false
     },
+    "UserConnectorCallApproval": {
+      "type": "object",
+      "description": "A one-time approval for one exact call to a user connector through the project leader (Ask policy). It names the acting identity, the tool and the destination. It is valid for that call alone. It holds no arguments or results.",
+      "properties": {
+        "id": { "type": "string" },
+        "connector": { "type": "string" },
+        "caller": { "type": "string", "description": "The person whose interactive session made the call." },
+        "operation": { "type": "string", "description": "The tool name." },
+        "destination": { "type": "string", "description": "The canonical destination the call names, when it names one." },
+        "status": { "type": "string", "enum": ["pending", "approved", "denied", "used", "expired"] },
+        "requested": { "$ref": "core.schema.json#/definitions/WireDate" },
+        "decided": { "$ref": "core.schema.json#/definitions/WireDate" }
+      },
+      "required": ["id", "connector", "caller", "operation", "status", "requested"],
+      "additionalProperties": false
+    },
     "UserConnectorGrant": {
       "type": "object",
       "description": "An owner-approved grant to call one user connector through the project leader machine. It binds the project, the connector's entry revision on that machine, the callers, the operations and the leader's key. It holds no credential. User connectors serve interactive sessions only.",
@@ -2756,7 +2772,8 @@
         "grants": { "type": "array", "items": { "$ref": "#/definitions/UserConnectorGrant" } },
         "scope": { "$ref": "workflows.schema.json#/definitions/ProjectDeliveryScope" },
         "leader": { "$ref": "#/definitions/UserConnectorLease" },
-        "refusals": { "type": "array", "description": "Why the leader refused calls lately, newest first. At most 64, none older than 90 days. Reasons only: no arguments, results or session names.", "items": { "$ref": "#/definitions/UserConnectorRefusal" } }
+        "refusals": { "type": "array", "description": "Why the leader refused calls lately, newest first. At most 64, none older than 90 days. Reasons only: no arguments, results or session names.", "items": { "$ref": "#/definitions/UserConnectorRefusal" } },
+        "approvals": { "type": "array", "items": { "$ref": "#/definitions/UserConnectorCallApproval" }, "description": "The newest call approvals, pending and past, at most 50." }
       },
       "required": ["revision", "grants"],
       "additionalProperties": false
@@ -2809,6 +2826,15 @@
         "reason": { "$ref": "#/definitions/UserConnectorRefusalReason" }
       },
       "required": ["project", "connector", "reason"],
+      "additionalProperties": false
+    },
+    "UserConnectorRelay": {
+      "type": "object",
+      "description": "projects/leaderCall: a sealed call to a user connector, signed by the calling machine for the leader machine. deliver.params is the text of one UserConnectorCall, as signed. The control plane checks its routing members and the caller, then hands it on unchanged. It cannot open the call and cannot change it.",
+      "properties": {
+        "deliver": { "$ref": "org.schema.json#/definitions/LockDelivery" }
+      },
+      "required": ["deliver"],
       "additionalProperties": false
     },
     "UserConnectorReply": {

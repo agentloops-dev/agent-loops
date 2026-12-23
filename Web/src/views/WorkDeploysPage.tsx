@@ -29,13 +29,17 @@ const asked = signal(0);
 const readAt = signal<number | undefined>(undefined);
 /** What is on screen came from this device's copy (#4930), until the machines answer. */
 const fromDevice = signal(false);
-const kept = "all";
+/** This device's copy is kept per project (#10253): Deploys reads the filter's project only. */
+/** The project the targets on screen were read for. */
+let readFor: string | undefined;
+const keptFor = (project: string | undefined) => project ?? "all";
 
 /** The machines that say their deploys' targets (`deploys.targets/1`). */
 const deployHosts = (store: Store) => store.hosts.value.filter((h) => hostAnswers(h.state) && store.has(h.id, Capability.deploysTargets1));
 
 async function load(store: Store) {
   const mine = asked.value;
+  const kept = keptFor(store.shownProject.peek());
   reading.value = true;
   try {
     if (targets.value === null) {
@@ -73,6 +77,12 @@ async function load(store: Store) {
 
 export function WorkDeploysPage({ store }: { store: Store }) {
   const hosts = deployHosts(store).map((h) => h.id).join(",");
+  // The filter's project (#10253): its ID goes on deploys/targets (project-scoped); another project's targets go when it changes.
+  const shown = store.shownProject.value;
+  useEffect(() => {
+    if (readFor !== undefined && readFor !== shown) { targets.value = null; asked.value++; }
+    readFor = shown;
+  }, [shown]);
   useEffect(() => { void load(store); }, [asked.value, hosts]);
   // Read again every minute, so a deploy that lands shows while the page is open.
   useEffect(() => {

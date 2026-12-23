@@ -480,10 +480,9 @@ struct RemoteActivityPage: View {
             RemoteStatusConnectors(personal: true)
         // A page of their own (#10054): This Mac's page has no Resources now.
         case .resources: ResourcesPage().staleBanner().paperGround()
-        case .runtimes: RuntimesView().paperGround()
-        case .secretsStatus: RemoteStatusSecretsPage(kind: .secrets).staleBanner().paperGround()
-        case .accountsStatus: RemoteStatusSecretsPage(kind: .accounts).staleBanner().paperGround()
-        case .environmentStatus: RemoteEnvironmentPage().staleBanner().paperGround()
+        case .runtimes, .secretsStatus, .accountsStatus, .environmentStatus:
+            // Pages of Settings now (#10260); a stale pick shows nothing and the sheet is the way in.
+            EmptyView()
         case .machine(let host): RemoteMachinePage(host: host).id(host).paperGround()
         case .achievements, .velocity, .cycletime:
             if let project = ProjectPick.wireProject(model.featuredProject), let name = model.shownProjectName {
@@ -497,10 +496,7 @@ struct RemoteActivityPage: View {
             } else {
                 NothingPickedPage()
             }
-        case .work:
-            if model.hasWorkProject {
-                WorkView(model: model).id(model.workLists.project?.id).staleBanner().paperGround()
-            }
+        case .work: RemoteWorkRoot()
         case .projectArtifact(let project, let ref, let name):
             if project == ProjectPick.wireProject(model.featuredProject) {
                 RemoteArtifactPage(project: project, ref: ref, name: name).id(item)

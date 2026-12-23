@@ -654,6 +654,18 @@ extension DaemonAPI {
         public var id: String { "\(at.timeIntervalSince1970)|\(connector)|\(tool ?? "")|\(reason)" }
     }
 
+    /// A one-time approval for one exact call to a user connector (Ask policy, #10277).
+    public struct UserConnectorCallApproval: Codable, Sendable, Identifiable {
+        public let id: String
+        public let connector: String
+        public let caller: String
+        public let operation: String
+        public let destination: String?
+        public let status: String
+        public let requested: Date
+        public let decided: Date?
+    }
+
     /// `projects/userGrants`: the owner's user connector grants, the leader now, and the calls it
     /// refused lately (newest first, at most 64, none older than 90 days).
     public struct UserConnectorGrants: Codable, Sendable {
@@ -661,6 +673,7 @@ extension DaemonAPI {
         public let grants: [UserConnectorGrant]
         public let leader: UserConnectorLease?
         public let refusals: [UserConnectorRefusal]?
+        public let approvals: [UserConnectorCallApproval]?
     }
 
     public struct ConnectorActionGrantSet: Codable, Sendable {

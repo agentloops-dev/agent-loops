@@ -12,7 +12,7 @@ import { macHostNoticeDetail, macHostNoticeTitle } from "../model/macHostNotice"
 import { Capability } from "../protocol/capabilities.generated";
 import { queryMatches, type SessionQuery } from "../model/sessionSearch";
 import { orderedFolders } from "../model/sidebar";
-import { pickChoices, wireProject } from "../model/projectPick";
+import { inProject, pickChoices, wireProject } from "../model/projectPick";
 export { orderedFolders };
 import { groupLabel, newSessionFolder, pinnedSessions, pinnedWorkflows, connectorsPlace, folderSessions, projectGroups, rememberedFolder, rememberFolder, sharedProjects, smartAgents, smartApprovals, type FolderKey, type ProjectGroup } from "../model/sidebar";
 import { pageReadAt } from "../model/lastUpdate";
@@ -153,7 +153,8 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
   // Quiet rows (#9839): the Mac's entries, then Pinned and Recent of every project (#10250).
   const readSince = pageReadAt(session.state.value, store.copyAt.value);
   const start = newSessionStart(store, folders, linkDown);
-  const connectors = groups[0] ? connectorsPlace(groups[0], store.macHostID.value, (h) => store.hostIsOnline(h)) : undefined;
+  const shownGroup = groups.find((g) => [g.main, ...g.others].some((p) => inProject(p.host.id, p.folder, store.shownProject.value))) ?? groups[0];
+  const connectors = shownGroup ? connectorsPlace(shownGroup, store.macHostID.value, (h) => store.hostIsOnline(h)) : undefined;
   const here = sectionOf(r);
   const entry = (icon: IconName, title: string, chosen: boolean, open: (() => void) | undefined, help = title) => (
     <div class="nav-item" key={title}>
@@ -180,14 +181,14 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
               value={search.value} onInput={(e) => (search.value = (e.currentTarget as HTMLInputElement).value)} />
           </div>
           {entry("messages-square", "Messages", workPage("messages"), () => go({ nav: "work", section: "messages" }))}
-          {entry("square-check", "Work", here === "work" && !workPage("messages") && !workPage("docs"), () => go({ nav: "work" }))}
+          {entry("square-check", "Work", here === "work" && !workPage("messages") && !workPage("docs") && !workPage("artifacts"), () => go({ nav: "work" }))}
           {entry("plug", "Connectors", !!r.mcp, connectors && !linkDown
             ? () => go({ host: connectors.host.id, folder: connectors.folder.folder.folder, mcp: true }) : undefined)}
           {entry("workflow", "Workflows", here === "workflows", () => go({ nav: "workflows" }))}
           {entry("server", "Machines", here === "machines", () => go({ nav: "machines" }))}
           {entry("chart-column", "Reports", here === "reports", () => go({ nav: "reports" }))}
           {/* The web has Docs where the Mac has Artifacts: its page today (#10250); a later slice changes it. */}
-          {entry("package", "Artifacts", workPage("docs"), () => go({ nav: "work", section: "docs" }))}
+          {entry("package", "Artifacts", workPage("artifacts"), () => go({ nav: "work", section: "artifacts" }))}
           <hr class="sidebar-rule" />
         </section>}
         {held && <div class="nav-item">

@@ -262,6 +262,16 @@ struct ProjectConnectorGrants: View {
                     }
                 }
             }
+            if let approvals = userGrants?.approvals, !approvals.isEmpty {
+                Text(ConnectorToolWords.callApprovalsTitle).appText(.fine).fontWeight(.semibold)
+                ForEach(approvals) { approval in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(approval.connector).fontWeight(.semibold)
+                        Text(ConnectorToolWords.callApprovalLine(approval)).appText(.fine)
+                            .foregroundStyle(approval.status == "pending" ? SharedInk.warning : .secondary)
+                    }
+                }
+            }
             if let refusals = userGrants?.refusals, !refusals.isEmpty {
                 Text(ConnectorToolWords.userRefusalsTitle).appText(.fine).fontWeight(.semibold)
                 ForEach(refusals.prefix(10)) { refusal in

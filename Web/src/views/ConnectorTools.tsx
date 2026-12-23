@@ -8,7 +8,7 @@ import type {
   ConnectorActionDestination, ConnectorActionGrant, ConnectorActionGrants, ConnectorToolLevel, MCPToolsAnswer, UserConnectorGrants,
 } from "../protocol/generated";
 import {
-  byDefault, capped, defaultToolLevel, eachTool, noTools, toolLevelHelp, toolLevels, toolLevelTitle, userGrantLine, userGrantRefusal, userGrantsTitle, userRefusalLine, userRefusalsTitle, writesChip, writesTitle,
+  byDefault, callApprovalLine, callApprovalsTitle, capped, defaultToolLevel, eachTool, noTools, toolLevelHelp, toolLevels, toolLevelTitle, userGrantLine, userGrantRefusal, userGrantsTitle, userRefusalLine, userRefusalsTitle, writesChip, writesTitle,
 } from "../model/connectorTools";
 
 const projectActions = [
@@ -99,7 +99,7 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
     return () => { active = false; };
   }, [store, project, sourceRevision]);
   const destinations = answer?.destinations ?? [];
-  if (!answer?.scope || !answer.person || (destinations.length === 0 && answer.grants.length === 0 && !userGrants?.grants.length && !userGrants?.refusals?.length)) {
+  if (!answer?.scope || !answer.person || (destinations.length === 0 && answer.grants.length === 0 && !userGrants?.grants.length && !userGrants?.approvals?.length && !userGrants?.refusals?.length)) {
     const problem = failure ?? readFailure;
     return problem ? <p class="small failure" role="alert">{problem}</p> : null;
   }
@@ -195,6 +195,19 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
               </div>
             );
           })}
+        </div>
+      </>}
+      {userGrants?.approvals && userGrants.approvals.length > 0 && <>
+        <h2 class="setup-heading">{callApprovalsTitle}</h2>
+        <div class="setup-card">
+          {userGrants.approvals.map((approval) => (
+            <div key={approval.id} class="setup-row">
+              <div class="grow">
+                <p class="strong">{approval.connector}</p>
+                <p class={approval.status === "pending" ? "small failure" : "quiet small"}>{callApprovalLine(approval)}</p>
+              </div>
+            </div>
+          ))}
         </div>
       </>}
       {userGrants?.refusals && userGrants.refusals.length > 0 && <>

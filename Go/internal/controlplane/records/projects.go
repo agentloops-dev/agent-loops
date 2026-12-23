@@ -55,8 +55,10 @@ type ProjectEventState struct {
 	UserGrants    []wire.UserConnectorGrant         `json:"userGrants,omitempty"`
 	// UserRefusals is why the leader refused calls lately (#10276): newest first, bounded in
 	// count and age. It holds reasons only, no arguments, results or session.
-	UserRefusals  []wire.UserConnectorRefusal    `json:"userRefusals,omitempty"`
-	ChatQuestions map[string]ProjectChatQuestion `json:"chatQuestions,omitempty"`
+	UserRefusals []wire.UserConnectorRefusal `json:"userRefusals,omitempty"`
+	// UserCallApprovals are the newest call approvals for user connectors (#10277), bounded.
+	UserCallApprovals []wire.UserConnectorCallApproval `json:"userCallApprovals,omitempty"`
+	ChatQuestions     map[string]ProjectChatQuestion   `json:"chatQuestions,omitempty"`
 }
 
 // ProjectChatQuestion is bounded by expiry. It contains provider references, not

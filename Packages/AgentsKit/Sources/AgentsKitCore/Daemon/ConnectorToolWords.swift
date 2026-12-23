@@ -48,6 +48,27 @@ public enum ConnectorToolWords {
         return parts.joined(separator: " · ")
     }
 
+    public static let callApprovalsTitle = "Call approvals"
+
+    /// One call approval's line: the acting identity, the tool, the destination and where it stands.
+    public static func callApprovalLine(_ approval: DaemonAPI.UserConnectorCallApproval) -> String {
+        var parts = [approval.caller, approval.operation]
+        if let destination = approval.destination { parts.append(destination) }
+        parts.append(callApprovalStatus(approval.status))
+        return parts.joined(separator: " · ")
+    }
+
+    public static func callApprovalStatus(_ status: String) -> String {
+        switch status {
+        case "pending": return "Waiting for your approval"
+        case "approved": return "Approved for this call"
+        case "denied": return "Denied"
+        case "used": return "Approved and used"
+        case "expired": return "Expired"
+        default: return status
+        }
+    }
+
     /// Why a grant cannot run now: it has ended, or the leader it names is not the leader.
     public static func userGrantRefusal(_ grant: DaemonAPI.UserConnectorGrant, in answer: DaemonAPI.UserConnectorGrants,
                                         now: Date = Date()) -> String? {

@@ -103,3 +103,19 @@ func TestRefusedUserCallsKeepTheNewestAndNothingOlderThanNinetyDays(t *testing.T
 		t.Fatalf("a 91-day-old refusal was shown: %d", got)
 	}
 }
+
+func TestUserConnectorGrantsListTheNewestCallApprovals(t *testing.T) {
+	t.Parallel()
+	s, project, _ := userGrantFixture()
+	state := *project.Events
+	for i := range userCallApprovalsMost + 5 {
+		state.UserCallApprovals = append(state.UserCallApprovals, wire.UserConnectorCallApproval{
+			ID: records.NewUUID(), Connector: "mail", Caller: "sam", Operation: "send", Status: "pending",
+			Requested: wire.DateOf(time.Unix(int64(i), 0))})
+	}
+	project.Events = &state
+	got := s.userConnectorGrants(project).Approvals
+	if len(got) != userCallApprovalsMost || got[len(got)-1].ID != state.UserCallApprovals[len(state.UserCallApprovals)-1].ID {
+		t.Fatalf("approvals = %d, want the newest %d", len(got), userCallApprovalsMost)
+	}
+}

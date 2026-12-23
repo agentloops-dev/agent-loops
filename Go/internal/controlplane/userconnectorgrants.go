@@ -30,8 +30,9 @@ const (
 	userGrantSignatureBytes  = 64
 	userGrantDigestBytesMost = 128
 	// userRefusalsMost and userRefusalsLife bound the refusals a project keeps (#10276).
-	userRefusalsMost = 64
-	userRefusalsLife = 90 * 24 * time.Hour
+	userRefusalsMost      = 64
+	userRefusalsLife      = 90 * 24 * time.Hour
+	userCallApprovalsMost = 50
 )
 
 func (m *Methods) userConnectorGrantMethod(ctx context.Context, method string, params json.RawMessage, from Caller) (any, error) {
@@ -66,6 +67,11 @@ func (s *Service) userConnectorGrants(project *records.Project) wire.UserConnect
 			out.Refusals = append(out.Refusals, r)
 		}
 	}
+	approvals := state.UserCallApprovals
+	if len(approvals) > userCallApprovalsMost {
+		approvals = approvals[len(approvals)-userCallApprovalsMost:]
+	}
+	out.Approvals = slices.Clone(approvals)
 	out.Scope = &wire.ProjectDeliveryScope{OrganisationId: state.Organisation, ProjectId: project.ID}
 	if lease := state.Lease; lease != nil && lease.Machine != "" && s.now().Before(lease.ExpiresAt) {
 		out.Leader = &wire.UserConnectorLease{Machine: lease.Machine, Generation: lease.Generation, ExpiresAt: wire.DateOf(lease.ExpiresAt)}

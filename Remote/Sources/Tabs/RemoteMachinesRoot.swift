@@ -22,11 +22,14 @@ private struct RemoteMachinesList: View {
     private var reading: Bool { readID != nil }
     @State private var failed = false
     @State private var readAt: Date?
+    @State private var find = ""
 
     var body: some View {
+        let query = find.trimmingCharacters(in: .whitespacesAndNewlines)
         let cards = model.people.open().map(RemoteNeedsYouCard.join)
         let groups = model.projectMachineGroups
-        let hosts = groups.project
+        let match: (MachineRef) -> Bool = { query.isEmpty || model.machineName($0).localizedStandardContains(query) }
+        let hosts = groups.project.filter(match)
 
         List {
             if !cards.isEmpty {
@@ -37,7 +40,10 @@ private struct RemoteMachinesList: View {
             if failed, !model.isStale {
                 failure
             }
-            if hosts.isEmpty, readAt == nil, !failed {
+            if hosts.isEmpty, !query.isEmpty, !groups.project.isEmpty {
+                Text("No machines match.").appText(.supporting).foregroundStyle(Paper.tertiary)
+                    .listRowBackground(Color.clear)
+            } else if hosts.isEmpty, readAt == nil, !failed {
                 PageFirstLoad(.rows, reading: "Reading machines…")
             } else if hosts.isEmpty, !failed || readAt != nil {
                 empty
@@ -47,7 +53,7 @@ private struct RemoteMachinesList: View {
             if !groups.others.isEmpty || !model.machinesMaking.isEmpty || model.machinesBeingMade > 0 {
                 Section {
                     DisclosureGroup(isExpanded: $showsOthers) {
-                        rows(groups.others)
+                        rows(groups.others.filter(match))
                         makingRows
                     } label: {
                         PaperRow("Other machines",
@@ -64,6 +70,7 @@ private struct RemoteMachinesList: View {
             }
         }
         .remoteQuietRows()
+        .searchable(text: $find, prompt: "Find machines")
         .phoneRoot(PhoneTabs.Tab.machines.title)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

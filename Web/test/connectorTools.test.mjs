@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./load.mjs";
 
-const { byDefault, capped, defaultToolLevel, toolLevelOrder, toolLevelTitle, userGrantLine, userGrantRefusal, userRefusalLine } = await load("src/model/connectorTools.ts");
+const { byDefault, capped, defaultToolLevel, toolLevelOrder, toolLevelTitle, userGrantLine, userGrantRefusal, callApprovalLine, userRefusalLine } = await load("src/model/connectorTools.ts");
 
 test("a tool's default is Ask when it writes and Allow when it reads, never under a cap (#4099)", () => {
   assert.equal(defaultToolLevel({ name: "a", writes: true, level: "ask" }, undefined), "ask");
@@ -35,4 +35,10 @@ test("a refused call says why in plain words (#10276)", () => {
   assert.equal(userRefusalLine({ at, connector: "notes", tool: "read", reason: "ended" }), "2026-12-01 · notes · read · The grant had ended.");
   assert.match(userRefusalLine({ at, connector: "notes", reason: "wrong-leader" }), /^2026-12-01 · notes · This machine was not the project leader/);
   assert.match(userRefusalLine({ at, connector: "notes", reason: "other" }), /not from a chat session/);
+});
+
+test("a call approval names the identity, the tool, the destination and where it stands (#10277)", () => {
+  const base = { id: "a", connector: "mail", caller: "ann", operation: "send", status: "pending", requested: 1 };
+  assert.equal(callApprovalLine(base), "ann · send · Waiting for your approval");
+  assert.equal(callApprovalLine({ ...base, destination: "bob@example.com", status: "used" }), "ann · send · bob@example.com · Approved and used");
 });

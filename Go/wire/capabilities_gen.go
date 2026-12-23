@@ -239,6 +239,7 @@ const CapProjectsConnectorActions1 = "projects.connector-actions/1"
 const CapProjectsConnectors1 = "projects.connectors/1"
 const CapProjectsRepository1 = "projects.repository/1"
 const CapProjectsSessions1 = "projects.sessions/1"
+const CapProjectsUserConnectorCalls1 = "projects.user-connector-calls/1"
 const CapProjectsUserConnectors1 = "projects.user-connectors/1"
 const CapProjects1 = "projects/1"
 const CapProvidersAws1 = "providers.aws/1"
@@ -649,6 +650,7 @@ var HostCapabilities = pairs([][2]string{
 	{"preferences/set", "preferences/1"},
 	{"presence/report", "presence/1"},
 	{"processes/list", "processes/1"},
+	{"projects/leaderUserCall", "projects.user-connector-calls/1"},
 	{"providers/aws", "providers.carry/11"},
 	{"providers/carry", "providers.carry/13"},
 	{"providers/forget", "providers.carry/1"},
@@ -1158,6 +1160,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"projects/checkAction", "projects.connector-actions/1"},
 	{"projects/connectors", "projects.connectors/1"},
 	{"projects/joined", "projects/1"},
+	{"projects/leaderCall", "projects.user-connector-calls/1"},
 	{"projects/list", "projects/1"},
 	{"projects/recordUserRefusal", "projects.user-connectors/1"},
 	{"projects/remove", "projects/1"},

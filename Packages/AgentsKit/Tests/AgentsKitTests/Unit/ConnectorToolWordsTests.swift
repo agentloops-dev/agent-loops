@@ -52,4 +52,10 @@ struct ConnectorToolWordsTests {
         #expect(lines[0].hasSuffix("notes · read · The grant had ended."))
         #expect(lines[1].contains("not from a chat session"))
     }
+
+    @Test func aCallApprovalNamesTheIdentityToolAndDestination() throws {
+        let approval = try JSONDecoder().decode(DaemonAPI.UserConnectorCallApproval.self, from: Data(
+            #"{"id":"a","connector":"mail","caller":"ann","operation":"send","destination":"bob@example.com","status":"pending","requested":788000000}"#.utf8))
+        #expect(ConnectorToolWords.callApprovalLine(approval) == "ann · send · bob@example.com · Waiting for your approval")
+    }
 }

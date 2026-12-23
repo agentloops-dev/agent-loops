@@ -9,7 +9,7 @@ import { useSignal } from "@preact/signals";
 import { type ComponentChildren } from "preact";
 import type { Store } from "../model/store";
 import { go, route, sectionOf } from "../route";
-import { artifactPolicyPage, gated, groupedPages, machinePages, navPages, openPage, pagesShown, sectionsShown,
+import { artifactPolicyPage, gated, groupedPages, machinePages, navPages, openPage, pagesShown, sectionsShown, workTabPages,
   type NavPage, type NavSection, pageRoute, routePageID, railSectionKeys, sectionTitle } from "../model/nav";
 import { adminOf, adminsOnly } from "../model/console";
 import { hostAnswers } from "../model/capabilities";
@@ -28,11 +28,13 @@ import { WorkReleasePage } from "./WorkRelease";
 import { WorkNext } from "./WorkNext";
 import { WorkDeploysPage } from "./WorkDeploysPage";
 import { DocPage, DocsList } from "./Docs";
+import { ArtifactsPage } from "./ArtifactsPage";
 import { ConversationPage, MessagesList } from "./Messages";
 import { MachinePage } from "./MachinePage";
 import { runningLineOf } from "../model/machineSessions";
 import { machineNeed, machineNeedLine } from "./OfflineStrip";
 import { MachinesList } from "./MachinesList";
+import { ProjectMachines } from "./ProjectMachines";
 import { listedMachines } from "../model/machineList";
 import { MachineRow, MakingRow } from "./MachineRow";
 import { machineShownStatus } from "../model/machineSetup";
@@ -46,7 +48,12 @@ import { SecretsPage } from "./SecretsPage";
 import { EnvironmentPage } from "./EnvironmentPage";
 import { AccountsPage } from "./AccountsPage";
 import { statusHelp, useUserScopeStatus } from "./StatusSecrets";
-import { WorkflowRow } from "./WorkflowRow";
+import { ListPage } from "./ListPage";
+import { byName, listEmptyWords } from "../model/listPage";
+import { inProject } from "../model/projectPick";
+import { orderedFolders } from "../model/sidebar";
+import { newWorkflowPrompt, workflowKind, workflowListedLive, workflowState } from "../model/workflows";
+import { offerStart } from "./NewAgent";
 import { BackToList } from "./BackToList";
 import { PageTitle, PersonMenu, SearchBox } from "./TopBar";
 import { pageCrumbs, type Crumb } from "../model/crumbs";
@@ -164,7 +171,8 @@ export function SectionPage({ store, section, down }: {
   const making = section === "machines" ? makingRows(store.machinesMaking.value, store.providers.list.value, store.hosts.value,
     store.providers.pools.value.map((p) => p.name)) : [];
   const needs = section === "machines" ? machinesNeedingYou(store) : new Set<string>();
-  const list = pagesShown(section, admin, open?.id, more).map((page) =>
+  // Work is one page with tabs (#10253): no list of its pages beside it.
+  const list = (section === "work" ? [] : pagesShown(section, admin, open?.id, more)).map((page) =>
     page.draw.kind === "machine" && needs.has(page.draw.host) ? { ...page, group: "Needs you" } : page);
   if (needs.size) list.sort((a, b) => Number(b.group === "Needs you") - Number(a.group === "Needs you"));
   const registering = useSignal(false);
@@ -279,14 +287,22 @@ export function PageView({ store, page, down, section = sectionOfPage(page) }: {
   if (!gated(page, admin) && page.draw.kind === "settings") return <SettingsPage store={store} down={down} />;
   // A page under another (#5178) names that page in its breadcrumb: Reports › Delivery › Builds.
   const parent = page.under ? navPages[section].find((p) => p.id === page.under) : undefined;
+  // A tab's list is under Work's one title and its tab bar (#10253); an item's page keeps its own title and trail.
+  const tab = section === "work" && workTabPages().some((t) => t.id === page.id) && !(route.value.item && route.value.section === page.id);
   return (
-    <Framed title={page.draw.kind === "report" ? lensTitle(navPages[section].find((p) => p.id === page.tabOf)?.title ?? page.title, lensAsked(route.value.query), lensName.value) : page.title} section={section} parent={parent && { title: parent.title, to: { nav: section, section: parent.id } }}>
+    <Framed title={tab ? sectionTitle("work") : page.draw.kind === "report" ? lensTitle(navPages[section].find((p) => p.id === page.tabOf)?.title ?? page.title, lensAsked(route.value.query), lensName.value) : page.title} section={section} parent={parent && { title: parent.title, to: { nav: section, section: parent.id } }}>
+      {tab && <WorkTabs current={page.id} />}
       {gated(page, admin) ? <p class="hint">{admin === null ? "Loading…" : roleProblemOf(store) ?? adminsOnly}</p>
         : page.draw.kind === "console" ? <ConsoleSection store={store} id={page.draw.id} down={down} />
         : page.draw.kind === "report" ? <ReportsPage store={store} section={page.draw.section} down={down} />
         : page.draw.kind === "builds" ? <BuildsPage store={store} down={down} />
         : page.draw.kind === "delivery" ? <DeliveryPage store={store} down={down} />
-        : page.draw.kind === "machines" ? (admin === true ? <><MachinesList store={store} /><h2 class="section-head">Everyone’s machines</h2><MachinesPage store={store} down={down} /></> : <MachinesList store={store} />)
+        : page.draw.kind === "machines" ? (<>
+          <ProjectMachines store={store} />
+          {/* Every machine, with its filters and Start, Stop and Delete for many at once (#5285): the project's list above is the page's. */}
+          <h2 class="section-head">All machines</h2><MachinesList store={store} />
+          {admin === true && <><h2 class="section-head">Everyone’s machines</h2><MachinesPage store={store} down={down} /></>}
+        </>)
         : page.draw.kind === "workflows" ? <AllWorkflows store={store} down={down} />
         // An item of a list Work no longer has (#/work/milestone/<ref>, #3878) opens the Work default's list.
         : page.draw.kind === "work" ? (route.value.item && route.value.section === page.id
@@ -307,10 +323,24 @@ export function PageView({ store, page, down, section = sectionOfPage(page) }: {
         : page.draw.kind === "docs" ? (route.value.item
           ? <DocPage key={route.value.item} store={store} docRef={route.value.item} />
           : <DocsList store={store} />)
+        : page.draw.kind === "artifacts" ? <ArtifactsPage store={store} />
         : page.draw.kind === "messages" ? (route.value.item
           ? <ConversationPage key={route.value.item} store={store} conversationKey={route.value.item} />
           : <MessagesList store={store} />) : null}
     </Framed>
+  );
+}
+
+/** Work's tab bar (#10253), as the Mac's: Next, Issues, Pull requests, Releases and Deploys. A tab keeps the filter's project, which is
+ * the store's and not the address's. */
+function WorkTabs({ current }: { current: string }) {
+  return (
+    <div class="tabs" role="tablist" aria-label="Work">
+      {workTabPages().map((p) => (
+        <button key={p.id} type="button" role="tab" aria-selected={p.id === current} class={p.id === current ? "on" : ""}
+          onClick={() => go(pageRoute("work", p))}>{p.title}</button>
+      ))}
+    </div>
   );
 }
 
@@ -334,35 +364,35 @@ function Framed({ title, section, parent, children }: { title: string; section: 
   );
 }
 
-/** Every folder's workflows in one list, by folder: the same rows as each folder's Workflows fold. */
+/** The shown project's workflows on the list page pattern (#10252, epic #10005), as the Mac's Workflows (#10015): Find, a
+ * table of Name, Kind (what fires it) and State (On or Off), and + New Workflow…, which fills in an agent's form in the
+ * project's folder, as the web has no Project Settings to edit workflows in. A row opens the workflow's page. */
 function AllWorkflows({ store, down }: { store: Store; down: boolean }) {
-  const hosts = store.hosts.value;
-  const folders = hosts.flatMap((host) => (store.folders.value[host.id] ?? [])
-    .filter((f) => f.folder.archivedAt === undefined).map((folder) => ({ host, folder })));
-  const several = hosts.length > 1;
-  const key = folders.filter(({ host }) => hostAnswers(host.state)).map(({ host, folder }) => `${host.id}|${folder.folder.folder}`).join(",");
+  const shown = store.shownProject.value;
+  const folders = orderedFolders(store.hosts.value, store.folders.value, store.macHostID.value)
+    .filter(({ host, folder }) => inProject(host.id, folder, shown));
+  const here = folders.filter(({ host }) => hostAnswers(host.state));
+  const key = here.map(({ host, folder }) => `${host.id}|${folder.folder.folder}`).join(",");
   // Held while the page is open, and let go when it closes, as a folder's fold holds its list (#291).
   useEffect(() => {
-    const held = folders.filter(({ host }) => hostAnswers(host.state));
-    for (const { host, folder } of held) store.holdWorkflows(host.id, folder.folder.folder);
-    return () => { for (const { host, folder } of held) store.releaseWorkflows(host.id, folder.folder.folder); };
+    for (const { host, folder } of here) store.holdWorkflows(host.id, folder.folder.folder);
+    return () => { for (const { host, folder } of here) store.releaseWorkflows(host.id, folder.folder.folder); };
   }, [key]);
-  const groups = folders.map(({ host, folder }) => ({ host, folder, list: store.folderWorkflows(host.id, folder.folder.folder) }))
-    .filter((g) => g.list.length > 0);
-  if (groups.length === 0) return <p class="hint">No workflows yet. A workflow is a file in a folder's .agents/workflows.</p>;
+  const rows = here.flatMap(({ host, folder }) => store.folderWorkflows(host.id, folder.folder.folder)
+    .filter((s) => s.scope !== "user" && workflowListedLive(s))
+    .map((s) => ({ id: `${host.id}\n${folder.folder.folder}\n${s.workflow.workflowID}`, name: s.workflow.name,
+      kind: workflowKind(s.workflow), state: workflowState(s)})));
+  const name = store.shownProjectName.value;
+  const start = folders[0];
+  const add = start && !down ? () => {
+    const why = offerStart(store, start.host.id, start.folder.folder.folder, { prompt: newWorkflowPrompt, worktree: undefined });
+    if (why) void ask(why);
+  } : undefined;
   return (
-    <>
-      {groups.map(({ host, folder, list }) => (
-        <section key={`${host.id}|${folder.folder.folder}`} class="all-workflows">
-          <h2 class="section-head">{several ? `${host.name}: ${folder.name}` : folder.name}</h2>
-          {list.map((summary) => (
-            <WorkflowRow key={summary.workflow.workflowID} store={store} host={host.id} summary={summary}
-              disabled={down || !hostAnswers(host.state)} chosen={false}
-              onPick={() => go({ host: host.id, folder: folder.folder.folder, workflow: summary.workflow.workflowID })} />
-          ))}
-        </section>
-      ))}
-    </>
+    <ListPage title="Workflows" findPrompt="Find workflows" addTitle="New Workflow…"
+      addHelp={start ? "Start an agent that writes a workflow in this project's .agents/workflows" : "This project has no folder here"}
+      emptyMessage={listEmptyWords("workflows", name, false)} noMatchesMessage={listEmptyWords("workflows", name, true)}
+      rows={byName(rows)} add={add}
+      open={(id) => { const [host, folder, workflow] = id.split("\n"); go({ host: host!, folder: folder!, workflow: workflow! }); }} />
   );
 }
-

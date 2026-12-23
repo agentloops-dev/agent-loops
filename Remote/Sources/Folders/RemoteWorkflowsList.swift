@@ -18,13 +18,7 @@ struct RemoteWorkflowsList: View {
 
     var body: some View {
         let folders = model.shownFolders
-        Group {
-            if inPadPage {
-                list.searchable(text: $search, prompt: "Search in Workflows")
-            } else {
-                list
-            }
-        }
+        list
         .remoteQuietRows()
         .phoneList()
         .navigationTitle(PhoneTabs.Section.workflows.rawValue)
@@ -40,42 +34,33 @@ struct RemoteWorkflowsList: View {
 
     private var list: some View {
         let folders = model.shownFolders
-        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        let groups = WorkflowsSectionList.groups(folders.map { ($0.key, $0.name) }) {
-            let rows = model.work.workflows(in: $0.folder)
-            return query.isEmpty ? rows : rows.filter { $0.workflow.name.localizedStandardContains(query) }
-        }
-
-        return List {
-            if failed { failure }
-            if groups.isEmpty {
-                if readAt == nil, !failed {
-                    PageFirstLoad(.rows, reading: "Reading workflows…")
-                        .listRowBackground(Color.clear)
-                } else if readAt != nil {
-                    if query.isEmpty {
-                        PageEmpty("No workflows", icon: icon, line: "This project has no active workflows.")
-                            .listRowBackground(Color.clear)
-                    } else {
-                        PageEmpty("No matches", icon: "magnifyingglass",
-                                  line: "Try a different workflow name.")
-                            .listRowBackground(Color.clear)
-                    }
+        let projects = model.shownProject.map { key in
+            folders.map {
+                MainWindowWorkflows.Project(key: key, name: model.shownProjectName ?? $0.name,
+                                            folder: $0.key, workflows: model.work.workflows(in: $0.key.folder))
+            }
+        } ?? []
+        let found = MainWindowWorkflows.rows(projects, filter: nil)
+        let byID = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let rows = found.map { PaperListPageRow(id: $0.id, name: $0.name, kind: $0.kind, state: $0.state, projects: []) }
+        let name = model.shownProjectName
+        return PaperListPage(
+            findPrompt: "Find workflows", addTitle: "New Workflow…",
+            emptyMessage: readAt == nil && !failed ? "Reading workflows…"
+                : name.map { LocalizedStringKey("No workflows in \($0).") } ?? "No workflows.",
+            noMatchesMessage: name.map { LocalizedStringKey("No workflows match in \($0).") } ?? "No workflows match.",
+            rows: rows, find: $search,
+            link: { id, label in
+                if let row = byID[id] {
+                    PlaceLink(place: .page(.workflow(row.workflowID, in: row.folder))) { label }
                 }
-            }
-            ForEach(groups, id: \.folder) { group in
-                Section(group.title) {
-                    ForEach(group.rows) { workflow in
-                        PlaceLink(place: .page(.workflow(workflow.id, in: group.folder))) {
-                            row(workflow, in: group.folder)
-                        }
-                    }
-                }
-            }
-            if readID != nil, readAt != nil || !groups.isEmpty {
-                PageUpdating().listRowBackground(Color.clear)
-            }
-        }
+            },
+            top: {
+                if failed { failure }
+                if readID != nil, readAt != nil || !rows.isEmpty { PageUpdating() }
+            },
+            // A workflow is a file in the project's folder on a Mac: it is added there.
+            add: nil)
     }
 
     private var failure: some View {
@@ -90,27 +75,6 @@ struct RemoteWorkflowsList: View {
         }
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
-    }
-
-    private func row(_ summary: WorkflowSummary, in folder: FolderKey) -> some View {
-        let workflow = summary.workflow
-        let trigger = workflow.problem?.message ?? workflow.triggers.first?.summary ?? Workflow.byHandSummary
-        let last = model.work.workflowRuns(workflow.workflowID, in: folder.folder).first
-        let outcome = last?.report?.outcome.heading ?? last?.endedReason?.summary ?? summary.lastOutcome?.summary
-        let dot = RowDot.workflow(summary)
-        let state = RowDot.workflowWords(summary)
-        let detail = (summary.isEnabled || dotRows) ? [trigger, outcome].compactMap { $0 }.joined(separator: " · ") : "Off"
-        let time = (summary.nextFireAt ?? summary.lastFiredAt)?.formatted(date: .omitted, time: .shortened) ?? "–"
-        return PaperRow(workflow.name, detail: detail, size: typeSize.isAccessibilitySize ? .reading : .list,
-                        state: dotRows ? state : nil, trailingWords: time, titleLines: typeSize.isAccessibilitySize ? 3 : 1,
-                        dot: dot) {
-            WorkflowMark(summary: summary)
-        } trailing: {
-            if !dotRows { PaperRowTime(text: time) }
-        } footer: {
-            EmptyView()
-        }
-        .help(dotRows ? "\(state)\n\(summary.rowHelp)" : summary.rowHelp)
     }
 
     private struct ReadScope: Equatable {

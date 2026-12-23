@@ -1,5 +1,5 @@
 // The words for Allow, Ask or Off on a connector's tools (#4099), as the window's ConnectorToolWords.
-import type { ConnectorToolLevel, MCPToolRow, UserConnectorGrant, UserConnectorGrants, UserConnectorRefusal } from "../protocol/generated";
+import type { ConnectorToolLevel, MCPToolRow, UserConnectorCallApproval, UserConnectorGrant, UserConnectorGrants, UserConnectorRefusal } from "../protocol/generated";
 import { fromWireDate } from "../protocol/dates";
 
 export const toolLevels: ConnectorToolLevel[] = ["allow", "ask", "off"];
@@ -91,4 +91,24 @@ export function userRefusalReason(reason: string): string {
 export function userRefusalLine(refusal: UserConnectorRefusal): string {
   const name = refusal.tool === undefined ? refusal.connector : `${refusal.connector} · ${refusal.tool}`;
   return `${fromWireDate(refusal.at).toISOString().slice(0, 10)} · ${name} · ${userRefusalReason(refusal.reason)}`;
+}
+
+export const callApprovalsTitle = "Call approvals";
+
+export function callApprovalStatus(status: UserConnectorCallApproval["status"]): string {
+  switch (status) {
+    case "pending": return "Waiting for your approval";
+    case "approved": return "Approved for this call";
+    case "denied": return "Denied";
+    case "used": return "Approved and used";
+    case "expired": return "Expired";
+  }
+}
+
+/** One call approval's line: the acting identity, the tool, the destination and where it stands. */
+export function callApprovalLine(approval: UserConnectorCallApproval): string {
+  const parts = [approval.caller, approval.operation];
+  if (approval.destination !== undefined) parts.push(approval.destination);
+  parts.push(callApprovalStatus(approval.status));
+  return parts.join(" · ");
 }

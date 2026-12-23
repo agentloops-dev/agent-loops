@@ -236,3 +236,8 @@ a.work-row { box-sizing: border-box; text-decoration: none; color: inherit; }
   .work-item-row .work-row-head:has(.work-row-number) { flex-wrap: nowrap; }
   .work-item-row .work-row-head:has(.work-row-number) .work-title { flex-basis: auto; }
 }
+
+/* The list page pattern (#10252): Find and one + button above a table of Name, Kind and State. */
+.list-page-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+.list-page-bar input[type="search"] { flex: 1 1 160px; min-width: 0; max-width: 24rem; }
+.list-page-table tr.opens { cursor: pointer; }
