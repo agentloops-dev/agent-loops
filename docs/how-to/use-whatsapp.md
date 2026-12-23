@@ -96,7 +96,7 @@ admins, who send the request on to the person. See [Channels](../reference/chann
 
 ## Add the connector
 
-1. Put the values in your secrets, in **Settings ▸ You ▸ Secrets** on Mac or **Status ▸ Secrets** on the Remote and web: `WHATSAPP_TOKEN` (the system
+1. Put the values in your secrets, in **Settings ▸ You ▸ Secrets**: `WHATSAPP_TOKEN` (the system
    user's token), `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET` and
    `WHATSAPP_VERIFY_TOKEN`. When the webhook is not to listen on `127.0.0.1:8797`, also set
    `WHATSAPP_WEBHOOK_ADDR`.

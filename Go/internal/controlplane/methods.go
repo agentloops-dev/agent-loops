@@ -482,8 +482,8 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		}
 		return m.listProjectForgeAll(ctx, &request, from)
 	case "forge/projectApprove", "forge/projectAssign", "forge/projectCancelAutoMerge", "forge/projectChecks", "forge/projectClose", "forge/projectComment", "forge/projectDiff",
-		"forge/projectIssue", "forge/projectIssues", "forge/projectLabel", "forge/projectLabels", "forge/projectLog", "forge/projectMerge",
-		"forge/projectPull", "forge/projectPulls", "forge/projectReady", "forge/projectRelease", "forge/projectReleases", "forge/projectRequestChanges", "forge/projectRerun":
+		"forge/projectHold", "forge/projectIssue", "forge/projectIssues", "forge/projectLabel", "forge/projectLabels", "forge/projectLog", "forge/projectMerge",
+		"forge/projectPriority", "forge/projectPull", "forge/projectPulls", "forge/projectReady", "forge/projectRelease", "forge/projectReleases", "forge/projectRequestChanges", "forge/projectRerun":
 		return m.projectForgeMethod(ctx, method, params, from)
 	case wire.CallProjectsActionGrants.Name, wire.CallProjectsSetActionGrant.Name:
 		return m.connectorGrantMethod(ctx, method, params, from)
@@ -1749,6 +1749,9 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 			return nil, err
 		}
 		return m.s.hostUserGrants(ctx, host, scope)
+	case wire.CallProjectsRecordCallApproval.Name:
+		// The leader machine's call approval for a user connector tool that needs Ask (#10284).
+		return m.s.recordCallApprovalFrom(ctx, host, params)
 	case wire.CallProjectsLeaderCall.Name:
 		// A sealed user connector call for the project leader machine (#10246): relayed, never read.
 		relay, err := require[wire.UserConnectorRelay](params, "UserConnectorRelay")

@@ -25,7 +25,9 @@ var projectForgeMethods = map[string]string{
 	"forge/projectLabel":           "forge/label",
 	"forge/projectLabels":          "forge/labels",
 	"forge/projectLog":             "forge/log",
+	"forge/projectHold":            "forge/hold",
 	"forge/projectMerge":           "forge/merge",
+	"forge/projectPriority":        "forge/priority",
 	"forge/projectPull":            "forge/pull",
 	"forge/projectPulls":           "forge/pulls",
 	"forge/projectReady":           "forge/ready",
@@ -139,6 +141,10 @@ func projectForgeNoReply(operation string) error {
 		return fail(storeUnavailable, "The forge executor did not confirm whether it submitted the review.")
 	case wire.CallForgeAssign.Name:
 		return fail(storeUnavailable, "The forge executor did not confirm whether it changed the assignees.")
+	case wire.CallForgePriority.Name:
+		return fail(storeUnavailable, "The forge executor did not confirm whether it set the priority.")
+	case wire.CallForgeHold.Name:
+		return fail(storeUnavailable, "The forge executor did not confirm whether it changed the hold.")
 	case wire.CallForgeMerge.Name:
 		return fail(storeUnavailable, "The forge executor did not confirm whether it requested a merge.")
 	case wire.CallForgeRerun.Name:
@@ -168,7 +174,8 @@ func (s *Service) routeProjectWork(ctx context.Context, project *records.Project
 		operation == wire.CallForgeRelease.Name || operation == wire.CallForgeReleases.Name ||
 		operation == wire.CallForgeApprove.Name || operation == wire.CallForgeRequestChanges.Name || operation == wire.CallForgeAssign.Name ||
 		operation == wire.CallForgeDiff.Name || operation == wire.CallForgeLog.Name || operation == wire.CallForgeMerge.Name || operation == wire.CallForgeRerun.Name ||
-		operation == wire.CallForgeCancelAutoMerge.Name || operation == wire.CallForgeReady.Name {
+		operation == wire.CallForgeCancelAutoMerge.Name || operation == wire.CallForgeReady.Name ||
+		operation == wire.CallForgePriority.Name || operation == wire.CallForgeHold.Name {
 		return projectForgeDestination{}, "", notFound(method)
 	}
 	repository, err := projectForgeRepository(project, scope, operation)

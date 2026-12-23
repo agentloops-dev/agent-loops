@@ -26,7 +26,7 @@ import { Icon } from "./Icon";
 
 function open(item: Pick<Item, "id"> | string | null): void {
   const ref = typeof item === "string" ? item : item?.id;
-  go(ref ? { nav: "status", section: "environment", item: ref } : { nav: "status", section: "environment" });
+  go(ref ? { nav: "settings", section: "environment", item: ref } : { nav: "settings", section: "environment" });
 }
 
 /** ~/.agents/env as the person's settings keep it, for an edit of one line: the environment part's text, or, before the
@@ -240,7 +240,7 @@ export function EnvironmentPage({ store, down }: { store: Store; down: boolean }
       )}
       {asSecret.value !== null && (
         <SecretSheet store={store} replacing={null} suggested={asSecret.value} close={() => { asSecret.value = null; }}
-          saved={(name) => go({ nav: "status", section: "secrets", item: name })} />
+          saved={(name) => go({ nav: "settings", section: "secrets", item: name })} />
       )}
     </div>
   );
