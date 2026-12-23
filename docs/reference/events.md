@@ -459,10 +459,18 @@ Mac's own control plane.
 - **The bus log** is the last 100,000 envelopes (with their sealed data) of each person's bus,
   at most 1 GiB and 90 days of them, for dedupe and the Events page; the hourly sweep deletes
   the older ones, and removing the person deletes them all (#6671). A person's client
-  reads it with `bus/log` (#4732): envelopes only, without the sealed data, newest first, at
+  reads it with `bus/log` (#4732), which `events/log` replaces for the Events page (#10379):
+  envelopes only, without the sealed data, newest first, at
   most 500 at a time (100 by default), narrowed by `provider`, `type` (a name or `noun.*`)
   and `topic`; `next` is where the next page back starts (`before`). It reads at most 2,000
   envelopes per call, so a narrow filter can answer with few events and a `next`.
+- **`events/log` (#10379)** is what the Events page reads. It merges two logs, newest first by
+  time, in one page: the project event log (`v1/project-events/`; the projects the person owns,
+  or every project for an admin; the connector events, with the connection's provider and the
+  project as the topic) and the old bus log's envelopes that the 90-day sweep has not aged
+  out. Each entry from the old bus log is marked `older`, and the web page says "old log" on
+  its row. Nothing is dropped: an envelope in `v1/bus/` shows until the sweep deletes it. It
+  has the same narrowing, page size and `next` as `bus/log`, and gives no data.
 - **Deliver.** A machine says its subscriptions (`bus/subscribe`: `provider`, `type`, a name
   or `noun.*`, `topics` and `subject`) to the copy that holds it, again after each connect
   and a short time after each change. `wait_for_event` and a workflow's `on:` make them
@@ -808,7 +816,7 @@ The Mac has no Events page (#10025): its events still drive waits and workflows,
 still records them and the audit history, and the Remote and the web page show them.
 
 The web page's Events (Status ▸ Events) shows every event, newest first, grouped by day:
-every host's log and the bus log, the provider, type and topic menus, the ref under each
+every host's log, the project event log and the old bus log (`events/log`, #10379), the provider, type and topic menus, the ref under each
 row, and **Copy ref** in a row's sheet.
 
 On the iPhone and iPad, **Events** is a row under the folder list. It shows the same rows

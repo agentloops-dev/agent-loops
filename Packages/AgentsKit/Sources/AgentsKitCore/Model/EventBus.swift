@@ -69,9 +69,57 @@ public extension DaemonAPI {
             self.hasMore = hasMore
         }
     }
+
+    /// `events/log` (#10379): a page of the events the person may see, newest first, narrowed
+    /// by the envelope's provider, type (a name or `noun.*`) and topic.
+    struct EventLogQuery: Codable, Sendable, Hashable {
+        public var before: String?
+        public var limit: Int?
+        public var provider: String?
+        public var type: String?
+        public var topic: String?
+
+        public init(before: String? = nil, limit: Int? = nil, provider: String? = nil, type: String? = nil,
+                    topic: String? = nil) {
+            self.before = before
+            self.limit = limit
+            self.provider = provider
+            self.type = type
+            self.topic = topic
+        }
+    }
+
+    /// One row of `events/log`: an envelope, and whether it is from the old bus log
+    /// (`v1/bus/`), which the control plane keeps until its 90-day sweep ages it out.
+    struct EventLogEntry: Codable, Sendable, Hashable {
+        public var event: BusEvent
+        public var older: Bool?
+
+        public init(event: BusEvent, older: Bool? = nil) {
+            self.event = event
+            self.older = older
+        }
+    }
+
+    /// `events/log`'s answer: entries newest first, and where the next page back starts.
+    struct EventLogPage: Codable, Sendable, Hashable {
+        public var events: [EventLogEntry]
+        public var next: String?
+        public var hasMore: Bool
+
+        public init(events: [EventLogEntry], next: String? = nil, hasMore: Bool) {
+            self.events = events
+            self.next = next
+            self.hasMore = hasMore
+        }
+    }
 }
 
 public extension DaemonAPI.Method {
+    /// `EventLogQuery` → `EventLogPage` (#10379): the Events page's list of the project event log
+    /// and the old bus log's envelopes that are still kept.
+    static let eventLog = "events/log"
+
     /// `BusLogQuery` → `BusLogPage` (#4732): the Events page's list of every machine.
     static let busLog = "bus/log"
 }

@@ -1,7 +1,8 @@
-// The Events page reads the bus (#4732, spec 4724-event-bus, "Where agents and people use it"):
-// every host's own log, with its sentences and consequences, and the person's bus log for what
+// The Events page reads the event log (#4732, #10379): every host's own log, with its sentences
+// and consequences, and the control plane's `events/log` (the project event log, and the old bus log's
+// envelopes still kept, which it marks) for what
 // no listed host has, by the event's ref. The same rules as the window's `AgentsModel.shownEvents`.
-import type { BusEvent, BusLogQuery, Event } from "../protocol/generated";
+import type { BusEvent, EventLogQuery, Event } from "../protocol/generated";
 import { toWireDate } from "../protocol/dates";
 
 /** The envelope's provider, type and topic (#4732); undefined: every one. */
@@ -24,8 +25,8 @@ export function envelopeMatches(filter: EnvelopeFilter, event: Event): boolean {
     && (filter.topic === undefined || event.topic === filter.topic);
 }
 
-/** The same, as `bus/log` takes it. */
-export function busLogQuery(filter: EnvelopeFilter, before?: string, limit = 100): BusLogQuery {
+/** The same, as `events/log` takes it (#10379). */
+export function eventLogQuery(filter: EnvelopeFilter, before?: string, limit = 100): EventLogQuery {
   return { limit, ...(before !== undefined && { before }), ...filter };
 }
 
@@ -49,7 +50,7 @@ export function producerMachine(producer: string | undefined): string | undefine
 
 /**
  * The hosts' events and the bus's that none of them has, newest first. `bus` is newest first, as
- * `bus/log` gives it.
+ * `events/log` gives it.
  */
 export function joinBus(hosts: EventItem[], bus: readonly BusEvent[]): EventItem[] {
   const held = new Set(hosts.map(({ event }) => event.id).filter((id): id is string => !!id));

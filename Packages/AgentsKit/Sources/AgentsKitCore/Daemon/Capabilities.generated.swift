@@ -936,6 +936,7 @@ public enum Capability {
         "deploys/sync": "deploys.copy/1",
         "docs/listAll": "docs.all/1",
         "events/listAll": "machines.all/1",
+        "events/log": "events.project/1",
         "forge/boardsAll": "machines.all/1",
         "forge/executeProject": "forge.project/1",
         "forge/listAll": "machines.all/1",
