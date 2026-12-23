@@ -1,6 +1,6 @@
 // The words for Allow, Ask or Off on a connector's tools (#4099), as the window's ConnectorToolWords.
-import type { ConnectorToolLevel, MCPToolRow, UserConnectorCallApproval, UserConnectorGrant, UserConnectorGrants, UserConnectorMemberMachine, UserConnectorRefusal } from "../protocol/generated";
-import { fromWireDate } from "../protocol/dates";
+import type { ConnectorToolLevel, MCPToolRow, UserConnectorCallApproval, UserConnectorGrant, UserConnectorGrants, UserConnectorMemberMachine, UserConnectorRefusal, WireDate } from "../protocol/generated";
+import { fromWireDate, toWireDate } from "../protocol/dates";
 
 export const toolLevels: ConnectorToolLevel[] = ["allow", "ask", "off"];
 
@@ -56,7 +56,37 @@ export function capped(row: MCPToolRow): boolean {
 export const userGrantsTitle = "Your connectors for the project leader";
 export const userGrantConnectorLabel = "Connector name";
 export const userGrantToolsLabel = "Tools to allow, separated by commas";
-export const userGrantAddHint = "This machine becomes the project leader for the connector and signs the grant with its key. Only your own sessions may call. The connector must be hosted here.";
+export const userGrantAddHint = "The machine you choose becomes the project leader for the connector and signs the grant with its key. Only your own sessions may call. The connector must be hosted on that machine.";
+export const userGrantLeaderLabel = "Leader machine";
+export const userGrantEndLabel = "End date (optional)";
+export const userGrantEndPast = "The end date has passed.";
+
+/**
+ * The machines that may lead (#10338): each online machine of the person with a folder in the
+ * project, the machine this page is open on first when it is one, then by name.
+ */
+export function leaderChoices(folders: readonly { machine: string }[], machines: readonly { id: string; name: string }[], first: string): { id: string; name: string }[] {
+  const inProject = new Set(folders.map((folder) => folder.machine));
+  return machines.filter((machine) => inProject.has(machine.id))
+    .map(({ id, name }) => ({ id, name }))
+    .sort((a, b) => Number(b.id === first) - Number(a.id === first) || a.name.localeCompare(b.name));
+}
+
+/** The last second of a day typed as YYYY-MM-DD, in the person's time zone, as a wire date; none for no or a bad day. */
+export function grantEnd(day: string): WireDate | undefined {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day.trim());
+  if (!match) return undefined;
+  const [year, month, date] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const end = new Date(year, month - 1, date, 23, 59, 59);
+  if (end.getMonth() !== month - 1) return undefined;
+  return toWireDate(end);
+}
+
+/** Whether the day typed has already ended. */
+export function grantEndHasPassed(day: string, now: Date): boolean {
+  const end = grantEnd(day);
+  return end !== undefined && fromWireDate(end) <= now;
+}
 
 export const userGrantMemberLabel = "Also allow a member";
 export const userGrantNoMember = "No member";

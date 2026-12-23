@@ -39,6 +39,22 @@ func TestApprovingAGrantRefusesWhatThisMachineDoesNotRun(t *testing.T) {
 	}
 }
 
+func TestApprovingAGrantKeepsItsEndDateAndRefusesOneThatHasPassed(t *testing.T) {
+	r := newUserCallRig(t)
+	soon := wire.Date(time.Now().Add(48 * time.Hour).Sub(time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)).Seconds())
+	set, err := r.d.approveUserGrant(t.Context(), &wire.UserConnectorGrantApprove{Project: "p1", Connector: "mail", Operations: []string{"send"}, Expires: &soon})
+	if err != nil || set.Grant == nil || set.Grant.Expires == nil || *set.Grant.Expires != soon {
+		t.Fatalf("%+v %v", set, err)
+	}
+	if err := userconnector.CheckGrant(r.state, set.Grant, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	past := wire.Date(1)
+	if _, err := r.d.approveUserGrant(t.Context(), &wire.UserConnectorGrantApprove{Project: "p1", Connector: "mail", Operations: []string{"send"}, Expires: &past}); err == nil {
+		t.Fatal("signed a grant that had already ended")
+	}
+}
+
 // #10308: the owner (the rig's person) approves a machine of another member. The machine reads the
 // member's lock, shows each key's fingerprint and names the machine in the grant only when the key
 // still has the fingerprint the owner saw.

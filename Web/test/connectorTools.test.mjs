@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./load.mjs";
 
-const { byDefault, capped, defaultToolLevel, toolLevelOrder, toolLevelTitle, userGrantLine, userGrantRefusal, callApprovalLine, userRefusalLine, memberMachineLine, fingerprintGroups, lockRootInput } = await load("src/model/connectorTools.ts");
+const { byDefault, capped, defaultToolLevel, toolLevelOrder, toolLevelTitle, userGrantLine, userGrantRefusal, leaderChoices, grantEnd, grantEndHasPassed, callApprovalLine, userRefusalLine, memberMachineLine, fingerprintGroups, lockRootInput } = await load("src/model/connectorTools.ts");
 
 test("a tool's default is Ask when it writes and Allow when it reads, never under a cap (#4099)", () => {
   assert.equal(defaultToolLevel({ name: "a", writes: true, level: "ask" }, undefined), "ask");
@@ -43,6 +43,22 @@ test("a call approval names the identity, the tool, the destination and where it
   const base = { id: "a", connector: "mail", caller: "ann", operation: "send", status: "pending", requested: 1 };
   assert.equal(callApprovalLine(base), "ann · send · Waiting for your approval");
   assert.equal(callApprovalLine({ ...base, destination: "bob@example.com", status: "used" }), "ann · send · bob@example.com · Approved and used");
+});
+
+test("the leader choices are the person's machines with a folder in the project, this page's first (#10338)", () => {
+  const machines = [{ id: "b", name: "Build box" }, { id: "a", name: "Air" }, { id: "c", name: "Cloud" }];
+  assert.deepEqual(leaderChoices([{ machine: "a" }, { machine: "b" }, { machine: "x" }], machines, "b").map((m) => m.id), ["b", "a"]);
+  assert.deepEqual(leaderChoices([], machines, "b"), []);
+});
+
+test("an end date is the last second of that day, and a past day is known (#10338)", () => {
+  assert.equal(grantEnd(""), undefined);
+  assert.equal(grantEnd("2026-02-31"), undefined);
+  const end = grantEnd("2026-12-24");
+  assert.equal(new Date(Date.UTC(2001, 0, 1) + end * 1000).getHours(), 23);
+  assert.equal(grantEndHasPassed("2026-12-24", new Date(2026, 11, 24, 12)), false);
+  assert.equal(grantEndHasPassed("2026-12-24", new Date(2026, 11, 25, 0, 0, 1)), true);
+  assert.equal(grantEndHasPassed("", new Date()), false);
 });
 
 test("a member machine shows its name and key fingerprint in groups of four (#10308)", () => {
