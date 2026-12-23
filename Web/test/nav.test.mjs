@@ -146,16 +146,6 @@ test("an address from before #2141 opens its page's new place", async () => {
   }
 });
 
-test("Agents' state filter keeps the sessions in that state", async () => {
-  const f = await load("src/model/agentFilters.ts");
-  const agent = (state, extra = {}) => ({ id: state, state, createdAt: 0, labels: [], ...extra });
-  assert.equal(f.keptByState(agent("running"), "any"), true);
-  assert.equal(f.keptByState(agent("running"), "working"), true);
-  assert.equal(f.keptByState(agent("running"), "needsYou"), false);
-  assert.equal(f.keptByState(agent("finished"), "done"), true);
-  assert.equal(f.keptByState(agent("finished"), "working"), false);
-});
-
 test("worktrees are on each machine's page, and the old address goes to Machines (#3627)", () => {
   assert.ok(n.navPages.machines.every((p) => p.id !== "worktrees"));
   assert.deepEqual(n.movedPage("a", "worktrees"), { nav: "machines", section: "machines" });

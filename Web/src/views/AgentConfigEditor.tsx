@@ -8,7 +8,6 @@ import { useSettingsMachine } from "./settings/SettingsMachine";
 import { ask } from "./MessageKinds";
 
 export type AgentConfigKind = "skills" | "workflows";
-const kinds: AgentConfigKind[] = ["skills", "workflows"];
 const title = (kind: AgentConfigKind) => kind.charAt(0).toUpperCase() + kind.slice(1);
 
 function parts(content: string) {
@@ -157,25 +156,6 @@ export const SkillsConfigSection = ({ store, down }: { store: Store; down: boole
   <AgentConfigSettingsSection store={store} down={down} kind="skills" />;
 export const WorkflowsConfigSection = ({ store, down }: { store: Store; down: boolean }) =>
   <AgentConfigSettingsSection store={store} down={down} kind="workflows" />;
-
-export function ProjectAgentConfigModal({ store, host, folder, down, close }: {
-  store: Store; host: string; folder: string; down: boolean; close: () => void;
-}) {
-  const [kind, setKind] = useState<AgentConfigKind>("skills");
-  const [unsaved, setUnsaved] = useState(false);
-  const leave = (then: () => void) => { if (mayLeave(unsaved)) { setUnsaved(false); then(); } };
-  return <Modal label="Agent Configuration" close={close} keep={() => !mayLeave(unsaved)}>
-    <div class="sheet-body agent-config-project">
-      <h2>Agent Configuration</h2>
-      <div class="tabs" role="tablist" aria-label="Configuration files">
-        {kinds.map((item) => <button type="button" key={item} role="tab" aria-selected={kind === item}
-          class={kind === item ? "on" : ""} onClick={() => { if (item !== kind) leave(() => setKind(item)); }}>{title(item)}</button>)}
-      </div>
-      <AgentConfigEditor store={store} host={host} folder={folder} kind={kind} down={down} onUnsaved={setUnsaved} />
-      <div class="sheet-actions"><button type="button" onClick={() => leave(close)}>Done</button></div>
-    </div>
-  </Modal>;
-}
 
 /** A workflow's file in the Workflows editor (#2803), over its page: yours, or the folder's, as Settings ▸ Agent
  * Configuration and the folder's Agent Configuration… show them. */

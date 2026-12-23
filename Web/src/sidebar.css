@@ -367,92 +367,18 @@ button.prominent.destructive { background: var(--paper-raised); border-color: va
 .with-sidebar .settings-body .settings-scope { margin-bottom: 20px; }
 .with-sidebar .settings-body .scope-head { font-size: var(--type-supporting); font-weight: 600; margin: 8px 8px 4px; }
 
-/* Section rail (#8561). The workspace keeps the web's page lists and detail routes. */
+/* The workspace (#10250): the one sidebar, then the page. Every section draws beside it. */
 .section-workspace {
   display: flex;
   flex: 1;
   min-height: 0;
   min-width: 0;
 }
-.section-rail {
-  box-sizing: border-box;
-  flex: 0 0 var(--size-rail-width);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-  padding: var(--space-s) 0;
-  overflow: auto;
-  background: var(--paper-rail);
-  border-inline-end: 1px solid var(--paper-rule);
-}
-.section-rail-link {
-  position: relative;
-  display: flex;
-  flex: 0 0 var(--size-rail-item-height);
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  color: var(--paper-secondary);
-  font-size: var(--type-fine);
-  text-decoration: none;
-}
-.section-rail-link:hover { background: var(--paper-wash); }
-.section-rail-link[aria-current] {
-  background: var(--paper-selection);
-  color: var(--paper-ink);
-}
-.section-rail-link:focus-visible { outline-offset: -2px; }
-.section-rail-icon { position: relative; display: flex; }
-.section-rail-icon svg { width: 20px; height: 20px; }
-.section-rail-badge, .section-rail-dot {
-  position: absolute;
-  inset-block-start: -5px;
-  inset-inline-start: 75%;
-  border-radius: var(--radius-pill);
-  pointer-events: none;
-}
-.section-rail-badge {
-  min-width: 14px;
-  padding: 0 2px;
-  border: 1px solid var(--tint-attention);
-  background: var(--paper-raised);
-  color: var(--tint-attention);
-  font-size: var(--type-fine);
-  line-height: 1;
-  text-align: center;
-}
-.section-rail-dot { width: 8px; height: 8px; background: var(--tint-warning); }
-.section-rail-dot.failure { background: var(--tint-failure); }
-.section-workspace > .columns { min-width: 0; }
-@media (min-width: 760px) {
-  .app:not(.files-open) .section-workspace .columns.with-sidebar { grid-template-columns: var(--size-sidebar-width) minmax(0, 1fr); }
-}
-.rail-needs-you { padding-bottom: var(--space-s); border-bottom: 1px solid var(--paper-rule); }
-.rail-needs-you .sidebar-head-label { margin: 0; }
-.rail-needs-you .needs-you-empty { margin: var(--space-xs) var(--space-s); }
-.rail-needs-you .budget-notice { flex-wrap: wrap; }
-.rail-needs-you .budget-notice .strip-words { white-space: normal; }
-
-@media (max-width: 699px) {
-  .section-workspace { flex-direction: column; }
-  .section-rail {
-    order: 1;
-    flex: none;
-    flex-direction: row;
-    padding: 0 0 env(safe-area-inset-bottom);
-    border-inline-end: 0;
-    border-top: 1px solid var(--paper-rule);
-  }
-  .section-rail-link { flex: 1; min-height: var(--size-rail-item-height); }
-  .section-rail-link[aria-current]::before {
-    position: absolute;
-    inset: 0 0 auto;
-    height: 3px;
-    background: var(--accent);
-    content: "";
-  }
-}
+.section-workspace > .columns { flex: 1; min-width: 0; }
+.with-sidebar .section-content { grid-column: 2; grid-row: 1; min-width: 0; min-height: 0; display: flex; }
+.with-sidebar .section-content > .columns { flex: 1; min-width: 0; }
+.sidebar-entries .search { width: 100%; box-sizing: border-box; }
+.sidebar-rule { border: 0; border-top: 1px solid var(--paper-rule); margin: 6px 8px; }
 
 /* A quiet row (#9832, #9839), the Mac's PaperRow under .paperRowDots(): the title on the left, one
    pull request icon and an 8 px dot on the right; a row without status has a grey icon at the left. One line high. */

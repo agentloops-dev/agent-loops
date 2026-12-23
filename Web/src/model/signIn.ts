@@ -25,20 +25,10 @@ export function isOutside(provider: string): boolean {
   return provider === "google" || provider === "apple" || provider === "github";
 }
 
-/** After the client's name: "Sam's iPhone wants to sign in as you." */
-export const wants = "wants to sign in as you.";
-
 /** The card's second line: "GitHub · sam". */
 export function account(request: SignInRequest): string {
   return [providerTitle(request.provider), request.login].filter(Boolean).join(" · ");
 }
-
-/** A browser that asked by an account (#2097): the person types the code it shows, and the card has none. */
-export function needsCode(request: SignInRequest): boolean {
-  return request.provider === "browser";
-}
-
-export const typeCode = "Type the code that the browser shows.";
 
 // Pairing this browser by approval (#2097), on the pairing page.
 export const askTitle = "Sign in with your account";
