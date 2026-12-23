@@ -44,7 +44,7 @@ export function itemID(ref: string | undefined): string | null {
 }
 
 function open(item: Item | null): void {
-  go(item ? { nav: "status", section: "secrets", item: itemRef(item) } : { nav: "status", section: "secrets" });
+  go(item ? { nav: "settings", section: "secrets", item: itemRef(item) } : { nav: "settings", section: "secrets" });
 }
 
 /** Under 720 px the list is alone (wireframes §2). The Accounts page (#5258) and the Environment page (#5260) use it too. */
@@ -239,18 +239,18 @@ export function SecretsPage({ store, down }: { store: Store; down: boolean }) {
       )}
       {adding.value === "secret" && (
         <SecretSheet store={store} replacing={null} close={() => { adding.value = null; void reloadAll(); }}
-          saved={(name) => go({ nav: "status", section: "secrets", item: name })} />
+          saved={(name) => go({ nav: "settings", section: "secrets", item: name })} />
       )}
       {adding.value === "card" && (
         <CardSheet store={store} replacing={null} close={() => { adding.value = null; void reloadAll(); }}
-          saved={(name) => go({ nav: "status", section: "secrets", item: name })} />
+          saved={(name) => go({ nav: "settings", section: "secrets", item: name })} />
       )}
       {adding.value === "session" && host && (
         <SessionSecretSheet store={store} host={host} offersAsk={store.has(host, Capability.hostSecretApproval1)}
           close={() => { adding.value = null; }}
           saved={(after, agentID, name) => {
             sessions.value = after;
-            go({ nav: "status", section: "secrets", item: `session/${agentID}/${name}` });
+            go({ nav: "settings", section: "secrets", item: `session/${agentID}/${name}` });
           }} />
       )}
       {replacing.value && (replacing.value.kind === cardKind
@@ -410,7 +410,7 @@ function SecretDetail({ store, item, down, show, host, offersAsk, accounts, repl
                 <dd>
                   {accounts.map((a) => (
                     <button key={`${a.service}#${a.address ?? ""}`} type="button" class="link"
-                      onClick={() => go({ nav: "status", section: "accounts", item: accountID(a) })}>
+                      onClick={() => go({ nav: "settings", section: "accounts", item: accountID(a) })}>
                       {a.address ? `${a.service} (${a.address})` : a.service}
                     </button>
                   ))}

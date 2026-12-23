@@ -5,7 +5,8 @@
 // value back and says why under the section. The page reads the item again after a write (`wrote`), so the chip follows.
 import { FieldNote } from "./MessageKinds";
 import { useSignal } from "@preact/signals";
-import type { ForgeItemDetail } from "../protocol/generated";
+import type { ForgeHoldRequest, ForgeItemDetail, ForgePriorityRequest } from "../protocol/generated";
+import { projectForge, routesConfiguredForgeRef } from "../model/projectForge";
 import type { Store } from "../model/store";
 import { describe } from "../model/errors";
 import {
@@ -37,7 +38,11 @@ export function WorkPrioritySection({ store, host, detail, writes, wrote }: {
   const write = async (method: "forge/priority" | "forge/hold", params: object) => {
     problem.value = null;
     try {
-      await store.link.call(method, params as never, host);
+      // A GitLab, Forgejo or Bitbucket issue goes through the project's connection, which checks its grant (#10290).
+      const routed = method === "forge/priority" ?
+        await projectForge(store, "forge/projectPriority", params as ForgePriorityRequest, routesConfiguredForgeRef(item.node.ref)) :
+        await projectForge(store, "forge/projectHold", params as ForgeHoldRequest, routesConfiguredForgeRef(item.node.ref));
+      if (routed === undefined) await store.link.call(method, params as never, host);
       await wrote();
     } catch (e) {
       // The old value back, and why under the section.

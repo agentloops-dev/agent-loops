@@ -240,6 +240,7 @@ public enum Capability {
     public static let projectsConnectors1 = "projects.connectors/1"
     public static let projectsRepository1 = "projects.repository/1"
     public static let projectsSessions1 = "projects.sessions/1"
+    public static let projectsUserConnectorApprovals1 = "projects.user-connector-approvals/1"
     public static let projectsUserConnectorCalls1 = "projects.user-connector-calls/1"
     public static let projectsUserConnectors1 = "projects.user-connectors/1"
     public static let projects1 = "projects/1"
@@ -938,6 +939,7 @@ public enum Capability {
         "forge/projectClose": "forge.project/1",
         "forge/projectComment": "forge.project/1",
         "forge/projectDiff": "forge.project/1",
+        "forge/projectHold": "forge.project/1",
         "forge/projectIssue": "forge.project/1",
         "forge/projectIssues": "forge.project/1",
         "forge/projectLabel": "forge.project/1",
@@ -945,6 +947,7 @@ public enum Capability {
         "forge/projectList": "forge.project/1",
         "forge/projectLog": "forge.project/1",
         "forge/projectMerge": "forge.project/1",
+        "forge/projectPriority": "forge.project/1",
         "forge/projectPull": "forge.project/1",
         "forge/projectPulls": "forge.project/1",
         "forge/projectReady": "forge.project/1",
@@ -1101,6 +1104,7 @@ public enum Capability {
         "projects/joined": "projects/1",
         "projects/leaderCall": "projects.user-connector-calls/1",
         "projects/list": "projects/1",
+        "projects/recordCallApproval": "projects.user-connector-approvals/1",
         "projects/recordUserRefusal": "projects.user-connectors/1",
         "projects/remove": "projects/1",
         "projects/sessions": "projects.sessions/1",
@@ -1429,6 +1433,7 @@ public enum Capability {
         "forge/projectClose",
         "forge/projectComment",
         "forge/projectDiff",
+        "forge/projectHold",
         "forge/projectIssue",
         "forge/projectIssues",
         "forge/projectLabel",
@@ -1436,6 +1441,7 @@ public enum Capability {
         "forge/projectList",
         "forge/projectLog",
         "forge/projectMerge",
+        "forge/projectPriority",
         "forge/projectPull",
         "forge/projectPulls",
         "forge/projectReady",

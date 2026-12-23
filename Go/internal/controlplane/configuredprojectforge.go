@@ -92,7 +92,8 @@ func findConfiguredWorkDestination(project *records.Project, scope *projectForge
 	switch operation {
 	case wire.CallForgeIssue.Name, wire.CallForgePull.Name, wire.CallForgeComment.Name, wire.CallForgeLabels.Name, wire.CallForgeLabel.Name,
 		wire.CallForgeRelease.Name, wire.CallForgeClose.Name, wire.CallForgeApprove.Name, wire.CallForgeRequestChanges.Name, wire.CallForgeAssign.Name,
-		wire.CallForgeDiff.Name, wire.CallForgeLog.Name, wire.CallForgeMerge.Name, wire.CallForgeRerun.Name, wire.CallForgeCancelAutoMerge.Name, wire.CallForgeReady.Name:
+		wire.CallForgeDiff.Name, wire.CallForgeLog.Name, wire.CallForgeMerge.Name, wire.CallForgeRerun.Name, wire.CallForgeCancelAutoMerge.Name, wire.CallForgeReady.Name,
+		wire.CallForgePriority.Name, wire.CallForgeHold.Name:
 		ref, err := wire.ParseRef(scope.Node.Ref)
 		if err != nil {
 			return projectForgeDestination{}, fail(invalidParams, "Give a valid forge item reference.")
@@ -237,6 +238,8 @@ func validConfiguredForgeOperation(provider string, operation *wire.ConnectorAct
 		return operation.Writes && wire.ConfiguredProjectReviewForge(provider, operation.Name)
 	case wire.CallForgeAssign.Name:
 		return operation.Writes && wire.ConfiguredProjectAssignmentForge(provider)
+	case wire.CallForgePriority.Name, wire.CallForgeHold.Name:
+		return operation.Writes && wire.ConfiguredProjectPlanFieldForge(provider)
 	case wire.CallForgeMerge.Name, wire.CallForgeRerun.Name, wire.CallForgeCancelAutoMerge.Name, wire.CallForgeReady.Name:
 		return operation.Writes && wire.ConfiguredProjectForgeRunsPullAction(provider, operation.Name)
 	default:
