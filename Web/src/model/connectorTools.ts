@@ -1,5 +1,5 @@
 // The words for Allow, Ask or Off on a connector's tools (#4099), as the window's ConnectorToolWords.
-import type { ConnectorToolLevel, MCPToolRow, UserConnectorCallApproval, UserConnectorGrant, UserConnectorGrants } from "../protocol/generated";
+import type { ConnectorToolLevel, MCPToolRow, UserConnectorCallApproval, UserConnectorGrant, UserConnectorGrants, UserConnectorRefusal } from "../protocol/generated";
 import { fromWireDate } from "../protocol/dates";
 
 export const toolLevels: ConnectorToolLevel[] = ["allow", "ask", "off"];
@@ -72,6 +72,25 @@ export function userGrantRefusal(grant: UserConnectorGrant, answer: UserConnecto
     return "Refused: another machine leads the project now. Approve this connector on the new leader.";
   }
   return undefined;
+}
+
+export const userRefusalsTitle = "Calls the leader refused";
+
+/** Why the leader refused a call, as the window's ConnectorToolWords.userRefusalReason. */
+export function userRefusalReason(reason: string): string {
+  switch (reason) {
+    case "ended": return "The grant had ended.";
+    case "wrong-leader": return "This machine was not the project leader.";
+    case "not-allowed": return "The grant did not cover that caller or tool.";
+    case "no-grant": return "No grant covered the call.";
+    default: return "The call was old, sent twice, or not from a chat session.";
+  }
+}
+
+/** One refused call's line: the day, the connector and tool, and the reason. */
+export function userRefusalLine(refusal: UserConnectorRefusal): string {
+  const name = refusal.tool === undefined ? refusal.connector : `${refusal.connector} · ${refusal.tool}`;
+  return `${fromWireDate(refusal.at).toISOString().slice(0, 10)} · ${name} · ${userRefusalReason(refusal.reason)}`;
 }
 
 export const callApprovalsTitle = "Call approvals";
