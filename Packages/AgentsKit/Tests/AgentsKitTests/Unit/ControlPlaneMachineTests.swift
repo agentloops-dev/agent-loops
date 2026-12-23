@@ -32,6 +32,15 @@ struct ControlPlaneMachineTests {
             == (ControlPlaneMachine.noReadingNow, ControlPlaneMachine.emptyDetail))
     }
 
+    /// #10222: the main window's Machines lists no machine that only runs the control plane; a
+    /// machine with both roles, and one from before roles, stay in the order they came.
+    @Test func machinesListsNoControlOnlyMachine() throws {
+        let rows = try [row("control", roles: ["control"]), row("mac", roles: ["agents", "control"]),
+                        row("box", roles: ["agents"]), row("old", roles: nil)]
+        #expect(ControlPlaneMachine.listed(rows).map(\.id.rawValue) == ["mac", "box", "old"])
+        #expect(ControlPlaneMachine.listed([try row("control", roles: ["control"])]).isEmpty)
+    }
+
     @Test func rolesSayWhichMachinesRunTheControlPlane() throws {
         let control = try row("control", roles: ["control"])
         let both = try row("mac", roles: ["agents", "control"])
@@ -41,15 +50,6 @@ struct ControlPlaneMachineTests {
         #expect(!ControlPlaneMachine.controlOnly(both) && ControlPlaneMachine.controlRole(both))
         #expect(!ControlPlaneMachine.controlRole(agents) && !ControlPlaneMachine.controlRole(older))
         #expect(ControlPlaneMachine.first([agents, older, control]).map(\.id.rawValue) == ["control", "box", "old"])
-    }
-
-    /// #10210: Machines lists no machine that only runs the control plane; one that runs both stays.
-    @Test func machinesListNoControlOnlyMachine() throws {
-        let control = try row("control", roles: ["control"])
-        let both = try row("mac", roles: ["agents", "control"])
-        let agents = try row("box", roles: ["agents"])
-        let older = try row("old", roles: nil)
-        #expect(ControlPlaneMachine.listed([control, both, agents, older]).map(\.id.rawValue) == ["mac", "box", "old"])
     }
 
     /// #7393: a control-only machine that runs no copy is the one a team moves to, so a copy, not
