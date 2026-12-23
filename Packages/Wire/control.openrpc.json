@@ -223,6 +223,7 @@
     },
     {
       "name": "artifacts/list",
+      "tags": [{"name": "web"}],
       "x-capability": "artifacts.browse/1",
       "description": "List visible artifacts in a project.",
       "paramStructure": "by-name",

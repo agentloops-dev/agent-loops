@@ -20932,6 +20932,25 @@ export interface UserConnectorCall {
 }
 
 /**
+ * A one-time approval for one exact call to a user connector through the project leader (Ask
+ * policy). It names the acting identity, the tool and the destination. It is valid for that call
+ * alone. It holds no arguments or results.
+ */
+export interface UserConnectorCallApproval {
+  id: string;
+  connector: string;
+  /** The person whose interactive session made the call. */
+  caller: string;
+  /** The tool name. */
+  operation: string;
+  /** The canonical destination the call names, when it names one. */
+  destination?: string;
+  status: "pending" | "approved" | "denied" | "used" | "expired";
+  requested: WireDate;
+  decided?: WireDate;
+}
+
+/**
  * An owner-approved grant to call one user connector through the project leader machine. It binds
  * the project, the connector's entry revision on that machine, the callers, the operations and the
  * leader's key. It holds no credential. User connectors serve interactive sessions only.
@@ -20967,6 +20986,8 @@ export interface UserConnectorGrants {
   grants: UserConnectorGrant[];
   scope?: ProjectDeliveryScope;
   leader?: UserConnectorLease;
+  /** The newest call approvals, pending and past, at most 50. */
+  approvals?: UserConnectorCallApproval[];
 }
 
 /**
@@ -22479,6 +22500,7 @@ export interface Methods {
   "artifact/write": { params: ArtifactWriteRequest; result: Empty };
   "artifacts/get": { params: ArtifactGet; result: ArtifactGot };
   "artifacts/getPolicy": { params: ArtifactPolicyAsk; result: ArtifactPolicyResult };
+  "artifacts/list": { params: ArtifactListAsk; result: ArtifactListPage };
   "artifacts/setPolicy": { params: ArtifactPolicySet; result: ArtifactPolicyResult };
   "attention/pending": { params: ProjectScope; result: AttentionPending };
   "audit/export": { params: AuditQuery; result: AuditExport };
@@ -24868,9 +24890,10 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UserAgentConfig: { required: [], optional: ["instructions", "personas", "skills"] },
   UserConnectorApproval: { required: ["key", "sig"], optional: [] },
   UserConnectorCall: { required: ["scope", "connector", "grant", "request", "generation", "caller", "leader", "sealed"], optional: [] },
+  UserConnectorCallApproval: { required: ["id", "connector", "caller", "operation", "status", "requested"], optional: ["destination", "decided"] },
   UserConnectorGrant: { required: ["id", "scope", "connector", "revision", "owner", "callers", "operations", "leader", "approval"], optional: ["expires"] },
   UserConnectorGrantSet: { required: ["project", "id", "revision"], optional: ["grant"] },
-  UserConnectorGrants: { required: ["revision", "grants"], optional: ["scope", "leader"] },
+  UserConnectorGrants: { required: ["revision", "grants"], optional: ["scope", "leader", "approvals"] },
   UserConnectorLeader: { required: ["machine", "key"], optional: [] },
   UserConnectorLease: { required: ["machine", "generation", "expiresAt"], optional: [] },
   UserConnectorReply: { required: ["request", "status"], optional: ["sealed", "message"] },

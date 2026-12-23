@@ -24,8 +24,10 @@ private struct RemoteArtifactsList: View {
     let project: String
     @State private var read = ArtifactPageRead<DaemonAPI.ArtifactListPage>()
     @State private var cursors: [String] = []
+    @State private var find = ""
 
     var body: some View {
+        let query = find.trimmingCharacters(in: .whitespacesAndNewlines)
         List {
             read.status("Could not read artifacts", retry: reload)
                 .listRowBackground(Color.clear)
@@ -34,7 +36,11 @@ private struct RemoteArtifactsList: View {
                     PageEmpty("No artifacts", icon: "shippingbox", line: "Artifacts appear when a build or session adds them.")
                         .listRowBackground(Color.clear)
                 }
-                ForEach(page.artifacts) { artifact in
+                if !query.isEmpty, !page.artifacts.contains(where: { $0.name.localizedStandardContains(query) }) {
+                    Text("No artifacts match on this page.").appText(.supporting).foregroundStyle(Paper.tertiary)
+                        .listRowBackground(Color.clear)
+                }
+                ForEach(page.artifacts.filter { query.isEmpty || $0.name.localizedStandardContains(query) }) { artifact in
                     PlaceLink(place: .page(.projectArtifact(project: project, ref: artifact.ref, name: artifact.name))) {
                         row(artifact)
                     }
@@ -51,6 +57,7 @@ private struct RemoteArtifactsList: View {
                 PageFirstLoad(.rows, reading: "Reading artifacts…").listRowBackground(Color.clear)
             }
         }
+        .searchable(text: $find, prompt: "Find artifacts")
         .phoneList()
         .navigationTitle("Artifacts")
         .navigationBarTitleDisplayMode(inPadPage ? .large : .inline)
