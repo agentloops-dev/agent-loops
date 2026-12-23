@@ -6,9 +6,11 @@ require (
 	code.dny.dev/ssrf v0.3.0
 	github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.2
 	github.com/aws/aws-sdk-go-v2 v1.51.1
-	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.29
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.2
+	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.16
+	github.com/aws/aws-sdk-go-v2/service/ec2 v1.356.1
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.116.2
+	github.com/aws/aws-sdk-go-v2/service/sts v1.57.2
 	github.com/aws/smithy-go v1.31.2
 	github.com/aymanbagabas/go-udiff v0.4.2
 	github.com/blevesearch/bleve/v2 v2.6.1
@@ -39,7 +41,6 @@ require (
 	github.com/slack-go/slack v0.36.0
 	github.com/sourcegraph/jsonrpc2 v0.2.5
 	github.com/spf13/cobra v1.10.2
-	github.com/twmb/franz-go v1.22.4
 	github.com/ulikunitz/xz v0.5.17
 	github.com/yuin/goldmark v1.8.5
 	go.uber.org/goleak v1.3.0
@@ -60,9 +61,7 @@ require (
 
 require (
 	github.com/RoaringBitmap/roaring/v2 v2.14.5 // indirect
-	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.16 // indirect
-	github.com/aws/aws-sdk-go-v2/service/ec2 v1.356.1 // indirect
-	github.com/aws/aws-sdk-go-v2/service/sts v1.57.2 // indirect
+	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.29 // indirect
 	github.com/bits-and-blooms/bitset v1.24.2 // indirect
 	github.com/blevesearch/bleve_index_api v1.4.1 // indirect
 	github.com/blevesearch/geo v0.2.6 // indirect
@@ -90,15 +89,12 @@ require (
 	github.com/hashicorp/yamux v0.1.2 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
 	github.com/kitproj/go2lean v0.33.0 // indirect
-	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/mattn/go-colorable v0.1.14 // indirect
 	github.com/mattn/go-isatty v0.0.22 // indirect
 	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
 	github.com/modern-go/reflect2 v1.0.3-0.20250322232337-35a7c28c31ee // indirect
 	github.com/mschoch/smat v0.2.0 // indirect
 	github.com/oklog/run v1.2.0 // indirect
-	github.com/pierrec/lz4/v4 v4.1.34 // indirect
-	github.com/twmb/franz-go/pkg/kmsg v1.15.2 // indirect
 	go.etcd.io/bbolt v1.4.0 // indirect
 )
 

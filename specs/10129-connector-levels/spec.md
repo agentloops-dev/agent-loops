@@ -446,7 +446,7 @@ the web page shows four rows with four different levels.
   connectors follow in later slices, using the delivery modes their sources support.
 - Part 1 moves Work's forge API to the control plane, beginning with the GitHub slice.
   Each subsequent forge slice moves its Work operations to the same API.
-- The control-plane bus routes published events to projects over Kafka. Machine and
+- The control-plane bus routes published events to projects over the disk transport. Machine and
   organisation identifiers can identify an event's source. They do not create personal
   subscriptions. The rollout removes the disk transport and its compatibility paths.
   `agentsd` starts approved local disk recovery directly, even while disconnected.

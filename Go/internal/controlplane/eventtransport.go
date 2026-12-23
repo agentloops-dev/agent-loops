@@ -3,13 +3,16 @@ package controlplane
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,25 +20,29 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
-	"github.com/twmb/franz-go/pkg/kerr"
-	"github.com/twmb/franz-go/pkg/kgo"
-	"github.com/twmb/franz-go/pkg/sasl"
 )
 
 const (
 	projectEventVersion     = 1
 	projectEventRecordBytes = 64 << 10
 	projectEventProcessTime = 15 * time.Second
+	projectEventPartitions  = 8
+	projectEventRetained    = 1024
+	projectEventAge         = 90 * 24 * time.Hour
+	projectEventAgeChecks   = 16
+	projectEventLease       = 2 * projectEventProcessTime
+	projectEventGroup       = "connector-dispatch-v1"
 )
 
-// ProjectEventKafkaConfig belongs to a control-plane process. Mechanism gets
-// fresh credentials from the provider on reconnect and reauthentication.
-type ProjectEventKafkaConfig struct {
-	Brokers   []string
-	Topic     string
-	Group     string
-	Mechanism sasl.Mechanism
-}
+// store-bounds: kind=log; count=8192; size=512MiB; age=90d; applied=on publish (8 partitions of 1024 events of at most 64KiB, and the oldest beyond 1024 in a partition, or older than 90 days, are deleted)
+const projectEventLogPrefix = "v1/project-events/log/"
+
+// store-bounds: kind=document; count=8; size=1KiB; age=until-deleted; applied=on write (one cursor per partition, for one group)
+const projectEventCursorKey = "v1/project-events/cursor/"
+
+// errProjectEventGap says a checkpoint points before the first retained event.
+// Consumption of that partition stops until someone reconciles it.
+var errProjectEventGap = errors.New("project event retention gap")
 
 type projectEventRecord struct {
 	Version    int                 `json:"version"`
@@ -56,28 +63,64 @@ type projectEventPosition struct {
 	Offset    int64
 }
 
-func (c ProjectEventKafkaConfig) options() ([]kgo.Opt, error) {
-	if len(c.Brokers) == 0 || c.Topic == "" {
-		return nil, errors.New("kafka brokers and a provisioned event topic are required")
-	}
-	opts := []kgo.Opt{kgo.SeedBrokers(c.Brokers...), kgo.DialTLSConfig(&tls.Config{MinVersion: tls.VersionTLS12})}
-	if c.Mechanism != nil {
-		opts = append(opts, kgo.SASL(c.Mechanism))
-	}
-	return opts, nil
+// projectEventTransport carries accepted project events from the outbox to the
+// dispatcher. Publish returns once the event is durable. Consume gives each
+// event to accept or quarantine, then moves the group's checkpoint past it; a
+// failure ends the run so the next run resumes at the last checkpoint. A
+// partition with no checkpoint starts at its first retained event; a
+// checkpoint before the first retained event ends the run with
+// errProjectEventGap.
+type projectEventTransport interface {
+	Publish(ctx context.Context, event *projectEventRecord) error
+	Consume(ctx context.Context, group string,
+		accept func(context.Context, *projectEventRecord) error,
+		quarantine func(context.Context, projectEventPosition, error) error) error
 }
 
-func openProjectEventPublisher(c ProjectEventKafkaConfig) (*kgo.Client, error) {
-	opts, err := c.options()
-	if err != nil {
-		return nil, err
-	}
-	return kgo.NewClient(append(opts, kgo.DefaultProduceTopic(c.Topic), kgo.RequiredAcks(kgo.AllISRAcks()),
-		kgo.DisableIdempotentWrite(), kgo.MaxProduceRequestsInflightPerBroker(1),
-		kgo.RecordDeliveryTimeout(projectEventProcessTime))...)
+// storeEventTransport is a log per partition on the control plane's store, so
+// every copy over that store sees one log. An offset is taken by a conditional
+// write that only one copy wins. A cursor holds the group's next offset and a
+// lease, and moves only by a conditional write, so one copy at a time handles
+// a partition.
+type storeEventTransport struct {
+	store store.Store
+	owner string
+	now   func() time.Time
+	// idle is how long Consume waits when no partition has an event.
+	idle time.Duration
 }
 
-func publishProjectEvent(ctx context.Context, client *kgo.Client, event *projectEventRecord) error {
+type projectEventCursor struct {
+	Next  int64     `json:"next"`
+	Owner string    `json:"owner"`
+	Until time.Time `json:"until"`
+}
+
+func newStoreEventTransport(backing store.Store, now func() time.Time) *storeEventTransport {
+	owner := make([]byte, 8)
+	_, _ = rand.Read(owner)
+	return &storeEventTransport{store: backing, owner: hex.EncodeToString(owner), now: now, idle: time.Second}
+}
+
+func projectEventPartition(routing *projectEventRouting) int {
+	hash := fnv.New32a()
+	_, _ = hash.Write(routing.key())
+	return int(hash.Sum32() % projectEventPartitions)
+}
+
+func projectEventLogDir(partition int) string {
+	return projectEventLogPrefix + strconv.Itoa(partition) + "/"
+}
+
+func projectEventOffsetKey(partition int, offset int64) string {
+	return fmt.Sprintf("%s%020d", projectEventLogDir(partition), offset)
+}
+
+func projectEventOffset(key string) (int64, error) {
+	return strconv.ParseInt(key[strings.LastIndexByte(key, '/')+1:], 10, 64)
+}
+
+func (t *storeEventTransport) Publish(ctx context.Context, event *projectEventRecord) error {
 	if err := event.validate(); err != nil {
 		return err
 	}
@@ -86,120 +129,215 @@ func publishProjectEvent(ctx context.Context, client *kgo.Client, event *project
 		return err
 	}
 	if len(raw) > projectEventRecordBytes {
-		return errors.New("kafka event record is too large")
+		return errors.New("project event record is too large")
 	}
-	return client.ProduceSync(ctx, &kgo.Record{Key: event.Routing.key(), Value: raw}).FirstErr()
+	partition := projectEventPartition(&event.Routing)
+	for range 10 {
+		keys, err := t.store.List(ctx, projectEventLogDir(partition))
+		if err != nil {
+			return err
+		}
+		var next int64
+		if len(keys) != 0 {
+			last, parseErr := projectEventOffset(keys[len(keys)-1].Key)
+			if parseErr != nil {
+				return errors.New("invalid project event log key")
+			}
+			next = last + 1
+		}
+		if _, err := t.store.Put(ctx, projectEventOffsetKey(partition, next), raw, store.Absent); err != nil {
+			if store.IsConflict(err) {
+				continue
+			}
+			return err
+		}
+		// A failed trim leaves old events for the next publish to remove.
+		t.trim(ctx, keys)
+		return nil
+	}
+	return errors.New("project event log is busy")
 }
 
-func openProjectEventConsumer(c ProjectEventKafkaConfig) (*kgo.Client, error) {
-	opts, err := c.options()
-	if err != nil {
-		return nil, err
+// trim removes the oldest events beyond the retained count, and a few older
+// than the retained age. The keys are the partition's before the new event.
+func (t *storeEventTransport) trim(ctx context.Context, keys []store.Key) {
+	surplus := max(0, len(keys)+1-projectEventRetained)
+	for i, old := range keys {
+		if i >= surplus && !t.expired(ctx, old.Key, i-surplus) {
+			return
+		}
+		if t.store.Delete(ctx, old.Key) != nil {
+			return
+		}
 	}
-	if c.Group == "" {
-		return nil, errors.New("kafka event consumer group is required")
-	}
-	// A partition without a checkpoint starts at its first retained event.
-	// A checkpoint outside retention still requires reconciliation.
-	return kgo.NewClient(append(opts, kgo.ConsumeTopics(c.Topic), kgo.ConsumerGroup(c.Group),
-		kgo.ConsumeStartOffset(kgo.NewOffset().AtStart()),
-		kgo.DisableAutoCommit(), kgo.BlockRebalanceOnPoll(), kgo.ConsumeResetOffset(kgo.NoResetOffset()),
-		kgo.FetchMaxBytes(4<<20), kgo.FetchMaxPartitionBytes(1<<20))...)
 }
 
-// consumeProjectEvents owns the client for one consumer run. A failed handler
-// or offset commit ends the run so the next client resumes from the last
-// committed offset. Both callbacks return success only after a durable write.
-func consumeProjectEvents(ctx context.Context, c ProjectEventKafkaConfig,
+// expired reports whether a retained event is older than the retained age. It
+// reads at most projectEventAgeChecks events a publish.
+func (t *storeEventTransport) expired(ctx context.Context, key string, checked int) bool {
+	if checked >= projectEventAgeChecks {
+		return false
+	}
+	object, err := t.store.Get(ctx, key)
+	if err != nil || object == nil {
+		return false
+	}
+	var event projectEventRecord
+	if json.Unmarshal(object.Data, &event) != nil {
+		return false
+	}
+	at, err := time.Parse(time.RFC3339Nano, event.Occurrence.Timestamp)
+	return err == nil && t.now().Sub(at) > projectEventAge
+}
+
+func (t *storeEventTransport) Consume(ctx context.Context, group string,
 	accept func(context.Context, *projectEventRecord) error,
 	quarantine func(context.Context, projectEventPosition, error) error,
 ) error {
-	client, err := openProjectEventConsumer(c)
-	if err != nil {
-		return err
-	}
-	defer client.Close()
 	for {
-		err := consumeProjectEvent(ctx, client, accept, quarantine)
-		if err != nil {
+		worked := false
+		for partition := range projectEventPartitions {
+			done, err := t.consumeOne(ctx, group, partition, accept, quarantine)
+			if err != nil {
+				return err
+			}
+			worked = worked || done
+		}
+		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if worked {
+			continue
+		}
+		timer := time.NewTimer(t.idle)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
 		}
 	}
 }
 
-type projectEventReader interface {
-	PollRecords(context.Context, int) kgo.Fetches
-	AllowRebalance()
-	CommitRecords(context.Context, ...*kgo.Record) error
-}
-
-func consumeProjectEvent(ctx context.Context, client projectEventReader,
+// consumeOne handles at most one event of a partition. It reports whether it
+// moved the checkpoint.
+func (t *storeEventTransport) consumeOne(ctx context.Context, group string, partition int,
 	accept func(context.Context, *projectEventRecord) error,
 	quarantine func(context.Context, projectEventPosition, error) error,
-) error {
-	fetched := client.PollRecords(ctx, 1)
-	defer client.AllowRebalance()
-	if problems := fetched.Errors(); len(problems) != 0 {
-		problem := &problems[0]
-		if errors.Is(problem.Err, kerr.OffsetOutOfRange) {
-			return fmt.Errorf("kafka event retention gap in partition %d: %w", problem.Partition, problem.Err)
-		}
-		return problem.Err
+) (bool, error) {
+	cursorKey := projectEventCursorKey + group + "/" + strconv.Itoa(partition) + ".json"
+	keys, err := t.store.List(ctx, projectEventLogDir(partition))
+	if err != nil || len(keys) == 0 {
+		return false, err
 	}
-	for _, record := range fetched.Records() {
-		work, cancel := context.WithTimeout(ctx, projectEventProcessTime)
-		event, problem := decodeProjectEvent(record.Key, record.Value)
-		var err error
-		if problem == nil {
-			err = accept(work, &event)
-		} else {
-			err = quarantine(work, projectEventPosition{Partition: record.Partition, Offset: record.Offset}, problem)
-		}
-		if err == nil {
-			err = client.CommitRecords(work, record)
-		}
-		cancel()
-		if err != nil {
-			return err
-		}
+	first, err := projectEventOffset(keys[0].Key)
+	if err != nil {
+		return false, errors.New("invalid project event log key")
 	}
-	return ctx.Err()
+	last, err := projectEventOffset(keys[len(keys)-1].Key)
+	if err != nil {
+		return false, errors.New("invalid project event log key")
+	}
+	var cursor projectEventCursor
+	condition := store.Absent
+	object, err := t.store.Get(ctx, cursorKey)
+	if err != nil {
+		return false, err
+	}
+	if object == nil {
+		cursor.Next = first
+	} else {
+		if len(object.Data) > 1<<10 || json.Unmarshal(object.Data, &cursor) != nil || cursor.Next < 0 {
+			return false, errors.New("invalid project event checkpoint")
+		}
+		condition = store.Matching(object.ETag)
+	}
+	if cursor.Next < first {
+		return false, fmt.Errorf("partition %d starts at %d, checkpoint is %d: %w", partition, first, cursor.Next, errProjectEventGap)
+	}
+	if cursor.Next > last {
+		return false, nil
+	}
+	now := t.now()
+	if cursor.Owner != "" && cursor.Owner != t.owner && now.Before(cursor.Until) {
+		return false, nil
+	}
+	cursor.Owner, cursor.Until = t.owner, now.Add(projectEventLease)
+	claimed, err := t.writeCursor(ctx, cursorKey, &cursor, condition)
+	if store.IsConflict(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	record, err := t.store.Get(ctx, projectEventOffsetKey(partition, cursor.Next))
+	if err != nil {
+		return false, err
+	}
+	if record == nil {
+		return false, fmt.Errorf("partition %d event %d was trimmed: %w", partition, cursor.Next, errProjectEventGap)
+	}
+	work, cancel := context.WithTimeout(ctx, projectEventProcessTime)
+	defer cancel()
+	event, problem := decodeProjectEvent(record.Data)
+	if problem == nil && projectEventPartition(&event.Routing) != partition {
+		problem = errors.New("project event is in the wrong partition")
+	}
+	if problem == nil {
+		err = accept(work, &event)
+	} else {
+		err = quarantine(work, projectEventPosition{Partition: int32(partition), Offset: cursor.Next}, problem) //nolint:gosec // G115: partition is below projectEventPartitions
+	}
+	if err != nil {
+		return false, err
+	}
+	cursor.Next++
+	cursor.Until = t.now().Add(projectEventLease)
+	if _, err := t.writeCursor(ctx, cursorKey, &cursor, store.Matching(claimed)); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
-func decodeProjectEvent(key, raw []byte) (projectEventRecord, error) {
+func (t *storeEventTransport) writeCursor(ctx context.Context, key string, cursor *projectEventCursor, when store.Condition) (string, error) {
+	raw, err := json.Marshal(cursor)
+	if err != nil {
+		return "", err
+	}
+	return t.store.Put(ctx, key, raw, when)
+}
+
+func decodeProjectEvent(raw []byte) (projectEventRecord, error) {
 	var event projectEventRecord
 	if len(raw) > projectEventRecordBytes {
-		return event, errors.New("kafka event record is too large")
+		return event, errors.New("project event record is too large")
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&event); err != nil || decoder.Decode(&struct{}{}) != io.EOF {
-		return projectEventRecord{}, errors.New("invalid kafka event record")
+		return projectEventRecord{}, errors.New("invalid project event record")
 	}
 	if err := event.validate(); err != nil {
 		return projectEventRecord{}, err
-	}
-	if !bytes.Equal(key, event.Routing.key()) {
-		return projectEventRecord{}, errors.New("kafka event key does not match its routing scope")
 	}
 	return event, nil
 }
 
 func (event *projectEventRecord) validate() error {
 	if event.Version != projectEventVersion {
-		return errors.New("unsupported kafka event version")
+		return errors.New("unsupported project event version")
 	}
 	routing := event.Routing
 	if routing.Organisation == "" || routing.ScopeKind != "project" || !wire.ValidProjectID(routing.Project) ||
 		routing.Connection == "" || routing.Topic.Organisation() != routing.Organisation {
-		return errors.New("invalid kafka event routing")
+		return errors.New("invalid project event routing")
 	}
 	occurrence := event.Occurrence
 	if occurrence.EventId == "" || occurrence.Name == "" || occurrence.Data == nil {
-		return errors.New("invalid kafka event occurrence")
+		return errors.New("invalid project event occurrence")
 	}
 	if _, err := time.Parse(time.RFC3339Nano, occurrence.Timestamp); err != nil {
-		return errors.New("invalid kafka event timestamp")
+		return errors.New("invalid project event timestamp")
 	}
 	return nil
 }
@@ -216,29 +354,18 @@ const (
 )
 
 func (s *Service) startProjectEventTransport() {
-	if s.cfg.ProjectEventKafka == nil || s.phase.now() == phaseReceiving {
+	if !s.cfg.ProjectEvents || s.phase.now() == phaseReceiving {
 		return
 	}
-	cfg := *s.cfg.ProjectEventKafka
-	if cfg.Group == "" {
-		cfg.Group = "connector-dispatch-v1"
-	}
-	publisher, err := openProjectEventPublisher(cfg)
-	if err != nil {
-		s.log("project event Kafka configuration is invalid")
-		return
-	}
+	transport := newStoreEventTransport(s.cfg.Store, s.now)
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
 		<-s.stop
 		cancel()
 	}()
 	go func() {
-		defer publisher.Close()
 		for ctx.Err() == nil {
-			if err := s.drainProjectEvents(ctx, func(ctx context.Context, event *projectEventRecord) error {
-				return publishProjectEvent(ctx, publisher, event)
-			}); err != nil && ctx.Err() == nil {
+			if err := s.drainProjectEvents(ctx, transport.Publish); err != nil && ctx.Err() == nil {
 				s.log("project event outbox could not advance")
 			}
 			if !waitProjectEventWork(ctx) {
@@ -248,13 +375,13 @@ func (s *Service) startProjectEventTransport() {
 	}()
 	go func() {
 		for ctx.Err() == nil {
-			err := consumeProjectEvents(ctx, cfg, s.processProjectKafkaEvent, s.keepProjectEventQuarantine)
-			if errors.Is(err, kerr.OffsetOutOfRange) {
-				s.log("project event consumption paused after a Kafka retention gap")
+			err := transport.Consume(ctx, projectEventGroup, s.processProjectEvent, s.keepProjectEventQuarantine)
+			if errors.Is(err, errProjectEventGap) {
+				s.log("project event consumption paused after a retention gap")
 				return
 			}
 			if err != nil && ctx.Err() == nil {
-				s.log("project event Kafka consumer will reconnect")
+				s.log("project event consumer will retry")
 			}
 			if !waitProjectEventWork(ctx) {
 				return
@@ -275,7 +402,7 @@ func waitProjectEventWork(ctx context.Context) bool {
 }
 
 // drainProjectEvents replays referenced segments after a process restart. It
-// removes a pending pointer only after the broker acknowledges the entire batch.
+// removes a pending pointer only after the transport accepts the entire batch.
 func (s *Service) drainProjectEvents(ctx context.Context, publish func(context.Context, *projectEventRecord) error) error {
 	var failure error
 	remaining := projectEventWorkMost
@@ -375,7 +502,7 @@ func (s *Service) noteProjectSegmentPublished(ctx context.Context, project, subs
 	})
 }
 
-func (s *Service) processProjectKafkaEvent(ctx context.Context, event *projectEventRecord) error {
+func (s *Service) processProjectEvent(ctx context.Context, event *projectEventRecord) error {
 	routing := event.Routing
 	project, err := s.readEventProject(ctx, routing.Project)
 	if err != nil || project == nil || project.Events == nil || project.Events.Organisation != routing.Organisation {
@@ -426,7 +553,7 @@ type projectEventQuarantine struct {
 }
 
 func (s *Service) keepProjectEventQuarantine(ctx context.Context, at projectEventPosition, reason error) error {
-	return store.RetryConflicts(5, errors.New("kafka event quarantine changed"), func() error {
+	return store.RetryConflicts(5, errors.New("project event quarantine changed"), func() error {
 		var entries []projectEventQuarantine
 		object, err := s.cfg.Store.Get(ctx, projectEventQuarantineKey)
 		if err != nil {
@@ -436,7 +563,7 @@ func (s *Service) keepProjectEventQuarantine(ctx context.Context, at projectEven
 		if object != nil {
 			condition = store.Matching(object.ETag)
 			if len(object.Data) > 16<<10 || json.Unmarshal(object.Data, &entries) != nil || len(entries) > 64 {
-				return errors.New("invalid kafka event quarantine")
+				return errors.New("invalid project event quarantine")
 			}
 		}
 		if slices.ContainsFunc(entries, func(entry projectEventQuarantine) bool {
@@ -455,7 +582,7 @@ func (s *Service) keepProjectEventQuarantine(ctx context.Context, at projectEven
 			return err
 		}
 		if len(raw) > 16<<10 {
-			return errors.New("kafka event quarantine exceeds its size limit")
+			return errors.New("project event quarantine exceeds its size limit")
 		}
 		_, err = s.cfg.Store.Put(ctx, projectEventQuarantineKey, raw, condition)
 		return err

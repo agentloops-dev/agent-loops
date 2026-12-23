@@ -35,7 +35,7 @@ func (s *Service) serveGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 		plain(w, http.StatusMethodNotAllowed, "Use POST for GitHub webhook deliveries.\n")
 		return
 	}
-	if s.cfg.ProjectEventKafka == nil {
+	if !s.cfg.ProjectEvents {
 		plain(w, http.StatusServiceUnavailable, "Project event transport is unavailable.\n")
 		return
 	}

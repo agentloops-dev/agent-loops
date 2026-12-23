@@ -193,45 +193,34 @@ the disconnect result and audit record.
 
 ## Portable event transport
 
-**Decided** — Use the MCP Events extension for event discovery, subscriptions and the
-event occurrence format. Use the Apache Kafka protocol for the managed transport because
-all three target clouds offer Kafka producer and consumer endpoints. Remove the disk
-event bus when the Kafka transport ships. Kafka is the only transport for events that
-cross machines. [MCP Events overview](https://modelcontextprotocol.io/extensions/events/overview)
+**Decided** (Alex, 2026-12-23, #10355) — Use the MCP Events extension for event discovery,
+subscriptions and the event occurrence format. Carry events between control-plane copies on a
+disk store: an append-only log per partition in the control plane's own store, with
+durable cursor checkpoints. There is no Kafka and no broker. The transport sits behind the
+`projectEventTransport` interface in `Go/internal/controlplane/eventtransport.go`, so a
+later backend can replace it. [MCP Events overview](https://modelcontextprotocol.io/extensions/events/overview)
 
 **Decided** — Use one control-plane bus for published events and route them only to
 projects. Keep disk recovery as a direct local action because it needs to
 work during disconnection. It does not need a separate subscription service.
 
-| Deployment | Managed option |
-| --- | --- |
-| GCP | [Managed Service for Apache Kafka](https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/overview) |
-| AWS | [Amazon MSK](https://docs.aws.amazon.com/msk/latest/developerguide/what-is-msk.html) |
-| Azure | [Azure Event Hubs for Apache Kafka](https://learn.microsoft.com/azure/event-hubs/azure-event-hubs-kafka-overview) |
+### Disk transport contract
 
-Azure Event Hubs implements the Kafka protocol. Use the common subset: keyed records,
-producer acknowledgements, partitions, consumer groups, committed offsets and retention.
-Provision topics, access and retention through deployment configuration. Keep cloud
-authentication in the adapter. The application does not depend on Kafka transactions,
-broker-side filtering, Kafka Streams, a schema registry, or broker-specific topic
-administration. The same MCP occurrence fixtures must pass on each supported service before
-it is listed as supported. [Azure compatibility guide](https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-migration-guide)
+- A record key (organisation, scope kind, project) picks one of 8 partitions, so a
+  project's events keep their order. An offset is taken by a conditional create; one
+  copy wins and the other tries the next offset.
+- A partition keeps at most 1024 events. Publishing trims the oldest.
+- A group's cursor per partition holds the next offset and a lease of 30 seconds. It moves
+  by a conditional write after the handler's state is durable, so one copy at a time
+  handles a partition and a restart resumes at the checkpoint.
+- A partition with no checkpoint starts at its first retained event. A checkpoint before
+  the first retained event stops consumption (`errProjectEventGap`) until it is reconciled.
+- A record that fails validation goes to the quarantine document and is skipped.
+- Run admission stays idempotent on the event identity, so a replay after a lost lease
+  starts no second run.
 
-### Broker authentication and conformance
-
-Use [franz-go v1.22.4](https://github.com/twmb/franz-go/tree/v1.22.4) for the Kafka
-adapter. It is a BSD-3-Clause Go client. The Go module archive is about 1 MiB.
-The adapter must refresh cloud credentials through the provider SDK and use TLS
-for all managed brokers.
-
-| Service | Authentication to verify |
-| --- | --- |
-| GCP Managed Kafka | SASL OAUTHBEARER using Application Default Credentials and the Google Managed Kafka token format. Grant the service identity the Managed Kafka client role. [GCP authentication](https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/authentication-kafka) |
-| Amazon MSK | SASL OAUTHBEARER using the AWS Go signer and a role that grants access to the cluster, topics and consumer group. [MSK IAM clients](https://docs.aws.amazon.com/msk/latest/developerguide/configure-clients-for-iam-access-control.html) |
-| Azure Event Hubs | SASL OAUTHBEARER with a Microsoft Entra token for the Event Hubs resource. Assign the sender and receiver roles to their respective service identities. [Event Hubs authentication](https://learn.microsoft.com/en-us/azure/event-hubs/azure-event-hubs-apache-kafka-overview#security-and-authentication) |
-
-Run these admission fixtures against the same adapter on each service. Record
-live results before listing a service as supported.
+Run the admission fixtures against the disk transport in
+`Go/internal/controlplane/eventtransport_test.go`.
 
 | Fixture | Expected observation |
 | --- | --- |
@@ -239,7 +228,7 @@ live results before listing a service as supported.
 | Retry an append after the acknowledgement is lost | Replaying the same occurrence yields the same run ID and at most one run for the project and workflow. |
 | Consumer exits before it commits its offset | A replacement can read the record again. It commits the offset only after the processing state is durable. |
 | A committed offset falls outside retention | The consumer reports a gap and starts reconciliation before accepting a later offset. |
-| Token expires or the broker rejects the role | A fresh token restores an authorised session. A denied principal cannot append, fetch or commit. |
+| Two copies consume one store | Each event is handled once; a copy that loses the lease cannot move the checkpoint. |
 | Two organisations use the same provider source ID | A route registered by the other organisation receives no delivery, even when both organisations share a partition. |
 
 ### What a topic means
@@ -249,8 +238,8 @@ live results before listing a service as supported.
 | Scope | The authority and delivery boundary. | Organisation `org-42`, project `project-7` |
 | Event topic ID | A globally unique, stable ID for a logical topic. | `urn:agentloops:topic:<authority-id>:<topic-id>` |
 | Provider topic label | A readable name for the source resource. Labels can repeat. | GitHub repository `acme/api` |
-| Broker topic | The retained transport log, named in a globally unique deployment namespace. | `agentloops.<deployment-id>.events.v1` |
-| Record key | The ordering key within a broker topic. | Encoded `(organisation, scope kind, scope ID)` |
+| Event log | The retained transport log, kept in the control plane's store. | `v1/project-events/log/<partition>/<offset>` |
+| Record key | The ordering key within the event log. | Encoded `(organisation, scope kind, scope ID)` |
 | Consumer group | Replicas doing the same job share an offset per partition. Independent services use different groups. | `connector-dispatch-v1` |
 
 #### Global topic identity
@@ -258,7 +247,7 @@ live results before listing a service as supported.
 Give each topic a canonical ID in the form `urn:agentloops:topic:<authority-id>:<topic-id>`.
 The authority ID is the stable UUID of the control plane. The control plane allocates
 and persists the topic UUID once. Machine topics are bound to registered machine IDs.
-A separate installation gets its own authority ID. A move or broker replacement keeps
+A separate installation gets its own authority ID. A move or store replacement keeps
 the original authority ID. A clone that will operate as a distinct deployment gets new
 IDs before it publishes.
 
@@ -270,17 +259,11 @@ destinations from one source topic. It keeps the source topic ID and carries a d
 delivery scope for each destination. Subscriptions resolve a label in their authorised
 scope during setup and store the ID. A topic ID identifies the stream. It grants no access.
 
-Prefix physical Kafka topic names with the persistent deployment UUID. Use that prefix
-on every provisioned broker topic, even in a shared cluster. Moving the broker preserves
-logical topic IDs and the deployment namespace. Separate test deployments use their own
-namespace.
-
-Start with a small fixed set of deployment topics. Within a shared broker topic, route
-using verified scope in the control plane. Kafka permissions protect access to the topic
-and service group. A record key or consumer group does not isolate tenants by itself.
-Only trusted control-plane publisher and consumer services get broker credentials.
+Start with a small fixed set of partitions. Within a shared event log, route
+using verified scope in the control plane. Store permissions protect access to the log. A record key or consumer group does not isolate tenants by itself.
+Only trusted control-plane publisher and consumer services read the log.
 Customer machines and workflow agents continue through the authenticated Agent Loops
-API. Published machine events use the same broker topics and carry a machine scope.
+API. Published machine events use the same event log and carry a machine scope.
 Local recovery stays on the machine and calls its handler directly.
 
 #### Client subscription boundary
@@ -296,18 +279,10 @@ waits. An MCP-facing subscription uses the Events extension's discovery and deli
 methods. Both call the same authorisation and filter logic. See the current
 [`bus/subscribe` and `bus/deliver` implementation](../../Go/internal/controlplane/bus.go).
 
-A different backend can use that same client boundary. It must support durable publish,
-independent consumers, retry on unacknowledged work and a defined recovery method. Kafka
-uses partitions and offsets. [NATS JetStream](https://docs.nats.io/concepts/jetstream)
-uses durable consumers and acknowledgements. Cloud-native alternatives include
-[Google Cloud Pub/Sub](https://docs.cloud.google.com/pubsub/docs/subscription-overview),
-[AWS SNS with SQS](https://docs.aws.amazon.com/sns/latest/dg/sns-sqs-as-subscriber.html),
-and [Azure Service Bus](https://learn.microsoft.com/azure/service-bus-messaging/service-bus-queues-topics-subscriptions).
-They have different retention, ordering and replay contracts. A backend must pass
-conformance for the guarantees this design uses. This does not require a second backend
-in the Kafka cutover or give agents broker credentials.
+A different backend can use the `projectEventTransport` boundary. It must support durable
+publish, independent consumers, retry on unacknowledged work and a defined recovery method.
 
-Order is the order accepted by the broker within a partition. Use the key to keep records
+Order is the order the log accepts within a partition. Use the key to keep records
 for one destination scope on the same partition. A consumer handles changes in assignment
 without treating offsets as domain identities. There is no required order between scopes or
 between provider occurrences delivered out of order.
@@ -339,7 +314,7 @@ An Agent Loops project owns its upstream subscription state. Store it separately
 live session waits. A provider cursor is opaque and scoped to the connection, principal,
 event name and arguments. A replacement leader resumes the same subscription using the
 saved cursor only if it still has access. Handle `truncated: true` by surfacing a gap and
-reconciling authoritative state. If replay is unavailable, reconnect from now. Broker
+reconciling authoritative state. If replay is unavailable, reconnect from now. Transport
 offsets are separate from upstream cursors. If Agent Loops exposes replay to an MCP client,
 it issues its own subscription cursor and enforces the client's access and replay window.
 
@@ -354,16 +329,14 @@ Publish a versioned Agent Loops JSON record containing an MCP `EventOccurrence` 
 separate trusted routing metadata. The occurrence carries `eventId`, `name`, `timestamp`
 and schema-checked `data`. The record carries organisation, topic ID, connection and
 delivery scope. Only Agent Loops supplies the routing metadata. Connector-supplied data
-and MCP metadata cannot override it. Use an established Kafka Go client. Select and pin
-the client after connection and authentication checks against the three targets.
-
+and MCP metadata cannot override it. 
 1. **Publish.** A verified producer submits an envelope. The application supplies the
    trusted scope, destination and stable identity. A publisher writes the encoded event
    to its configured stream with the record key. The transport acknowledges only after a
    durable append. Retry an ambiguous append with the same identity. Duplicate records
    are possible. For ingress that has already committed an event and cursor together,
    write the envelope from the project's outbox and retire the pending entry after the
-   broker acknowledges it. The provider can receive success once that outbox entry is
+   log accepts it. The provider can receive success once that outbox entry is
    durable. This avoids a gap between advancing a cursor and publishing its events.
 2. **Consume.** A service joins a named consumer group and receives the record with its
    partition and offset. It validates the envelope version and rechecks scope and access.
@@ -382,12 +355,12 @@ the client after connection and authentication checks against the three targets.
 4. **Replay.** Resume from committed offsets after restart. Use a separate replay group
    for repair or comparison. Replayed records keep their original identity and scope.
    Repair mode reconciles state without automatically starting workflows outside the
-   permitted replay window. Kafka gives the control plane a durable input log. Existing
+   permitted replay window. The disk log gives the control plane a durable input log. Existing
    live waits retain their best-effort delivery semantics until a separate feature changes them.
 
 #### Example managed record
 
-The broker record key encodes `org-42 / project / project-7`. The occurrence ID stays
+The record key encodes `org-42 / project / project-7`. The occurrence ID stays
 stable across webhook and polling. A delivery to another project keeps the same
 occurrence ID and gets its own scope. The occurrence contains safe references. If an
 authorised sealed payload is required, carry only the eligible sealed copy or its
@@ -417,35 +390,28 @@ this record.
 Workflow subscriptions match the occurrence name, validated arguments and trusted scope.
 An MCP endpoint returns the occurrence and the applicable MCP delivery metadata.
 Persisted deliveries and claims use trusted scope and the canonical occurrence identity.
-Kafka offsets identify positions in a consumer group.
+Log offsets identify positions in a consumer group.
 
-### Cutover from the disk bus
+### Cutover from the old disk bus
 
-1. Implement the Kafka publish, consume and checkpoint contract. Remove the disk bus's
-   publisher, dispatcher, retained transport log, offset storage and configuration from
-   the same release. Remove the prior event wire reader and compatibility paths. Keep
-   leases, provider cursors, route tables, pending outbox entries and durable run claims.
-   These records coordinate work. Kafka replaces the event transport.
-2. Prove the contract on scratch Kafka and each managed target before deployment. Cover
-   append timeouts, duplicate records, offset recovery, rebalances, partition ordering,
-   topic and scope collisions, oversized records and retention expiry. Check two installations
-   with the same labels and a repository rename. Test that only configured
-   service identities have broker access. A local or self-hosted install can use a local
-   Kafka-compatible broker for shared delivery. Verify that direct local disk recovery
-   continues while the control plane and broker are offline.
-3. Cut over the deployment at a maintenance boundary. Stop intake, finish or account for
-   accepted work, and record the cutover point. Stop the old dispatcher. Start the new
-   release with Kafka configured, confirm its dispatcher is ready, then reopen intake.
-   There is no dual publishing, disk fallback, or live reader for the old event log.
+1. The disk transport replaces the old disk bus's publisher, dispatcher, retained
+   transport log and offset storage. Keep leases, provider cursors, route tables, pending
+   outbox entries and durable run claims. These records coordinate work.
+2. Prove the contract with the race tests in `eventtransport_test.go`: resume at a
+   checkpoint, expired checkpoint, bounded log, two copies handling each event once and a
+   forged record. Verify that direct local disk recovery continues while the control plane is
+   offline.
+3. Cut over at a maintenance boundary. Stop intake, finish or account for accepted work,
+   and record the cutover point. Start the new release, confirm its dispatcher is ready,
+   then reopen intake. There is no dual publishing and no live reader for the old log.
    Reconcile gaps against provider state. Check the workflow claims before starting any
    recovered run, and keep ordinary replay limits in force.
-4. After cutover, recover or pause against Kafka if the broker is unavailable. Buffer
-   only committed outbox work within its configured limit. Stop accepting new work when
-   that limit or its age bound is reached. Retire old transport files under the project's
-   data retention policy. Existing local audit records are outside the event bus.
+4. After cutover, pause consumption if the store is unavailable. Buffer only committed
+   outbox work within its configured limit. Stop accepting new work when that limit or its
+   age bound is reached. Existing local audit records are outside the event bus.
 
-Review acceptance before cutting over. Verify that broker credentials, network reachability,
-record sizes and retention fit each target. Keep the operational choice of broker, tier and
+Review acceptance before cutting over. Verify that store reachability,
+record sizes and retention fit each target. Keep the operational choice of store, tier and
 region separate from the application contract.
 
 ## From receipt to workflow
@@ -469,11 +435,11 @@ region separate from the application contract.
    input is committed. Return success only once every destination has accepted it or has
    no active route. A no-match event is acknowledged and discarded. Transient store failures
    return a retryable error. Reject invalid signatures and malformed or oversized requests.
-6. Publish committed input to the Kafka-compatible broker. Consumers recover from their
+6. Publish committed input to the disk transport. Consumers recover from their
    committed offsets. The dispatcher sends notifications and live waits through their
    authorised streams. An offline machine can still miss a live wait notification.
 
-When two project routes share a broker topic, preserve both destinations. Use separate
+When two project routes share the event log, preserve both destinations. Use separate
 scoped delivery keys for the same occurrence. An event ID alone cannot identify a
 project delivery.
 
@@ -773,7 +739,7 @@ sequenceDiagram
   participant Ingress as Webhook receiver
   participant State as Project state and outbox
   participant Publisher as Outbox publisher
-  participant Kafka
+  participant Log
   participant Dispatch as Control-plane dispatcher
   participant Target as Workflow machine
   Provider->>Ingress: Send signed webhook
@@ -784,10 +750,10 @@ sequenceDiagram
     end
     Ingress-->>Provider: Acknowledge durable acceptance
     Publisher->>State: Read committed outbox entry
-    Publisher->>Kafka: Publish scoped CloudEvent
-    Kafka-->>Publisher: Acknowledge append
+    Publisher->>Log: Publish scoped CloudEvent
+    Log-->>Publisher: Acknowledge append
     Publisher->>State: Mark outbox entry published
-    Kafka->>Dispatch: Deliver scoped MCP event occurrence
+    Log->>Dispatch: Deliver scoped MCP event occurrence
     Dispatch->>State: Recheck access and claim workflow run
     alt First valid admission
       State-->>Dispatch: Return durable run ID and target
@@ -797,7 +763,7 @@ sequenceDiagram
       State-->>Dispatch: Return existing run ID
       Note over Dispatch: Recover the same run if needed
     end
-    Dispatch->>Kafka: Commit offset after saving processing state
+    Dispatch->>Log: Commit checkpoint after saving processing state
   else Verified event with no route
     Ingress-->>Provider: Acknowledge and discard
   end
@@ -988,7 +954,7 @@ mechanism can enforce the owner's approval.
 For each source change, verify the elected folder has access and the expected connector.
 Preserve a compatible cursor. Otherwise establish a new baseline and report any gap the
 provider cannot fill. Account for committed input before switching the trigger source for
-an event type. Webhook and polling occurrences both publish through Kafka.
+an event type. Webhook and polling occurrences both publish through the disk transport.
 
 Inventory configured entries alongside the built-in catalog. For each project entry,
 check provider identity, source scope, required approval, enabled tools, subscription
@@ -1122,7 +1088,7 @@ at the edges of the pure Go contracts.
 | Area | Local evidence | Open check |
 | --- | --- | --- |
 | Hosted and self-hosted event delivery | GitHub webhook fixtures cover signed ingress and project scope. A two-copy fixture wakes a poll from a wait on the other copy. [Webhook fixtures](../../Go/internal/controlplane/platformevents_test.go) · [Two-copy fixture](../../Go/internal/controlplane/mesh_test.go) | Check delivery on both deployments with separate test organisations and record ingress-to-admission time. |
-| Broker recovery | A consumer fixture stops at a retention gap. The Email fixture resumes from the committed cursor after handover. [Consumer fixture](../../Go/internal/controlplane/eventtransport_test.go) · [Email fixture](../../Go/internal/controlplane/projectconnectors_test.go) | Check a managed broker with an expired offset, a restart and pending work. Record the subscription and run counts before and after recovery. |
+| Transport recovery | A consumer fixture stops at a retention gap. The Email fixture resumes from the committed cursor after handover. [Consumer fixture](../../Go/internal/controlplane/eventtransport_test.go) · [Email fixture](../../Go/internal/controlplane/projectconnectors_test.go) | Check a managed broker with an expired offset, a restart and pending work. Record the subscription and run counts before and after recovery. |
 | Work access | GitHub and GitLab fixtures check access and the executor. A GitLab response with a foreign repository returns no list. A registered source with an inactive route returns a source error. [Work route fixtures](../../Go/internal/controlplane/projectconnectors_test.go) | Check access removal and cache visibility in running clients on both deployments. |
 | Chat | Fixtures check channel and inbox scope, linked users, and replies to the originating wait. [Webhook fixtures](../../Go/internal/controlplane/platformevents_test.go) · [Early answer fixture](../../Go/internal/controlplane/projectchatquestions_test.go) | Read live history and answer a question on each provider. Check that the wait on the originating session resumes. |
 | Workflow recovery and disk alerts | The receipt fixture checks for a duplicate prompt. The disk alert fixture checks that local recovery runs once during a control-plane outage. [Receipt fixture](../../Go/internal/agentsd/workflowonce_test.go) · [Disk fixture](../../Go/internal/agentsd/workflowruns_test.go) | Record pending work and active user definitions on the deployment before source ownership changes. Check that approved project workflows continue after cutover. |

@@ -144,7 +144,7 @@ func TestProjectEventLeaseFencesRenewalAndHandover(t *testing.T) {
 	p := startPlaneWith(t, store.NewMemory(), controllink.NewPrivateKey(), func(cfg *Config) {
 		cfg.Now = func() time.Time { return at.Add(time.Duration(elapsed.Load())) }
 	})
-	p.s.cfg.ProjectEventKafka = &ProjectEventKafkaConfig{}
+	p.s.cfg.ProjectEvents = true
 	machineA, machineB := p.host("PROJECT-POLL-A").member.Host, p.host("PROJECT-POLL-B").member.Host
 	const project = "project-poll"
 	const folderA = "file:///first"

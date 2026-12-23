@@ -263,7 +263,7 @@ func TestProjectEmailPollResumesCommittedCursorOnSecondMachine(t *testing.T) {
 	p := startPlaneWith(t, store.NewMemory(), controllink.NewPrivateKey(), func(cfg *Config) {
 		cfg.Now = func() time.Time { return initial.Add(time.Duration(elapsed.Load())) }
 	})
-	p.s.cfg.ProjectEventKafka = &ProjectEventKafkaConfig{}
+	p.s.cfg.ProjectEvents = true
 	const project = "email-project"
 	const folderA = "file:///email-a"
 	const folderB = "file:///email-b"
@@ -356,7 +356,7 @@ func TestProjectEmailPollResumesCommittedCursorOnSecondMachine(t *testing.T) {
 			Connection: batch.Source.ConnectionId, Topic: topic},
 	}
 	for range 2 {
-		if err := p.s.processProjectKafkaEvent(t.Context(), &replayed); err != nil {
+		if err := p.s.processProjectEvent(t.Context(), &replayed); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -375,7 +375,7 @@ func TestProjectGoogleChatSourceAcceptsOnlyScopedMessageReferences(t *testing.T)
 	t.Parallel()
 
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	p.s.cfg.ProjectEventKafka = &ProjectEventKafkaConfig{}
+	p.s.cfg.ProjectEvents = true
 	host := p.host("CHAT-PROJECT-POLL").member.Host
 	const project, folder, space = "chat-project", "file:///chat", "spaces/AAAA"
 	busSay[wire.MachineProjects](t, p, host, wire.CallProjectsJoined.Name, wire.ProjectsJoined{
@@ -440,7 +440,7 @@ func TestProjectGoogleChatSourceAcceptsOnlyScopedMessageReferences(t *testing.T)
 	event := projectEventRecord{Version: projectEventVersion, Occurrence: batch.Events[0],
 		Routing: projectEventRouting{Organisation: topic.Organisation(), Project: project, ScopeKind: "project",
 			Connection: plan.Source.ConnectionId, Topic: topic}}
-	if err := p.s.processProjectKafkaEvent(t.Context(), &event); err != nil {
+	if err := p.s.processProjectEvent(t.Context(), &event); err != nil {
 		t.Fatal(err)
 	}
 	if runs := p.s.records.Project(project).Events.Runs; len(runs) != 0 {
@@ -453,14 +453,14 @@ func TestProjectGoogleChatSourceAcceptsOnlyScopedMessageReferences(t *testing.T)
 	if _, err := p.s.cfg.Store.Put(t.Context(), linkKey(googlechatmcp.Provider, "users/123"), link, store.Absent); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.s.processProjectKafkaEvent(t.Context(), &event); err != nil {
+	if err := p.s.processProjectEvent(t.Context(), &event); err != nil {
 		t.Fatal(err)
 	}
 	if runs := p.s.records.Project(project).Events.Runs; len(runs) != 0 {
 		t.Fatal("a message from before the approval started a project workflow")
 	}
 	event.Occurrence = makeOccurrence(space, "def", time.Now())
-	if err := p.s.processProjectKafkaEvent(t.Context(), &event); err != nil {
+	if err := p.s.processProjectEvent(t.Context(), &event); err != nil {
 		t.Fatal(err)
 	}
 	if runs := p.s.records.Project(project).Events.Runs; len(runs) != 1 {

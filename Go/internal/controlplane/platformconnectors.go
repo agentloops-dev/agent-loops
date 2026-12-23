@@ -158,7 +158,7 @@ func (s *Service) prepareGitHubPlatform(host string) (wire.GitHubPlatformSetup, 
 	if s.records.Host(host) == nil || !s.isAdmin(admin) || s.suspended(admin) {
 		return wire.GitHubPlatformSetup{}, fail(notPermitted, "Only an organisation admin can register a GitHub App.")
 	}
-	if s.cfg.ProjectEventKafka == nil || s.cfg.SecretKeeper == "" || !strings.HasPrefix(s.origin, "https://") {
+	if !s.cfg.ProjectEvents || s.cfg.SecretKeeper == "" || !strings.HasPrefix(s.origin, "https://") {
 		return wire.GitHubPlatformSetup{}, fail(storeUnavailable, "Set up the project event transport, secret keeper and HTTPS before connecting GitHub.")
 	}
 	hook := strings.ToLower(records.NewUUID())

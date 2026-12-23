@@ -15,23 +15,19 @@ catalog entry migrates in a later slice if it is outside those first two slices.
   Swift and TypeScript clients keep their Work and Connectors entry points. Define
   wire types in `Packages/Wire` and generate client types with `scripts/wire.sh gen`.
 - **Transport.** MCP Events defines occurrences and the connector subscription
-  protocol. Kafka is the shared transport behind the existing authenticated machine
+  protocol. A disk log in the control plane's store is the shared transport behind the existing authenticated machine
   WebSocket. The project store coordinates leadership, cursors and run claims. The
-  Kafka cutover removes the disk event transport. Direct disk recovery stays in `agentsd`.
+  cutover removes the old disk event transport. Direct disk recovery stays in `agentsd`.
 - **Libraries.** Reuse `modelcontextprotocol/go-sdk` v1.8.0, the repository's existing
   forge clients, and `go-imap/v2` for email. Use the official MCP Events Beta schema
-  pinned to a reviewed commit. The pure-Go BSD-3-Clause `franz-go` client is the Kafka
-  candidate. Check producer, consumer and authentication behaviour on GCP, AWS and
-  Azure before pinning it in `Go/go.mod`. Measure runtime and dependency cost in that
-  change. Use go2lean v0.33.0 for the pure routing and recipient predicates after the
+  pinned to a reviewed commit. Use go2lean v0.33.0 for the pure routing and recipient predicates after the
   Go and Lean toolchain pins agree. [MCP Go SDK releases](https://github.com/modelcontextprotocol/go-sdk/releases)
-  · [franz-go](https://github.com/twmb/franz-go)
 - **State and custody.** Reuse store conditional writes for the project's commit
   boundary. The control plane holds inbound webhook verification credentials. Approved
   customer machines hold provider API credentials and execute tool and forge operations.
 - **Validation.** Use the design's fixtures and acceptance checks for tenant isolation,
   replay and retry, connector migration, Work ACL parity, and stale leaders. Use its
-  GitHub latency goal and broker conformance checks before the production cutover.
+  GitHub latency goal and transport conformance checks before the production cutover.
 
 ## Constitution check
 

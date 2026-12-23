@@ -15,7 +15,7 @@ import (
 func TestProjectChatAnswerReplaysToItsOriginalWait(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	p.s.cfg.ProjectEventKafka = &ProjectEventKafkaConfig{}
+	p.s.cfg.ProjectEvents = true
 	delivered := make(chan wire.ProjectEventDelivery, 8)
 	p.told = func(_, method string, data json.RawMessage) {
 		if method == wire.NotifyBusProjectDeliver.Name {
@@ -103,7 +103,7 @@ func answerProjectChatQuestion(t *testing.T, p *plane, post *wire.ProjectChatQue
 				"sender": []byte(`"users/456"`), "space": []byte(mustMarshal(post.Space)), "thread": []byte(mustMarshal(*post.Thread)),
 				"question": []byte(mustMarshal(post.Question.ID)), "answer": []byte(`"yes"`), "message": []byte(mustMarshal(message)),
 			}}}
-	if err := p.s.processProjectKafkaEvent(t.Context(), &event); err != nil {
+	if err := p.s.processProjectEvent(t.Context(), &event); err != nil {
 		t.Fatal(err)
 	}
 	q := p.s.records.Project(post.Scope.ProjectId).Events.ChatQuestions[post.Question.ID]
@@ -112,7 +112,7 @@ func answerProjectChatQuestion(t *testing.T, p *plane, post *wire.ProjectChatQue
 	}
 	event.Occurrence.Data["sender"] = []byte(`"users/123"`)
 	event.Occurrence.Data["thread"] = []byte(mustMarshal(post.Space + "/threads/foreign"))
-	if err := p.s.processProjectKafkaEvent(t.Context(), &event); err != nil {
+	if err := p.s.processProjectEvent(t.Context(), &event); err != nil {
 		t.Fatal(err)
 	}
 	q = p.s.records.Project(post.Scope.ProjectId).Events.ChatQuestions[post.Question.ID]
@@ -120,7 +120,7 @@ func answerProjectChatQuestion(t *testing.T, p *plane, post *wire.ProjectChatQue
 		t.Fatal("an answer from another thread was accepted")
 	}
 	event.Occurrence.Data["thread"] = []byte(mustMarshal(*post.Thread))
-	if err := p.s.processProjectKafkaEvent(t.Context(), &event); err != nil {
+	if err := p.s.processProjectEvent(t.Context(), &event); err != nil {
 		t.Fatal(err)
 	}
 }
