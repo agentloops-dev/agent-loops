@@ -21565,6 +21565,28 @@ type UserConnectorCall struct {
 	Sealed SealedEnvelope `json:"sealed"`
 }
 
+// A one-time approval for one exact call to a user connector through the project leader (Ask policy). It names the acting identity, the tool and the destination. It is valid for that call alone. It holds no arguments or results.
+type UserConnectorCallApproval struct {
+	ID string `json:"id"`
+
+	Connector string `json:"connector"`
+
+	// The person whose interactive session made the call.
+	Caller string `json:"caller"`
+
+	// The tool name.
+	Operation string `json:"operation"`
+
+	// The canonical destination the call names, when it names one.
+	Destination *string `json:"destination,omitzero"`
+
+	Status string `json:"status"`
+
+	Requested Date `json:"requested"`
+
+	Decided *Date `json:"decided,omitzero"`
+}
+
 // An owner-approved grant to call one user connector through the project leader machine. It binds the project, the connector's entry revision on that machine, the callers, the operations and the leader's key. It holds no credential. User connectors serve interactive sessions only.
 type UserConnectorGrant struct {
 	ID string `json:"id"`
@@ -21610,6 +21632,9 @@ type UserConnectorGrants struct {
 	Scope *ProjectDeliveryScope `json:"scope,omitzero"`
 
 	Leader *UserConnectorLease `json:"leader,omitzero"`
+
+	// The newest call approvals, pending and past, at most 50.
+	Approvals []UserConnectorCallApproval `json:"approvals,omitzero"`
 }
 
 // The machine an owner approves to run a user connector for a project, and its machine key. A caller checks the key against its own lock, never against the relay.
