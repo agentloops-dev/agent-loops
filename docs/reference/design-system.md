@@ -354,13 +354,15 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   view collapsed to its list, and a pick for another tab (`PhoneTabs.open`) goes to that
   tab's stack. More draws Artifacts and Connectors once the Remote has their pages (#9269,
   #9270).
-- **iPad (#9126):** the Mac's project window in four columns: the **rail** (72; never
-  hides at a regular width), the section's **list** (320), the **chat**, and the
-  **inspector**. The list hides when the chat would be narrower than
-  `size.chat.width-min-touch` (380). **Hide Sidebar** and **Show Sidebar** on the rail
-  use the same action as ⌃⌘S. With less space, Show Sidebar opens the list over the chat.
-  The list fills the available height from the top in both positions. **Home** on the
-  rail opens All Projects. When the chat and the inspector cannot each have
+- **iPad (#9126, #10256):** the Mac main window in three columns: the **sidebar** (320; one
+  for all projects, no rail), the **chat**, and the **inspector**. The sidebar has **New session**,
+  **Search**, **Messages**, **Work**, **Connectors**, **Workflows**, **Machines**, **Artifacts**, a
+  rule, then **Pinned** and **Recent** of every project, a row a dot and the title. Reports, Needs
+  You cards and Status are not drawn. A page row opens a list in the detail, and its pages push on
+  that stack. The sidebar hides when the chat would be narrower than
+  `size.chat.width-min-touch` (380). **Hide Sidebar** and **Show Sidebar** (⌃⌘S, or the button at
+  the detail's corner) slide it over the chat when there is no room.
+  When the chat and the inspector cannot each have
   `size.inspector.width-min-touch` (320), the inspector opens over the chat at
   `size.inspector.overlay-width-touch` (360). The inspector takes half when it opens, each
   column keeps at least a third (#8903), and a drag stays for that window.
@@ -443,7 +445,7 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   keeps a bar of its own (a picker) takes `.paperSheet(_:)`.
 - **Settings** uses `PaperSettingsSection` and `PaperSettingsRow` on iOS too, not a `Form`:
   inset groups in a large-detent sheet, label-step headers, a help line under each switch,
-  and the locked and failed states. On iPad, Settings is at the rail's foot (⌘,): a 640
+  and the locked and failed states. On iPad, Settings is the sidebar's gear (⌘,): a 640
   form sheet whose groups push pages. Project Settings is in the title menu.
   In code (#9235): `RemoteSettings` in `.paperSheet(.wide)`, the `SettingsScope` groups as
   `PaperSettingsSection`, each row a `PaperSettingsLink` that pushes its page; Policy shows
