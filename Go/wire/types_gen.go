@@ -14016,9 +14016,25 @@ type OwnedDocumentsAsk struct {
 	Folder URL `json:"folder"`
 }
 
-// The owner locks this machine pinned (#10325), at most 64, one root for each person.
+// One call to an owner's user connector that this machine refused (#10345): when, whose connector, and why. It keeps no arguments, results or session.
+type OwnerLockPinRefusal struct {
+	At Date `json:"at"`
+
+	// The owner of the connector: the person whose lock root needs a pin.
+	Person string `json:"person"`
+
+	Connector string `json:"connector"`
+
+	// no-pin: no lock root is pinned for the owner. wrong-pin: the lock the control plane shows has another root than the pin.
+	Reason string `json:"reason"`
+}
+
+// The owner locks this machine pinned (#10325), at most 64, one root for each person, and the calls this machine refused for a missing or wrong pin (#10345).
 type OwnerLockPins struct {
 	Pins []LockFingerprint `json:"pins"`
+
+	// Calls from this machine's sessions that it refused for a missing or wrong pin, newest first. At most 64, none older than 90 days. Reasons only: no arguments, results or session names.
+	Refusals []OwnerLockPinRefusal `json:"refusals,omitzero"`
 }
 
 type OwnerLockUnpin struct {

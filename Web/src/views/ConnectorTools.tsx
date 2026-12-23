@@ -5,10 +5,10 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Store } from "../model/store";
 import type {
-  ConnectorActionDestination, ConnectorActionGrant, ConnectorActionGrants, ConnectorToolLevel, LockFingerprint, MCPToolsAnswer, TeamPerson, UserConnectorGrants, UserConnectorMemberApprove, UserConnectorMemberMachine, WireDate,
+  ConnectorActionDestination, ConnectorActionGrant, ConnectorActionGrants, ConnectorToolLevel, LockFingerprint, MCPToolsAnswer, OwnerLockPinRefusal, TeamPerson, UserConnectorGrants, UserConnectorMemberApprove, UserConnectorMemberMachine, WireDate,
 } from "../protocol/generated";
 import {
-  byDefault, callApprovalLine, callApprovalsTitle, capped, defaultToolLevel, eachTool, grantEnd, grantEndHasPassed, leaderChoices, noTools, toolLevelHelp, toolLevels, toolLevelTitle, memberMachineLine, fingerprintGroups, lockFingerprintHint, lockFingerprintNone, lockFingerprintTitle, lockPinAction, lockPinNoOwner, lockPinOwnerLabel, lockPinRootLabel, lockPinsHint, lockPinsNone, lockPinsTitle, lockRootInput, lockUnpinAction, userGrantAddHint, userGrantConnectorLabel, userGrantEndLabel, userGrantEndPast, userGrantLeaderLabel, userGrantMemberHint, userGrantMemberLabel, userGrantNoMachines, userGrantNoMember, userGrantToolsLabel, userGrantLine, userGrantNoMachineTicked, userGrantRefusal, userGrantsTitle, userRefusalLine, userRefusalsTitle, writesChip, writesTitle,
+  byDefault, callApprovalLine, callApprovalsTitle, capped, defaultToolLevel, eachTool, grantEnd, grantEndHasPassed, leaderChoices, noTools, toolLevelHelp, toolLevels, toolLevelTitle, memberMachineLine, fingerprintGroups, lockFingerprintHint, lockFingerprintNone, lockFingerprintTitle, lockPinAction, lockPinNoOwner, lockPinOwnerLabel, lockPinRefusalLine, lockPinRefusalsTitle, lockPinRootLabel, lockPinsHint, lockPinsNone, lockPinsTitle, lockRootInput, lockUnpinAction, userGrantAddHint, userGrantConnectorLabel, userGrantEndLabel, userGrantEndPast, userGrantLeaderLabel, userGrantMemberHint, userGrantMemberLabel, userGrantNoMachines, userGrantNoMember, userGrantToolsLabel, userGrantLine, userGrantNoMachineTicked, userGrantRefusal, userGrantsTitle, userRefusalLine, userRefusalsTitle, writesChip, writesTitle,
 } from "../model/connectorTools";
 
 const projectActions = [
@@ -472,6 +472,7 @@ export function ConnectorTools({ store, host, name, folder }: { store: Store; ho
 export function OwnerLockPins({ store, host }: { store: Store; host: string }) {
   const [mine, setMine] = useState<LockFingerprint>();
   const [pins, setPins] = useState<LockFingerprint[]>([]);
+  const [refusals, setRefusals] = useState<OwnerLockPinRefusal[]>([]);
   const [people, setPeople] = useState<TeamPerson[]>([]);
   const [owner, setOwner] = useState("");
   const [root, setRoot] = useState("");
@@ -480,7 +481,9 @@ export function OwnerLockPins({ store, host }: { store: Store; host: string }) {
   const [copied, setCopied] = useState(false);
   const readPins = async () => {
     try {
-      setPins((await store.link.call("daemon/ownerLockPins", {}, host)).pins);
+      const answer = await store.link.call("daemon/ownerLockPins", {}, host);
+      setPins(answer.pins);
+      setRefusals(answer.refusals ?? []);
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error));
     }
@@ -548,6 +551,12 @@ export function OwnerLockPins({ store, host }: { store: Store; host: string }) {
           <p class="quiet small">{lockPinsHint}</p>
           <button type="submit" disabled={busy || owner === "" || !digits}>{lockPinAction}</button>
         </form>
+        {refusals.length > 0 && <>
+          <p class="strong">{lockPinRefusalsTitle}</p>
+          {refusals.slice(0, 10).map((refusal, index) => (
+            <p key={index} class="quiet small">{lockPinRefusalLine(refusal, people.find((person) => person.id === refusal.person)?.name ?? refusal.person)}</p>
+          ))}
+        </>}
         {failure && <p class="small failure" role="alert">{failure}</p>}
       </div>
     </>

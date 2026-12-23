@@ -115,3 +115,4 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Lock join cards are in the main window](lock-join-cards-are-in-the-main-window.md) — at the top of the main window's sidebar; press the folded browser line, Compare Digits, Approve; flags via preferences/set
 - [No epics, no leads](no-epics-no-leads.md) — Alex 2026-12-21: Autopilot starts a lane per issue in forge/next order, label filter; #10151–#10155
 - [10355-no-kafka-disk-event-transport](10355-no-kafka-disk-event-transport.md) — Alex 2026-12-23: no real Kafka; project events use a disk log in the control plane store
+- [Agents sign up, never ask for credentials](agents-sign-up-never-ask-for-credentials.md) — Alex 2026-12-23: own accounts via agentloops@fastmail.com; only SMS, passkey, root MFA go to Alex (#10356)

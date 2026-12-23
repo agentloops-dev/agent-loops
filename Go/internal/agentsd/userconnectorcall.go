@@ -651,6 +651,12 @@ func (d *Daemon) relayUserCall(ctx context.Context, call *wire.UserConnectorCall
 	return reply, nil
 }
 
+// errNoOwnerPin and errWrongOwnerPin say why trustedOwnerLock refused (#10345).
+var (
+	errNoOwnerPin    = errors.New("no lock root is pinned")
+	errWrongOwnerPin = errors.New("the lock read is not the one pinned")
+)
+
 // trustedOwnerLock is the owner's machine lock as this machine trusts it (#10307): read from the
 // control plane, which may lie, and taken only when it checks as a chain, is the owner's, and its
 // root is the fingerprint this machine's person pinned after the owner told them. With no pin, or
@@ -658,7 +664,7 @@ func (d *Daemon) relayUserCall(ctx context.Context, call *wire.UserConnectorCall
 func (d *Daemon) trustedOwnerLock(ctx context.Context, project, owner string) (*machinelock.State, error) {
 	root, ok := d.ownerLockPin(owner)
 	if !ok {
-		return nil, fmt.Errorf("no lock root is pinned for %s", owner)
+		return nil, fmt.Errorf("%w for %s", errNoOwnerPin, owner)
 	}
 	lock, err := projectPollAsk[wire.Lock](ctx, d, wire.CallProjectsOwnerLock.Name, wire.ProjectScope{Project: &project})
 	if err != nil {
@@ -669,7 +675,7 @@ func (d *Daemon) trustedOwnerLock(ctx context.Context, project, owner string) (*
 		return nil, err
 	}
 	if state.Person != owner || state.Root != root {
-		return nil, fmt.Errorf("the lock read is not the one pinned for %s", owner)
+		return nil, fmt.Errorf("%w for %s", errWrongOwnerPin, owner)
 	}
 	return state, nil
 }
@@ -697,6 +703,7 @@ func (d *Daemon) pickUserGrant(ctx context.Context, state *machinelock.State, me
 				lock, err := d.trustedOwnerLock(ctx, scope.ProjectId, g.Owner)
 				if err != nil {
 					log.Printf("user connector: the owner's lock is not trusted: %v", err)
+					d.recordPinRefusal(g.Owner, connector, err)
 				}
 				owners[g.Owner] = lock
 			}

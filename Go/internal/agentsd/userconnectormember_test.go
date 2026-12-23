@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"encoding/json"
+	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -106,6 +108,10 @@ func TestAMemberCallsAnOwnersToolOnlyUnderTheOwnersPinnedLock(t *testing.T) {
 	if _, err := call(m.leaderReply(t, m.leader)); err == nil {
 		t.Fatal("the call went with no pinned owner lock")
 	}
+	// The refusal is kept with its reason, for Connector Tools (#10345).
+	if got := d.pinRefusals(); len(got) != 1 || got[0].Reason != "no-pin" || got[0].Person != "ola" || got[0].Connector != "mail" {
+		t.Fatalf("no-pin refusal not kept: %+v", got)
+	}
 	if err := d.PinOwnerLock("ola", m.root(t)); err != nil {
 		t.Fatal(err)
 	}
@@ -153,5 +159,28 @@ func TestAMemberCallsAnOwnersToolOnlyUnderTheOwnersPinnedLock(t *testing.T) {
 	m.serve(func() wire.Lock { return m.lock }, func() wire.UserConnectorGrant { return m.grant })
 	if _, err := call(m.leaderReply(t, m.leader)); err == nil {
 		t.Fatal("the lock was trusted against another pinned root")
+	}
+	// Another root is a wrong pin; the repeats within a minute are one line.
+	if got := d.pinRefusals(); len(got) != 2 || got[0].Reason != "wrong-pin" || got[1].Reason != "no-pin" {
+		t.Fatalf("wrong-pin refusal not kept: %+v", got)
+	}
+}
+
+func TestPinRefusalsKeepTheNewest64AndNothingOld(t *testing.T) {
+	d := newMemberRig(t).r.d
+	old := wire.OwnerLockPinRefusal{At: wire.DateOf(time.Now().Add(-ownerLockRefusalLife - time.Hour)), Person: "ola", Connector: "mail", Reason: "no-pin"}
+	b, _ := json.Marshal([]wire.OwnerLockPinRefusal{old})
+	if err := os.WriteFile(d.ownerLockRefusalPath(), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.pinRefusals(); len(got) != 0 {
+		t.Fatalf("an old refusal was returned: %+v", got)
+	}
+	for i := range ownerLockRefusalMost + 5 {
+		d.recordPinRefusal("ola", "mail"+strconv.Itoa(i), errNoOwnerPin)
+	}
+	got := d.pinRefusals()
+	if len(got) != ownerLockRefusalMost || got[0].Connector != "mail68" {
+		t.Fatalf("%d kept, newest %q", len(got), got[0].Connector)
 	}
 }

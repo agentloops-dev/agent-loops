@@ -759,6 +759,17 @@ extension DaemonAPI {
     /// `daemon/ownerLockPins`: the owner locks this machine pinned, at most 64.
     public struct OwnerLockPins: Codable, Sendable {
         public let pins: [LockFingerprint]
+        /// Calls this machine refused for a missing or wrong pin, newest first (#10345).
+        public let refusals: [OwnerLockPinRefusal]?
+    }
+
+    /// One call to an owner's user connector that this machine refused for a missing or wrong pin (#10345).
+    public struct OwnerLockPinRefusal: Codable, Sendable, Identifiable {
+        public let at: Date
+        public let person: String
+        public let connector: String
+        public let reason: String
+        public var id: String { "\(at.timeIntervalSince1970)|\(person)|\(connector)|\(reason)" }
     }
 
     /// `daemon/ownerLockUnpin` params (#10325).
