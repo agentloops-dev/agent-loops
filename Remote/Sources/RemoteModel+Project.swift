@@ -15,26 +15,20 @@ extension RemoteModel {
     }
 
     /// The project drawn, as the Mac's filter names it (#10223): the one picked while it has a folder,
-    /// else the first by name. The newest session's project is not asked: that builds the whole
+    /// else the first by name; no All projects (#10258). The newest session's project is not asked: that builds the whole
     /// session list on each read (#10267).
     var shownProject: ProjectWindowKey? {
         let groups = projectGroups
         return AllProjectsFilter.active(pickedProject, in: groups) { projectName(of: $0) }
     }
 
-    /// Whether the view with no project shows (#9241): from All Projects, or as a new pairing
-    /// with more than one project has none picked yet.
-    var showsNoProject: Bool {
-        ProjectTitleMenu.showsNoProject(asked: allProjectsAsked, paired: !needsPairing, picked: pickedProject,
-                                        groups: projectGroups)
-    }
-
-    /// Widgets and Live Activities use the same project as the current scene.
-    var featuredProject: ProjectWindowKey? { showsNoProject ? nil : shownProject }
+    /// Widgets and Live Activities use the same project as the current scene. Nil only with no
+    /// project at all (#10258): the filter always names one.
+    var featuredProject: ProjectWindowKey? { shownProject }
 
     func syncLiveActivityProject() {
         // On launch, wait for the folder list before deciding what the scene shows.
-        guard featuredProject != nil || showsNoProject || sessionsSnapshot == .ready else { return }
+        guard featuredProject != nil || sessionsSnapshot == .ready else { return }
         liveActivities.useProject(featuredProject)
     }
 
@@ -61,7 +55,6 @@ extension RemoteModel {
     }
 
     func pickProject(_ key: ProjectWindowKey) {
-        allProjectsAsked = false
         guard pickedProject != key else { return }
         workProjectReturn = nil
         pickedProject = key

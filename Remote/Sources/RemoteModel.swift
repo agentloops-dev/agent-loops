@@ -307,7 +307,6 @@ final class RemoteModel {
     var pickedProject: ProjectWindowKey? = WindowDefaults.store.string(forKey: RemoteModel.pickedProjectKey)
         .flatMap(ProjectWindowKey.init(stored:))
     /// All Projects was pressed (#9241): the view with no project shows until a project is picked.
-    var allProjectsAsked = false
     /// The project ID the clients send now, and `presence/report` names: nil until the folders
     /// say which project is shown, and for a folder in no project.
     @ObservationIgnored var sentProject: String?
