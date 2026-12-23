@@ -63,12 +63,17 @@ type userConnectorTools struct {
 	mu      sync.Mutex
 	unknown map[string]string              // digest of tool and arguments → the call ID that has no answer
 	each    map[string]*userConnectorTools // hub: the call state of each connector
+	listed  userConnectorListed
 }
 
 // userConnectorOffer is what the grants allow this session of this person now.
 type userConnectorOffer struct {
 	scope wire.ProjectDeliveryScope
 	tools []string
+	// grants are the IDs of the grants that name the tools, and key digests them with their
+	// revisions: a list read for one key is read for the same grants.
+	grants []string
+	key    string
 	// why is the reason there are no tools; empty when there are some.
 	why string
 }
@@ -105,6 +110,8 @@ func offeredFromGrants(state *machinelock.State, grants *wire.UserConnectorGrant
 			g.Owner != person || !contains(g.Callers, person) || userconnector.CheckGrant(state, g, now) != nil {
 			continue
 		}
+		out.grants = append(out.grants, g.ID)
+		out.key += g.ID + "@" + g.Revision + ";"
 		for _, op := range g.Operations {
 			if !slices.Contains(out.tools, op) {
 				out.tools = append(out.tools, op)
@@ -336,12 +343,43 @@ func (u *userConnectorTools) hubList(ctx context.Context) map[string]any {
 	names, offers := u.hubOffers(ctx)
 	tools := []map[string]any{}
 	for _, c := range names {
-		for _, name := range offers[c].tools {
-			tools = append(tools, map[string]any{"name": c + userConnectorHubSep + name, "inputSchema": map[string]any{"type": "object", "additionalProperties": true},
-				"description": "The " + name + " tool of the owner's " + c + " connector, run for you by the project leader machine with the owner's approval. Give the arguments the connector's own tool takes."})
+		offer := offers[c]
+		schemas := map[string]userConnectorSchema{}
+		if len(offer.tools) > 0 {
+			schemas = u.child(c).schemas(ctx, &offer)
+		}
+		for _, name := range offer.tools {
+			tools = append(tools, userConnectorToolEntry(c+userConnectorHubSep+name, name, c, schemas))
 		}
 	}
 	return map[string]any{"tools": tools}
+}
+
+// child is the call state of one connector of the hub.
+func (u *userConnectorTools) child(connector string) *userConnectorTools {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	child := u.each[connector]
+	if child == nil {
+		child = &userConnectorTools{daemon: u.daemon, agent: u.agent, project: u.project, connector: connector, unknown: map[string]string{}}
+		u.each[connector] = child
+	}
+	return child
+}
+
+// userConnectorToolEntry is one tool of tools/list: the leader's description and schema when it
+// gave them, else a permissive schema.
+func userConnectorToolEntry(listed, name, connector string, schemas map[string]userConnectorSchema) map[string]any {
+	sc, ok := schemas[name]
+	if !ok {
+		sc = userConnectorSchema{description: "The " + name + " tool of the owner's " + connector + " connector, run for you by the project leader machine with the owner's approval. Give the arguments the connector's own tool takes.",
+			input: json.RawMessage(`{"type":"object","additionalProperties":true}`)}
+	}
+	tool := map[string]any{"name": listed, "inputSchema": sc.input, "description": sc.description}
+	if sc.title != "" {
+		tool["title"] = sc.title
+	}
+	return tool
 }
 
 // hubCall sends a call of <connector>__<tool> as that connector's own server would.
@@ -355,28 +393,27 @@ func (u *userConnectorTools) hubCall(ctx context.Context, params json.RawMessage
 	if !ok || connector == "" || u.fixed[connector] {
 		return toolReply("No tool is called "+p.Name+" here.", true)
 	}
-	u.mu.Lock()
-	child := u.each[connector]
-	if child == nil {
-		child = &userConnectorTools{daemon: u.daemon, agent: u.agent, project: u.project, connector: connector, unknown: map[string]string{}}
-		u.each[connector] = child
-	}
-	u.mu.Unlock()
+	child := u.child(connector)
 	inner, _ := json.Marshal(map[string]any{"name": tool, "arguments": p.Arguments})
 	return child.call(ctx, inner)
 }
 
-// list is the tools a current grant names. With none, it lists one status tool that says why.
+// list is the tools a current grant names, each with the description and input schema its own
+// server gave the leader (#10305). A tool whose schema the leader did not give lists with a
+// permissive one, so a leader that is slow or old costs the detail and not the tool. With no
+// tool, it lists one status tool that says why.
 func (u *userConnectorTools) list(ctx context.Context) map[string]any {
 	if u.hub {
 		return u.hubList(ctx)
 	}
 	offer := u.daemon.userConnectorOffered(ctx, u.project, u.connector)
-	schema := map[string]any{"type": "object", "additionalProperties": true}
+	schemas := map[string]userConnectorSchema{}
+	if len(offer.tools) > 0 {
+		schemas = u.schemas(ctx, &offer)
+	}
 	tools := []map[string]any{}
 	for _, name := range offer.tools {
-		tools = append(tools, map[string]any{"name": name, "inputSchema": schema,
-			"description": "The " + name + " tool of the owner's " + u.connector + " connector, run for you by the project leader machine with the owner's approval. Give the arguments the connector's own tool takes."})
+		tools = append(tools, userConnectorToolEntry(name, name, u.connector, schemas))
 	}
 	if len(tools) == 0 {
 		tools = append(tools, map[string]any{"name": userConnectorStatusTool, "inputSchema": map[string]any{"type": "object"},
@@ -386,6 +423,93 @@ func (u *userConnectorTools) list(ctx context.Context) map[string]any {
 }
 
 const userConnectorStatusTool = "status"
+
+const (
+	// userConnectorListLife is how long a read tool list serves tools/list. The key holds the grants
+	// and revisions, so a changed approval reads again at once.
+	userConnectorListLife = 2 * time.Minute
+	// userConnectorListWait bounds the leader's answer to a list call, so tools/list stays quick.
+	userConnectorListWait = 10 * time.Second
+	// The most a tool's description, title and schema keep. The text came from a server that the
+	// owner runs, but it reaches a model, so it is bounded.
+	userConnectorDescriptionMost = 2000
+	userConnectorSchemaMost      = 64 << 10
+)
+
+// userConnectorSchema is what the leader's server said of one tool.
+type userConnectorSchema struct {
+	title, description string
+	input              json.RawMessage
+}
+
+// userConnectorListed is a read tool list and what it was read for.
+type userConnectorListed struct {
+	key   string
+	at    time.Time
+	tools map[string]userConnectorSchema
+}
+
+// schemas reads the tools of the grants that the offer rests on from the leader, once for each
+// grant, and keeps them for userConnectorListLife. It gives what it could read.
+func (u *userConnectorTools) schemas(ctx context.Context, offer *userConnectorOffer) map[string]userConnectorSchema {
+	key := offer.key
+	u.mu.Lock()
+	if u.listed.key == key && time.Since(u.listed.at) < userConnectorListLife {
+		got := u.listed.tools
+		u.mu.Unlock()
+		return got
+	}
+	u.mu.Unlock()
+	got := map[string]userConnectorSchema{}
+	for _, id := range offer.grants {
+		work, cancel := context.WithTimeout(ctx, userConnectorListWait)
+		out, err := u.daemon.sealedUserCall(work, offer.scope, u.connector, string(u.agent), userCallWhat{list: true, grant: id}, nil)
+		cancel()
+		if err != nil || out.Status != wire.UserConnectorStatusOk || out.Result == nil {
+			continue
+		}
+		for name, sc := range readUserConnectorSchemas(out.Result.Content, offer.tools) {
+			got[name] = sc
+		}
+	}
+	u.mu.Lock()
+	u.listed = userConnectorListed{key: key, at: time.Now(), tools: got}
+	u.mu.Unlock()
+	return got
+}
+
+// readUserConnectorSchemas takes the tools of a leader's list that the offer names, with a
+// description and an input schema that are objects of a bounded size. A tool it cannot read is left out.
+func readUserConnectorSchemas(content json.RawMessage, offered []string) map[string]userConnectorSchema {
+	var list struct {
+		Tools []struct {
+			Name        string          `json:"name"`
+			Title       string          `json:"title"`
+			Description string          `json:"description"`
+			InputSchema json.RawMessage `json:"inputSchema"`
+		} `json:"tools"`
+	}
+	out := map[string]userConnectorSchema{}
+	if json.Unmarshal(content, &list) != nil {
+		return out
+	}
+	for _, t := range list.Tools {
+		var shape map[string]json.RawMessage
+		if !slices.Contains(offered, t.Name) || len(t.InputSchema) > userConnectorSchemaMost || json.Unmarshal(t.InputSchema, &shape) != nil || shape == nil {
+			continue
+		}
+		out[t.Name] = userConnectorSchema{title: clipRunes(t.Title, 200), description: clipRunes(t.Description, userConnectorDescriptionMost), input: t.InputSchema}
+	}
+	return out
+}
+
+func clipRunes(s string, most int) string {
+	if r := []rune(s); len(r) > most {
+		return string(r[:most])
+	}
+	return s
+}
+
 
 func (u *userConnectorTools) call(ctx context.Context, params json.RawMessage) map[string]any {
 	if u.hub {

@@ -716,3 +716,107 @@ func TestTheLeaderRunsAnotherMembersCallOnlyFromAMachineTheOwnersGrantNames(t *t
 		t.Fatalf("%d calls ran, want 1", r.ran.Load())
 	}
 }
+
+// #10305: a list call is answered with the tools the grant names, and only those, each with the
+// description and schema of the owner's own server.
+func TestTheLeaderListsOnlyTheToolsTheGrantNamesWithTheirSchemas(t *testing.T) {
+	r := newUserCallRig(t)
+	r.d.userCalls.list = func(context.Context, string) ([]json.RawMessage, error) {
+		return []json.RawMessage{
+			json.RawMessage(`{"name":"send","description":"Send a mail","inputSchema":{"type":"object","properties":{"to":{"type":"string"}},"required":["to"]}}`),
+			json.RawMessage(`{"name":"delete","description":"Delete a mail","inputSchema":{"type":"object"}}`),
+		}, nil
+	}
+	list := func(request string) (wire.UserConnectorCall, wire.UserConnectorReply) {
+		return r.call(t, request, func(_ *wire.UserConnectorCall, b *userconnector.Body) { b.Tool, b.Arguments, b.List = "", nil, true })
+	}
+	call, reply := list("l1")
+	if reply.Status != wire.UserConnectorStatusOk || reply.Sealed == nil || r.ran.Load() != 0 {
+		t.Fatalf("%+v ran %d", reply, r.ran.Load())
+	}
+	grant := r.grants.Grants[0]
+	result, err := userconnector.OpenResult(r.state, rawKey(r.peer), &call, &grant, &reply)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := readUserConnectorSchemas(result.Content, []string{"send", "delete"})
+	if len(got) != 1 || got["send"].description != "Send a mail" || !strings.Contains(string(got["send"].input), `"required":["to"]`) {
+		t.Fatalf("%s → %+v", result.Content, got)
+	}
+	// A tool and a list at once, or neither, is not a call.
+	for _, mutate := range []func(*userconnector.Body){func(b *userconnector.Body) { b.List = true }, func(b *userconnector.Body) { b.Tool = "" }} {
+		if _, bad := r.call(t, "l-"+strconv.Itoa(int(time.Now().UnixNano()%1000)), func(_ *wire.UserConnectorCall, b *userconnector.Body) { mutate(b) }); bad.Status == wire.UserConnectorStatusOk {
+			t.Fatalf("an odd call was taken: %+v", bad)
+		}
+	}
+	// A list needs a covering grant too: another connector's is refused.
+	if _, other := r.call(t, "l3", func(c *wire.UserConnectorCall, b *userconnector.Body) {
+		c.Connector, b.Tool, b.List = "other", "", true
+	}); other.Status != wire.UserConnectorStatusUnavailable {
+		t.Fatalf("%+v", other)
+	}
+	// The server failing to list is unavailable: a list makes no change.
+	r.d.userCalls.list = func(context.Context, string) ([]json.RawMessage, error) { return nil, errors.New("down") }
+	if _, down := list("l4"); down.Status != wire.UserConnectorStatusUnavailable {
+		t.Fatalf("%+v", down)
+	}
+}
+
+// #10305: tools/list shows the leader's description and schema, falls back to a permissive schema
+// when the leader gives none, and keeps what it read until a grant changes.
+func TestToolsListShowsTheLeadersSchemasAndFallsBack(t *testing.T) {
+	r := newUserCallRig(t)
+	d := r.d // h-1 is this machine; h-2 is the approved leader.
+	grant := wire.UserConnectorGrant{ID: "g2", Scope: r.scope, Connector: "mail", Revision: "d1", Owner: "sam", Callers: []string{"sam"},
+		Operations: []string{"send", "search"}, Leader: wire.UserConnectorLeader{Machine: "h-2", Key: machinelock.PublicKey(r.peer)}}
+	if err := userconnector.SignGrant(r.phone, &grant); err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	r.grants.Grants, r.grants.Leader = []wire.UserConnectorGrant{grant}, &wire.UserConnectorLease{Machine: "h-2", Generation: 3}
+	r.mu.Unlock()
+	me := memberOf(t, r.state, "h-1")
+	var asked atomic.Int32
+	answer := `{"tools":[{"name":"send","description":"Send a mail","inputSchema":{"type":"object","properties":{"to":{"type":"string"}}}},{"name":"search","description":"x","inputSchema":"not an object"},{"name":"delete","description":"y","inputSchema":{"type":"object"}}]}`
+	d.userCalls.send = func(_ context.Context, call *wire.UserConnectorCall) (wire.UserConnectorReply, error) {
+		asked.Add(1)
+		body, _, err := userconnector.OpenCall(r.state, rawKey(r.peer), call)
+		if err != nil || !body.List || body.Tool != "" {
+			t.Errorf("the call is not a list: %+v %v", body, err)
+		}
+		sealed, err := userconnector.SealResult(r.peer, me.SealingKey, call, &userconnector.Result{Content: json.RawMessage(answer)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return wire.UserConnectorReply{Request: call.Request, Status: wire.UserConnectorStatusOk, Sealed: &sealed}, nil
+	}
+	u := &userConnectorTools{daemon: d, agent: "a1", project: "p1", connector: "mail", unknown: map[string]string{}}
+	byName := func() map[string]map[string]any {
+		out := map[string]map[string]any{}
+		for _, tool := range u.list(t.Context())["tools"].([]map[string]any) {
+			out[tool["name"].(string)] = tool
+		}
+		return out
+	}
+	tools := byName()
+	if len(tools) != 2 || tools["send"]["description"] != "Send a mail" || !strings.Contains(string(tools["send"]["inputSchema"].(json.RawMessage)), `"to"`) {
+		t.Fatalf("%v", tools)
+	}
+	// A schema that is not an object, and a tool the grant does not name, do not get in.
+	if tools["search"]["description"] == "x" || tools["delete"] != nil {
+		t.Fatalf("%v", tools)
+	}
+	byName()
+	if asked.Load() != 1 {
+		t.Fatalf("the list was read %d times; it is kept for a while", asked.Load())
+	}
+	// A leader that cannot be reached costs the detail, not the tools.
+	d.userCalls.send = func(context.Context, *wire.UserConnectorCall) (wire.UserConnectorReply, error) {
+		return wire.UserConnectorReply{}, errors.New("no answer")
+	}
+	u.listed = userConnectorListed{}
+	tools = byName()
+	if len(tools) != 2 || tools["send"]["inputSchema"].(json.RawMessage) == nil || !strings.Contains(fmt.Sprint(tools["send"]["description"]), "run for you by the project leader") {
+		t.Fatalf("%v", tools)
+	}
+}
