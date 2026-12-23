@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -283,4 +284,56 @@ func TestAnUntrustedLayerSetAsideChangesNothing(t *testing.T) {
 	if len(settled) != 1 {
 		t.Fatalf("the copy was not kept: %v", settled)
 	}
+}
+
+// TestDeferredFirstStartMoveAppliesAtOnceAndIsKeptAfterStart (#10354): a host that defers the
+// move's signature, which reads the person key from the Keychain, applies the old rules from
+// its first read, writes nothing until StartFirstStartMove runs, and then keeps the layer as
+// a move that is not deferred does.
+func TestDeferredFirstStartMoveAppliesAtOnceAndIsKeptAfterStart(t *testing.T) {
+	t.Parallel()
+
+	settings := t.TempDir()
+	mustWrite(t, filepath.Join(settings, "limits.json"), `{"daily":{"amount":40,"currency":"USD"}}`)
+	d, c := startSetUp(t, context.Background(), t.TempDir(), Setup{SettingsDir: settings, DeferFirstMove: true})
+	d.WarmYourPolicy()
+
+	if r := d.yourPolicyRules(); r.Budgets == nil || r.Budgets.Daily == nil || r.Budgets.Daily.Amount != 40 {
+		t.Fatalf("the rules do not apply before the move is kept: %+v", r.Budgets)
+	}
+	if _, err := os.Stat(filepath.Join(settings, yourPolicyFile)); err == nil {
+		t.Fatal("the layer was written before StartFirstStartMove")
+	}
+	if _, err := os.Stat(filepath.Join(settings, "limits.json")); err != nil {
+		t.Fatalf("limits.json moved before the layer was kept: %v", err)
+	}
+
+	d.StartFirstStartMove()
+	waitFor(t, "the first-start move kept after start", func() bool {
+		_, err := os.Stat(filepath.Join(settings, yourPolicyFile))
+		return err == nil
+	})
+	var state wire.YourPolicyState
+	mustUnmarshal(t, c.call(t, 1, "policy/yours", nil), &state)
+	if state.Policy.Revision != 1 || state.Policy.Rules.Budgets == nil || state.Signed == nil {
+		t.Fatalf("%+v", state)
+	}
+	assertMoved(t, filepath.Join(settings, "limits.json"))
+}
+
+// TestDeferredFirstStartMoveIsKeptBeforeACallerReadsTheLayer: a call that reads the layer
+// before the job ran keeps the move first, so it sees revision 1 and its edit is revision 2.
+func TestDeferredFirstStartMoveIsKeptBeforeACallerReadsTheLayer(t *testing.T) {
+	t.Parallel()
+
+	settings := t.TempDir()
+	mustWrite(t, filepath.Join(settings, "limits.json"), `{"daily":{"amount":40,"currency":"USD"}}`)
+	_, c := startSetUp(t, context.Background(), t.TempDir(), Setup{SettingsDir: settings, DeferFirstMove: true})
+
+	var state wire.YourPolicyState
+	mustUnmarshal(t, c.call(t, 1, "policy/yours", nil), &state)
+	if state.Policy.Revision != 1 || state.Policy.Rules.Budgets == nil {
+		t.Fatalf("%+v", state)
+	}
+	assertMoved(t, filepath.Join(settings, "limits.json"))
 }

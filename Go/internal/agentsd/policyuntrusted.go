@@ -95,7 +95,7 @@ func (d *Daemon) settleUntrustedYours(c *Client, r wire.SettleUntrustedYourPolic
 	changedElsewhere := &Error{Code: wire.FailureChangedElsewhere,
 		Message: "Your policy changed elsewhere. Load it again before choosing."}
 	d.yoursMu.Lock()
-	d.readYoursLocked()
+	d.readYoursSettledLocked()
 	shown := d.untrustedYoursLocked()
 	if shown == nil || shown.File != r.File {
 		d.yoursMu.Unlock()

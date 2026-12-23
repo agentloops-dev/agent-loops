@@ -91,6 +91,7 @@ func main() {
 	configure(d, &cl, loc)
 	d.StartWake()
 	d.StartRematchLevels()
+	d.StartFirstStartMove()
 	// No secrets.env (#4177): one found here, from before the update or written by hand, is
 	// sealed into sealed.json and removed, before any call can read it.
 	d.MoveSecretsFile()
@@ -161,6 +162,9 @@ func setup(cl *commandLine) agentsd.Setup {
 		HostKey: controllink.HostKeyFor(cl.root),
 		// The person key (#2957): the same per-root Keychain pattern, a distinct item.
 		PersonKey: controllink.PersonKeyFor(cl.root),
+		// The first start's policy move is signed with the person key, whose Keychain read
+		// can wait on a prompt: it is kept after daemon.sock opens (#10354).
+		DeferFirstMove: true,
 	}
 	if home := personalHome(cl); home != "" {
 		// The person's settings are in their home: a server's
