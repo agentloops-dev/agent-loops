@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -310,16 +309,10 @@ func TestDeferredFirstStartMoveAppliesAtOnceAndIsKeptAfterStart(t *testing.T) {
 	}
 
 	d.StartFirstStartMove()
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		if _, err := os.Stat(filepath.Join(settings, yourPolicyFile)); err == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the first-start move was not kept after start")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	waitFor(t, "the first-start move kept after start", func() bool {
+		_, err := os.Stat(filepath.Join(settings, yourPolicyFile))
+		return err == nil
+	})
 	var state wire.YourPolicyState
 	mustUnmarshal(t, c.call(t, 1, "policy/yours", nil), &state)
 	if state.Policy.Revision != 1 || state.Policy.Rules.Budgets == nil || state.Signed == nil {

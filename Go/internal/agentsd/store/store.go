@@ -154,8 +154,8 @@ func (s *Store) readAgents(summaries map[wire.UUID]summaryRecord, adoptInto *str
 		}
 		wg.Wait()
 		for i, name := range chunk {
-			a, ok := s.readAgentFrom(name, recs[i], adoptInto)
-			recs[i] = record{}
+			a, ok := s.readAgentFrom(name, &recs[i], adoptInto)
+			recs[i].b = nil // the agent a points to stays; the bytes go
 			if ok && a.State == wire.AgentStateArchived {
 				if fi, err := os.Stat(s.Loc.Record(string(a.ID))); err == nil {
 					s.stamps[a.ID] = stampOf(fi)
@@ -175,15 +175,10 @@ const (
 	readChunk   = 256
 )
 
-// readAgent reads one agent's record in full, mends it and saves it when it changed, and puts
-// it in the store. A record with no root gets adoptInto when it is not nil. Without ok, the
-// record could not be read and stays on disk.
-func (s *Store) readAgent(name string, adoptInto *string) (*wire.Agent, bool) {
-	return s.readAgentFrom(name, readRecord(s.Loc.Record(name)), adoptInto)
-}
-
-// readAgentFrom is readAgent for a record that is read already.
-func (s *Store) readAgentFrom(name string, r record, adoptInto *string) (*wire.Agent, bool) {
+// readAgentFrom mends one agent from its record, read already, saves it when it changed, and
+// puts it in the store. A record with no root gets adoptInto when it is not nil. Without ok,
+// the record could not be read and stays on disk.
+func (s *Store) readAgentFrom(name string, r *record, adoptInto *string) (*wire.Agent, bool) {
 	a, filled, err := s.finishLoad(r)
 	if err != nil {
 		// Left where it is, for a build that can read it, and said (AgentStore.load).
@@ -233,7 +228,7 @@ func wireUUID(s string) bool {
 // load reads a record, and says whether it changed it: it filled the worktree's folder
 // (FillFolder), or it had old session labels or a removed lead target to drop.
 func (s *Store) load(id string) (*wire.Agent, bool, error) {
-	return s.finishLoad(readRecord(s.Loc.Record(id)))
+	return s.finishLoad(new(readRecord(s.Loc.Record(id))))
 }
 
 // record is a record's bytes and what they decode to: the part of a load that does not touch
@@ -257,7 +252,7 @@ func readRecord(file string) record {
 
 // finishLoad is what load does with a record that is read: it mends it and holds what it
 // must, which touches the store, so it runs on one goroutine.
-func (s *Store) finishLoad(r record) (*wire.Agent, bool, error) {
+func (s *Store) finishLoad(r *record) (*wire.Agent, bool, error) {
 	if r.err != nil {
 		return nil, false, r.err
 	}
