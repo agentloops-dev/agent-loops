@@ -110,6 +110,7 @@ struct ProjectConnectorGrants: View {
     let sources: [String]
 
     @State private var answer: DaemonAPI.ConnectorActionGrants?
+    @State private var userGrants: DaemonAPI.UserConnectorGrants?
     @State private var readFailure: String?
     @State private var failure: String?
     @State private var busy = false
@@ -249,6 +250,18 @@ struct ProjectConnectorGrants: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let readFailure { SheetNote(text: readFailure, reservesSpace: false) }
+            if let userGrants, !userGrants.grants.isEmpty {
+                Text(ConnectorToolWords.userGrantsTitle).appText(.fine).fontWeight(.semibold)
+                ForEach(userGrants.grants) { grant in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(grant.connector).fontWeight(.semibold)
+                        Text(ConnectorToolWords.userGrantLine(grant)).appText(.fine).foregroundStyle(.secondary)
+                        if let refusal = ConnectorToolWords.userGrantRefusal(grant, in: userGrants) {
+                            Text(refusal).appText(.fine).foregroundStyle(SharedInk.warning)
+                        }
+                    }
+                }
+            }
             if let answer, let scope = answer.scope, let person = answer.person {
                 let destinations = answer.destinations ?? []
                 if !destinations.isEmpty || !answer.grants.isEmpty {
@@ -265,8 +278,11 @@ struct ProjectConnectorGrants: View {
         }
         .task(id: [project] + sources) {
             answer = nil
+            userGrants = nil
             readFailure = nil
             failure = nil
+            // Only the project's owner may read user grants: a failure leaves the section out.
+            userGrants = try? await client.call("projects/userGrants", ["project": project], returning: DaemonAPI.UserConnectorGrants.self)
             await read()
         }
     }
