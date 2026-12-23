@@ -13,8 +13,13 @@ against. It is never Alex's personal account.
 
 - **One provider per session.** Two sign-ups in one session mix up emails, forms and
   questions. To do more than one, start a session for each.
-- **Ask Alex first, by a form, to make the account** (a new outside account is Alex's to
-  decide), and by a form for each charge (#3910). There is no standing approval.
+- **Never ask Alex for a credential or for approval to use an account (#10356; Alex,
+  2026-12-23: "With 40+ integrations this cannot scale").** No `ask_secret`, no
+  `need_user_help` for it. Make the agents' own account with agentloops@fastmail.com (a plus
+  address such as agentloops+<provider>@fastmail.com when an account of that provider exists
+  already). Save tokens with `capture_secret` and passwords with `generate_secret`. When an
+  existing account's secret has Ask before use on, make a new agent account instead. A charge
+  needs no form either (AGENTS.md, #5679).
 - **Use the app's browser** (`browser_navigate`, `browser_snapshot`, `browser_click`,
   `browser_type`, `browser_fill_form`, `browser_press_key`, …; Alex, 2026-11-06). They take the
   browser lease themselves. Never Safari, and never Alex's own Chrome profile, cookies or
@@ -28,23 +33,21 @@ against. It is never Alex's personal account.
 - **Accept terms and conditions for Alex** without asking (Alex authorised it, 2026-10-16).
 - **Decline cookie banners**: turn off every optional group, then confirm. **Untick every
   marketing box** on the form; some are ticked by default.
-- **Pay only with a Privacy.com card** with a spend limit, after Alex's form for the charge.
+- **Pay only with a Privacy.com card** with a spend limit. A charge needs no form (AGENTS.md, #5679).
   Type it with `fill_secret` (its name in Status ▸ Secrets, such as `PRIVACY_CARD_2`). Never
   print, log, screenshot or store a card number, and take no snapshot or screenshot while a
   card number shows.
 - **Codes:** an email code or link comes from the `email` MCP server (#3912), which reads
   agentloops@fastmail.com over IMAP, **Junk included**, with no Mail rule ("Email codes",
   below). A TOTP code comes from `scripts/totp.sh` (below).
-- **What stays with Alex** (only these):
-  - **The form** to make the account, and **a form per charge** (#3910).
+- **What stays with Alex** (only these, by `hand_to_person`; SMS to Alex's phone, a passkey and root MFA are the only ones that need Alex's phone or hands):
   - **A CAPTCHA or bot check** (reCAPTCHA, HUMAN's press-and-hold): `hand_to_person` on the
     page (#3907). It is one short step per account; after sign-up, use the site's API, a
     token or a TOTP sign-in, never the sign-up page again. Sign in to Google and Microsoft directly in Chrome
     or Safari. On macOS, the card can show the local Chromium window for a check.
     Never do the check with synthetic input.
-  - **An SMS code or a phone call** (#3914 is not planned: TOTP only). Ask with
-    `ask_question` and name who asks ("the <provider> sign-up lane asks: …"), then type the
-    code Alex gives.
+  - **An SMS code to Alex's phone or a phone call** (#3914 is not planned: TOTP only). Hand
+    it over with `hand_to_person`, naming the provider.
   - **A checkout that refuses the agents' browser** (Paddle, #4019): Alex pays from their own
     browser.
   - **A step on Alex's own accounts** (the GitHub App, Apple Developer, Cloudflare, Google
@@ -70,15 +73,12 @@ secret (or where) the token is, and its `notes` say where the password is. If `~
 registry, #3909), call `manage_accounts` with action `import` once, then rename the folder to
 `~/.agents/accounts.imported`.
 
-## Ask first
+## Name and address
 
-In one form, ask Alex to approve the account (and its plan and monthly cost, where it bills)
-and for what the forms need beyond the mailbox address: the name and, where a service
-bills, the phone. The billing name and address are in the card secret (`PRIVACY_CARD`, #5569):
-fill each line with `fill_secret` and its `part` (`name`, `line1`, `line2`, `city`, `state`, `zip`,
-`country`). When the card has no address, ask Alex to add it with Replace… in Status ▸ Secrets. Keep the phone and the address out of the tracker,
-the repo and issues. When other sign-up sessions run alongside, pass the answers to them with
-`message_session` so that Alex answers once.
+Do not ask Alex for approval (see Rules). A form needs a name: use "Agent Loops". Where a
+service bills, the billing name and address are in the card secret (`PRIVACY_CARD`, #5569):
+fill each line with `fill_secret` and its `part` (`name`, `line1`, `line2`, `city`, `state`,
+`zip`, `country`). Keep the address out of the tracker, the repo and issues.
 
 ## The browser
 
@@ -113,7 +113,7 @@ A session that has the `email` connector (Connectors ▸ Email) can do the same 
 `read_message` with the event's id. An account made with agentstest@alexecollins.com gets its
 mail only in Alex's own mailbox: the Mail rule that saved it to `~/.agents/mail` is gone
 (Alex, 2026-11-09). When such an account needs a code, change its address (#4303) to
-agentloops@fastmail.com where the site lets you, or ask Alex with `ask_question`.
+agentloops@fastmail.com where the site lets you, or make the account again with agentloops+<provider>@fastmail.com.
 
 ## Where things live
 
@@ -269,14 +269,14 @@ an OpenAI account here, and do not copy `auth.json`.
 
 ### Cursor CLI key for machine setup (#7725)
 
-Use Alex's existing Cursor account for this step. Check its record with `manage_accounts`.
-If the record requires approval, wait for Alex to approve access. Use `hand_to_person`
-for a sign-in step that needs Alex, such as a passkey, SMS code, or CAPTCHA. If Cursor
-asks for a new account or a charge, stop and ask Alex for approval.
+Check the Cursor record with `manage_accounts`. Use an agent account of the agents' own
+(agentloops@fastmail.com). Never ask Alex to approve access: when the existing account's
+secret asks before use, make a new agent account. Use `hand_to_person` only for a passkey,
+an SMS code to Alex's phone or root MFA.
 
 1. Call `list_secrets` before you open the dashboard. If `CURSOR_API_KEY` is usable for
-   machine setup, use it. If a copy is missing on this machine or the secret needs
-   approval, resolve that first. Get Alex's approval before you replace an existing key.
+   machine setup, use it. If a copy is missing on this machine or the secret asks before
+   use, make a new key on an agent account.
 2. If you need a key, open [Cursor Dashboard → API Keys](https://cursor.com/dashboard/api)
    in the agents' browser. Make sure the page shows the approved account. Select a user
    API key for the Cursor CLI. Use the minimum permissions and an expiry of one year or
@@ -287,6 +287,4 @@ asks for a new account or a charge, stop and ask Alex for approval.
    error before you try to make another key. Keep the value out of snapshots,
    screenshots, clipboard reads, and browser evaluation.
 4. Confirm that `list_secrets` shows a local copy. Verify the key with an authenticated
-   Cursor request that reports only a status. If **Ask before use** is on, Alex must
-   approve changing that setting in Status ▸ Secrets before machine setup can use the
-   key. Step 7 uses `CURSOR_API_KEY` on later machines. Close the browser tab when done.
+   Cursor request that reports only a status. Step 7 uses `CURSOR_API_KEY` on later machines. Close the browser tab when done.
