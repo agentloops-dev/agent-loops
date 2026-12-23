@@ -82,7 +82,7 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
       { id: k, title: workKindTitle[k], group: "Work", draw: { kind: "work", work: k } },
       // Next (#5691) after Issues: the ready work in one order, with the reason for each place, from forge/next.
       ...k === "issue" ? [
-        { id: "next", title: "Autopilot", group: "Work", draw: { kind: "next" } } satisfies NavPage,
+        { id: "next", title: "Next", group: "Work", draw: { kind: "next" } } satisfies NavPage,
       ] : [],
       ...k === "release" ? [
         { id: "deploys", title: "Deploys", group: "Work", draw: { kind: "deploys" } } satisfies NavPage,
@@ -186,6 +186,15 @@ export function openPage(section: NavSection, id: string | undefined, admin: boo
   const list = withPages(section, more);
   return list.find((p) => p.id === id) ?? list.find((p) => p.id === sectionHome[section])
     ?? list.find((p) => admin === true || !p.admin) ?? list[0];
+}
+
+/** Work's tabs (#10253), in order, as the Mac's MainWindowWork.tabs (#10013): one page, each tab a page of Work with its own
+ * address (#/work/issue). Docs, Artifacts and Messages are the sidebar's rows, not tabs. */
+export const workTabs: readonly string[] = ["next", "issue", "pr", "release", "deploys"];
+
+/** Work's tabs as pages, in the tabs' order. */
+export function workTabPages(): NavPage[] {
+  return workTabs.flatMap((id) => navPages.work.filter((p) => p.id === id));
 }
 
 /** The page a section opens on when it is not its first: Settings, below the You group (#3998); Work's Issues, after Docs and

@@ -199,7 +199,7 @@ test("Work's pages need no flag: every one is in the list and opens by its addre
   const f = await load("test/nav-entry.ts");
   const titles = () => f.pagesShown("work", true).map((p) => p.title);
   f.preferencesSaid({});
-  assert.deepEqual(titles(), ["Docs", "Artifacts", "Messages", "Issues", "Autopilot", "Pull requests", "Releases", "Deploys"]);
+  assert.deepEqual(titles(), ["Docs", "Artifacts", "Messages", "Issues", "Next", "Pull requests", "Releases", "Deploys"]);
   assert.equal(f.sectionTitle("work"), "Work");
   assert.equal(f.sectionOf({ nav: "work", section: "pr", item: "github:a/b#1" }), "work");
   assert.equal(f.sectionOf({ nav: "work", section: "docs" }), "work");
@@ -207,6 +207,11 @@ test("Work's pages need no flag: every one is in the list and opens by its addre
   assert.deepEqual(f.pageCrumbs("work", "Messages"), [{ title: "Work", to: { nav: "work" } }, { title: "Messages" }]);
   assert.equal(f.openPage("reports", "stores", true).id, "stores", "Store sizes has no flag (#8901)");
   assert.equal(f.openPage("work", undefined, true).id, "next");
+});
+
+test("Work is one page with the tabs Next, Issues, Pull requests, Releases and Deploys (#10253)", () => {
+  assert.deepEqual(n.workTabPages().map((p) => p.title), ["Next", "Issues", "Pull requests", "Releases", "Deploys"]);
+  assert.deepEqual(n.workTabPages().map((p) => n.pageRoute("work", p).section), ["next", "issue", "pr", "release", "deploys"]);
 });
 
 test("a sidebar row's Open in New Tab opens its page, or chosen, the page the tab is at (#7255)", async () => {

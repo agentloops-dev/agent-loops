@@ -19,16 +19,16 @@ import { keepWork, keptWorkRead } from "../model/workCache";
 import { choiceFrom, rememberEach, remembered } from "../model/workRemembered";
 import {
   emptyLabelledLine, emptyLine, emptyTitle, itemNode, itemNumber, labelled, nextFolders, nextProblem, nextQuery, nextSummary,
-  noMachine, noProject, noProjectTitle, onHoldTitle, openSession, pageLine, parseNextQuery, placeHelp, rowFixes, rowState,
+  noMachine, noProject, noProjectTitle, onHoldTitle, openSession, pageLine, placeHelp, rowFixes, rowState,
   runningLanes, sessionHelp, startsNext, stateDetail, stateWords, fixFailed, type Fix, type NextChoice, type NextState,
 } from "../model/workNext";
 import { FixButtons, chatOf, openFix, type Held } from "./WorkNextFixes";
 import { autopilotLevels, autopilotWords, levelAt, levelIndex, needsConfirm, parseLabels, startsLabelledLine } from "../model/autopilotSettings";
 import { ask as askUser, MessageBanner } from "./MessageKinds";
-import { go, replace, route, routeHash } from "../route";
+import { go, routeHash } from "../route";
 import { lowerIssue, startWorkIssue, useIssueSwipe, WorkCardText, workProjects } from "./Work";
 import { holdForMenu, isMenuKey, openContextMenu, type MenuItem } from "./ContextMenu";
-import { EmptyState, ErrorStrip, FilterMenu, PlaceholderRows, RefreshButton, StateIcon, WorkFooter } from "./WorkParts";
+import { EmptyState, ErrorStrip, PlaceholderRows, RefreshButton, StateIcon, WorkFooter } from "./WorkParts";
 import { pageCount, pageFooterState } from "../model/workFooter";
 
 /** The middle of the page when nothing was read (#5971). */
@@ -244,7 +244,8 @@ async function load(store: Store) {
   const projects = workProjects(store);
   const hosts = forgeHosts(store).map((h) => h.id);
   const c = choice.value;
-  const project = projects.find((p) => p.id === c.project) ?? projects[0];
+  // The filter's project (#10253), always one: the page has no Project menu of its own.
+  const project = projects.find((p) => p.id === store.shownProject.peek()) ?? projects[0];
   const key = `${asked.value} ${project?.id} ${hosts.join(",")}`;
   if (read === key) return;
   read = key;
@@ -287,21 +288,16 @@ export function WorkNext({ store }: { store: Store }) {
   const hosts = forgeHosts(store);
   const hostKey = hosts.map((h) => h.id).join(",");
   const projectKey = projects.map((p) => p.id).join(",");
-  // The address says the choice (#4395): a link from the Mac (?folder=<path>) or a reload keeps it.
-  const query = route.value.query;
+  // The project is the filter's (#10253): when it changes, what is on screen is the last project's, so it goes.
+  const shown = store.shownProject.value;
   useEffect(() => {
-    if (query === undefined) return;
-    const said = parseNextQuery(query, projects);
-    if (nextQuery(said) !== nextQuery(choice.peek())) { choice.value = said; autopilot.value = null; rowsHost = undefined; next.value = null; labelWords.value = null; }
-  }, [query, projectKey]);
+    if (choice.peek().project === (shown ?? "")) return;
+    choice.value = { project: shown ?? "" }; autopilot.value = null; rowsHost = undefined; next.value = null; labelWords.value = null;
+  }, [shown]);
   const words = nextQuery(choice.value);
-  useEffect(() => {
-    if ((route.peek().query ?? "") !== words) replace({ nav: "work", section: "next", ...words ? { query: words } : {} });
-  }, [words]);
   useEffect(() => { void load(store); }, [asked.value, words, hostKey, projectKey]);
   useEffect(() => watchWorkRefresh(store.workChanges, () => { asked.value++; }, () => lastForgeRead), [store]);
   const refresh = () => { asked.value++; };
-  const c = choice.value;
   const held = autopilot.value;
   // The label filter as drawn (#10154): the one on its way, else the machine's.
   const labels = settingLabels.value ?? held?.status.labels ?? [];
@@ -327,10 +323,6 @@ export function WorkNext({ store }: { store: Store }) {
     <div class="work-list next-page work-footed">
       <div class="work-filters next-bar" role="group" aria-label="Autopilot">
         <div class="work-menus">
-          {projects.length > 1 && (
-            <FilterMenu label="Project" value={c.project} choices={projects.map((p) => ({ value: p.id, words: p.name }))}
-              onPick={(id) => { choice.value = { project: id }; autopilot.value = null; next.value = null; labelWords.value = null; }} />
-          )}
         </div>
         <RefreshButton busy={reading.value} onClick={refresh} />
       </div>
