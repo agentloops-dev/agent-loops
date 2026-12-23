@@ -1,15 +1,16 @@
 import AgentsKitCore
 import SwiftUI
 
-/// Status ▸ Environment (#5260), as the window's: Yours through the control plane, each repo's through its machine's host.
+/// Settings ▸ Environment (#5260, #10260), as the window's: Yours through the control plane, each repo's through its machine's host.
 struct RemoteEnvironmentPage: View {
+    let open: (RemoteSettingsDestination) -> Void
     @Environment(RemoteModel.self) private var model
 
     var body: some View {
         @Bindable var model = model
         EnvironmentPageView(control: model.controlPlane, state: model.userScope, source: model,
                             selection: $model.environmentSelection,
-                            openSecret: { _ in model.sidebarItem = .secretsStatus })
+                            openSecret: { _ in open(.secrets) })
             .navigationTitle(EnvironmentPage.title)
             .navigationBarTitleDisplayMode(.inline)
     }
