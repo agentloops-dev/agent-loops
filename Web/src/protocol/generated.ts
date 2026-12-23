@@ -22746,8 +22746,10 @@ export interface Methods {
   "forge/next": { params: ForgeNextRequest; result: ForgeNext };
   "forge/plan": { params: ForgePlanRequest; result: ForgePlan };
   "forge/priority": { params: ForgePriorityRequest; result: ForgeDone };
+  "forge/projectAddChild": { params: ForgeAddChildRequest; result: ForgeDone };
   "forge/projectApprove": { params: ForgeApproveRequest; result: ForgeDone };
   "forge/projectAssign": { params: ForgeAssignRequest; result: ForgeDone };
+  "forge/projectBlockedBy": { params: ForgeBlockedByRequest; result: ForgeDone };
   "forge/projectCancelAutoMerge": { params: ForgeNodeRequest; result: ForgeDone };
   "forge/projectChecks": { params: ForgeChecksRequest; result: ForgeChecks };
   "forge/projectClose": { params: ForgeCloseRequest; result: ForgeDone };

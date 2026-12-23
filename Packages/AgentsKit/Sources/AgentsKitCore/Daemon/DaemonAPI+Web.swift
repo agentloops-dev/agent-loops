@@ -538,8 +538,10 @@ public extension DaemonAPI {
                     kind: .controlRequest),
                 // Every machine's Work lists, boards, forecast, features, events and connections in one call (#5592).
                 Row(Method.forgeListAll, params: ForgeListAllRequest.self, result: ForgeListAll.self, kind: .controlRequest),
+                Row("forge/projectAddChild", params: ForgeAddChildRequest.self, result: ForgeDone.self, kind: .controlRequest),
                 Row("forge/projectApprove", params: ForgeApproveRequest.self, result: ForgeDone.self, kind: .controlRequest),
                 Row("forge/projectAssign", params: ForgeAssignRequest.self, result: ForgeDone.self, kind: .controlRequest),
+                Row("forge/projectBlockedBy", params: ForgeBlockedByRequest.self, result: ForgeDone.self, kind: .controlRequest),
                 Row("forge/projectCancelAutoMerge", params: ForgeNodeRequest.self, result: ForgeDone.self, kind: .controlRequest),
                 Row("forge/projectChecks", params: ForgeChecksRequest.self, result: ForgeChecks.self, kind: .controlRequest),
                 Row("forge/projectClose", params: ForgeCloseRequest.self, result: ForgeDone.self, kind: .controlRequest),
