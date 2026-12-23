@@ -3080,6 +3080,15 @@
       "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeDone" } }
     },
     {
+      "name": "forge/projectImage",
+      "description": "Read an image of a forge page (an attachment or an avatar) through its registered project forge connector, with the connector's own token.",
+      "x-capability": "forge.project/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeImageRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeImage" } }
+    },
+    {
       "name": "forge/projectIssue",
       "x-capability": "forge.project/1",
       "tags": [

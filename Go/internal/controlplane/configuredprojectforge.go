@@ -50,7 +50,7 @@ func validConfiguredForgeGrant(destination *projectForgeDestination, grant *wire
 		tag, ok := strings.CutPrefix(item, "release:")
 		return ok && tag != ""
 	}
-	if grant.Operation.Name == wire.CallForgeReleases.Name {
+	if grant.Operation.Name == wire.CallForgeReleases.Name || grant.Operation.Name == wire.CallForgeImage.Name {
 		return false
 	}
 	if grant.Operation.Name == wire.CallForgeIssues.Name || grant.Operation.Name == wire.CallForgePulls.Name {
@@ -102,7 +102,7 @@ func findConfiguredWorkDestination(project *records.Project, scope *projectForge
 			return projectForgeDestination{}, nil
 		}
 		provider, repository = ref.Provider, ref.Topic
-	case wire.CallForgeIssues.Name, wire.CallForgePulls.Name, wire.CallForgeReleases.Name:
+	case wire.CallForgeIssues.Name, wire.CallForgePulls.Name, wire.CallForgeReleases.Name, wire.CallForgeImage.Name:
 	default:
 		return projectForgeDestination{}, nil
 	}
@@ -139,6 +139,8 @@ func supportsConfiguredWorkSource(provider, operation string) bool {
 	switch operation {
 	case wire.CallForgeReleases.Name, wire.CallForgeRelease.Name:
 		return wire.ConfiguredProjectReleaseForge(provider)
+	case wire.CallForgeImage.Name:
+		return wire.ConfiguredProjectImageForge(provider)
 	case wire.CallForgeIssues.Name:
 		return provider != "azuredevops"
 	case wire.CallForgePulls.Name:
@@ -242,6 +244,8 @@ func validConfiguredForgeOperation(provider string, operation *wire.ConnectorAct
 		return operation.Writes && wire.ConfiguredProjectPlanFieldForge(provider)
 	case wire.CallForgePlan.Name:
 		return !operation.Writes && wire.ConfiguredProjectPlanReadForge(provider)
+	case wire.CallForgeImage.Name:
+		return !operation.Writes && wire.ConfiguredProjectImageForge(provider)
 	case wire.CallForgeMerge.Name, wire.CallForgeRerun.Name, wire.CallForgeCancelAutoMerge.Name, wire.CallForgeReady.Name:
 		return operation.Writes && wire.ConfiguredProjectForgeRunsPullAction(provider, operation.Name)
 	default:

@@ -699,6 +699,7 @@ var CallForgeProjectClose = Method[ForgeCloseRequest, ForgeDone]{"forge/projectC
 var CallForgeProjectComment = Method[ForgeCommentRequest, ForgeDone]{"forge/projectComment"}
 var CallForgeProjectDiff = Method[ForgeNodeRequest, ForgeDiff]{"forge/projectDiff"}
 var CallForgeProjectHold = Method[ForgeHoldRequest, ForgeDone]{"forge/projectHold"}
+var CallForgeProjectImage = Method[ForgeImageRequest, ForgeImage]{"forge/projectImage"}
 var CallForgeProjectIssue = Method[ForgeItemRequest, ForgeItemDetail]{"forge/projectIssue"}
 var CallForgeProjectIssues = Method[ForgeListRequest, ForgeList]{"forge/projectIssues"}
 var CallForgeProjectLabel = Method[ForgeLabelRequest, ForgeDone]{"forge/projectLabel"}
