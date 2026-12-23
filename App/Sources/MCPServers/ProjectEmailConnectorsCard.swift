@@ -65,6 +65,7 @@ struct ProjectPollingConnectorsCard: View {
                 }
                 ProjectConnectorGrants(client: client, project: project, sources: eventSources.map(\.topicId) +
                     (entries ?? []).map { "\($0.name):\($0.revision)" }).id(project)
+                OwnerLockPinsSection(client: client)
                 if let problem {
                     SheetNote(text: problem, reservesSpace: false)
                 }
