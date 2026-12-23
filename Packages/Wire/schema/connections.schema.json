@@ -2747,6 +2747,7 @@
         "callers": { "type": "array", "items": { "type": "string" }, "description": "The people whose interactive sessions may call." },
         "operations": { "type": "array", "items": { "type": "string" }, "description": "The tool names that may be called." },
         "leader": { "$ref": "#/definitions/UserConnectorLeader" },
+        "members": { "type": "array", "items": { "$ref": "#/definitions/UserConnectorMember" }, "description": "The machines of the callers other than the owner that the owner approves, with their keys. The leader trusts such a machine's key only because the owner's signature names it. Each caller other than the owner needs one." },
         "expires": { "$ref": "core.schema.json#/definitions/WireDate" },
         "approval": { "$ref": "#/definitions/UserConnectorApproval" }
       },
@@ -2796,6 +2797,18 @@
         "expiresAt": { "$ref": "core.schema.json#/definitions/WireDate" }
       },
       "required": ["machine", "generation", "expiresAt"],
+      "additionalProperties": false
+    },
+    "UserConnectorMember": {
+      "type": "object",
+      "description": "A machine of another project member that the owner approves to call a user connector (#10248). The owner's signature of the grant names its machine key and sealing key, so the leader needs no key from the relay. A member's session can call only from a machine named here.",
+      "properties": {
+        "person": { "type": "string" },
+        "machine": { "type": "string" },
+        "key": { "$ref": "core.schema.json#/definitions/Base64" },
+        "sealingKey": { "$ref": "core.schema.json#/definitions/Base64" }
+      },
+      "required": ["person", "machine", "key", "sealingKey"],
       "additionalProperties": false
     },
     "UserConnectorRelay": {

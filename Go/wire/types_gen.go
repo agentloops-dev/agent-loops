@@ -21608,6 +21608,9 @@ type UserConnectorGrant struct {
 
 	Leader UserConnectorLeader `json:"leader"`
 
+	// The machines of the callers other than the owner that the owner approves, with their keys. The leader trusts such a machine's key only because the owner's signature names it. Each caller other than the owner needs one.
+	Members []UserConnectorMember `json:"members,omitzero"`
+
 	Expires *Date `json:"expires,omitzero"`
 
 	Approval UserConnectorApproval `json:"approval"`
@@ -21651,6 +21654,17 @@ type UserConnectorLease struct {
 	Generation int64 `json:"generation"`
 
 	ExpiresAt Date `json:"expiresAt"`
+}
+
+// A machine of another project member that the owner approves to call a user connector (#10248). The owner's signature of the grant names its machine key and sealing key, so the leader needs no key from the relay. A member's session can call only from a machine named here.
+type UserConnectorMember struct {
+	Person string `json:"person"`
+
+	Machine string `json:"machine"`
+
+	Key Data `json:"key"`
+
+	SealingKey Data `json:"sealingKey"`
 }
 
 // projects/leaderCall: a sealed call to a user connector, signed by the calling machine for the leader machine. deliver.params is the text of one UserConnectorCall, as signed. The control plane checks its routing members and the caller, then hands it on unchanged. It cannot open the call and cannot change it.
