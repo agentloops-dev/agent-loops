@@ -31,7 +31,7 @@ for config in Fixed Person Current Progress Card Count Broken; do
   java -XX:+UseParallelGC -cp "$work/tla2tools.jar" tlc2.TLC -workers 1 \
     -metadir "$work/$config" -config "$config.cfg" SessionStatus.tla
 done
-for config in TurnsFixed TurnsCurrent StopCancel LateDefer Late9091 Archive8388; do
+for config in TurnsFixed TurnsCurrent StopCancel LateYields LateDefer Late9091 Archive8388; do
   java -XX:+UseParallelGC -cp "$work/tla2tools.jar" tlc2.TLC -workers 1 \
     -metadir "$work/$config" -config "$config.cfg" TurnOwnership.tla
 done
@@ -187,9 +187,10 @@ TLC ran with one worker on macOS with Java 21 (1 to 2 s each).
 | Configuration | Daemon behaviour | Verdict | Generated | Distinct | Depth |
 | --- | --- | --- | ---: | ---: | ---: |
 | `TurnsFixed` | with the fixes of #9721 and #9722 | `TypeOK`, `OldCallbackHarmless`, `RuntimeTurnKept`, `ArchivedStays`, `QueuedPromptRuns` hold (exit 0) | 22350 | 6577 | 30 |
-| `TurnsCurrent` | as the code is | `TypeOK`, `ArchivedStays`, `QueuedPromptRuns` hold (exit 0) | 36712 | 9733 | 29 |
-| `StopCancel` | as the code is | `OldCallbackHarmless` violated (exit 12): #9721 | 3793 | 1544 | 13 |
-| `LateDefer` | as the code is, #9721 fixed | `RuntimeTurnKept` violated (exit 12): #9722 | 11408 | 3883 | 16 |
+| `TurnsCurrent` | as the code is | `TypeOK`, `ArchivedStays`, `QueuedPromptRuns` hold (exit 0) | 35940 | 9565 | 29 |
+| `StopCancel` | as the code is | `OldCallbackHarmless` violated (exit 12): #9721 | 3793 | 1541 | 13 |
+| `LateYields` | as the code is, #9721 fixed | `TypeOK`, `RuntimeTurnKept` hold (exit 0) | 35138 | 9305 | 29 |
+| `LateDefer` | before #9722's fix, #9721 fixed | `RuntimeTurnKept` violated (exit 12): #9722 | 11408 | 3883 | 16 |
 | `Late9091` | before #9102 | `RuntimeTurnKept` violated (exit 12): #9091 | 1411 | 634 | 11 |
 | `Archive8388` | before #8395 | `ArchivedStays` violated (exit 13): #8388 | 49 | 35 | 6 |
 
@@ -198,12 +199,14 @@ TLC ran with one worker on macOS with Java 21 (1 to 2 s each).
 | Bug | Counterexample | Config |
 | --- | --- | --- |
 | #9721 (new) A stop's `endUnprompted` can end a newer turn the runtime began | An unprompted turn; Stop writes `session/cancel`; the cycle's result ends that turn; the runtime begins a new cycle (a new turn); the stop's `endUnprompted` ends the new turn | `StopCancel` (`CancelChecksTurn = FALSE`) |
-| #9722 (new) An old run loop's deferred `beginLate` can drop a cycle noted late in the next loop's turn | Loop A returns, its `beginLate` not yet run; a kick starts loop B, whose prompt is answered; the runtime's cycle is noted late; A's `beginLate` clears `late` and is refused; B's finds nothing | `LateDefer` (`OldDeferRuns = TRUE`) |
+| #9722 (fixed: `beginLate` leaves the note while a run loop runs) An old run loop's deferred `beginLate` can drop a cycle noted late in the next loop's turn | Loop A returns, its `beginLate` not yet run; a kick starts loop B, whose prompt is answered; the runtime's cycle is noted late; A's `beginLate` clears `late` and is refused; B's finds nothing | `LateDefer` (`BeginLateYields = FALSE`) |
 | #9091 (fixed by #9102) A cycle that begins as the prompt is answered is dropped | The answer comes, the cycle begins before `answered` is set, or after `inTurn` is cleared while the loop still runs; nothing notes it | `Late9091` (`NoteLateNeedsAnswered = TRUE`) |
 | #8388 (fixed by #8395) A turn's move to running undoes an archive | The turn takes its prompt; the archive is saved; the turn goes running | `Archive8388` (`MoveMayUnarchive = TRUE`) |
 
-This change does not fix #9721 and #9722: `TurnsCurrent` keeps the code as it is,
-and `TurnsFixed` shows that the fixes named in the bugs are enough in the model.
+#9722 is fixed in the code (`BeginLateYields = TRUE`): `beginLate` reads the note and
+`l.running` in one hold of `l.mu`, and leaves the note to the run loop that runs. #9721 is
+not fixed: `TurnsCurrent` keeps the code as it is, and `TurnsFixed` shows that the fix
+named in that bug is enough in the model.
 
 ### Scope
 

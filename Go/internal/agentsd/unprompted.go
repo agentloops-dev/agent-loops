@@ -54,9 +54,10 @@ func (l *live) beginWork() {
 	l.beginUnpromptedSaying(false, true)
 }
 
-// beginUnpromptedSaying is beginUnprompted; with late, the turn keeps the words the
-// runtime said after its prompt's answer (noteLate), for its report. With note, work
-// refused a turn because the prompt's turn or run loop still has the runtime is noted late.
+// beginUnpromptedSaying is beginUnprompted; with late, it is beginLate: it begins a turn
+// only for work noted late, and that turn keeps the words the runtime said after its
+// prompt's answer (noteLate), for its report. With note, work refused a turn because the
+// prompt's turn or run loop still has the runtime is noted late.
 func (l *live) beginUnpromptedSaying(late, note bool) bool {
 	// No turn starts once the host is going (closeAfterTurns): the runtime's last words
 	// after Shutdown stopped it are no turn to write down (#4744).
@@ -64,6 +65,17 @@ func (l *live) beginUnpromptedSaying(late, note bool) bool {
 		return false
 	}
 	l.mu.Lock()
+	if late {
+		// The note and l.running are read in the one hold of l.mu (#9722): a run loop that
+		// returned runs its deferred beginLate after l.running went false, so a kick can
+		// start the next loop first. That loop has the runtime, and a cycle noted late in
+		// its turn is its own beginLate's to begin; clearing the note here lost it.
+		if !l.late || l.running {
+			l.mu.Unlock()
+			return false
+		}
+		l.late = false
+	}
 	if l.inTurn || l.running || l.session == nil {
 		if note {
 			l.noteLateLocked()
@@ -109,15 +121,10 @@ func (l *live) noteLateLocked() {
 }
 
 // beginLate begins the unprompted turn of work noted late, once the turn it came in has
-// ended and the run loop has let the runtime go.
+// ended and the run loop has let the runtime go. While the next run loop has the runtime,
+// it leaves the note to that loop's beginLate (#9722).
 func (l *live) beginLate() {
-	l.mu.Lock()
-	late := l.late
-	l.late = false
-	l.mu.Unlock()
-	if late {
-		l.beginUnpromptedSaying(true, false)
-	}
+	l.beginUnpromptedSaying(true, false)
 }
 
 // cycleEnded is a cycle's result: it ends the runtime's own turn, and a cycle that came
