@@ -53,6 +53,27 @@ struct FanAllHereTests {
             && $0.params["sort"]?.stringValue == "priority" })
     }
 
+    @Test("forge/listAll gives each machine the project and a Refresh, as the control plane does (#10221, #9433, #6642)")
+    func forgeListOfAProject() async throws {
+        let asked = Asked()
+        _ = try await Self.answer(DaemonAPI.Method.forgeListAll,
+                                  DaemonAPI.ForgeListAllRequest(kind: "pulls", state: "open", fresh: true, project: "p-one"),
+                                  returning: DaemonAPI.ForgeListAll.self, asked: asked, answers: [:])
+        #expect(asked.all.count == 3)
+        #expect(asked.all.allSatisfy { $0.params["project"]?.stringValue == "p-one" && $0.params["fresh"]?.boolValue == true })
+    }
+
+    @Test("forge/boardsAll and events/listAll give each machine the project, as the control plane does (#10221)")
+    func boardsAndEventsOfAProject() async throws {
+        let asked = Asked()
+        _ = try await FanAllHere.answer("forge/boardsAll", .object(["project": .string("p-one")]), hosts: { _ in Self.hosts },
+                                        ask: { method, params, host in asked.add(host, method, params); return nil })
+        _ = try await FanAllHere.answer("events/listAll", .object(["project": .string("p-one")]), hosts: { _ in Self.hosts },
+                                        ask: { method, params, host in asked.add(host, method, params); return nil })
+        #expect(asked.all.count == 6)
+        #expect(asked.all.allSatisfy { $0.params["project"]?.stringValue == "p-one" })
+    }
+
     @Test("docs/listAll merges the machines' docs newest first, and its cursor goes on from where each machine was")
     func docsPages() async throws {
         func doc(_ ref: String, _ updated: Double) -> JSONValue {
