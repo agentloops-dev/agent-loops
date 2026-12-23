@@ -8,7 +8,7 @@ import { Capability } from "../protocol/capabilities.generated";
 import type { ControlMachine, MachineCounts, MachineList } from "../protocol/generated";
 import { stateWords, versionWords } from "../model/capabilities";
 import { machineRows } from "../model/store/shared";
-import { bulkActions, bulkDeleteQuestion, bulkLabel, chipWords, chips, countsOf, emptyWords, filterTitle, localList, narrowed, noChoice,
+import { bulkActions, listedMachines, listedPage, bulkDeleteQuestion, bulkLabel, chipWords, chips, countsOf, emptyWords, filterTitle, localList, narrowed, noChoice,
   pageQuery, patched, selectedWords, showMoreWords, sortTitle, sorts, toggled, type MachineChoice, type MachineSort } from "../model/machineList";
 import { describe } from "../model/errors";
 import { go, route } from "../route";
@@ -49,7 +49,7 @@ export function MachinesList({ store }: { store: Store }) {
     setLoading(true);
     try {
       if (!paged) {
-        const all = machineRows(await store.link.call("machines/list", {}));
+        const all = listedMachines(machineRows(await store.link.call("machines/list", {})));
         if (mine !== serial.current) return;
         const shown = localList(all, c);
         setRows(shown.slice(0, (cursor ? Number(cursor) : 0) + 50));
@@ -57,14 +57,14 @@ export function MachinesList({ store }: { store: Store }) {
         setTotal(shown.length);
         setCounts(countsOf(all));
       } else {
-        let page = await store.link.call("machines/list", pageQuery(c, cursor)) as MachineList;
+        let page = listedPage(await store.link.call("machines/list", pageQuery(c, cursor)) as MachineList);
         if (mine !== serial.current) return;
         if (c.only?.length) {
           // Narrowed to the machines of an "and N more" link: the pages are read until they are all found, and only they show.
           const found = page.machines.filter((h) => c.only!.includes(h.id));
           let after = page.next;
           while (after !== undefined && found.length < c.only.length) {
-            const more = await store.link.call("machines/list", pageQuery(c, after)) as MachineList;
+            const more = listedPage(await store.link.call("machines/list", pageQuery(c, after)) as MachineList);
             if (mine !== serial.current) return;
             found.push(...more.machines.filter((h) => c.only!.includes(h.id)));
             after = more.next;
