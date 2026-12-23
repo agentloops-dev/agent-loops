@@ -82,17 +82,17 @@ export function parseRoute(hash: string): Route {
     return r;
   }
   // The Secrets page (#5257): #/secrets, and one secret at #/secrets/<name>; Status ▸ Secrets, which writes them.
-  if (first === "secrets") return section ? { nav: "status", section: "secrets", item: decodeURIComponent(path.slice("secrets/".length)) } : { nav: "status", section: "secrets" };
+  if (first === "secrets") return section ? { nav: "settings", section: "secrets", item: decodeURIComponent(path.slice("secrets/".length)) } : { nav: "settings", section: "secrets" };
   // The Accounts page (#5258): #/accounts, and one account at #/accounts/<id>; Status ▸ Accounts, which writes them.
-  if (first === "accounts") return section ? { nav: "status", section: "accounts", item: decodeURIComponent(section) } : { nav: "status", section: "accounts" };
+  if (first === "accounts") return section ? { nav: "settings", section: "accounts", item: decodeURIComponent(section) } : { nav: "settings", section: "accounts" };
   // The Environment page (#5260): #/environment, and one variable at #/environment/<item id> (yours/NAME, repo/<folder>/NAME).
-  if (first === "environment") return section ? { nav: "status", section: "environment", item: decodeURIComponent(path.slice("environment/".length)) } : { nav: "status", section: "environment" };
+  if (first === "environment") return section ? { nav: "settings", section: "environment", item: decodeURIComponent(path.slice("environment/".length)) } : { nav: "settings", section: "environment" };
   // Your setup (#3630) went (#3998): Runtimes to Status, its connectors to Settings ▸ You, and its secrets and accounts to
   // their pages (#5257, #5258).
   if (first === "setup") {
     const page = section === undefined ? undefined : decodeURIComponent(section);
-    if (page === "secrets" || page === "accounts") return { nav: "status", section: page };
-    return page === "mcp" ? { nav: "settings", section: page } : { nav: "status", section: "runtimes" };
+    if (page === "secrets" || page === "accounts") return { nav: "settings", section: page };
+    return page === "mcp" ? { nav: "settings", section: page } : { nav: "settings", section: "runtimes" };
   }
   // Docs and Messages went into Work (#5267): #/docs/<ref> and #/messages/<key> are Work's pages now.
   if (first === "docs" || first === "messages") {
@@ -104,7 +104,7 @@ export function parseRoute(hash: string): Route {
     if (!section) return { nav };
     // Runtimes (#3631) and Connectors (#3632) moved from Machines, then to Status and Settings ▸ You (#3998): an old link
     // still opens them.
-    if (nav === "machines" && section === "runtimes") return { nav: "status", section };
+    if (nav === "machines" && section === "runtimes") return { nav: "settings", section };
     if (nav === "machines" && section === "mcp") return { nav: "settings", section };
     // Reports' pages that moved (#5280): Planning, Usage, Multiplier and Features, and Events (#3998). The query stays, so
     // #/reports/value/builds?repo=… keeps its filters.
@@ -113,7 +113,8 @@ export function parseRoute(hash: string): Route {
     // Removed planning pages open the ready work list.
     if (nav === "work" && (section === "timeline" || section === "goals" || section === "lanes")) return { nav, section: "next" };
     // Old Settings links open the corresponding Status page (#7269).
-    if (nav === "settings" && (section === "secrets" || section === "accounts" || section === "environment")) return { nav: "status", section };
+    // Status' Runtimes, Secrets, Accounts and Environment are Settings' pages (#10255).
+    if (nav === "status" && (section === "runtimes" || section === "secrets" || section === "accounts" || section === "environment")) return { nav: "settings", section };
     // An item keeps its own state after the "?" too: #/reports/delivery/builds?repo=… (#5178).
     if (item) return query ? { nav, section: decodeURIComponent(section), item: decodeURIComponent(item), query }
       : { nav, section: decodeURIComponent(section), item: decodeURIComponent(item) };
@@ -184,11 +185,11 @@ export function aloneFolder(r: Route): AloneFolder | undefined {
 function sectionHash(r: Route): string {
   if (!r.nav) return "#/";
   // The Secrets page's own address (#5257); an item of the person's is its name, which may hold a "/" of another place's id.
-  if (r.nav === "status" && r.section === "secrets") return "#/secrets" + (r.item ? "/" + r.item.split("/").map(encodeURIComponent).join("/") : "");
+  if (r.nav === "settings" && r.section === "secrets") return "#/secrets" + (r.item ? "/" + r.item.split("/").map(encodeURIComponent).join("/") : "");
   // The Accounts page's own address (#5258): an account's id is its service and address, "github#alex@example.com".
-  if (r.nav === "status" && r.section === "accounts") return "#/accounts" + (r.item ? "/" + encodeURIComponent(r.item) : "");
+  if (r.nav === "settings" && r.section === "accounts") return "#/accounts" + (r.item ? "/" + encodeURIComponent(r.item) : "");
   // The Environment page's (#5260); a repo's item holds its folder's path.
-  if (r.nav === "status" && r.section === "environment") return "#/environment" + (r.item ? "/" + r.item.split("/").map(encodeURIComponent).join("/") : "");
+  if (r.nav === "settings" && r.section === "environment") return "#/environment" + (r.item ? "/" + r.item.split("/").map(encodeURIComponent).join("/") : "");
   return `#/${r.nav}` + (r.section ? "/" + encodeURIComponent(r.section) + (r.item ? "/" + encodeURIComponent(r.item) : "")
     // A list's filters stay off an item's page, but Reports' pages under another keep theirs: #/reports/delivery/builds?… (#5178),
     // and a doc's page the line a search found: #/work/docs/<ref>?line=12 (#5481).
@@ -200,7 +201,7 @@ function sectionHash(r: Route): string {
 export function isOldAddress(hash: string): boolean {
   return /^#\/?(console|a|setup)(\/|$)/.test(hash) || /^#\/?machines\/(runtimes|mcp)$/.test(hash)
     || /^#\/?reports\/(events|value|usage|multiplier|achievements|features)(\/|\?|$)/.test(hash) || /^#\/?(docs|messages)(\/|$)/.test(hash)
-    || /^#\/?(settings|status)\/(secrets|accounts|environment)$/.test(hash) || /^#\/?work\/timeline(\/|\?|$)/.test(hash);
+    || /^#\/?(settings|status)\/(secrets|accounts|environment)$/.test(hash) || /^#\/?status\/runtimes$/.test(hash) || /^#\/?work\/timeline(\/|\?|$)/.test(hash);
 }
 
 /** The section a route is in: Agents for a host's places, the Overview for none. */

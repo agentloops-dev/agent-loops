@@ -167,7 +167,7 @@ export function SectionPage({ store, section, down }: {
   if (needs.size) list.sort((a, b) => Number(b.group === "Needs you") - Number(a.group === "Needs you"));
   const registering = useSignal(false);
   // Quiet rows (#9839): a page is a grey icon and its title, a machine its name and its dot.
-  useUserScopeStatus(store, section === "status");
+  useUserScopeStatus(store, section === "settings");
   // Work shown: the list it opens on read ahead (#4930), from this device's copy and then the machines, so it draws at once;
   // and again when a machine joins or a folder is added (#6152). A list read already for them is not read again.
   const forgeIds = forgeHosts(store).map((h) => h.id);

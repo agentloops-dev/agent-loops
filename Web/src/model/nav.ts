@@ -111,14 +111,7 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
   // Status (#3998), status only and no settings, as the window's sidebar group: each runtime once, with the accounts, and a
   // line per machine (#3631), and the record of what happened (was Reports ▸ Records ▸ Events).
   status: [
-    { id: "runtimes", title: "Runtimes", group: "Status", draw: { kind: "activity", page: "runtimes" } },
     { id: "events", title: "Events", group: "Status", draw: { kind: "activity", page: "events" } },
-    // Every secret (#5257) and every outside account (#5258) of the person's, to find, see, add, edit and remove, at
-    // #/secrets and #/accounts.
-    { id: "secrets", title: "Secrets", group: "Status", draw: { kind: "secrets" } },
-    { id: "accounts", title: "Accounts", group: "Status", draw: { kind: "accounts" } },
-    // The plain variables sessions get when their agent starts (#5260): ~/.agents/env and each repo's .agents/env, at #/environment.
-    { id: "environment", title: "Environment", group: "Status", draw: { kind: "environment" } },
     // Which features the apps and agents used on the person's machines (#2165): about the product and the machines, not
     // about work, so it left Reports (#5280).
     { id: "features", title: featuresSection.title, group: "Status", draw: { kind: "report", section: featuresSection } },
@@ -127,6 +120,12 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
   // Settings itself is still the page the section opens on (settingsHome).
   settings: [
     { id: "mcp", title: "Connectors", group: "You", draw: { kind: "activity", page: "mcp" } },
+    // Secrets (#5257), Accounts (#5258) and Environment (#5260) are in You, and Runtimes (#3631) under Agents, as the Mac's
+    // Settings (#10018) and the Remote's (#10260): no Status page of them. #/secrets, #/accounts and #/environment stay their addresses.
+    { id: "secrets", title: "Secrets", group: "You", draw: { kind: "secrets" } },
+    { id: "accounts", title: "Accounts", group: "You", draw: { kind: "accounts" } },
+    { id: "environment", title: "Environment", group: "You", draw: { kind: "environment" } },
+    { id: "runtimes", title: "Runtimes", group: "Agents", draw: { kind: "activity", page: "runtimes" } },
     { id: "settings", title: "Settings", group: "Settings", draw: { kind: "settings" } },
     adminPage("policy", "Policy", "Organisation"),
     adminPage("modelAccess", "Model Access", "Organisation"),
@@ -259,7 +258,7 @@ export function movedPage(app: "console" | "a", page: string | undefined): { nav
   }
   switch (page) {
     // Runtimes went to Status and Connectors to Settings ▸ You (#3998).
-    case "runtimes": return { nav: "status", section: page };
+    case "runtimes": return { nav: "settings", section: page };
     case "mcp": return { nav: "settings", section: page };
     // Worktrees (#3627) and resources (#3629) are on each machine's page now.
     case "worktrees": case "resources": return { nav: "machines", section: "machines" };

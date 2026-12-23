@@ -16,11 +16,11 @@ test("a member's bar has eight sections, an admin's ten (Docs and Messages are i
 });
 
 test("a member sees no admin page in a list, and opens the first they may use", () => {
-  assert.deepEqual(n.pagesShown("settings", false).map((p) => p.id), ["mcp", "settings"]);
+  assert.deepEqual(n.pagesShown("settings", false).map((p) => p.id), ["mcp", "secrets", "accounts", "environment", "runtimes", "settings"]);
   assert.deepEqual(n.pagesShown("workflows", false).map((p) => p.id), ["workflows"]);
   assert.deepEqual(n.pagesShown("agents", false).map((p) => p.id), ["projects"]);
   assert.ok(n.pagesShown("reports", false).every((p) => p.id !== "audit"));
-  assert.deepEqual(n.pagesShown("settings", false, "policy").map((p) => p.id), ["mcp", "settings", "policy"], "and the one open");
+  assert.deepEqual(n.pagesShown("settings", false, "policy").map((p) => p.id), ["mcp", "secrets", "accounts", "environment", "runtimes", "settings", "policy"], "and the one open");
   assert.equal(n.openPage("people", undefined, false).id, "people");
   assert.equal(n.gated(n.openPage("people", undefined, false), false), true);
   assert.equal(n.gated(n.openPage("people", undefined, true), true), false);
@@ -44,16 +44,16 @@ test("every page has a title, and its group headings come in order", () => {
   assert.deepEqual(n.groupedPages(n.navPages.reports).map(([g]) => g), ["Cost", "Output", "Plan", "Use", "Storage", "Saved", "Records"],
     "grouped by the question each page answers (#5280)");
   assert.deepEqual(n.groupedPages(n.navPages.machines).map(([g]) => g), ["Machines"]);
-  assert.deepEqual(n.navPages.status.map((p) => p.id), ["runtimes", "events", "secrets", "accounts", "environment", "features"],
-    "Status is status only (#3998), with Secrets and Accounts after Events (#4161), then Environment (#5260), then Features (#5280)");
+  assert.deepEqual(n.navPages.status.map((p) => p.id), ["events", "features"],
+    "Status is status only (#3998); Runtimes, Secrets, Accounts and Environment are Settings' pages (#10255)");
   assert.ok(n.navPages.reports.every((p) => p.id !== "events"), "Events left Reports ▸ Records (#3998)");
   assert.deepEqual(n.navPages.reports.filter((p) => p.group === "Output").map((p) => p.id),
     ["outcomes", "delivery", "builds", "environments"],
     "Delivery after Outcomes and its Multiplier and Velocity; the daily summary's page is gone (#5853)");
   assert.ok(Object.values(n.navPages).every((pages) => pages.every((p) => p.id !== "summary")), "on no list (#5853)");
-  assert.deepEqual(n.groupedPages(n.navPages.settings).map(([g]) => g), ["You", "Settings", "Organisation"], "You first (#3998)");
-  assert.deepEqual(n.navPages.settings.filter((p) => p.group === "You").map((p) => p.id), ["mcp"],
-    "You lists Connectors. Secrets, Accounts and Environment are under Status (#7269)");
+  assert.deepEqual(n.groupedPages(n.navPages.settings).map(([g]) => g), ["You", "Agents", "Settings", "Organisation"], "You first (#3998), then Agents with Runtimes (#10255)");
+  assert.deepEqual(n.navPages.settings.filter((p) => p.group === "You").map((p) => p.id), ["mcp", "secrets", "accounts", "environment"],
+    "You lists Connectors, Secrets, Accounts and Environment (#10255)");
   assert.equal(n.openPage("settings", undefined, false).id, "settings", "Settings still opens on Settings");
   assert.ok(n.navPages.machines.every((p) => p.id !== "runtimes" && p.id !== "mcp"));
 });
@@ -67,15 +67,15 @@ test("each section is its own address, and #/ is the Overview", async () => {
     assert.equal(r.sectionOf(r.parseRoute("#/")), "overview");
     assert.deepEqual(r.parseRoute("#/agents"), { nav: "agents" });
     assert.deepEqual(r.parseRoute("#/agents/live"), { nav: "agents", section: "live" });
-    assert.deepEqual(r.parseRoute("#/status/runtimes"), { nav: "status", section: "runtimes" });
-    assert.deepEqual(r.parseRoute("#/machines/runtimes"), { nav: "status", section: "runtimes" }, "an old link opens its new place (#3631, #3998)");
+    assert.deepEqual(r.parseRoute("#/status/runtimes"), { nav: "settings", section: "runtimes" });
+    assert.deepEqual(r.parseRoute("#/machines/runtimes"), { nav: "settings", section: "runtimes" }, "an old link opens its new place (#3631, #3998)");
     assert.deepEqual(r.parseRoute("#/machines/mcp"), { nav: "settings", section: "mcp" }, "an old link opens its new place (#3632, #3998)");
     // Your setup went (#3998): Runtimes to Status, the rest to Settings ▸ You.
-    assert.deepEqual(r.parseRoute("#/setup/runtimes"), { nav: "status", section: "runtimes" });
-    assert.deepEqual(r.parseRoute("#/setup"), { nav: "status", section: "runtimes" });
+    assert.deepEqual(r.parseRoute("#/setup/runtimes"), { nav: "settings", section: "runtimes" });
+    assert.deepEqual(r.parseRoute("#/setup"), { nav: "settings", section: "runtimes" });
     assert.deepEqual(r.parseRoute("#/setup/mcp"), { nav: "settings", section: "mcp" });
-    assert.deepEqual(r.parseRoute("#/setup/secrets"), { nav: "status", section: "secrets" }, "the Secrets page (#5257)");
-    assert.deepEqual(r.parseRoute("#/setup/accounts"), { nav: "status", section: "accounts" }, "the Accounts page (#5258)");
+    assert.deepEqual(r.parseRoute("#/setup/secrets"), { nav: "settings", section: "secrets" }, "the Secrets page (#5257)");
+    assert.deepEqual(r.parseRoute("#/setup/accounts"), { nav: "settings", section: "accounts" }, "the Accounts page (#5258)");
     assert.deepEqual(r.parseRoute("#/reports/events"), { nav: "status", section: "events" }, "Events left Reports ▸ Records (#3998)");
     assert.deepEqual(r.parseRoute("#/reports/spend"), { nav: "reports", section: "spend" });
     assert.equal(r.routeHash({ nav: "settings", section: "policy" }, undefined), "#/settings/policy");
@@ -115,7 +115,7 @@ test("an address from before #2141 opens its page's new place", async () => {
       "#/console/audit": { nav: "reports", section: "audit" }, "#/console/requests": { nav: "requests" },
       "#/console/people": { nav: "people", section: "people" }, "#/console/signIn": { nav: "people", section: "signIn" },
       "#/console/policy": { nav: "settings", section: "policy" }, "#/console/readApi": { nav: "settings", section: "readApi" },
-      "#/a/runtimes": { nav: "status", section: "runtimes" }, "#/a/mcp": { nav: "settings", section: "mcp" },
+      "#/a/runtimes": { nav: "settings", section: "runtimes" }, "#/a/mcp": { nav: "settings", section: "mcp" },
       "#/a/events": { nav: "status", section: "events" }, "#/a/achievements": { nav: "reports", section: "outcomes", query: "lens=me" },
       "#/a/velocity": { nav: "reports", section: "outcomes", query: "lens=me" },
       "#/a/tokens": { nav: "reports", section: "tokens", query: "lens=me" },
@@ -158,41 +158,41 @@ test("resources are on each machine's page, and the old address goes to Machines
 
 test("the Secrets page has its own address, and one secret's (#5257)", async () => {
   const r = await load("src/route.ts");
-  assert.deepEqual(r.parseRoute("#/secrets"), { nav: "status", section: "secrets" });
-  assert.deepEqual(r.parseRoute("#/secrets/GITHUB_TOKEN"), { nav: "status", section: "secrets", item: "GITHUB_TOKEN" });
-  assert.deepEqual(r.parseRoute("#/settings/secrets"), { nav: "status", section: "secrets" });
-  assert.equal(r.routeHash({ nav: "status", section: "secrets" }, undefined), "#/secrets");
-  assert.equal(r.routeHash({ nav: "status", section: "secrets", item: "GITHUB_TOKEN" }, undefined), "#/secrets/GITHUB_TOKEN");
+  assert.deepEqual(r.parseRoute("#/secrets"), { nav: "settings", section: "secrets" });
+  assert.deepEqual(r.parseRoute("#/secrets/GITHUB_TOKEN"), { nav: "settings", section: "secrets", item: "GITHUB_TOKEN" });
+  assert.deepEqual(r.parseRoute("#/settings/secrets"), { nav: "settings", section: "secrets" });
+  assert.equal(r.routeHash({ nav: "settings", section: "secrets" }, undefined), "#/secrets");
+  assert.equal(r.routeHash({ nav: "settings", section: "secrets", item: "GITHUB_TOKEN" }, undefined), "#/secrets/GITHUB_TOKEN");
   const id = "session/11111111-2222-3333-4444-555555555555/SHOP_PW";
-  assert.deepEqual(r.parseRoute(r.routeHash({ nav: "status", section: "secrets", item: id }, undefined)),
-    { nav: "status", section: "secrets", item: id });
+  assert.deepEqual(r.parseRoute(r.routeHash({ nav: "settings", section: "secrets", item: id }, undefined)),
+    { nav: "settings", section: "secrets", item: id });
 });
 
 test("the Environment page has its own address, and one variable's (#5260)", async () => {
   const r = await load("src/route.ts");
-  assert.deepEqual(r.parseRoute("#/environment"), { nav: "status", section: "environment" });
-  assert.deepEqual(r.parseRoute("#/environment/yours/AWS_REGION"), { nav: "status", section: "environment", item: "yours/AWS_REGION" });
-  assert.deepEqual(r.parseRoute("#/settings/environment"), { nav: "status", section: "environment" });
+  assert.deepEqual(r.parseRoute("#/environment"), { nav: "settings", section: "environment" });
+  assert.deepEqual(r.parseRoute("#/environment/yours/AWS_REGION"), { nav: "settings", section: "environment", item: "yours/AWS_REGION" });
+  assert.deepEqual(r.parseRoute("#/settings/environment"), { nav: "settings", section: "environment" });
   assert.equal(r.isOldAddress("#/settings/environment"), true);
   assert.equal(r.isOldAddress("#/environment"), false);
-  assert.equal(r.routeHash({ nav: "status", section: "environment" }, undefined), "#/environment");
+  assert.equal(r.routeHash({ nav: "settings", section: "environment" }, undefined), "#/environment");
   const id = "repo//Users/me/My Repo/AWS_REGION";
-  assert.deepEqual(r.parseRoute(r.routeHash({ nav: "status", section: "environment", item: id }, undefined)),
-    { nav: "status", section: "environment", item: id });
+  assert.deepEqual(r.parseRoute(r.routeHash({ nav: "settings", section: "environment", item: id }, undefined)),
+    { nav: "settings", section: "environment", item: id });
 });
 
 test("the Accounts page has its own address, and one account's (#5258)", async () => {
   const r = await load("src/route.ts");
-  assert.deepEqual(r.parseRoute("#/accounts"), { nav: "status", section: "accounts" });
-  assert.deepEqual(r.parseRoute("#/settings/accounts"), { nav: "status", section: "accounts" });
-  assert.deepEqual(r.parseRoute("#/status/accounts"), { nav: "status", section: "accounts" });
+  assert.deepEqual(r.parseRoute("#/accounts"), { nav: "settings", section: "accounts" });
+  assert.deepEqual(r.parseRoute("#/settings/accounts"), { nav: "settings", section: "accounts" });
+  assert.deepEqual(r.parseRoute("#/status/accounts"), { nav: "settings", section: "accounts" });
   assert.equal(r.isOldAddress("#/settings/accounts"), true);
   assert.equal(r.isOldAddress("#/accounts"), false);
-  assert.equal(r.routeHash({ nav: "status", section: "accounts" }, undefined), "#/accounts");
+  assert.equal(r.routeHash({ nav: "settings", section: "accounts" }, undefined), "#/accounts");
   const id = "github#alex@example.com";
-  assert.equal(r.routeHash({ nav: "status", section: "accounts", item: id }, undefined), "#/accounts/github%23alex%40example.com");
-  assert.deepEqual(r.parseRoute(r.routeHash({ nav: "status", section: "accounts", item: id }, undefined)),
-    { nav: "status", section: "accounts", item: id });
+  assert.equal(r.routeHash({ nav: "settings", section: "accounts", item: id }, undefined), "#/accounts/github%23alex%40example.com");
+  assert.deepEqual(r.parseRoute(r.routeHash({ nav: "settings", section: "accounts", item: id }, undefined)),
+    { nav: "settings", section: "accounts", item: id });
 });
 
 test("Work's pages need no flag: every one is in the list and opens by its address (#8902)", async () => {
