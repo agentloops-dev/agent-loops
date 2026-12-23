@@ -336,10 +336,13 @@ func TestAWSRefreshReadsTheLinkedInstances(t *testing.T) {
 	must(t, awsLinkOf(h, provider, devbox, ec2ID(0)))
 	must(t, awsLinkOf(h, provider, other, ec2ID(1)))
 	h.providers.Refresh(provider)
+	// Each link starts its own refresh in the background, which can read after this one and
+	// see one link only, so look for the read of both in any place, not the last (#10184).
 	asked := e.asked("aws_status")
-	last := asked[len(asked)-1]
-	if !strings.Contains(last, ec2ID(0)) || !strings.Contains(last, ec2ID(1)) {
-		t.Fatalf("%v", asked)
+	if !slices.ContainsFunc(asked, func(a string) bool {
+		return strings.Contains(a, ec2ID(0)) && strings.Contains(a, ec2ID(1))
+	}) {
+		t.Fatalf("no read of both linked instances: %v", asked)
 	}
 	for _, a := range asked {
 		if strings.Contains(a, ec2ID(2)) || strings.Contains(a, ec2ID(3)) {
