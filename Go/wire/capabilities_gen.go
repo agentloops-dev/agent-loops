@@ -587,6 +587,7 @@ var HostCapabilities = pairs([][2]string{
 	{"mcp/add", "mcp/1"},
 	{"mcp/add-by-hand", "mcp/1"},
 	{"mcp/approve", "mcp/1"},
+	{"mcp/approveUserGrant", "mcp/1"},
 	{"mcp/forgetViews", "mcp/1"},
 	{"mcp/health", "mcp/1"},
 	{"mcp/health/check", "mcp/1"},

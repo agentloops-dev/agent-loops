@@ -257,6 +257,7 @@ var CallMarketplacesSetEnabled = Method[MarketplaceSetEnabledRequest, Marketplac
 var CallMCPAdd = Method[MCPAddRequest, MCPAddAnswer]{"mcp/add"}
 var CallMCPAddByHand = Method[MCPAddByHandRequest, MCPAddAnswer]{"mcp/add-by-hand"}
 var CallMCPApprove = Method[MCPApproveRequest, MCPListAnswer]{"mcp/approve"}
+var CallMCPApproveUserGrant = Method[UserConnectorGrantApprove, UserConnectorGrantSet]{"mcp/approveUserGrant"}
 var CallMCPForgetViews = Method[MCPViewsForgetRequest, Empty]{"mcp/forgetViews"}
 var CallMCPHealth = Method[Empty, MCPHealthSnapshot]{"mcp/health"}
 var CallMCPHealthCheck = Method[MCPHealthCheckRequest, MCPHealthSnapshot]{"mcp/health/check"}

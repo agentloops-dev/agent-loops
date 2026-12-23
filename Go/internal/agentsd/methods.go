@@ -126,6 +126,7 @@ func (d *Daemon) register() {
 	d.registerPolicyYours()
 	d.registerPolicyFolder()
 	d.registerMCPTools()
+	d.registerUserConnectorApprove()
 	// Person settings sync across machines, but local edits remain allowed (#2410).
 	d.registerUserScope()
 	d.registerQuestionsAndRuntimes()

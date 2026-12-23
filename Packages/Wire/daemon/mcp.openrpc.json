@@ -888,6 +888,15 @@
       }
     },
     {
+      "name": "mcp/approveUserGrant",
+      "x-capability": "mcp/1",
+      "tags": [{ "name": "web" }],
+      "description": "Have this machine sign an owner's grant for one of its user connectors (#10278). It becomes the project's leader in the grant, takes the connector's entry revision here, and signs with its machine key. The answer is the request for projects/setUserGrant, which the client sends as the owner. The machine sends nothing itself.",
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/connections.schema.json#/definitions/UserConnectorGrantApprove" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/connections.schema.json#/definitions/UserConnectorGrantSet" } }
+    },
+    {
       "name": "mcp/forgetViews",
       "x-capability": "mcp/1",
       "paramStructure": "by-name",

@@ -20973,6 +20973,19 @@ export interface UserConnectorGrant {
   approval: UserConnectorApproval;
 }
 
+/**
+ * Ask the machine to sign a grant for one of the owner's user connectors, with this machine as the
+ * project leader (#10278). The owner is the machine's person. The caller is the owner's own
+ * interactive sessions.
+ */
+export interface UserConnectorGrantApprove {
+  project: string;
+  connector: string;
+  /** The tool names to allow. */
+  operations: string[];
+  expires?: WireDate;
+}
+
 /** Create an immutable user connector grant, or revoke it by omitting grant. */
 export interface UserConnectorGrantSet {
   project: string;
@@ -22817,6 +22830,7 @@ export interface Methods {
   "machines/update": { params: MachineUpdate; result: JSONValue };
   "marketplaces/list": { params: MarketplacesListRequest; result: MarketplacesListAnswer };
   "mcp/approve": { params: MCPApproveRequest; result: MCPListAnswer };
+  "mcp/approveUserGrant": { params: UserConnectorGrantApprove; result: UserConnectorGrantSet };
   "mcp/health": { params: Empty; result: MCPHealthSnapshot };
   "mcp/health/check": { params: MCPHealthCheckRequest; result: MCPHealthSnapshot };
   "mcp/hosted": { params: Empty; result: HostedMCPSnapshot };
@@ -22905,6 +22919,7 @@ export interface Methods {
   "projects/setConnector": { params: ProjectConnectorSet; result: ProjectConnectors };
   "projects/setRepository": { params: ProjectRepositorySet; result: Project };
   "projects/setSlot": { params: ProjectSlotSet; result: Project };
+  "projects/setUserGrant": { params: UserConnectorGrantSet; result: UserConnectorGrants };
   "projects/userGrants": { params: ProjectScope; result: UserConnectorGrants };
   "providers/add": { params: ProviderAdd; result: ProviderSummary };
   "providers/awsConnectCancel": { params: ProviderAWSConnectCancel; result: ProviderAWSAttempt };
@@ -23253,6 +23268,7 @@ export const HostMethods = new Set<keyof Methods>([
   "machine/usage",
   "marketplaces/list",
   "mcp/approve",
+  "mcp/approveUserGrant",
   "mcp/health",
   "mcp/health/check",
   "mcp/hosted",
@@ -24938,6 +24954,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UserConnectorCall: { required: ["scope", "connector", "grant", "request", "generation", "caller", "leader", "sealed"], optional: [] },
   UserConnectorCallApproval: { required: ["id", "connector", "caller", "operation", "status", "requested"], optional: ["destination", "decided"] },
   UserConnectorGrant: { required: ["id", "scope", "connector", "revision", "owner", "callers", "operations", "leader", "approval"], optional: ["expires"] },
+  UserConnectorGrantApprove: { required: ["project", "connector", "operations"], optional: ["expires"] },
   UserConnectorGrantSet: { required: ["project", "id", "revision"], optional: ["grant"] },
   UserConnectorGrants: { required: ["revision", "grants"], optional: ["scope", "leader", "refusals", "approvals"] },
   UserConnectorLeader: { required: ["machine", "key"], optional: [] },

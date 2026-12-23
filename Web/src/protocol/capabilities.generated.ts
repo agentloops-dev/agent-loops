@@ -589,6 +589,7 @@ export const HostCapabilities: Readonly<Record<string, Capability>> = {
   "mcp/add": Capability.mcp1,
   "mcp/add-by-hand": Capability.mcp1,
   "mcp/approve": Capability.mcp1,
+  "mcp/approveUserGrant": Capability.mcp1,
   "mcp/forgetViews": Capability.mcp1,
   "mcp/health": Capability.mcp1,
   "mcp/health/check": Capability.mcp1,

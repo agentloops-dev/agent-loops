@@ -54,6 +54,9 @@ export function capped(row: MCPToolRow): boolean {
 }
 
 export const userGrantsTitle = "Your connectors for the project leader";
+export const userGrantConnectorLabel = "Connector name";
+export const userGrantToolsLabel = "Tools to allow, separated by commas";
+export const userGrantAddHint = "This machine becomes the project leader for the connector and signs the grant with its key. Only your own sessions may call. The connector must be hosted here.";
 
 /** One user connector grant's line: who may call, which tools, and when it ends. */
 export function userGrantLine(grant: UserConnectorGrant): string {
