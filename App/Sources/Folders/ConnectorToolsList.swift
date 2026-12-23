@@ -264,7 +264,7 @@ struct ProjectConnectorGrants: View {
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(grant.connector).fontWeight(.semibold)
-                            Text(ConnectorToolWords.userGrantLine(grant)).appText(.fine).foregroundStyle(.secondary)
+                            Text(ConnectorToolWords.userGrantLine(grant, names: Dictionary(members.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }))).appText(.fine).foregroundStyle(.secondary)
                             if let refusal = ConnectorToolWords.userGrantRefusal(grant, in: userGrants) {
                                 Text(refusal).appText(.fine).foregroundStyle(SharedInk.warning)
                             }
@@ -279,7 +279,7 @@ struct ProjectConnectorGrants: View {
                     TextField(ConnectorToolWords.userGrantConnectorLabel, text: $userConnector).textFieldStyle(.roundedBorder)
                     TextField(ConnectorToolWords.userGrantToolsLabel, text: $userTools).textFieldStyle(.roundedBorder)
                     Button("Approve Grant") { changeUserGrant(id: UUID().uuidString.lowercased(), approve: (name, tools)) }
-                        .disabled(busy || name.isEmpty || tools.isEmpty)
+                        .disabled(busy || name.isEmpty || tools.isEmpty || (!memberID.isEmpty && ticked.isEmpty))
                 }
                 Text(ConnectorToolWords.userGrantAddHint).appText(.fine).foregroundStyle(.secondary)
                 if !members.isEmpty {
@@ -298,7 +298,8 @@ struct ProjectConnectorGrants: View {
                                 set: { if $0 { ticked.insert(machine.id) } else { ticked.remove(machine.id) } }))
                                 .toggleStyle(.switch)
                         }
-                        Text(ConnectorToolWords.userGrantMemberHint).appText(.fine).foregroundStyle(.secondary)
+                        Text(ticked.isEmpty ? ConnectorToolWords.userGrantNoMachineTicked : ConnectorToolWords.userGrantMemberHint)
+                            .appText(.fine).foregroundStyle(.secondary)
                     }
                 }
             }

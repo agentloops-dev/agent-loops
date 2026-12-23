@@ -8,7 +8,7 @@ import type {
   ConnectorActionDestination, ConnectorActionGrant, ConnectorActionGrants, ConnectorToolLevel, LockFingerprint, MCPToolsAnswer, TeamPerson, UserConnectorGrants, UserConnectorMemberApprove, UserConnectorMemberMachine,
 } from "../protocol/generated";
 import {
-  byDefault, callApprovalLine, callApprovalsTitle, capped, defaultToolLevel, eachTool, noTools, toolLevelHelp, toolLevels, toolLevelTitle, memberMachineLine, fingerprintGroups, lockFingerprintHint, lockFingerprintNone, lockFingerprintTitle, lockPinAction, lockPinNoOwner, lockPinOwnerLabel, lockPinRootLabel, lockPinsHint, lockPinsNone, lockPinsTitle, lockRootInput, lockUnpinAction, userGrantAddHint, userGrantConnectorLabel, userGrantMemberHint, userGrantMemberLabel, userGrantNoMachines, userGrantNoMember, userGrantToolsLabel, userGrantLine, userGrantRefusal, userGrantsTitle, userRefusalLine, userRefusalsTitle, writesChip, writesTitle,
+  byDefault, callApprovalLine, callApprovalsTitle, capped, defaultToolLevel, eachTool, noTools, toolLevelHelp, toolLevels, toolLevelTitle, memberMachineLine, fingerprintGroups, lockFingerprintHint, lockFingerprintNone, lockFingerprintTitle, lockPinAction, lockPinNoOwner, lockPinOwnerLabel, lockPinRootLabel, lockPinsHint, lockPinsNone, lockPinsTitle, lockRootInput, lockUnpinAction, userGrantAddHint, userGrantConnectorLabel, userGrantMemberHint, userGrantMemberLabel, userGrantNoMachines, userGrantNoMember, userGrantToolsLabel, userGrantLine, userGrantNoMachineTicked, userGrantRefusal, userGrantsTitle, userRefusalLine, userRefusalsTitle, writesChip, writesTitle,
 } from "../model/connectorTools";
 
 const projectActions = [
@@ -239,6 +239,8 @@ export function ProjectConnectorGrants({ store, project, host, sourceRevision }:
       setBusy(false);
     }
   };
+  const memberNames = Object.fromEntries(members.map((person) => [person.id, person.name]));
+  const needsMachine = memberID !== "" && ticked.length === 0;
   const userToolNames = userTools.split(/[\s,]+/).filter((name) => name !== "");
   const now = new Date();
   return (
@@ -252,14 +254,14 @@ export function ProjectConnectorGrants({ store, project, host, sourceRevision }:
               <div key={grant.id} class="setup-row">
                 <div class="grow">
                   <p class="strong">{grant.connector}</p>
-                  <p class="quiet small">{userGrantLine(grant)}</p>
+                  <p class="quiet small">{userGrantLine(grant, memberNames)}</p>
                   {refusal && <p class="small failure" role="status">{refusal}</p>}
                 </div>
                 <button disabled={busy} onClick={() => void changeUserGrant(grant.id)}>Revoke</button>
               </div>
             );
           })}
-          <form class="connect-sheet" onSubmit={(event) => { event.preventDefault(); if (userConnector.trim() && userToolNames.length > 0) void changeUserGrant(crypto.randomUUID(), { connector: userConnector.trim(), operations: userToolNames, members: memberMachines.filter((machine) => ticked.includes(machine.id)).map((machine) => ({ person: memberID, machine: machine.id, fingerprint: machine.fingerprint })) }); }}>
+          <form class="connect-sheet" onSubmit={(event) => { event.preventDefault(); if (userConnector.trim() && userToolNames.length > 0 && !needsMachine) void changeUserGrant(crypto.randomUUID(), { connector: userConnector.trim(), operations: userToolNames, members: memberMachines.filter((machine) => ticked.includes(machine.id)).map((machine) => ({ person: memberID, machine: machine.id, fingerprint: machine.fingerprint })) }); }}>
             <label class="field">{userGrantConnectorLabel}
               <input required value={userConnector} disabled={busy} onInput={(event) => setUserConnector(event.currentTarget.value)} />
             </label>
@@ -282,9 +284,9 @@ export function ProjectConnectorGrants({ store, project, host, sourceRevision }:
                   {memberMachineLine(machine)}
                 </label>
               ))}
-              {memberID !== "" && <p class="quiet small">{userGrantMemberHint}</p>}
+              {memberID !== "" && <p class="quiet small">{needsMachine ? userGrantNoMachineTicked : userGrantMemberHint}</p>}
             </>}
-            <button type="submit" disabled={busy || !userConnector.trim() || userToolNames.length === 0}>Approve Grant</button>
+            <button type="submit" disabled={busy || !userConnector.trim() || userToolNames.length === 0 || needsMachine}>Approve Grant</button>
           </form>
         </div>
       </>}
