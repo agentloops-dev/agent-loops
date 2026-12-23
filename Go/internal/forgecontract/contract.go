@@ -384,6 +384,31 @@ func Live(t *testing.T, s Server) { //nolint:gocritic // hugeParam: called once 
 				t.Errorf("%s: poll %d of %s on the real account: %v", s.Name, i+1, name, err)
 			}
 		}
+		restartedPoll(ctx, t, &s, name, c)
+	}
+}
+
+// restartedPoll is a restart (#10289): the cursor a poll gave is stored as JSON and read back
+// into a new map, as the daemon does when it resumes from the committed cursor. A poll from it
+// must answer and give a cursor again, one that is not empty.
+func restartedPoll(ctx context.Context, t *testing.T, s *Server, name string, c cursors) {
+	t.Helper()
+	if c[name] == nil {
+		t.Errorf("%s: %s gave no cursor on the real account", s.Name, name)
+		return
+	}
+	stored, err := json.Marshal(c[name])
+	if err != nil {
+		t.Errorf("%s: the cursor of %s is not JSON: %v", s.Name, name, err)
+		return
+	}
+	var back any
+	if err := json.Unmarshal(stored, &back); err != nil {
+		t.Errorf("%s: the stored cursor of %s does not read back: %v", s.Name, name, err)
+		return
+	}
+	if _, err := s.poll(ctx, name, cursors{name: back}); err != nil {
+		t.Errorf("%s: poll of %s from the stored cursor after a restart: %v", s.Name, name, err)
 	}
 }
 
