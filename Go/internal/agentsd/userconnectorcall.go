@@ -531,34 +531,14 @@ func (d *Daemon) sealedUserCall(ctx context.Context, scope wire.ProjectDeliveryS
 	if grants.Leader == nil {
 		return nil, errors.New("the project has no leader machine")
 	}
-	now := time.Now()
-	var grant *wire.UserConnectorGrant
-	for i := range grants.Grants {
-		g := &grants.Grants[i]
-		if g.Leader.Machine == grants.Leader.Machine && userconnector.CheckGrant(state, g, now) == nil &&
-			g.Scope == scope && g.Connector == connector && g.Owner == state.Person && contains(g.Callers, state.Person) &&
-			(what.list && (what.grant == "" || g.ID == what.grant) || !what.list && contains(g.Operations, tool) && userconnector.DestinationsCover(g.Destinations, arguments)) {
-			grant = g
-			break
-		}
-	}
-	if grant == nil {
-		return nil, userconnector.ErrGrant
-	}
-	// The leader's key is the one this lock names for that machine, and the grant binds it.
-	var leader *machinelock.Member
-	list := state.Members(wire.LockEntryKindAddMachine)
-	for i := range list {
-		if list[i].ID == grant.Leader.Machine && bytes.Equal(list[i].Key, grant.Leader.Key) {
-			leader = &list[i]
-		}
-	}
-	if leader == nil || len(leader.SealingKey) == 0 {
-		return nil, errors.New("this lock does not name the leader machine the owner approved")
-	}
 	signer, err := d.machineSigner()
 	if err != nil {
 		return nil, err
+	}
+	now := time.Now()
+	grant, leader, memberCall := d.pickUserGrant(ctx, state, me, signer, scope, connector, &what, &grants)
+	if grant == nil {
+		return nil, userconnector.ErrGrant
 	}
 	private, found, err := d.HostKey.Load()
 	if err != nil || !found {
@@ -597,7 +577,13 @@ func (d *Daemon) sealedUserCall(ctx context.Context, scope wire.ProjectDeliveryS
 	if reply.Status != wire.UserConnectorStatusOk {
 		return out, nil
 	}
-	result, err := userconnector.OpenResult(state, private, &call, grant, &reply)
+	var result *userconnector.Result
+	if memberCall {
+		// The leader's key is the one the pinned owner's lock bears out and the grant binds.
+		result, err = userconnector.OpenResultFrom(private, &call, grant, &reply)
+	} else {
+		result, err = userconnector.OpenResult(state, private, &call, grant, &reply)
+	}
 	if err != nil {
 		log.Printf("user connector: the result of %s was not taken: %v", call.Request, err)
 		out.Status, out.Message = wire.UserConnectorStatusUnknown, "The result did not check, so the tool may have run."
@@ -663,4 +649,78 @@ func (d *Daemon) relayUserCall(ctx context.Context, call *wire.UserConnectorCall
 		return reply, errors.New("the reply is for another call")
 	}
 	return reply, nil
+}
+
+// trustedOwnerLock is the owner's machine lock as this machine trusts it (#10307): read from the
+// control plane, which may lie, and taken only when it checks as a chain, is the owner's, and its
+// root is the fingerprint this machine's person pinned after the owner told them. With no pin, or
+// another root, it is nothing.
+func (d *Daemon) trustedOwnerLock(ctx context.Context, project, owner string) (*machinelock.State, error) {
+	root, ok := d.ownerLockPin(owner)
+	if !ok {
+		return nil, fmt.Errorf("no lock root is pinned for %s", owner)
+	}
+	lock, err := projectPollAsk[wire.Lock](ctx, d, wire.CallProjectsOwnerLock.Name, wire.ProjectScope{Project: &project})
+	if err != nil {
+		return nil, err
+	}
+	state, err := machinelock.Check(lock.Entries)
+	if err != nil {
+		return nil, err
+	}
+	if state.Person != owner || state.Root != root {
+		return nil, fmt.Errorf("the lock read is not the one pinned for %s", owner)
+	}
+	return state, nil
+}
+
+// pickUserGrant is the first grant that covers what the session asks, the leader machine of the
+// lock that bears it out, and whether the grant is another member's (#10307). The anchor lock
+// that checks the grant is this machine's own person's, or the owner's that the person pinned:
+// the relay supplies neither. It gives nil when no grant covers the call.
+func (d *Daemon) pickUserGrant(ctx context.Context, state *machinelock.State, me string, signer *ecdsa.PrivateKey, scope wire.ProjectDeliveryScope,
+	connector string, what *userCallWhat, grants *wire.UserConnectorGrants) (*wire.UserConnectorGrant, *machinelock.Member, bool) {
+	now := time.Now()
+	owners := map[string]*machinelock.State{}
+	for i := range grants.Grants {
+		g := &grants.Grants[i]
+		covers := what.list && (what.grant == "" || g.ID == what.grant) || !what.list && contains(g.Operations, what.tool) && userconnector.DestinationsCover(g.Destinations, what.arguments)
+		if g.Leader.Machine != grants.Leader.Machine || g.Scope != scope || g.Connector != connector || !contains(g.Callers, state.Person) || !covers {
+			continue
+		}
+		anchor, member := state, g.Owner != state.Person
+		if member {
+			if !namesMachine(g, state.Person, me, machinelock.PublicKey(signer)) {
+				continue
+			}
+			if _, tried := owners[g.Owner]; !tried {
+				lock, err := d.trustedOwnerLock(ctx, scope.ProjectId, g.Owner)
+				if err != nil {
+					log.Printf("user connector: the owner's lock is not trusted: %v", err)
+				}
+				owners[g.Owner] = lock
+			}
+			if anchor = owners[g.Owner]; anchor == nil {
+				continue
+			}
+		}
+		if userconnector.CheckGrant(anchor, g, now) != nil {
+			continue
+		}
+		// The leader's key is the one the anchor lock names for that machine, and the grant binds it.
+		list := anchor.Members(wire.LockEntryKindAddMachine)
+		for j := range list {
+			if list[j].ID == g.Leader.Machine && bytes.Equal(list[j].Key, g.Leader.Key) && len(list[j].SealingKey) > 0 {
+				return g, &list[j], member
+			}
+		}
+	}
+	return nil, nil, false
+}
+
+// namesMachine says the grant names this person's machine and key as a member.
+func namesMachine(g *wire.UserConnectorGrant, person, machine string, key []byte) bool {
+	return slices.ContainsFunc(g.Members, func(m wire.UserConnectorMember) bool {
+		return m.Person == person && m.Machine == machine && bytes.Equal(m.Key, key)
+	})
 }

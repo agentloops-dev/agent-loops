@@ -31,17 +31,77 @@ func userCallUnavailable(request, why string) wire.UserConnectorReply {
 	return wire.UserConnectorReply{Request: request, Status: wire.UserConnectorStatusUnavailable, Message: &why}
 }
 
-// hostUserGrants is projects/userGrants as a machine of the project's owner asks it.
+// hostUserGrants is projects/userGrants as a machine asks it. A machine of the project's owner
+// reads all of it. A machine that the owner's grants name for another member (#10307) reads only
+// those grants and the leader: no refusals, no approvals, and no grant that does not name it.
 func (s *Service) hostUserGrants(ctx context.Context, host string, scope wire.ProjectScope) (wire.UserConnectorGrants, error) {
 	var none wire.UserConnectorGrants
 	project, err := s.readEventProject(ctx, deref(scope.Project))
 	if err != nil {
 		return none, err
 	}
-	if project == nil || project.Events == nil || !s.canHearProjectEvents(host, project, project.Events.Organisation) {
+	if project == nil || project.Events == nil {
 		return none, fail(notInProject, "This machine cannot read the project's connector grants.")
 	}
-	return s.userConnectorGrants(project), nil
+	if s.canHearProjectEvents(host, project, project.Events.Organisation) {
+		return s.userConnectorGrants(project), nil
+	}
+	if !s.namedMember(host, project) {
+		return none, fail(notInProject, "This machine cannot read the project's connector grants.")
+	}
+	all := s.userConnectorGrants(project)
+	out := wire.UserConnectorGrants{Revision: all.Revision, Grants: []wire.UserConnectorGrant{}, Scope: all.Scope, Leader: all.Leader}
+	for i := range all.Grants {
+		if grantNamesMachine(&all.Grants[i], host, s.ownerOf(host)) {
+			out.Grants = append(out.Grants, all.Grants[i])
+		}
+	}
+	return out, nil
+}
+
+// hostUserGrantRead serves projects/userGrants and projects/ownerLock to a machine.
+func (m *Methods) hostUserGrantRead(ctx context.Context, host, method string, params json.RawMessage) (any, error) {
+	scope, err := require[wire.ProjectScope](params, "ProjectScope")
+	if err != nil {
+		return nil, err
+	}
+	if method == wire.CallProjectsOwnerLock.Name {
+		return m.s.hostOwnerLock(ctx, host, scope)
+	}
+	return m.s.hostUserGrants(ctx, host, scope)
+}
+
+// hostOwnerLock is projects/ownerLock: the project owner's machine lock, for a machine that an
+// owner's grant names (#10307). The lock holds public keys and sealed recovery data. The machine
+// checks the chain against the root it pinned, so this service's word is not the trust.
+func (s *Service) hostOwnerLock(ctx context.Context, host string, scope wire.ProjectScope) (wire.Lock, error) {
+	var none wire.Lock
+	project, err := s.readEventProject(ctx, deref(scope.Project))
+	if err != nil {
+		return none, err
+	}
+	if project == nil || project.Events == nil || !s.namedMember(host, project) {
+		return none, fail(notInProject, "This machine cannot read the project owner's lock.")
+	}
+	chain, err := s.locks.Get(ctx, project.Owner)
+	if err != nil {
+		return none, err
+	}
+	return wire.Lock{Person: project.Owner, Entries: chain.Entries}, nil
+}
+
+// namedMember says host is a machine of a person that is not the owner, and one of the project's
+// grants names it.
+func (s *Service) namedMember(host string, project *records.Project) bool {
+	person := s.ownerOf(host)
+	if person == "" || person == project.Owner || s.suspended(person) {
+		return false
+	}
+	return slices.ContainsFunc(project.Events.UserGrants, func(g wire.UserConnectorGrant) bool { return grantNamesMachine(&g, host, person) })
+}
+
+func grantNamesMachine(g *wire.UserConnectorGrant, host, person string) bool {
+	return slices.ContainsFunc(g.Members, func(m wire.UserConnectorMember) bool { return m.Machine == host && m.Person == person })
 }
 
 // leaderCall is projects/leaderCall from host. A call that fails a check before it goes out
