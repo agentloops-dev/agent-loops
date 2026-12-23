@@ -453,8 +453,6 @@ struct AgentRow: View {
             }
         }
         .paperRowSelected(picks.items.contains(.session(agent.id)))
-        // Its lead and real level in the tree (#8091): the indent stops at three.
-        .accessibilityValue(spokenPlace ?? "")
     }
 
     /// Quiet rows (#9835): the list sets it; the row is the dot and the title.
@@ -521,7 +519,7 @@ struct AgentRow: View {
     /// What VoiceOver says after the title.
     private var paperState: String {
         var words = [StatusShape.words(row: agent, isComingBack: isComingBack)]
-        if let level = tree?.spokenLevel { words.append(level) }
+        if let spokenPlace { words.append(spokenPlace) }
         return words.joined(separator: ", ")
     }
 
