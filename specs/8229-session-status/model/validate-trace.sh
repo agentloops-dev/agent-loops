@@ -51,10 +51,12 @@ check "$scratch" Count SessionStatus 12 'Invariant OneGroup is violated'
 check "$scratch" Broken SessionStatus 13 'Temporal properties were violated'
 
 # Turn ownership (#9308): the code with the two fixes the model checks passes; the code as it
-# is keeps its two findings; the bugs before #9102 and #8395 are found.
+# is keeps its finding (#9721), and its #9722 fix passes on its own; the bugs before #9722,
+# #9102 and #8395 are found.
 check "$scratch" TurnsFixed TurnOwnership 0 'Model checking completed. No error has been found.'
 check "$scratch" TurnsCurrent TurnOwnership 0 'Model checking completed. No error has been found.'
 check "$scratch" StopCancel TurnOwnership 12 'Invariant OldCallbackHarmless is violated'
+check "$scratch" LateYields TurnOwnership 0 'Model checking completed. No error has been found.'
 check "$scratch" LateDefer TurnOwnership 12 'Invariant RuntimeTurnKept is violated'
 check "$scratch" Late9091 TurnOwnership 12 'Invariant RuntimeTurnKept is violated'
 check "$scratch" Archive8388 TurnOwnership 13 'Action property ArchivedStays is violated'

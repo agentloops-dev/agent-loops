@@ -7,14 +7,17 @@ EXTENDS Naturals, FiniteSets
 \* callbacks that end a turn from another goroutine: the quiet timer, the reply to the
 \* session/cancel of a stop, and cancelAgain. SessionStatus.tla says what a record reads
 \* as; this module says which turn a reply or a callback may end. NoteLateNeedsAnswered and
-\* MoveMayUnarchive bring back a fixed bug (TRUE); CancelChecksTurn and OldDeferRuns are the
-\* code as it is (FALSE and TRUE), and the other value is a fix the model checks.
+\* MoveMayUnarchive bring back a fixed bug (TRUE), and BeginLateYields one (FALSE);
+\* CancelChecksTurn and OldDeferRuns are the code as it is (FALSE and TRUE), and the other
+\* value is a fix the model checks.
 CONSTANTS NoteLateNeedsAnswered, \* before #9102: answered is set after the answer is handed on,
                                  \* and work is noted late only while inTurn (#9091)
           MoveMayUnarchive,      \* before #8395: the turn's move to running undoes an archive (#8388)
           CancelChecksTurn,      \* a stop's endUnprompted ends only the turn it was sent for (a fix)
           OldDeferRuns,          \* a run loop that returned may run its deferred beginLate after
                                  \* the next run loop has begun (the code; FALSE is a fix)
+          BeginLateYields,       \* since #9722: a beginLate that finds a run loop running leaves
+                                 \* the late note to that loop's own beginLate
           PersonQuiet,           \* the person does nothing (progress runs)
           MaxTurns,              \* prompts and runtime cycles begun
           MaxCallbacks,          \* callbacks in flight
@@ -156,11 +159,13 @@ EndReply == /\ rl = IF NoteLateNeedsAnswered THEN "returned" ELSE "answered"
             /\ UNCHANGED <<queue, lateDefer, unprompted, answered, late, seq, session, work, inflight,
                            harm, starts, crashes, archives>>
 
-\* beginLate, deferred by the run loop that let the runtime go (unprompted.go:113-121).
+\* beginLate, deferred by the run loop that let the runtime go (beginUnpromptedSaying with
+\* late, unprompted.go). Since #9722 it reads the note and l.running in one hold of l.mu,
+\* and leaves the note while the next run loop runs; before, it cleared the note first.
 BeginLate == /\ lateDefer /\ lateDefer' = FALSE
              /\ IF late /\ ~inTurn /\ ~Running /\ session
                 THEN BeginOwn
-                ELSE /\ late' = FALSE
+                ELSE /\ late' = IF BeginLateYields /\ Running THEN late ELSE FALSE
                      /\ UNCHANGED <<rec, inTurn, unprompted, seq, inflight>>
              /\ UNCHANGED <<queue, rl, answered, session, work, harm, starts, crashes, archives, cut>>
 

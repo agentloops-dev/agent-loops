@@ -89,6 +89,54 @@ func TestACycleBegunAsThePromptEndsIsATurnOfItsOwn(t *testing.T) {
 	}
 }
 
+// A run loop that returned runs its deferred beginLate after l.running went false, so the
+// next run loop can have the runtime by then (#9722). A cycle noted late in that loop's
+// turn is the new loop's to begin: the old loop's beginLate leaves the note, and the new
+// loop's own beginLate begins the turn.
+func TestAnOldRunLoopsBeginLateLeavesTheNextLoopsLateCycle(t *testing.T) {
+	hooks := testHooksOf(t)
+	root := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		d, err := newWith(t.Context(), root, hooks.options())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer d.Shutdown()
+		d.stopFolderWatches()
+		a := seeded(t, d, t.TempDir(), nil)
+		l := &live{d: d, id: a.ID, session: &acp.Session{}}
+		// Loop B has the runtime; its prompt was answered and its turn ended; the runtime
+		// began a cycle of its own, noted late (#9102).
+		l.mu.Lock()
+		l.running, l.answered = true, true
+		l.noteLateLocked()
+		l.mu.Unlock()
+
+		l.beginLate() // loop A's deferred call
+		l.mu.Lock()
+		late, inTurn := l.late, l.inTurn
+		l.mu.Unlock()
+		if !late || inTurn {
+			t.Fatalf("after the old loop's beginLate: late = %v, inTurn = %v; want the note kept, no turn", late, inTurn)
+		}
+
+		l.mu.Lock()
+		l.running = false // loop B lets the runtime go
+		l.mu.Unlock()
+		l.beginLate() // loop B's deferred call
+		l.mu.Lock()
+		late, inTurn, unprompted := l.late, l.inTurn, l.unprompted
+		l.mu.Unlock()
+		if late || !inTurn || !unprompted {
+			t.Fatalf("after the new loop's beginLate: late = %v, inTurn = %v, unprompted = %v", late, inTurn, unprompted)
+		}
+		if got := d.Store.Agent(a.ID); got.State != wire.AgentStateRunning {
+			t.Fatalf("state = %s, want running", got.State)
+		}
+		l.endUnprompted(wire.AgentStateFinished, wire.EndedReasonEndTurn)
+	})
+}
+
 func TestATurnTheRuntimeBeganEndsWhenItGoesQuiet(t *testing.T) {
 	hooks := testHooksOf(t)
 	root := t.TempDir()
