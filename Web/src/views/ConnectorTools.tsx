@@ -5,10 +5,10 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Store } from "../model/store";
 import type {
-  ConnectorActionDestination, ConnectorActionGrant, ConnectorActionGrants, ConnectorToolLevel, MCPToolsAnswer, TeamPerson, UserConnectorGrants, UserConnectorMemberApprove, UserConnectorMemberMachine,
+  ConnectorActionDestination, ConnectorActionGrant, ConnectorActionGrants, ConnectorToolLevel, LockFingerprint, MCPToolsAnswer, TeamPerson, UserConnectorGrants, UserConnectorMemberApprove, UserConnectorMemberMachine,
 } from "../protocol/generated";
 import {
-  byDefault, callApprovalLine, callApprovalsTitle, capped, defaultToolLevel, eachTool, noTools, toolLevelHelp, toolLevels, toolLevelTitle, memberMachineLine, userGrantAddHint, userGrantConnectorLabel, userGrantMemberHint, userGrantMemberLabel, userGrantNoMachines, userGrantNoMember, userGrantToolsLabel, userGrantLine, userGrantRefusal, userGrantsTitle, userRefusalLine, userRefusalsTitle, writesChip, writesTitle,
+  byDefault, callApprovalLine, callApprovalsTitle, capped, defaultToolLevel, eachTool, noTools, toolLevelHelp, toolLevels, toolLevelTitle, memberMachineLine, fingerprintGroups, lockFingerprintHint, lockFingerprintNone, lockFingerprintTitle, lockPinAction, lockPinNoOwner, lockPinOwnerLabel, lockPinRootLabel, lockPinsHint, lockPinsNone, lockPinsTitle, lockRootInput, lockUnpinAction, userGrantAddHint, userGrantConnectorLabel, userGrantMemberHint, userGrantMemberLabel, userGrantNoMachines, userGrantNoMember, userGrantToolsLabel, userGrantLine, userGrantRefusal, userGrantsTitle, userRefusalLine, userRefusalsTitle, writesChip, writesTitle,
 } from "../model/connectorTools";
 
 const projectActions = [
@@ -441,5 +441,92 @@ export function ConnectorTools({ store, host, name, folder }: { store: Store; ho
       )}
       {failure && <p class="small failure">{failure}</p>}
     </div>
+  );
+}
+
+// The lock fingerprint, on both sides of a user connector (#10336): the owner reads theirs and tells a member
+// out of band; the member pins it for the owner, sees the owners pinned and removes one.
+export function OwnerLockPins({ store, host }: { store: Store; host: string }) {
+  const [mine, setMine] = useState<LockFingerprint>();
+  const [pins, setPins] = useState<LockFingerprint[]>([]);
+  const [people, setPeople] = useState<TeamPerson[]>([]);
+  const [owner, setOwner] = useState("");
+  const [root, setRoot] = useState("");
+  const [failure, setFailure] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const readPins = async () => {
+    try {
+      setPins((await store.link.call("daemon/ownerLockPins", {}, host)).pins);
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error));
+    }
+  };
+  useEffect(() => {
+    let active = true;
+    setMine(undefined);
+    void store.link.call("daemon/lockFingerprint", {}, host).then((value) => { if (active) setMine(value); }, () => undefined);
+    void store.link.call("people/forViews", {}).then((list) => {
+      if (active) setPeople(list.people.filter((person) => person.kind === "person" && person.you !== true));
+    }, () => undefined);
+    void readPins();
+    return () => { active = false; };
+  }, [store, host]);
+  const digits = lockRootInput(root);
+  const change = async (run: () => Promise<unknown>) => {
+    setBusy(true);
+    setFailure(undefined);
+    try {
+      await run();
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+    await readPins();
+  };
+  return (
+    <>
+      <h2 class="setup-heading">{lockFingerprintTitle}</h2>
+      <div class="setup-card">
+        {mine ? <div class="setup-row">
+          <div class="grow">
+            <p class="strong"><code>{fingerprintGroups(mine.root)}</code></p>
+            <p class="quiet small">{lockFingerprintHint}</p>
+          </div>
+          <button onClick={() => void navigator.clipboard.writeText(mine.root).then(() => setCopied(true))}>{copied ? "Copied" : "Copy"}</button>
+        </div> : <p class="quiet small">{lockFingerprintNone}</p>}
+      </div>
+      <h2 class="setup-heading">{lockPinsTitle}</h2>
+      <div class="setup-card">
+        {pins.length === 0 && <p class="quiet small">{lockPinsNone}</p>}
+        {pins.map((pin) => (
+          <div key={pin.person} class="setup-row">
+            <div class="grow">
+              <p class="strong">{people.find((person) => person.id === pin.person)?.name ?? pin.person}</p>
+              <p class="quiet small"><code>{fingerprintGroups(pin.root)}</code></p>
+            </div>
+            <button disabled={busy} onClick={() => void change(() => store.link.call("daemon/ownerLockUnpin", { person: pin.person }, host))}>{lockUnpinAction}</button>
+          </div>
+        ))}
+        <form class="connect-sheet" onSubmit={(event) => {
+          event.preventDefault();
+          if (owner !== "" && digits) void change(async () => { await store.link.call("daemon/ownerLockPin", { person: owner, root: digits }, host); setOwner(""); setRoot(""); });
+        }}>
+          <label class="field">{lockPinOwnerLabel}
+            <select value={owner} disabled={busy} onChange={(event) => setOwner(event.currentTarget.value)}>
+              <option value="">{lockPinNoOwner}</option>
+              {people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+            </select>
+          </label>
+          <label class="field">{lockPinRootLabel}
+            <input value={root} disabled={busy} onInput={(event) => setRoot(event.currentTarget.value)} />
+          </label>
+          <p class="quiet small">{lockPinsHint}</p>
+          <button type="submit" disabled={busy || owner === "" || !digits}>{lockPinAction}</button>
+        </form>
+        {failure && <p class="small failure" role="alert">{failure}</p>}
+      </div>
+    </>
   );
 }

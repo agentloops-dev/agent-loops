@@ -194,6 +194,11 @@ public extension DaemonAPI {
                 Row(Method.mcpApprove, params: MCPApproveRequest.self, result: MCPListAnswer.self, kind: .hostRequest),
                 Row("mcp/approveUserGrant", params: UserConnectorGrantApprove.self, result: UserConnectorGrantSet.self, kind: .hostRequest),
                 Row("mcp/memberMachines", params: UserConnectorMemberMachinesRequest.self, result: UserConnectorMemberMachines.self, kind: .hostRequest),
+                // The owner's lock fingerprint and the owners a member pinned (#10336).
+                Row("daemon/lockFingerprint", params: Empty.self, result: LockFingerprint.self, kind: .hostRequest),
+                Row("daemon/ownerLockPin", params: LockFingerprint.self, result: Empty.self, kind: .hostRequest),
+                Row("daemon/ownerLockPins", params: Empty.self, result: OwnerLockPins.self, kind: .hostRequest),
+                Row("daemon/ownerLockUnpin", params: OwnerLockUnpin.self, result: Empty.self, kind: .hostRequest),
                 // Allow, Ask or Off for each tool of a connector (#4099).
                 Row(Method.mcpTools, params: MCPToolsRequest.self, result: MCPToolsAnswer.self, kind: .hostRequest),
                 Row(Method.mcpSetToolLevel, params: MCPSetToolLevelRequest.self, result: MCPToolsAnswer.self, kind: .hostRequest),

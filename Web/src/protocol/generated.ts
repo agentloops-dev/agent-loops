@@ -22768,6 +22768,10 @@ export interface Methods {
   "control/status": { params: Empty; result: ControlStatus };
   "cost/state": { params: Empty; result: CostState };
   "cycletime/history": { params: ProjectScope; result: CycleTimeHistory };
+  "daemon/lockFingerprint": { params: Empty; result: LockFingerprint };
+  "daemon/ownerLockPin": { params: LockFingerprint; result: Empty };
+  "daemon/ownerLockPins": { params: Empty; result: OwnerLockPins };
+  "daemon/ownerLockUnpin": { params: OwnerLockUnpin; result: Empty };
   "daemon/policyState": { params: Empty; result: PolicyState };
   "deploys/delivery": { params: DeploysDeliveryRequest; result: DeploysDelivery };
   "deploys/deliveryAll": { params: DeploysDeliveryRequest; result: DeploysDelivery };
@@ -23303,6 +23307,10 @@ export const HostMethods = new Set<keyof Methods>([
   "connectors/setup/skip",
   "cost/state",
   "cycletime/history",
+  "daemon/lockFingerprint",
+  "daemon/ownerLockPin",
+  "daemon/ownerLockPins",
+  "daemon/ownerLockUnpin",
   "daemon/policyState",
   "deploys/delivery",
   "deploys/rerun",

@@ -69,6 +69,29 @@ export function memberMachineLine(machine: UserConnectorMemberMachine): string {
   return `${machine.name === "" ? machine.id : machine.name} · ${groups.join(" ")}`;
 }
 
+export const lockFingerprintTitle = "Your lock's fingerprint";
+export const lockFingerprintHint = "Tell a project member this fingerprint on a call or in person, not in chat or mail the control plane carries. They pin it before their sessions may call your connectors: the control plane cannot vouch for it.";
+export const lockFingerprintNone = "This machine holds no lock yet, so it has no fingerprint to tell.";
+export const lockPinsTitle = "Owners you trust";
+export const lockPinsHint = "Pin the fingerprint an owner told you. A call to that owner's connectors from your sessions is refused until you pin it, or when the lock the control plane shows has another fingerprint.";
+export const lockPinsNone = "You have pinned no owner.";
+export const lockPinOwnerLabel = "Owner";
+export const lockPinNoOwner = "Pick an owner";
+export const lockPinRootLabel = "Fingerprint the owner told you";
+export const lockPinAction = "Pin";
+export const lockUnpinAction = "Remove";
+
+/** A fingerprint in groups of four digits, to read out and compare. */
+export function fingerprintGroups(root: string): string {
+  return (root.match(/.{1,4}/g) ?? []).join(" ");
+}
+
+/** The fingerprint a person typed or pasted: no spaces or colons, lower case; undefined unless it is 64 hex digits. */
+export function lockRootInput(text: string): string | undefined {
+  const digits = text.toLowerCase().replace(/[\s:]/g, "");
+  return /^[0-9a-f]{64}$/.test(digits) ? digits : undefined;
+}
+
 /** One user connector grant's line: who may call, which tools, and when it ends. */
 export function userGrantLine(grant: UserConnectorGrant): string {
   const tools = grant.operations.length === 0 ? "No tools" : grant.operations.join(", ");
