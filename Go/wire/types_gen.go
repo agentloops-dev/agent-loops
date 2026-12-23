@@ -21613,6 +21613,9 @@ type UserConnectorGrant struct {
 	// The tool names that may be called.
 	Operations []string `json:"operations"`
 
+	// Where a call may act (#10295): `sentry:<organisation>` (every project of it), `sentry:<organisation>/<project>`, or `betterstack:<monitor id>`. A call must name a destination in this list in its arguments. Empty means the grant names none, and the connector's own limits apply.
+	Destinations []string `json:"destinations,omitzero"`
+
 	Leader UserConnectorLeader `json:"leader"`
 
 	// The machines of the callers other than the owner that the owner approves, with their keys. The leader trusts such a machine's key only because the owner's signature names it. Each caller other than the owner needs one.
