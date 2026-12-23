@@ -6,9 +6,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/machinelock"
@@ -25,6 +27,12 @@ import (
 const (
 	ownerLockPinFile = "owner-lock-pins.json"
 	ownerLockPinMost = 64
+
+	// Refusals for a missing or wrong pin (#10345): the newest 64, none older than 90 days.
+	ownerLockRefusalFile  = "owner-lock-refusals.json"
+	ownerLockRefusalMost  = 64
+	ownerLockRefusalLife  = 90 * 24 * time.Hour
+	ownerLockRefusalAgain = time.Minute
 )
 
 func (d *Daemon) ownerLockPinPath() string { return filepath.Join(d.Store.Loc.Root, ownerLockPinFile) }
@@ -131,7 +139,7 @@ func (d *Daemon) registerOwnerLockPins() {
 		return wire.Empty{}, nil
 	})
 	On(d, wire.CallDaemonOwnerLockPins, func(_ context.Context, _ *Client, _ wire.Empty) (wire.OwnerLockPins, error) {
-		return wire.OwnerLockPins{Pins: d.OwnerLockPins()}, nil
+		return wire.OwnerLockPins{Pins: d.OwnerLockPins(), Refusals: d.pinRefusals()}, nil
 	})
 	On(d, wire.CallDaemonOwnerLockUnpin, func(_ context.Context, c *Client, p wire.OwnerLockUnpin) (wire.Empty, error) {
 		if err := d.pinGate(c); err != nil {
@@ -148,4 +156,66 @@ func (d *Daemon) writeOwnerLockPins(pins map[string]string) error {
 	}
 	// store-bounds: kind=key-value; count=64; age=until-deleted; applied=on write (refused)
 	return store.WriteAtomically(d.ownerLockPinPath(), b, 0o600)
+}
+
+func (d *Daemon) ownerLockRefusalPath() string {
+	return filepath.Join(d.Store.Loc.Root, ownerLockRefusalFile)
+}
+
+// readPinRefusals is the refusals kept, newest first, less what is older than the life.
+func (d *Daemon) readPinRefusals(now time.Time) []wire.OwnerLockPinRefusal {
+	var all []wire.OwnerLockPinRefusal
+	if b, err := os.ReadFile(d.ownerLockRefusalPath()); err == nil {
+		_ = json.Unmarshal(b, &all)
+	}
+	var kept []wire.OwnerLockPinRefusal
+	for _, r := range all {
+		if len(kept) < ownerLockRefusalMost && r.At.Time().After(now.Add(-ownerLockRefusalLife)) {
+			kept = append(kept, r)
+		}
+	}
+	return kept
+}
+
+// pinRefusals is why this machine refused calls for a missing or wrong pin, newest first.
+func (d *Daemon) pinRefusals() []wire.OwnerLockPinRefusal {
+	d.ownerPinMu.Lock()
+	defer d.ownerPinMu.Unlock()
+	return d.readPinRefusals(time.Now())
+}
+
+// recordPinRefusal keeps that a call to owner's connector was refused because trustedOwnerLock
+// found no pin or another root (#10345). It keeps the reason only: no arguments, results or
+// session. The same refusal again within a minute only moves the first one's time. It is best
+// effort: a refusal that cannot be kept is still a refusal.
+func (d *Daemon) recordPinRefusal(owner, connector string, why error) {
+	reason := "wrong-pin"
+	switch {
+	case errors.Is(why, errNoOwnerPin):
+		reason = "no-pin"
+	case !errors.Is(why, errWrongOwnerPin):
+		return
+	}
+	d.ownerPinMu.Lock()
+	defer d.ownerPinMu.Unlock()
+	now := time.Now()
+	kept := d.readPinRefusals(now)
+	entry := wire.OwnerLockPinRefusal{At: wire.DateOf(now), Person: owner, Connector: connector, Reason: reason}
+	if len(kept) > 0 && kept[0].Person == owner && kept[0].Connector == connector && kept[0].Reason == reason &&
+		now.Sub(kept[0].At.Time()) < ownerLockRefusalAgain {
+		kept[0] = entry
+	} else {
+		kept = append([]wire.OwnerLockPinRefusal{entry}, kept...)
+		if len(kept) > ownerLockRefusalMost {
+			kept = kept[:ownerLockRefusalMost]
+		}
+	}
+	b, err := json.Marshal(kept)
+	if err == nil {
+		// store-bounds: kind=log; count=64; age=90d; applied=on write (the oldest drops)
+		err = store.WriteAtomically(d.ownerLockRefusalPath(), b, 0o600)
+	}
+	if err != nil {
+		log.Printf("user connector: a pin refusal for %s was not kept: %v", owner, err)
+	}
 }

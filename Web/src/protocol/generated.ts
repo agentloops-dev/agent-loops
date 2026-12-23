@@ -13710,9 +13710,33 @@ export interface OwnedDocumentsAsk {
   folder: URLString;
 }
 
-/** The owner locks this machine pinned (#10325), at most 64, one root for each person. */
+/**
+ * One call to an owner's user connector that this machine refused (#10345): when, whose connector,
+ * and why. It keeps no arguments, results or session.
+ */
+export interface OwnerLockPinRefusal {
+  at: WireDate;
+  /** The owner of the connector: the person whose lock root needs a pin. */
+  person: string;
+  connector: string;
+  /**
+   * no-pin: no lock root is pinned for the owner. wrong-pin: the lock the control plane shows has
+   * another root than the pin.
+   */
+  reason: "no-pin" | "wrong-pin";
+}
+
+/**
+ * The owner locks this machine pinned (#10325), at most 64, one root for each person, and the calls
+ * this machine refused for a missing or wrong pin (#10345).
+ */
 export interface OwnerLockPins {
   pins: LockFingerprint[];
+  /**
+   * Calls from this machine's sessions that it refused for a missing or wrong pin, newest first. At
+   * most 64, none older than 90 days. Reasons only: no arguments, results or session names.
+   */
+  refusals?: OwnerLockPinRefusal[];
 }
 
 export interface OwnerLockUnpin {
@@ -24547,7 +24571,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   OwnedDocument: { required: ["ref", "path", "title"], optional: [] },
   OwnedDocumentList: { required: ["documents"], optional: [] },
   OwnedDocumentsAsk: { required: ["folder"], optional: ["project"] },
-  OwnerLockPins: { required: ["pins"], optional: [] },
+  OwnerLockPinRefusal: { required: ["at", "person", "connector", "reason"], optional: [] },
+  OwnerLockPins: { required: ["pins"], optional: ["refusals"] },
   OwnerLockUnpin: { required: ["person"], optional: [] },
   PagesChangedNotification: { required: ["folder", "folders"], optional: ["project"] },
   ParentNotice: { required: ["id", "about", "change", "at"], optional: ["runtimeID", "was", "again"] },

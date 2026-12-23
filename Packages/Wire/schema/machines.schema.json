@@ -5253,14 +5253,52 @@
         "nothing"
       ]
     },
+    "OwnerLockPinRefusal": {
+      "type": "object",
+      "description": "One call to an owner's user connector that this machine refused (#10345): when, whose connector, and why. It keeps no arguments, results or session.",
+      "properties": {
+        "at": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "person": {
+          "type": "string",
+          "description": "The owner of the connector: the person whose lock root needs a pin."
+        },
+        "connector": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string",
+          "description": "no-pin: no lock root is pinned for the owner. wrong-pin: the lock the control plane shows has another root than the pin.",
+          "enum": [
+            "no-pin",
+            "wrong-pin"
+          ]
+        }
+      },
+      "required": [
+        "at",
+        "person",
+        "connector",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
     "OwnerLockPins": {
       "type": "object",
-      "description": "The owner locks this machine pinned (#10325), at most 64, one root for each person.",
+      "description": "The owner locks this machine pinned (#10325), at most 64, one root for each person, and the calls this machine refused for a missing or wrong pin (#10345).",
       "properties": {
         "pins": {
           "type": "array",
           "items": {
             "$ref": "#/definitions/LockFingerprint"
+          }
+        },
+        "refusals": {
+          "type": "array",
+          "description": "Calls from this machine's sessions that it refused for a missing or wrong pin, newest first. At most 64, none older than 90 days. Reasons only: no arguments, results or session names.",
+          "items": {
+            "$ref": "#/definitions/OwnerLockPinRefusal"
           }
         }
       },

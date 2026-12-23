@@ -57,6 +57,15 @@ struct ConnectorToolWordsTests {
         #expect(lines[2].hasSuffix("The leader machine was offline."))
     }
 
+    @Test func aCallRefusedForThePinSaysHowToPin() throws {
+        let answer = try JSONDecoder().decode(DaemonAPI.OwnerLockPins.self, from: Data(
+            #"{"pins":[],"refusals":[{"at":1800000000,"person":"ola","connector":"mail","reason":"no-pin"},{"at":1800000000,"person":"ola","connector":"mail","reason":"wrong-pin"}]}"#.utf8))
+        let lines = (answer.refusals ?? []).map { ConnectorToolWords.lockPinRefusalLine($0, owner: "Ola") }
+        try #require(lines.count == 2)
+        #expect(lines[0].hasSuffix("mail · you have not pinned Ola's fingerprint. Ask Ola for it and pin it above."))
+        #expect(lines[1].contains("has another fingerprint than the one you pinned"))
+    }
+
     @Test func aCallApprovalNamesTheIdentityToolAndDestination() throws {
         let approval = try JSONDecoder().decode(DaemonAPI.UserConnectorCallApproval.self, from: Data(
             #"{"id":"a","connector":"mail","caller":"ann","operation":"send","destination":"bob@example.com","status":"pending","requested":788000000}"#.utf8))
