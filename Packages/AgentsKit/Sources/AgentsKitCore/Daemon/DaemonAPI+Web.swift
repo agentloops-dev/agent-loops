@@ -193,6 +193,7 @@ public extension DaemonAPI {
                 Row(Method.mcpList, params: MCPListRequest.self, result: MCPListAnswer.self, kind: .hostRequest),
                 Row(Method.mcpApprove, params: MCPApproveRequest.self, result: MCPListAnswer.self, kind: .hostRequest),
                 Row("mcp/approveUserGrant", params: UserConnectorGrantApprove.self, result: UserConnectorGrantSet.self, kind: .hostRequest),
+                Row("mcp/memberMachines", params: UserConnectorMemberMachinesRequest.self, result: UserConnectorMemberMachines.self, kind: .hostRequest),
                 // Allow, Ask or Off for each tool of a connector (#4099).
                 Row(Method.mcpTools, params: MCPToolsRequest.self, result: MCPToolsAnswer.self, kind: .hostRequest),
                 Row(Method.mcpSetToolLevel, params: MCPSetToolLevelRequest.self, result: MCPToolsAnswer.self, kind: .hostRequest),

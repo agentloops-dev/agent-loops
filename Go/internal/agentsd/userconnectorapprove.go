@@ -56,10 +56,20 @@ func (d *Daemon) approveUserGrant(ctx context.Context, r *wire.UserConnectorGran
 	if grants.Scope == nil {
 		return none, errors.New("the project does not deliver connector events yet, so it has no scope for a grant")
 	}
+	members, err := d.grantMembers(ctx, r.Project, r.Members)
+	if err != nil {
+		return none, err
+	}
+	callers := []string{state.Person}
+	for i := range members {
+		if !slices.Contains(callers, members[i].Person) {
+			callers = append(callers, members[i].Person)
+		}
+	}
 	id := strings.ToLower(string(store.NewUUID()))
 	grant := wire.UserConnectorGrant{
 		ID: id, Scope: *grants.Scope, Connector: r.Connector, Revision: revision, Owner: state.Person,
-		Callers: []string{state.Person}, Operations: tools, Expires: r.Expires,
+		Callers: callers, Operations: tools, Expires: r.Expires, Members: members,
 		Leader: wire.UserConnectorLeader{Machine: me, Key: machinelock.PublicKey(signer)},
 	}
 	if err := userconnector.SignGrant(signer, &grant); err != nil {

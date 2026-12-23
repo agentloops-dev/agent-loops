@@ -1057,6 +1057,15 @@
       }
     },
     {
+      "name": "mcp/memberMachines",
+      "x-capability": "mcp/1",
+      "tags": [{ "name": "web" }],
+      "description": "The machines in another project member's machine lock, with each key's fingerprint (#10308). This machine reads the lock through the control plane and checks it as a chain. The owner checks each fingerprint with the member before mcp/approveUserGrant names the machine.",
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/connections.schema.json#/definitions/UserConnectorMemberMachinesRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/connections.schema.json#/definitions/UserConnectorMemberMachines" } }
+    },
+    {
       "name": "mcp/preview",
       "x-capability": "mcp/1",
       "paramStructure": "by-name",

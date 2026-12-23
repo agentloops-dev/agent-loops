@@ -2772,6 +2772,7 @@
         "project": { "type": "string" },
         "connector": { "type": "string" },
         "operations": { "type": "array", "items": { "type": "string" }, "description": "The tool names to allow." },
+        "members": { "type": "array", "items": { "$ref": "#/definitions/UserConnectorMemberApprove" }, "description": "Machines of other project members to approve as callers (#10308). The machine reads each member's lock again and refuses when the machine's key no longer has the fingerprint the owner saw." },
         "expires": { "$ref": "core.schema.json#/definitions/WireDate" }
       },
       "required": ["project", "connector", "operations"],
@@ -2833,6 +2834,47 @@
         "sealingKey": { "$ref": "core.schema.json#/definitions/Base64" }
       },
       "required": ["person", "machine", "key", "sealingKey"],
+      "additionalProperties": false
+    },
+    "UserConnectorMemberApprove": {
+      "type": "object",
+      "description": "The owner approves one machine of another project member (#10308). The fingerprint is the one the owner saw in mcp/memberMachines, and told the member or was told by them.",
+      "properties": {
+        "person": { "type": "string" },
+        "machine": { "type": "string" },
+        "fingerprint": { "type": "string", "description": "The machine key's fingerprint, as mcp/memberMachines showed it." }
+      },
+      "required": ["person", "machine", "fingerprint"],
+      "additionalProperties": false
+    },
+    "UserConnectorMemberMachine": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "fingerprint": { "type": "string", "description": "32 hex digits of the SHA-256 of the machine's signing and sealing keys." }
+      },
+      "required": ["id", "name", "fingerprint"],
+      "additionalProperties": false
+    },
+    "UserConnectorMemberMachines": {
+      "type": "object",
+      "description": "The machines in another person's machine lock, with each key's fingerprint (#10308). The control plane supplies the lock, so the owner checks each fingerprint with the member before approving.",
+      "properties": {
+        "person": { "type": "string" },
+        "root": { "type": "string", "description": "The lock's root fingerprint, hex." },
+        "machines": { "type": "array", "items": { "$ref": "#/definitions/UserConnectorMemberMachine" } }
+      },
+      "required": ["person", "root", "machines"],
+      "additionalProperties": false
+    },
+    "UserConnectorMemberMachinesRequest": {
+      "type": "object",
+      "properties": {
+        "project": { "type": "string" },
+        "person": { "type": "string" }
+      },
+      "required": ["project", "person"],
       "additionalProperties": false
     },
     "UserConnectorRefusal": {

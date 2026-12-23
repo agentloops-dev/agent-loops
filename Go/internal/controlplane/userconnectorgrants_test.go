@@ -1,6 +1,7 @@
 package controlplane
 
 import (
+	"encoding/json"
 	"slices"
 	"testing"
 	"time"
@@ -241,5 +242,31 @@ func TestAGrantNamesOnlyWellFormedDestinations(t *testing.T) {
 		if with(bad...) == nil {
 			t.Errorf("%v: the grant was taken", bad)
 		}
+	}
+}
+
+// #10308: only a machine of the project owner reads another member's lock, never the owner's own.
+func TestOnlyTheOwnersMachineReadsAMembersLock(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	s := p.s
+	_, project, _ := userGrantFixture()
+	sam, kim := "sam", "kim"
+	must(t, s.records.SaveHost(t.Context(), records.MachineRecord{ID: "s-1", Name: "S", Platform: "macOS arm64", Owner: &sam}))
+	must(t, s.records.SaveHost(t.Context(), records.MachineRecord{ID: "k-1", Name: "K", Platform: "macOS arm64", Owner: &kim}))
+	must(t, s.records.SavePerson(t.Context(), records.Person{ID: "kim", Name: "Kim"}))
+	data, err := json.Marshal(project)
+	must(t, err)
+	_, err = s.cfg.Store.Put(t.Context(), records.ProjectKey(project.ID), data, store.Always)
+	must(t, err)
+	read := func(host, person string) error {
+		_, err := s.hostMemberLock(t.Context(), host, &wire.UserConnectorMemberMachinesRequest{Project: project.ID, Person: person})
+		return err
+	}
+	if err := read("s-1", "kim"); err != nil {
+		t.Errorf("the owner's machine could not read a member's lock: %v", err)
+	}
+	if read("k-1", "kim") == nil || read("s-1", "sam") == nil || read("s-1", "nobody") == nil {
+		t.Error("a machine of a member, the owner's own lock or a stranger's lock was served")
 	}
 }

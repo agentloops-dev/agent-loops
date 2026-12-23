@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./load.mjs";
 
-const { byDefault, capped, defaultToolLevel, toolLevelOrder, toolLevelTitle, userGrantLine, userGrantRefusal, callApprovalLine, userRefusalLine } = await load("src/model/connectorTools.ts");
+const { byDefault, capped, defaultToolLevel, toolLevelOrder, toolLevelTitle, userGrantLine, userGrantRefusal, callApprovalLine, userRefusalLine, memberMachineLine } = await load("src/model/connectorTools.ts");
 
 test("a tool's default is Ask when it writes and Allow when it reads, never under a cap (#4099)", () => {
   assert.equal(defaultToolLevel({ name: "a", writes: true, level: "ask" }, undefined), "ask");
@@ -43,4 +43,9 @@ test("a call approval names the identity, the tool, the destination and where it
   const base = { id: "a", connector: "mail", caller: "ann", operation: "send", status: "pending", requested: 1 };
   assert.equal(callApprovalLine(base), "ann · send · Waiting for your approval");
   assert.equal(callApprovalLine({ ...base, destination: "bob@example.com", status: "used" }), "ann · send · bob@example.com · Approved and used");
+});
+
+test("a member machine shows its name and key fingerprint in groups of four (#10308)", () => {
+  assert.equal(memberMachineLine({ id: "h-2", name: "Sam's Mac", fingerprint: "0123456789abcdef0123456789abcdef" }), "Sam's Mac · 0123 4567 89ab cdef 0123 4567 89ab cdef");
+  assert.equal(memberMachineLine({ id: "h-3", name: "", fingerprint: "abcd" }), "h-3 · abcd");
 });
