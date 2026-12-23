@@ -25,6 +25,7 @@ const (
 	projectUserGrantsMost    = 16
 	userGrantOperationsMost  = 32
 	userGrantCallersMost     = 8
+	userGrantMembersMost     = 16
 	userGrantFieldBytesMost  = 256
 	userGrantKeyBytes        = 65
 	userGrantSignatureBytes  = 64
@@ -169,14 +170,43 @@ func (s *Service) userConnectorGrantShape(project *records.Project, request *wir
 	case len(g.Leader.Key) != userGrantKeyBytes || len(g.Approval.Key) != userGrantKeyBytes || len(g.Approval.Sig) != userGrantSignatureBytes:
 		return bad("Give the leader's key and the owner's approval.")
 	}
-	// Callers are the owner's own sessions. The leader trusts only the owner's lock for the caller's
-	// machine, so another person's session has no way to prove itself yet.
-	if slices.ContainsFunc(g.Callers, func(p string) bool { return p != project.Owner }) {
-		return bad("A user connector serves its owner's sessions only.")
+	if err := s.userConnectorGrantMembers(project, g); err != nil {
+		return err
 	}
 	for _, name := range append(slices.Clone(g.Operations), g.Connector) {
 		if name == "" || len(name) > userGrantFieldBytesMost || strings.ContainsAny(name, "\n\r\x00") {
 			return bad("A tool or connector name is empty, too long or not a name.")
+		}
+	}
+	return nil
+}
+
+// userConnectorGrantMembers checks the machines of the callers other than the owner (#10248). The
+// owner's own sessions come from machines of the owner's lock. Another caller's machine is in no
+// lock of the owner, so the grant names its key, and the owner's signature is what makes the
+// leader trust it. Each caller other than the owner needs at least one machine, each machine is
+// a machine that person owns, and each key is a P-256 key.
+func (s *Service) userConnectorGrantMembers(project *records.Project, g *wire.UserConnectorGrant) error {
+	bad := func(why string) error { return fail(invalidParams, "%s", why) }
+	if len(g.Members) > userGrantMembersMost {
+		return bad("Name at most 16 machines of other members.")
+	}
+	named := map[string]bool{}
+	for i := range g.Members {
+		m := &g.Members[i]
+		switch {
+		case m.Person == "" || m.Person == project.Owner || !slices.Contains(g.Callers, m.Person):
+			return bad("A machine of another member names a caller who is not the owner.")
+		case s.ownerOf(m.Machine) != m.Person:
+			return bad("A machine named in the grant is not its caller's.")
+		case len(m.Key) != userGrantKeyBytes || len(m.SealingKey) != userGrantKeyBytes:
+			return bad("Give each member machine's key and sealing key.")
+		}
+		named[m.Person] = true
+	}
+	for _, caller := range g.Callers {
+		if caller != project.Owner && !named[caller] {
+			return bad("Name a machine and its keys for each caller other than the owner.")
 		}
 	}
 	return nil

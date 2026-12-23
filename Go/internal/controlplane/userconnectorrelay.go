@@ -108,7 +108,7 @@ func (s *Service) userCallRefusal(ctx context.Context, host string, call *wire.U
 	if err != nil {
 		return "The project could not be read.", ""
 	}
-	if project == nil || project.Events == nil || !s.canHearProjectEvents(host, project, call.Scope.OrganisationId) {
+	if project == nil || project.Events == nil || !s.canCallProjectConnectors(host, project, call) {
 		return "This machine cannot call the project's connectors.", wire.UserConnectorRefusalReasonNotAllowed
 	}
 	folders, err := s.eventFoldersOnHost(ctx, host)
@@ -116,6 +116,23 @@ func (s *Service) userCallRefusal(ctx context.Context, host string, call *wire.U
 		return "This machine has no folder in the project.", wire.UserConnectorRefusalReasonNotAllowed
 	}
 	return userCallRoute(project.Events, call, s.now())
+}
+
+// canCallProjectConnectors says host may send call: a machine of the project's owner, or a machine
+// that the owner's grant names for another member (#10248). The leader checks the key again.
+func (s *Service) canCallProjectConnectors(host string, project *records.Project, call *wire.UserConnectorCall) bool {
+	if s.canHearProjectEvents(host, project, call.Scope.OrganisationId) {
+		return true
+	}
+	person := s.ownerOf(host)
+	if person == "" || s.suspended(person) || project.Events == nil || project.Events.Organisation != call.Scope.OrganisationId {
+		return false
+	}
+	return slices.ContainsFunc(project.Events.UserGrants, func(g wire.UserConnectorGrant) bool {
+		return g.ID == call.Grant && slices.ContainsFunc(g.Members, func(m wire.UserConnectorMember) bool {
+			return m.Machine == host && m.Person == person
+		})
+	})
 }
 
 // userCallRoute is why call may not go to the leader the project's record names, or "": the lease

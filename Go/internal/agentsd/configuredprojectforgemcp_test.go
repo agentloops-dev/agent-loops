@@ -66,3 +66,34 @@ func TestProjectForgePullReadsUseTheRegisteredRepository(t *testing.T) {
 		t.Fatalf("project log: %+v, %v, %v", result, client.wrote, err)
 	}
 }
+
+func TestProjectForgeMCPOffersPriorityAndHoldOnlyWhereWorkWritesThem(t *testing.T) {
+	t.Parallel()
+	for provider, want := range map[string]bool{"gitlab": true, "forgejo": true, "bitbucket": true, "github": false, "azuredevops": false, "jira": false} {
+		server := mcp.NewServer(&mcp.Implementation{Name: "test"}, nil)
+		if wire.ConfiguredProjectPlanFieldForge(provider) {
+			(&configuredForgeTools{daemon: &Daemon{}}).addPlanFieldTools(server, provider, "owner/repo")
+		}
+		serverTransport, clientTransport := mcp.NewInMemoryTransports()
+		_, err := server.Connect(t.Context(), serverTransport, nil)
+		must(t, err)
+		client, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(t.Context(), clientTransport, nil)
+		must(t, err)
+		var names []string
+		for tool, err := range client.Tools(t.Context(), nil) {
+			must(t, err)
+			names = append(names, tool.Name)
+		}
+		if got := slices.Contains(names, "set_priority") && slices.Contains(names, "set_hold"); got != want {
+			t.Errorf("%s offers priority and hold = %v, want %v (%v)", provider, got, want, names)
+		}
+		if want {
+			result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "set_priority",
+				Arguments: map[string]any{"number": 4, "priority": "urgent-now"}})
+			if err == nil && !result.IsError {
+				t.Errorf("%s accepted an unknown priority level", provider)
+			}
+		}
+		must(t, client.Close())
+	}
+}

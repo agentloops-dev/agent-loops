@@ -326,6 +326,31 @@ func SignRequest(key *ecdsa.PrivateKey, to, method string, params []byte, at tim
 // that the lock names its key. It gives back the signer; the caller says whether that
 // member may ask for the method, and remembers the signature so it is taken once.
 func CheckRequest(state *State, host, method string, params []byte, s wire.LockSignature, now time.Time) (Member, error) {
+	if _, err := CheckRequestKey(host, method, params, s, now); err != nil {
+		return Member{}, err
+	}
+	to := ""
+	if s.To != nil {
+		to = *s.To
+	}
+	m, ok := state.Member(s.Key)
+	if !ok || m.Kind != wire.LockEntryKindAddMachine && !m.Client() {
+		return Member{}, ErrNotMember
+	}
+	if m.Kind == wire.LockEntryKindAddMachine && to == "" {
+		return m, nil
+	}
+	if to == "" {
+		return Member{}, fmt.Errorf("%w: a client's request names no machine", ErrForged)
+	}
+	return m, nil
+}
+
+// CheckRequestKey checks what CheckRequest checks of a request except that a lock names its key:
+// the signature, its age and that it is for host. A machine of another person's lock has no place
+// in this one, so who the key is must come from something else that its person signed. It gives
+// back a machine member that holds only the key.
+func CheckRequestKey(host, method string, params []byte, s wire.LockSignature, now time.Time) (Member, error) {
 	to := ""
 	if s.To != nil {
 		to = *s.To
@@ -340,17 +365,7 @@ func CheckRequest(state *State, host, method string, params []byte, s wire.LockS
 	if now.Sub(at) > RequestLifetime || at.Sub(now) > RequestSkew {
 		return Member{}, ErrStale
 	}
-	m, ok := state.Member(s.Key)
-	if !ok || m.Kind != wire.LockEntryKindAddMachine && !m.Client() {
-		return Member{}, ErrNotMember
-	}
-	if m.Kind == wire.LockEntryKindAddMachine && to == "" {
-		return m, nil
-	}
-	if to == "" {
-		return Member{}, fmt.Errorf("%w: a client's request names no machine", ErrForged)
-	}
-	return m, nil
+	return Member{Kind: wire.LockEntryKindAddMachine, Key: bytes.Clone(s.Key)}, nil
 }
 
 // SignatureOf is the "lock" member of a request, when it is a LockSignature.

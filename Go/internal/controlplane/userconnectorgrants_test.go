@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -128,5 +130,69 @@ func TestTheRelayReasonsAreKeptInTheRefusalList(t *testing.T) {
 		if got := s.userConnectorGrants(project).Refusals[0]; got.Reason != reason || got.Tool != nil {
 			t.Fatalf("%+v", got)
 		}
+	}
+}
+
+func TestAGrantNamesAMachineAndKeysForEachCallerOtherThanTheOwner(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	s := p.s
+	_, project, grant := userGrantFixture()
+	kim, lee := "kim", "lee"
+	must(t, s.records.SaveHost(t.Context(), records.MachineRecord{ID: "k-1", Name: "K", Platform: "macOS arm64", Owner: &kim}))
+	must(t, s.records.SaveHost(t.Context(), records.MachineRecord{ID: "l-1", Name: "L", Platform: "macOS arm64", Owner: &lee}))
+	member := wire.UserConnectorMember{Person: "kim", Machine: "k-1", Key: make([]byte, 65), SealingKey: make([]byte, 65)}
+	with := func(change func(g *wire.UserConnectorGrant)) error {
+		g := grant
+		g.Callers = []string{"sam", "kim"}
+		g.Members = []wire.UserConnectorMember{member}
+		change(&g)
+		return s.userConnectorGrantShape(project, &wire.UserConnectorGrantSet{Project: "project", ID: g.ID, Grant: &g})
+	}
+	if err := with(func(*wire.UserConnectorGrant) {}); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*wire.UserConnectorGrant){
+		"no machine for the caller":   func(g *wire.UserConnectorGrant) { g.Members = nil },
+		"a machine of another person": func(g *wire.UserConnectorGrant) { g.Members[0].Machine = "l-1" },
+		"an unknown machine":          func(g *wire.UserConnectorGrant) { g.Members[0].Machine = "nobody" },
+		"the owner as a member":       func(g *wire.UserConnectorGrant) { g.Members[0].Person = "sam" },
+		"a person who is not a caller": func(g *wire.UserConnectorGrant) {
+			g.Members = append(g.Members, wire.UserConnectorMember{Person: "lee", Machine: "l-1", Key: make([]byte, 65), SealingKey: make([]byte, 65)})
+		},
+		"a short key":       func(g *wire.UserConnectorGrant) { g.Members[0].Key = make([]byte, 3) },
+		"no sealing key":    func(g *wire.UserConnectorGrant) { g.Members[0].SealingKey = nil },
+		"too many machines": func(g *wire.UserConnectorGrant) { g.Members = slices.Repeat(g.Members, userGrantMembersMost+1) },
+	} {
+		if with(change) == nil {
+			t.Errorf("%s: the grant was taken", name)
+		}
+	}
+}
+
+func TestAMachineThatAGrantNamesMayRelayACallButAnotherMayNot(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	s := p.s
+	_, project, grant := userGrantFixture()
+	kim, lee := "kim", "lee"
+	must(t, s.records.SaveHost(t.Context(), records.MachineRecord{ID: "k-1", Name: "K", Platform: "macOS arm64", Owner: &kim}))
+	must(t, s.records.SaveHost(t.Context(), records.MachineRecord{ID: "l-1", Name: "L", Platform: "macOS arm64", Owner: &lee}))
+	grant.Callers = []string{"sam", "kim"}
+	grant.Members = []wire.UserConnectorMember{{Person: "kim", Machine: "k-1", Key: make([]byte, 65), SealingKey: make([]byte, 65)}}
+	state := *project.Events
+	state.UserGrants = []wire.UserConnectorGrant{grant}
+	project.Events = &state
+	call := wire.UserConnectorCall{Scope: grant.Scope, Connector: "mail", Grant: grant.ID, Caller: "k-1", Leader: "h-leader"}
+	if !s.canCallProjectConnectors("k-1", project, &call) {
+		t.Error("the machine the grant names was refused")
+	}
+	if s.canCallProjectConnectors("l-1", project, &call) {
+		t.Error("a machine the grant does not name was taken")
+	}
+	other := call
+	other.Grant = "another"
+	if s.canCallProjectConnectors("k-1", project, &other) {
+		t.Error("a call under another grant was taken")
 	}
 }

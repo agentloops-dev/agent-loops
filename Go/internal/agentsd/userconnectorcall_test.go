@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"sync"
@@ -528,5 +529,190 @@ func TestAnUnknownUserConnectorCallIsNotSentAgain(t *testing.T) {
 	got := u.call(t.Context(), json.RawMessage(`{"name":"send","arguments":{"to":"x"}}`))
 	if got["isError"] != true || !strings.Contains(fmt.Sprint(got["content"]), "req1") {
 		t.Fatalf("%v", got)
+	}
+}
+
+// #10306: a connector granted after the session started is listed by the hub server, and the
+// event stream says tools/list_changed when a grant or the leader changes.
+func TestTheHubOffersAConnectorGrantedAfterStartAndTellsTheClient(t *testing.T) {
+	r := newUserCallRig(t)
+	d := r.d
+	grant := wire.UserConnectorGrant{ID: "g2", Scope: r.scope, Connector: "mail", Revision: "d1", Owner: "sam", Callers: []string{"sam"},
+		Operations: []string{"send"}, Leader: wire.UserConnectorLeader{Machine: "h-2", Key: machinelock.PublicKey(r.peer)}}
+	if err := userconnector.SignGrant(r.phone, &grant); err != nil {
+		t.Fatal(err)
+	}
+	set := func(g []wire.UserConnectorGrant, leader *wire.UserConnectorLease) {
+		r.mu.Lock()
+		r.grants.Grants, r.grants.Leader = g, leader
+		r.mu.Unlock()
+	}
+	set(nil, &wire.UserConnectorLease{Machine: "h-2", Generation: 3})
+	hub := &userConnectorTools{daemon: d, agent: "a1", project: "p1", hub: true, fixed: map[string]bool{"cal": true},
+		unknown: map[string]string{}, each: map[string]*userConnectorTools{}}
+	if got := hub.list(t.Context())["tools"].([]map[string]any); len(got) != 0 {
+		t.Fatalf("no grant: %v", got)
+	}
+	before := hub.offerDigest(t.Context())
+	set([]wire.UserConnectorGrant{grant}, &wire.UserConnectorLease{Machine: "h-2", Generation: 3})
+	got := hub.list(t.Context())["tools"].([]map[string]any)
+	if len(got) != 1 || got[0]["name"] != "mail__send" {
+		t.Fatalf("%v", got)
+	}
+	if hub.offerDigest(t.Context()) == before {
+		t.Fatal("a grant given did not change the digest")
+	}
+	// A connector that has a server of its own is not listed twice.
+	hub.fixed["mail"] = true
+	if got := hub.list(t.Context())["tools"].([]map[string]any); len(got) != 0 {
+		t.Fatalf("a fixed connector listed: %v", got)
+	}
+	if got := hub.call(t.Context(), json.RawMessage(`{"name":"mail__send","arguments":{}}`)); got["isError"] != true {
+		t.Fatalf("a fixed connector was called through the hub: %v", got)
+	}
+	delete(hub.fixed, "mail")
+
+	// The stream sends one notification when the leader goes away.
+	old := userConnectorWatchEvery
+	userConnectorWatchEvery = 20 * time.Millisecond
+	defer func() { userConnectorWatchEvery = old }()
+	sw := &notifyWriter{header: http.Header{}, wrote: make(chan struct{}, 8)}
+	ctx, cancel := context.WithCancel(t.Context())
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "/mcp/user-connector-hub", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { d.streamUserConnectorChanges(sw, req, hub); close(done) }()
+	// Flip the leader until the stream says the list changed; it starts from whichever state it read.
+	leaders := []*wire.UserConnectorLease{nil, {Machine: "h-2", Generation: 3}}
+	limit := afterLimit(t)
+	flip := time.NewTicker(30 * time.Millisecond)
+	defer flip.Stop()
+	for i := 0; !sw.sawChanged(); {
+		select {
+		case <-sw.wrote:
+		case <-flip.C:
+			set([]wire.UserConnectorGrant{grant}, leaders[i%2])
+			i++
+		case <-limit:
+			cancel()
+			t.Fatal("no tools/list_changed came")
+		}
+	}
+	cancel()
+	<-done
+	if !sw.sawChanged() {
+		t.Fatal("no notification")
+	}
+}
+
+// notifyWriter is a response writer that says when a write came.
+type notifyWriter struct {
+	mu     sync.Mutex
+	header http.Header
+	body   strings.Builder
+	wrote  chan struct{}
+}
+
+func (w *notifyWriter) Header() http.Header { return w.header }
+func (w *notifyWriter) WriteHeader(int)     {}
+func (w *notifyWriter) Write(b []byte) (int, error) {
+	w.mu.Lock()
+	w.body.Write(b)
+	w.mu.Unlock()
+	select {
+	case w.wrote <- struct{}{}:
+	default:
+	}
+	return len(b), nil
+}
+func (w *notifyWriter) Flush() {
+	select {
+	case w.wrote <- struct{}{}:
+	default:
+	}
+}
+func (w *notifyWriter) sawChanged() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return strings.Contains(w.body.String(), "notifications/tools/list_changed")
+}
+
+// #10248: kim is another project member. Her machine k-1 is in no lock of sam's: the owner's
+// signed grant names its key, and the leader takes a call from it for kim only.
+func TestTheLeaderRunsAnotherMembersCallOnlyFromAMachineTheOwnersGrantNames(t *testing.T) {
+	r := newUserCallRig(t)
+	kim, err := machinelock.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, _ := r.d.machineSigner()
+	grant := wire.UserConnectorGrant{ID: "g1", Scope: r.scope, Connector: "mail", Revision: "d1", Owner: "sam", Callers: []string{"sam", "kim"},
+		Operations: []string{"send"}, Leader: wire.UserConnectorLeader{Machine: "h-1", Key: machinelock.PublicKey(signer)},
+		Members: []wire.UserConnectorMember{{Person: "kim", Machine: "k-1", Key: machinelock.PublicKey(kim), SealingKey: machinelock.PublicKey(kim)}}}
+	if err := userconnector.SignGrant(r.phone, &grant); err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	r.grants.Grants = []wire.UserConnectorGrant{grant}
+	r.mu.Unlock()
+	send := func(request string, from *ecdsa.PrivateKey, mutate func(*wire.UserConnectorCall, *userconnector.Body)) (wire.UserConnectorCall, wire.UserConnectorReply) {
+		call := wire.UserConnectorCall{Scope: r.scope, Connector: "mail", Grant: "g1", Request: request, Generation: 7, Caller: "k-1", Leader: "h-1"}
+		body := userconnector.Body{Tool: "send", Arguments: json.RawMessage(`{"to":"x"}`), Person: "kim", Kind: userconnector.SessionKind, Session: "s1", At: time.Now().Unix()}
+		if mutate != nil {
+			mutate(&call, &body)
+		}
+		if err := userconnector.SealCall(from, memberOf(t, r.state, "h-1").SealingKey, &call, &body); err != nil {
+			t.Fatal(err)
+		}
+		reply := r.d.leaderUserCall(t.Context(), &call)
+		return call, reply
+	}
+	call, reply := send("m1", kim, nil)
+	if reply.Status != wire.UserConnectorStatusOk || reply.Sealed == nil || r.ran.Load() != 1 {
+		t.Fatalf("%+v, ran %d", reply, r.ran.Load())
+	}
+	// The result is sealed to kim's machine, and no one else's key opens it.
+	if _, err := userconnector.OpenResultFrom(rawKey(kim), &call, &grant, &reply); err != nil {
+		t.Fatalf("the result does not open at kim's machine: %v", err)
+	}
+	if _, err := userconnector.OpenResultFrom(rawKey(r.peer), &call, &grant, &reply); err == nil {
+		t.Fatal("another machine opened kim's result")
+	}
+	stranger, _ := machinelock.NewKey()
+	cases := map[string]func() wire.UserConnectorReply{
+		"a key the grant does not name": func() wire.UserConnectorReply { _, rep := send("m2", stranger, nil); return rep },
+		"kim's machine as sam": func() wire.UserConnectorReply {
+			_, rep := send("m3", kim, func(_ *wire.UserConnectorCall, b *userconnector.Body) { b.Person = "sam" })
+			return rep
+		},
+		"a person the grant does not list": func() wire.UserConnectorReply {
+			_, rep := send("m4", kim, func(_ *wire.UserConnectorCall, b *userconnector.Body) { b.Person = "lee" })
+			return rep
+		},
+		"a tool the grant does not allow": func() wire.UserConnectorReply {
+			_, rep := send("m5", kim, func(_ *wire.UserConnectorCall, b *userconnector.Body) { b.Tool = "delete" })
+			return rep
+		},
+		"another machine ID": func() wire.UserConnectorReply {
+			_, rep := send("m6", kim, func(c *wire.UserConnectorCall, _ *userconnector.Body) { c.Caller = "k-2" })
+			return rep
+		},
+	}
+	for name, run := range cases {
+		if got := run(); got.Status != wire.UserConnectorStatusUnavailable {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	// The owner revokes: kim's machine is no longer named.
+	r.mu.Lock()
+	r.grants.Grants[0].Members = nil
+	r.mu.Unlock()
+	if _, rep := send("m7", kim, nil); rep.Status != wire.UserConnectorStatusUnavailable {
+		t.Errorf("a revoked machine ran: %+v", rep)
+	}
+	if r.ran.Load() != 1 {
+		t.Fatalf("%d calls ran, want 1", r.ran.Load())
 	}
 }
