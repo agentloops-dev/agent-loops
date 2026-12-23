@@ -43,10 +43,25 @@ export function pickChoices<T extends { host: { id: string }; folder: { name: st
   return newSessionProjects(ordered);
 }
 
-/** The project shown: the one picked while it still has a folder, else the first in order. */
-export function shownProject<T>(choices: readonly NewSessionProject<T>[], picked: string | undefined): string | undefined {
-  if (picked !== undefined && choices.some((c) => c.id === picked)) return picked;
-  return choices[0]?.id;
+/**
+ * The project the filter names, settled (#10251, as the Mac's AllProjectsFilter.active #10223): the one picked
+ * while it has a folder, else the one named now while it has, else the newest session's project, else the first.
+ * `newest` is read only then (#10267): the filter is not worked out from every folder on each read.
+ */
+export function settleProject(ids: readonly string[], picked: string | undefined, current: string | undefined,
+  newest: () => string | undefined): string | undefined {
+  if (picked !== undefined && ids.includes(picked)) return picked;
+  if (current !== undefined && ids.includes(current)) return current;
+  const recent = newest();
+  return recent !== undefined && ids.includes(recent) ? recent : ids[0];
+}
+
+/** The project of the folder with the newest activity. */
+export function newestProject<T extends { host: { id: string }; folder: { project?: string; lastActivityAt: number; folder: { folder: string } } }>(
+  rows: readonly T[]): string | undefined {
+  let best: T | undefined;
+  for (const r of rows) if (best === undefined || r.folder.lastActivityAt > best.folder.lastActivityAt) best = r;
+  return best && newSessionProjectID(best.host.id, best.folder);
 }
 
 /** Whether a placed folder is in the project shown. */
