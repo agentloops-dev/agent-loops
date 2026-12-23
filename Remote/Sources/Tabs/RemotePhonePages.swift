@@ -42,7 +42,6 @@ private struct RemotePhonePage: View {
         case .section: NothingPickedPage().paperGround()
         case .page(.workflow(let id, let folder)): WorkflowPage(workflowID: id, folder: folder).paperGround()
         case .page(let item): RemoteActivityPage(item: item)
-        case .allProjects: RemoteNoProjectProjects()
         }
     }
 }

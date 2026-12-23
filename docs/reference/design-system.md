@@ -370,7 +370,7 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   On iPhone Sessions, the project picker is immediately before New (#9585).
   Open in New Window opens a scene of the whole project (#9521): the scene has a model of
   its own (`RemoteScenes`, the rules in `ProjectScenes`), so its project is on its calls.
-  `RemoteNoProjectView` is the view with no project: tabs on iPhone, a sidebar on iPad.
+  There is no All Projects (#10258): the filter always names one project, as on the Mac (#10223).
 - **A section's root lists its pages** (Work: Plan · Forge · Team, one count for each page).
   On iPad, that list is the list column. A page pushes with an inline title.
 - **A link to another project's item** is accent text with ↗ and the project's name. A
