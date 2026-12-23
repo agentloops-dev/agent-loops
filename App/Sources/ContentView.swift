@@ -2,6 +2,8 @@ import AgentsKitCore
 import AppKit
 import SwiftUI
 
+/// The main window's content (#10019): first run, a suspended person's page, or the main
+/// window of every project, under the strips that are the whole app's.
 struct ContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
@@ -9,28 +11,6 @@ struct ContentView: View {
     /// scene's content: see the note in `AgentsApp`.
     let requests: WindowRequests
     let frame: SidebarFrame
-    /// The folder's own shell under the page (#418).
-    @State private var sidebarStates = SidebarStates()
-    @State private var webHolders = WebHolders()
-
-    /// Put the file the selected agent asked about in front of the user.
-    ///
-    /// Only for the agent on screen. An agent working in another conversation keeps
-    /// its request until that conversation is opened, rather than pulling the window
-    /// away from what is being read: the file is the agent's suggestion, and the
-    /// window is still the user's.
-    private func showWhatWasAskedFor() {
-        guard let agentID = model.selection,
-              let file = model.takeFileToShow(for: agentID) else { return }
-        let state = sidebarStates.state(for: agentID)
-        state.folder = file.url.deletingLastPathComponent()
-        state.openFile = file.url
-        state.openLine = file.line
-        // An agent showing a page means the page (#67).
-        if HTMLPageScope.isHTML(file.url) { state.htmlShowsSource = false }
-        frame.pane = .files
-        if !frame.isOpen { frame.open() }
-    }
 
     var body: some View {
         @Bindable var model = model
@@ -57,71 +37,31 @@ struct ContentView: View {
                 // The organisation turned this person's access off: only that (#1002, FR-029).
                 SuspendedPage(device: "Mac")
             } else {
-                // One window per project (#8728): this window is Welcome to Dragon Rider, the
-                // no-project window (#8733). A project's sessions are in its own window.
-                WelcomeView(requests: requests)
+                // One sidebar for every project (#10019, epic #10005).
+                AllProjectsWindow(requests: requests)
             }
         }
         }
         // No part of the window, the sidebar's foot or a page that does not scroll, can
         // make the window taller than the person made it, or than the screen (#5739).
-        .modifier(BudgetAskPresentation { [model] ask in
-            try await PolicyLayersWords.askForMore(on: model.controlRequests, ask)
-        })
         .windowFloor(height: 420)
         .hostLooking(model.needsFirstRun ? nil : HostScenes.recoveryModel)
         .environment(frame)
         .environment(requests)
-        .environment(sidebarStates)
-        .environment(webHolders)
         // A link in Markdown text is drawn in the tint, and with none set macOS draws it in
         // the system's link blue rather than the app's accent (#156).
         .tint(Paper.accent)
-        // A file a chat links to is on its host: that host opens it (058, US1). Links to
-        // the web are the window's own. A session's link, as an agent writes one
-        // per line, selects that session (#3353).
-        .environment(\.openURL, OpenURLAction { url in
-            if case .agent(let id) = AttentionLink.parse(url) {
-                model.openAgent(id)
-                return .handled
-            }
-            guard let fileURL = ChatLinkURL.fileURL(from: url) else { return .systemAction }
-            model.open(fileURL, on: model.selectedFolderHost)
-            return .handled
-        })
-        // The model keeps it: this window is Welcome to Dragon Rider, which closes when a
-        // project window opens (#8733).
+        // The model keeps it: every window can close and the app stays connected (#8733).
         .task { model.keepConnected() }
-        // What opens a folder's own window from outside a view: a notification, the
-        // Dock's menu (#1089).
+        // What opens a window from outside a view: a notification, the global ⇧⌘N.
         .onAppear {
-            BackgroundStartShortcut.shared.openWindow = { [openWindow, model] in
-                // The global ⇧⌘N starts in the project window last in front, each time, also
-                // while its window is open (#9175), as File ▸ New Session in Background does.
-                if let front = model.frontProjectWindow { model.backgroundStartProject = front }
+            BackgroundStartShortcut.shared.openWindow = { [openWindow] in
                 openWindow(id: BackgroundStartScene.id)
             }
             AgentsAppDelegate.model = model
             model.keepWindowOpeners(openWindow)
         }
-        // An agent asking to be looked at is the one thing that opens this column by
-        // itself. Here rather than in the sidebar, because the sidebar may be shut,
-        // and shut means gone: there would be nothing listening.
-        .onChange(of: model.filesToShow) { showWhatWasAskedFor() }
-        // Each page the window comes to goes on its history (#5784).
-        .onChange(of: model.pagePlace, initial: true) { model.notePagePlace() }
-        .onChange(of: model.selection) {
-            // Open File… searches the session it was opened over.
-            requests.showsFileSearch = false
-            // A chat just started opens on the chat alone (#358); anything it asks
-            // to show still opens the column, just below.
-            if let id = model.selection, id == model.justStarted {
-                model.justStarted = nil
-                frame.isOpen = false
-            }
-            showWhatWasAskedFor()
-        }
-        // A fix on Work ▸ Next (#8278): the folder's Project Settings at a pane, over Work.
+        // A fix on Work ▸ Next (#8278): the folder's Project Settings at a pane, over the window.
         .onChange(of: model.projectSettingsAsked) {
             guard let ask = model.projectSettingsAsked else { return }
             model.projectSettingsAsked = nil
@@ -129,8 +69,6 @@ struct ContentView: View {
             requests.folderSettings = nil
             requests.projectSettings = ask.pane
         }
-        // The project's settings or one folder's, over whatever the window is showing (066, #3280).
-        .settingsSheets(requests)
         // An export or import on its way, with Cancel (#2437).
         .sheet(item: $model.exportImport) { progress in
             ExportImportProgressView(progress: progress).paperSheet()

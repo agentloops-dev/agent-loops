@@ -37,23 +37,21 @@ ones every Mac app has.
 | Command-Z | **Session ▸ Undo Archive** | Brings back the session you just archived, while the strip that says so shows. See [Stop and archive agents](../how-to/archive-and-stop.md). |
 | Shift-Command-' | **Session ▸ Quote in Prompt** | Quotes the words you selected in a reply in the prompt. |
 | Shift-Option-Command-O | **Session ▸ Open in New Window** | Opens the session in a window of its own. See [Open a session, a folder or a Work page in its own window](../how-to/open-in-its-own-window.md). |
-| Option-Command-O | **Window ▸ Open Folder in New Window** | Opens the selected folder in a window of its own. |
+| Shift-Command-1 | **Window ▸ Main Window** | Brings the main window to the front, or opens it again. |
 | Option-Escape | **Edit ▸ Complete** | In the file editor, asks the file's language server what to write at the caret. See [Edit files](../how-to/edit-files.md). |
 | Up Arrow, Down Arrow | In an empty prompt | Brings back the prompts you sent before, one at a time. See [Send a prompt while an agent is working](../how-to/send-while-an-agent-works.md). |
 | Option-Command-B | **Session ▸ Branch** | Starts a new agent from this conversation so far. |
-| Option-Command-Down Arrow, Option-Command-Up Arrow | **Go ▸ Next Session**, **Previous Session** | Moves through the sessions in the list. |
 | Command-J | **Go ▸ Next Needing Attention** | Opens the next session under **Needs you**, then the next unread finished session. |
-| Control-Command-1 to 9 | **Go ▸** a folder | Opens that folder. |
-| Option-Command-I | **View ▸ Show Inspector** or **Hide Inspector** | Opens or closes the sidebar beside the conversation. |
-| Command-1 to Command-8 | **View ▸ Files**, **Changes**, **Terminal**, **Browser**, **Exchanged**, **Background**, **Simulator**, **Agent Browser** | Opens that pane of the sidebar. While a permission or question card is up, these yield to the card's answers. |
+| Command-1 to Command-7 | **View ▸ Messages**, **Work**, **Connectors**, **Workflows**, **Machines**, **Reports**, **Artifacts** | Opens that page of the sidebar. |
+| Option-Command-0 | **View ▸ Show Inspector** or **Hide Inspector** | Opens or closes the sidebar beside the conversation. |
+| Option-Command-1 to Option-Command-8 | **View ▸ Files**, **Changes**, **Terminal**, **Browser**, **Exchanged**, **Background**, **Simulator**, **Agent Browser** | Opens that pane of the sidebar. While a permission or question card is up, these yield to the card's answers. |
 | Command-+, Command-- | **View ▸ Zoom In**, **Zoom Out** | Makes the text of the Markdown page in front larger or smaller. |
-| Command-0 | **View ▸ Actual Size** | Puts the Markdown page in front back to its own size. With no page in front, Command-0 is **Window ▸ Agents (All Folders)**. |
+| Command-0 | **View ▸ Actual Size** | Puts the Markdown page in front back to its own size. |
 | Command-Down Arrow | **View ▸ Jump to Latest** | Scrolls the conversation to its end. |
 | Option-Command-L | **View ▸ Resources** | Opens the Resources page, which shows who holds or is waiting for the simulators, browsers and screen. |
 | Option-Command-R | **View ▸ Runtimes** | Opens **Settings ▸ Runtimes ▸ Overview**, which shows what each runtime can be started on right now and where its allowance stands. |
-| Option-Command-S | **View ▸ Cost** | Opens the Cost report. See [See usage, cost and time](../how-to/see-usage-cost-and-time.md) and See [Limit what agents spend](../how-to/limit-spending.md). |
-| Command-F | **View ▸ Find in Chat** | With a chat open in the main window, finds words in its prompts and replies. See [Find in a chat or a session](../how-to/find-in-a-chat-or-a-session.md). With no chat open, Command-F is **Find Session**. |
-| Option-Command-F | **View ▸ Find Session** | With a chat open, puts the keyboard in the sessions column's search field. |
+| Command-6 | **View ▸ Reports** | Opens Reports, with the Cost report. See [See usage, cost and time](../how-to/see-usage-cost-and-time.md) and See [Limit what agents spend](../how-to/limit-spending.md). |
+| Command-F | **View ▸ Find in Chat** | With a chat open in the main window or a project window, finds words in its prompts and replies. See [Find in a chat or a session](../how-to/find-in-a-chat-or-a-session.md). |
 | Command-P | **Go ▸ Open File…** | Finds a file in the open session's folders by name, to read or edit. |
 | Command-? | **Help ▸ Agents Help** | Opens these docs. |
 | Command-, | **Dragon Rider ▸ Settings…** | Opens [Settings and the Resources page](settings.md). |

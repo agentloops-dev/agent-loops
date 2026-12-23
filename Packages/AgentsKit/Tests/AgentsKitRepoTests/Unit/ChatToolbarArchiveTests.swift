@@ -1,9 +1,9 @@
 import Foundation
 import Testing
 
-/// The Mac app has no unit-test target. Its two chat toolbars, a project window's and a
-/// session's own window's, draw one shared Archive button (#9230), so they cannot drift
-/// apart again.
+/// The Mac app has no unit-test target. Its two chat toolbars, the main window's (and a project
+/// window's) and a session's own window's, draw one shared Archive button (#9230), so they cannot
+/// drift apart again.
 @Suite("Chat toolbars' Archive button")
 struct ChatToolbarArchiveTests {
     private static let root = URL(filePath: #filePath)
@@ -16,9 +16,9 @@ struct ChatToolbarArchiveTests {
     }
 
     @Test func bothChatToolbarsDrawTheSharedButton() throws {
-        let folder = try source("App/Sources/Folders/FolderWindow.swift")
-        let toolbar = try #require(folder.range(of: "private struct FolderWindowToolbar"))
-        #expect(folder[toolbar.lowerBound...].contains("ArchiveButton(agent: agent)"))
+        let main = try source("App/Sources/Folders/AllProjectsWindow.swift")
+        let toolbar = try #require(main.range(of: "private var toolbar: some ToolbarContent"))
+        #expect(main[toolbar.lowerBound...].contains("ArchiveButton(agent: agent)"))
 
         let popped = try source("App/Sources/Sessions/PoppedChatWindow.swift")
         #expect(popped.contains("ArchiveButton(agent: agent)"))
@@ -28,7 +28,7 @@ struct ChatToolbarArchiveTests {
     }
 
     @Test func bothChatsUseTheSameInspectorWithWindowLocalCommands() throws {
-        for path in ["Folders/FolderWindow", "Sessions/PoppedChatWindow"] {
+        for path in ["Folders/AllProjectsWindow", "Sessions/PoppedChatWindow"] {
             let window = try source("App/Sources/\(path).swift")
             #expect(window.contains("ChatWithInspector(chat: chat"))
             #expect(window.contains("ToolbarItem { SidebarToggle() }"))
@@ -36,7 +36,7 @@ struct ChatToolbarArchiveTests {
         let popped = try source("App/Sources/Sessions/PoppedChatWindow.swift")
         #expect(popped.contains(#".focusedSceneValue(\.poppedFrame, frame)"#))
         let commands = try source("App/Sources/Commands/AgentsCommands.swift")
-        #expect(commands.contains("poppedFrame ?? folderWindow?.frame ?? frame"))
+        #expect(commands.contains("poppedFrame ?? frame"))
     }
 
     @Test func theSharedButtonUsesTheMenusActions() throws {

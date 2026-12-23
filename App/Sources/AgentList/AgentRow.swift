@@ -63,7 +63,7 @@ struct AgentRow: View {
     /// The dimmed row's state in words, for VoiceOver (#8620).
     static let lastKnown = "last known, its machine is not answering"
 
-    /// The section rail's Sessions list (#8738): the row is a `PaperRow`.
+    /// The main window's session list (#8738, #10006): the row is a `PaperRow`.
     @Environment(\.paperSessionList) private var paperList
     @Environment(\.sidebarPicks) private var picks
     /// With quiet rows on (#9835), the folder-only window's rows are `PaperRow`s too.

@@ -75,7 +75,13 @@ Banners, the badge and the widget stay with the first scene's project.
 
 **Mac**
 
-Each project has a window of its own. Choose **File ▸ Open Project…**.
+1. In the main window, choose the project in the project filter in the toolbar.
+2. Open the filter's menu again and choose **Open ‹project› in a Project Window**.
+
+The project window has the main window's layout. Its filter is locked to the project, and
+**Pinned** and **Recent** show that project's sessions only. A project has at most one
+project window: opening it again brings it to the front. To go back to the main window,
+choose **Window ▸ Main Window** (Shift-Command-1).
 
 **Web**
 
@@ -85,26 +91,8 @@ Open the page in a second tab and pick the project there.
 
 **Mac**
 
-Do one of these:
-
-- Double-click the folder's heading in the sidebar.
-- Right-click the heading and choose **Open in New Window**.
-- Select the folder and choose **Window ▸ Open Folder in New Window** (Option-Command-O).
-- Choose **Window ▸ Open Folder Window**, then the folder.
-- Right-click the Dragon Rider icon in the Dock and choose the folder.
-
-The window has a sidebar of only that folder: its **Pinned** and
-**Needs You**, its sessions, its workflows, **Archived Sessions** and **Archived Workflows**, and **Project Settings…** at the
-foot. A session you start or select there opens in that window. The window has its own
-inspector, and it keeps the pane and the width for that folder. Its toolbar has
-and **New Session** over the sidebar.
-
-When a session in another folder needs you, the toolbar shows **✋ N elsewhere**. Click it
-to go to the first of them.
-
-To bring the main window back, choose **Window ▸ Agents (All Folders)** (Command-0).
-If you close the main window, the folder windows stay open. A folder window opens again
-when Dragon Rider starts. A notification for a session in that folder opens in its window.
+The Mac has no folder windows (#10019). Open the folder's project in a project window. See
+[A project in its own window](#a-project-in-its-own-window).
 
 **iPad**
 

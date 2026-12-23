@@ -67,14 +67,11 @@ extension AppModel {
         }
         let found = FolderKey(host: key.host, folder: folder.folder.folder)
         offeredStart = OfferedStart(folder: folder.folder.folder, start: start)
-        // One window per project (#8728): the main window is Welcome, so the folder's new
-        // session opens in its project's window, where the prompt bar takes the offer (#9101).
-        if let window = ownWindow(of: found) {
-            window.pick = .folder(found)
-            openFolderWindow?(found)
-        } else {
-            showFolder(found)
-        }
+        // The new session's form, in the folder's project, where the prompt bar takes the offer
+        // (#9101, #10019).
+        backgroundStartProject = projectWindowKey(of: found)
+        backgroundStartKey = found
+        BackgroundStartShortcut.shared.openWindow?()
         return nil
     }
 

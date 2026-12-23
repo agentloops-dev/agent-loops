@@ -2,41 +2,61 @@ import AgentsKitCore
 import AppKit
 import SwiftUI
 
-/// The scene of Window ▸ New Main Window (#10006, epic #10005): the main window of every
-/// project, beside today's windows, which stay until the epic's last slice.
+/// The scene of a project window (#10010): the main window's layout, the filter locked to one project.
 enum AllProjectsWindowScene {
-    /// The scene id (`AgentsApp`). Renaming it renames the saved windows.
-    static let id = "all-projects"
-    /// The scene id of a project window of the new layout (#10010): one per project, by its key.
-    /// Not prefixed with `id`, so `isMain` never takes one for the main window.
+    /// The scene id of a project window: one per project, by its key. Renaming it renames the
+    /// saved windows.
     static let projectID = "project-main"
-
-    /// The main window, by its scene id alone: `canBecomeMain` is false for a minimised window.
-    static func isMain(_ window: NSWindow) -> Bool {
-        window.identifier?.rawValue.hasPrefix("\(id)-AppWindow") == true
-    }
-
-    /// Window ▸ Main Window (#10010): the main window in front, opened when none is.
-    @MainActor
-    static func bringForward(opening openWindow: OpenWindowAction) {
-        guard let window = NSApp.windows.first(where: isMain) else { return openWindow(id: id) }
-        if window.isMiniaturized { window.deminiaturize(nil) }
-        window.makeKeyAndOrderFront(nil)
-    }
 }
 
-/// What the menu bar asks of the all-projects window (#10007): File ▸ New session (⌘N).
+/// What the menu bar and the model ask of a main window or a project window (#10007, #10019):
+/// its pick, File ▸ New session (⌘N) and its sheets.
 @MainActor
 @Observable
 final class AllProjectsWindowState {
+    /// The project of a project window; nil in the main window.
+    let locked: ProjectWindowKey?
+    /// What its sidebar has picked: a session or a page.
+    var pick: SidebarItem?
+    /// A machine's page asked for from elsewhere (a notification, Show Machine in Settings).
+    var machineAsked: MachineRef?
+    /// A Work list or item asked for from elsewhere (⌘K, another project's link), until Work shows it.
+    var workAsked: WorkPlace?
     /// Counted when ⌘N asks for the start form while the window is in front.
     var newSessionAsked = 0
+    /// Its sheets, Find session and the chat's find bar: the main window has the app's.
+    let requests: WindowRequests
+
+    init(locked: ProjectWindowKey?, requests: WindowRequests) {
+        self.locked = locked
+        self.requests = requests
+    }
 
     func askNewSession() { newSessionAsked += 1 }
+
+    /// Work at `place`: its tab, and the item when it names one.
+    func showWork(_ place: WorkPlace) {
+        workAsked = place
+        pick = .work(place.kind)
+    }
+
+    /// A page asked for from outside the window. A machine is Machines at that machine; a
+    /// folder's page is not in this window, so the window only comes forward.
+    func show(_ item: SidebarItem) {
+        switch item {
+        case .machine(let host):
+            machineAsked = host
+            pick = .allMachines
+        case .session, .messages, .work, .allMachines, .projectConnectorsStatus, .allWorkflows, .spending, .allArtifacts:
+            pick = item
+        default:
+            break
+        }
+    }
 }
 
 extension FocusedValues {
-    /// All Projects' window state, while it is the key window (#10007).
+    /// The key window's state, while it is a main window or a project window (#10007).
     @Entry var allProjectsWindow: AllProjectsWindowState?
 }
 
@@ -53,15 +73,15 @@ extension FocusedValues {
 /// project, and Pinned and Recent of the project only.
 struct AllProjectsWindow: View {
     /// The project of a project window; nil in the main window.
-    var locked: ProjectWindowKey?
+    let locked: ProjectWindowKey?
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
     @Environment(\.appearsActive) private var appearsActive
+    @Environment(\.openSettings) private var openSettings
     /// The session picked in the sidebar, kept with the window.
     @SceneStorage("allProjectsWindow.pick") private var storedPick = ""
     /// The project filter, kept with the window.
     @SceneStorage("allProjectsWindow.filter") private var storedFilter = ""
-    @State private var pick: SidebarItem?
     @State private var query = ""
     /// The toolbar's project filter (#10009): the project it named, always one (#10223). Shared by
     /// every page and kept when the page changes; a chat hides it. Nil until a project is known.
@@ -84,8 +104,20 @@ struct AllProjectsWindow: View {
     @State private var frame = SidebarFrame(defaults: nil, initiallyOpen: false)
     @State private var webHolders = WebHolders()
     @State private var states = SidebarStates()
-    @State private var requests = WindowRequests()
-    @State private var windowState = AllProjectsWindowState()
+    @State private var windowState: AllProjectsWindowState
+
+    /// The main window takes the app's requests, which the menu bar sets; a project window has its own.
+    init(locked: ProjectWindowKey? = nil, requests: WindowRequests? = nil) {
+        self.locked = locked
+        _windowState = State(initialValue: AllProjectsWindowState(locked: locked, requests: requests ?? WindowRequests()))
+    }
+
+    private var pick: SidebarItem? {
+        get { windowState.pick }
+        nonmutating set { windowState.pick = newValue }
+    }
+
+    private var requests: WindowRequests { windowState.requests }
 
     private var pickedID: UUID? {
         if case .session(let id) = pick { return id }
@@ -130,16 +162,17 @@ struct AllProjectsWindow: View {
     }
 
     var body: some View {
-        window
+        asked(following(framed))
             // The filter keeps the project it names once the projects are read, so a newer session
             // elsewhere does not move it (#10223).
             .onChange(of: model.allProjectGroups.map(\.id)) { settleFilter() }
             .onChange(of: model.firstListDrawn) { settleFilter() }
     }
 
-    private var window: some View {
+    /// The columns, the toolbar and the window's environment.
+    private var framed: some View {
         NavigationSplitView {
-            AllProjectsSidebarList(pick: $pick, groups: groups, query: query, newSession: newSession)
+            AllProjectsSidebarList(pick: $windowState.pick, groups: groups, query: query, newSession: newSession)
                 .searchable(text: $query, placement: .sidebar, prompt: Text("Search"))
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 380)
         } detail: {
@@ -147,6 +180,9 @@ struct AllProjectsWindow: View {
                 .columnFloor()
         }
         .paperGround()
+        // Go ▸ Open File… (⌘P, #415) and the command menu (⌘K, #4787), over the window.
+        .overlay { fileSearch }
+        .overlay { commandMenu }
         // Its content cannot make it taller than the screen (#5739).
         .windowFloor(width: 640, height: 420)
         .toolbar { toolbar }
@@ -170,6 +206,11 @@ struct AllProjectsWindow: View {
             model.open(fileURL, on: agent?.host ?? .mac)
             return .handled
         })
+    }
+
+    /// What the window does as its pick, filter and asks change.
+    private func following(_ content: some View) -> some View {
+        content
         .onAppear(perform: restored)
         .onChange(of: pick) { _, pick in
             if case .session(let id)? = pick { storedPick = id.uuidString } else { storedPick = "" }
@@ -191,6 +232,7 @@ struct AllProjectsWindow: View {
         .onDisappear {
             if let chat { model.closePopout(chat) }
             chat = nil
+            model.closeWindowState(windowState)
         }
         // In front, its session is the one being watched, and is read there (#70).
         .onChange(of: appearsActive) {
@@ -198,11 +240,37 @@ struct AllProjectsWindow: View {
         }
     }
 
+    /// What is asked of the window from elsewhere, and its sheets.
+    private func asked(_ content: some View) -> some View {
+        content
+        // A machine's page asked for from elsewhere: a notification, or Show Machine at the end of
+        // a Coder set-up in Settings (#7801).
+        .onChange(of: windowState.machineAsked) { _, host in
+            guard let host else { return }
+            windowState.machineAsked = nil
+            machine = host
+        }
+        .onChange(of: model.machinePage) { _, host in
+            guard locked == nil, let host else { return }
+            windowState.show(.machine(host))
+        }
+        // File ▸ Add Folder…, Clone Folder from Git URL… and Add a Machine… (#10019).
+        .modifier(MainWindowFolderSheets(state: windowState))
+        // A budget's Ask for More, when its notification opened this window (#8735).
+        .modifier(BudgetAskPresentation(window: locked?.stored) { [model] ask in
+            try await PolicyLayersWords.askForMore(on: model.controlRequests, ask)
+        })
+    }
+
     private func restored() {
         if pick == nil, let id = UUID(uuidString: storedPick) { pick = .session(id) }
         if locked == nil, projectFilter == nil, let filter = ProjectWindowKey(stored: storedFilter) {
             projectFilter = filter
         }
+        model.openWindowState(windowState)
+        // Another project's link, while it was closed (#8763).
+        if let locked, let asked = model.projectWindowWork.removeValue(forKey: locked) { windowState.showWork(asked) }
+        model.keepWindowOpeners(openWindow)
         settleFilter()
         // Opened with no other window, it is what connects (#8733).
         model.keepConnected()
@@ -247,13 +315,13 @@ struct AllProjectsWindow: View {
             // With no project at all, a page has nothing to filter (#10223).
             ContentUnavailableView(ProjectTitleMenu.noProjects, icon: "folder.badge.plus",
                                    description: Text(ProjectTitleMenu.noProjectsLine)) {
-                Button(WelcomeWindow.newProject) { Task { await model.newProject() } }
+                Button(ProjectMenus.newProject) { Task { await model.newProject() } }
                     .buttonStyle(.paperProminent)
             }
         } else if pick == .messages {
             AllProjectsMessagesPage(filter: activeFilter).id(activeFilter)
         } else if case .work = pick {
-            MainWindowWorkPage(filter: activeFilter, tab: $workTab).id(activeFilter)
+            MainWindowWorkPage(filter: activeFilter, tab: $workTab, asked: $windowState.workAsked).id(activeFilter)
         } else if pick == .projectConnectorsStatus {
             MainWindowConnectorsPage(filter: activeFilter, find: $connectorFind, opened: $connectorFolder)
         } else if pick == .allWorkflows {
@@ -282,6 +350,46 @@ struct AllProjectsWindow: View {
             ProgressView()
                 .controlSize(.small)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    /// Open File… (⌘P): the picked session's files by name; the file opens in the inspector's Files.
+    @ViewBuilder
+    private var fileSearch: some View {
+        if requests.showsFileSearch, let agent {
+            FileSearch(place: agent.cwd.lastPathComponent,
+                       search: { await model.findFiles($0, for: agent.id) },
+                       choose: { file in
+                           requests.showsFileSearch = false
+                           let state = states.state(for: agent.id)
+                           state.folder = file.url.deletingLastPathComponent()
+                           state.openFile = file.url
+                           state.openLine = nil
+                           frame.pane = .files
+                           if !frame.isOpen { frame.open() }
+                       },
+                       dismiss: { requests.showsFileSearch = false })
+            .id(agent.id)
+        }
+    }
+
+    /// The command menu (⌘K): the menu bar's actions, sessions, folders and Work items.
+    @ViewBuilder
+    private var commandMenu: some View {
+        if let actions = requests.commandMenu {
+            CommandMenuView(items: CommandMenuItems.items(model, actions: actions,
+                                                          here: agent.map { FolderKey(host: $0.host, folder: $0.folderPath) }),
+                            repos: CommandMenuItems.repos(model),
+                            choose: { item in
+                                requests.commandMenu = nil
+                                if let action = actions.first(where: { $0.item.id == item.id }) {
+                                    action.perform()
+                                } else {
+                                    CommandMenuItems.open(item, model, window: windowState, openSettings: { openSettings() })
+                                }
+                            },
+                            dismiss: { requests.commandMenu = nil })
+                .task { await model.userScope.readMenuFiles(model) }
         }
     }
 
@@ -346,6 +454,58 @@ struct AllProjectsWindow: View {
     }
 }
 
+/// File ▸ Add Folder…, Clone Folder from Git URL… and Add a Machine… in a main window or a project
+/// window (#10019), as Welcome had them (#8733). In a project window, Add Folder… adds to its project
+/// with no picker (#8736); in the main window it is New Project…'s panel with its Project picker (#2671).
+private struct MainWindowFolderSheets: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let state: AllProjectsWindowState
+    @State private var isCloning = false
+    @State private var isChoosingServerFolder = false
+    @State private var targetHost: MachineRef = .mac
+    @State private var addingMachine: ControlSettingsModel?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: state.requests.folderSheet, initial: true) { _, sheet in
+                guard let sheet else { return }
+                switch sheet {
+                case .chooseFolder(let host):
+                    // A project window's own Add Folder… takes this Mac's folder (`AddsFolderToProject`).
+                    if state.locked != nil, model.isOnThisMac(host) { return }
+                    state.requests.folderSheet = nil
+                    targetHost = host
+                    if model.isOnThisMac(host) {
+                        Task { _ = await model.newProject() }
+                    } else {
+                        isChoosingServerFolder = true
+                    }
+                case .clone(let host):
+                    state.requests.folderSheet = nil
+                    targetHost = host
+                    isCloning = true
+                case .addMachine:
+                    state.requests.folderSheet = nil
+                    addingMachine = ControlConfig.endpoint.flatMap { ControlSettingsModel(endpoint: $0) }
+                }
+            }
+            .modifier(AddsFolderToBackgroundProject(project: state.locked, requests: state.requests,
+                                                    name: state.locked.flatMap { model.projectWindowName($0) } ?? "") { _ in })
+            .sheet(isPresented: $isCloning) { CloneSheet(host: targetHost).paperSheet() }
+            .sheet(isPresented: $isChoosingServerFolder) { RemoteFolderSheet(host: targetHost).paperSheet() }
+            .sheet(isPresented: Binding(get: { addingMachine != nil }, set: { if !$0 { addingMachine = nil } })) {
+                if let control = addingMachine {
+                    AddMachineSheet(control: control, start: .newMachine)
+                        .task { await control.start() }
+                        .onDisappear { control.stop() }
+                        .paperSheet()
+                }
+            }
+            // The project's settings or one folder's, over the window (066, #3280).
+            .settingsSheets(state.requests)
+    }
+}
+
 /// Messages in the main window (#10011): today's page under the project filter. The project has its
 /// own list, as its project window has.
 private struct AllProjectsMessagesPage: View {
@@ -375,6 +535,10 @@ private struct AllProjectsSidebarList: View {
     let newSession: () -> Void
     @State private var folds = SidebarFolds(defaults: WindowDefaults.store, scope: ".allProjectsWindow")
 
+    private var connectorsFolders: [DaemonAPI.FolderSummary] {
+        groups.map { SidebarProjects.connectorsFolder($0) { !model.hostUnreachable($0) } }
+    }
+
     var body: some View {
         let labels = AllProjectsSidebar.labels(groups) { model.projectWindowName(ProjectWindowKey($0.main)) }
         let list = SessionsRailList(AllProjectsSidebar.folders(groups), labels: labels, in: model.work,
@@ -390,6 +554,9 @@ private struct AllProjectsSidebarList: View {
             .paperRowButton()
             .listRowInsets(EdgeInsets())
             .selectionDisabled()
+            // What the person answers for their machines and account (a device joining the
+            // machine lock, a sign-in, a secret offer), only while there is one (#10019).
+            AccountCards()
             // The page rows, Messages first (#10011, epic #10005).
             PaperRow(MessagesList.title) {
                 PaperRowIcon(icon: "bubble.left.and.bubble.right")
@@ -469,6 +636,18 @@ private struct AllProjectsSidebarList: View {
             rows(list.recentRows, in: .sessions, labels: labels)
         }
         .listStyle(.sidebar)
+        // The names of shared projects, which the old windows' sidebar loaded (#10019).
+        .task(id: SidebarProjects.sharedProjects(groups)) {
+            await model.projectNames.load(SidebarProjects.sharedProjects(groups), from: model.controlRequests)
+        }
+        // The connections that ended (#3407): the host tells no client, so read them on
+        // connecting, when the projects' Connectors folders change, and every five minutes.
+        .task(id: EndedConnectionsRead(connected: model.isConnected, folders: connectorsFolders.map(\.key))) {
+            while !Task.isCancelled {
+                await model.refreshEndedConnections(folders: connectorsFolders)
+                try? await Task.sleep(for: .seconds(300))
+            }
+        }
         .scrollContentBackground(.hidden)
         .background(Paper.sidebar)
         .environment(\.paperSessionList, true)
@@ -497,4 +676,10 @@ private struct AllProjectsSidebarList: View {
             .listRowSeparator(.hidden)
             .selectionDisabled()
     }
+}
+
+/// What starts the read of ended connections again (#3407).
+private struct EndedConnectionsRead: Equatable {
+    var connected: Bool
+    var folders: [FolderKey]
 }

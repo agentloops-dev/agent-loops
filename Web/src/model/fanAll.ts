@@ -130,6 +130,10 @@ export async function answerHere(method: string, params: unknown, here: FanHere)
         ...request.state !== undefined && { state: request.state }, ...request.board !== undefined && { board: request.board },
         // A label and an assignee go to each machine, so a narrowed list is one call (#6383).
         ...request.label !== undefined && { label: request.label }, ...request.assignee !== undefined && { assignee: request.assignee }, limit,
+        // The project and a Refresh's fresh (#6642) go too, and the sort, as the control plane sends them: a project's list
+        // asked in the lock was every folder's (#10224).
+        ...request.project !== undefined && { project: request.project }, ...request.fresh !== undefined && { fresh: request.fresh },
+        ...request.sort !== undefined && { sort: request.sort },
         ...cursors.get(h.id) && { cursor: cursors.get(h.id) },
       }));
       return {
@@ -138,7 +142,8 @@ export async function answerHere(method: string, params: unknown, here: FanHere)
     }
     case "forge/boardsAll": {
       const { hosts, notAsked } = fanHosts(here, Capability.forgeBoards1);
-      const got = await askEach<ForgeBoards>(here, hosts, "forge/boards", () => ({}));
+      const project = (params as { project?: string } | undefined)?.project;
+      const got = await askEach<ForgeBoards>(here, hosts, "forge/boards", () => project !== undefined ? { project } : {});
       return { boards: got.items.map(({ host, item }) => ({ ...machine(host), boards: item })), unreached: got.unreached, notAsked } satisfies ForgeBoardsAll;
     }
     case "lineage/forecastAll": {
@@ -154,7 +159,8 @@ export async function answerHere(method: string, params: unknown, here: FanHere)
     case "events/listAll": {
       const { hosts, notAsked } = fanHosts(here, Capability.events1);
       const limit = limitOf((params as EventsListAllRequest).limit, 50, 100);
-      const got = await askEach<EventsPage>(here, hosts, "events/list", () => ({ limit }));
+      const { project } = params as EventsListAllRequest;
+      const got = await askEach<EventsPage>(here, hosts, "events/list", () => ({ limit, ...project !== undefined && { project } }));
       return { pages: got.items.map(({ host, item }) => ({ ...machine(host), page: item })), unreached: got.unreached, notAsked } satisfies EventsListAll;
     }
     case "connections/listAll": {

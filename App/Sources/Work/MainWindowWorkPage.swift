@@ -8,11 +8,14 @@ import SwiftUI
 final class MainWindowWorkModel: WorkModelForwarding {
     @ObservationIgnored private let base: AppModel
     let workLists: WorkLists
+    /// The toolbar's project filter: its forge calls go to the project's forge (#10164).
+    private let filter: ProjectWindowKey?
     var workHistory = LineageHistory<WorkPlace>()
 
-    init(base: AppModel, lists: WorkLists, tab: WorkList.Kind) {
+    init(base: AppModel, lists: WorkLists, filter: ProjectWindowKey?, tab: WorkList.Kind) {
         self.base = base
         workLists = lists
+        self.filter = filter
         workHistory.go(WorkPlace(kind: tab))
     }
 
@@ -32,6 +35,34 @@ final class MainWindowWorkModel: WorkModelForwarding {
     /// With the filter on a project, its words say "this project", as its window's do (#9472).
     var isProjectWindow: Bool { workLists.project != nil }
 
+    /// A project's forge item, from the project's forge on the control plane (#10164).
+    func forgeProjectItem(_ node: DaemonAPI.LineageNode, cursor: String?) async throws -> DaemonAPI.ForgeItemDetail? {
+        guard filter != nil else { return nil }
+        let method = node.kind == "pr" ? DaemonAPI.Method.forgePull : DaemonAPI.Method.forgeIssue
+        let request = DaemonAPI.ForgeItemRequest(node: node, cursor: cursor)
+        return try await base.controlRequests?.projectForge(method, request,
+            project: ProjectPick.wireProject(filter), returning: DaemonAPI.ForgeItemDetail.self)
+    }
+
+    func forge<R: Decodable & Sendable>(_ method: String, _ params: some Encodable & Sendable, returning: R.Type,
+                                        on host: MachineRef) async throws -> R {
+        if filter != nil, let result = try await base.controlRequests?.projectForge(method, params,
+                project: ProjectPick.wireProject(filter), returning: R.self) {
+            return result
+        }
+        return try await base.forge(method, params, returning: R.self, on: host)
+    }
+
+    func controlAll<R: Decodable & Sendable>(_ method: String, _ params: some Encodable & Sendable,
+                                             returning: R.Type) async throws -> R? {
+        if filter != nil, ["forge/projectList", DaemonAPI.Method.forgeDiff, DaemonAPI.Method.forgeReady,
+            DaemonAPI.Method.forgeCancelAutoMerge].contains(method) {
+            return try await base.controlRequests?.projectForge(method, params,
+                project: ProjectPick.wireProject(filter), returning: R.self)
+        }
+        return try await base.controlAll(method, params, returning: R.self)
+    }
+
     var workBase: any WorkModel { base }
 }
 
@@ -45,6 +76,8 @@ struct MainWindowWorkPage: View {
     let filter: ProjectWindowKey?
     /// The tab picked, kept by the window across filters.
     @Binding var tab: WorkList.Kind
+    /// A list or an item asked for from elsewhere (⌘K, another project's link): shown, then cleared.
+    @Binding var asked: WorkPlace?
     @State private var work: MainWindowWorkModel?
 
     var body: some View {
@@ -69,13 +102,21 @@ struct MainWindowWorkPage: View {
         }
         .onAppear {
             guard work == nil else { return }
-            work = MainWindowWorkModel(base: model, lists: lists, tab: tab)
+            work = MainWindowWorkModel(base: model, lists: lists, filter: filter, tab: asked?.kind ?? tab)
+            showAsked()
         }
+        .onChange(of: asked) { showAsked() }
         // The project's folders come and go: its lists follow them, as its window's do.
         .onChange(of: filter.map(model.workProject(of:)), initial: true) { _, project in
             guard let project, let work, work.workLists.project != project else { return }
             work.workLists.project = project
         }
+    }
+
+    private func showAsked() {
+        guard let place = asked, let work else { return }
+        asked = nil
+        work.showWork(place)
     }
 
     private var lists: WorkLists {
