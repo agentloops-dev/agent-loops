@@ -1,6 +1,7 @@
 // The words for an MCP server's row on the MCP Servers pages (#488, #589, #753), ported from
 // HostedMCPWords and MCPHealthWords in AgentsKitCore so the Mac, the Remote and the page say the same.
 import type { HostedMCPStatus, MCPHealthSnapshot, MCPLevels, MCPServerHealth } from "../protocol/generated";
+import { byName, type ListRow } from "./listPage";
 import { fromWireDate } from "../protocol/dates";
 
 /** "14:05", twenty-four hours, as LeaseWords.clock says it. */
@@ -169,7 +170,6 @@ export const folderIntro = "Every connector in this folder's .agents/mcp.json. "
   + "A hosted one runs once on its machine; any other is checked every four hours, and when its entry changes. "
   + "Edit them in the folder's settings.";
 export const personalEmpty = "No connectors in ~/.agents/mcp.json yet.";
-export const folderEmpty = "No connectors in this folder's .agents/mcp.json yet.";
 
 /**
  * What Remove… takes out (#2154), as MCPHealthWords.removes: one the app added or one written by hand.
@@ -206,3 +206,20 @@ export function notRemoved(name: string, why: string): string {
 
 /** Said too for a folder's: its mcp.json is committed (#2154). */
 export const removesCommitted = "That file is committed with the folder, so the change shows in git, and git can bring back what was committed.";
+
+/** The list page's State column (#10252), as MainWindowConnectors.state: a sign-in first, then how it is doing. */
+export function connectorState(server: MCPServerHealth): string {
+  if (server.check === "signIn") return "Sign in again";
+  if (server.check === "waiting" || server.check === "missingSecret") return "Needs you";
+  if (server.check === "checking") return "Checking";
+  switch (healthTone(server)) {
+    case "good": return "Works";
+    case "failing": return "Not working";
+    default: return "Not started";
+  }
+}
+
+/** One list page row for each connector, by name (a name is once in a file). */
+export function connectorRows(servers: readonly MCPServerHealth[]): ListRow[] {
+  return byName(servers.map((s) => ({ id: s.name, name: s.name, kind: healthKind(s), state: connectorState(s) })));
+}

@@ -4,59 +4,6 @@ import Foundation
 extension RemoteModel {
     private enum WorkReadFailure: Error { case unavailable }
 
-    func workRootValue(_ row: WorkSectionList.Row, project: WorkList.Project, lists: WorkLists,
-                       force: Bool) async throws -> String {
-        switch row {
-        case .docs, .messages:
-            let answer = try await readWorkTeam(row, project: project)
-            guard answer.problems.isEmpty else { throw WorkReadFailure.unavailable }
-            return row == .docs ? answer.count : "\(answer.unread) unread\(answer.more ? " in this page" : "")"
-        case .list(.issue), .list(.pr):
-            guard case .list(let kind) = row else { throw WorkReadFailure.unavailable }
-            let hosts = forgeMachines.filter { project.hosts.contains($0.id) }
-            var answers: [(host: MachineRef, list: DaemonAPI.ForgeList)] = []
-            let request = DaemonAPI.ForgeListAllRequest(kind: kind == .pr ? "pulls" : "issues", state: "open",
-                                                        limit: 100, fresh: force, project: project.scope)
-            if let routed = try await controlPlane?.projectForge("forge/projectList", request, project: project.scope,
-                                                                 returning: DaemonAPI.ForgeListAll.self) {
-                answers = routed.lists.map { ($0.machine, $0.list) }
-            } else {
-                for host in hosts {
-                    let request = DaemonAPI.ForgeListRequest(folder: project.folder(on: host.id), state: "open",
-                                                             limit: 100, fresh: force, project: project.scope)
-                    let answer = try await forgeList(kind, request, on: host.id)
-                    guard answer.errors?.isEmpty != false else { throw WorkReadFailure.unavailable }
-                    answers.append((host.id, answer))
-                }
-                guard !hosts.isEmpty else { throw WorkReadFailure.unavailable }
-            }
-            guard shownWorkProject == project, !Task.isCancelled else { throw CancellationError() }
-            lists[.release].siblingRepos[kind] = WorkList.projectRepos(
-                [project], lists: answers.map { ($0.host, $0.list.items) }
-            ).first?.repos ?? []
-            return WorkSectionList.openCount(answers.map(\.list))
-        case .list(.release):
-            let list = lists[.release]
-            if force { list.asked += 1 }
-            await list.load(model: self)
-            guard list.problem == nil else { throw WorkReadFailure.unavailable }
-            return list.projectRows.first?.title ?? "0"
-        case .list(.next):
-            let folders = WorkNext.folders(project, hosts: forgeMachines.map(\.id))
-            guard let folder = folders.first else { throw WorkReadFailure.unavailable }
-            let answer = try await statusRead(DaemonAPI.Method.forgeNext,
-                                              DaemonAPI.ForgeNextRequest(folder: folder.path, blocked: true),
-                                              project: project.scope.map(ProjectWindowKey.project), on: folder.host,
-                                              returning: DaemonAPI.ForgeNext.self)
-            guard answer.errors?.isEmpty != false else { throw WorkReadFailure.unavailable }
-            return "\(answer.rows.filter { $0.ready == true }.count) ready"
-        case .list(.deploy):
-            await lists.deploys.load(model: self)
-            guard lists.deploys.problem == nil else { throw WorkReadFailure.unavailable }
-            return lists.deploys.indexValue ?? "0"
-        }
-    }
-
     func readWorkTeam(_ row: WorkSectionList.Row, project: WorkList.Project) async throws -> WorkTeamAnswer {
         guard shownWorkProject == project else { throw CancellationError() }
         syncWorkProject()
@@ -116,15 +63,5 @@ extension RemoteModel {
         guard project.hosts.count == 1, let host = project.hosts.first,
               project.scope != nil || project.folder(on: host) != nil else { throw WorkReadFailure.unavailable }
         return host
-    }
-}
-
-extension WorkDeploysState {
-    var failedCount: Int { targets?.count(where: { $0.failed != nil }) ?? 0 }
-
-    var indexValue: String? {
-        guard let targets else { return nil }
-        let failed = failedCount
-        return failed == 0 ? String(targets.count) : "\(failed) failed"
     }
 }

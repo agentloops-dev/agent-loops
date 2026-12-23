@@ -116,8 +116,8 @@ test("an address from before #2141 opens its page's new place", async () => {
       "#/console/people": { nav: "people", section: "people" }, "#/console/signIn": { nav: "people", section: "signIn" },
       "#/console/policy": { nav: "settings", section: "policy" }, "#/console/readApi": { nav: "settings", section: "readApi" },
       "#/a/runtimes": { nav: "settings", section: "runtimes" }, "#/a/mcp": { nav: "settings", section: "mcp" },
-      "#/a/events": { nav: "status", section: "events" }, "#/a/achievements": { nav: "reports", section: "outcomes", query: "lens=me" },
-      "#/a/velocity": { nav: "reports", section: "outcomes", query: "lens=me" },
+      "#/a/events": { nav: "status", section: "events" }, "#/a/achievements": { nav: "reports", section: "achievements" },
+      "#/a/velocity": { nav: "reports", section: "velocity" },
       "#/a/tokens": { nav: "reports", section: "tokens", query: "lens=me" },
     };
     for (const [old, now] of Object.entries(moved)) {
@@ -125,8 +125,6 @@ test("an address from before #2141 opens its page's new place", async () => {
       assert.equal(r.isOldAddress(old), true, old);
     }
     assert.equal(r.usageAsked.value, "tokens", "Spend's Me lens opens on the pane the old address named");
-    r.parseRoute("#/a/velocity");
-    assert.equal(r.usageAsked.value, "velocity", "#/a/velocity opens Outcomes' Me lens on Velocity (#4598, #5280)");
     assert.equal(r.isOldAddress("#/reports/spend"), false);
     assert.equal(r.isOldAddress("#/machines/runtimes"), true, "Runtimes went to Status (#3631, #3998)");
     assert.equal(r.isOldAddress("#/machines/mcp"), true, "Connectors went to Settings ▸ You (#3632, #3998)");
@@ -199,7 +197,7 @@ test("Work's pages need no flag: every one is in the list and opens by its addre
   const f = await load("test/nav-entry.ts");
   const titles = () => f.pagesShown("work", true).map((p) => p.title);
   f.preferencesSaid({});
-  assert.deepEqual(titles(), ["Docs", "Messages", "Issues", "Autopilot", "Pull requests", "Releases", "Deploys"]);
+  assert.deepEqual(titles(), ["Docs", "Artifacts", "Messages", "Issues", "Next", "Pull requests", "Releases", "Deploys"]);
   assert.equal(f.sectionTitle("work"), "Work");
   assert.equal(f.sectionOf({ nav: "work", section: "pr", item: "github:a/b#1" }), "work");
   assert.equal(f.sectionOf({ nav: "work", section: "docs" }), "work");
@@ -207,6 +205,11 @@ test("Work's pages need no flag: every one is in the list and opens by its addre
   assert.deepEqual(f.pageCrumbs("work", "Messages"), [{ title: "Work", to: { nav: "work" } }, { title: "Messages" }]);
   assert.equal(f.openPage("reports", "stores", true).id, "stores", "Store sizes has no flag (#8901)");
   assert.equal(f.openPage("work", undefined, true).id, "next");
+});
+
+test("Work is one page with the tabs Next, Issues, Pull requests, Releases and Deploys (#10253)", () => {
+  assert.deepEqual(n.workTabPages().map((p) => p.title), ["Next", "Issues", "Pull requests", "Releases", "Deploys"]);
+  assert.deepEqual(n.workTabPages().map((p) => n.pageRoute("work", p).section), ["next", "issue", "pr", "release", "deploys"]);
 });
 
 test("a sidebar row's Open in New Tab opens its page, or chosen, the page the tab is at (#7255)", async () => {
@@ -218,4 +221,30 @@ test("a sidebar row's Open in New Tab opens its page, or chosen, the page the ta
   assert.ok(open.startsWith("/agents/?k=1#"), open);
   assert.notEqual(open, pageTabURL("work", issues, true, here));
   assert.equal(open, "/agents/?k=1" + (await load("src/route.ts")).routeHash({ nav: "work", section: "issue" }));
+});
+
+test("Reports is one page with the tabs Cost, Velocity, Cycle time and Achievements (#10254)", async () => {
+  const t = await load("src/model/reportTabs.ts");
+  assert.deepEqual(t.reportTabs.map(([, title]) => title), ["Cost", "Velocity", "Cycle time", "Achievements"]);
+  for (const [id] of t.reportTabs) assert.ok(n.navPages.reports.some((p) => p.id === id), id);
+  // Cost's own tabs are Cost; the three others are pages of their own, not rows in the list.
+  assert.equal(t.reportTabOf("tokens"), "spend");
+  assert.equal(t.reportTabOf("velocity"), "velocity");
+  assert.equal(t.inReportTabs("outcomes"), false);
+  assert.ok(n.pagesShown("reports", true).every((p) => !["velocity", "cycletime", "achievements"].includes(p.id) || p.tabOf));
+  // The tabs read the filter's project; a folder in no project is the person's own machines (#10223).
+  assert.deepEqual(t.tabScope("acme"), { kind: "project", project: "acme" });
+  assert.deepEqual(t.tabScope("folder:/a"), { kind: "me" });
+});
+
+test("the daily limit at the top of Cost is the person's, across projects (#10254)", async () => {
+  const t = await load("src/model/reportTabs.ts");
+  assert.equal(t.dailyLimit({}), undefined);
+  assert.equal(t.dailyLimit({ h: { limits: {}, today: { USD: 5 } } }), undefined);
+  const d = t.dailyLimit({ h: { limits: { daily: { amount: 40, currency: "USD" } }, today: { USD: 34 } } });
+  assert.equal(d.used, 0.85);
+  assert.match(d.value, /34.* of .*40/);
+  assert.match(d.left, /6.* left of .*40/);
+  const out = t.dailyLimit({ h: { limits: { daily: { amount: 40, currency: "USD" } }, today: { USD: 45 } } });
+  assert.match(out.left, /^Reached/);
 });

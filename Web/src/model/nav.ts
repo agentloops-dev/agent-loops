@@ -32,8 +32,10 @@ export type PageDraw =
   | { kind: "delivery" }
   | { kind: "work"; work: WorkKind }
   | { kind: "deploys" }
+  | { kind: "reportPane"; pane: "velocity" | "cycletime" | "achievements" }
   | { kind: "next" }
   | { kind: "docs" }
+  | { kind: "artifacts" }
   | { kind: "messages" }
   | { kind: "machine"; host: string }
   | { kind: "secrets" }
@@ -73,13 +75,15 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
   work: [
     // The folders' docs and the docs connectors' (#3321, spec 3319); #/work/docs/<ref> is a doc's page.
     { id: "docs", title: "Docs", group: "Work", draw: { kind: "docs" } },
+    // The project's published artifacts (#10252), on the list page pattern, as the Mac's Artifacts (#10017).
+    { id: "artifacts", title: "Artifacts", group: "Work", draw: { kind: "artifacts" } },
     // The messaging connectors' conversations (#4344), with a reply (#4345); #/work/messages/<key> is a conversation's.
     { id: "messages", title: "Messages", group: "Work", draw: { kind: "messages" } },
     ...workKinds.flatMap((k): NavPage[] => [
       { id: k, title: workKindTitle[k], group: "Work", draw: { kind: "work", work: k } },
       // Next (#5691) after Issues: the ready work in one order, with the reason for each place, from forge/next.
       ...k === "issue" ? [
-        { id: "next", title: "Autopilot", group: "Work", draw: { kind: "next" } } satisfies NavPage,
+        { id: "next", title: "Next", group: "Work", draw: { kind: "next" } } satisfies NavPage,
       ] : [],
       ...k === "release" ? [
         { id: "deploys", title: "Deploys", group: "Work", draw: { kind: "deploys" } } satisfies NavPage,
@@ -103,6 +107,11 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
         { id: "environments", title: "Environments", group: s.group, under: "delivery", draw: { kind: "delivery" } },
       ] satisfies NavPage[] : [],
     ]),
+    // Velocity, Cycle time and Achievements are Reports' tabs beside Cost (#10254), each a page with its own address. Their
+    // rows are not in the list: Cost's row stands for the tabs (tabOf).
+    { id: "velocity", title: "Velocity", group: "Cost", tabOf: "spend", draw: { kind: "reportPane", pane: "velocity" } },
+    { id: "cycletime", title: "Cycle time", group: "Cost", tabOf: "spend", draw: { kind: "reportPane", pane: "cycletime" } },
+    { id: "achievements", title: "Achievements", group: "Cost", tabOf: "spend", draw: { kind: "reportPane", pane: "achievements" } },
     // Multiplier and Usage went into the Me lens of Outcomes, Spend and Time (#5280): an old address opens there (movedReport).
     adminPage("audit", "Audit", "Records"),
   ],
@@ -184,6 +193,15 @@ export function openPage(section: NavSection, id: string | undefined, admin: boo
     ?? list.find((p) => admin === true || !p.admin) ?? list[0];
 }
 
+/** Work's tabs (#10253), in order, as the Mac's MainWindowWork.tabs (#10013): one page, each tab a page of Work with its own
+ * address (#/work/issue). Docs, Artifacts and Messages are the sidebar's rows, not tabs. */
+export const workTabs: readonly string[] = ["next", "issue", "pr", "release", "deploys"];
+
+/** Work's tabs as pages, in the tabs' order. */
+export function workTabPages(): NavPage[] {
+  return workTabs.flatMap((id) => navPages.work.filter((p) => p.id === id));
+}
+
 /** The page a section opens on when it is not its first: Settings, below the You group (#3998); Work's Issues, after Docs and
  * Messages (#5267). */
 const sectionHome: Partial<Record<NavSection, string>> = { settings: "settings", work: "next" };
@@ -233,7 +251,8 @@ export function movedReport(page: string, item: string | undefined): { nav: "rep
     // Usage and Multiplier were the person's own: they open in the Me lens, whatever lens was chosen last.
     case "usage": return { nav: "reports", section: "spend", query: meLens };
     // The Multiplier page took the Achievements page's place (#3990).
-    case "multiplier": case "achievements": return { nav: "reports", section: "outcomes", query: meLens };
+    // Achievements is a tab of Reports (#10254).
+    case "multiplier": case "achievements": return { nav: "reports", section: "achievements" };
     case "features": return { nav: "status", section: "features" };
     // Events left Reports ▸ Records for Status (#3998).
     case "events": return { nav: "status", section: "events" };
@@ -263,8 +282,9 @@ export function movedPage(app: "console" | "a", page: string | undefined): { nav
     // Worktrees (#3627) and resources (#3629) are on each machine's page now.
     case "worktrees": case "resources": return { nav: "machines", section: "machines" };
     case "events": return { nav: "status", section: page };
-    case "achievements": return { nav: "reports", section: "outcomes", query: meLens };
-    case "spending": case "tokens": case "time": case "velocity": return { nav: "reports", section: usageReport[page], usage: page, query: meLens };
+    case "achievements": case "velocity": return { nav: "reports", section: page };
+    case "cycletime": return { nav: "reports", section: "cycletime" };
+    case "spending": case "tokens": case "time": return { nav: "reports", section: usageReport[page], usage: page, query: meLens };
     default: return {};
   }
 }

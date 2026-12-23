@@ -20932,6 +20932,25 @@ export interface UserConnectorCall {
 }
 
 /**
+ * A one-time approval for one exact call to a user connector through the project leader (Ask
+ * policy). It names the acting identity, the tool and the destination. It is valid for that call
+ * alone. It holds no arguments or results.
+ */
+export interface UserConnectorCallApproval {
+  id: string;
+  connector: string;
+  /** The person whose interactive session made the call. */
+  caller: string;
+  /** The tool name. */
+  operation: string;
+  /** The canonical destination the call names, when it names one. */
+  destination?: string;
+  status: "pending" | "approved" | "denied" | "used" | "expired";
+  requested: WireDate;
+  decided?: WireDate;
+}
+
+/**
  * An owner-approved grant to call one user connector through the project leader machine. It binds
  * the project, the connector's entry revision on that machine, the callers, the operations and the
  * leader's key. It holds no credential. User connectors serve interactive sessions only.
@@ -20967,6 +20986,13 @@ export interface UserConnectorGrants {
   grants: UserConnectorGrant[];
   scope?: ProjectDeliveryScope;
   leader?: UserConnectorLease;
+  /**
+   * Why the leader refused calls lately, newest first. At most 64, none older than 90 days. Reasons
+   * only: no arguments, results or session names.
+   */
+  refusals?: UserConnectorRefusal[];
+  /** The newest call approvals, pending and past, at most 50. */
+  approvals?: UserConnectorCallApproval[];
 }
 
 /**
@@ -20983,6 +21009,47 @@ export interface UserConnectorLease {
   machine: string;
   generation: number;
   expiresAt: WireDate;
+}
+
+/**
+ * One call the project leader refused (#10276): when, which connector and tool, and the reason. It
+ * keeps no arguments, results or session.
+ */
+export interface UserConnectorRefusal {
+  at: WireDate;
+  connector: string;
+  tool?: string;
+  reason: UserConnectorRefusalReason;
+}
+
+/**
+ * ended: the grant ended. wrong-leader: this machine is not the leader, or the call is for another
+ * leader generation. not-allowed: the grant does not cover the caller or the tool. no-grant: no
+ * grant covers the call. other: the call was old, replayed or not from an interactive session.
+ */
+export type UserConnectorRefusalReason =
+  | "ended"
+  | "wrong-leader"
+  | "not-allowed"
+  | "no-grant"
+  | "other";
+
+/** From the leader machine: record a refused call (#10276). */
+export interface UserConnectorRefusalSet {
+  project: string;
+  connector: string;
+  tool?: string;
+  reason: UserConnectorRefusalReason;
+}
+
+/**
+ * projects/leaderCall: a sealed call to a user connector, signed by the calling machine for the
+ * leader machine. deliver.params is the text of one UserConnectorCall, as signed. The control plane
+ * checks its routing members and the caller, then hands it on unchanged. It cannot open the call
+ * and cannot change it.
+ */
+export interface UserConnectorRelay {
+  deliver: LockDelivery;
 }
 
 export interface UserConnectorReply {
@@ -22479,6 +22546,7 @@ export interface Methods {
   "artifact/write": { params: ArtifactWriteRequest; result: Empty };
   "artifacts/get": { params: ArtifactGet; result: ArtifactGot };
   "artifacts/getPolicy": { params: ArtifactPolicyAsk; result: ArtifactPolicyResult };
+  "artifacts/list": { params: ArtifactListAsk; result: ArtifactListPage };
   "artifacts/setPolicy": { params: ArtifactPolicySet; result: ArtifactPolicyResult };
   "attention/pending": { params: ProjectScope; result: AttentionPending };
   "audit/export": { params: AuditQuery; result: AuditExport };
@@ -22837,6 +22905,7 @@ export interface Methods {
   "projects/setConnector": { params: ProjectConnectorSet; result: ProjectConnectors };
   "projects/setRepository": { params: ProjectRepositorySet; result: Project };
   "projects/setSlot": { params: ProjectSlotSet; result: Project };
+  "projects/userGrants": { params: ProjectScope; result: UserConnectorGrants };
   "providers/add": { params: ProviderAdd; result: ProviderSummary };
   "providers/awsConnectCancel": { params: ProviderAWSConnectCancel; result: ProviderAWSAttempt };
   "providers/awsConnectCheck": { params: ProviderAWSConnectCheck; result: ProviderAWSAttempt };
@@ -24867,11 +24936,15 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UserAgentConfig: { required: [], optional: ["instructions", "personas", "skills"] },
   UserConnectorApproval: { required: ["key", "sig"], optional: [] },
   UserConnectorCall: { required: ["scope", "connector", "grant", "request", "generation", "caller", "leader", "sealed"], optional: [] },
+  UserConnectorCallApproval: { required: ["id", "connector", "caller", "operation", "status", "requested"], optional: ["destination", "decided"] },
   UserConnectorGrant: { required: ["id", "scope", "connector", "revision", "owner", "callers", "operations", "leader", "approval"], optional: ["expires"] },
   UserConnectorGrantSet: { required: ["project", "id", "revision"], optional: ["grant"] },
-  UserConnectorGrants: { required: ["revision", "grants"], optional: ["scope", "leader"] },
+  UserConnectorGrants: { required: ["revision", "grants"], optional: ["scope", "leader", "refusals", "approvals"] },
   UserConnectorLeader: { required: ["machine", "key"], optional: [] },
   UserConnectorLease: { required: ["machine", "generation", "expiresAt"], optional: [] },
+  UserConnectorRefusal: { required: ["at", "connector", "reason"], optional: ["tool"] },
+  UserConnectorRefusalSet: { required: ["project", "connector", "reason"], optional: ["tool"] },
+  UserConnectorRelay: { required: ["deliver"], optional: [] },
   UserConnectorReply: { required: ["request", "status"], optional: ["sealed", "message"] },
   UserEnvironment: { required: ["text"], optional: [] },
   UserPartHere: { required: ["part", "value"], optional: ["leftOut"] },

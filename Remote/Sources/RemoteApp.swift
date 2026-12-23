@@ -264,15 +264,11 @@ struct RemoteView: View {
 
     var body: some View {
         @Bindable var model = model
-        // The iPhone and compact iPad use tabs. A regular-width iPad uses the rail,
-        // the section's list, the chat and the inspector (#9240).
+        // A compact width (an iPhone) is the one sidebar as the first screen, each row pushing its
+        // page (#10257). A regular-width iPad has the sidebar beside the chat and the inspector.
         Group {
-            // No project (#9241): All Projects, or a new pairing with several projects and none
-            // picked yet. Projects, Machines and Status until a project is picked.
-            if model.showsNoProject {
-                RemoteNoProjectView()
-            } else if sizeClass == .compact {
-                RemotePhoneTabs { split }
+            if sizeClass == .compact {
+                split
             } else {
                 RemotePadColumns { detail }
             }
@@ -297,7 +293,14 @@ struct RemoteView: View {
             }
         }
         .onChange(of: compactColumn) { _, column in
-            if column == .sidebar, sizeClass == .compact { model.sidebarItem = nil }
+            if column == .sidebar, sizeClass == .compact {
+                model.sidebarItem = nil
+                model.padPage = nil
+            }
+        }
+        // A page row of the one sidebar (#10257) opens its page, as a pick does.
+        .onChange(of: model.padPage) { _, page in
+            if page != nil { compactColumn = .detail }
         }
         // Where this device is, told to the Mac on every change (021).
         .onChange(of: scenePhase, initial: true) { _, phase in model.scenePhase(phase, of: sceneID) }
@@ -325,7 +328,7 @@ struct RemoteView: View {
             // A PaperSheet with its own bar (#9234): Cancel top left, Create machine top right.
             NewMachineSheet(providers: model.machineProviders, provider: ask.provider, again: ask.again,
                             problem: ask.problem, choices: .init(loadProjects: { await model.machineProjects() }),
-                            defaultProject: model.showsNoProject ? nil : ProjectPick.wireProject(model.shownProject),
+                            defaultProject: ProjectPick.wireProject(model.shownProject),
                             showsMachineOptions: false, load: { await model.newMachineForm($0) }) { draft in
                 model.makeMachine(draft)
                 return nil
@@ -362,7 +365,7 @@ struct RemoteView: View {
     /// pushed over it; no tab bar is drawn over a pushed page (#9124).
     private var split: some View {
         NavigationSplitView(preferredCompactColumn: $compactColumn) {
-            RemoteSidebar()
+            RemotePhoneRoot()
         } detail: {
             detail
         }
@@ -477,10 +480,9 @@ struct RemoteActivityPage: View {
             RemoteStatusConnectors(personal: true)
         // A page of their own (#10054): This Mac's page has no Resources now.
         case .resources: ResourcesPage().staleBanner().paperGround()
-        case .runtimes: RuntimesView().paperGround()
-        case .secretsStatus: RemoteStatusSecretsPage(kind: .secrets).staleBanner().paperGround()
-        case .accountsStatus: RemoteStatusSecretsPage(kind: .accounts).staleBanner().paperGround()
-        case .environmentStatus: RemoteEnvironmentPage().staleBanner().paperGround()
+        case .runtimes, .secretsStatus, .accountsStatus, .environmentStatus:
+            // Pages of Settings now (#10260); a stale pick shows nothing and the sheet is the way in.
+            EmptyView()
         case .machine(let host): RemoteMachinePage(host: host).id(host).paperGround()
         case .achievements, .velocity, .cycletime:
             if let project = ProjectPick.wireProject(model.featuredProject), let name = model.shownProjectName {
@@ -489,15 +491,12 @@ struct RemoteActivityPage: View {
                 PageEmpty("Choose a project", icon: "folder", line: "Reports show one project at a time.")
             }
         case .spending:
-            if let project = model.shownProject, let name = model.shownProjectName, !model.showsNoProject {
+            if let project = model.shownProject, let name = model.shownProjectName {
                 RemoteProjectCostPage(project: project, name: name).id(project)
             } else {
                 NothingPickedPage()
             }
-        case .work:
-            if model.hasWorkProject {
-                WorkView(model: model).id(model.workLists.project?.id).staleBanner().paperGround()
-            }
+        case .work: RemoteWorkRoot()
         case .projectArtifact(let project, let ref, let name):
             if project == ProjectPick.wireProject(model.featuredProject) {
                 RemoteArtifactPage(project: project, ref: ref, name: name).id(item)

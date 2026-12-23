@@ -29,4 +29,33 @@ struct ConnectorToolWordsTests {
         #expect(level == [.ask, .off])
         #expect(PolicyLayersWords.ruleTitle("connectorTools") == "Connector tools")
     }
+
+    @Test func aUserGrantSaysWhyItIsRefusedNow() throws {
+        let grant = try JSONDecoder().decode(DaemonAPI.UserConnectorGrant.self, from: Data(
+            #"{"id":"g","connector":"notes","callers":["ann"],"operations":["read"],"leader":{"machine":"m1"}}"#.utf8))
+        #expect(ConnectorToolWords.userGrantLine(grant) == "Callers: ann · Tools: read")
+        func answer(_ leader: String?) throws -> DaemonAPI.UserConnectorGrants {
+            let body = leader.map { #","leader":{"machine":"\#($0)","generation":1}"# } ?? ""
+            return try JSONDecoder().decode(DaemonAPI.UserConnectorGrants.self, from: Data(
+                #"{"revision":1,"grants":[]\#(body)}"#.utf8))
+        }
+        #expect(ConnectorToolWords.userGrantRefusal(grant, in: try answer("m1")) == nil)
+        #expect(ConnectorToolWords.userGrantRefusal(grant, in: try answer(nil))?.contains("no leader machine") == true)
+        #expect(ConnectorToolWords.userGrantRefusal(grant, in: try answer("m2"))?.contains("another machine leads") == true)
+    }
+
+    @Test func aRefusedCallSaysWhyInPlainWords() throws {
+        let answer = try JSONDecoder().decode(DaemonAPI.UserConnectorGrants.self, from: Data(
+            #"{"revision":1,"grants":[],"refusals":[{"at":1800000000,"connector":"notes","tool":"read","reason":"ended"},{"at":1800000000,"connector":"notes","reason":"other"}]}"#.utf8))
+        let lines = (answer.refusals ?? []).map(ConnectorToolWords.userRefusalLine)
+        try #require(lines.count == 2)
+        #expect(lines[0].hasSuffix("notes · read · The grant had ended."))
+        #expect(lines[1].contains("not from a chat session"))
+    }
+
+    @Test func aCallApprovalNamesTheIdentityToolAndDestination() throws {
+        let approval = try JSONDecoder().decode(DaemonAPI.UserConnectorCallApproval.self, from: Data(
+            #"{"id":"a","connector":"mail","caller":"ann","operation":"send","destination":"bob@example.com","status":"pending","requested":788000000}"#.utf8))
+        #expect(ConnectorToolWords.callApprovalLine(approval) == "ann · send · bob@example.com · Waiting for your approval")
+    }
 }

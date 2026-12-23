@@ -459,6 +459,14 @@
       }
     },
     {
+      "name": "projects/leaderUserCall",
+      "x-capability": "projects.user-connector-calls/1",
+      "description": "A sealed call to one of the owner's user connectors, from another machine of the owner's lock, relayed by the control plane (#10246). Signed by a machine only. The leader opens it, checks the grant, generation and caller again, runs the tool and answers with a sealed reply. A call that started and did not finish is unknown.",
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/connections.schema.json#/definitions/UserConnectorCall" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/connections.schema.json#/definitions/UserConnectorReply" } }
+    },
+    {
       "name": "retention/changed",
       "x-capability": "retention/1",
       "x-notification": true,

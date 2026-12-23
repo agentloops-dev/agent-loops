@@ -67,6 +67,7 @@ var machineSigned = methodSet([]string{
 	"folders/sendFacts", "folders/sendPack", "folders/sendRead",
 	wire.CallConnectionsBotTake.Name, wire.CallConnectionsBotDrop.Name,
 	wire.CallSetupDeliver.Name,
+	wire.CallProjectsLeaderUserCall.Name,
 })
 
 // registerLockHello serves lock/hello, so the host says host.lock/3. A checked connection

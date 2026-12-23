@@ -5,11 +5,10 @@ import SwiftUI
 struct RemoteMachinesRoot: View {
     @Environment(RemoteModel.self) private var model
     @Environment(\.inPadPage) private var inPadPage
-    var allProjects = false
 
     var body: some View {
-        let project = allProjects ? nil : model.shownProject
-        RemoteMachinesList(project: project, allProjects: allProjects, isPadColumn: inPadPage)
+        let project = model.shownProject
+        RemoteMachinesList(project: project, isPadColumn: inPadPage)
             .id(project)
     }
 }
@@ -17,18 +16,20 @@ struct RemoteMachinesRoot: View {
 private struct RemoteMachinesList: View {
     @Environment(RemoteModel.self) private var model
     let project: ProjectWindowKey?
-    let allProjects: Bool
     let isPadColumn: Bool
     @State private var showsOthers = false
     @State private var readID: UUID?
     private var reading: Bool { readID != nil }
     @State private var failed = false
     @State private var readAt: Date?
+    @State private var find = ""
 
     var body: some View {
+        let query = find.trimmingCharacters(in: .whitespacesAndNewlines)
         let cards = model.people.open().map(RemoteNeedsYouCard.join)
         let groups = model.projectMachineGroups
-        let hosts = allProjects ? model.machines : groups.project
+        let match: (MachineRef) -> Bool = { query.isEmpty || model.machineName($0).localizedStandardContains(query) }
+        let hosts = groups.project.filter(match)
 
         List {
             if !cards.isEmpty {
@@ -39,19 +40,20 @@ private struct RemoteMachinesList: View {
             if failed, !model.isStale {
                 failure
             }
-            if hosts.isEmpty, readAt == nil, !failed {
+            if hosts.isEmpty, !query.isEmpty, !groups.project.isEmpty {
+                Text("No machines match.").appText(.supporting).foregroundStyle(Paper.tertiary)
+                    .listRowBackground(Color.clear)
+            } else if hosts.isEmpty, readAt == nil, !failed {
                 PageFirstLoad(.rows, reading: "Reading machines…")
             } else if hosts.isEmpty, !failed || readAt != nil {
                 empty
             } else if !hosts.isEmpty {
-                Section(allProjects ? "Machines" : "This project") { rows(hosts) }
+                Section("This project") { rows(hosts) }
             }
-            if allProjects {
-                makingRows
-            } else if !groups.others.isEmpty || !model.machinesMaking.isEmpty || model.machinesBeingMade > 0 {
+            if !groups.others.isEmpty || !model.machinesMaking.isEmpty || model.machinesBeingMade > 0 {
                 Section {
                     DisclosureGroup(isExpanded: $showsOthers) {
-                        rows(groups.others)
+                        rows(groups.others.filter(match))
                         makingRows
                     } label: {
                         PaperRow("Other machines",
@@ -68,6 +70,7 @@ private struct RemoteMachinesList: View {
             }
         }
         .remoteQuietRows()
+        .searchable(text: $find, prompt: "Find machines")
         .phoneRoot(PhoneTabs.Tab.machines.title)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -107,9 +110,9 @@ private struct RemoteMachinesList: View {
     private var empty: some View {
         let name = model.shownProjectName
         return PageEmpty(
-            allProjects ? "No machines" : name.map { "No machines in \($0)" } ?? "No machines in this project",
+            name.map { "No machines in \($0)" } ?? "No machines in this project",
             icon: PhoneTabs.Tab.machines.icon,
-            line: allProjects ? "Add a machine to run agents on it." : "Add a machine to run this project’s agents on it."
+            line: "Add a machine to run this project’s agents on it."
         ) {
             if !model.machineProviders.isEmpty {
                 Button("Add Machine…") { model.newMachine() }

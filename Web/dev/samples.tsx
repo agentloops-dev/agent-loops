@@ -9,6 +9,7 @@ import { Ask } from "../src/views/Ask";
 import { EntryRow } from "../src/views/chat/Rows";
 import { Icon } from "../src/views/Icon";
 import { LastUpdate } from "../src/views/LastUpdate";
+import { ListPage } from "../src/views/ListPage";
 import { MachinePicker } from "../src/views/MachinePicker";
 import { ProjectChoices } from "../src/views/NewMachineSheet";
 import { Alerts, ask, FieldNote, MessageBanner, Toast } from "../src/views/MessageKinds";
@@ -99,6 +100,14 @@ export const samples: Record<string, (state: string) => ComponentChild> = {
       {state === "answered" && <p class="answered" role="status">Answered on another device.</p>}
       {state === "inert" && <p class="answered" role="status">The session stopped before this was answered.</p>}
     </Ask>
+  ),
+  "List page": (state) => (
+    <ListPage title="Connectors" findPrompt="Find connectors" addTitle="Add Connector…" emptyMessage="No connectors in Example."
+      noMatchesMessage="No connectors match in Example." open={nothing} add={nothing} startFind={state === "no matches" ? "zzz" : ""}
+      rows={state === "rows" ? [
+        { id: "a", name: "github", kind: "http", state: "Works" },
+        { id: "b", name: "build", kind: "stdio · run in each session", state: "Sign in again" },
+      ] : []} />
   ),
   Section: () => <section aria-labelledby="gallery-section"><h3 class="section-head" id="gallery-section">Connection</h3><p>Connected to the build machine.</p></section>,
   Sheet: (state) => (

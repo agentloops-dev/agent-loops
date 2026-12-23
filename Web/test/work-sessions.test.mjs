@@ -42,7 +42,7 @@ test("starting work matches the full issue identity", () => {
 
 test("Work lists Releases after Pull requests", () => {
   // Docs and Messages are in Work since #5267.
-  assert.deepEqual(nav.navPages.work.map((p) => p.title), ["Docs", "Messages", "Issues", "Autopilot", "Pull requests", "Releases", "Deploys"]);
+  assert.deepEqual(nav.navPages.work.map((p) => p.title), ["Docs", "Artifacts", "Messages", "Issues", "Next", "Pull requests", "Releases", "Deploys"]);
   // Work ▸ Timeline was removed (#10003): its page is gone from the list.
   assert.equal(nav.openPage("work", "timeline", true).id, "next");
   // Work has no Milestones list now (#3878): an old #/work/milestone opens the Work default.

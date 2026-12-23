@@ -32,6 +32,7 @@ import { Capability } from "../protocol/capabilities.generated";
 import { storesID, type Section } from "../model/console";
 import { costTabs, usagePaneTitle, usagePanesOf } from "../model/nav";
 import { ActivityPageView } from "./Activity";
+import { dailyLimit, dailyLimitTitle, inReportTabs, tabScope } from "../model/reportTabs";
 import { MultiplierPage } from "./Multiplier";
 import { Choice } from "./Choice";
 import { StoreSizesPage } from "./StoreSizes";
@@ -774,6 +775,31 @@ function LensBar({ options, current, onPick }: { options: readonly ReportScopeOp
   );
 }
 
+/** The daily limit for all projects at the top of Cost (#10254, #8774): the person's, across every project, so the filter does
+ * not change it. Nothing with no daily money limit. */
+function DailyLimitCard({ store, down }: { store: Store; down: boolean }) {
+  useEffect(() => { if (!down) for (const host of store.hosts.value) void store.loadCost(host.id); }, [down, store.hosts.value.map((h) => h.id).join(" ")]);
+  const daily = dailyLimit(store.costs.value);
+  if (!daily) return null;
+  return (
+    <section class="daily-limit" aria-label={dailyLimitTitle}>
+      <h2 class="section-head">{dailyLimitTitle}</h2>
+      <progress aria-label={dailyLimitTitle} max={1} value={daily.used} />
+      <p>{daily.value}</p>
+      <p class={`quiet small${daily.used >= 0.8 ? " close" : ""}`}>{daily.left}</p>
+    </section>
+  );
+}
+
+/** Velocity, Cycle time and Achievements, Reports' tabs (#10254): the filter's project's, as the Mac's. The reads carry the
+ * project (ProjectScopedMethods). */
+export function ReportPane({ store, pane }: { store: Store; pane: "velocity" | "cycletime" | "achievements"; down: boolean }) {
+  // A new filter is a new page: it reads again for the project (as the Mac's).
+  const key = store.shownProject.value ?? "";
+  return pane === "achievements" ? <MultiplierPage key={key} store={store} inReports />
+    : <ActivityPageView key={key} store={store} page={pane} inReport />;
+}
+
 /** The pages with no lens: they are not about the work of a scope. */
 const noLens: ReadonlySet<string> = new Set(["saved", "features", storesID]);
 
@@ -792,7 +818,10 @@ export function ReportsPage({ store, section, down }: { store: Store; section: S
     // A control plane before scopes: Me, as Cost ▸ Reports has it.
     void store.link.call("reports/scopes", {}).then((r) => { scopes.value = r.scopes; admin.value = r.admin; }, () => { scopes.value = []; admin.value = false; });
   }, [down, changes]);
+  // Cost's pages read the filter's project (#10254, #10223): no lens bar, no lens in the address.
+  const tabbed = inReportTabs(section.id);
   const setLens = (lens: ReportScope) => {
+    if (tabbed) return;
     lastLens.value = lens;
     const r = route.value;
     replace({ ...r, query: lensQuery(r.query, lens) || undefined });
@@ -805,20 +834,22 @@ export function ReportsPage({ store, section, down }: { store: Store; section: S
   }, [view?.id, section.id]);
   // The lens stays when the person goes to another page: an address with none takes the last one chosen (#5279).
   const named = new URLSearchParams(route.value.query ?? "").has("lens");
-  useEffect(() => { if (!named && !view && lastLens.value.kind !== "me" && section.id !== "features" && section.id !== storesID) setLens(lastLens.value); }, [section.id]);
+  useEffect(() => { if (!tabbed && !named && !view && lastLens.value.kind !== "me" && section.id !== "features" && section.id !== storesID) setLens(lastLens.value); }, [section.id]);
   // Cost's Open Reports on the Mac (#4938) names the range in the address: #/reports/spend?range=month.
   const asked = rangeAsked(route.value.query);
   const initial = view ? { range: view.range, by: viewBy(view) } : asked ? { range: asked } : undefined;
   const list = scopes.value ?? [];
-  const wanted = scopeKey(lensAsked(route.value.query));
+  const shown = store.shownProject.value;
+  const wanted = scopeKey(tabbed ? tabScope(shown) : lensAsked(route.value.query));
   // A lens the person cannot see is not offered: the page shows Me.
   const option = list.find((o) => scopeKey(o.scope) === wanted) ?? list.find((o) => o.scope.kind === "me") ?? list[0];
-  useEffect(() => { lensName.value = option?.scope.kind === "project" && section.id !== "features" && section.id !== storesID ? option.name : undefined; return () => { lensName.value = undefined; }; }, [option?.name, option && scopeKey(option.scope)]);
-  const bar = !noLens.has(section.id) && list.length > 0;
-  const lens = option?.scope;
+  useEffect(() => { lensName.value = !tabbed && option?.scope.kind === "project" && section.id !== "features" && section.id !== storesID ? option.name : undefined; return () => { lensName.value = undefined; }; }, [option?.name, option && scopeKey(option.scope)]);
+  const bar = !tabbed && !noLens.has(section.id) && list.length > 0;
+  const lens = tabbed ? tabScope(shown) : option?.scope;
   return (
     <>
       {bar && <LensBar options={list} current={option ? scopeKey(option.scope) : "me"} onPick={setLens} />}
+      {costTabs.some(([id]) => id === section.id) && <DailyLimitCard store={store} down={down} />}
       {costTabs.some(([id]) => id === section.id) && (
         <div class="tabs" role="tablist" aria-label="Cost">
           {costTabs.map(([id, title]) => (
@@ -839,7 +870,7 @@ export function ReportsPage({ store, section, down }: { store: Store; section: S
         : section.id === "adoption" ? <AdoptionPane key={`${view?.id ?? ""}:${wanted}`} store={store} scope={lens} initial={initial} />
         : section.id === "statement" ? <StatementPane key={wanted} store={store} scope={lens} lensName={option?.name ?? "Me"} />
         : <ReportsPane key={`${section.id}:${view?.id ?? asked ?? ""}:${wanted}`} metric={section.id === "tokens" ? "tokens" : "cost"} store={store} runtimeName={runtimeNameIn(store)} scope={lens} seesMore={list.length > 1} initial={initial} />)}
-      {scopes.value !== null && (!lens || lens.kind === "me") && usagePanesOf(section.id).length > 0 && <YoursPart key={section.id} store={store} section={section.id} />}
+      {scopes.value !== null && !tabbed && (!lens || lens.kind === "me") && usagePanesOf(section.id).length > 0 && <YoursPart key={section.id} store={store} section={section.id} />}
     </>
   );
 }

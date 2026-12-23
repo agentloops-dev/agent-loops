@@ -77,6 +77,7 @@ struct RemotePadColumns<Detail: View>: View {
             if fits { list.over = false }
         }
         .sheet(isPresented: $showsSettings) { RemoteSettings() }
+        .onChange(of: model.settingsDestination) { _, asked in if asked != nil { showsSettings = true } }
     }
 
     private static var sizes: PadColumns.Sizes { PadColumns.Sizes(

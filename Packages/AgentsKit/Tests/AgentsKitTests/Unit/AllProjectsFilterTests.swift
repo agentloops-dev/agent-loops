@@ -50,6 +50,17 @@ struct AllProjectsFilterTests {
         #expect(AllProjectsFilter.active(.project("p-light"), in: groups, newest: harbor.main.key, name: name) == .project("p-light"))
     }
 
+    /// The newest session's folder costs a pass over every session, so a settled filter never asks (#10267).
+    @Test func theNewestSessionIsAskedOnlyWhenTheFilterIsNotSettled() {
+        let groups = [harbor, lighthouse]
+        var asked = 0
+        func newest() -> FolderKey? { asked += 1; return harbor.main.key }
+        _ = AllProjectsFilter.active(.project("p-light"), in: groups, newest: newest(), name: name)
+        #expect(asked == 0)
+        _ = AllProjectsFilter.active(.project("p-gone"), in: groups, newest: newest(), name: name)
+        #expect(asked == 1)
+    }
+
     /// A gone or no project: the newest session's project, else the first by name (#10223).
     @Test func aGoneOrNoProjectFallsBackToTheNewestSessionsThenTheFirstByName() {
         let groups = [lighthouse, harbor, loose]

@@ -822,6 +822,7 @@ public extension DaemonAPI {
                 Row(Method.providersSetGroup, params: ProviderGroup.self, result: Empty.self, kind: .controlRequest),
                 // Projects, the record that folders join (#2317): a folder's Project.
                 Row("artifacts/get", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
+                Row("artifacts/list", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 Row("artifacts/getPolicy", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 Row("artifacts/setPolicy", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 Row(Method.projectsList, params: Empty.self, result: ProjectList.self, kind: .controlRequest),
@@ -829,6 +830,7 @@ public extension DaemonAPI {
                 Row("projects/connectors", params: ProjectScope.self, result: ProjectConnectors.self, kind: .controlRequest),
                 Row("projects/setActionGrant", params: ConnectorActionGrantSet.self, result: ConnectorActionGrants.self, kind: .controlRequest),
                 Row("projects/setConnector", params: ProjectConnectorSet.self, result: ProjectConnectors.self, kind: .controlRequest),
+                Row("projects/userGrants", params: ProjectScope.self, result: UserConnectorGrants.self, kind: .controlRequest),
                 Row(Method.projectsSet, params: ProjectSet.self, result: Project.self, kind: .controlRequest),
                 Row(Method.projectsSetSlot, params: ProjectSlotSet.self, result: Project.self, kind: .controlRequest),
                 Row(Method.projectsSetBoards, params: ProjectBoardsSet.self, result: Project.self, kind: .controlRequest),

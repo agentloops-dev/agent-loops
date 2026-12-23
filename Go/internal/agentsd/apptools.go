@@ -43,6 +43,7 @@ type appGrant struct {
 	sessions         map[string]chan struct{} // Mcp-Session-Id → closed when the session ends
 	projectGitHub    http.Handler
 	configuredForges map[string]http.Handler
+	userConnectors   map[string]*userConnectorTools // the owner's user connectors offered here (#10247)
 }
 
 type appToolsState struct {
@@ -234,6 +235,20 @@ func (d *Daemon) mcpServersFor(id wire.UUID) []sdk.McpServer {
 		d.noteStartSecrets(id, entries)
 		entries = d.secretProxySwapped(entries, port, token, id)
 		servers = append(servers, d.hostedSwapped(entries, port, token, a.RuntimeID)...)
+		// The owner's user connectors through the project leader, under any name not already taken (#10247).
+		taken := map[string]bool{appServerName: true, "github": true}
+		for _, s := range servers {
+			if s.Http != nil {
+				taken[s.Http.Name] = true
+			}
+			if s.Stdio != nil {
+				taken[s.Stdio.Name] = true
+			}
+		}
+		for i := range entries {
+			taken[entries[i].name] = true
+		}
+		servers = append(servers, d.userConnectorServersFor(a, port, token, taken)...)
 	}
 	return servers
 }
@@ -297,6 +312,10 @@ func (d *Daemon) serveAppTools(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasPrefix(r.URL.Path, configuredProjectForgeMCPPath) {
 		d.serveConfiguredProjectForgeMCP(w, r)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, userConnectorMCPPath) {
+		d.serveUserConnectorMCP(w, r)
 		return
 	}
 	if r.URL.Path == githubCredentialPath {

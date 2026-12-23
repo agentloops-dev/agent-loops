@@ -66,7 +66,6 @@ test("a project's clones on two machines are one source, said by the project's n
   ]);
   // A connector is under the project of the folder whose mcp.json adds it.
   assert.equal(rows[2].project.id, "p1");
-  assert.deepEqual(d.docsProjects(rows), [{ id: "p1", name: "Agents app" }]);
   const one = d.docsGroups([mac, studio], "updated", "", projectOf, "p1");
   assert.deepEqual(one.map((g) => g.key), ["project:p1", "mcp:confluence", "mcp:notion"]);
   // The clone's README is the same ref as the Mac's, so it is there once, the Mac's.

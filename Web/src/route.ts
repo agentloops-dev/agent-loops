@@ -200,7 +200,7 @@ function sectionHash(r: Route): string {
  * again as its new place. */
 export function isOldAddress(hash: string): boolean {
   return /^#\/?(console|a|setup)(\/|$)/.test(hash) || /^#\/?machines\/(runtimes|mcp)$/.test(hash)
-    || /^#\/?reports\/(events|value|usage|multiplier|achievements|features)(\/|\?|$)/.test(hash) || /^#\/?(docs|messages)(\/|$)/.test(hash)
+    || /^#\/?reports\/(events|value|usage|multiplier|features)(\/|\?|$)/.test(hash) || /^#\/?(docs|messages)(\/|$)/.test(hash)
     || /^#\/?(settings|status)\/(secrets|accounts|environment)$/.test(hash) || /^#\/?status\/runtimes$/.test(hash) || /^#\/?work\/timeline(\/|\?|$)/.test(hash);
 }
 
