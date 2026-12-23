@@ -21587,6 +21587,13 @@ type UserConnectorCallApproval struct {
 	Decided *Date `json:"decided,omitzero"`
 }
 
+// projects/recordCallApproval: the project leader machine writes a call approval for a user connector call that needs Ask, and later marks it used or expired. A new approval is pending. The leader cannot approve or deny: that is the owner's. The answer is the approval as the project's record holds it, so the leader sees a decision made while it asked.
+type UserConnectorCallApprovalRecord struct {
+	Project string `json:"project"`
+
+	Approval UserConnectorCallApproval `json:"approval"`
+}
+
 // An owner-approved grant to call one user connector through the project leader machine. It binds the project, the connector's entry revision on that machine, the callers, the operations and the leader's key. It holds no credential. User connectors serve interactive sessions only.
 type UserConnectorGrant struct {
 	ID string `json:"id"`
