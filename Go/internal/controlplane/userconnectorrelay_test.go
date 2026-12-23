@@ -14,7 +14,7 @@ func TestTheRelayRoutesACallOnlyToTheCurrentLeaderWithALiveGrant(t *testing.T) {
 	state.UserGrants = append(state.UserGrants, grant)
 	call := wire.UserConnectorCall{Scope: grant.Scope, Connector: "mail", Grant: grant.ID, Request: "r1", Generation: 4, Caller: "h-caller", Leader: "h-leader"}
 	now := s.now()
-	if why := userCallRoute(&state, &call, now); why != "" {
+	if why, _ := userCallRoute(&state, &call, now); why != "" {
 		t.Fatal(why)
 	}
 	for name, change := range map[string]func(*wire.UserConnectorCall){
@@ -26,18 +26,22 @@ func TestTheRelayRoutesACallOnlyToTheCurrentLeaderWithALiveGrant(t *testing.T) {
 	} {
 		c := call
 		change(&c)
-		if userCallRoute(&state, &c, now) == "" {
-			t.Errorf("%s: the call was routed", name)
+		if why, reason := userCallRoute(&state, &c, now); why == "" || reason == "" {
+			t.Errorf("%s: the call was routed or has no reason to keep", name)
 		}
 	}
 	// A revoked grant is gone from the record: a call that waited for it stops.
 	revoked := state
 	revoked.UserGrants = nil
-	if userCallRoute(&revoked, &call, now) == "" {
-		t.Error("a revoked grant routed a call")
+	if _, reason := userCallRoute(&revoked, &call, now); reason != wire.UserConnectorRefusalReasonNoGrant {
+		t.Errorf("a revoked grant: reason %q", reason)
 	}
-	if userCallRoute(&state, &call, now.Add(time.Hour)) == "" {
-		t.Error("an ended lease routed a call")
+	// No current leader is recorded as such (#10310).
+	if _, reason := userCallRoute(&state, &call, now.Add(time.Hour)); reason != wire.UserConnectorRefusalReasonNoLeader {
+		t.Errorf("an ended lease: reason %q", reason)
+	}
+	if _, reason := userCallRoute(&state, &wire.UserConnectorCall{Scope: call.Scope, Connector: "mail", Grant: grant.ID, Generation: 3, Leader: "h-leader"}, now); reason != wire.UserConnectorRefusalReasonWrongLeader {
+		t.Errorf("another generation: reason %q", reason)
 	}
 }
 

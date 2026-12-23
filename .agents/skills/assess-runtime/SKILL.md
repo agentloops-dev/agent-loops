@@ -82,6 +82,28 @@ party's tool call only by the shape of the runtime's ACP updates (`Go/internal/a
 As of 2026-10-06: Claude walked (running, then done); Codex, Copilot and OpenCode covered by
 the shape tests from the #186 probe's wire lines, not run live.
 
+### A user connector's tools/list_changed (#10309), by hand
+
+The daemon's user connector servers send `notifications/tools/list_changed` on their event
+stream (GET) when a grant or the leader changes (#10306). Whether a runtime acts on it is a
+property of the runtime, so check it with a stand-in server, not a leader. On a scratch root
+(`launch.sh --no-window --real-runtimes`, codex and opencode installed with `runtimes/install`):
+
+1. `listchanged-server.py PORT LOG one` serves one tool, `one`, in the shape of the daemon's
+   servers, and logs each request. Put it in the scratch folder's `.agents/mcp.json` as
+   `{"mcpServers": {"lcserver": {"type": "http", "url": "http://127.0.0.1:PORT/mcp"}}}` and approve it.
+2. `listchanged-check.py ROOT RUNTIME FOLDER LOG PORT` starts the runtime, has it list and call
+   `one`, hold in a shell loop, then adds `two`, withdraws `one` and sends the notice, and has it call both:
+   in one turn, so a runtime that starts again between turns cannot pass by accident
+   (`--next-turn` makes the change between two turns instead).
+3. **Passes** when the server's log shows `GET stream opened`, `sent list_changed` and a new
+   `tools/list`, and the agent called `two` and found `one` gone.
+
+As of 2026-12-23: Claude and OpenCode pass (stream open, list again within the second);
+Grok opens no stream and its model kept the old list in the turn (a new turn connects again and
+lists `two`); Codex not checked, its account was out of credit until 2026-12-26 (#10309).
+The daemon says so for Grok in the `status` tool's description (`ignoresListChanged`).
+
 ## How it is scored
 
 Every call an agent makes to the app's tools is kept by the daemon, as it answered it, in

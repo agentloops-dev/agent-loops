@@ -7904,6 +7904,11 @@ export interface ForgeImage {
  * token goes only to its own hosts, and to none after a hop through a host that the person chose.
  */
 export interface ForgeImageRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   url: string;
   show?: string[];
 }
@@ -20979,6 +20984,13 @@ export interface UserConnectorGrant {
   callers: string[];
   /** The tool names that may be called. */
   operations: string[];
+  /**
+   * Where a call may act (#10295): `sentry:<organisation>` (every project of it),
+   * `sentry:<organisation>/<project>`, or `betterstack:<monitor id>`. A call must name a
+   * destination in this list in its arguments. Empty means the grant names none, and the
+   * connector's own limits apply.
+   */
+  destinations?: string[];
   leader: UserConnectorLeader;
   /**
    * The machines of the callers other than the owner that the owner approves, with their keys. The
@@ -21055,13 +21067,17 @@ export interface UserConnectorRefusal {
  * ended: the grant ended. wrong-leader: this machine is not the leader, or the call is for another
  * leader generation. not-allowed: the grant does not cover the caller or the tool. no-grant: no
  * grant covers the call. other: the call was old, replayed or not from an interactive session.
+ * no-leader: the relay found no current leader machine for the project (#10310). leader-offline:
+ * the leader machine was offline, so the relay did not send the call (#10310).
  */
 export type UserConnectorRefusalReason =
   | "ended"
   | "wrong-leader"
   | "not-allowed"
   | "no-grant"
-  | "other";
+  | "other"
+  | "no-leader"
+  | "leader-offline";
 
 /** From the leader machine: record a refused call (#10276). */
 export interface UserConnectorRefusalSet {
@@ -22741,14 +22757,17 @@ export interface Methods {
   "forge/next": { params: ForgeNextRequest; result: ForgeNext };
   "forge/plan": { params: ForgePlanRequest; result: ForgePlan };
   "forge/priority": { params: ForgePriorityRequest; result: ForgeDone };
+  "forge/projectAddChild": { params: ForgeAddChildRequest; result: ForgeDone };
   "forge/projectApprove": { params: ForgeApproveRequest; result: ForgeDone };
   "forge/projectAssign": { params: ForgeAssignRequest; result: ForgeDone };
+  "forge/projectBlockedBy": { params: ForgeBlockedByRequest; result: ForgeDone };
   "forge/projectCancelAutoMerge": { params: ForgeNodeRequest; result: ForgeDone };
   "forge/projectChecks": { params: ForgeChecksRequest; result: ForgeChecks };
   "forge/projectClose": { params: ForgeCloseRequest; result: ForgeDone };
   "forge/projectComment": { params: ForgeCommentRequest; result: ForgeDone };
   "forge/projectDiff": { params: ForgeNodeRequest; result: ForgeDiff };
   "forge/projectHold": { params: ForgeHoldRequest; result: ForgeDone };
+  "forge/projectImage": { params: ForgeImageRequest; result: ForgeImage };
   "forge/projectIssue": { params: ForgeItemRequest; result: ForgeItemDetail };
   "forge/projectIssues": { params: ForgeListRequest; result: ForgeList };
   "forge/projectLabel": { params: ForgeLabelRequest; result: ForgeDone };
@@ -22756,6 +22775,7 @@ export interface Methods {
   "forge/projectList": { params: ForgeListAllRequest; result: ForgeListAll };
   "forge/projectLog": { params: ForgeLogRequest; result: ForgeLog };
   "forge/projectMerge": { params: ForgeMergeRequest; result: ForgeDone };
+  "forge/projectPlan": { params: ForgePlanRequest; result: ForgePlan };
   "forge/projectPriority": { params: ForgePriorityRequest; result: ForgeDone };
   "forge/projectPull": { params: ForgeItemRequest; result: ForgeItemDetail };
   "forge/projectPulls": { params: ForgeListRequest; result: ForgeList };
@@ -24010,7 +24030,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ForgeIds: { required: ["at", "nodes"], optional: ["nextPageCursor"] },
   ForgeIdsRequest: { required: ["source", "kinds"], optional: ["project", "states", "pageCursor"] },
   ForgeImage: { required: ["mimeType", "data"], optional: ["keep"] },
-  ForgeImageRequest: { required: ["url"], optional: ["show"] },
+  ForgeImageRequest: { required: ["url"], optional: ["project", "show"] },
   ForgeItem: { required: ["node", "title", "state", "labels", "assignees", "updatedAt", "comments"], optional: ["stateReason", "status", "url", "folder", "author", "authorAvatar", "milestone", "milestoneDue", "priority", "priorityName", "onHold", "createdAt", "closedAt", "draft", "checks", "review", "mergeable", "autoMerge", "headRef", "baseRef", "mergedBy", "mergeCommit", "parent", "level", "feature", "progress", "standing"] },
   ForgeItemDetail: { required: ["item", "body", "comments"], optional: ["executor", "viewer", "cursor", "checks", "reviewThreads", "filesChanged", "additions", "deletions", "commits", "reviewers", "closes", "head", "mergeMethods", "start", "transitions", "actions", "priorityOptions", "children", "linkedPulls", "events"] },
   ForgeItemRequest: { required: ["node"], optional: ["project", "cursor"] },
@@ -24969,7 +24989,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UserConnectorCall: { required: ["scope", "connector", "grant", "request", "generation", "caller", "leader", "sealed"], optional: [] },
   UserConnectorCallApproval: { required: ["id", "connector", "caller", "operation", "status", "requested"], optional: ["destination", "decided"] },
   UserConnectorCallApprovalRecord: { required: ["project", "approval"], optional: [] },
-  UserConnectorGrant: { required: ["id", "scope", "connector", "revision", "owner", "callers", "operations", "leader", "approval"], optional: ["members", "expires"] },
+  UserConnectorGrant: { required: ["id", "scope", "connector", "revision", "owner", "callers", "operations", "leader", "approval"], optional: ["destinations", "members", "expires"] },
   UserConnectorGrantSet: { required: ["project", "id", "revision"], optional: ["grant"] },
   UserConnectorGrants: { required: ["revision", "grants"], optional: ["scope", "leader", "refusals", "approvals"] },
   UserConnectorLeader: { required: ["machine", "key"], optional: [] },

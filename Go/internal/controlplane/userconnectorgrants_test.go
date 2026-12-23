@@ -122,6 +122,17 @@ func TestUserConnectorGrantsListTheNewestCallApprovals(t *testing.T) {
 	}
 }
 
+func TestTheRelayReasonsAreKeptInTheRefusalList(t *testing.T) {
+	t.Parallel()
+	s, project, _ := userGrantFixture()
+	for _, reason := range []wire.UserConnectorRefusalReason{wire.UserConnectorRefusalReasonNoLeader, wire.UserConnectorRefusalReasonLeaderOffline} {
+		project = withUserRefusal(project, s.now(), &wire.UserConnectorRefusalSet{Project: "project", Connector: "mail", Reason: reason})
+		if got := s.userConnectorGrants(project).Refusals[0]; got.Reason != reason || got.Tool != nil {
+			t.Fatalf("%+v", got)
+		}
+	}
+}
+
 func TestAGrantNamesAMachineAndKeysForEachCallerOtherThanTheOwner(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
@@ -183,5 +194,52 @@ func TestAMachineThatAGrantNamesMayRelayACallButAnotherMayNot(t *testing.T) {
 	other.Grant = "another"
 	if s.canCallProjectConnectors("k-1", project, &other) {
 		t.Error("a call under another grant was taken")
+	}
+}
+
+// #10307: a machine of another member reads the owner's lock and the grants only when a grant
+// names that very machine for its own person.
+func TestOnlyAMachineAGrantNamesMayReadTheOwnersLockAndItsGrants(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	s := p.s
+	_, project, grant := userGrantFixture()
+	kim, lee, sam := "kim", "lee", "sam"
+	must(t, s.records.SaveHost(t.Context(), records.MachineRecord{ID: "k-1", Name: "K", Platform: "macOS arm64", Owner: &kim}))
+	must(t, s.records.SaveHost(t.Context(), records.MachineRecord{ID: "k-2", Name: "K2", Platform: "macOS arm64", Owner: &kim}))
+	must(t, s.records.SaveHost(t.Context(), records.MachineRecord{ID: "l-1", Name: "L", Platform: "macOS arm64", Owner: &lee}))
+	must(t, s.records.SaveHost(t.Context(), records.MachineRecord{ID: "s-1", Name: "S", Platform: "macOS arm64", Owner: &sam}))
+	grant.Callers = []string{"sam", "kim"}
+	grant.Members = []wire.UserConnectorMember{{Person: "kim", Machine: "k-1", Key: make([]byte, 65), SealingKey: make([]byte, 65)}}
+	state := *project.Events
+	state.UserGrants = []wire.UserConnectorGrant{grant}
+	project.Events = &state
+	for host, want := range map[string]bool{"k-1": true, "k-2": false, "l-1": false, "s-1": false, "nobody": false} {
+		if got := s.namedMember(host, project); got != want {
+			t.Errorf("%s: namedMember is %v, want %v", host, got, want)
+		}
+	}
+	if grantNamesMachine(&grant, "k-1", "lee") || !grantNamesMachine(&grant, "k-1", "kim") {
+		t.Error("a grant names a machine for the wrong person")
+	}
+}
+
+func TestAGrantNamesOnlyWellFormedDestinations(t *testing.T) {
+	t.Parallel()
+	s, project, grant := userGrantFixture()
+	with := func(destinations ...string) error {
+		g := grant
+		g.Destinations = destinations
+		return s.userConnectorGrantShape(project, &wire.UserConnectorGrantSet{Project: "project", ID: g.ID, Grant: &g})
+	}
+	for _, ok := range [][]string{nil, {"sentry:acme"}, {"sentry:acme/web", "betterstack:42"}} {
+		if err := with(ok...); err != nil {
+			t.Errorf("%v: %v", ok, err)
+		}
+	}
+	for _, bad := range [][]string{{""}, {"sentry:"}, {"sentry:a/b/c"}, {"betterstack:abc"}, {"github:acme"}, slices.Repeat([]string{"sentry:acme"}, userGrantDestinationsMost+1)} {
+		if with(bad...) == nil {
+			t.Errorf("%v: the grant was taken", bad)
+		}
 	}
 }

@@ -83,6 +83,8 @@ export function userRefusalReason(reason: string): string {
     case "wrong-leader": return "This machine was not the project leader.";
     case "not-allowed": return "The grant did not cover that caller or tool.";
     case "no-grant": return "No grant covered the call.";
+    case "no-leader": return "The project had no leader machine.";
+    case "leader-offline": return "The leader machine was offline.";
     default: return "The call was old, sent twice, or not from a chat session.";
   }
 }

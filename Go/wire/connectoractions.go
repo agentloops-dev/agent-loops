@@ -24,8 +24,19 @@ func ConfiguredProjectReleaseForge(provider string) bool {
 	return provider == "gitlab" || provider == "forgejo"
 }
 
-// ConfiguredProjectPlanFieldForge names the forges whose priority and on hold Work writes through the project.
+// ConfiguredProjectPlanFieldForge names the forges whose priority, on hold, children and blockers Work writes through the project
+// (GitLab and Bitbucket then refuse a child or a blocker, as the machine path does).
 func ConfiguredProjectPlanFieldForge(provider string) bool {
+	return provider == "gitlab" || provider == "forgejo" || provider == "bitbucket"
+}
+
+// ConfiguredProjectPlanReadForge names the forges whose plan (an issue's children and blockers) Work reads through the project.
+func ConfiguredProjectPlanReadForge(provider string) bool {
+	return provider == "gitlab" || provider == "forgejo"
+}
+
+// ConfiguredProjectImageForge names the forges whose images (attachments and avatars) Work reads through the project.
+func ConfiguredProjectImageForge(provider string) bool {
 	return provider == "gitlab" || provider == "forgejo" || provider == "bitbucket"
 }
 
@@ -112,7 +123,8 @@ func ProjectForgeActionScope(provider, operation string, request json.RawMessage
 			operation == CallForgeApprove.Name || operation == CallForgeRequestChanges.Name || operation == CallForgeAssign.Name ||
 			operation == CallForgeMerge.Name || operation == CallForgeRerun.Name ||
 			operation == CallForgeCancelAutoMerge.Name || operation == CallForgeReady.Name ||
-			operation == CallForgePriority.Name || operation == CallForgeHold.Name,
+			operation == CallForgePriority.Name || operation == CallForgeHold.Name ||
+			operation == CallForgeAddChild.Name || operation == CallForgeBlockedBy.Name,
 	}}
 	switch operation {
 	case CallForgeChecks.Name:
@@ -123,6 +135,8 @@ func ProjectForgeActionScope(provider, operation string, request json.RawMessage
 		return action, !ProjectIssueTracker(provider)
 	case CallForgeReleases.Name:
 		return action, ConfiguredProjectReleaseForge(provider)
+	case CallForgeImage.Name:
+		return action, ConfiguredProjectImageForge(provider)
 	case CallForgeRelease.Name:
 		var release ForgeReleaseRequest
 		if !ConfiguredProjectReleaseForge(provider) || json.Unmarshal(request, &release) != nil {
@@ -137,7 +151,7 @@ func ProjectForgeActionScope(provider, operation string, request json.RawMessage
 	case CallForgeIssue.Name, CallForgePull.Name, CallForgeComment.Name, CallForgeLabels.Name, CallForgeLabel.Name, CallForgeClose.Name,
 		CallForgeApprove.Name, CallForgeRequestChanges.Name, CallForgeAssign.Name, CallForgeDiff.Name, CallForgeLog.Name,
 		CallForgeMerge.Name, CallForgeRerun.Name, CallForgeCancelAutoMerge.Name, CallForgeReady.Name,
-		CallForgePriority.Name, CallForgeHold.Name:
+		CallForgePriority.Name, CallForgeHold.Name, CallForgeAddChild.Name, CallForgeBlockedBy.Name, CallForgePlan.Name:
 		item := projectForgeActionItem(provider, operation, request)
 		if item == "" {
 			return action, false
@@ -197,8 +211,10 @@ func projectForgeOperationAllowsItem(provider, operation, kind string) bool {
 		return ConfiguredProjectForge(provider)
 	case CallForgeAssign.Name:
 		return ConfiguredProjectAssignmentForge(provider)
-	case CallForgePriority.Name, CallForgeHold.Name:
+	case CallForgePriority.Name, CallForgeHold.Name, CallForgeAddChild.Name, CallForgeBlockedBy.Name:
 		return kind == "issue" && ConfiguredProjectPlanFieldForge(provider)
+	case CallForgePlan.Name:
+		return kind == "issue" && ConfiguredProjectPlanReadForge(provider)
 	case CallForgeDiff.Name, CallForgeLog.Name:
 		return kind == "pr" && ConfiguredProjectForgeReadsPullDetails(provider, operation)
 	case CallForgeMerge.Name, CallForgeRerun.Name, CallForgeCancelAutoMerge.Name, CallForgeReady.Name:
@@ -251,6 +267,14 @@ func GitHubActionToolName(operation string) string {
 		return "set_priority"
 	case CallForgeHold.Name:
 		return "set_hold"
+	case CallForgeAddChild.Name:
+		return "add_sub_issue"
+	case CallForgeBlockedBy.Name:
+		return "set_blocked_by"
+	case CallForgePlan.Name:
+		return "read_plan"
+	case CallForgeImage.Name:
+		return "read_image"
 	case CallForgeReleases.Name:
 		return "list_releases"
 	case CallForgeRelease.Name:

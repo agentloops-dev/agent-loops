@@ -8109,6 +8109,9 @@ type ForgeImage struct {
 
 // forge/image (#4009): the url of an image on a forge page. Only a forge's own image hosts (for GitHub: github.com's user-attachments and repo assets, and user-images, private-user-images, raw and avatars on githubusercontent.com), the hosts that the person allowed (imageHosts/list) and those in show are read; another host is the failure imageBlocked, with ImageBlocked as its data. A chosen host that is not at a public address is the failure imageNotPublic (#7139). An image that is not there (404), is not a PNG, JPEG, GIF or WebP image, or is too big is the failure imageUnusable (#7276): reading it again does not help. show (#7138) is the exact hosts that the person accepts for this one read, at most 6, from the person's own clients only. The forge's token goes only to its own hosts, and to none after a hop through a host that the person chose.
 type ForgeImageRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	URL string `json:"url"`
 
 	Show []string `json:"show,omitzero"`
@@ -21613,6 +21616,9 @@ type UserConnectorGrant struct {
 	// The tool names that may be called.
 	Operations []string `json:"operations"`
 
+	// Where a call may act (#10295): `sentry:<organisation>` (every project of it), `sentry:<organisation>/<project>`, or `betterstack:<monitor id>`. A call must name a destination in this list in its arguments. Empty means the grant names none, and the connector's own limits apply.
+	Destinations []string `json:"destinations,omitzero"`
+
 	Leader UserConnectorLeader `json:"leader"`
 
 	// The machines of the callers other than the owner that the owner approves, with their keys. The leader trusts such a machine's key only because the owner's signature names it. Each caller other than the owner needs one.
@@ -21688,7 +21694,7 @@ type UserConnectorRefusal struct {
 	Reason UserConnectorRefusalReason `json:"reason"`
 }
 
-// ended: the grant ended. wrong-leader: this machine is not the leader, or the call is for another leader generation. not-allowed: the grant does not cover the caller or the tool. no-grant: no grant covers the call. other: the call was old, replayed or not from an interactive session.
+// ended: the grant ended. wrong-leader: this machine is not the leader, or the call is for another leader generation. not-allowed: the grant does not cover the caller or the tool. no-grant: no grant covers the call. other: the call was old, replayed or not from an interactive session. no-leader: the relay found no current leader machine for the project (#10310). leader-offline: the leader machine was offline, so the relay did not send the call (#10310).
 type UserConnectorRefusalReason string
 
 const UserConnectorRefusalReasonEnded UserConnectorRefusalReason = "ended"
@@ -21696,6 +21702,8 @@ const UserConnectorRefusalReasonWrongLeader UserConnectorRefusalReason = "wrong-
 const UserConnectorRefusalReasonNotAllowed UserConnectorRefusalReason = "not-allowed"
 const UserConnectorRefusalReasonNoGrant UserConnectorRefusalReason = "no-grant"
 const UserConnectorRefusalReasonOther UserConnectorRefusalReason = "other"
+const UserConnectorRefusalReasonNoLeader UserConnectorRefusalReason = "no-leader"
+const UserConnectorRefusalReasonLeaderOffline UserConnectorRefusalReason = "leader-offline"
 
 // From the leader machine: record a refused call (#10276).
 type UserConnectorRefusalSet struct {
