@@ -13,6 +13,8 @@ import (
 )
 
 var projectForgeMethods = map[string]string{
+	"forge/projectAddChild":        "forge/add-child",
+	"forge/projectBlockedBy":       "forge/blocked-by",
 	"forge/projectApprove":         "forge/approve",
 	"forge/projectAssign":          "forge/assign",
 	"forge/projectCancelAutoMerge": "forge/cancel-auto-merge",
@@ -145,6 +147,10 @@ func projectForgeNoReply(operation string) error {
 		return fail(storeUnavailable, "The forge executor did not confirm whether it set the priority.")
 	case wire.CallForgeHold.Name:
 		return fail(storeUnavailable, "The forge executor did not confirm whether it changed the hold.")
+	case wire.CallForgeAddChild.Name:
+		return fail(storeUnavailable, "The forge executor did not confirm whether it added the child.")
+	case wire.CallForgeBlockedBy.Name:
+		return fail(storeUnavailable, "The forge executor did not confirm whether it changed the blockers.")
 	case wire.CallForgeMerge.Name:
 		return fail(storeUnavailable, "The forge executor did not confirm whether it requested a merge.")
 	case wire.CallForgeRerun.Name:
@@ -175,7 +181,8 @@ func (s *Service) routeProjectWork(ctx context.Context, project *records.Project
 		operation == wire.CallForgeApprove.Name || operation == wire.CallForgeRequestChanges.Name || operation == wire.CallForgeAssign.Name ||
 		operation == wire.CallForgeDiff.Name || operation == wire.CallForgeLog.Name || operation == wire.CallForgeMerge.Name || operation == wire.CallForgeRerun.Name ||
 		operation == wire.CallForgeCancelAutoMerge.Name || operation == wire.CallForgeReady.Name ||
-		operation == wire.CallForgePriority.Name || operation == wire.CallForgeHold.Name {
+		operation == wire.CallForgePriority.Name || operation == wire.CallForgeHold.Name ||
+		operation == wire.CallForgeAddChild.Name || operation == wire.CallForgeBlockedBy.Name {
 		return projectForgeDestination{}, "", notFound(method)
 	}
 	repository, err := projectForgeRepository(project, scope, operation)

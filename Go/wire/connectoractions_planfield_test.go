@@ -7,7 +7,7 @@ import (
 
 func TestProjectForgePriorityAndHoldAreGrantedWritesOnIssues(t *testing.T) {
 	t.Parallel()
-	for _, operation := range []string{CallForgePriority.Name, CallForgeHold.Name} {
+	for _, operation := range []string{CallForgePriority.Name, CallForgeHold.Name, CallForgeAddChild.Name, CallForgeBlockedBy.Name} {
 		issue, _ := json.Marshal(ForgeHoldRequest{Node: LineageNode{Kind: "issue", Ref: "gitlab:issue:group/repo#4"}})
 		use, ok := ProjectForgeActionScope("gitlab", operation, issue)
 		if !ok || !use.Operation.Writes || use.Item == nil || *use.Item != "issue:4" {
@@ -23,7 +23,12 @@ func TestProjectForgePriorityAndHoldAreGrantedWritesOnIssues(t *testing.T) {
 			}
 		}
 	}
-	if GitHubActionToolName(CallForgePriority.Name) == GitHubActionToolName(CallForgeHold.Name) {
-		t.Fatal("priority and hold share a tool name")
+	names := map[string]bool{}
+	for _, operation := range []string{CallForgePriority.Name, CallForgeHold.Name, CallForgeAddChild.Name, CallForgeBlockedBy.Name} {
+		name := GitHubActionToolName(operation)
+		if name == "" || names[name] {
+			t.Fatalf("%s shares or lacks a tool name: %q", operation, name)
+		}
+		names[name] = true
 	}
 }

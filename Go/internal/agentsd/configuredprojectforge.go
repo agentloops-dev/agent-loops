@@ -79,6 +79,8 @@ func (d *Daemon) runConfiguredProjectForge(ctx context.Context, folder string, d
 		return d.configuredProjectForgeAssign(ctx, forge, call, check)
 	case wire.CallForgePriority.Name, wire.CallForgeHold.Name:
 		return d.configuredProjectForgePlanField(ctx, forge, call, check)
+	case wire.CallForgeAddChild.Name, wire.CallForgeBlockedBy.Name:
+		return d.configuredProjectForgePlanWrite(ctx, forge, call, check)
 	case wire.CallForgeApprove.Name, wire.CallForgeRequestChanges.Name:
 		return d.configuredProjectForgeReview(ctx, forge, call, check)
 	case wire.CallForgeDiff.Name, wire.CallForgeLog.Name:
