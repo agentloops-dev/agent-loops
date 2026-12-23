@@ -298,7 +298,7 @@ struct AllProjectsWindow: View {
         if pick == .allWorkflows { return MainWindowWorkflows.title }
         if pick == .spending { return MainWindowReports.title }
         if pick == .allArtifacts { return MainWindowArtifactsPage.title }
-        return agent?.title ?? (locked == nil ? AllProjectsSidebar.title : filterName)
+        return agent?.title ?? filterName
     }
 
     /// Whether the pick is a page that the project filter serves, not a session.
