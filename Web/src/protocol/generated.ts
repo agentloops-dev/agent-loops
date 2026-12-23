@@ -20989,6 +20989,18 @@ export interface UserConnectorCallApprovalRecord {
 }
 
 /**
+ * projects/decideUserCall (#10285): the project owner approves or denies one pending call approval,
+ * by the call's ID. The approval is for that exact call alone. A session cannot decide: only a
+ * client signed in as the owner.
+ */
+export interface UserConnectorCallDecision {
+  project: string;
+  /** The call approval's ID, which is the call's ID. */
+  id: string;
+  decision: "approved" | "denied";
+}
+
+/**
  * An owner-approved grant to call one user connector through the project leader machine. It binds
  * the project, the connector's entry revision on that machine, the callers, the operations and the
  * leader's key. It holds no credential. User connectors serve interactive sessions only.
@@ -23025,6 +23037,7 @@ export interface Methods {
   "processes/list": { params: Empty; result: ProcessesState };
   "projects/actionGrants": { params: ProjectScope; result: ConnectorActionGrants };
   "projects/connectors": { params: ProjectScope; result: ProjectConnectors };
+  "projects/decideUserCall": { params: UserConnectorCallDecision; result: UserConnectorGrants };
   "projects/list": { params: Empty; result: ProjectList };
   "projects/remove": { params: ProjectRequest; result: Empty };
   "projects/set": { params: ProjectSet; result: Project };
@@ -25072,6 +25085,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UserConnectorCall: { required: ["scope", "connector", "grant", "request", "generation", "caller", "leader", "sealed"], optional: [] },
   UserConnectorCallApproval: { required: ["id", "connector", "caller", "operation", "status", "requested"], optional: ["destination", "decided"] },
   UserConnectorCallApprovalRecord: { required: ["project", "approval"], optional: [] },
+  UserConnectorCallDecision: { required: ["project", "id", "decision"], optional: [] },
   UserConnectorGrant: { required: ["id", "scope", "connector", "revision", "owner", "callers", "operations", "leader", "approval"], optional: ["destinations", "members", "expires"] },
   UserConnectorGrantApprove: { required: ["project", "connector", "operations"], optional: ["members", "expires"] },
   UserConnectorGrantSet: { required: ["project", "id", "revision"], optional: ["grant"] },

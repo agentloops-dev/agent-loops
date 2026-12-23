@@ -21615,6 +21615,16 @@ type UserConnectorCallApprovalRecord struct {
 	Approval UserConnectorCallApproval `json:"approval"`
 }
 
+// projects/decideUserCall (#10285): the project owner approves or denies one pending call approval, by the call's ID. The approval is for that exact call alone. A session cannot decide: only a client signed in as the owner.
+type UserConnectorCallDecision struct {
+	Project string `json:"project"`
+
+	// The call approval's ID, which is the call's ID.
+	ID string `json:"id"`
+
+	Decision string `json:"decision"`
+}
+
 // An owner-approved grant to call one user connector through the project leader machine. It binds the project, the connector's entry revision on that machine, the callers, the operations and the leader's key. It holds no credential. User connectors serve interactive sessions only.
 type UserConnectorGrant struct {
 	ID string `json:"id"`

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
@@ -22,6 +23,7 @@ import (
 const (
 	callApprovalPending  = "pending"
 	callApprovalApproved = "approved"
+	callApprovalDenied   = "denied"
 	callApprovalUsed     = "used"
 	callApprovalExpired  = "expired"
 )
@@ -116,4 +118,53 @@ func changeCallApproval(state *records.ProjectEventState, owner string, a *wire.
 	}
 	state.UserCallApprovals = list
 	return &add, true, nil
+}
+
+// decideUserCall is projects/decideUserCall (#10285): the project owner approves or denies one
+// pending call approval. The route is the owner's client alone (callerPerson), and a machine
+// reaches only recordCallApproval, so a session cannot decide its own call. Only a pending
+// approval takes a decision, once, and an approval past the leader's wait is expired already.
+func (s *Service) decideUserCall(ctx context.Context, owner string, request *wire.UserConnectorCallDecision) (wire.UserConnectorGrants, error) {
+	var answer wire.UserConnectorGrants
+	if !wire.ValidProjectID(request.Project) || request.ID == "" || len(request.ID) > userGrantFieldBytesMost ||
+		(request.Decision != callApprovalApproved && request.Decision != callApprovalDenied) {
+		return answer, fail(invalidParams, "Give the project, the call approval's ID and approved or denied.")
+	}
+	err := store.RetryConflicts(5, errors.New("project call approvals changed during the decision"), func() error {
+		project, err := s.records.ChangeProject(ctx, request.Project, func(project *records.Project) (*records.Project, error) {
+			if project == nil || project.Events == nil || !s.canEditProjectConnectors(project, owner, false) {
+				return nil, fail(notInProject, "Only the project owner can decide a call approval.")
+			}
+			state := *project.Events
+			if err := decideCallApproval(&state, request, s.now()); err != nil {
+				return nil, err
+			}
+			out := *project
+			out.Events = &state
+			return &out, nil
+		})
+		if err == nil && project != nil {
+			answer = s.userConnectorGrants(project)
+		}
+		return err
+	})
+	return answer, err
+}
+
+// decideCallApproval puts the owner's decision on a pending approval in state, once.
+func decideCallApproval(state *records.ProjectEventState, request *wire.UserConnectorCallDecision, now time.Time) error {
+	i := slices.IndexFunc(state.UserCallApprovals, func(x wire.UserConnectorCallApproval) bool { return x.ID == request.ID })
+	if i < 0 {
+		return fail(invalidParams, "No call approval has this ID.")
+	}
+	have := state.UserCallApprovals[i]
+	if have.Status != callApprovalPending {
+		return fail(invalidParams, "This call approval is %s, so it cannot be decided.", have.Status)
+	}
+	have.Status = request.Decision
+	decided := wire.DateOf(now)
+	have.Decided = &decided
+	state.UserCallApprovals = slices.Clone(state.UserCallApprovals)
+	state.UserCallApprovals[i] = have
+	return nil
 }

@@ -232,6 +232,7 @@ var own = methodSet(
 	"pool/set",
 	"projects/actionGrants",
 	"projects/connectors",
+	"projects/decideUserCall",
 	"projects/list",
 	"projects/remove",
 	"projects/sessions",
@@ -487,7 +488,7 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.projectForgeMethod(ctx, method, params, from)
 	case wire.CallProjectsActionGrants.Name, wire.CallProjectsSetActionGrant.Name:
 		return m.connectorGrantMethod(ctx, method, params, from)
-	case wire.CallProjectsUserGrants.Name, wire.CallProjectsSetUserGrant.Name:
+	case wire.CallProjectsUserGrants.Name, wire.CallProjectsSetUserGrant.Name, wire.CallProjectsDecideUserCall.Name:
 		return m.userConnectorGrantMethod(ctx, method, params, from)
 	case "projects/connectors", "projects/setConnector", "projects/list", "projects/set", "projects/remove", "projects/setSlot", "projects/setBoards", "projects/setRepository", "projects/sessions":
 		return m.projectsMethod(ctx, method, params, from)

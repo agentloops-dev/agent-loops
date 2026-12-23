@@ -3,6 +3,7 @@ package controlplane
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -73,5 +74,35 @@ func TestACallApprovalNeedsAGrantTheOwnerAndAnotherCallsIDIsRefused(t *testing.T
 	if userCallApprovalShape(&wire.UserConnectorCallApproval{ID: "r\n", Connector: "m", Caller: "c", Operation: "o"}) ||
 		userCallApprovalShape(&wire.UserConnectorCallApproval{ID: strings.Repeat("x", 300), Connector: "m", Caller: "c", Operation: "o"}) {
 		t.Fatal("a malformed approval has a shape")
+	}
+}
+
+func TestTheOwnerDecidesAPendingApprovalOnceAndOnlyThatOne(t *testing.T) {
+	t.Parallel()
+	_, project, grant := userGrantFixture()
+	state := *project.Events
+	state.UserGrants = []wire.UserConnectorGrant{grant}
+	a := callApprovalFixture(callApprovalPending)
+	if _, _, err := changeCallApproval(&state, "sam", &a); err != nil {
+		t.Fatal(err)
+	}
+	decide := func(id, decision string) error {
+		return decideCallApproval(&state, &wire.UserConnectorCallDecision{Project: "project", ID: id, Decision: decision}, time.Now())
+	}
+	if err := decide("other", callApprovalApproved); err == nil {
+		t.Fatal("an unknown call was decided")
+	}
+	if err := decide("r1", callApprovalDenied); err != nil || state.UserCallApprovals[0].Status != callApprovalDenied || state.UserCallApprovals[0].Decided == nil {
+		t.Fatalf("%+v %v", state.UserCallApprovals, err)
+	}
+	// A decided approval is final: it cannot be turned into an approval afterwards.
+	if err := decide("r1", callApprovalApproved); err == nil || state.UserCallApprovals[0].Status != callApprovalDenied {
+		t.Fatalf("a denied approval was changed: %+v %v", state.UserCallApprovals, err)
+	}
+	// The leader's own writes cannot approve: a new approval is pending and the leader cannot decide.
+	b := callApprovalFixture(callApprovalApproved)
+	b.ID = "r2"
+	if _, _, err := changeCallApproval(&state, "sam", &b); err == nil {
+		t.Fatal("the leader approved its own call")
 	}
 }

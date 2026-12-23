@@ -305,10 +305,17 @@ struct ProjectConnectorGrants: View {
             if let approvals = userGrants?.approvals, !approvals.isEmpty {
                 Text(ConnectorToolWords.callApprovalsTitle).appText(.fine).fontWeight(.semibold)
                 ForEach(approvals) { approval in
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(approval.connector).fontWeight(.semibold)
-                        Text(ConnectorToolWords.callApprovalLine(approval)).appText(.fine)
-                            .foregroundStyle(approval.status == "pending" ? SharedInk.warning : .secondary)
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(approval.connector).fontWeight(.semibold)
+                            Text(ConnectorToolWords.callApprovalLine(approval)).appText(.fine)
+                                .foregroundStyle(approval.status == "pending" ? SharedInk.warning : .secondary)
+                        }
+                        Spacer()
+                        if approval.status == "pending" {
+                            Button("Approve") { decideCall(id: approval.id, approved: true) }.disabled(busy)
+                            Button("Deny") { decideCall(id: approval.id, approved: false) }.disabled(busy)
+                        }
                     }
                 }
             }
@@ -544,6 +551,23 @@ struct ProjectConnectorGrants: View {
                 if person == memberID { memberMachines = read.machines }
             } catch {
                 failure = ReportValueWords.sentence(error)
+            }
+        }
+    }
+
+    /// Approve or deny one pending call approval, for that exact call (#10285).
+    private func decideCall(id: String, approved: Bool) {
+        busy = true
+        failure = nil
+        Task {
+            defer { busy = false }
+            do {
+                userGrants = try await client.call("projects/decideUserCall",
+                    DaemonAPI.UserConnectorCallDecision(project: project, id: id, approved: approved),
+                    returning: DaemonAPI.UserConnectorGrants.self)
+            } catch {
+                failure = ReportValueWords.sentence(error)
+                userGrants = try? await client.call("projects/userGrants", ["project": project], returning: DaemonAPI.UserConnectorGrants.self)
             }
         }
     }

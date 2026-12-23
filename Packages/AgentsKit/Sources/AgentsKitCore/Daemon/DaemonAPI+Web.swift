@@ -836,6 +836,7 @@ public extension DaemonAPI {
                 Row(Method.projectsList, params: Empty.self, result: ProjectList.self, kind: .controlRequest),
                 Row("projects/actionGrants", params: ProjectScope.self, result: ConnectorActionGrants.self, kind: .controlRequest),
                 Row("projects/connectors", params: ProjectScope.self, result: ProjectConnectors.self, kind: .controlRequest),
+                Row("projects/decideUserCall", params: UserConnectorCallDecision.self, result: UserConnectorGrants.self, kind: .controlRequest),
                 Row("projects/setActionGrant", params: ConnectorActionGrantSet.self, result: ConnectorActionGrants.self, kind: .controlRequest),
                 Row("projects/setConnector", params: ProjectConnectorSet.self, result: ProjectConnectors.self, kind: .controlRequest),
                 Row("projects/setUserGrant", params: UserConnectorGrantSet.self, result: UserConnectorGrants.self, kind: .controlRequest),

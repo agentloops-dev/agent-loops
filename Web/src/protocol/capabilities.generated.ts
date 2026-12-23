@@ -1113,6 +1113,7 @@ export const ControlCapabilities: Readonly<Record<string, Capability>> = {
   "projects/chatQuestion": Capability.projectsChatQuestions1,
   "projects/checkAction": Capability.projectsConnectorActions1,
   "projects/connectors": Capability.projectsConnectors1,
+  "projects/decideUserCall": Capability.projectsUserConnectorApprovals1,
   "projects/joined": Capability.projects1,
   "projects/leaderCall": Capability.projectsUserConnectorCalls1,
   "projects/list": Capability.projects1,
