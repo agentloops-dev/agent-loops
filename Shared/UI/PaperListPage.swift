@@ -129,7 +129,7 @@ struct PaperListPage<ID: Hashable, Link: View, Top: View>: View {
         .toolbar {
             if let add {
                 ToolbarItem(placement: .primaryAction) {
-                    Button(action: add) { Label(addTitle, systemImage: "plus") }
+                    Button(action: add) { Label(addTitle, icon: "plus") }
                 }
             }
         }
