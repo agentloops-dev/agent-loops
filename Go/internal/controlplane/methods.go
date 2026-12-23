@@ -1739,6 +1739,9 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 	case wire.CallBusProjectLease.Name, wire.CallBusProjectPolls.Name, wire.CallBusProjectCommit.Name,
 		wire.CallBusProjectSubscribe.Name, wire.CallWorkflowsSyncProjectEvents.Name:
 		return m.hostProjectEvents(ctx, host, method, params)
+	case wire.CallProjectsRecordUserRefusal.Name:
+		// The project leader says it refused a call to a user connector (#10276).
+		return m.hostRecordUserRefusal(ctx, host, params)
 	case wire.CallProjectsUserGrants.Name:
 		// A machine of the project's owner reads the grants before it calls a user connector (#10246).
 		scope, err := require[wire.ProjectScope](params, "ProjectScope")
@@ -2372,4 +2375,12 @@ func (m *Methods) hostProjectEvents(ctx context.Context, host, method string, pa
 	default:
 		return nil, fail(methodNotFound, "This is not a project connector method.")
 	}
+}
+
+func (m *Methods) hostRecordUserRefusal(ctx context.Context, host string, params json.RawMessage) (any, error) {
+	request, err := require[wire.UserConnectorRefusalSet](params, "UserConnectorRefusalSet")
+	if err != nil {
+		return nil, err
+	}
+	return wire.Empty{}, m.s.recordUserConnectorRefusal(ctx, host, &request)
 }

@@ -81,4 +81,23 @@ public enum ConnectorToolWords {
         }
         return nil
     }
+
+    public static let userRefusalsTitle = "Calls the leader refused"
+
+    /// Why the leader refused a call, in the words of the record's reason.
+    public static func userRefusalReason(_ reason: String) -> String {
+        switch reason {
+        case "ended": "The grant had ended."
+        case "wrong-leader": "This machine was not the project leader."
+        case "not-allowed": "The grant did not cover that caller or tool."
+        case "no-grant": "No grant covered the call."
+        default: "The call was old, sent twice, or not from a chat session."
+        }
+    }
+
+    /// One refused call's line: the connector and tool, the reason and the day.
+    public static func userRefusalLine(_ refusal: DaemonAPI.UserConnectorRefusal) -> String {
+        let name = refusal.tool.map { "\(refusal.connector) · \($0)" } ?? refusal.connector
+        return "\(refusal.at.formatted(.iso8601.year().month().day())) · \(name) · \(userRefusalReason(refusal.reason))"
+    }
 }

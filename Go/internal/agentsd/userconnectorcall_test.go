@@ -264,6 +264,45 @@ func TestTheCallerChecksTheGrantTheLeaderAndTheResult(t *testing.T) {
 	}
 }
 
+func TestTheLeaderRecordsWhyItRefusedACall(t *testing.T) {
+	r := newUserCallRig(t)
+	var mu sync.Mutex
+	var got []wire.UserConnectorRefusalSet
+	r.d.userCalls.record = func(_ context.Context, set *wire.UserConnectorRefusalSet) error {
+		mu.Lock()
+		defer mu.Unlock()
+		got = append(got, *set)
+		return nil
+	}
+	r.call(t, "a", func(_ *wire.UserConnectorCall, b *userconnector.Body) { b.Tool = "delete" })
+	r.call(t, "b", func(c *wire.UserConnectorCall, _ *userconnector.Body) { c.Generation = 6 })
+	r.call(t, "c", func(c *wire.UserConnectorCall, _ *userconnector.Body) { c.Grant = "nope" })
+	r.mu.Lock()
+	past := wire.DateOf(time.Now().Add(-time.Hour))
+	r.grants.Grants[0].Expires = &past
+	r.mu.Unlock()
+	r.call(t, "d", nil)
+	r.mu.Lock()
+	r.grants.Leader.Machine = "h-2"
+	r.mu.Unlock()
+	r.call(t, "e", nil)
+	want := []wire.UserConnectorRefusalReason{wire.UserConnectorRefusalReasonNotAllowed, wire.UserConnectorRefusalReasonWrongLeader,
+		wire.UserConnectorRefusalReasonNoGrant, wire.UserConnectorRefusalReasonEnded, wire.UserConnectorRefusalReasonWrongLeader}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(got) != len(want) {
+		t.Fatalf("%d refusals recorded, want %d: %+v", len(got), len(want), got)
+	}
+	for i, reason := range want {
+		if got[i].Reason != reason || got[i].Project != "p1" || got[i].Connector != "mail" {
+			t.Errorf("refusal %d: %+v, want %s", i, got[i], reason)
+		}
+	}
+	if r.ran.Load() != 0 {
+		t.Fatalf("%d refused calls ran", r.ran.Load())
+	}
+}
+
 // #10246: the relay carries the call signed for the leader and nothing in the clear.
 func TestTheCallGoesToTheControlPlaneSignedForTheLeaderAndSealed(t *testing.T) {
 	r := newUserCallRig(t)

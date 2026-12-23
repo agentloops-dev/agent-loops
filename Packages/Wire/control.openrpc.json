@@ -7045,6 +7045,14 @@
       }
     },
     {
+      "name": "projects/recordUserRefusal",
+      "description": "On the machine channel, the project leader records a call to a user connector it refused. The control plane keeps the newest 64 for 90 days.",
+      "x-capability": "projects.user-connectors/1",
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/connections.schema.json#/definitions/UserConnectorRefusalSet" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/core.schema.json#/definitions/Empty" } }
+    },
+    {
       "name": "projects/remove",
       "x-capability": "projects/1",
       "tags": [
