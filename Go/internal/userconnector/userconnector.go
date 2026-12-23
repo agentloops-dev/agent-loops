@@ -62,6 +62,9 @@ type Body struct {
 	// Tool is the connector's tool name. Arguments are its JSON arguments.
 	Tool      string          `json:"tool"`
 	Arguments json.RawMessage `json:"arguments,omitempty"`
+	// List asks for the tools the grant names, with their descriptions and input schemas (#10305),
+	// in place of running one. Tool is empty then.
+	List bool `json:"list,omitempty"`
 	// Person and Kind name the caller. Session is the interactive session's ID.
 	Person  string `json:"person"`
 	Kind    string `json:"kind"`
@@ -114,12 +117,11 @@ func CheckGrant(state *machinelock.State, g *wire.UserConnectorGrant, now time.T
 	return nil
 }
 
-// Covers says whether g lets person's interactive session call tool of connector at its
-// revision, at leader generation of a project scope. When g names destinations, the arguments
-// must name one of them (#10295).
-func Covers(g *wire.UserConnectorGrant, scope wire.ProjectDeliveryScope, connector, revision, person, tool string, arguments json.RawMessage) bool {
+// CoversList says whether g lets person's interactive session use connector at its revision in a
+// project scope. A call also needs its tool in g's operations; a list gets only the tools g names.
+func CoversList(g *wire.UserConnectorGrant, scope wire.ProjectDeliveryScope, connector, revision, person string) bool {
 	return g.Scope == scope && g.Connector == connector && g.Revision == revision &&
-		slices.Contains(g.Callers, person) && slices.Contains(g.Operations, tool) && DestinationsCover(g.Destinations, arguments)
+		slices.Contains(g.Callers, person)
 }
 
 // callAD is the associated data of a sealed call: every routing member the relay reads, and
@@ -206,7 +208,8 @@ func OpenCallFrom(state *machinelock.State, private []byte, call *wire.UserConne
 		return nil, nil, err
 	}
 	var body Body
-	if json.Unmarshal(raw, &body) != nil || body.Tool == "" {
+	if json.Unmarshal(raw, &body) != nil || (body.Tool == "") == !body.List {
+		// A call names a tool, or asks for the list and names none.
 		return nil, nil, errors.New("it is not a sealed call")
 	}
 	return &body, key, nil
@@ -320,7 +323,11 @@ func (c *LeaderCheck) Admit(call *wire.UserConnectorCall, body *Body, revision s
 	}
 	for i := range c.Grants {
 		g := &c.Grants[i]
-		if g.ID != call.Grant || !Covers(g, call.Scope, call.Connector, revision, body.Person, body.Tool, body.Arguments) ||
+		covers := CoversList(g, call.Scope, call.Connector, revision, body.Person)
+		if covers && !body.List {
+			covers = slices.Contains(g.Operations, body.Tool) && DestinationsCover(g.Destinations, body.Arguments)
+		}
+		if g.ID != call.Grant || !covers ||
 			g.Leader.Machine != c.Machine || !bytes.Equal(g.Leader.Key, c.Key) || g.Owner != c.State.Person {
 			continue
 		}

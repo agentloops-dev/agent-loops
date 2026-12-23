@@ -3,6 +3,7 @@ package agentsd
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -57,6 +59,10 @@ type userCallState struct {
 	waiting int
 	// run is how the leader runs a tool. The default uses the owner's hosted server.
 	run func(ctx context.Context, connector, tool string, arguments json.RawMessage) (result json.RawMessage, started bool, err error)
+	// send carries a sealed call when its caller gives none. The default is the control plane's relay.
+	send func(context.Context, *wire.UserConnectorCall) (wire.UserConnectorReply, error)
+	// list is how the leader reads a tool list of a connector. The default asks the owner's hosted server.
+	list func(ctx context.Context, connector string) (tools []json.RawMessage, err error)
 	// revision is the digest of a connector's entry here. The default reads the owner's mcp.json.
 	revision func(connector string) string
 	// level is the effective level of a tool. The default reads the owner's policy layers.
@@ -133,11 +139,14 @@ func (d *Daemon) leaderUserCall(ctx context.Context, call *wire.UserConnectorCal
 	if len(sealing) == 0 {
 		return unavailable(call, "The calling machine is not in this lock, and the owner's grant does not name it.")
 	}
-	release, why := d.userCallStart(ctx, state, me, call, body, callerKey)
+	release, grant, why := d.userCallStart(ctx, state, me, call, body, callerKey)
 	if why != "" {
 		return unavailable(call, why)
 	}
 	defer release()
+	if body.List {
+		return d.leaderUserList(ctx, signer, sealing, call, grant)
+	}
 	started, result, err := d.runUserCall(ctx, call, body)
 	if err != nil {
 		reply := wire.UserConnectorReply{Request: call.Request, Status: userconnector.Outcome(started, err)}
@@ -161,13 +170,13 @@ func (d *Daemon) leaderUserCall(ctx context.Context, call *wire.UserConnectorCal
 // at that moment. A tool whose level is Ask waits for the owner's decision first, without a
 // place, and is checked again after it. why is empty when the call may start; release then
 // gives its place back.
-func (d *Daemon) userCallStart(ctx context.Context, state *machinelock.State, me string, call *wire.UserConnectorCall, body *userconnector.Body, callerKey []byte) (release func(), why string) {
+func (d *Daemon) userCallStart(ctx context.Context, state *machinelock.State, me string, call *wire.UserConnectorCall, body *userconnector.Body, callerKey []byte) (release func(), grant *wire.UserConnectorGrant, why string) {
 	s := &d.userCalls
 	gate := s.gate()
 	s.mu.Lock()
 	if s.waiting >= userCallWaiting {
 		s.mu.Unlock()
-		return nil, "The leader has too many calls waiting."
+		return nil, nil, "The leader has too many calls waiting."
 	}
 	s.waiting++
 	s.mu.Unlock()
@@ -181,14 +190,17 @@ func (d *Daemon) userCallStart(ctx context.Context, state *machinelock.State, me
 		select {
 		case gate <- struct{}{}:
 		case <-ctx.Done():
-			return nil, "The call was cancelled while it waited."
+			return nil, nil, "The call was cancelled while it waited."
 		}
 		release = func() { <-gate }
-		if why := d.admitUserCall(ctx, state, me, call, body, callerKey); why != "" {
+		admitted, why := d.admitUserCall(ctx, state, me, call, body, callerKey)
+		if why != "" {
 			release()
-			return nil, why
+			return nil, nil, why
 		}
-		if approved {
+		grant = admitted
+		// A list runs no tool, so no tool's level applies to it.
+		if approved || body.List {
 			break
 		}
 		switch d.userToolLevel(call.Connector, body.Tool) {
@@ -197,43 +209,43 @@ func (d *Daemon) userCallStart(ctx context.Context, state *machinelock.State, me
 			// No place is held while the owner decides.
 			release()
 			if why := d.askUserCall(ctx, call.Scope.ProjectId, call.Request, call.Connector, body.Person, body.Tool); why != "" {
-				return nil, why
+				return nil, nil, why
 			}
 			approved = true
 			continue
 		case wire.ConnectorToolLevelOff:
 			release()
-			return nil, "The owner's policy turns this tool off."
+			return nil, nil, "The owner's policy turns this tool off."
 		default:
 			release()
-			return nil, "The owner's policy for this tool is not known."
+			return nil, nil, "The owner's policy for this tool is not known."
 		}
 		break
 	}
 	// The ID is used last, so a refused call does not use it up.
 	if !s.take(call.Request, time.Unix(body.At, 0)) {
 		release()
-		return nil, userconnector.ErrReplayed.Error()
+		return nil, nil, userconnector.ErrReplayed.Error()
 	}
 	if approved {
 		if err := d.markUserCallUsed(ctx, call.Scope.ProjectId, call.Request, call.Connector, body.Person, body.Tool); err != nil {
 			release()
-			return nil, "The approval could not be used: " + err.Error()
+			return nil, nil, "The approval could not be used: " + err.Error()
 		}
 	}
-	return release, ""
+	return release, grant, ""
 }
 
 // admitUserCall reads the grants again and checks the call against them and this machine.
-func (d *Daemon) admitUserCall(ctx context.Context, state *machinelock.State, me string, call *wire.UserConnectorCall, body *userconnector.Body, callerKey []byte) string {
+func (d *Daemon) admitUserCall(ctx context.Context, state *machinelock.State, me string, call *wire.UserConnectorCall, body *userconnector.Body, callerKey []byte) (*wire.UserConnectorGrant, string) {
 	// Read again now: a grant revoked, or a leader changed, while the call waited stops it.
 	grants, err := d.userGrants(ctx, call.Scope.ProjectId)
 	if err != nil {
-		return "The grants could not be read: " + err.Error()
+		return nil, "The grants could not be read: " + err.Error()
 	}
 	if grants.Leader == nil || grants.Leader.Machine != me {
 		d.recordUserRefusal(ctx, call, body, wire.UserConnectorRefusalReasonWrongLeader)
-		return "This machine is not the project leader."
+		return nil, "This machine is not the project leader."
 	}
 	check := userconnector.LeaderCheck{State: state, Grants: grants.Grants, Machine: me, Caller: callerKey, Generation: grants.Leader.Generation, Now: time.Now()}
 	if signer, err := d.machineSigner(); err == nil {
@@ -241,13 +253,14 @@ func (d *Daemon) admitUserCall(ctx context.Context, state *machinelock.State, me
 	}
 	revision := d.userConnectorRevision(call.Connector)
 	if revision == "" {
-		return "The connector is not set up on this machine."
+		return nil, "The connector is not set up on this machine."
 	}
-	if _, err := check.Admit(call, body, revision); err != nil {
+	admitted, err := check.Admit(call, body, revision)
+	if err != nil {
 		d.recordUserRefusal(ctx, call, body, userRefusalReason(err, grants.Grants, call, body, time.Now()))
-		return err.Error()
+		return nil, err.Error()
 	}
-	return ""
+	return admitted, ""
 }
 
 // userRefusalReason names why Admit refused a call, for the record the clients show (#10276).
@@ -264,7 +277,7 @@ func userRefusalReason(err error, grants []wire.UserConnectorGrant, call *wire.U
 			switch {
 			case g.Expires != nil && !now.Before(g.Expires.Time()):
 				return wire.UserConnectorRefusalReasonEnded
-			case !contains(g.Callers, body.Person) || !contains(g.Operations, body.Tool):
+			case !contains(g.Callers, body.Person) || !body.List && !contains(g.Operations, body.Tool):
 				return wire.UserConnectorRefusalReasonNotAllowed
 			}
 		}
@@ -292,6 +305,40 @@ func (d *Daemon) recordUserRefusal(ctx context.Context, call *wire.UserConnector
 	if err := record(ctx, &set); err != nil {
 		log.Printf("user connector: a refusal of %s was not recorded: %v", call.Request, err)
 	}
+}
+
+// leaderUserList answers a list call (#10305): the tools of the owner's hosted server that the
+// grant names, each with its description and input schema, sealed to the caller. A tool the grant
+// does not name is not in it. Listing makes no change, so a failure is unavailable, never unknown.
+func (d *Daemon) leaderUserList(ctx context.Context, signer *ecdsa.PrivateKey, callerSealingKey []byte, call *wire.UserConnectorCall, grant *wire.UserConnectorGrant) wire.UserConnectorReply {
+	list := d.userCalls.list
+	if list == nil {
+		list = d.listUserConnectorTools
+	}
+	work, cancel := context.WithTimeout(ctx, userCallTimeout)
+	defer cancel()
+	all, err := list(work, call.Connector)
+	if err != nil {
+		return unavailable(call, "The tools could not be listed: "+err.Error())
+	}
+	named := make([]json.RawMessage, 0, len(grant.Operations))
+	for _, raw := range all {
+		var t struct {
+			Name string `json:"name"`
+		}
+		if json.Unmarshal(raw, &t) == nil && slices.Contains(grant.Operations, t.Name) {
+			named = append(named, raw)
+		}
+	}
+	content, err := json.Marshal(map[string]any{"tools": named})
+	if err != nil {
+		return unavailable(call, "The tools could not be listed: "+err.Error())
+	}
+	sealed, err := userconnector.SealResult(signer, callerSealingKey, call, &userconnector.Result{Content: content})
+	if err != nil {
+		return unavailable(call, "The tool list could not be sealed: "+err.Error())
+	}
+	return wire.UserConnectorReply{Request: call.Request, Status: wire.UserConnectorStatusOk, Sealed: &sealed}
 }
 
 func (d *Daemon) runUserCall(ctx context.Context, call *wire.UserConnectorCall, body *userconnector.Body) (started bool, result json.RawMessage, err error) {
@@ -340,31 +387,85 @@ func (d *Daemon) userConnectorRevision(name string) string {
 	return ""
 }
 
-// runUserConnectorTool calls a tool of the owner's hosted server. started says the request
-// reached the server: an error after it leaves the outcome unknown. A tool's own error is an
-// answer, not a failure of the call.
-func (d *Daemon) runUserConnectorTool(ctx context.Context, connector, tool string, arguments json.RawMessage) (json.RawMessage, bool, error) {
+// userConnectorHosted is the owner's hosted server of a connector, started and ready. release
+// gives its place back.
+func (d *Daemon) userConnectorHosted(connector string) (h *hostedServer, release func(), err error) {
 	server, ok := d.userConnectorServer(connector)
 	if !ok {
-		return nil, false, errors.New("the connector is not set up on this machine")
+		return nil, nil, errors.New("the connector is not set up on this machine")
 	}
 	id := make([]byte, 8)
 	_, _ = rand.Read(id)
 	user := "user call " + hex.EncodeToString(id)
 	path, err := d.hostedUse(*server.filled.Stdio, nil, server.cwd, user)
 	if err != nil {
-		return nil, false, err
+		return nil, nil, err
 	}
-	defer d.hostedRelease(user)
 	d.hostedMu.Lock()
-	h := d.hostedByRoute[path[len(hostedPathPrefix):]]
+	h = d.hostedByRoute[path[len(hostedPathPrefix):]]
 	d.hostedMu.Unlock()
+	release = func() { d.hostedRelease(user) }
 	if h == nil {
-		return nil, false, errors.New("the connector stopped")
+		release()
+		return nil, nil, errors.New("the connector stopped")
 	}
 	if _, rerr := d.hostedReady(h); rerr != nil {
-		return nil, false, errors.New(rerr.Message)
+		release()
+		return nil, nil, errors.New(rerr.Message)
 	}
+	return h, release, nil
+}
+
+// userConnectorListPages bounds the pages of one tool list.
+const userConnectorListPages = 8
+
+// listUserConnectorTools reads every tool of the owner's hosted server, page by page.
+func (d *Daemon) listUserConnectorTools(ctx context.Context, connector string) ([]json.RawMessage, error) {
+	h, release, err := d.userConnectorHosted(connector)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	timeout := userCallTimeout
+	if deadline, ok := ctx.Deadline(); ok {
+		timeout = time.Until(deadline)
+	}
+	var all []json.RawMessage
+	cursor := ""
+	for range userConnectorListPages {
+		params := json.RawMessage(`{}`)
+		if cursor != "" {
+			params, _ = json.Marshal(map[string]string{"cursor": cursor})
+		}
+		result, _, rerr := d.hostedSendWritten(h, "tools/list", params, timeout)
+		if rerr != nil {
+			return nil, errors.New(rerr.Message)
+		}
+		var page struct {
+			Tools      []json.RawMessage `json:"tools"`
+			NextCursor string            `json:"nextCursor"`
+		}
+		if err := json.Unmarshal(result, &page); err != nil {
+			return nil, errors.New("the connector's tool list does not read")
+		}
+		all = append(all, page.Tools...)
+		if page.NextCursor == "" {
+			break
+		}
+		cursor = page.NextCursor
+	}
+	return all, nil
+}
+
+// runUserConnectorTool calls a tool of the owner's hosted server. started says the request
+// reached the server: an error after it leaves the outcome unknown. A tool's own error is an
+// answer, not a failure of the call.
+func (d *Daemon) runUserConnectorTool(ctx context.Context, connector, tool string, arguments json.RawMessage) (json.RawMessage, bool, error) {
+	h, release, err := d.userConnectorHosted(connector)
+	if err != nil {
+		return nil, false, err
+	}
+	defer release()
 	if arguments == nil {
 		arguments = json.RawMessage(`{}`)
 	}
@@ -403,6 +504,21 @@ type UserCallOutcome struct {
 // an interactive session of this machine's person.
 func (d *Daemon) callUserConnector(ctx context.Context, scope wire.ProjectDeliveryScope, connector, session, tool string,
 	arguments json.RawMessage, send func(context.Context, *wire.UserConnectorCall) (wire.UserConnectorReply, error)) (*UserCallOutcome, error) {
+	return d.sealedUserCall(ctx, scope, connector, session, userCallWhat{tool: tool, arguments: arguments}, send)
+}
+
+// userCallWhat is what a sealed call asks of the leader: one tool, or (list) the tools that the
+// grant named by grant (any grant of the owner, when empty) allows.
+type userCallWhat struct {
+	tool      string
+	arguments json.RawMessage
+	list      bool
+	grant     string
+}
+
+func (d *Daemon) sealedUserCall(ctx context.Context, scope wire.ProjectDeliveryScope, connector, session string, what userCallWhat,
+	send func(context.Context, *wire.UserConnectorCall) (wire.UserConnectorReply, error)) (*UserCallOutcome, error) {
+	tool, arguments := what.tool, what.arguments
 	state, pinned := d.heldLock()
 	me := d.ownHostID()
 	if !pinned || state == nil || me == "" || d.HostKey == nil || session == "" {
@@ -420,7 +536,8 @@ func (d *Daemon) callUserConnector(ctx context.Context, scope wire.ProjectDelive
 	for i := range grants.Grants {
 		g := &grants.Grants[i]
 		if g.Leader.Machine == grants.Leader.Machine && userconnector.CheckGrant(state, g, now) == nil &&
-			g.Scope == scope && g.Connector == connector && g.Owner == state.Person && contains(g.Callers, state.Person) && contains(g.Operations, tool) && userconnector.DestinationsCover(g.Destinations, arguments) {
+			g.Scope == scope && g.Connector == connector && g.Owner == state.Person && contains(g.Callers, state.Person) &&
+			(what.list && (what.grant == "" || g.ID == what.grant) || !what.list && contains(g.Operations, tool) && userconnector.DestinationsCover(g.Destinations, arguments)) {
 			grant = g
 			break
 		}
@@ -453,11 +570,14 @@ func (d *Daemon) callUserConnector(ctx context.Context, scope wire.ProjectDelive
 	}
 	call := wire.UserConnectorCall{Scope: scope, Connector: connector, Grant: grant.ID, Request: hex.EncodeToString(request),
 		Generation: grants.Leader.Generation, Caller: me, Leader: leader.ID}
-	body := userconnector.Body{Tool: tool, Arguments: arguments, Person: state.Person, Kind: userconnector.SessionKind, Session: session, At: now.Unix()}
+	body := userconnector.Body{Tool: tool, Arguments: arguments, List: what.list, Person: state.Person, Kind: userconnector.SessionKind, Session: session, At: now.Unix()}
 	if err := userconnector.SealCall(signer, leader.SealingKey, &call, &body); err != nil {
 		return nil, err
 	}
 	out := &UserCallOutcome{Request: call.Request}
+	if send == nil {
+		send = d.userCalls.send
+	}
 	if send == nil {
 		send = d.relayUserCall
 	}
