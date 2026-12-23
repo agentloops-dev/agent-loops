@@ -150,6 +150,7 @@ type Daemon struct {
 	userSuspendState
 	machinePinState
 	hostedPool
+	userCalls userCallState
 	eventWaitState
 	messageState
 	helperQueueState
