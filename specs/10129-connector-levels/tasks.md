@@ -114,7 +114,7 @@ read that folder and gets no write or cross-folder access from the same grant.
 
 - [x] T048 [US2] Enforce separate read, mark and move operations with mailbox and folder limits in `Go/internal/emailmcp/tools.go` and `Go/internal/controlplane/connectorpolicy.go`. Check both folders on a move.
 - [x] T049 [US2] Verify mailbox access, approval for writes and denial outside the granted folder in `Go/internal/emailmcp/front_test.go`.
-- [ ] T050 [US2] Apply the common action policy to GitLab, Forgejo, Bitbucket, Azure, Linear, Jira, Sentry and Better Stack tools and their Work methods where present in `Go/internal/agentsd/forgewrite.go`, `Go/internal/agentsd/hostedmcp.go` and `Go/internal/controlplane/forge.go`. Cover read-only tools and approved write destinations. Moved to #10231.
+- [ ] T050 [US2] Apply the common action policy to GitLab, Forgejo, Bitbucket, Azure, Linear, Jira, Sentry and Better Stack tools and their Work methods where present in `Go/internal/agentsd/forgewrite.go`, `Go/internal/agentsd/hostedmcp.go` and `Go/internal/controlplane/forge.go`. Cover read-only tools and approved write destinations. Moved to #10231. Landed in #10231: the configured routes already apply the policy; a test now covers each provider. Sentry and Better Stack tools: #10295.
 
 ### Phase 11 — US4 — Leader and user tool grants (P2)
 
