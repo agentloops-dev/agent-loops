@@ -74,11 +74,10 @@ public enum PhoneTabs {
     }
 
     /// A page in a tab's own stack: one of More's sections, a page the Remote opens (a Work
-    /// list, a machine, a Status or Reports page, a workflow), or the projects to pick from (#9241).
+    /// list, a machine, a Status or Reports page, a workflow), or a workflow.
     public enum Place: Hashable, Sendable {
         case section(Section)
         case page(SidebarItem)
-        case allProjects
     }
 
     public static let projectStatusPages: [SidebarItem] = [.autopilotStatus, .projectConnectorsStatus, .events]
