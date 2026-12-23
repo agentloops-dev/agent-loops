@@ -20951,6 +20951,17 @@ export interface UserConnectorCallApproval {
 }
 
 /**
+ * projects/recordCallApproval: the project leader machine writes a call approval for a user
+ * connector call that needs Ask, and later marks it used or expired. A new approval is pending. The
+ * leader cannot approve or deny: that is the owner's. The answer is the approval as the project's
+ * record holds it, so the leader sees a decision made while it asked.
+ */
+export interface UserConnectorCallApprovalRecord {
+  project: string;
+  approval: UserConnectorCallApproval;
+}
+
+/**
  * An owner-approved grant to call one user connector through the project leader machine. It binds
  * the project, the connector's entry revision on that machine, the callers, the operations and the
  * leader's key. It holds no credential. User connectors serve interactive sessions only.
@@ -24955,6 +24966,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UserConnectorApproval: { required: ["key", "sig"], optional: [] },
   UserConnectorCall: { required: ["scope", "connector", "grant", "request", "generation", "caller", "leader", "sealed"], optional: [] },
   UserConnectorCallApproval: { required: ["id", "connector", "caller", "operation", "status", "requested"], optional: ["destination", "decided"] },
+  UserConnectorCallApprovalRecord: { required: ["project", "approval"], optional: [] },
   UserConnectorGrant: { required: ["id", "scope", "connector", "revision", "owner", "callers", "operations", "leader", "approval"], optional: ["members", "expires"] },
   UserConnectorGrantSet: { required: ["project", "id", "revision"], optional: ["grant"] },
   UserConnectorGrants: { required: ["revision", "grants"], optional: ["scope", "leader", "refusals", "approvals"] },
