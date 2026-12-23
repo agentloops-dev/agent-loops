@@ -1,7 +1,9 @@
 # Live check of GitLab, Forgejo and Bitbucket project events (#10289)
 
-Status: **not run yet.** The three agent accounts ask before use, and the approval did not
-come in the lane that made this page (2026-12-22). The code is ready; the issue stays open.
+Status: **not run yet** (2026-12-23). The GitLab and Bitbucket accounts ask before use and no
+approval came. New agent accounts on agentloops@fastmail.com (Alex's rule, 2026-12-23) stop at
+a human check on sign-up: GitLab's puzzle, Atlassian's reCAPTCHA, Codeberg's image CAPTCHA.
+Each is handed to a person; #10362 looks for a way past them. The code is ready; #10289 stays open.
 
 Accounts (from `manage_accounts`): gitlab.com `agentstest` (450550ad), Bitbucket Cloud
 workspace `agentloops-walk` (8f9c1be7). Forgejo has no account yet: make one on codeberg.org
