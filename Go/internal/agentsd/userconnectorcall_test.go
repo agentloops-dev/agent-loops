@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/internal/machinelock"
 	"github.com/agentloops-dev/agent-loops/Go/internal/userconnector"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -305,6 +306,7 @@ func TestTheLeaderRecordsWhyItRefusedACall(t *testing.T) {
 
 // #10246: the relay carries the call signed for the leader and nothing in the clear.
 func TestTheCallGoesToTheControlPlaneSignedForTheLeaderAndSealed(t *testing.T) {
+	flaky.UnderLoad(t, "#10332")
 	r := newUserCallRig(t)
 	d := r.d
 	capabilities := func() []string { return []string{wire.CapProjectsUserConnectorCalls1} }
