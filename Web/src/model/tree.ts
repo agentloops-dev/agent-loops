@@ -18,6 +18,8 @@ export interface TreeRow {
   depth: number;
   /** Under another row of the list. */
   isChild: boolean;
+  /** The row it sits under in the list, the lead a screen reader names (#8091); none at the top. */
+  parent?: Agent | undefined;
   /** How many indents in it is drawn. */
   indent: number;
   /** How many of the list's rows it started itself: the rows its fold shows. */
@@ -81,14 +83,24 @@ export function nest(list: readonly Agent[], starter: (id: string) => string | u
 export function treeRows(list: readonly Agent[], starter: (id: string) => string | undefined,
   isOpen: (id: string) => boolean, followsParent = false): TreeRow[] {
   const { tops, children } = nest(list, starter, followsParent);
-  const rows = (agent: Agent, depth: number): TreeRow[] => {
+  const rows = (agent: Agent, depth: number, parent?: Agent): TreeRow[] => {
     const own = children.get(agent.id) ?? [];
     const open = own.length > 0 && isOpen(agent.id);
     const row: TreeRow = { agent, depth, isChild: depth > 0, indent: Math.min(depth, maxIndent),
-      children: own.length, isUnfolded: open };
-    return open ? [row, ...own.flatMap((child) => rows(child, depth + 1))] : [row];
+      children: own.length, isUnfolded: open, parent };
+    return open ? [row, ...own.flatMap((child) => rows(child, depth + 1, agent))] : [row];
   };
   return tops.flatMap((agent) => rows(agent, 0));
+}
+
+/**
+ * SidebarTree.Row.spokenPlace (#7980, #8091): what a screen reader says after a nested row's title,
+ * "under Billing page, level 3"; the real level, not the indent. Nothing at the top.
+ */
+export function spokenPlace(row: TreeRow | undefined): string | undefined {
+  if (!row?.isChild) return undefined;
+  const lead = row.parent ? row.parent.title?.trim() || "Untitled" : undefined;
+  return [lead ? `under ${lead}` : undefined, `level ${row.depth + 1}`].filter(Boolean).join(", ");
 }
 
 /** AgentsModel.liveDescendants: the sessions it started, and theirs, at every level, not archived; oldest first. */

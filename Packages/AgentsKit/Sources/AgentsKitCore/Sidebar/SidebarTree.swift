@@ -46,6 +46,8 @@ public enum SidebarTree {
         public let id: UUID
         /// How many parents it sits under in the list: 0 at the top.
         public let depth: Int
+        /// The row it sits under in the list, nil at the top: the lead VoiceOver names (#8091).
+        public let parent: UUID?
         /// How many of the list's rows sit under it: the rows its fold shows. With session
         /// parents (#7539) a lead holds rows it did not start.
         public let children: Int
@@ -61,9 +63,11 @@ public enum SidebarTree {
         /// the indent, which stops at `maxIndent`.
         public var level: Int { depth + 1 }
 
-        public init(id: UUID, depth: Int, children: Int, started: Int? = nil, isUnfolded: Bool) {
+        public init(id: UUID, depth: Int, children: Int, started: Int? = nil, isUnfolded: Bool,
+                    parent: UUID? = nil) {
             self.id = id
             self.depth = depth
+            self.parent = parent
             self.children = children
             self.started = started ?? children
             self.isUnfolded = isUnfolded
@@ -85,8 +89,11 @@ public enum SidebarTree {
             return isUnfolded ? "Hide the sessions under it" : "Show the \(children) sessions under it"
         }
 
-        /// The level VoiceOver says after a child's title, nil at the top (#7980).
-        public var spokenLevel: String? { isChild ? "level \(level)" : nil }
+        /// What VoiceOver says after a child's title, nil at the top (#7980, #8091): the row
+        /// it sits under, named `lead` when the list holds its title, and its real level.
+        public func spokenPlace(lead: String?) -> String? {
+            isChild ? SessionParents.accessibilityPlace(lead: lead, level: level) : nil
+        }
     }
 
     /// `list`, in its order, with each session taken out from where it was and put under
@@ -158,15 +165,16 @@ public enum SidebarTree {
     public static func rows(_ list: [Member], starter: (UUID) -> UUID?, isOpen: (UUID) -> Bool,
                             followsParent: Bool = false) -> [Row] {
         let (tops, children) = nest(list, starter: starter, followsParent: followsParent)
-        func rows(of agent: Member, depth: Int) -> [Row] {
+        func rows(of agent: Member, depth: Int, parent: UUID?) -> [Row] {
             let own = children[agent.id] ?? []
             let open = !own.isEmpty && isOpen(agent.id)
             let row = Row(id: agent.id, depth: depth, children: own.count,
-                          started: own.count(where: { $0.startedByAgent == agent.id }), isUnfolded: open)
+                          started: own.count(where: { $0.startedByAgent == agent.id }), isUnfolded: open,
+                          parent: parent)
             guard open else { return [row] }
-            return [row] + own.flatMap { rows(of: $0, depth: depth + 1) }
+            return [row] + own.flatMap { rows(of: $0, depth: depth + 1, parent: agent.id) }
         }
-        return tops.flatMap { rows(of: $0, depth: 0) }
+        return tops.flatMap { rows(of: $0, depth: 0, parent: nil) }
     }
 
     /// The rows of a list as the model holds it.
