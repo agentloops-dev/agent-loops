@@ -94,6 +94,6 @@ func TestProjectForgeMCPOffersPriorityAndHoldOnlyWhereWorkWritesThem(t *testing.
 				t.Errorf("%s accepted an unknown priority level", provider)
 			}
 		}
-		client.Close()
+		must(t, client.Close())
 	}
 }
