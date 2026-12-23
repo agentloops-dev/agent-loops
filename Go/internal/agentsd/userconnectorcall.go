@@ -420,7 +420,7 @@ func (d *Daemon) callUserConnector(ctx context.Context, scope wire.ProjectDelive
 	for i := range grants.Grants {
 		g := &grants.Grants[i]
 		if g.Leader.Machine == grants.Leader.Machine && userconnector.CheckGrant(state, g, now) == nil &&
-			g.Scope == scope && g.Connector == connector && g.Owner == state.Person && contains(g.Callers, state.Person) && contains(g.Operations, tool) {
+			g.Scope == scope && g.Connector == connector && g.Owner == state.Person && contains(g.Callers, state.Person) && contains(g.Operations, tool) && userconnector.DestinationsCover(g.Destinations, arguments) {
 			grant = g
 			break
 		}

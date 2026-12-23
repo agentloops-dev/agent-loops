@@ -20979,6 +20979,13 @@ export interface UserConnectorGrant {
   callers: string[];
   /** The tool names that may be called. */
   operations: string[];
+  /**
+   * Where a call may act (#10295): `sentry:<organisation>` (every project of it),
+   * `sentry:<organisation>/<project>`, or `betterstack:<monitor id>`. A call must name a
+   * destination in this list in its arguments. Empty means the grant names none, and the
+   * connector's own limits apply.
+   */
+  destinations?: string[];
   leader: UserConnectorLeader;
   /**
    * The machines of the callers other than the owner that the owner approves, with their keys. The
@@ -24969,7 +24976,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UserConnectorCall: { required: ["scope", "connector", "grant", "request", "generation", "caller", "leader", "sealed"], optional: [] },
   UserConnectorCallApproval: { required: ["id", "connector", "caller", "operation", "status", "requested"], optional: ["destination", "decided"] },
   UserConnectorCallApprovalRecord: { required: ["project", "approval"], optional: [] },
-  UserConnectorGrant: { required: ["id", "scope", "connector", "revision", "owner", "callers", "operations", "leader", "approval"], optional: ["members", "expires"] },
+  UserConnectorGrant: { required: ["id", "scope", "connector", "revision", "owner", "callers", "operations", "leader", "approval"], optional: ["destinations", "members", "expires"] },
   UserConnectorGrantSet: { required: ["project", "id", "revision"], optional: ["grant"] },
   UserConnectorGrants: { required: ["revision", "grants"], optional: ["scope", "leader", "refusals", "approvals"] },
   UserConnectorLeader: { required: ["machine", "key"], optional: [] },

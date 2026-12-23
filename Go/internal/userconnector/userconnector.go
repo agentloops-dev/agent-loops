@@ -115,10 +115,11 @@ func CheckGrant(state *machinelock.State, g *wire.UserConnectorGrant, now time.T
 }
 
 // Covers says whether g lets person's interactive session call tool of connector at its
-// revision, at leader generation of a project scope.
-func Covers(g *wire.UserConnectorGrant, scope wire.ProjectDeliveryScope, connector, revision, person, tool string) bool {
+// revision, at leader generation of a project scope. When g names destinations, the arguments
+// must name one of them (#10295).
+func Covers(g *wire.UserConnectorGrant, scope wire.ProjectDeliveryScope, connector, revision, person, tool string, arguments json.RawMessage) bool {
 	return g.Scope == scope && g.Connector == connector && g.Revision == revision &&
-		slices.Contains(g.Callers, person) && slices.Contains(g.Operations, tool)
+		slices.Contains(g.Callers, person) && slices.Contains(g.Operations, tool) && DestinationsCover(g.Destinations, arguments)
 }
 
 // callAD is the associated data of a sealed call: every routing member the relay reads, and
@@ -319,7 +320,7 @@ func (c *LeaderCheck) Admit(call *wire.UserConnectorCall, body *Body, revision s
 	}
 	for i := range c.Grants {
 		g := &c.Grants[i]
-		if g.ID != call.Grant || !Covers(g, call.Scope, call.Connector, revision, body.Person, body.Tool) ||
+		if g.ID != call.Grant || !Covers(g, call.Scope, call.Connector, revision, body.Person, body.Tool, body.Arguments) ||
 			g.Leader.Machine != c.Machine || !bytes.Equal(g.Leader.Key, c.Key) || g.Owner != c.State.Person {
 			continue
 		}
