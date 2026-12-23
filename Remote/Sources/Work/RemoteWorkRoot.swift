@@ -1,133 +1,64 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The same Work list opens pages in the phone stack or in the iPad detail column.
+/// Work on the iPad (#10287, epic #10005), as the Mac main window's (#10012, #10013): a tab bar of
+/// Next, Issues, Pull requests, Releases and Deploys over the open tab's list, for the title menu's
+/// project only. It has no All projects item (#10223).
 struct RemoteWorkRoot: View {
     @Environment(RemoteModel.self) private var model
-    let open: (SidebarItem) -> Void
 
     var body: some View {
         Group {
-            if let project = model.shownWorkProject {
-                RemoteWorkIndex(project: project, selected: nil, open: open)
-                    .id(project.id)
+            if model.hasWorkProject {
+                VStack(spacing: 0) {
+                    RemoteWorkTabs()
+                    WorkView(model: model)
+                        .id(model.workLists.project?.id)
+                }
+            } else if model.shownWorkProject != nil {
+                // The project's lists are being set up: `syncWorkProject` follows the title menu.
+                Color.clear.task(id: model.shownWorkProject) { model.syncWorkProject() }
             } else {
                 PageEmpty("Choose a project", icon: "folder", line: "Work shows one project at a time.")
             }
         }
-        .phoneRoot(PhoneTabs.Tab.work.title)
+        .staleBanner()
+        .paperGround()
     }
 }
 
-private struct RemoteWorkIndex: View {
+/// The tab bar: a tab opens its list, with no Back (the tabs are the way between lists; Back is for
+/// an item's page), as the Mac's.
+private struct RemoteWorkTabs: View {
     @Environment(RemoteModel.self) private var model
-    @Environment(\.dynamicTypeSize) private var typeSize
-    let project: WorkList.Project
-    let selected: SidebarItem?
-    let open: (SidebarItem) -> Void
-    @State private var values: [WorkSectionList.Row: String] = [:]
-    @State private var failed: Set<WorkSectionList.Row> = []
-    @State private var readAt: Date?
-    @State private var readID: UUID?
-    private var reading: Bool { readID != nil }
-    @State private var refresh = 0
 
     var body: some View {
-        List {
-            if !failed.isEmpty, model.isConnected {
-                let pages = PhoneTabs.workRows.filter(failed.contains).map(\.workTitle).formatted(.list(type: .and))
-                WorkUpdateFailedBanner(title: "Could not read work in \(project.name)",
-                                       lines: [pages], read: readAt) {
-                    Button(WorkLook.tryAgain) { refresh += 1 }
-                }
-                .listRowBackground(Color.clear)
-            }
-            if reading, readAt == nil {
-                PageFirstLoad(.rows, reading: "Reading work in \(project.name)…")
-                    .listRowBackground(Color.clear)
-            } else {
-                ForEach(WorkSectionList.Group.allCases, id: \.self) { group in
-                    Section(group.rawValue) {
-                        ForEach(WorkSectionList.rows(group), id: \.self) { row in
-                            let deploys = row == .list(.deploy) && model.hasWorkProject ? model.workLists.deploys : nil
-                            let value = row == .list(.deploy) ? deploys?.indexValue : values[row]
-                            let tint = (deploys?.failedCount ?? 0) > 0 ? StateTint.failure.color : nil
-                            Button { open(row.item) } label: {
-                                PaperRow(row.workTitle, detail: typeSize.isAccessibilitySize ? value : nil,
-                                         icon: row.workIcon, tint: tint,
-                                         time: typeSize.isAccessibilitySize ? nil : value)
-                                    .paperRowSelected(selected == row.item)
-                            }
-                            .paperRowButton()
-                            .listRowInsets(EdgeInsets(top: 0, leading: Paper.Space.s, bottom: 0, trailing: Paper.Space.s))
-                            .accessibilityAddTraits(selected == row.item ? .isSelected : [])
-                        }
-                    }
+        HStack(spacing: Paper.Space.m) {
+            Picker(MainWindowWork.title, selection: Binding(
+                get: { MainWindowWork.tab(of: model.workPlace) },
+                set: { picked in if let picked { model.showWorkTab(picked) } })) {
+                ForEach(MainWindowWork.tabs) { kind in
+                    Text(MainWindowWork.tabTitle(kind)).tag(Optional(kind))
                 }
             }
-            if reading, readAt != nil {
-                PageUpdating()
-            } else if let readAt, failed.isEmpty || !model.isConnected {
-                LastUpdateText(read: readAt)
-            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            Spacer(minLength: 0)
         }
-        .task(id: Read(project: project, source: model.workSource, connected: model.isConnected, refresh: refresh)) {
-            await load(force: refresh > 0)
-        }
-        .refreshable { await load(force: true) }
-        // A grey icon and the title, no count (#9838).
-        .remoteQuietRows()
+        .padding(.horizontal, Paper.Space.m)
+        .padding(.vertical, Paper.Space.s)
     }
+}
 
-    private struct Read: Equatable {
-        let project: WorkList.Project
-        let source: String
-        let connected: Bool
-        let refresh: Int
-    }
-
-    private func load(force: Bool = false) async {
-        guard model.isConnected, model.shownWorkProject == project else { return }
-        model.syncWorkProject()
-        let lists = model.workLists
-        lists.source = model.workSource
-        let id = UUID()
-        readID = id
-        defer { if readID == id { readID = nil } }
-        var failures: Set<WorkSectionList.Row> = []
-        var succeeded = false
-        await withTaskGroup(of: (WorkSectionList.Row, String?).self) { group in
-            for row in PhoneTabs.workRows where row != .list(.release) {
-                group.addTask { [model, project, lists, force, row] in
-                    let result = try? await model.workRootValue(row, project: project, lists: lists, force: force)
-                    return (row, result)
-                }
-            }
-            for await (row, value) in group {
-                guard readID == id, !Task.isCancelled, model.shownWorkProject == project else {
-                    group.cancelAll()
-                    return
-                }
-                if let value {
-                    values[row] = value
-                    succeeded = true
-                } else {
-                    failures.insert(row)
-                }
-            }
-        }
-        guard readID == id, !Task.isCancelled, model.shownWorkProject == project else { return }
-        // Releases use the repos found by the two forge reads.
-        if let release = try? await model.workRootValue(.list(.release), project: project, lists: lists, force: force) {
-            guard readID == id, !Task.isCancelled, model.shownWorkProject == project else { return }
-            values[.list(.release)] = release
-            succeeded = true
-        } else {
-            failures.insert(.list(.release))
-        }
-        guard readID == id, !Task.isCancelled, model.shownWorkProject == project else { return }
-        failed = failures
-        if succeeded, failures.isEmpty || readAt == nil { readAt = .now }
+extension RemoteModel {
+    /// A tab's list, with no Back, as the Mac's tab bar goes to it.
+    func showWorkTab(_ kind: WorkList.Kind) {
+        guard workPlace != WorkPlace(kind: kind) else { return }
+        var history = LineageHistory<WorkPlace>()
+        history.go(WorkPlace(kind: kind))
+        workHistory = history
+        if openActivity != nil { openActivity = .work(kind) }
     }
 }
 

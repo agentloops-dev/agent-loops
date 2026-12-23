@@ -9,7 +9,7 @@ import { useSignal } from "@preact/signals";
 import { type ComponentChildren } from "preact";
 import type { Store } from "../model/store";
 import { go, route, sectionOf } from "../route";
-import { artifactPolicyPage, gated, groupedPages, machinePages, navPages, openPage, pagesShown, sectionsShown,
+import { artifactPolicyPage, gated, groupedPages, machinePages, navPages, openPage, pagesShown, sectionsShown, workTabPages,
   type NavPage, type NavSection, pageRoute, routePageID, railSectionKeys, sectionTitle } from "../model/nav";
 import { adminOf, adminsOnly } from "../model/console";
 import { hostAnswers } from "../model/capabilities";
@@ -171,7 +171,8 @@ export function SectionPage({ store, section, down }: {
   const making = section === "machines" ? makingRows(store.machinesMaking.value, store.providers.list.value, store.hosts.value,
     store.providers.pools.value.map((p) => p.name)) : [];
   const needs = section === "machines" ? machinesNeedingYou(store) : new Set<string>();
-  const list = pagesShown(section, admin, open?.id, more).map((page) =>
+  // Work is one page with tabs (#10253): no list of its pages beside it.
+  const list = (section === "work" ? [] : pagesShown(section, admin, open?.id, more)).map((page) =>
     page.draw.kind === "machine" && needs.has(page.draw.host) ? { ...page, group: "Needs you" } : page);
   if (needs.size) list.sort((a, b) => Number(b.group === "Needs you") - Number(a.group === "Needs you"));
   const registering = useSignal(false);
@@ -286,8 +287,11 @@ export function PageView({ store, page, down, section = sectionOfPage(page) }: {
   if (!gated(page, admin) && page.draw.kind === "settings") return <SettingsPage store={store} down={down} />;
   // A page under another (#5178) names that page in its breadcrumb: Reports › Delivery › Builds.
   const parent = page.under ? navPages[section].find((p) => p.id === page.under) : undefined;
+  // A tab's list is under Work's one title and its tab bar (#10253); an item's page keeps its own title and trail.
+  const tab = section === "work" && workTabPages().some((t) => t.id === page.id) && !(route.value.item && route.value.section === page.id);
   return (
-    <Framed title={page.draw.kind === "report" ? lensTitle(navPages[section].find((p) => p.id === page.tabOf)?.title ?? page.title, lensAsked(route.value.query), lensName.value) : page.title} section={section} parent={parent && { title: parent.title, to: { nav: section, section: parent.id } }}>
+    <Framed title={tab ? sectionTitle("work") : page.draw.kind === "report" ? lensTitle(navPages[section].find((p) => p.id === page.tabOf)?.title ?? page.title, lensAsked(route.value.query), lensName.value) : page.title} section={section} parent={parent && { title: parent.title, to: { nav: section, section: parent.id } }}>
+      {tab && <WorkTabs current={page.id} />}
       {gated(page, admin) ? <p class="hint">{admin === null ? "Loading…" : roleProblemOf(store) ?? adminsOnly}</p>
         : page.draw.kind === "console" ? <ConsoleSection store={store} id={page.draw.id} down={down} />
         : page.draw.kind === "report" ? <ReportsPage store={store} section={page.draw.section} down={down} />
@@ -324,6 +328,19 @@ export function PageView({ store, page, down, section = sectionOfPage(page) }: {
           ? <ConversationPage key={route.value.item} store={store} conversationKey={route.value.item} />
           : <MessagesList store={store} />) : null}
     </Framed>
+  );
+}
+
+/** Work's tab bar (#10253), as the Mac's: Next, Issues, Pull requests, Releases and Deploys. A tab keeps the filter's project, which is
+ * the store's and not the address's. */
+function WorkTabs({ current }: { current: string }) {
+  return (
+    <div class="tabs" role="tablist" aria-label="Work">
+      {workTabPages().map((p) => (
+        <button key={p.id} type="button" role="tab" aria-selected={p.id === current} class={p.id === current ? "on" : ""}
+          onClick={() => go(pageRoute("work", p))}>{p.title}</button>
+      ))}
+    </div>
   );
 }
 
