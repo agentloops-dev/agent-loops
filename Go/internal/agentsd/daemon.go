@@ -188,6 +188,7 @@ type Daemon struct {
 	broadcastBook
 	// The build timings (#5177).
 	ciTimingsBook
+	followOnBook
 	// The queue of each repository's CI, for the ci lease (#5678).
 	ciQueueBook
 	ciSyncBook
@@ -411,6 +412,8 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.goJob("folder watches end", func() { <-ctx.Done(); d.stopFolderWatches() })
 	d.checkAchievementsSoon()
 	d.countMergedPRsEveryHour()
+	// followon.rising and followon.steady (#10094).
+	d.checkFollowOnEveryDay()
 	d.checkReleaseTagsEveryHour()
 	d.saveFeaturesEveryMinute()
 	d.watchDisk()
