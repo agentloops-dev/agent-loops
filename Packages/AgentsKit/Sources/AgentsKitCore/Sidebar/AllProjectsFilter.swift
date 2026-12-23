@@ -33,12 +33,13 @@ public enum AllProjectsFilter {
 
     /// The project the filter names (#10223): the picked one while its project has a folder; else the
     /// project of the newest session (`newest`, its folder); else the first project by name. Nil only
-    /// with no project at all.
+    /// with no project at all. `newest` is lazy: it runs only when the filter is unset or its project
+    /// has gone, because the caller builds the whole session list to answer it (#10267).
     public static func active(_ filter: ProjectWindowKey?, in groups: [SidebarProjects.Group],
-                              newest: FolderKey? = nil,
+                              newest: @autoclosure () -> FolderKey? = nil,
                               name: (SidebarProjects.Group) -> String?) -> ProjectWindowKey? {
         if let filter, filter.group(in: groups) != nil { return filter }
-        if let newest, let group = groups.first(where: { $0.folders.contains { $0.key == newest } }) {
+        if let newest = newest(), let group = groups.first(where: { $0.folders.contains { $0.key == newest } }) {
             return ProjectWindowKey(group.main)
         }
         return groups.min {
