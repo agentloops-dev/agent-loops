@@ -1,5 +1,5 @@
 // The words for Allow, Ask or Off on a connector's tools (#4099), as the window's ConnectorToolWords.
-import type { ConnectorToolLevel, MCPToolRow, UserConnectorCallApproval, UserConnectorGrant, UserConnectorGrants, UserConnectorMemberMachine, UserConnectorRefusal, WireDate } from "../protocol/generated";
+import type { ConnectorToolLevel, MCPToolRow, UserConnectorCallApproval, UserConnectorGrant, UserConnectorGrants, UserConnectorMemberMachine, UserConnectorRefusal, WireDate, OwnerLockPinRefusal } from "../protocol/generated";
 import { fromWireDate, toWireDate } from "../protocol/dates";
 
 export const toolLevels: ConnectorToolLevel[] = ["allow", "ask", "off"];
@@ -109,6 +109,20 @@ export const lockPinOwnerLabel = "Owner";
 export const lockPinNoOwner = "Pick an owner";
 export const lockPinRootLabel = "Fingerprint the owner told you";
 export const lockPinAction = "Pin";
+export const lockPinRefusalsTitle = "Calls refused for a missing or wrong pin";
+
+/** Why a call was refused for the owner's pin (#10345), with the way to pin. */
+export function lockPinRefusalReason(reason: OwnerLockPinRefusal["reason"], owner: string): string {
+  switch (reason) {
+    case "no-pin": return `you have not pinned ${owner}'s fingerprint. Ask ${owner} for it and pin it above.`;
+    case "wrong-pin": return `the lock the control plane shows for ${owner} has another fingerprint than the one you pinned. Ask ${owner} for the right one and pin it above.`;
+  }
+}
+
+/** One refused call's line: the day, the connector and why, with the owner's name. */
+export function lockPinRefusalLine(refusal: OwnerLockPinRefusal, owner: string): string {
+  return `${fromWireDate(refusal.at).toISOString().slice(0, 10)} · ${refusal.connector} · ${lockPinRefusalReason(refusal.reason, owner)}`;
+}
 export const lockUnpinAction = "Remove";
 
 /** A fingerprint in groups of four digits, to read out and compare. */

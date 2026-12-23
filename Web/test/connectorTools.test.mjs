@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./load.mjs";
 
-const { byDefault, capped, defaultToolLevel, toolLevelOrder, toolLevelTitle, userGrantLine, userGrantRefusal, leaderChoices, grantEnd, grantEndHasPassed, callApprovalLine, userRefusalLine, memberMachineLine, fingerprintGroups, lockRootInput } = await load("src/model/connectorTools.ts");
+const { byDefault, capped, defaultToolLevel, toolLevelOrder, toolLevelTitle, userGrantLine, userGrantRefusal, leaderChoices, grantEnd, grantEndHasPassed, callApprovalLine, userRefusalLine, memberMachineLine, fingerprintGroups, lockRootInput, lockPinRefusalLine } = await load("src/model/connectorTools.ts");
 
 test("a tool's default is Ask when it writes and Allow when it reads, never under a cap (#4099)", () => {
   assert.equal(defaultToolLevel({ name: "a", writes: true, level: "ask" }, undefined), "ask");
@@ -73,4 +73,11 @@ test("a pinned fingerprint reads in groups and only 64 hex digits are taken (#10
   assert.equal(lockRootInput("ab:".repeat(32)), "ab".repeat(32));
   assert.equal(lockRootInput("abcd"), undefined);
   assert.equal(lockRootInput("zz".repeat(32)), undefined);
+});
+
+test("a call refused for the owner's pin says how to pin (#10345)", () => {
+  const at = (Date.parse("2026-12-01T12:00:00Z") - Date.parse("2001-01-01T00:00:00Z")) / 1000;
+  assert.equal(lockPinRefusalLine({ at, person: "ola", connector: "mail", reason: "no-pin" }, "Ola"),
+    "2026-12-01 · mail · you have not pinned Ola's fingerprint. Ask Ola for it and pin it above.");
+  assert.match(lockPinRefusalLine({ at, person: "ola", connector: "mail", reason: "wrong-pin" }, "Ola"), /has another fingerprint than the one you pinned/);
 });

@@ -82,6 +82,21 @@ public enum ConnectorToolWords {
     public static let lockPinNoOwner = "Pick an owner"
     public static let lockPinRootLabel = "Fingerprint the owner told you"
     public static let lockPinAction = "Pin"
+    public static let lockPinRefusalsTitle = "Calls refused for a missing or wrong pin"
+
+    /// Why a call was refused for the owner's pin (#10345), with the way to pin.
+    public static func lockPinRefusalReason(_ reason: String, owner: String) -> String {
+        switch reason {
+        case "no-pin": return "you have not pinned \(owner)'s fingerprint. Ask \(owner) for it and pin it above."
+        case "wrong-pin": return "the lock the control plane shows for \(owner) has another fingerprint than the one you pinned. Ask \(owner) for the right one and pin it above."
+        default: return reason
+        }
+    }
+
+    /// One refused call's line: the day, the connector and why, with the owner's name.
+    public static func lockPinRefusalLine(_ refusal: DaemonAPI.OwnerLockPinRefusal, owner: String) -> String {
+        "\(refusal.at.formatted(.iso8601.year().month().day())) · \(refusal.connector) · \(lockPinRefusalReason(refusal.reason, owner: owner))"
+    }
     public static let lockUnpinAction = "Remove"
 
     /// A fingerprint in groups of four digits, to read out and compare.

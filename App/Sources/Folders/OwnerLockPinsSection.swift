@@ -11,6 +11,7 @@ struct OwnerLockPinsSection: View {
     @State private var mine: DaemonAPI.LockFingerprint?
     @State private var mineNote: String?
     @State private var pins: [DaemonAPI.LockFingerprint] = []
+    @State private var refusals: [DaemonAPI.OwnerLockPinRefusal] = []
     @State private var people: [DaemonAPI.TeamPerson] = []
     @State private var owner = ""
     @State private var root = ""
@@ -59,6 +60,13 @@ struct OwnerLockPinsSection: View {
                     .disabled(busy || owner.isEmpty || ConnectorToolWords.lockRootInput(root) == nil)
             }
             Text(ConnectorToolWords.lockPinsHint).appText(.fine).foregroundStyle(.secondary)
+            if !refusals.isEmpty {
+                Text(ConnectorToolWords.lockPinRefusalsTitle).appText(.fine).fontWeight(.semibold)
+                ForEach(refusals.prefix(10)) { refusal in
+                    Text(ConnectorToolWords.lockPinRefusalLine(refusal, owner: name(of: refusal.person)))
+                        .appText(.fine).foregroundStyle(.secondary)
+                }
+            }
             if let failure { SheetNote(text: failure, reservesSpace: false) }
         }
         .task { await read() }
@@ -84,7 +92,9 @@ struct OwnerLockPinsSection: View {
 
     private func readPins() async {
         do {
-            pins = try await client.call("daemon/ownerLockPins", DaemonAPI.Empty(), returning: DaemonAPI.OwnerLockPins.self).pins
+            let answer = try await client.call("daemon/ownerLockPins", DaemonAPI.Empty(), returning: DaemonAPI.OwnerLockPins.self)
+            pins = answer.pins
+            refusals = answer.refusals ?? []
         } catch {
             failure = ReportValueWords.sentence(error)
         }
