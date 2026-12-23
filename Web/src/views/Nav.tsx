@@ -19,7 +19,8 @@ import { ActivityPageView } from "./Activity";
 import { ConsoleSection, MachinesPage, roleProblemOf } from "./ConsoleApp";
 import { requestCount } from "./ConsoleRecords";
 import { budgetAsks } from "./BudgetAsks";
-import { ReportsPage, lensName } from "./Reports";
+import { ReportPane, ReportsPage, lensName } from "./Reports";
+import { inReportTabs, reportTabOf, reportTabs } from "../model/reportTabs";
 import { lensAsked, lensTitle } from "../model/reports";
 import { BuildsPage } from "./Builds";
 import { DeliveryPage } from "./Delivery";
@@ -289,11 +290,15 @@ export function PageView({ store, page, down, section = sectionOfPage(page) }: {
   const parent = page.under ? navPages[section].find((p) => p.id === page.under) : undefined;
   // A tab's list is under Work's one title and its tab bar (#10253); an item's page keeps its own title and trail.
   const tab = section === "work" && workTabPages().some((t) => t.id === page.id) && !(route.value.item && route.value.section === page.id);
+  // Cost, Velocity, Cycle time and Achievements are one page, Reports, with a tab bar (#10254).
+  const reportTab = section === "reports" && inReportTabs(page.id);
   return (
-    <Framed title={tab ? sectionTitle("work") : page.draw.kind === "report" ? lensTitle(navPages[section].find((p) => p.id === page.tabOf)?.title ?? page.title, lensAsked(route.value.query), lensName.value) : page.title} section={section} parent={parent && { title: parent.title, to: { nav: section, section: parent.id } }}>
+    <Framed title={tab ? sectionTitle("work") : reportTab ? sectionTitle("reports") : page.draw.kind === "report" ? lensTitle(navPages[section].find((p) => p.id === page.tabOf)?.title ?? page.title, lensAsked(route.value.query), lensName.value) : page.title} section={section} parent={parent && { title: parent.title, to: { nav: section, section: parent.id } }}>
       {tab && <WorkTabs current={page.id} />}
+      {reportTab && <ReportTabs current={page.id} />}
       {gated(page, admin) ? <p class="hint">{admin === null ? "Loading…" : roleProblemOf(store) ?? adminsOnly}</p>
         : page.draw.kind === "console" ? <ConsoleSection store={store} id={page.draw.id} down={down} />
+        : page.draw.kind === "reportPane" ? <ReportPane store={store} pane={page.draw.pane} down={down} />
         : page.draw.kind === "report" ? <ReportsPage store={store} section={page.draw.section} down={down} />
         : page.draw.kind === "builds" ? <BuildsPage store={store} down={down} />
         : page.draw.kind === "delivery" ? <DeliveryPage store={store} down={down} />
@@ -339,6 +344,20 @@ function WorkTabs({ current }: { current: string }) {
       {workTabPages().map((p) => (
         <button key={p.id} type="button" role="tab" aria-selected={p.id === current} class={p.id === current ? "on" : ""}
           onClick={() => go(pageRoute("work", p))}>{p.title}</button>
+      ))}
+    </div>
+  );
+}
+
+/** Reports' tab bar (#10254), as the Mac's: Cost, Velocity, Cycle time and Achievements, for the filter's project. Cost's own
+ * tabs (Spend, Tokens, Time, Statement) are under Cost. */
+function ReportTabs({ current }: { current: string }) {
+  const on = reportTabOf(current);
+  return (
+    <div class="tabs" role="tablist" aria-label="Reports">
+      {reportTabs.map(([id, title]) => (
+        <button key={id} type="button" role="tab" aria-selected={id === on} class={id === on ? "on" : ""}
+          onClick={() => go({ nav: "reports", section: id })}>{title}</button>
       ))}
     </div>
   );

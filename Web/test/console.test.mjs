@@ -18,7 +18,7 @@ test("Reports' pages are grouped by the question each answers (#5280)", async ()
   const n = await load("src/model/nav.ts");
   const groups = n.groupedPages(n.navPages.reports).map(([g, list]) => [g, list.map((p) => p.title)]);
   assert.deepEqual(groups, [
-    ["Cost", ["Cost", "Tokens", "Time", "Statement"]], // Statement since #5526
+    ["Cost", ["Cost", "Tokens", "Time", "Statement", "Velocity", "Cycle time", "Achievements"]], // Statement since #5526; the last three are tabs (#10254)
     ["Output", ["Outcomes", "Delivery", "Builds", "Environments"]], // no Summary since #5853
     ["Plan", ["Forecast", "Estimates"]],
     ["Use", ["Adoption", "Runtimes", "Workflows"]],
@@ -34,7 +34,7 @@ test("Reports' pages are grouped by the question each answers (#5280)", async ()
   assert.deepEqual(n.usagePanesOf("spend"), ["spending"]);
   assert.deepEqual(n.usagePanesOf("tokens"), ["tokens"]);
   assert.deepEqual(n.costTabs.map(([id]) => id), ["spend", "tokens", "time", "statement"]);
-  assert.deepEqual(n.navPages.reports.filter((p) => p.tabOf).map((p) => p.id), ["tokens", "time", "statement"]);
+  assert.deepEqual(n.navPages.reports.filter((p) => p.tabOf).map((p) => p.id), ["tokens", "time", "statement", "velocity", "cycletime", "achievements"]);
   assert.deepEqual(n.usagePanesOf("time"), ["time"]);
   assert.deepEqual(n.usagePanesOf("outcomes"), ["velocity", "cycletime", "followon"]);
   assert.deepEqual(n.usagePanesOf("adoption"), []);
@@ -48,7 +48,7 @@ test("an old Reports address opens its new place (#5280)", async () => {
     "#/reports/value/builds?repo=github:alexec/agents": { nav: "reports", section: "delivery", item: "builds", query: "repo=github:alexec/agents" },
     "#/reports/value/delivery": { nav: "reports", section: "delivery", item: "environments" },
     "#/reports/usage": { nav: "reports", section: "spend", query: "lens=me" },
-    "#/reports/multiplier": { nav: "reports", section: "outcomes", query: "lens=me" },
+    "#/reports/multiplier": { nav: "reports", section: "achievements" }, // a tab of Reports (#10254)
     "#/reports/features": { nav: "status", section: "features" },
     // Removed planning addresses open Next.
     "#/work/timeline": { nav: "work", section: "next" },
