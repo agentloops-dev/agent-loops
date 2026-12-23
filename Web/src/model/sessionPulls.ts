@@ -33,15 +33,23 @@ export function pullNode(ref: SessionRefInput): LineageNode | null {
   return { kind: "pr", ref: `${provider}:${type}:${k.scopeID.toLowerCase()}#${k.itemID}` };
 }
 
-const markStates = ["open", "draft", "merged"] as const;
+// Ready is an open pull request that can merge now (#10249): green. Open cannot yet: grey, in another grey than a draft.
+const markStates = ["ready", "open", "draft", "merged"] as const;
 type MarkState = typeof markStates[number];
 type PullState = MarkState | "hidden";
 export type SessionPullMark = { state: MarkState; words: string };
 
 function pullState(item: ForgeItem): PullState {
   if (item.node.kind !== "pr") return "hidden";
-  if (item.state === "open") return item.draft ? "draft" : "open";
+  if (item.state === "open") return item.draft ? "draft" : canMerge(item) ? "ready" : "open";
   return item.state === "merged" ? "merged" : "hidden";
+}
+
+/** No conflicts, no check failing or running, and no review still needed (#10249), as SessionPulls.State.canMerge. */
+export function canMerge(item: Pick<ForgeItem, "mergeable" | "checks" | "review">): boolean {
+  if (item.mergeable !== "mergeable") return false;
+  if (item.checks !== undefined && item.checks !== "passing" && item.checks !== "none") return false;
+  return item.review !== "changes_requested" && item.review !== "review_required";
 }
 
 /** The first state present sets the icon. Help lists the requests by state. */
@@ -50,7 +58,7 @@ function pullMark(refs: readonly SessionRefInput[]): SessionPullMark | null {
     const matching = refs.filter((ref) => kept.get(refKey(ref)) === state);
     if (matching.length === 0) return [];
     const numbers = matching.map((ref) => workRefWord({ ref, owner: "agent", addedAt: 0 as unknown as WireDate })).join(", ");
-    const label = state[0]!.toUpperCase() + state.slice(1);
+    const label = state === "ready" ? "Ready to merge" : state[0]!.toUpperCase() + state.slice(1);
     const noun = matching.length === 1 ? "pull request" : "pull requests";
     return [{ state, words: `${label} ${noun} ${numbers}` }];
   });
