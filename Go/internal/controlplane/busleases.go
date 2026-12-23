@@ -165,12 +165,12 @@ func (s *Service) busLetGo(ctx context.Context, bus, host, poll string, now time
 // busStandBy keeps which polls host stands by on: those another machine holds. A poll it
 // holds, or lets go, it no longer stands by on.
 func (s *Service) busStandBy(host string, asked, standing, released []string, now time.Time) {
-	s.bus.mu.Lock()
-	defer s.bus.mu.Unlock()
-	if s.bus.standby == nil {
-		s.bus.standby = map[string]map[string]time.Time{}
+	s.polls.mu.Lock()
+	defer s.polls.mu.Unlock()
+	if s.polls.standby == nil {
+		s.polls.standby = map[string]map[string]time.Time{}
 	}
-	mine := s.bus.standby[host]
+	mine := s.polls.standby[host]
 	if mine == nil {
 		mine = map[string]time.Time{}
 	}
@@ -186,14 +186,14 @@ func (s *Service) busStandBy(host string, asked, standing, released []string, no
 		}
 	}
 	if len(mine) == 0 {
-		delete(s.bus.standby, host)
+		delete(s.polls.standby, host)
 	} else {
-		s.bus.standby[host] = mine
+		s.polls.standby[host] = mine
 	}
 }
 
-// standsBy is whether host stands by on poll now. With s.bus.mu held.
-func (b *eventBus) standsBy(host, poll string, now time.Time) bool {
+// standsBy is whether host stands by on poll now. With s.polls.mu held.
+func (b *projectPolls) standsBy(host, poll string, now time.Time) bool {
 	at, ok := b.standby[host][poll]
 	return ok && now.Sub(at) <= busStandbyFor
 }

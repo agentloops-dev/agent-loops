@@ -135,16 +135,16 @@ func (s *Service) busHolder(ctx context.Context, bus, host, poll string, now tim
 // busKeepWants keeps host's wants, asked at now, and drops the ones it let go and the
 // ones not asked again for busStandbyFor. True when the polls a machine wants changed.
 func (s *Service) busKeepWants(person, host string, wants []wire.BusWantedPoll, release []string, now time.Time) bool {
-	s.bus.mu.Lock()
-	defer s.bus.mu.Unlock()
-	if s.bus.wants == nil {
-		s.bus.wants = map[string]*busHostWants{}
+	s.polls.mu.Lock()
+	defer s.polls.mu.Unlock()
+	if s.polls.wants == nil {
+		s.polls.wants = map[string]*busHostWants{}
 	}
 	changed := s.busPruneWantsLocked(now)
-	mine := s.bus.wants[host]
+	mine := s.polls.wants[host]
 	if mine == nil {
 		mine = &busHostWants{person: person, polls: map[string]busWant{}}
-		s.bus.wants[host] = mine
+		s.polls.wants[host] = mine
 	}
 	for _, poll := range release {
 		if _, ok := mine.polls[poll]; ok {
@@ -160,7 +160,7 @@ func (s *Service) busKeepWants(person, host string, wants []wire.BusWantedPoll, 
 		mine.polls[w.Poll] = busWant{want: w, at: now}
 	}
 	if len(mine.polls) == 0 {
-		delete(s.bus.wants, host)
+		delete(s.polls.wants, host)
 	}
 	return changed
 }
@@ -168,7 +168,7 @@ func (s *Service) busKeepWants(person, host string, wants []wire.BusWantedPoll, 
 // busPruneWantsLocked drops the wants not asked again for busStandbyFor. True when any went.
 func (s *Service) busPruneWantsLocked(now time.Time) bool {
 	changed := false
-	for host, hw := range s.bus.wants {
+	for host, hw := range s.polls.wants {
 		for poll, w := range hw.polls {
 			if now.Sub(w.at) > busStandbyFor {
 				delete(hw.polls, poll)
@@ -176,7 +176,7 @@ func (s *Service) busPruneWantsLocked(now time.Time) bool {
 			}
 		}
 		if len(hw.polls) == 0 {
-			delete(s.bus.wants, host)
+			delete(s.polls.wants, host)
 		}
 	}
 	return changed
@@ -190,10 +190,10 @@ func sameWant(a, b wire.BusWantedPoll) bool {
 
 // busWantsOf is host's wants, by poll.
 func (s *Service) busWantsOf(host string) []wire.BusWantedPoll {
-	s.bus.mu.Lock()
-	defer s.bus.mu.Unlock()
+	s.polls.mu.Lock()
+	defer s.polls.mu.Unlock()
 	out := []wire.BusWantedPoll{}
-	if hw := s.bus.wants[host]; hw != nil {
+	if hw := s.polls.wants[host]; hw != nil {
 		for _, w := range hw.polls {
 			out = append(out, w.want)
 		}
@@ -205,7 +205,7 @@ func (s *Service) busWantsOf(host string) []wire.BusWantedPoll {
 // busWantedForLocked is every want of person's machines but host's, each poll once, by poll.
 func (s *Service) busWantedForLocked(person, host string) []wire.BusWantedPoll {
 	byPoll := map[string]wire.BusWantedPoll{}
-	for h, hw := range s.bus.wants {
+	for h, hw := range s.polls.wants {
 		if h == host || hw.person != person {
 			continue
 		}
@@ -229,10 +229,10 @@ func (s *Service) busTellWanted(person string, now time.Time) {
 		wants []wire.BusWantedPoll
 	}
 	var out []tell
-	s.bus.mu.Lock()
+	s.polls.mu.Lock()
 	s.busPruneWantsLocked(now)
-	if s.bus.told == nil {
-		s.bus.told = map[string]busTold{}
+	if s.polls.told == nil {
+		s.polls.told = map[string]busTold{}
 	}
 	for _, host := range s.router.HeldHere() {
 		if s.ownerOf(host) != person {
@@ -242,22 +242,22 @@ func (s *Service) busTellWanted(person string, now time.Time) {
 		raw, _ := json.Marshal(wants)
 		sum := sha256.Sum256(raw)
 		sumText := hex.EncodeToString(sum[:8])
-		before, told := s.bus.told[host]
+		before, told := s.polls.told[host]
 		if !told && len(wants) == 0 {
 			continue
 		}
 		if told && before.sum == sumText && now.Sub(before.at) < busWantedTellEvery {
 			continue
 		}
-		s.bus.told[host] = busTold{sum: sumText, at: now}
+		s.polls.told[host] = busTold{sum: sumText, at: now}
 		out = append(out, tell{host, wants})
 	}
-	for host := range s.bus.told {
+	for host := range s.polls.told {
 		if !s.router.Holds(host) {
-			delete(s.bus.told, host)
+			delete(s.polls.told, host)
 		}
 	}
-	s.bus.mu.Unlock()
+	s.polls.mu.Unlock()
 	for _, t := range out {
 		s.router.Tell(t.host, wire.NotifyBusWanted.Name, wire.BusWanted{Wants: t.wants})
 	}
@@ -271,9 +271,9 @@ func (s *Service) busWantsFromPeer(raw json.RawMessage) {
 		return
 	}
 	now := time.Now()
-	s.bus.mu.Lock()
-	if s.bus.wants == nil {
-		s.bus.wants = map[string]*busHostWants{}
+	s.polls.mu.Lock()
+	if s.polls.wants == nil {
+		s.polls.wants = map[string]*busHostWants{}
 	}
 	hw := &busHostWants{person: p.Person, polls: map[string]busWant{}}
 	for _, w := range p.Wants {
@@ -282,10 +282,10 @@ func (s *Service) busWantsFromPeer(raw json.RawMessage) {
 		}
 	}
 	if len(hw.polls) == 0 {
-		delete(s.bus.wants, p.Host)
+		delete(s.polls.wants, p.Host)
 	} else {
-		s.bus.wants[p.Host] = hw
+		s.polls.wants[p.Host] = hw
 	}
-	s.bus.mu.Unlock()
+	s.polls.mu.Unlock()
 	s.busTellWanted(p.Person, now)
 }
