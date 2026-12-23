@@ -2,18 +2,8 @@ import AgentsKitCore
 import AppKit
 import SwiftUI
 
-extension View {
-    /// File ▸ Add Folder… in a project's window (#8736): see `AddsFolderToProject`.
-    func addsFolderToProject(_ window: FolderWindowState) -> some View {
-        modifier(AddsFolderToProject(project: window.project, requests: window.requests,
-                                     fallbackName: window.key.folder.lastPathComponent) { [window] in
-            window.pick = .folder($0)
-        })
-    }
-}
-
-/// Add Folder… in New Session in Background's window (#8757): into the window's project, as
-/// in the project's own window; the new folder is where the session starts.
+/// Add Folder… in a project window (#8736) and New Session in Background's window (#8757): into
+/// the window's project; the new folder is where the session starts.
 struct AddsFolderToBackgroundProject: ViewModifier {
     let project: ProjectWindowKey?
     let requests: WindowRequests

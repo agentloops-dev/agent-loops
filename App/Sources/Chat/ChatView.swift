@@ -2,7 +2,7 @@ import AgentsKitCore
 import SwiftUI
 
 /// The right-hand side for a selected session. A new session starts on the folder page
-/// (`FolderAgentsView`), not here (#2651).
+/// (`NewSessionForm`), not here (#2651).
 ///
 /// The bar floats: the transcript runs the full height of
 /// the pane and scrolls underneath it, the way controls sit over content everywhere

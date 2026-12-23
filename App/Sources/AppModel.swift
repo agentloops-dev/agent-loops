@@ -856,41 +856,24 @@ final class AppModel {
     @ObservationIgnored var startedInBackground: ((UUID) -> Void)?
     /// The one of them in the key window, if one is: what the person is watching.
     @ObservationIgnored var popoutInFront: UUID?
-    /// The folders open in windows of their own (#1089), each with what it shows.
-    var folderWindows: [FolderKey: FolderWindowState] = [:]
-    /// The projects open in windows of their own (#8729), each with what it shows.
-    var projectWindows: [ProjectWindowKey: FolderWindowState] = [:]
+    /// The main window's state while it is open (#10019): where a notification opens a page.
+    @ObservationIgnored weak var mainWindow: AllProjectsWindowState?
+    /// The projects open in windows of their own (#10010), each with what it shows.
+    var projectWindows: [ProjectWindowKey: AllProjectsWindowState] = [:]
     /// The folder whose window's prompt the draft is for, while one is (#1089): there is
     /// one draft, and it follows the window last composing in.
     var composingWindow: FolderKey?
-    /// Brings a folder's window forward, or opens it: the scene's own action, handed
-    /// over by the first window to draw, for what is not a view (a notification).
-    @ObservationIgnored var openFolderWindow: ((FolderKey) -> Void)?
-    /// Brings a project's window forward, or opens it (#8735): as `openFolderWindow`, by project.
+    /// Brings the main window forward, or opens it: the scene's own action, handed over by the
+    /// first window to draw, for what is not a view (a notification).
+    @ObservationIgnored var openMainWindow: (() -> Void)?
+    /// Brings a project's window forward, or opens it (#8735): as `openMainWindow`, by project.
     @ObservationIgnored var openProjectWindow: ((ProjectWindowKey) -> Void)?
-    /// Opens File ▸ Open Project…'s window (#8734), for the Dock's menu.
-    @ObservationIgnored var openOpenProject: (() -> Void)?
-    /// What a project's window picks when it opens (#8735): a notification clicked while
-    /// the window was closed, waiting for the window's state.
-    @ObservationIgnored var projectWindowPicks: [ProjectWindowKey: SidebarItem] = [:]
-    /// Work's place a project's window shows when it opens (#8763, #9314): another project's
-    /// link clicked while the window was closed, and that project, for Back.
-    @ObservationIgnored var projectWindowWork: [ProjectWindowKey: (WorkPlace, ProjectWorkOrigin?)] = [:]
-    /// The section a project's window shows when it opens: Welcome's Needs you link clicked
-    /// while the window was closed (#9328).
-    @ObservationIgnored var projectWindowSections: [ProjectWindowKey: SectionRail.Section] = [:]
-    /// The project window last in front (#8735): where a machine's or an account's
-    /// notification opens, and what a Dock click with no window opens again (#8733). Kept
-    /// for the next start-up.
-    @ObservationIgnored var lastProjectWindow: ProjectWindowKey? = WindowDefaults.store
-        .string(forKey: AppModel.lastProjectWindowKey).flatMap(ProjectWindowKey.init(stored:)) {
-        didSet {
-            guard lastProjectWindow != oldValue else { return }
-            // store-bounds: not a store: one fixed key, a project's key
-            WindowDefaults.store.set(lastProjectWindow?.stored, forKey: Self.lastProjectWindowKey)
-        }
-    }
-    static let lastProjectWindowKey = "lastProjectWindow"
+    /// What the main window picks when it opens (#8735): a notification clicked while the
+    /// window was closed, waiting for the window's state.
+    @ObservationIgnored var mainWindowPickAsked: SidebarItem?
+    /// Work's place a project's window shows when it opens (#8763): another project's link
+    /// clicked while the window was closed.
+    @ObservationIgnored var projectWindowWork: [ProjectWindowKey: WorkPlace] = [:]
     /// Whether the connection is kept by the model rather than by the main window (#8733):
     /// every window can close and the app stays connected.
     @ObservationIgnored private var connectionKept = false
@@ -1200,13 +1183,8 @@ final class AppModel {
         notifier.open = { [weak self] agentID, line in
             // A notice's line (#2860): gone to and lit once its chat has settled.
             if let line { self?.focusEntry(line) }
-            // In its project's window, also when that window is closed (#8735).
+            // In its project's window, else the main window, also when it is closed (#8735).
             if self?.showInProjectWindow(agentID) == true { return }
-            // In its folder's own window when one is open (#1089, Alex).
-            if self?.showInFolderWindow(agentID) == true { return }
-            // Its own folder first, because picking a folder empties the selection:
-            // a chat opened from a banner under some other folder's heading is a
-            // sidebar and a page that disagree about where you are.
             self?.openAgent(agentID)
         }
         notifier.openFolder = { [weak self] folder in
@@ -1216,16 +1194,13 @@ final class AppModel {
         }
         // The window hears only this Mac's host, so a machine's notice is this Mac's.
         notifier.openMachine = { [weak self] in
-            // In the last-used project window (#8735).
-            if self?.showInLastProjectWindow(.machine(.mac)) == true { return }
+            // In the main window (#8735).
+            if self?.showInMainWindow(.machine(.mac)) == true { return }
             self?.machinePage = .mac
         }
         notifier.openBudget = { [weak self] target in
-            var target = target
-            // Over the last-used project window (#8735), else over the main window.
-            if let key = self?.lastProjectWindow, self?.showInLastProjectWindow(nil) == true {
-                target.window = key.stored
-            }
+            // Over the main window (#8735).
+            self?.showInMainWindow(nil)
             PolicyStopAsks.shared.openBudget = target
         }
         notifier.banner = { [weak self] need, token in self?.projectBanner(for: need, token: token) }
@@ -1262,8 +1237,6 @@ final class AppModel {
     var costCentres: DaemonAPI.CostCentres?
     /// The names of the projects the sidebar groups (#3278).
     let projectNames = ProjectNames()
-    /// The projects opened last on this Mac (#8732): File ▸ Open Recent and Open Project's Recent.
-    let recentProjects = RecentProjects(defaults: WindowDefaults.store)
     /// The connections that ended, which turn the Connectors rows red (#3407).
     let endedConnections = EndedConnections()
     /// People (#994): the machines waiting for this person's approval, fed from the watch.
@@ -5120,8 +5093,7 @@ final class AppModel {
         }
     }
 
-    /// Apply the write immediately. On failure, the model restores the host's record
-    /// before the Sessions list shows the reason.
+    /// Apply the write immediately. On failure, the model restores the host's record and says why.
     @discardableResult
     private func optimistic(_ write: AgentWrite, on id: UUID, _ send: () async throws -> Void) async -> Bool {
         let agent = work.agent(id)
@@ -5129,21 +5101,8 @@ final class AppModel {
         let sent = await work.optimistically(write, on: id) {
             await attempt(on: agent?.host ?? .mac, report: { reason = $0 }, send)
         }
-        if !sent, let reason {
-            if let agent, let window = sessionWriteFailureWindow(for: agent) {
-                let restored = write == .archive && work.agent(id).map { $0.state != .archived } == true
-                window.sessionWriteFailure = SessionWriteFailure(write, agent: agent, reason: reason, restored: restored)
-            } else {
-                problem = write.failure(reason)
-            }
-        }
+        if !sent, let reason { problem = write.failure(reason) }
         return sent
-    }
-
-    func sessionWriteFailureWindow(for agent: Agent) -> FolderWindowState? {
-        guard let window = ownWindow(of: FolderKey(host: agent.host, folder: agent.folderPath)),
-              window.section == .sessions else { return nil }
-        return window
     }
 
     /// What is on its way to this agent, if anything: for the control that sent it to

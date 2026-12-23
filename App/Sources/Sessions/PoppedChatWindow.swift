@@ -56,7 +56,7 @@ struct PoppedChatWindow: View {
         // opens it where a notification would (#3353).
         .environment(\.openURL, OpenURLAction { url in
             if case .agent(let id) = AttentionLink.parse(url) {
-                if !model.showInFolderWindow(id) { model.showInMainWindow(id, opening: openWindow) }
+                model.showInMainWindow(id, opening: openWindow)
                 return .handled
             }
             guard let fileURL = ChatLinkURL.fileURL(from: url) else { return .systemAction }
@@ -103,27 +103,8 @@ extension FocusedValues {
     @Entry var poppedChat: PoppedChat?
 }
 
-extension AppModel {
-    /// Bring the main window to a linked session (#826).
-    func showInMainWindow(_ id: UUID, opening openWindow: OpenWindowAction) {
-        openAgent(id)
-        bringMainWindowForward(opening: openWindow)
-    }
-
-    /// The main window, in front: Window ▸ Agents (All Folders), ⌘0 (#1089). Minimised,
-    /// it comes back out of the Dock; closed, SwiftUI has let it go, so a new one opens
-    /// (#1454).
-    func bringMainWindowForward(opening openWindow: OpenWindowAction) {
-        guard let window = NSApp.windows.first(where: MainWindow.isMain) else {
-            return openWindow(id: MainWindow.sceneID)
-        }
-        if window.isMiniaturized { window.deminiaturize(nil) }
-        window.makeKeyAndOrderFront(nil)
-    }
-}
-
-/// Which of the app's windows is the main one: not Settings, not a session's own, and not
-/// a folder's own (#1089).
+/// Which of the app's windows is the main one: not Settings, not a session's own, and not a
+/// project's (#10019).
 enum MainWindow {
     /// The main window's scene id (`AgentsApp`): what opens it again once closed (#1454).
     /// AppKit names its windows `main-AppWindow-<n>`, and saves and restores them by it.

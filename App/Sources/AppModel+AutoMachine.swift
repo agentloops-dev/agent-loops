@@ -23,7 +23,6 @@ extension AppModel {
 
     var draftAutoMachineOS: String? {
         if composingInBackground { return backgroundMachineOS }
-        if let composingWindow, ownWindow(of: composingWindow) == nil { return nil }
         return draftMachineOS
     }
 

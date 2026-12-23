@@ -2,28 +2,24 @@ import AgentsKitCore
 import AppKit
 import SwiftUI
 
-/// Reports ▸ Cost in a project's window (#8772, wireframes #8588): Spend, Tokens and Time of
-/// this project only. Alex (2026-12-09): a project window never adds up across projects, so the
-/// filter bar starts with the project as a locked chip, "By" is Folder · Runtime · Feature ·
-/// Epic, and the Today tile says the daily limit for all projects is on Status. Welcome keeps
-/// the app-wide Cost (`CostView`).
+/// Reports ▸ Cost of one project (#8772, wireframes #8588; #10016): Spend, Tokens and Time of
+/// this project only. Alex (2026-12-09): a project's Cost never adds up across projects, so the
+/// filter bar starts with the project as a locked chip, and "By" is Folder · Runtime · Feature ·
+/// Epic. All projects is the app-wide Cost (`CostView`).
 ///
 /// Read-only. Under 860 pt, Folder and Runtime go into More and the charts show 14 days.
 struct ProjectCostView: View {
     @Environment(AppModel.self) private var model
-    /// What the page counts: a project window's project, or the main window's project filter.
-    let scope: Scope
+    /// The window's project filter (#10016). Its Reports page keeps the tab and draws the daily
+    /// limit above, so the Today tile does not point elsewhere.
+    let filter: ProjectWindowKey
+    /// The tab on show, kept by the Reports page.
+    let tab: Binding<CostTab>
 
-    /// A project window's, whose pick is the tab; or the main window's filter (#10016), whose
-    /// Reports page keeps the tab and draws the daily limit above, so the Today tile does not point to Status.
-    enum Scope {
-        case window(FolderWindowState)
-        case filter(ProjectWindowKey, tab: Binding<CostTab>)
+    init(filter: ProjectWindowKey, tab: Binding<CostTab>) {
+        self.filter = filter
+        self.tab = tab
     }
-
-    init(window: FolderWindowState) { scope = .window(window) }
-
-    init(filter: ProjectWindowKey, tab: Binding<CostTab>) { scope = .filter(filter, tab: tab) }
 
     @State private var range: DaemonAPI.ReportRange = .month
     @State private var folder: String?
@@ -37,19 +33,9 @@ struct ProjectCostView: View {
     @State private var narrow = false
     @State private var exportProblem: String?
 
-    private var project: WorkList.Project {
-        switch scope {
-        case .window(let window): model.workProject(of: window)
-        case .filter(let filter, _): model.workProject(of: filter)
-        }
-    }
+    private var project: WorkList.Project { model.workProject(of: filter) }
 
-    private var keys: [FolderKey] {
-        switch scope {
-        case .window(let window): window.project.map(model.folders(of:)) ?? [window.key]
-        case .filter(let filter, _): model.folders(of: filter)
-        }
-    }
+    private var keys: [FolderKey] { model.folders(of: filter) }
 
     /// The tab on show.
     private var shown: CostTab { tab.wrappedValue }
@@ -121,14 +107,6 @@ struct ProjectCostView: View {
             await load()
         }
         .heldProblem("Dragon Rider cannot export cost", problem: { exportProblem }, dismiss: { exportProblem = nil })
-    }
-
-    private var tab: Binding<CostTab> {
-        switch scope {
-        case .window(let window):
-            Binding(get: { model.costTab ?? .spend }, set: { model.sidebarItem = $0.item; window.pick = $0.item })
-        case .filter(_, let tab): tab
-        }
     }
 
     private func load() async {
@@ -310,12 +288,11 @@ struct ProjectCostView: View {
         }
     }
 
-    /// The daily limit for every project, which is on Status (#8588): words, never a meter here.
-    /// The main window draws the limit's card above the page (#10016), so the words point nowhere.
+    /// The daily limit for every project (#8588): words, never a meter here. The Reports page draws
+    /// the limit's card above the page (#10016), so the words point nowhere.
     private var allProjects: String? {
         guard let state = model.costState else { return nil }
-        let onStatus = if case .window = scope { true } else { false }
-        return ProjectCost.allProjectsWords(today: state.today, daily: state.limits.daily, onStatus: onStatus)
+        return ProjectCost.allProjectsWords(today: state.today, daily: state.limits.daily, onStatus: false)
     }
 
     /// "By": Folder · Runtime · Feature · Epic, each line with its share of the range.

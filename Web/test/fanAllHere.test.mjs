@@ -49,6 +49,22 @@ test("forge/listAll gives each machine the label and the assignee, so a narrowed
   assert.deepEqual(h.asked.map((a) => [a.host, a.params]), ["a", "b", "c"].map((host) => [host, { label: "bug", assignee: "alex", limit: 50 }]));
 });
 
+test("forge/listAll gives each machine the project, the sort and a Refresh, as the control plane does (#10224)", async () => {
+  const h = here({ a: { "forge/pulls": { items: [] } } });
+  await answerHere("forge/listAll", { kind: "pulls", state: "open", project: "p-one", sort: "priority", fresh: true }, h);
+  assert.equal(h.asked.length, 3);
+  for (const a of h.asked) assert.deepEqual(a.params, { state: "open", project: "p-one", sort: "priority", fresh: true, limit: 50 });
+});
+
+test("forge/boardsAll and events/listAll give each machine the project (#10224)", async () => {
+  const h = here({ a: { "forge/boards": {}, "events/list": {} }, b: { "forge/boards": {} } },
+    { a: ["forge.boards/1", "events/1"], b: ["forge.boards/1"] });
+  await answerHere("forge/boardsAll", { project: "p-one" }, h);
+  await answerHere("events/listAll", { project: "p-one", limit: 5 }, h);
+  assert.deepEqual(h.asked.map((a) => [a.method, a.params]), [
+    ["forge/boards", { project: "p-one" }], ["forge/boards", { project: "p-one" }], ["events/list", { limit: 5, project: "p-one" }]]);
+});
+
 test("docs/listAll merges the machines' docs newest first, and its cursor goes on from where each machine was", async () => {
   const docs = { a: [{ ref: "a1", updated: 9 }, { ref: "a2", updated: 5 }], b: [{ ref: "b1", updated: 7 }, { ref: "b2", updated: 1 }] };
   const h = here({

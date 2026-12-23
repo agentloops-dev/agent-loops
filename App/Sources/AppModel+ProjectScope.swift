@@ -28,20 +28,20 @@ extension AppModel {
                              })
     }
 
-    /// The projects this app's windows show: each project window's, each folder window's
-    /// folder's and each session window's session's. Nil with none: the Mac then hears every
-    /// project, as before, so a closed project's banners still come.
+    /// The projects this app's windows show: each project window's and each session window's
+    /// session's. Nil with the main window open, which shows every project, or with none: the
+    /// Mac then hears every project, so a closed project's banners still come.
     var watchedProjects: [String]? {
+        if mainWindow != nil { return nil }
         var projects: [String?] = projectWindows.keys.map { key -> String? in
             guard case .project(let id) = key else { return nil }
             return id
         }
-        if !folderWindows.isEmpty || !popouts.isEmpty {
+        if !popouts.isEmpty {
             let folders = liveFolders
             func project(of key: FolderKey) -> String? {
                 folders.first { $0.key == key }?.project
             }
-            projects += folderWindows.keys.map(project(of:))
             projects += popouts.keys.compactMap { work.agent($0) }
                 .map { project(of: FolderKey(host: $0.host, folder: $0.folderPath)) }
         }
