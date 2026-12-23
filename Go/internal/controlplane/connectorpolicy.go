@@ -65,18 +65,27 @@ func (m *Methods) connectorGrantMethod(ctx context.Context, method string, param
 		}
 		return m.s.setProjectActionGrant(ctx, owner, &request)
 	}
+	project, err := m.s.ownedGrantProject(ctx, params, owner)
+	if err != nil {
+		return nil, err
+	}
+	return m.s.projectActionGrantOptions(ctx, project)
+}
+
+// ownedGrantProject is the project that params name when owner owns it, for a read of its grants.
+func (s *Service) ownedGrantProject(ctx context.Context, params json.RawMessage, owner string) (*records.Project, error) {
 	request, err := require[wire.ProjectScope](params, "ProjectScope")
 	if err != nil {
 		return nil, err
 	}
-	project, err := m.s.readEventProject(ctx, deref(request.Project))
+	project, err := s.readEventProject(ctx, deref(request.Project))
 	if err != nil {
 		return nil, err
 	}
-	if !m.s.canEditProjectConnectors(project, owner, false) {
+	if !s.canEditProjectConnectors(project, owner, false) {
 		return nil, fail(notInProject, "Only the project owner can read its connector grants.")
 	}
-	return m.s.projectActionGrantOptions(ctx, project)
+	return project, nil
 }
 
 func projectActionGrants(project *records.Project) wire.ConnectorActionGrants {

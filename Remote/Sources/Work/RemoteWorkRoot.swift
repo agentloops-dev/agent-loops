@@ -4,13 +4,12 @@ import SwiftUI
 /// The same Work list opens pages in the phone stack or in the iPad detail column.
 struct RemoteWorkRoot: View {
     @Environment(RemoteModel.self) private var model
-    @Environment(\.onRail) private var onRail
     let open: (SidebarItem) -> Void
 
     var body: some View {
         Group {
             if let project = model.shownWorkProject {
-                RemoteWorkIndex(project: project, selected: onRail ? model.sidebarItem : nil, open: open)
+                RemoteWorkIndex(project: project, selected: nil, open: open)
                     .id(project.id)
             } else {
                 PageEmpty("Choose a project", icon: "folder", line: "Work shows one project at a time.")

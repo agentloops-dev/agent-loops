@@ -42,11 +42,10 @@ struct PhoneTabsTests {
         #expect(PhoneTabs.open(flow)?.path == [.section(.workflows), .page(flow)])
     }
 
-    @Test func aStoredArtifactOpensInMoreAndBesideTheRail() {
+    @Test func aStoredArtifactOpensInMore() {
         let artifact = SidebarItem.projectArtifact(project: "harbor", ref: "agents:artifact:harbor#tide", name: "Tide")
         #expect(PhoneTabs.open(artifact)?.tab == .more)
         #expect(PhoneTabs.open(artifact)?.path == [.section(.artifacts), .page(artifact)])
-        #expect(PadColumns.section(of: artifact) == .artifacts)
     }
 
     @Test func artifactRequestsCarryTheProject() throws {
@@ -95,7 +94,6 @@ struct PhoneTabsTests {
         for row in PhoneTabs.workRows {
             #expect(PhoneTabs.open(row.item)?.tab == .work)
             #expect(PhoneTabs.open(row.item)?.path == [.page(row.item)])
-            #expect(PadColumns.section(of: row.item) == .work)
         }
     }
 

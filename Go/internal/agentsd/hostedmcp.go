@@ -636,10 +636,18 @@ func (d *Daemon) hostedStart(h *hostedServer) (json.RawMessage, *Error) {
 
 // hostedSend sends one request with an id of the host's own, and waits for its answer.
 func (d *Daemon) hostedSend(h *hostedServer, method string, params json.RawMessage, timeout time.Duration) (json.RawMessage, *Error) {
+	result, _, err := d.hostedSendWritten(h, method, params, timeout)
+	return result, err
+}
+
+// hostedSendWritten is hostedSend that also says whether the request reached the server's
+// input. A request that was written and not answered has an unknown outcome (#10232): the
+// server may have made a change.
+func (d *Daemon) hostedSendWritten(h *hostedServer, method string, params json.RawMessage, timeout time.Duration) (result json.RawMessage, written bool, rerr *Error) {
 	d.hostedMu.Lock()
 	if h.cmd == nil {
 		d.hostedMu.Unlock()
-		return nil, hostedFailure(h.key.name + " is not running.")
+		return nil, false, hostedFailure(h.key.name + " is not running.")
 	}
 	// A number of the host's own: some servers take no other kind of id.
 	d.hostedNextID++
@@ -657,7 +665,7 @@ func (d *Daemon) hostedSend(h *hostedServer, method string, params json.RawMessa
 			msg = h.key.name + " stopped."
 		}
 		d.hostedMu.Unlock()
-		return nil, hostedFailure(msg)
+		return nil, false, hostedFailure(msg)
 	}
 	d.hostedMu.Unlock()
 	timer := time.NewTimer(timeout)
@@ -670,9 +678,10 @@ func (d *Daemon) hostedSend(h *hostedServer, method string, params json.RawMessa
 		delete(h.waiting, id)
 		log.Printf("hosted mcp: %s did not answer %s in %s (%s)", h.key.name, method, timeout, d.hostedCopyLocked(h))
 		d.hostedMu.Unlock()
-		return nil, &Error{Code: -32001, Message: h.key.name + " did not answer in time."}
+		return nil, true, &Error{Code: -32001, Message: h.key.name + " did not answer in time."}
 	}
-	return hostedReplyOf(raw)
+	result, rerr = hostedReplyOf(raw)
+	return result, true, rerr
 }
 
 // hostedCopyLocked is the copy's state in a few words, for a log line when it does not

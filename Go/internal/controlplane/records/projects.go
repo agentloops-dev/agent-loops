@@ -52,6 +52,7 @@ type ProjectEventState struct {
 	Runs          map[string]ProjectEventRun        `json:"runs,omitempty"`
 	GrantRevision int64                             `json:"grantRevision,omitempty"`
 	ActionGrants  []wire.ConnectorActionGrant       `json:"actionGrants,omitempty"`
+	UserGrants    []wire.UserConnectorGrant         `json:"userGrants,omitempty"`
 	ChatQuestions map[string]ProjectChatQuestion    `json:"chatQuestions,omitempty"`
 }
 
