@@ -463,7 +463,8 @@ button.prominent.destructive { background: var(--paper-raised); border-color: va
 .row.quiet.faded .title { color: var(--paper-tertiary); }
 .row.quiet .row-icon { flex: none; color: var(--paper-tertiary); }
 .row-pull { flex: none; display: inline-flex; color: var(--paper-tertiary); font-size: var(--type-fine); }
-.row-pull.open { color: var(--forge-fill-open); }
+.row-pull.ready { color: var(--forge-fill-open); }
+.row-pull.open { color: var(--paper-secondary); }
 .row-pull.draft { color: var(--forge-fill-draft); }
 .row-pull.merged { color: var(--forge-fill-done); }
 .row-dot { flex: none; position: relative; width: 8px; height: 8px; border-radius: var(--radius-round); box-sizing: border-box;

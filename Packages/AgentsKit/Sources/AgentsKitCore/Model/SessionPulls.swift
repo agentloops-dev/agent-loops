@@ -3,19 +3,30 @@ import Foundation
 /// The pull request mark for a quiet session row, from its work refs and cached forge items.
 public enum SessionPulls {
     public enum State: String, CaseIterable, Sendable {
-        // The first state present determines the icon.
-        case open, draft, merged
+        // The first state present determines the icon. Ready is an open pull request that can
+        // merge now (#10249): green. Open is one that cannot yet: grey, as a draft is, in another grey.
+        case ready, open, draft, merged
 
         fileprivate init?(_ item: DaemonAPI.ForgeItem) {
             guard item.node.kind == "pr" else { return nil }
             switch item.state {
-            case "open": self = item.draft == true ? .draft : .open
+            case "open":
+                if item.draft == true { self = .draft } else { self = Self.canMerge(item) ? .ready : .open }
             case "merged": self = .merged
             default: return nil
             }
         }
 
-        private var label: String { rawValue.capitalized }
+        /// No conflicts, no check failing or running, and no review still needed (#10249). A forge
+        /// that does not say whether it conflicts ("unknown", or nothing) cannot merge yet.
+        static func canMerge(_ item: DaemonAPI.ForgeItem) -> Bool {
+            guard item.mergeable == "mergeable" else { return false }
+            if let checks = item.checks, checks != "passing", checks != "none" { return false }
+            if let review = item.review, review == "changes_requested" || review == "review_required" { return false }
+            return true
+        }
+
+        private var label: String { self == .ready ? "Ready to merge" : rawValue.capitalized }
 
         fileprivate func words(_ refs: [SessionRefInput]) -> String {
             let noun = refs.count == 1 ? "pull request" : "pull requests"
