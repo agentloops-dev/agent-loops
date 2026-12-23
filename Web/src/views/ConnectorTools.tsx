@@ -5,10 +5,10 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Store } from "../model/store";
 import type {
-  ConnectorActionDestination, ConnectorActionGrant, ConnectorActionGrants, ConnectorToolLevel, MCPToolsAnswer,
+  ConnectorActionDestination, ConnectorActionGrant, ConnectorActionGrants, ConnectorToolLevel, MCPToolsAnswer, UserConnectorGrants,
 } from "../protocol/generated";
 import {
-  byDefault, capped, defaultToolLevel, eachTool, noTools, toolLevelHelp, toolLevels, toolLevelTitle, writesChip, writesTitle,
+  byDefault, capped, defaultToolLevel, eachTool, noTools, toolLevelHelp, toolLevels, toolLevelTitle, userGrantLine, userGrantRefusal, userGrantsTitle, writesChip, writesTitle,
 } from "../model/connectorTools";
 
 const projectActions = [
@@ -70,6 +70,7 @@ const destinationKey = (destination: ConnectorActionDestination) =>
 
 export function ProjectConnectorGrants({ store, project, sourceRevision }: { store: Store; project: string; sourceRevision: number }) {
   const [answer, setAnswer] = useState<ConnectorActionGrants>();
+  const [userGrants, setUserGrants] = useState<UserConnectorGrants>();
   const [readFailure, setReadFailure] = useState<string>();
   const [failure, setFailure] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -83,6 +84,7 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
   useEffect(() => {
     let active = true;
     setAnswer(undefined);
+    setUserGrants(undefined);
     setReadFailure(undefined);
     setFailure(undefined);
     void store.link.call("projects/actionGrants", { project }).then((value) => {
@@ -90,10 +92,14 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
     }, (error: unknown) => {
       if (active) setReadFailure(error instanceof Error ? error.message : String(error));
     });
+    // Only the project's owner may read user grants: any failure leaves the section out.
+    void store.link.call("projects/userGrants", { project }).then((value) => {
+      if (active) setUserGrants(value);
+    }, () => undefined);
     return () => { active = false; };
   }, [store, project, sourceRevision]);
   const destinations = answer?.destinations ?? [];
-  if (!answer?.scope || !answer.person || (destinations.length === 0 && answer.grants.length === 0)) {
+  if (!answer?.scope || !answer.person || (destinations.length === 0 && answer.grants.length === 0 && !userGrants?.grants.length)) {
     const problem = failure ?? readFailure;
     return problem ? <p class="small failure" role="alert">{problem}</p> : null;
   }
@@ -171,8 +177,26 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
       level,
     });
   };
+  const now = new Date();
   return (
     <>
+      {userGrants && userGrants.grants.length > 0 && <>
+        <h2 class="setup-heading">{userGrantsTitle}</h2>
+        <div class="setup-card">
+          {userGrants.grants.map((grant) => {
+            const refusal = userGrantRefusal(grant, userGrants, now);
+            return (
+              <div key={grant.id} class="setup-row">
+                <div class="grow">
+                  <p class="strong">{grant.connector}</p>
+                  <p class="quiet small">{userGrantLine(grant)}</p>
+                  {refusal && <p class="small failure" role="status">{refusal}</p>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </>}
       <h2 class="setup-heading">Project action grants</h2>
       <div class="setup-card">
         {answer.grants.map((grant) => {
