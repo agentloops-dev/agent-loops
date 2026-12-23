@@ -3,8 +3,11 @@ package agentsd
 import (
 	"context"
 	"crypto/ecdsa"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"sync"
@@ -416,4 +419,75 @@ func (r *userCallRig) approvalsInGrants() wire.UserConnectorGrants {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.grants
+}
+
+// #10247: the owner's session sees only the tools a current grant names, and says why when none.
+func TestAnOwnersSessionIsOfferedOnlyTheToolsAGrantNames(t *testing.T) {
+	r := newUserCallRig(t)
+	d := r.d // h-1 is this machine; h-2 is the approved leader.
+	grant := wire.UserConnectorGrant{ID: "g2", Scope: r.scope, Connector: "mail", Revision: "d1", Owner: "sam", Callers: []string{"sam"},
+		Operations: []string{"send", "search"}, Leader: wire.UserConnectorLeader{Machine: "h-2", Key: machinelock.PublicKey(r.peer)}}
+	if err := userconnector.SignGrant(r.phone, &grant); err != nil {
+		t.Fatal(err)
+	}
+	set := func(g []wire.UserConnectorGrant, leader *wire.UserConnectorLease) {
+		r.mu.Lock()
+		r.grants.Grants, r.grants.Leader = g, leader
+		r.mu.Unlock()
+	}
+	set([]wire.UserConnectorGrant{grant}, &wire.UserConnectorLease{Machine: "h-2", Generation: 3})
+	if got := d.userConnectorOffered(t.Context(), "p1", "mail"); len(got.tools) != 2 || got.tools[0] != "search" || got.why != "" {
+		t.Fatalf("%+v", got)
+	}
+	if got := d.userConnectorOffered(t.Context(), "p1", "other"); len(got.tools) != 0 || got.why == "" {
+		t.Fatalf("another connector: %+v", got)
+	}
+	other := grant
+	other.Owner, other.Callers = "kim", []string{"kim"}
+	set([]wire.UserConnectorGrant{other}, &wire.UserConnectorLease{Machine: "h-2", Generation: 3})
+	if got := d.userConnectorOffered(t.Context(), "p1", "mail"); len(got.tools) != 0 || got.why == "" {
+		t.Fatalf("another person's grant: %+v", got)
+	}
+	set([]wire.UserConnectorGrant{grant}, nil)
+	if got := d.userConnectorOffered(t.Context(), "p1", "mail"); len(got.tools) != 0 || !strings.Contains(got.why, "away") {
+		t.Fatalf("no leader: %+v", got)
+	}
+	set([]wire.UserConnectorGrant{grant}, &wire.UserConnectorLease{Machine: "h-1", Generation: 3})
+	if got := d.userConnectorOffered(t.Context(), "p1", "mail"); len(got.tools) != 0 {
+		t.Fatalf("this machine leads: %+v", got)
+	}
+	// A leader other than the one the grant names offers nothing.
+	set([]wire.UserConnectorGrant{grant}, &wire.UserConnectorLease{Machine: "h-3", Generation: 3})
+	if got := d.userConnectorOffered(t.Context(), "p1", "mail"); len(got.tools) != 0 {
+		t.Fatalf("another leader: %+v", got)
+	}
+}
+
+// #10247: a call with no answer is unknown, and the same call is not sent again under a new key.
+func TestAnUnknownUserConnectorCallIsNotSentAgain(t *testing.T) {
+	r := newUserCallRig(t)
+	d := r.d
+	grant := wire.UserConnectorGrant{ID: "g2", Scope: r.scope, Connector: "mail", Revision: "d1", Owner: "sam", Callers: []string{"sam"},
+		Operations: []string{"send"}, Leader: wire.UserConnectorLeader{Machine: "h-2", Key: machinelock.PublicKey(r.peer)}}
+	if err := userconnector.SignGrant(r.phone, &grant); err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	r.grants.Grants, r.grants.Leader = []wire.UserConnectorGrant{grant}, &wire.UserConnectorLease{Machine: "h-2", Generation: 3}
+	r.mu.Unlock()
+	u := &userConnectorTools{daemon: d, agent: "a1", project: "p1", connector: "mail", unknown: map[string]string{}}
+	list := u.list(t.Context())["tools"].([]map[string]any)
+	if len(list) != 1 || list[0]["name"] != "send" {
+		t.Fatalf("%v", list)
+	}
+	if got := u.call(t.Context(), json.RawMessage(`{"name":"delete","arguments":{}}`)); got["isError"] != true {
+		t.Fatalf("a tool no grant names went: %v", got)
+	}
+	// With no relay to answer, the call has an unknown outcome; the second is refused at once.
+	digest := sha256.Sum256([]byte("send\x00" + `{"to":"x"}`))
+	u.unknown[hex.EncodeToString(digest[:])] = "req1"
+	got := u.call(t.Context(), json.RawMessage(`{"name":"send","arguments":{"to":"x"}}`))
+	if got["isError"] != true || !strings.Contains(fmt.Sprint(got["content"]), "req1") {
+		t.Fatalf("%v", got)
+	}
 }
