@@ -1,10 +1,26 @@
 // The Machines page's list (#5285, epic #5281): a search, filter chips with counts, a sort and a table that loads by
 // page from machines/list (#5283), then Start, Stop and Delete on the rows that are ticked. A control plane before
 // machines/2 answers the plain array, so the page filters and sorts that array itself and has no counts to say.
-import type { ControlMachine, MachineCounts, MachineEnvironment, MachineListQuery } from "../protocol/generated";
+import type { ControlMachine, MachineCounts, MachineEnvironment, MachineList, MachineListQuery } from "../protocol/generated";
 import { machineActions } from "./machineRow";
 
 export const pageSize = 50;
+
+/** The machine runs the control plane and no agents (#10210), as the window's ControlPlaneMachine.controlOnly. */
+export const controlOnly = (h: Pick<ControlMachine, "roles">): boolean =>
+  h.roles?.includes("control") === true && !h.roles.includes("agents");
+
+/** The machines that Machines, its pages and the machine pickers list (#10158, #10210): every one but a machine that only
+ * runs the control plane. A machine that runs both stays, as a usual machine. */
+export function listedMachines<T extends Pick<ControlMachine, "roles">>(rows: readonly T[]): T[] {
+  return rows.filter((h) => !controlOnly(h));
+}
+
+/** A page of machines/list with no control-only machine, and its total less the ones it left out (#10210). */
+export function listedPage(page: MachineList): MachineList {
+  const machines = listedMachines(page.machines);
+  return { ...page, machines, total: Math.max(0, page.total - (page.machines.length - machines.length)) };
+}
 
 export type MachineFilterKey = "state" | "provider" | "os" | "version" | "labels";
 export const filterKeys: readonly MachineFilterKey[] = ["state", "provider", "os", "version", "labels"];

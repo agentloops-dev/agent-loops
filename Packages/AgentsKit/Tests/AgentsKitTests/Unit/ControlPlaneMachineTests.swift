@@ -43,6 +43,15 @@ struct ControlPlaneMachineTests {
         #expect(ControlPlaneMachine.first([agents, older, control]).map(\.id.rawValue) == ["control", "box", "old"])
     }
 
+    /// #10210: Machines lists no machine that only runs the control plane; one that runs both stays.
+    @Test func machinesListNoControlOnlyMachine() throws {
+        let control = try row("control", roles: ["control"])
+        let both = try row("mac", roles: ["agents", "control"])
+        let agents = try row("box", roles: ["agents"])
+        let older = try row("old", roles: nil)
+        #expect(ControlPlaneMachine.listed([control, both, agents, older]).map(\.id.rawValue) == ["mac", "box", "old"])
+    }
+
     /// #7393: a control-only machine that runs no copy is the one a team moves to, so a copy, not
     /// the role, says which machine runs the control plane.
     @Test func aCopyNotTheRoleSaysWhichMachineRunsTheControlPlane() throws {

@@ -32,6 +32,7 @@ import { MachinePage } from "./MachinePage";
 import { runningLineOf } from "../model/machineSessions";
 import { machineNeed, machineNeedLine } from "./OfflineStrip";
 import { MachinesList } from "./MachinesList";
+import { listedMachines } from "../model/machineList";
 import { MachineRow, MakingRow } from "./MachineRow";
 import { machineShownStatus } from "../model/machineSetup";
 import { deleteMakingQuestion, joinTrustQuestion, type MachineMaking, makingRows, newMachineItems } from "../model/machineRow";
@@ -168,7 +169,7 @@ export function SectionPage({ store, section, down }: {
   const r = route.value;
   // A page per machine under Machines (#3626).
   const artifactPolicyOn = section === "settings" && admin === true;
-  const more = section === "machines" ? machinePages(store.hosts.value, store.macHostID.value)
+  const more = section === "machines" ? machinePages(listedMachines(store.hosts.value), store.macHostID.value)
     : artifactPolicyOn ? [artifactPolicyPage] : [];
   const open = openPage(section, routePageID(section, r, more), admin, more);
   const making = section === "machines" ? makingRows(store.machinesMaking.value, store.providers.list.value, store.hosts.value,

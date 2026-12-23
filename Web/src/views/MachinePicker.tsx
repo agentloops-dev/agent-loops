@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { Store } from "../model/store";
 import { Capability } from "../protocol/capabilities.generated";
 import type { ControlMachine, MachineList } from "../protocol/generated";
-import { localList, noChoice } from "../model/machineList";
+import { listedMachines, listedPage, localList, noChoice } from "../model/machineList";
 import { machineRows } from "../model/store/shared";
 import { describe } from "../model/errors";
 import { pickerDot, pickerLimit, pickerQuery, pickerWords, pinnedMachines, recentMachines, rememberMachine, sections, togglePin } from "../model/machinePicker";
@@ -53,12 +53,12 @@ export function MachinePicker({ store, value, onPick, label, skip, any, anyDisab
     const timer = setTimeout(async () => {
       try {
         if (paged) {
-          const answer = await store.link.call("machines/list", pickerQuery(search)) as MachineList;
+          const answer = listedPage(await store.link.call("machines/list", pickerQuery(search)) as MachineList);
           if (mine !== serial.current) return;
           setPage(answer.machines);
           setTotal(answer.total);
         } else {
-          const shown = localList(machineRows(await store.link.call("machines/list", {})), { ...noChoice, search });
+          const shown = localList(listedMachines(machineRows(await store.link.call("machines/list", {}))), { ...noChoice, search });
           if (mine !== serial.current) return;
           setPage(shown.slice(0, pickerLimit));
           setTotal(shown.length);

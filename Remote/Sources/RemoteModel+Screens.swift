@@ -25,7 +25,7 @@ extension RemoteModel {
         let homeRecord = controlHosts.first { $0.id == home }
         var sections = [HostSection(id: .mac, title: "This Mac",
                                     offline: homeRecord?.state == "offline")]
-        for host in controlHosts where host.id != home && host.id != .mac {
+        for host in ControlPlaneMachine.listed(controlHosts) where host.id != home && host.id != .mac {
             sections.append(HostSection(id: host.id, title: host.name.isEmpty ? host.id.rawValue : host.name,
                                         offline: host.state == "offline"))
         }

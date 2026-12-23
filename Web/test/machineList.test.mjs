@@ -73,3 +73,12 @@ test("a state change patches only its row and keeps every page (#9494)", () => {
   assert.equal(out[99], rows[99]);
   assert.equal(m.patched(rows, [rows[3]]), rows);
 });
+
+test("Machines lists no machine that only runs the control plane; one that runs both stays (#10210)", () => {
+  const rows = [{ ...made("control"), roles: ["control"] }, { ...made("mac"), roles: ["agents", "control"] },
+    { ...made("box"), roles: ["agents"] }, made("old")];
+  assert.deepEqual(m.listedMachines(rows).map((h) => h.id), ["mac", "box", "old"]);
+  const page = m.listedPage({ machines: rows, total: 9, counts: null });
+  assert.deepEqual(page.machines.map((h) => h.id), ["mac", "box", "old"]);
+  assert.equal(page.total, 8);
+});
