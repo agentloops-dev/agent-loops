@@ -23,7 +23,7 @@ struct RemoteMachinePage: View {
     private var offline: Bool { model.machineOffline(host) }
     private var answersUsage: Bool { model.host(host, has: Capability.machineUsage1) }
     private var row: DaemonAPI.ControlMachine? { model.machineRow(host) }
-    private var project: ProjectWindowKey? { model.showsNoProject ? nil : model.shownProject }
+    private var project: ProjectWindowKey? { model.shownProject }
     private var wireProject: String? { ProjectPick.wireProject(project) }
     private var installedRuntimes: [RuntimeStatus] { model.runtimes(on: host).filter(\.isInstalled) }
     private var setupNeedsSignIn: Bool { row?.setup?.steps.contains { $0.id == "signIn" && $0.state == .needsYou } == true }

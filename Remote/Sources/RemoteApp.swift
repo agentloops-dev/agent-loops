@@ -267,11 +267,7 @@ struct RemoteView: View {
         // A compact width (an iPhone) is the one sidebar as the first screen, each row pushing its
         // page (#10257). A regular-width iPad has the sidebar beside the chat and the inspector.
         Group {
-            // No project (#9241): All Projects, or a new pairing with several projects and none
-            // picked yet. Projects, Machines and Status until a project is picked.
-            if model.showsNoProject {
-                RemoteNoProjectView()
-            } else if sizeClass == .compact {
+            if sizeClass == .compact {
                 split
             } else {
                 RemotePadColumns { detail }
@@ -332,7 +328,7 @@ struct RemoteView: View {
             // A PaperSheet with its own bar (#9234): Cancel top left, Create machine top right.
             NewMachineSheet(providers: model.machineProviders, provider: ask.provider, again: ask.again,
                             problem: ask.problem, choices: .init(loadProjects: { await model.machineProjects() }),
-                            defaultProject: model.showsNoProject ? nil : ProjectPick.wireProject(model.shownProject),
+                            defaultProject: ProjectPick.wireProject(model.shownProject),
                             showsMachineOptions: false, load: { await model.newMachineForm($0) }) { draft in
                 model.makeMachine(draft)
                 return nil
@@ -496,7 +492,7 @@ struct RemoteActivityPage: View {
                 PageEmpty("Choose a project", icon: "folder", line: "Reports show one project at a time.")
             }
         case .spending:
-            if let project = model.shownProject, let name = model.shownProjectName, !model.showsNoProject {
+            if let project = model.shownProject, let name = model.shownProjectName {
                 RemoteProjectCostPage(project: project, name: name).id(project)
             } else {
                 NothingPickedPage()
