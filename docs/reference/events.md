@@ -138,6 +138,15 @@ counting again from the next agent that works.
 | --- | --- | --- | --- |
 | `ci.slowed` | repo, workflow, job | repo, workflow, job, branch, first_slow_run, first_slow_run_url, last_fast_run, last_fast_run_url, median_before, median_after, score | A job's run time on the default branch stepped up (#5200). The machine's daemon finds it in its build timings, with the per-job change finder of `Go/internal/citimings`. `first_slow_run` and `last_fast_run` are `ci-run` refs, as `github:run:owner/name#123`; `median_before` and `median_after` are the job's run time in seconds on each side; `repo` is `owner/name`. Raised once for each change, in each folder that pushes to the repository, and only for a change whose first slow run is at most 7 days old. A job that got faster sends nothing, and so does a longer wait for a runner or a turn: that is load, not a commit. Each machine that watches the repository finds the same change with the same envelope id (`<first_slow_run>@ci.slowed/<workflow>/<job>`), so the bus keeps one copy. GitHub only, as the build timings are. |
 
+## Follow-on commits
+
+| Event | Filter by | Details | What it means |
+| --- | --- | --- | --- |
+| `followon.rising` | repo | repo, current, baseline, prs, baseline_prs, window | Follow-on commits per merged PR (the Activity ▸ Follow-on commits report, #10090) in the folder's repository grew (#10094). `current` is the mean over the last 7 days, `baseline` the mean over the 28 days before them, and `prs` and `baseline_prs` count the merged PRs in each; `repo` is `owner/name`. Raised when `current` is more than 25% above `baseline` with at least 20 PRs in each window, once per crossing: it is not raised again until `followon.steady` comes. The daemon looks once a day, a few minutes after it starts and then every 24 hours, from the same lineage ledger as the report. A window with too few PRs changes nothing. |
+| `followon.steady` | repo | repo, current, baseline, prs, baseline_prs, window | The figure of a folder that was rising came back to within 10% of its baseline, so a figure that hovers at the 25% line does not flap (as `machine.disk_ok` does). |
+
+The numbers are the folder's, in `.agents/folder.json`: `"followOnTrend": {"risePercent": 25, "steadyPercent": 10, "recentDays": 7, "baselineDays": 28, "minPRs": 20}`. A key that is missing or not a positive number takes its default; a steady line at or over the rise line is set to half of it; windows longer than the 90 days the ledger keeps go back to 7 and 83. The only thing kept is which folders are rising, in `<root>/follow-on/state.json`. `.agents/workflows/follow-on-rising.md` is an example workflow on `followon.rising`, off until you turn it on.
+
 ## Autopilot
 
 | Event | Filter by | Details | What it means |
