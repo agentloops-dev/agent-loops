@@ -36,6 +36,21 @@ app does. With `--no-mac`, the script builds `dragon` alone (`scripts/go-github-
 --force dragon`) and copies it to `~/.local/bin/dragon`. When `~/.local/bin` is not on the
 PATH, the script says so. A failed install does not stop the rest, but the script exits 1.
 
+## The build lease (#10117)
+
+Lease "build" before you start `ship.sh` (30 minutes, or 60 with `--control-plane`).
+Release it only when `ship.sh` has ended, never before:
+
+- Run in the foreground, `ship.sh` has ended when the shell call returns.
+- Run in the background (`run_in_background`), the call that returns a background ID has
+  only started `ship.sh`: the builds still run. Wait for the notice that the command
+  ended (its exit code), then release the lease. Do not release it when the start
+  returns, nor because the log goes quiet.
+
+When `ship.sh` ends, its builds have ended. The Mac relaunch and the device installs that
+it starts detached (`--restart`, `--install-device`) build nothing, so they do not hold
+the lease.
+
 ## The live control plane (#4712)
 
 `--control-plane` also deploys the checkout to the live control plane,
