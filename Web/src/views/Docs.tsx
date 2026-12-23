@@ -13,7 +13,7 @@ import { hostAnswers } from "../model/capabilities";
 import { fileURL } from "../model/completions";
 import { folderKey } from "../model/groups";
 import {
-  hostDocsOf, docStartHelp, docStartPrompt, docStarts, docStartTitle, docsGroups, docsProjects, docsSortTitle, isFolderDoc,
+  hostDocsOf, docStartHelp, docStartPrompt, docStarts, docStartTitle, docsGroups, docsSortTitle, isFolderDoc,
   linkedRefs, mapItPrompt, mergeResults, mergeSources, noDocs, noDocsHere, noResults, relatedDocs, resultsIn, searchSources, searchWords,
   shortForm, sourceProblem, titleBeside, underShelf, updatedWords, vendorName, windowAddress, type DocStart, type DocsSort,
   type HostDocs, type ProjectOf,
@@ -27,14 +27,13 @@ import { pathOf } from "./files/paneState";
 import { offerStart } from "./NewAgent";
 import { go, route, routeHash } from "../route";
 import { pageFooterState } from "../model/workFooter";
+import { wireProject } from "../model/projectPick";
 import { RefreshButton, WorkFooter } from "./WorkParts";
 
 /** The list's state, for the tab: a doc's page goes back to it as it was left. */
 const lists = signal<HostDocs[] | null>(null);
 const sort = signal<DocsSort>("updated");
 const only = signal("");
-/** A project's id, or "" for All projects (#3408). */
-const inProject = signal("");
 /** The organisation's projects, for their names; none without a control plane. */
 const projects = signal<Project[]>([]);
 const query = signal("");
@@ -95,6 +94,8 @@ export function DocsList({ store }: { store: Store }) {
   const searching = useSignal(false);
   useProjects(store);
   const projectOf = projectOfIn(store);
+  // The page's project filter (#10251): the docs of the one project it names.
+  const inProject = { value: wireProject(store.shownProject.value) ?? "" };
   const l = lists.value;
   const rows = useMemo(() => (l ? mergeSources(l, projectOf) : []), [l, store.folders.value, projects.value]);
   const shown = rows.filter((r) => (!only.value || r.key === only.value) && (!inProject.value || r.project?.id === inProject.value));
@@ -134,7 +135,6 @@ export function DocsList({ store }: { store: Store }) {
 
   const groups = useMemo(() => (l ? docsGroups(l, sort.value, only.value, projectOf, inProject.value) : []),
     [l, sort.value, only.value, inProject.value, rows]);
-  const projectChoices = docsProjects(rows);
   const sourceChoices = rows.filter((r) => !inProject.value || r.project?.id === inProject.value);
   const problems = (l ?? []).filter((h) => h.problem).map((h) => `${h.name}: ${h.problem}`);
 
@@ -143,16 +143,6 @@ export function DocsList({ store }: { store: Store }) {
       <div class="work-filters" role="group" aria-label="Filters">
         <input type="search" placeholder="Search docs" aria-label="Search docs" value={query.value}
           onInput={(e) => { query.value = (e.target as HTMLInputElement).value; }} />
-        {projectChoices.length > 0 && (
-          <label>Project <select value={inProject.value} onChange={(e) => {
-            inProject.value = (e.target as HTMLSelectElement).value;
-            // A source of another project is not in the list any more.
-            if (only.value && !rows.some((r) => r.key === only.value && (!inProject.value || r.project?.id === inProject.value))) only.value = "";
-          }}>
-            <option value="">All projects</option>
-            {projectChoices.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select></label>
-        )}
         <label>Source <select value={only.value} onChange={(e) => { only.value = (e.target as HTMLSelectElement).value; }}>
           <option value="">All</option>
           {sourceChoices.map((s) => <option key={s.key} value={s.key}>{s.heading}</option>)}

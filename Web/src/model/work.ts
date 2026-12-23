@@ -179,9 +179,6 @@ export interface WorkProject { id: string; name: string; folders: ReadonlySet<st
 /** A project and the repos and trackers its folders read. */
 export interface WorkProjectRepos { project: WorkProject; repos: ReadonlySet<string> }
 
-/** The Project filter's first choice (#3283), as Work lists everything. */
-export const allProjects = "All projects";
-
 /** An item's project on its page (#3283). */
 export const projectWords = (name: string) => `Project ${name}`;
 

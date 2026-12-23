@@ -18,7 +18,7 @@ import {
   boardChoices, boardName, checksGlyph, choices, clearedFilter, connectForge, couldNotLoadMore, couldNotRead,
   credentialProblem, emptyWords, endWords, errorWords, eventsSayClose, filtered, fromForge, listTotal, loadingMore, timelineEntries, parseWorkQuery, setFilters, workQuery,
   lineageOnlyNote, noForgeHere, notReadHere, openOnWords, positionWords, repoName, repoOf, rowLine, rowReviewWords,
-  shortRef, titleSaysRef, workKindTitle, workSortTitle, allProjects, projectOfFolder, workFolderKey,
+  shortRef, titleSaysRef, workKindTitle, workSortTitle, projectOfFolder, workFolderKey,
   defaultSort, doneWords, forgeName, lineageCountWords, pageStateWords, shortPositionWords, stateGlyph, takesLabels,
   workSorts, type WorkFilter, type WorkKind, type WorkProject, type WorkRow, type WorkSort, type WorkState,
 } from "../model/work";
@@ -246,10 +246,6 @@ export function WorkList({ store, kind }: { store: Store; kind: WorkKind }) {
           onInput={(e) => set({ text: (e.target as HTMLInputElement).value })} />
         {/* The order of lists.md section 1: Project, State, Repo, Label, Assignee, Board, Clear, then Sort at the end. */}
         <div class="work-menus">
-          {(offeredProjects.length > 1 || filter_.project) && (
-            <Choice label="Project" any={allProjects} value={filter_.project} options={offeredProjects.map((p) => p.id)}
-              words={(id) => offeredProjects.find((p) => p.id === id)?.name ?? allProjects} onChange={(project) => set({ project })} />
-          )}
           {fromForge(kind) && <FilterMenu label="State" always value={state} choices={stateChoices} onPick={(v) => set({ state: v as WorkState })} />}
           {(offered.repos.length > 1 || filter_.repo) && (
             <Choice label="Repo" value={filter_.repo} options={offered.repos} words={repoName} onChange={(repo) => set({ repo })} />
