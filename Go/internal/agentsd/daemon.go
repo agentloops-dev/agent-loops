@@ -396,11 +396,6 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.checkEveryQueue()
 	// A place another machine of the project frees (#3281).
 	d.checkProjectQueues()
-	// Levels kept by a host before this one, or with Auto settings since changed (#5730).
-	// Off the start (#10268): it saves each record that moved, and with 5,000 sessions that
-	// held daemon.sock back by 12 s to 27 s. The list is whole without it; a level that moves
-	// comes as an ordinary change.
-	d.goJob("rematch levels", d.rematchLevels)
 	d.restoreRuns()
 	d.startWorkflowClock()
 	// An out runtime is asked again four hours after the last word that it is out (#7713).
