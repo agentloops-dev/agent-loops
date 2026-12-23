@@ -668,8 +668,6 @@ extension AppModel {
             .keys("client.get-started-card", [GetStartedStore.cardKey]),
             .keys("client.get-started-ran-agent", [GetStartedStore.ranAgentKey]),
             .keys("client.install-offers", [InstallOffer.defaultsKey], records: .items),
-            // The projects opened last (#8732): one key, at most `RecentProjects.limit` of them.
-            .keys("client.recent-projects", [RecentProjects.defaultsKey]),
             .keys("client.this-mac-host", [KeptThisMacHost.defaultsKey]),
         ]
     }

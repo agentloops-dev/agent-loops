@@ -21,10 +21,10 @@ extension EnvironmentValues {
 }
 
 extension AppModel {
-    /// The project window in front, else none (#8757): the one last in front, while it is open.
+    /// The project New Session in Background starts in when none was chosen (#8757, #10019): the
+    /// first project's.
     var frontProjectWindow: ProjectWindowKey? {
-        guard let key = lastProjectWindow, projectWindows[key] != nil else { return nil }
-        return key
+        allProjectGroups.first.map { ProjectWindowKey($0.main) }
     }
 
     /// The name of a project's window, as its title has it (#8757); nil with no folder known.
@@ -69,7 +69,7 @@ struct BackgroundStartWindow: View {
             if model.backgroundStartProject == nil || !isOpen(model.backgroundStartProject) {
                 model.backgroundStartProject = model.frontProjectWindow
             }
-            // ⇧⌘N with no project window is off (#8757): the global shortcut too.
+            // ⇧⌘N with no project is off (#8757): the global shortcut too.
             if model.backgroundStartProject == nil {
                 close()
                 return
@@ -222,15 +222,14 @@ struct BackgroundStartWindow: View {
 
     /// The folder it starts in: one of the front project's (#8757).
     private func pickFolder() {
-        let front = model.backgroundStartProject.flatMap { model.projectWindows[$0] }.map { model.newSessionFolder(in: $0) }
+        let front = model.backgroundStartProject.flatMap { model.projectGroup($0)?.main.key }
         let chosen = BackgroundStart.folder(kept: key, front: front, folders: projectFolders)
         if chosen != key { model.backgroundStartKey = chosen }
     }
 
-    /// Its project's window is open, or New Main Window's New session (#10006) chose a project
-    /// that has a folder.
+    /// The main window's New session (#10006) chose a project that has a folder.
     private func isOpen(_ project: ProjectWindowKey?) -> Bool {
-        project.map { model.projectWindows[$0] != nil || model.projectGroup($0) != nil } ?? false
+        project.map { model.projectGroup($0) != nil } ?? false
     }
 
     /// The draft is this window's while it is in front: its folder, and a start opens nothing.

@@ -440,13 +440,10 @@ extension AppModel {
             }
             // Gone to, as the phone does: what you just asked for is what you want to
             // see start. Once the list has it, so the chat opens on a row that is there.
-            // Started in a folder's own window, it opens there (#1089).
             // Started from New Session in Background (#5798): nothing opens it, and the
             // window under it stays where it was; the new row in the sidebar says it started.
             if inBackground {
                 startedInBackground?(id)
-            } else if let window = composingWindow.flatMap({ ownWindow(of: $0) }) {
-                window.show(started: id)
             } else {
                 justStarted = id
                 selection = id

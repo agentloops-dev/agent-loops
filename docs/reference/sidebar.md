@@ -6,11 +6,47 @@ description: What the sidebar holds, in what order, which groups start on or off
 
 # The sidebar
 
-The sidebar is the same list on every client: the Mac window, the Remote on iPhone and
-iPad, and the web page. On the Mac and the iPad it is beside what you open. On an
-iPhone, and on a narrow web page, it is the first screen, and what you open goes over it.
+The sidebar is beside what you open on the Mac and the iPad. On an iPhone, and on a narrow
+web page, it is the first screen, and what you open goes over it.
 
-## What it holds, in order
+The Mac has one sidebar for all projects (#10019, epic #10005). The iPhone, the iPad and the
+web page still have the sidebar that the rest of this page tells about, until they change too
+(#10020).
+
+## On the Mac
+
+The Mac has one **main window**. It opens at start-up and comes back after a restart. Its
+sidebar holds, in order:
+
+| Part | What it is |
+| --- | --- |
+| **+ New session** | The start form, in the project of the session you picked, else the project filter's, else the project of the newest session. ⌘N does the same. |
+| **Search** | Finds sessions by their words. |
+| **Messages** | The messages of your connectors. |
+| **Work** | The tabs **Next** (with the Autopilot card), **Issues**, **Pull requests**, **Releases** and **Deploys**. |
+| **Connectors**, **Workflows**, **Machines** | A list page each: a project filter, **Find**, a table and one **+** button. |
+| **Reports** | The tabs **Cost** (the daily limit at the top), **Velocity**, **Cycle time** and **Achievements**. |
+| **Artifacts** | The project's artifacts, with its docs. |
+| **Pinned** | The sessions you pinned. |
+| **Recent** | The sessions of all projects, newest first. A row is a dot and the title. |
+
+⌘1 to ⌘7 open the pages, from **Messages** to **Artifacts**.
+
+- **The project filter** is one pop-up button in the toolbar, shared by every page. At first it
+  is **All projects**, and each row names its project. The filter never changes the sidebar.
+- **A project window** has the same layout, with the filter locked to its project, and
+  **Pinned** and **Recent** of that project only. Open one from the filter's menu. A project
+  has at most one project window.
+- **A session can open in a window of its own.** Use **Session ▸ Open in New Window**.
+- **Runtimes**, **Secrets**, **Accounts** and **Environment** are in **Settings**.
+
+The Mac has no section rail, no **Needs You**, **For Review**, **Working** or **Unread** groups,
+no folder groups, no **Status** and no **Events**. It has no **Open Project…**, no **Open
+Recent** and no **Welcome to Dragon Rider** window.
+
+## On the iPhone, the iPad and the web page
+
+### What it holds, in order
 
 | Part | What it is |
 | --- | --- |

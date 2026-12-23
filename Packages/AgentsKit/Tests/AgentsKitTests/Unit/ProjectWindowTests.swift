@@ -68,30 +68,7 @@ struct ProjectWindowTests {
         #expect(ProjectWindowTitle.subtitle(section: .work, page: nil) == "Work")
     }
 
-    // New Session (⌘N) and Add Folder… (⇧⌘A) in the window's project (#8736).
-
-    @Test func aNewSessionStartsInTheSelectedSessionsFolderElseTheLastElseTheMain() {
-        let main = FolderKey(host: .mac, folder: api)
-        let other = FolderKey(host: devbox, folder: api)
-        let outside = FolderKey(host: .mac, folder: web)
-        let folders = [main, other]
-        #expect(ProjectWindowNewSession.folder(session: other, last: main, main: main, folders: folders) == other)
-        #expect(ProjectWindowNewSession.folder(session: nil, last: other, main: main, folders: folders) == other)
-        #expect(ProjectWindowNewSession.folder(session: nil, last: nil, main: main, folders: folders) == main)
-        // Never outside the window's project.
-        #expect(ProjectWindowNewSession.folder(session: outside, last: outside, main: main, folders: folders) == main)
-    }
-
-    @Test func theDraftRowShowsOnlyOnceThePromptHasWords() {
-        // A window opens on New Session with nothing typed: no row (#9331).
-        #expect(!ProjectWindowNewSession.showsDraftRow(prompt: ""))
-        #expect(!ProjectWindowNewSession.showsDraftRow(prompt: " \n\t"))
-        // Typed: the row shows.
-        #expect(ProjectWindowNewSession.showsDraftRow(prompt: "f"))
-        #expect(ProjectWindowNewSession.showsDraftRow(prompt: "  fix the rail "))
-        // Empty again: the row goes.
-        #expect(!ProjectWindowNewSession.showsDraftRow(prompt: ""))
-    }
+    // Add Folder… (⇧⌘A) in the window's project (#8736).
 
     @Test func aFolderJoinsTheWindowsProjectUnlessItIsInAnother() {
         #expect(ProjectWindowAddFolder.outcome(window: .project("p1"), folderProject: nil) == .add(project: "p1"))

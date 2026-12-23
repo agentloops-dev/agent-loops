@@ -33,22 +33,19 @@ struct AgentsApp: App {
     }
 
     var body: some Scene {
-        // Still a `WindowGroup`, but one window in practice: File ▸ New Window is
-        // replaced by New Session (see `AgentsCommands`), and tabbing is off. Not a
-        // `Window` scene: the window saved by this group would restore into nothing.
-        // Its id is what Window ▸ Agents (All Folders) opens it again by once closed
-        // (#1454), and what the saved window is named after. Renaming the id renames
-        // the saved window: the one saved last time matches no scene, and the app
-        // opens with none.
+        // The main window (#10019, epic #10005): one sidebar for every project. Still a
+        // `WindowGroup`, but one window in practice: File ▸ New Window is replaced by New Session
+        // (see `AgentsCommands`), and tabbing is off. Not a `Window` scene: the window saved by
+        // this group would restore into nothing. Its id is what Window ▸ Main Window opens it
+        // again by once closed (#1454), and what the saved window is named after. Renaming the id
+        // renames the saved window: the one saved last time matches no scene, and the app opens
+        // with none. It opens at start-up and is restored.
         WindowGroup(id: MainWindow.sceneID) {
             ContentView(requests: requests, frame: frame)
                 .environment(model)
                 .onChange(of: appearance, initial: true) { Appearance.apply(appearance) }
         }
-        .defaultSize(width: 1_100, height: 720)
-        // The window is its content's size: any size from the main window's least, and
-        // Welcome to Dragon Rider's fixed 860 × 560 (#8733).
-        .windowResizability(.contentSize)
+        .defaultSize(width: 1_240, height: 760)
         .commands {
             AgentsCommands(model: model, requests: requests, frame: frame)
         }
@@ -61,51 +58,13 @@ struct AgentsApp: App {
         }
         .defaultSize(width: 1_100, height: 720)
 
-        // A folder in a window of its own (#1089), from Open in New Window on its heading,
-        // ⌥⌘O, a double-click on the heading, the Window menu or the Dock. One per folder:
-        // opening one already open brings it forward. Saved and opened again at launch.
-        WindowGroup(id: FolderWindowScene.id, for: FolderKey.self) { $key in
-            FolderWindow(key: key)
-                .environment(model)
-        }
-        .defaultSize(width: 1_240, height: 760)
-
-        // A project's main window (#8729): one per project, from everything that opens a
-        // folder's window. Opening one already open brings it forward.
-        WindowGroup(id: ProjectWindowScene.id, for: ProjectWindowKey.self) { $key in
-            ProjectWindow(key: key)
-                .environment(model)
-        }
-        .defaultSize(width: 1_240, height: 760)
-
-        // Window ▸ New Main Window (#10006, epic #10005): one sidebar for every project, beside
-        // today's windows. Each press opens another.
-        WindowGroup(id: AllProjectsWindowScene.id) {
-            AllProjectsWindow()
-                .environment(model)
-        }
-        .defaultSize(width: 1_240, height: 760)
-
-        // A project window of the new layout (#10010, epic #10005): the main window's layout,
-        // the filter locked to one project. One per project: opening it again brings it forward.
+        // A project window (#10010, epic #10005): the main window's layout, the filter locked to
+        // one project. One per project: opening it again brings it forward.
         WindowGroup(id: AllProjectsWindowScene.projectID, for: ProjectWindowKey.self) { $key in
             AllProjectsWindow(locked: key)
                 .environment(model)
         }
         .defaultSize(width: 1_240, height: 760)
-
-        // File ▸ Open Project… (⌘O, #8732): a small window of its own,
-        // never a sheet, so it works with no project window. One only; never restored at launch.
-        Window(OpenProjectScene.title, id: OpenProjectScene.id) {
-            OpenProjectWindow()
-                .environment(model)
-                // New Project… adds a folder in the main window.
-                .environment(requests)
-        }
-        .windowResizability(.contentSize)
-        // Centred on the screen (the design system, Open Project… (⌘O)).
-        .defaultWindowPlacement { _, _ in WindowPlacement(.center) }
-        .restorationBehavior(.disabled)
 
         // A Work page in a window of its own (#5475), keyed by its kind and ref, from Open in New
         // Window or ⌘-click in Work. One per page: opening one already open brings it forward.

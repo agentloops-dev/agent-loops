@@ -3,21 +3,20 @@ import Foundation
 import Testing
 @testable import Agents
 
-/// #9433: a project window's Issues, Pull requests and Releases read only its project: each read names the project,
+/// #9433: a project's Issues, Pull requests and Releases read only its project: each read names the project,
 /// and what is kept (the cache's answer, this device's copy, the machines' scopes) is kept apart for each project.
 @MainActor
 @Suite("Project Work lists read only their project")
 struct ProjectWorkListScopeTests {
-    @Test("Each window's list asks for its own project; the app's own list for none")
+    @Test("Each project's list asks for its own project; the app's own list for none")
     func eachWindowAsksItsProject() {
         let app = AppModel(controlLink: nil, windowCopy: nil)
         let shop = folder("shop", project: "shop")
         let other = folder("other", project: "other")
         app.work.replaceFolders([shop, other])
-        app.openProjectWindow = { _ in }
         let mac = app.thisMacHostID ?? .mac
-        let shopWindow = app.openProjectWindowState(ProjectWindowKey(shop), main: shop.key)
-        let otherWindow = app.openProjectWindowState(ProjectWindowKey(other), main: other.key)
+        let shopWindow = app.workProject(of: ProjectWindowKey(shop))
+        let otherWindow = app.workProject(of: ProjectWindowKey(other))
 
         for kind in [WorkList.Kind.issue, .pr] {
             let shopList = app.workLists(for: shopWindow)[kind]
@@ -47,9 +46,8 @@ struct ProjectWorkListScopeTests {
         let app = AppModel(controlLink: nil, windowCopy: nil)
         let loose = folder("loose", project: nil)
         app.work.replaceFolders([loose])
-        app.openProjectWindow = { _ in }
         let mac = app.thisMacHostID ?? .mac
-        let window = app.openProjectWindowState(ProjectWindowKey(loose), main: loose.key)
+        let window = app.workProject(of: ProjectWindowKey(loose))
         let issues = app.workLists(for: window)[.issue]
         #expect(issues.listAllRequest().project == nil)
         #expect(issues.projectAsk(on: mac).project == nil)

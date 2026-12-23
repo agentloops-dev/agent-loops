@@ -45,6 +45,8 @@ struct MainWindowWorkPage: View {
     let filter: ProjectWindowKey?
     /// The tab picked, kept by the window across filters.
     @Binding var tab: WorkList.Kind
+    /// A list or an item asked for from elsewhere (⌘K, another project's link): shown, then cleared.
+    @Binding var asked: WorkPlace?
     @State private var work: MainWindowWorkModel?
 
     var body: some View {
@@ -69,13 +71,21 @@ struct MainWindowWorkPage: View {
         }
         .onAppear {
             guard work == nil else { return }
-            work = MainWindowWorkModel(base: model, lists: lists, tab: tab)
+            work = MainWindowWorkModel(base: model, lists: lists, tab: asked?.kind ?? tab)
+            showAsked()
         }
+        .onChange(of: asked) { showAsked() }
         // The project's folders come and go: its lists follow them, as its window's do.
         .onChange(of: filter.map(model.workProject(of:)), initial: true) { _, project in
             guard let project, let work, work.workLists.project != project else { return }
             work.workLists.project = project
         }
+    }
+
+    private func showAsked() {
+        guard let place = asked, let work else { return }
+        asked = nil
+        work.showWork(place)
     }
 
     private var lists: WorkLists {

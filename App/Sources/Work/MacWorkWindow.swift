@@ -59,7 +59,7 @@ struct WorkWindow: View {
     }
 
     private func showSession(_ id: UUID) {
-        if !model.showInFolderWindow(id) { model.showInMainWindow(id, opening: openWindow) }
+        model.showInMainWindow(id, opening: openWindow)
     }
 }
 

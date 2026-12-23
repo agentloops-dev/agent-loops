@@ -148,50 +148,41 @@ Technical English) and the one word list (#8643).
 "under $1" for less, never "$0". Tokens as "1.2M". Durations as "6.2 h". One Last update a
 page.
 
-## Windows (Approved, #8556, #8585, #8589)
+## Windows (Approved, #8556, #8585, #8589; #10005)
 
-**One main Mac window per project** (Alex, 2026-12-05). A project can have several folders
-on several machines. There are no cross-project features: sessions, search, Needs you, For
-review, Work, workflows and reports show only the window's project. There is no shared
-inbox, no cross-project Work view and no All Folders window.
+**One main window, one sidebar, all projects** (Alex, 2026-12-19, epic #10005; signed off
+2026-12-22). This replaces one main window per project (#8728). The sidebar is in
+[The sidebar](sidebar.md#on-the-mac). There is no section rail.
 
 | Window | What it is |
 |---|---|
-| **Project window** | The rail, the section's list, the page or chat, the inspector. Title: the project. Subtitle: "section · page". |
-| **Open Project… (⌘O)** | A small window of its own (560 × 480, level 2), never a sheet. Two groups: **Open** (chip "Open") and **Recent**. The primary is **Show Window** for an open project (it brings that window to the front), else **Open**. Foot link: New Project…. States: search, no match, first load, failed (a banner; the projects this Mac knows stay), empty. A project that is gone shows but cannot be chosen. |
-| **Welcome to Dragon Rider (⇧⌘1)** | The no-project window. It shows at start-up with nothing to restore, on the first run, from ⇧⌘1, or from a machine or account notification when there is no project yet. It has recent projects and actions to open, create or clone a project. The Get started card helps a newcomer set up and run a first session. No sessions. Its rail has four sections for the app (#9548). Projects lists recent projects. Open a project and select Status for Autopilot and Connectors. Workflows lists personal workflows. Machines lists all machines. Status shows app-wide pages, with a red dot only when the runtime list confirms that none can start. ⌘1–⌘4 show the sections in rail order. |
-| **App Settings (⌘,)** | One window for the app, "Same in every window": You (Account, Sign-ins, Connectors, Secrets), This app, Agents, Machines (This Mac, Machines with Add Machine…, Machine Providers, Warm pools, Runtimes, …), Control plane. Its rail uses the grey selection, not the accent fill. |
-| **Project Settings (⌥⌘,)** | A `settings` sheet (820) on the project's window, titled "shop · General", chip "shop only", Done. |
+| **Main window (⇧⌘1)** | The sidebar of every project, the page or chat, the inspector. The toolbar's project filter is **All projects** at first and is shared by every page. It opens at start-up and is restored. |
+| **Project window** | The main window's layout, the filter locked to one project, and Pinned and Recent of that project only. At most one per project, from the filter's menu. |
+| **A session's window** | One session's chat, from Session ▸ Open in New Window. |
+| **App Settings (⌘,)** | One window for the app, "Same in every window": You (Account, Sign-ins, Connectors, Secrets, Accounts, Environment), This app, Agents, Runtimes, Machines (This Mac, Machines with Add Machine…, Machine Providers, Warm pools, …), Control plane. Its rail uses the grey selection, not the accent fill. |
+| **Project Settings (⌥⌘,)** | A `settings` sheet (820) over the window, titled "shop · General", chip "shop only", Done. |
 | **Folder Settings (⌃⌥⌘,)** | From the folder's ⋯ menu: a `wide` sheet (640). Move… is the only picker that moves a folder to another project. |
 
-- **Add Folder… (⇧⌘A)** has no project picker: the folder joins the window's project. A
-  folder from another project gets a warning and "Move to shop".
-- **New Session (⌘N)** always starts in the window's project. When the project has more
-  than one folder or machine, the folder pill opens **Start in** (⌃⌘P): folders as
-  headers, their machines as rows, one choice sets both; an offline machine is off, with
-  `cloud-off` and words; Add Folder… at the foot. A new session starts in the folder of the
-  selected session, else the last folder used. The draft is a "New session" row at the top
-  of its folder until you send. **New Session in Background (⇧⌘N)** uses the same heading and
-  prompt bar in a small window. It opens in the front project. The Project pill changes where the
-  draft starts, and its folder pill is Start in for the project's folders on every machine.
-  Machine lists Auto with an OS preference and the named machines. The draft text stays with
-  its project when the person selects another machine (#5376).
-- **Closing the last window** does not quit. The items that need a project are off, with
-  the help tag "Open a project first". The badge and notifications continue. ⌘Q quits.
-- **Restore at start-up:** each project window that was open opens again, at its place,
-  section and page, with the shape of its rows until its data loads. A project whose
-  machines are offline opens with the warning banner. A removed project does not open, and
-  a failure toast says so. With nothing to restore, the no-project window shows.
-- **Menu bar:** File has New Project…, Open Project… ⌘O, Open Recent (the last 10, then
-  Clear Menu) and Add Folder… ⇧⌘A, as well as Folder Settings…. Window has one item
-  per window, "project — section · page", and Welcome to Dragon Rider (⇧⌘1); "Dragon Rider
-  (All folders)" and "Open folder…" go. The Dragon Rider menu has Add Machine….
-- **Dock:** the badge counts each card once, over all projects. The menu lists the project
-  windows, then New Session (in the last-used project), Open Project… and Open Recent. A
-  click with no window open opens the last-used project window.
+- **Add Folder… (⇧⌘A)** in a project window has no project picker: the folder joins the
+  window's project. A folder from another project gets a warning and "Move to shop". In the
+  main window it is New Project…'s panel, with its Project picker.
+- **New Session (⌘N)** opens the start form in the project of the picked session, else the
+  filter's project, else the project of the newest session. **New Session in Background
+  (⇧⌘N)** uses the same form. The Project pill changes where the draft starts, and its folder
+  pill is Start in for the project's folders on every machine. Machine lists Auto with an OS
+  preference and the named machines. The draft text stays with its project when the person
+  selects another machine (#5376).
+- **Closing the last window** does not quit. A Dock click opens the main window again. The
+  badge and notifications continue. ⌘Q quits.
+- **Menu bar:** File has New Session, New Project…, Add Folder… ⇧⌘A, Clone Folder from Git URL…
+  and the Settings items. View has the sidebar's pages, ⌘1–⌘7. Window has **Main Window**
+  (⇧⌘1), then one item per window. The Dragon Rider menu has Add Machine…. There is no Open
+  Project…, Open Recent or Welcome to Dragon Rider (#10019).
+- **Dock:** the badge counts each card once, over all projects.
 - **Notifications:** the title is the session; the subtitle is "project · folder", or
   "Your machines" / "Your account" for a machine or account card. A click opens the
-  project's window at the card, also when that window is closed. Notification Centre
+  session in its project's window when one is open, else in the main window, also when it
+  is closed. Notification Centre
   groups by project. Quick answers are for questions only; a notification answers nothing
   else.
 - **A link to another project's item** is accent words with ↗ and a help tag that names
@@ -262,17 +253,14 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
 
 | Key | Does |
 |---|---|
-| ⌘1–⌘7 | Sessions, Work, Workflows, Artifacts, Connectors, Machines, Reports |
-| ⌘1–⌘3 | In Welcome to Dragon Rider: Projects, Workflows, Machines |
-| ⌃Tab, ⌃⇧Tab | Next or previous section, when the list has focus |
+| ⌘1–⌘7 | Messages, Work, Connectors, Workflows, Machines, Reports, Artifacts (#10019) |
 | ⌥⌘1–⌥⌘8, ⌥⌘0 | Inspector panes; show or hide the inspector |
 | ⌥1–⌥9 | A chat question's options, when it has 3 or more (as on the web; replaces ⌘1–⌘9) |
-| ⌥⌘F | Show Sessions and its search field |
-| ⌘J | Show Sessions first |
-| ⌘K | Search everything in the project |
-| ⌃⌘S | Hide or show the list |
-| ⌘N, ⇧⌘N, ⌃⌘P | New Session; New Session in Background; the Start in picker |
-| ⌘O, ⇧⌘A, ⇧⌘1 | Open Project…; Add Folder…; Welcome to Dragon Rider |
+| ⌘J | The next session that needs you |
+| ⌘K | Search everything |
+| ⌃⌘S | Hide or show the sidebar |
+| ⌘N, ⇧⌘N | New Session; New Session in Background |
+| ⇧⌘A, ⇧⌘1 | Add Folder…; Main Window |
 | ⌘,, ⌥⌘,, ⌃⌥⌘, | App Settings; Project Settings; Folder Settings |
 | ⌘↩ | The primary of the selected card (never on join, sign-in, lock or channel link) |
 | ⌘L, Delete | Later on a card; dismiss a Notice |
