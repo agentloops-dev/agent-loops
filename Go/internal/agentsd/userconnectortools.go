@@ -268,6 +268,8 @@ func (u *userConnectorTools) call(ctx context.Context, params json.RawMessage) m
 		u.unknown[key] = out.Request
 		u.mu.Unlock()
 		return toolReply(out.Message+" (call "+out.Request+")", true)
+	case wire.UserConnectorStatusUnavailable:
+		// Nothing started: the leader or the approval refused, and the message says why.
 	}
 	msg := out.Message
 	if msg == "" {
