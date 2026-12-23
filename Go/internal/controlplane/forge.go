@@ -27,6 +27,7 @@ var projectForgeMethods = map[string]string{
 	"forge/projectLog":             "forge/log",
 	"forge/projectHold":            "forge/hold",
 	"forge/projectMerge":           "forge/merge",
+	"forge/projectPlan":            "forge/plan",
 	"forge/projectPriority":        "forge/priority",
 	"forge/projectPull":            "forge/pull",
 	"forge/projectPulls":           "forge/pulls",
@@ -123,10 +124,40 @@ func (m *Methods) callProjectForge(ctx context.Context, method string, params js
 			return result, fail(storeUnavailable, "The forge executor did not return a repository-scoped list.")
 		}
 	}
+	if operation == wire.CallForgePlan.Name {
+		var plan wire.ForgePlan
+		if json.Unmarshal(answer.Result, &plan) != nil || !projectForgePlanInScope(&plan, destination.target.Provider, repository, scope.Node.Ref) {
+			return result, fail(storeUnavailable, "The forge executor did not return a repository-scoped plan.")
+		}
+	}
 	if !projectForgeReleaseResultInScope(operation, answer.Result, destination.target.Provider, repository, scope.Node.Ref) {
 		return result, fail(storeUnavailable, "The forge executor did not return a repository-scoped release.")
 	}
 	return projectForgeResponse{host: host, raw: answer.Result}, nil
+}
+
+// projectForgePlanInScope checks that a plan is the asked issue's and holds only this repository's issues.
+func projectForgePlanInScope(plan *wire.ForgePlan, provider, repository, ref string) bool {
+	if plan.Item.Node.Ref != ref || !wire.ProjectForgeNodeInScope(&plan.Item.Node, provider, repository) {
+		return false
+	}
+	for i := range plan.Children {
+		child := &plan.Children[i]
+		if !wire.ProjectForgeNodeInScope(&child.Item.Node, provider, repository) {
+			return false
+		}
+		for j := range child.BlockedBy {
+			if !wire.ProjectForgeNodeInScope(&child.BlockedBy[j], provider, repository) {
+				return false
+			}
+		}
+		for j := range child.BlockedOutside {
+			if !wire.ProjectForgeNodeInScope(&child.BlockedOutside[j], provider, repository) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func projectForgeNoReply(operation string) error {
@@ -145,6 +176,8 @@ func projectForgeNoReply(operation string) error {
 		return fail(storeUnavailable, "The forge executor did not confirm whether it set the priority.")
 	case wire.CallForgeHold.Name:
 		return fail(storeUnavailable, "The forge executor did not confirm whether it changed the hold.")
+	case wire.CallForgePlan.Name:
+		return fail(storeUnavailable, "The forge executor did not return the plan.")
 	case wire.CallForgeMerge.Name:
 		return fail(storeUnavailable, "The forge executor did not confirm whether it requested a merge.")
 	case wire.CallForgeRerun.Name:
@@ -175,7 +208,7 @@ func (s *Service) routeProjectWork(ctx context.Context, project *records.Project
 		operation == wire.CallForgeApprove.Name || operation == wire.CallForgeRequestChanges.Name || operation == wire.CallForgeAssign.Name ||
 		operation == wire.CallForgeDiff.Name || operation == wire.CallForgeLog.Name || operation == wire.CallForgeMerge.Name || operation == wire.CallForgeRerun.Name ||
 		operation == wire.CallForgeCancelAutoMerge.Name || operation == wire.CallForgeReady.Name ||
-		operation == wire.CallForgePriority.Name || operation == wire.CallForgeHold.Name {
+		operation == wire.CallForgePriority.Name || operation == wire.CallForgeHold.Name || operation == wire.CallForgePlan.Name {
 		return projectForgeDestination{}, "", notFound(method)
 	}
 	repository, err := projectForgeRepository(project, scope, operation)

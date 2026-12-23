@@ -22738,6 +22738,7 @@ export interface Methods {
   "forge/projectList": { params: ForgeListAllRequest; result: ForgeListAll };
   "forge/projectLog": { params: ForgeLogRequest; result: ForgeLog };
   "forge/projectMerge": { params: ForgeMergeRequest; result: ForgeDone };
+  "forge/projectPlan": { params: ForgePlanRequest; result: ForgePlan };
   "forge/projectPriority": { params: ForgePriorityRequest; result: ForgeDone };
   "forge/projectPull": { params: ForgeItemRequest; result: ForgeItemDetail };
   "forge/projectPulls": { params: ForgeListRequest; result: ForgeList };

@@ -29,6 +29,11 @@ func ConfiguredProjectPlanFieldForge(provider string) bool {
 	return provider == "gitlab" || provider == "forgejo" || provider == "bitbucket"
 }
 
+// ConfiguredProjectPlanReadForge names the forges whose plan (an issue's children and blockers) Work reads through the project.
+func ConfiguredProjectPlanReadForge(provider string) bool {
+	return provider == "gitlab" || provider == "forgejo"
+}
+
 func ConfiguredProjectAssignmentForge(provider string) bool {
 	return provider == "gitlab" || provider == "forgejo"
 }
@@ -137,7 +142,7 @@ func ProjectForgeActionScope(provider, operation string, request json.RawMessage
 	case CallForgeIssue.Name, CallForgePull.Name, CallForgeComment.Name, CallForgeLabels.Name, CallForgeLabel.Name, CallForgeClose.Name,
 		CallForgeApprove.Name, CallForgeRequestChanges.Name, CallForgeAssign.Name, CallForgeDiff.Name, CallForgeLog.Name,
 		CallForgeMerge.Name, CallForgeRerun.Name, CallForgeCancelAutoMerge.Name, CallForgeReady.Name,
-		CallForgePriority.Name, CallForgeHold.Name:
+		CallForgePriority.Name, CallForgeHold.Name, CallForgePlan.Name:
 		item := projectForgeActionItem(provider, operation, request)
 		if item == "" {
 			return action, false
@@ -199,6 +204,8 @@ func projectForgeOperationAllowsItem(provider, operation, kind string) bool {
 		return ConfiguredProjectAssignmentForge(provider)
 	case CallForgePriority.Name, CallForgeHold.Name:
 		return kind == "issue" && ConfiguredProjectPlanFieldForge(provider)
+	case CallForgePlan.Name:
+		return kind == "issue" && ConfiguredProjectPlanReadForge(provider)
 	case CallForgeDiff.Name, CallForgeLog.Name:
 		return kind == "pr" && ConfiguredProjectForgeReadsPullDetails(provider, operation)
 	case CallForgeMerge.Name, CallForgeRerun.Name, CallForgeCancelAutoMerge.Name, CallForgeReady.Name:
@@ -251,6 +258,8 @@ func GitHubActionToolName(operation string) string {
 		return "set_priority"
 	case CallForgeHold.Name:
 		return "set_hold"
+	case CallForgePlan.Name:
+		return "read_plan"
 	case CallForgeReleases.Name:
 		return "list_releases"
 	case CallForgeRelease.Name:
