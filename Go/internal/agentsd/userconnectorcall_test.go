@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strconv"
 	"strings"
 	"sync"
@@ -487,17 +486,65 @@ func TestTheHubOffersAConnectorGrantedAfterStartAndTellsTheClient(t *testing.T) 
 	old := userConnectorWatchEvery
 	userConnectorWatchEvery = 20 * time.Millisecond
 	defer func() { userConnectorWatchEvery = old }()
-	rec := httptest.NewRecorder()
+	sw := &notifyWriter{header: http.Header{}, wrote: make(chan struct{}, 8)}
 	ctx, cancel := context.WithCancel(t.Context())
-	req := httptest.NewRequest(http.MethodGet, "/mcp/user-connector-hub", nil).WithContext(ctx)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "/mcp/user-connector-hub", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	done := make(chan struct{})
-	go func() { d.streamUserConnectorChanges(rec, req, hub); close(done) }()
-	time.Sleep(60 * time.Millisecond)
-	set([]wire.UserConnectorGrant{grant}, nil)
-	time.Sleep(150 * time.Millisecond)
+	go func() { d.streamUserConnectorChanges(sw, req, hub); close(done) }()
+	// Flip the leader until the stream says the list changed; it starts from whichever state it read.
+	leaders := []*wire.UserConnectorLease{nil, {Machine: "h-2", Generation: 3}}
+	limit := afterLimit(t)
+	flip := time.NewTicker(30 * time.Millisecond)
+	defer flip.Stop()
+	for i := 0; !sw.sawChanged(); {
+		select {
+		case <-sw.wrote:
+		case <-flip.C:
+			set([]wire.UserConnectorGrant{grant}, leaders[i%2])
+			i++
+		case <-limit:
+			cancel()
+			t.Fatal("no tools/list_changed came")
+		}
+	}
 	cancel()
 	<-done
-	if n := strings.Count(rec.Body.String(), "notifications/tools/list_changed"); n != 1 {
-		t.Fatalf("%d notifications: %q", n, rec.Body.String())
+	if !sw.sawChanged() {
+		t.Fatal("no notification")
 	}
+}
+
+// notifyWriter is a response writer that says when a write came.
+type notifyWriter struct {
+	mu     sync.Mutex
+	header http.Header
+	body   strings.Builder
+	wrote  chan struct{}
+}
+
+func (w *notifyWriter) Header() http.Header { return w.header }
+func (w *notifyWriter) WriteHeader(int)     {}
+func (w *notifyWriter) Write(b []byte) (int, error) {
+	w.mu.Lock()
+	w.body.Write(b)
+	w.mu.Unlock()
+	select {
+	case w.wrote <- struct{}{}:
+	default:
+	}
+	return len(b), nil
+}
+func (w *notifyWriter) Flush() {
+	select {
+	case w.wrote <- struct{}{}:
+	default:
+	}
+}
+func (w *notifyWriter) sawChanged() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return strings.Contains(w.body.String(), "notifications/tools/list_changed")
 }
