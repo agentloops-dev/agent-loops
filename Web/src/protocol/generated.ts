@@ -7904,6 +7904,11 @@ export interface ForgeImage {
  * token goes only to its own hosts, and to none after a hop through a host that the person chose.
  */
 export interface ForgeImageRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   url: string;
   show?: string[];
 }
@@ -22758,6 +22763,7 @@ export interface Methods {
   "forge/projectComment": { params: ForgeCommentRequest; result: ForgeDone };
   "forge/projectDiff": { params: ForgeNodeRequest; result: ForgeDiff };
   "forge/projectHold": { params: ForgeHoldRequest; result: ForgeDone };
+  "forge/projectImage": { params: ForgeImageRequest; result: ForgeImage };
   "forge/projectIssue": { params: ForgeItemRequest; result: ForgeItemDetail };
   "forge/projectIssues": { params: ForgeListRequest; result: ForgeList };
   "forge/projectLabel": { params: ForgeLabelRequest; result: ForgeDone };
@@ -24020,7 +24026,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ForgeIds: { required: ["at", "nodes"], optional: ["nextPageCursor"] },
   ForgeIdsRequest: { required: ["source", "kinds"], optional: ["project", "states", "pageCursor"] },
   ForgeImage: { required: ["mimeType", "data"], optional: ["keep"] },
-  ForgeImageRequest: { required: ["url"], optional: ["show"] },
+  ForgeImageRequest: { required: ["url"], optional: ["project", "show"] },
   ForgeItem: { required: ["node", "title", "state", "labels", "assignees", "updatedAt", "comments"], optional: ["stateReason", "status", "url", "folder", "author", "authorAvatar", "milestone", "milestoneDue", "priority", "priorityName", "onHold", "createdAt", "closedAt", "draft", "checks", "review", "mergeable", "autoMerge", "headRef", "baseRef", "mergedBy", "mergeCommit", "parent", "level", "feature", "progress", "standing"] },
   ForgeItemDetail: { required: ["item", "body", "comments"], optional: ["executor", "viewer", "cursor", "checks", "reviewThreads", "filesChanged", "additions", "deletions", "commits", "reviewers", "closes", "head", "mergeMethods", "start", "transitions", "actions", "priorityOptions", "children", "linkedPulls", "events"] },
   ForgeItemRequest: { required: ["node"], optional: ["project", "cursor"] },

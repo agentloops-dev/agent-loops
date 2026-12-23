@@ -482,7 +482,7 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		}
 		return m.listProjectForgeAll(ctx, &request, from)
 	case "forge/projectAddChild", "forge/projectBlockedBy", "forge/projectApprove", "forge/projectAssign", "forge/projectCancelAutoMerge", "forge/projectChecks", "forge/projectClose", "forge/projectComment", "forge/projectDiff",
-		"forge/projectHold", "forge/projectIssue", "forge/projectIssues", "forge/projectLabel", "forge/projectLabels", "forge/projectLog", "forge/projectMerge",
+		"forge/projectHold", "forge/projectImage", "forge/projectIssue", "forge/projectIssues", "forge/projectLabel", "forge/projectLabels", "forge/projectLog", "forge/projectMerge",
 		"forge/projectPlan", "forge/projectPriority", "forge/projectPull", "forge/projectPulls", "forge/projectReady", "forge/projectRelease", "forge/projectReleases", "forge/projectRequestChanges", "forge/projectRerun":
 		return m.projectForgeMethod(ctx, method, params, from)
 	case wire.CallProjectsActionGrants.Name, wire.CallProjectsSetActionGrant.Name:

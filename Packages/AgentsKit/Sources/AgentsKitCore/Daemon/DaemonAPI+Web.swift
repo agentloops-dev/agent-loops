@@ -548,6 +548,7 @@ public extension DaemonAPI {
                 Row("forge/projectComment", params: ForgeCommentRequest.self, result: ForgeDone.self, kind: .controlRequest),
                 Row("forge/projectDiff", params: ForgeNodeRequest.self, result: ForgeDiff.self, kind: .controlRequest),
                 Row("forge/projectHold", params: ForgeHoldRequest.self, result: ForgeDone.self, kind: .controlRequest),
+                Row("forge/projectImage", params: ForgeImageRequest.self, result: ForgeImage.self, kind: .controlRequest),
                 Row("forge/projectIssue", params: ForgeItemRequest.self, result: ForgeItemDetail.self, kind: .controlRequest),
                 Row("forge/projectIssues", params: ForgeListRequest.self, result: ForgeList.self, kind: .controlRequest),
                 Row("forge/projectLabel", params: ForgeLabelRequest.self, result: ForgeDone.self, kind: .controlRequest),
