@@ -39,7 +39,26 @@ public enum ConnectorToolWords {
     public static let userGrantsTitle = "Your connectors for the project leader"
     public static let userGrantConnectorLabel = "Connector name"
     public static let userGrantToolsLabel = "Tools to allow, separated by commas"
-    public static let userGrantAddHint = "This machine becomes the project leader for the connector and signs the grant with its key. Only your own sessions may call. The connector must be hosted here."
+    public static let userGrantAddHint = "The machine you choose becomes the project leader for the connector and signs the grant with its key. Only your own sessions may call. The connector must be hosted on that machine."
+    public static let userGrantLeaderLabel = "Leader machine"
+    public static let userGrantEndLabel = "End date"
+    public static let userGrantEndPast = "The end date has passed."
+
+    /// The machines that may lead (#10338): each machine that answers, with a folder in the project,
+    /// the one `first` names (this machine) first, then by name.
+    public static func leaderChoices(folders: [DaemonAPI.ProjectFolder], machines: [DaemonAPI.ControlMachine],
+                                     first: MachineRef?) -> [DaemonAPI.ControlMachine] {
+        let inProject = Set(folders.map(\.machine))
+        return machines.filter { inProject.contains($0.id) && $0.answers }.sorted {
+            if ($0.id == first) != ($1.id == first) { return $0.id == first }
+            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+    }
+
+    /// The last second of `day` in the person's time zone: what an end date means.
+    public static func grantEnd(_ day: Date, calendar: Calendar = .current) -> Date {
+        calendar.date(bySettingHour: 23, minute: 59, second: 59, of: day) ?? day
+    }
 
     public static let userGrantMemberLabel = "Also allow a member"
     public static let userGrantNoMember = "No member"
