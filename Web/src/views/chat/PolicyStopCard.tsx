@@ -5,10 +5,9 @@
 // Shared/UI/Chat/PolicyStopCard.swift.
 import { useSignal } from "@preact/signals";
 import type { ComponentChildren } from "preact";
-import { askedFor, budgetNotices, openBudgetAsk, reachedBudget, requestForBudget } from "../../model/policyAsks";
+import { askedFor, openBudgetAsk, reachedBudget, requestForBudget } from "../../model/policyAsks";
 import { fromWireDate } from "../../protocol/dates";
 import { Modal } from "../Modal";
-import { Strip } from "../Strip";
 import type { BudgetRequest, PolicyAskForMore, PolicyRefusal } from "../../protocol/generated";
 import { amountPrompt, amountTitle, askBudgetHelp, askedWords, askForMoreHelp, askForMoreTitle, askRefusal, budgetOf, canAskForMore, reasonPrompt, reasonTitle, typedAmount, organisationItem, policyItem, stopAction, stoppedTitle,
   stopLayerLine, stopRuleTitle, type StopAction } from "../../model/policyLayers";
@@ -73,21 +72,6 @@ export function PolicyStopAsk({ refusal, entryID, send }: { refusal: PolicyRefus
   return <BudgetAskForm title={stoppedTitle} words={refusal.words} rule={rule} budget={budgetOf(refusal)}
     decline={<button class="link" onClick={() => open(action)}>{action.label}</button>}
     send={send} accepted={(request) => (askedFor.value = { ...askedFor.value, [entryID]: request })} />;
-}
-
-export function ReachedBudgetNotice({ id }: { id: string }) {
-  const target = budgetNotices.value[id];
-  if (!target) return null;
-  const request = requestForBudget(target);
-  const dismiss = () => {
-    const next = { ...budgetNotices.value };
-    delete next[id];
-    budgetNotices.value = next;
-  };
-  return <Strip key={id} tone="warning" name="budget-notice" icon="coins" line={target.title}
-    detail={request ? askedWords(request) : target.words ?? null}
-    primary={request ? null : { label: askForMoreTitle, title: askBudgetHelp, run: () => (openBudgetAsk.value = target) }}
-    second={{ label: "Dismiss", run: dismiss }} />;
 }
 
 /** Open a notice from Web Push after the workspace is ready, or open the session strip's Ask. */

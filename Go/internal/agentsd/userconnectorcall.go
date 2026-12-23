@@ -1,0 +1,378 @@
+package agentsd
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/machinelock"
+	"github.com/agentloops-dev/agent-loops/Go/internal/userconnector"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
+)
+
+// A user connector called through the project leader machine (#10232, spec 10129-connector-levels,
+// "Recipient and call authorisation"). The calling side seals a call to the leader, the leader
+// opens it, checks it and runs the owner's tool, and the result comes back sealed to the caller.
+// The control plane relays the two envelopes and reads neither. internal/userconnector holds the
+// sealing and the checks; this file is the machine's side of them.
+//
+//   - The caller (callUserConnector) reads the owner's grants and the leader from the control plane,
+//     then trusts none of it that its own lock does not bear out: the grant is the owner's
+//     signature, and the leader's key is the one its lock names for that machine.
+//   - The leader (leaderUserCall) reads the grants again at the moment a call starts, so a grant
+//     revoked while the call waited stops it. A call that waits is dropped, not run late.
+//   - A call that started and did not finish has an unknown outcome. The caller is told so, and
+//     the call ID is not used again: no one retries it under a new key.
+//
+// The relay that carries the envelopes, and the interactive session's tool that calls
+// callUserConnector, come in later slices.
+
+const (
+	// userCallRunning is how many calls the leader runs at once; userCallWaiting how many wait.
+	userCallRunning = 4
+	userCallWaiting = 16
+	// userCallSeenMost is how many call IDs the leader keeps.
+	userCallSeenMost = 1024
+)
+
+// userCallTimeout bounds one call. It is a variable so a test can shorten it.
+var userCallTimeout = 120 * time.Second
+
+// userCallState is the leader's: the call IDs it took, and the calls it runs and holds.
+type userCallState struct {
+	mu      sync.Mutex
+	seen    *userconnector.Seen
+	running chan struct{}
+	waiting int
+	// run is how the leader runs a tool. The default uses the owner's hosted server.
+	run func(ctx context.Context, connector, tool string, arguments json.RawMessage) (result json.RawMessage, started bool, err error)
+	// revision is the digest of a connector's entry here. The default reads the owner's mcp.json.
+	revision func(connector string) string
+}
+
+func (s *userCallState) gate() chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.running == nil {
+		s.running = make(chan struct{}, userCallRunning)
+	}
+	return s.running
+}
+
+func (s *userCallState) take(id string, signed time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.seen == nil {
+		s.seen = &userconnector.Seen{Since: time.Now().Add(-time.Minute), Most: userCallSeenMost}
+	}
+	return s.seen.Take(id, signed)
+}
+
+func unavailable(call *wire.UserConnectorCall, why string) wire.UserConnectorReply {
+	return wire.UserConnectorReply{Request: call.Request, Status: wire.UserConnectorStatusUnavailable, Message: &why}
+}
+
+// userGrants reads the project's grants and leader from the control plane.
+func (d *Daemon) userGrants(ctx context.Context, project string) (wire.UserConnectorGrants, error) {
+	return projectPollAsk[wire.UserConnectorGrants](ctx, d, wire.CallProjectsUserGrants.Name, wire.ProjectScope{Project: &project})
+}
+
+// leaderUserCall is the leader's answer to a sealed call that the relay forwarded. It never
+// returns an error: a refusal is an unavailable reply with its reason, and a call that started
+// and did not finish is unknown.
+func (d *Daemon) leaderUserCall(ctx context.Context, call *wire.UserConnectorCall) wire.UserConnectorReply {
+	state, pinned := d.heldLock()
+	me := d.ownHostID()
+	if !pinned || state == nil || me == "" || d.HostKey == nil {
+		return unavailable(call, "This machine has no lock to check the call against.")
+	}
+	private, found, err := d.HostKey.Load()
+	signer, serr := d.machineSigner()
+	if err != nil || !found || serr != nil {
+		return unavailable(call, "This machine has no key to open the call with.")
+	}
+	body, callerKey, err := userconnector.OpenCall(state, private, call)
+	if err != nil {
+		return unavailable(call, "The call does not open: "+err.Error())
+	}
+	caller, ok := state.Member(callerKey)
+	if !ok {
+		return unavailable(call, "The calling machine is not in this lock.")
+	}
+	release, why := d.userCallStart(ctx, state, me, call, body)
+	if why != "" {
+		return unavailable(call, why)
+	}
+	defer release()
+	started, result, err := d.runUserCall(ctx, call, body)
+	if err != nil {
+		reply := wire.UserConnectorReply{Request: call.Request, Status: userconnector.Outcome(started, err)}
+		msg := err.Error()
+		if reply.Status == wire.UserConnectorStatusUnknown {
+			msg = "The tool started and did not finish, so it may have made a change. Do not send it again under a new key: " + msg
+		}
+		reply.Message = &msg
+		return reply
+	}
+	sealed, err := userconnector.SealResult(signer, caller.SealingKey, call, &userconnector.Result{Content: result})
+	if err != nil {
+		// The tool ran and its result cannot go back: the caller cannot tell, so it is unknown.
+		msg := "The result could not be sealed: " + err.Error()
+		return wire.UserConnectorReply{Request: call.Request, Status: wire.UserConnectorStatusUnknown, Message: &msg}
+	}
+	return wire.UserConnectorReply{Request: call.Request, Status: wire.UserConnectorStatusOk, Sealed: &sealed}
+}
+
+// userCallStart waits for a place to run, then checks the call against the grants as they are
+// at that moment. why is empty when the call may start; release then gives its place back.
+func (d *Daemon) userCallStart(ctx context.Context, state *machinelock.State, me string, call *wire.UserConnectorCall, body *userconnector.Body) (release func(), why string) {
+	s := &d.userCalls
+	gate := s.gate()
+	s.mu.Lock()
+	if s.waiting >= userCallWaiting {
+		s.mu.Unlock()
+		return nil, "The leader has too many calls waiting."
+	}
+	s.waiting++
+	s.mu.Unlock()
+	left := func() {
+		s.mu.Lock()
+		s.waiting--
+		s.mu.Unlock()
+	}
+	select {
+	case gate <- struct{}{}:
+	case <-ctx.Done():
+		left()
+		return nil, "The call was cancelled while it waited."
+	}
+	left()
+	release = func() { <-gate }
+	// Read again now: a grant revoked, or a leader changed, while the call waited stops it.
+	grants, err := d.userGrants(ctx, call.Scope.ProjectId)
+	if err != nil {
+		release()
+		return nil, "The grants could not be read: " + err.Error()
+	}
+	if grants.Leader == nil || grants.Leader.Machine != me {
+		release()
+		return nil, "This machine is not the project leader."
+	}
+	check := userconnector.LeaderCheck{State: state, Grants: grants.Grants, Machine: me, Generation: grants.Leader.Generation, Now: time.Now()}
+	if signer, err := d.machineSigner(); err == nil {
+		check.Key = machinelock.PublicKey(signer)
+	}
+	revision := d.userConnectorRevision(call.Connector)
+	if revision == "" {
+		release()
+		return nil, "The connector is not set up on this machine."
+	}
+	if _, err := check.Admit(call, body, revision); err != nil {
+		release()
+		return nil, err.Error()
+	}
+	// The ID is used last, so a refused call does not use it up.
+	if !s.take(call.Request, time.Unix(body.At, 0)) {
+		release()
+		return nil, userconnector.ErrReplayed.Error()
+	}
+	return release, ""
+}
+
+func (d *Daemon) runUserCall(ctx context.Context, call *wire.UserConnectorCall, body *userconnector.Body) (started bool, result json.RawMessage, err error) {
+	run := d.userCalls.run
+	if run == nil {
+		run = d.runUserConnectorTool
+	}
+	work, cancel := context.WithTimeout(ctx, userCallTimeout)
+	defer cancel()
+	result, started, err = run(work, call.Connector, body.Tool, body.Arguments)
+	return started, result, err
+}
+
+// userConnectorServer is the owner's personal server of that name, ready to run as a hosted copy.
+func (d *Daemon) userConnectorServer(name string) (eventServer, bool) {
+	home := d.personalHome()
+	if home == "" || name == appServerName {
+		return eventServer{}, false
+	}
+	entries, _ := readMCPFile(filepath.Join(home, ".agents", "mcp.json"))
+	for i := range entries {
+		e := &entries[i]
+		if e.name != name {
+			continue
+		}
+		if d.personalGate().waits(e) || e.kind == wire.MCPTransportNameSse || !e.hosted {
+			return eventServer{}, false
+		}
+		filled, gone := filledServer(e.server, d.secrets())
+		if len(gone) > 0 || filled.Stdio == nil {
+			return eventServer{}, false
+		}
+		return eventServer{name: name, scope: "~", cwd: home, entry: serverDigest(filled), filled: filled, hosted: true}, true
+	}
+	return eventServer{}, false
+}
+
+// userConnectorRevision is the digest of the owner's entry for a connector here, or "".
+func (d *Daemon) userConnectorRevision(name string) string {
+	if d.userCalls.revision != nil {
+		return d.userCalls.revision(name)
+	}
+	if s, ok := d.userConnectorServer(name); ok {
+		return s.entry
+	}
+	return ""
+}
+
+// runUserConnectorTool calls a tool of the owner's hosted server. started says the request
+// reached the server: an error after it leaves the outcome unknown. A tool's own error is an
+// answer, not a failure of the call.
+func (d *Daemon) runUserConnectorTool(ctx context.Context, connector, tool string, arguments json.RawMessage) (json.RawMessage, bool, error) {
+	server, ok := d.userConnectorServer(connector)
+	if !ok {
+		return nil, false, errors.New("the connector is not set up on this machine")
+	}
+	id := make([]byte, 8)
+	_, _ = rand.Read(id)
+	user := "user call " + hex.EncodeToString(id)
+	path, err := d.hostedUse(*server.filled.Stdio, nil, server.cwd, user)
+	if err != nil {
+		return nil, false, err
+	}
+	defer d.hostedRelease(user)
+	d.hostedMu.Lock()
+	h := d.hostedByRoute[path[len(hostedPathPrefix):]]
+	d.hostedMu.Unlock()
+	if h == nil {
+		return nil, false, errors.New("the connector stopped")
+	}
+	if _, rerr := d.hostedReady(h); rerr != nil {
+		return nil, false, errors.New(rerr.Message)
+	}
+	if arguments == nil {
+		arguments = json.RawMessage(`{}`)
+	}
+	params, _ := json.Marshal(map[string]any{"name": tool, "arguments": arguments})
+	timeout := userCallTimeout
+	if deadline, ok := ctx.Deadline(); ok {
+		timeout = time.Until(deadline)
+	}
+	result, written, rerr := d.hostedSendWritten(h, "tools/call", params, timeout)
+	switch {
+	case rerr == nil:
+		return result, true, nil
+	case !written:
+		return nil, false, errors.New(rerr.Message)
+	case rerr.Code == -32000 || rerr.Code == -32001:
+		// The server went, or did not answer, after it had the request.
+		return nil, true, errors.New(rerr.Message)
+	default:
+		// The server answered with an error of its own: the call finished.
+		failure, _ := json.Marshal(map[string]any{"isError": true, "content": []map[string]string{{"type": "text", "text": rerr.Message}}})
+		return failure, true, nil
+	}
+}
+
+// UserCallOutcome is what a caller learns of a call.
+type UserCallOutcome struct {
+	Status  wire.UserConnectorStatus
+	Result  *userconnector.Result
+	Message string
+	// Request is the call ID. A caller that sees unknown keeps it and does not send the call again.
+	Request string
+}
+
+// callUserConnector calls tool of the owner's user connector through the project leader. send
+// carries the sealed call through the control plane's relay and returns the reply. The caller is
+// an interactive session of this machine's person.
+func (d *Daemon) callUserConnector(ctx context.Context, scope wire.ProjectDeliveryScope, connector, session, tool string,
+	arguments json.RawMessage, send func(context.Context, *wire.UserConnectorCall) (wire.UserConnectorReply, error)) (*UserCallOutcome, error) {
+	state, pinned := d.heldLock()
+	me := d.ownHostID()
+	if !pinned || state == nil || me == "" || d.HostKey == nil || session == "" {
+		return nil, errors.New("this machine has no lock to check the leader against")
+	}
+	grants, err := d.userGrants(ctx, scope.ProjectId)
+	if err != nil {
+		return nil, err
+	}
+	if grants.Leader == nil {
+		return nil, errors.New("the project has no leader machine")
+	}
+	now := time.Now()
+	var grant *wire.UserConnectorGrant
+	for i := range grants.Grants {
+		g := &grants.Grants[i]
+		if g.Leader.Machine == grants.Leader.Machine && userconnector.CheckGrant(state, g, now) == nil &&
+			g.Scope == scope && g.Connector == connector && g.Owner == state.Person && contains(g.Callers, state.Person) && contains(g.Operations, tool) {
+			grant = g
+			break
+		}
+	}
+	if grant == nil {
+		return nil, userconnector.ErrGrant
+	}
+	// The leader's key is the one this lock names for that machine, and the grant binds it.
+	var leader *machinelock.Member
+	list := state.Members(wire.LockEntryKindAddMachine)
+	for i := range list {
+		if list[i].ID == grant.Leader.Machine && bytes.Equal(list[i].Key, grant.Leader.Key) {
+			leader = &list[i]
+		}
+	}
+	if leader == nil || len(leader.SealingKey) == 0 {
+		return nil, errors.New("this lock does not name the leader machine the owner approved")
+	}
+	signer, err := d.machineSigner()
+	if err != nil {
+		return nil, err
+	}
+	private, found, err := d.HostKey.Load()
+	if err != nil || !found {
+		return nil, errors.New("this machine has no key")
+	}
+	request := make([]byte, 16)
+	if _, err := rand.Read(request); err != nil {
+		return nil, err
+	}
+	call := wire.UserConnectorCall{Scope: scope, Connector: connector, Grant: grant.ID, Request: hex.EncodeToString(request),
+		Generation: grants.Leader.Generation, Caller: me, Leader: leader.ID}
+	body := userconnector.Body{Tool: tool, Arguments: arguments, Person: state.Person, Kind: userconnector.SessionKind, Session: session, At: now.Unix()}
+	if err := userconnector.SealCall(signer, leader.SealingKey, &call, &body); err != nil {
+		return nil, err
+	}
+	out := &UserCallOutcome{Request: call.Request}
+	work, cancel := context.WithTimeout(ctx, userCallTimeout+10*time.Second)
+	defer cancel()
+	reply, err := send(work, &call)
+	if err != nil {
+		// The call went and no answer came back: it may have run.
+		out.Status = wire.UserConnectorStatusUnknown
+		out.Message = fmt.Sprintf("No answer came back, so the tool may have run. Do not send it again under a new key: %v", err)
+		return out, nil
+	}
+	out.Status = reply.Status
+	if reply.Message != nil {
+		out.Message = *reply.Message
+	}
+	if reply.Status != wire.UserConnectorStatusOk {
+		return out, nil
+	}
+	result, err := userconnector.OpenResult(state, private, &call, grant, &reply)
+	if err != nil {
+		log.Printf("user connector: the result of %s was not taken: %v", call.Request, err)
+		out.Status, out.Message = wire.UserConnectorStatusUnknown, "The result did not check, so the tool may have run."
+		return out, nil
+	}
+	out.Result = result
+	return out, nil
+}

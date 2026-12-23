@@ -97,23 +97,6 @@ export async function downloadExport(call: Call, host: string, request: AgentsEx
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-/** Import Agents…: a file chosen, sent and imported into a folder; `done` hears what it did. */
-export function chooseImport(call: Call, host: string, into: { folder: string; name: string },
-  done: (words: string) => void, failed: (error: unknown) => void, watch?: Watch, chosen?: () => void): void {
-  const input = document.createElement("input");
-  input.type = "file";
-  input.accept = ".gz,.tgz,application/gzip";
-  input.onchange = () => {
-    const file = input.files?.[0];
-    if (!file) return;
-    chosen?.();
-    void file.arrayBuffer()
-      .then((buffer) => sendImport(call, host, new Uint8Array(buffer), crypto.randomUUID().toUpperCase(), into.folder, watch))
-      .then((result) => done(importedWords(result, into.name)), failed);
-  };
-  input.click();
-}
-
 /** The store's link as a `Call`. */
 function callOf(store: Store): Call {
   return <R>(method: string, params: unknown, host: string) =>
@@ -148,21 +131,4 @@ export function exportFromMenu(store: Store, host: string, request: AgentsExport
   void downloadExport(callOf(store), host, request, b.watch, (agents) => b.set(exportingWords(agents)))
     .catch((error: unknown) => sayFailure(store, error))
     .finally(b.end);
-}
-
-/** Import Agents… from a folder's menu: on its machine, into that folder; what it did is said. */
-export function importFromMenu(store: Store, host: string, into: { folder: string; name: string }): void {
-  if (store.exportImport.value) return;
-  let b: ReturnType<typeof busy> | null = null;
-  const watch: Watch = {
-    progress: (done, whole) => {
-      b?.watch.progress?.(done, whole);
-      if (done >= whole) b?.set(importingWords(true));
-    },
-    cancelled: () => b?.watch.cancelled?.() ?? false,
-  };
-  chooseImport(callOf(store), host, into,
-    (words) => { b?.end(); store.say(words); },
-    (error) => { b?.end(); sayFailure(store, error); },
-    watch, () => { b = busy(store, importingWords(false)); });
 }

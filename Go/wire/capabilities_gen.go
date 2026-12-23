@@ -239,6 +239,7 @@ const CapProjectsConnectorActions1 = "projects.connector-actions/1"
 const CapProjectsConnectors1 = "projects.connectors/1"
 const CapProjectsRepository1 = "projects.repository/1"
 const CapProjectsSessions1 = "projects.sessions/1"
+const CapProjectsUserConnectors1 = "projects.user-connectors/1"
 const CapProjects1 = "projects/1"
 const CapProvidersAws1 = "providers.aws/1"
 const CapProvidersAws2 = "providers.aws/2"
@@ -1166,6 +1167,8 @@ var ControlCapabilities = pairs([][2]string{
 	{"projects/setConnector", "projects.connectors/1"},
 	{"projects/setRepository", "projects.repository/1"},
 	{"projects/setSlot", "projects/1"},
+	{"projects/setUserGrant", "projects.user-connectors/1"},
+	{"projects/userGrants", "projects.user-connectors/1"},
 	{"providers/add", "providers/1"},
 	{"providers/awsConnectCancel", "providers.aws/1"},
 	{"providers/awsConnectCheck", "providers.aws/1"},

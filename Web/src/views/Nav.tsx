@@ -49,13 +49,13 @@ import { WorkflowRow } from "./WorkflowRow";
 import { BackToList } from "./BackToList";
 import { PageTitle, PersonMenu, SearchBox } from "./TopBar";
 import { pageCrumbs, type Crumb } from "../model/crumbs";
-import { lowWords, runtimeTally, setupRuntimes } from "../model/runtimes";
 import type { Session } from "../session";
 import { ask } from "./MessageKinds";
 import { CommandMenu } from "./CommandMenu";
 import { Icon, type IconName } from "./Icon";
-import { isRailSection } from "./SectionRail";
-import { projectPlaces } from "./NeedsYouCards";
+
+/** The sections the sidebar opens (#10250): the top bar lists the rest. */
+const sidebarSections: ReadonlySet<NavSection> = new Set(["overview", "agents", "work", "machines", "workflows", "reports"]);
 
 function countOf(store: Store, section: NavSection, admin: boolean | null): number {
   if (section === "requests" && admin === true) return requestCount(store);
@@ -69,7 +69,7 @@ export function NavBar({ store, session }: { store: Store; session: Session }) {
   const r = route.value;
   const current = sectionOf(r);
   const admin = adminOf(store);
-  const shown = sectionsShown(admin, current).filter((section) => section !== "overview" && !isRailSection(section));
+  const shown = sectionsShown(admin, current).filter((section) => !sidebarSections.has(section));
   const name = store.plane.value?.name || "Control plane";
   const menuOpen = useSignal(false);
   // g then a letter: to a section, as a mail app's keys go to a mailbox.
@@ -119,20 +119,6 @@ export function NavBar({ store, session }: { store: Store; session: Session }) {
   );
 }
 
-export function railStatus(store: Store): { words: string; tone: "warning" | "failure" } | undefined {
-  const tally = runtimesTally(store);
-  if (tally && tally.working === 0) return { words: "No runtimes can start", tone: "failure" };
-  const words = lowWords(tally);
-  if (words) return { words, tone: "warning" };
-}
-
-/** The Runtimes row's tally, each runtime read on its home machine. */
-function runtimesTally(store: Store) {
-  const all = setupRuntimes(store.hosts.value, store.macHostID.value, store.runtimes.value);
-  const home = new Map(all.map((r) => [r.status.runtime.id, r.home]));
-  return runtimeTally(all.map((r) => r.status), (id) => store.runtimeAllowances.value[home.get(id) ?? ""]);
-}
-
 function needOf(store: Store, row: Store["hosts"]["value"][number]) {
   const host = row.id;
   return machineNeed(row, store.hostIsOnline(host), store.runtimes.value[host] ?? [],
@@ -140,7 +126,8 @@ function needOf(store: Store, row: Store["hosts"]["value"][number]) {
 }
 
 export function machinesNeedingYou(store: Store): Set<string> {
-  const project = new Set(projectPlaces(store).map(({ host }) => host.id));
+  const project = new Set(store.hosts.value.filter((host) => (store.folders.value[host.id] ?? []).some((f) => f.folder.archivedAt === undefined))
+    .map((host) => host.id));
   return new Set(store.hosts.value.filter((row) => {
     if (!project.has(row.id) || machineShownStatus(row.setup, store.machineStatusOnline(row.id)).kind !== "online") return false;
     const need = needOf(store, row);

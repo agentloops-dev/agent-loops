@@ -4,12 +4,12 @@ import SwiftUI
 /// Machines in the project in view, with the person's other machines behind a disclosure.
 struct RemoteMachinesRoot: View {
     @Environment(RemoteModel.self) private var model
-    @Environment(\.openPlace) private var openPlace
+    @Environment(\.inPadPage) private var inPadPage
     var allProjects = false
 
     var body: some View {
         let project = allProjects ? nil : model.shownProject
-        RemoteMachinesList(project: project, allProjects: allProjects, isPadColumn: openPlace != nil)
+        RemoteMachinesList(project: project, allProjects: allProjects, isPadColumn: inPadPage)
             .id(project)
     }
 }

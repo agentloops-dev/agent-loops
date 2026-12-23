@@ -574,6 +574,11 @@ final class RemoteModel {
 
     /// One of the pages about all the work, from the sidebar's Activity (#226): Events,
     /// Runtimes or Spending, or a machine's page. Nil, or one of those.
+    /// The page row of the iPad's sidebar that is open (#10256): Work, Connectors, Workflows,
+    /// Machines or Artifacts, a list in the detail with its pages pushed on its own stack. A
+    /// pick of any `sidebarItem` puts it down. Messages is `sidebarItem` `.messages`.
+    var padPage: PadSidebar.Page?
+
     var openActivity: SidebarItem? {
         didSet {
             if openActivity != nil, selectedKey != nil { selectedKey = nil }

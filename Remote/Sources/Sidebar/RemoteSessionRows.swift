@@ -9,6 +9,8 @@ struct RemoteSessionRows: View {
     let query: String
     let folds: SidebarFolds
     var showsDeviceCards = true
+    /// The iPad's sidebar has no Needs You cards (#10256): a session that waits is a row with a dot.
+    var showsNeedsYou = true
 
     /// The loading rows' bar widths, so they do not look like one block.
     private static let loadingShares: [CGFloat] = [0.8, 0.55, 0.7, 0.45, 0.75, 0.6]
@@ -18,7 +20,7 @@ struct RemoteSessionRows: View {
         let labels = Dictionary(folders.map { ($0.key, $0.name) }, uniquingKeysWith: { first, _ in first })
         let places = labels.count > 1 ? labels : [:]
         let list = SessionsRailList(keys, labels: labels, in: model.work, query: query)
-        let cards = query.isEmpty ? RemoteNeedsYouCard.items(in: model, folders: keys, showsDeviceCards: showsDeviceCards) : []
+        let cards = query.isEmpty && showsNeedsYou ? RemoteNeedsYouCard.items(in: model, folders: keys, showsDeviceCards: showsDeviceCards) : []
         let pinned = list.pinned.flatMap { list.pinnedRows[$0.folder] ?? [] }
 
         quiet(list, cards: cards, pinned: pinned, places: places)

@@ -378,6 +378,9 @@ struct RemoteView: View {
                     page(root)
                 } else if let activity = model.openActivity {
                     activityPage(activity)
+                } else if let page = model.padPage {
+                    // A page row of the iPad's sidebar (#10256).
+                    RemotePadPage(page: page)
                 } else {
                     Color.clear.paperGround()
                 }
@@ -392,7 +395,7 @@ struct RemoteView: View {
         }
         // The detail's own page changes with the pick, so nothing pushed over the
         // last one is left on top of the next (#226).
-        .id(model.sidebarItem)
+        .id(DetailID(item: model.sidebarItem, page: model.padPage))
     }
 
     private func page(_ route: RemoteRoute) -> some View {
@@ -539,6 +542,12 @@ enum RemoteRoute: Hashable {
         if case .agent(let id) = self { return id }
         return nil
     }
+}
+
+/// What the detail shows, so a pick of another page puts the last one down.
+private struct DetailID: Hashable {
+    let item: SidebarItem?
+    let page: PadSidebar.Page?
 }
 
 /// The folder an iPhone shows alone (#1089), as the cover's item.

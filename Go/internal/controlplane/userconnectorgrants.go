@@ -1,0 +1,167 @@
+package controlplane
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"reflect"
+	"slices"
+	"strings"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
+)
+
+// User connector grants (#10232, specs/10129-connector-levels, "Recipient and call
+// authorisation"). The owner approves one grant for a user connector on the project leader
+// machine: the project, the connector's entry revision, the callers, the tools and the leader's
+// key. The machines check the owner's signature against their own lock (internal/userconnector),
+// so the control plane keeps the grant and orders its revocation, and cannot make one up. A
+// grant holds no credential.
+
+const (
+	projectUserGrantsMost    = 16
+	userGrantOperationsMost  = 32
+	userGrantCallersMost     = 8
+	userGrantFieldBytesMost  = 256
+	userGrantKeyBytes        = 65
+	userGrantSignatureBytes  = 64
+	userGrantDigestBytesMost = 128
+)
+
+func (m *Methods) userConnectorGrantMethod(ctx context.Context, method string, params json.RawMessage, from Caller) (any, error) {
+	owner := m.callerPerson(from)
+	if method == wire.CallProjectsSetUserGrant.Name {
+		request, err := require[wire.UserConnectorGrantSet](params, "UserConnectorGrantSet")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.setUserConnectorGrant(ctx, owner, &request)
+	}
+	project, err := m.s.ownedGrantProject(ctx, params, owner)
+	if err != nil {
+		return nil, err
+	}
+	return m.s.userConnectorGrants(project), nil
+}
+
+// userConnectorGrants is the project's grants with its leader as the lease holds it now. A
+// lease that ended names no leader: a call has nowhere to go.
+func (s *Service) userConnectorGrants(project *records.Project) wire.UserConnectorGrants {
+	out := wire.UserConnectorGrants{Grants: []wire.UserConnectorGrant{}}
+	if project.Events == nil {
+		return out
+	}
+	state := project.Events
+	out.Revision = state.GrantRevision
+	out.Grants = append(out.Grants, state.UserGrants...)
+	out.Scope = &wire.ProjectDeliveryScope{OrganisationId: state.Organisation, ProjectId: project.ID}
+	if lease := state.Lease; lease != nil && lease.Machine != "" && s.now().Before(lease.ExpiresAt) {
+		out.Leader = &wire.UserConnectorLease{Machine: lease.Machine, Generation: lease.Generation, ExpiresAt: wire.DateOf(lease.ExpiresAt)}
+	}
+	return out
+}
+
+func (s *Service) setUserConnectorGrant(ctx context.Context, owner string, request *wire.UserConnectorGrantSet) (wire.UserConnectorGrants, error) {
+	var answer wire.UserConnectorGrants
+	if !wire.ValidProjectID(request.Project) || !records.IsUUID(request.ID) || request.Revision < 0 {
+		return answer, fail(invalidParams, "Give the project, grant ID and current grants revision.")
+	}
+	err := store.RetryConflicts(5, errors.New("project user connector grants changed during approval"), func() error {
+		project, err := s.records.ChangeProject(ctx, request.Project, func(project *records.Project) (*records.Project, error) {
+			if !s.canEditProjectConnectors(project, owner, false) || project.Events == nil {
+				return nil, fail(notInProject, "Only the project owner can change its user connector grants.")
+			}
+			answer = s.userConnectorGrants(project)
+			return s.changeUserConnectorGrant(ctx, project, request)
+		})
+		if err == nil && project != nil {
+			answer = s.userConnectorGrants(project)
+		}
+		return err
+	})
+	return answer, err
+}
+
+func (s *Service) changeUserConnectorGrant(ctx context.Context, project *records.Project, request *wire.UserConnectorGrantSet) (*records.Project, error) {
+	state := *project.Events
+	if state.GrantRevision != request.Revision {
+		return nil, fail(invalidParams, "Refresh the connector grants before making this change.")
+	}
+	index := slices.IndexFunc(state.UserGrants, func(g wire.UserConnectorGrant) bool { return g.ID == request.ID })
+	if request.Grant == nil {
+		if index < 0 {
+			return nil, nil
+		}
+		state.UserGrants = slices.Delete(slices.Clone(state.UserGrants), index, index+1)
+	} else {
+		if index >= 0 && reflect.DeepEqual(&state.UserGrants[index], request.Grant) {
+			return nil, nil
+		}
+		if index >= 0 || len(state.UserGrants) >= projectUserGrantsMost {
+			return nil, fail(invalidParams, "Use a new grant ID and keep at most %d user connector grants in the project.", projectUserGrantsMost)
+		}
+		if err := s.validateUserConnectorGrant(ctx, project, request); err != nil {
+			return nil, err
+		}
+		state.UserGrants = append(slices.Clone(state.UserGrants), *request.Grant)
+	}
+	state.GrantRevision++
+	next := *project
+	next.Events = &state
+	return &next, nil
+}
+
+// validateUserConnectorGrant keeps a malformed grant out of the record. It does not check the
+// owner's signature: that needs the owner's lock, which each machine holds and this service
+// does not. A machine takes only a grant that its lock's key signed.
+func (s *Service) validateUserConnectorGrant(ctx context.Context, project *records.Project, request *wire.UserConnectorGrantSet) error {
+	if err := s.userConnectorGrantShape(project, request); err != nil {
+		return err
+	}
+	g := request.Grant
+	if s.ownerOf(g.Leader.Machine) != project.Owner {
+		return fail(invalidParams, "The leader machine is not the owner's.")
+	}
+	folders, err := s.eventFoldersOnHost(ctx, g.Leader.Machine)
+	if err != nil {
+		return err
+	}
+	if !folders[project.ID] {
+		return fail(invalidParams, "The leader machine has no folder in the project.")
+	}
+	return nil
+}
+
+func (s *Service) userConnectorGrantShape(project *records.Project, request *wire.UserConnectorGrantSet) error {
+	g := request.Grant
+	bad := func(why string) error { return fail(invalidParams, "%s", why) }
+	switch {
+	case g.ID != request.ID:
+		return bad("The grant ID must be the request's.")
+	case g.Scope.ProjectId != project.ID || g.Scope.OrganisationId != project.Events.Organisation:
+		return bad("The grant names another project.")
+	case g.Owner != project.Owner:
+		return bad("Only the project owner is a connector's owner.")
+	case g.Connector == "" || g.Revision == "" || len(g.Connector) > userGrantFieldBytesMost || len(g.Revision) > userGrantDigestBytesMost:
+		return bad("Name the connector and its entry revision.")
+	case len(g.Callers) == 0 || len(g.Callers) > userGrantCallersMost || len(g.Operations) == 0 || len(g.Operations) > userGrantOperationsMost:
+		return bad("Name the callers and the tools to allow.")
+	case g.Expires != nil && !s.now().Before(g.Expires.Time()):
+		return bad("The grant has expired.")
+	case len(g.Leader.Key) != userGrantKeyBytes || len(g.Approval.Key) != userGrantKeyBytes || len(g.Approval.Sig) != userGrantSignatureBytes:
+		return bad("Give the leader's key and the owner's approval.")
+	}
+	// Callers are the owner's own sessions. The leader trusts only the owner's lock for the caller's
+	// machine, so another person's session has no way to prove itself yet.
+	if slices.ContainsFunc(g.Callers, func(p string) bool { return p != project.Owner }) {
+		return bad("A user connector serves its owner's sessions only.")
+	}
+	for _, name := range append(slices.Clone(g.Operations), g.Connector) {
+		if name == "" || len(name) > userGrantFieldBytesMost || strings.ContainsAny(name, "\n\r\x00") {
+			return bad("A tool or connector name is empty, too long or not a name.")
+		}
+	}
+	return nil
+}

@@ -25,12 +25,11 @@ import { MCPServersPage } from "./MCPServers";
 import { ReviewPage } from "./Review";
 import { newSessionTarget, orderedFolders, projectNameOf, Sidebar } from "./Sidebar";
 import { ContextMenu } from "./ContextMenu";
-import { machinesNeedingYou, railStatus, NavBar, PageView, SectionPage } from "./Nav";
+import { NavBar, PageView, SectionPage } from "./Nav";
 import { Overview } from "./Overview";
 import { inProject } from "../model/projectPick";
 import { navPages } from "../model/nav";
 import { sectionOf } from "../route";
-import { SectionRail } from "./SectionRail";
 import { OrgPolicyStrip } from "./OrgPolicyLine";
 import { ControlMoveStrip } from "./ControlMove";
 import { Icon } from "./Icon";
@@ -105,10 +104,10 @@ export function Columns({ session, store }: { session: Session; store: Store }) 
       {/* A copy of the control plane near or at capacity, for an admin (#6592). */}
       {store.newMachineAsk.value && <NewMachineSheet key={JSON.stringify(store.newMachineAsk.value)} store={store} ask={store.newMachineAsk.value} />}
       <div class="section-workspace">
-        <SectionRail store={store} machines={machinesNeedingYou(store).size} status={railStatus(store)} />
-        {section === "overview" ? <div class="columns overview-columns console" aria-busy={down}><Overview store={store} down={down} /></div>
-          : section !== "agents" ? <SectionPage store={store} section={section} down={down} /> : <div class="columns with-sidebar" aria-busy={down}>
+        <div class="columns with-sidebar" aria-busy={down}>
           <Sidebar session={session} store={store} linkDown={down} />
+          {section === "overview" ? <div class="section-content"><div class="columns overview-columns console"><Overview store={store} down={down} /></div></div>
+          : section !== "agents" ? <div class="section-content"><SectionPage store={store} section={section} down={down} /></div> : <>
           {agentsPage ? <PageView store={store} page={agentsPage} down={down} />
             : r.host && r.folder && folder && r.review ? (
               <ReviewPage key={`${r.host}|${r.review}`} store={store} host={r.host} folder={folder.folder.folder} folderName={folder.name}
@@ -136,7 +135,8 @@ export function Columns({ session, store }: { session: Session; store: Store }) 
               <NewAgent store={store} host={composeHost} folder={composeFolder.folder.folder} folderName={composeFolder.name} down={down} />
             ) : <div class="chat empty" />}
           {r.host && r.session && r.files && <FilesPane store={store} host={r.host} session={r.session} />}
-        </div>}
+          </>}
+        </div>
       </div>
       <NewFolderDialog store={store} />
       <BackgroundStartDialog store={store} />

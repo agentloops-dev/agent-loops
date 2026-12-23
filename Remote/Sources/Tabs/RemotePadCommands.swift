@@ -3,7 +3,6 @@ import SwiftUI
 
 extension FocusedValues {
     @Entry var remotePad: RemotePadActions?
-    @Entry var remotePadList: Bool?
     @Entry var remotePadFind: Binding<Bool>?
     @Entry var remotePadQuestion: RemotePadQuestion?
 }
@@ -12,7 +11,6 @@ extension FocusedValues {
 /// menu bar and the list shown when Command is held.
 struct RemotePadCommands: Commands {
     @FocusedValue(\.remotePad) private var pad
-    @FocusedValue(\.remotePadList) private var listFocused
     @FocusedBinding(\.remotePadFind) private var finding
     @FocusedValue(\.remotePadQuestion) private var question
 
@@ -32,18 +30,10 @@ struct RemotePadCommands: Commands {
         }
         CommandGroup(after: .sidebar) {
             if let pad {
-                ForEach(SectionRail.Section.allCases, id: \.self) { section in
-                    Button(section.rawValue) { pad.show(section) }
-                        .keyboardShortcut(Self.number(SectionRail.keyNumber(of: section)))
-                        .disabled(!PadColumns.remoteHas(section))
+                ForEach(PadSidebar.Page.allCases, id: \.self) { page in
+                    Button(page.title) { pad.show(page) }
+                        .keyboardShortcut(Self.number(page.keyNumber))
                 }
-                Divider()
-                Button("Next Section") { pad.step(forward: true) }
-                    .keyboardShortcut(.tab, modifiers: .control)
-                    .disabled(listFocused != true)
-                Button("Previous Section") { pad.step(forward: false) }
-                    .keyboardShortcut(.tab, modifiers: [.control, .shift])
-                    .disabled(listFocused != true)
                 Divider()
                 Button(pad.sidebarToggleTitle) { pad.toggleList() }
                     .keyboardShortcut("s", modifiers: [.control, .command])
@@ -93,7 +83,6 @@ struct RemotePadCommands: Commands {
 @MainActor
 struct RemotePadActions {
     let model: RemoteModel
-    let section: Binding<SectionRail.Section>
     let list: Binding<PadColumns.ListState>
     let listFits: Bool
     let searching: Binding<Bool>
@@ -114,13 +103,9 @@ struct RemotePadActions {
                                        selected: model.selectedKey)?.key
     }
 
-    func show(_ target: SectionRail.Section) {
-        section.wrappedValue = target
+    func show(_ page: PadSidebar.Page) {
         if !listVisible { toggleList() }
-    }
-
-    func step(forward: Bool) {
-        show(PadColumns.stepSection(from: section.wrappedValue, forward: forward))
+        openPadPage(page, in: model)
     }
 
     func toggleList() {
@@ -144,7 +129,7 @@ struct RemotePadActions {
     }
 
     func findSession() {
-        show(.sessions)
+        if !listVisible { toggleList() }
         searching.wrappedValue = true
     }
 
