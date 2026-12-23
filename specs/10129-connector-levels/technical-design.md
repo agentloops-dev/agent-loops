@@ -368,7 +368,9 @@ the client after connection and authentication checks against the three targets.
 2. **Consume.** A service joins a named consumer group and receives the record with its
    partition and offset. It validates the envelope version and rechecks scope and access.
    It commits processing state before advancing the offset. A group advances a partition
-   only through its highest contiguous processed offset. Replicas share the work. They do
+   only through its highest contiguous processed offset. A partition without a checkpoint
+   starts at its first retained event. An expired checkpoint requires reconciliation.
+   Replicas share the work. They do
    not each get a copy of every record. Application subscriptions select the projects.
    The control plane delivers each project event to its eligible workflows and waits.
 3. **Retry or quarantine.** Leave a transient failure uncommitted and retry with bounded

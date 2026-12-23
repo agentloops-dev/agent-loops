@@ -91,6 +91,22 @@ func publishProjectEvent(ctx context.Context, client *kgo.Client, event *project
 	return client.ProduceSync(ctx, &kgo.Record{Key: event.Routing.key(), Value: raw}).FirstErr()
 }
 
+func openProjectEventConsumer(c ProjectEventKafkaConfig) (*kgo.Client, error) {
+	opts, err := c.options()
+	if err != nil {
+		return nil, err
+	}
+	if c.Group == "" {
+		return nil, errors.New("kafka event consumer group is required")
+	}
+	// A partition without a checkpoint starts at its first retained event.
+	// A checkpoint outside retention still requires reconciliation.
+	return kgo.NewClient(append(opts, kgo.ConsumeTopics(c.Topic), kgo.ConsumerGroup(c.Group),
+		kgo.ConsumeStartOffset(kgo.NewOffset().AtStart()),
+		kgo.DisableAutoCommit(), kgo.BlockRebalanceOnPoll(), kgo.ConsumeResetOffset(kgo.NoResetOffset()),
+		kgo.FetchMaxBytes(4<<20), kgo.FetchMaxPartitionBytes(1<<20))...)
+}
+
 // consumeProjectEvents owns the client for one consumer run. A failed handler
 // or offset commit ends the run so the next client resumes from the last
 // committed offset. Both callbacks return success only after a durable write.
@@ -98,16 +114,7 @@ func consumeProjectEvents(ctx context.Context, c ProjectEventKafkaConfig,
 	accept func(context.Context, *projectEventRecord) error,
 	quarantine func(context.Context, projectEventPosition, error) error,
 ) error {
-	opts, err := c.options()
-	if err != nil {
-		return err
-	}
-	if c.Group == "" {
-		return errors.New("kafka event consumer group is required")
-	}
-	client, err := kgo.NewClient(append(opts, kgo.ConsumeTopics(c.Topic), kgo.ConsumerGroup(c.Group),
-		kgo.DisableAutoCommit(), kgo.BlockRebalanceOnPoll(), kgo.ConsumeResetOffset(kgo.NoResetOffset()),
-		kgo.FetchMaxBytes(4<<20), kgo.FetchMaxPartitionBytes(1<<20))...)
+	client, err := openProjectEventConsumer(c)
 	if err != nil {
 		return err
 	}

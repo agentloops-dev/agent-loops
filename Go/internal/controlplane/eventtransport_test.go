@@ -84,3 +84,21 @@ func TestProjectEventConsumerStopsAtRetentionGap(t *testing.T) {
 		t.Fatalf("retention gap: %v, committed=%v, released=%v", err, reader.committed, reader.rebalanced)
 	}
 }
+
+func TestProjectEventConsumerSeparatesFirstStartFromRetentionReset(t *testing.T) {
+	t.Parallel()
+	client, err := openProjectEventConsumer(ProjectEventKafkaConfig{
+		Brokers: []string{"127.0.0.1:1"},
+		Topic:   "test-project-events", Group: "test-project-consumer",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	if got := client.OptValue(kgo.ConsumeStartOffset); got != kgo.NewOffset().AtStart() {
+		t.Fatalf("first start must read retained events, got %v", got)
+	}
+	if got := client.OptValue(kgo.ConsumeResetOffset); got != kgo.NoResetOffset() {
+		t.Fatalf("an expired checkpoint must stop consumption, got %v", got)
+	}
+}
