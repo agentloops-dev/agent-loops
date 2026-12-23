@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -121,14 +122,25 @@ func TestAServersGrokSignsInFromACard(t *testing.T) {
 	}
 }
 
+// cardAgent is a session that ended its turn, for a card to go in its chat. It starts no
+// turn: a turn's work (its starting point and its cost, which each run git, #10175) could
+// still run at Shutdown on a busy machine, and the expiry tests need none of it.
+func cardAgent(t *testing.T, d *Daemon) wire.UUID {
+	t.Helper()
+	id := store.NewUUID()
+	must(t, d.Store.Save(wire.Agent{ID: id, RuntimeID: "claude", Cwd: store.FolderURL(t.TempDir()), State: wire.AgentStateFinished,
+		EndedReason: reason(wire.EndedReasonEndTurn), CreatedAt: wire.DateOf(nowFunc()), LastActivityAt: wire.DateOf(nowFunc())}))
+	return id
+}
+
 func TestExpiredGrokCardIsReplacedWithoutAnotherTurn(t *testing.T) {
 	fakeRuntimes(t)
 	fakeSignInTools(t)
 	setFor(t, &headlessSignInTime, 800*time.Millisecond)
-	d, c := start(t, t.TempDir())
+	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	asAServer(t)
-	id := startAgent(t, c, 1, t.TempDir(), "")
+	id := cardAgent(t, d)
 	d.raiseSignInCard(id, "grok")
 	first := theCard(t, d)
 
@@ -151,10 +163,10 @@ func TestExpiredCodexCardIsReplacedWithoutAnotherTurn(t *testing.T) {
 	fakeRuntimes(t)
 	fakeSignInTools(t)
 	setFor(t, &headlessSignInTime, 800*time.Millisecond)
-	d, c := start(t, t.TempDir())
+	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	asAServer(t)
-	id := startAgent(t, c, 1, t.TempDir(), "")
+	id := cardAgent(t, d)
 	d.raiseSignInCard(id, "codex")
 	first := theCard(t, d)
 
