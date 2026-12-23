@@ -222,6 +222,10 @@ func (g *Google) Messages(ctx context.Context, space, thread string, size int, t
 
 // Post posts a message as the app in space, in thread when it is a thread's name.
 func (g *Google) Post(ctx context.Context, space, thread string, m *chat.Message) (*chat.Message, error) {
+	return g.post(ctx, space, thread, m, "REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD")
+}
+
+func (g *Google) post(ctx context.Context, space, thread string, m *chat.Message, replyOption string) (*chat.Message, error) {
 	c, _, _, err := g.services(ctx)
 	if err != nil {
 		return nil, err
@@ -229,7 +233,7 @@ func (g *Google) Post(ctx context.Context, space, thread string, m *chat.Message
 	call := c.Spaces.Messages.Create(space, m).Context(ctx)
 	if thread != "" {
 		m.Thread = &chat.Thread{Name: thread}
-		call = call.MessageReplyOption("REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD")
+		call = call.MessageReplyOption(replyOption)
 	}
 	posted, err := call.Do()
 	return posted, apiError("the Chat API", err)

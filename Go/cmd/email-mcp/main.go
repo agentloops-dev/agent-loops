@@ -20,7 +20,6 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"log/slog"
 	"os"
 	"os/signal"
 	"strings"
@@ -47,16 +46,13 @@ func main() {
 // serve runs the server on stdio until stdin ends. main exits after it returns, so that
 // the signal context's stop runs first.
 func serve() error {
-	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	account := accountFromEnv()
 	mailbox := &emailmcp.Mailbox{Account: account}
-	front := &emailmcp.Front{
-		Events:   &emailmcp.Events{Mailbox: mailbox, Watchers: emailmcp.NewWatchers(ctx, account)},
-		Upstream: emailmcp.NewServer(buildinfo.Version, mailbox), Version: buildinfo.Version, Logger: logger,
-	}
+	events := &emailmcp.Events{Mailbox: mailbox, Watchers: emailmcp.NewWatchers(ctx, account)}
+	front := emailmcp.NewFront(buildinfo.Version, events)
 	// A signal ends it at once: the front would otherwise wait on stdin.
 	go func() {
 		<-ctx.Done()

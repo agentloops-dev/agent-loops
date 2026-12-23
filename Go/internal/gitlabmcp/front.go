@@ -1,10 +1,6 @@
 package gitlabmcp
 
 import (
-	"context"
-	"io"
-	"log/slog"
-
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -40,17 +36,14 @@ func NewServer(version string, g *RealGitLab, person bool) *mcp.Server {
 	return server
 }
 
-// Front serves one client over stdio (mcpevents.Front).
-type Front struct {
-	Events   *Events
-	Upstream *mcp.Server
-	Version  string
-	Logger   *slog.Logger
-}
-
-// Serve reads in until it ends and writes to out, then stops the server behind it.
-func (f *Front) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
-	front := mcpevents.Front{Events: f.Events, List: eventsList, Upstream: f.Upstream,
-		Name: "gitlab-mcp", Title: "GitLab", Version: f.Version, Instructions: Instructions}
-	return front.Serve(ctx, in, out)
+// NewFront configures the shared stdio front for this provider.
+func NewFront(version string, events *Events, upstream *mcp.Server) *mcpevents.Front {
+	references := mcpevents.ProjectReferences{Source: events, List: eventsList, Scope: "project", Provider: "gitlab"}
+	if site, ok := events.GitLab.(*RealGitLab); ok {
+		references.Site = site.Base
+	}
+	front := mcpevents.Front{Events: events, List: eventsList, Upstream: upstream,
+		BetaList: references.Describe, BetaPoll: references.Poll,
+		Name: "gitlab-mcp", Title: "GitLab", Version: version, Instructions: Instructions}
+	return &front
 }

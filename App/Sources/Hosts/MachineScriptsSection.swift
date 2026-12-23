@@ -47,8 +47,10 @@ struct MachineScriptsSection: View {
                 Button("Cancel Send") { model.setupSends.cancel(host) }
             }
         } else if step == nil || step?.state == .done || step?.state == .failed {
-            rowView(name: "setup.sh", note: pending?.note ?? MachineScriptWords.note(standing, sender: sender), noteTint: .warning,
-                    line: pending?.ended ?? MachineScriptWords.line(standing, step: step, machine: row.name, sender: sender)) {
+            let problem = MachineScriptWords.machineProblemLine(script, machine: row.name, ran: step?.hash != nil)
+            rowView(name: "setup.sh", note: pending?.note ?? (problem == nil ? MachineScriptWords.note(standing, sender: sender) : nil),
+                    noteTint: .warning,
+                    line: pending?.ended ?? problem ?? MachineScriptWords.line(standing, step: step, machine: row.name, sender: sender)) {
                 if let script, script.present, script.text != nil,
                    step == nil || step?.state == .failed && step?.hash != script.hash || standing == .changed {
                     Button("Send Set-up…") { sending = script }
@@ -71,9 +73,9 @@ struct MachineScriptsSection: View {
                     Text(name)
                     if let note { Text(" · \(note)").foregroundStyle(noteTint.style(or: .secondary)) }
                 }
-                Text(line).appText(.fine).foregroundStyle(.secondary).lineLimit(2)
+                Text(line).appText(.fine).foregroundStyle(.secondary).lineLimit(3)
             }
-            Spacer(minLength: 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
             buttons()
         }
     }

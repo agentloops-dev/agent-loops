@@ -121,6 +121,9 @@ Dragon Rider has none of these features:
 **Extensions, accounts and cost**
 
 - **MCP or skills catalogue:** A catalogue or marketplace to add connectors (MCP servers) or skills from.
+  Dragon Rider shows project and platform event source status in Connectors on Mac and web.
+  Project polling needs approval on each machine that uses it. Organisation admins set up
+  platform connectors on the web. [Connector settings](settings.md).
 - **Plugins:** The app has plugins or extensions of its own.
 - **Usage or cost:** Usage, allowance or cost is shown.
 - **Spending limits:** Spending can be capped.

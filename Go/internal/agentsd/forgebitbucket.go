@@ -108,7 +108,9 @@ func (d *Daemon) bitbucketRepoAt(ctx context.Context, folder string) string {
 // pass, labels on a pull request, a way to reopen a declined pull request, and a plan.
 type bitbucketForge struct {
 	forgeNone
-	d *Daemon
+	d                  *Daemon
+	scoped             forgeBitbucket
+	folder, repository string
 }
 
 func (bitbucketForge) Name() string { return "bitbucket" }
@@ -204,7 +206,11 @@ func (b bitbucketForge) List(ctx context.Context, scope forgeScope, f forgeFilte
 		return forgePage{}, nil
 	}
 	sf := bitbucketmcp.SearchFilter{PRs: f.PRs, State: f.State, Label: f.Label, Assignee: f.Assignee, Query: f.Query, Feature: f.Feature}
-	page, err := b.d.forgeBitbucket(s.root).Search(ctx, s.repos, sf, cursor, limit)
+	bb := b.scoped
+	if bb == nil {
+		bb = b.d.forgeBitbucket(s.root)
+	}
+	page, err := bb.Search(ctx, s.repos, sf, cursor, limit)
 	var p forgePage
 	for index := range page.Items {
 		i := &page.Items[index]
@@ -216,6 +222,9 @@ func (b bitbucketForge) List(ctx context.Context, scope forgeScope, f forgeFilte
 
 // of is the connected Bitbucket, r's repository as its folder's remote says it, and that folder.
 func (b bitbucketForge) of(ctx context.Context, method string, r forgeRef) (forgeBitbucket, string, string, error) {
+	if b.scoped != nil {
+		return b.scoped, b.repository, b.folder, nil
+	}
 	return b.d.bitbucketOf(ctx, method, r.Repo)
 }
 

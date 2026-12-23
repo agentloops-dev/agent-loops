@@ -113,7 +113,9 @@ func onGitHubOrGitLab(r forgeRepo) bool { return r.forge == "github" || r.forge 
 // (Parents) stay on forgeForgejo, which forgestanding.go asks with forgejoOf.
 type forgejoForge struct {
 	forgeNone
-	d *Daemon
+	d                  *Daemon
+	scoped             forgeForgejo
+	folder, repository string
 }
 
 func (forgejoForge) Name() string { return "forgejo" }
@@ -167,7 +169,7 @@ type forgejoScope struct {
 }
 
 func (s forgejoScope) Key() []any  { return []any{s.root, s.repos} } //nolint:gocritic // hugeParam: a value receiver keeps the method in the value's method set
-func (s forgejoScope) Empty() bool { return len(s.repos) == 0 } //nolint:gocritic // hugeParam: a value receiver keeps the method in the value's method set
+func (s forgejoScope) Empty() bool { return len(s.repos) == 0 }      //nolint:gocritic // hugeParam: a value receiver keeps the method in the value's method set
 
 // Sources is the repositories of folders on the connected Forgejo, each once: a folder whose
 // remote is neither GitHub's nor GitLab's. Its token is for nowhere else: when no folder is on
@@ -213,7 +215,11 @@ func (g forgejoForge) List(ctx context.Context, scope forgeScope, f forgeFilter,
 		return forgePage{}, nil
 	}
 	sf := forgejomcp.SearchFilter{PRs: f.PRs, State: f.State, Label: f.Label, Assignee: f.Assignee, Query: f.Query, Feature: f.Feature}
-	page, err := g.d.forgeForgejo(&s.conn, s.root).Search(ctx, s.repos, sf, cursor, limit)
+	fj := g.scoped
+	if fj == nil {
+		fj = g.d.forgeForgejo(&s.conn, s.root)
+	}
+	page, err := fj.Search(ctx, s.repos, sf, cursor, limit)
 	var p forgePage
 	for j := range page.Items {
 		i := &page.Items[j]
@@ -225,6 +231,9 @@ func (g forgejoForge) List(ctx context.Context, scope forgeScope, f forgeFilter,
 
 // of is the connected Forgejo, r's repository as Forgejo names it, and a folder on it.
 func (g forgejoForge) of(ctx context.Context, method string, r forgeRef) (forgeForgejo, string, string, error) {
+	if g.scoped != nil {
+		return g.scoped, g.repository, g.folder, nil
+	}
 	return g.d.forgejoOf(ctx, method, r.Repo)
 }
 

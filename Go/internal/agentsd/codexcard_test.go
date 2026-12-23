@@ -212,9 +212,9 @@ func assertNoClaudeSignInLeak(t *testing.T, roots []string, signInFile string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
+		must(t, filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
 			if err != nil {
-				return nil //nolint:nilerr // an entry the walk cannot read is skipped; the others are still read
+				return err
 			}
 			if e.IsDir() || path == signInFile || strings.HasSuffix(path, ".local/bin/claude") {
 				return nil
@@ -227,7 +227,7 @@ func assertNoClaudeSignInLeak(t *testing.T, roots []string, signInFile string) {
 				t.Errorf("the token or the code is in %s", path)
 			}
 			return nil
-		})
+		}))
 		if err := files.Close(); err != nil {
 			t.Fatal(err)
 		}

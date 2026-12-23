@@ -255,8 +255,11 @@ func (d *Daemon) checkGuarded(folder, path string, ended *wire.UUID) {
 // (#6523); until then it is false, and nothing is recorded. Call it with guardedMu held.
 func (d *Daemon) guardedChangedLocked(folder, path string, s *guardedState, digest *string, data []byte, ended *wire.UUID) bool {
 	working := d.guardedWorkingAgents(folder, ended)
-	// A copy too large to keep is not approved: the one before applies until it is undone.
-	if len(data) > guardedMostBytes && s.Pending == nil {
+	// A copy too large to keep, or one that does not read whole (empty or half-written, as
+	// a truncate-and-write is between its two steps: #9676), is not approved: the one before
+	// applies until a whole copy replaces it or the change is undone.
+	held := len(data) > guardedMostBytes || !readsWhole(digest, data)
+	if held && s.Pending == nil {
 		s.Pending = &guardedPending{Since: now(), ChangedByIDs: []wire.UUID{}, ChangedBy: []string{}}
 	}
 	switch {
@@ -270,7 +273,7 @@ func (d *Daemon) guardedChangedLocked(folder, path string, s *guardedState, dige
 			addGuardedChanger(s.Pending, a)
 		}
 		s.Pending.Digest = digest
-	case len(data) > guardedMostBytes:
+	case held:
 		d.dropUnsureLocked(folder, path)
 		s.Pending.Digest = digest
 	case !inRepository(folder):

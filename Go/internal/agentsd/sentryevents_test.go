@@ -26,7 +26,7 @@ func TestSentryEventsHelper(t *testing.T) {
 		return
 	}
 	account := &sentrymcp.Account{Token: os.Getenv("SENTRY_AUTH_TOKEN"), Org: os.Getenv("SENTRY_ORG"), URL: os.Getenv("SENTRY_URL")}
-	front := &sentrymcp.Front{Events: &sentrymcp.Events{Account: account}, Upstream: sentrymcp.NewServer("test"), Version: "test"}
+	front := sentrymcp.NewFront("test", &sentrymcp.Events{Account: account}, sentrymcp.NewServer("test"))
 	_ = front.Serve(context.Background(), os.Stdin, os.Stdout)
 	os.Exit(0)
 }

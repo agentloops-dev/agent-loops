@@ -55,6 +55,11 @@ func (f *fakeMeta) accountFunc() func() (Account, error) {
 func (f *fakeMeta) meta() *Meta { return &Meta{Account: f.accountFunc()} }
 
 func (f *fakeMeta) serve(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet && r.URL.Path == "/v24.0/719123/phone_numbers" && r.Header.Get("Authorization") == "Bearer token" {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"data":[{"id":%q}]}`, fakePhoneNumberID)
+		return
+	}
 	body, _ := io.ReadAll(r.Body)
 	var in map[string]any
 	_ = json.Unmarshal(body, &in)

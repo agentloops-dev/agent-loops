@@ -407,11 +407,15 @@ type ref struct {
 	Sha string `json:"sha"`
 	// Repo is the repo the head branch is in: a fork's for a fork's PR, null once it is deleted.
 	Repo *struct {
+		ID       int64  `json:"id"`
 		FullName string `json:"full_name"`
 	} `json:"repo"`
 }
 
 type pull struct {
+	ID          int64   `json:"id"`
+	Base        ref     `json:"base"`
+	CreatedAt   string  `json:"created_at"`
 	Number      int     `json:"number"`
 	Title       string  `json:"title"`
 	HTMLURL     string  `json:"html_url"`
@@ -809,7 +813,14 @@ func (g *RealGitHub) OpenPRs(ctx context.Context, repo string) ([]OpenPR, error)
 		}
 		for i := range list {
 			p := &list[i]
-			out = append(out, OpenPR{PR: p.pr(), Author: p.User.Login, Draft: p.Draft, Trusted: p.trusted(repo)})
+			opened := OpenPR{PR: p.pr(), Author: p.User.Login, Draft: p.Draft, Trusted: p.trusted(repo)}
+			if opened.Trusted && !opened.Draft && p.Base.Repo != nil && p.Head.Repo.ID == p.Base.Repo.ID {
+				at, _ := time.Parse(time.RFC3339Nano, p.CreatedAt)
+				if occurrence, ok := pullRequestOpened(p.Base.Repo.ID, p.ID, p.Number, at); ok {
+					opened.ProjectOccurrence = &occurrence
+				}
+			}
+			out = append(out, opened)
 		}
 		if len(list) < perPage {
 			break

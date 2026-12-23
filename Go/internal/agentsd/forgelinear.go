@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -22,7 +23,16 @@ const linearNoPRs = "Linear has issues only: a pull request is on its repository
 // requests. A node is linear:ENG-12.
 type linearForge struct {
 	forgeNone
-	d *Daemon
+	d      *Daemon
+	scoped forgeLinear
+	folder string
+}
+
+func (l linearForge) workClient() (forgeLinear, error) {
+	if l.scoped != nil {
+		return l.scoped, nil
+	}
+	return l.d.forgeLinear()
 }
 
 func (linearForge) Name() string { return "linear" }
@@ -123,7 +133,7 @@ func (l linearForge) List(ctx context.Context, scope forgeScope, f forgeFilter, 
 	if len(teams) == 0 && !workspace {
 		return forgePage{}, nil
 	}
-	ln, err := l.d.forgeLinear()
+	ln, err := l.workClient()
 	if err != nil {
 		return forgePage{}, err
 	}
@@ -153,7 +163,7 @@ func linearNotFound(method string, err error) error {
 
 func (l linearForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.ForgeItemDetail, error) {
 	method := itemMethod(r.Node.Kind)
-	ln, err := l.d.forgeLinear()
+	ln, err := l.workClient()
 	if err != nil {
 		return wire.ForgeItemDetail{}, err
 	}
@@ -161,7 +171,7 @@ func (l linearForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.
 	if err != nil {
 		return wire.ForgeItemDetail{}, linearNotFound(method, err)
 	}
-	out := wire.ForgeItemDetail{Item: linearItemOf(&p.Item, l.d.linearFolder(p.Team)), Body: p.Body, Comments: []wire.ForgeComment{}, Cursor: optional(p.Before)}
+	out := wire.ForgeItemDetail{Item: linearItemOf(&p.Item, cmp.Or(l.folder, l.d.linearFolder(p.Team))), Body: p.Body, Comments: []wire.ForgeComment{}, Cursor: optional(p.Before)}
 	out.PriorityOptions = priorityChoices(map[string]string{"urgent": "Urgent", "high": "High", "medium": "Medium", "": "No priority", "low": "Low"})
 	out.Start = linearStart(&out.Item)
 	out.Children = []wire.ForgeLinked{}
@@ -188,7 +198,7 @@ func (l linearForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.
 
 // Labels are the labels of the issue's team and workspace, with their colours.
 func (l linearForge) Labels(ctx context.Context, r forgeRef) ([]wire.ForgeLabel, error) {
-	ln, err := l.d.forgeLinear()
+	ln, err := l.workClient()
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +255,7 @@ func (l linearForge) Blockers(ctx context.Context, children []forgeRef) (map[for
 }
 
 func (l linearForge) Comment(ctx context.Context, r forgeRef, body string) (wire.ForgeDone, error) {
-	ln, err := l.d.forgeLinear()
+	ln, err := l.workClient()
 	if err != nil {
 		return wire.ForgeDone{}, err
 	}
@@ -254,7 +264,7 @@ func (l linearForge) Comment(ctx context.Context, r forgeRef, body string) (wire
 }
 
 func (l linearForge) SetLabels(ctx context.Context, r forgeRef, add, remove []string) error {
-	ln, err := l.d.forgeLinear()
+	ln, err := l.workClient()
 	if err != nil {
 		return err
 	}
@@ -265,7 +275,7 @@ func (l linearForge) SetState(ctx context.Context, r forgeRef, closed bool, tran
 	if transition != "" {
 		return cannot(actionTransition)
 	}
-	ln, err := l.d.forgeLinear()
+	ln, err := l.workClient()
 	if err != nil {
 		return err
 	}

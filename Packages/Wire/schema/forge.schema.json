@@ -933,6 +933,10 @@
         "item": {
           "$ref": "#/definitions/ForgeItem"
         },
+        "executor": {
+          "$ref": "machines.schema.json#/definitions/MachineRef",
+          "description": "The machine that read this item using the project's verified connection."
+        },
         "viewer": {
           "type": "string"
         },
@@ -1673,6 +1677,20 @@
         "done",
         "total"
       ],
+      "additionalProperties": false
+    },
+    "ForgeProjectExecute": {
+      "description": "A request from the control plane to the machine that can use the project's verified GitHub App.",
+      "type": "object",
+      "properties": {
+        "project": { "type": "string" },
+        "repository": { "type": "string" },
+        "operation": { "type": "string" },
+        "person": { "type": "string" },
+        "target": { "$ref": "connections.schema.json#/definitions/ConnectorActionTarget" },
+        "request": { "$ref": "core.schema.json#/definitions/JSONValue" }
+      },
+      "required": ["project", "repository", "operation", "request"],
       "additionalProperties": false
     },
     "ForgeRelease": {

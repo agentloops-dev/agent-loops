@@ -3,8 +3,8 @@ import SwiftUI
 
 /// A pull request's Files changed page (#5478, `specs/pr-files-changed-page/spec.md`): pushed in
 /// the pull request's place by its Files changed button, not a sheet, so Back goes to the pull
-/// request. The diff (`forge/diff`) is read from the machine that read the pull request, else
-/// from the first machine that answers, and drawn by `DiffFilesView`: the file list beside the
+/// request. Read the diff through the project connection when it exists. For legacy sources,
+/// try the machine that read the pull request first. `DiffFilesView` draws the file list beside the
 /// diff on a wide page, *Files ▾* on a narrow one, headers that stay and fold. On the Mac the
 /// page's heading is *Files changed for #12*, whose number opens the pull request (#5789; no
 /// trail), and Refresh is the toolbar's; on the Remote (#7922) the same heading links
@@ -18,6 +18,7 @@ struct WorkFilesPage: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.openWorkWindow) private var openWorkWindow
     @State private var diff: AppViewDiff?
+    @State private var fromProject = false
     @State private var problem: String?
     @State private var reading = false
     @State private var asked = 0
@@ -163,6 +164,25 @@ struct WorkFilesPage: View {
     private func load() async {
         let mine = asked
         let kept = await model.keptWorkRead(WorkItemPage.KeptItem.self, .item, ref)?.value
+        let title = kept?.got.item.title ?? model.workLists[.pr].all.first { $0.node.ref == ref }?.title ?? ""
+        let request = DaemonAPI.ForgeNodeRequest(node: node)
+        reading = true
+        if fromProject { diff = nil }
+        if diff == nil { problem = nil }
+        defer { if asked == mine { reading = false } }
+        do {
+            if let got = try await model.controlAll(DaemonAPI.Method.forgeDiff, request, returning: DaemonAPI.ForgeDiff.self) {
+                guard asked == mine else { return }
+                fromProject = true
+                show(got, title: title)
+                return
+            }
+        } catch {
+            guard asked == mine else { return }
+            diff = nil
+            problem = WorkList.failureWords(error)
+            return
+        }
         // The machine that read the pull request first, then every machine at once (#5449).
         var hosts = model.forgeMachines.map(\.id)
         if let host = kept?.host, let at = hosts.firstIndex(of: host) {
@@ -170,14 +190,10 @@ struct WorkFilesPage: View {
             hosts.insert(host, at: 0)
         }
         guard !hosts.isEmpty else { problem = WorkList.noForgeHere; return }
-        reading = true
-        // A Try again after nothing was read shows the placeholders, not the old error, while it runs.
-        if diff == nil { problem = nil }
-        defer { if asked == mine { reading = false } }
-        let (model, node) = (model, node)
+        let model = model
         func read(_ host: MachineRef) async -> Result<DaemonAPI.ForgeDiff, Error> {
             do {
-                return .success(try await model.forge(DaemonAPI.Method.forgeDiff, DaemonAPI.ForgeNodeRequest(node: node),
+                return .success(try await model.forge(DaemonAPI.Method.forgeDiff, request,
                                                       returning: DaemonAPI.ForgeDiff.self, on: host))
             } catch {
                 return .failure(error)
@@ -211,11 +227,15 @@ struct WorkFilesPage: View {
         }
         guard asked == mine else { return }
         if let got {
-            let title = kept?.got.item.title ?? model.workLists[.pr].all.first { $0.node.ref == ref }?.title ?? ""
-            diff = got.appViewDiff(title: "\(WorkList.shortRef(ref)) \(title)", site: WorkList.forgeName(ref))
-            problem = nil
+            fromProject = false
+            show(got, title: title)
         } else {
             problem = last ?? WorkList.notReadHere
         }
+    }
+
+    private func show(_ got: DaemonAPI.ForgeDiff, title: String) {
+        diff = got.appViewDiff(title: "\(WorkList.shortRef(ref)) \(title)", site: WorkList.forgeName(ref))
+        problem = nil
     }
 }

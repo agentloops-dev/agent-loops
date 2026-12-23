@@ -15,14 +15,21 @@ extension RemoteModel {
             guard case .list(let kind) = row else { throw WorkReadFailure.unavailable }
             let hosts = forgeMachines.filter { project.hosts.contains($0.id) }
             var answers: [(host: MachineRef, list: DaemonAPI.ForgeList)] = []
-            for host in hosts {
-                let request = DaemonAPI.ForgeListRequest(folder: project.folder(on: host.id), state: "open",
-                                                         limit: 100, fresh: force, project: project.scope)
-                let answer = try await forgeList(kind, request, on: host.id)
-                guard answer.errors?.isEmpty != false else { throw WorkReadFailure.unavailable }
-                answers.append((host.id, answer))
+            let request = DaemonAPI.ForgeListAllRequest(kind: kind == .pr ? "pulls" : "issues", state: "open",
+                                                        limit: 100, fresh: force, project: project.scope)
+            if let routed = try await controlPlane?.projectForge("forge/projectList", request, project: project.scope,
+                                                                 returning: DaemonAPI.ForgeListAll.self) {
+                answers = routed.lists.map { ($0.machine, $0.list) }
+            } else {
+                for host in hosts {
+                    let request = DaemonAPI.ForgeListRequest(folder: project.folder(on: host.id), state: "open",
+                                                             limit: 100, fresh: force, project: project.scope)
+                    let answer = try await forgeList(kind, request, on: host.id)
+                    guard answer.errors?.isEmpty != false else { throw WorkReadFailure.unavailable }
+                    answers.append((host.id, answer))
+                }
+                guard !hosts.isEmpty else { throw WorkReadFailure.unavailable }
             }
-            guard !hosts.isEmpty else { throw WorkReadFailure.unavailable }
             guard shownWorkProject == project, !Task.isCancelled else { throw CancellationError() }
             lists[.release].siblingRepos[kind] = WorkList.projectRepos(
                 [project], lists: answers.map { ($0.host, $0.list.items) }

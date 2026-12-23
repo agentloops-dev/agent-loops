@@ -16,7 +16,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/skillcatalog"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/envfile"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/internal/machinelock"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -133,7 +132,6 @@ func TestAnAttachmentOverItsLimitIsRefused(t *testing.T) {
 
 // A guarded file too large to keep waits: the copy approved before applies, and Keep says why.
 func TestAGuardedFileOverItsLimitIsNotApproved(t *testing.T) {
-	flaky.UnderLoad(t, "#9676")
 	t.Parallel()
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
@@ -143,6 +141,13 @@ func TestAGuardedFileOverItsLimitIsNotApproved(t *testing.T) {
 	writeFile(t, path, text(guardedMostBytes))
 	if got, ok := d.guardedContent(dir, folderConfig); !ok || len(got) != guardedMostBytes {
 		t.Fatalf("at the limit: %d", len(got))
+	}
+	// An in-place write truncates first: a check between the truncate and the write sees an
+	// empty file, which is not approved, so the copy before still applies (#9676).
+	writeFile(t, path, "")
+	d.checkGuarded(dir, folderConfig, nil)
+	if got, ok := d.guardedContent(dir, folderConfig); !ok || len(got) != guardedMostBytes {
+		t.Fatalf("after the truncate: %d", len(got))
 	}
 	// The folder's watch hears the larger copy and records it as a change that waits (on
 	// Linux, a moment after the write: #7342). Check it here first, so the record read

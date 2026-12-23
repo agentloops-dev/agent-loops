@@ -36,7 +36,7 @@
 
 - **Verify only what you touched, with Nx (#5628):** `scripts/nx.sh affected -t gen build vet lint test` under the "build" lease. `--exclude='tag:xcode'` skips Swift; `scripts/nx.sh run <project>:<task>` runs one. Never connect Nx Cloud, add an Nx plugin or install without `--frozen-lockfile`.
 - **CI is the only gate (#6438).** Run only what shows your change works, then push; do not rerun the whole suite. CI's `go`, `apps` and `test` jobs run every affected task.
-- **Before any xcodebuild, swift build/test, `scripts/web.sh build` or ship.sh, lease "build"** (at most 60 min) and release it the moment the command ends. Never hold it while reading, editing or waiting.
+- **Before any xcodebuild, swift build/test, `scripts/web.sh build` or ship.sh, lease "build"** (at most 60 min) and release it the moment the command ends. Never hold it while reading, editing or waiting. A background command has ended only when its end notice comes; the call that returns its ID only started it (#10117).
 - **Close every scratch app you ran** (run-app, walk simulator, headless Chrome) per the run-app skill's "When you are done" before you commit or end. A walk does not hold a place: commit, hand the walk on, end.
 
 ## Questions that already have an answer (#601)

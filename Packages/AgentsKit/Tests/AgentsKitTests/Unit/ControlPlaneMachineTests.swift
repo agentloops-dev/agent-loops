@@ -32,6 +32,15 @@ struct ControlPlaneMachineTests {
             == (ControlPlaneMachine.noReadingNow, ControlPlaneMachine.emptyDetail))
     }
 
+    /// #10222: the main window's Machines lists no machine that only runs the control plane; a
+    /// machine with both roles, and one from before roles, stay in the order they came.
+    @Test func machinesListsNoControlOnlyMachine() throws {
+        let rows = try [row("control", roles: ["control"]), row("mac", roles: ["agents", "control"]),
+                        row("box", roles: ["agents"]), row("old", roles: nil)]
+        #expect(ControlPlaneMachine.listed(rows).map(\.id.rawValue) == ["mac", "box", "old"])
+        #expect(ControlPlaneMachine.listed([try row("control", roles: ["control"])]).isEmpty)
+    }
+
     @Test func rolesSayWhichMachinesRunTheControlPlane() throws {
         let control = try row("control", roles: ["control"])
         let both = try row("mac", roles: ["agents", "control"])

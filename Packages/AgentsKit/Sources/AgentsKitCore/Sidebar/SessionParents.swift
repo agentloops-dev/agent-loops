@@ -58,7 +58,7 @@ public enum SessionParents {
     /// A session's lead, said under its row: "Under Billing page".
     public static func under(_ lead: String) -> String { "Under \(lead)" }
 
-    /// VoiceOver on a row: ", under Billing page, level 3".
+    /// VoiceOver on a nested row, after its title (#8091): "under Billing page, level 3".
     public static func accessibilityPlace(lead: String?, level: Int) -> String {
         [lead.map { "under \($0)" }, "level \(level)"].compactMap { $0 }.joined(separator: ", ")
     }

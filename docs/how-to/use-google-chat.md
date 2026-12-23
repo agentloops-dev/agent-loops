@@ -25,6 +25,26 @@ The server pulls the app's events from a Pub/Sub subscription. It connects out t
 the machine needs no public address. The app can post only in a space where a person added
 it.
 
+## Ask a question in a project
+
+Set up a Google Chat project connector for the space with a dedicated Pub/Sub subscription.
+Grant the session or project workflow permission to ask a question in a new thread or in
+an existing thread. When you call `ask_question`, leave the ID empty. Use the returned
+`topic` and `question` to call `wait_for_event` in the same session.
+
+```json
+{
+  "events": ["question.answered"],
+  "topic": "<topic from ask_question>",
+  "where": { "question": "<question from ask_question>" },
+  "until_minutes": 60
+}
+```
+
+The answer comes from the linked project owner. The control plane keeps the first valid
+answer for up to 24 hours, including an answer sent before the session starts its wait.
+The answer contains the selected option ID.
+
 ## What `read_messages` gives
 
 `list_conversations` gives the spaces, group chats and direct messages that the app is in,
@@ -96,6 +116,23 @@ is the user's email to approve the link. See [Channels](../reference/channels.md
 3. In **Project Settings ▸ Agent Configuration ▸ Connectors**, choose **Approve** on
    `googlechat`. See [Add a connector by hand](add-a-connector-by-hand.md).
 4. In Google Chat, find the app by its name and send it a message, or add it to a space.
+
+## Poll for a project
+
+In the project's **Connectors** on Mac or web, select **Add Google Chat…** under
+**Project polling connectors**. Enter the space name, the full name of a dedicated
+Pub/Sub subscription for this project connector, and the name of the local secret for
+the Chat app's credentials. Give the Chat app access to the space. Use a separate
+subscription for the host connector that handles replies.
+
+Approve the project connector in **Needs You** on each machine that can poll for the
+project. Copy the event topic from **Event sources** into the workflow's
+`message.received` trigger. The event supplies the message reference and the sender's
+Google Chat ID. The connector's `read_message` tool reads that reference from the
+same space with the app's permissions. A sender must be linked to the project owner
+before their message can start a workflow.
+
+Use the host connector for question replies and workflows that filter by message text.
 
 ## Start an agent from Google Chat
 

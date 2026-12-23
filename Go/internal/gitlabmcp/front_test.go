@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"log/slog"
 	"reflect"
 	"strings"
 	"testing"
@@ -32,8 +31,7 @@ func TestTheFrontOffersEventsAndTools(t *testing.T) {
 	f.pipes = []obj{{"id": 100, "status": "failed", "ref": "feature", "sha": "s1", "web_url": "https://gitlab.test/p/100", "updated_at": at(1)}}
 	f.jobs[100] = []obj{{"id": 1, "name": "test", "stage": "test", "status": "failed", "web_url": "https://gitlab.test/j/1"}}
 	g := f.gitlab()
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	front := &Front{Events: &Events{GitLab: g}, Upstream: NewServer("test", g, true), Version: "test", Logger: logger}
+	front := NewFront("test", &Events{GitLab: g}, NewServer("test", g, true))
 	clientIn, frontOut := io.Pipe()
 	frontIn, clientOut := io.Pipe()
 	served := make(chan error, 1)

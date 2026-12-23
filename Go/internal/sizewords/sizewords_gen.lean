@@ -16,18 +16,18 @@ def tenthsOf (n : Int64) : GoM (Int64 × Int64 × Int64) := do
   let t_1 := 1024
   unit := t
   size := t_1
-  while (unit < 3) ∧ (n ≥ (size * 1024))
+  while (unit < 3) ∧ (n ≥ (size * (1024 : Int64)))
     invariant done =>
       (((0 ≤ unit.toInt) ∧ (unit.toInt ≤ 3)) ∧ (size.toInt ≤ n.toInt)) ∧
         (((((unit.toInt = 0) → (size.toInt = 1024)) ∧ ((unit.toInt = 1) → (size.toInt = 1048576))) ∧ ((unit.toInt = 2) → (size.toInt = 1073741824))) ∧ ((unit.toInt = 3) → (size.toInt = 1099511627776))) ∧
-        (done → ¬ ((unit < 3) ∧ (n ≥ (size * 1024))))
+        (done → ¬ ((unit < 3) ∧ (n ≥ (size * (1024 : Int64)))))
     decreasing (3 - unit.toInt).toNat
   do
-    let t_2 := (unit + 1)
-    let t_3 := (size * 1024)
+    let t_2 := (unit + (1 : Int64))
+    let t_3 := (size * (1024 : Int64))
     unit := t_2
     size := t_3
-  tenths := ((← goDiv n size) * 10) + (← goDiv ((((← goMod n size) * 10) + size) - 1) size)
+  tenths := ((← goDiv n size) * (10 : Int64)) + (← goDiv ((((← goMod n size) * (10 : Int64)) + size) - (1 : Int64)) size)
   return (unit, size, tenths)
 
 /-- The contract of `tenthsOf`. -/

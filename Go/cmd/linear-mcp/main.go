@@ -69,6 +69,7 @@ func run() int {
 	front := &linearmcp.Front{
 		Events:   &linearmcp.Events{Linear: linear, SignedIn: func() bool { return key() != "" }},
 		Upstream: upstream, Version: buildinfo.Version, Logger: logger,
+		ProjectWorkspace: os.Getenv("LINEAR_PROJECT_WORKSPACE"),
 	}
 	// A signal ends it at once: the front would otherwise wait on stdin.
 	go func() {

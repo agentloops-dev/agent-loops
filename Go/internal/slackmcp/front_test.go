@@ -46,7 +46,7 @@ type frontClient struct {
 func startFront(ctx context.Context, t *testing.T, f *fakeSlack) *frontClient {
 	t.Helper()
 	w := f.workspace()
-	front := &Front{Events: &Events{Workspace: w, Inbox: NewInbox()}, Upstream: NewServer("test", w), Version: "test", Logger: quiet()}
+	front := NewFront("test", &Events{Workspace: w, Inbox: NewInbox()}, NewServer("test", w))
 	clientIn, frontOut := io.Pipe()
 	frontIn, clientOut := io.Pipe()
 	go func() { _ = front.Serve(ctx, frontIn, frontOut); _ = frontOut.Close() }()

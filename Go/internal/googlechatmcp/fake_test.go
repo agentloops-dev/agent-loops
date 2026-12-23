@@ -86,6 +86,14 @@ func (f *fakeGoogle) serve(w http.ResponseWriter, r *http.Request) {
 		f.serveAcknowledge(w, in)
 	case r.Method == http.MethodGet && path == "/v1/spaces":
 		fakeAnswer(w, map[string]any{"spaces": f.spaces})
+	case r.Method == http.MethodGet && strings.HasPrefix(path, "/v1/spaces/") && strings.Count(path, "/") == 3:
+		for _, space := range f.spaces {
+			if "/v1/"+space["name"].(string) == path {
+				fakeAnswer(w, space)
+				return
+			}
+		}
+		w.WriteHeader(http.StatusForbidden)
 	case r.Method == http.MethodGet && messages:
 		f.serveList(w, r)
 	case r.Method == http.MethodPost && messages:

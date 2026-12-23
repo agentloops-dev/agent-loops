@@ -32,6 +32,32 @@ final class ProjectWorkModel: WorkModelForwarding {
         return base.openOutside(place)
     }
 
+    func forgeProjectItem(_ node: DaemonAPI.LineageNode, cursor: String?) async throws -> DaemonAPI.ForgeItemDetail? {
+        let method = node.kind == "pr" ? DaemonAPI.Method.forgePull : DaemonAPI.Method.forgeIssue
+        let request = DaemonAPI.ForgeItemRequest(node: node, cursor: cursor)
+        return try await base.controlRequests?.projectForge(method, request,
+            project: ProjectPick.wireProject(window.project), returning: DaemonAPI.ForgeItemDetail.self)
+    }
+
+    func forge<R: Decodable & Sendable>(_ method: String, _ params: some Encodable & Sendable, returning: R.Type,
+                                        on host: MachineRef) async throws -> R {
+        if let result = try await base.controlRequests?.projectForge(method, params,
+                project: ProjectPick.wireProject(window.project), returning: R.self) {
+            return result
+        }
+        return try await base.forge(method, params, returning: R.self, on: host)
+    }
+
+    func controlAll<R: Decodable & Sendable>(_ method: String, _ params: some Encodable & Sendable,
+                                             returning: R.Type) async throws -> R? {
+        if ["forge/projectList", DaemonAPI.Method.forgeDiff, DaemonAPI.Method.forgeReady,
+            DaemonAPI.Method.forgeCancelAutoMerge].contains(method) {
+            return try await base.controlRequests?.projectForge(method, params,
+                project: ProjectPick.wireProject(window.project), returning: R.self)
+        }
+        return try await base.controlAll(method, params, returning: R.self)
+    }
+
     var workBase: any WorkModel { base }
     var isProjectWindow: Bool { true }
 }

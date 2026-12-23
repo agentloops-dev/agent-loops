@@ -29,7 +29,10 @@ type Source interface {
 type Front struct {
 	Events Source
 	// List is events/list's answer.
-	List     func() map[string]any
+	List func() map[string]any
+	// BetaList and BetaPoll serve requests that opt in to the Events Beta extension.
+	BetaList func() map[string]any
+	BetaPoll func(context.Context, json.RawMessage) (map[string]any, *Error)
 	Upstream *mcp.Server
 	// Name, Title and Version are the serverInfo of the answer to initialize, and
 	// Instructions its words.
@@ -68,7 +71,7 @@ func (f *Front) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 		_ = fromUpstream.Close()
 	}()
 
-	c := &connection{front: f, out: out, upstreamIn: upstreamIn, initIDs: map[string]bool{}}
+	c := &connection{front: f, out: out, upstreamIn: upstreamIn, initIDs: map[string]string{}}
 	relayed := make(chan struct{})
 	go func() {
 		defer close(relayed)
@@ -92,7 +95,7 @@ type connection struct {
 	writeMu    sync.Mutex
 	// initIDs are the ids of the initialize requests the server behind has not answered yet.
 	initMu    sync.Mutex
-	initIDs   map[string]bool
+	initIDs   map[string]string
 	answering sync.WaitGroup
 }
 
@@ -126,13 +129,17 @@ func (c *connection) initializedIfInit(line []byte) []byte {
 		return line
 	}
 	c.initMu.Lock()
-	isInit := c.initIDs[string(m.ID)]
+	method := c.initIDs[string(m.ID)]
 	delete(c.initIDs, string(m.ID))
 	c.initMu.Unlock()
-	if isInit {
+	switch method {
+	case "initialize":
 		return c.front.initialized(line)
+	case "server/discover":
+		return c.front.discovered(line)
+	default:
+		return line
 	}
-	return line
 }
 
 // read reads in until it ends, answers the events requests and hands every other line to the
@@ -172,9 +179,9 @@ func (c *connection) handle(ctx context.Context, line []byte) error {
 		}()
 		return nil
 	}
-	if parsed && m.Method == "initialize" && len(m.ID) > 0 {
+	if parsed && len(m.ID) > 0 && (m.Method == "initialize" || (m.Method == "server/discover" && c.front.BetaList != nil)) {
 		c.initMu.Lock()
-		c.initIDs[string(m.ID)] = true
+		c.initIDs[string(m.ID)] = m.Method
 		c.initMu.Unlock()
 	}
 	_, err := c.upstreamIn.Write(append(bytes.TrimRight(line, "\r\n"), '\n'))
@@ -203,19 +210,39 @@ func ReadLine(r *bufio.Reader) ([]byte, error) {
 // answer is the line answering an events request.
 func (f *Front) answer(ctx context.Context, m *message) []byte {
 	reply := map[string]any{"jsonrpc": "2.0", "id": m.ID}
-	if m.Method == "events/list" {
-		reply["result"] = f.List()
-	} else if result, err := f.Events.Poll(pollCaller(ctx, m.Params), m.Params); err != nil {
-		reply["error"] = err
-	} else {
-		budgets := f.Budgets
-		if budgets == nil {
-			budgets = apicalls.Budgets
+	list, poll := f.List, func(ctx context.Context, params json.RawMessage) (map[string]any, *Error) {
+		return f.Events.Poll(ctx, params)
+	}
+	explicit, beta := betaRequested(m.Params)
+	if explicit && f.BetaList != nil {
+		if !beta || f.BetaPoll == nil {
+			reply["error"] = Error{Code: -32601, Message: "The Events extension is not enabled for this request."}
+		} else {
+			list, poll = f.BetaList, f.BetaPoll
 		}
-		if b := budgets(); len(b) > 0 && result != nil {
-			result["budgets"] = budgetsOnTheWire(b)
+	}
+	if reply["error"] == nil {
+		var result map[string]any
+		if m.Method == "events/list" {
+			result = list()
+		} else if polled, err := poll(pollCaller(ctx, m.Params), m.Params); err != nil {
+			reply["error"] = err
+		} else {
+			result = polled
+			budgets := f.Budgets
+			if budgets == nil {
+				budgets = apicalls.Budgets
+			}
+			if b := budgets(); len(b) > 0 && result != nil && !beta {
+				result["budgets"] = budgetsOnTheWire(b)
+			}
 		}
-		reply["result"] = result
+		if result != nil {
+			if beta && f.BetaList != nil {
+				result["resultType"] = "complete"
+			}
+			reply["result"] = result
+		}
 	}
 	line, err := json.Marshal(reply)
 	if err != nil {
@@ -277,6 +304,35 @@ func (f *Front) initialized(line []byte) []byte {
 	result["capabilities"], _ = json.Marshal(capabilities)
 	result["instructions"], _ = json.Marshal(f.Instructions)
 	result["serverInfo"], _ = json.Marshal(map[string]string{"name": f.Name, "title": f.Title, "version": f.Version})
+	reply["result"], _ = json.Marshal(result)
+	out, err := json.Marshal(reply)
+	if err != nil {
+		return line
+	}
+	return out
+}
+
+// discovered includes the Events extension in the SDK's discovery result
+// for a front that handles the Beta events methods.
+func (f *Front) discovered(line []byte) []byte {
+	var reply map[string]json.RawMessage
+	var result map[string]json.RawMessage
+	if json.Unmarshal(line, &reply) != nil || json.Unmarshal(reply["result"], &result) != nil || result == nil {
+		return line
+	}
+	capabilities := map[string]json.RawMessage{}
+	_ = json.Unmarshal(result["capabilities"], &capabilities)
+	if capabilities == nil {
+		capabilities = map[string]json.RawMessage{}
+	}
+	extensions := map[string]json.RawMessage{}
+	_ = json.Unmarshal(capabilities["extensions"], &extensions)
+	if extensions == nil {
+		extensions = map[string]json.RawMessage{}
+	}
+	extensions[ExtensionID] = json.RawMessage(`{"listChanged":false}`)
+	capabilities["extensions"], _ = json.Marshal(extensions)
+	result["capabilities"], _ = json.Marshal(capabilities)
 	reply["result"], _ = json.Marshal(result)
 	out, err := json.Marshal(reply)
 	if err != nil {

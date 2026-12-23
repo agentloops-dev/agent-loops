@@ -177,6 +177,8 @@ struct SidebarSessionRow: View {
                 // A quiet row (#9838) has no time: the long press says it.
                 if !isQuiet { ActivityTime(date: ActivityWords.lastActivity(of: agent)) }
             }
+            // Its lead and real level in the tree (#8091): the indent stops at three.
+            .accessibilityValue(spokenPlace ?? "")
             // A quiet row has no fold (#9980): a lead always shows its sessions.
             if !isQuiet { foldButton }
         }
@@ -344,7 +346,12 @@ struct SidebarSessionRow: View {
         // Sessions fold, one more (#2312).
         .padding(.leading, CGFloat(tree?.indent ?? 0) * 26 + (isNested ? 20 * scale + 10 : 0))
         .accessibilityElement(children: .combine)
-        .accessibilityValue(agent.drawsUnread ? "unread" : "")
+        .accessibilityValue([agent.drawsUnread ? "unread" : nil, spokenPlace].compactMap(\.self).joined(separator: ", "))
+    }
+
+    /// What VoiceOver says of a nested row's place (#8091): "under Billing page, level 3".
+    private var spokenPlace: String? {
+        tree?.spokenPlace(lead: tree?.parent.flatMap { model.work.agent($0) }.map(SessionParents.title))
     }
 
     /// What the session asked, or why it stopped, while this row needs a person.

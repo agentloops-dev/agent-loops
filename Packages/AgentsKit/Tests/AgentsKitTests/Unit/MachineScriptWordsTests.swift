@@ -29,7 +29,12 @@ struct MachineScriptWordsTests {
         #expect(MachineScriptWords.line(.same, step: step(.done), machine: "dev-3", sender: "studio", now: now)
             .hasSuffix("The same as on studio."))
         #expect(MachineScriptWords.line(.changed, step: step(.done), machine: "dev-3", sender: "studio", now: now)
-            .hasPrefix("dev-3 ran the one of "))
+            .hasPrefix("dev-3 has the setup.sh of "))
+        #expect(MachineScriptWords.line(.changed, step: step(.done), machine: "dev-3", sender: "studio", now: now)
+            .hasSuffix("; this Mac’s is newer."))
+        let undated = DaemonAPI.MachineSetupStep(id: "user", state: .done, hash: "bb")
+        #expect(MachineScriptWords.line(.changed, step: undated, machine: "dev-3", sender: "studio", now: now)
+            == "dev-3 has an older setup.sh; this Mac’s is newer.")
         #expect(MachineScriptWords.line(.failed, step: step(.failed, error: "setup.sh failed (exit status 1).\nX bad"),
                                         machine: "dev-3", sender: "studio") == "setup.sh failed (exit status 1).")
         #expect(MachineScriptWords.sendIsMain(.changed) && !MachineScriptWords.sendIsMain(.same))
@@ -110,6 +115,13 @@ struct MachineScriptWordsTests {
             == "setup.sh is 68 KiB, over its limit of 64 KiB. New machines get no setup.sh until you fix it. Then you can review it.")
         #expect(MachineScriptWords.filesNote(large) == nil && !large.needsApprovalForMade)
         #expect(MachineScriptWords.filesLine(DaemonAPI.SetupScript(name: "root", present: false)).hasPrefix("None."))
+        // #7565: New Machine's row and a machine's page use the same words.
+        #expect(MachineScriptWords.makeRow(large) == "setup.sh is 68 KiB, over its limit of 64 KiB. New machines get no setup.sh until you fix it.")
+        #expect(MachineScriptWords.makeRow(root) == "root.sh is 11 KiB, over its limit of 10 KiB. New machines can’t be made until you fix it.")
+        #expect(MachineScriptWords.machineProblemLine(large, machine: "m1", ran: true)
+            == "setup.sh is 68 KiB, over its limit of 64 KiB. New machines get no setup.sh until you fix it. m1 keeps the one it ran.")
+        #expect(MachineScriptWords.machineProblemLine(large, machine: "m1", ran: false)?.hasSuffix("until you fix it.") == true)
+        #expect(MachineScriptWords.machineProblemLine(setup, machine: "m1", ran: true) == nil)
     }
 
     /// The `# secrets:` lines are read as the machine reads them: only in the comments at the top.

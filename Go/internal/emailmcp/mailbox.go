@@ -60,8 +60,9 @@ type Summary struct {
 	// (auth.go).
 	Authenticated bool `json:"authenticated"`
 	// dkim is the domain of a DKIM pass aligned with From, or "" (#1762).
-	dkim string
-	uid  imap.UID
+	dkim       string
+	uid        imap.UID
+	receivedAt time.Time
 	// messageID, inReplyTo and refs (References) are the Message-IDs, without their angle
 	// brackets, that put a message in its thread (threads.go).
 	messageID       string
@@ -246,6 +247,15 @@ func (m *Mailbox) open(c *imapclient.Client, folder string) error {
 // The folder comes first and may hold colons, so the id is read from its end.
 func messageID(folder string, validity uint32, uid imap.UID) string {
 	return fmt.Sprintf("%s:%d:%d", folder, validity, uid)
+}
+
+// EventMessageIDValid reports whether a reference has a folder, UIDVALIDITY and UID.
+func EventMessageIDValid(id string) bool {
+	if len(id) > 512 || strings.ContainsAny(id, "\r\n\x00") {
+		return false
+	}
+	_, validity, uid, err := parseID(id)
+	return err == nil && validity != 0 && uid != 0
 }
 
 func parseID(id string) (folder string, validity uint32, uid imap.UID, err error) {
@@ -534,7 +544,7 @@ func isEmpty(set imap.NumSet) bool {
 
 func (m *Mailbox) summary(folder string, msg *imapclient.FetchMessageBuffer) Summary {
 	s := Summary{ID: messageID(folder, m.validity, msg.UID), Folder: folder, uid: msg.UID, From: []string{}, To: []string{},
-		Unread: !slices.Contains(msg.Flags, imap.FlagSeen), Date: msg.InternalDate.UTC()}
+		Unread: !slices.Contains(msg.Flags, imap.FlagSeen), Date: msg.InternalDate.UTC(), receivedAt: msg.InternalDate.UTC()}
 	if e := msg.Envelope; e != nil {
 		s.From, s.To, s.Subject = addresses(e.From), addresses(e.To), e.Subject
 		s.messageID, s.inReplyTo = strings.Trim(e.MessageID, "<> "), e.InReplyTo

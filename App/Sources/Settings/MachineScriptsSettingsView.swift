@@ -107,7 +107,7 @@ struct MachineScriptsSettingsView: View {
                     .foregroundStyle(script.problem == nil ? AnyShapeStyle(.secondary) : StateTint.warning.style(or: .secondary))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
             if !script.present {
                 newButton(script.name, folder: folder)
             } else if let folder {

@@ -176,6 +176,19 @@ func (l *live) endUnprompted(s wire.AgentState, why wire.EndedReason) {
 	l.finishUnprompted(s, why)
 }
 
+// endUnpromptedTurn is endUnprompted for turn seq only: a stop that let go of l.mu
+// while session/cancel went must not end a newer turn the runtime began since (#9721).
+func (l *live) endUnpromptedTurn(seq int, s wire.AgentState, why wire.EndedReason) {
+	l.mu.Lock()
+	if !l.unprompted || l.turnSeq != seq {
+		l.mu.Unlock()
+		return
+	}
+	l.clearUnprompted()
+	l.mu.Unlock()
+	l.finishUnprompted(s, why)
+}
+
 func (l *live) finishUnprompted(s wire.AgentState, why wire.EndedReason) {
 	l.flushHeld()
 	l.d.end(l, s, why)

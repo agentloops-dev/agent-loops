@@ -251,8 +251,7 @@ func TestTheFrontOffersTheEventsAndTools(t *testing.T) {
 	f := newFakeGoogle(t)
 	g := f.google()
 	ev := &Events{Inbox: NewInbox(g, nil), Context: ctx}
-	front := &Front{Events: ev, Upstream: NewServer("test", ev), Version: "test",
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	front := NewFront("test", ev, NewServer("test", ev))
 	clientIn, frontOut := io.Pipe()
 	frontIn, clientOut := io.Pipe()
 	go func() { _ = front.Serve(ctx, frontIn, frontOut); _ = frontOut.Close() }()
@@ -274,6 +273,29 @@ func TestTheFrontOffersTheEventsAndTools(t *testing.T) {
 	r := c.call(30, "tools/call", map[string]any{"name": "list_spaces", "arguments": map[string]any{}})["result"].(map[string]any)
 	if r["isError"] != true || !strings.Contains(r["content"].([]any)[0].(map[string]any)["text"].(string), "GOOGLE_CHAT_CREDENTIALS") {
 		t.Fatalf("a refused key: %v", r)
+	}
+}
+
+func TestProjectGoogleChatReplyStaysInTheApprovedThread(t *testing.T) {
+	f := newFakeGoogle(t)
+	e := &Events{Inbox: NewInbox(f.google(), nil), Context: t.Context()}
+	if err := e.UseProjectMessagePolling("spaces/AAA"); err != nil {
+		t.Fatal(err)
+	}
+	const thread = "spaces/AAA/threads/th1"
+	operation, item, err := ProjectToolScope("spaces/AAA", "send_message", json.RawMessage(`{"space":"spaces/AAA","thread":"spaces/AAA/threads/th1","text":"Done"}`))
+	if err != nil || item == nil || *item != thread || operation.Name != ProjectReplyMessage || !operation.Writes {
+		t.Fatalf("reply scope: %v %v %v", operation, item, err)
+	}
+	if _, _, err := ProjectToolScope("spaces/AAA", "send_message", json.RawMessage(`{"space":"spaces/BBB","text":"Done"}`)); err == nil {
+		t.Fatal("the project tool accepted a different space")
+	}
+	if _, _, err := postText(t.Context(), e, "spaces/AAA", thread, "Done"); err != nil {
+		t.Fatal(err)
+	}
+	_, posted, _ := f.snapshot()
+	if len(posted) != 1 || posted[0]["_replyOption"] != "REPLY_MESSAGE_OR_FAIL" {
+		t.Fatalf("reply allowed a new thread: %v", posted)
 	}
 }
 

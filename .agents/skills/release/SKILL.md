@@ -404,7 +404,8 @@ A tag that already exists for this version means another release ran: end with
    ~/.agents/scratch/release-v<version>/.agents/skills/release/scripts/deploy-control-plane.sh <version>
    ```
 
-   and release "build" the moment it ends. It runs `AGENTS_VERSION=<version> deploy/gcp/up.sh`
+   and release "build" the moment it ends: when the shell call returns, or, run in the
+   background, when its end notice comes, not when the call that starts it returns (#10117). It runs `AGENTS_VERSION=<version> deploy/gcp/up.sh`
    in that worktree, only when the worktree is at the tag `v<version>` and the tag is on origin.
    `.claude/settings.json` allows that one command, so Claude Code's auto-mode check does not
    refuse it as a production deploy (#3934); never run `up.sh` by hand here. It acts as `~/.agents/secrets/gcp-agents-control.json`

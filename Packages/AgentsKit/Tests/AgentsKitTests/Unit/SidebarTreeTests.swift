@@ -77,7 +77,23 @@ struct SidebarTreeTests {
         for level in 1...5 { chain.append(session(.finished, "s\(level)", at: Double(level), by: chain[level - 1])) }
         let rows = SidebarTree.rows(chain, starter: { _ in nil }, isOpen: { _ in true })
         #expect(rows.map(\.indent) == [0, 1, 2, 3, 3, 3])
-        #expect(rows.map(\.spokenLevel) == [nil, "level 2", "level 3", "level 4", "level 5", "level 6"])
+        #expect(rows.map { $0.spokenPlace(lead: nil) } == [nil, "level 2", "level 3", "level 4", "level 5", "level 6"])
+        // Each child knows the row it sits under (#8091).
+        #expect(rows.map(\.parent) == [nil] + chain.dropLast().map(\.id))
+    }
+
+    /// VoiceOver names a nested row's lead and its level (#8091): "under Billing page, level 3".
+    @Test func aChildSaysItsLeadAndLevel() throws {
+        let lead = session(.finished, "Billing page", at: 0)
+        let lane = session(.running, "lane", at: 1, by: lead)
+        let helper = session(.running, "helper", at: 2, by: lane)
+        let rows = SidebarTree.rows([lead, lane, helper], starter: { _ in nil }, isOpen: { _ in true })
+        try #require(rows.count == 3)
+        #expect(rows[0].spokenPlace(lead: "nobody") == nil)
+        #expect(rows[1].spokenPlace(lead: "Billing page") == "under Billing page, level 2")
+        #expect(rows[2].parent == lane.id)
+        #expect(rows[2].spokenPlace(lead: "lane") == "under lane, level 3")
+        #expect(SessionParents.accessibilityPlace(lead: "Billing page", level: 3) == "under Billing page, level 3")
     }
 
     /// A tree in each list (#587): a child stands on its own where its parent is not

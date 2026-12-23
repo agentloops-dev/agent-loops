@@ -70,7 +70,9 @@ private struct MainWindowMachineList: View {
                               ?? "No machines.",
                           noMatchesMessage: filterName.map { LocalizedStringKey("No machines match in \($0).") }
                               ?? "No machines match.",
-                          rows: rows(known + (hasMore ? otherMachines.filter { !knownIDs.contains($0.id) } : []),
+                          // A machine that only runs the control plane is not listed (#10158, #10222).
+                          rows: rows(ControlPlaneMachine.listed(
+                              known + (hasMore ? otherMachines.filter { !knownIDs.contains($0.id) } : [])),
                                      filter: filter, groups: groups),
                           find: $find, open: open, add: ControlConfig.endpoint == nil ? nil : add)
         }
