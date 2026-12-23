@@ -62,6 +62,9 @@ type Body struct {
 	// Tool is the connector's tool name. Arguments are its JSON arguments.
 	Tool      string          `json:"tool"`
 	Arguments json.RawMessage `json:"arguments,omitempty"`
+	// List asks for the tools the grant names, with their descriptions and input schemas (#10305),
+	// in place of running one. Tool is empty then.
+	List bool `json:"list,omitempty"`
 	// Person and Kind name the caller. Session is the interactive session's ID.
 	Person  string `json:"person"`
 	Kind    string `json:"kind"`
@@ -114,11 +117,11 @@ func CheckGrant(state *machinelock.State, g *wire.UserConnectorGrant, now time.T
 	return nil
 }
 
-// Covers says whether g lets person's interactive session call tool of connector at its
-// revision, at leader generation of a project scope.
-func Covers(g *wire.UserConnectorGrant, scope wire.ProjectDeliveryScope, connector, revision, person, tool string) bool {
+// CoversList says whether g lets person's interactive session use connector at its revision in a
+// project scope. A call also needs its tool in g's operations; a list gets only the tools g names.
+func CoversList(g *wire.UserConnectorGrant, scope wire.ProjectDeliveryScope, connector, revision, person string) bool {
 	return g.Scope == scope && g.Connector == connector && g.Revision == revision &&
-		slices.Contains(g.Callers, person) && slices.Contains(g.Operations, tool)
+		slices.Contains(g.Callers, person)
 }
 
 // callAD is the associated data of a sealed call: every routing member the relay reads, and
@@ -151,7 +154,9 @@ func seal(signer *ecdsa.PrivateKey, to []byte, ad, body []byte) (wire.SealedEnve
 	return controllink.Seal(to, Purpose, ad, plain)
 }
 
-func open(state *machinelock.State, private []byte, ad []byte, sealed wire.SealedEnvelope) (key, body []byte, err error) {
+// open opens a sealed call or result. trusted says whether a machine key may sign it: the lock's
+// machines, and, at a leader, the machines of other members that the owner's grant names.
+func open(trusted func(key []byte) bool, private []byte, ad []byte, sealed wire.SealedEnvelope) (key, body []byte, err error) {
 	plain, err := controllink.Open(private, Purpose, ad, sealed)
 	if err != nil {
 		return nil, nil, errors.New("it does not open with this machine's key")
@@ -163,7 +168,7 @@ func open(state *machinelock.State, private []byte, ad []byte, sealed wire.Seale
 	if !machinelock.VerifyData(key, signed(ad, body), sig) {
 		return nil, nil, fmt.Errorf("%w: its signature does not check", ErrForged)
 	}
-	if m, ok := state.Member(key); !ok || m.Kind != wire.LockEntryKindAddMachine {
+	if !trusted(key) {
 		return nil, nil, ErrForged
 	}
 	return bytes.Clone(key), bytes.Clone(body), nil
@@ -181,20 +186,57 @@ func SealCall(signer *ecdsa.PrivateKey, leaderSealingKey []byte, call *wire.User
 }
 
 // OpenCall opens a call at the leader and returns its body and the calling machine's key. It
-// checks that a machine of this lock signed it and that the body names the owner's session.
+// checks that a machine of this lock signed it.
 func OpenCall(state *machinelock.State, private []byte, call *wire.UserConnectorCall) (*Body, []byte, error) {
-	key, raw, err := open(state, private, callAD(call), call.Sealed)
+	return OpenCallFrom(state, private, call, nil)
+}
+
+// OpenCallFrom is OpenCall that also takes a call signed by a machine that members name (#10248).
+// members are the machines of a grant the owner signed, and the caller of this function has
+// checked that grant with CheckGrant: a key the relay supplies is never one of them. The caller
+// settles with LeaderCheck.Admit that the machine is the grant's for the person the body names.
+func OpenCallFrom(state *machinelock.State, private []byte, call *wire.UserConnectorCall, members []wire.UserConnectorMember) (*Body, []byte, error) {
+	named := func(key []byte) *wire.UserConnectorMember { return memberByKey(members, call.Caller, key) }
+	trusted := func(key []byte) bool {
+		if m, ok := state.Member(key); ok && m.Kind == wire.LockEntryKindAddMachine && m.ID == call.Caller {
+			return true
+		}
+		return named(key) != nil
+	}
+	key, raw, err := open(trusted, private, callAD(call), call.Sealed)
 	if err != nil {
 		return nil, nil, err
 	}
 	var body Body
-	if json.Unmarshal(raw, &body) != nil || body.Tool == "" {
+	if json.Unmarshal(raw, &body) != nil || (body.Tool == "") == !body.List {
+		// A call names a tool, or asks for the list and names none.
 		return nil, nil, errors.New("it is not a sealed call")
 	}
-	if m, ok := state.Member(key); !ok || m.ID != call.Caller {
-		return nil, nil, fmt.Errorf("%w: it names another calling machine", ErrForged)
-	}
 	return &body, key, nil
+}
+
+// memberByKey is the machine of members with that ID and key, or nil.
+func memberByKey(members []wire.UserConnectorMember, machine string, key []byte) *wire.UserConnectorMember {
+	for i := range members {
+		if members[i].Machine == machine && bytes.Equal(members[i].Key, key) {
+			return &members[i]
+		}
+	}
+	return nil
+}
+
+// CallerSealingKey is the key a result goes to: the sealing key of the lock's machine, or of the
+// machine that the grant names. It is nil when neither names the caller.
+func CallerSealingKey(state *machinelock.State, g *wire.UserConnectorGrant, call *wire.UserConnectorCall, key []byte) []byte {
+	if m, ok := state.Member(key); ok && m.Kind == wire.LockEntryKindAddMachine && m.ID == call.Caller {
+		return m.SealingKey
+	}
+	if g != nil {
+		if m := memberByKey(g.Members, call.Caller, key); m != nil {
+			return m.SealingKey
+		}
+	}
+	return nil
 }
 
 // SealResult seals a result to the calling machine, signed by the leader.
@@ -215,7 +257,10 @@ func OpenResult(state *machinelock.State, private []byte, call *wire.UserConnect
 	if reply.Sealed == nil {
 		return nil, ErrOutcome
 	}
-	key, raw, err := open(state, private, replyAD(call), *reply.Sealed)
+	key, raw, err := open(func(key []byte) bool {
+		m, ok := state.Member(key)
+		return ok && m.Kind == wire.LockEntryKindAddMachine
+	}, private, replyAD(call), *reply.Sealed)
 	if err != nil {
 		return nil, err
 	}
@@ -229,14 +274,34 @@ func OpenResult(state *machinelock.State, private []byte, call *wire.UserConnect
 	return &result, nil
 }
 
+// OpenResultFrom opens a reply at a caller that holds no lock naming the leader: another project
+// member's machine (#10248). It trusts the one key that the grant names for the leader. The caller
+// must have checked the grant against a trust anchor of its own first.
+func OpenResultFrom(private []byte, call *wire.UserConnectorCall, grant *wire.UserConnectorGrant, reply *wire.UserConnectorReply) (*Result, error) {
+	if reply.Request != call.Request || reply.Sealed == nil {
+		return nil, ErrOutcome
+	}
+	_, raw, err := open(func(key []byte) bool { return bytes.Equal(key, grant.Leader.Key) }, private, replyAD(call), *reply.Sealed)
+	if err != nil {
+		return nil, err
+	}
+	var result Result
+	if json.Unmarshal(raw, &result) != nil {
+		return nil, errors.New("it is not a sealed result")
+	}
+	return &result, nil
+}
+
 // LeaderCheck is what the leader settles before it starts a call, from what it holds now:
 // the owner's grants (each checked against its lock), its own machine and the generation of
 // its lease. It gives the grant that covers the call.
 type LeaderCheck struct {
-	State      *machinelock.State
-	Grants     []wire.UserConnectorGrant
-	Machine    string
-	Key        []byte
+	State   *machinelock.State
+	Grants  []wire.UserConnectorGrant
+	Machine string
+	Key     []byte
+	// Caller is the key that signed the call, as OpenCallFrom gave it.
+	Caller     []byte
 	Generation int64
 	Now        time.Time
 }
@@ -258,16 +323,40 @@ func (c *LeaderCheck) Admit(call *wire.UserConnectorCall, body *Body, revision s
 	}
 	for i := range c.Grants {
 		g := &c.Grants[i]
-		if g.ID != call.Grant || !Covers(g, call.Scope, call.Connector, revision, body.Person, body.Tool) ||
-			g.Leader.Machine != c.Machine || !bytes.Equal(g.Leader.Key, c.Key) || g.Owner != c.State.Person || body.Person != g.Owner {
+		covers := CoversList(g, call.Scope, call.Connector, revision, body.Person)
+		if covers && !body.List {
+			covers = slices.Contains(g.Operations, body.Tool)
+		}
+		if g.ID != call.Grant || !covers ||
+			g.Leader.Machine != c.Machine || !bytes.Equal(g.Leader.Key, c.Key) || g.Owner != c.State.Person {
 			continue
 		}
 		if err := CheckGrant(c.State, g, c.Now); err != nil {
 			return nil, err
 		}
+		if err := c.checkCaller(g, call, body); err != nil {
+			return nil, err
+		}
 		return g, nil
 	}
 	return nil, ErrGrant
+}
+
+// checkCaller says the call's machine is the person's. The owner's own session comes from a
+// machine of the owner's lock. Another member's comes from a machine of the grant (#10248):
+// the owner's signature names its key, so the leader needs no key that a relay supplies.
+func (c *LeaderCheck) checkCaller(g *wire.UserConnectorGrant, call *wire.UserConnectorCall, body *Body) error {
+	if body.Person == g.Owner {
+		if m, ok := c.State.Member(c.Caller); !ok || m.Kind != wire.LockEntryKindAddMachine || m.ID != call.Caller {
+			return ErrForged
+		}
+		return nil
+	}
+	m := memberByKey(g.Members, call.Caller, c.Caller)
+	if m == nil || m.Person != body.Person {
+		return fmt.Errorf("%w: the owner's grant does not name this machine for %s", ErrGrant, body.Person)
+	}
+	return nil
 }
 
 // Seen is the call IDs a leader took, bounded. It holds the newest Most and refuses any ID it

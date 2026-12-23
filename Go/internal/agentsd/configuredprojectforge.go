@@ -79,6 +79,8 @@ func (d *Daemon) runConfiguredProjectForge(ctx context.Context, folder string, d
 		return d.configuredProjectForgeAssign(ctx, forge, call, check)
 	case wire.CallForgePriority.Name, wire.CallForgeHold.Name:
 		return d.configuredProjectForgePlanField(ctx, forge, call, check)
+	case wire.CallForgeAddChild.Name, wire.CallForgeBlockedBy.Name, wire.CallForgePlan.Name:
+		return d.configuredProjectForgePlanWrite(ctx, forge, call, check)
 	case wire.CallForgeApprove.Name, wire.CallForgeRequestChanges.Name:
 		return d.configuredProjectForgeReview(ctx, forge, call, check)
 	case wire.CallForgeDiff.Name, wire.CallForgeLog.Name:
@@ -135,6 +137,42 @@ func (d *Daemon) configuredProjectForgeAssign(ctx context.Context, forge Forge, 
 	}
 	d.forgeWrote()
 	return wire.ForgeDone{}, nil
+}
+
+// configuredProjectForgePlan reads an issue's plan (its children in steps) on the project's connector.
+// Only the project repository's issues are in it: a child or a blocker from another repository is left out,
+// so the read shows nothing that the grant does not cover. A standing epic's plan reads a query across
+// repositories, so it is refused.
+func configuredProjectForgePlan(ctx context.Context, forge Forge, call *wire.ForgeProjectExecute) (wire.ForgePlan, error) {
+	var request wire.ForgePlanRequest
+	if json.Unmarshal(call.Request, &request) != nil || !wire.ConfiguredProjectPlanReadForge(forge.Name()) {
+		return wire.ForgePlan{}, Invalid("Give a project forge plan request.")
+	}
+	ref, ok := forge.Owns(request.Node)
+	if !ok || ref.pr() || !wire.ProjectForgeNodeInScope(&request.Node, forge.Name(), call.Repository) {
+		return wire.ForgePlan{}, Invalid("Give an issue from the project's repository.")
+	}
+	answer, err := forge.Plan(ctx, ref)
+	if err != nil {
+		return wire.ForgePlan{}, forgeCannotErr(call.Operation, forge, err)
+	}
+	if answer.epic.Node.Ref != request.Node.Ref {
+		return wire.ForgePlan{}, errors.New("the forge could not verify the item")
+	}
+	if answer.epic.Standing != nil && *answer.epic.Standing {
+		return wire.ForgePlan{}, Invalid("A standing epic's plan reads outside the project's repository.")
+	}
+	inScope := func(node *wire.LineageNode) bool { return wire.ProjectForgeNodeInScope(node, forge.Name(), call.Repository) }
+	children := make([]planChild, 0, len(answer.children))
+	for i := range answer.children {
+		child := answer.children[i]
+		if !inScope(&child.item.Node) {
+			continue
+		}
+		child.blockedBy = slices.DeleteFunc(slices.Clone(child.blockedBy), func(b planRef) bool { return !inScope(&b.node) })
+		children = append(children, child)
+	}
+	return planOf(&answer.epic, children, false), nil
 }
 
 // configuredProjectForgePlanField sets an issue's priority or on hold after the grant check.

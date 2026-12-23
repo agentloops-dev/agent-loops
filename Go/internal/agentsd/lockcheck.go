@@ -344,16 +344,31 @@ func (d *Daemon) takeSigned(c *Client, state *machinelock.State, m *message, s w
 	}
 	now := nowFunc()
 	member, err := machinelock.CheckRequest(state, host, m.Method, m.Params, s, now)
+	foreign := false
+	if errors.Is(err, machinelock.ErrNotMember) && m.Method == wire.CallProjectsLeaderUserCall.Name {
+		// A machine of another project member (#10248). Its key is in no lock here: the owner's
+		// grant names it, and the handler checks that. Only the signature, age and ID are checked now.
+		member, err = machinelock.CheckRequestKey(host, m.Method, m.Params, s, now)
+		if err == nil && deref(s.To) == "" {
+			err = errors.New("a request from a machine of another member names the machine it is for")
+		}
+		foreign = err == nil
+	}
 	if err != nil {
 		return d.refuse(c, m, err.Error())
 	}
-	if member.Client() && !clientSigned[m.Method] || !member.Client() && !machineSigned[m.Method] {
+	if foreign {
+		// Not a member of the lock: it may ask for nothing else.
+		if m.Method != wire.CallProjectsLeaderUserCall.Name {
+			return d.refuse(c, m, "that key may not sign "+m.Method)
+		}
+	} else if member.Client() && !clientSigned[m.Method] || !member.Client() && !machineSigned[m.Method] {
 		return d.refuse(c, m, "that key may not sign "+m.Method)
 	}
 	if err := d.seeSigned(machinelock.SignedID(s), s.At, now); err != nil {
 		return d.refuse(c, m, err.Error())
 	}
-	m.signer = &requestSigner{member: member, to: deref(s.To)}
+	m.signer = &requestSigner{member: member, to: deref(s.To), foreign: foreign}
 	return true
 }
 
@@ -362,6 +377,9 @@ func (d *Daemon) takeSigned(c *Client, state *machinelock.State, m *message, s w
 type requestSigner struct {
 	member machinelock.Member
 	to     string
+	// foreign says the key is in no lock of this machine: a machine of another project member
+	// that a user connector grant names (#10248). member holds only its key.
+	foreign bool
 }
 
 type signerKey struct{}
