@@ -34,7 +34,7 @@ struct SessionGroupingTests {
         #expect(groups([agent(api, .running, started: 1)], by: .none).isEmpty)
     }
 
-    @Test func stateGroupsAreInTheirOrderAndRowsKeepTheirs() {
+    @Test func stateGroupsAreInTheirOrderAndRowsKeepTheirs() throws {
         let done = agent(api, .finished, started: 1)
         let failed = agent(api, .stopped, started: 2, ended: .processDied)
         let working = agent(api, .running, started: 3)
@@ -43,8 +43,9 @@ struct SessionGroupingTests {
         let working2 = agent(web, .starting, started: 6)
         let made = groups([done, failed, working, asking, queued, working2], by: .state)
         #expect(made.map(\.title) == ["Needs you", "Working", "Waiting", "Done", "Failed"])
-        #expect(made[1].rows.map(\.id) == [working.id, working2.id])
-        #expect(made[1].count == 2)
+        let busy = try #require(made.dropFirst().first)
+        #expect(busy.rows.map(\.id) == [working.id, working2.id])
+        #expect(busy.count == 2)
     }
 
     @Test func projectAndMachineGroupsAreSortedByName() {
@@ -54,7 +55,7 @@ struct SessionGroupingTests {
         #expect(groups([a, b], by: .machine).map(\.title) == ["Box", "This Mac"])
     }
 
-    @Test func aTreeStaysWithItsTop() {
+    @Test func aTreeStaysWithItsTop() throws {
         let top = agent(api, .running, started: 1)
         let child = agent(web, .finished, started: 2)
         let other = agent(web, .running, started: 3)
@@ -66,7 +67,8 @@ struct SessionGroupingTests {
         let byID = Dictionary(uniqueKeysWithValues: [top, child, other].map { ($0.id, $0) })
         let made = SessionGrouping.groups(list, by: .state, agent: { byID[$0] }, project: { _ in "" }, machine: { _ in "" })
         #expect(made.map(\.title) == ["Working"])
-        #expect(made[0].rows.map(\.id) == [top.id, child.id, other.id])
+        let only = try #require(made.first)
+        #expect(only.rows.map(\.id) == [top.id, child.id, other.id])
     }
 
     @Test func theChoiceAndFoldsAreKept() {
