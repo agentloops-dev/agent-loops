@@ -272,6 +272,12 @@ struct ProjectConnectorGrants: View {
                     }
                 }
             }
+            if let refusals = userGrants?.refusals, !refusals.isEmpty {
+                Text(ConnectorToolWords.userRefusalsTitle).appText(.fine).fontWeight(.semibold)
+                ForEach(refusals.prefix(10)) { refusal in
+                    Text(ConnectorToolWords.userRefusalLine(refusal)).appText(.fine).foregroundStyle(.secondary)
+                }
+            }
             if let answer, let scope = answer.scope, let person = answer.person {
                 let destinations = answer.destinations ?? []
                 if !destinations.isEmpty || !answer.grants.isEmpty {
