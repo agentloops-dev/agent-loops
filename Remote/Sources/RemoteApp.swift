@@ -102,11 +102,21 @@ private struct RemoteMainScene: View {
 
     var body: some View {
         Group {
+            #if DEBUG && targetEnvironment(simulator)
+            if ProcessInfo.processInfo.arguments.contains(RemoteDesignWalk.argument) {
+                RemoteDesignWalk()
+            } else if let held {
+                screens(held)
+            } else {
+                Paper.ground.ignoresSafeArea()
+            }
+            #else
             if let held {
                 screens(held)
             } else {
                 Paper.ground.ignoresSafeArea()
             }
+            #endif
         }
         .onAppear { held = scenes.open(scene, with: project) }
         // A new pairing: a new model on a new link, for every scene.
