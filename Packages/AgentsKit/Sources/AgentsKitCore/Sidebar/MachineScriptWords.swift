@@ -130,8 +130,10 @@ public enum MachineScriptWords {
     }
 
     /// A row of New Machine's *Your scripts*: its size, and whether it is approved.
+    /// A script that can't be read says why, with its size and limit when it is too large, and
+    /// what new machines get now (#7565), as Settings ▸ Machines ▸ Machine scripts does.
     public static func makeRow(_ script: DaemonAPI.SetupScript) -> String {
-        if let problem = script.problem { return problem }
+        if let problem = script.problem { return "\(problem) \(problemEffect(script.name))" }
         let size = ByteCountFormatter.string(fromByteCount: script.size ?? 0, countStyle: .file)
         if !script.needsApprovalForMade { return "\(size) · approved" }
         return script.approvedText == nil ? "\(size) · new, not approved" : "\(size) · changed since approved"
@@ -197,8 +199,20 @@ public extension MachineScriptWords {
     /// `setupWanted` in `Go/internal/agentsd` do: a root.sh stops each make, and a setup.sh is not
     /// sent, also when an older text was approved. Review comes back when the file can be read.
     static func filesProblemResult(_ name: String) -> String {
-        name == "root" ? "New machines can’t be made until you fix it. Then you can review it."
-            : "New machines get no setup.sh until you fix it. Then you can review it."
+        "\(problemEffect(name)) Then you can review it."
+    }
+
+    /// What a script that can't be read does to new machines, in one sentence.
+    static func problemEffect(_ name: String) -> String {
+        name == "root" ? "New machines can’t be made until you fix it." : "New machines get no setup.sh until you fix it."
+    }
+
+    /// A machine page's setup.sh line when the sender's setup.sh can't be read (#7565): why, what
+    /// new machines get, and that this machine keeps the one it ran. Nil when it can be read.
+    static func machineProblemLine(_ script: DaemonAPI.SetupScript?, machine: String, ran: Bool) -> String? {
+        guard let script, script.present, let problem = script.problem else { return nil }
+        let keeps = ran ? " \(machine) keeps the one it ran." : ""
+        return "\(problem) \(problemEffect(script.name))\(keeps)"
     }
 
     /// The names in the `# secrets:` lines of the comment lines at the top of a setup.sh (#7156),
