@@ -24,6 +24,11 @@ func ConfiguredProjectReleaseForge(provider string) bool {
 	return provider == "gitlab" || provider == "forgejo"
 }
 
+// ConfiguredProjectPlanFieldForge names the forges whose priority and on hold Work writes through the project.
+func ConfiguredProjectPlanFieldForge(provider string) bool {
+	return provider == "gitlab" || provider == "forgejo" || provider == "bitbucket"
+}
+
 func ConfiguredProjectAssignmentForge(provider string) bool {
 	return provider == "gitlab" || provider == "forgejo"
 }
@@ -106,7 +111,8 @@ func ProjectForgeActionScope(provider, operation string, request json.RawMessage
 		Name: operation, Writes: operation == CallForgeComment.Name || operation == CallForgeLabel.Name || operation == CallForgeClose.Name ||
 			operation == CallForgeApprove.Name || operation == CallForgeRequestChanges.Name || operation == CallForgeAssign.Name ||
 			operation == CallForgeMerge.Name || operation == CallForgeRerun.Name ||
-			operation == CallForgeCancelAutoMerge.Name || operation == CallForgeReady.Name,
+			operation == CallForgeCancelAutoMerge.Name || operation == CallForgeReady.Name ||
+			operation == CallForgePriority.Name || operation == CallForgeHold.Name,
 	}}
 	switch operation {
 	case CallForgeChecks.Name:
@@ -130,7 +136,8 @@ func ProjectForgeActionScope(provider, operation string, request json.RawMessage
 		return action, true
 	case CallForgeIssue.Name, CallForgePull.Name, CallForgeComment.Name, CallForgeLabels.Name, CallForgeLabel.Name, CallForgeClose.Name,
 		CallForgeApprove.Name, CallForgeRequestChanges.Name, CallForgeAssign.Name, CallForgeDiff.Name, CallForgeLog.Name,
-		CallForgeMerge.Name, CallForgeRerun.Name, CallForgeCancelAutoMerge.Name, CallForgeReady.Name:
+		CallForgeMerge.Name, CallForgeRerun.Name, CallForgeCancelAutoMerge.Name, CallForgeReady.Name,
+		CallForgePriority.Name, CallForgeHold.Name:
 		item := projectForgeActionItem(provider, operation, request)
 		if item == "" {
 			return action, false
@@ -190,6 +197,8 @@ func projectForgeOperationAllowsItem(provider, operation, kind string) bool {
 		return ConfiguredProjectForge(provider)
 	case CallForgeAssign.Name:
 		return ConfiguredProjectAssignmentForge(provider)
+	case CallForgePriority.Name, CallForgeHold.Name:
+		return kind == "issue" && ConfiguredProjectPlanFieldForge(provider)
 	case CallForgeDiff.Name, CallForgeLog.Name:
 		return kind == "pr" && ConfiguredProjectForgeReadsPullDetails(provider, operation)
 	case CallForgeMerge.Name, CallForgeRerun.Name, CallForgeCancelAutoMerge.Name, CallForgeReady.Name:
@@ -238,6 +247,10 @@ func GitHubActionToolName(operation string) string {
 		return "cancel_pull_request_auto_merge"
 	case CallForgeReady.Name:
 		return "mark_pull_request_ready"
+	case CallForgePriority.Name:
+		return "set_priority"
+	case CallForgeHold.Name:
+		return "set_hold"
 	case CallForgeReleases.Name:
 		return "list_releases"
 	case CallForgeRelease.Name:
