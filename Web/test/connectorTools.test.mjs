@@ -35,6 +35,8 @@ test("a refused call says why in plain words (#10276)", () => {
   assert.equal(userRefusalLine({ at, connector: "notes", tool: "read", reason: "ended" }), "2026-12-01 · notes · read · The grant had ended.");
   assert.match(userRefusalLine({ at, connector: "notes", reason: "wrong-leader" }), /^2026-12-01 · notes · This machine was not the project leader/);
   assert.match(userRefusalLine({ at, connector: "notes", reason: "other" }), /not from a chat session/);
+  assert.match(userRefusalLine({ at, connector: "notes", reason: "no-leader" }), /no leader machine/);
+  assert.match(userRefusalLine({ at, connector: "notes", reason: "leader-offline" }), /was offline/);
 });
 
 test("a call approval names the identity, the tool, the destination and where it stands (#10277)", () => {

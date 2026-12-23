@@ -56,10 +56,12 @@ func (s *Service) leaderCall(ctx context.Context, host string, relay *wire.UserC
 	if err := json.Unmarshal([]byte(deliver.Params), &call); err != nil || call.Request == "" {
 		return wire.UserConnectorReply{}, fail(invalidParams, "The signed call does not read.")
 	}
-	if why := s.userCallRefusal(ctx, host, &call); why != "" {
+	if why, reason := s.userCallRefusal(ctx, host, &call); why != "" {
+		s.recordRelayRefusal(ctx, host, &call, reason)
 		return userCallUnavailable(call.Request, why), nil
 	}
 	if !s.router.Holds(call.Leader) {
+		s.recordRelayRefusal(ctx, host, &call, wire.UserConnectorRefusalReasonLeaderOffline)
 		return userCallUnavailable(call.Request, "The project leader machine is offline."), nil
 	}
 	// No client: the leader's own channel, as for the machines' other signed requests.
@@ -83,23 +85,35 @@ func (s *Service) leaderCall(ctx context.Context, host string, relay *wire.UserC
 	return answer, nil
 }
 
-// userCallRefusal is why host may not send call, or "". The caller is a machine of the project
+// recordRelayRefusal keeps why the relay did not send a call to the leader (#10310), in the list
+// the leader's own refusals use. It is best effort: the caller already has its answer. Only a
+// machine of the project owner is recorded, which recordUserConnectorRefusal checks, and the record
+// holds the connector and the reason, never the sealed call. The tool stays sealed to the relay.
+func (s *Service) recordRelayRefusal(ctx context.Context, host string, call *wire.UserConnectorCall, reason wire.UserConnectorRefusalReason) {
+	if reason == "" {
+		return
+	}
+	_ = s.recordUserConnectorRefusal(ctx, host, &wire.UserConnectorRefusalSet{Project: call.Scope.ProjectId, Connector: call.Connector, Reason: reason})
+}
+
+// userCallRefusal is why host may not send call, or "", and the reason to record for it, or "" when
+// the project is not known well enough to keep one. The caller is a machine of the project
 // owner that has a folder in the project; the call names the lease's machine and generation and a
 // grant that is still in the project's record for that connector and leader.
-func (s *Service) userCallRefusal(ctx context.Context, host string, call *wire.UserConnectorCall) string {
+func (s *Service) userCallRefusal(ctx context.Context, host string, call *wire.UserConnectorCall) (string, wire.UserConnectorRefusalReason) {
 	if call.Caller != host {
-		return "The call names another machine as its caller."
+		return "The call names another machine as its caller.", wire.UserConnectorRefusalReasonNotAllowed
 	}
 	project, err := s.readEventProject(ctx, call.Scope.ProjectId)
 	if err != nil {
-		return "The project could not be read."
+		return "The project could not be read.", ""
 	}
 	if project == nil || project.Events == nil || !s.canHearProjectEvents(host, project, call.Scope.OrganisationId) {
-		return "This machine cannot call the project's connectors."
+		return "This machine cannot call the project's connectors.", wire.UserConnectorRefusalReasonNotAllowed
 	}
 	folders, err := s.eventFoldersOnHost(ctx, host)
 	if err != nil || !folders[project.ID] {
-		return "This machine has no folder in the project."
+		return "This machine has no folder in the project.", wire.UserConnectorRefusalReasonNotAllowed
 	}
 	return userCallRoute(project.Events, call, s.now())
 }
@@ -107,20 +121,20 @@ func (s *Service) userCallRefusal(ctx context.Context, host string, call *wire.U
 // userCallRoute is why call may not go to the leader the project's record names, or "": the lease
 // is current and is the call's machine and generation, and the grant is still in the record for that
 // connector and leader. A revoked grant is gone from the record, so a call that waits for it stops.
-func userCallRoute(state *records.ProjectEventState, call *wire.UserConnectorCall, now time.Time) string {
+func userCallRoute(state *records.ProjectEventState, call *wire.UserConnectorCall, now time.Time) (string, wire.UserConnectorRefusalReason) {
 	lease := state.Lease
 	if lease == nil || lease.Machine == "" || !now.Before(lease.ExpiresAt) {
-		return "The project has no leader machine."
+		return "The project has no leader machine.", wire.UserConnectorRefusalReasonNoLeader
 	}
 	if lease.Machine != call.Leader || lease.Generation != call.Generation {
-		return "The project leader changed."
+		return "The project leader changed.", wire.UserConnectorRefusalReasonWrongLeader
 	}
 	granted := slices.ContainsFunc(state.UserGrants, func(g wire.UserConnectorGrant) bool {
 		return g.ID == call.Grant && g.Connector == call.Connector && g.Leader.Machine == call.Leader &&
 			g.Scope == call.Scope && (g.Expires == nil || now.Before(g.Expires.Time()))
 	})
 	if !granted {
-		return "The owner has no grant for this call."
+		return "The owner has no grant for this call.", wire.UserConnectorRefusalReasonNoGrant
 	}
-	return ""
+	return "", ""
 }

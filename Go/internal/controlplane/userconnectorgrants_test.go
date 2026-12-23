@@ -119,3 +119,14 @@ func TestUserConnectorGrantsListTheNewestCallApprovals(t *testing.T) {
 		t.Fatalf("approvals = %d, want the newest %d", len(got), userCallApprovalsMost)
 	}
 }
+
+func TestTheRelayReasonsAreKeptInTheRefusalList(t *testing.T) {
+	t.Parallel()
+	s, project, _ := userGrantFixture()
+	for _, reason := range []wire.UserConnectorRefusalReason{wire.UserConnectorRefusalReasonNoLeader, wire.UserConnectorRefusalReasonLeaderOffline} {
+		project = withUserRefusal(project, s.now(), &wire.UserConnectorRefusalSet{Project: "project", Connector: "mail", Reason: reason})
+		if got := s.userConnectorGrants(project).Refusals[0]; got.Reason != reason || got.Tool != nil {
+			t.Fatalf("%+v", got)
+		}
+	}
+}

@@ -21667,7 +21667,7 @@ type UserConnectorRefusal struct {
 	Reason UserConnectorRefusalReason `json:"reason"`
 }
 
-// ended: the grant ended. wrong-leader: this machine is not the leader, or the call is for another leader generation. not-allowed: the grant does not cover the caller or the tool. no-grant: no grant covers the call. other: the call was old, replayed or not from an interactive session.
+// ended: the grant ended. wrong-leader: this machine is not the leader, or the call is for another leader generation. not-allowed: the grant does not cover the caller or the tool. no-grant: no grant covers the call. other: the call was old, replayed or not from an interactive session. no-leader: the relay found no current leader machine for the project (#10310). leader-offline: the leader machine was offline, so the relay did not send the call (#10310).
 type UserConnectorRefusalReason string
 
 const UserConnectorRefusalReasonEnded UserConnectorRefusalReason = "ended"
@@ -21675,6 +21675,8 @@ const UserConnectorRefusalReasonWrongLeader UserConnectorRefusalReason = "wrong-
 const UserConnectorRefusalReasonNotAllowed UserConnectorRefusalReason = "not-allowed"
 const UserConnectorRefusalReasonNoGrant UserConnectorRefusalReason = "no-grant"
 const UserConnectorRefusalReasonOther UserConnectorRefusalReason = "other"
+const UserConnectorRefusalReasonNoLeader UserConnectorRefusalReason = "no-leader"
+const UserConnectorRefusalReasonLeaderOffline UserConnectorRefusalReason = "leader-offline"
 
 // From the leader machine: record a refused call (#10276).
 type UserConnectorRefusalSet struct {

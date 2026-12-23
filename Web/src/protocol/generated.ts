@@ -21026,13 +21026,17 @@ export interface UserConnectorRefusal {
  * ended: the grant ended. wrong-leader: this machine is not the leader, or the call is for another
  * leader generation. not-allowed: the grant does not cover the caller or the tool. no-grant: no
  * grant covers the call. other: the call was old, replayed or not from an interactive session.
+ * no-leader: the relay found no current leader machine for the project (#10310). leader-offline:
+ * the leader machine was offline, so the relay did not send the call (#10310).
  */
 export type UserConnectorRefusalReason =
   | "ended"
   | "wrong-leader"
   | "not-allowed"
   | "no-grant"
-  | "other";
+  | "other"
+  | "no-leader"
+  | "leader-offline";
 
 /** From the leader machine: record a refused call (#10276). */
 export interface UserConnectorRefusalSet {
