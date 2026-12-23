@@ -37,6 +37,8 @@ final class RemoteModel {
     var secretsSelection: String?
     var accountsSelection: String?
     var environmentSelection: String?
+    /// A Settings page asked for from outside Settings (#10260): the ⌘K menu. The sheet opens on it, then clears it.
+    var settingsDestination: RemoteSettingsDestination?
     @ObservationIgnored var attentionRefreshTask: Task<Void, Never>?
 
     /// Whether the Mac is answering, and when it last did.
