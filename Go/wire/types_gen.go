@@ -21628,6 +21628,11 @@ type UserConnectorLease struct {
 	ExpiresAt Date `json:"expiresAt"`
 }
 
+// projects/leaderCall: a sealed call to a user connector, signed by the calling machine for the leader machine. deliver.params is the text of one UserConnectorCall, as signed. The control plane checks its routing members and the caller, then hands it on unchanged. It cannot open the call and cannot change it.
+type UserConnectorRelay struct {
+	Deliver LockDelivery `json:"deliver"`
+}
+
 type UserConnectorReply struct {
 	Request string `json:"request"`
 

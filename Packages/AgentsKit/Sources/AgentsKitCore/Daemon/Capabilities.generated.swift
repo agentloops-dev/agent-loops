@@ -240,6 +240,7 @@ public enum Capability {
     public static let projectsConnectors1 = "projects.connectors/1"
     public static let projectsRepository1 = "projects.repository/1"
     public static let projectsSessions1 = "projects.sessions/1"
+    public static let projectsUserConnectorCalls1 = "projects.user-connector-calls/1"
     public static let projectsUserConnectors1 = "projects.user-connectors/1"
     public static let projects1 = "projects/1"
     public static let providersAws1 = "providers.aws/1"
@@ -650,6 +651,7 @@ public enum Capability {
         "preferences/set": "preferences/1",
         "presence/report": "presence/1",
         "processes/list": "processes/1",
+        "projects/leaderUserCall": "projects.user-connector-calls/1",
         "providers/aws": "providers.carry/11",
         "providers/carry": "providers.carry/13",
         "providers/forget": "providers.carry/1",
@@ -1097,6 +1099,7 @@ public enum Capability {
         "projects/checkAction": "projects.connector-actions/1",
         "projects/connectors": "projects.connectors/1",
         "projects/joined": "projects/1",
+        "projects/leaderCall": "projects.user-connector-calls/1",
         "projects/list": "projects/1",
         "projects/remove": "projects/1",
         "projects/sessions": "projects.sessions/1",

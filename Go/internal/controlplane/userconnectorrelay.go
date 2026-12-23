@@ -1,0 +1,126 @@
+package controlplane
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"time"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
+)
+
+// The relay of a sealed user connector call (#10246, specs/10129-connector-levels, "Recipient
+// and call authorisation"). The calling machine signs the call for the project leader machine
+// (internal/userconnector seals it); this service checks who may send it where, hands the
+// signed request on as it came, and gives back the leader's reply. It reads the routing members
+// of the call only: the sealed arguments and the sealed result stay closed to it, and it holds
+// no key that opens them. It never sends a call twice: a call that went out and was not
+// answered in time is unknown, and only its caller may decide what to do.
+
+const (
+	// userCallPatience is how long the relay waits for the leader: a little over the leader's own
+	// limit on one call (agentsd userCallTimeout), so the leader's answer is the usual end.
+	userCallPatience = 135 * time.Second
+	// userCallParamsMost bounds the call's text that the relay reads and carries.
+	userCallParamsMost = 1 << 20
+)
+
+// userCallUnavailable is a reply that says the call did not start.
+func userCallUnavailable(request, why string) wire.UserConnectorReply {
+	return wire.UserConnectorReply{Request: request, Status: wire.UserConnectorStatusUnavailable, Message: &why}
+}
+
+// hostUserGrants is projects/userGrants as a machine of the project's owner asks it.
+func (s *Service) hostUserGrants(ctx context.Context, host string, scope wire.ProjectScope) (wire.UserConnectorGrants, error) {
+	var none wire.UserConnectorGrants
+	project, err := s.readEventProject(ctx, deref(scope.Project))
+	if err != nil {
+		return none, err
+	}
+	if project == nil || project.Events == nil || !s.canHearProjectEvents(host, project, project.Events.Organisation) {
+		return none, fail(notInProject, "This machine cannot read the project's connector grants.")
+	}
+	return s.userConnectorGrants(project), nil
+}
+
+// leaderCall is projects/leaderCall from host. A call that fails a check before it goes out
+// is an unavailable reply, so its caller knows nothing ran. After it goes out, the answer is the
+// leader's, or none.
+func (s *Service) leaderCall(ctx context.Context, host string, relay *wire.UserConnectorRelay) (wire.UserConnectorReply, error) {
+	deliver := relay.Deliver
+	if deliver.Method != wire.CallProjectsLeaderUserCall.Name || len(deliver.Params) > userCallParamsMost {
+		return wire.UserConnectorReply{}, fail(invalidParams, "Give a signed %s request.", wire.CallProjectsLeaderUserCall.Name)
+	}
+	var call wire.UserConnectorCall
+	if err := json.Unmarshal([]byte(deliver.Params), &call); err != nil || call.Request == "" {
+		return wire.UserConnectorReply{}, fail(invalidParams, "The signed call does not read.")
+	}
+	if why := s.userCallRefusal(ctx, host, &call); why != "" {
+		return userCallUnavailable(call.Request, why), nil
+	}
+	if !s.router.Holds(call.Leader) {
+		return userCallUnavailable(call.Request, "The project leader machine is offline."), nil
+	}
+	// No client: the leader's own channel, as for the machines' other signed requests.
+	reply := s.router.DeliverSigned(deliver, records.NewUUID(), "unknown", call.Leader, userCallPatience)
+	if reply == nil {
+		// It may have gone out. The relay does not send it again.
+		msg := "The leader machine did not answer in time, so the tool may have run. Do not send it again under a new key."
+		return wire.UserConnectorReply{Request: call.Request, Status: wire.UserConnectorStatusUnknown, Message: &msg}, nil
+	}
+	if len(reply.Error) > 0 {
+		var refusal RPCError
+		_ = json.Unmarshal(reply.Error, &refusal)
+		// The leader's lock refused the request before it read it: nothing started.
+		return userCallUnavailable(call.Request, "The leader machine refused the call: "+refusal.Message), nil
+	}
+	var answer wire.UserConnectorReply
+	if err := json.Unmarshal(reply.Result, &answer); err != nil || answer.Request != call.Request {
+		msg := "The leader machine's answer did not read, so the tool may have run."
+		return wire.UserConnectorReply{Request: call.Request, Status: wire.UserConnectorStatusUnknown, Message: &msg}, nil
+	}
+	return answer, nil
+}
+
+// userCallRefusal is why host may not send call, or "". The caller is a machine of the project
+// owner that has a folder in the project; the call names the lease's machine and generation and a
+// grant that is still in the project's record for that connector and leader.
+func (s *Service) userCallRefusal(ctx context.Context, host string, call *wire.UserConnectorCall) string {
+	if call.Caller != host {
+		return "The call names another machine as its caller."
+	}
+	project, err := s.readEventProject(ctx, call.Scope.ProjectId)
+	if err != nil {
+		return "The project could not be read."
+	}
+	if project == nil || project.Events == nil || !s.canHearProjectEvents(host, project, call.Scope.OrganisationId) {
+		return "This machine cannot call the project's connectors."
+	}
+	folders, err := s.eventFoldersOnHost(ctx, host)
+	if err != nil || !folders[project.ID] {
+		return "This machine has no folder in the project."
+	}
+	return userCallRoute(project.Events, call, s.now())
+}
+
+// userCallRoute is why call may not go to the leader the project's record names, or "": the lease
+// is current and is the call's machine and generation, and the grant is still in the record for that
+// connector and leader. A revoked grant is gone from the record, so a call that waits for it stops.
+func userCallRoute(state *records.ProjectEventState, call *wire.UserConnectorCall, now time.Time) string {
+	lease := state.Lease
+	if lease == nil || lease.Machine == "" || !now.Before(lease.ExpiresAt) {
+		return "The project has no leader machine."
+	}
+	if lease.Machine != call.Leader || lease.Generation != call.Generation {
+		return "The project leader changed."
+	}
+	granted := slices.ContainsFunc(state.UserGrants, func(g wire.UserConnectorGrant) bool {
+		return g.ID == call.Grant && g.Connector == call.Connector && g.Leader.Machine == call.Leader &&
+			g.Scope == call.Scope && (g.Expires == nil || now.Before(g.Expires.Time()))
+	})
+	if !granted {
+		return "The owner has no grant for this call."
+	}
+	return ""
+}

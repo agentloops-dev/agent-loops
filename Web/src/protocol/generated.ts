@@ -20985,6 +20985,16 @@ export interface UserConnectorLease {
   expiresAt: WireDate;
 }
 
+/**
+ * projects/leaderCall: a sealed call to a user connector, signed by the calling machine for the
+ * leader machine. deliver.params is the text of one UserConnectorCall, as signed. The control plane
+ * checks its routing members and the caller, then hands it on unchanged. It cannot open the call
+ * and cannot change it.
+ */
+export interface UserConnectorRelay {
+  deliver: LockDelivery;
+}
+
 export interface UserConnectorReply {
   request: string;
   status: UserConnectorStatus;
@@ -24872,6 +24882,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UserConnectorGrants: { required: ["revision", "grants"], optional: ["scope", "leader"] },
   UserConnectorLeader: { required: ["machine", "key"], optional: [] },
   UserConnectorLease: { required: ["machine", "generation", "expiresAt"], optional: [] },
+  UserConnectorRelay: { required: ["deliver"], optional: [] },
   UserConnectorReply: { required: ["request", "status"], optional: ["sealed", "message"] },
   UserEnvironment: { required: ["text"], optional: [] },
   UserPartHere: { required: ["part", "value"], optional: ["leftOut"] },
