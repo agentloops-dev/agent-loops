@@ -28,6 +28,27 @@
       }
     },
     {
+      "name": "daemon/lockFingerprint",
+      "x-capability": "host.lock-pins/1",
+      "description": "The root fingerprint of the lock this machine holds for its person (#10325): the owner reads it to tell another project member out of band. Refused when this machine holds no lock yet.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/core.schema.json#/definitions/Empty"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/LockFingerprint"
+        }
+      }
+    },
+    {
       "name": "daemon/lockReset",
       "x-capability": "host.lock/4",
       "description": "agentsd lock reset (#3493, specs/3399-machine-lock D4): this machine forgets the lock it pinned, the invite and the request to join, and asks the control plane for its person's lock again, which it then pins on first use. Only on daemon.sock, from this machine's own account: never on a channel the control plane opened, nor on the window's local socket.",
@@ -38,6 +59,69 @@
           "required": true,
           "schema": {
             "$ref": "schema/core.schema.json#/definitions/Empty"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/core.schema.json#/definitions/Empty"
+        }
+      }
+    },
+    {
+      "name": "daemon/ownerLockPin",
+      "x-capability": "host.lock-pins/1",
+      "description": "This machine pins the root fingerprint of another person lock (#10325, #10307): the one the member trusts for that person, and the only one a call to their user connector is checked against. Pinning another root for the same person replaces it. On a channel the control plane opened, only when this machine holds a lock, whose clients vouch for the request.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/LockFingerprint"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/core.schema.json#/definitions/Empty"
+        }
+      }
+    },
+    {
+      "name": "daemon/ownerLockPins",
+      "x-capability": "host.lock-pins/1",
+      "description": "The owner locks this machine pinned (#10325).",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/core.schema.json#/definitions/Empty"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/OwnerLockPins"
+        }
+      }
+    },
+    {
+      "name": "daemon/ownerLockUnpin",
+      "x-capability": "host.lock-pins/1",
+      "description": "Forget the pin for a person (#10325): calls to that person user connector are refused until a root is pinned again.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/OwnerLockUnpin"
           }
         }
       ],

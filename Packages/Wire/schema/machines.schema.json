@@ -2539,6 +2539,25 @@
       ],
       "additionalProperties": false
     },
+    "LockFingerprint": {
+      "type": "object",
+      "description": "The root fingerprint of a person machine lock (#10325, specs/10129-connector-levels, Recipient and call authorisation): the SHA-256 of the lock root entry, 64 hex digits. The owner reads theirs on a machine of theirs and tells another project member out of band; that member pins it for the owner, so the control plane word is never the trust.",
+      "properties": {
+        "person": {
+          "type": "string",
+          "description": "The person whose lock it is: the owner of a user connector grant."
+        },
+        "root": {
+          "type": "string",
+          "description": "Hex of the root fingerprint; 64 digits."
+        }
+      },
+      "required": [
+        "person",
+        "root"
+      ],
+      "additionalProperties": false
+    },
     "MacPathRequest": {
       "type": "object",
       "description": "mac/reveal, mac/open: a path on the host; app names the app to open it with.",
@@ -5233,6 +5252,34 @@
         "afterTurn",
         "nothing"
       ]
+    },
+    "OwnerLockPins": {
+      "type": "object",
+      "description": "The owner locks this machine pinned (#10325), at most 64, one root for each person.",
+      "properties": {
+        "pins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/LockFingerprint"
+          }
+        }
+      },
+      "required": [
+        "pins"
+      ],
+      "additionalProperties": false
+    },
+    "OwnerLockUnpin": {
+      "type": "object",
+      "properties": {
+        "person": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "person"
+      ],
+      "additionalProperties": false
     },
     "PendingMove": {
       "type": "object",
