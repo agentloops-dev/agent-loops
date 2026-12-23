@@ -497,10 +497,7 @@ struct RemoteActivityPage: View {
             } else {
                 NothingPickedPage()
             }
-        case .work:
-            if model.hasWorkProject {
-                WorkView(model: model).id(model.workLists.project?.id).staleBanner().paperGround()
-            }
+        case .work: RemoteWorkRoot()
         case .projectArtifact(let project, let ref, let name):
             if project == ProjectPick.wireProject(model.featuredProject) {
                 RemoteArtifactPage(project: project, ref: ref, name: name).id(item)
