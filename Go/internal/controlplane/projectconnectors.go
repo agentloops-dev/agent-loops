@@ -64,7 +64,7 @@ func (m *Methods) projectConnectorEventSources(ctx context.Context, project *rec
 				source.Owner = "Project owner"
 			}
 			m.pollingEventSourceStatus(&source, state.Lease, route.Active)
-		} else if route.Active && m.s.cfg.ProjectEventKafka != nil {
+		} else if route.Active && m.s.cfg.ProjectEvents {
 			m.platformEventSourceStatus(ctx, &source, route, reference)
 		}
 		sources = append(sources, source)
@@ -73,7 +73,7 @@ func (m *Methods) projectConnectorEventSources(ctx context.Context, project *rec
 }
 
 func (m *Methods) pollingEventSourceStatus(source *wire.ProjectConnectorEventSource, lease *records.ProjectEventLease, active bool) {
-	if !active || m.s.cfg.ProjectEventKafka == nil {
+	if !active || !m.s.cfg.ProjectEvents {
 		return
 	}
 	source.State = "waitingForLeader"

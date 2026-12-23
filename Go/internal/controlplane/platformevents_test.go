@@ -37,7 +37,7 @@ func TestGitHubPlatformWebhookCommitsVerifiedProjectRoutes(t *testing.T) {
 	st := store.NewMemory()
 	plane := startPlaneWith(t, st, controllink.NewPrivateKey(), func(cfg *Config) { cfg.SecretKeeper = keeper })
 	service := plane.s
-	service.cfg.ProjectEventKafka = &ProjectEventKafkaConfig{}
+	service.cfg.ProjectEvents = true
 	admin := service.localOwner()
 	hook := records.NewUUID()
 	const secret = "test-hook-secret"
@@ -273,7 +273,7 @@ func TestSlackPlatformWebhookSeparatesChannelAndSender(t *testing.T) {
 	}
 	st := store.NewMemory()
 	p := startPlaneWith(t, st, controllink.NewPrivateKey(), func(cfg *Config) { cfg.SecretKeeper = keeper })
-	p.s.cfg.ProjectEventKafka = &ProjectEventKafkaConfig{}
+	p.s.cfg.ProjectEvents = true
 	host := p.host("SLACK-APP").member.Host
 	const secret = "test-slack-signing-secret"
 	hook := records.NewUUID()
@@ -418,7 +418,7 @@ func checkSlackProjectAnswer(t *testing.T, p *plane, host string, deliver func(s
 	}
 	event := projectEventRecord{Version: projectEventVersion, Occurrence: segment.Batch.Events[0],
 		Routing: projectEventRouting{Organisation: scope.OrganisationId, Project: project, ScopeKind: "project", Connection: route.Connection, Topic: topic}}
-	if err := p.s.processProjectKafkaEvent(ctx, &event); err != nil {
+	if err := p.s.processProjectEvent(ctx, &event); err != nil {
 		t.Fatal(err)
 	}
 	q := p.s.records.Project(project).Events.ChatQuestions[question.ID]
@@ -484,7 +484,7 @@ func TestWhatsAppWebhookRequiresCustomerHistoryBeforeCommittingReference(t *test
 	}
 	st := store.NewMemory()
 	p := startPlaneWith(t, st, controllink.NewPrivateKey(), func(cfg *Config) { cfg.SecretKeeper = keeper })
-	p.s.cfg.ProjectEventKafka = &ProjectEventKafkaConfig{}
+	p.s.cfg.ProjectEvents = true
 	var enabled atomic.Bool
 	stored := make(chan wire.WhatsAppProjectMessage, 4)
 	p.asked = func(_ string, method string, params json.RawMessage) (any, bool) {
@@ -645,7 +645,7 @@ func checkWhatsAppProjectAnswer(t *testing.T, p *plane, host string, topic wire.
 	}
 	event := projectEventRecord{Version: projectEventVersion, Occurrence: segment.Batch.Events[0],
 		Routing: projectEventRouting{Organisation: scope.OrganisationId, Project: project, ScopeKind: "project", Connection: route.Connection, Topic: topic}}
-	if err := p.s.processProjectKafkaEvent(ctx, &event); err != nil {
+	if err := p.s.processProjectEvent(ctx, &event); err != nil {
 		t.Fatal(err)
 	}
 	q := p.s.records.Project(project).Events.ChatQuestions[id]

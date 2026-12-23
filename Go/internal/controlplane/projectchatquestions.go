@@ -31,8 +31,8 @@ const (
 )
 
 func (s *Service) postProjectChatQuestion(ctx context.Context, host string, post *wire.ProjectChatQuestionPost) error {
-	if s.cfg.ProjectEventKafka == nil {
-		return fail(notPermitted, "The project event broker is unavailable.")
+	if !s.cfg.ProjectEvents {
+		return fail(notPermitted, "Project events are unavailable.")
 	}
 	if !wire.ValidProjectID(post.Scope.ProjectId) || post.Scope.OrganisationId == "" || post.TopicId.Organisation() != post.Scope.OrganisationId ||
 		!records.IsUUID(string(post.Question.Session)) || post.Caller.ID != string(post.Question.Session) ||

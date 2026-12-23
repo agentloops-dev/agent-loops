@@ -244,8 +244,8 @@ func (s *Service) projectEventLease(ctx context.Context, machine string, request
 	if scope.OrganisationId == "" || !wire.ValidProjectID(scope.ProjectId) || request.FolderId == "" || len(request.FolderId) > 4096 {
 		return grant, fail(invalidParams, "Give the organisation, project and registered polling folder.")
 	}
-	if s.cfg.ProjectEventKafka == nil {
-		return grant, fail(storeUnavailable, "The project event broker is unavailable.")
+	if !s.cfg.ProjectEvents {
+		return grant, fail(storeUnavailable, "Project events are unavailable.")
 	}
 	err := store.RetryConflicts(5, errors.New("project changed during the polling lease update"), func() error {
 		grant = wire.ProjectEventLeaseResult{}

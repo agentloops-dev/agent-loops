@@ -11,7 +11,7 @@ tasks in its group once the stated prerequisites are complete.
 
 ## Phase 1 — Setup
 
-- [x] T001 Record supported Kafka capabilities and admission test fixtures in `specs/10129-connector-levels/technical-design.md`. Pin the reviewed MCP Events Beta schema and Kafka client in `Go/internal/mcpevents` and `Go/go.mod` after checking client authentication for GCP, AWS and Azure.
+- [x] T001 Record transport capabilities (Kafka, replaced by the disk store in #10355) and admission test fixtures in `specs/10129-connector-levels/technical-design.md`. Pin the reviewed MCP Events Beta schema and Kafka client in `Go/internal/mcpevents` and `Go/go.mod` after checking client authentication for GCP, AWS and Azure.
 - [x] T002 Align the go2lean tool, Lean dependency and lockfile on v0.33.0 in `Go/go.mod`, `Go/lakefile.toml` and `Go/lake-manifest.json`. Run the existing checks in `.github/workflows/go2lean.yml`.
 
 ## Phase 2 — Shared transport and admission
@@ -20,7 +20,7 @@ tasks in its group once the stated prerequisites are complete.
 - [x] T004 [P] Implement and check the organisation and recipient isolation predicates with go2lean in `Go/internal/verified/connectorroute/route.go`. Include denial fixtures for a foreign organisation, inactive route and revoked recipient.
 - [x] T005 Define the project connection, topic, route and admission state in `Go/internal/controlplane/records/projects.go`. Register stable topics by verified source and enforce project membership before accepting a route.
 - [x] T006 Implement fenced project state commits and committed segments in `Go/internal/controlplane/projectevents.go`. Advance the batch pointer and its cursor in the same conditional write and recover after an ambiguous write.
-- [x] T007 Implement the Kafka publish and consume path in `Go/internal/controlplane/eventtransport.go`. Use scope keys, durable append and offset commits after processing state is durable. Keep all broker credentials on control-plane services.
+- [x] T007 Implement the disk-store publish and consume path (was Kafka, #10355) in `Go/internal/controlplane/eventtransport.go`. Use scope keys, durable append and offset commits after processing state is durable. 
 - [x] T008 Connect project subscriptions to the authenticated machine WebSocket in `Go/internal/controlplane/bus.go` and `Go/internal/agentsd/subscribe.go`. Replace the active wait set on reconnect and drop late deliveries to closed waits.
 - [x] T009 Admit one run per project, workflow and canonical occurrence in `Go/internal/controlplane/projectevents.go`. Record the stable run ID and execution target before dispatch.
 - [x] T010 Make session start and prompt enqueue idempotent by run ID in `Go/internal/agentsd/workflowruns.go` and `Go/internal/agentsd/workflowonce.go`. Recover the stored receipt on the same target after a lost response.
@@ -93,7 +93,7 @@ connector's owner, level, approval status, and whether it can produce project ev
 - [ ] T040 Check all 16 catalog entries and custom project event servers against discovery, transport, authorization and cursor readiness in `Go/internal/agentsd/mcpcatalog/agents.json` and `Go/internal/agentsd/mcpevents.go`. Complete remaining Work forge routing in `Go/internal/controlplane/forge.go`. Moved to #10230.
 - [ ] T041 Retire user-scoped workflow launch and scheduling in `Go/internal/agentsd/workflows.go` and `Go/internal/agentsd/workflowruns.go`. Report inactive definitions, preserve their files and remove the user workflow editing surface on the clients that expose it. Moved to #10236.
 - [x] T042 Keep approved disk recovery local by invoking it from the threshold crossing in `Go/internal/agentsd/events.go` and `Go/internal/agentsd/workflowruns.go`. Confirm it runs once while disconnected and is not restarted by the later health report.
-- [ ] T043 Run managed broker conformance and account for active subscriptions and pending work before cutover in `Go/internal/controlplane/eventtransport_test.go` and `specs/10129-connector-levels/technical-design.md`. Remove the disk event publisher, dispatcher and compatibility reader in `Go/internal/controlplane/bus.go` and associated deployment configuration. Moved to #10235.
+- [ ] T043 Run the disk transport conformance and account for active subscriptions and pending work before cutover in `Go/internal/controlplane/eventtransport_test.go` and `specs/10129-connector-levels/technical-design.md`. Remove the disk event publisher, dispatcher and compatibility reader in `Go/internal/controlplane/bus.go` and associated deployment configuration. Moved to #10235.
 - [x] T044 Update the setup, migration and capability rows in `docs/explanation/connector-levels.md`, `docs/explanation/direction.md`, `docs/how-to/connect-a-platform.md`, `docs/how-to/add-a-connector-to-a-project.md`, `docs/how-to/use-whatsapp.md` and `docs-parts/integrations/`. Regenerate the integration reference.
 
 ## Part 2 — Fine-grained ACLs

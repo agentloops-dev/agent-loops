@@ -50,7 +50,7 @@ func (s *Service) prepareWhatsAppPlatform(host string) (wire.PlatformWebhookSetu
 	if s.records.Host(host) == nil || !s.isAdmin(admin) || s.suspended(admin) {
 		return wire.PlatformWebhookSetup{}, fail(notPermitted, "Only an organisation admin can register a WhatsApp number.")
 	}
-	if s.cfg.ProjectEventKafka == nil || s.cfg.SecretKeeper == "" || !strings.HasPrefix(s.origin, "https://") {
+	if !s.cfg.ProjectEvents || s.cfg.SecretKeeper == "" || !strings.HasPrefix(s.origin, "https://") {
 		return wire.PlatformWebhookSetup{}, fail(storeUnavailable, "Set up the project event transport, secret keeper and HTTPS before connecting WhatsApp.")
 	}
 	hook := strings.ToLower(records.NewUUID())
@@ -167,7 +167,7 @@ func (s *Service) serveWhatsAppWebhook(w http.ResponseWriter, r *http.Request) {
 		plain(w, http.StatusMethodNotAllowed, "Use GET to verify the URL or POST to deliver WhatsApp events.\n")
 		return
 	}
-	if s.cfg.ProjectEventKafka == nil {
+	if !s.cfg.ProjectEvents {
 		plain(w, http.StatusServiceUnavailable, "Project event transport is unavailable.\n")
 		return
 	}

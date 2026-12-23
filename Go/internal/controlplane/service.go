@@ -48,7 +48,7 @@ import (
 // Config is ControlService.Configuration.
 type Config struct {
 	Store             store.Store
-	ProjectEventKafka *ProjectEventKafkaConfig
+	ProjectEvents bool
 	// The control plane's P-256 private key: raw, 32 bytes. Never in the store.
 	PrivateKey []byte
 	// Where the key is kept, so control/rotate can keep a new one (#997); nil for a key

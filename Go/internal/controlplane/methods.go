@@ -2351,8 +2351,8 @@ func (m *Methods) hostProjectEvents(ctx context.Context, host, method string, pa
 		if err != nil {
 			return nil, err
 		}
-		if m.s.cfg.ProjectEventKafka == nil {
-			return nil, fail(storeUnavailable, "The project event broker is unavailable.")
+		if !m.s.cfg.ProjectEvents {
+			return nil, fail(storeUnavailable, "Project events are unavailable.")
 		}
 		project, err := m.s.readEventProject(ctx, request.Scope.ProjectId)
 		if err != nil {
