@@ -14,12 +14,15 @@ import (
 func TestCodexAllowanceScope(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name, limitID, turn string
-		wantOut             bool
+		name, limitID, turn, prompt string
+		wantOut                     bool
 	}{
-		{"premium", "premium", "quota-turn", false},
-		{"sign-in", "codex", "quota-turn", true},
-		{"earlier turn", "premium", "old-turn", true},
+		{"premium", "premium", "quota-turn", "codex typed limit", false},
+		{"sign-in", "codex", "quota-turn", "codex typed limit", true},
+		{"earlier turn", "premium", "old-turn", "codex typed limit", true},
+		// Codex ACP refuses the prompt with an error that carries the failure (#10229).
+		{"sign-in as an error", "codex", "quota-turn", "codex typed limit as an error", true},
+		{"premium as an error", "premium", "quota-turn", "codex typed limit as an error", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fakeRuntimes(t)
@@ -37,7 +40,7 @@ func TestCodexAllowanceScope(t *testing.T) {
 			d, c := start(t, t.TempDir())
 			var id wire.UUID
 			mustUnmarshal(t, c.call(t, 1, "agents/start", map[string]any{
-				"runtimeID": "codex", "cwd": "file://" + t.TempDir(), "prompt": "codex typed limit",
+				"runtimeID": "codex", "cwd": "file://" + t.TempDir(), "prompt": tc.prompt,
 			}), &id)
 			c.until(t, "stopped", ended(id, wire.AgentStateStopped))
 			wantReason := wire.EndedReasonRuntimeError

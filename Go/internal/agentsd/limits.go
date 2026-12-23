@@ -78,6 +78,18 @@ func failureIn(meta map[string]any) *sessionFailure {
 	return f
 }
 
+// failureInError is the failure in a refused prompt's error data, under _meta as on an
+// answer: Codex ACP sends a spent plan so (#10229).
+func failureInError(err error) *sessionFailure {
+	var re *sdk.RequestError
+	if !errors.As(err, &re) {
+		return nil
+	}
+	data, _ := re.Data.(map[string]any)
+	meta, _ := data["_meta"].(map[string]any)
+	return failureIn(meta)
+}
+
 // supersededBy is the later of two reports of the same failure; a different one replaces it.
 func (f *sessionFailure) supersededBy(o *sessionFailure) *sessionFailure {
 	if f == nil || o == nil {

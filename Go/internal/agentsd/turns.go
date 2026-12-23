@@ -1267,7 +1267,20 @@ func (l *live) endFailedPrompt(ctx context.Context, a *wire.Agent, s *acp.Sessio
 		l.mu.Lock()
 		window := l.rateLimit
 		l.mu.Unlock()
-		if why, ok, retryAt := d.applyLimit(l, classifyLimit(a.RuntimeID, nil, window, code, msg, ""), false); ok {
+		// Codex refuses a spent plan as the prompt's error, its typed failure in the
+		// error's data (#10229).
+		failure := failureInError(err)
+		if failure != nil {
+			d.noteFailure(l.id, a.RuntimeID, failure)
+		}
+		lim := classifyLimit(a.RuntimeID, failure, window, code, msg, "")
+		if a.RuntimeID == "codex" && lim.kind == limitSpent && codexPremiumRefusal(s, failure) {
+			// As on an end_turn refusal (#8245): this turn only, the sign-in stays in.
+			d.record(l.id, notice("error", "The turn failed", turnFailedDetail(err, runtimeErrorWords(err))))
+			d.end(l, wire.AgentStateStopped, wire.EndedReasonRuntimeError)
+			return false
+		}
+		if why, ok, retryAt := d.applyLimit(l, lim, false); ok {
 			d.end(l, wire.AgentStateStopped, why)
 			if !retryAt.IsZero() {
 				l.retryLater(retryAt)
