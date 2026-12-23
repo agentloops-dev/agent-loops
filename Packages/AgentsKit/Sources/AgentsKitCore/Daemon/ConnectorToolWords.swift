@@ -53,6 +53,30 @@ public enum ConnectorToolWords {
         return "\(machine.name.isEmpty ? machine.id : machine.name) · " + groups.joined(separator: " ")
     }
 
+    public static let lockFingerprintTitle = "Your lock's fingerprint"
+    public static let lockFingerprintHint = "Tell a project member this fingerprint on a call or in person, not in chat or mail the control plane carries. They pin it before their sessions may call your connectors: the control plane cannot vouch for it."
+    public static let lockFingerprintNone = "This machine holds no lock yet, so it has no fingerprint to tell."
+    public static let lockPinsTitle = "Owners you trust"
+    public static let lockPinsHint = "Pin the fingerprint an owner told you. A call to that owner's connectors from your sessions is refused until you pin it, or when the lock the control plane shows has another fingerprint."
+    public static let lockPinsNone = "You have pinned no owner."
+    public static let lockPinOwnerLabel = "Owner"
+    public static let lockPinNoOwner = "Pick an owner"
+    public static let lockPinRootLabel = "Fingerprint the owner told you"
+    public static let lockPinAction = "Pin"
+    public static let lockUnpinAction = "Remove"
+
+    /// A fingerprint in groups of four digits, to read out and compare.
+    public static func fingerprintGroups(_ root: String) -> String {
+        let digits = Array(root)
+        return stride(from: 0, to: digits.count, by: 4).map { String(digits[$0..<min($0 + 4, digits.count)]) }.joined(separator: " ")
+    }
+
+    /// The fingerprint a person typed or pasted: no spaces or colons, lower case; nil unless it is 64 hex digits.
+    public static func lockRootInput(_ text: String) -> String? {
+        let digits = text.lowercased().filter { !$0.isWhitespace && $0 != ":" }
+        return digits.count == 64 && digits.allSatisfy(\.isHexDigit) ? digits : nil
+    }
+
     /// The tool names in what a person typed: split at commas and spaces, no empty or repeated name.
     public static func userGrantTools(_ text: String) -> [String] {
         var seen = Set<String>()

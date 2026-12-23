@@ -73,4 +73,13 @@ struct ConnectorToolWordsTests {
             #"{"id":"h-3","name":"","fingerprint":"abcd"}"#.utf8))
         #expect(ConnectorToolWords.memberMachineLine(unnamed) == "h-3 · abcd")
     }
+
+    @Test func aPinnedFingerprintReadsInGroupsAndOnlyFullHexIsTaken() {
+        let root = String(repeating: "ab12", count: 16)
+        #expect(ConnectorToolWords.fingerprintGroups(root).split(separator: " ").count == 16)
+        #expect(ConnectorToolWords.lockRootInput(ConnectorToolWords.fingerprintGroups(root).uppercased()) == root)
+        #expect(ConnectorToolWords.lockRootInput(String(repeating: "ab:", count: 32)) == String(repeating: "ab", count: 32))
+        #expect(ConnectorToolWords.lockRootInput("abcd") == nil)
+        #expect(ConnectorToolWords.lockRootInput(String(repeating: "zz", count: 32)) == nil)
+    }
 }
