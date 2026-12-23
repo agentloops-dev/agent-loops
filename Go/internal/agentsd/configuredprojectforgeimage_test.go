@@ -27,7 +27,18 @@ func TestProjectForgeImageUsesTheConnectorsToken(t *testing.T) {
 	t.Parallel()
 
 	d, _, _, file := forgeDaemon(t)
-	web := &fakeImageWeb{answers: map[string]func() *http.Response{}}
+	const secret = "0123456789abcdef0123456789abcdef"
+	const uuid = "01234567-89ab-cdef-0123-456789abcdef"
+	api := "https://gitlab.acme.test/api/v4/projects/group%2Frepo/uploads/" + secret + "/a.png"
+	attachment := "https://forge.acme.test/group/repo/attachments/" + uuid
+	upload := "https://bbuseruploads.s3.amazonaws.com/x/a.png?sig=1"
+	page := "https://bitbucket.org/repo/abc/images/a.png"
+	web := &fakeImageWeb{answers: map[string]func() *http.Response{
+		api:        imageAnswer("image/png", pngBytes),
+		attachment: imageAnswer("image/png", pngBytes),
+		page:       redirectTo(upload),
+		upload:     imageAnswer("image/png", pngBytes),
+	}}
 	d.forgeImageTransport = web
 	must(t, file.Put(connections.Connection{Provider: connections.GitLab, Login: "kim", Access: "machine-secret", URL: "https://gitlab.acme.test/",
 		AccessExpiresAt: time.Now().Add(time.Hour), ConnectedAt: time.Now()}))
@@ -35,10 +46,7 @@ func TestProjectForgeImageUsesTheConnectorsToken(t *testing.T) {
 	must(t, os.MkdirAll(secrets, 0o700))
 	must(t, os.WriteFile(filepath.Join(secrets, "secrets.env"), []byte("PROJECT_TOKEN=project-secret\nPROJECT_EMAIL=kim@example.test\n"), 0o600))
 
-	const secret = "0123456789abcdef0123456789abcdef"
 	gitlab := &wire.ProjectConnectorDefinition{Kind: "gitlab", Endpoint: "group/repo", Server: new("https://gitlab.acme.test"), UserSecret: "PROJECT_TOKEN"}
-	api := "https://gitlab.acme.test/api/v4/projects/group%2Frepo/uploads/" + secret + "/a.png"
-	web.answers[api] = imageAnswer("image/png", pngBytes)
 	image, err := d.configuredProjectForgeImage(t.Context(), gitlab, projectImageCall(t, gitlab, "https://gitlab.acme.test/group/repo/uploads/"+secret+"/a.png"))
 	if err != nil || !bytes.Equal(image.Data, pngBytes) {
 		t.Fatalf("gitlab image: %d bytes, %v", len(image.Data), err)
@@ -48,9 +56,6 @@ func TestProjectForgeImageUsesTheConnectorsToken(t *testing.T) {
 	}
 
 	forgejo := &wire.ProjectConnectorDefinition{Kind: "forgejo", Endpoint: "group/repo", Server: new("https://forge.acme.test"), UserSecret: "PROJECT_TOKEN"}
-	const uuid = "01234567-89ab-cdef-0123-456789abcdef"
-	attachment := "https://forge.acme.test/group/repo/attachments/" + uuid
-	web.answers[attachment] = imageAnswer("image/png", pngBytes)
 	if _, err := d.configuredProjectForgeImage(t.Context(), forgejo, projectImageCall(t, forgejo, attachment)); err != nil {
 		t.Fatalf("forgejo image: %v", err)
 	}
@@ -59,10 +64,6 @@ func TestProjectForgeImageUsesTheConnectorsToken(t *testing.T) {
 	}
 
 	bitbucket := &wire.ProjectConnectorDefinition{Kind: "bitbucket", Endpoint: "ws/repo", UserSecret: "PROJECT_TOKEN", IdentitySecret: new("PROJECT_EMAIL")}
-	upload := "https://bbuseruploads.s3.amazonaws.com/x/a.png?sig=1"
-	page := "https://bitbucket.org/repo/abc/images/a.png"
-	web.answers[page] = redirectTo(upload)
-	web.answers[upload] = imageAnswer("image/png", pngBytes)
 	if _, err := d.configuredProjectForgeImage(t.Context(), bitbucket, projectImageCall(t, bitbucket, page)); err != nil {
 		t.Fatalf("bitbucket image: %v", err)
 	}
