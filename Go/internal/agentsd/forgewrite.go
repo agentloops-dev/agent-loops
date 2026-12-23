@@ -227,18 +227,27 @@ func labelNames(method, what string, names []string) ([]string, error) {
 	return out, nil
 }
 
-func (d *Daemon) forgeLabel(ctx context.Context, r *wire.ForgeLabelRequest) (wire.ForgeDone, error) {
+func forgeLabelChanges(r *wire.ForgeLabelRequest) ([]string, []string, error) {
 	const method = "forge/label"
 	add, err := labelNames(method, "add", r.Add)
 	if err != nil {
-		return wire.ForgeDone{}, err
+		return nil, nil, err
 	}
 	remove, err := labelNames(method, "take off", r.Remove)
 	if err != nil {
-		return wire.ForgeDone{}, err
+		return nil, nil, err
 	}
 	if len(add)+len(remove) == 0 {
-		return wire.ForgeDone{}, Invalid("%s: name a label to add or take off", method)
+		return nil, nil, Invalid("%s: name a label to add or take off", method)
+	}
+	return add, remove, nil
+}
+
+func (d *Daemon) forgeLabel(ctx context.Context, r *wire.ForgeLabelRequest) (wire.ForgeDone, error) {
+	const method = "forge/label"
+	add, remove, err := forgeLabelChanges(r)
+	if err != nil {
+		return wire.ForgeDone{}, err
 	}
 	t, err := d.forgeTargetOf(ctx, method, r.Node, false)
 	if err != nil {
@@ -266,16 +275,9 @@ func assigneeLogins(method, what string, logins []string) ([]string, error) {
 
 func (d *Daemon) forgeAssign(ctx context.Context, r *wire.ForgeAssignRequest) (wire.ForgeDone, error) {
 	const method = "forge/assign"
-	add, err := assigneeLogins(method, "assign", r.Add)
+	add, remove, err := forgeAssigneeChanges(r)
 	if err != nil {
 		return wire.ForgeDone{}, err
-	}
-	remove, err := assigneeLogins(method, "take off", r.Remove)
-	if err != nil {
-		return wire.ForgeDone{}, err
-	}
-	if len(add)+len(remove) == 0 {
-		return wire.ForgeDone{}, Invalid("%s: name a person to assign or take off", method)
 	}
 	t, err := d.forgeTargetOf(ctx, method, r.Node, false)
 	if err != nil {
@@ -285,6 +287,22 @@ func (d *Daemon) forgeAssign(ctx context.Context, r *wire.ForgeAssignRequest) (w
 		return wire.ForgeDone{}, forgeCannotErr(method, t.forge, err)
 	}
 	return d.forgeWroteOn(ctx, r.Node, wire.ForgeDone{}), nil
+}
+
+func forgeAssigneeChanges(r *wire.ForgeAssignRequest) (add, remove []string, err error) {
+	const method = "forge/assign"
+	add, err = assigneeLogins(method, "assign", r.Add)
+	if err != nil {
+		return nil, nil, err
+	}
+	remove, err = assigneeLogins(method, "take off", r.Remove)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(add)+len(remove) == 0 {
+		return nil, nil, Invalid("%s: name a person to assign or take off", method)
+	}
+	return add, remove, nil
 }
 
 func (d *Daemon) forgeLabels(ctx context.Context, r wire.ForgeNodeRequest) (wire.ForgeLabels, error) {
@@ -305,19 +323,9 @@ func (d *Daemon) forgeClose(ctx context.Context, r wire.ForgeCloseRequest) (wire
 	if err != nil {
 		return wire.ForgeDone{}, err
 	}
-	transition := strings.TrimSpace(deref(r.Transition))
-	closed := r.Reopen == nil || !*r.Reopen
-	// A reason is a close's (#4404): completed is the close every forge does; not_planned only
-	// where the issue's actions have closeNotPlanned.
-	reason := wire.ForgeCloseReasonCompleted
-	if r.Reason != nil {
-		reason = *r.Reason
-		switch {
-		case reason != wire.ForgeCloseReasonCompleted && reason != wire.ForgeCloseReasonNotPlanned:
-			return wire.ForgeDone{}, Invalid("%s: reason is completed or not_planned, not %q", method, reason)
-		case !closed || transition != "":
-			return wire.ForgeDone{}, Invalid("%s: a reason is a close's, with no reopen and no transition", method)
-		}
+	closed, transition, reason, err := forgeCloseArguments(&r)
+	if err != nil {
+		return wire.ForgeDone{}, err
 	}
 	if reason == wire.ForgeCloseReasonNotPlanned {
 		err = t.forge.CloseNotPlanned(ctx, t.ref)
@@ -328,6 +336,25 @@ func (d *Daemon) forgeClose(ctx context.Context, r wire.ForgeCloseRequest) (wire
 		return wire.ForgeDone{}, forgeCannotErr(method, t.forge, err)
 	}
 	return d.forgeWroteOn(ctx, r.Node, wire.ForgeDone{}), nil
+}
+
+func forgeCloseArguments(r *wire.ForgeCloseRequest) (closed bool, transition string, reason wire.ForgeCloseReason, err error) {
+	const method = "forge/close"
+	transition = strings.TrimSpace(deref(r.Transition))
+	closed = r.Reopen == nil || !*r.Reopen
+	// A reason is a close's (#4404): completed is the close every forge does; not_planned only
+	// where the issue's actions have closeNotPlanned.
+	reason = wire.ForgeCloseReasonCompleted
+	if r.Reason != nil {
+		reason = *r.Reason
+		switch {
+		case reason != wire.ForgeCloseReasonCompleted && reason != wire.ForgeCloseReasonNotPlanned:
+			return false, "", "", Invalid("%s: reason is completed or not_planned, not %q", method, reason)
+		case !closed || transition != "":
+			return false, "", "", Invalid("%s: a reason is a close's, with no reopen and no transition", method)
+		}
+	}
+	return closed, transition, reason, nil
 }
 
 func (d *Daemon) forgeMerge(ctx context.Context, r wire.ForgeMergeRequest) (wire.ForgeDone, error) {

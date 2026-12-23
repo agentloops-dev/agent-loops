@@ -15,11 +15,14 @@ import * as words from "../model/connectorSetup";
 import {
   boardForge, boardsWith, boardsWithout, boardWords, projectSlotFrom, projectsNotRead, projectWords, setByProject, slotLine, slotsOwner,
 } from "../model/projects";
-import type { Project, ProjectBoard } from "../protocol/generated";
+import type {
+  PlatformWebhookSetup, Project, ProjectBoard, ProjectConnector, ProjectConnectorEventSource, ProjectConnectorHealth,
+} from "../protocol/generated";
 import { addMachineWords, whereAgentsRun } from "../model/addMachine";
 import { Modal } from "./Modal";
 import { AddMachineDialog } from "./AddMachineDialog";
-import { AgentsBotRow } from "./AgentsBot";
+import { AgentsBotRow, postGitHubManifest } from "./AgentsBot";
+import { ProjectConnectorGrants } from "./ConnectorTools";
 import { ask } from "./MessageKinds";
 
 function why(e: unknown): string {
@@ -40,6 +43,9 @@ export function ConnectorSetupSection({ store, host, folder, folderName, go }: {
   const [setup, setSetup] = useState<ConnectorSetup>();
   const [problem, setProblem] = useState<string>();
   const [reading, setReading] = useState(false);
+  const [sourceRevision, setSourceRevision] = useState(0);
+  const platformSection = useRef<HTMLElement>(null);
+  const sourcesChanged = () => setSourceRevision((revision) => revision + 1);
   const [connecting, setConnecting] = useState<ConnectionProvider>();
   /** Whether the person's Linear connection is there, for the Tasks slot (#1682); unknown until read. */
   const [linearConnected, setLinearConnected] = useState<boolean>();
@@ -53,6 +59,19 @@ export function ConnectorSetupSection({ store, host, folder, folderName, go }: {
   useEffect(() => { if (store.providers.list.peek() === null) void store.providers.load(); }, []);
   // Where agents run (#2131): the machine the folder is on, and what else is yours.
   const hosts = store.hosts.value;
+  const administerPlatform = !!setup?.project && !!store.person.value && store.person.value.role !== "member";
+  const githubPlatform = administerPlatform && !!setup?.repository && (!setup.forge || setup.forge === "github")
+    && store.has(host, Capability.connectorsGithubPlatform1) && store.planeHas(Capability.connectorsGithubPlatform1);
+  const slackPlatform = administerPlatform
+    && store.has(host, Capability.connectorsSlackPlatform1) && store.planeHas(Capability.connectorsSlackPlatform1);
+  const whatsAppPlatform = administerPlatform
+    && store.has(host, Capability.connectorsWhatsappPlatform1) && store.planeHas(Capability.connectorsWhatsappPlatform1);
+  const showPlatform = githubPlatform || slackPlatform || whatsAppPlatform;
+  useEffect(() => {
+    if (showPlatform && new URLSearchParams(location.hash.split("?")[1]).get("platform") === "1") {
+      platformSection.current?.scrollIntoView();
+    }
+  }, [showPlatform, host, folder]);
   const place = {
     title: whereAgentsRun.title(false, hosts.find((h) => h.id === host)?.name),
     line: whereAgentsRun.line(hosts.filter((h) => h.id !== host).map((h) => h.name),
@@ -93,7 +112,9 @@ export function ConnectorSetupSection({ store, host, folder, folderName, go }: {
     void load("cached");
     void readLinear();
     // Back from github.com (an install, a grant): read again.
-    const back = () => { if (document.visibilityState === "visible") { void load("cached"); void readLinear(); } };
+    const back = () => {
+      if (document.visibilityState === "visible") { void load("cached"); void readLinear(); sourcesChanged(); }
+    };
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
   }, [host, path]);
@@ -117,6 +138,20 @@ export function ConnectorSetupSection({ store, host, folder, folderName, go }: {
             ))}
           </div>
           {setup.project && <ProjectSlots store={store} setup={setup} changed={() => void load("cached")} />}
+          {setup.project && store.planeHas(Capability.projectsConnectors1) &&
+            <ProjectPollingConnectors key={setup.project} store={store} project={setup.project}
+              sourceRevision={sourceRevision} health={setup.projectConnectors ?? []} refresh={() => { sourcesChanged(); void load("cached"); }} />}
+          {setup.project && store.planeHas(Capability.projectsConnectorActions1) &&
+            <ProjectConnectorGrants key={setup.project} store={store} project={setup.project} sourceRevision={sourceRevision} />}
+          {setup.project && showPlatform && <section ref={platformSection} aria-labelledby="platform-connectors">
+            <h2 id="platform-connectors" class="setup-heading">Platform connectors</h2>
+            {githubPlatform && setup.repository && <ProjectGitHubSetup key={`${host}:${setup.project}`} store={store} host={host}
+              project={setup.project} repository={setup.repository} changed={sourcesChanged} />}
+            {slackPlatform && <ProjectSlackSetup key={`${host}:${setup.project}`} store={store} host={host}
+              project={setup.project} changed={sourcesChanged} />}
+            {whatsAppPlatform && <ProjectWhatsAppSetup key={`${host}:${setup.project}`} store={store} host={host}
+              project={setup.project} changed={sourcesChanged} />}
+          </section>}
           {(setup.connection || setup.events.state !== "off") && (
             <>
               <h2 class="setup-heading">Events</h2>
@@ -152,6 +187,402 @@ export function ConnectorSetupSection({ store, host, folder, folderName, go }: {
           close={() => setAdding(undefined)} />
       )}
     </div>
+  );
+}
+
+const projectConnectorStatus = (health?: ProjectConnectorHealth) => {
+  switch (health?.state) {
+    case "ready": return "Ready on this machine";
+    case "waiting": return "Approve on this machine in Needs You";
+    case "denied": return "Declined on this machine";
+    case "missingSecret": return `Missing secrets: ${health.missingSecrets?.join(", ") ?? ""}`;
+    case "offline": return "Project connection unavailable";
+    default: return "Waiting for this machine";
+  }
+};
+
+function ProjectPollingConnectors({ store, project, sourceRevision, health, refresh }: {
+  store: Store; project: string; sourceRevision: number; health: ProjectConnectorHealth[]; refresh: () => void;
+}) {
+  const [entries, setEntries] = useState<ProjectConnector[]>([]);
+  const [eventSources, setEventSources] = useState<ProjectConnectorEventSource[]>([]);
+  const [editing, setEditing] = useState<ProjectConnector>();
+  const [problem, setProblem] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const isChat = editing?.definition.kind === "googlechat";
+  const isSentry = editing?.definition.kind === "sentry";
+  const isBetterStack = editing?.definition.kind === "betterstack";
+  const forge = editing ? projectEventForges.find((entry) => entry.kind === editing.definition.kind) : undefined;
+  useEffect(() => {
+    let active = true;
+    void store.link.call("projects/connectors", { project }).then((answer) => {
+      if (active) {
+        setEntries(answer.connectors);
+        setEventSources(answer.eventSources ?? []);
+      }
+    }, (error: unknown) => { if (active) setProblem(why(error)); });
+    return () => { active = false; };
+  }, [project, sourceRevision]);
+
+  const save = async (entry: ProjectConnector, remove = false) => {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      const answer = await store.link.call("projects/setConnector", {
+        project, name: entry.name.trim(), revision: entry.revision, ...(!remove && { definition: entry.definition }),
+      });
+      setEntries(answer.connectors);
+      setEventSources(answer.eventSources ?? []);
+      setEditing(undefined);
+      refresh();
+    } catch (error) {
+      setProblem(why(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <h2 class="setup-heading">Project connectors</h2>
+      <div class="setup-card">
+        {entries.map((entry) => <div class="setup-row" key={entry.name}>
+          <div class="grow"><p class="strong">{entry.definition.kind === "slack" ? "Slack" :
+            entry.definition.kind === "whatsapp" ? "WhatsApp" : entry.name}</p>
+            <p class="quiet small">{projectConnectorStatus(health.find((state) => state.name === entry.name))}</p>
+            {entry.topicId && <p class="quiet small">Event topic <code>{entry.topicId}</code></p>}</div>
+          {(!["slack", "whatsapp"].includes(entry.definition.kind)) &&
+            <button onClick={() => setEditing(entry)} disabled={busy}>Edit…</button>}
+        </div>)}
+        <button onClick={() => setEditing({ name: "", revision: 0, definition: {
+          kind: "email", endpoint: "", userSecret: "", passwordSecret: "",
+        } })} disabled={busy}>Add Email…</button>
+        <button onClick={() => setEditing({ name: "", revision: 0, definition: {
+          kind: "googlechat", endpoint: "", userSecret: "", passwordSecret: "", subscription: "",
+        } })} disabled={busy}>Add Google Chat…</button>
+        <button onClick={() => setEditing({ name: "", revision: 0, definition: {
+          kind: "sentry", endpoint: "", userSecret: "", passwordSecret: "",
+        } })} disabled={busy}>Add Sentry…</button>
+        <button onClick={() => setEditing({ name: "", revision: 0, definition: {
+          kind: "betterstack", endpoint: "", userSecret: "", passwordSecret: "",
+        } })} disabled={busy}>Add Better Stack…</button>
+        <select aria-label="Add forge events" value="" disabled={busy} onChange={(event) => {
+          const option = projectEventForges.find((entry) => entry.kind === event.currentTarget.value);
+          if (option) setEditing({ name: "", revision: 0, definition: { kind: option.kind, endpoint: "", userSecret: "", passwordSecret: "" } });
+        }}>
+          <option value="" disabled>Add forge events</option>
+          {projectEventForges.map((option) => <option key={option.kind} value={option.kind}>{option.label}…</option>)}
+        </select>
+        {problem && !editing && <p class="small failure" role="alert">{problem}</p>}
+      </div>
+      {eventSources.length > 0 && <>
+        <h2 class="setup-heading">Event sources</h2>
+        <div class="setup-card">
+          {eventSources.map((source) => <div class="setup-row" key={source.topicId}>
+            <div class="grow">
+              <p class="strong">{eventSourceProvider(source.provider)} · {source.label}</p>
+              <p class="quiet small">
+                {source.level === "platform" ? "Platform" : "Project"} · {source.owner} · {eventSourceState(source.state)}
+              </p>
+              {source.machine && <p class="quiet small">{source.machine}</p>}
+              <p class="quiet small"><code>{source.topicId}</code></p>
+            </div>
+          </div>)}
+        </div>
+      </>}
+      {editing && <Modal label={isChat ? "Project Google Chat connector" : isSentry ? "Project Sentry events" :
+        isBetterStack ? "Project Better Stack events" : forge ? `Project ${forge.label} events` : "Project email connector"}
+        close={() => { if (!busy) setEditing(undefined); }}>
+        <form class="sheet-body connect-sheet" onSubmit={(event) => { event.preventDefault(); void save(editing); }}>
+          <label class="field">Name
+            <input value={editing.name} disabled={busy || editing.revision > 0} required
+              onInput={(e) => setEditing({ ...editing, name: e.currentTarget.value })} />
+          </label>
+          <label class="field">{isChat ? "Space" : isSentry ? "Organisation and project" : isBetterStack ? "Team and monitor ID" : forge ? "Scope" : "IMAP server"}
+            <input value={editing.definition.endpoint} placeholder={isChat ? "spaces/…" : isSentry ? "organisation/project" :
+              isBetterStack ? "team/123" : forge ? forge.scope : "imap.example.com"}
+              disabled={busy} required
+              onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, endpoint: e.currentTarget.value } })} />
+          </label>
+          <label class="field">{isChat ? "Credentials secret name" : isSentry || forge ? "Event token secret name" :
+            isBetterStack ? "Uptime token secret name" : "User secret name"}
+            <input value={editing.definition.userSecret} disabled={busy} required
+              onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, userSecret: e.currentTarget.value.trim() } })} />
+          </label>
+          {isChat ? <label class="field">Dedicated Pub/Sub subscription
+            <input value={editing.definition.subscription ?? ""} placeholder="projects/…/subscriptions/…" disabled={busy} required
+              onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, subscription: e.currentTarget.value.trim() } })} />
+          </label> : !isSentry && !isBetterStack && !forge && <label class="field">Password secret name
+            <input value={editing.definition.passwordSecret} disabled={busy} required
+              onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, passwordSecret: e.currentTarget.value.trim() } })} />
+          </label>}
+          {forge && "identity" in forge && <label class="field">Account email secret name (optional)
+            <input value={editing.definition.identitySecret ?? ""} disabled={busy}
+              onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, identitySecret: e.currentTarget.value.trim() } })} />
+          </label>}
+          {forge && "server" in forge && <label class="field">{forge.server === "required" ? "HTTPS server" : "HTTPS server (optional)"}
+            <input value={editing.definition.server ?? ""} disabled={busy} required={forge.server === "required"}
+              onInput={(e) => setEditing({ ...editing, definition: { ...editing.definition, server: e.currentTarget.value.trim() } })} />
+          </label>}
+          {problem && <p class="small failure" role="alert">{problem}</p>}
+          <div class="sheet-actions">
+            {editing.revision > 0 && <button class="destructive" type="button" disabled={busy}
+              onClick={() => void save(editing, true)}>Remove</button>}
+            <span class="grow" />
+            <button type="button" disabled={busy} onClick={() => setEditing(undefined)}>Cancel</button>
+            <button type="submit" class="prominent" disabled={busy}>Save</button>
+          </div>
+        </form>
+      </Modal>}
+    </>
+  );
+}
+
+const projectEventForges = [
+  { kind: "gitlab", label: "GitLab", scope: "owner/repository", server: "optional" },
+  { kind: "forgejo", label: "Forgejo", scope: "owner/repository", server: "optional" },
+  { kind: "bitbucket", label: "Bitbucket", scope: "workspace/repository", identity: true },
+  { kind: "azuredevops", label: "Azure Repos and Pipelines", scope: "organisation/project/repository", server: "optional" },
+  { kind: "azureboards", label: "Azure Boards", scope: "organisation/project", server: "optional" },
+  { kind: "linear", label: "Linear", scope: "workspace/TEAM" },
+  { kind: "jira", label: "Jira", scope: "PROJECT", server: "required", identity: true },
+] as const;
+
+function eventSourceProvider(provider: string): string {
+  switch (provider) {
+    case "github": return "GitHub";
+    case "slack": return "Slack";
+    case "whatsapp": return "WhatsApp";
+    case "email": return "Email";
+    case "googlechat": return "Google Chat";
+    default: return provider;
+  }
+}
+
+function eventSourceState(state: ProjectConnectorEventSource["state"]): string {
+  switch (state) {
+    case "available": return "Available";
+    case "waitingForLeader": return "Waiting for a polling machine";
+    default: return "Source unavailable";
+  }
+}
+
+function ProjectSlackSetup({ store, host, project, changed }: { store: Store; host: string; project: string; changed: () => void }) {
+  const [setup, setSetup] = useState<PlatformWebhookSetup>();
+  const [channel, setChannel] = useState("");
+  const [botTokenSecret, setBotTokenSecret] = useState("SLACK_BOT_TOKEN");
+  const [signingSecret, setSigningSecret] = useState("SLACK_SIGNING_SECRET");
+  const [topic, setTopic] = useState<string>();
+  const [problem, setProblem] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  const prepare = async () => {
+    setBusy(true);
+    setProblem(undefined);
+    try { setSetup(await store.link.call("connections/slackPlatformPrepare", {}, host)); }
+    catch (error) { setProblem(why(error)); }
+    finally { setBusy(false); }
+  };
+
+  const verify = async (draft: PlatformWebhookSetup) => {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      const route = await store.link.call("connections/slackPlatformVerify", {
+        projectId: project, hook: draft.hook, channel: channel.trim(), botTokenSecret: botTokenSecret.trim(),
+        signingSecret: signingSecret.trim(),
+      }, host);
+      setTopic(route.topicId);
+      changed();
+    } catch (error) {
+      setProblem(why(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <h2 class="setup-heading">Project Slack app</h2>
+      <div class="setup-card">
+        {!setup && <button onClick={() => void prepare()} disabled={busy}>Prepare Slack Webhook</button>}
+        {setup && (topic ? <>
+          <p>Set the Slack Events API request URL to <code>{setup.webhookUrl}</code>.</p>
+          <p>Event topic <code>{topic}</code></p>
+        </> : <>
+          <label class="field">Slack channel or app inbox ID
+            <input value={channel} disabled={busy} onInput={(e) => setChannel(e.currentTarget.value)} />
+          </label>
+          <label class="field">Bot token secret name
+            <input value={botTokenSecret} disabled={busy} onInput={(e) => setBotTokenSecret(e.currentTarget.value)} />
+          </label>
+          <label class="field">Signing secret name
+            <input value={signingSecret} disabled={busy} onInput={(e) => setSigningSecret(e.currentTarget.value)} />
+          </label>
+          <button onClick={() => void verify(setup)} disabled={busy || !channel.trim() || !signingSecret.trim() || !botTokenSecret.trim()}>
+            Verify Slack Channel
+          </button>
+        </>)}
+        {problem && <p class="small failure" role="alert">{problem}</p>}
+      </div>
+    </>
+  );
+}
+
+function ProjectWhatsAppSetup({ store, host, project, changed }: { store: Store; host: string; project: string; changed: () => void }) {
+  const [setup, setSetup] = useState<PlatformWebhookSetup>();
+  const [fields, setFields] = useState({
+    businessAccount: "", phoneNumber: "", accessTokenSecret: "WHATSAPP_TOKEN",
+    appSecretName: "WHATSAPP_APP_SECRET", verifyTokenSecret: "WHATSAPP_VERIFY_TOKEN",
+  });
+  const labels: Record<keyof typeof fields, string> = {
+    businessAccount: "Business account ID", phoneNumber: "Phone-number ID", accessTokenSecret: "Access token secret name",
+    appSecretName: "App secret name", verifyTokenSecret: "Verification token secret name",
+  };
+  const [topic, setTopic] = useState<string>();
+  const [problem, setProblem] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  const prepare = async () => {
+    setBusy(true);
+    setProblem(undefined);
+    try { setSetup(await store.link.call("connections/whatsAppPlatformPrepare", {}, host)); }
+    catch (error) { setProblem(why(error)); }
+    finally { setBusy(false); }
+  };
+
+  const verify = async (draft: PlatformWebhookSetup) => {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      const route = await store.link.call("connections/whatsAppPlatformVerify", {
+        ...fields, projectId: project, hook: draft.hook,
+      }, host);
+      setTopic(route.topicId);
+      changed();
+    } catch (error) {
+      setProblem(why(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <h2 class="setup-heading">Project WhatsApp inbox</h2>
+      <div class="setup-card">
+        {!setup && <button onClick={() => void prepare()} disabled={busy}>Prepare WhatsApp Webhook</button>}
+        {setup && (topic ? <>
+          <p>Use <code>{setup.webhookUrl}</code> as the Meta callback URL.</p>
+          <p>Event topic <code>{topic}</code></p>
+        </> : <>
+          {(Object.keys(labels) as (keyof typeof fields)[]).map((field) => <label key={field} class="field">
+            {labels[field]}
+            <input value={fields[field]} disabled={busy}
+              onInput={(e) => setFields({ ...fields, [field]: e.currentTarget.value.trim() })} />
+          </label>)}
+          <button onClick={() => void verify(setup)} disabled={busy || Object.values(fields).some((value) => !value)}>
+            Verify WhatsApp Inbox
+          </button>
+        </>)}
+        {problem && <p class="small failure" role="alert">{problem}</p>}
+      </div>
+    </>
+  );
+}
+
+function ProjectGitHubSetup({ store, host, project, repository, changed }: {
+  store: Store; host: string; project: string; repository: string; changed: () => void;
+}) {
+  const [organisation, setOrganisation] = useState(repository.split("/")[0] ?? "");
+  const [install, setInstall] = useState<string>();
+  const [topic, setTopic] = useState<string>();
+  const [problem, setProblem] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const stop = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => stop.current?.(), []);
+  useEffect(() => {
+    let current = true;
+    void store.link.call("connections/githubPlatformStatus", { projectId: project, repository }, host).then((status) => {
+      if (current) { setInstall(status.installUrl); setTopic(status.topicId); }
+    }, (e: unknown) => { if (current) setProblem(why(e)); });
+    return () => { current = false; };
+  }, [host, project, repository]);
+
+  const start = async () => {
+    const target = "agentloops-project-github-app";
+    const popup = window.open("about:blank", target);
+    if (!popup) { setProblem("Allow pop-up windows to set up the GitHub App."); return; }
+    setProblem(undefined);
+    setBusy(true);
+    try {
+      const manifest = await store.link.call("connections/githubPlatformStart", {
+        organisation: organisation.trim(), origin: location.origin,
+      }, host);
+      const listen = (event: MessageEvent) => {
+        if (event.source !== popup) return;
+        const callback = words.botCallback(event, manifest.state);
+        if (!callback) return;
+        stop.current?.();
+        setBusy(true);
+        void store.link.call("connections/githubPlatformComplete", callback, host).then(
+          (app) => setInstall(app.installUrl), (e: unknown) => setProblem(why(e)),
+        ).finally(() => setBusy(false));
+      };
+      const closed = window.setInterval(() => {
+        if (popup.closed) stop.current?.();
+      }, 500);
+      stop.current = () => {
+        window.removeEventListener("message", listen);
+        window.clearInterval(closed);
+        stop.current = undefined;
+        setBusy(false);
+      };
+      window.addEventListener("message", listen);
+      postGitHubManifest(manifest, target);
+    } catch (e) {
+      popup.close();
+      stop.current?.();
+      setProblem(why(e));
+      setBusy(false);
+    }
+  };
+
+  const verify = async () => {
+    setProblem(undefined);
+    setBusy(true);
+    try {
+      const route = await store.link.call("connections/githubPlatformInstall", { projectId: project, repository }, host);
+      setTopic(route.topicId);
+      changed();
+    } catch (e) {
+      setProblem(why(e));
+      setTopic(undefined);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <h2 class="setup-heading">Project GitHub App</h2>
+      <div class="setup-card">
+        <p>{repository}</p>
+        {topic ? <p>Event topic <code>{topic}</code></p> : <>
+          {!install && <label class="field">GitHub organisation
+            <input value={organisation} onInput={(event) => setOrganisation(event.currentTarget.value)} disabled={busy} />
+          </label>}
+          <div class="setup-row">
+            {install
+              ? <button onClick={() => openOut(install)}>Install on GitHub</button>
+              : <button onClick={() => void start()} disabled={busy || !organisation.trim()}>Create GitHub App…</button>}
+            <button onClick={() => void verify()} disabled={busy}>Verify Repository</button>
+          </div>
+        </>}
+        {busy && <p class="quiet small" role="status">Waiting for GitHub…</p>}
+        {problem && <p class="small failure" role="alert">{problem}</p>}
+      </div>
+    </>
   );
 }
 

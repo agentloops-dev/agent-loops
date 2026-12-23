@@ -51,6 +51,44 @@ func twoCopies(t *testing.T) (*plane, *plane) {
 	return a, b
 }
 
+func TestProjectWaitStartsPollingAcrossCopies(t *testing.T) {
+	t.Parallel()
+	holder, poller := twoCopies(t)
+	host := holder.host("PROJECT-WAIT-HOST").member.Host
+	holder.waitFor(func() bool { return holder.s.router.Holds(host) }, "machine link held")
+	joined := wire.ProjectsJoined{Folders: []wire.JoinedFolder{{Project: "project", Name: "Project", Folder: "file:///project"}}}
+	busSay[wire.MachineProjects](t, holder, host, "projects/joined", joined)
+	topic, err := holder.s.registerProjectEventRoute(t.Context(), holder.s.ownerOf(host), "project", "app", "repo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := poller.s.readEventProject(t.Context(), "project")
+	if err != nil || project == nil {
+		t.Fatalf("read project: %v", err)
+	}
+	wait := wire.ProjectEventWait{
+		Scope:   wire.ProjectDeliveryScope{OrganisationId: project.Events.Organisation, ProjectId: project.ID},
+		TopicId: wire.VerifiedEventTopicId(topic), Name: "pr.*", WaitId: "wait",
+	}
+	if poller.s.projectPollHasListener(t.Context(), project, wait.TopicId, "pr.opened") {
+		t.Fatal("polling started before the wait was registered")
+	}
+	subs := busSay[wire.BusSubscribed](t, holder, host, wire.CallBusProjectSubscribe.Name, wire.ProjectEventSubscribe{Waits: []wire.ProjectEventWait{wait}})
+	if subs.Count != 1 {
+		t.Fatalf("registered %d waits", subs.Count)
+	}
+	if !poller.s.projectPollHasListener(t.Context(), project, wait.TopicId, "pr.opened") {
+		t.Fatal("polling copy did not see the wait on its peer")
+	}
+	if poller.s.projectPollHasListener(t.Context(), project, wait.TopicId, "issue.opened") {
+		t.Fatal("a wait for a different event started polling")
+	}
+	busSay[wire.BusSubscribed](t, holder, host, wire.CallBusProjectSubscribe.Name, wire.ProjectEventSubscribe{})
+	if poller.s.projectPollHasListener(t.Context(), project, wait.TopicId, "pr.opened") {
+		t.Fatal("polling continued after the wait was removed")
+	}
+}
+
 // A host held by copy A, a window at copy B: B reaches the host through A, and the
 // reply comes back the same way (T065).
 func TestAWindowAtOneCopyReachesAHostAtAnother(t *testing.T) {

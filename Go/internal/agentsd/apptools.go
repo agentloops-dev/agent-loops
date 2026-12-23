@@ -6,9 +6,11 @@ import (
 	"errors"
 	"io"
 	"log"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,9 +38,11 @@ const (
 )
 
 type appGrant struct {
-	agent       wire.UUID
-	movesItself bool
-	sessions    map[string]chan struct{} // Mcp-Session-Id → closed when the session ends
+	agent            wire.UUID
+	movesItself      bool
+	sessions         map[string]chan struct{} // Mcp-Session-Id → closed when the session ends
+	projectGitHub    http.Handler
+	configuredForges map[string]http.Handler
 }
 
 type appToolsState struct {
@@ -178,12 +182,36 @@ func (d *Daemon) mcpServersFor(id wire.UUID) []sdk.McpServer {
 	}
 	a := d.Store.Agent(id)
 	token := string(store.NewUUID())
+	var projectGitHub http.Handler
+	var configuredForges map[string]http.Handler
+	var entries []sessionEntry
+	if a != nil {
+		entries = d.sessionEntries(folderPath(a), id)
+		configuredForges = d.configuredProjectForgeMCP(a)
+		for i := range entries {
+			delete(configuredForges, entries[i].name)
+		}
+		projectRun := len(a.ProjectRunReceipts) != 0
+		folderOverrides := !projectRun && slices.ContainsFunc(entries, func(entry sessionEntry) bool {
+			return entry.name == "github" && entry.folder != nil && entry.project == nil
+		})
+		if !folderOverrides {
+			projectGitHub = d.projectGitHubMCP(a)
+			_, tools, _ := d.folderProject(folderPath(a))
+			if projectRun || slices.ContainsFunc(tools.Connectors, func(entry wire.ProjectConnector) bool {
+				return entry.Name == "github" && entry.Definition.Kind == "github"
+			}) {
+				entries = slices.DeleteFunc(entries, func(entry sessionEntry) bool { return entry.name == "github" })
+			}
+		}
+	}
 	d.dropAppTokens(id)
 	d.appMu.Lock()
 	if d.appTokens == nil {
 		d.appTokens = map[string]*appGrant{}
 	}
-	d.appTokens[token] = &appGrant{agent: id, movesItself: a != nil && runtimeCanMove(a.RuntimeID), sessions: map[string]chan struct{}{}}
+	d.appTokens[token] = &appGrant{agent: id, movesItself: a != nil && runtimeCanMove(a.RuntimeID), sessions: map[string]chan struct{}{},
+		projectGitHub: projectGitHub, configuredForges: configuredForges}
 	d.appMu.Unlock()
 	servers := []sdk.McpServer{{Http: &sdk.McpServerHttpInline{Name: appServerName, Type: "http",
 		Url:     "http://127.0.0.1:" + strconv.Itoa(port) + appToolsPath,
@@ -192,7 +220,17 @@ func (d *Daemon) mcpServersFor(id wire.UUID) []sdk.McpServer {
 	// hosted one swapped for its route on this endpoint (#488), and each http one with a
 	// secret that asks before use for its route through agentsd (#4120).
 	if a != nil {
-		entries := d.sessionEntries(folderPath(a), id)
+		for _, name := range slices.Sorted(maps.Keys(configuredForges)) {
+			servers = append(servers, sdk.McpServer{Http: &sdk.McpServerHttpInline{Name: name, Type: "http",
+				Url:     "http://127.0.0.1:" + strconv.Itoa(port) + configuredProjectForgeMCPPath + name,
+				Headers: []sdk.HttpHeader{{Name: "Authorization", Value: "Bearer " + token}}}})
+		}
+		if projectGitHub != nil {
+			servers = append(servers, sdk.McpServer{Http: &sdk.McpServerHttpInline{
+				Name: "github", Type: "http", Url: "http://127.0.0.1:" + strconv.Itoa(port) + projectGitHubMCPPath,
+				Headers: []sdk.HttpHeader{{Name: "Authorization", Value: "Bearer " + token}},
+			}})
+		}
 		d.noteStartSecrets(id, entries)
 		entries = d.secretProxySwapped(entries, port, token, id)
 		servers = append(servers, d.hostedSwapped(entries, port, token, a.RuntimeID)...)
@@ -251,6 +289,14 @@ func (d *Daemon) serveAppTools(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasPrefix(r.URL.Path, secretProxyPathPrefix) {
 		d.serveSecretProxy(w, r)
+		return
+	}
+	if r.URL.Path == projectGitHubMCPPath {
+		d.serveProjectGitHubMCP(w, r)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, configuredProjectForgeMCPPath) {
+		d.serveConfiguredProjectForgeMCP(w, r)
 		return
 	}
 	if r.URL.Path == githubCredentialPath {

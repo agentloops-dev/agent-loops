@@ -265,6 +265,20 @@ func issueEvents() []event {
 
 func eventNamed(name string) (event, bool) { return mcpevents.Named(events, name) }
 
+func betaOpenedEvent() event {
+	beta, _ := eventNamed("pr.opened")
+	beta.Description = "An eligible repository pull request is open and ready for review. The event carries its GitHub IDs."
+	beta.Input = slices.DeleteFunc(slices.Clone(beta.Input), func(p property) bool { return p.Name == "anyone" || p.Name == "mine" })
+	beta.Payload = map[string]any{
+		"type":       "object",
+		"properties": map[string]any{"repositoryId": integer, "pullRequestId": integer, "number": integer},
+		"required":   []string{"repositoryId", "pullRequestId", "number"}, "additionalProperties": false,
+	}
+	return beta
+}
+
+func betaEventsList() map[string]any { return mcpevents.List([]event{betaOpenedEvent()}) }
+
 // EventNames is the events it declares, by name, in events/list's order.
 func EventNames() []string { return mcpevents.Names(events) }
 
@@ -353,6 +367,58 @@ func (s *Events) Poll(ctx context.Context, raw json.RawMessage) (map[string]any,
 	return s.pollRepo(ctx, &e, &a, p)
 }
 
+func (s *Events) pollBeta(ctx context.Context, raw json.RawMessage) (map[string]any, *rpcError) {
+	p, bad := mcpevents.ParseParams(raw)
+	if bad != nil {
+		return nil, bad
+	}
+	const name = "pr.opened"
+	if p.Name != name {
+		return nil, mcpevents.NoEvent(p.Name, []string{name})
+	}
+	e := betaOpenedEvent()
+	a, bad := check(e.Input, p.Arguments)
+	if bad != nil {
+		return nil, bad
+	}
+	maxAge, bad := mcpevents.ReplayAgeLimit(raw)
+	if bad != nil {
+		return nil, bad
+	}
+	if a.repo == "" {
+		repo, bad := s.defaultRepo(ctx)
+		if bad != nil {
+			return nil, bad
+		}
+		a.repo = repo
+	}
+	reply, bad := polls.Diff(name, "openedAt", p, func() string { return mcpevents.TimeString(s.now()) }, func() ([]mcpevents.State, error) {
+		pulls, err := s.GitHub.OpenPRs(ctx, a.repo)
+		var states []mcpevents.State
+		for i := range pulls {
+			pr := &pulls[i]
+			if pr.ProjectOccurrence == nil || !a.wantsPR(pr.PR.Number) ||
+				(a.branch != "" && pr.PR.Branch != a.branch) || !a.closesOne(&pr.PR) {
+				continue
+			}
+			states = append(states, mcpevents.State{ID: pr.ProjectOccurrence.EventId, Number: pr.PR.Number,
+				On: new(true), Occurrence: pr.ProjectOccurrence})
+		}
+		return states, err
+	})
+	if bad == nil && maxAge != nil {
+		const ageLimit = historyDays * 24 * time.Hour
+		cutoff := s.now().Add(-time.Duration(min(*maxAge, ageLimit.Milliseconds())) * time.Millisecond)
+		items := reply["events"].([]any)
+		kept := slices.DeleteFunc(items, func(item any) bool {
+			stamp, _ := time.Parse(time.RFC3339Nano, item.(*wire.MCPOccurrence).Timestamp)
+			return stamp.Before(cutoff)
+		})
+		reply["truncated"], reply["events"] = len(kept) != len(items), kept
+	}
+	return reply, bad
+}
+
 func (s *Events) pollRepo(ctx context.Context, e *event, a *args, p pollParams) (map[string]any, *rpcError) {
 	yours, bad := s.yoursFor(ctx, e.Name, a)
 	if bad != nil {
@@ -424,7 +490,8 @@ func (s *Events) states(ctx context.Context, name string, a *args, p pollParams,
 // reviewRequestedStates is review.requested's states: the PRs that ask the owner's review.
 func reviewRequestedStates(yours *Yours) []state {
 	var out []state //nolint:prealloc // Keep the result nil when there are no entries.
-	for _, r := range yours.Reviews {
+	for i := range yours.Reviews {
+		r := &yours.Reviews[i]
 		j := r.PR.json()
 		j["author"] = r.Author
 		out = append(out, state{pr: r.PR, on: new(true), json: j})
@@ -478,7 +545,8 @@ func (s *Events) blockedStates(ctx context.Context, name string, a *args, yours 
 func (s *Events) openedStates(ctx context.Context, a *args) ([]state, error) {
 	prs, err := s.GitHub.OpenPRs(ctx, a.repo)
 	var out []state
-	for _, o := range prs {
+	for i := range prs {
+		o := &prs[i]
 		if !a.anyone && !o.Trusted {
 			continue
 		}

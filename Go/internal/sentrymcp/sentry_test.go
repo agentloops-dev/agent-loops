@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -332,8 +331,7 @@ func TestTheFrontOffersTheEvents(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	f := newFakeSentry(t)
-	front := &Front{Events: &Events{Account: f.account()}, Upstream: NewServer("test"), Version: "test",
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	front := NewFront("test", &Events{Account: f.account()}, NewServer("test"))
 	clientIn, frontOut := io.Pipe()
 	frontIn, clientOut := io.Pipe()
 	go func() { _ = front.Serve(ctx, frontIn, frontOut); _ = frontOut.Close() }()

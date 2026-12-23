@@ -7,6 +7,7 @@ import type { Store } from "./store";
 import { Capability } from "../protocol/capabilities.generated";
 import { CallFailed } from "../wire/link";
 import { describe } from "./errors";
+import { projectForge } from "./projectForge";
 import { hostAnswers } from "./capabilities";
 import { keepWork, keptWorkRead, queryKey, workCache, type WorkAnswer, type WorkQuery } from "./workCache";
 import { mark } from "./marks";
@@ -67,6 +68,7 @@ export interface WorkListState {
   readAt: Signal<number | undefined>;
   /** What the rows on screen were read for, without Refresh (`copyAsk`): the copy is drawn only for another. */
   shownFor: string | undefined;
+  projectRouted: boolean;
 }
 
 /** The lineage figures a list keeps in Work's cache (#6356), beside its items: Releases' whole list, and the figures an
@@ -87,7 +89,7 @@ export function workList(kind: WorkKind): WorkListState {
     l = {
       kind, filter: signal(kept.filter), projects: signal([]), sort: signal<WorkSort>(kept.sort), lists: signal(null), loading: signal(false), lineage: signal([]),
       lineageCursor: signal(undefined), problem: signal(null), more: signal(false), moreFailed: signal(null), asked: signal(0), opened: signal(undefined),
-      read: undefined, readAsked: 0, fromDevice: signal(false), readAt: signal(undefined), shownFor: undefined,
+      read: undefined, readAsked: 0, fromDevice: signal(false), readAt: signal(undefined), shownFor: undefined, projectRouted: false,
     };
     lists.set(kind, l);
     const { filter, sort } = l;
@@ -173,7 +175,8 @@ export function askKey(store: Store, l: WorkListState): string {
   const hosts = listHosts(store, board).map((h) => h.id);
   // With the link's key (#7056): a list read before the link was open, or before this browser was in its lock, is read
   // again when it is, and the rows read before stay until it answers.
-  return [forgeState(state), board, nodesSort(l), forgeSort(l), hosts.join(","), forgeFolders(store, hosts), l.asked.value, store.readsUp.value].join("|");
+  return [forgeState(state), board, nodesSort(l), forgeSort(l), hosts.join(","), forgeFolders(store, hosts),
+    l.asked.value, store.readsUp.value, store.shownProject?.value].join("|");
 }
 
 /** The machines' live folders, as the page knows them (#6152): a list read before a folder was added is read again when
@@ -262,14 +265,14 @@ export const forgeSort = (l: WorkListState): WorkQuery["sort"] => l.sort.peek() 
 
 /** What an issue or PR list asks the forge, and Work's cache keeps the answer under (#6356): the label, the assignee, the
  * words and the project narrow the kept answer on the page. */
-export function cacheQuery(l: WorkListState): WorkQuery {
+export function cacheQuery(l: WorkListState, project?: string): WorkQuery {
   const { state, board } = l.filter.peek();
-  return { kind: l.kind === "pr" ? "pr" : "issue", state: forgeState(state), board: board || undefined, sort: forgeSort(l) };
+  return { kind: l.kind === "pr" ? "pr" : "issue", state: forgeState(state), board: board || undefined, sort: forgeSort(l), project };
 }
 
 /** What a list's answer is kept under (#4930, #6356): the cache's query, or Releases' kind and sort. */
-export function copyAsk(l: WorkListState): string {
-  return fromForge(l.kind) ? queryKey(cacheQuery(l)) : [l.kind, nodesSort(l)].join("|");
+export function copyAsk(l: WorkListState, project?: string): string {
+  return fromForge(l.kind) ? queryKey(cacheQuery(l, project)) : [l.kind, nodesSort(l), ...(project ? [project] : [])].join("|");
 }
 
 /** The kept answer on screen: the machines asked now, in their order, each with its kept pages. */
@@ -283,16 +286,17 @@ function shownAnswer(answer: WorkAnswer, hosts: readonly string[]): HostList[] {
 /** Draws the answer this device kept for what is asked, with no call, unless rows read for it are on screen (#4930,
  * #6356): each machine's kept pages, and the lineage figures. */
 export async function drawKept(store: Store, l: WorkListState): Promise<boolean> {
-  const wanted = copyAsk(l);
+  const project = store.shownProject?.value;
+  const wanted = copyAsk(l, project);
   if (l.shownFor === wanted) return false;
   const cache = workCache();
   if (!cache) return false;
   const hosts = listHosts(store, l.filter.peek().board).map((h) => h.id);
   const [answer, figures] = await Promise.all([
-    fromForge(l.kind) ? cache.answer(cacheQuery(l), hosts) : Promise.resolve(undefined),
+    fromForge(l.kind) ? cache.answer(cacheQuery(l, project), hosts) : Promise.resolve(undefined),
     keptWorkRead<KeptLineage>("lineage", wanted),
   ]);
-  if (copyAsk(l) !== wanted || l.shownFor === wanted) return false;
+  if (copyAsk(l, store.shownProject?.value) !== wanted || l.shownFor === wanted) return false;
   if (fromForge(l.kind) ? !answer : !figures) return false;
   l.readAt.value = answer?.read ?? figures?.at;
   l.lineage.value = figures?.value.lineage ?? [];
@@ -336,21 +340,19 @@ export async function loadList(store: Store, l: WorkListState): Promise<void> {
   l.read = mine;
   l.readAsked = l.asked.peek();
   const current = () => l.read === mine;
-  const wanted = copyAsk(l);
+  const project = store.shownProject?.value;
+  const wanted = copyAsk(l, project);
   mark("work-list-read");
   const { kind } = l;
   const sort = nodesSort(l);
   const { state, board } = l.filter.peek();
   const hosts = listHosts(store, board);
-  const query = cacheQuery(l);
+  const query = cacheQuery(l, project);
   l.loading.value = true;
   l.problem.value = null;
   l.moreFailed.value = null;
+  if (l.projectRouted) l.lists.value = null;
   try {
-    await drawKept(store, l);
-    if (!current()) return;
-    // The rows read before stay until the new ones come (#4392): a first read shows placeholders, a refresh the rows.
-    const before = l.lists.peek() ?? [];
     // The lineage figures and the rows side by side: the figures do not hold up the rows (#6358). A control plane that does
     // not list nodes gives none.
     const lineage = readLineage(store, kind, sort).catch((e: unknown) => {
@@ -358,6 +360,7 @@ export async function loadList(store: Store, l: WorkListState): Promise<void> {
       return { nodes: [] as ReportNode[], cursor: undefined, failed: true };
     });
     if (!fromForge(kind)) {
+      await drawKept(store, l);
       const known = await lineage;
       if (!current()) return;
       l.lineage.value = known.nodes; l.lineageCursor.value = known.cursor; l.lists.value = [];
@@ -365,6 +368,30 @@ export async function loadList(store: Store, l: WorkListState): Promise<void> {
       if (!l.problem.peek()) keepWork("lineage", wanted, { lineage: known.nodes, lineageCursor: known.cursor } satisfies KeptLineage);
       return;
     }
+    const projectList = await projectForge(store, "forge/projectList",
+      forgeListAllRequest(kind, forgeState(state), board, undefined, query.sort, fresh));
+    if (!current()) return;
+    if (projectList) {
+      const hosts = projectList.lists.map((list) => list.machine);
+      const known = await lineage;
+      if (!current()) return;
+      l.projectRouted = true;
+      l.lists.value = hostListsOf(projectList, hosts, []);
+      l.shownFor = wanted;
+      l.fromDevice.value = false;
+      l.readAt.value = listReadAt(projectList, Date.now());
+      l.lineage.value = known.nodes;
+      l.lineageCursor.value = known.cursor;
+      return;
+    }
+    if (l.projectRouted) {
+      l.projectRouted = false;
+      l.lists.value = null;
+      l.shownFor = undefined;
+    }
+    await drawKept(store, l);
+    if (!current()) return;
+    const before = l.lists.peek() ?? [];
     // The machines' lists in one call to the control plane (#5592), which waits for a slow machine at most 5 s; the first
     // machine that answers for a forge is enough (#5449). The rows read before stay until it answers. Each repo is asked
     // once (#6641): a machine that reads only what others read is left out, named in no page, unless one asked fails, when
@@ -407,6 +434,13 @@ export async function loadList(store: Store, l: WorkListState): Promise<void> {
     l.lineage.value = known.nodes;
     l.lineageCursor.value = known.cursor;
     if (!("failed" in known)) keepWork("lineage", wanted, { lineage: known.nodes, lineageCursor: known.cursor } satisfies KeptLineage);
+  } catch (e) {
+    if (current()) {
+      l.lists.value = [];
+      l.shownFor = undefined;
+      l.fromDevice.value = false;
+      l.problem.value = describe(e);
+    }
   } finally {
     if (current()) l.loading.value = false;
   }
@@ -422,12 +456,19 @@ export async function loadMore(store: Store, l: WorkListState): Promise<void> {
   try {
     if (fromForge(l.kind)) {
       const { state, board } = l.filter.peek();
-      const query = cacheQuery(l);
+      const query = cacheQuery(l, store.shownProject?.value);
       const had = l.lists.peek() ?? [];
       const pages = had.flatMap((h) => h.cursor ? [{ host: h.host, cursor: h.cursor }] : []);
       // Each machine's next page in one call to the control plane (#5592). A forge or a machine that could not read its next
       // page says so: the rows and the cursor stay, so Try again reads it again.
-      const all = await store.link.call("forge/listAll", forgeListAllRequest(l.kind, forgeState(state), board, pages, query.sort));
+      const request = forgeListAllRequest(l.kind, forgeState(state), board, pages, query.sort);
+      const routed = await projectForge(store, "forge/projectList", request);
+      if (l.projectRouted && !routed) {
+        l.lists.value = [];
+        l.problem.value = "Refresh Work to read the project's current source.";
+        return;
+      }
+      const all = routed ?? await store.link.call("forge/listAll", request);
       const got = new Map(all.lists.map((m) => [m.machine as string, m.list]));
       const failed: string[] = all.unreached.length > 0 ? [`${all.unreached.map((u) => u.machineName).join(", ")}: ${notAnswered}`] : [];
       l.lists.value = had.map((h) => {
@@ -437,7 +478,7 @@ export async function loadMore(store: Store, l: WorkListState): Promise<void> {
           failed.push(...next.errors!.map((e) => e.message));
           return h;
         }
-        if (h.pages !== undefined) void workCache()?.keepPage(query, h.host, h.pages, next);
+        if (!routed && h.pages !== undefined) void workCache()?.keepPage(query, h.host, h.pages, next);
         return { ...h, items: [...h.items, ...next.items], cursor: next.cursor, errors: next.errors ?? [], forges: joinForges(h.forges, next.forges),
           pages: h.pages === undefined ? undefined : h.pages + 1 };
       });
@@ -448,6 +489,7 @@ export async function loadMore(store: Store, l: WorkListState): Promise<void> {
       l.lineageCursor.value = next.cursor;
     }
   } catch (e) {
+    if (l.projectRouted) l.lists.value = [];
     l.moreFailed.value = describe(e);
   } finally {
     l.more.value = false;

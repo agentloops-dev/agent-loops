@@ -143,8 +143,9 @@ type live struct {
 }
 
 type pendingPermission struct {
-	req    wire.PermissionRequest
-	answer chan string
+	req           wire.PermissionRequest
+	answer        chan string
+	requirePerson bool
 	// by is the session that answered it with answer_permission (#5440); nil for the
 	// person. taken is set by the first answer, so a second one never names itself.
 	by    *permissionAnswerer
@@ -340,6 +341,27 @@ type startedBy struct {
 	replaces *wire.Agent
 	// actor is the person whose call started it, when one did (#1751).
 	actor *wire.AuditActor
+	// identity records the reservation for a start sent by the control plane.
+	identity *reservedStartIdentity
+}
+
+type reservedStartIdentity struct {
+	id         *wire.UUID
+	projectRun *projectRunStart
+}
+
+func (by startedBy) reservedID() *wire.UUID {
+	if by.identity == nil {
+		return nil
+	}
+	return by.identity.id
+}
+
+func (by startedBy) projectRun() *projectRunStart {
+	if by.identity == nil {
+		return nil
+	}
+	return by.identity.projectRun
 }
 
 func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) { //nolint:gocritic // hugeParam: the function is used as a value of this type
@@ -422,6 +444,15 @@ func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, p
 	t := now()
 	a := d.newStartedAgent(&r, by, path, options, pick, client, t)
 	a.StartedByWorkflow = workflow
+	projectRun := by.projectRun()
+	if by.pending != nil && by.pending.ProjectRun != nil {
+		projectRun = by.pending.ProjectRun
+	}
+	if projectRun != nil {
+		a.StartedByWorkflow = &projectRun.Workflow
+		a.StartedByRun = &projectRun.LocalID
+		a.ProjectRunReceipts = map[string]wire.ProjectDeliveryScope{projectRun.ID: projectRun.Scope}
+	}
 	a.Worktree = wt
 	// An attached owned document is checked out in the final folder before the session
 	// is saved (#7995); the Brief names it once it is there.
@@ -587,6 +618,9 @@ func (d *Daemon) newStartedAgent(r *wire.StartRequest, by startedBy, path string
 		CreatedAt: t, LastActivityAt: t, MadeInRoot: &d.Store.RootID, StartRequestID: r.RequestID,
 		StartedByAgent: by.agent, SandboxOverride: r.Sandbox, AutopilotLane: r.AutopilotLane, AccountID: r.AccountID,
 		Auto: pick, ClientPermission: client, PrioritySet: r.Priority,
+	}
+	if id := by.reservedID(); id != nil {
+		a.ID = *id
 	}
 	// Start from what was asked for, or Auto's pick: OpenCode's Ask and Approve for me cells
 	// set the same native options, and without this the first match would always win (#6822).
@@ -2114,19 +2148,29 @@ func isAppToolTitle(title string) bool {
 // Permission asks the person, as a card, and waits for the answer: the option chosen, or
 // "" when the turn was stopped.
 func (l *live) Permission(ctx context.Context, p sdk.RequestPermissionRequest) string { //nolint:gocritic // hugeParam: the interface sets this signature
+	return l.requestPermission(ctx, &p, false)
+}
+
+func (l *live) requestPermission(ctx context.Context, p *sdk.RequestPermissionRequest, connectorAsk bool) string {
 	d := l.d
 	l.noteFirstOutput()
-	l.waitForToolCall(string(p.ToolCall.ToolCallId), 500*time.Millisecond)
+	if !connectorAsk {
+		l.waitForToolCall(string(p.ToolCall.ToolCallId), 500*time.Millisecond)
+	}
 	req := wire.PermissionRequest{ID: store.NewUUID(), AgentID: l.id, ToolCall: toolCall(p.ToolCall), AskedAt: now(),
 		Options: []wire.PermissionOption{}}
 	for _, o := range p.Options {
 		req.Options = append(req.Options, wire.PermissionOption{OptionID: string(o.OptionId), Name: o.Name, Kind: wire.PermissionOptionKind(o.Kind)})
 	}
-	if option, ok := l.permissionAnswerWithoutCard(&req); ok {
+	if connectorAsk {
+		if d.isBot() {
+			return l.refuseForBot(&req)
+		}
+	} else if option, ok := l.permissionAnswerWithoutCard(&req); ok {
 		return option
 	}
 	permissionStep(l, "asked")
-	pp := &pendingPermission{req: req, answer: make(chan string, 1)}
+	pp := &pendingPermission{req: req, answer: make(chan string, 1), requirePerson: connectorAsk}
 	l.mu.Lock()
 	if l.stopCame {
 		// The stop came first (#9724): it found no card to answer, so the answer is its
@@ -2338,6 +2382,9 @@ func (l *live) answerAs(permissionID wire.UUID, option string, by *permissionAns
 	}
 	for _, o := range pp.req.Options {
 		if o.OptionID == option {
+			if by != nil && pp.requirePerson && o.Kind == wire.PermissionOptionKindAllowOnce {
+				return false
+			}
 			if pp.taken {
 				return by == nil // the person's second tap is no error
 			}

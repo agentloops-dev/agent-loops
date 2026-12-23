@@ -11,6 +11,7 @@ import (
 	"github.com/emersion/go-imap/v2"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/eventglob"
+	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 )
 
 // poll is one events/poll; cursor "" is the first.
@@ -353,4 +354,30 @@ func TestAMailWithoutOneFromNamesNoOne(t *testing.T) {
 	if events, _ := mustPoll(t, s, map[string]any{"from": "noreply@github.com"}, fromCursor); len(events) != 0 {
 		t.Fatalf("from filter: %v", events)
 	}
+}
+
+func TestEmailPollReportsTruncatedMailboxHistory(t *testing.T) {
+	f := newFakeMail(t, nil)
+	s := &Events{Mailbox: f.mailbox()}
+	args := map[string]any{"folder": "INBOX"}
+	_, start := mustPoll(t, s, args, "")
+	var old cursor
+	if !mcpevents.DecodeCursor(mustEmailJSON(start), &old) || len(old.Places) != 1 {
+		t.Fatal("first poll produced no folder cursor")
+	}
+	old.Places[0].Validity++
+	reply, err := s.pollBeta(t.Context(), mustEmailJSON(map[string]any{"name": EventName, "arguments": args, "cursor": old.encoded()}))
+	if err != nil || reply["truncated"] != true || len(reply["events"].([]any)) != 0 || reply["cursor"] != start {
+		t.Fatalf("poll after UIDVALIDITY changed: %v, %v", reply, err)
+	}
+	f.deliver("INBOX", plain("a@example.com", fakeUser, "Old receipt", "Text"))
+	reply, err = s.pollBeta(t.Context(), mustEmailJSON(map[string]any{"name": EventName, "arguments": args, "cursor": start, "maxAgeMs": 0}))
+	if err != nil || reply["truncated"] != true || len(reply["events"].([]any)) != 0 || reply["cursor"] == start {
+		t.Fatalf("poll at the replay age limit: %v, %v", reply, err)
+	}
+}
+
+func mustEmailJSON(value any) json.RawMessage {
+	raw, _ := json.Marshal(value)
+	return raw
 }

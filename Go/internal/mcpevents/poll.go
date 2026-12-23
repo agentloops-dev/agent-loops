@@ -30,6 +30,17 @@ func ParseParams(raw json.RawMessage) (Params, *Error) {
 	return p, nil
 }
 
+// ReplayAgeLimit reads the optional replay window for an Events Beta poll.
+func ReplayAgeLimit(raw json.RawMessage) (*int64, *Error) {
+	var options struct {
+		MaxAgeMs *int64 `json:"maxAgeMs"`
+	}
+	if err := json.Unmarshal(raw, &options); err != nil || options.MaxAgeMs != nil && *options.MaxAgeMs < 0 {
+		return nil, InvalidParams("maxAgeMs must be zero or greater")
+	}
+	return options.MaxAgeMs, nil
+}
+
 // FirstPoll is whether the poll has no cursor.
 func (p Params) FirstPoll() bool { return len(p.Cursor) == 0 || string(p.Cursor) == "null" }
 
@@ -253,6 +264,9 @@ type State struct {
 	// the key, as a state can come on again.
 	Subject wire.Ref
 	Key     string
+	// Occurrence is the provider's stable event, when polling and another
+	// delivery route use the same identity.
+	Occurrence *wire.MCPOccurrence
 }
 
 // Diff is events/poll of the event name by a state's diff: one event for each state that is
@@ -282,25 +296,32 @@ func (pl Poller) Diff(name, key string, p Params, now func() string, states func
 		was[id] = true
 	}
 	var still, fresh []State
-	for _, st := range all {
+	for i := range all {
+		st := &all[i]
 		on := (st.On != nil && *st.On) || (st.On == nil && was[st.ID])
 		switch {
 		case on && was[st.ID]:
-			still = append(still, st)
+			still = append(still, *st)
 		case on:
-			fresh = append(fresh, st)
+			fresh = append(fresh, *st)
 		}
 	}
 	sort.SliceStable(fresh, func(i, j int) bool { return fresh[i].Number < fresh[j].Number })
 	taken := fresh[:min(limit, len(fresh))]
 	at := now()
 	ids := []string{}
-	for _, st := range append(still, taken...) {
-		ids = append(ids, st.ID)
+	still = append(still, taken...)
+	for i := range still {
+		ids = append(ids, still[i].ID)
 	}
 	out := []any{}
 	if !first {
-		for _, t := range taken {
+		for i := range taken {
+			t := &taken[i]
+			if t.Occurrence != nil {
+				out = append(out, t.Occurrence)
+				continue
+			}
 			data := map[string]any{key: at}
 			for k, v := range t.Data {
 				data[k] = v

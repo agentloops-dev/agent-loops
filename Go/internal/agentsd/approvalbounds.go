@@ -140,7 +140,14 @@ func (d *Daemon) sweepMCPApprovals(gone func(string) bool, now time.Time) {
 	if d.mcpApprovals == nil {
 		return
 	}
-	connectors := &connectorsThere{files: d.mcpFileNames(), worktrees: map[string][]string{}}
+	connectors := &connectorsThere{files: d.mcpFileNames(), worktrees: map[string][]string{}, projects: map[string]bool{}}
+	d.projectToolsMu.Lock()
+	for project, tools := range d.projectToolsLocked() {
+		for i := range tools.Connectors {
+			connectors.projects[projectMCPApprovalKey(project, tools.Connectors[i].Name)] = true
+		}
+	}
+	d.projectToolsMu.Unlock()
 	was := d.mcpGoneLocked()
 	marks := map[string]wire.Date{}
 	changed := false
@@ -173,9 +180,13 @@ func (d *Daemon) sweepMCPApprovals(gone func(string) bool, now time.Time) {
 type connectorsThere struct {
 	files     *mcpFileNames
 	worktrees map[string][]string
+	projects  map[string]bool
 }
 
 func (c *connectorsThere) has(part, key string) bool {
+	if strings.HasPrefix(key, projectMCPApprovalPrefix) {
+		return c.projects[key]
+	}
 	scope, rest, ok := strings.Cut(key, "|")
 	if !ok {
 		return true

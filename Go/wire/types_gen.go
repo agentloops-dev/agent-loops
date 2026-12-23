@@ -309,6 +309,9 @@ type Agent struct {
 
 	StartRequestID *UUID `json:"startRequestID,omitzero"`
 
+	// Project run IDs recorded with a session start or prompt enqueue.
+	ProjectRunReceipts map[string]ProjectDeliveryScope `json:"projectRunReceipts,omitzero"`
+
 	// Historical persona identifier. New starts ignore it.
 	Persona *string `json:"persona,omitzero"`
 
@@ -4627,6 +4630,120 @@ type ConnectionsListAll struct {
 	NotAsked int64 `json:"notAsked"`
 }
 
+// The identity resolved from the authenticated connection, session or run.
+type ConnectorActionCaller struct {
+	Scope ProjectDeliveryScope `json:"scope"`
+
+	Kind string `json:"kind"`
+
+	ID string `json:"id"`
+
+	Person string `json:"person"`
+
+	Run *string `json:"run,omitzero"`
+}
+
+// Check the current grant at the executing machine before a project connector call.
+type ConnectorActionCheck struct {
+	Project string `json:"project"`
+
+	Connector string `json:"connector"`
+
+	Revision int64 `json:"revision"`
+
+	Action ConnectorActionUse `json:"action"`
+
+	Containers []string `json:"containers"`
+}
+
+// An active provider destination available when creating a project action grant.
+type ConnectorActionDestination struct {
+	Label string `json:"label"`
+
+	Connector string `json:"connector"`
+
+	Connection string `json:"connection"`
+
+	Revision int64 `json:"revision"`
+
+	Target ConnectorActionTarget `json:"target"`
+}
+
+// An owner-approved grant for a caller, connection revision and resolved action target.
+type ConnectorActionGrant struct {
+	ID string `json:"id"`
+
+	Connector string `json:"connector"`
+
+	Connection string `json:"connection"`
+
+	Revision int64 `json:"revision"`
+
+	Caller ConnectorActionCaller `json:"caller"`
+
+	Operation ConnectorActionOperation `json:"operation"`
+
+	Target ConnectorActionTarget `json:"target"`
+
+	Level ConnectorToolLevel `json:"level"`
+
+	Expires *Date `json:"expires,omitzero"`
+}
+
+// Create an immutable connector grant, or revoke it by omitting grant.
+type ConnectorActionGrantSet struct {
+	Project string `json:"project"`
+
+	ID string `json:"id"`
+
+	Revision int64 `json:"revision"`
+
+	Grant *ConnectorActionGrant `json:"grant,omitzero"`
+}
+
+type ConnectorActionGrants struct {
+	Revision int64 `json:"revision"`
+
+	Grants []ConnectorActionGrant `json:"grants"`
+
+	Scope *ProjectDeliveryScope `json:"scope,omitzero"`
+
+	Person *string `json:"person,omitzero"`
+
+	Destinations []ConnectorActionDestination `json:"destinations,omitzero"`
+}
+
+// The provider operation resolved by the connector from the requested action.
+type ConnectorActionOperation struct {
+	Name string `json:"name"`
+
+	Writes bool `json:"writes"`
+}
+
+// The provider account and destination, resolved to identifiers from the active connection.
+type ConnectorActionTarget struct {
+	Provider string `json:"provider"`
+
+	Account string `json:"account"`
+
+	Container string `json:"container"`
+
+	Item *string `json:"item,omitzero"`
+}
+
+// A connector call described by its authenticated machine. The control plane derives its project, person and provider account from the machine and route.
+type ConnectorActionUse struct {
+	Kind string `json:"kind"`
+
+	ID string `json:"id"`
+
+	Run *string `json:"run,omitzero"`
+
+	Operation ConnectorActionOperation `json:"operation"`
+
+	Item *string `json:"item,omitzero"`
+}
+
 // A GitHub Codespace for a folder's repository (#1591).
 type ConnectorCodespace struct {
 	ID string `json:"id"`
@@ -4735,6 +4852,9 @@ type ConnectorSetup struct {
 
 	// Slots that read or were skipped, of the four.
 	Done int64 `json:"done"`
+
+	// States of this project's connectors on the folder's machine.
+	ProjectConnectors []ProjectConnectorHealth `json:"projectConnectors,omitzero"`
 
 	// The folder's project id (#2669), whose owner or an admin sets Tasks, Code review and CI for every folder in it. Absent when the folder is in no project.
 	Project *string `json:"project,omitzero"`
@@ -8070,6 +8190,9 @@ type ForgeItem struct {
 type ForgeItemDetail struct {
 	Item ForgeItem `json:"item"`
 
+	// The machine that read this item using the project's verified connection.
+	Executor *MachineRef `json:"executor,omitzero"`
+
 	Viewer *string `json:"viewer,omitzero"`
 
 	Body string `json:"body"`
@@ -8455,6 +8578,21 @@ type ForgeProgress struct {
 	Total int64 `json:"total"`
 }
 
+// A request from the control plane to the machine that can use the project's verified GitHub App.
+type ForgeProjectExecute struct {
+	Project string `json:"project"`
+
+	Repository string `json:"repository"`
+
+	Operation string `json:"operation"`
+
+	Person *string `json:"person,omitzero"`
+
+	Target *ConnectorActionTarget `json:"target,omitzero"`
+
+	Request JSONValue `json:"request"`
+}
+
 // A release on a forge (#4426). node is its lineage node (kind release, ref <forge>:<repo>/release/<tag>), which forge/release reads and lineage keys its cost by. repo is the repo as the forge names it, and folder a folder on it. latest is the repo's newest published release that is neither a draft nor a pre-release. publishedAt is absent on a draft; author and authorAvatar when the forge says them; assets is how many files it has.
 type ForgeRelease struct {
 	Node LineageNode `json:"node"`
@@ -8633,6 +8771,80 @@ type FoundFolder struct {
 	IsRepository bool `json:"isRepository"`
 
 	IsFolder bool `json:"isFolder"`
+}
+
+// Check the verified repository route for a project on this machine.
+type GitHubPlatformAccess struct {
+	ProjectId string `json:"projectId"`
+
+	Hook string `json:"hook"`
+
+	Repository int64 `json:"repository"`
+
+	Action *ConnectorActionUse `json:"action,omitzero"`
+}
+
+// The registered App's public install link.
+type GitHubPlatformApp struct {
+	InstallUrl string `json:"installUrl"`
+}
+
+// The organisation name and the web page origin for the manifest return.
+type GitHubPlatformCreate struct {
+	Organisation string `json:"organisation"`
+
+	Origin string `json:"origin"`
+}
+
+// Connect a verified repository in the App's installation to this project.
+type GitHubPlatformInstall struct {
+	ProjectId string `json:"projectId"`
+
+	Repository string `json:"repository"`
+}
+
+// A verified GitHub App installation from its administrator's machine. This request carries the inbound webhook secret.
+type GitHubPlatformRegister struct {
+	Hook string `json:"hook"`
+
+	App int64 `json:"app"`
+
+	Installation int64 `json:"installation"`
+
+	Owner int64 `json:"owner"`
+
+	Repositories []int64 `json:"repositories"`
+
+	WebhookSecret string `json:"webhookSecret"`
+
+	ProjectId string `json:"projectId"`
+
+	Repository int64 `json:"repository"`
+
+	RepositoryName string `json:"repositoryName"`
+}
+
+// The verified source topic registered for this project.
+type GitHubPlatformRoute struct {
+	TopicId string `json:"topicId"`
+
+	Target *ConnectorActionTarget `json:"target,omitzero"`
+
+	Level *ConnectorToolLevel `json:"level,omitzero"`
+}
+
+// A control-plane webhook address for a new GitHub App.
+type GitHubPlatformSetup struct {
+	Hook string `json:"hook"`
+
+	WebhookUrl string `json:"webhookUrl"`
+}
+
+// The local GitHub App install address and the project's verified repository route, when available.
+type GitHubPlatformStatus struct {
+	InstallUrl *string `json:"installUrl,omitzero"`
+
+	TopicId *string `json:"topicId,omitzero"`
 }
 
 // The trailer block for a commit or a squash message (#6365), in order, one "Key: value" line each; empty when the rule turns every trailer off.
@@ -10520,6 +10732,18 @@ type MCPListRequest struct {
 	Project *string `json:"project,omitzero"`
 
 	Destination SkillDestination `json:"destination"`
+}
+
+// An MCP event occurrence. Project delivery carries safe reference data.
+type MCPOccurrence struct {
+	// The stable occurrence ID.
+	EventId string `json:"eventId"`
+
+	Name string `json:"name"`
+
+	Timestamp string `json:"timestamp"`
+
+	Data map[string]JSONValue `json:"data"`
 }
 
 type MCPPreview struct {
@@ -14620,6 +14844,16 @@ type PlaneMoveRow struct {
 	Confirm *string `json:"confirm,omitzero"`
 }
 
+type PlatformWebhookRoute struct {
+	TopicId string `json:"topicId"`
+}
+
+type PlatformWebhookSetup struct {
+	Hook string `json:"hook"`
+
+	WebhookUrl string `json:"webhookUrl"`
+}
+
 type PluginApproveRequest struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
@@ -15214,6 +15448,228 @@ type ProjectBoardsSet struct {
 	Boards []ProjectBoard `json:"boards"`
 }
 
+// Reserve a project question before posting. Confirm the provider's message and thread after posting.
+type ProjectChatQuestionPost struct {
+	Scope ProjectDeliveryScope `json:"scope"`
+
+	TopicId VerifiedEventTopicId `json:"topicId"`
+
+	Connector string `json:"connector"`
+
+	Provider string `json:"provider"`
+
+	Revision int64 `json:"revision"`
+
+	Question ProjectChatQuestionWait `json:"question"`
+
+	Caller ConnectorActionUse `json:"caller"`
+
+	Space string `json:"space"`
+
+	Thread *string `json:"thread,omitzero"`
+
+	Message *string `json:"message,omitzero"`
+
+	Options []string `json:"options"`
+}
+
+type ProjectChatQuestionWait struct {
+	ID string `json:"id"`
+
+	Session UUID `json:"session"`
+}
+
+// A project connector at one revision. A machine approves the current revision before use.
+type ProjectConnector struct {
+	Name string `json:"name"`
+
+	Revision int64 `json:"revision"`
+
+	Definition ProjectConnectorDefinition `json:"definition"`
+
+	TopicId *VerifiedEventTopicId `json:"topicId,omitzero"`
+}
+
+// A project connector's non-secret settings. Credentials are names in the machine's secret store.
+type ProjectConnectorDefinition struct {
+	Kind string `json:"kind"`
+
+	Endpoint string `json:"endpoint"`
+
+	UserSecret string `json:"userSecret"`
+
+	PasswordSecret string `json:"passwordSecret"`
+
+	// Optional HTTPS server for a self-hosted forge.
+	Server *string `json:"server,omitzero"`
+
+	// Name of the local account email secret for a provider token that requires it.
+	IdentitySecret *string `json:"identitySecret,omitzero"`
+
+	// A dedicated Google Chat Pub/Sub subscription.
+	Subscription *string `json:"subscription,omitzero"`
+}
+
+// Status of a verified event source the project is authorised to see.
+type ProjectConnectorEventSource struct {
+	TopicId string `json:"topicId"`
+
+	Provider string `json:"provider"`
+
+	Label string `json:"label"`
+
+	Level string `json:"level"`
+
+	Owner string `json:"owner"`
+
+	// The polling leader or the registered message receiver, when present.
+	Machine *string `json:"machine,omitzero"`
+
+	State string `json:"state"`
+}
+
+// A project connector's approval and credential status on one machine.
+type ProjectConnectorHealth struct {
+	Name string `json:"name"`
+
+	State string `json:"state"`
+
+	MissingSecrets []string `json:"missingSecrets,omitzero"`
+}
+
+// Set a project connector. A revision of zero creates an entry. Omit the definition to remove it.
+type ProjectConnectorSet struct {
+	Project string `json:"project"`
+
+	Name string `json:"name"`
+
+	Revision int64 `json:"revision"`
+
+	Definition *ProjectConnectorDefinition `json:"definition,omitzero"`
+}
+
+type ProjectConnectors struct {
+	Connectors []ProjectConnector `json:"connectors"`
+
+	EventSources []ProjectConnectorEventSource `json:"eventSources,omitzero"`
+}
+
+// The organisation and project authority for the delivery.
+type ProjectDeliveryScope struct {
+	OrganisationId string `json:"organisationId"`
+
+	ProjectId string `json:"projectId"`
+}
+
+// A poll batch and its proposed checkpoint. Reuse the batch ID when retrying the same batch.
+type ProjectEventBatch struct {
+	Scope ProjectDeliveryScope `json:"scope"`
+
+	Source ProjectEventSource `json:"source"`
+
+	FolderId string `json:"folderId"`
+
+	Generation ProjectEventLeaseGeneration `json:"generation"`
+
+	BatchId string `json:"batchId"`
+
+	SubscriptionId string `json:"subscriptionId"`
+
+	Events []MCPOccurrence `json:"events"`
+
+	PreviousCursor *string `json:"previousCursor,omitzero"`
+
+	// The provider reported that it could not replay all events after the previous cursor.
+	Truncated *bool `json:"truncated,omitzero"`
+
+	Cursor *string `json:"cursor,omitzero"`
+}
+
+// The stable identity of the durably committed batch.
+type ProjectEventCommitResult struct {
+	BatchId string `json:"batchId"`
+}
+
+// An occurrence with its authorised destination and matching live waits.
+type ProjectEventDelivery struct {
+	Scope ProjectDeliveryScope `json:"scope"`
+
+	Source ProjectEventSource `json:"source"`
+
+	Occurrence MCPOccurrence `json:"occurrence"`
+
+	WaitIds []string `json:"waitIds"`
+}
+
+// A positive fencing generation that increases on each new grant and fits in a JSON safe integer.
+type ProjectEventLeaseGeneration int64
+
+// Acquire, renew or release the lease for an authenticated machine's registered folder.
+type ProjectEventLeaseRequest struct {
+	Scope ProjectDeliveryScope `json:"scope"`
+
+	FolderId string `json:"folderId"`
+
+	Release *bool `json:"release,omitzero"`
+
+	Generation *ProjectEventLeaseGeneration `json:"generation,omitzero"`
+}
+
+// The current grant. Include generation and expiry only when granted.
+type ProjectEventLeaseResult struct {
+	Granted bool `json:"granted"`
+
+	Generation *ProjectEventLeaseGeneration `json:"generation,omitzero"`
+
+	ExpiresAt *string `json:"expiresAt,omitzero"`
+}
+
+// An approved connector subscription and the cursor committed by its last poll.
+type ProjectEventPoll struct {
+	Connector string `json:"connector"`
+
+	Revision int64 `json:"revision"`
+
+	SubscriptionId string `json:"subscriptionId"`
+
+	// An event-specific subscription, when the connector offers several events.
+	Event *string `json:"event,omitzero"`
+
+	Source ProjectEventSource `json:"source"`
+
+	Cursor *string `json:"cursor,omitzero"`
+}
+
+type ProjectEventPolls struct {
+	Polls []ProjectEventPoll `json:"polls"`
+}
+
+// A stable topic from a verified connection.
+type ProjectEventSource struct {
+	ConnectionId string `json:"connectionId"`
+
+	TopicId VerifiedEventTopicId `json:"topicId"`
+}
+
+// The connected machine's complete project wait set.
+type ProjectEventSubscribe struct {
+	Waits []ProjectEventWait `json:"waits"`
+}
+
+// A live wait for an approved project source.
+type ProjectEventWait struct {
+	Scope ProjectDeliveryScope `json:"scope"`
+
+	TopicId VerifiedEventTopicId `json:"topicId"`
+
+	Name string `json:"name"`
+
+	WaitId string `json:"waitId"`
+
+	// The exact project question this session posted.
+	ChatQuestion *ProjectChatQuestionWait `json:"chatQuestion,omitzero"`
+}
+
 // A folder in a project (#2317), as its machine last reported it.
 type ProjectFolder struct {
 	Machine MachineRef `json:"machine"`
@@ -15376,6 +15832,9 @@ type ProjectSlotSet struct {
 
 // One project's slots, as a machine gets them (#2669).
 type ProjectTools struct {
+	// Connector definitions for the project's member machines, with secret names only.
+	Connectors []ProjectConnector `json:"connectors,omitzero"`
+
 	ID string `json:"id"`
 
 	Name string `json:"name"`
@@ -15463,6 +15922,71 @@ type ProjectUsageRequest struct {
 	Runtime *string `json:"runtime,omitzero"`
 
 	ExportCSV *bool `json:"exportCSV,omitzero"`
+}
+
+// The approved version and subscribed project event types of a workflow.
+type ProjectWorkflowRegistration struct {
+	WorkflowId string `json:"workflowId"`
+
+	Version string `json:"version"`
+
+	Triggers []ProjectWorkflowTrigger `json:"triggers"`
+}
+
+// Look up a run on the original execution target.
+type ProjectWorkflowRunLookup struct {
+	Scope ProjectDeliveryScope `json:"scope"`
+
+	RunId string `json:"runId"`
+}
+
+// The target's durable receipt. An unknown run supplies no session ID.
+type ProjectWorkflowRunReceipt struct {
+	RunId string `json:"runId"`
+
+	Status ProjectWorkflowRunStatus `json:"status"`
+
+	SessionId *string `json:"sessionId,omitzero"`
+}
+
+type ProjectWorkflowRunStatus string
+
+const ProjectWorkflowRunStatusStarted ProjectWorkflowRunStatus = "started"
+const ProjectWorkflowRunStatusCancelled ProjectWorkflowRunStatus = "cancelled"
+const ProjectWorkflowRunStatusUnknown ProjectWorkflowRunStatus = "unknown"
+
+// Start an admitted workflow run on its selected target.
+type ProjectWorkflowStart struct {
+	Scope ProjectDeliveryScope `json:"scope"`
+
+	RunId string `json:"runId"`
+
+	WorkflowId string `json:"workflowId"`
+
+	WorkflowVersion string `json:"workflowVersion"`
+
+	FolderId string `json:"folderId"`
+
+	Event ProjectEventDelivery `json:"event"`
+}
+
+// The complete project workflow registrations for this machine's folder.
+type ProjectWorkflowSync struct {
+	ProjectId string `json:"projectId"`
+
+	FolderId string `json:"folderId"`
+
+	Workflows []ProjectWorkflowRegistration `json:"workflows"`
+}
+
+// An event name on a verified project topic.
+type ProjectWorkflowTrigger struct {
+	TopicId VerifiedEventTopicId `json:"topicId"`
+
+	Name string `json:"name"`
+
+	// When given, the verified topic must belong to this provider.
+	Provider *string `json:"provider,omitzero"`
 }
 
 // control/projectsChanged (#2317): a project was made, renamed, adopted or removed, or a folder joined one.
@@ -19878,6 +20402,39 @@ type SkillsListRequest struct {
 	Destination SkillDestination `json:"destination"`
 }
 
+// A verified Slack App and channel. Only the inbound signing secret goes to the control plane.
+type SlackPlatformRegister struct {
+	ProjectId string `json:"projectId"`
+
+	Hook string `json:"hook"`
+
+	App string `json:"app"`
+
+	Workspace string `json:"workspace"`
+
+	Bot string `json:"bot"`
+
+	Channel string `json:"channel"`
+
+	// Name of the local bot token secret, without its value.
+	BotTokenSecret *string `json:"botTokenSecret,omitzero"`
+
+	WebhookSecret string `json:"webhookSecret"`
+}
+
+// Verify a Slack App and channel on the administrator's machine using local secret names.
+type SlackPlatformVerify struct {
+	ProjectId string `json:"projectId"`
+
+	Hook string `json:"hook"`
+
+	Channel string `json:"channel"`
+
+	BotTokenSecret string `json:"botTokenSecret"`
+
+	SigningSecret string `json:"signingSecret"`
+}
+
 type SlashCommand struct {
 	Name string `json:"name"`
 
@@ -21274,6 +21831,9 @@ type VelocityHistory struct {
 	TimeZone *string `json:"timeZone,omitzero"`
 }
 
+// An authority-qualified topic ID. The receiver verifies the binding to the registered source.
+type VerifiedEventTopicId string
+
 // What a third-party server's view waits on before it is drawn: the person's Show (#191). The data of a viewNeedsShow failure.
 type ViewAsk struct {
 	Server string `json:"server"`
@@ -21715,6 +22275,68 @@ const WeekdayWed Weekday = "wed"
 const WeekdayThu Weekday = "thu"
 const WeekdayFri Weekday = "fri"
 const WeekdaySat Weekday = "sat"
+
+type WhatsAppPlatformAccess struct {
+	ProjectId string `json:"projectId"`
+
+	TopicId string `json:"topicId"`
+
+	PhoneNumber string `json:"phoneNumber"`
+}
+
+// The verified WhatsApp account and number with its inbound verification credentials.
+type WhatsAppPlatformRegister struct {
+	ProjectId string `json:"projectId"`
+
+	Hook string `json:"hook"`
+
+	BusinessAccount string `json:"businessAccount"`
+
+	PhoneNumber string `json:"phoneNumber"`
+
+	// Name of the local WhatsApp access token secret, without its value.
+	AccessTokenSecret *string `json:"accessTokenSecret,omitzero"`
+
+	WebhookSecret string `json:"webhookSecret"`
+
+	VerifyToken string `json:"verifyToken"`
+}
+
+// Verify a WhatsApp Business number on the administrator machine using local secret names.
+type WhatsAppPlatformVerify struct {
+	ProjectId string `json:"projectId"`
+
+	Hook string `json:"hook"`
+
+	BusinessAccount string `json:"businessAccount"`
+
+	PhoneNumber string `json:"phoneNumber"`
+
+	AccessTokenSecret string `json:"accessTokenSecret"`
+
+	AppSecretName string `json:"appSecretName"`
+
+	VerifyTokenSecret string `json:"verifyTokenSecret"`
+}
+
+// Deliver one verified message to an authorised project machine for local history. The control plane keeps only its reference.
+type WhatsAppProjectMessage struct {
+	ProjectId string `json:"projectId"`
+
+	TopicId string `json:"topicId"`
+
+	PhoneNumber string `json:"phoneNumber"`
+
+	MessageId string `json:"messageId"`
+
+	Person string `json:"person"`
+
+	ReceivedAt string `json:"receivedAt"`
+
+	Text string `json:"text"`
+
+	ReplyTo string `json:"replyTo"`
+}
 
 // How a turn ended (#1916): only a question needs the person. A value this build does not know, such as an old record's `blocked`, `stuck` or `partly_done`, reads as `done`.
 type WorkOutcome string

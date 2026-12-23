@@ -27,7 +27,10 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/buildinfo"
 	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
@@ -48,6 +51,9 @@ func run() int {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if endpoint := os.Getenv("WHATSAPP_PROJECT_ENDPOINT"); endpoint != "" {
+		return runProject(ctx, logger, endpoint)
+	}
 
 	// The account is read at each call, so a secret saved after the server started is used.
 	account := func() (whatsappmcp.Account, error) { return whatsappmcp.AccountFrom(os.Getenv) }
@@ -63,10 +69,7 @@ func run() int {
 	if _, err := account(); err == nil {
 		inbox.Start(ctx)
 	}
-	front := &whatsappmcp.Front{
-		Events:   &whatsappmcp.Events{Inbox: inbox, Context: ctx},
-		Upstream: whatsappmcp.NewServer(buildinfo.Version, meta, inbox), Version: buildinfo.Version, Logger: logger,
-	}
+	front := whatsappmcp.NewFront(buildinfo.Version, &whatsappmcp.Events{Inbox: inbox, Context: ctx}, whatsappmcp.NewServer(buildinfo.Version, meta, inbox))
 	// A signal ends it at once: the front would otherwise wait on stdin.
 	go func() {
 		<-ctx.Done()
@@ -74,6 +77,28 @@ func run() int {
 	}()
 	fmt.Fprintf(os.Stderr, "whatsapp-mcp %s on stdio\n", buildinfo.String())
 	if err := front.Serve(ctx, os.Stdin, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "whatsapp-mcp:", err)
+		return 1
+	}
+	return 0
+}
+
+func runProject(ctx context.Context, logger *slog.Logger, endpoint string) int {
+	business, number, ok := whatsappmcp.ParseProjectEndpoint(endpoint)
+	token := strings.TrimSpace(os.Getenv("WHATSAPP_TOKEN"))
+	dir := whatsappmcp.DefaultStoreDir(os.Getenv)
+	if !ok || token == "" || dir == "" {
+		fmt.Fprintln(os.Stderr, "whatsapp-mcp: the project WhatsApp credentials or history directory are unavailable")
+		return 2
+	}
+	account := func() (whatsappmcp.Account, error) {
+		return whatsappmcp.Account{Token: token, PhoneNumberID: number, APIURL: whatsappmcp.DefaultAPIURL}, nil
+	}
+	meta := &whatsappmcp.Meta{Account: account}
+	inbox := whatsappmcp.NewInbox(account, logger)
+	inbox.Store = &whatsappmcp.Store{Dir: dir, Logger: logger}
+	server := whatsappmcp.NewProjectServer(buildinfo.Version, meta, inbox, business)
+	if err := server.Run(ctx, &mcp.StdioTransport{}); err != nil && ctx.Err() == nil {
 		fmt.Fprintln(os.Stderr, "whatsapp-mcp:", err)
 		return 1
 	}

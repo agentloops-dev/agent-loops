@@ -892,6 +892,121 @@
       ],
       "additionalProperties": false
     },
+    "ConnectorActionCaller": {
+      "type": "object",
+      "description": "The identity resolved from the authenticated connection, session or run.",
+      "properties": {
+        "scope": { "$ref": "workflows.schema.json#/definitions/ProjectDeliveryScope" },
+        "kind": { "type": "string", "enum": ["person", "session", "workflow"] },
+        "id": { "type": "string" },
+        "person": { "type": "string" },
+        "run": { "type": "string" }
+      },
+      "required": ["scope", "kind", "id", "person"],
+      "additionalProperties": false
+    },
+    "ConnectorActionCheck": {
+      "type": "object",
+      "description": "Check the current grant at the executing machine before a project connector call.",
+      "properties": {
+        "project": { "type": "string" },
+        "connector": { "type": "string" },
+        "revision": { "type": "integer" },
+        "action": { "$ref": "#/definitions/ConnectorActionUse" },
+        "containers": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["project", "connector", "revision", "action", "containers"],
+      "additionalProperties": false
+    },
+    "ConnectorActionDestination": {
+      "type": "object",
+      "description": "An active provider destination available when creating a project action grant.",
+      "properties": {
+        "label": { "type": "string" },
+        "connector": { "type": "string" },
+        "connection": { "type": "string" },
+        "revision": { "type": "integer" },
+        "target": { "$ref": "#/definitions/ConnectorActionTarget" }
+      },
+      "required": ["label", "connector", "connection", "revision", "target"],
+      "additionalProperties": false
+    },
+    "ConnectorActionGrant": {
+      "type": "object",
+      "description": "An owner-approved grant for a caller, connection revision and resolved action target.",
+      "properties": {
+        "id": { "type": "string" },
+        "connector": { "type": "string" },
+        "connection": { "type": "string" },
+        "revision": { "type": "integer" },
+        "caller": { "$ref": "#/definitions/ConnectorActionCaller" },
+        "operation": { "$ref": "#/definitions/ConnectorActionOperation" },
+        "target": { "$ref": "#/definitions/ConnectorActionTarget" },
+        "level": { "$ref": "#/definitions/ConnectorToolLevel" },
+        "expires": { "$ref": "core.schema.json#/definitions/WireDate" }
+      },
+      "required": ["id", "connector", "connection", "revision", "caller", "operation", "target", "level"],
+      "additionalProperties": false
+    },
+    "ConnectorActionGrantSet": {
+      "type": "object",
+      "description": "Create an immutable connector grant, or revoke it by omitting grant.",
+      "properties": {
+        "project": { "type": "string" },
+        "id": { "type": "string" },
+        "revision": { "type": "integer" },
+        "grant": { "$ref": "#/definitions/ConnectorActionGrant" }
+      },
+      "required": ["project", "id", "revision"],
+      "additionalProperties": false
+    },
+    "ConnectorActionGrants": {
+      "type": "object",
+      "properties": {
+        "revision": { "type": "integer" },
+        "grants": { "type": "array", "items": { "$ref": "#/definitions/ConnectorActionGrant" } },
+        "scope": { "$ref": "workflows.schema.json#/definitions/ProjectDeliveryScope" },
+        "person": { "type": "string" },
+        "destinations": { "type": "array", "items": { "$ref": "#/definitions/ConnectorActionDestination" } }
+      },
+      "required": ["revision", "grants"],
+      "additionalProperties": false
+    },
+    "ConnectorActionOperation": {
+      "type": "object",
+      "description": "The provider operation resolved by the connector from the requested action.",
+      "properties": {
+        "name": { "type": "string" },
+        "writes": { "type": "boolean" }
+      },
+      "required": ["name", "writes"],
+      "additionalProperties": false
+    },
+    "ConnectorActionTarget": {
+      "type": "object",
+      "description": "The provider account and destination, resolved to identifiers from the active connection.",
+      "properties": {
+        "provider": { "type": "string" },
+        "account": { "type": "string" },
+        "container": { "type": "string" },
+        "item": { "type": "string" }
+      },
+      "required": ["provider", "account", "container"],
+      "additionalProperties": false
+    },
+    "ConnectorActionUse": {
+      "type": "object",
+      "description": "A connector call described by its authenticated machine. The control plane derives its project, person and provider account from the machine and route.",
+      "properties": {
+        "kind": { "type": "string", "enum": ["person", "session", "workflow"] },
+        "id": { "type": "string" },
+        "run": { "type": "string" },
+        "operation": { "$ref": "#/definitions/ConnectorActionOperation" },
+        "item": { "type": "string" }
+      },
+      "required": ["kind", "id", "operation"],
+      "additionalProperties": false
+    },
     "ConnectorCodespace": {
       "type": "object",
       "description": "A GitHub Codespace for a folder's repository (#1591).",
@@ -1101,6 +1216,11 @@
         "done": {
           "type": "integer",
           "description": "Slots that read or were skipped, of the four."
+        },
+        "projectConnectors": {
+          "description": "States of this project's connectors on the folder's machine.",
+          "type": "array",
+          "items": { "$ref": "files.schema.json#/definitions/ProjectConnectorHealth" }
         },
         "project": {
           "type": "string",
@@ -1408,6 +1528,164 @@
       "required": [
         "id"
       ],
+      "additionalProperties": false
+    },
+    "GitHubPlatformAccess": {
+      "type": "object",
+      "description": "Check the verified repository route for a project on this machine.",
+      "properties": {
+        "projectId": {
+          "type": "string"
+        },
+        "hook": {
+          "type": "string"
+        },
+        "repository": {
+          "type": "integer"
+        },
+        "action": { "$ref": "#/definitions/ConnectorActionUse" }
+      },
+      "required": [
+        "projectId",
+        "hook",
+        "repository"
+      ],
+      "additionalProperties": false
+    },
+    "GitHubPlatformApp": {
+      "type": "object",
+      "description": "The registered App's public install link.",
+      "properties": {
+        "installUrl": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "installUrl"
+      ],
+      "additionalProperties": false
+    },
+    "GitHubPlatformCreate": {
+      "type": "object",
+      "description": "The organisation name and the web page origin for the manifest return.",
+      "properties": {
+        "organisation": {
+          "type": "string"
+        },
+        "origin": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "organisation",
+        "origin"
+      ],
+      "additionalProperties": false
+    },
+    "GitHubPlatformInstall": {
+      "type": "object",
+      "description": "Connect a verified repository in the App's installation to this project.",
+      "properties": {
+        "projectId": {
+          "type": "string"
+        },
+        "repository": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "projectId",
+        "repository"
+      ],
+      "additionalProperties": false
+    },
+    "GitHubPlatformRegister": {
+      "type": "object",
+      "description": "A verified GitHub App installation from its administrator's machine. This request carries the inbound webhook secret.",
+      "properties": {
+        "hook": {
+          "type": "string"
+        },
+        "app": {
+          "type": "integer"
+        },
+        "installation": {
+          "type": "integer"
+        },
+        "owner": {
+          "type": "integer"
+        },
+        "repositories": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "webhookSecret": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string"
+        },
+        "repository": {
+          "type": "integer"
+        },
+        "repositoryName": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "hook",
+        "app",
+        "installation",
+        "owner",
+        "repositories",
+        "webhookSecret",
+        "projectId",
+        "repository",
+        "repositoryName"
+      ],
+      "additionalProperties": false
+    },
+    "GitHubPlatformRoute": {
+      "type": "object",
+      "description": "The verified source topic registered for this project.",
+      "properties": {
+        "topicId": {
+          "type": "string"
+        },
+        "target": { "$ref": "#/definitions/ConnectorActionTarget" },
+        "level": { "$ref": "#/definitions/ConnectorToolLevel" }
+      },
+      "required": [
+        "topicId"
+      ],
+      "additionalProperties": false
+    },
+    "GitHubPlatformSetup": {
+      "type": "object",
+      "description": "A control-plane webhook address for a new GitHub App.",
+      "properties": {
+        "hook": {
+          "type": "string"
+        },
+        "webhookUrl": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "hook",
+        "webhookUrl"
+      ],
+      "additionalProperties": false
+    },
+    "GitHubPlatformStatus": {
+      "description": "The local GitHub App install address and the project's verified repository route, when available.",
+      "type": "object",
+      "properties": {
+        "installUrl": { "type": "string" },
+        "topicId": { "type": "string" }
+      },
       "additionalProperties": false
     },
     "MachineBotKey": {
@@ -2086,6 +2364,23 @@
       ],
       "additionalProperties": false
     },
+    "PlatformWebhookRoute": {
+      "type": "object",
+      "properties": {
+        "topicId": { "type": "string" }
+      },
+      "required": ["topicId"],
+      "additionalProperties": false
+    },
+    "PlatformWebhookSetup": {
+      "type": "object",
+      "properties": {
+        "hook": { "type": "string" },
+        "webhookUrl": { "type": "string" }
+      },
+      "required": ["hook", "webhookUrl"],
+      "additionalProperties": false
+    },
     "PolicyConnectorRule": {
       "type": "object",
       "description": "The levels a layer sets for one connector's tools (#4099). A tool's own level comes before the layer's writes switch.",
@@ -2230,6 +2525,35 @@
         "severity",
         "title"
       ],
+      "additionalProperties": false
+    },
+    "SlackPlatformRegister": {
+      "type": "object",
+      "description": "A verified Slack App and channel. Only the inbound signing secret goes to the control plane.",
+      "properties": {
+        "projectId": { "type": "string" },
+        "hook": { "type": "string" },
+        "app": { "type": "string" },
+        "workspace": { "type": "string" },
+        "bot": { "type": "string" },
+        "channel": { "type": "string" },
+        "botTokenSecret": { "type": "string", "description": "Name of the local bot token secret, without its value." },
+        "webhookSecret": { "type": "string" }
+      },
+      "required": ["projectId", "hook", "app", "workspace", "bot", "channel", "webhookSecret"],
+      "additionalProperties": false
+    },
+    "SlackPlatformVerify": {
+      "type": "object",
+      "description": "Verify a Slack App and channel on the administrator's machine using local secret names.",
+      "properties": {
+        "projectId": { "type": "string" },
+        "hook": { "type": "string" },
+        "channel": { "type": "string" },
+        "botTokenSecret": { "type": "string" },
+        "signingSecret": { "type": "string" }
+      },
+      "required": ["projectId", "hook", "channel", "botTokenSecret", "signingSecret"],
       "additionalProperties": false
     },
     "Surface": {
@@ -2393,6 +2717,128 @@
           "type": "string"
         }
       },
+      "additionalProperties": false
+    },
+    "WhatsAppPlatformAccess": {
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string" },
+        "topicId": { "type": "string" },
+        "phoneNumber": { "type": "string" }
+      },
+      "required": ["projectId", "topicId", "phoneNumber"],
+      "additionalProperties": false
+    },
+    "WhatsAppPlatformRegister": {
+      "type": "object",
+      "description": "The verified WhatsApp account and number with its inbound verification credentials.",
+      "properties": {
+        "projectId": {
+          "type": "string"
+        },
+        "hook": {
+          "type": "string"
+        },
+        "businessAccount": {
+          "type": "string"
+        },
+        "phoneNumber": {
+          "type": "string"
+        },
+        "accessTokenSecret": { "type": "string", "description": "Name of the local WhatsApp access token secret, without its value." },
+        "webhookSecret": {
+          "type": "string"
+        },
+        "verifyToken": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "projectId",
+        "hook",
+        "businessAccount",
+        "phoneNumber",
+        "webhookSecret",
+        "verifyToken"
+      ],
+      "additionalProperties": false
+    },
+    "WhatsAppPlatformVerify": {
+      "type": "object",
+      "description": "Verify a WhatsApp Business number on the administrator machine using local secret names.",
+      "properties": {
+        "projectId": {
+          "type": "string"
+        },
+        "hook": {
+          "type": "string"
+        },
+        "businessAccount": {
+          "type": "string"
+        },
+        "phoneNumber": {
+          "type": "string"
+        },
+        "accessTokenSecret": {
+          "type": "string"
+        },
+        "appSecretName": {
+          "type": "string"
+        },
+        "verifyTokenSecret": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "projectId",
+        "hook",
+        "businessAccount",
+        "phoneNumber",
+        "accessTokenSecret",
+        "appSecretName",
+        "verifyTokenSecret"
+      ],
+      "additionalProperties": false
+    },
+    "WhatsAppProjectMessage": {
+      "type": "object",
+      "description": "Deliver one verified message to an authorised project machine for local history. The control plane keeps only its reference.",
+      "properties": {
+        "projectId": {
+          "type": "string"
+        },
+        "topicId": {
+          "type": "string"
+        },
+        "phoneNumber": {
+          "type": "string"
+        },
+        "messageId": {
+          "type": "string"
+        },
+        "person": {
+          "type": "string"
+        },
+        "receivedAt": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "replyTo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "projectId",
+        "topicId",
+        "phoneNumber",
+        "messageId",
+        "person",
+        "receivedAt",
+        "text",
+        "replyTo"
+      ],
       "additionalProperties": false
     }
   }

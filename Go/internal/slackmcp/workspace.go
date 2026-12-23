@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/coder/chat/adapters/slack/slackapi"
+	"github.com/slack-go/slack"
 )
 
 // The Slack workspace the server speaks for (#1351): one Slack app, installed there, with a
@@ -27,7 +28,8 @@ type Workspace struct {
 	BotToken string
 	AppToken string
 	// APIURL is Slack's Web API, ending in /; a fake's in tests.
-	APIURL string
+	APIURL  string
+	Project *PlatformChannel
 
 	once     sync.Once
 	api      *slackapi.Client
@@ -53,7 +55,19 @@ const (
 
 // Connected is true when both tokens are set.
 func (w *Workspace) Connected() bool {
-	return strings.TrimSpace(w.BotToken) != "" && strings.TrimSpace(w.AppToken) != ""
+	return strings.TrimSpace(w.BotToken) != "" && (w.Project != nil || strings.TrimSpace(w.AppToken) != "")
+}
+
+func (w *Workspace) verifyProjectChannel(ctx context.Context) error {
+	options := []slack.Option{}
+	if w.APIURL != "" {
+		options = append(options, slack.OptionAPIURL(w.APIURL))
+	}
+	member, err := VerifyPlatformChannel(ctx, slack.New(strings.TrimSpace(w.BotToken), options...), w.Project.Channel)
+	if err != nil || member != *w.Project {
+		return errors.New("the Slack token does not match the project's bot and channel")
+	}
+	return nil
 }
 
 // client is the Web API client, or ErrNotConnected.

@@ -2964,6 +2964,80 @@
       ],
       "additionalProperties": false
     },
+    "ProjectConnector": {
+      "type": "object",
+      "description": "A project connector at one revision. A machine approves the current revision before use.",
+      "properties": {
+        "name": { "type": "string" },
+        "revision": { "type": "integer" },
+        "definition": { "$ref": "#/definitions/ProjectConnectorDefinition" },
+        "topicId": { "$ref": "workflows.schema.json#/definitions/VerifiedEventTopicId" }
+      },
+      "required": ["name", "revision", "definition"],
+      "additionalProperties": false
+    },
+    "ProjectConnectorDefinition": {
+      "type": "object",
+      "description": "A project connector's non-secret settings. Credentials are names in the machine's secret store.",
+      "properties": {
+        "kind": { "type": "string", "enum": ["email", "github", "googlechat", "slack", "whatsapp", "sentry", "betterstack", "gitlab", "forgejo", "bitbucket", "azuredevops", "azureboards", "linear", "jira"] },
+        "endpoint": { "type": "string" },
+        "userSecret": { "type": "string" },
+        "passwordSecret": { "type": "string" },
+        "server": { "type": "string", "description": "Optional HTTPS server for a self-hosted forge." },
+        "identitySecret": { "type": "string", "description": "Name of the local account email secret for a provider token that requires it." },
+        "subscription": { "type": "string", "description": "A dedicated Google Chat Pub/Sub subscription." }
+      },
+      "required": ["kind", "endpoint", "userSecret", "passwordSecret"],
+      "additionalProperties": false
+    },
+    "ProjectConnectorEventSource": {
+      "type": "object",
+      "description": "Status of a verified event source the project is authorised to see.",
+      "properties": {
+        "topicId": { "type": "string" },
+        "provider": { "type": "string" },
+        "label": { "type": "string" },
+        "level": { "type": "string", "enum": ["project", "platform"] },
+        "owner": { "type": "string" },
+        "machine": { "type": "string", "description": "The polling leader or the registered message receiver, when present." },
+        "state": { "type": "string", "enum": ["available", "waitingForLeader", "unavailable"] }
+      },
+      "required": ["topicId", "provider", "label", "level", "owner", "state"],
+      "additionalProperties": false
+    },
+    "ProjectConnectorHealth": {
+      "type": "object",
+      "description": "A project connector's approval and credential status on one machine.",
+      "properties": {
+        "name": { "type": "string" },
+        "state": { "type": "string", "enum": ["waiting", "denied", "missingSecret", "ready", "offline"] },
+        "missingSecrets": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["name", "state"],
+      "additionalProperties": false
+    },
+    "ProjectConnectorSet": {
+      "type": "object",
+      "description": "Set a project connector. A revision of zero creates an entry. Omit the definition to remove it.",
+      "properties": {
+        "project": { "type": "string" },
+        "name": { "type": "string" },
+        "revision": { "type": "integer" },
+        "definition": { "$ref": "#/definitions/ProjectConnectorDefinition" }
+      },
+      "required": ["project", "name", "revision"],
+      "additionalProperties": false
+    },
+    "ProjectConnectors": {
+      "type": "object",
+      "properties": {
+        "connectors": { "type": "array", "items": { "$ref": "#/definitions/ProjectConnector" } },
+        "eventSources": { "type": "array", "items": { "$ref": "#/definitions/ProjectConnectorEventSource" } }
+      },
+      "required": ["connectors"],
+      "additionalProperties": false
+    },
     "ProjectFolder": {
       "type": "object",
       "description": "A folder in a project (#2317), as its machine last reported it.",
@@ -3286,6 +3360,11 @@
       "type": "object",
       "description": "One project's slots, as a machine gets them (#2669).",
       "properties": {
+        "connectors": {
+          "type": "array",
+          "description": "Connector definitions for the project's member machines, with secret names only.",
+          "items": { "$ref": "#/definitions/ProjectConnector" }
+        },
         "id": {
           "type": "string"
         },

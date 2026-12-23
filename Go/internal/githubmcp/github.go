@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // What the events read from GitHub, as CIWatcher's GitHub.swift has it (#383). RealGitHub
@@ -137,10 +138,11 @@ func (c *CompletedRun) data(deploys []string) map[string]any {
 // PRs below, Trusted says whether the PR is the repo's own: its branch not in a fork, and its
 // author the repo's owner, a member or a collaborator, not a bot (#728).
 type OpenPR struct {
-	PR      PR
-	Author  string
-	Draft   bool
-	Trusted bool
+	PR                PR
+	Author            string
+	Draft             bool
+	Trusted           bool
+	ProjectOccurrence *wire.MCPOccurrence
 }
 
 // MergedPR is a pull request that merged.

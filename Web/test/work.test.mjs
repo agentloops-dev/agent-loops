@@ -423,7 +423,7 @@ test("a next page a forge could not read keeps the rows and the cursor, and says
   l.lists.value = [{ host: "mac", items: [item(1)], cursor: "next", errors: [] }];
   let answer = { items: [], errors: [{ forge: "github", message: "GitHub said 502" }] };
   // Each machine's next page in one call (#5592).
-  const store = { link: { call: async (method, params) => {
+  const store = { shownProject: { value: "" }, link: { call: async (method, params) => {
     assert.equal(method, "forge/listAll");
     assert.deepEqual(params.pages, [{ machine: "mac", cursor: "next" }]);
     return { lists: [{ machine: "mac", machineName: "Mac", list: answer }], unreached: [], notAsked: 0 };
@@ -438,6 +438,36 @@ test("a next page a forge could not read keeps the rows and the cursor, and says
   assert.equal(l.moreFailed.value, null);
   assert.equal(l.lists.value[0].items.length, 2);
   assert.equal(l.lists.value[0].cursor, undefined);
+});
+
+test("project Work clears the previous rows while the control plane checks access again", async () => {
+  const lists = await load("src/model/workLists.ts");
+  const l = lists.workList("pr");
+  const pending = Promise.withResolvers();
+  let requestCount = 0;
+  const store = {
+    shownProject: { value: "project" },
+    hosts: { value: [{ id: "mac", state: "online" }] },
+    has: () => true,
+    planeHas: () => true,
+    folders: { value: {} },
+    readsUp: { value: "1|owner" },
+    link: { call: async (method) => {
+      if (method === "reports/nodes") return { nodes: [] };
+      assert.equal(method, "forge/projectList");
+      if (++requestCount > 1) return pending.promise;
+      return { lists: [{ machine: "mac", list: { items: [item(1)], errors: [] } }], unreached: [], notAsked: 0 };
+    } },
+  };
+  await lists.loadList(store, l);
+  assert.equal(l.lists.value[0].items.length, 1);
+  l.asked.value++;
+  const refreshing = lists.loadList(store, l);
+  assert.equal(l.lists.value, null);
+  pending.reject(new Error("grant revoked"));
+  await refreshing;
+  assert.deepEqual(l.lists.value, []);
+  assert.equal(requestCount, 2, "a refused project request does not read through the legacy route");
 });
 
 test("a list is read again when a machine's folder is added or goes, not for another machine's or an archived one (#6152)", async () => {

@@ -443,8 +443,9 @@ func (d *Daemon) personalMCP(secrets map[string]string, flagged func(string) boo
 // for the person's own.
 type sessionEntry struct {
 	mcpEntry
-	folder *string
-	cwd    string
+	folder  *string
+	cwd     string
+	project *projectMCPUse
 }
 
 // sessionMCP is the person's and the folder's servers a session is given, after the app's.
@@ -452,7 +453,9 @@ func (d *Daemon) sessionMCP(folder string) []sdk.McpServer {
 	entries := d.sessionEntries(folder, "")
 	out := make([]sdk.McpServer, 0, len(entries))
 	for i := range entries {
-		out = append(out, entries[i].server)
+		if entries[i].project == nil {
+			out = append(out, entries[i].server)
+		}
 	}
 	return out
 }
@@ -462,13 +465,23 @@ func (d *Daemon) sessionMCP(folder string) []sdk.McpServer {
 // an http server's ${NAME} with Ask before use stays for agentsd to fill (secretproxy.go);
 // with no agent, its server is left out.
 func (d *Daemon) sessionEntries(folder string, agent wire.UUID) []sessionEntry {
-	secrets := d.secrets()
-	maps.Copy(secrets, d.sessionSecretValues(agent))
+	record := d.Store.Agent(agent)
+	projectRun := record != nil && record.StartedByWorkflow != nil && len(record.ProjectRunReceipts) != 0
+	projectSecrets := d.secrets()
 	var flagged func(string) bool
 	if agent != "" {
 		flagged = func(name string) bool { return d.secretIsSealed(agent, name) }
 		// A value with Ask before use is never put in a server's command, args or env
 		// (#8338): its copy here can have the flag off while the person's setting is on.
+	}
+	projectEntries, projectNames := d.projectMCPEntries(folder, projectSecrets, flagged)
+	projectEntries = slices.DeleteFunc(projectEntries, func(entry sessionEntry) bool { return projectEventsOnly(entry.project) })
+	if projectRun {
+		return projectEntries
+	}
+	secrets := projectSecrets
+	maps.Copy(secrets, d.sessionSecretValues(agent))
+	if flagged != nil {
 		for name := range secrets {
 			if flagged(name) {
 				delete(secrets, name)
@@ -480,15 +493,23 @@ func (d *Daemon) sessionEntries(folder string, agent wire.UUID) []sessionEntry {
 	var out []sessionEntry
 	seen := map[string]bool{appServerName: true}
 	f := folder
-	for i, e := range append(folderEntries, personal...) {
-		if seen[e.name] {
-			continue
+	for _, entry := range folderEntries {
+		if !seen[entry.name] {
+			seen[entry.name] = true
+			out = append(out, sessionEntry{mcpEntry: entry, folder: &f, cwd: folder})
 		}
-		seen[e.name] = true
-		if i < len(folderEntries) {
-			out = append(out, sessionEntry{mcpEntry: e, folder: &f, cwd: folder})
-		} else {
-			out = append(out, sessionEntry{mcpEntry: e, cwd: d.personalHome()})
+	}
+	for i := range projectEntries {
+		entry := &projectEntries[i]
+		if !seen[entry.name] {
+			seen[entry.name] = true
+			out = append(out, *entry)
+		}
+	}
+	for _, entry := range personal {
+		if !seen[entry.name] && !projectNames[entry.name] {
+			seen[entry.name] = true
+			out = append(out, sessionEntry{mcpEntry: entry, cwd: d.personalHome()})
 		}
 	}
 	// A server that needs a sign-in is left out; the others keep their place.

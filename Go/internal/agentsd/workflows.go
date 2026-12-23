@@ -120,6 +120,8 @@ type workflowFile struct {
 
 type workflowBook struct {
 	workflowMu       sync.Mutex
+	projectRunMu     sync.Mutex
+	projectRunsHere  map[string]bool
 	scheduleLeaseMu  sync.Mutex
 	schedulePending  map[string]pendingSchedule // under workflowMu
 	workflowRecs     *workflowRecords

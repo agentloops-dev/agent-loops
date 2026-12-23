@@ -164,6 +164,8 @@ nav:
       - how-to/choose-marketplaces.md
       - how-to/add-a-connector-from-the-registry.md
       - how-to/add-a-connector-by-hand.md
+      - how-to/add-a-connector-to-a-project.md
+      - how-to/connect-a-platform.md
       - how-to/sign-in-to-a-connector.md
       - how-to/share-one-copy-of-a-local-connector.md
       - how-to/keep-going-when-a-runtime-runs-out.md

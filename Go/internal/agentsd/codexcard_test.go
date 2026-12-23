@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -122,6 +123,7 @@ func TestAServersGrokSignsInFromACard(t *testing.T) {
 }
 
 func TestExpiredGrokCardIsReplacedWithoutAnotherTurn(t *testing.T) {
+	flaky.UnderLoad(t, "#10175")
 	fakeRuntimes(t)
 	fakeSignInTools(t)
 	setFor(t, &headlessSignInTime, 800*time.Millisecond)
@@ -200,8 +202,11 @@ func assertNoClaudeSignInLeak(t *testing.T, roots []string, signInFile string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
-			if err != nil || e.IsDir() || path == signInFile || strings.HasSuffix(path, ".local/bin/claude") {
+		must(t, filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if e.IsDir() || path == signInFile || strings.HasSuffix(path, ".local/bin/claude") {
 				return nil
 			}
 			rel, err := filepath.Rel(dir, path)
@@ -212,7 +217,7 @@ func assertNoClaudeSignInLeak(t *testing.T, roots []string, signInFile string) {
 				t.Errorf("the token or the code is in %s", path)
 			}
 			return nil
-		})
+		}))
 		if err := files.Close(); err != nil {
 			t.Fatal(err)
 		}

@@ -22,6 +22,8 @@ const refs = (answer, host = "mac") => answer.hosts.find((h) => h.host === host)
 test("query: one key for equal queries, whatever the order of their parts; no board is no part", () => {
   assert.equal(queryKey({ sort: "updated", state: "open", kind: "issue", board: "" }), queryKey(q));
   assert.notEqual(queryKey({ ...q, board: "b" }), queryKey(q));
+  assert.notEqual(queryKey({ ...q, project: "one" }), queryKey({ ...q, project: "two" }));
+  assert.notEqual(queryKey({ ...q, project: "one" }), queryKey(q));
 });
 
 test("answer: none until kept; then the items in the server's order, with the read time and the cursor", async () => {

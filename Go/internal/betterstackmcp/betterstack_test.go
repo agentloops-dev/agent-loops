@@ -14,7 +14,34 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
+
+func TestProjectBetterStackPollReturnsOnlyMonitorReferences(t *testing.T) {
+	f := newFakeBetterStack(t)
+	c := &clock{now: time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)}
+	e := &Events{Account: f.account(), Now: c.Now}
+	poll := &mcpevents.ProjectReferences{Source: e, Scope: "monitor", Provider: "betterstack", ScopeRef: projectMonitorRef}
+	first, err := poll.Poll(t.Context(), json.RawMessage(`{"name":"health.incident_started","arguments":{"monitor":"7"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.now = c.now.Add(time.Minute)
+	f.add(&fakeIncident{id: "1", monitor: "7", name: "private monitor name", started: c.now.Add(-time.Second)})
+	f.add(&fakeIncident{id: "2", monitor: "8", name: "other monitor", started: c.now.Add(-time.Second)})
+	request, _ := json.Marshal(map[string]any{"name": IncidentStarted, "cursor": first["cursor"], "arguments": map[string]string{"monitor": "7"}})
+	answer, err := poll.Poll(t.Context(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	occurrences := answer["events"].([]wire.MCPOccurrence)
+	if len(occurrences) != 1 || len(occurrences[0].Data) != 1 || string(occurrences[0].Data["ref"]) != `"betterstack:incident:acme/7#1"` ||
+		!ProjectOccurrenceInScope("Acme/7", IncidentStarted, &occurrences[0]) || ProjectOccurrenceInScope("Acme/8", IncidentStarted, &occurrences[0]) {
+		t.Fatalf("wrong monitor references: %v", occurrences)
+	}
+}
 
 // A fake Better Stack incidents API: a team's incidents, found as Better Stack finds them
 // (by the day they started, resolved or all, by monitor), a page of per_page at a time.

@@ -20,7 +20,9 @@ import (
 // gitlabOf. A GitLab plan is read here but changed on GitLab: its links are Premium only.
 type gitlabForge struct {
 	forgeNone
-	d *Daemon
+	d                  *Daemon
+	scoped             forgeGitLab
+	folder, repository string
 }
 
 // gitlabNoPlanWrite is why a GitLab plan is not changed here.
@@ -126,7 +128,10 @@ func (g gitlabForge) List(ctx context.Context, scope forgeScope, f forgeFilter, 
 	sf := gitlabmcp.SearchFilter{MRs: f.PRs, State: f.State, Label: f.Label, Assignee: f.Assignee, Query: f.Query, Feature: f.Feature,
 		UpdatedAfter: f.since()}
 	projects := s.projects
-	gl := g.d.forgeGitLab(s.root)
+	gl := g.scoped
+	if gl == nil {
+		gl = g.d.forgeGitLab(s.root)
+	}
 	if b := f.Board; b != nil {
 		projects = nil
 		// Only a board on the connected GitLab: its token is for nowhere else.
@@ -157,6 +162,9 @@ func (g gitlabForge) List(ctx context.Context, scope forgeScope, f forgeFilter, 
 
 // of is the connected GitLab, r's project there and a folder on it.
 func (g gitlabForge) of(ctx context.Context, method string, r forgeRef) (forgeGitLab, string, string, error) {
+	if g.scoped != nil {
+		return g.scoped, g.repository, g.folder, nil
+	}
 	return g.d.gitlabOf(ctx, method, forgeRepo{"gitlab", r.Repo})
 }
 

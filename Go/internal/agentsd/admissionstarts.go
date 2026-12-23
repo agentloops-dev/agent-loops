@@ -18,12 +18,13 @@ import (
 )
 
 type pendingAdmissionStart struct {
-	ID      wire.UUID              `json:"id"`
-	At      time.Time              `json:"at"`
-	Request wire.StartRequest      `json:"request"`
-	Starter *wire.UUID             `json:"starter,omitempty"`
-	Owner   wire.SessionLabelOwner `json:"owner"`
-	Actor   *wire.AuditActor       `json:"actor,omitempty"`
+	ID         wire.UUID              `json:"id"`
+	At         time.Time              `json:"at"`
+	Request    wire.StartRequest      `json:"request"`
+	Starter    *wire.UUID             `json:"starter,omitempty"`
+	Owner      wire.SessionLabelOwner `json:"owner"`
+	Actor      *wire.AuditActor       `json:"actor,omitempty"`
+	ProjectRun *projectRunStart       `json:"projectRun,omitempty"`
 	// Wait is why it waits, as the last reservation answered: what its row says while it
 	// is open (#8343). Empty until a reservation has answered.
 	Wait string `json:"wait,omitempty"`
@@ -384,12 +385,12 @@ func (d *Daemon) identifyAdmissionStart(a *wire.Agent, request *wire.StartReques
 		a.ID = by.pending.ID
 		return *by.pending
 	}
-	if by.replaces == nil && by.queued == nil && request.RequestID != nil &&
+	if by.replaces == nil && by.queued == nil && by.reservedID() == nil && request.RequestID != nil &&
 		records.IsUUID(string(*request.RequestID)) && d.hasProjectAdmission(folderPath(a)) {
 		a.ID = d.admissionStartID(*request.RequestID)
 	}
 	return pendingAdmissionStart{ID: a.ID, At: time.Now().UTC(), Request: *request,
-		Starter: by.agent, Owner: by.owner, Actor: by.actor}
+		Starter: by.agent, Owner: by.owner, Actor: by.actor, ProjectRun: by.projectRun()}
 }
 
 // saveAdmittedStart keeps the admission and parent locks through the durable save.

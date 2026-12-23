@@ -85,6 +85,25 @@ A runtime that uses a tool without asking (a mode such as Bypass Permissions) an
 list of its own is not stopped by an Off level. A runtime starts again at its next turn when
 its Off tools change.
 
+### Project GitHub action grants
+
+The project owner adds and revokes these grants in the project's **Connectors** settings.
+Each grant names the caller, operation, GitHub installation, and repository. It can also
+name one issue or pull request. A grant for a different caller or operation gives no access.
+
+Project GitHub Work and the project MCP comment tool check the same grants. The executing
+machine also checks its local connector policy. For an MCP comment that requires approval,
+the approval shows the installation, repository, pull request and comment text. It applies
+to that call. The machine checks the grant again before it posts the comment.
+
+### Project Email action grants
+
+The owner selects an Email connection and one mailbox folder. A read grant lets a
+session or workflow list and read messages in that folder. Marking and moving
+messages each require their own grant. To move a message, the caller needs a move
+grant for the source folder and another for the destination. If either grant is
+**Ask**, the machine shows both folders and checks the grants again after approval.
+
 ## Commit trailers
 
 `git/trailers {session, pr?}` (capability `host.commit-trailers/1`, #6371) gives the trailer

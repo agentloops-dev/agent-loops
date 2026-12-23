@@ -43,7 +43,7 @@ func TestAWorkflowRuns(t *testing.T) {
 		a.LastActivityAt = lastUsed
 	})
 	folder := store.FolderURL(dir)
-	must(t, os.MkdirAll(workflowsFolder(dir), 0o755))
+	must(t, os.MkdirAll(workflowsFolder(dir), 0o700))
 	must(t, os.WriteFile(filepath.Join(workflowsFolder(dir), "review.md"), []byte("---\nname: Review\non: lease.granted\n---\nReview what changed.\n"), 0o644))
 	approveAll(t, c, folder)
 	var s wire.WorkflowSummary
@@ -87,6 +87,53 @@ func TestAWorkflowRuns(t *testing.T) {
 	})
 }
 
+func TestDiskRecoveryRunsOnceLocallyWithoutTheControlPlane(t *testing.T) {
+	t.Parallel()
+
+	fakeRuntimes(t)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := folder(t, c, 1)
+	must(t, os.MkdirAll(workflowsFolder(dir), 0o700))
+	must(t, os.WriteFile(filepath.Join(workflowsFolder(dir), diskRecoveryWorkflow+".md"),
+		[]byte("---\nname: Disk recovery\non:\n  - machine.disk_low:\n      provider: agents\n---\nRecover disk space.\n"), 0o600))
+	approveAll(t, c, store.FolderURL(dir))
+	d.checkDisk()
+	diskFreeFor(t, 100_000_000)
+	d.checkDisk()
+	waitFor(t, "disk recovery completed", func() bool {
+		return strings.Contains(strings.Join(names(d), " "), "workflow.completed")
+	})
+	d.checkDisk()
+	// A later health delivery must not start the local recovery path.
+	d.toldBusDelivery(mustRaw(wire.BusDelivery{
+		Event:         wire.BusEvent{ID: "disk-health/reconnect", Type: diskLowEvent, Provider: "agents", Producer: "control plane"},
+		Subscriptions: []string{"workflow:old-disk-recovery"},
+	}))
+	found := false
+	events := d.eventsPage(&wire.EventsListRequest{})
+	for _, event := range events.Events {
+		if event.ID == nil || *event.ID != "disk-health/reconnect" {
+			continue
+		}
+		found = true
+		d.workflowMu.Lock()
+		file := d.fileLocked(dir, diskRecoveryWorkflow)
+		_, starts := d.workflowFireForEventLocked(dir, diskRecoveryWorkflow, file, event, nil, false)
+		d.workflowMu.Unlock()
+		if starts {
+			t.Fatal("the health report can start disk recovery")
+		}
+		break
+	}
+	if !found {
+		t.Fatal("the later health report was not recorded")
+	}
+	if runs := strings.Count(strings.Join(names(d), " "), "workflow.ran"); runs != 1 {
+		t.Fatalf("disk recovery started %d times", runs)
+	}
+}
+
 // A mode the runtime does not offer stops the run, rather than leaving the agent in the
 // runtime's own default; with nothing offered yet, the mode is taken as offered.
 func TestAWorkflowModeTheRuntimeDoesNotOffer(t *testing.T) {
@@ -119,7 +166,7 @@ func TestAllowanceFailureDoesNotAutoarchiveWorkflowRun(t *testing.T) {
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	const id = "allowance"
-	if err := os.MkdirAll(workflowsFolder(dir), 0o755); err != nil {
+	if err := os.MkdirAll(workflowsFolder(dir), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(workflowsFolder(dir), id+".md"), []byte("---\nname: Allowance check\nwhen-done: archive\n---\nCheck usage.\n"), 0o644); err != nil {
@@ -155,7 +202,7 @@ func TestRunNowRetriesStoppedWorkflowOnCurrentRuntime(t *testing.T) {
 	dir := folder(t, c, 1)
 	folderURL := store.FolderURL(dir)
 	path := filepath.Join(workflowsFolder(dir), "retry.md")
-	if err := os.MkdirAll(workflowsFolder(dir), 0o755); err != nil {
+	if err := os.MkdirAll(workflowsFolder(dir), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte("---\nname: Retry\nruntime: grok\n---\nwait for me\n"), 0o644); err != nil {
@@ -198,10 +245,10 @@ func TestRunEndingBeforeAgentAttachmentReleasesRun(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
-	if err := os.MkdirAll(workflowsFolder(dir), 0o755); err != nil {
+	if err := os.MkdirAll(workflowsFolder(dir), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(workflowsFolder(dir), "early.md"), []byte("---\nname: Early\n---\nFinish.\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(workflowsFolder(dir), "early.md"), []byte("---\nname: Early\n---\nFinish.\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	d.workflowMu.Lock()
@@ -234,7 +281,7 @@ func TestRunNowUsesExplicitlyChangedRuntimeWhileOldRunIsActive(t *testing.T) {
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	folderURL := store.FolderURL(dir)
-	if err := os.MkdirAll(workflowsFolder(dir), 0o755); err != nil { //nolint:gosec // G301: the mode this folder always had; only its error is new
+	if err := os.MkdirAll(workflowsFolder(dir), 0o700); err != nil { //nolint:gosec // G301: the mode this folder always had; only its error is new
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(workflowsFolder(dir), "retry.md"), []byte("---\nname: Retry\nruntime: codex\n---\nwait for me\n"), 0o644); err != nil { //nolint:gosec // G306: the mode this file always had; only its error is new
@@ -281,7 +328,7 @@ func TestAFireWhileARunGoesQueues(t *testing.T) {
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	folder := store.FolderURL(dir)
-	must(t, os.MkdirAll(workflowsFolder(dir), 0o755))                                                                                  //nolint:gosec // G301: the mode this folder always had; only its error is new
+	must(t, os.MkdirAll(workflowsFolder(dir), 0o700))                                                                                  //nolint:gosec // G301: the mode this folder always had; only its error is new
 	must(t, os.WriteFile(filepath.Join(workflowsFolder(dir), "slow.md"), []byte("---\non: server.online\n---\nwait for me\n"), 0o644)) //nolint:gosec // G306: the mode this file always had; only its error is new
 	approveAll(t, c, folder)
 	var s wire.WorkflowSummary
@@ -335,7 +382,7 @@ func TestAWorkflowPinnedHereRuns(t *testing.T) {
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	folder := store.FolderURL(dir)
-	must(t, os.MkdirAll(workflowsFolder(dir), 0o755))                                                                                                                       //nolint:gosec // G301: the mode this folder always had; only its error is new
+	must(t, os.MkdirAll(workflowsFolder(dir), 0o700))                                                                                                                       //nolint:gosec // G301: the mode this folder always had; only its error is new
 	must(t, os.WriteFile(filepath.Join(workflowsFolder(dir), "here.md"), []byte("---\nname: Here\non: lease.granted\nruns-on: ["+machine.ID()+"]\n---\nLook.\n"), 0o644))   //nolint:gosec // G306: the mode this file always had; only its error is new
 	must(t, os.WriteFile(filepath.Join(workflowsFolder(dir), "there.md"), []byte("---\nname: There\non: lease.granted\nruns-on: [another-computer]\n---\nLook.\n"), 0o644)) //nolint:gosec // G306: the mode this file always had; only its error is new
 	approveAll(t, c, folder)
@@ -370,7 +417,7 @@ func TestAWorkflowRunQueuedForALeaseIsNotArchived(t *testing.T) {
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	folder := store.FolderURL(dir)
-	must(t, os.MkdirAll(workflowsFolder(dir), 0o755))                     //nolint:gosec // G301: the mode this folder always had; only its error is new
+	must(t, os.MkdirAll(workflowsFolder(dir), 0o700))                     //nolint:gosec // G301: the mode this folder always had; only its error is new
 	must(t, os.WriteFile(filepath.Join(workflowsFolder(dir), "drill.md"), //nolint:gosec // G306: the mode this file always had; only its error is new
 		[]byte("---\nname: Drill\nwhen-done: archive\n---\nJoin the line for a lease.\n"), 0o644))
 	approveAll(t, c, folder)

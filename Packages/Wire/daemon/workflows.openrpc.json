@@ -1438,6 +1438,27 @@
       }
     },
     {
+      "name": "workflows/projectRunReceipt",
+      "x-capability": "events.project/1",
+      "description": "Read the receipt on the selected project execution target.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/workflows.schema.json#/definitions/ProjectWorkflowRunLookup"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/workflows.schema.json#/definitions/ProjectWorkflowRunReceipt"
+        }
+      }
+    },
+    {
       "name": "workflows/readyMade/keep",
       "description": "Keep an edited copy of a ready-made workflow as it is (#4075): its page says no more of the newer version, until the next one.",
       "x-capability": "workflows/1",

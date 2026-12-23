@@ -2,10 +2,13 @@ package linearmcp
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
+	"strings"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -29,15 +32,50 @@ func NewServer(version string) *mcp.Server {
 
 // Front serves one client over stdio (mcpevents.Front).
 type Front struct {
-	Events   *Events
-	Upstream *mcp.Server
-	Version  string
-	Logger   *slog.Logger
+	Events           *Events
+	Upstream         *mcp.Server
+	Version          string
+	Logger           *slog.Logger
+	ProjectWorkspace string
 }
 
 // Serve reads in until it ends and writes to out, then stops the server behind it.
 func (f *Front) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
+	references := mcpevents.ProjectReferences{Source: f.Events, List: eventsList, Scope: "team", Provider: "linear"}
+	if endpoint, ok := f.Events.Linear.(*RealLinear); ok {
+		references.Site = endpoint.API
+		if f.ProjectWorkspace != "" {
+			bindProjectWorkspace(&references, endpoint, f.ProjectWorkspace)
+		}
+	}
 	front := mcpevents.Front{Events: f.Events, List: eventsList, Upstream: f.Upstream,
+		BetaList: references.Describe, BetaPoll: references.Poll,
 		Name: "linear-mcp", Title: "Linear", Version: f.Version, Instructions: Instructions}
 	return front.Serve(ctx, in, out)
+}
+
+func bindProjectWorkspace(references *mcpevents.ProjectReferences, endpoint *RealLinear, workspace string) {
+	workspace = strings.ToLower(workspace)
+	references.Target = func(ctx context.Context) (string, error) {
+		return workspace, endpoint.VerifyProjectWorkspace(ctx, workspace)
+	}
+	references.ScopeRef = func(ref wire.Ref, _ map[string]any) (wire.Ref, bool) {
+		ref.Topic = workspace + "/" + ref.Topic
+		return ref, true
+	}
+}
+
+func (l *RealLinear) VerifyProjectWorkspace(ctx context.Context, workspace string) error {
+	var out struct {
+		Organisation struct {
+			URLKey string `json:"urlKey"`
+		} `json:"organization"`
+	}
+	if err := l.ask(ctx, `query ProjectEventWorkspace { organization { urlKey } }`, nil, &out, false); err != nil {
+		return err
+	}
+	if workspace == "" || !strings.EqualFold(out.Organisation.URLKey, workspace) {
+		return errors.New("the Linear token is for a different workspace")
+	}
+	return nil
 }

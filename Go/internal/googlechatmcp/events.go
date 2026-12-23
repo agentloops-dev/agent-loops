@@ -227,10 +227,14 @@ type pollParams = mcpevents.Params
 type Events struct {
 	Inbox   *Inbox
 	Context context.Context
+	project *projectMessagePoll
 }
 
 // Poll answers events/poll's params.
 func (s *Events) Poll(_ context.Context, raw json.RawMessage) (map[string]any, *rpcError) {
+	if s.project != nil {
+		return nil, invalidParams("this subscription uses the MCP Events extension")
+	}
 	var p pollParams
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return nil, invalidParams("params must be an object")

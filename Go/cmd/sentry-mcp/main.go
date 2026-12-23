@@ -18,7 +18,6 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -39,15 +38,11 @@ func run() int {
 		fmt.Println("sentry-mcp " + buildinfo.String())
 		return 0
 	}
-	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	account := &sentrymcp.Account{Token: os.Getenv("SENTRY_AUTH_TOKEN"), Org: os.Getenv("SENTRY_ORG"), URL: os.Getenv("SENTRY_URL")}
-	front := &sentrymcp.Front{
-		Events:   &sentrymcp.Events{Account: account},
-		Upstream: sentrymcp.NewServer(buildinfo.Version), Version: buildinfo.Version, Logger: logger,
-	}
+	front := sentrymcp.NewFront(buildinfo.Version, &sentrymcp.Events{Account: account}, sentrymcp.NewServer(buildinfo.Version))
 	// A signal ends it at once: the front would otherwise wait on stdin.
 	go func() {
 		<-ctx.Done()

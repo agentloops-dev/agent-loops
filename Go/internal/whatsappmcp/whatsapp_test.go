@@ -15,7 +15,55 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
+
+func TestProjectWhatsAppAnswerUsesOnlyVerifiedReferences(t *testing.T) {
+	question := wire.ProjectChatQuestionPrefix + "7F8CC020-EDC6-4BC1-9D85-1FFD6FF8B944"
+	message := map[string]any{
+		"id": "wamid.answer", "type": "interactive", "from": "15551234567", "timestamp": strconv.FormatInt(time.Now().Unix(), 10),
+		"context": map[string]string{"id": "wamid.original"},
+		"interactive": map[string]any{"type": "button_reply", "button_reply": map[string]string{
+			"id": optionID(question, "yes"), "title": "Private button label",
+		}},
+	}
+	found, err := DecodePlatformMessages(call(fakePhoneNumberID, nil, message), "WABA1", fakePhoneNumberID)
+	if err != nil || len(found) != 1 || found[0].History.ID != "" {
+		t.Fatalf("answer references: %+v, %v", found, err)
+	}
+	ref, valid := ProjectAnswer(&found[0].Occurrence, fakePhoneNumberID)
+	if !valid || ref.Question != question || ref.Message != "wamid.original" || ref.Option != "yes" || ref.Space != "15551234567" {
+		t.Fatalf("wrong question reference: %+v", ref)
+	}
+	raw, err := json.Marshal(found[0].Occurrence)
+	if err != nil || strings.Contains(string(raw), "Private button label") {
+		t.Fatalf("the answer included button text: %s, %v", raw, err)
+	}
+	if _, ok := ProjectAnswer(&found[0].Occurrence, "5555555"); ok {
+		t.Fatal("accepted the answer in a different inbox")
+	}
+}
+
+func TestProjectWhatsAppChecksQuotedMessageConversation(t *testing.T) {
+	f := newFakeMeta(t)
+	inbox := NewInbox(f.accountFunc(), nil)
+	inbox.Store = &Store{}
+	if err := inbox.Store.Add(fakePhoneNumberID, Stored{ID: "wamid.first", Person: "15550000001", At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	args := sendArgs{To: "15550000002", ReplyTo: "wamid.first", Text: "Hello"}
+	if _, err := sendProjectMessage(t.Context(), f.meta(), inbox, "719123", args); err == nil {
+		t.Fatal("a reply quoted a message from another conversation")
+	}
+	args.To = "15550000001"
+	if _, err := sendProjectMessage(t.Context(), f.meta(), inbox, "719123", args); err != nil {
+		t.Fatal(err)
+	}
+	if sent, _ := f.snapshot(); len(sent) != 1 || sent[0]["to"] != args.To || sent[0]["context"].(map[string]any)["message_id"] != args.ReplyTo {
+		t.Fatalf("wrong conversation or quoted message: %v", sent)
+	}
+}
 
 func TestTheAccountComesFromTheEnvironment(t *testing.T) {
 	env := func(vars map[string]string) func(string) string { return func(k string) string { return vars[k] } }
@@ -253,8 +301,7 @@ func TestTheFrontOffersTheEventsAndTools(t *testing.T) {
 	f := newFakeMeta(t)
 	m := f.meta()
 	inbox := NewInbox(f.accountFunc(), nil)
-	front := &Front{Events: &Events{Inbox: inbox, Context: ctx}, Upstream: NewServer("test", m, inbox), Version: "test",
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	front := NewFront("test", &Events{Inbox: inbox, Context: ctx}, NewServer("test", m, inbox))
 	clientIn, frontOut := io.Pipe()
 	frontIn, clientOut := io.Pipe()
 	go func() { _ = front.Serve(ctx, frontIn, frontOut); _ = frontOut.Close() }()

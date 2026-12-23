@@ -460,6 +460,252 @@ extension DaemonAPI {
         }
     }
 
+    public struct GitHubPlatformCreate: Codable, Sendable {
+        public var organisation: String
+        public var origin: String
+    }
+
+    public struct GitHubPlatformInstall: Codable, Sendable {
+        public var projectId: String
+        public var repository: String
+    }
+
+    public struct GitHubPlatformApp: Codable, Sendable {
+        public var installUrl: String
+    }
+
+    public struct GitHubPlatformStatus: Codable, Sendable {
+        public var installUrl: String?
+        public var topicId: String?
+    }
+
+    public struct PlatformWebhookSetup: Codable, Sendable {
+        public var hook: String
+        public var webhookUrl: String
+    }
+
+    public struct PlatformWebhookRoute: Codable, Sendable {
+        public var topicId: String
+    }
+
+    public struct SlackPlatformVerify: Codable, Sendable {
+        public var projectId: String
+        public var hook: String
+        public var channel: String
+        public var botTokenSecret: String
+        public var signingSecret: String
+    }
+
+    public struct WhatsAppPlatformVerify: Codable, Sendable {
+        public var projectId: String
+        public var hook: String
+        public var businessAccount: String
+        public var phoneNumber: String
+        public var accessTokenSecret: String
+        public var appSecretName: String
+        public var verifyTokenSecret: String
+    }
+
+    public struct ProjectConnectorDefinition: Codable, Sendable, Hashable {
+        public var kind: String
+        public var endpoint: String
+        public var userSecret: String
+        public var passwordSecret: String
+        public var subscription: String?
+        public var server: String?
+        public var identitySecret: String?
+
+        public init(kind: String = "email", endpoint: String = "", userSecret: String = "", passwordSecret: String = "",
+                    subscription: String? = nil) {
+            self.kind = kind
+            self.endpoint = endpoint
+            self.userSecret = userSecret
+            self.passwordSecret = passwordSecret
+            self.subscription = subscription
+        }
+    }
+
+    public struct ProjectConnector: Codable, Sendable, Hashable, Identifiable {
+        public var name: String
+        public var revision: Int
+        public var definition: ProjectConnectorDefinition
+        public var topicId: String? = nil
+        public var id: String { name }
+
+        public init(name: String = "", revision: Int = 0, definition: ProjectConnectorDefinition = .init()) {
+            self.name = name
+            self.revision = revision
+            self.definition = definition
+        }
+    }
+
+    public struct ConnectorGrantScope: Codable, Sendable {
+        public let organisationId: String
+        public let projectId: String
+    }
+
+    public struct ConnectorGrantCaller: Codable, Sendable {
+        public let scope: ConnectorGrantScope
+        public let kind: String
+        public let id: String
+        public let person: String
+        public let run: String?
+
+        public init(scope: ConnectorGrantScope, kind: String, id: String, person: String) {
+            self.scope = scope
+            self.kind = kind
+            self.id = id
+            self.person = person
+            self.run = nil
+        }
+    }
+
+    public struct ConnectorGrantOperation: Codable, Sendable {
+        public let name: String
+        public let writes: Bool
+
+        public init(name: String, writes: Bool) {
+            self.name = name
+            self.writes = writes
+        }
+    }
+
+    public struct ConnectorGrantTarget: Codable, Sendable {
+        public let provider: String
+        public let account: String
+        public var container: String
+        public var item: String?
+
+        fileprivate func scoped(folder: String?, item: String?) -> Self {
+            var target = self
+            if let folder { target.container = folder }
+            target.item = item
+            return target
+        }
+    }
+
+    public struct ConnectorGrantDestination: Codable, Identifiable, Sendable {
+        public var id: String { "\(connection)/\(target.account)/\(target.container)" }
+        public let label: String
+        public let connector: String
+        public let connection: String
+        public let revision: Int64
+        public let target: ConnectorGrantTarget
+    }
+
+    public struct ConnectorActionGrant: Codable, Identifiable, Sendable {
+        public let id: String
+        public let connector: String
+        public let connection: String
+        public let revision: Int64
+        public let caller: ConnectorGrantCaller
+        public let operation: ConnectorGrantOperation
+        public let target: ConnectorGrantTarget
+        public let level: ConnectorToolLevel
+        public let expires: Date?
+
+        public init(id: String, destination: ConnectorGrantDestination, caller: ConnectorGrantCaller,
+                    operation: ConnectorGrantOperation, folder: String? = nil, item: String?, level: ConnectorToolLevel) {
+            self.id = id
+            self.connector = destination.connector
+            self.connection = destination.connection
+            self.revision = destination.revision
+            self.caller = caller
+            self.operation = operation
+            self.target = destination.target.scoped(folder: folder, item: item)
+            self.level = level
+            self.expires = nil
+        }
+    }
+
+    public struct ConnectorActionGrants: Codable, Sendable {
+        public let revision: Int64
+        public let grants: [ConnectorActionGrant]
+        public let scope: ConnectorGrantScope?
+        public let person: String?
+        public let destinations: [ConnectorGrantDestination]?
+    }
+
+    public struct ConnectorActionGrantSet: Codable, Sendable {
+        public let project: String
+        public let id: String
+        public let revision: Int64
+        public let grant: ConnectorActionGrant?
+
+        public init(project: String, id: String, revision: Int64, grant: ConnectorActionGrant?) {
+            self.project = project
+            self.id = id
+            self.revision = revision
+            self.grant = grant
+        }
+    }
+
+    public struct ProjectConnectorSet: Codable, Sendable {
+        public var project: String
+        public var name: String
+        public var revision: Int
+        public var definition: ProjectConnectorDefinition?
+
+        public init(project: String, name: String, revision: Int, definition: ProjectConnectorDefinition?) {
+            self.project = project
+            self.name = name
+            self.revision = revision
+            self.definition = definition
+        }
+    }
+
+    public struct ProjectConnectors: Codable, Sendable {
+        public var connectors: [ProjectConnector]
+        public var eventSources: [ProjectConnectorEventSource]?
+    }
+
+    public struct ProjectConnectorEventSource: Codable, Sendable, Identifiable {
+        public var topicId: String
+        public var provider: String
+        public var label: String
+        public var level: String
+        public var owner: String
+        public var machine: String?
+        public var state: String
+        public var id: String { topicId }
+
+        public var providerName: String {
+            switch provider {
+            case "github": "GitHub"
+            case "slack": "Slack"
+            case "whatsapp": "WhatsApp"
+            case "email": "Email"
+            case "googlechat": "Google Chat"
+            default: provider
+            }
+        }
+
+        public var status: String {
+            switch state {
+            case "available": "Available"
+            case "waitingForLeader": "Waiting for a polling machine"
+            default: "Source unavailable"
+            }
+        }
+    }
+
+    public struct ProjectConnectorHealth: Codable, Sendable, Hashable {
+        public var name: String
+        public var state: String
+        public var missingSecrets: [String]?
+
+        public var words: String {
+            switch state {
+            case "ready": "Ready on this machine"
+            case "waiting": "Approve on this machine in Needs You"
+            case "denied": "Declined on this machine"
+            case "missingSecret": "Missing secrets: " + (missingSecrets ?? []).joined(separator: ", ")
+            case "offline": "Project connection unavailable"
+            default: "Waiting for this machine"
+            }
+        }
+    }
+
     /// A folder's Connectors set-up (#1336), on GitHub or GitLab (#1632).
     public struct ConnectorSetup: Codable, Sendable, Hashable {
         public var folder: String
@@ -490,21 +736,24 @@ extension DaemonAPI {
         public var project: String?
         /// The project's name, as the machine last heard it.
         public var projectName: String?
+        public var projectConnectors: [ProjectConnectorHealth]?
 
         public init(folder: String, repository: String? = nil, forge: ConnectionProvider? = nil, site: String? = nil,
                     repositoryURL: String? = nil, connection: Connection? = nil, installed: Bool? = nil,
                     installURL: String? = nil, repositories: Int? = nil, slots: [ConnectorSlot],
-                    events: ConnectorEvents, done: Int, project: String? = nil, projectName: String? = nil) {
+                    events: ConnectorEvents, done: Int, project: String? = nil, projectName: String? = nil,
+                    projectConnectors: [ProjectConnectorHealth]? = nil) {
             self.folder = folder; self.repository = repository; self.forge = forge; self.site = site
             self.repositoryURL = repositoryURL
             self.connection = connection; self.installed = installed
             self.installURL = installURL; self.repositories = repositories; self.slots = slots; self.events = events
             self.done = done; self.project = project; self.projectName = projectName
+            self.projectConnectors = projectConnectors
         }
 
         private enum CodingKeys: String, CodingKey {
             case folder, repository, forge, site, repositoryURL, connection, installed, installURL, repositories, slots, events, done
-            case project, projectName
+            case project, projectName, projectConnectors
         }
 
         public init(from decoder: Decoder) throws {
@@ -526,6 +775,7 @@ extension DaemonAPI {
             done = try c.decode(Int.self, forKey: .done)
             project = try c.decodeIfPresent(String.self, forKey: .project)
             projectName = try c.decodeIfPresent(String.self, forKey: .projectName)
+            projectConnectors = try c.decodeIfPresent([ProjectConnectorHealth].self, forKey: .projectConnectors)
         }
 
         public func slot(_ kind: ConnectorSlotKind) -> ConnectorSlot? { slots.first { $0.slot == kind } }

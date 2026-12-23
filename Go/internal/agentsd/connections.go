@@ -153,6 +153,8 @@ func (f *connectionFlow) end(status wire.ConnectionSignInStatus, c *wire.Connect
 }
 
 func (d *Daemon) registerConnections() {
+	d.registerSlackPlatformTools()
+	d.registerWhatsAppPlatformTools()
 	On(d, wire.CallConnectionsList, func(ctx context.Context, c *Client, _ wire.Empty) (wire.ConnectionsList, error) {
 		return d.connectionsList()
 	})
@@ -194,7 +196,7 @@ func (d *Daemon) registerConnections() {
 		if err != nil {
 			log.Printf("connections: %s disconnect failed", r.Provider)
 			why := err.Error()
-			return wire.ConnectionDisconnectAnswer{Error: &why}, nil
+			return wire.ConnectionDisconnectAnswer{Error: &why}, nil //nolint:nilerr // the public answer carries the disconnect error
 		}
 		log.Printf("connections: %s disconnected", r.Provider)
 		return wire.ConnectionDisconnectAnswer{}, nil

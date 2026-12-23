@@ -136,6 +136,13 @@ var own = methodSet(
 	"events/listAll",
 	"forge/boardsAll",
 	"forge/listAll",
+	"forge/projectChecks",
+	"forge/projectComment",
+	"forge/projectIssue",
+	"forge/projectIssues",
+	"forge/projectList",
+	"forge/projectPull",
+	"forge/projectPulls",
 	"governance/approvals",
 	"governance/decide",
 	"governance/request",
@@ -223,11 +230,15 @@ var own = methodSet(
 	"pool/delete",
 	"pool/list",
 	"pool/set",
+	"projects/actionGrants",
+	"projects/connectors",
 	"projects/list",
 	"projects/remove",
 	"projects/sessions",
 	"projects/set",
 	"projects/setBoards",
+	"projects/setActionGrant",
+	"projects/setConnector",
 	"projects/setRepository",
 	"projects/setSlot",
 	"providers/setGroup",
@@ -462,7 +473,19 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.peopleMethod(ctx, method, params, from)
 	case "groups/list", "groups/set", "groups/remove", "groups/setRole", "providers/setGroup":
 		return m.groupsMethod(ctx, method, params, from)
-	case "projects/list", "projects/set", "projects/remove", "projects/setSlot", "projects/setBoards", "projects/setRepository", "projects/sessions":
+	case "forge/projectList":
+		request, err := require[wire.ForgeListAllRequest](params, "ForgeListAllRequest")
+		if err != nil {
+			return nil, err
+		}
+		return m.listProjectForgeAll(ctx, &request, from)
+	case "forge/projectApprove", "forge/projectAssign", "forge/projectCancelAutoMerge", "forge/projectChecks", "forge/projectClose", "forge/projectComment", "forge/projectDiff",
+		"forge/projectIssue", "forge/projectIssues", "forge/projectLabel", "forge/projectLabels", "forge/projectLog", "forge/projectMerge",
+		"forge/projectPull", "forge/projectPulls", "forge/projectReady", "forge/projectRelease", "forge/projectReleases", "forge/projectRequestChanges", "forge/projectRerun":
+		return m.projectForgeMethod(ctx, method, params, from)
+	case wire.CallProjectsActionGrants.Name, wire.CallProjectsSetActionGrant.Name:
+		return m.connectorGrantMethod(ctx, method, params, from)
+	case "projects/connectors", "projects/setConnector", "projects/list", "projects/set", "projects/remove", "projects/setSlot", "projects/setBoards", "projects/setRepository", "projects/sessions":
 		return m.projectsMethod(ctx, method, params, from)
 	case wire.CallSessionsPreviewStart.Name:
 		request, err := require[wire.AutoMachineRequest](params, "AutoMachineRequest")
@@ -1670,6 +1693,7 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 		if err := m.hello(ctx, host, hello); err != nil {
 			return nil, err
 		}
+		m.s.forgetProjectWaits(host)
 		return m.helloAnswer(host), nil
 	case "attention/need":
 		m.s.heard(host, params)
@@ -1708,6 +1732,9 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 			return nil, err
 		}
 		return m.s.busPublish(ctx, host, publish, time.Now())
+	case wire.CallBusProjectLease.Name, wire.CallBusProjectPolls.Name, wire.CallBusProjectCommit.Name,
+		wire.CallBusProjectSubscribe.Name, wire.CallWorkflowsSyncProjectEvents.Name:
+		return m.hostProjectEvents(ctx, host, method, params)
 	case wire.CallBusLease.Name:
 		// Producer leases (#4731): which machine polls each server's poll.
 		lease, err := require[wire.BusLease](params, "BusLease")
@@ -1722,6 +1749,8 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 			return nil, err
 		}
 		return m.s.busWantCall(ctx, host, want, time.Now())
+	case wire.CallConnectorsWhatsAppPlatformPrepare.Name, wire.CallConnectorsWhatsAppPlatformRegister.Name, wire.CallConnectorsWhatsAppPlatformAccess.Name, wire.CallConnectorsSlackPlatformPrepare.Name, wire.CallConnectorsSlackPlatformRegister.Name, wire.CallConnectorsGithubPlatformAccess.Name, wire.CallConnectorsGithubPlatformPrepare.Name, wire.CallConnectorsGithubPlatformRegister.Name:
+		return m.hostPlatformConnection(ctx, host, method, params)
 	case wire.CallBusSubscribe.Name:
 		sub, err := require[wire.BusSubscribe](params, "BusSubscribe")
 		if err != nil {
@@ -1833,6 +1862,22 @@ func (m *Methods) hostReported(ctx context.Context, host, method string, params 
 			return nil, true, err
 		}
 		return map[string]any{}, true, m.s.keepGovernanceReport(ctx, host, report, time.Now())
+	case wire.CallProjectsChatQuestion.Name:
+		return wire.Empty{}, true, m.s.postProjectChatQuestionReport(ctx, host, params)
+	case wire.CallProjectsCheckAction.Name:
+		request, err := require[wire.ConnectorActionCheck](params, "ConnectorActionCheck")
+		if err != nil {
+			return nil, true, err
+		}
+		level, err := m.s.checkProjectConnectorAction(ctx, host, &request)
+		return level, true, err
+	case "projects/connectors":
+		request, err := require[wire.ProjectScope](params, "ProjectScope")
+		if err != nil {
+			return nil, true, err
+		}
+		answer, err := m.s.machineProjectConnectors(ctx, host, deref(request.Project))
+		return answer, true, err
 	case "projects/joined":
 		joined, err := require[wire.ProjectsJoined](params, "ProjectsJoined")
 		if err != nil {
@@ -2213,3 +2258,100 @@ func (m *Methods) pairWebPage(ctx context.Context, host string) (*wire.WebPagePa
 
 // webPageCodeLifetime is how long pairWebPage's code works: the agent browser opens it at once.
 const webPageCodeLifetime = 2 * time.Minute
+
+func (m *Methods) hostPlatformConnection(ctx context.Context, host, method string, params json.RawMessage) (any, error) {
+	switch method {
+	case wire.CallConnectorsWhatsAppPlatformPrepare.Name:
+		return m.s.prepareWhatsAppPlatform(host)
+	case wire.CallConnectorsWhatsAppPlatformRegister.Name:
+		request, err := require[wire.WhatsAppPlatformRegister](params, "WhatsAppPlatformRegister")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.registerWhatsAppPlatform(ctx, host, &request)
+	case wire.CallConnectorsWhatsAppPlatformAccess.Name:
+		request, err := require[wire.WhatsAppPlatformAccess](params, "WhatsAppPlatformAccess")
+		if err != nil {
+			return nil, err
+		}
+		return wire.Empty{}, m.s.whatsAppPlatformAccess(ctx, host, request)
+	case wire.CallConnectorsSlackPlatformPrepare.Name:
+		return m.s.prepareSlackPlatform(host)
+	case wire.CallConnectorsSlackPlatformRegister.Name:
+		request, err := require[wire.SlackPlatformRegister](params, "SlackPlatformRegister")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.registerSlackPlatform(ctx, host, &request)
+	case wire.CallConnectorsGithubPlatformAccess.Name:
+		request, err := require[wire.GitHubPlatformAccess](params, "GitHubPlatformAccess")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.gitHubPlatformAccess(ctx, host, request)
+	case wire.CallConnectorsGithubPlatformPrepare.Name:
+		return m.s.prepareGitHubPlatform(host)
+	case wire.CallConnectorsGithubPlatformRegister.Name:
+		register, err := require[wire.GitHubPlatformRegister](params, "GitHubPlatformRegister")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.registerGitHubPlatform(ctx, host, &register)
+	default:
+		return nil, fail(methodNotFound, "This is not a project connector method.")
+	}
+}
+
+func (m *Methods) hostProjectEvents(ctx context.Context, host, method string, params json.RawMessage) (any, error) {
+	switch method {
+	case wire.CallBusProjectLease.Name:
+		request, err := require[wire.ProjectEventLeaseRequest](params, "ProjectEventLeaseRequest")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.projectEventLease(ctx, host, request)
+	case wire.CallBusProjectPolls.Name:
+		request, err := require[wire.ProjectEventLeaseRequest](params, "ProjectEventLeaseRequest")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.projectConnectorPolls(ctx, host, request)
+	case wire.CallBusProjectCommit.Name:
+		request, err := require[wire.ProjectEventBatch](params, "ProjectEventBatch")
+		if err != nil {
+			return nil, err
+		}
+		if m.s.cfg.ProjectEventKafka == nil {
+			return nil, fail(storeUnavailable, "The project event broker is unavailable.")
+		}
+		project, err := m.s.readEventProject(ctx, request.Scope.ProjectId)
+		if err != nil {
+			return nil, err
+		}
+		if !m.s.canHearProjectEvents(host, project, request.Scope.OrganisationId) {
+			return nil, fail(notPermitted, "This machine cannot commit events for the project.")
+		}
+		joined, err := m.s.eventFolderIsOnHost(ctx, host, request.Scope.ProjectId, request.FolderId)
+		if err != nil {
+			return nil, err
+		}
+		if !joined {
+			return nil, fail(notPermitted, "This folder is not registered in the project.")
+		}
+		return m.s.commitProjectEventBatch(ctx, host, &request)
+	case wire.CallBusProjectSubscribe.Name:
+		sub, err := require[wire.ProjectEventSubscribe](params, "ProjectEventSubscribe")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.subscribeProjectWaits(ctx, host, sub)
+	case wire.CallWorkflowsSyncProjectEvents.Name:
+		sync, err := require[wire.ProjectWorkflowSync](params, "ProjectWorkflowSync")
+		if err != nil {
+			return nil, err
+		}
+		return wire.Empty{}, m.s.syncProjectWorkflows(ctx, host, sync)
+	default:
+		return nil, fail(methodNotFound, "This is not a project connector method.")
+	}
+}
