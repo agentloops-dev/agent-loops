@@ -170,12 +170,15 @@ struct AboveAppKit<Content: View>: NSViewRepresentable {
 /// A hosting view whose layer, and its holders' up to the window's content, composite above
 /// their siblings (#8748): the transcript's text views are made after the inspector opens, and
 /// SwiftUI adds each new one above the views it already has.
+///
+/// It stops at a split view's column (#10364). The main window's chat column spans the whole
+/// window under the sidebar, so a raised column drew the chat's ground over the sidebar.
 private final class RaisedHostingView: NSHostingView<AnyView> {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard let content = window?.contentView else { return }
         var view: NSView? = self
-        while let each = view, each !== content {
+        while let each = view, each !== content, !(each.superview is NSSplitView) {
             each.wantsLayer = true
             each.layer?.zPosition = 1
             view = each.superview
