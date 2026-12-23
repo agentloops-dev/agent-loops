@@ -34,6 +34,7 @@ export type PageDraw =
   | { kind: "deploys" }
   | { kind: "next" }
   | { kind: "docs" }
+  | { kind: "artifacts" }
   | { kind: "messages" }
   | { kind: "machine"; host: string }
   | { kind: "secrets" }
@@ -73,6 +74,8 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
   work: [
     // The folders' docs and the docs connectors' (#3321, spec 3319); #/work/docs/<ref> is a doc's page.
     { id: "docs", title: "Docs", group: "Work", draw: { kind: "docs" } },
+    // The project's published artifacts (#10252), on the list page pattern, as the Mac's Artifacts (#10017).
+    { id: "artifacts", title: "Artifacts", group: "Work", draw: { kind: "artifacts" } },
     // The messaging connectors' conversations (#4344), with a reply (#4345); #/work/messages/<key> is a conversation's.
     { id: "messages", title: "Messages", group: "Work", draw: { kind: "messages" } },
     ...workKinds.flatMap((k): NavPage[] => [
