@@ -44,6 +44,7 @@ type appGrant struct {
 	projectGitHub    http.Handler
 	configuredForges map[string]http.Handler
 	userConnectors   map[string]*userConnectorTools // the owner's user connectors offered here (#10247)
+	userConnectorHub *userConnectorTools            // the server for connectors granted after the start (#10306)
 }
 
 type appToolsState struct {
@@ -314,7 +315,7 @@ func (d *Daemon) serveAppTools(w http.ResponseWriter, r *http.Request) {
 		d.serveConfiguredProjectForgeMCP(w, r)
 		return
 	}
-	if strings.HasPrefix(r.URL.Path, userConnectorMCPPath) {
+	if r.URL.Path == userConnectorHubPath || strings.HasPrefix(r.URL.Path, userConnectorMCPPath) {
 		d.serveUserConnectorMCP(w, r)
 		return
 	}

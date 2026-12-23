@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"sync"
@@ -399,5 +401,64 @@ func TestAnUnknownUserConnectorCallIsNotSentAgain(t *testing.T) {
 	got := u.call(t.Context(), json.RawMessage(`{"name":"send","arguments":{"to":"x"}}`))
 	if got["isError"] != true || !strings.Contains(fmt.Sprint(got["content"]), "req1") {
 		t.Fatalf("%v", got)
+	}
+}
+
+// #10306: a connector granted after the session started is listed by the hub server, and the
+// event stream says tools/list_changed when a grant or the leader changes.
+func TestTheHubOffersAConnectorGrantedAfterStartAndTellsTheClient(t *testing.T) {
+	r := newUserCallRig(t)
+	d := r.d
+	grant := wire.UserConnectorGrant{ID: "g2", Scope: r.scope, Connector: "mail", Revision: "d1", Owner: "sam", Callers: []string{"sam"},
+		Operations: []string{"send"}, Leader: wire.UserConnectorLeader{Machine: "h-2", Key: machinelock.PublicKey(r.peer)}}
+	if err := userconnector.SignGrant(r.phone, &grant); err != nil {
+		t.Fatal(err)
+	}
+	set := func(g []wire.UserConnectorGrant, leader *wire.UserConnectorLease) {
+		r.mu.Lock()
+		r.grants.Grants, r.grants.Leader = g, leader
+		r.mu.Unlock()
+	}
+	set(nil, &wire.UserConnectorLease{Machine: "h-2", Generation: 3})
+	hub := &userConnectorTools{daemon: d, agent: "a1", project: "p1", hub: true, fixed: map[string]bool{"cal": true},
+		unknown: map[string]string{}, each: map[string]*userConnectorTools{}}
+	if got := hub.list(t.Context())["tools"].([]map[string]any); len(got) != 0 {
+		t.Fatalf("no grant: %v", got)
+	}
+	before := hub.offerDigest(t.Context())
+	set([]wire.UserConnectorGrant{grant}, &wire.UserConnectorLease{Machine: "h-2", Generation: 3})
+	got := hub.list(t.Context())["tools"].([]map[string]any)
+	if len(got) != 1 || got[0]["name"] != "mail__send" {
+		t.Fatalf("%v", got)
+	}
+	if hub.offerDigest(t.Context()) == before {
+		t.Fatal("a grant given did not change the digest")
+	}
+	// A connector that has a server of its own is not listed twice.
+	hub.fixed["mail"] = true
+	if got := hub.list(t.Context())["tools"].([]map[string]any); len(got) != 0 {
+		t.Fatalf("a fixed connector listed: %v", got)
+	}
+	if got := hub.call(t.Context(), json.RawMessage(`{"name":"mail__send","arguments":{}}`)); got["isError"] != true {
+		t.Fatalf("a fixed connector was called through the hub: %v", got)
+	}
+	delete(hub.fixed, "mail")
+
+	// The stream sends one notification when the leader goes away.
+	old := userConnectorWatchEvery
+	userConnectorWatchEvery = 20 * time.Millisecond
+	defer func() { userConnectorWatchEvery = old }()
+	rec := httptest.NewRecorder()
+	ctx, cancel := context.WithCancel(t.Context())
+	req := httptest.NewRequest(http.MethodGet, "/mcp/user-connector-hub", nil).WithContext(ctx)
+	done := make(chan struct{})
+	go func() { d.streamUserConnectorChanges(rec, req, hub); close(done) }()
+	time.Sleep(60 * time.Millisecond)
+	set([]wire.UserConnectorGrant{grant}, nil)
+	time.Sleep(150 * time.Millisecond)
+	cancel()
+	<-done
+	if n := strings.Count(rec.Body.String(), "notifications/tools/list_changed"); n != 1 {
+		t.Fatalf("%d notifications: %q", n, rec.Body.String())
 	}
 }
