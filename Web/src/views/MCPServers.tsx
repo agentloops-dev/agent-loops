@@ -8,7 +8,7 @@ import type { Store } from "../model/store";
 import type { MCPLevels } from "../protocol/generated";
 import {
   approvedFromLine, connectorLevels, fileProblem, healthKind, healthLastError, healthLine, healthReadAt, healthTone, levelsSentence,
-  notApproved, notRemoved, notRemovedOffline, personalServers, folderEmpty, folderIntro, folderServers, removesCommitted, removesWords,
+  notApproved, notRemoved, notRemovedOffline, personalServers, connectorRows, folderIntro, folderServers, removesCommitted, removesWords,
 } from "../model/hostedMCP";
 import { BackToList } from "./BackToList";
 import { ConnectorTools } from "./ConnectorTools";
@@ -18,11 +18,15 @@ import { Capability } from "../protocol/capabilities.generated";
 import { hostNeedsUpdate } from "../model/capabilities";
 import { ask } from "./MessageKinds";
 import { LastUpdate } from "./LastUpdate";
+import { ListPage } from "./ListPage";
+import { listEmptyWords } from "../model/listPage";
 
 /** One host's servers from one file: the person's (no folder) or a folder's. */
-export function MCPServersList({ store, host, folder }: { store: Store; host: string; folder?: string }) {
+export function MCPServersList({ store, host, folder, only }: { store: Store; host: string; folder?: string; only?: string }) {
   const snapshot = store.mcpHealthOf(host);
-  const servers = folder === undefined ? personalServers(snapshot) : folderServers(snapshot, folder);
+  const all = folder === undefined ? personalServers(snapshot) : folderServers(snapshot, folder);
+  // The list page opens one connector (#10252): only it is drawn.
+  const servers = only === undefined ? all : all.filter((s) => s.name === only);
   const problem = fileProblem(snapshot, folder);
   const [checking, setChecking] = useState(false);
   const [removeProblem, setRemoveProblem] = useState<string | undefined>();
@@ -124,24 +128,38 @@ export function ConnectorLevels({ levels }: { levels: MCPLevels | undefined }) {
   );
 }
 
-/** A project's MCP servers, in the chat's place: its repository's .agents/mcp.json (#3407). */
+/** A project's MCP servers, in the chat's place: its repository's .agents/mcp.json (#3407), on the list page pattern (#10252):
+ * Find, a table of Name, Kind and State, and a + button that opens the catalogue and the sign-ins to add one. A row opens
+ * the connector's health, tools and Remove. */
 export function MCPServersPage({ store, host, folder, folderName }: {
   store: Store; host: string; folder: string; folderName: string;
 }) {
-  const empty = folderServers(store.mcpHealthOf(host), folder).length === 0 && !fileProblem(store.mcpHealthOf(host), folder);
+  const [chosen, setChosen] = useState<string | undefined>(undefined);
+  const [adding, setAdding] = useState(false);
+  const servers = folderServers(store.mcpHealthOf(host), folder);
+  const problem = fileProblem(store.mcpHealthOf(host), folder);
+  const project = store.shownProjectName.value ?? folderName;
+  const canSetUp = store.has(host, Capability.connectorsSetup1);
   return (
     <section class="chat activity-page mcp-page" aria-label={`${folderName}: Connectors`}>
       <header class="column-head"><BackToList /><h1>{folderName}: Connectors</h1></header>
       <div class="scroll">
         <div class="activity-body">
-          {/* On a host too old to have it (#1748), the line that says so in its place (#1866). */}
-          {store.has(host, Capability.connectorsSetup1)
-            ? <ConnectorSetupSection store={store} host={host} folder={folder} folderName={folderName}
-              go={(workflow) => go({ host, folder: folder, workflow })} />
-            : <p class="hint">{hostNeedsUpdate}</p>}
-          <h2 class="setup-heading">Project connectors</h2>
-          <MCPServersList store={store} host={host} folder={folder} />
-          {empty && <p class="hint">{folderEmpty}</p>}
+          {problem && <p class="small failure">{problem}</p>}
+          <ListPage title="Connectors" findPrompt="Find connectors" addTitle="Add Connector…"
+            addHelp={store.hostIsOnline(host) ? undefined : "This project's connectors are added on the machine that holds its folder"}
+            emptyMessage={listEmptyWords("connectors", project, false)} noMatchesMessage={listEmptyWords("connectors", project, true)}
+            rows={connectorRows(servers)} open={(id) => { setChosen(id === chosen ? undefined : id); }}
+            add={store.hostIsOnline(host) ? () => setAdding(!adding) : undefined}>
+            {chosen !== undefined && <MCPServersList store={store} host={host} folder={folder} only={chosen} />}
+            {adding && (
+              // On a host too old to have it (#1748), the line that says so in its place (#1866).
+              canSetUp
+                ? <ConnectorSetupSection store={store} host={host} folder={folder} folderName={folderName}
+                  go={(workflow) => go({ host, folder: folder, workflow })} />
+                : <p class="hint">{hostNeedsUpdate}</p>
+            )}
+          </ListPage>
           <p class="hint">{folderIntro}</p>
         </div>
       </div>

@@ -53,9 +53,9 @@
       "name": "List page",
       "need": "Find, open or add an item in a collection.",
       "states": ["rows", "empty", "no matches"],
-      "tier": "mac",
+      "tier": "core",
       "apple": {"symbol": "PaperListPage", "file": "Shared/UI/PaperListPage.swift", "note": "Toolbar with Find and one add button. The table has Name, Kind, State and Project columns. Each row opens its item."},
-      "web": {"note": "The main-window port is #10020."}
+      "web": {"symbol": "ListPage", "file": "Web/src/views/ListPage.tsx", "note": "A Find field and one `+` icon button above a table of Name, Kind and State. The project filter names the one project, so there is no Project column. Each row opens its item (#10252)."}
     },
     {
       "name": "Card button",

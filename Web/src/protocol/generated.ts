@@ -22479,6 +22479,7 @@ export interface Methods {
   "artifact/write": { params: ArtifactWriteRequest; result: Empty };
   "artifacts/get": { params: ArtifactGet; result: ArtifactGot };
   "artifacts/getPolicy": { params: ArtifactPolicyAsk; result: ArtifactPolicyResult };
+  "artifacts/list": { params: ArtifactListAsk; result: ArtifactListPage };
   "artifacts/setPolicy": { params: ArtifactPolicySet; result: ArtifactPolicyResult };
   "attention/pending": { params: ProjectScope; result: AttentionPending };
   "audit/export": { params: AuditQuery; result: AuditExport };

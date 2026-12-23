@@ -1153,3 +1153,24 @@ export function mcpArgumentLines(s: WorkflowSummary): StatusLine[] {
   return (s.mcpTriggers ?? []).filter((t) => t.failure?.code === "badArguments")
     .map((t) => ({ glyph: "⚠︎", text: t.failure?.message ?? "", detail: "Fix its file to let it run", tint: "failure" as const }));
 }
+
+/** The list page's Kind column (#10252), as MainWindowWorkflows.kind: what fires it, each trigger once, in the file's order. */
+export function workflowKind(w: Workflow): string {
+  if (runsOnlyByHand(w)) return "By hand";
+  const words: string[] = [];
+  for (const trigger of w.triggers) {
+    const word = "schedule" in trigger ? "Schedule"
+      : alarmOf(trigger) ? "Once"
+      : "unrecognised" in trigger ? trigger.unrecognised.name : "Schedule";
+    if (!words.includes(word)) words.push(word);
+  }
+  return words.join(", ");
+}
+
+/** The list page's State column: On, or Off when its file says `enabled: false`. */
+export function workflowState(s: WorkflowSummary): string {
+  return isOn(s) ? "On" : "Off";
+}
+
+/** What + New Workflow… asks an agent: the form waits for the person's Start. */
+export const newWorkflowPrompt = "Write a new workflow for this project as a file in .agents/workflows: say what should fire it and what the agent does. Ask me what it is for first.";
