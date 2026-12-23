@@ -73,7 +73,7 @@ struct MachineScriptsSection: View {
                 }
                 Text(line).appText(.fine).foregroundStyle(.secondary).lineLimit(2)
             }
-            Spacer(minLength: 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
             buttons()
         }
     }

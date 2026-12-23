@@ -48,7 +48,8 @@ public enum MachineScriptWords {
         case .notSent: return "Not sent to \(machine) yet."
         case .running: return step?.detail ?? "Running setup.sh"
         case .same: return ran.map { "Ran \($0). The same as on \(sender)." } ?? "The same as on \(sender)."
-        case .changed: return ran.map { "\(machine) ran the one of \($0)." } ?? "\(machine) ran an older one."
+        case .changed: return ran.map { "\(machine) has the setup.sh of \($0); this Mac’s is newer." }
+            ?? "\(machine) has an older setup.sh; this Mac’s is newer."
         case .failed: return step?.error.map { firstLine($0) } ?? "setup.sh failed."
         }
     }
