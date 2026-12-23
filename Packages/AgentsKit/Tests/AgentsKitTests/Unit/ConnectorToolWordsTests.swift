@@ -43,4 +43,10 @@ struct ConnectorToolWordsTests {
         #expect(ConnectorToolWords.userGrantRefusal(grant, in: try answer(nil))?.contains("no leader machine") == true)
         #expect(ConnectorToolWords.userGrantRefusal(grant, in: try answer("m2"))?.contains("another machine leads") == true)
     }
+
+    @Test func aCallApprovalNamesTheIdentityToolAndDestination() throws {
+        let approval = try JSONDecoder().decode(DaemonAPI.UserConnectorCallApproval.self, from: Data(
+            #"{"id":"a","connector":"mail","caller":"ann","operation":"send","destination":"bob@example.com","status":"pending","requested":788000000}"#.utf8))
+        #expect(ConnectorToolWords.callApprovalLine(approval) == "ann · send · bob@example.com · Waiting for your approval")
+    }
 }

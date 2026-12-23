@@ -53,7 +53,9 @@ type ProjectEventState struct {
 	GrantRevision int64                             `json:"grantRevision,omitempty"`
 	ActionGrants  []wire.ConnectorActionGrant       `json:"actionGrants,omitempty"`
 	UserGrants    []wire.UserConnectorGrant         `json:"userGrants,omitempty"`
-	ChatQuestions map[string]ProjectChatQuestion    `json:"chatQuestions,omitempty"`
+	// UserCallApprovals are the newest call approvals for user connectors (#10277), bounded.
+	UserCallApprovals []wire.UserConnectorCallApproval `json:"userCallApprovals,omitempty"`
+	ChatQuestions     map[string]ProjectChatQuestion   `json:"chatQuestions,omitempty"`
 }
 
 // ProjectChatQuestion is bounded by expiry. It contains provider references, not
