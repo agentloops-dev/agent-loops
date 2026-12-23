@@ -73,6 +73,9 @@ public enum FanAllHere {
             }
             let limit = limitOf(p["limit"], byDefault: 50, most: 100)
             let state = p["state"], boardValue = p["board"], label = p["label"], assignee = p["assignee"], sort = p["sort"]
+            // The project (#9433) and a Refresh (#6642) go to each machine too, as the control plane sends them: a
+            // project's list asked in the lock was every folder's (#10221).
+            let project = p["project"], fresh = p["fresh"]
             let known = cursors
             let got = await askEach(asked, "forge/\(kind!)", params: { host in
                 var ask: [String: JSONValue] = ["limit": .int(limit)]
@@ -82,6 +85,8 @@ public enum FanAllHere {
                 if let label { ask["label"] = label }
                 if let assignee { ask["assignee"] = assignee }
                 if let sort { ask["sort"] = sort }
+                if let project { ask["project"] = project }
+                if let fresh { ask["fresh"] = fresh }
                 if let c = known[host.id], !c.isEmpty { ask["cursor"] = .string(c) }
                 return .object(ask)
             }, ask: ask)
@@ -91,14 +96,22 @@ public enum FanAllHere {
                 "notAsked": .int(notAsked),
             ])
         case "forge/boardsAll":
-            return await each(Capability.forgeBoards1, "forge/boards", "boards") { _ in .object([:]) }
+            let project = p["project"]
+            return await each(Capability.forgeBoards1, "forge/boards", "boards") { _ in
+                .object(project.map { ["project": $0] } ?? [:])
+            }
         case "lineage/forecastAll":
             return await each(Capability.lineageForecast1, "lineage/forecast", "forecasts") { _ in params }
         case "reports/featuresAll":
             return await each(Capability.features1, "reports/features", "usage") { _ in .object([:]) }
         case "events/listAll":
             let limit = limitOf(p["limit"], byDefault: 50, most: 100)
-            return await each(Capability.events1, "events/list", "pages") { _ in .object(["limit": .int(limit)]) }
+            let project = p["project"]
+            return await each(Capability.events1, "events/list", "pages") { _ in
+                var ask: [String: JSONValue] = ["limit": .int(limit)]
+                if let project { ask["project"] = project }
+                return .object(ask)
+            }
         case "connections/listAll":
             return await each(Capability.connections1, "connections/list", "lists") { _ in .object([:]) }
         case "docs/listAll":
