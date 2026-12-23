@@ -65,6 +65,8 @@ type userCallState struct {
 	list func(ctx context.Context, connector string) (tools []json.RawMessage, err error)
 	// revision is the digest of a connector's entry here. The default reads the owner's mcp.json.
 	revision func(connector string) string
+	// level is the effective level of a tool. The default reads the owner's policy layers.
+	level func(connector, tool string) wire.ConnectorToolLevel
 	// record tells the control plane a call was refused. The default asks it over the control link.
 	record func(ctx context.Context, set *wire.UserConnectorRefusalSet) error
 }
@@ -146,7 +148,9 @@ func (d *Daemon) leaderUserCall(ctx context.Context, call *wire.UserConnectorCal
 }
 
 // userCallStart waits for a place to run, then checks the call against the grants as they are
-// at that moment. why is empty when the call may start; release then gives its place back.
+// at that moment. A tool whose level is Ask waits for the owner's decision first, without a
+// place, and is checked again after it. why is empty when the call may start; release then
+// gives its place back.
 func (d *Daemon) userCallStart(ctx context.Context, state *machinelock.State, me string, call *wire.UserConnectorCall, body *userconnector.Body) (release func(), grant *wire.UserConnectorGrant, why string) {
 	s := &d.userCalls
 	gate := s.gate()
@@ -157,29 +161,72 @@ func (d *Daemon) userCallStart(ctx context.Context, state *machinelock.State, me
 	}
 	s.waiting++
 	s.mu.Unlock()
-	left := func() {
+	defer func() {
 		s.mu.Lock()
 		s.waiting--
 		s.mu.Unlock()
+	}()
+	approved := false
+	for {
+		select {
+		case gate <- struct{}{}:
+		case <-ctx.Done():
+			return nil, nil, "The call was cancelled while it waited."
+		}
+		release = func() { <-gate }
+		admitted, why := d.admitUserCall(ctx, state, me, call, body)
+		if why != "" {
+			release()
+			return nil, nil, why
+		}
+		grant = admitted
+		// A list runs no tool, so no tool's level applies to it.
+		if approved || body.List {
+			break
+		}
+		switch d.userToolLevel(call.Connector, body.Tool) {
+		case wire.ConnectorToolLevelAllow:
+		case wire.ConnectorToolLevelAsk:
+			// No place is held while the owner decides.
+			release()
+			if why := d.askUserCall(ctx, call.Scope.ProjectId, call.Request, call.Connector, body.Person, body.Tool); why != "" {
+				return nil, nil, why
+			}
+			approved = true
+			continue
+		case wire.ConnectorToolLevelOff:
+			release()
+			return nil, nil, "The owner's policy turns this tool off."
+		default:
+			release()
+			return nil, nil, "The owner's policy for this tool is not known."
+		}
+		break
 	}
-	select {
-	case gate <- struct{}{}:
-	case <-ctx.Done():
-		left()
-		return nil, nil, "The call was cancelled while it waited."
+	// The ID is used last, so a refused call does not use it up.
+	if !s.take(call.Request, time.Unix(body.At, 0)) {
+		release()
+		return nil, nil, userconnector.ErrReplayed.Error()
 	}
-	left()
-	release = func() { <-gate }
+	if approved {
+		if err := d.markUserCallUsed(ctx, call.Scope.ProjectId, call.Request, call.Connector, body.Person, body.Tool); err != nil {
+			release()
+			return nil, nil, "The approval could not be used: " + err.Error()
+		}
+	}
+	return release, grant, ""
+}
+
+// admitUserCall reads the grants again and checks the call against them and this machine.
+func (d *Daemon) admitUserCall(ctx context.Context, state *machinelock.State, me string, call *wire.UserConnectorCall, body *userconnector.Body) (*wire.UserConnectorGrant, string) {
 	// Read again now: a grant revoked, or a leader changed, while the call waited stops it.
 	grants, err := d.userGrants(ctx, call.Scope.ProjectId)
 	if err != nil {
-		release()
-		return nil, nil, "The grants could not be read: " + err.Error()
+		return nil, "The grants could not be read: " + err.Error()
 	}
 	if grants.Leader == nil || grants.Leader.Machine != me {
-		release()
 		d.recordUserRefusal(ctx, call, body, wire.UserConnectorRefusalReasonWrongLeader)
-		return nil, nil, "This machine is not the project leader."
+		return nil, "This machine is not the project leader."
 	}
 	check := userconnector.LeaderCheck{State: state, Grants: grants.Grants, Machine: me, Generation: grants.Leader.Generation, Now: time.Now()}
 	if signer, err := d.machineSigner(); err == nil {
@@ -187,21 +234,58 @@ func (d *Daemon) userCallStart(ctx context.Context, state *machinelock.State, me
 	}
 	revision := d.userConnectorRevision(call.Connector)
 	if revision == "" {
-		release()
-		return nil, nil, "The connector is not set up on this machine."
+		return nil, "The connector is not set up on this machine."
 	}
 	admitted, err := check.Admit(call, body, revision)
 	if err != nil {
-		release()
 		d.recordUserRefusal(ctx, call, body, userRefusalReason(err, grants.Grants, call, body, time.Now()))
-		return nil, nil, err.Error()
+		return nil, err.Error()
 	}
-	// The ID is used last, so a refused call does not use it up.
-	if !s.take(call.Request, time.Unix(body.At, 0)) {
-		release()
-		return nil, nil, userconnector.ErrReplayed.Error()
+	return admitted, ""
+}
+
+// userRefusalReason names why Admit refused a call, for the record the clients show (#10276).
+func userRefusalReason(err error, grants []wire.UserConnectorGrant, call *wire.UserConnectorCall, body *userconnector.Body, now time.Time) wire.UserConnectorRefusalReason {
+	switch {
+	case errors.Is(err, userconnector.ErrGeneration):
+		return wire.UserConnectorRefusalReasonWrongLeader
+	case errors.Is(err, userconnector.ErrGrant):
+		for i := range grants {
+			g := &grants[i]
+			if g.ID != call.Grant {
+				continue
+			}
+			switch {
+			case g.Expires != nil && !now.Before(g.Expires.Time()):
+				return wire.UserConnectorRefusalReasonEnded
+			case !contains(g.Callers, body.Person) || !body.List && !contains(g.Operations, body.Tool):
+				return wire.UserConnectorRefusalReasonNotAllowed
+			}
+		}
+		return wire.UserConnectorRefusalReasonNoGrant
+	default:
+		return wire.UserConnectorRefusalReasonOther
 	}
-	return release, admitted, ""
+}
+
+// recordUserRefusal tells the control plane why the leader refused a call. It is best effort: a
+// refusal that cannot be recorded is still a refusal, so a failure only goes to the log. The
+// record holds the reason, connector and tool, never the arguments.
+func (d *Daemon) recordUserRefusal(ctx context.Context, call *wire.UserConnectorCall, body *userconnector.Body, reason wire.UserConnectorRefusalReason) {
+	set := wire.UserConnectorRefusalSet{Project: call.Scope.ProjectId, Connector: call.Connector, Reason: reason}
+	if body != nil && body.Tool != "" {
+		set.Tool = &body.Tool
+	}
+	record := d.userCalls.record
+	if record == nil {
+		record = func(ctx context.Context, set *wire.UserConnectorRefusalSet) error {
+			_, err := projectPollAsk[wire.Empty](ctx, d, wire.CallProjectsRecordUserRefusal.Name, set)
+			return err
+		}
+	}
+	if err := record(ctx, &set); err != nil {
+		log.Printf("user connector: a refusal of %s was not recorded: %v", call.Request, err)
+	}
 }
 
 // leaderUserList answers a list call (#10305): the tools of the owner's hosted server that the
@@ -236,50 +320,6 @@ func (d *Daemon) leaderUserList(ctx context.Context, signer *ecdsa.PrivateKey, c
 		return unavailable(call, "The tool list could not be sealed: "+err.Error())
 	}
 	return wire.UserConnectorReply{Request: call.Request, Status: wire.UserConnectorStatusOk, Sealed: &sealed}
-}
-
-// userRefusalReason names why Admit refused a call, for the record the clients show (#10276).
-func userRefusalReason(err error, grants []wire.UserConnectorGrant, call *wire.UserConnectorCall, body *userconnector.Body, now time.Time) wire.UserConnectorRefusalReason {
-	switch {
-	case errors.Is(err, userconnector.ErrGeneration):
-		return wire.UserConnectorRefusalReasonWrongLeader
-	case errors.Is(err, userconnector.ErrGrant):
-		for i := range grants {
-			g := &grants[i]
-			if g.ID != call.Grant {
-				continue
-			}
-			switch {
-			case g.Expires != nil && !now.Before(g.Expires.Time()):
-				return wire.UserConnectorRefusalReasonEnded
-			case !contains(g.Callers, body.Person) || !contains(g.Operations, body.Tool):
-				return wire.UserConnectorRefusalReasonNotAllowed
-			}
-		}
-		return wire.UserConnectorRefusalReasonNoGrant
-	default:
-		return wire.UserConnectorRefusalReasonOther
-	}
-}
-
-// recordUserRefusal tells the control plane why the leader refused a call. It is best effort: a
-// refusal that cannot be recorded is still a refusal, so a failure only goes to the log. The
-// record holds the reason, connector and tool, never the arguments.
-func (d *Daemon) recordUserRefusal(ctx context.Context, call *wire.UserConnectorCall, body *userconnector.Body, reason wire.UserConnectorRefusalReason) {
-	set := wire.UserConnectorRefusalSet{Project: call.Scope.ProjectId, Connector: call.Connector, Reason: reason}
-	if body != nil && body.Tool != "" {
-		set.Tool = &body.Tool
-	}
-	record := d.userCalls.record
-	if record == nil {
-		record = func(ctx context.Context, set *wire.UserConnectorRefusalSet) error {
-			_, err := projectPollAsk[wire.Empty](ctx, d, wire.CallProjectsRecordUserRefusal.Name, set)
-			return err
-		}
-	}
-	if err := record(ctx, &set); err != nil {
-		log.Printf("user connector: a refusal of %s was not recorded: %v", call.Request, err)
-	}
 }
 
 func (d *Daemon) runUserCall(ctx context.Context, call *wire.UserConnectorCall, body *userconnector.Body) (started bool, result json.RawMessage, err error) {
