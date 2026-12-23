@@ -32,7 +32,6 @@ import { Capability } from "../protocol/capabilities.generated";
 import { storesID, type Section } from "../model/console";
 import { costTabs, usagePaneTitle, usagePanesOf } from "../model/nav";
 import { ActivityPageView } from "./Activity";
-import { MultiplierPage } from "./Multiplier";
 import { dailyLimit, dailyLimitTitle, inReportTabs, tabScope } from "../model/reportTabs";
 import { MultiplierPage } from "./Multiplier";
 import { Choice } from "./Choice";
