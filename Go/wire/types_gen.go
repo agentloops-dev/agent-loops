@@ -21536,6 +21536,115 @@ type UserAgentConfig struct {
 	Skills map[string]string `json:"skills,omitzero"`
 }
 
+// The owner's signature of a user connector grant: one machine key of the owner's lock, and ECDSA P-256 over "agents-user-connector-grant/1\n" and the grant's JSON with no approval.
+type UserConnectorApproval struct {
+	Key Data `json:"key"`
+
+	Sig Data `json:"sig"`
+}
+
+// A sealed call to a user connector, as the control plane relays it. The control plane reads the routing members only. The sealed arguments open at the leader. Its associated data binds the scope, connector, grant, request, generation, caller machine and leader machine.
+type UserConnectorCall struct {
+	Scope ProjectDeliveryScope `json:"scope"`
+
+	Connector string `json:"connector"`
+
+	Grant string `json:"grant"`
+
+	// The call ID. A leader takes it once.
+	Request string `json:"request"`
+
+	Generation int64 `json:"generation"`
+
+	// The calling machine's id.
+	Caller string `json:"caller"`
+
+	// The leader machine's id.
+	Leader string `json:"leader"`
+
+	Sealed SealedEnvelope `json:"sealed"`
+}
+
+// An owner-approved grant to call one user connector through the project leader machine. It binds the project, the connector's entry revision on that machine, the callers, the operations and the leader's key. It holds no credential. User connectors serve interactive sessions only.
+type UserConnectorGrant struct {
+	ID string `json:"id"`
+
+	Scope ProjectDeliveryScope `json:"scope"`
+
+	Connector string `json:"connector"`
+
+	// The digest of the connector's entry on the leader machine. A changed entry needs a new grant.
+	Revision string `json:"revision"`
+
+	Owner string `json:"owner"`
+
+	// The people whose interactive sessions may call.
+	Callers []string `json:"callers"`
+
+	// The tool names that may be called.
+	Operations []string `json:"operations"`
+
+	Leader UserConnectorLeader `json:"leader"`
+
+	Expires *Date `json:"expires,omitzero"`
+
+	Approval UserConnectorApproval `json:"approval"`
+}
+
+// Create an immutable user connector grant, or revoke it by omitting grant.
+type UserConnectorGrantSet struct {
+	Project string `json:"project"`
+
+	ID string `json:"id"`
+
+	Revision int64 `json:"revision"`
+
+	Grant *UserConnectorGrant `json:"grant,omitzero"`
+}
+
+type UserConnectorGrants struct {
+	Revision int64 `json:"revision"`
+
+	Grants []UserConnectorGrant `json:"grants"`
+
+	Scope *ProjectDeliveryScope `json:"scope,omitzero"`
+
+	Leader *UserConnectorLease `json:"leader,omitzero"`
+}
+
+// The machine an owner approves to run a user connector for a project, and its machine key. A caller checks the key against its own lock, never against the relay.
+type UserConnectorLeader struct {
+	Machine string `json:"machine"`
+
+	Key Data `json:"key"`
+}
+
+// The project's current leader machine and generation, as the control plane holds them.
+type UserConnectorLease struct {
+	Machine string `json:"machine"`
+
+	Generation int64 `json:"generation"`
+
+	ExpiresAt Date `json:"expiresAt"`
+}
+
+type UserConnectorReply struct {
+	Request string `json:"request"`
+
+	Status UserConnectorStatus `json:"status"`
+
+	Sealed *SealedEnvelope `json:"sealed,omitzero"`
+
+	Message *string `json:"message,omitzero"`
+}
+
+// ok has a sealed result. unavailable says the call did not start. unknown says a write may have run: do not retry it under a new key.
+type UserConnectorStatus string
+
+const UserConnectorStatusOk UserConnectorStatus = "ok"
+const UserConnectorStatusUnavailable UserConnectorStatus = "unavailable"
+const UserConnectorStatusUnknown UserConnectorStatus = "unknown"
+
 // The environment part of user settings (#5259): ~/.agents/env, whole, as text, so its comments and order are kept. Written to that file on every machine of the person. Not sealed: the control plane refuses a value that looks like a secret.
 type UserEnvironment struct {
 	Text string `json:"text"`

@@ -121,8 +121,8 @@ read that folder and gets no write or cross-folder access from the same grant.
 **Independent check:** An interactive session can call its authorised user connector
 through the leader. A different project member or a replacement leader without approval cannot.
 
-- [ ] T051 [US4] Bind owner approval to the project, connector, operation and leader key in `Go/internal/controlplane/connectorpolicy.go` and `Go/internal/agentsd/hostedmcp.go`. Limit user connectors to interactive sessions. Moved to #10232.
-- [ ] T052 [US4] Check the grant, call ID and current leader generation on both sides of sealed calls in `Go/internal/agentsd/mcprelay.go`. Cover revoked recipients and ambiguous provider writes. Moved to #10232.
+- [ ] T051 [US4] Bind owner approval to the project, connector, operation and leader key in `Go/internal/controlplane/connectorpolicy.go` and `Go/internal/agentsd/hostedmcp.go`. Limit user connectors to interactive sessions. Moved to #10232. Landed in #10232: the owner-signed grant (`projects/setUserGrant`), `Go/internal/userconnector`; owner's own sessions only (other members: #10248).
+- [ ] T052 [US4] Check the grant, call ID and current leader generation on both sides of sealed calls in `Go/internal/agentsd/mcprelay.go`. Cover revoked recipients and ambiguous provider writes. Moved to #10232. Landed in #10232: both sides' checks in `Go/internal/agentsd/userconnectorcall.go` (not `mcprelay.go`, which is the poll relay). The control plane relay is #10246; session tools are #10247.
 
 ### Phase 12 — US3 — Chat ACLs (P2)
 
