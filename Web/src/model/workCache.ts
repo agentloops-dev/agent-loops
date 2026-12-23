@@ -25,6 +25,7 @@ export interface WorkQuery {
   kind: "issue" | "pr";
   state: string;
   board?: string | undefined;
+  project?: string | undefined;
   /** The server's order (#6538). */
   sort: "updated" | "priority";
 }
@@ -180,6 +181,7 @@ const pageKey = (page: string, asked: string) => `page ${page} ${asked}`;
 export function queryKey(q: WorkQuery): string {
   const parts: Record<string, string> = { kind: q.kind, sort: q.sort, state: q.state };
   if (q.board) parts.board = q.board;
+  if (q.project) parts.project = q.project;
   return JSON.stringify(Object.fromEntries(Object.entries(parts).sort(([a], [b]) => a.localeCompare(b))));
 }
 const answerKey = (q: WorkQuery, host: string) => `answer ${host} ${queryKey(q)}`;

@@ -42,7 +42,7 @@ import { QuietRow } from "./QuietRow";
 import { loadSessionPulls, sessionPullMarks, pullsRetryDelay, pullsTurn } from "../model/sessionPulls";
 import { prefetchOnHover } from "./hoverPrefetch";
 import { canMoveOn, openInNewTab, priorityItems, RenameInput, runSessionAction, sessionActions, startedBy } from "./SessionMenu";
-import { treeRows, type TreeRow } from "../model/tree";
+import { spokenPlace, treeRows, type TreeRow } from "../model/tree";
 import { WorkflowRow } from "./WorkflowRow";
 import { PinnedPageRows, ServerViewRows, showHiddenViewsItem } from "./Pins";
 import { RequestRow } from "./RequestRow";
@@ -785,7 +785,7 @@ export const SidebarSession = memo(function SidebarSession({ store, host, folder
       {renaming && store.renaming.value?.row === self
         ? <div class="row session renaming"><RenameInput store={store} host={host} agent={agent} /></div>
         : !archivedTime ? <QuietSessionRow agent={agent} chosen={chosen} onPick={pick} going={going} extras={rowExtras(store, host, agent)}
-          place={place} offline={!store.hostIsOnline(host)} pull={sessionPullMarks.value[agent.id]} />
+          place={place} nesting={spokenPlace(tree)} offline={!store.hostIsOnline(host)} pull={sessionPullMarks.value[agent.id]} />
         : <SessionRow agent={agent} chosen={chosen} onPick={pick} going={going}
         extras={rowExtras(store, host, agent)}
         inSidebar place={place} archivedTime={archivedTime} />}

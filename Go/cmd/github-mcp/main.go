@@ -94,10 +94,7 @@ func serve(toolsets string, readOnly bool) error {
 		}
 		return bot
 	}}
-	front := &githubmcp.Front{
-		Events:   events,
-		Upstream: upstream, Version: buildinfo.Version, Logger: logger,
-	}
+	front := githubmcp.NewFront(buildinfo.Version, events, upstream)
 	// A signal ends it at once: the front would otherwise wait on stdin.
 	go func() {
 		<-ctx.Done()

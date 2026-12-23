@@ -1,10 +1,6 @@
 package githubmcp
 
 import (
-	"context"
-	"io"
-	"log/slog"
-
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 
 	ghErrors "github.com/github/github-mcp-server/v2/pkg/errors"
@@ -25,18 +21,11 @@ const Instructions = "This repo's pull requests, their CI, and its issues as eve
 	"show_pull_requests, show_issues and show_pull_request show a page to the person. " +
 	"Merging and reviewing a pull request are a person's, from its page: those tools are not for agents."
 
-// Front serves one client over stdio (mcpevents.Front).
-type Front struct {
-	Events   *Events
-	Upstream *mcp.Server
-	Version  string
-	Logger   *slog.Logger
-}
-
-// Serve reads in until it ends and writes to out, then stops the server behind it.
-func (f *Front) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
-	front := mcpevents.Front{Events: f.Events, List: eventsList, Upstream: f.Upstream,
-		Name: "github-mcp", Title: "GitHub", Version: f.Version, Instructions: Instructions,
+// NewFront configures the shared stdio front for this provider.
+func NewFront(version string, events *Events, upstream *mcp.Server) *mcpevents.Front {
+	front := mcpevents.Front{Events: events, List: eventsList, Upstream: upstream,
+		BetaList: betaEventsList, BetaPoll: events.pollBeta,
+		Name: "github-mcp", Title: "GitHub", Version: version, Instructions: Instructions,
 		Context: ghErrors.ContextWithGitHubErrors}
-	return front.Serve(ctx, in, out)
+	return &front
 }

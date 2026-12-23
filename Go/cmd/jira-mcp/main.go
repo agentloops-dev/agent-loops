@@ -22,7 +22,6 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -45,7 +44,6 @@ func run() int {
 		fmt.Println("jira-mcp " + buildinfo.String())
 		return 0
 	}
-	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -64,10 +62,7 @@ func run() int {
 	go meter.Run(ctx)
 	upstream := jiramcp.NewServer(buildinfo.Version)
 	jiramcp.AddViews(upstream, jira)
-	front := &jiramcp.Front{
-		Events:   &jiramcp.Events{Jira: jira, SignedIn: func() bool { return auth().Header != "" }},
-		Upstream: upstream, Version: buildinfo.Version, Logger: logger,
-	}
+	front := jiramcp.NewFront(buildinfo.Version, &jiramcp.Events{Jira: jira, SignedIn: func() bool { return auth().Header != "" }}, upstream)
 	// A signal ends it at once: the front would otherwise wait on stdin.
 	go func() {
 		<-ctx.Done()

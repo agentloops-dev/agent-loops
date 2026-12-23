@@ -2,12 +2,14 @@ package agentsd
 
 import (
 	"encoding/json"
+	"errors"
 	"log"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -100,6 +102,41 @@ func (d *Daemon) Asked(method string, params json.RawMessage) (any, bool) {
 		// The control plane moves here (#6612): only a machine with the control role has a
 		// copy to start.
 		return d.controlReceive(params), true
+	case wire.CallConnectorsWhatsAppProjectMessage.Name:
+		var message wire.WhatsAppProjectMessage
+		if json.Unmarshal(params, &message) != nil {
+			return controllink.AskFailure{Code: CodeInvalidParams, Message: "Give a verified WhatsApp message."}, true
+		}
+		if err := d.keepWhatsAppProjectMessage(&message); err != nil {
+			return controllink.AskFailure{Code: CodeInternal, Message: err.Error()}, true
+		}
+		return wire.Empty{}, true
+	case wire.CallForgeExecuteProject.Name:
+		var call wire.ForgeProjectExecute
+		if json.Unmarshal(params, &call) != nil {
+			return controllink.AskFailure{Code: CodeInvalidParams, Message: "Give a project forge request."}, true
+		}
+		value, err := d.executeProjectForge(&call)
+		if err != nil {
+			var rpc *Error
+			if errors.As(err, &rpc) {
+				return controllink.AskFailure{Code: rpc.Code, Message: rpc.Message}, true
+			}
+			return controllink.AskFailure{Code: CodeInternal, Message: err.Error()}, true
+		}
+		return value, true
+	case wire.CallWorkflowsStartProjectRun.Name:
+		var start wire.ProjectWorkflowStart
+		if json.Unmarshal(params, &start) != nil {
+			return wire.ProjectWorkflowRunReceipt{Status: wire.ProjectWorkflowRunStatusUnknown}, true
+		}
+		return d.startProjectRun(&start), true
+	case wire.CallWorkflowsProjectRunReceipt.Name:
+		var lookup wire.ProjectWorkflowRunLookup
+		if json.Unmarshal(params, &lookup) != nil {
+			return wire.ProjectWorkflowRunReceipt{Status: wire.ProjectWorkflowRunStatusUnknown}, true
+		}
+		return d.projectRunReceipt(lookup), true
 	case wire.CallWorkflowsFire.Name:
 		var t wire.TeamTrigger
 		if err := json.Unmarshal(params, &t); err != nil {

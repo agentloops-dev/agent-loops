@@ -60,7 +60,10 @@ const CapConnectionsBot1 = "connections.bot/1"
 const CapConnectionsBotkey1 = "connections.botkey/1"
 const CapConnectionsEmail1 = "connections.email/1"
 const CapConnections1 = "connections/1"
+const CapConnectorsGithubPlatform1 = "connectors.github-platform/1"
 const CapConnectorsSetup1 = "connectors.setup/1"
+const CapConnectorsSlackPlatform1 = "connectors.slack-platform/1"
+const CapConnectorsWhatsappPlatform1 = "connectors.whatsapp-platform/1"
 const CapConsole1 = "console/1"
 const CapControlConnectAnother1 = "control.connect-another/1"
 const CapControlEligible1 = "control.eligible/1"
@@ -90,6 +93,7 @@ const CapEnv1 = "env/1"
 const CapEventsAudit1 = "events.audit/1"
 const CapEventsBus1 = "events.bus/1"
 const CapEventsLeases1 = "events.leases/1"
+const CapEventsProject1 = "events.project/1"
 const CapEventsRelay1 = "events.relay/1"
 const CapEventsTeam1 = "events.team/1"
 const CapEvents1 = "events/1"
@@ -115,6 +119,8 @@ const CapForgeBoards1 = "forge.boards/1"
 const CapForgeCancelAutoMerge1 = "forge.cancel-auto-merge/1"
 const CapForgeImage1 = "forge.image/1"
 const CapForgeNext2 = "forge.next/2"
+const CapForgeProjectConfigured1 = "forge.project-configured/1"
+const CapForgeProject1 = "forge.project/1"
 const CapForgeReady1 = "forge.ready/1"
 const CapForgeReleases1 = "forge.releases/1"
 const CapForge1 = "forge/1"
@@ -228,6 +234,9 @@ const CapPresence1 = "presence/1"
 const CapProcesses1 = "processes/1"
 const CapProjectScope1 = "project.scope/1"
 const CapProjectsBoards1 = "projects.boards/1"
+const CapProjectsChatQuestions1 = "projects.chat-questions/1"
+const CapProjectsConnectorActions1 = "projects.connector-actions/1"
+const CapProjectsConnectors1 = "projects.connectors/1"
 const CapProjectsRepository1 = "projects.repository/1"
 const CapProjectsSessions1 = "projects.sessions/1"
 const CapProjects1 = "projects/1"
@@ -423,6 +432,10 @@ var HostCapabilities = pairs([][2]string{
 	{"connections/bot/start", "connections.bot/1"},
 	{"connections/bot/take", "connections.botkey/1"},
 	{"connections/disconnect", "connections/1"},
+	{"connections/githubPlatformComplete", "connectors.github-platform/1"},
+	{"connections/githubPlatformInstall", "connectors.github-platform/1"},
+	{"connections/githubPlatformStart", "connectors.github-platform/1"},
+	{"connections/githubPlatformStatus", "connectors.github-platform/1"},
 	{"connections/list", "connections/1"},
 	{"connections/sign-in", "connections/1"},
 	{"connections/sign-in/cancel", "connections/1"},
@@ -430,6 +443,10 @@ var HostCapabilities = pairs([][2]string{
 	{"connections/sign-in/email", "connections.email/1"},
 	{"connections/sign-in/token", "connections/1"},
 	{"connections/sign-in/wait", "connections/1"},
+	{"connections/slackPlatformPrepare", "connectors.slack-platform/1"},
+	{"connections/slackPlatformVerify", "connectors.slack-platform/1"},
+	{"connections/whatsAppPlatformPrepare", "connectors.whatsapp-platform/1"},
+	{"connections/whatsAppPlatformVerify", "connectors.whatsapp-platform/1"},
 	{"connectors/codespaces", "connectors.setup/1"},
 	{"connectors/setup", "connectors.setup/1"},
 	{"connectors/setup/skip", "connectors.setup/1"},
@@ -749,6 +766,7 @@ var HostCapabilities = pairs([][2]string{
 	{"workflows/limit", "workflows/1"},
 	{"workflows/list", "workflows/1"},
 	{"workflows/mcpTrigger/clearMissed", "workflows/1"},
+	{"workflows/projectRunReceipt", "events.project/1"},
 	{"workflows/readyMade/keep", "workflows/1"},
 	{"workflows/readyMade/take", "workflows/1"},
 	{"workflows/run", "workflows/1"},
@@ -915,6 +933,10 @@ var ControlCapabilities = pairs([][2]string{
 	{"builds/sync", "builds.copy/1"},
 	{"bus/lease", "events.leases/1"},
 	{"bus/log", "events.bus/1"},
+	{"bus/projectCommit", "events.project/1"},
+	{"bus/projectLease", "events.project/1"},
+	{"bus/projectPolls", "events.project/1"},
+	{"bus/projectSubscribe", "events.project/1"},
 	{"bus/publish", "events.bus/1"},
 	{"bus/subscribe", "events.bus/1"},
 	{"bus/want", "events.relay/1"},
@@ -931,6 +953,15 @@ var ControlCapabilities = pairs([][2]string{
 	{"clients/stopPairing", "clients/1"},
 	{"clients/webPushKey", "clients/1"},
 	{"connections/listAll", "machines.all/1"},
+	{"connectors/githubPlatformAccess", "connectors.github-platform/1"},
+	{"connectors/githubPlatformPrepare", "connectors.github-platform/1"},
+	{"connectors/githubPlatformRegister", "connectors.github-platform/1"},
+	{"connectors/slackPlatformPrepare", "connectors.slack-platform/1"},
+	{"connectors/slackPlatformRegister", "connectors.slack-platform/1"},
+	{"connectors/whatsAppPlatformAccess", "connectors.whatsapp-platform/1"},
+	{"connectors/whatsAppPlatformPrepare", "connectors.whatsapp-platform/1"},
+	{"connectors/whatsAppPlatformRegister", "connectors.whatsapp-platform/1"},
+	{"connectors/whatsAppProjectMessage", "connectors.whatsapp-platform/1"},
 	{"console/fleet", "console/1"},
 	{"console/live", "console/1"},
 	{"console/stopAgent", "console/1"},
@@ -956,7 +987,29 @@ var ControlCapabilities = pairs([][2]string{
 	{"docs/listAll", "docs.all/1"},
 	{"events/listAll", "machines.all/1"},
 	{"forge/boardsAll", "machines.all/1"},
+	{"forge/executeProject", "forge.project/1"},
 	{"forge/listAll", "machines.all/1"},
+	{"forge/projectApprove", "forge.project/1"},
+	{"forge/projectAssign", "forge.project/1"},
+	{"forge/projectCancelAutoMerge", "forge.project/1"},
+	{"forge/projectChecks", "forge.project/1"},
+	{"forge/projectClose", "forge.project/1"},
+	{"forge/projectComment", "forge.project/1"},
+	{"forge/projectDiff", "forge.project/1"},
+	{"forge/projectIssue", "forge.project/1"},
+	{"forge/projectIssues", "forge.project/1"},
+	{"forge/projectLabel", "forge.project/1"},
+	{"forge/projectLabels", "forge.project/1"},
+	{"forge/projectList", "forge.project/1"},
+	{"forge/projectLog", "forge.project/1"},
+	{"forge/projectMerge", "forge.project/1"},
+	{"forge/projectPull", "forge.project/1"},
+	{"forge/projectPulls", "forge.project/1"},
+	{"forge/projectReady", "forge.project/1"},
+	{"forge/projectRelease", "forge.project/1"},
+	{"forge/projectReleases", "forge.project/1"},
+	{"forge/projectRequestChanges", "forge.project/1"},
+	{"forge/projectRerun", "forge.project/1"},
 	{"governance/approvals", "governance/1"},
 	{"governance/decide", "governance/1"},
 	{"governance/report", "governance/1"},
@@ -1099,12 +1152,18 @@ var ControlCapabilities = pairs([][2]string{
 	{"pool/delete", "pools/1"},
 	{"pool/list", "pools/1"},
 	{"pool/set", "pools/1"},
+	{"projects/actionGrants", "projects.connector-actions/1"},
+	{"projects/chatQuestion", "projects.chat-questions/1"},
+	{"projects/checkAction", "projects.connector-actions/1"},
+	{"projects/connectors", "projects.connectors/1"},
 	{"projects/joined", "projects/1"},
 	{"projects/list", "projects/1"},
 	{"projects/remove", "projects/1"},
 	{"projects/sessions", "projects.sessions/1"},
 	{"projects/set", "projects/1"},
+	{"projects/setActionGrant", "projects.connector-actions/1"},
 	{"projects/setBoards", "projects.boards/1"},
+	{"projects/setConnector", "projects.connectors/1"},
 	{"projects/setRepository", "projects.repository/1"},
 	{"projects/setSlot", "projects/1"},
 	{"providers/add", "providers/1"},
@@ -1190,8 +1249,11 @@ var ControlCapabilities = pairs([][2]string{
 	{"user/settings", "user/1"},
 	{"workflows/claimRun", "bots/1"},
 	{"workflows/fire", "events.team/1"},
+	{"workflows/startProjectRun", "events.project/1"},
+	{"workflows/syncProjectEvents", "events.project/1"},
 	{"workflows/trigger", "events.team/1"},
 	{"bus/deliver", "events.bus/1"},
+	{"bus/projectDeliver", "events.project/1"},
 	{"bus/wanted", "events.relay/1"},
 	{"control/budgetRequested", "policy.ask/1"},
 	{"control/capReached", "bots/1"},
@@ -1257,6 +1319,7 @@ var ControlCapabilities = pairs([][2]string{
 // ControlNotifications is each notification in control.openrpc.json: what its server sends, not serves.
 var ControlNotifications = set([]string{
 	"bus/deliver",
+	"bus/projectDeliver",
 	"bus/wanted",
 	"control/budgetRequested",
 	"control/capReached",
@@ -1378,5 +1441,6 @@ var DeclaredCapabilities = map[string][]string{
 		"providers.carry/4",
 		"providers.carry/2",
 		"project.scope/1",
+		"forge.project-configured/1",
 	},
 }

@@ -993,9 +993,10 @@ func (d *Daemon) raiseDiskLow(a *wire.DiskAlarm, noticed map[string]string) {
 	if a.Level == wire.DiskLevelCritical {
 		sentence = r.Volume + " is almost full: " + diskWords(r.FreeBytes) + " free."
 	}
-	d.raise(wire.EventDraft{Name: "machine.disk_low", At: now(), Scope: macScope(), Sentence: sentence,
+	event := d.raise(wire.EventDraft{Name: diskLowEvent, At: now(), Scope: macScope(), Sentence: sentence,
 		Details: withNoticed(map[string]string{"volume": r.Volume, "free_bytes": strconv.FormatInt(r.FreeBytes, 10), "free_percent": strconv.FormatInt(freePercent(r), 10),
 			"level": string(a.Level), "threshold": strconv.FormatInt(a.Threshold, 10)}, noticed)})
+	d.fireDiskRecovery(&event)
 }
 
 func (d *Daemon) raiseDiskOK(r wire.DiskReading, threshold int64, noticed map[string]string) {

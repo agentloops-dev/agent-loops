@@ -49,6 +49,15 @@ them. A change that cannot agree says why, and which principle it leaves out.
   what the service must keep. A customer's own key (BYOK) is the first enterprise option.
   End-to-end encryption is a product choice, for later.
 
+### Connector event data
+
+The control plane routes platform and project events with a verified topic, an
+occurrence ID and the provider references needed for delivery. Provider message
+text and tool credentials stay on authorised machines. A platform receiver can
+read the incoming payload while it verifies the webhook and extracts its
+references. Project polling uses one approved machine at a time and stores the
+cursor with the accepted event batch.
+
 ### What the Mac download leaves out
 
 The one Mac app (#4224) keeps Principle 1 and leaves out parts of Principles 2 and 3. Alex

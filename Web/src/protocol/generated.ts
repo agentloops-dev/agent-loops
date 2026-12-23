@@ -387,6 +387,8 @@ export interface Agent {
   pendingMove?: PendingMove;
   startingPoint?: StartingPoint;
   startRequestID?: UUID;
+  /** Project run IDs recorded with a session start or prompt enqueue. */
+  projectRunReceipts?: Record<string, ProjectDeliveryScope>;
   /** Historical persona identifier. New starts ignore it. */
   persona?: string;
   /** Marks a lane started by Autopilot for project limits. */
@@ -4429,6 +4431,88 @@ export interface ConnectionsListAll {
   notAsked: number;
 }
 
+/** The identity resolved from the authenticated connection, session or run. */
+export interface ConnectorActionCaller {
+  scope: ProjectDeliveryScope;
+  kind: "person" | "session" | "workflow";
+  id: string;
+  person: string;
+  run?: string;
+}
+
+/** Check the current grant at the executing machine before a project connector call. */
+export interface ConnectorActionCheck {
+  project: string;
+  connector: string;
+  revision: number;
+  action: ConnectorActionUse;
+  containers: string[];
+}
+
+/** An active provider destination available when creating a project action grant. */
+export interface ConnectorActionDestination {
+  label: string;
+  connector: string;
+  connection: string;
+  revision: number;
+  target: ConnectorActionTarget;
+}
+
+/** An owner-approved grant for a caller, connection revision and resolved action target. */
+export interface ConnectorActionGrant {
+  id: string;
+  connector: string;
+  connection: string;
+  revision: number;
+  caller: ConnectorActionCaller;
+  operation: ConnectorActionOperation;
+  target: ConnectorActionTarget;
+  level: ConnectorToolLevel;
+  expires?: WireDate;
+}
+
+/** Create an immutable connector grant, or revoke it by omitting grant. */
+export interface ConnectorActionGrantSet {
+  project: string;
+  id: string;
+  revision: number;
+  grant?: ConnectorActionGrant;
+}
+
+export interface ConnectorActionGrants {
+  revision: number;
+  grants: ConnectorActionGrant[];
+  scope?: ProjectDeliveryScope;
+  person?: string;
+  destinations?: ConnectorActionDestination[];
+}
+
+/** The provider operation resolved by the connector from the requested action. */
+export interface ConnectorActionOperation {
+  name: string;
+  writes: boolean;
+}
+
+/** The provider account and destination, resolved to identifiers from the active connection. */
+export interface ConnectorActionTarget {
+  provider: string;
+  account: string;
+  container: string;
+  item?: string;
+}
+
+/**
+ * A connector call described by its authenticated machine. The control plane derives its project,
+ * person and provider account from the machine and route.
+ */
+export interface ConnectorActionUse {
+  kind: "person" | "session" | "workflow";
+  id: string;
+  run?: string;
+  operation: ConnectorActionOperation;
+  item?: string;
+}
+
 /** A GitHub Codespace for a folder's repository (#1591). */
 export interface ConnectorCodespace {
   id: string;
@@ -4536,6 +4620,8 @@ export interface ConnectorSetup {
   events: ConnectorEvents;
   /** Slots that read or were skipped, of the four. */
   done: number;
+  /** States of this project's connectors on the folder's machine. */
+  projectConnectors?: ProjectConnectorHealth[];
   /**
    * The folder's project id (#2669), whose owner or an admin sets Tasks, Code review and CI for
    * every folder in it. Absent when the folder is in no project.
@@ -7912,6 +7998,8 @@ export interface ForgeItem {
  */
 export interface ForgeItemDetail {
   item: ForgeItem;
+  /** The machine that read this item using the project's verified connection. */
+  executor?: MachineRef;
   viewer?: string;
   body: string;
   comments: ForgeComment[];
@@ -8323,6 +8411,18 @@ export interface ForgeProgress {
 }
 
 /**
+ * A request from the control plane to the machine that can use the project's verified GitHub App.
+ */
+export interface ForgeProjectExecute {
+  project: string;
+  repository: string;
+  operation: string;
+  person?: string;
+  target?: ConnectorActionTarget;
+  request: JSONValue;
+}
+
+/**
  * A release on a forge (#4426). node is its lineage node (kind release, ref
  * <forge>:<repo>/release/<tag>), which forge/release reads and lineage keys its cost by. repo is
  * the repo as the forge names it, and folder a folder on it. latest is the repo's newest published
@@ -8513,6 +8613,68 @@ export interface FoundFolder {
   exists: boolean;
   isRepository: boolean;
   isFolder: boolean;
+}
+
+/** Check the verified repository route for a project on this machine. */
+export interface GitHubPlatformAccess {
+  projectId: string;
+  hook: string;
+  repository: number;
+  action?: ConnectorActionUse;
+}
+
+/** The registered App's public install link. */
+export interface GitHubPlatformApp {
+  installUrl: string;
+}
+
+/** The organisation name and the web page origin for the manifest return. */
+export interface GitHubPlatformCreate {
+  organisation: string;
+  origin: string;
+}
+
+/** Connect a verified repository in the App's installation to this project. */
+export interface GitHubPlatformInstall {
+  projectId: string;
+  repository: string;
+}
+
+/**
+ * A verified GitHub App installation from its administrator's machine. This request carries the
+ * inbound webhook secret.
+ */
+export interface GitHubPlatformRegister {
+  hook: string;
+  app: number;
+  installation: number;
+  owner: number;
+  repositories: number[];
+  webhookSecret: string;
+  projectId: string;
+  repository: number;
+  repositoryName: string;
+}
+
+/** The verified source topic registered for this project. */
+export interface GitHubPlatformRoute {
+  topicId: string;
+  target?: ConnectorActionTarget;
+  level?: ConnectorToolLevel;
+}
+
+/** A control-plane webhook address for a new GitHub App. */
+export interface GitHubPlatformSetup {
+  hook: string;
+  webhookUrl: string;
+}
+
+/**
+ * The local GitHub App install address and the project's verified repository route, when available.
+ */
+export interface GitHubPlatformStatus {
+  installUrl?: string;
+  topicId?: string;
 }
 
 /**
@@ -10410,6 +10572,15 @@ export interface MCPListRequest {
    */
   project?: string;
   destination: SkillDestination;
+}
+
+/** An MCP event occurrence. Project delivery carries safe reference data. */
+export interface MCPOccurrence {
+  /** The stable occurrence ID. */
+  eventId: string;
+  name: string;
+  timestamp: string;
+  data: Record<string, JSONValue>;
 }
 
 export interface MCPPreview {
@@ -14280,6 +14451,15 @@ export interface PlaneMoveRow {
   confirm?: string;
 }
 
+export interface PlatformWebhookRoute {
+  topicId: string;
+}
+
+export interface PlatformWebhookSetup {
+  hook: string;
+  webhookUrl: string;
+}
+
 export interface PluginApproveRequest {
   /**
    * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
@@ -14915,6 +15095,177 @@ export interface ProjectBoardsSet {
   boards: ProjectBoard[];
 }
 
+/**
+ * Reserve a project question before posting. Confirm the provider's message and thread after
+ * posting.
+ */
+export interface ProjectChatQuestionPost {
+  scope: ProjectDeliveryScope;
+  topicId: VerifiedEventTopicId;
+  connector: string;
+  provider: string;
+  revision: number;
+  question: ProjectChatQuestionWait;
+  caller: ConnectorActionUse;
+  space: string;
+  thread?: string;
+  message?: string;
+  options: string[];
+}
+
+export interface ProjectChatQuestionWait {
+  id: string;
+  session: UUID;
+}
+
+/** A project connector at one revision. A machine approves the current revision before use. */
+export interface ProjectConnector {
+  name: string;
+  revision: number;
+  definition: ProjectConnectorDefinition;
+  topicId?: VerifiedEventTopicId;
+}
+
+/**
+ * A project connector's non-secret settings. Credentials are names in the machine's secret store.
+ */
+export interface ProjectConnectorDefinition {
+  kind: "email" | "github" | "googlechat" | "slack" | "whatsapp" | "sentry" | "betterstack" | "gitlab" | "forgejo" | "bitbucket" | "azuredevops" | "azureboards" | "linear" | "jira";
+  endpoint: string;
+  userSecret: string;
+  passwordSecret: string;
+  /** Optional HTTPS server for a self-hosted forge. */
+  server?: string;
+  /** Name of the local account email secret for a provider token that requires it. */
+  identitySecret?: string;
+  /** A dedicated Google Chat Pub/Sub subscription. */
+  subscription?: string;
+}
+
+/** Status of a verified event source the project is authorised to see. */
+export interface ProjectConnectorEventSource {
+  topicId: string;
+  provider: string;
+  label: string;
+  level: "project" | "platform";
+  owner: string;
+  /** The polling leader or the registered message receiver, when present. */
+  machine?: string;
+  state: "available" | "waitingForLeader" | "unavailable";
+}
+
+/** A project connector's approval and credential status on one machine. */
+export interface ProjectConnectorHealth {
+  name: string;
+  state: "waiting" | "denied" | "missingSecret" | "ready" | "offline";
+  missingSecrets?: string[];
+}
+
+/**
+ * Set a project connector. A revision of zero creates an entry. Omit the definition to remove it.
+ */
+export interface ProjectConnectorSet {
+  project: string;
+  name: string;
+  revision: number;
+  definition?: ProjectConnectorDefinition;
+}
+
+export interface ProjectConnectors {
+  connectors: ProjectConnector[];
+  eventSources?: ProjectConnectorEventSource[];
+}
+
+/** The organisation and project authority for the delivery. */
+export interface ProjectDeliveryScope {
+  organisationId: string;
+  projectId: string;
+}
+
+/** A poll batch and its proposed checkpoint. Reuse the batch ID when retrying the same batch. */
+export interface ProjectEventBatch {
+  scope: ProjectDeliveryScope;
+  source: ProjectEventSource;
+  folderId: string;
+  generation: ProjectEventLeaseGeneration;
+  batchId: string;
+  subscriptionId: string;
+  events: MCPOccurrence[];
+  previousCursor?: string;
+  /** The provider reported that it could not replay all events after the previous cursor. */
+  truncated?: boolean;
+  cursor?: string;
+}
+
+/** The stable identity of the durably committed batch. */
+export interface ProjectEventCommitResult {
+  batchId: string;
+}
+
+/** An occurrence with its authorised destination and matching live waits. */
+export interface ProjectEventDelivery {
+  scope: ProjectDeliveryScope;
+  source: ProjectEventSource;
+  occurrence: MCPOccurrence;
+  waitIds: string[];
+}
+
+/**
+ * A positive fencing generation that increases on each new grant and fits in a JSON safe integer.
+ */
+export type ProjectEventLeaseGeneration = number;
+
+/** Acquire, renew or release the lease for an authenticated machine's registered folder. */
+export interface ProjectEventLeaseRequest {
+  scope: ProjectDeliveryScope;
+  folderId: string;
+  release?: boolean;
+  generation?: ProjectEventLeaseGeneration;
+}
+
+/** The current grant. Include generation and expiry only when granted. */
+export interface ProjectEventLeaseResult {
+  granted: boolean;
+  generation?: ProjectEventLeaseGeneration;
+  expiresAt?: string;
+}
+
+/** An approved connector subscription and the cursor committed by its last poll. */
+export interface ProjectEventPoll {
+  connector: string;
+  revision: number;
+  subscriptionId: string;
+  /** An event-specific subscription, when the connector offers several events. */
+  event?: string;
+  source: ProjectEventSource;
+  cursor?: string;
+}
+
+export interface ProjectEventPolls {
+  polls: ProjectEventPoll[];
+}
+
+/** A stable topic from a verified connection. */
+export interface ProjectEventSource {
+  connectionId: string;
+  topicId: VerifiedEventTopicId;
+}
+
+/** The connected machine's complete project wait set. */
+export interface ProjectEventSubscribe {
+  waits: ProjectEventWait[];
+}
+
+/** A live wait for an approved project source. */
+export interface ProjectEventWait {
+  scope: ProjectDeliveryScope;
+  topicId: VerifiedEventTopicId;
+  name: string;
+  waitId: string;
+  /** The exact project question this session posted. */
+  chatQuestion?: ProjectChatQuestionWait;
+}
+
 /** A folder in a project (#2317), as its machine last reported it. */
 export interface ProjectFolder {
   machine: MachineRef;
@@ -15087,6 +15438,8 @@ export interface ProjectSlotSet {
 
 /** One project's slots, as a machine gets them (#2669). */
 export interface ProjectTools {
+  /** Connector definitions for the project's member machines, with secret names only. */
+  connectors?: ProjectConnector[];
   id: string;
   name: string;
   slots: ProjectSlot[];
@@ -15156,6 +15509,56 @@ export interface ProjectUsageRequest {
   /** Only this runtime; absent for every runtime. */
   runtime?: string;
   exportCSV?: boolean;
+}
+
+/** The approved version and subscribed project event types of a workflow. */
+export interface ProjectWorkflowRegistration {
+  workflowId: string;
+  version: string;
+  triggers: ProjectWorkflowTrigger[];
+}
+
+/** Look up a run on the original execution target. */
+export interface ProjectWorkflowRunLookup {
+  scope: ProjectDeliveryScope;
+  runId: string;
+}
+
+/** The target's durable receipt. An unknown run supplies no session ID. */
+export interface ProjectWorkflowRunReceipt {
+  runId: string;
+  status: ProjectWorkflowRunStatus;
+  sessionId?: string;
+}
+
+export type ProjectWorkflowRunStatus =
+  | "started"
+  | "cancelled"
+  | "unknown";
+
+/** Start an admitted workflow run on its selected target. */
+export interface ProjectWorkflowStart {
+  scope: ProjectDeliveryScope;
+  runId: string;
+  workflowId: string;
+  workflowVersion: string;
+  folderId: string;
+  event: ProjectEventDelivery;
+}
+
+/** The complete project workflow registrations for this machine's folder. */
+export interface ProjectWorkflowSync {
+  projectId: string;
+  folderId: string;
+  workflows: ProjectWorkflowRegistration[];
+}
+
+/** An event name on a verified project topic. */
+export interface ProjectWorkflowTrigger {
+  topicId: VerifiedEventTopicId;
+  name: string;
+  /** When given, the verified topic must belong to this provider. */
+  provider?: string;
 }
 
 /**
@@ -19619,6 +20022,28 @@ export interface SkillsListRequest {
   destination: SkillDestination;
 }
 
+/** A verified Slack App and channel. Only the inbound signing secret goes to the control plane. */
+export interface SlackPlatformRegister {
+  projectId: string;
+  hook: string;
+  app: string;
+  workspace: string;
+  bot: string;
+  channel: string;
+  /** Name of the local bot token secret, without its value. */
+  botTokenSecret?: string;
+  webhookSecret: string;
+}
+
+/** Verify a Slack App and channel on the administrator's machine using local secret names. */
+export interface SlackPlatformVerify {
+  projectId: string;
+  hook: string;
+  channel: string;
+  botTokenSecret: string;
+  signingSecret: string;
+}
+
 export interface SlashCommand {
   name: string;
   description?: string;
@@ -20836,6 +21261,9 @@ export interface VelocityHistory {
   timeZone?: string;
 }
 
+/** An authority-qualified topic ID. The receiver verifies the binding to the registered source. */
+export type VerifiedEventTopicId = string;
+
 /**
  * What a third-party server's view waits on before it is drawn: the person's Show (#191). The data
  * of a viewNeedsShow failure.
@@ -21238,6 +21666,50 @@ export type Weekday =
   | "thu"
   | "fri"
   | "sat";
+
+export interface WhatsAppPlatformAccess {
+  projectId: string;
+  topicId: string;
+  phoneNumber: string;
+}
+
+/** The verified WhatsApp account and number with its inbound verification credentials. */
+export interface WhatsAppPlatformRegister {
+  projectId: string;
+  hook: string;
+  businessAccount: string;
+  phoneNumber: string;
+  /** Name of the local WhatsApp access token secret, without its value. */
+  accessTokenSecret?: string;
+  webhookSecret: string;
+  verifyToken: string;
+}
+
+/** Verify a WhatsApp Business number on the administrator machine using local secret names. */
+export interface WhatsAppPlatformVerify {
+  projectId: string;
+  hook: string;
+  businessAccount: string;
+  phoneNumber: string;
+  accessTokenSecret: string;
+  appSecretName: string;
+  verifyTokenSecret: string;
+}
+
+/**
+ * Deliver one verified message to an authorised project machine for local history. The control
+ * plane keeps only its reference.
+ */
+export interface WhatsAppProjectMessage {
+  projectId: string;
+  topicId: string;
+  phoneNumber: string;
+  messageId: string;
+  person: string;
+  receivedAt: string;
+  text: string;
+  replyTo: string;
+}
 
 /**
  * How a turn ended (#1916): only a question needs the person. A value this build does not know,
@@ -21961,6 +22433,10 @@ export interface Methods {
   "connections/bot/remove": { params: Empty; result: ConnectionBot };
   "connections/bot/start": { params: ConnectionBotStartRequest; result: ConnectionBotStart };
   "connections/disconnect": { params: ConnectionProviderRequest; result: ConnectionDisconnectAnswer };
+  "connections/githubPlatformComplete": { params: ConnectionBotCompleteRequest; result: GitHubPlatformApp };
+  "connections/githubPlatformInstall": { params: GitHubPlatformInstall; result: GitHubPlatformRoute };
+  "connections/githubPlatformStart": { params: GitHubPlatformCreate; result: ConnectionBotStart };
+  "connections/githubPlatformStatus": { params: GitHubPlatformInstall; result: GitHubPlatformStatus };
   "connections/list": { params: Empty; result: ConnectionsList };
   "connections/listAll": { params: Empty; result: ConnectionsListAll };
   "connections/sign-in": { params: ConnectionProviderRequest; result: ConnectionSignIn };
@@ -21969,6 +22445,10 @@ export interface Methods {
   "connections/sign-in/email": { params: ConnectionEmailRequest; result: ConnectionTokenAnswer };
   "connections/sign-in/token": { params: ConnectionTokenRequest; result: ConnectionTokenAnswer };
   "connections/sign-in/wait": { params: ConnectionSignInFlowRequest; result: ConnectionSignIn };
+  "connections/slackPlatformPrepare": { params: Empty; result: PlatformWebhookSetup };
+  "connections/slackPlatformVerify": { params: SlackPlatformVerify; result: PlatformWebhookRoute };
+  "connections/whatsAppPlatformPrepare": { params: Empty; result: PlatformWebhookSetup };
+  "connections/whatsAppPlatformVerify": { params: WhatsAppPlatformVerify; result: PlatformWebhookRoute };
   "connectors/codespaces": { params: ConnectorCodespacesRequest; result: ConnectorCodespaces };
   "connectors/setup": { params: ConnectorSetupRequest; result: ConnectorSetup };
   "connectors/setup/skip": { params: ConnectorSkipRequest; result: ConnectorSetup };
@@ -22066,6 +22546,27 @@ export interface Methods {
   "forge/next": { params: ForgeNextRequest; result: ForgeNext };
   "forge/plan": { params: ForgePlanRequest; result: ForgePlan };
   "forge/priority": { params: ForgePriorityRequest; result: ForgeDone };
+  "forge/projectApprove": { params: ForgeApproveRequest; result: ForgeDone };
+  "forge/projectAssign": { params: ForgeAssignRequest; result: ForgeDone };
+  "forge/projectCancelAutoMerge": { params: ForgeNodeRequest; result: ForgeDone };
+  "forge/projectChecks": { params: ForgeChecksRequest; result: ForgeChecks };
+  "forge/projectClose": { params: ForgeCloseRequest; result: ForgeDone };
+  "forge/projectComment": { params: ForgeCommentRequest; result: ForgeDone };
+  "forge/projectDiff": { params: ForgeNodeRequest; result: ForgeDiff };
+  "forge/projectIssue": { params: ForgeItemRequest; result: ForgeItemDetail };
+  "forge/projectIssues": { params: ForgeListRequest; result: ForgeList };
+  "forge/projectLabel": { params: ForgeLabelRequest; result: ForgeDone };
+  "forge/projectLabels": { params: ForgeNodeRequest; result: ForgeLabels };
+  "forge/projectList": { params: ForgeListAllRequest; result: ForgeListAll };
+  "forge/projectLog": { params: ForgeLogRequest; result: ForgeLog };
+  "forge/projectMerge": { params: ForgeMergeRequest; result: ForgeDone };
+  "forge/projectPull": { params: ForgeItemRequest; result: ForgeItemDetail };
+  "forge/projectPulls": { params: ForgeListRequest; result: ForgeList };
+  "forge/projectReady": { params: ForgeNodeRequest; result: ForgeDone };
+  "forge/projectRelease": { params: ForgeReleaseRequest; result: ForgeReleaseDetail };
+  "forge/projectReleases": { params: ForgeReleasesRequest; result: ForgeReleases };
+  "forge/projectRequestChanges": { params: ForgeRequestChangesRequest; result: ForgeDone };
+  "forge/projectRerun": { params: ForgeNodeRequest; result: ForgeDone };
   "forge/pull": { params: ForgeItemRequest; result: ForgeItemDetail };
   "forge/pulls": { params: ForgeListRequest; result: ForgeList };
   "forge/ready": { params: ForgeNodeRequest; result: ForgeDone };
@@ -22228,10 +22729,14 @@ export interface Methods {
   "preferences/set": { params: Record<string, JSONValue>; result: Record<string, JSONValue> };
   "presence/report": { params: PresenceReport; result: Empty };
   "processes/list": { params: Empty; result: ProcessesState };
+  "projects/actionGrants": { params: ProjectScope; result: ConnectorActionGrants };
+  "projects/connectors": { params: ProjectScope; result: ProjectConnectors };
   "projects/list": { params: Empty; result: ProjectList };
   "projects/remove": { params: ProjectRequest; result: Empty };
   "projects/set": { params: ProjectSet; result: Project };
+  "projects/setActionGrant": { params: ConnectorActionGrantSet; result: ConnectorActionGrants };
   "projects/setBoards": { params: ProjectBoardsSet; result: Project };
+  "projects/setConnector": { params: ProjectConnectorSet; result: ProjectConnectors };
   "projects/setRepository": { params: ProjectRepositorySet; result: Project };
   "projects/setSlot": { params: ProjectSlotSet; result: Project };
   "providers/add": { params: ProviderAdd; result: ProviderSummary };
@@ -22469,6 +22974,10 @@ export const HostMethods = new Set<keyof Methods>([
   "connections/bot/remove",
   "connections/bot/start",
   "connections/disconnect",
+  "connections/githubPlatformComplete",
+  "connections/githubPlatformInstall",
+  "connections/githubPlatformStart",
+  "connections/githubPlatformStatus",
   "connections/list",
   "connections/sign-in",
   "connections/sign-in/cancel",
@@ -22476,6 +22985,10 @@ export const HostMethods = new Set<keyof Methods>([
   "connections/sign-in/email",
   "connections/sign-in/token",
   "connections/sign-in/wait",
+  "connections/slackPlatformPrepare",
+  "connections/slackPlatformVerify",
+  "connections/whatsAppPlatformPrepare",
+  "connections/whatsAppPlatformVerify",
   "connectors/codespaces",
   "connectors/setup",
   "connectors/setup/skip",
@@ -22793,7 +23306,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AddFolderRequest: { required: ["folder"], optional: ["project"] },
   Admitted: { required: [], optional: ["environment", "client", "host"] },
   AdoptRequest: { required: ["runtimeID", "sessionID", "cwd"], optional: ["project"] },
-  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "autopilotLane", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "worksOn", "chargeAssignment", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
+  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "projectRunReceipts", "persona", "autopilotLane", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "worksOn", "chargeAssignment", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
   AgentChanges: { required: ["epoch", "revision", "removed", "all"], optional: [] },
   AgentConfigEditorFile: { required: ["path", "content"], optional: [] },
   AgentConfigEditorRequest: { required: ["kind"], optional: ["project", "folder"] },
@@ -23064,12 +23577,21 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ConnectionTokenRequest: { required: ["provider", "token"], optional: ["url", "user"] },
   ConnectionsList: { required: ["connections"], optional: ["providers"] },
   ConnectionsListAll: { required: ["lists", "unreached", "notAsked"], optional: [] },
+  ConnectorActionCaller: { required: ["scope", "kind", "id", "person"], optional: ["run"] },
+  ConnectorActionCheck: { required: ["project", "connector", "revision", "action", "containers"], optional: [] },
+  ConnectorActionDestination: { required: ["label", "connector", "connection", "revision", "target"], optional: [] },
+  ConnectorActionGrant: { required: ["id", "connector", "connection", "revision", "caller", "operation", "target", "level"], optional: ["expires"] },
+  ConnectorActionGrantSet: { required: ["project", "id", "revision"], optional: ["grant"] },
+  ConnectorActionGrants: { required: ["revision", "grants"], optional: ["scope", "person", "destinations"] },
+  ConnectorActionOperation: { required: ["name", "writes"], optional: [] },
+  ConnectorActionTarget: { required: ["provider", "account", "container"], optional: ["item"] },
+  ConnectorActionUse: { required: ["kind", "id", "operation"], optional: ["run", "item"] },
   ConnectorCodespace: { required: ["id", "name", "repository", "state", "ssh"], optional: ["ref"] },
   ConnectorCodespaces: { required: ["codespaces"], optional: ["repository", "message"] },
   ConnectorCodespacesRequest: { required: ["folder", "action"], optional: ["project", "id", "name"] },
   ConnectorEvents: { required: ["state", "names", "workflows"], optional: ["server", "message"] },
   ConnectorProof: { required: ["title"], optional: ["number", "outcome", "url", "at"] },
-  ConnectorSetup: { required: ["folder", "slots", "events", "done"], optional: ["repository", "forge", "site", "repositoryURL", "connection", "installed", "installURL", "repositories", "project", "projectName"] },
+  ConnectorSetup: { required: ["folder", "slots", "events", "done"], optional: ["repository", "forge", "site", "repositoryURL", "connection", "installed", "installURL", "repositories", "projectConnectors", "project", "projectName"] },
   ConnectorSetupRequest: { required: ["folder"], optional: ["project", "reading"] },
   ConnectorSkipRequest: { required: ["folder", "slot", "skipped"], optional: ["project"] },
   ConnectorSlot: { required: ["slot", "choice", "state"], optional: ["proof", "readAt", "message", "repository", "fromProject", "servers", "docsServers", "messagingServers"] },
@@ -23292,7 +23814,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ForgeImage: { required: ["mimeType", "data"], optional: ["keep"] },
   ForgeImageRequest: { required: ["url"], optional: ["show"] },
   ForgeItem: { required: ["node", "title", "state", "labels", "assignees", "updatedAt", "comments"], optional: ["stateReason", "status", "url", "folder", "author", "authorAvatar", "milestone", "milestoneDue", "priority", "priorityName", "onHold", "createdAt", "closedAt", "draft", "checks", "review", "mergeable", "autoMerge", "headRef", "baseRef", "mergedBy", "mergeCommit", "parent", "level", "feature", "progress", "standing"] },
-  ForgeItemDetail: { required: ["item", "body", "comments"], optional: ["viewer", "cursor", "checks", "reviewThreads", "filesChanged", "additions", "deletions", "commits", "reviewers", "closes", "head", "mergeMethods", "start", "transitions", "actions", "priorityOptions", "children", "linkedPulls", "events"] },
+  ForgeItemDetail: { required: ["item", "body", "comments"], optional: ["executor", "viewer", "cursor", "checks", "reviewThreads", "filesChanged", "additions", "deletions", "commits", "reviewers", "closes", "head", "mergeMethods", "start", "transitions", "actions", "priorityOptions", "children", "linkedPulls", "events"] },
   ForgeItemRequest: { required: ["node"], optional: ["project", "cursor"] },
   ForgeLabel: { required: ["name"], optional: ["color"] },
   ForgeLabelRequest: { required: ["node"], optional: ["project", "add", "remove"] },
@@ -23320,6 +23842,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ForgePlanStep: { required: ["step", "nodes"], optional: [] },
   ForgePriorityRequest: { required: ["node"], optional: ["project", "priority", "options"] },
   ForgeProgress: { required: ["done", "total"], optional: [] },
+  ForgeProjectExecute: { required: ["project", "repository", "operation", "request"], optional: ["person", "target"] },
   ForgeRelease: { required: ["node", "forge", "repo", "tag", "name", "draft", "prerelease", "latest", "assets", "url"], optional: ["folder", "body", "createdAt", "publishedAt", "author", "authorAvatar"] },
   ForgeReleaseDetail: { required: ["release", "commits", "pulls"], optional: ["previous", "compareUrl"] },
   ForgeReleasePull: { required: ["node", "number", "title", "sha"], optional: [] },
@@ -23334,6 +23857,14 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ForgeStart: { required: ["prompt"], optional: ["worktree", "worksOn"] },
   ForgeTransition: { required: ["id", "name"], optional: ["category"] },
   FoundFolder: { required: ["folder", "exists", "isRepository", "isFolder"], optional: ["typed"] },
+  GitHubPlatformAccess: { required: ["projectId", "hook", "repository"], optional: ["action"] },
+  GitHubPlatformApp: { required: ["installUrl"], optional: [] },
+  GitHubPlatformCreate: { required: ["organisation", "origin"], optional: [] },
+  GitHubPlatformInstall: { required: ["projectId", "repository"], optional: [] },
+  GitHubPlatformRegister: { required: ["hook", "app", "installation", "owner", "repositories", "webhookSecret", "projectId", "repository", "repositoryName"], optional: [] },
+  GitHubPlatformRoute: { required: ["topicId"], optional: ["target", "level"] },
+  GitHubPlatformSetup: { required: ["hook", "webhookUrl"], optional: [] },
+  GitHubPlatformStatus: { required: [], optional: ["installUrl", "topicId"] },
   GitTrailers: { required: ["lines"], optional: [] },
   GitTrailersRequest: { required: ["session"], optional: ["project", "pr"] },
   Goal: { required: ["objective", "status", "at"], optional: ["iterations", "reason", "tokensUsed", "tokenBudget", "timeUsedSeconds"] },
@@ -23466,6 +23997,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MCPLevels: { required: ["tools", "events", "views", "workflows", "tested"], optional: [] },
   MCPListAnswer: { required: ["servers"], optional: ["problem", "approvalsProblem"] },
   MCPListRequest: { required: ["destination"], optional: ["project"] },
+  MCPOccurrence: { required: ["eventId", "name", "timestamp", "data"], optional: [] },
   MCPPreview: { required: ["previewID", "result", "nameHere", "chosenRun", "commandOrURL", "entry", "variables", "reach", "destinationState", "problems"], optional: ["host"] },
   MCPPreviewAnswer: { required: [], optional: ["preview", "error"] },
   MCPPreviewRequest: { required: ["result", "destination"], optional: ["project", "run"] },
@@ -23757,6 +24289,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   PlaneMoveMember: { required: ["name", "kind", "state"], optional: ["note"] },
   PlaneMoveReport: { required: ["mac", "rows"], optional: ["flow", "problem"] },
   PlaneMoveRow: { required: ["kind", "title", "detail"], optional: ["attention", "button", "action", "disabled", "confirm"] },
+  PlatformWebhookRoute: { required: ["topicId"], optional: [] },
+  PlatformWebhookSetup: { required: ["hook", "webhookUrl"], optional: [] },
   PluginApproveRequest: { required: ["plugin", "digest"], optional: ["project"] },
   PluginsList: { required: ["folder", "plugins"], optional: ["project"] },
   PluginsListRequest: { required: ["folder"], optional: ["project"] },
@@ -23806,6 +24340,25 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectAdmissionSummary: { required: ["preparing", "active", "available", "limits", "working", "total", "readAt"], optional: [] },
   ProjectBoard: { required: ["name", "url"], optional: ["forge", "key", "site"] },
   ProjectBoardsSet: { required: ["id", "boards"], optional: [] },
+  ProjectChatQuestionPost: { required: ["scope", "topicId", "connector", "provider", "revision", "question", "caller", "space", "options"], optional: ["thread", "message"] },
+  ProjectChatQuestionWait: { required: ["id", "session"], optional: [] },
+  ProjectConnector: { required: ["name", "revision", "definition"], optional: ["topicId"] },
+  ProjectConnectorDefinition: { required: ["kind", "endpoint", "userSecret", "passwordSecret"], optional: ["server", "identitySecret", "subscription"] },
+  ProjectConnectorEventSource: { required: ["topicId", "provider", "label", "level", "owner", "state"], optional: ["machine"] },
+  ProjectConnectorHealth: { required: ["name", "state"], optional: ["missingSecrets"] },
+  ProjectConnectorSet: { required: ["project", "name", "revision"], optional: ["definition"] },
+  ProjectConnectors: { required: ["connectors"], optional: ["eventSources"] },
+  ProjectDeliveryScope: { required: ["organisationId", "projectId"], optional: [] },
+  ProjectEventBatch: { required: ["scope", "source", "folderId", "generation", "batchId", "subscriptionId", "events"], optional: ["previousCursor", "truncated", "cursor"] },
+  ProjectEventCommitResult: { required: ["batchId"], optional: [] },
+  ProjectEventDelivery: { required: ["scope", "source", "occurrence", "waitIds"], optional: [] },
+  ProjectEventLeaseRequest: { required: ["scope", "folderId"], optional: ["release", "generation"] },
+  ProjectEventLeaseResult: { required: ["granted"], optional: ["generation", "expiresAt"] },
+  ProjectEventPoll: { required: ["connector", "revision", "subscriptionId", "source"], optional: ["event", "cursor"] },
+  ProjectEventPolls: { required: ["polls"], optional: [] },
+  ProjectEventSource: { required: ["connectionId", "topicId"], optional: [] },
+  ProjectEventSubscribe: { required: ["waits"], optional: [] },
+  ProjectEventWait: { required: ["scope", "topicId", "name", "waitId"], optional: ["chatQuestion"] },
   ProjectFolder: { required: ["machine", "folder", "name"], optional: [] },
   ProjectFolders: { required: ["machines"], optional: [] },
   ProjectFoldersRequest: { required: ["project"], optional: [] },
@@ -23826,10 +24379,16 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectSet: { required: ["name"], optional: ["id"] },
   ProjectSlot: { required: ["slot"], optional: ["forge", "repository", "site", "skipped"] },
   ProjectSlotSet: { required: ["id", "slot"], optional: ["value"] },
-  ProjectTools: { required: ["id", "name", "slots"], optional: ["boards"] },
+  ProjectTools: { required: ["id", "name", "slots"], optional: ["connectors", "boards"] },
   ProjectUsage: { required: ["range", "periods", "byFolder", "byRuntime", "byFeature", "byEpic", "today", "allTime", "folders", "runtimes"], optional: ["since", "csv"] },
   ProjectUsagePeriod: { required: ["at", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds"], optional: [] },
   ProjectUsageRequest: { required: ["project", "range"], optional: ["folders", "folder", "runtime", "exportCSV"] },
+  ProjectWorkflowRegistration: { required: ["workflowId", "version", "triggers"], optional: [] },
+  ProjectWorkflowRunLookup: { required: ["scope", "runId"], optional: [] },
+  ProjectWorkflowRunReceipt: { required: ["runId", "status"], optional: ["sessionId"] },
+  ProjectWorkflowStart: { required: ["scope", "runId", "workflowId", "workflowVersion", "folderId", "event"], optional: [] },
+  ProjectWorkflowSync: { required: ["projectId", "folderId", "workflows"], optional: [] },
+  ProjectWorkflowTrigger: { required: ["topicId", "name"], optional: ["provider"] },
   ProjectsChanged: { required: [], optional: ["id", "removed"] },
   ProjectsJoined: { required: ["folders"], optional: [] },
   PromptRequest: { required: ["agentID", "text", "attachments", "from"], optional: ["project", "sendID", "voice"] },
@@ -24149,6 +24708,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SkillUpdatesAnswer: { required: ["updates"], optional: [] },
   SkillsListAnswer: { required: ["skills"], optional: [] },
   SkillsListRequest: { required: ["destination"], optional: ["project"] },
+  SlackPlatformRegister: { required: ["projectId", "hook", "app", "workspace", "bot", "channel", "webhookSecret"], optional: ["botTokenSecret"] },
+  SlackPlatformVerify: { required: ["projectId", "hook", "channel", "botTokenSecret", "signingSecret"], optional: [] },
   SlashCommand: { required: ["name"], optional: ["description", "inputHint"] },
   SpendBreakdown: { required: ["byProject", "byEpic", "byFeature"], optional: ["byRuntime", "csv", "byCostCentre"] },
   SpendCaps: { required: [], optional: ["dailyUSD"] },
@@ -24257,6 +24818,10 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WebPushSubscription: { required: [], optional: ["endpoint", "p256dh", "auth"] },
   WebRemoteStatus: { required: ["port", "served"], optional: ["reason", "detail"] },
   WebServe: { required: ["on"], optional: [] },
+  WhatsAppPlatformAccess: { required: ["projectId", "topicId", "phoneNumber"], optional: [] },
+  WhatsAppPlatformRegister: { required: ["projectId", "hook", "businessAccount", "phoneNumber", "webhookSecret", "verifyToken"], optional: ["accessTokenSecret"] },
+  WhatsAppPlatformVerify: { required: ["projectId", "hook", "businessAccount", "phoneNumber", "accessTokenSecret", "appSecretName", "verifyTokenSecret"], optional: [] },
+  WhatsAppProjectMessage: { required: ["projectId", "topicId", "phoneNumber", "messageId", "person", "receivedAt", "text", "replyTo"], optional: [] },
   WorkReport: { required: ["outcome", "message", "at"], optional: ["block"] },
   Workflow: { required: ["workflowID", "folder", "name", "triggers", "mode", "prompt", "unknownFields", "settings"], optional: ["problem", "cooldown", "hours", "enabled", "archived", "whenDone", "continueWhenBack", "runsOn", "to", "deliver", "until", "for", "match", "endMessage", "holdStarts", "holdStartsExceptHigh", "priority"] },
   WorkflowApproval: { required: ["digest", "isNew"], optional: ["note"] },

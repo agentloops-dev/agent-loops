@@ -27,6 +27,8 @@ export type QuietRowProps = {
   pull?: SessionPullMark | null | undefined;
   /** Everything else the row knew, in its `title` and its accessible description. */
   help: string;
+  /** A nested row's place, said first in its accessible description (#8091): "under Billing page, level 3". */
+  nesting?: string | undefined;
   chosen?: boolean;
   /** Unread: the title is semibold, a weight and not a mark. */
   unread?: boolean;
@@ -37,12 +39,12 @@ export type QuietRowProps = {
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "title" | "icon">;
 
 /** One quiet row: a `<button>`, so a list's keys, menus and drops work on it as on the full row. */
-export function QuietRow({ title, dot, icon, pull, help, chosen = false, unread = false, faded = false, kind = "", ...rest }: QuietRowProps) {
+export function QuietRow({ title, dot, icon, pull, help, nesting, chosen = false, unread = false, faded = false, kind = "", ...rest }: QuietRowProps) {
   const classes = ["row", "quiet", kind, chosen ? "chosen" : "", faded || dot === "gone" ? "faded" : ""].filter(Boolean).join(" ");
   const description = [help, pull?.words].filter(Boolean).join(". ");
   return (
     <button type="button" class={classes} aria-current={chosen} title={description}
-      aria-description={[dot ? rowDotWords[dot] : "", description].filter(Boolean).join(". ")} {...rest}>
+      aria-description={[nesting, dot ? rowDotWords[dot] : "", description].filter(Boolean).join(". ")} {...rest}>
       {icon && <Icon name={icon} class="row-icon" />}
       <span class={`title${unread ? " unread" : ""}`}>{title}</span>
       {pull && <PullMark state={pull.state} />}

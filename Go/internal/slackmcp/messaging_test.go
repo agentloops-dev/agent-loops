@@ -18,9 +18,14 @@ import (
 
 func contractSession(t *testing.T, f *fakeSlack) *mcp.ClientSession {
 	t.Helper()
+	return slackToolSession(t, f.workspace())
+}
+
+func slackToolSession(t *testing.T, workspace *Workspace) *mcp.ClientSession {
+	t.Helper()
 	ctx := context.Background()
 	serverT, clientT := mcp.NewInMemoryTransports()
-	if _, err := NewServer("test", f.workspace()).Connect(ctx, serverT, nil); err != nil {
+	if _, err := NewServer("test", workspace).Connect(ctx, serverT, nil); err != nil {
 		t.Fatal(err)
 	}
 	session, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(ctx, clientT, nil)
@@ -29,6 +34,38 @@ func contractSession(t *testing.T, f *fakeSlack) *mcp.ClientSession {
 	}
 	t.Cleanup(func() { _ = session.Close() })
 	return session
+}
+
+func TestProjectSlackChecksTheBotChannelAndThreadBeforePosting(t *testing.T) {
+	f := newFakeSlack(t)
+	f.answers["auth.test"] = map[string]any{"ok": true, "team_id": "T1", "bot_id": "B1"}
+	f.answers["bots.info"] = map[string]any{"ok": true, "bot": map[string]any{"id": "B1", "app_id": "A1"}}
+	f.answers["conversations.info"] = map[string]any{"ok": true, "channel": map[string]any{"id": "C1", "is_member": true}}
+	w := f.workspace()
+	w.AppToken = ""
+	w.Project = &PlatformChannel{App: "A1", Workspace: "T1", Bot: "B1", Channel: "C1"}
+	session := slackToolSession(t, w)
+	for _, args := range []map[string]any{
+		{"channel": "C2", "thread": "123.000001", "text": "Hello"},
+		{"channel": "C1", "thread": "other", "text": "Hello"},
+		{"channel": "C1", "thread": "123.000001", "text": "Hello <@U2>"},
+	} {
+		result := callContract(t, session, "send_message", args, nil)
+		if !result.IsError {
+			t.Fatalf("the project allowed an out-of-scope send: %v", args)
+		}
+	}
+	var posted map[string]any
+	if result := callContract(t, session, "send_message", map[string]any{"channel": "C1", "thread": "123.000001", "text": "Hello"}, &posted); result.IsError {
+		t.Fatalf("the project refused an in-scope reply: %+v", result)
+	}
+	f.mu.Lock()
+	f.answers["auth.test"] = map[string]any{"ok": true, "team_id": "T2", "bot_id": "B1"}
+	f.mu.Unlock()
+	result := callContract(t, session, "send_message", map[string]any{"channel": "C1", "thread": "123.000001", "text": "Hello"}, nil)
+	if calls := f.called("chat.postMessage"); !result.IsError || len(calls) != 1 || calls[0].Get("thread_ts") != "123.000001" {
+		t.Fatalf("wrong Slack destinations: %v, %+v", calls, result)
+	}
 }
 
 // callContract is a tool's structuredContent, decoded into out.

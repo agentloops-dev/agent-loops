@@ -270,3 +270,85 @@ func TestAWaitSaysWhatIsWrongWithItsFilter(t *testing.T) {
 		t.Fatal(text)
 	}
 }
+
+func TestProjectWaitDropsForeignAndLateDeliveries(t *testing.T) {
+	t.Parallel()
+
+	d, _ := start(t, t.TempDir())
+	defer d.Shutdown()
+	folder := projectFolder(t, "p-one")
+	agent := seeded(t, d, folder, nil)
+	const topic = "urn:agentloops:topic:org:source"
+	sent := make(chan wire.ProjectEventSubscribe, 8)
+	d.SetControlCapabilities(func() []string { return []string{wire.CapEventsProject1} })
+	d.SetControlAsk(askControl(func(_ context.Context, method string, params any) (json.RawMessage, error) {
+		if method == wire.CallBusProjectSubscribe.Name {
+			sent <- params.(wire.ProjectEventSubscribe)
+		}
+		return json.RawMessage(`{}`), nil
+	}))
+	client := appClient(t, d, agent.ID)
+	client.post("initialize", map[string]any{}, 1)
+	answered := make(chan string, 1)
+	go func() {
+		text, _ := client.tool(2, "wait_for_event", map[string]any{
+			"type": "server.offline", "topic": topic, "until_minutes": 10,
+		})
+		answered <- text
+	}()
+	var wait wire.ProjectEventWait
+	select {
+	case sub := <-sent:
+		if len(sub.Waits) != 1 {
+			t.Fatalf("sent waits = %v", sub.Waits)
+		}
+		wait = sub.Waits[0]
+	case answer := <-answered:
+		t.Fatalf("wait ended without a subscription: %s", answer)
+	case <-afterLimit(t):
+		t.Fatal("project wait was not sent")
+	}
+	if wait.Scope.ProjectId != "p-one" || wait.Scope.OrganisationId != "org" || string(wait.TopicId) != topic {
+		t.Fatalf("wrong wait scope: %+v", wait)
+	}
+	deliver := func(project, id string) {
+		t.Helper()
+		raw, err := json.Marshal(wire.ProjectEventDelivery{
+			Scope:  wire.ProjectDeliveryScope{OrganisationId: "org", ProjectId: project},
+			Source: wire.ProjectEventSource{ConnectionId: "app", TopicId: topic},
+			Occurrence: wire.MCPOccurrence{
+				EventId: id, Name: "server.offline", Timestamp: "2026-12-21T10:00:00Z",
+			},
+			WaitIds: []string{wait.WaitId},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.Told(wire.NotifyBusProjectDeliver.Name, raw)
+	}
+	deliver("p-other", "foreign")
+	if d.hasEventID(topic + "/" + wait.WaitId + "/foreign") {
+		t.Fatal("recorded a delivery from a different project")
+	}
+	deliver("p-one", "current")
+	select {
+	case answer := <-answered:
+		if !strings.Contains(answer, "server.offline happened") {
+			t.Fatal(answer)
+		}
+	case <-afterLimit(t):
+		t.Fatal("matching delivery did not wake the wait")
+	}
+	select {
+	case sub := <-sent:
+		if len(sub.Waits) != 0 {
+			t.Fatalf("the closed wait was sent again: %+v", sub.Waits)
+		}
+	case <-afterLimit(t):
+		t.Fatal("closed wait was not removed from subscriptions")
+	}
+	deliver("p-one", "late")
+	if d.hasEventID(topic + "/" + wait.WaitId + "/late") {
+		t.Fatal("recorded a late delivery to the closed wait")
+	}
+}

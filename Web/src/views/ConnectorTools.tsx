@@ -4,10 +4,248 @@
 // choice is kept and the cap's line says why it does not apply.
 import { useEffect, useState } from "preact/hooks";
 import type { Store } from "../model/store";
-import type { ConnectorToolLevel, MCPToolsAnswer } from "../protocol/generated";
+import type {
+  ConnectorActionDestination, ConnectorActionGrant, ConnectorActionGrants, ConnectorToolLevel, MCPToolsAnswer,
+} from "../protocol/generated";
 import {
   byDefault, capped, defaultToolLevel, eachTool, noTools, toolLevelHelp, toolLevels, toolLevelTitle, writesChip, writesTitle,
 } from "../model/connectorTools";
+
+const projectActions = [
+  { name: "forge/issues", label: "List issues" },
+  { name: "forge/issue", label: "Read an issue", item: "issue" },
+  { name: "forge/pulls", label: "List pull requests" },
+  { name: "forge/pull", label: "Read a pull request", item: "pr" },
+  { name: "forge/checks", label: "Read checks" },
+  { name: "forge/comment", label: "Comment on a pull request", item: "pr", writes: true },
+  { name: "forge/labels", label: "List available labels" },
+  { name: "forge/label", label: "Change labels", writes: true },
+  { name: "forge/close", label: "Change item status", writes: true },
+  { name: "forge/approve", label: "Approve a pull request", item: "pr", writes: true },
+  { name: "forge/request-changes", label: "Request changes on a pull request", item: "pr", writes: true },
+  { name: "forge/assign", label: "Change assignees", writes: true },
+  { name: "forge/diff", label: "Read a pull request diff", item: "pr" },
+  { name: "forge/log", label: "Read failed check logs", item: "pr" },
+  { name: "forge/merge", label: "Merge a pull request", item: "pr", writes: true },
+  { name: "forge/rerun", label: "Rerun failed checks", item: "pr", writes: true },
+  { name: "forge/cancel-auto-merge", label: "Cancel auto-merge", item: "pr", writes: true },
+  { name: "forge/ready", label: "Mark a pull request ready", item: "pr", writes: true },
+  { name: "forge/releases", label: "List releases" },
+  { name: "forge/release", label: "Read a release", item: "release" },
+] as const;
+
+const emailProjectActions = [
+  { name: "email/read", label: "Read messages" },
+  { name: "email/mark", label: "Mark a message read or unread", writes: true },
+  { name: "email/move", label: "Move a message", writes: true },
+] as const;
+
+const chatProjectActions = [
+  { name: "googlechat/read_message", label: "Read a message" },
+  { name: "googlechat/send_message", label: "Start a thread", writes: true },
+  { name: "googlechat/reply_message", label: "Reply in a thread", item: "thread", writes: true },
+  { name: "googlechat/ask_question", label: "Ask a question in a new thread", writes: true },
+  { name: "googlechat/ask_in_thread", label: "Ask a question in a thread", item: "thread", writes: true },
+] as const;
+
+const slackProjectActions = [
+  { name: "slack/read_messages", label: "Read messages", item: "timestamp" },
+  { name: "slack/send_message", label: "Start a thread", writes: true },
+  { name: "slack/reply_message", label: "Reply in a thread", item: "timestamp", writes: true },
+  { name: "slack/ask_question", label: "Ask a question in a new thread", writes: true },
+  { name: "slack/ask_in_thread", label: "Ask a question in a thread", item: "timestamp", writes: true },
+] as const;
+
+const whatsAppProjectActions = [
+  { name: "whatsapp/read_messages", label: "Read messages" },
+  { name: "whatsapp/send_message", label: "Send a message", writes: true },
+  { name: "whatsapp/reply_message", label: "Reply to a message", writes: true },
+  { name: "whatsapp/send_template", label: "Send a template", item: "template", writes: true },
+  { name: "whatsapp/ask_question", label: "Ask a question", writes: true },
+  { name: "whatsapp/ask_reply", label: "Ask a question in a reply", item: "message", writes: true },
+] as const;
+
+const destinationKey = (destination: ConnectorActionDestination) =>
+  `${destination.connection}/${destination.target.account}/${destination.target.container}`;
+
+export function ProjectConnectorGrants({ store, project, sourceRevision }: { store: Store; project: string; sourceRevision: number }) {
+  const [answer, setAnswer] = useState<ConnectorActionGrants>();
+  const [readFailure, setReadFailure] = useState<string>();
+  const [failure, setFailure] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [targetKey, setTargetKey] = useState("");
+  const [operation, setOperation] = useState("forge/issues");
+  const [kind, setKind] = useState<ConnectorActionGrant["caller"]["kind"]>("person");
+  const [caller, setCaller] = useState("");
+  const [item, setItem] = useState("");
+  const [folder, setFolder] = useState("");
+  const [level, setLevel] = useState<ConnectorToolLevel>("ask");
+  useEffect(() => {
+    let active = true;
+    setAnswer(undefined);
+    setReadFailure(undefined);
+    setFailure(undefined);
+    void store.link.call("projects/actionGrants", { project }).then((value) => {
+      if (active) setAnswer(value);
+    }, (error: unknown) => {
+      if (active) setReadFailure(error instanceof Error ? error.message : String(error));
+    });
+    return () => { active = false; };
+  }, [store, project, sourceRevision]);
+  const destinations = answer?.destinations ?? [];
+  if (!answer?.scope || !answer.person || (destinations.length === 0 && answer.grants.length === 0)) {
+    const problem = failure ?? readFailure;
+    return problem ? <p class="small failure" role="alert">{problem}</p> : null;
+  }
+  const chosen = destinations.find((candidate) => destinationKey(candidate) === targetKey) ?? destinations[0];
+  const mail = chosen?.target.provider === "email";
+  const chat = chosen?.target.provider === "googlechat";
+  const slack = chosen?.target.provider === "slack";
+  const whatsApp = chosen?.target.provider === "whatsapp";
+  const github = chosen?.target.provider === "github";
+  const tracker = ["azureboards", "linear", "jira"].some((kind) => chosen?.target.provider === kind);
+  const azureRepos = chosen?.target.provider === "azuredevops";
+  const keyed = chosen?.target.provider === "linear" || chosen?.target.provider === "jira";
+  const forge = github || tracker || azureRepos || ["gitlab", "forgejo", "bitbucket"].some((kind) => chosen?.target.provider === kind);
+  const forgeActions = projectActions.filter((action) => {
+    if (action.name === "forge/checks") return github;
+    if (action.name === "forge/label" || action.name === "forge/labels" || action.name === "forge/close") return !github;
+    if (action.name === "forge/diff" || action.name === "forge/log" || action.name === "forge/merge" || action.name === "forge/rerun" ||
+        action.name === "forge/cancel-auto-merge" || action.name === "forge/ready") {
+      return azureRepos || chosen?.target.provider === "gitlab" ||
+        chosen?.target.provider === "bitbucket" && action.name !== "forge/cancel-auto-merge" ||
+        chosen?.target.provider === "forgejo" && action.name !== "forge/log" && action.name !== "forge/rerun";
+    }
+    if (action.name === "forge/approve" || action.name === "forge/request-changes") {
+      return azureRepos || chosen?.target.provider === "bitbucket" || chosen?.target.provider === "forgejo" ||
+        chosen?.target.provider === "gitlab" && action.name === "forge/approve";
+    }
+    if (action.name === "forge/release" || action.name === "forge/releases" || action.name === "forge/assign") {
+      return chosen?.target.provider === "gitlab" || chosen?.target.provider === "forgejo";
+    }
+    if (action.name === "forge/pull" || action.name === "forge/pulls") return !tracker;
+    if (action.name === "forge/issue" || action.name === "forge/issues") return !azureRepos;
+    return true;
+  });
+  const actions = whatsApp ? whatsAppProjectActions : slack ? slackProjectActions : chat ? chatProjectActions : mail ? emailProjectActions : forgeActions;
+  const action = actions.find((candidate) => candidate.name === operation) ?? actions[0];
+  const itemKind = tracker && action?.name === "forge/comment" ? "issue" : action && "item" in action ? action.item : undefined;
+  const ownerAllowed = forge;
+  const callerKind = !ownerAllowed && kind === "person" ? "session" : kind;
+  const resourceItem = itemKind === "thread" || itemKind === "timestamp" || itemKind === "template" || itemKind === "message" ? item.trim() :
+    itemKind && item ? `${itemKind === "pr" && chosen?.target.provider === "gitlab" ? "mr" : itemKind}:${keyed ? item.toUpperCase() : item}` : undefined;
+  const validItem = itemKind === "thread" ? item.trim().startsWith(`${chosen?.target.container}/threads/`) :
+    itemKind === "timestamp" ? /^[0-9]{1,12}\.[0-9]{6}$/.test(item.trim()) : itemKind === "template" ?
+      /^[a-z0-9_]{1,512}$/.test(item.trim()) : itemKind === "message" ? /^wamid\.[A-Za-z0-9_+=.\/-]{1,256}$/.test(item.trim()) :
+        itemKind === "release" ? /^\S+$/.test(item) :
+        keyed ? /^[a-z0-9_]+-[1-9][0-9]*$/i.test(item) : /^[1-9][0-9]*$/.test(item);
+  const valid = !!chosen && !!action && (callerKind === "person" || !!caller.trim()) &&
+    (mail ? !!folder.trim() : (!whatsApp || /^[0-9]{6,15}$/.test(folder.trim())) && (!itemKind || !item || validItem));
+  const update = async (id: string, grant?: ConnectorActionGrant) => {
+    setBusy(true);
+    setFailure(undefined);
+    try {
+      const next = await store.link.call("projects/setActionGrant", { project, id, revision: answer.revision, ...(grant && { grant }) });
+      setAnswer({ ...answer, revision: next.revision, grants: next.grants });
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error));
+      try {
+        setAnswer(await store.link.call("projects/actionGrants", { project }));
+      } catch {
+        setAnswer(undefined);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+  const add = () => {
+    if (!chosen || !action || !answer.scope || !answer.person || !valid) return;
+    const id = crypto.randomUUID();
+    void update(id, {
+      id, connector: chosen.connector, connection: chosen.connection, revision: chosen.revision,
+      target: { ...chosen.target, ...(mail && { container: /^inbox$/i.test(folder.trim()) ? "INBOX" : folder.trim() }),
+        ...(whatsApp && { container: folder.trim() }),
+        ...(resourceItem && { item: resourceItem }) },
+      caller: { scope: answer.scope, person: answer.person, kind: callerKind, id: callerKind === "person" ? answer.person : caller.trim() },
+      operation: { name: action.name, writes: "writes" in action },
+      level,
+    });
+  };
+  return (
+    <>
+      <h2 class="setup-heading">Project action grants</h2>
+      <div class="setup-card">
+        {answer.grants.map((grant) => {
+          const destination = destinations.find((entry) => entry.connection === grant.connection &&
+            entry.target.account === grant.target.account &&
+            (grant.target.provider === "email" || grant.target.provider === "whatsapp" || entry.target.container === grant.target.container));
+          const label = [...projectActions, ...emailProjectActions, ...chatProjectActions, ...slackProjectActions, ...whatsAppProjectActions]
+            .find((entry) => entry.name === grant.operation.name)?.label ?? grant.operation.name;
+          const resource = grant.target.provider === "email" ? `Folder ${grant.target.container}` :
+            grant.target.provider === "googlechat" || grant.target.provider === "slack" ? grant.target.container :
+              grant.target.provider === "whatsapp" ? `Conversation ${grant.target.container}` : grant.target.provider === "github" ?
+                `Installation ${grant.target.account}` : grant.target.container;
+          return (
+            <div key={grant.id} class="setup-row">
+              <div class="grow">
+                <p class="strong">{label} · {destination?.label ?? grant.connector}</p>
+                <p class="quiet small">{resource}{grant.target.item ? ` · ${grant.target.item}` : ""}
+                  {" · "}{grant.caller.kind === "person" ? "Project owner" : grant.caller.id} · {toolLevelTitle(grant.level)}</p>
+              </div>
+              <button disabled={busy} onClick={() => void update(grant.id)}>Revoke</button>
+            </div>
+          );
+        })}
+        {chosen && <form class="connect-sheet" onSubmit={(event) => { event.preventDefault(); add(); }}>
+          <label class="field">Connector account
+            <select value={destinationKey(chosen)} disabled={busy} onChange={(event) => { setTargetKey(event.currentTarget.value); setItem(""); setFolder(""); }}>
+              {destinations.map((option) => <option key={destinationKey(option)} value={destinationKey(option)}>
+                {option.target.provider === "email" ? `Email · ${option.label}` : option.target.provider === "googlechat" ?
+                  `${option.label} · ${option.target.container}` : option.target.provider === "slack" ?
+                    `Slack · ${option.target.container}` : option.target.provider === "whatsapp" ?
+                      `WhatsApp · ${option.label}` : option.target.provider === "github" ?
+                        `${option.label} · Installation ${option.target.account}` : `${option.target.provider} · ${option.label}`}
+              </option>)}
+            </select>
+          </label>
+          <label class="field">Action
+            <select value={action?.name ?? ""} disabled={busy} onChange={(event) => { setOperation(event.currentTarget.value); setItem(""); }}>
+              {actions.map((option) => <option key={option.name} value={option.name}>{option.label}</option>)}
+            </select>
+          </label>
+          {itemKind && <label class="field">{itemKind === "thread" ? "Thread name" : itemKind === "timestamp" ? "Thread timestamp" :
+            itemKind === "template" ? "Template name" : itemKind === "message" ? "Quoted message ID" : itemKind === "release" ? "Release tag" :
+              itemKind === "pr" ? "Pull request number" : keyed ? "Issue key" : "Issue number"} (optional)
+            <input inputMode={!keyed && (itemKind === "pr" || itemKind === "issue") ? "numeric" : "text"} value={item} disabled={busy} onInput={(event) => setItem(event.currentTarget.value)} />
+          </label>}
+          {mail && <label class="field">Mailbox folder
+            <input required value={folder} disabled={busy} onInput={(event) => setFolder(event.currentTarget.value)} />
+          </label>}
+          {whatsApp && <label class="field">Conversation number with country code
+            <input inputMode="numeric" required value={folder} disabled={busy} onInput={(event) => setFolder(event.currentTarget.value)} />
+          </label>}
+          <label class="field">Caller
+            <select value={callerKind} disabled={busy} onChange={(event) => setKind(event.currentTarget.value as typeof kind)}>
+              {ownerAllowed && <option value="person">Project owner</option>}
+              <option value="session">Session</option>
+              <option value="workflow">Project workflow</option>
+            </select>
+          </label>
+          {callerKind !== "person" && <label class="field">{callerKind === "session" ? "Session ID" : "Workflow ID"}
+            <input required value={caller} disabled={busy} onInput={(event) => setCaller(event.currentTarget.value)} />
+          </label>}
+          <label class="field">Permission
+            <select value={level} disabled={busy} onChange={(event) => setLevel(event.currentTarget.value as ConnectorToolLevel)}>
+              {toolLevels.map((option) => <option key={option} value={option}>{toolLevelTitle(option)}</option>)}
+            </select>
+          </label>
+          <button type="submit" disabled={busy || !valid}>Add Grant</button>
+        </form>}
+        {failure && <p class="small failure" role="alert">{failure}</p>}
+      </div>
+    </>
+  );
+}
 
 export function ConnectorTools({ store, host, name, folder }: { store: Store; host: string; name: string; folder?: string | undefined }) {
   const [answer, setAnswer] = useState<MCPToolsAnswer | undefined>();

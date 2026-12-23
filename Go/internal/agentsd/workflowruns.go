@@ -39,7 +39,8 @@ type fireRequest struct {
 	fromQueue       bool
 	event           *wire.Event // the event that fired it, for a bot's claim (#1761)
 	fromControl     bool        // sent by the control plane, which took it once (#2011)
-	burst           string      // what a debounce held, said in the prompt (#4730)
+	projectRun      *projectRunStart
+	burst           string // what a debounce held, said in the prompt (#4730)
 }
 
 // refusalWords is WorkflowRefusal.message.
@@ -128,6 +129,35 @@ func sameReason(a, b wire.WorkflowRefusal) bool { //nolint:gocritic // hugeParam
 
 func workflowKey(folder, id string) string { return folder + "/" + id }
 
+const (
+	diskLowEvent         = "machine.disk_low"
+	diskRecoveryWorkflow = "free-disk-space"
+)
+
+// The disk monitor persists the volume's threshold before it calls this path.
+// A reported machine event cannot start this recovery workflow.
+func (d *Daemon) fireDiskRecovery(event *wire.Event) {
+	d.workflowMu.Lock()
+	if d.workflowFiles == nil {
+		d.scanLocked()
+	}
+	var fires []fireRequest
+	for _, folder := range d.workflowEventFoldersLocked(event) {
+		file := d.workflowFiles[folder][diskRecoveryWorkflow]
+		if file == nil || file.scope == "user" || file.wf.Problem != nil || !d.runsHere(&file.wf) {
+			continue
+		}
+		if fire, ok := d.workflowFireForEventLocked(folder, diskRecoveryWorkflow, file, *event, nil, true); ok {
+			fires = append(fires, fire)
+		}
+	}
+	d.workflowMu.Unlock()
+	for i := range fires {
+		req := &fires[i]
+		d.goAfterTurn("local disk recovery", func() { d.fire(req) })
+	}
+}
+
 // fireWorkflows is fireWorkflows(for:): every workflow with a trigger this event matches,
 // never on news of itself or of its own agents.
 func (d *Daemon) fireWorkflows(e wire.Event) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
@@ -171,7 +201,7 @@ func (d *Daemon) fireWorkflows(e wire.Event) { //nolint:gocritic // hugeParam: t
 			if end, ok := broadcastEndForEventLocked(folder, id, &w, &e); ok {
 				ends = append(ends, end)
 			}
-			if fr, ok := d.workflowFireForEventLocked(folder, id, &w, e, triggering); ok {
+			if fr, ok := d.workflowFireForEventLocked(folder, id, f, e, triggering, false); ok {
 				fires = append(fires, fr)
 			}
 		}
@@ -208,7 +238,11 @@ func (d *Daemon) workflowEventFoldersLocked(e *wire.Event) []string {
 // workflowFireForEventLocked is the fire of the first trigger of w that e matches. ok is
 // false when none matches, when e is news of the workflow or of its own agents, or when
 // a burst holds the fire for later.
-func (d *Daemon) workflowFireForEventLocked(folder, id string, w *wire.Workflow, e wire.Event, triggering *wire.UUID) (fireRequest, bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+func (d *Daemon) workflowFireForEventLocked(folder, id string, file *workflowFile, e wire.Event, triggering *wire.UUID, diskCrossing bool) (fireRequest, bool) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
+	if !diskCrossing && id == diskRecoveryWorkflow && file.scope != "user" && e.Name == diskLowEvent {
+		return fireRequest{}, false
+	}
+	w := &file.wf
 	if strings.HasPrefix(e.Name, "workflow.") && e.Details["workflow"] == id {
 		return fireRequest{}, false
 	}
@@ -430,7 +464,9 @@ func (d *Daemon) runOnRuntimeLocked(folder, id, runtimeID string) bool {
 func (d *Daemon) fire(fr *fireRequest) {
 	d.workflowMu.Lock()
 	f := d.fileLocked(fr.folder, fr.id)
-	if f == nil || !d.runsHere(&f.wf) {
+	if f == nil || !d.runsHere(&f.wf) ||
+		fr.projectRun != nil && (f.scope == "user" || f.digest != fr.projectRun.Version ||
+			projectOfFolder(fr.folder) != fr.projectRun.Scope.ProjectId || isLabelled(&f.wf)) {
 		d.workflowMu.Unlock()
 		return
 	}
@@ -473,7 +509,9 @@ func (d *Daemon) fire(fr *fireRequest) {
 		d.clearStoppedRunLocked(fr.folder, fr.id)
 	}
 	if refused := d.refusalLocked(*fr, f); refused != nil {
-		d.holdRefusedFireLocked(fr, refused)
+		if fr.projectRun == nil {
+			d.holdRefusedFireLocked(fr, refused)
+		}
 		name := f.wf.Name
 		d.workflowMu.Unlock()
 		d.recordOutcome(fr, name, wire.WorkflowOutcome{Refused: &wire.WorkflowOutcomeRefused{Value: *refused, At: now()}}, nil)
@@ -488,6 +526,9 @@ func (d *Daemon) fire(fr *fireRequest) {
 	}
 	run := workflowRun{ID: store.NewUUID(), WorkflowID: fr.id, Folder: store.FolderURL(fr.folder), Trigger: fr.trigger,
 		TriggeringAgentID: fr.triggeringAgent, Depth: fr.depth, StartedAt: now()}
+	if fr.projectRun != nil {
+		run.ID = fr.projectRun.LocalID
+	}
 	rec := d.recordsLocked()
 	rec.Runs = append(rec.Runs, run)
 	if d.workflowStarting == nil {
@@ -610,7 +651,15 @@ func (d *Daemon) runAgent(w wire.Workflow, run workflowRun, fr fireRequest) (wir
 		return d.runAgentPromptTriggering(&fr, prompt)
 	}
 	if w.Mode == wire.WorkflowModeStanding {
-		if id, ok := d.runAgentPromptStanding(&fr, prompt); ok {
+		if fr.projectRun != nil {
+			if id, found, err := d.promptProjectStandingRun(&fr, prompt); found {
+				if err != nil {
+					_, message := errMessage(err)
+					return "", &wire.WorkflowRefusal{Unreadable: &wire.WorkflowRefusalUnreadable{Value: message}}
+				}
+				return id, nil
+			}
+		} else if id, ok := d.runAgentPromptStanding(&fr, prompt); ok {
 			return id, nil
 		}
 	}
@@ -625,7 +674,14 @@ func (d *Daemon) runAgent(w wire.Workflow, run workflowRun, fr fireRequest) (wir
 	if event != nil {
 		r.WorksOn = d.eventWorkRefs(event)
 	}
-	id, err := d.startForWorkflow(r, startedBy{owner: wire.SessionLabelOwnerAgent}, &w.WorkflowID)
+	if fr.projectRun != nil {
+		r.RequestID = &fr.projectRun.LocalID
+	}
+	by := startedBy{owner: wire.SessionLabelOwnerAgent}
+	if fr.projectRun != nil {
+		by.identity = &reservedStartIdentity{projectRun: fr.projectRun}
+	}
+	id, err := d.startForWorkflow(r, by, &w.WorkflowID)
 	if err != nil {
 		_, msg := errMessage(err)
 		return "", &wire.WorkflowRefusal{Unreadable: &wire.WorkflowRefusalUnreadable{Value: msg}}

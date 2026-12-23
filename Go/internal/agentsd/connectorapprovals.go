@@ -22,15 +22,15 @@ import (
 // connectorApprovals is a folder's waiting connectors as Needs You lists them, in the
 // file's order.
 func (d *Daemon) connectorApprovals(folder string) []wire.Approval {
+	out := d.projectConnectorApprovals(folder)
 	entries, problem := readMCPFile(mcpcatalog.FolderFile(folder))
 	if problem != "" || len(entries) == 0 {
-		return nil
+		return out
 	}
 	d.mcpMu.Lock()
 	approved, _, _ := d.mcpApprovalsLocked()
 	denied := d.mcpDeniedLocked()
 	d.mcpMu.Unlock()
-	var out []wire.Approval
 	for _, e := range entries {
 		key, digest := mcpApprovalKey(folder, e.name), entryDigest(e.raw)
 		stored, had := approved[key]
@@ -54,6 +54,9 @@ func (d *Daemon) mcpDeniedLocked() map[string]string {
 
 // readConnectorApproval is the entry that waits, as approvals/read shows it.
 func (d *Daemon) readConnectorApproval(folder, name string) (wire.GuardedChangeReading, error) {
+	if name, ok := strings.CutPrefix(name, projectMCPApprovalPrefix); ok {
+		return d.readProjectConnectorApproval(folder, name)
+	}
 	if own, ok := strings.CutPrefix(name, personalApprovalKey); ok {
 		e, err := d.personalEntry(own)
 		if err != nil {
@@ -110,6 +113,9 @@ func (d *Daemon) answerConnector(ctx context.Context, folder, name string, diges
 	}
 	if _, ok := d.summaryFor(folder); !ok {
 		return wire.FolderSummary{}, noSuchFolder(folder + " is not a folder.")
+	}
+	if name, ok := strings.CutPrefix(name, projectMCPApprovalPrefix); ok {
+		return d.answerProjectConnector(folder, name, *digest, approve)
 	}
 	if own, ok := strings.CutPrefix(name, personalApprovalKey); ok {
 		if err := d.answerPersonalConnector(ctx, own, *digest, approve); err != nil {

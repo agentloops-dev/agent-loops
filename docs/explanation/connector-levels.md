@@ -78,6 +78,23 @@ such as "Reaches Tools, Events, Views. Not yet Workflows, Tested."
 - In the Mac's catalogue (**Add Connector…**), on each row and on a connector's detail.
   The catalogue is on the Mac only.
 
+## Event source scope
+
+A capability level tells you what a connector can do. The scope of an event source
+tells you who owns the connection and where its events go.
+
+- A **platform** source uses an organisation app. The control plane verifies the
+  webhook and routes references to the registered project. GitHub, Slack and WhatsApp
+  have platform setup. [Connect a platform app](../how-to/connect-a-platform.md).
+- A **project** source uses a project configuration and credentials on an approved
+  machine. One machine holds the polling lease. Email and Google Chat support this
+  setup. [Add a connector to a project](../how-to/add-a-connector-to-a-project.md).
+- A **user** connector uses a person's account and permissions. Use it for operations
+  that must act as that person.
+
+On Mac and web, **Event sources** shows the scope, owner, state, and polling or
+receiving machine when one is available.
+
 ## The connectors that Dragon Rider makes
 
 Dragon Rider makes four connectors: **GitHub**, **Linear**, **GitLab** and **Email**. They are rows

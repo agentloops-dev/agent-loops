@@ -42,6 +42,11 @@
       "description": "The control plane accepts numbered set-up attempts and acknowledges replayed reports."
     },
     {
+      "name": "forge.project-configured/1",
+      "by": "host",
+      "description": "The machine executes project Work for approved GitLab, Forgejo and Bitbucket connectors."
+    },
+    {
       "name": "client.wire/1",
       "by": "client",
       "description": "A client says its capabilities in ControlAuth on each connect, and reads -32008 as \"update this app\" (#1748). The control plane requires it of clients."
@@ -802,6 +807,106 @@
       }
     },
     {
+      "name": "bus/projectCommit",
+      "x-capability": "events.project/1",
+      "description": "On the machine channel, commit a poll batch and checkpoint under the current project lease.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/workflows.schema.json#/definitions/ProjectEventBatch"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/workflows.schema.json#/definitions/ProjectEventCommitResult"
+        }
+      }
+    },
+    {
+      "name": "bus/projectDeliver",
+      "x-capability": "events.project/1",
+      "description": "On the machine channel, deliver a project occurrence to the machine's matching waits.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/workflows.schema.json#/definitions/ProjectEventDelivery"
+          }
+        }
+      ],
+      "x-notification": true
+    },
+    {
+      "name": "bus/projectLease",
+      "x-capability": "events.project/1",
+      "description": "On the machine channel, manage the polling grant for a registered project folder.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/workflows.schema.json#/definitions/ProjectEventLeaseRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/workflows.schema.json#/definitions/ProjectEventLeaseResult"
+        }
+      }
+    },
+    {
+      "name": "bus/projectPolls",
+      "x-capability": "events.project/1",
+      "description": "On the machine channel, read the current lease holder's active subscriptions and committed cursors.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/workflows.schema.json#/definitions/ProjectEventLeaseRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/workflows.schema.json#/definitions/ProjectEventPolls"
+        }
+      }
+    },
+    {
+      "name": "bus/projectSubscribe",
+      "x-capability": "events.project/1",
+      "description": "On the machine channel, replace the complete set of active project waits.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/workflows.schema.json#/definitions/ProjectEventSubscribe"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/workflows.schema.json#/definitions/BusSubscribed"
+        }
+      }
+    },
+    {
       "name": "bus/publish",
       "x-capability": "events.bus/1",
       "description": "A machine, on its channel 0 (#4729, spec 4724-event-bus): events it recorded, envelope only. The control plane keeps the first copy of each id in the bus log (the last 100,000 of each person's bus), drops and counts a later copy, and delivers it to each machine with a matching subscription (bus/deliver).",
@@ -1186,6 +1291,195 @@
         "name": "result",
         "schema": {
           "$ref": "schema/machines.schema.json#/definitions/ConnectionsListAll"
+        }
+      }
+    },
+    {
+      "name": "connectors/githubPlatformAccess",
+      "x-capability": "connectors.github-platform/1",
+      "description": "Check that the authenticated machine can use this registered GitHub repository for its project. Return its verified topic and canonical connector action target.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/connections.schema.json#/definitions/GitHubPlatformAccess"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/connections.schema.json#/definitions/GitHubPlatformRoute"
+        }
+      }
+    },
+    {
+      "name": "connectors/githubPlatformPrepare",
+      "x-capability": "connectors.github-platform/1",
+      "description": "On an organisation administrator's machine channel, reserve an address for the GitHub App setup.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/core.schema.json#/definitions/Empty"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/connections.schema.json#/definitions/GitHubPlatformSetup"
+        }
+      }
+    },
+    {
+      "name": "connectors/githubPlatformRegister",
+      "x-capability": "connectors.github-platform/1",
+      "description": "On an organisation administrator's machine channel, register a verified installation and project route.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/connections.schema.json#/definitions/GitHubPlatformRegister"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/connections.schema.json#/definitions/GitHubPlatformRoute"
+        }
+      }
+    },
+    {
+      "name": "connectors/slackPlatformPrepare",
+      "x-capability": "connectors.slack-platform/1",
+      "description": "On the machine channel, prepare an organisation Slack webhook address.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/core.schema.json#/definitions/Empty"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/connections.schema.json#/definitions/PlatformWebhookSetup"
+        }
+      }
+    },
+    {
+      "name": "connectors/slackPlatformRegister",
+      "x-capability": "connectors.slack-platform/1",
+      "description": "On the machine channel, set the Slack webhook verifier and authorise its channel.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/connections.schema.json#/definitions/SlackPlatformRegister"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/connections.schema.json#/definitions/PlatformWebhookRoute"
+        }
+      }
+    },
+    {
+      "name": "connectors/whatsAppPlatformAccess",
+      "x-capability": "connectors.whatsapp-platform/1",
+      "description": "On the machine channel, confirm that this machine carries the project's WhatsApp inbox.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/connections.schema.json#/definitions/WhatsAppPlatformAccess"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/core.schema.json#/definitions/Empty"
+        }
+      }
+    },
+    {
+      "name": "connectors/whatsAppPlatformPrepare",
+      "x-capability": "connectors.whatsapp-platform/1",
+      "description": "On the machine channel, prepare a WhatsApp webhook address.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/core.schema.json#/definitions/Empty"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/connections.schema.json#/definitions/PlatformWebhookSetup"
+        }
+      }
+    },
+    {
+      "name": "connectors/whatsAppPlatformRegister",
+      "x-capability": "connectors.whatsapp-platform/1",
+      "description": "On the machine channel, register a WhatsApp Business number.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/connections.schema.json#/definitions/WhatsAppPlatformRegister"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/connections.schema.json#/definitions/PlatformWebhookRoute"
+        }
+      }
+    },
+    {
+      "name": "connectors/whatsAppProjectMessage",
+      "x-capability": "connectors.whatsapp-platform/1",
+      "description": "On the machine channel, keep one authorised WhatsApp message in local history.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/connections.schema.json#/definitions/WhatsAppProjectMessage"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/core.schema.json#/definitions/Empty"
         }
       }
     },
@@ -2632,6 +2926,27 @@
       }
     },
     {
+      "name": "forge/executeProject",
+      "x-capability": "forge.project/1",
+      "description": "On the machine channel, execute one forge operation for the verified project repository.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/forge.schema.json#/definitions/ForgeProjectExecute"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/core.schema.json#/definitions/JSONValue"
+        }
+      }
+    },
+    {
       "name": "forge/listAll",
       "description": "The issues or pull requests of the caller's machines in one call, each machine's page (#5592).",
       "x-capability": "machines.all/1",
@@ -2656,6 +2971,314 @@
           "$ref": "schema/machines.schema.json#/definitions/ForgeListAll"
         }
       }
+    },
+    {
+      "name": "forge/projectApprove",
+      "description": "Approve the current head of a pull request through its registered project forge connector.",
+      "x-capability": "forge.project/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeApproveRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeDone" } }
+    },
+    {
+      "name": "forge/projectAssign",
+      "description": "Add or remove assignees through the registered project forge connector.",
+      "x-capability": "forge.project/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeAssignRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeDone" } }
+    },
+    {
+      "name": "forge/projectCancelAutoMerge",
+      "description": "Cancel auto-merge through the registered project forge connector.",
+      "x-capability": "forge.project/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeNodeRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeDone" } }
+    },
+    {
+      "name": "forge/projectChecks",
+      "x-capability": "forge.project/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/forge.schema.json#/definitions/ForgeChecksRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/forge.schema.json#/definitions/ForgeChecks"
+        }
+      },
+      "description": "The control-plane Work API for an approved project GitHub source."
+    },
+    {
+      "name": "forge/projectClose",
+      "description": "Change the status of an item through its registered project forge connector.",
+      "x-capability": "forge.project/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeCloseRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeDone" } }
+    },
+    {
+      "name": "forge/projectComment",
+      "x-capability": "forge.project/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/forge.schema.json#/definitions/ForgeCommentRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/forge.schema.json#/definitions/ForgeDone"
+        }
+      },
+      "description": "The control-plane Work API for an approved project GitHub source."
+    },
+    {
+      "name": "forge/projectDiff",
+      "description": "Read the diff of a pull request through its registered project forge connector.",
+      "x-capability": "forge.project/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeNodeRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeDiff" } }
+    },
+    {
+      "name": "forge/projectIssue",
+      "x-capability": "forge.project/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/forge.schema.json#/definitions/ForgeItemRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/forge.schema.json#/definitions/ForgeItemDetail"
+        }
+      },
+      "description": "The control-plane Work API for an approved project GitHub source."
+    },
+    {
+      "name": "forge/projectIssues",
+      "x-capability": "forge.project/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/forge.schema.json#/definitions/ForgeListRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/forge.schema.json#/definitions/ForgeList"
+        }
+      },
+      "description": "The control-plane Work API for an approved project GitHub source."
+    },
+    {
+      "name": "forge/projectLabel",
+      "description": "Change labels on an item through its registered project forge connector.",
+      "x-capability": "forge.project/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeLabelRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeDone" } }
+    },
+    {
+      "name": "forge/projectLabels",
+      "description": "Read the labels available to an item through its registered project forge connector.",
+      "x-capability": "forge.project/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeNodeRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeLabels" } }
+    },
+    {
+      "name": "forge/projectList",
+      "description": "Read a page from the verified GitHub App for the selected project.",
+      "x-capability": "forge.project/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/ForgeListAllRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/ForgeListAll"
+        }
+      }
+    },
+    {
+      "name": "forge/projectLog",
+      "description": "Read failed check logs for a pull request through its registered project forge connector.",
+      "x-capability": "forge.project/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeLogRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeLog" } }
+    },
+    {
+      "name": "forge/projectMerge",
+      "description": "Merge the current head of a pull request through its registered project forge connector.",
+      "x-capability": "forge.project/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeMergeRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeDone" } }
+    },
+    {
+      "name": "forge/projectPull",
+      "x-capability": "forge.project/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/forge.schema.json#/definitions/ForgeItemRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/forge.schema.json#/definitions/ForgeItemDetail"
+        }
+      },
+      "description": "The control-plane Work API for an approved project GitHub source."
+    },
+    {
+      "name": "forge/projectPulls",
+      "x-capability": "forge.project/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/forge.schema.json#/definitions/ForgeListRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/forge.schema.json#/definitions/ForgeList"
+        }
+      },
+      "description": "The control-plane Work API for an approved project GitHub source."
+    },
+    {
+      "name": "forge/projectReady",
+      "description": "Mark a draft pull request ready through the registered project forge connector.",
+      "x-capability": "forge.project/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeNodeRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeDone" } }
+    },
+    {
+      "name": "forge/projectRelease",
+      "description": "Read a release and its changes through the registered project repository.",
+      "x-capability": "forge.project/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeReleaseRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeReleaseDetail" } }
+    },
+    {
+      "name": "forge/projectReleases",
+      "description": "Read releases through the registered project repository.",
+      "x-capability": "forge.project/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeReleasesRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeReleases" } }
+    },
+    {
+      "name": "forge/projectRequestChanges",
+      "description": "Request changes on the current head of a pull request through its registered project forge connector.",
+      "x-capability": "forge.project/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeRequestChangesRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeDone" } }
+    },
+    {
+      "name": "forge/projectRerun",
+      "description": "Rerun failed checks for a pull request through its registered project forge connector.",
+      "x-capability": "forge.project/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeNodeRequest" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeDone" } }
     },
     {
       "name": "governance/approvals",
@@ -6320,6 +6943,53 @@
       }
     },
     {
+      "name": "projects/actionGrants",
+      "description": "Read the project owner's connector action grants.",
+      "x-capability": "projects.connector-actions/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/core.schema.json#/definitions/ProjectScope" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/connections.schema.json#/definitions/ConnectorActionGrants" } }
+    },
+    {
+      "name": "projects/chatQuestion",
+      "description": "On the authenticated machine channel, bind a project chat question to the session and provider conversation.",
+      "x-capability": "projects.chat-questions/1",
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/workflows.schema.json#/definitions/ProjectChatQuestionPost" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/core.schema.json#/definitions/Empty" } }
+    },
+    {
+      "name": "projects/checkAction",
+      "description": "On the authenticated machine channel, check the current grant for a project connector action.",
+      "x-capability": "projects.connector-actions/1",
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/connections.schema.json#/definitions/ConnectorActionCheck" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/connections.schema.json#/definitions/ConnectorToolLevel" } }
+    },
+    {
+      "name": "projects/connectors",
+      "description": "List the project's connector definitions and the current status of its verified event sources.",
+      "x-capability": "projects.connectors/1",
+      "tags": [{"name": "web"}],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/core.schema.json#/definitions/ProjectScope"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/files.schema.json#/definitions/ProjectConnectors"
+        }
+      }
+    },
+    {
       "name": "projects/joined",
       "x-capability": "projects/1",
       "description": "A host, on its channel 0 (#2317): every folder it has and the project id each names. The control plane adopts the ids it does not know, and answers with those projects' slots (#2669).",
@@ -6436,6 +7106,15 @@
       }
     },
     {
+      "name": "projects/setActionGrant",
+      "description": "As project owner, add or revoke one connector action grant.",
+      "x-capability": "projects.connector-actions/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/connections.schema.json#/definitions/ConnectorActionGrantSet" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/connections.schema.json#/definitions/ConnectorActionGrants" } }
+    },
+    {
       "name": "projects/setBoards",
       "x-capability": "projects.boards/1",
       "tags": [
@@ -6457,6 +7136,28 @@
         "name": "result",
         "schema": {
           "$ref": "schema/files.schema.json#/definitions/Project"
+        }
+      }
+    },
+    {
+      "name": "projects/setConnector",
+      "description": "Set or remove an entry using its current revision.",
+      "x-capability": "projects.connectors/1",
+      "tags": [{"name": "web"}],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/files.schema.json#/definitions/ProjectConnectorSet"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/files.schema.json#/definitions/ProjectConnectors"
         }
       }
     },
@@ -8615,6 +9316,48 @@
         "name": "result",
         "schema": {
           "$ref": "schema/workflows.schema.json#/definitions/TeamTriggerFired"
+        }
+      }
+    },
+    {
+      "name": "workflows/startProjectRun",
+      "x-capability": "events.project/1",
+      "description": "On the machine channel, start an admitted run or return the receipt of an earlier start.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/workflows.schema.json#/definitions/ProjectWorkflowStart"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/workflows.schema.json#/definitions/ProjectWorkflowRunReceipt"
+        }
+      }
+    },
+    {
+      "name": "workflows/syncProjectEvents",
+      "x-capability": "events.project/1",
+      "description": "On the machine channel, replace approved project workflow registrations for a project folder.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/workflows.schema.json#/definitions/ProjectWorkflowSync"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/core.schema.json#/definitions/Empty"
         }
       }
     },

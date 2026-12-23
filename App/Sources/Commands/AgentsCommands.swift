@@ -17,7 +17,7 @@ final class WindowRequests {
         case chooseFolder(MachineRef = .mac), clone(MachineRef = .mac), addMachine
     }
 
-    /// Set by a menu item, taken (and cleared) by `FolderListView`, which owns the sheets.
+    /// Set by a menu item, taken (and cleared) by the main window, which owns the sheets.
     var folderSheet: FolderSheet?
 
     /// Set to put the keyboard in a new session's prompt, and cleared by the prompt that

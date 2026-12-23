@@ -304,8 +304,10 @@ export function SessionRow({ agent, chosen, onPick, going, extras, inSidebar = f
  * A session's quiet row (#9839), the Mac's AgentRow under `.paperRowDots()`: the title, semibold while
  * unread, one icon for its pull requests, and its dot. Its line, folder and time are its `title`.
  */
-export function QuietSessionRow({ agent, chosen, onPick, extras, place, markAgent, offline = false, pull, going }: {
+export function QuietSessionRow({ agent, chosen, onPick, extras, place, nesting, markAgent, offline = false, pull, going }: {
   agent: Agent; chosen: boolean; onPick: () => void; extras?: RowExtras | undefined; place?: string | undefined;
+  /** Its lead and real level in the sidebar's tree (#8091), for a screen reader. */
+  nesting?: string | undefined;
   /** A folded parent's: the most urgent of it and the sessions it started, whose dot it shows (#835). */
   markAgent?: Agent | undefined;
   /** Its machine does not answer: a grey ring and a grey title. */
@@ -325,7 +327,7 @@ export function QuietSessionRow({ agent, chosen, onPick, extras, place, markAgen
     priorityChip(agent) ? priorityHelp(agent) ?? priorityChip(agent) : null,
     fileToSeeLine(agent), place, activity.toLocaleString());
   return <QuietRow kind="session" title={agent.title ?? "Untitled"} dot={dot} pull={pull} help={help} chosen={chosen}
-    unread={drawsUnread(agent)} faded={offline} onClick={onPick} />;
+    unread={drawsUnread(agent)} faded={offline} nesting={nesting} onClick={onPick} />;
 }
 
 /** A session's priority chip (#5849): the Work rows' look, with where it comes from in its tooltip. */

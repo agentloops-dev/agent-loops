@@ -22,7 +22,6 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"log/slog"
 	"os"
 	"os/signal"
 	"strings"
@@ -47,7 +46,6 @@ func run() int {
 		fmt.Println("gitlab-mcp " + buildinfo.String())
 		return 0
 	}
-	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -72,10 +70,7 @@ func run() int {
 	meter := apicalls.New("gitlab", func(line string) { fmt.Fprintln(os.Stderr, line) })
 	meter.Client(gl.Client)
 	go meter.Run(ctx)
-	front := &gitlabmcp.Front{
-		Events:   &gitlabmcp.Events{GitLab: gl},
-		Upstream: gitlabmcp.NewServer(buildinfo.Version, gl, os.Getenv(gitlabmcp.HostedEnv) == "1"), Version: buildinfo.Version, Logger: logger,
-	}
+	front := gitlabmcp.NewFront(buildinfo.Version, &gitlabmcp.Events{GitLab: gl}, gitlabmcp.NewServer(buildinfo.Version, gl, os.Getenv(gitlabmcp.HostedEnv) == "1"))
 	// A signal ends it at once: the front would otherwise wait on stdin.
 	go func() {
 		<-ctx.Done()

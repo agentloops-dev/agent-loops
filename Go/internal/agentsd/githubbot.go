@@ -27,7 +27,8 @@ var botSetupLimit = 30 * time.Minute
 type botBook struct {
 	botMu sync.Mutex
 	// botSetups is each setup under way, by its state, with when it ends.
-	botSetups map[string]time.Time
+	botSetups            map[string]time.Time
+	platformGitHubSetups map[string]gitHubPlatformSetup
 	// newBotClient is GitHub's API for the bot; a test gives a fake GitHub's.
 	newBotClient func() *connections.BotClient
 	// botRound is held while this machine gives the bot's key to the others (githubbotcopy.go).
@@ -42,6 +43,7 @@ func (d *Daemon) botClient() *connections.BotClient {
 }
 
 func (d *Daemon) registerGitHubBot() {
+	d.registerGitHubPlatformTools()
 	On(d, wire.CallConnectionsBot, func(ctx context.Context, c *Client, _ wire.Empty) (wire.ConnectionBot, error) {
 		return d.githubBot(ctx)
 	})

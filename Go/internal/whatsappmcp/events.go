@@ -170,6 +170,15 @@ func (a args) match(it *Item) bool {
 		(a.direct == nil || *a.direct)
 }
 
+// MatchStoredMessage applies the existing message filters to customer history.
+func MatchStoredMessage(message *Stored, arguments json.RawMessage) (bool, error) {
+	filter, err := checkArgs(MessageEvent, arguments)
+	if err != nil {
+		return false, err
+	}
+	return filter.match(&Item{Kind: Message, From: Person{WaID: message.Person}, Text: message.Text}), nil
+}
+
 // senderOf is who did it, for a channel link (#1762): their number, which WhatsApp checked
 // when they signed up, with the name of their profile. WhatsApp gives no email address, so the
 // first message asks the admins.

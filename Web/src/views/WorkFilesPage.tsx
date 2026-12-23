@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef } from "preact/hooks";
 import type { ForgeItemDetail } from "../protocol/generated";
 import type { Store } from "../model/store";
 import { describe } from "../model/errors";
+import { projectForge, routesConfiguredForgeRef } from "../model/projectForge";
 import { hunkRows } from "../model/fileDiff";
 import { chooseDiffLayout, diffLayout } from "../model/diffLayout";
 import {
@@ -44,7 +45,10 @@ export function WorkFilesPage({ store, host, detail, back }: { store: Store; hos
     let current = true;
     problem.value = null;
     reading.value = true;
-    store.link.call("forge/diff", { node }, host).then(
+    if (detail.executor) read.value = null;
+    const request = { node };
+    void projectForge(store, "forge/projectDiff", request, routesConfiguredForgeRef(node.ref))
+      .then((result) => result ?? store.link.call("forge/diff", request, host)).then(
       (d) => { if (current) read.value = { files: d.files, cut: d.cut, url: d.url }; },
       (e) => { if (current) problem.value = describe(e); })
       .finally(() => { if (current) reading.value = false; });

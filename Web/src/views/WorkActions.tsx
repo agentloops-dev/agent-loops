@@ -5,9 +5,12 @@
 import { FieldNote } from "./MessageKinds";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
-import type { ForgeCheck, ForgeDone, ForgeItemDetail, ForgeLabel, ForgeMergeMethod, LineageNode } from "../protocol/generated";
+import type {
+  ForgeApproveRequest, ForgeCheck, ForgeDone, ForgeItemDetail, ForgeLabel, ForgeMergeMethod, ForgeMergeRequest, ForgeRequestChangesRequest, LineageNode,
+} from "../protocol/generated";
 import type { Store } from "../model/store";
 import { describe } from "../model/errors";
+import { projectForge, routesConfiguredForgeRef, routesProjectForgeRef } from "../model/projectForge";
 import { doneWords, forgeName, mergeButton, shortRef } from "../model/work";
 import {
   approveWords, checkSign, checksInOrder, checksPageWords, filesChangedWords, mergeMain, noWriter, offers, ownPullWords, readyOnForge,
@@ -20,6 +23,18 @@ import { StateIcon } from "./WorkParts";
 import { Icon, type IconName } from "./Icon";
 
 const openLink = (url: string) => { window.open(url, "_blank", "noopener,noreferrer"); };
+
+async function readWorkCheckLog(store: Store, host: string, node: LineageNode, check: string) {
+  const request = { node, check };
+  const result = await projectForge(store, "forge/projectLog", request, routesConfiguredForgeRef(node.ref));
+  return result ?? await store.link.call("forge/log", request, host);
+}
+
+async function rerunWorkChecks(store: Store, host: string, node: LineageNode) {
+  const request = { node };
+  const result = await projectForge(store, "forge/projectRerun", request, routesConfiguredForgeRef(node.ref));
+  return result ?? await store.link.call("forge/rerun", request, host);
+}
 
 /** The end of a check's log, in a sheet (forge/log). */
 export function WorkLogSheet({ log, close }: { log: { title: string; text: string } | null; close: () => void }) {
@@ -76,10 +91,27 @@ export function WorkMergeBox({ store, host, detail, box, writes, waiting = false
   const open = shows.value ?? box.checksOpen;
   const reads = offers(detail, "log");
 
-  const act = async (method: "forge/merge" | "forge/approve" | "forge/request-changes" | "forge/close" | "forge/rerun", params: unknown): Promise<boolean> => {
+  const act = async (method: "forge/merge" | "forge/approve" | "forge/request-changes" | "forge/close" | "forge/rerun" |
+    "forge/ready" | "forge/cancel-auto-merge", params: unknown): Promise<boolean> => {
     busy.value = true;
     try {
-      const done = await store.link.call(method, params as never, host) as ForgeDone;
+      const route = routesConfiguredForgeRef(node.ref);
+      let routed: ForgeDone | undefined;
+      switch (method) {
+        case "forge/close": routed = await projectForge(store, "forge/projectClose", { node }, route); break;
+        case "forge/approve": routed = await projectForge(store, "forge/projectApprove", params as ForgeApproveRequest, route); break;
+        case "forge/request-changes":
+          routed = await projectForge(store, "forge/projectRequestChanges", params as ForgeRequestChangesRequest, route);
+          break;
+        case "forge/merge": routed = await projectForge(store, "forge/projectMerge", params as ForgeMergeRequest, route); break;
+        case "forge/rerun": routed = await rerunWorkChecks(store, host, node); break;
+        case "forge/ready": routed = await projectForge(store, "forge/projectReady", { node }, route); break;
+        case "forge/cancel-auto-merge": routed = await projectForge(store, "forge/projectCancelAutoMerge", { node }, route); break;
+      }
+      if (routed === undefined && (method === "forge/ready" || method === "forge/cancel-auto-merge")) {
+        throw new Error("Refresh the pull request to check its project connection.");
+      }
+      const done = routed ?? await store.link.call(method, params as never, host) as ForgeDone;
       said.value = { words: doneWords(method, done), failed: false };
       wrote();
       return true;
@@ -101,7 +133,7 @@ export function WorkMergeBox({ store, host, detail, box, writes, waiting = false
   const readLog = async (check: string) => {
     busy.value = true;
     try {
-      const r = await store.link.call("forge/log", { node, check }, host);
+      const r = await readWorkCheckLog(store, host, node, check);
       log.value = { title: check, text: r.text };
     } catch (e) {
       said.value = { words: describe(e), failed: true };
@@ -160,7 +192,11 @@ export function WorkMergeBox({ store, host, detail, box, writes, waiting = false
         ))}
         <div class="work-merge-buttons">
           {waiting ? null : !writes ? <p class="quiet small">{noWriter(node.ref)}</p>
-            : item.draft ? <p class="quiet small">{readyOnForge(node.ref)}</p>
+            : item.draft ? (
+              detail.executor && offers(detail, "ready")
+                ? <button type="button" disabled={busy.value} onClick={() => void act("forge/ready", { node })}>Mark ready for review</button>
+                : <p class="quiet small">{readyOnForge(node.ref)}</p>
+            )
             : (
               <>
                 <div class="work-actions-bar">
@@ -204,6 +240,11 @@ export function WorkMergeBox({ store, host, detail, box, writes, waiting = false
                 )}
               </>
             )}
+          {writes && !waiting && detail.executor && offers(detail, "cancelAutoMerge") && (
+            <div class="work-actions-bar">
+              <button type="button" disabled={busy.value} onClick={() => void act("forge/cancel-auto-merge", { node })}>Cancel auto-merge</button>
+            </div>
+          )}
           {box.ownPull && writes && !waiting && <p class="quiet small">{ownPullWords}</p>}
           {said.value && (said.value.failed ? <FieldNote role="status">{said.value.words}</FieldNote> : <p class="quiet small" role="status">{said.value.words}</p>)}
         </div>
@@ -256,7 +297,7 @@ export function WorkChecksPage({ store, host, detail, writes, back, wrote }: {
     }
   };
   const open = (c: ForgeCheck) => {
-    if (reads && c.state === "failing") void run(() => store.link.call("forge/log", { node, check: c.name }, host), (r) => { log.value = { title: c.name, text: r.text }; });
+    if (reads && c.state === "failing") void run(() => readWorkCheckLog(store, host, node, c.name), (r) => { log.value = { title: c.name, text: r.text }; });
     else if (c.url) openLink(c.url);
   };
   useEffect(() => {
@@ -275,7 +316,7 @@ export function WorkChecksPage({ store, host, detail, writes, back, wrote }: {
       <p class="quiet small">{checksPageWords(checks)}</p>
       {failed && writes && offers(detail, "rerun") && (
         <button type="button" class="work-rerun wide" disabled={busy.value}
-          onClick={() => void run(() => store.link.call("forge/rerun", { node }, host) as Promise<ForgeDone>, (done) => {
+          onClick={() => void run(() => rerunWorkChecks(store, host, node), (done) => {
             said.value = { words: doneWords("forge/rerun", done), failed: false };
             wrote();
           })}><Icon name="rotate-cw" />Rerun failed</button>
@@ -313,7 +354,9 @@ export function WorkCommentBox({ store, host, node, closes, noun = "issue", said
   const empty = !text.value.trim();
   const comment = async (): Promise<boolean> => {
     try {
-      await store.link.call("forge/comment", { node, body: text.value }, host);
+      const request = { node, body: text.value };
+      const result = await projectForge(store, "forge/projectComment", request, routesProjectForgeRef(node.ref));
+      if (result === undefined) await store.link.call("forge/comment", request, host);
       text.value = "";
       wrote(doneWords("forge/comment", {} as ForgeDone), false);
       return true;
@@ -330,7 +373,9 @@ export function WorkCommentBox({ store, host, node, closes, noun = "issue", said
       if (!empty && !await comment()) return;
       if (!close) return;
       const reopen = close === "reopen";
-      const done = await store.link.call("forge/close", { node, ...reopen ? { reopen: true } : {} }, host);
+      const request = { node, ...reopen ? { reopen: true } : {} };
+      const routed = await projectForge(store, "forge/projectClose", request, routesConfiguredForgeRef(node.ref));
+      const done = routed ?? await store.link.call("forge/close", request, host);
       wrote(doneWords("forge/close", done, reopen), false);
     } catch (e) {
       wrote(describe(e), true);
@@ -388,11 +433,12 @@ export function WorkLabelsPicker({ store, host, node, has, close, pick }: {
   const text = useSignal("");
   useEffect(() => {
     let current = true;
-    store.link.call("forge/labels", { node }, host).then((r) => { if (current) choices.value = r.labels; }, (e) => {
+    projectForge(store, "forge/projectLabels", { node }, routesConfiguredForgeRef(node.ref))
+      .then((result) => result ?? store.link.call("forge/labels", { node }, host)).then((r) => { if (current) choices.value = r.labels; }, (e) => {
       if (current) { choices.value = []; failed.value = describe(e); }
     });
     return () => { current = false; };
-  }, [node.ref, host]);
+  }, [node.ref, host, store, store.shownProject.value]);
   const at = useRef<HTMLDivElement>(null);
   // Escape, or a click outside it and its gear, closes it.
   useEffect(() => {

@@ -60,6 +60,9 @@
 //	                            GOOGLE_APPLICATION_CREDENTIALS), hashivault://…, base64key://…
 //	AGENTS_CONTROL_TLS_CERT/_KEY  when this copy terminates TLS itself
 //	AGENTS_CONTROL_PIN          the load balancer's certificate pin, when it terminates TLS
+//	AGENTS_CONTROL_EVENT_KAFKA_BROKERS  comma-separated TLS broker endpoints for project events
+//	AGENTS_CONTROL_EVENT_KAFKA_TOPIC    the project's provisioned deployment event topic
+//	AGENTS_CONTROL_EVENT_KAFKA_GROUP    the project event consumer group
 //	AGENTS_CONTROL_PEER_URL     where other copies reach this one (several copies, US3)
 //	AGENTS_CONTROL_TRUSTED_PROXIES  the proxy in front (addresses or prefixes, commas): its
 //	                            X-Forwarded-For is a socket's source, for the per-source budget
@@ -527,6 +530,15 @@ func serve() {
 		ServerFolder: controlplane.ServerFolder(), ToolsetFolder: controlplane.ToolsetFolder(),
 		ReleaseSource: os.Getenv("AGENTS_RELEASE_DOWNLOADS"), ReleaseFolder: releaseFolder(),
 		ReleaseVersion: os.Getenv("AGENTS_CONTROL_RELEASE_VERSION")}
+	if brokers := strings.FieldsFunc(os.Getenv("AGENTS_CONTROL_EVENT_KAFKA_BROKERS"), func(r rune) bool { return r == ',' || r == ' ' }); len(brokers) != 0 {
+		topic := strings.TrimSpace(os.Getenv("AGENTS_CONTROL_EVENT_KAFKA_TOPIC"))
+		if topic == "" {
+			fail("set AGENTS_CONTROL_EVENT_KAFKA_TOPIC to the provisioned project event topic")
+		}
+		cfg.ProjectEventKafka = &controlplane.ProjectEventKafkaConfig{
+			Brokers: brokers, Topic: topic, Group: os.Getenv("AGENTS_CONTROL_EVENT_KAFKA_GROUP"),
+		}
+	}
 	serveTLS(&cfg, u)
 	serveIdentity(&cfg, u)
 	if root := value("--host-root"); root != "" {

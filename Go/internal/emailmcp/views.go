@@ -5,8 +5,10 @@ import (
 	"embed"
 	"strings"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/forgepages"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/forgepages"
+	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 )
 
 // The email server's view (#1780): Mail (ui://email/mail), an MCP App page (SEP-1865) the
@@ -52,7 +54,7 @@ type showArgs struct {
 
 // addViews puts show_mail and the Mail page on server.
 func addViews(server *mcp.Server, m *Mailbox) {
-	tool(server, &mcp.Tool{Name: "show_mail", Title: "Show mail",
+	mcpevents.AddProviderTool(server, &mcp.Tool{Name: "show_mail", Title: "Show mail",
 		Description: "The mailbox's folders with their unread counts, and a folder's 50 newest messages (INBOX unless folder says), " +
 			"without their text. Its view is the Mail page: the person picks a message there to read it.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}, Meta: uiMeta(mailURI, "model", "app")},
@@ -70,7 +72,7 @@ func addViews(server *mcp.Server, m *Mailbox) {
 			for i, f := range folders {
 				names[i] = map[string]any{"name": f.Name, "role": f.Role, "total": f.Total, "unread": f.Unread}
 			}
-			return structured(map[string]any{"folder": folder, "unreadOnly": in.UnreadOnly, "folders": names,
+			return mcpevents.StructuredToolResult(map[string]any{"folder": folder, "unreadOnly": in.UnreadOnly, "folders": names,
 				"messages": summaries(list)}), nil
 		})
 

@@ -11,13 +11,15 @@ are part of this design.
 ## Trust boundary
 
 A platform event gets its Agent Loops organisation ID from a verified connection record.
-The receiver sets that ID before it queues the event. A repository, channel, sender, or
+The receiver sets that ID before it queues the event. A repository, channel, inbox, or
 other provider identifier selects destinations only within that scope. Every record in a
 shared queue carries the organisation ID. A delivery record gives the source organisation
-and destination project or person. A subscription match alone does not authorise a destination.
+and the authorised destination project. A subscription match alone does not authorise a
+destination. People own connectors, approve access and act on events. They are not event
+routing destinations.
 
-Project polling derives its scope from the approved connector and its project. User
-polling derives its scope from the project leader lease and the connector owner's authorisation.
+Project polling derives its scope from the approved connector, its project and the
+project leader lease. User connectors provide interactive tools only.
 Machine events derive their scope from the machine and its session or folder records.
 An installation event that has no verified organisation link can update setup state.
 It cannot enter workflow delivery.
@@ -28,16 +30,15 @@ Give each published event an owning scope. The control-plane bus carries several
 logical streams and preserves scope on publication, subscription, delivery and
 deduplication.
 
-| Scope | Example | Default delivery |
+| Source scope | Example | Project delivery |
 | --- | --- | --- |
-| Machine | The disk on machine A became low. | Only subscriptions authorised for machine A. A wait for machine B does not match. |
-| Person | A linked sender messages the person's chat connector. | The person's eligible workflows and waits. |
+| Machine | The disk on machine A became low. | Projects with an approved subscription for machine A. A wait for machine B does not match. |
 | Project | A check fails on a repository that the project registered. | Workflows and waits in that project. If a second project also registered the repository, give it its own delivery. |
-| Organisation | An admin removes an App installation. | Organisation connector administration. Invalidate affected routes through the control plane. |
+| Organisation | An admin removes an App installation. | Update connector administration in the control plane. If the change is published for automations, deliver only to subscribed projects authorised for it. |
 
 Set scope from trusted state. A machine event binds to the authenticated machine ID.
-A project event binds to its verified route or elected producer. A person or organisation
-event binds to its verified account or connection. A health alert can subscribe to a
+A project event binds to its verified route or elected producer. An organisation event
+binds to its verified organisation or connection. A health workflow can subscribe to a
 machine topic only with permission to see that machine. Project membership alone grants
 no access to machine health events.
 
@@ -59,7 +60,7 @@ other events. Local disk recovery does not depend on those subscriptions.
 
 ## Routing for current connectors
 
-**Status** — Routing review approved by Alex. User connector hosting updated to use the project leader machine.
+**Status** — Routing review approved by Alex. Workflows and event subscriptions are project-scoped.
 
 This review covers all 16 entries in the [Dragon Rider connector catalog](../../Go/internal/agentsd/mcpcatalog/agents.json).
 The proposed routes use the levels in the [connector spec](spec.md). They do not set a rollout order.
@@ -75,8 +76,9 @@ on another of that person's machines. See [event polling and dispatch](../../Go/
 ### How the proposed routes select a destination
 
 - **Platform.** A verified installation, app, or endpoint identifies the Agent Loops
-  organisation. Within that organisation, a registered repository, tracker team or project
-  identifies the eligible Agent Loops projects. A linked chat sender identifies a person.
+  organisation. Within that organisation, a registered repository, tracker team, channel,
+  conversation or app inbox identifies the eligible Agent Loops projects. A linked chat
+  sender can satisfy a workflow's actor policy.
   If more than one authorised project subscribes to the same source, each gets the
   event. If no route matches, discard the event. A workflow or wait applies its own
   filters and permissions after routing. On Hosted, each organisation owns its Apps.
@@ -84,13 +86,13 @@ on another of that person's machines. See [event polling and dispatch](../../Go/
 - **Project.** An approved connector polls with the credentials on the machine that runs
   the subscription. Its project sets the source and supplies the destination scope. The
   project can set up its own connector even when another project uses the same source.
-- **User.** The project leader machine runs a connector for its owner after approval.
-  Agents in the project can call the tools with the owner's permissions. Events go to
-  the owner's matching subscriptions in that project.
-- **Folder.** An existing local entry keeps its folder scope and its machine approval.
-  It can override a project entry of the same name. Custom MCP servers use the folder,
-  project or user route of the entry that supplies them. A server with no events provides
-  tools only, where the entry and tool permissions allow them.
+- **User.** The project leader machine can run a connector for its owner after approval.
+  Interactive sessions can call its tools with the owner's permissions. Workflow tools
+  and event subscriptions use project connections.
+- **Folder.** An existing local entry keeps its folder scope and machine approval for
+  interactive sessions. It can override a project entry of the same name for those
+  sessions. To use a custom MCP server for a workflow or event subscription, set it up
+  as a Project connector.
 
 ### Connector routes
 
@@ -102,15 +104,15 @@ on another of that person's machines. See [event polling and dispatch](../../Go/
 | Bitbucket | Bitbucket Cloud API polling for `workspace/repository`. The folder's push remote is the default. | **Project.** Match the configured workspace and repository to subscriptions in the project. |
 | Azure DevOps Repos and Pipelines | API polling for `organisation/project/repository` or `collection/project/repository`. Includes pipeline runs and deployments. | **Project.** Match the configured instance, organisation or collection, and Azure DevOps project. Match pull requests to their repository. Deliver pipeline events without a repository only to projects with an explicit pipeline subscription. |
 | Azure Boards | API polling for work items in a configured Azure DevOps project, with an optional area filter. | **Project.** Match the instance, organisation or collection, and Azure DevOps project. Apply the configured area filter. A Repos route does not grant a Boards route. |
-| Linear | API polling for a workspace, with an optional team filter. | **Platform candidate.** Verified workspace registration → organisation. Linear team ID → registered Agent Loops projects. Use Project polling until there is a platform route. A personal workspace can use User polling. |
-| Jira | API polling for a Jira site, with an optional project-key filter. | **Platform candidate.** Verified site registration → organisation. Jira project ID → registered Agent Loops projects. Use Project polling until there is a platform route. A personal site can use User polling. |
-| Email | One IMAP mailbox, with IDLE and polling. Subscriptions can filter folder, sender, recipient and subject. | **User** for a personal mailbox. On the project leader machine, match the configured mailbox and subscription. **Project** for a shared mailbox set up for that project. The configured mailbox determines the scope. The message's `To` header is a filter within that scope. |
-| Slack | A host connects to one Slack app by Socket Mode. Subscriptions filter channel, user or thread. | **Platform.** Match the verified app installation and workspace to the organisation. Use the workspace and Slack user ID to look up a linked person. A channel can narrow a subscription. It does not grant access to a project. |
-| Google Chat | A host pulls from the Chat app's Pub/Sub subscription. The connector filters by space and can include message text. | **Project or User polling.** Match the configured Chat app and subscription, then the space and linked Chat user. A future platform route would first bind the app and its subscription to the organisation. |
-| WhatsApp | Meta sends a webhook to the host connector for one WhatsApp Business number. | **Platform.** Match the registered app and receiving phone-number ID to the organisation. Within that connection, match the sender's WhatsApp identity to a linked person. Use the receiving number in the route so two numbers can handle the same sender independently. |
-| Sentry events | API polling for new and regressed issues in a Sentry organisation, with project, environment and level filters. | **Project.** Match the configured Sentry instance, organisation and project. Apply environment and level filters. Use a User connector on the project leader machine for personal monitoring. |
+| Linear | API polling for a workspace, with an optional team filter. | **Platform candidate.** Verified workspace registration → organisation. Linear team ID → registered Agent Loops projects. Use Project polling until there is a platform route. |
+| Jira | API polling for a Jira site, with an optional project-key filter. | **Platform candidate.** Verified site registration → organisation. Jira project ID → registered Agent Loops projects. Use Project polling until there is a platform route. |
+| Email | One IMAP mailbox, with IDLE and polling. Subscriptions can filter folder, sender, recipient and subject. | **Project.** Configure the mailbox as a Project connector. The authorised project subscription selects the destination. The message's `To` header is a filter within that subscription. |
+| Slack | A host connects to one Slack app by Socket Mode. Subscriptions filter channel, user or thread. | **Platform.** Match the verified app installation and workspace to the organisation. Route a channel or app conversation to projects authorised for that source. An all-authorised-channels filter stays within the project's channel grants. |
+| Google Chat | A host pulls from the Chat app's Pub/Sub subscription. The connector filters by space and can include message text. | **Project polling.** Match the configured Chat app and space to the subscribed project. Use the Chat user for actor checks. A future platform route first binds the app to the organisation. |
+| WhatsApp | Meta sends a webhook to the host connector for one WhatsApp Business number. | **Platform.** Match the registered app and receiving phone-number ID to the organisation. Route the inbox or configured conversation to the authorised project subscriptions. Use the sender identity for actor checks. |
+| Sentry events | API polling for new and regressed issues in a Sentry organisation, with project, environment and level filters. | **Project.** Match the configured Sentry instance, organisation and project. Apply environment and level filters. |
 | Sentry tools | The official remote MCP server supplies tools through OAuth. | **Tools only.** Use the User or Project entry and its authorisation. Event routing uses the separate Sentry events entry. |
-| Better Stack events | API polling for incidents in a Better Stack team, with an optional monitor filter. | **Project.** Match the configured service and team, then the monitor ID. Use a User connector on the project leader machine for personal monitoring. |
+| Better Stack events | API polling for incidents in a Better Stack team, with an optional monitor filter. | **Project.** Match the configured service and team, then the monitor ID. |
 | Better Stack tools | The official remote MCP server supplies tools through OAuth. | **Tools only.** Use the User or Project entry and its authorisation. Event routing uses the separate Better Stack events entry. |
 
 ### Conditions for platform delivery
@@ -121,10 +123,11 @@ on another of that person's machines. See [event polling and dispatch](../../Go/
   GitHub removes the installation or its access to that repository.
   [GitHub setup URL](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/about-the-setup-url)
   · [GitHub webhook payloads](https://docs.github.com/en/webhooks/webhook-events-and-payloads)
-- For chat, use the linked sender and the person who owns the waiting workflow or session.
-  Send a `question.answered` event only to the question's original wait, with the same
-  app and conversation and an authorised respondent. Drop unknown senders. A sender link
-  does not give permission to start a workflow in another project.
+- For chat, route by the registered source, such as a Slack channel or app DM conversation,
+  or a WhatsApp Business inbox. A project can register the app inbox to receive otherwise
+  unmatched DMs. Discard a message with no authorised project route. Apply sender restrictions
+  within the project. Send `question.answered` only to the original wait in that project,
+  with the same app and conversation and an authorised respondent.
 - Route a small envelope. Before moving a chat connector to the platform, check that the
   receiving machine can retrieve what its workflows need. Today Google Chat and WhatsApp
   can filter on message text. WhatsApp's history is in the host connector's local store.
@@ -138,14 +141,14 @@ on another of that person's machines. See [event polling and dispatch](../../Go/
 | Record | Contents and authority |
 | --- | --- |
 | Platform connection | Provider kind, provider instance, verified installation or endpoint ID, Agent Loops organisation ID, status and revision. An organisation admin links it after the provider proves their access. |
-| Route | Connection ID, provider source ID, destination kind and ID, status and revision. A destination must belong to the connection's organisation. Repository IDs are scoped to the provider instance. Chat links are scoped to the app or installation as well as to the sender. |
+| Route | Connection ID, provider source ID, destination project ID, status and revision. The project must belong to the connection's organisation. Repository IDs are scoped to the provider instance. Chat sources are scoped to the app or installation. |
 | Event envelope | Organisation ID, connection ID, source ID, global topic ID, event type, provider event ID, time, and the minimum subject and actor references needed for routing and permission checks. Optional sealed data is separate. |
-| Delivery | Event identity, destination scope, route revision, and subscription or wait ID. Keep the destination scope through dispatch so a person with several projects receives the event only in the projects that matched. |
+| Delivery | Event identity, destination project ID, route revision, and subscription or wait ID. Keep the project ID through dispatch to the selected machine. |
 | Project state | Organisation and project, leader folder and machine, generation, expiry, route and grant revisions, per-connector cursor references, and the head of the committed admission log. The control plane owns the conditional write. |
 | Workflow run | Automatic run key, fixed run ID, workflow version, target folder and machine, admission evidence, and state. Retain the key through the automatic retry and reconciliation window. |
 | User grant | Organisation, project, connector entry revision, owner, allowed caller identities, eligible leader machine, allowed operations and expiry or revocation. Credentials are provisioned on that machine by the owner. The grant contains no credential value. |
 
-Use type-qualified destination IDs such as `project:<id>` and `person:<id>`. Platform
+Use type-qualified project destination IDs such as `project:<id>`. Platform
 identity comes from the configured provider instance and connection. Provider IDs from
 two instances can collide. Use the existing wire schema generation for changes to event,
 delivery, lease and remote-call records. Deploy the required scoped wire records at
@@ -196,8 +199,8 @@ all three target clouds offer Kafka producer and consumer endpoints. Remove the 
 event bus when the Kafka transport ships. Kafka is the only transport for events that
 cross machines. [MCP Events overview](https://modelcontextprotocol.io/extensions/events/overview)
 
-**Decided** — Use one control-plane bus for published machine, person, project and
-organisation events. Keep disk recovery as a direct local action because it needs to
+**Decided** — Use one control-plane bus for published events and route them only to
+projects. Keep disk recovery as a direct local action because it needs to
 work during disconnection. It does not need a separate subscription service.
 
 | Deployment | Managed option |
@@ -213,6 +216,31 @@ authentication in the adapter. The application does not depend on Kafka transact
 broker-side filtering, Kafka Streams, a schema registry, or broker-specific topic
 administration. The same MCP occurrence fixtures must pass on each supported service before
 it is listed as supported. [Azure compatibility guide](https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-migration-guide)
+
+### Broker authentication and conformance
+
+Use [franz-go v1.22.4](https://github.com/twmb/franz-go/tree/v1.22.4) for the Kafka
+adapter. It is a BSD-3-Clause Go client. The Go module archive is about 1 MiB.
+The adapter must refresh cloud credentials through the provider SDK and use TLS
+for all managed brokers.
+
+| Service | Authentication to verify |
+| --- | --- |
+| GCP Managed Kafka | SASL OAUTHBEARER using Application Default Credentials and the Google Managed Kafka token format. Grant the service identity the Managed Kafka client role. [GCP authentication](https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/authentication-kafka) |
+| Amazon MSK | SASL OAUTHBEARER using the AWS Go signer and a role that grants access to the cluster, topics and consumer group. [MSK IAM clients](https://docs.aws.amazon.com/msk/latest/developerguide/configure-clients-for-iam-access-control.html) |
+| Azure Event Hubs | SASL OAUTHBEARER with a Microsoft Entra token for the Event Hubs resource. Assign the sender and receiver roles to their respective service identities. [Event Hubs authentication](https://learn.microsoft.com/en-us/azure/event-hubs/azure-event-hubs-apache-kafka-overview#security-and-authentication) |
+
+Run these admission fixtures against the same adapter on each service. Record
+live results before listing a service as supported.
+
+| Fixture | Expected observation |
+| --- | --- |
+| Two records for one scope and a record for a second scope | The first two share a partition and keep their append order. Each project receives only its accepted occurrences. |
+| Retry an append after the acknowledgement is lost | Replaying the same occurrence yields the same run ID and at most one run for the project and workflow. |
+| Consumer exits before it commits its offset | A replacement can read the record again. It commits the offset only after the processing state is durable. |
+| A committed offset falls outside retention | The consumer reports a gap and starts reconciliation before accepting a later offset. |
+| Token expires or the broker rejects the role | A fresh token restores an authorised session. A denied principal cannot append, fetch or commit. |
+| Two organisations use the same provider source ID | A route registered by the other organisation receives no delivery, even when both organisations share a partition. |
 
 ### What a topic means
 
@@ -287,8 +315,9 @@ between provider occurrences delivered out of order.
 ### MCP Events at the connector boundary
 
 Use the [Beta Events specification](https://github.com/modelcontextprotocol/ext-events/blob/main/specification/beta/events/events.mdx)
-for revision `2026-07-28` or later. Pin the extension schema to a reviewed commit when
-implementation begins. Negotiate `io.modelcontextprotocol/events` before using its methods.
+for revision `2026-07-28` or later. The conformance fixtures use the
+[Beta schema pinned at commit 537c03d](https://github.com/modelcontextprotocol/ext-events/blob/537c03d0815f422ce2b347651185164d53abbd32/schema/beta/schema.json).
+The local copy is in `Go/internal/mcpevents/testdata/events-beta/`. Negotiate `io.modelcontextprotocol/events` before using its methods.
 Use `events/list` to discover each event name, its subscription argument schema, payload
 schema and supported delivery modes. Validate the producer's payload and treat it as
 outside data. Authorise the subscription against the source and destination using trusted
@@ -339,9 +368,11 @@ the client after connection and authentication checks against the three targets.
 2. **Consume.** A service joins a named consumer group and receives the record with its
    partition and offset. It validates the envelope version and rechecks scope and access.
    It commits processing state before advancing the offset. A group advances a partition
-   only through its highest contiguous processed offset. Replicas share the work. They do
-   not each get a copy of every record. Application subscriptions still handle the fan-out
-   to workflows, people and machines.
+   only through its highest contiguous processed offset. A partition without a checkpoint
+   starts at its first retained event. An expired checkpoint requires reconciliation.
+   Replicas share the work. They do
+   not each get a copy of every record. Application subscriptions select the projects.
+   The control plane delivers each project event to its eligible workflows and waits.
 3. **Retry or quarantine.** Leave a transient failure uncommitted and retry with bounded
    backoff. An invalid or unsupported record gets a bounded quarantine record with its
    identity and reason, then the consumer advances. Quarantine cannot contain plaintext
@@ -426,10 +457,11 @@ region separate from the application contract.
    endpoint. Set the organisation from that record. The shared receiver on Hosted sends
    envelopes only to the control plane for the organisation that owns the verified App.
 3. Select active routes for that connection and source. For GitHub, a repository event
-   uses its repository ID. For chat, match the linked sender within that connection.
-   An answer must also match the original question and its authorised respondent.
+   uses its repository ID. For chat, match the channel, conversation or app inbox to
+   project subscriptions. An answer must also match the original question in that
+   project and its authorised respondent.
 4. Match the workflow or wait's subscription and check its permissions. Verify the
-   routed project or person before delivery, and check access again at workflow admission.
+   routed project before delivery, and check access again at workflow admission.
    Carry the route and grant revisions to the admission boundary. A workflow's actor
    filter cannot grant membership, a recipient key, or a route into another project.
 5. Commit a small envelope to each eligible project's input before acknowledging that
@@ -460,15 +492,76 @@ for that type and repository. A state refresh can still read GitHub without issu
 second trigger. Keep polling enabled for types the platform does not supply. Turn off
 the matching poll trigger only after the platform route is live.
 
+## Work and the forge API
+
+Move the client-facing `forge/*` API for Work to the control plane. Today `agentsd`
+serves [forge reads](../../Go/internal/agentsd/forge.go) and
+[forge writes](../../Go/internal/agentsd/forgewrite.go), and the control plane's
+[`forge/listAll` handler](../../Go/internal/controlplane/fanall.go) queries multiple machines.
+For migrated sources, Work connects to the project's control plane and gives it the
+project or requested project set. The control plane owns source selection, routing,
+aggregation and the API response. It looks up the approved project sources for Tasks,
+Code review and CI, with each source keyed by its verified provider instance and stable
+resource ID. A source available on three machines is queried once per authorized read.
+
+The control plane checks the requesting person's access to each project and source.
+It selects an online machine that can use the required provider connection for that
+caller. Prefer the project leader when it has the correct credentials and approval.
+Reuse the existing forge provider code on the selected machine as an internal executor.
+The machine checks the caller and operation before using its credential. A Work action
+uses the requesting person's authorised identity. A workflow's connector tool uses its
+own approved identity. Moving the public API to the control plane does not put provider
+API keys on the control plane.
+
+For a list across projects, read each authorised source once when projects share both
+the source and the applicable read context. Keep pagination cursors bound to the caller,
+source, query and project scope. Combine results and report errors per source. If a source
+has no authorised machine, Work can show its device-cached results as stale. Hide cached
+results if the caller loses access. When a registered forge connection is unavailable,
+report the problem in Work. A legacy machine connection is available only for a source
+that has no matching project registration.
+
+Events such as `pr.opened` can invalidate the Work cache for the source. The next read
+gets the PR's current state from the provider. The control plane does not keep event
+bodies or build a new persistent copy of PR descriptions and comments. Work can keep its
+existing device cache. Operational logs omit PR content and comment bodies.
+
+For a write, send the exact project, object and operation to one authorised executor.
+Bind the execution request to a stable action ID. If delivery or the response is ambiguous,
+check the result on that executor before trying another. The control plane must not issue
+the same comment to multiple machines. Remove the public host-targeted path for each
+forge when its Work operations move. Other clients use the same control-plane contract
+for the Work operations they already support.
+
+### Forge API access control
+
+Part 1 applies the existing project, connector and provider permissions to every
+control-plane forge method. Part 2 applies the shared
+[connector action ACLs](#part-2-connector-action-acls) to Work and MCP.
+
+Map each forge method and corresponding MCP tool to the same canonical operation on
+the same provider instance and resource. For example, a Work `forge/comment` request
+and a GitHub MCP comment call both check the permission to comment on the exact PR.
+A Work action uses the signed-in person's identity. An agent call uses its session or
+workflow identity. Change of entry point cannot broaden the caller's grant.
+
+Resolve project and target IDs before authorisation. For Work lists, check summaries
+and counts, filter authorised sources before reading or aggregating them. Avoid leaking
+restricted source names through totals or error details. Bind cursors to the caller
+and scope and recheck access when serving another page. For a write, bind approval to
+the operation, target and arguments. The selected machine rechecks the grant and its
+provider credentials immediately before executing it. Apply these checks to internal
+provider calls made on behalf of Work as well.
+
 ## Project leader machine
 
 Use one renewable leader lease per `(organisation ID, project ID)`. The holder is a
 registered folder ID on a specific authenticated machine. The machine that hosts this
 folder is the project leader machine. That folder runs project-wide
 connector polls and reconciles their cursors. Platform webhook ingress can still accept
-events while the project has no leader. The leader machine also runs the user connectors
-that their owners authorise for use in that project. Agents can call authorised tools
-from other project folders.
+events while the project has no leader. Interactive sessions in other project folders
+can call an owner's user connector through the leader when the owner authorises it.
+Only project connectors run polls and supply tools to project workflows.
 
 Use the existing [producer lease](../../Go/internal/controlplane/busleases.go) as a
 reference for conditional storage writes and cursor handover. Its current scope is one
@@ -550,12 +643,13 @@ separate identity space so an operator can explicitly run the workflow again.
 | Path | Where plaintext is available | What the control plane keeps |
 | --- | --- | --- |
 | Direct provider webhook | The receiver can read the request while it verifies and extracts the envelope. | Only the envelope. The destination machine uses its own provider permissions to fetch details. |
-| Event produced on a person's machine | The producing machine and authorised machines in the person's machine lock. | The envelope and sealed copies for the eligible machines. Reuse the existing bus sealing and signed-payload checks. |
+| Event produced on a person's machine | The producing machine and authorised recipients in the destination project. | The envelope and sealed copies for eligible recipients. Reuse the existing sealing and signed-payload checks. |
 | Provider event that must keep its original payload private from Hosted | A receiver under the customer's control verifies the webhook and seals the data before sending it to Hosted. Authorised destination machines can open their own copies. | The envelope and sealed copies. Add this path only after defining how the customer authorises the receiver and its recipient keys. |
 
 The existing bus binds its sealed copy to a person, recipient machine and event ID,
 and the recipient verifies the producing machine's signature against the person's lock.
-Use this path for events produced on those machines. A customer receiver serving an
+Reuse that proof of machine identity and check project access before selecting recipient
+keys. A customer receiver serving an
 organisation needs its own approved producer and recipient binding before it can use an
 organisation route. Its authenticated associated data must cover the organisation,
 event identity, destination scope and recipient key identity. Use the existing sealing
@@ -570,8 +664,8 @@ requirement that Hosted never see it needs the customer receiver path. For Whats
 Google Chat, identify which reads and filters depend on pushed text before changing their
 ingress. Keep the current path for workflows until their text needs are covered.
 
-For remote calls to a user connector, the control plane routes from an authorised
-project machine to the current leader machine. Bind the sealed call and reply to the
+For interactive remote calls to a user connector, the control plane routes from an
+authorised project machine to the current leader machine. Bind the sealed call and reply to the
 organisation, project, connector owner, caller, leader generation and request ID. The
 leader must verify the caller's access and apply the owner's tool approvals. A leader
 eligible to poll for a project does not automatically gain access to personal credentials.
@@ -600,6 +694,52 @@ under a new key. Use the existing signing and sealing libraries and their verifi
 fixtures. Keep user private keys, plaintext arguments, and plaintext results off the
 control plane. The customer webhook receiver follows the same principle with its own
 explicit producer trust and customer-approved recipient keys. It is a later slice.
+
+### Part 2 connector action ACLs
+
+Use each connector's own tools, such as Slack message send, WhatsApp reply or template
+send, and GitHub PR comment. Apply the same authorisation rules for interactive sessions
+and workflow runs. Add destination and argument limits to the existing
+[Allow, Ask and Off policy](../../docs/reference/policy.md#connector-tools).
+Work's forge methods share the policy for equivalent actions. See
+[forge API access control](#forge-api-access-control) for Work reads and aggregation.
+
+The caller's authenticated session or workflow run determines its identity and project.
+A connector grant specifies the approved caller, connector account, operation, destination
+and allowed arguments. It can be limited to a run or expiry. The effective permission is
+the intersection of the organisation and project policy, the connector owner's grant,
+the runtime's permissions, and the provider credential's permissions. The sender of a
+message and the author of a PR are actors in the event. The session or workflow retains
+its own tool identity when it acts in response.
+
+| Tool | Example of a narrow grant |
+| --- | --- |
+| Slack message send | A support session can reply in the event's thread in one approved workspace and channel. New top-level messages or mentions require their own permission. |
+| WhatsApp reply | A support workflow can reply from the approved business number to the conversation that triggered the run. Template sends and new recipients require separate permissions. |
+| GitHub PR comment | A review workflow can comment on the triggering PR in one registered repository. The grant covers the comment operation. |
+
+Match targets using canonical provider identifiers. A channel name, repository URL or
+phone number in model output does not grant access. Bind a reply-only grant to the exact
+conversation or PR in the verified triggering event. Check the proposed payload against
+the grant, including templates, mentions or attachments when the operation supports them.
+When the effective policy is Ask, show the person the acting identity, operation, exact
+destination and proposed content. A one-time approval is valid for that exact call.
+Only an authorised person can grant standing access, within their own authority.
+
+Enforce the grant on the machine that holds the provider credential, immediately before
+execution, for both local and relayed calls. Keep credentials behind that connector's
+execution boundary. A destination check on an MCP tool does not protect an unmediated
+shell command that can use the same credential. Include any such credential path in
+the same enforcement boundary before claiming a restriction on the whole session.
+Unknown or ambiguous target fields cannot satisfy a narrow standing grant. Deny the call
+or request approval for a resolved target according to the enclosing policy.
+
+A control-plane tool may request a missing Agent Loops grant or provider permission.
+It records approval and status. An authorised customer machine applies provider changes
+using an administrator's credential. A session cannot use the request to approve its own
+access or to get the administrator's credential. Record the caller, operation,
+canonical destination, approval, provider result and request ID. Keep message bodies and
+credential values out of operational logs.
 
 ## Sequence diagrams
 
@@ -767,7 +907,7 @@ The same lease fence applies to empty poll batches that advance the cursor. A re
 without a replay cursor starts from now after reconnect. See
 [MCP Events at the connector boundary](#mcp-events-at-the-connector-boundary).
 
-### Call a personal connector through the project leader machine
+### Call a user connector from an interactive session
 
 ```mermaid
 sequenceDiagram
@@ -799,24 +939,126 @@ routing information. The endpoints alone open tool arguments and results. See
 
 Projects subscribe directly to the approved sources they need. A shared dispatcher
 project that reads an event and publishes a new event to another project is deferred.
-It can build on the same topic, authorisation and workflow claim rules later.
+For that follow-up, route setup must verify that the receiving workflow can read the
+source through its own approved connector. At dispatch, check the referenced object
+under the destination's execution identity before accepting the event. For a Slack
+message that links to a GitHub pull request, check the original Slack message and any
+GitHub reference required by the receiving workflow. Use an authorised destination
+machine to verify access. Keep content and provider credentials off the control plane.
+If access is missing or cannot be verified, leave the item in triage and identify the
+missing source connection or permission. Recheck access when the workflow dereferences
+the source because access can change after dispatch.
 
-1. **GitHub delivery and claims.** Start with the smallest event set whose poll and
+At cutover, retire the user workflow runner, trigger and schedule registrations, and the
+user workflow configuration surface. Report which definitions become inactive. Leave
+their files untouched. Project workflows have their own definitions and approved
+project connections. There is no automatic import or substitute user workflow scope.
+
+### Part 1 webhooks and tools
+
+Deliver verified webhooks, project event routing and provider-specific MCP tools.
+Use the existing project access, connector approvals, tool policy and provider
+permissions. Tool calls use the approved provider identity on an authorised machine.
+Verification-only credentials remain on the control plane. Event admission does not
+change tool permissions or grant access to a provider account. If a shared leader call
+would need a new credential delegation mechanism, keep that call unavailable until the
+mechanism can enforce the owner's approval.
+
+1. **GitHub.** Start with the smallest event set whose poll and
    webhook IDs agree in fixtures. Verify installation setup and multiple projects for one
    repository on a scratch control plane. Use the project-scoped admission path before
    activating routes for existing workflows. Use an organisation-owned App and verify that
    only inbound verification credentials cross into Hosted during setup and operation.
-2. **Project leadership and polling.** Ship conditional grant and handover, fenced poll
-   commits, and recovery of workflow admission. Migrate a poll only when the elected
-   folder has the expected connector and approvals. Preserve its cursor if compatible.
-   If no compatible cursor exists, establish a new baseline and show where the provider
-   cannot backfill. Before assigning polling as the source for an event type, stop its
-   webhook trigger and account for committed input. Only one source starts workflows
-   for that event type during the switch. Both publish through Kafka.
-3. **User calls and chat.** Add owner grants and sealed remote calls. Prove that a shared
-   leader cannot lend personal access to other members. Move a chat connector only after
-   proving that reads, text filters and interactive replies still work. Keep WhatsApp's
-   host listener for those workflows until the replacement passes.
+   Make the GitHub tools available through MCP at session start under existing approvals.
+   Move Work's GitHub reads and writes to the control-plane forge API and use the existing
+   machine connector as the provider executor.
+2. **Email.** Use a mailbox configured as a Project connector. The elected folder polls
+   it through MCP Events and checkpoints the cursor under the current lease. Verify that
+   a second machine resumes from the committed cursor during handover without starting a
+   second workflow for the same message. Expose the email connector's existing mailbox
+   tools with their current approvals. IMAP is the source for this slice.
+3. **Remaining catalog connectors.** Migrate every entry in the [routing table](#connector-routes).
+   Move Slack and WhatsApp ingress after their message reads, filters and interactive
+   replies pass. Keep WhatsApp's host listener until those workflows can use the
+   replacement. Include Google Chat, GitLab, Forgejo, Bitbucket, Azure Repos and Pipelines,
+   Azure Boards, Linear, Jira, and the separate Sentry and Better Stack event and tool
+   entries. A connector can keep polling or streaming when that is its supported source.
+   Tool-only entries migrate through tool discovery and calls.
+
+For each source change, verify the elected folder has access and the expected connector.
+Preserve a compatible cursor. Otherwise establish a new baseline and report any gap the
+provider cannot fill. Account for committed input before switching the trigger source for
+an event type. Webhook and polling occurrences both publish through Kafka.
+
+Inventory configured entries alongside the built-in catalog. For each project entry,
+check provider identity, source scope, required approval, enabled tools, subscription
+filters and the cursor handover. A custom MCP server's tools continue through normal MCP
+discovery. A custom event producer must negotiate the selected MCP Events extension to
+enter the new event path. Show which project sources need an upgrade before cutover.
+Keep secret values on authorised machines and carry over only the names and settings
+needed to reconnect. Each project must have a ready source or an explicit report of
+why it is unavailable. Prepare connector slices before the hard transport cutover so
+there is one active event transport and one trigger source for each event type.
+
+#### Catalog coverage before cutover
+
+| Catalog entry | Project event path | Project tool grants and remaining checks |
+| --- | --- | --- |
+| GitHub | Signed GitHub App webhook for a registered repository. | Work and MCP share grants for lists, item reads, checks and PR comments. Verify the live installation. |
+| GitLab | Polls one configured project on the selected GitLab server. | Work and project MCP share grants for lists, item reads, comments, label and assignee changes, status changes, merge request approvals, and release reads. Verify a live project and complete the remaining Work actions. |
+| Forgejo | Polls one repository on the selected Forgejo server. | Work and project MCP share grants for lists, item reads, comments, label and assignee changes, status changes, pull request reviews, and release reads. Verify a live repository and complete the remaining Work actions. |
+| Bitbucket | Polls one repository in the configured Bitbucket Cloud workspace. | Work and project MCP share grants for lists, item reads, comments, status changes, pull request reviews and issue label changes. Verify a live repository and complete the remaining Work actions. |
+| Azure Repos and Pipelines | Polls one repository in the configured organisation and project. | Work and project MCP share grants for pull request lists, reads, comments, label changes, status changes and reviews. Verify repository and pipeline activity on a live account. |
+| Azure Boards | Polls work items in the configured organisation and project. | Work and project MCP share grants for work item lists, reads, comments, label changes and status changes. Verify a live project and its area filters. |
+| Linear | Polls one team after it verifies the token's workspace. | Work and project MCP share grants for issue lists, reads, comments, label changes and status changes. Verify a live workspace. |
+| Jira | Polls one project key on the configured HTTPS site. | Work and project MCP share grants for issue lists, reads, comments, label changes and status changes. Verify a live project. |
+| Email | The elected machine polls IMAP and commits the cursor. | Separate grants cover read, mark and move. A move checks both folders. Verify a live mailbox. |
+| Slack | Signed webhook for a verified app, workspace and channel. A button response must match the original message and thread for the project. | Grants cover reads, new messages, thread replies and questions in new or existing threads. Fixtures check the signature, the project and channel, and the linked user. Verify live history and button replies before cutover. |
+| Google Chat | The elected machine polls a dedicated Pub/Sub subscription and checks the configured space. The workflow machine applies space, text and direct-message filters. The control plane receives only references. It holds the first authorized answer for the original session and exact wait, including when the answer comes before the wait. | Grants cover reads, new messages, thread replies and questions in new or existing threads. Fixtures verify space and sender checks, reply routing and early answers. Public space reads require the read-only scope with Workspace admin approval. Live history and answer checks remain before cutover. [Google Chat message access](https://developers.google.com/workspace/chat/api/reference/rest/v1/spaces.messages/get) |
+| WhatsApp | Signed webhook for a verified business number. The receiving machine stores message history. An answer goes through the registered inbox and must refer to the original message in the approved conversation. | Grants cover reads, new messages, replies, templates and questions by conversation. Fixtures verify webhook signatures, inbox scope and answer matching. Verify live history and button replies before cutover. |
+| Sentry events | Polls one project in the configured organisation. New and regressed issues have separate cursors. | The poller exposes only event references. Verify a live project, including the required environment and level filters. |
+| Sentry tools | Tools only. | The catalog fixture checks the separate OAuth endpoint. Live sign-in and common tool grants remain open. |
+| Better Stack events | Polls one monitor in the configured team. Start and resolution events have separate cursors. | The poller exposes only event references. Verify a live monitor. |
+| Better Stack tools | Tools only. | The catalog fixture checks the separate OAuth endpoint. Live sign-in and common tool grants remain open. |
+
+Project reviews check the pull request's head and the grant before the write.
+Bitbucket and Azure Repos check the head before sending the vote. A request for
+changes on either service posts the review text as a comment first. If the vote
+fails, the comment can still be present.
+
+Work and MCP use project read grants for pull request diffs on GitLab, Forgejo,
+Bitbucket and Azure Repos. The failed-check log grant is separate and applies to
+GitLab, Bitbucket and Azure Repos.
+
+The project merge grant covers immediate merge and auto-merge where the provider
+offers it. The executor checks the current pull request head before a merge.
+Rerunning failed checks, marking a draft ready and cancelling auto-merge each
+need a separate grant. The executor checks the current state before it acts.
+
+This worktree's `.agents/mcp.json` declares the bundled GitHub and Email servers.
+The machine's personal MCP file has no entries. Thus these two files have no
+custom event server that needs a contract upgrade. The GitHub and Email entries
+still need the organisation App and project mailbox settings on deployments that
+use the old paths. Inventory other project and machine settings before cutover.
+
+### Part 2 fine-grained ACLs
+
+Add policy for the caller, connector account, operation, destination and arguments.
+Enforce it on the credential-holding machine for session and workflow calls, including
+sealed calls relayed through the control plane. Add owner-approved delegation for
+personal connectors on shared leaders, exact-call approvals, standing grants, and
+revocation checks. The [connector action ACL design](#part-2-connector-action-acls)
+specifies what the next part must check.
+
+1. **GitHub.** Authorise each repository operation and destination for Work, sessions
+   and workflows. Start with a scoped Work read and a PR comment. Verify that a comment
+   grant cannot post to a different PR or repository through either entry point.
+2. **Email.** Scope grants to the project mailbox. Separate read and search tools from
+   actions that change the mailbox, such as marking a message read or moving it. Check
+   the source folder and, for moves, the destination folder.
+3. **Remaining catalog connectors.** Apply the same policy model to every remaining
+   connector tool. Verify allowed, refused and approval-required targets for each
+   supported write operation. Verify read scopes for tools without write operations.
 
 Reuse the bus's retention policy as the ceiling for completed envelope and claim records.
 Use age, byte and count limits. Reject or pause intake before exceeding the budget instead
@@ -860,8 +1102,12 @@ at the edges of the pure Go contracts.
 | Acceptance check | Required observation |
 | --- | --- |
 | Two tenants on one Hosted receiver | Colliding source identifiers cannot route across organisations. The Apps have separate owners and credentials. Two registered projects in the correct organisation both receive the event. |
+| Chat sender belongs to several projects | Only the project subscribed to the inbox or conversation receives the event. Sender identity can restrict the trigger and cannot add a destination. |
+| Retire user workflows at cutover | User-scoped definitions, triggers and schedules cannot start a run. Their files remain inactive. Approved project workflows continue to run using project connections. |
 | Disk recovery during a control-plane outage | A starts its approved local recovery workflow once for the crossing. After reconnect, an authorised subscriber receives A's current health. A wait for B does not match, and reporting A's health does not restart local recovery. |
 | GitHub manifest setup | The customer machine performs the code exchange. Hosted receives the scoped webhook credential and identifiers. App private keys, OAuth client secrets and API tokens do not appear in Hosted requests, records or logs. |
+| Work through the control plane | Two machines have folders for the same authorised source. Work gets one result set from the control plane. An unavailable source is visible as such. A comment uses one authorised machine and an ambiguous response does not send it to a second machine. |
+| Work and MCP access control | A restricted repository is absent from Work results, totals and follow-up pages. For the same caller and target, the same action grant applies to a Work comment and its MCP equivalent. Revocation stops a queued comment before it reaches the provider. |
 | MCP discovery and resumable polling | An opted-in project discovers a descriptor, filters with valid arguments and receives schema-valid occurrences. A retry uses the same event ID. An expired cursor reports truncation and triggers reconciliation. |
 | Two folders contend and a former leader resumes | One grant wins. The old generation cannot publish an event or move a cursor. Reacquiring with the same folder gets a new generation. |
 | Crash after staging or during a conditional commit | Uncommitted segments stay invisible. A committed pointer advances the cursor and records output together. A retry does not write the batch twice. |
@@ -871,13 +1117,22 @@ at the edges of the pure Go contracts.
 | Overnight outage or queue saturation | Pending claims remain recoverable, and late provider retries outside the replay deadline cannot start old runs. |
 | Real-account compatibility | Direct GitHub ingress meets the feature's latency target for supported types. Chat keeps its required message reads and reply semantics before cutover. |
 
+### Implementation checks before cutover
+
+| Area | Local evidence | Open check |
+| --- | --- | --- |
+| Hosted and self-hosted event delivery | GitHub webhook fixtures cover signed ingress and project scope. A two-copy fixture wakes a poll from a wait on the other copy. [Webhook fixtures](../../Go/internal/controlplane/platformevents_test.go) · [Two-copy fixture](../../Go/internal/controlplane/mesh_test.go) | Check delivery on both deployments with separate test organisations and record ingress-to-admission time. |
+| Broker recovery | A consumer fixture stops at a retention gap. The Email fixture resumes from the committed cursor after handover. [Consumer fixture](../../Go/internal/controlplane/eventtransport_test.go) · [Email fixture](../../Go/internal/controlplane/projectconnectors_test.go) | Check a managed broker with an expired offset, a restart and pending work. Record the subscription and run counts before and after recovery. |
+| Work access | GitHub and GitLab fixtures check access and the executor. A GitLab response with a foreign repository returns no list. A registered source with an inactive route returns a source error. [Work route fixtures](../../Go/internal/controlplane/projectconnectors_test.go) | Check access removal and cache visibility in running clients on both deployments. |
+| Chat | Fixtures check channel and inbox scope, linked users, and replies to the originating wait. [Webhook fixtures](../../Go/internal/controlplane/platformevents_test.go) · [Early answer fixture](../../Go/internal/controlplane/projectchatquestions_test.go) | Read live history and answer a question on each provider. Check that the wait on the originating session resumes. |
+| Workflow recovery and disk alerts | The receipt fixture checks for a duplicate prompt. The disk alert fixture checks that local recovery runs once during a control-plane outage. [Receipt fixture](../../Go/internal/agentsd/workflowonce_test.go) · [Disk fixture](../../Go/internal/agentsd/workflowruns_test.go) | Record pending work and active user definitions on the deployment before source ownership changes. Check that approved project workflows continue after cutover. |
+
 Align the Go tool, the Lean dependency and its lockfile to v0.33.0 in a separate toolchain
 change. Regenerate the translated files and run the existing go2lean CI checks for the
-upgrade and the new contracts. This checkout has v0.13.0 in `Go/go.mod` and v0.6.0 in
+upgrade and the new contracts. The previous pins were v0.13.0 in `Go/go.mod` and v0.6.0 in
 `Go/lakefile.toml`. The scratch isolation prototype pins v0.33.0 without changing the
 main module. It uses verified organisation and source records as inputs and represents
-each destination with a type-qualified ID, such as
-`project:<id>` or `person:<id>`.
+each destination with a type-qualified project ID, such as `project:<id>`.
 
 The upstream v0.33.0 binary translated both predicates with Go 1.24.0. `go2lean needs`
 reported zero missing library models and zero unsupported constructs. The generated

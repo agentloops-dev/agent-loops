@@ -388,6 +388,7 @@ public extension DaemonAPI {
     /// `forge/approve` reviews as; nil where the connection does not say it.
     struct ForgeItemDetail: Codable, Sendable, Hashable {
         public var item: ForgeItem
+        public var executor: MachineRef? = nil
         public var viewer: String?
         public var body: String
         public var comments: [ForgeComment]

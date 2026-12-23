@@ -47,7 +47,8 @@ import (
 
 // Config is ControlService.Configuration.
 type Config struct {
-	Store store.Store
+	Store             store.Store
+	ProjectEventKafka *ProjectEventKafkaConfig
 	// The control plane's P-256 private key: raw, 32 bytes. Never in the store.
 	PrivateKey []byte
 	// Where the key is kept, so control/rotate can keep a new one (#997); nil for a key
@@ -607,6 +608,7 @@ func (s *Service) Start(ctx context.Context) (int, error) {
 		s.startMachineGroups()
 		s.startCompute()
 	}
+	s.startProjectEventTransport()
 	go s.watchJoinFile()
 	s.log(fmt.Sprintf("listening on %s:%d for %s", s.cfg.Bind, port, s.cfg.URL))
 	return port, nil
@@ -1254,6 +1256,12 @@ func noticeDevice(kind string) wire.NoticeDevice {
 func (s *Service) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 	switch {
+	case strings.HasPrefix(path, gitHubWebhookBase):
+		s.serveGitHubWebhook(w, r)
+	case strings.HasPrefix(path, slackWebhookBase):
+		s.serveSlackWebhook(w, r)
+	case strings.HasPrefix(path, whatsAppIngressPath):
+		s.serveWhatsAppWebhook(w, r)
 	case path == "/healthz":
 		plain(w, http.StatusOK, "ok\n")
 	case path == "/readyz":
