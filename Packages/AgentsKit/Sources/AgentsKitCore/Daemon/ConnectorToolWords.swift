@@ -35,4 +35,29 @@ public enum ConnectorToolWords {
         if let cap = row.cap, cap.order > level.order { level = cap }
         return level
     }
+
+    public static let userGrantsTitle = "Your connectors for the project leader"
+
+    /// One user connector grant's line: who may call, which tools, and when it ends.
+    public static func userGrantLine(_ grant: DaemonAPI.UserConnectorGrant) -> String {
+        var parts = ["Callers: " + (grant.callers.isEmpty ? "No callers" : grant.callers.joined(separator: ", ")),
+                     "Tools: " + (grant.operations.isEmpty ? "No tools" : grant.operations.joined(separator: ", "))]
+        if let expires = grant.expires {
+            parts.append("Ends " + expires.formatted(.iso8601.year().month().day()))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Why a grant cannot run now: it has ended, or the leader it names is not the leader.
+    public static func userGrantRefusal(_ grant: DaemonAPI.UserConnectorGrant, in answer: DaemonAPI.UserConnectorGrants,
+                                        now: Date = Date()) -> String? {
+        if let expires = grant.expires, expires <= now { return "Refused: this grant has ended." }
+        guard let leader = answer.leader else {
+            return "Refused: the project has no leader machine now, so a call has nowhere to go."
+        }
+        if leader.machine != grant.leader.machine {
+            return "Refused: another machine leads the project now. Approve this connector on the new leader."
+        }
+        return nil
+    }
 }

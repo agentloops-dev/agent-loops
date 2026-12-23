@@ -626,6 +626,32 @@ extension DaemonAPI {
         public let destinations: [ConnectorGrantDestination]?
     }
 
+    /// The machine an owner approved to run a user connector for a project.
+    public struct UserConnectorLeader: Codable, Sendable {
+        public let machine: String
+    }
+
+    public struct UserConnectorGrant: Codable, Sendable, Identifiable {
+        public let id: String
+        public let connector: String
+        public let callers: [String]
+        public let operations: [String]
+        public let leader: UserConnectorLeader
+        public let expires: Date?
+    }
+
+    public struct UserConnectorLease: Codable, Sendable {
+        public let machine: String
+        public let generation: Int64
+    }
+
+    /// `projects/userGrants`: the owner's user connector grants and the leader now.
+    public struct UserConnectorGrants: Codable, Sendable {
+        public let revision: Int64
+        public let grants: [UserConnectorGrant]
+        public let leader: UserConnectorLease?
+    }
+
     public struct ConnectorActionGrantSet: Codable, Sendable {
         public let project: String
         public let id: String
