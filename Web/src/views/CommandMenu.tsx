@@ -146,7 +146,7 @@ function choose(item: CommandItem, runs: Map<string, Run>) {
   }
   // A secret, an account or a variable opens on its page, selected (#5261).
   const place = setupPlace(item);
-  if (place) go({ nav: "status", section: place.section, item: place.item });
+  if (place) go({ nav: "settings", section: place.section, item: place.item });
 }
 
 /** What the menu read of the person's variables when it opened (#5261): this Mac's files (Yours and each repo's), and

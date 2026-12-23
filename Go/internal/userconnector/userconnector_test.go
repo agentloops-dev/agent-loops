@@ -1,6 +1,7 @@
 package userconnector
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"errors"
 	"testing"
@@ -73,7 +74,7 @@ func newFixture(t *testing.T) *fixture {
 
 func (f *fixture) check() *LeaderCheck {
 	return &LeaderCheck{State: f.state, Grants: []wire.UserConnectorGrant{f.grant}, Machine: f.leaderMachine,
-		Key: machinelock.PublicKey(f.leader), Generation: 7, Now: f.now}
+		Key: machinelock.PublicKey(f.leader), Caller: machinelock.PublicKey(f.caller), Generation: 7, Now: f.now}
 }
 
 func TestACallOpensAtTheLeaderAndItsResultAtTheCaller(t *testing.T) {
@@ -256,3 +257,99 @@ func TestAnUnfinishedCallIsUnknownNotUnavailable(t *testing.T) {
 type errTimeout struct{}
 
 func (errTimeout) Error() string { return "timeout" }
+
+// memberFixture is the fixture with a second person, kim, whose machine is in no lock of sam's.
+// The owner's grant names it.
+func memberFixture(t *testing.T) (f *fixture, kim *ecdsa.PrivateKey) {
+	t.Helper()
+	f = newFixture(t)
+	kim, err := machinelock.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.grant.Callers = []string{"sam", "kim"}
+	f.grant.Members = []wire.UserConnectorMember{{Person: "kim", Machine: "k-1", Key: machinelock.PublicKey(kim), SealingKey: machinelock.PublicKey(kim)}}
+	if err := SignGrant(f.owner, &f.grant); err != nil {
+		t.Fatal(err)
+	}
+	f.call.Caller = "k-1"
+	f.body.Person = "kim"
+	return f, kim
+}
+
+func TestAnotherMembersCallOpensWhenTheOwnersGrantNamesItsMachine(t *testing.T) {
+	f, kim := memberFixture(t)
+	if err := SealCall(kim, machinelock.PublicKey(f.leader), &f.call, &f.body); err != nil {
+		t.Fatal(err)
+	}
+	body, key, err := OpenCallFrom(f.state, raw(f.leader), &f.call, f.grant.Members)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := f.check()
+	check.Caller = key
+	if _, err := check.Admit(&f.call, body, f.revision); err != nil {
+		t.Fatal(err)
+	}
+	if got := CallerSealingKey(f.state, &f.grant, &f.call, key); !bytes.Equal(got, machinelock.PublicKey(kim)) {
+		t.Fatal("the result does not go to the machine the grant names")
+	}
+	// A grant that names no machine opens nothing.
+	if _, _, err := OpenCall(f.state, raw(f.leader), &f.call); err == nil {
+		t.Fatal("a machine no grant names opened")
+	}
+}
+
+func TestAMemberCannotCallAsAnotherPersonOrFromAnotherMachine(t *testing.T) {
+	f, kim := memberFixture(t)
+	check := func(call wire.UserConnectorCall, body Body, key *ecdsa.PrivateKey) error {
+		if err := SealCall(key, machinelock.PublicKey(f.leader), &call, &body); err != nil {
+			t.Fatal(err)
+		}
+		got, k, err := OpenCallFrom(f.state, raw(f.leader), &call, f.grant.Members)
+		if err != nil {
+			return err
+		}
+		c := f.check()
+		c.Caller = k
+		_, err = c.Admit(&call, got, f.revision)
+		return err
+	}
+	// Kim's machine says it is the owner's session.
+	as := f.body
+	as.Person = "sam"
+	if err := check(f.call, as, kim); !errors.Is(err, ErrForged) {
+		t.Fatalf("kim's machine spoke as sam: %v", err)
+	}
+	// A person the grant does not list.
+	other := f.body
+	other.Person = "lee"
+	if err := check(f.call, other, kim); !errors.Is(err, ErrGrant) {
+		t.Fatalf("lee: %v", err)
+	}
+	// A tool the grant does not allow.
+	tool := f.body
+	tool.Tool = "delete"
+	if err := check(f.call, tool, kim); !errors.Is(err, ErrGrant) {
+		t.Fatalf("tool: %v", err)
+	}
+	// A key the relay names for kim's machine, that the grant does not.
+	stranger, _ := machinelock.NewKey()
+	if err := check(f.call, f.body, stranger); err == nil {
+		t.Fatal("a key the grant does not name signed a call")
+	}
+	// The grant's person, on a machine of the grant that names another person.
+	f.grant.Members[0].Person = "lee"
+	f.grant.Callers = []string{"sam", "kim", "lee"}
+	if err := SignGrant(f.owner, &f.grant); err != nil {
+		t.Fatal(err)
+	}
+	if err := check(f.call, f.body, kim); !errors.Is(err, ErrGrant) {
+		t.Fatalf("a machine of lee's called as kim: %v", err)
+	}
+	// A grant the owner did not sign names no one.
+	f.grant.Members[0].Person = "kim"
+	if err := check(f.call, f.body, kim); !errors.Is(err, ErrGrant) {
+		t.Fatalf("a changed grant: %v", err)
+	}
+}

@@ -106,15 +106,34 @@ func (d *Daemon) leaderUserCall(ctx context.Context, call *wire.UserConnectorCal
 	if err != nil || !found || serr != nil {
 		return unavailable(call, "This machine has no key to open the call with.")
 	}
-	body, callerKey, err := userconnector.OpenCall(state, private, call)
+	// The grant that the call names says which machines of other members may call. Its signature is
+	// the owner's, checked against the owner's lock here; the call is checked against a fresh read
+	// again when it starts.
+	var granted *wire.UserConnectorGrant
+	if grants, err := d.userGrants(ctx, call.Scope.ProjectId); err == nil {
+		for i := range grants.Grants {
+			g := &grants.Grants[i]
+			if g.ID == call.Grant && userconnector.CheckGrant(state, g, time.Now()) == nil {
+				granted = g
+			}
+		}
+	}
+	var members []wire.UserConnectorMember
+	if granted != nil {
+		members = granted.Members
+	}
+	body, callerKey, err := userconnector.OpenCallFrom(state, private, call, members)
 	if err != nil {
 		return unavailable(call, "The call does not open: "+err.Error())
 	}
-	caller, ok := state.Member(callerKey)
-	if !ok {
-		return unavailable(call, "The calling machine is not in this lock.")
+	if signer, ok := requestSignerOf(ctx); ok && !bytes.Equal(signer.member.Key, callerKey) {
+		return unavailable(call, "The call is not signed by the machine that sealed it.")
 	}
-	release, why := d.userCallStart(ctx, state, me, call, body)
+	sealing := userconnector.CallerSealingKey(state, granted, call, callerKey)
+	if len(sealing) == 0 {
+		return unavailable(call, "The calling machine is not in this lock, and the owner's grant does not name it.")
+	}
+	release, why := d.userCallStart(ctx, state, me, call, body, callerKey)
 	if why != "" {
 		return unavailable(call, why)
 	}
@@ -129,7 +148,7 @@ func (d *Daemon) leaderUserCall(ctx context.Context, call *wire.UserConnectorCal
 		reply.Message = &msg
 		return reply
 	}
-	sealed, err := userconnector.SealResult(signer, caller.SealingKey, call, &userconnector.Result{Content: result})
+	sealed, err := userconnector.SealResult(signer, sealing, call, &userconnector.Result{Content: result})
 	if err != nil {
 		// The tool ran and its result cannot go back: the caller cannot tell, so it is unknown.
 		msg := "The result could not be sealed: " + err.Error()
@@ -142,7 +161,7 @@ func (d *Daemon) leaderUserCall(ctx context.Context, call *wire.UserConnectorCal
 // at that moment. A tool whose level is Ask waits for the owner's decision first, without a
 // place, and is checked again after it. why is empty when the call may start; release then
 // gives its place back.
-func (d *Daemon) userCallStart(ctx context.Context, state *machinelock.State, me string, call *wire.UserConnectorCall, body *userconnector.Body) (release func(), why string) {
+func (d *Daemon) userCallStart(ctx context.Context, state *machinelock.State, me string, call *wire.UserConnectorCall, body *userconnector.Body, callerKey []byte) (release func(), why string) {
 	s := &d.userCalls
 	gate := s.gate()
 	s.mu.Lock()
@@ -165,7 +184,7 @@ func (d *Daemon) userCallStart(ctx context.Context, state *machinelock.State, me
 			return nil, "The call was cancelled while it waited."
 		}
 		release = func() { <-gate }
-		if why := d.admitUserCall(ctx, state, me, call, body); why != "" {
+		if why := d.admitUserCall(ctx, state, me, call, body, callerKey); why != "" {
 			release()
 			return nil, why
 		}
@@ -206,7 +225,7 @@ func (d *Daemon) userCallStart(ctx context.Context, state *machinelock.State, me
 }
 
 // admitUserCall reads the grants again and checks the call against them and this machine.
-func (d *Daemon) admitUserCall(ctx context.Context, state *machinelock.State, me string, call *wire.UserConnectorCall, body *userconnector.Body) string {
+func (d *Daemon) admitUserCall(ctx context.Context, state *machinelock.State, me string, call *wire.UserConnectorCall, body *userconnector.Body, callerKey []byte) string {
 	// Read again now: a grant revoked, or a leader changed, while the call waited stops it.
 	grants, err := d.userGrants(ctx, call.Scope.ProjectId)
 	if err != nil {
@@ -216,7 +235,7 @@ func (d *Daemon) admitUserCall(ctx context.Context, state *machinelock.State, me
 		d.recordUserRefusal(ctx, call, body, wire.UserConnectorRefusalReasonWrongLeader)
 		return "This machine is not the project leader."
 	}
-	check := userconnector.LeaderCheck{State: state, Grants: grants.Grants, Machine: me, Generation: grants.Leader.Generation, Now: time.Now()}
+	check := userconnector.LeaderCheck{State: state, Grants: grants.Grants, Machine: me, Caller: callerKey, Generation: grants.Leader.Generation, Now: time.Now()}
 	if signer, err := d.machineSigner(); err == nil {
 		check.Key = machinelock.PublicKey(signer)
 	}
@@ -474,7 +493,9 @@ func (d *Daemon) callUserConnector(ctx context.Context, scope wire.ProjectDelive
 func (d *Daemon) registerUserConnectorCall() {
 	On(d, wire.CallProjectsLeaderUserCall, func(ctx context.Context, _ *Client, call wire.UserConnectorCall) (wire.UserConnectorReply, error) {
 		signer, ok := requestSignerOf(ctx)
-		if !ok || signer.member.ID != call.Caller {
+		// A machine of another member signs with a key the owner's grant names, which leaderUserCall
+		// checks: the lock check took only its signature (takeSigned).
+		if !ok || !signer.foreign && signer.member.ID != call.Caller {
 			return unavailable(&call, "The call is not signed by the machine it names as its caller."), nil
 		}
 		return d.leaderUserCall(ctx, &call), nil
