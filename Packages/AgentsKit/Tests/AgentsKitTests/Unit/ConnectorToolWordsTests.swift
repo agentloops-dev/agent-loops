@@ -34,13 +34,13 @@ struct ConnectorToolWordsTests {
         let grant = try JSONDecoder().decode(DaemonAPI.UserConnectorGrant.self, from: Data(
             #"{"id":"g","connector":"notes","callers":["ann"],"operations":["read"],"leader":{"machine":"m1"}}"#.utf8))
         #expect(ConnectorToolWords.userGrantLine(grant) == "Callers: ann · Tools: read")
-        func answer(_ leader: String?) -> DaemonAPI.UserConnectorGrants {
+        func answer(_ leader: String?) throws -> DaemonAPI.UserConnectorGrants {
             let body = leader.map { #","leader":{"machine":"\#($0)","generation":1}"# } ?? ""
-            return try! JSONDecoder().decode(DaemonAPI.UserConnectorGrants.self, from: Data(
+            return try JSONDecoder().decode(DaemonAPI.UserConnectorGrants.self, from: Data(
                 #"{"revision":1,"grants":[]\#(body)}"#.utf8))
         }
-        #expect(ConnectorToolWords.userGrantRefusal(grant, in: answer("m1")) == nil)
-        #expect(ConnectorToolWords.userGrantRefusal(grant, in: answer(nil))?.contains("no leader machine") == true)
-        #expect(ConnectorToolWords.userGrantRefusal(grant, in: answer("m2"))?.contains("another machine leads") == true)
+        #expect(ConnectorToolWords.userGrantRefusal(grant, in: try answer("m1")) == nil)
+        #expect(ConnectorToolWords.userGrantRefusal(grant, in: try answer(nil))?.contains("no leader machine") == true)
+        #expect(ConnectorToolWords.userGrantRefusal(grant, in: try answer("m2"))?.contains("another machine leads") == true)
     }
 }
