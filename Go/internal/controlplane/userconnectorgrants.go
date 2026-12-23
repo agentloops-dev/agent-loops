@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
@@ -28,7 +29,10 @@ const (
 	userGrantKeyBytes        = 65
 	userGrantSignatureBytes  = 64
 	userGrantDigestBytesMost = 128
-	userCallApprovalsMost    = 50
+	// userRefusalsMost and userRefusalsLife bound the refusals a project keeps (#10276).
+	userRefusalsMost      = 64
+	userRefusalsLife      = 90 * 24 * time.Hour
+	userCallApprovalsMost = 50
 )
 
 func (m *Methods) userConnectorGrantMethod(ctx context.Context, method string, params json.RawMessage, from Caller) (any, error) {
@@ -57,6 +61,12 @@ func (s *Service) userConnectorGrants(project *records.Project) wire.UserConnect
 	state := project.Events
 	out.Revision = state.GrantRevision
 	out.Grants = append(out.Grants, state.UserGrants...)
+	cutoff := s.now().Add(-userRefusalsLife)
+	for _, r := range state.UserRefusals {
+		if r.At.Time().After(cutoff) {
+			out.Refusals = append(out.Refusals, r)
+		}
+	}
 	approvals := state.UserCallApprovals
 	if len(approvals) > userCallApprovalsMost {
 		approvals = approvals[len(approvals)-userCallApprovalsMost:]
@@ -170,4 +180,46 @@ func (s *Service) userConnectorGrantShape(project *records.Project, request *wir
 		}
 	}
 	return nil
+}
+
+// recordUserConnectorRefusal keeps why the leader refused a call (#10276). Only the project's
+// leader machine may say so, and a record holds a reason, never a call's contents. The list
+// keeps the newest userRefusalsMost and drops what is older than userRefusalsLife.
+func (s *Service) recordUserConnectorRefusal(ctx context.Context, host string, request *wire.UserConnectorRefusalSet) error {
+	if !wire.ValidProjectID(request.Project) || request.Connector == "" || len(request.Connector) > userGrantFieldBytesMost ||
+		len(deref(request.Tool)) > userGrantFieldBytesMost || strings.ContainsAny(request.Connector+deref(request.Tool), "\n\r\x00") {
+		return fail(invalidParams, "Name the project, the connector and the reason.")
+	}
+	switch request.Reason {
+	case wire.UserConnectorRefusalReasonEnded, wire.UserConnectorRefusalReasonWrongLeader, wire.UserConnectorRefusalReasonNotAllowed,
+		wire.UserConnectorRefusalReasonNoGrant, wire.UserConnectorRefusalReasonOther:
+	default:
+		return fail(invalidParams, "Name the project, the connector and the reason.")
+	}
+	return store.RetryConflicts(5, errors.New("project user connector refusals changed"), func() error {
+		_, err := s.records.ChangeProject(ctx, request.Project, func(project *records.Project) (*records.Project, error) {
+			if project.Events == nil || s.ownerOf(host) != project.Owner {
+				return nil, fail(notInProject, "Only a machine of the project owner can record a refusal.")
+			}
+			next := withUserRefusal(project, s.now(), request)
+			return next, nil
+		})
+		return err
+	})
+}
+
+// withUserRefusal is project with the refusal first in its list, which keeps the newest
+// userRefusalsMost and nothing older than userRefusalsLife.
+func withUserRefusal(project *records.Project, now time.Time, request *wire.UserConnectorRefusalSet) *records.Project {
+	state := *project.Events
+	kept := []wire.UserConnectorRefusal{{At: wire.DateOf(now), Connector: request.Connector, Tool: request.Tool, Reason: request.Reason}}
+	for _, r := range state.UserRefusals {
+		if len(kept) < userRefusalsMost && r.At.Time().After(now.Add(-userRefusalsLife)) {
+			kept = append(kept, r)
+		}
+	}
+	state.UserRefusals = kept
+	next := *project
+	next.Events = &state
+	return &next
 }

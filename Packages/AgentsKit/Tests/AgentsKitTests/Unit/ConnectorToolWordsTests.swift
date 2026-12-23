@@ -44,6 +44,15 @@ struct ConnectorToolWordsTests {
         #expect(ConnectorToolWords.userGrantRefusal(grant, in: try answer("m2"))?.contains("another machine leads") == true)
     }
 
+    @Test func aRefusedCallSaysWhyInPlainWords() throws {
+        let answer = try JSONDecoder().decode(DaemonAPI.UserConnectorGrants.self, from: Data(
+            #"{"revision":1,"grants":[],"refusals":[{"at":1800000000,"connector":"notes","tool":"read","reason":"ended"},{"at":1800000000,"connector":"notes","reason":"other"}]}"#.utf8))
+        let lines = (answer.refusals ?? []).map(ConnectorToolWords.userRefusalLine)
+        try #require(lines.count == 2)
+        #expect(lines[0].hasSuffix("notes · read · The grant had ended."))
+        #expect(lines[1].contains("not from a chat session"))
+    }
+
     @Test func aCallApprovalNamesTheIdentityToolAndDestination() throws {
         let approval = try JSONDecoder().decode(DaemonAPI.UserConnectorCallApproval.self, from: Data(
             #"{"id":"a","connector":"mail","caller":"ann","operation":"send","destination":"bob@example.com","status":"pending","requested":788000000}"#.utf8))

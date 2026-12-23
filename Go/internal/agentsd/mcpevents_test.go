@@ -15,6 +15,8 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/diskjson"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	sdk "github.com/coder/acp-go-sdk"
+
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -38,6 +40,8 @@ type eventsServer struct {
 	notConnected int
 	// refused is whether polls after c1 are refused for good (#2491).
 	refused bool
+	// noCursor is whether every answer leaves out its cursor (#10291).
+	noCursor bool
 	// internal is how many polls after c1 answer a -32603, as a DNS lookup that failed for
 	// a moment does on the GitHub server (#4419).
 	internal int
@@ -159,7 +163,11 @@ func (s *eventsServer) poll(t *testing.T, w http.ResponseWriter, id int, params 
 	default:
 		next = cursor
 	}
+	noCursor := s.noCursor
 	s.mu.Unlock()
+	if noCursor {
+		return map[string]any{"events": events, "truncated": truncated, "hasMore": false, "nextPollMs": 10}, true
+	}
 	return map[string]any{"events": events, "cursor": next, "truncated": truncated, "hasMore": false, "nextPollMs": 10}, true
 }
 
@@ -1354,4 +1362,49 @@ func TestMCPRateLimitHoldsOtherSubscriptionsOnTheConnection(t *testing.T) {
 	if remaining := d.mcpCooldown("other-connection", 0); remaining != 0 {
 		t.Fatalf("unrelated connection held for %v", remaining)
 	}
+}
+
+// #10291: a custom server reached over plain http (not on this machine) is refused with its
+// reason; https and a server on this machine are not.
+func TestPlainHTTPServerIsRefused(t *testing.T) {
+	t.Parallel()
+
+	for url, refused := range map[string]bool{
+		"http://events.example.com/mcp": true, "http://10.0.0.5:8080/mcp": true,
+		"https://events.example.com/mcp": false, "http://localhost:8080/mcp": false,
+		"http://127.0.0.1:9/mcp": false, "http://[::1]:9/mcp": false,
+	} {
+		s := sdk.McpServer{Http: &sdk.McpServerHttpInline{Url: url}}
+		got := mcpPlainHTTPProblem("ci", &s)
+		if (got != "") != refused || refused && !strings.Contains(got, "plain http") {
+			t.Errorf("%s: %q", url, got)
+		}
+	}
+	if mcpPlainHTTPProblem("ci", &sdk.McpServer{}) != "" {
+		t.Error("a stdio server has no address")
+	}
+}
+
+// #10291: a server whose first poll gives no cursor cannot carry on where it stopped; its
+// trigger stops and says so.
+func TestAServerWithNoCursorIsStopped(t *testing.T) {
+	t.Parallel()
+
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	quickPolls(d)
+	ci := newEventsServer(t)
+	ci.noCursor = true
+	serverHome(t, d, ci.URL)
+	dir := folder(t, c, 1)
+	folder := store.FolderURL(dir)
+	must(t, os.MkdirAll(workflowsFolder(dir), 0o755))                                                                     //nolint:gosec // G301: test folder
+	must(t, os.WriteFile(filepath.Join(workflowsFolder(dir), "w.md"), []byte("---\non: pr.merged\n---\nLook.\n"), 0o644)) //nolint:gosec // G306: test file
+	approveAll(t, c, folder)
+	d.StartMCPEvents()
+	waitFor(t, "the stop", func() bool {
+		l := summaryOf(t, c, folder, "w").McpTriggers
+		return len(l) == 1 && l[0].Failure != nil && l[0].State == wire.MCPTriggerStatusStateStopped &&
+			l[0].Failure.Code == wire.MCPTriggerFailureCodeServerError && strings.Contains(l[0].Failure.Message, "gave no cursor")
+	})
 }

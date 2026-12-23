@@ -20997,6 +20997,11 @@ export interface UserConnectorGrants {
   grants: UserConnectorGrant[];
   scope?: ProjectDeliveryScope;
   leader?: UserConnectorLease;
+  /**
+   * Why the leader refused calls lately, newest first. At most 64, none older than 90 days. Reasons
+   * only: no arguments, results or session names.
+   */
+  refusals?: UserConnectorRefusal[];
   /** The newest call approvals, pending and past, at most 50. */
   approvals?: UserConnectorCallApproval[];
 }
@@ -21015,6 +21020,37 @@ export interface UserConnectorLease {
   machine: string;
   generation: number;
   expiresAt: WireDate;
+}
+
+/**
+ * One call the project leader refused (#10276): when, which connector and tool, and the reason. It
+ * keeps no arguments, results or session.
+ */
+export interface UserConnectorRefusal {
+  at: WireDate;
+  connector: string;
+  tool?: string;
+  reason: UserConnectorRefusalReason;
+}
+
+/**
+ * ended: the grant ended. wrong-leader: this machine is not the leader, or the call is for another
+ * leader generation. not-allowed: the grant does not cover the caller or the tool. no-grant: no
+ * grant covers the call. other: the call was old, replayed or not from an interactive session.
+ */
+export type UserConnectorRefusalReason =
+  | "ended"
+  | "wrong-leader"
+  | "not-allowed"
+  | "no-grant"
+  | "other";
+
+/** From the leader machine: record a refused call (#10276). */
+export interface UserConnectorRefusalSet {
+  project: string;
+  connector: string;
+  tool?: string;
+  reason: UserConnectorRefusalReason;
 }
 
 /**
@@ -24915,9 +24951,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UserConnectorCallApprovalRecord: { required: ["project", "approval"], optional: [] },
   UserConnectorGrant: { required: ["id", "scope", "connector", "revision", "owner", "callers", "operations", "leader", "approval"], optional: ["expires"] },
   UserConnectorGrantSet: { required: ["project", "id", "revision"], optional: ["grant"] },
-  UserConnectorGrants: { required: ["revision", "grants"], optional: ["scope", "leader", "approvals"] },
+  UserConnectorGrants: { required: ["revision", "grants"], optional: ["scope", "leader", "refusals", "approvals"] },
   UserConnectorLeader: { required: ["machine", "key"], optional: [] },
   UserConnectorLease: { required: ["machine", "generation", "expiresAt"], optional: [] },
+  UserConnectorRefusal: { required: ["at", "connector", "reason"], optional: ["tool"] },
+  UserConnectorRefusalSet: { required: ["project", "connector", "reason"], optional: ["tool"] },
   UserConnectorRelay: { required: ["deliver"], optional: [] },
   UserConnectorReply: { required: ["request", "status"], optional: ["sealed", "message"] },
   UserEnvironment: { required: ["text"], optional: [] },

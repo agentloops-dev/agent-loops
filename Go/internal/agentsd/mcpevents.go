@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log"
 	"maps"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -812,6 +814,9 @@ func (d *Daemon) mcpTriggerServerVerdict(w hearingWorkflow, t mcpTrigger, name s
 		v.waiting = f.problem == "waiting"
 		return v
 	}
+	if message := mcpPlainHTTPProblem(name, &f.server.filled); message != "" {
+		return fixed(wire.MCPTriggerFailureCodeRefused, message, wire.MCPTriggerStatusStateStopped)
+	}
 	listing := d.mcpEventListing(&f.server)
 	if !listing.offers {
 		if listing.failure != nil {
@@ -844,6 +849,27 @@ func (d *Daemon) mcpTriggerServerVerdict(w hearingWorkflow, t mcpTrigger, name s
 	}
 	id := addMCPWorkflowSubscription(wanted, w, t, name, &f.server, def)
 	return mcpServerVerdict{line: &mcpLine{event: t.event, server: &server, subscription: id}}
+}
+
+// mcpPlainHTTPProblem is the reason a server reached over http, not https, is refused, or
+// "" (#10291). Its sign-in and its events would cross the network in the clear. A server on
+// this machine (localhost or a loopback address) is allowed.
+func mcpPlainHTTPProblem(name string, s *sdk.McpServer) string {
+	if s.Http == nil {
+		return ""
+	}
+	u, err := url.Parse(s.Http.Url)
+	if err != nil || u.Scheme != "http" {
+		return ""
+	}
+	host := u.Hostname()
+	if host == "localhost" {
+		return ""
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		return ""
+	}
+	return name + " is reached over plain http, which sends its sign-in and events in the clear. Use an https address."
 }
 
 // mcpFoundProblem gives the failure code and the words for a resolved server's problem, and
@@ -1223,6 +1249,9 @@ func (d *Daemon) pollMCPPages(ctx context.Context, id string, s *mcpSubscription
 		if err != nil {
 			return wait, err, false
 		}
+		if cursor == nil && result.Cursor == nil {
+			return wait, &mcpEventsError{kind: "noCursor"}, false
+		}
 		d.deliverMCPEvents(result, s, cursor)
 		wait = mcpPace(result.NextPollMs)
 		if !result.HasMore {
@@ -1308,6 +1337,9 @@ func (d *Daemon) mcpPollFailed(id string, s *mcpSubscription, failed *mcpEventsE
 		d.markMCPListingStale(s.pool)
 		d.stopMCP(id, s, wire.MCPTriggerFailureCodeEventNotOffered, s.server+" no longer offers "+s.event+".")
 		d.kickMCPEvents()
+		return wait, failures, true
+	case "noCursor":
+		d.stopMCP(id, s, wire.MCPTriggerFailureCodeServerError, s.server+" gave no cursor for "+s.event+", so it can't carry on where it stopped.")
 		return wait, failures, true
 	case "forbidden":
 		d.stopMCP(id, s, wire.MCPTriggerFailureCodeRefused, s.server+" refused "+s.event+mcpTheirWords(failed.message))
