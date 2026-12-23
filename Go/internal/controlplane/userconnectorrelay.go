@@ -59,6 +59,18 @@ func (s *Service) hostUserGrants(ctx context.Context, host string, scope wire.Pr
 	return out, nil
 }
 
+// hostUserGrantRead serves projects/userGrants and projects/ownerLock to a machine.
+func (m *Methods) hostUserGrantRead(ctx context.Context, host, method string, params json.RawMessage) (any, error) {
+	scope, err := require[wire.ProjectScope](params, "ProjectScope")
+	if err != nil {
+		return nil, err
+	}
+	if method == wire.CallProjectsOwnerLock.Name {
+		return m.s.hostOwnerLock(ctx, host, scope)
+	}
+	return m.s.hostUserGrants(ctx, host, scope)
+}
+
 // hostOwnerLock is projects/ownerLock: the project owner's machine lock, for a machine that an
 // owner's grant names (#10307). The lock holds public keys and sealed recovery data. The machine
 // checks the chain against the root it pinned, so this service's word is not the trust.
