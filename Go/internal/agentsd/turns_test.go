@@ -630,6 +630,13 @@ func fakePromptWords(blocks []sdk.ContentBlock) (text string, before []string) {
 // comes typed beside end_turn (052). With "pay extra" it is on extra usage, and answers.
 func (f *fakeRuntime) promptTypedLimit(ctx context.Context, session sdk.SessionId, text string, say func(string)) (sdk.PromptResponse, error) {
 	if strings.Contains(text, "codex typed limit") {
+		failure := map[string]any{"jetbrains": map[string]any{"air": map[string]any{
+			"sessionFailure": map[string]any{"id": "quota-turn:error", "category": "limit", "title": "You’ve hit your usage limit.", "actions": []any{}}}}}
+		if strings.Contains(text, "as an error") {
+			// Codex ACP refuses the prompt itself, the failure in the error's data (#10229).
+			return sdk.PromptResponse{}, &sdk.RequestError{Code: -32003, Message: "You’ve hit your usage limit.",
+				Data: map[string]any{"_meta": failure, "meterId": "balance", "poolId": "credits"}}
+		}
 		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn, Meta: map[string]any{"jetbrains": map[string]any{"air": map[string]any{
 			"sessionFailure": map[string]any{"id": "quota-turn:error", "category": "limit", "title": "You’ve hit your usage limit."}}}}}, nil
 	}
