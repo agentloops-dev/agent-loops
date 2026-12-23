@@ -34,6 +34,9 @@ struct ConnectorToolWordsTests {
         let grant = try JSONDecoder().decode(DaemonAPI.UserConnectorGrant.self, from: Data(
             #"{"id":"g","connector":"notes","callers":["ann"],"operations":["read"],"leader":{"machine":"m1"}}"#.utf8))
         #expect(ConnectorToolWords.userGrantLine(grant) == "Callers: ann · Tools: read")
+        let shared = try JSONDecoder().decode(DaemonAPI.UserConnectorGrant.self, from: Data(
+            #"{"id":"g","connector":"notes","owner":"me","callers":["me","ann"],"operations":["read"],"leader":{"machine":"m1"},"members":[{"person":"ann","machine":"a1"},{"person":"ann","machine":"a2"}]}"#.utf8))
+        #expect(ConnectorToolWords.userGrantLine(shared, names: ["ann": "Ann"]) == "Callers: You, Ann (2 machines) · Tools: read")
         func answer(_ leader: String?) throws -> DaemonAPI.UserConnectorGrants {
             let body = leader.map { #","leader":{"machine":"\#($0)","generation":1}"# } ?? ""
             return try JSONDecoder().decode(DaemonAPI.UserConnectorGrants.self, from: Data(

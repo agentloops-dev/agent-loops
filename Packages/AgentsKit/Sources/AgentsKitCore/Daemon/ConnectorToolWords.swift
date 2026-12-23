@@ -44,7 +44,7 @@ public enum ConnectorToolWords {
     public static let userGrantMemberLabel = "Also allow a member"
     public static let userGrantNoMember = "No member"
     public static let userGrantNoMachines = "This member has no machines."
-    public static let userGrantMemberHint = "Pick a member to see their machines. Before you tick one, check its fingerprint with the member, on a call or in person: the control plane supplies it and cannot vouch for it. Only your own and these machines' sessions may call."
+    public static let userGrantMemberHint = "Pick a member to see their machines. Before you tick one, check its fingerprint with the member, on a call or in person: the control plane supplies it and cannot vouch for it. Only your own sessions and sessions on the machines you tick may call."
 
     /// One member machine's line: its name and the key's fingerprint, in groups of four digits.
     public static func memberMachineLine(_ machine: DaemonAPI.UserConnectorMemberMachine) -> String {
@@ -60,14 +60,27 @@ public enum ConnectorToolWords {
     }
 
     /// One user connector grant's line: who may call, which tools, and when it ends.
-    public static func userGrantLine(_ grant: DaemonAPI.UserConnectorGrant) -> String {
-        var parts = ["Callers: " + (grant.callers.isEmpty ? "No callers" : grant.callers.joined(separator: ", ")),
+    public static func userGrantLine(_ grant: DaemonAPI.UserConnectorGrant, names: [String: String] = [:]) -> String {
+        var parts = ["Callers: " + userGrantCallers(grant, names: names),
                      "Tools: " + (grant.operations.isEmpty ? "No tools" : grant.operations.joined(separator: ", "))]
         if let expires = grant.expires {
             parts.append("Ends " + expires.formatted(.iso8601.year().month().day()))
         }
         return parts.joined(separator: " · ")
     }
+
+    /// The callers of a grant: the owner as "You", and each other member by name with the machines the owner approved.
+    public static func userGrantCallers(_ grant: DaemonAPI.UserConnectorGrant, names: [String: String] = [:]) -> String {
+        if grant.callers.isEmpty { return "No callers" }
+        return grant.callers.map { person in
+            if person == grant.owner { return "You" }
+            let count = (grant.members ?? []).filter { $0.person == person }.count
+            let name = names[person] ?? person
+            return count == 0 ? name : "\(name) (\(count) \(count == 1 ? "machine" : "machines"))"
+        }.joined(separator: ", ")
+    }
+
+    public static let userGrantNoMachineTicked = "Tick at least one machine of this member, or pick No member."
 
     public static let callApprovalsTitle = "Call approvals"
 
