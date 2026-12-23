@@ -106,82 +106,106 @@ func TestCatalogEntriesAreReadyForProjectEvents(t *testing.T) {
 	for _, row := range readinessTable {
 		t.Run(row.id, func(t *testing.T) {
 			if row.remote {
-				// Tools only: the official remote is reached over HTTPS and signed in to with OAuth,
-				// so the entry holds no token, and its events are the separate agents entry's.
-				e := remotes[row.id]
-				if len(e.Server.Remotes) != 1 {
-					t.Fatalf("remotes: %+v", e.Server.Remotes)
-				}
-				r := e.Server.Remotes[0]
-				u, err := url.Parse(r.URL)
-				if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" {
-					t.Fatalf("transport: %q", r.URL)
-				}
-				if r.Type != "streamable-http" {
-					t.Fatalf("transport type: %q", r.Type)
-				}
-				if len(r.Headers) != 0 {
-					t.Fatalf("authorisation is OAuth, not a header: %v", r.Headers)
-				}
-				if _, ok := OursByID(row.id); ok {
-					t.Fatal("a remote entry is not one of ours")
-				}
+				checkRemote(t, row.id, remotes[row.id])
 				return
 			}
 			o, ok := OursByID(row.id)
 			if !ok {
 				t.Fatalf("%s is not in the catalogue", row.id)
 			}
-			// Transport: a binary beside agentsd, run hosted, one copy per host.
-			if o.Command == "" || o.Command != filepath.Base(o.Command) || !strings.HasSuffix(o.Command, "-mcp") {
-				t.Fatalf("transport: command %q", o.Command)
-			}
-			if got, ok := OursByCommand(o.Command); !ok || got.ID != o.ID {
-				t.Fatalf("transport: %q does not find %s", o.Command, o.ID)
-			}
-			built := BuildOurs(o, func(string) bool { return false })
-			if built.ChosenRun == "" || !strings.Contains(built.Entry.Stringified(), `"hosted"`) {
-				t.Fatalf("transport: %+v", built)
-			}
-			// Discovery: the declared events are the server's own, in its order.
-			if !o.Declares.Tools && len(o.Declares.Events) == 0 {
-				t.Fatal("discovery: it declares neither tools nor events")
-			}
-			if !reflect.DeepEqual(o.Declares.Events, row.events()) {
-				t.Fatalf("discovery: declares %v, the server %v", o.Declares.Events, row.events())
-			}
-			seen := map[string]bool{}
-			for _, name := range o.Declares.Events {
-				if name == "" || seen[name] {
-					t.Fatalf("discovery: event %q is empty or listed twice", name)
-				}
-				seen[name] = true
-			}
-			// Authorisation: a secret is named, described, and never given a value here; a
-			// connection (no secret) is read by the machine.
-			for _, s := range o.Secrets {
-				if s.Name != strings.ToUpper(s.Name) || strings.ContainsAny(s.Name, " -") || s.Description == "" {
-					t.Fatalf("authorisation: secret %+v", s)
-				}
-			}
-			if len(built.Variables) != len(o.Secrets) {
-				t.Fatalf("authorisation: %d variables for %d secrets", len(built.Variables), len(o.Secrets))
-			}
-			// Cursor: a polled provider names the events its project poll takes, all of them
-			// the server's, so each event keeps a cursor of its own.
-			if row.polled == "" {
-				return
-			}
-			p, ok := projectforgeevents.For(row.polled)
-			if !ok {
-				t.Fatalf("cursor: no project poll for %s", row.polled)
-			}
-			if !reflect.DeepEqual(p.EventNames(), o.Declares.Events) {
-				t.Fatalf("cursor: the project poll takes %v, the entry declares %v", p.EventNames(), o.Declares.Events)
-			}
-			if p.AuthEnv == "" {
-				t.Fatalf("authorisation: the project poll names no credential")
+			built := checkTransport(t, o)
+			checkDiscovery(t, o, row.events())
+			checkAuthorisation(t, o, len(built.Variables))
+			if row.polled != "" {
+				checkCursor(t, o, row.polled)
 			}
 		})
+	}
+}
+
+// checkRemote: tools only. The official remote is reached over HTTPS and signed in to with
+// OAuth, so the entry holds no token, and its events are the separate agents entry's.
+func checkRemote(t *testing.T, id string, e rawEntry) {
+	t.Helper()
+	if len(e.Server.Remotes) != 1 {
+		t.Fatalf("remotes: %+v", e.Server.Remotes)
+	}
+	r := e.Server.Remotes[0]
+	u, err := url.Parse(r.URL)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" {
+		t.Fatalf("transport: %q", r.URL)
+	}
+	if r.Type != "streamable-http" {
+		t.Fatalf("transport type: %q", r.Type)
+	}
+	if len(r.Headers) != 0 {
+		t.Fatalf("authorisation is OAuth, not a header: %v", r.Headers)
+	}
+	if _, ok := OursByID(id); ok {
+		t.Fatal("a remote entry is not one of ours")
+	}
+}
+
+// checkTransport: a binary beside agentsd, run hosted, one copy per host.
+func checkTransport(t *testing.T, o Ours) Built { //nolint:gocritic // hugeParam: a test helper
+	t.Helper()
+	if o.Command == "" || o.Command != filepath.Base(o.Command) || !strings.HasSuffix(o.Command, "-mcp") {
+		t.Fatalf("transport: command %q", o.Command)
+	}
+	if got, ok := OursByCommand(o.Command); !ok || got.ID != o.ID {
+		t.Fatalf("transport: %q does not find %s", o.Command, o.ID)
+	}
+	built := BuildOurs(o, func(string) bool { return false })
+	if built.ChosenRun == "" || !strings.Contains(built.Entry.Stringified(), `"hosted"`) {
+		t.Fatalf("transport: %+v", built)
+	}
+	return built
+}
+
+// checkDiscovery: the declared events are the server's own, in its order, each named once.
+func checkDiscovery(t *testing.T, o Ours, server []string) { //nolint:gocritic // hugeParam: a test helper
+	t.Helper()
+	if !o.Declares.Tools && len(o.Declares.Events) == 0 {
+		t.Fatal("discovery: it declares neither tools nor events")
+	}
+	if !reflect.DeepEqual(o.Declares.Events, server) {
+		t.Fatalf("discovery: declares %v, the server %v", o.Declares.Events, server)
+	}
+	seen := map[string]bool{}
+	for _, name := range o.Declares.Events {
+		if name == "" || seen[name] {
+			t.Fatalf("discovery: event %q is empty or listed twice", name)
+		}
+		seen[name] = true
+	}
+}
+
+// checkAuthorisation: a secret is named and described, never given a value here; a
+// connection (no secret) is read by the machine.
+func checkAuthorisation(t *testing.T, o Ours, variables int) { //nolint:gocritic // hugeParam: a test helper
+	t.Helper()
+	for _, s := range o.Secrets {
+		if s.Name != strings.ToUpper(s.Name) || strings.ContainsAny(s.Name, " -") || s.Description == "" {
+			t.Fatalf("authorisation: secret %+v", s)
+		}
+	}
+	if variables != len(o.Secrets) {
+		t.Fatalf("authorisation: %d variables for %d secrets", variables, len(o.Secrets))
+	}
+}
+
+// checkCursor: a polled provider takes exactly the events the entry declares, so each event
+// keeps a cursor of its own, and names the credential the machine supplies.
+func checkCursor(t *testing.T, o Ours, kind string) { //nolint:gocritic // hugeParam: a test helper
+	t.Helper()
+	p, ok := projectforgeevents.For(kind)
+	if !ok {
+		t.Fatalf("cursor: no project poll for %s", kind)
+	}
+	if !reflect.DeepEqual(p.EventNames(), o.Declares.Events) {
+		t.Fatalf("cursor: the project poll takes %v, the entry declares %v", p.EventNames(), o.Declares.Events)
+	}
+	if p.AuthEnv == "" {
+		t.Fatal("authorisation: the project poll names no credential")
 	}
 }
