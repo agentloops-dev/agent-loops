@@ -213,7 +213,10 @@ func assertNoClaudeSignInLeak(t *testing.T, roots []string, signInFile string) {
 			t.Fatal(err)
 		}
 		_ = filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
-			if err != nil || e.IsDir() || path == signInFile || strings.HasSuffix(path, ".local/bin/claude") {
+			if err != nil {
+				return nil //nolint:nilerr // an entry the walk cannot read is skipped; the others are still read
+			}
+			if e.IsDir() || path == signInFile || strings.HasSuffix(path, ".local/bin/claude") {
 				return nil
 			}
 			rel, err := filepath.Rel(dir, path)
