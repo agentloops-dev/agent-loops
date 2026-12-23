@@ -33,11 +33,12 @@ func TestProjectForgeImageUsesTheConnectorsToken(t *testing.T) {
 	attachment := "https://forge.acme.test/group/repo/attachments/" + uuid
 	upload := "https://bbuseruploads.s3.amazonaws.com/x/a.png?sig=1"
 	page := "https://bitbucket.org/repo/abc/images/a.png"
-	web := &fakeImageWeb{answers: map[string]func() *http.Response{
-		api:        imageAnswer("image/png", pngBytes),
-		attachment: imageAnswer("image/png", pngBytes),
-		page:       redirectTo(upload),
-		upload:     imageAnswer("image/png", pngBytes),
+	// The answers are functions that make a response when asked: nothing is open to close here.
+	web := &fakeImageWeb{answers: map[string]func() *http.Response{ //nolint:bodyclose
+		api:        imageAnswer("image/png", pngBytes), //nolint:bodyclose
+		attachment: imageAnswer("image/png", pngBytes), //nolint:bodyclose
+		page:       redirectTo(upload),                 //nolint:bodyclose
+		upload:     imageAnswer("image/png", pngBytes), //nolint:bodyclose
 	}}
 	d.forgeImageTransport = web
 	must(t, file.Put(connections.Connection{Provider: connections.GitLab, Login: "kim", Access: "machine-secret", URL: "https://gitlab.acme.test/",
