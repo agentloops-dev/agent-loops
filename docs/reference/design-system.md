@@ -333,15 +333,12 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
 
 ### Navigation
 
-- **iPhone (#9124, #9585):** four tabs, **Sessions, Work, Machines, More**. More lists
-  Workflows, Artifacts, Connectors, Reports and Status in the
-  rail's order (#8909), then Settings and All Projects. The More tab shows one dot when any
-  of them needs the person. Each tab keeps its own navigation stack. There is no tab bar on
-  a pushed page.
-  In code (#9239): `RemotePhoneTabs` (the decisions in `PhoneTabs`); Sessions is the split
-  view collapsed to its list, and a pick for another tab (`PhoneTabs.open`) goes to that
-  tab's stack. More draws Artifacts and Connectors once the Remote has their pages (#9269,
-  #9270).
+- **iPhone (#9124, #10257):** no tab bar. The first screen is the iPad's one sidebar
+  (`RemotePhoneRoot`, drawing `RemotePadSidebar`): **New session**, **Search**, **Messages**,
+  **Work**, **Connectors**, **Workflows**, **Machines**, **Artifacts**, a rule, then **Pinned** and
+  **Recent** of every project. Each row pushes its page, and a page row's list pushes its pages on
+  a stack of its own (`RemotePadPage`). Machines shows the count the tab's badge had. Settings is
+  the gear in the bar. Reports stay off the Remote (their tier). A compact iPad is the same.
 - **iPad (#9126, #10256):** the Mac main window in three columns: the **sidebar** (320; one
   for all projects, no rail), the **chat**, and the **inspector**. The sidebar has **New session**,
   **Search**, **Messages**, **Work**, **Connectors**, **Workflows**, **Machines**, **Artifacts**, a
@@ -382,9 +379,8 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   Workflows). Archived sessions come after the live ones, with an **Archived** mark. An
   archived session opens with a banner that has **Unarchive**; a message sent from its
   prompt bar unarchives it and starts a turn (#9436). There is no Archived page (#9132).
-  In code (#9243): `RemotePhoneSearch` (the words and the order in `SectionSearch`, Remote's
-  part). Search is at the top of the iPhone Sessions list (#9585). A compact iPad has a
-  Search tab. ⌘K on an iPad lists only the project in view.
+  In code (#9243): the words and the order in `SectionSearch`. Search is the field in the
+  sidebar's bar (#10257). ⌘K on an iPad lists only the project in view.
 
 ### Sessions and chat
 

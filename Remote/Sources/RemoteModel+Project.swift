@@ -14,8 +14,13 @@ extension RemoteModel {
         SidebarProjects.groups(SidebarOrder.folders(folders, servers: hostSections.map(\.id).filter { $0 != .mac }))
     }
 
-    /// The project drawn: the one picked while it has a folder, else the first.
-    var shownProject: ProjectWindowKey? { ProjectPick.shown(projectGroups, picked: pickedProject) }
+    /// The project drawn, as the Mac's filter names it (#10223): the one picked while it has a folder,
+    /// else the first by name. The newest session's project is not asked: that builds the whole
+    /// session list on each read (#10267).
+    var shownProject: ProjectWindowKey? {
+        let groups = projectGroups
+        return AllProjectsFilter.active(pickedProject, in: groups) { projectName(of: $0) }
+    }
 
     /// Whether the view with no project shows (#9241): from All Projects, or as a new pairing
     /// with more than one project has none picked yet.
