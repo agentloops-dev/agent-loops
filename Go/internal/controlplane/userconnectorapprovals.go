@@ -1,0 +1,109 @@
+package controlplane
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
+)
+
+// Call approvals for a user connector (#10284, specs/10129-connector-levels). When the effective
+// policy for a tool is Ask, the project leader writes a pending approval here (caller, tool and
+// destination, no arguments), holds the call until it is decided, and marks it used or expired.
+// The leader cannot approve or deny: a decision is the owner's (#10285). Each approval is for one
+// call, and its ID is that call's ID, so a decision cannot be used for another call.
+
+// The statuses of a call approval (the schema's enum).
+const (
+	callApprovalPending  = "pending"
+	callApprovalApproved = "approved"
+	callApprovalUsed     = "used"
+	callApprovalExpired  = "expired"
+)
+
+// recordCallApproval is projects/recordCallApproval from host, a machine of the project's owner.
+func (s *Service) recordCallApproval(ctx context.Context, host string, request *wire.UserConnectorCallApprovalRecord) (wire.UserConnectorCallApproval, error) {
+	var stored wire.UserConnectorCallApproval
+	a := &request.Approval
+	if !wire.ValidProjectID(request.Project) || !userCallApprovalShape(a) {
+		return stored, fail(invalidParams, "Give the project and a call approval with its call ID, connector, caller and tool.")
+	}
+	err := store.RetryConflicts(5, errors.New("project call approvals changed during the write"), func() error {
+		_, err := s.records.ChangeProject(ctx, request.Project, func(project *records.Project) (*records.Project, error) {
+			if project == nil || project.Events == nil || !s.canHearProjectEvents(host, project, project.Events.Organisation) {
+				return nil, fail(notInProject, "This machine cannot record call approvals for the project.")
+			}
+			state := *project.Events
+			if lease := state.Lease; lease == nil || lease.Machine != host || !s.now().Before(lease.ExpiresAt) {
+				return nil, fail(notInProject, "Only the project leader machine records call approvals.")
+			}
+			next, change, err := changeCallApproval(&state, project.Owner, a)
+			if err != nil {
+				return nil, err
+			}
+			stored = *next
+			if !change {
+				return nil, nil
+			}
+			out := *project
+			out.Events = &state
+			return &out, nil
+		})
+		return err
+	})
+	return stored, err
+}
+
+func userCallApprovalShape(a *wire.UserConnectorCallApproval) bool {
+	for _, v := range []string{a.ID, a.Connector, a.Caller, a.Operation} {
+		if v == "" || len(v) > userGrantFieldBytesMost || strings.ContainsAny(v, "\n\r\x00") {
+			return false
+		}
+	}
+	return a.Destination == nil || len(*a.Destination) <= userGrantFieldBytesMost && !strings.ContainsAny(*a.Destination, "\n\r\x00")
+}
+
+// changeCallApproval puts a into state, as the leader may: a new approval is pending, and a
+// pending one expires, and an approved one is used or expires. Anything else leaves the record as
+// it is and answers with it. change is false then.
+func changeCallApproval(state *records.ProjectEventState, owner string, a *wire.UserConnectorCallApproval) (stored *wire.UserConnectorCallApproval, change bool, err error) {
+	i := slices.IndexFunc(state.UserCallApprovals, func(x wire.UserConnectorCallApproval) bool { return x.ID == a.ID })
+	if i >= 0 {
+		have := state.UserCallApprovals[i]
+		if have.Connector != a.Connector || have.Caller != a.Caller || have.Operation != a.Operation {
+			return nil, false, fail(invalidParams, "This approval is for another call.")
+		}
+		allowed := (have.Status == callApprovalPending && a.Status == callApprovalExpired) ||
+			(have.Status == callApprovalApproved &&
+				(a.Status == callApprovalUsed || a.Status == callApprovalExpired))
+		if !allowed {
+			return &have, false, nil
+		}
+		have.Status = a.Status
+		state.UserCallApprovals = slices.Clone(state.UserCallApprovals)
+		state.UserCallApprovals[i] = have
+		return &have, true, nil
+	}
+	if a.Status != callApprovalPending {
+		return nil, false, fail(invalidParams, "A new call approval is pending.")
+	}
+	// Only a call that a current grant covers needs an approval; user connectors serve their owner alone.
+	covered := a.Caller == owner && slices.ContainsFunc(state.UserGrants, func(g wire.UserConnectorGrant) bool {
+		return g.Connector == a.Connector && slices.Contains(g.Callers, a.Caller) && slices.Contains(g.Operations, a.Operation)
+	})
+	if !covered {
+		return nil, false, fail(invalidParams, "No grant covers this connector, caller and tool.")
+	}
+	add := *a
+	add.Decided = nil
+	list := append(slices.Clone(state.UserCallApprovals), add)
+	if len(list) > userCallApprovalsMost {
+		list = list[len(list)-userCallApprovalsMost:]
+	}
+	state.UserCallApprovals = list
+	return &add, true, nil
+}

@@ -239,6 +239,7 @@ const CapProjectsConnectorActions1 = "projects.connector-actions/1"
 const CapProjectsConnectors1 = "projects.connectors/1"
 const CapProjectsRepository1 = "projects.repository/1"
 const CapProjectsSessions1 = "projects.sessions/1"
+const CapProjectsUserConnectorApprovals1 = "projects.user-connector-approvals/1"
 const CapProjectsUserConnectorCalls1 = "projects.user-connector-calls/1"
 const CapProjectsUserConnectors1 = "projects.user-connectors/1"
 const CapProjects1 = "projects/1"
@@ -1162,6 +1163,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"projects/joined", "projects/1"},
 	{"projects/leaderCall", "projects.user-connector-calls/1"},
 	{"projects/list", "projects/1"},
+	{"projects/recordCallApproval", "projects.user-connector-approvals/1"},
 	{"projects/remove", "projects/1"},
 	{"projects/sessions", "projects.sessions/1"},
 	{"projects/set", "projects/1"},

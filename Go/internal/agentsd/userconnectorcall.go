@@ -59,6 +59,8 @@ type userCallState struct {
 	run func(ctx context.Context, connector, tool string, arguments json.RawMessage) (result json.RawMessage, started bool, err error)
 	// revision is the digest of a connector's entry here. The default reads the owner's mcp.json.
 	revision func(connector string) string
+	// level is the effective level of a tool. The default reads the owner's policy layers.
+	level func(connector, tool string) wire.ConnectorToolLevel
 }
 
 func (s *userCallState) gate() chan struct{} {
@@ -135,7 +137,9 @@ func (d *Daemon) leaderUserCall(ctx context.Context, call *wire.UserConnectorCal
 }
 
 // userCallStart waits for a place to run, then checks the call against the grants as they are
-// at that moment. why is empty when the call may start; release then gives its place back.
+// at that moment. A tool whose level is Ask waits for the owner's decision first, without a
+// place, and is checked again after it. why is empty when the call may start; release then
+// gives its place back.
 func (d *Daemon) userCallStart(ctx context.Context, state *machinelock.State, me string, call *wire.UserConnectorCall, body *userconnector.Body) (release func(), why string) {
 	s := &d.userCalls
 	gate := s.gate()
@@ -146,28 +150,65 @@ func (d *Daemon) userCallStart(ctx context.Context, state *machinelock.State, me
 	}
 	s.waiting++
 	s.mu.Unlock()
-	left := func() {
+	defer func() {
 		s.mu.Lock()
 		s.waiting--
 		s.mu.Unlock()
+	}()
+	approved := false
+	for {
+		select {
+		case gate <- struct{}{}:
+		case <-ctx.Done():
+			return nil, "The call was cancelled while it waited."
+		}
+		release = func() { <-gate }
+		if why := d.admitUserCall(ctx, state, me, call, body); why != "" {
+			release()
+			return nil, why
+		}
+		if approved {
+			break
+		}
+		switch d.userToolLevel(call.Connector, body.Tool) {
+		case wire.ConnectorToolLevelAllow:
+		case wire.ConnectorToolLevelAsk:
+			// No place is held while the owner decides.
+			release()
+			if why := d.askUserCall(ctx, call.Scope.ProjectId, call.Request, call.Connector, body.Person, body.Tool); why != "" {
+				return nil, why
+			}
+			approved = true
+			continue
+		default:
+			release()
+			return nil, "The owner's policy turns this tool off."
+		}
+		break
 	}
-	select {
-	case gate <- struct{}{}:
-	case <-ctx.Done():
-		left()
-		return nil, "The call was cancelled while it waited."
+	// The ID is used last, so a refused call does not use it up.
+	if !s.take(call.Request, time.Unix(body.At, 0)) {
+		release()
+		return nil, userconnector.ErrReplayed.Error()
 	}
-	left()
-	release = func() { <-gate }
+	if approved {
+		if err := d.markUserCallUsed(ctx, call.Scope.ProjectId, call.Request, call.Connector, body.Person, body.Tool); err != nil {
+			release()
+			return nil, "The approval could not be used: " + err.Error()
+		}
+	}
+	return release, ""
+}
+
+// admitUserCall reads the grants again and checks the call against them and this machine.
+func (d *Daemon) admitUserCall(ctx context.Context, state *machinelock.State, me string, call *wire.UserConnectorCall, body *userconnector.Body) string {
 	// Read again now: a grant revoked, or a leader changed, while the call waited stops it.
 	grants, err := d.userGrants(ctx, call.Scope.ProjectId)
 	if err != nil {
-		release()
-		return nil, "The grants could not be read: " + err.Error()
+		return "The grants could not be read: " + err.Error()
 	}
 	if grants.Leader == nil || grants.Leader.Machine != me {
-		release()
-		return nil, "This machine is not the project leader."
+		return "This machine is not the project leader."
 	}
 	check := userconnector.LeaderCheck{State: state, Grants: grants.Grants, Machine: me, Generation: grants.Leader.Generation, Now: time.Now()}
 	if signer, err := d.machineSigner(); err == nil {
@@ -175,19 +216,12 @@ func (d *Daemon) userCallStart(ctx context.Context, state *machinelock.State, me
 	}
 	revision := d.userConnectorRevision(call.Connector)
 	if revision == "" {
-		release()
-		return nil, "The connector is not set up on this machine."
+		return "The connector is not set up on this machine."
 	}
 	if _, err := check.Admit(call, body, revision); err != nil {
-		release()
-		return nil, err.Error()
+		return err.Error()
 	}
-	// The ID is used last, so a refused call does not use it up.
-	if !s.take(call.Request, time.Unix(body.At, 0)) {
-		release()
-		return nil, userconnector.ErrReplayed.Error()
-	}
-	return release, ""
+	return ""
 }
 
 func (d *Daemon) runUserCall(ctx context.Context, call *wire.UserConnectorCall, body *userconnector.Body) (started bool, result json.RawMessage, err error) {

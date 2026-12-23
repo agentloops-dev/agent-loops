@@ -56,6 +56,7 @@ func newUserCallRig(t *testing.T) *userCallRig {
 		return json.Marshal(r.grants)
 	}))
 	d.userCalls.revision = func(string) string { return "d1" }
+	d.userCalls.level = func(string, string) wire.ConnectorToolLevel { return wire.ConnectorToolLevelAllow }
 	d.userCalls.run = func(_ context.Context, _, tool string, _ json.RawMessage) (json.RawMessage, bool, error) {
 		r.ran.Add(1)
 		return json.RawMessage(`{"content":[{"type":"text","text":"sent via ` + tool + `"}]}`), true, nil
@@ -326,4 +327,93 @@ func TestTheLeaderTakesARelayedCallOnlyFromTheMachineItNames(t *testing.T) {
 	if !machineSigned[wire.CallProjectsLeaderUserCall.Name] || clientSigned[wire.CallProjectsLeaderUserCall.Name] {
 		t.Fatal("projects/leaderUserCall is not for machines alone")
 	}
+}
+
+// #10284: a tool at Ask is held until the owner decides, and the approval is pending, then used.
+func TestAnAskToolWaitsForTheOwnersDecisionAndSpendsTheApproval(t *testing.T) {
+	r := newUserCallRig(t)
+	userCallAskEvery = 5 * time.Millisecond
+	t.Cleanup(func() { userCallAskEvery = 2 * time.Second })
+	r.d.userCalls.level = func(string, string) wire.ConnectorToolLevel { return wire.ConnectorToolLevelAsk }
+	var mu sync.Mutex
+	var written []wire.UserConnectorCallApproval
+	r.d.SetControlAsk(askControl(func(_ context.Context, method string, params any) (json.RawMessage, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch method {
+		case wire.CallProjectsUserGrants.Name:
+			return json.Marshal(r.approvalsInGrants())
+		case wire.CallProjectsRecordCallApproval.Name:
+			a := params.(wire.UserConnectorCallApprovalRecord).Approval
+			written = append(written, a)
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			if a.Status == "pending" {
+				r.grants.Approvals = append(r.grants.Approvals, a)
+				return json.Marshal(a)
+			}
+			r.grants.Approvals[0].Status = a.Status
+			return json.Marshal(r.grants.Approvals[0])
+		}
+		return nil, errors.New("not here")
+	}))
+	r.d.SetControlCapabilities(func() []string { return []string{wire.CapProjectsUserConnectorApprovals1} })
+	done := make(chan wire.UserConnectorReply, 1)
+	go func() { _, reply := r.call(t, "ask1", nil); done <- reply }()
+	waitFor(t, "a pending approval", func() bool { mu.Lock(); defer mu.Unlock(); return len(written) == 1 })
+	if r.ran.Load() != 0 {
+		t.Fatal("the call ran before it was approved")
+	}
+	// The owner approves (#10285).
+	r.mu.Lock()
+	r.grants.Approvals[0].Status = "approved"
+	r.mu.Unlock()
+	reply := <-done
+	mu.Lock()
+	defer mu.Unlock()
+	if reply.Status != wire.UserConnectorStatusOk || r.ran.Load() != 1 || len(written) != 2 || written[1].Status != "used" ||
+		written[0].Caller != "sam" || written[0].Operation != "send" || written[0].ID != "ask1" {
+		t.Fatalf("%+v ran %d written %+v", reply, r.ran.Load(), written)
+	}
+}
+
+func TestAnAskToolNobodyApprovesExpiresAndANoToolIsRefused(t *testing.T) {
+	r := newUserCallRig(t)
+	userCallAskEvery, userCallAskWait = 5*time.Millisecond, 50*time.Millisecond
+	t.Cleanup(func() { userCallAskEvery, userCallAskWait = 2*time.Second, 90*time.Second })
+	r.d.userCalls.level = func(string, string) wire.ConnectorToolLevel { return wire.ConnectorToolLevelAsk }
+	var statuses []string
+	var mu sync.Mutex
+	r.d.SetControlAsk(askControl(func(_ context.Context, method string, params any) (json.RawMessage, error) {
+		switch method {
+		case wire.CallProjectsUserGrants.Name:
+			return json.Marshal(r.approvalsInGrants())
+		case wire.CallProjectsRecordCallApproval.Name:
+			a := params.(wire.UserConnectorCallApprovalRecord).Approval
+			mu.Lock()
+			statuses = append(statuses, a.Status)
+			mu.Unlock()
+			return json.Marshal(a)
+		}
+		return nil, errors.New("not here")
+	}))
+	r.d.SetControlCapabilities(func() []string { return []string{wire.CapProjectsUserConnectorApprovals1} })
+	if _, reply := r.call(t, "ask2", nil); reply.Status != wire.UserConnectorStatusUnavailable || r.ran.Load() != 0 {
+		t.Fatalf("an undecided call ran: %+v", reply)
+	}
+	mu.Lock()
+	if len(statuses) != 2 || statuses[0] != "pending" || statuses[1] != "expired" {
+		t.Errorf("recorded %v", statuses)
+	}
+	mu.Unlock()
+	r.d.userCalls.level = func(string, string) wire.ConnectorToolLevel { return wire.ConnectorToolLevelOff }
+	if _, reply := r.call(t, "off1", nil); reply.Status != wire.UserConnectorStatusUnavailable || r.ran.Load() != 0 {
+		t.Fatalf("an Off tool ran: %+v", reply)
+	}
+}
+
+func (r *userCallRig) approvalsInGrants() wire.UserConnectorGrants {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.grants
 }

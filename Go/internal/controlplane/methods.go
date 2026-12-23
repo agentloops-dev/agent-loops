@@ -1746,6 +1746,13 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 			return nil, err
 		}
 		return m.s.hostUserGrants(ctx, host, scope)
+	case wire.CallProjectsRecordCallApproval.Name:
+		// The leader machine's call approval for a user connector tool that needs Ask (#10284).
+		record, err := require[wire.UserConnectorCallApprovalRecord](params, "UserConnectorCallApprovalRecord")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.recordCallApproval(ctx, host, &record)
 	case wire.CallProjectsLeaderCall.Name:
 		// A sealed user connector call for the project leader machine (#10246): relayed, never read.
 		relay, err := require[wire.UserConnectorRelay](params, "UserConnectorRelay")
