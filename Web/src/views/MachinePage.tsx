@@ -264,7 +264,7 @@ function MachineRuntimes({ store, host, name }: { store: Store; host: string; na
           ))}
         </ul>
       )}
-      <p><button type="button" class="link small" onClick={() => go({ nav: "status", section: "runtimes" })}>
+      <p><button type="button" class="link small" onClick={() => go({ nav: "settings", section: "runtimes" })}>
         Every runtime, your accounts and allowances, in Status</button></p>
     </section>
   );
