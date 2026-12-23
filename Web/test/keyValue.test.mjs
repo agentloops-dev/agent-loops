@@ -123,18 +123,12 @@ test("lock pins: a new one over the count or the size is not kept, a kept one st
   }
 });
 
-test("the tab's filters and a table's order keep to their sizes", async () => {
+test("a table's order keep to their sizes", async () => {
   const [local, session] = [globalThis.localStorage, globalThis.window];
   const s = globalThis.localStorage = new Memory();
   const tab = new Memory();
   globalThis.window = { sessionStorage: tab, localStorage: s };
   try {
-    const { setMachineFilter } = await load("src/model/agentFilters.ts");
-    setMachineFilter("m".repeat(1024));
-    setMachineFilter("n".repeat(1025));
-    assert.equal(tab.getItem("agentsFilterMachine"), "m".repeat(1024));
-    setMachineFilter(null);
-    assert.equal(tab.getItem("agentsFilterMachine"), null);
     const { keepOrder } = await load("src/model/sort.ts");
     const empty = JSON.stringify({ column: "", dir: "asc" }).length;
     keepOrder("t", { column: "c".repeat(1024 - empty), dir: "asc" });

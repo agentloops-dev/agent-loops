@@ -19,7 +19,7 @@ struct RemoteArtifactsRoot: View {
 
 private struct RemoteArtifactsList: View {
     @Environment(RemoteModel.self) private var model
-    @Environment(\.onRail) private var onRail
+    @Environment(\.inPadPage) private var inPadPage
     @Environment(\.dynamicTypeSize) private var typeSize
     let project: String
     @State private var read = ArtifactPageRead<DaemonAPI.ArtifactListPage>()
@@ -53,7 +53,7 @@ private struct RemoteArtifactsList: View {
         }
         .phoneList()
         .navigationTitle("Artifacts")
-        .navigationBarTitleDisplayMode(onRail ? .large : .inline)
+        .navigationBarTitleDisplayMode(inPadPage ? .large : .inline)
         .projectTitleMenu()
         .task(id: model.controlPlane.map(ObjectIdentifier.init)) { await load(cursors) }
         .refreshable { await load(cursors) }

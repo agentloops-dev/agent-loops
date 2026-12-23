@@ -65,6 +65,7 @@ extension RemoteModel {
             return composing ? .folder(key) : nil
         }
         set {
+            if newValue != nil { padPage = nil }
             // The iPhone's tabs (#9239): another tab's page opens in that tab's own stack, and
             // what the Sessions tab has open stays as it is.
             if phoneTabs, let item = newValue, PhoneTabs.open(item) != nil {

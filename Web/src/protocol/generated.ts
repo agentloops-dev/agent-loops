@@ -20904,6 +20904,104 @@ export interface UserAgentConfig {
 }
 
 /**
+ * The owner's signature of a user connector grant: one machine key of the owner's lock, and ECDSA
+ * P-256 over "agents-user-connector-grant/1\n" and the grant's JSON with no approval.
+ */
+export interface UserConnectorApproval {
+  key: Base64;
+  sig: Base64;
+}
+
+/**
+ * A sealed call to a user connector, as the control plane relays it. The control plane reads the
+ * routing members only. The sealed arguments open at the leader. Its associated data binds the
+ * scope, connector, grant, request, generation, caller machine and leader machine.
+ */
+export interface UserConnectorCall {
+  scope: ProjectDeliveryScope;
+  connector: string;
+  grant: string;
+  /** The call ID. A leader takes it once. */
+  request: string;
+  generation: number;
+  /** The calling machine's id. */
+  caller: string;
+  /** The leader machine's id. */
+  leader: string;
+  sealed: SealedEnvelope;
+}
+
+/**
+ * An owner-approved grant to call one user connector through the project leader machine. It binds
+ * the project, the connector's entry revision on that machine, the callers, the operations and the
+ * leader's key. It holds no credential. User connectors serve interactive sessions only.
+ */
+export interface UserConnectorGrant {
+  id: string;
+  scope: ProjectDeliveryScope;
+  connector: string;
+  /**
+   * The digest of the connector's entry on the leader machine. A changed entry needs a new grant.
+   */
+  revision: string;
+  owner: string;
+  /** The people whose interactive sessions may call. */
+  callers: string[];
+  /** The tool names that may be called. */
+  operations: string[];
+  leader: UserConnectorLeader;
+  expires?: WireDate;
+  approval: UserConnectorApproval;
+}
+
+/** Create an immutable user connector grant, or revoke it by omitting grant. */
+export interface UserConnectorGrantSet {
+  project: string;
+  id: string;
+  revision: number;
+  grant?: UserConnectorGrant;
+}
+
+export interface UserConnectorGrants {
+  revision: number;
+  grants: UserConnectorGrant[];
+  scope?: ProjectDeliveryScope;
+  leader?: UserConnectorLease;
+}
+
+/**
+ * The machine an owner approves to run a user connector for a project, and its machine key. A
+ * caller checks the key against its own lock, never against the relay.
+ */
+export interface UserConnectorLeader {
+  machine: string;
+  key: Base64;
+}
+
+/** The project's current leader machine and generation, as the control plane holds them. */
+export interface UserConnectorLease {
+  machine: string;
+  generation: number;
+  expiresAt: WireDate;
+}
+
+export interface UserConnectorReply {
+  request: string;
+  status: UserConnectorStatus;
+  sealed?: SealedEnvelope;
+  message?: string;
+}
+
+/**
+ * ok has a sealed result. unavailable says the call did not start. unknown says a write may have
+ * run: do not retry it under a new key.
+ */
+export type UserConnectorStatus =
+  | "ok"
+  | "unavailable"
+  | "unknown";
+
+/**
  * The environment part of user settings (#5259): ~/.agents/env, whole, as text, so its comments and
  * order are kept. Written to that file on every machine of the person. Not sealed: the control
  * plane refuses a value that looks like a secret.
@@ -24767,6 +24865,14 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UsageRollupPeriod: { required: ["at", "rows"], optional: [] },
   UsageRollupRow: { required: ["runtime", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds", "folder"], optional: ["charge", "workflow", "estimatedCost", "estimatedTurns", "counts", "limitTokens", "route", "project"] },
   UserAgentConfig: { required: [], optional: ["instructions", "personas", "skills"] },
+  UserConnectorApproval: { required: ["key", "sig"], optional: [] },
+  UserConnectorCall: { required: ["scope", "connector", "grant", "request", "generation", "caller", "leader", "sealed"], optional: [] },
+  UserConnectorGrant: { required: ["id", "scope", "connector", "revision", "owner", "callers", "operations", "leader", "approval"], optional: ["expires"] },
+  UserConnectorGrantSet: { required: ["project", "id", "revision"], optional: ["grant"] },
+  UserConnectorGrants: { required: ["revision", "grants"], optional: ["scope", "leader"] },
+  UserConnectorLeader: { required: ["machine", "key"], optional: [] },
+  UserConnectorLease: { required: ["machine", "generation", "expiresAt"], optional: [] },
+  UserConnectorReply: { required: ["request", "status"], optional: ["sealed", "message"] },
   UserEnvironment: { required: ["text"], optional: [] },
   UserPartHere: { required: ["part", "value"], optional: ["leftOut"] },
   UserPartRequest: { required: ["part"], optional: [] },

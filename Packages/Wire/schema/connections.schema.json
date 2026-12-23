@@ -2693,6 +2693,110 @@
       ],
       "additionalProperties": false
     },
+    "UserConnectorApproval": {
+      "type": "object",
+      "description": "The owner's signature of a user connector grant: one machine key of the owner's lock, and ECDSA P-256 over \"agents-user-connector-grant/1\\n\" and the grant's JSON with no approval.",
+      "properties": {
+        "key": { "$ref": "core.schema.json#/definitions/Base64" },
+        "sig": { "$ref": "core.schema.json#/definitions/Base64" }
+      },
+      "required": ["key", "sig"],
+      "additionalProperties": false
+    },
+    "UserConnectorCall": {
+      "type": "object",
+      "description": "A sealed call to a user connector, as the control plane relays it. The control plane reads the routing members only. The sealed arguments open at the leader. Its associated data binds the scope, connector, grant, request, generation, caller machine and leader machine.",
+      "properties": {
+        "scope": { "$ref": "workflows.schema.json#/definitions/ProjectDeliveryScope" },
+        "connector": { "type": "string" },
+        "grant": { "type": "string" },
+        "request": { "type": "string", "description": "The call ID. A leader takes it once." },
+        "generation": { "type": "integer" },
+        "caller": { "type": "string", "description": "The calling machine's id." },
+        "leader": { "type": "string", "description": "The leader machine's id." },
+        "sealed": { "$ref": "org.schema.json#/definitions/SealedEnvelope" }
+      },
+      "required": ["scope", "connector", "grant", "request", "generation", "caller", "leader", "sealed"],
+      "additionalProperties": false
+    },
+    "UserConnectorGrant": {
+      "type": "object",
+      "description": "An owner-approved grant to call one user connector through the project leader machine. It binds the project, the connector's entry revision on that machine, the callers, the operations and the leader's key. It holds no credential. User connectors serve interactive sessions only.",
+      "properties": {
+        "id": { "type": "string" },
+        "scope": { "$ref": "workflows.schema.json#/definitions/ProjectDeliveryScope" },
+        "connector": { "type": "string" },
+        "revision": { "type": "string", "description": "The digest of the connector's entry on the leader machine. A changed entry needs a new grant." },
+        "owner": { "type": "string" },
+        "callers": { "type": "array", "items": { "type": "string" }, "description": "The people whose interactive sessions may call." },
+        "operations": { "type": "array", "items": { "type": "string" }, "description": "The tool names that may be called." },
+        "leader": { "$ref": "#/definitions/UserConnectorLeader" },
+        "expires": { "$ref": "core.schema.json#/definitions/WireDate" },
+        "approval": { "$ref": "#/definitions/UserConnectorApproval" }
+      },
+      "required": ["id", "scope", "connector", "revision", "owner", "callers", "operations", "leader", "approval"],
+      "additionalProperties": false
+    },
+    "UserConnectorGrantSet": {
+      "type": "object",
+      "description": "Create an immutable user connector grant, or revoke it by omitting grant.",
+      "properties": {
+        "project": { "type": "string" },
+        "id": { "type": "string" },
+        "revision": { "type": "integer" },
+        "grant": { "$ref": "#/definitions/UserConnectorGrant" }
+      },
+      "required": ["project", "id", "revision"],
+      "additionalProperties": false
+    },
+    "UserConnectorGrants": {
+      "type": "object",
+      "properties": {
+        "revision": { "type": "integer" },
+        "grants": { "type": "array", "items": { "$ref": "#/definitions/UserConnectorGrant" } },
+        "scope": { "$ref": "workflows.schema.json#/definitions/ProjectDeliveryScope" },
+        "leader": { "$ref": "#/definitions/UserConnectorLease" }
+      },
+      "required": ["revision", "grants"],
+      "additionalProperties": false
+    },
+    "UserConnectorLeader": {
+      "type": "object",
+      "description": "The machine an owner approves to run a user connector for a project, and its machine key. A caller checks the key against its own lock, never against the relay.",
+      "properties": {
+        "machine": { "type": "string" },
+        "key": { "$ref": "core.schema.json#/definitions/Base64" }
+      },
+      "required": ["machine", "key"],
+      "additionalProperties": false
+    },
+    "UserConnectorLease": {
+      "type": "object",
+      "description": "The project's current leader machine and generation, as the control plane holds them.",
+      "properties": {
+        "machine": { "type": "string" },
+        "generation": { "type": "integer" },
+        "expiresAt": { "$ref": "core.schema.json#/definitions/WireDate" }
+      },
+      "required": ["machine", "generation", "expiresAt"],
+      "additionalProperties": false
+    },
+    "UserConnectorReply": {
+      "type": "object",
+      "properties": {
+        "request": { "type": "string" },
+        "status": { "$ref": "#/definitions/UserConnectorStatus" },
+        "sealed": { "$ref": "org.schema.json#/definitions/SealedEnvelope" },
+        "message": { "type": "string" }
+      },
+      "required": ["request", "status"],
+      "additionalProperties": false
+    },
+    "UserConnectorStatus": {
+      "type": "string",
+      "description": "ok has a sealed result. unavailable says the call did not start. unknown says a write may have run: do not retry it under a new key.",
+      "enum": ["ok", "unavailable", "unknown"]
+    },
     "WebPushKey": {
       "type": "object",
       "description": "clients/webPushKey (#1486): the control plane's VAPID public key, X9.63, base64url without padding, as pushManager.subscribe takes it. None when this control plane sends no Web Push.",

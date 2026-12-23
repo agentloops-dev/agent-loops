@@ -206,10 +206,6 @@ const inviteLifetime = 5 * 60;
 
 const isChangedElsewhere = (error: unknown) => (error as { code?: unknown } | null)?.code === Failure.changedElsewhere;
 
-/** What Start a New Lock asks before it drops the lock (#3493, D4); the Mac and the Remote say the same. */
-export const newLockWords =
-  "Start a new lock? Do this only if you lost every device and your recovery key. Each machine refuses the new lock until you run agentsd lock reset in its shell, and approve it here.";
-
 /** The words of a broken lock. */
 export function brokenWords(device: { forked: boolean; why: string }): string {
   return device.forked ? "The lock changed in a way your devices did not sign." : `Your lock does not check: ${device.why}.`;

@@ -240,6 +240,7 @@ public enum Capability {
     public static let projectsConnectors1 = "projects.connectors/1"
     public static let projectsRepository1 = "projects.repository/1"
     public static let projectsSessions1 = "projects.sessions/1"
+    public static let projectsUserConnectors1 = "projects.user-connectors/1"
     public static let projects1 = "projects/1"
     public static let providersAws1 = "providers.aws/1"
     public static let providersAws2 = "providers.aws/2"
@@ -1105,6 +1106,8 @@ public enum Capability {
         "projects/setConnector": "projects.connectors/1",
         "projects/setRepository": "projects.repository/1",
         "projects/setSlot": "projects/1",
+        "projects/setUserGrant": "projects.user-connectors/1",
+        "projects/userGrants": "projects.user-connectors/1",
         "providers/add": "providers/1",
         "providers/awsConnectCancel": "providers.aws/1",
         "providers/awsConnectCheck": "providers.aws/1",
@@ -1508,6 +1511,7 @@ public enum Capability {
         "policy/setFolder",
         "projects/actionGrants",
         "projects/connectors",
+        "projects/userGrants",
         "requests/answer",
         "requests/drop",
         "requests/list",

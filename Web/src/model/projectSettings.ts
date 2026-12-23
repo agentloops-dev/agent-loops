@@ -5,21 +5,6 @@
 import { markTitle } from "./orgPolicy";
 import type { DiskThresholds, FolderSummary, HelperLimits } from "../protocol/generated";
 
-export const projectSettingsWords = {
-  title: "Project Settings",
-  menuItem: "Project Settings…",
-  folderTitle: "Folder Settings",
-  folderMenuItem: "Folder Settings…",
-  addOnAnotherMachine: "Add on Another Machine…",
-  notConnected: "not connected",
-  noControlPlane: "Connect to a control plane to see the project's folders on your other machines.",
-  removeFromProject: "Remove…",
-  removeHelp: "Remove from Project: give this folder a project of its own",
-  notCommittedNote: "What in this folder's .agents Git ignores. It stays on this machine: the project's other folders do not get it.",
-  notARepository: "This folder is not in a Git repository, so nothing in its .agents is committed.",
-  nothingIgnored: "Git ignores nothing in this folder's .agents.",
-} as const;
-
 /** Remove from Project…'s question (#3448): the folder gets a project of its own. */
 export function removeQuestion(path: string): string {
   return `Remove ${path} from this project?\n\nIt gets a project of its own, named after it. Its sessions stay with it. `
@@ -44,7 +29,6 @@ export const projectPanes = [
   { id: "policy", title: "Policy" },
   { id: "agentConfiguration", title: "Agent Configuration" },
 ] as const;
-export type ProjectPane = (typeof projectPanes)[number]["id"];
 
 /** The panes of Folder Settings. */
 export const folderPanes = [
@@ -52,7 +36,6 @@ export const folderPanes = [
   { id: "diskSpace", title: "Disk Space" },
   { id: "notCommitted", title: "Not Committed" },
 ] as const;
-export type FolderPane = (typeof folderPanes)[number]["id"];
 
 /** Under each Project Settings pane: which folder keeps them, and what to do so the other folders get them. */
 export function writtenIn(path: string, machine: string): string {
@@ -60,8 +43,6 @@ export function writtenIn(path: string, machine: string): string {
 }
 
 export const helperDefaults = { notArchived: 5, agentsMayArchive: true, archiveWhenMerged: true } as const;
-/** DiskThresholds' defaults: each line a percent of the disk, so one setting fits a laptop and a server. */
-export const diskDefaults = { lowPercent: 10, criticalPercent: 1, lowChoices: [5, 10, 20, 30, 50], criticalChoices: [1, 2, 5, 10] } as const;
 
 export function sessionLimit(summary: FolderSummary): number | undefined {
   if (summary.projectLimits) return summary.projectLimits.total;

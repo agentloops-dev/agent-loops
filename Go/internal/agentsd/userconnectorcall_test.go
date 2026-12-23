@@ -1,0 +1,258 @@
+package agentsd
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"encoding/json"
+	"errors"
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/machinelock"
+	"github.com/agentloops-dev/agent-loops/Go/internal/userconnector"
+	"github.com/agentloops-dev/agent-loops/Go/wire"
+)
+
+// #10232: the leader (h-1) runs a sealed call of the owner's session on h-2 only under a current
+// grant, and the result goes back sealed to the caller.
+type userCallRig struct {
+	d      *Daemon
+	phone  *ecdsa.PrivateKey
+	peer   *ecdsa.PrivateKey
+	state  *machinelock.State
+	mu     sync.Mutex
+	grants wire.UserConnectorGrants
+	ran    atomic.Int32
+	scope  wire.ProjectDeliveryScope
+}
+
+func newUserCallRig(t *testing.T) *userCallRig {
+	t.Helper()
+	d, phone, peer, state := lockedMachine(t)
+	t.Cleanup(d.Shutdown)
+	r := &userCallRig{d: d, phone: phone, peer: peer, state: state, scope: wire.ProjectDeliveryScope{OrganisationId: "org", ProjectId: "p1"}}
+	signer, err := d.machineSigner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant := wire.UserConnectorGrant{ID: "g1", Scope: r.scope, Connector: "mail", Revision: "d1", Owner: "sam", Callers: []string{"sam"},
+		Operations: []string{"send"}, Leader: wire.UserConnectorLeader{Machine: "h-1", Key: machinelock.PublicKey(signer)}}
+	if err := userconnector.SignGrant(phone, &grant); err != nil {
+		t.Fatal(err)
+	}
+	r.grants = wire.UserConnectorGrants{Revision: 1, Grants: []wire.UserConnectorGrant{grant}, Scope: &r.scope,
+		Leader: &wire.UserConnectorLease{Machine: "h-1", Generation: 7}}
+	d.SetControlAsk(askControl(func(_ context.Context, method string, _ any) (json.RawMessage, error) {
+		if method != wire.CallProjectsUserGrants.Name {
+			return nil, errors.New("not here")
+		}
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return json.Marshal(r.grants)
+	}))
+	d.userCalls.revision = func(string) string { return "d1" }
+	d.userCalls.run = func(_ context.Context, _, tool string, _ json.RawMessage) (json.RawMessage, bool, error) {
+		r.ran.Add(1)
+		return json.RawMessage(`{"content":[{"type":"text","text":"sent via ` + tool + `"}]}`), true, nil
+	}
+	return r
+}
+
+func (r *userCallRig) call(t *testing.T, request string, mutate func(*wire.UserConnectorCall, *userconnector.Body)) (wire.UserConnectorCall, wire.UserConnectorReply) {
+	t.Helper()
+	call := wire.UserConnectorCall{Scope: r.scope, Connector: "mail", Grant: "g1", Request: request, Generation: 7, Caller: "h-2", Leader: "h-1"}
+	body := userconnector.Body{Tool: "send", Arguments: json.RawMessage(`{"to":"x"}`), Person: "sam", Kind: userconnector.SessionKind, Session: "s1", At: time.Now().Unix()}
+	if mutate != nil {
+		mutate(&call, &body)
+	}
+	leader := memberOf(t, r.state, "h-1")
+	if err := userconnector.SealCall(r.peer, leader.SealingKey, &call, &body); err != nil {
+		t.Fatal(err)
+	}
+	reply := r.d.leaderUserCall(t.Context(), &call)
+	return call, reply
+}
+
+func TestTheLeaderRunsAnOwnersCallAndSealsTheResultToTheCaller(t *testing.T) {
+	r := newUserCallRig(t)
+	call, reply := r.call(t, "r1", nil)
+	if reply.Status != wire.UserConnectorStatusOk || reply.Sealed == nil || r.ran.Load() != 1 {
+		t.Fatalf("%+v, ran %d", reply, r.ran.Load())
+	}
+	grant := r.grants.Grants[0]
+	result, err := userconnector.OpenResult(r.state, rawKey(r.peer), &call, &grant, &reply)
+	if err != nil || string(result.Content) == "" {
+		t.Fatalf("%+v %v", result, err)
+	}
+	// The same call ID is taken once.
+	if _, again := r.call(t, "r1", nil); again.Status != wire.UserConnectorStatusUnavailable || r.ran.Load() != 1 {
+		t.Fatalf("a repeated call ID ran: %+v", again)
+	}
+}
+
+func TestTheLeaderRunsNothingNoCurrentGrantCovers(t *testing.T) {
+	r := newUserCallRig(t)
+	cases := map[string]func(*wire.UserConnectorCall, *userconnector.Body){
+		"another tool":      func(_ *wire.UserConnectorCall, b *userconnector.Body) { b.Tool = "delete" },
+		"a workflow":        func(_ *wire.UserConnectorCall, b *userconnector.Body) { b.Kind = "workflow" },
+		"another person":    func(_ *wire.UserConnectorCall, b *userconnector.Body) { b.Person = "kim" },
+		"an old generation": func(c *wire.UserConnectorCall, _ *userconnector.Body) { c.Generation = 6 },
+		"another project":   func(c *wire.UserConnectorCall, _ *userconnector.Body) { c.Scope.ProjectId = "p2" },
+		"another connector": func(c *wire.UserConnectorCall, _ *userconnector.Body) { c.Connector = "chat" },
+		"a stale call":      func(_ *wire.UserConnectorCall, b *userconnector.Body) { b.At = time.Now().Add(-time.Hour).Unix() },
+		"another leader":    func(c *wire.UserConnectorCall, _ *userconnector.Body) { c.Leader = "h-2" },
+	}
+	n := 0
+	for name, mutate := range cases {
+		n++
+		if _, reply := r.call(t, "x"+strconv.Itoa(n), mutate); reply.Status != wire.UserConnectorStatusUnavailable {
+			t.Errorf("%s: %+v", name, reply)
+		}
+	}
+	// A replacement leader: the control plane names another machine, or the grant names another key.
+	r.mu.Lock()
+	r.grants.Leader.Machine = "h-2"
+	r.mu.Unlock()
+	if _, reply := r.call(t, "moved", nil); reply.Status != wire.UserConnectorStatusUnavailable {
+		t.Errorf("a leader that is not this machine ran: %+v", reply)
+	}
+	r.mu.Lock()
+	r.grants.Leader.Machine = "h-1"
+	r.grants.Grants[0].Leader.Key = machinelock.PublicKey(r.peer)
+	r.mu.Unlock()
+	if _, reply := r.call(t, "rekeyed", nil); reply.Status != wire.UserConnectorStatusUnavailable {
+		t.Errorf("a grant for another leader key ran: %+v", reply)
+	}
+	if r.ran.Load() != 0 {
+		t.Fatalf("%d refused calls ran", r.ran.Load())
+	}
+}
+
+func TestARevokedGrantStopsAQueuedCall(t *testing.T) {
+	r := newUserCallRig(t)
+	hold := make(chan struct{})
+	started := make(chan struct{}, userCallRunning)
+	r.d.userCalls.run = func(ctx context.Context, _, _ string, _ json.RawMessage) (json.RawMessage, bool, error) {
+		r.ran.Add(1)
+		started <- struct{}{}
+		select {
+		case <-hold:
+		case <-ctx.Done():
+		}
+		return json.RawMessage(`{}`), true, nil
+	}
+	var wg sync.WaitGroup
+	for i := range userCallRunning {
+		wg.Go(func() { r.call(t, "run"+strconv.Itoa(i), nil) })
+	}
+	for range userCallRunning {
+		<-started
+	}
+	queued := make(chan wire.UserConnectorReply, 1)
+	go func() { _, reply := r.call(t, "queued", nil); queued <- reply }()
+	// The call waits for a place; the owner revokes; a place is given up.
+	waitFor(t, "the call to wait for a place", func() bool {
+		r.d.userCalls.mu.Lock()
+		defer r.d.userCalls.mu.Unlock()
+		return r.d.userCalls.waiting == 1
+	})
+	r.mu.Lock()
+	r.grants.Grants, r.grants.Revision = nil, 2
+	r.mu.Unlock()
+	close(hold)
+	if reply := <-queued; reply.Status != wire.UserConnectorStatusUnavailable {
+		t.Fatalf("a call queued over a revocation ran: %+v", reply)
+	}
+	wg.Wait()
+	if int(r.ran.Load()) != userCallRunning {
+		t.Fatalf("%d calls ran, want %d", r.ran.Load(), userCallRunning)
+	}
+}
+
+func TestAWriteThatStartedAndTimedOutIsUnknownNotUnavailable(t *testing.T) {
+	r := newUserCallRig(t)
+	r.d.userCalls.run = func(context.Context, string, string, json.RawMessage) (json.RawMessage, bool, error) {
+		return nil, true, errors.New("mail did not answer in time")
+	}
+	_, reply := r.call(t, "slow", nil)
+	if reply.Status != wire.UserConnectorStatusUnknown || reply.Sealed != nil {
+		t.Fatalf("%+v", reply)
+	}
+	r.d.userCalls.run = func(context.Context, string, string, json.RawMessage) (json.RawMessage, bool, error) {
+		return nil, false, errors.New("mail is not set up")
+	}
+	if _, reply := r.call(t, "never", nil); reply.Status != wire.UserConnectorStatusUnavailable {
+		t.Fatalf("%+v", reply)
+	}
+}
+
+// The calling side: h-2 calls through a relay that plays the leader h-1.
+func TestTheCallerChecksTheGrantTheLeaderAndTheResult(t *testing.T) {
+	r := newUserCallRig(t)
+	d := r.d // the daemon is h-1; it plays the caller here with h-2 the approved leader.
+	peerKey := machinelock.PublicKey(r.peer)
+	grant := wire.UserConnectorGrant{ID: "g2", Scope: r.scope, Connector: "mail", Revision: "d1", Owner: "sam", Callers: []string{"sam"},
+		Operations: []string{"send"}, Leader: wire.UserConnectorLeader{Machine: "h-2", Key: peerKey}}
+	if err := userconnector.SignGrant(r.phone, &grant); err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	r.grants.Grants = []wire.UserConnectorGrant{grant}
+	r.grants.Leader = &wire.UserConnectorLease{Machine: "h-2", Generation: 3}
+	r.mu.Unlock()
+	leader := func(_ context.Context, call *wire.UserConnectorCall) (wire.UserConnectorReply, error) {
+		body, _, err := userconnector.OpenCall(r.state, rawKey(r.peer), call)
+		if err != nil || body.Tool != "send" || call.Generation != 3 || call.Leader != "h-2" {
+			t.Errorf("the leader got %+v, %v", call, err)
+		}
+		caller := memberOf(t, r.state, call.Caller)
+		sealed, err := userconnector.SealResult(r.peer, caller.SealingKey, call, &userconnector.Result{Content: json.RawMessage(`"done"`)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return wire.UserConnectorReply{Request: call.Request, Status: wire.UserConnectorStatusOk, Sealed: &sealed}, nil
+	}
+	out, err := d.callUserConnector(t.Context(), r.scope, "mail", "s1", "send", json.RawMessage(`{}`), leader)
+	if err != nil || out.Status != wire.UserConnectorStatusOk || string(out.Result.Content) != `"done"` {
+		t.Fatalf("%+v %v", out, err)
+	}
+	// A relay that answers with a result of its own, signed by no approved leader.
+	forged := func(_ context.Context, call *wire.UserConnectorCall) (wire.UserConnectorReply, error) {
+		stranger, _ := machinelock.NewKey()
+		sealed, _ := userconnector.SealResult(stranger, memberOf(t, r.state, call.Caller).SealingKey, call, &userconnector.Result{Content: json.RawMessage(`"made up"`)})
+		return wire.UserConnectorReply{Request: call.Request, Status: wire.UserConnectorStatusOk, Sealed: &sealed}, nil
+	}
+	if out, err := d.callUserConnector(t.Context(), r.scope, "mail", "s1", "send", nil, forged); err != nil || out.Result != nil || out.Status != wire.UserConnectorStatusUnknown {
+		t.Fatalf("a made-up result was taken: %+v %v", out, err)
+	}
+	// No answer: the outcome is unknown, never a retry.
+	silent := func(context.Context, *wire.UserConnectorCall) (wire.UserConnectorReply, error) {
+		return wire.UserConnectorReply{}, context.DeadlineExceeded
+	}
+	if out, err := d.callUserConnector(t.Context(), r.scope, "mail", "s1", "send", nil, silent); err != nil || out.Status != wire.UserConnectorStatusUnknown || out.Request == "" {
+		t.Fatalf("%+v %v", out, err)
+	}
+	// A grant that names a leader key the lock does not bear out, a tool it does not list, or no leader.
+	for name, change := range map[string]func(){
+		"a key the lock does not name": func() { r.grants.Grants[0].Leader.Key = machinelock.PublicKey(r.phone) },
+		"another leader machine":       func() { r.grants.Leader.Machine = "h-1" },
+		"no leader":                    func() { r.grants.Leader = nil },
+	} {
+		r.mu.Lock()
+		saved, savedLeader := r.grants.Grants[0], r.grants.Leader
+		change()
+		r.mu.Unlock()
+		if _, err := d.callUserConnector(t.Context(), r.scope, "mail", "s1", "send", nil, leader); err == nil {
+			t.Errorf("%s: the call went", name)
+		}
+		r.mu.Lock()
+		r.grants.Grants[0], r.grants.Leader = saved, savedLeader
+		r.mu.Unlock()
+	}
+	if _, err := d.callUserConnector(t.Context(), r.scope, "mail", "s1", "delete", nil, leader); err == nil {
+		t.Error("a tool the grant does not list went")
+	}
+}
