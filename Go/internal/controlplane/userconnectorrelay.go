@@ -67,7 +67,7 @@ func (s *Service) leaderCall(ctx context.Context, host string, relay *wire.UserC
 	if reply == nil {
 		// It may have gone out. The relay does not send it again.
 		msg := "The leader machine did not answer in time, so the tool may have run. Do not send it again under a new key."
-		return wire.UserConnectorReply{Request: call.Request, Status: wire.UserConnectorStatusUnknown, Message: &msg}, nil
+		return wire.UserConnectorReply{Request: call.Request, Status: wire.UserConnectorStatusUnknown, Message: &msg}, nil //nolint:nilerr // the call went out: the outcome is unknown, which is an answer
 	}
 	if len(reply.Error) > 0 {
 		var refusal RPCError
@@ -78,7 +78,7 @@ func (s *Service) leaderCall(ctx context.Context, host string, relay *wire.UserC
 	var answer wire.UserConnectorReply
 	if err := json.Unmarshal(reply.Result, &answer); err != nil || answer.Request != call.Request {
 		msg := "The leader machine's answer did not read, so the tool may have run."
-		return wire.UserConnectorReply{Request: call.Request, Status: wire.UserConnectorStatusUnknown, Message: &msg}, nil
+		return wire.UserConnectorReply{Request: call.Request, Status: wire.UserConnectorStatusUnknown, Message: &msg}, nil //nolint:nilerr // the call went out: the outcome is unknown, which is an answer
 	}
 	return answer, nil
 }

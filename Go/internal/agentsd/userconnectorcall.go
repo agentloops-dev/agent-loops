@@ -411,7 +411,7 @@ func (d *Daemon) relayUserCall(ctx context.Context, call *wire.UserConnectorCall
 	}
 	signer, err := d.machineSigner()
 	if err != nil {
-		return unavailable(call, "This machine has no key to sign the call with."), nil
+		return unavailable(call, "This machine has no key to sign the call with."), nil //nolint:nilerr // a refusal before the call goes out is an answer: nothing started
 	}
 	text, err := json.Marshal(call)
 	if err != nil {
@@ -419,7 +419,7 @@ func (d *Daemon) relayUserCall(ctx context.Context, call *wire.UserConnectorCall
 	}
 	sig, err := machinelock.SignRequest(signer, call.Leader, wire.CallProjectsLeaderUserCall.Name, text, time.Now())
 	if err != nil {
-		return unavailable(call, "The call could not be signed: "+err.Error()), nil
+		return unavailable(call, "The call could not be signed: "+err.Error()), nil //nolint:nilerr // a refusal before the call goes out is an answer: nothing started
 	}
 	relay := wire.UserConnectorRelay{Deliver: wire.LockDelivery{Method: wire.CallProjectsLeaderUserCall.Name, Params: string(text), Lock: sig}}
 	raw, err := (*ask)(ctx, wire.CallProjectsLeaderCall.Name, relay)
