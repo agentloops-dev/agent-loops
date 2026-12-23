@@ -537,7 +537,7 @@ func (d *Daemon) sealedUserCall(ctx context.Context, scope wire.ProjectDeliveryS
 		g := &grants.Grants[i]
 		if g.Leader.Machine == grants.Leader.Machine && userconnector.CheckGrant(state, g, now) == nil &&
 			g.Scope == scope && g.Connector == connector && g.Owner == state.Person && contains(g.Callers, state.Person) &&
-			(what.list && (what.grant == "" || g.ID == what.grant) || !what.list && contains(g.Operations, tool)) {
+			(what.list && (what.grant == "" || g.ID == what.grant) || !what.list && contains(g.Operations, tool) && userconnector.DestinationsCover(g.Destinations, arguments)) {
 			grant = g
 			break
 		}

@@ -325,7 +325,7 @@ func (c *LeaderCheck) Admit(call *wire.UserConnectorCall, body *Body, revision s
 		g := &c.Grants[i]
 		covers := CoversList(g, call.Scope, call.Connector, revision, body.Person)
 		if covers && !body.List {
-			covers = slices.Contains(g.Operations, body.Tool)
+			covers = slices.Contains(g.Operations, body.Tool) && DestinationsCover(g.Destinations, body.Arguments)
 		}
 		if g.ID != call.Grant || !covers ||
 			g.Leader.Machine != c.Machine || !bytes.Equal(g.Leader.Key, c.Key) || g.Owner != c.State.Person {
