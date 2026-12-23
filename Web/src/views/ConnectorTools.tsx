@@ -8,7 +8,7 @@ import type {
   ConnectorActionDestination, ConnectorActionGrant, ConnectorActionGrants, ConnectorToolLevel, MCPToolsAnswer, UserConnectorGrants,
 } from "../protocol/generated";
 import {
-  byDefault, capped, defaultToolLevel, eachTool, noTools, toolLevelHelp, toolLevels, toolLevelTitle, userGrantLine, userGrantRefusal, userGrantsTitle, writesChip, writesTitle,
+  byDefault, capped, defaultToolLevel, eachTool, noTools, toolLevelHelp, toolLevels, toolLevelTitle, userGrantLine, userGrantRefusal, userGrantsTitle, userRefusalLine, userRefusalsTitle, writesChip, writesTitle,
 } from "../model/connectorTools";
 
 const projectActions = [
@@ -99,7 +99,7 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
     return () => { active = false; };
   }, [store, project, sourceRevision]);
   const destinations = answer?.destinations ?? [];
-  if (!answer?.scope || !answer.person || (destinations.length === 0 && answer.grants.length === 0 && !userGrants?.grants.length)) {
+  if (!answer?.scope || !answer.person || (destinations.length === 0 && answer.grants.length === 0 && !userGrants?.grants.length && !userGrants?.refusals?.length)) {
     const problem = failure ?? readFailure;
     return problem ? <p class="small failure" role="alert">{problem}</p> : null;
   }
@@ -195,6 +195,14 @@ export function ProjectConnectorGrants({ store, project, sourceRevision }: { sto
               </div>
             );
           })}
+        </div>
+      </>}
+      {userGrants?.refusals && userGrants.refusals.length > 0 && <>
+        <h2 class="setup-heading">{userRefusalsTitle}</h2>
+        <div class="setup-card">
+          {userGrants.refusals.slice(0, 10).map((refusal, index) => (
+            <div key={index} class="setup-row"><p class="quiet small">{userRefusalLine(refusal)}</p></div>
+          ))}
         </div>
       </>}
       <h2 class="setup-heading">Project action grants</h2>

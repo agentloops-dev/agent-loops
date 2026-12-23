@@ -645,11 +645,22 @@ extension DaemonAPI {
         public let generation: Int64
     }
 
-    /// `projects/userGrants`: the owner's user connector grants and the leader now.
+    /// One call the project leader refused (#10276). It has a reason only, no arguments or results.
+    public struct UserConnectorRefusal: Codable, Sendable, Identifiable {
+        public let at: Date
+        public let connector: String
+        public let tool: String?
+        public let reason: String
+        public var id: String { "\(at.timeIntervalSince1970)|\(connector)|\(tool ?? "")|\(reason)" }
+    }
+
+    /// `projects/userGrants`: the owner's user connector grants, the leader now, and the calls it
+    /// refused lately (newest first, at most 64, none older than 90 days).
     public struct UserConnectorGrants: Codable, Sendable {
         public let revision: Int64
         public let grants: [UserConnectorGrant]
         public let leader: UserConnectorLease?
+        public let refusals: [UserConnectorRefusal]?
     }
 
     public struct ConnectorActionGrantSet: Codable, Sendable {

@@ -1739,6 +1739,13 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 	case wire.CallBusProjectLease.Name, wire.CallBusProjectPolls.Name, wire.CallBusProjectCommit.Name,
 		wire.CallBusProjectSubscribe.Name, wire.CallWorkflowsSyncProjectEvents.Name:
 		return m.hostProjectEvents(ctx, host, method, params)
+	case wire.CallProjectsRecordUserRefusal.Name:
+		// The project leader says it refused a call to a user connector (#10276).
+		request, err := require[wire.UserConnectorRefusalSet](params, "UserConnectorRefusalSet")
+		if err != nil {
+			return nil, err
+		}
+		return wire.Empty{}, m.s.recordUserConnectorRefusal(ctx, host, &request)
 	case wire.CallBusLease.Name:
 		// Producer leases (#4731): which machine polls each server's poll.
 		lease, err := require[wire.BusLease](params, "BusLease")

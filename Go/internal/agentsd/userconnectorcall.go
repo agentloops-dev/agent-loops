@@ -56,6 +56,8 @@ type userCallState struct {
 	run func(ctx context.Context, connector, tool string, arguments json.RawMessage) (result json.RawMessage, started bool, err error)
 	// revision is the digest of a connector's entry here. The default reads the owner's mcp.json.
 	revision func(connector string) string
+	// record tells the control plane a call was refused. The default asks it over the control link.
+	record func(ctx context.Context, set *wire.UserConnectorRefusalSet) error
 }
 
 func (s *userCallState) gate() chan struct{} {
@@ -164,6 +166,7 @@ func (d *Daemon) userCallStart(ctx context.Context, state *machinelock.State, me
 	}
 	if grants.Leader == nil || grants.Leader.Machine != me {
 		release()
+		d.recordUserRefusal(ctx, call, body, wire.UserConnectorRefusalReasonWrongLeader)
 		return nil, "This machine is not the project leader."
 	}
 	check := userconnector.LeaderCheck{State: state, Grants: grants.Grants, Machine: me, Generation: grants.Leader.Generation, Now: time.Now()}
@@ -177,6 +180,7 @@ func (d *Daemon) userCallStart(ctx context.Context, state *machinelock.State, me
 	}
 	if _, err := check.Admit(call, body, revision); err != nil {
 		release()
+		d.recordUserRefusal(ctx, call, body, userRefusalReason(err, grants.Grants, call, body, time.Now()))
 		return nil, err.Error()
 	}
 	// The ID is used last, so a refused call does not use it up.
@@ -185,6 +189,50 @@ func (d *Daemon) userCallStart(ctx context.Context, state *machinelock.State, me
 		return nil, userconnector.ErrReplayed.Error()
 	}
 	return release, ""
+}
+
+// userRefusalReason names why Admit refused a call, for the record the clients show (#10276).
+func userRefusalReason(err error, grants []wire.UserConnectorGrant, call *wire.UserConnectorCall, body *userconnector.Body, now time.Time) wire.UserConnectorRefusalReason {
+	switch {
+	case errors.Is(err, userconnector.ErrGeneration):
+		return wire.UserConnectorRefusalReasonWrongLeader
+	case errors.Is(err, userconnector.ErrGrant):
+		for i := range grants {
+			g := &grants[i]
+			if g.ID != call.Grant {
+				continue
+			}
+			switch {
+			case g.Expires != nil && !now.Before(g.Expires.Time()):
+				return wire.UserConnectorRefusalReasonEnded
+			case !contains(g.Callers, body.Person) || !contains(g.Operations, body.Tool):
+				return wire.UserConnectorRefusalReasonNotAllowed
+			}
+		}
+		return wire.UserConnectorRefusalReasonNoGrant
+	default:
+		return wire.UserConnectorRefusalReasonOther
+	}
+}
+
+// recordUserRefusal tells the control plane why the leader refused a call. It is best effort: a
+// refusal that cannot be recorded is still a refusal, so a failure only goes to the log. The
+// record holds the reason, connector and tool, never the arguments.
+func (d *Daemon) recordUserRefusal(ctx context.Context, call *wire.UserConnectorCall, body *userconnector.Body, reason wire.UserConnectorRefusalReason) {
+	set := wire.UserConnectorRefusalSet{Project: call.Scope.ProjectId, Connector: call.Connector, Reason: reason}
+	if body != nil && body.Tool != "" {
+		set.Tool = &body.Tool
+	}
+	record := d.userCalls.record
+	if record == nil {
+		record = func(ctx context.Context, set *wire.UserConnectorRefusalSet) error {
+			_, err := projectPollAsk[wire.Empty](ctx, d, wire.CallProjectsRecordUserRefusal.Name, set)
+			return err
+		}
+	}
+	if err := record(ctx, &set); err != nil {
+		log.Printf("user connector: a refusal of %s was not recorded: %v", call.Request, err)
+	}
 }
 
 func (d *Daemon) runUserCall(ctx context.Context, call *wire.UserConnectorCall, body *userconnector.Body) (started bool, result json.RawMessage, err error) {

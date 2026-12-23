@@ -859,6 +859,7 @@ var CallProjectsCheckAction = Method[ConnectorActionCheck, ConnectorToolLevel]{"
 var CallProjectsConnectors = Method[ProjectScope, ProjectConnectors]{"projects/connectors"}
 var CallProjectsJoined = Method[ProjectsJoined, MachineProjects]{"projects/joined"}
 var CallProjectsList = Method[Empty, ProjectList]{"projects/list"}
+var CallProjectsRecordUserRefusal = Method[UserConnectorRefusalSet, Empty]{"projects/recordUserRefusal"}
 var CallProjectsRemove = Method[ProjectRequest, Empty]{"projects/remove"}
 var CallProjectsSessions = Method[ProjectSessionsRequest, ProjectSessions]{"projects/sessions"}
 var CallProjectsSet = Method[ProjectSet, Project]{"projects/set"}

@@ -2755,7 +2755,8 @@
         "revision": { "type": "integer" },
         "grants": { "type": "array", "items": { "$ref": "#/definitions/UserConnectorGrant" } },
         "scope": { "$ref": "workflows.schema.json#/definitions/ProjectDeliveryScope" },
-        "leader": { "$ref": "#/definitions/UserConnectorLease" }
+        "leader": { "$ref": "#/definitions/UserConnectorLease" },
+        "refusals": { "type": "array", "description": "Why the leader refused calls lately, newest first. At most 64, none older than 90 days. Reasons only: no arguments, results or session names.", "items": { "$ref": "#/definitions/UserConnectorRefusal" } }
       },
       "required": ["revision", "grants"],
       "additionalProperties": false
@@ -2779,6 +2780,35 @@
         "expiresAt": { "$ref": "core.schema.json#/definitions/WireDate" }
       },
       "required": ["machine", "generation", "expiresAt"],
+      "additionalProperties": false
+    },
+    "UserConnectorRefusal": {
+      "type": "object",
+      "description": "One call the project leader refused (#10276): when, which connector and tool, and the reason. It keeps no arguments, results or session.",
+      "properties": {
+        "at": { "$ref": "core.schema.json#/definitions/WireDate" },
+        "connector": { "type": "string" },
+        "tool": { "type": "string" },
+        "reason": { "$ref": "#/definitions/UserConnectorRefusalReason" }
+      },
+      "required": ["at", "connector", "reason"],
+      "additionalProperties": false
+    },
+    "UserConnectorRefusalReason": {
+      "type": "string",
+      "description": "ended: the grant ended. wrong-leader: this machine is not the leader, or the call is for another leader generation. not-allowed: the grant does not cover the caller or the tool. no-grant: no grant covers the call. other: the call was old, replayed or not from an interactive session.",
+      "enum": ["ended", "wrong-leader", "not-allowed", "no-grant", "other"]
+    },
+    "UserConnectorRefusalSet": {
+      "type": "object",
+      "description": "From the leader machine: record a refused call (#10276).",
+      "properties": {
+        "project": { "type": "string" },
+        "connector": { "type": "string" },
+        "tool": { "type": "string" },
+        "reason": { "$ref": "#/definitions/UserConnectorRefusalReason" }
+      },
+      "required": ["project", "connector", "reason"],
       "additionalProperties": false
     },
     "UserConnectorReply": {

@@ -1,6 +1,7 @@
 package controlplane
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -72,5 +73,33 @@ func TestAUserConnectorGrantIsRevokedAndTheRevisionMovesOnEveryChange(t *testing
 	project.Events = &state
 	if got := s.userConnectorGrants(project); got.Leader != nil {
 		t.Fatalf("an ended lease has a leader: %+v", got.Leader)
+	}
+}
+
+func TestRefusedUserCallsKeepTheNewestAndNothingOlderThanNinetyDays(t *testing.T) {
+	t.Parallel()
+	s, project, _ := userGrantFixture()
+	now := s.now()
+	old := wire.UserConnectorRefusal{At: wire.DateOf(now.Add(-91 * 24 * time.Hour)), Connector: "mail", Reason: wire.UserConnectorRefusalReasonEnded}
+	state := *project.Events
+	state.UserRefusals = []wire.UserConnectorRefusal{old}
+	project.Events = &state
+	for range userRefusalsMost + 10 {
+		project = withUserRefusal(project, now, &wire.UserConnectorRefusalSet{Project: "project", Connector: "mail", Tool: new("send"),
+			Reason: wire.UserConnectorRefusalReasonNotAllowed})
+	}
+	if got := len(project.Events.UserRefusals); got != userRefusalsMost {
+		t.Fatalf("%d refusals kept, want %d", got, userRefusalsMost)
+	}
+	answer := s.userConnectorGrants(project)
+	if len(answer.Refusals) != userRefusalsMost || answer.Refusals[0].Reason != wire.UserConnectorRefusalReasonNotAllowed {
+		t.Fatalf("%+v", answer.Refusals)
+	}
+	// A later read drops what has aged out, even when no new refusal came.
+	state = *project.Events
+	state.UserRefusals = append(slices.Clone(state.UserRefusals), old)
+	project.Events = &state
+	if got := len(s.userConnectorGrants(project).Refusals); got != userRefusalsMost {
+		t.Fatalf("a 91-day-old refusal was shown: %d", got)
 	}
 }

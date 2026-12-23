@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./load.mjs";
 
-const { byDefault, capped, defaultToolLevel, toolLevelOrder, toolLevelTitle, userGrantLine, userGrantRefusal } = await load("src/model/connectorTools.ts");
+const { byDefault, capped, defaultToolLevel, toolLevelOrder, toolLevelTitle, userGrantLine, userGrantRefusal, userRefusalLine } = await load("src/model/connectorTools.ts");
 
 test("a tool's default is Ask when it writes and Allow when it reads, never under a cap (#4099)", () => {
   assert.equal(defaultToolLevel({ name: "a", writes: true, level: "ask" }, undefined), "ask");
@@ -28,4 +28,11 @@ test("a user connector grant says who may call and why it is refused now (#10233
   assert.match(userGrantRefusal(grant, { grants: [grant], leader: { machine: "m2" } }, now), /another machine leads/);
   const ended = { ...grant, expires: (Date.parse("2026-12-01T00:00:00Z") - Date.parse("2001-01-01T00:00:00Z")) / 1000 };
   assert.match(userGrantRefusal(ended, { grants: [ended], leader: { machine: "m1" } }, now), /has ended/);
+});
+
+test("a refused call says why in plain words (#10276)", () => {
+  const at = (Date.parse("2026-12-01T12:00:00Z") - Date.parse("2001-01-01T00:00:00Z")) / 1000;
+  assert.equal(userRefusalLine({ at, connector: "notes", tool: "read", reason: "ended" }), "2026-12-01 · notes · read · The grant had ended.");
+  assert.match(userRefusalLine({ at, connector: "notes", reason: "wrong-leader" }), /^2026-12-01 · notes · This machine was not the project leader/);
+  assert.match(userRefusalLine({ at, connector: "notes", reason: "other" }), /not from a chat session/);
 });

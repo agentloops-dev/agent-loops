@@ -21610,6 +21610,9 @@ type UserConnectorGrants struct {
 	Scope *ProjectDeliveryScope `json:"scope,omitzero"`
 
 	Leader *UserConnectorLease `json:"leader,omitzero"`
+
+	// Why the leader refused calls lately, newest first. At most 64, none older than 90 days. Reasons only: no arguments, results or session names.
+	Refusals []UserConnectorRefusal `json:"refusals,omitzero"`
 }
 
 // The machine an owner approves to run a user connector for a project, and its machine key. A caller checks the key against its own lock, never against the relay.
@@ -21626,6 +21629,37 @@ type UserConnectorLease struct {
 	Generation int64 `json:"generation"`
 
 	ExpiresAt Date `json:"expiresAt"`
+}
+
+// One call the project leader refused (#10276): when, which connector and tool, and the reason. It keeps no arguments, results or session.
+type UserConnectorRefusal struct {
+	At Date `json:"at"`
+
+	Connector string `json:"connector"`
+
+	Tool *string `json:"tool,omitzero"`
+
+	Reason UserConnectorRefusalReason `json:"reason"`
+}
+
+// ended: the grant ended. wrong-leader: this machine is not the leader, or the call is for another leader generation. not-allowed: the grant does not cover the caller or the tool. no-grant: no grant covers the call. other: the call was old, replayed or not from an interactive session.
+type UserConnectorRefusalReason string
+
+const UserConnectorRefusalReasonEnded UserConnectorRefusalReason = "ended"
+const UserConnectorRefusalReasonWrongLeader UserConnectorRefusalReason = "wrong-leader"
+const UserConnectorRefusalReasonNotAllowed UserConnectorRefusalReason = "not-allowed"
+const UserConnectorRefusalReasonNoGrant UserConnectorRefusalReason = "no-grant"
+const UserConnectorRefusalReasonOther UserConnectorRefusalReason = "other"
+
+// From the leader machine: record a refused call (#10276).
+type UserConnectorRefusalSet struct {
+	Project string `json:"project"`
+
+	Connector string `json:"connector"`
+
+	Tool *string `json:"tool,omitzero"`
+
+	Reason UserConnectorRefusalReason `json:"reason"`
 }
 
 type UserConnectorReply struct {
