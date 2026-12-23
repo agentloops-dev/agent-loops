@@ -12,7 +12,7 @@ import { macHostNoticeDetail, macHostNoticeTitle } from "../model/macHostNotice"
 import { Capability } from "../protocol/capabilities.generated";
 import { queryMatches, type SessionQuery } from "../model/sessionSearch";
 import { orderedFolders } from "../model/sidebar";
-import { pickChoices, pickProject, projectPickWords, wireProject } from "../model/projectPick";
+import { inProject, pickChoices, wireProject } from "../model/projectPick";
 export { orderedFolders };
 import { groupLabel, newSessionFolder, pinnedSessions, pinnedWorkflows, connectorsPlace, folderSessions, projectGroups, rememberedFolder, rememberFolder, sharedProjects, smartAgents, smartApprovals, type FolderKey, type ProjectGroup } from "../model/sidebar";
 import { pageReadAt } from "../model/lastUpdate";
@@ -122,7 +122,6 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
   const every = orderedFolders(store.hosts.value, store.folders.value, store.macHostID.value);
   // Every project's folders (#10250), as the Mac's one sidebar: the project filter never filters it.
   const choices = pickChoices(every);
-  const shown = store.shownProject.value;
   const folders = held ? every.filter(({ host, folder }) => host.id === held.host
     && folderKey(folder.folder.folder) === folderKey(held.folder))
     : every;
@@ -154,7 +153,8 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
   // Quiet rows (#9839): the Mac's entries, then Pinned and Recent of every project (#10250).
   const readSince = pageReadAt(session.state.value, store.copyAt.value);
   const start = newSessionStart(store, folders, linkDown);
-  const connectors = groups[0] ? connectorsPlace(groups[0], store.macHostID.value, (h) => store.hostIsOnline(h)) : undefined;
+  const shownGroup = groups.find((g) => [g.main, ...g.others].some((p) => inProject(p.host.id, p.folder, store.shownProject.value))) ?? groups[0];
+  const connectors = shownGroup ? connectorsPlace(shownGroup, store.macHostID.value, (h) => store.hostIsOnline(h)) : undefined;
   const here = sectionOf(r);
   const entry = (icon: IconName, title: string, chosen: boolean, open: (() => void) | undefined, help = title) => (
     <div class="nav-item" key={title}>
@@ -173,7 +173,6 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
         {/* New folder, which the window has in its File menu (#115): the page has no menu bar. */}
         <NewFolderMenu store={store} newSession={start} />
       </header>
-      {!held && choices.length > 0 && <ProjectPick choices={choices} shown={shown} />}
       <div class="scroll" onKeyDown={(e) => moveWithKeys(e)}>
         {!held && <section class="sidebar-entries" aria-label="Go to">
           {entry("plus", "New session", false, start, "Start a new session")}
@@ -182,14 +181,14 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
               value={search.value} onInput={(e) => (search.value = (e.currentTarget as HTMLInputElement).value)} />
           </div>
           {entry("messages-square", "Messages", workPage("messages"), () => go({ nav: "work", section: "messages" }))}
-          {entry("square-check", "Work", here === "work" && !workPage("messages") && !workPage("docs"), () => go({ nav: "work" }))}
+          {entry("square-check", "Work", here === "work" && !workPage("messages") && !workPage("docs") && !workPage("artifacts"), () => go({ nav: "work" }))}
           {entry("plug", "Connectors", !!r.mcp, connectors && !linkDown
             ? () => go({ host: connectors.host.id, folder: connectors.folder.folder.folder, mcp: true }) : undefined)}
           {entry("workflow", "Workflows", here === "workflows", () => go({ nav: "workflows" }))}
           {entry("server", "Machines", here === "machines", () => go({ nav: "machines" }))}
           {entry("chart-column", "Reports", here === "reports", () => go({ nav: "reports" }))}
           {/* The web has Docs where the Mac has Artifacts: its page today (#10250); a later slice changes it. */}
-          {entry("package", "Artifacts", workPage("docs"), () => go({ nav: "work", section: "docs" }))}
+          {entry("package", "Artifacts", workPage("artifacts"), () => go({ nav: "work", section: "artifacts" }))}
           <hr class="sidebar-rule" />
         </section>}
         {held && <div class="nav-item">
@@ -235,18 +234,6 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
         </div>
       </footer>
     </nav>
-  );
-}
-
-/** The project picker (#8961): the page shows one project at a time, as a Mac window does. */
-function ProjectPick({ choices, shown }: { choices: { id: string; name: string }[]; shown: string | undefined }) {
-  return (
-    <div class="project-pick">
-      <select aria-label={projectPickWords.label} title={projectPickWords.help} value={shown ?? ""}
-        onChange={(e) => pickProject((e.currentTarget as HTMLSelectElement).value)}>
-        {choices.map((c) => <option key={c.id} value={c.id}>{projectNameOf(wireProject(c.id)) ?? c.name}</option>)}
-      </select>
-    </div>
   );
 }
 

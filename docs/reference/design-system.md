@@ -333,15 +333,12 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
 
 ### Navigation
 
-- **iPhone (#9124, #9585):** four tabs, **Sessions, Work, Machines, More**. More lists
-  Workflows, Artifacts, Connectors, Reports and Status in the
-  rail's order (#8909), then Settings and All Projects. The More tab shows one dot when any
-  of them needs the person. Each tab keeps its own navigation stack. There is no tab bar on
-  a pushed page.
-  In code (#9239): `RemotePhoneTabs` (the decisions in `PhoneTabs`); Sessions is the split
-  view collapsed to its list, and a pick for another tab (`PhoneTabs.open`) goes to that
-  tab's stack. More draws Artifacts and Connectors once the Remote has their pages (#9269,
-  #9270).
+- **iPhone (#9124, #10257):** no tab bar. The first screen is the iPad's one sidebar
+  (`RemotePhoneRoot`, drawing `RemotePadSidebar`): **New session**, **Search**, **Messages**,
+  **Work**, **Connectors**, **Workflows**, **Machines**, **Artifacts**, a rule, then **Pinned** and
+  **Recent** of every project. Each row pushes its page, and a page row's list pushes its pages on
+  a stack of its own (`RemotePadPage`). Machines shows the count the tab's badge had. Settings is
+  the gear in the bar. Reports stay off the Remote (their tier). A compact iPad is the same.
 - **iPad (#9126, #10256):** the Mac main window in three columns: the **sidebar** (320; one
   for all projects, no rail), the **chat**, and the **inspector**. The sidebar has **New session**,
   **Search**, **Messages**, **Work**, **Connectors**, **Workflows**, **Machines**, **Artifacts**, a
@@ -373,7 +370,7 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   On iPhone Sessions, the project picker is immediately before New (#9585).
   Open in New Window opens a scene of the whole project (#9521): the scene has a model of
   its own (`RemoteScenes`, the rules in `ProjectScenes`), so its project is on its calls.
-  `RemoteNoProjectView` is the view with no project: tabs on iPhone, a sidebar on iPad.
+  There is no All Projects (#10258): the filter always names one project, as on the Mac (#10223).
 - **A section's root lists its pages** (Work: Plan · Forge · Team, one count for each page).
   On iPad, that list is the list column. A page pushes with an inline title.
 - **A link to another project's item** is accent text with ↗ and the project's name. A
@@ -382,9 +379,8 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   Workflows). Archived sessions come after the live ones, with an **Archived** mark. An
   archived session opens with a banner that has **Unarchive**; a message sent from its
   prompt bar unarchives it and starts a turn (#9436). There is no Archived page (#9132).
-  In code (#9243): `RemotePhoneSearch` (the words and the order in `SectionSearch`, Remote's
-  part). Search is at the top of the iPhone Sessions list (#9585). A compact iPad has a
-  Search tab. ⌘K on an iPad lists only the project in view.
+  In code (#9243): the words and the order in `SectionSearch`. Search is the field in the
+  sidebar's bar (#10257). ⌘K on an iPad lists only the project in view.
 
 ### Sessions and chat
 
@@ -517,7 +513,7 @@ lets one use through.
 | Link | The ways to say no or not now, help, navigation, or showing more in a line of text. It never starts work. | `AskDecline` (`Chat/AskCard.swift`). `AskDecline(title, action:)` for a way to say no or not now on a card or a sheet's foot: `accent` words, no edge, underline on hover (#8720). A SwiftUI `Link` for a URL, or `.paperLink()` (`PaperControls.swift`) on a `Button` with a local action in a line of text. On iOS it is a borderless button in the tint. | `button.link` (`Web/src/styles/status-marks.css`). An anchor for a URL, or `<button class="link">` for a local action. | normal, disabled, focused | Core |
 | Icon button | A compact action with an icon and an accessible name. | `PaperIconButton` (`PaperControls.swift`). `PaperIconButton(title, icon:, shortcut:, isOn:)`: a label and a help tag with its key. `.paperIconButton()` on an icon-only button with its own label; `.paperIconButton(.borderless)` for the native borderless treatment; `.paperIconButton(.inField)` for a glyph in a field, chip or tab. On the Mac: icon 16 in 28 × 28 (24 small), `wash` on hover, `selection` pressed or on (#8721). | `button.icon` (`Web/src/styles/status-marks.css`). `<button class="icon">` with an `Icon` and an `aria-label`. | normal, hover, pressed, disabled, focused | Core |
 | Menu and split button | A choice of actions under one button (Later ▾), or the primary action with its other forms (Approve ▸ Approve for This Session). | `PaperSplitButton` (`PaperControls.swift`). `Menu { … } label: { PaperMenuLabel("Later") }.paperMenu()` for a menu button: the words and a `chevron-down` of 12. `PaperSplitButton(title, menuLabel:, action:) { … }` for a split button: one accent fill with a rule between the parts (#8720). | Not yet: the port epic of #8718. | menu, split | Mac only |
-| List page | Find, open or add an item in a collection. | `PaperListPage` (`PaperListPage.swift`). Toolbar with Find and one add button. The table has Name, Kind, State and Project columns. Each row opens its item. | The main-window port is #10020. | rows, empty, no matches | Mac only |
+| List page | Find, open or add an item in a collection. | `PaperListPage` (`PaperListPage.swift`). Toolbar with Find and one add button. The table has Name, Kind, State and Project columns. Each row opens its item. | `ListPage` (`ListPage.tsx`). A Find field and one `+` icon button above a table of Name, Kind and State. The project filter names the one project, so there is no Project column. Each row opens its item (#10252). | rows, empty, no matches | Mac + web |
 | Card button | A button whose label wraps. | `paperCard` (`PaperControls.swift`). `.buttonStyle(.paperCard)`, or `.paperProminentCard` for the primary action. | `button` (`Web/src/styles/base.css`). The same `<button>`: its label wraps. | normal, hover, pressed, disabled, focused | Core |
 | Row | One item in a list (#8583): a session, folder, request, page, machine, work item or inspector row, in the sidebars and the settings rails too. It takes the place of `.paperRow()` and `PaperSelectionRow`. | `PaperRow` (`PaperRow.swift`). `PaperRow(title, icon:, tint:, time:)`, or `lead:` and `trailing:` views of its own. `dot:` and `.paperRowDots()` (a quiet row: the title on the left and the 8 pt `PaperRowDot` on the right, with `pullRequest:` one pull request icon between them, #9943; the rest in the help tag; `PaperRowSkeleton` while it loads; `QuietNeedRow` for a Needs-you row; #9832; the Remote too, #9838, with the help tag's words above the long-press menu), `.paperRowSelected()`, `.paperRowDropTarget()`, `.paperRowMatch(words)` (a search, #8739) and `.paperRowTree(depth:isOpen:)` (a tree: 16 a level and a chevron, the inspector's Files and Changes, #8748) from the list; `size: .reading` for a page's list (#8722). The Remote keeps `.paperRow()` and `PaperSelectionRow` (`Paper.swift`, `PaperControls.swift`) until the port epic of #8718. | `SessionRow` (`SessionRow.tsx`). Reuse `SessionRow` for sessions (`chosen` marks the chosen row) and `RequestRow` (`RequestRow.tsx`) for requests, until the port epic of #8718. On the web (#9839): `QuietRow` (`Web/src/views/QuietRow.tsx`), the title on the left and `RowDotMark` (8 px, `.row-dot`) on the right, with `pull:` one `PullMark` between them, or `icon:` a grey icon and the title; the rest in its `title`. `QuietSessionRow`, and `quiet` on `RequestRow`, `ApprovalRow`, `FailedWorkflowRow`, `WorkflowRow` and `MachineRow`, draw it; the dot is `Web/src/model/rowDot.ts`. | normal, hover, selected, selected, window behind, unread, place and marks, needs you, indented, drop target, machine offline, folder missing, search match, reading size | Mac + web |
 | Group header | The header of a group of rows in a list (#8722): a project, a folder, a smart group, Needs you. | `PaperGroupHeader` (`PaperRow.swift`). `PaperGroupHeader(title, kind:, isExpanded:, count:)`; `PaperGroupHeader.gap` between groups. | Not yet: the port epic of #8718. | project, folder, smart group, needs you, folded, folded, needs you, hover, pinned, machine offline, folder missing, drop target, focused | Mac only |

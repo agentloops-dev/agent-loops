@@ -36,7 +36,7 @@ extension RemoteModel {
         guard let container = AttentionSnapshotStore.projectContainer else { return }
         let previous = AttentionSnapshotStore.read(from: container)
         guard let project = featuredProject else {
-            if showsNoProject || sessionsSnapshot == .ready { clearProjectAttention() }
+            if sessionsSnapshot == .ready { clearProjectAttention() }
             return
         }
         let snapshot: AttentionSnapshot

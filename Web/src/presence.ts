@@ -50,8 +50,8 @@ function* liveViews(store: Store): Generator<MoodCounts> {
 }
 
 /** The tab's title: Dragon Rider, or the folder a tab holds alone (#1089), after how many need the person. */
-export function titleFor(count: number, folder?: string): string {
-  const name = folder ?? "Dragon Rider";
+export function titleFor(count: number, folder?: string, project?: string): string {
+  const name = folder ?? (project ? `${project} · Dragon Rider` : "Dragon Rider");
   return count > 0 ? `(${count}) ${name}` : name;
 }
 
@@ -105,7 +105,8 @@ export function startPresence(store: Store): void {
   });
   effect(() => {
     const held = alone.value;
-    document.title = titleFor(needsPersonCount(store), held && decodeURIComponent(held.folder.replace(/\/+$/, "").split("/").pop() ?? ""));
+    document.title = titleFor(needsPersonCount(store), held && decodeURIComponent(held.folder.replace(/\/+$/, "").split("/").pop() ?? ""),
+      store.shownProjectName.value);
   });
   // The status on the favicon (#1317), changed only when the mood does.
   effect(() => {

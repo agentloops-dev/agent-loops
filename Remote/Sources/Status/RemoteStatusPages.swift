@@ -80,6 +80,7 @@ struct RemoteStatusConnectors: View {
     @State private var snapshots: [MachineRef: DaemonAPI.MCPHealthSnapshot] = [:]
     @State private var reading = false
     @State private var failed = false
+    @State private var find = ""
 
     private var title: String { personal ? WelcomeRail.yourConnectors : StatusSection.connectors }
 
@@ -103,12 +104,12 @@ struct RemoteStatusConnectors: View {
                 LastUpdateText(read: read)
             }
             if personal {
-                ForEach(snapshots[.mac]?.personal ?? []) { server in
+                ForEach((snapshots[.mac]?.personal ?? []).filter(matches)) { server in
                     MCPHealthRow(server: server)
                 }
             } else {
                 ForEach(folders, id: \.key) { folder in
-                    let servers = snapshots[folder.host]?.servers(in: folder.key.folder.path) ?? []
+                    let servers = (snapshots[folder.host]?.servers(in: folder.key.folder.path) ?? []).filter(matches)
                     if !servers.isEmpty {
                         Section(folder.name) {
                             ForEach(servers) { MCPHealthRow(server: $0, inFolder: true) }
@@ -116,16 +117,34 @@ struct RemoteStatusConnectors: View {
                     }
                 }
             }
+            if hasRows, !hasMatches {
+                Text("No connectors match.").appText(.supporting).foregroundStyle(Paper.tertiary)
+                    .listRowBackground(Color.clear)
+            }
             if !reading, !failed, !hasProblems, !hasRows, !snapshots.isEmpty {
                 PageEmpty("No connectors yet", icon: "bolt.horizontal.circle",
                           line: personal ? "Your connectors show here." : "This project's connectors show here.")
             }
         }
+        .searchable(text: $find, prompt: "Find connectors")
         .phoneList()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: model.isConnected) { await reload() }
         .refreshable { await reload() }
+    }
+
+    private var query: String { find.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func matches(_ server: DaemonAPI.MCPServerHealth) -> Bool {
+        query.isEmpty || server.name.localizedStandardContains(query)
+            || MCPHealthWords.kind(server).localizedStandardContains(query)
+    }
+
+    private var hasMatches: Bool {
+        let all = personal ? (snapshots[.mac]?.personal ?? [])
+            : model.shownFolders.flatMap { snapshots[$0.host]?.servers(in: $0.key.folder.path) ?? [] }
+        return all.contains(where: matches)
     }
 
     private func reload() async {

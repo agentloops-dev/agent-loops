@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/machinelock"
 	"github.com/agentloops-dev/agent-loops/Go/internal/userconnector"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -32,8 +33,10 @@ import (
 //   - A call that started and did not finish has an unknown outcome. The caller is told so, and
 //     the call ID is not used again: no one retries it under a new key.
 //
-// The relay that carries the envelopes, and the interactive session's tool that calls
-// callUserConnector, come in later slices.
+// The relay (#10246) is projects/leaderCall on the control plane: the caller signs the call for
+// the leader (relayUserCall), the control plane checks the routing members and hands it on, and
+// the leader takes it as projects/leaderUserCall, from a machine of its lock only. The
+// interactive session's tool that calls callUserConnector comes in a later slice.
 
 const (
 	// userCallRunning is how many calls the leader runs at once; userCallWaiting how many wait.
@@ -56,6 +59,8 @@ type userCallState struct {
 	run func(ctx context.Context, connector, tool string, arguments json.RawMessage) (result json.RawMessage, started bool, err error)
 	// revision is the digest of a connector's entry here. The default reads the owner's mcp.json.
 	revision func(connector string) string
+	// record tells the control plane a call was refused. The default asks it over the control link.
+	record func(ctx context.Context, set *wire.UserConnectorRefusalSet) error
 }
 
 func (s *userCallState) gate() chan struct{} {
@@ -164,6 +169,7 @@ func (d *Daemon) userCallStart(ctx context.Context, state *machinelock.State, me
 	}
 	if grants.Leader == nil || grants.Leader.Machine != me {
 		release()
+		d.recordUserRefusal(ctx, call, body, wire.UserConnectorRefusalReasonWrongLeader)
 		return nil, "This machine is not the project leader."
 	}
 	check := userconnector.LeaderCheck{State: state, Grants: grants.Grants, Machine: me, Generation: grants.Leader.Generation, Now: time.Now()}
@@ -177,6 +183,7 @@ func (d *Daemon) userCallStart(ctx context.Context, state *machinelock.State, me
 	}
 	if _, err := check.Admit(call, body, revision); err != nil {
 		release()
+		d.recordUserRefusal(ctx, call, body, userRefusalReason(err, grants.Grants, call, body, time.Now()))
 		return nil, err.Error()
 	}
 	// The ID is used last, so a refused call does not use it up.
@@ -185,6 +192,50 @@ func (d *Daemon) userCallStart(ctx context.Context, state *machinelock.State, me
 		return nil, userconnector.ErrReplayed.Error()
 	}
 	return release, ""
+}
+
+// userRefusalReason names why Admit refused a call, for the record the clients show (#10276).
+func userRefusalReason(err error, grants []wire.UserConnectorGrant, call *wire.UserConnectorCall, body *userconnector.Body, now time.Time) wire.UserConnectorRefusalReason {
+	switch {
+	case errors.Is(err, userconnector.ErrGeneration):
+		return wire.UserConnectorRefusalReasonWrongLeader
+	case errors.Is(err, userconnector.ErrGrant):
+		for i := range grants {
+			g := &grants[i]
+			if g.ID != call.Grant {
+				continue
+			}
+			switch {
+			case g.Expires != nil && !now.Before(g.Expires.Time()):
+				return wire.UserConnectorRefusalReasonEnded
+			case !contains(g.Callers, body.Person) || !contains(g.Operations, body.Tool):
+				return wire.UserConnectorRefusalReasonNotAllowed
+			}
+		}
+		return wire.UserConnectorRefusalReasonNoGrant
+	default:
+		return wire.UserConnectorRefusalReasonOther
+	}
+}
+
+// recordUserRefusal tells the control plane why the leader refused a call. It is best effort: a
+// refusal that cannot be recorded is still a refusal, so a failure only goes to the log. The
+// record holds the reason, connector and tool, never the arguments.
+func (d *Daemon) recordUserRefusal(ctx context.Context, call *wire.UserConnectorCall, body *userconnector.Body, reason wire.UserConnectorRefusalReason) {
+	set := wire.UserConnectorRefusalSet{Project: call.Scope.ProjectId, Connector: call.Connector, Reason: reason}
+	if body != nil && body.Tool != "" {
+		set.Tool = &body.Tool
+	}
+	record := d.userCalls.record
+	if record == nil {
+		record = func(ctx context.Context, set *wire.UserConnectorRefusalSet) error {
+			_, err := projectPollAsk[wire.Empty](ctx, d, wire.CallProjectsRecordUserRefusal.Name, set)
+			return err
+		}
+	}
+	if err := record(ctx, &set); err != nil {
+		log.Printf("user connector: a refusal of %s was not recorded: %v", call.Request, err)
+	}
 }
 
 func (d *Daemon) runUserCall(ctx context.Context, call *wire.UserConnectorCall, body *userconnector.Body) (started bool, result json.RawMessage, err error) {
@@ -351,6 +402,9 @@ func (d *Daemon) callUserConnector(ctx context.Context, scope wire.ProjectDelive
 		return nil, err
 	}
 	out := &UserCallOutcome{Request: call.Request}
+	if send == nil {
+		send = d.relayUserCall
+	}
 	work, cancel := context.WithTimeout(ctx, userCallTimeout+10*time.Second)
 	defer cancel()
 	reply, err := send(work, &call)
@@ -375,4 +429,60 @@ func (d *Daemon) callUserConnector(ctx context.Context, scope wire.ProjectDelive
 	}
 	out.Result = result
 	return out, nil
+}
+
+// registerUserConnectorCall serves projects/leaderUserCall. The control plane relays the call,
+// signed by the calling machine for this one. The lock check has taken it from a machine of
+// the lock only; here the signer must also be the machine that the call names as its caller.
+func (d *Daemon) registerUserConnectorCall() {
+	On(d, wire.CallProjectsLeaderUserCall, func(ctx context.Context, _ *Client, call wire.UserConnectorCall) (wire.UserConnectorReply, error) {
+		signer, ok := requestSignerOf(ctx)
+		if !ok || signer.member.ID != call.Caller {
+			return unavailable(&call, "The call is not signed by the machine it names as its caller."), nil
+		}
+		return d.leaderUserCall(ctx, &call), nil
+	})
+}
+
+// relayUserCall is the caller's send: the call, signed for the leader machine, through the
+// control plane's projects/leaderCall. A refusal from the control plane or the leader is an
+// answer that nothing started. No answer, or one that does not read, is an error: the caller
+// then reports the outcome unknown and never sends the call again.
+func (d *Daemon) relayUserCall(ctx context.Context, call *wire.UserConnectorCall) (wire.UserConnectorReply, error) {
+	var reply wire.UserConnectorReply
+	ask := d.askControl.Load()
+	if ask == nil {
+		return unavailable(call, "This machine isn’t on a control plane."), nil
+	}
+	if !d.controlHas(wire.CapProjectsUserConnectorCalls1) {
+		return unavailable(call, "This control plane does not relay user connector calls."), nil
+	}
+	signer, err := d.machineSigner()
+	if err != nil {
+		return unavailable(call, "This machine has no key to sign the call with."), nil //nolint:nilerr // a refusal before the call goes out is an answer: nothing started
+	}
+	text, err := json.Marshal(call)
+	if err != nil {
+		return reply, err
+	}
+	sig, err := machinelock.SignRequest(signer, call.Leader, wire.CallProjectsLeaderUserCall.Name, text, time.Now())
+	if err != nil {
+		return unavailable(call, "The call could not be signed: "+err.Error()), nil //nolint:nilerr // a refusal before the call goes out is an answer: nothing started
+	}
+	relay := wire.UserConnectorRelay{Deliver: wire.LockDelivery{Method: wire.CallProjectsLeaderUserCall.Name, Params: string(text), Lock: sig}}
+	raw, err := (*ask)(ctx, wire.CallProjectsLeaderCall.Name, relay)
+	var refused *controllink.AskError
+	if errors.As(err, &refused) {
+		return unavailable(call, refused.Message), nil
+	}
+	if err != nil {
+		return reply, err
+	}
+	if err := json.Unmarshal(raw, &reply); err != nil {
+		return reply, err
+	}
+	if reply.Request != call.Request {
+		return reply, errors.New("the reply is for another call")
+	}
+	return reply, nil
 }

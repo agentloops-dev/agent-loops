@@ -130,12 +130,19 @@ struct RemotePadSidebar: View {
     private func pageRow(_ page: PadSidebar.Page) -> some View {
         let chosen = page == chosenPage
         return Button { openPadPage(page, in: model) } label: {
-            PaperRow(page.title, icon: page.icon, time: nil)
+            PaperRow(page.title, icon: page.icon, time: badge(of: page))
                 .paperRowSelected(chosen)
         }
         .paperRowButton()
         .listRowInsets(rowInsets)
         .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+
+    /// The count the tab bar's badge had (#10257): the machines of the project in view, on the
+    /// Machines row. The other tabs' badges are the session rows' own marks.
+    private func badge(of page: PadSidebar.Page) -> String? {
+        guard page == .machines, case .count(let count)? = model.projectBadges()[.machines] else { return nil }
+        return SectionRail.Badge.ring(count)
     }
 
     /// The page row that is lit: the open list, or the page a pick from outside belongs to.
@@ -180,10 +187,7 @@ struct RemotePadPage: View {
     private var root: some View {
         switch page {
         case .work:
-            RemoteWorkRoot { item in
-                if case .work(let kind) = item { model.openWorkList(kind) }
-                path = [.page(item)]
-            }
+            RemoteWorkRoot()
         case .workflows: RemoteWorkflowsList().id(model.shownProject)
         case .machines: RemoteMachinesRoot()
         case .artifacts: RemoteArtifactsRoot()

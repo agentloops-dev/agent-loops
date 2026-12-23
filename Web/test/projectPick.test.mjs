@@ -26,14 +26,21 @@ test("projectPick: a folder in no project is never sent as a project", () => {
   assert.equal(p.wireProject(undefined), undefined);
 });
 
-test("projectPick: the picked project while it has a folder, else the first in order", () => {
-  const choices = p.pickChoices([placed("mac", "a", "p-a"), placed("mac", "b", "p-b"), placed("srv", "a2", "p-a"), placed("mac", "lone")]);
-  assert.deepEqual(choices.map((c) => c.id), ["p-a", "p-b", "folder:mac|/lone"]);
-  assert.equal(choices[0].folders.length, 2);
-  assert.equal(p.shownProject(choices, "p-b"), "p-b");
-  assert.equal(p.shownProject(choices, "p-gone"), "p-a");
-  assert.equal(p.shownProject(choices, undefined), "p-a");
-  assert.equal(p.shownProject([], "p-b"), undefined);
+test("projectPick: settled once: the pick, else the one named, else the newest session's project, else the first", () => {
+  const ids = ["p-a", "p-b", "folder:mac|/lone"];
+  const never = () => { throw new Error("newest is read only when no project is named"); };
+  assert.equal(p.settleProject(ids, "p-b", "p-a", never), "p-b");
+  assert.equal(p.settleProject(ids, "p-gone", "p-a", never), "p-a");
+  assert.equal(p.settleProject(ids, undefined, "p-b", never), "p-b");
+  assert.equal(p.settleProject(ids, undefined, undefined, () => "p-b"), "p-b");
+  assert.equal(p.settleProject(ids, undefined, "p-gone", () => "p-gone"), "p-a");
+  assert.equal(p.settleProject([], "p-b", undefined, () => undefined), undefined);
+});
+
+test("projectPick: the newest project is that of the folder with the newest activity", () => {
+  const row = (name, project, at) => ({ ...placed("mac", name, project), folder: { ...placed("mac", name, project).folder, lastActivityAt: at } });
+  assert.equal(p.newestProject([row("a", "p-a", 1), row("b", "p-b", 3), row("c", "p-a", 2)]), "p-b");
+  assert.equal(p.newestProject([]), undefined);
 });
 
 test("projectPick: a folder is shown only in its own project", () => {

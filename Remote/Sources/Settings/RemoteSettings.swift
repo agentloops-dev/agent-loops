@@ -11,9 +11,10 @@ import UIKit
 struct RemoteSettings: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(RemoteModel.self) private var model
+    @State private var path: [RemoteSettingsDestination] = []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Paper.Space.xl) {
                     you
@@ -30,6 +31,15 @@ struct RemoteSettings: View {
             .staleBanner()
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(for: RemoteSettingsDestination.self) { destination in
+                destination.page { path.append($0) }
+            }
+            .task(id: model.settingsDestination) {
+                // Asked for from outside (#10260): open on that page.
+                guard let asked = model.settingsDestination else { return }
+                path = [asked]
+                model.settingsDestination = nil
+            }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -37,6 +47,12 @@ struct RemoteSettings: View {
             }
         }
         .paperSheet(.wide)
+    }
+
+    private func link(_ destination: RemoteSettingsDestination) -> some View {
+        PaperSettingsLink(destination.title, icon: destination.icon) {
+            destination.page { path.append($0) }
+        }
     }
 
     /// The person's own: how this device tells them, and the voice (#9126's board).
@@ -49,6 +65,10 @@ struct RemoteSettings: View {
             PaperSettingsLink("Voice", icon: "waveform") {
                 SettingsPage("Voice") { VoiceSettingsSection() }
             }
+            // Moved from Status (#10260), as on the Mac (#10018).
+            link(.secrets)
+            link(.accounts)
+            link(.environment)
         }
     }
 
@@ -92,6 +112,8 @@ struct RemoteSettings: View {
                     .navigationTitle(PolicyLayersWords.title)
                     .navigationBarTitleDisplayMode(.inline)
             }
+            // Moved from Activity (#10260), as on the Mac's Machines ▸ Runtimes (#10018).
+            link(.runtimes)
         }
     }
 
@@ -191,10 +213,46 @@ struct SettingsPage<Content: View>: View {
     }
 }
 
-/// Status ▸ Secrets (#5257) and Status ▸ Accounts (#5258), as the window's: a page each, with no Reveal or Copy
+/// A page of Settings that was a Status or Activity page (#10260): Secrets (#5257), Accounts (#5258),
+/// Environment (#5260) and Runtimes, as the Mac's Settings has them (#10018).
+enum RemoteSettingsDestination: Hashable {
+    case secrets, accounts, environment, runtimes
+
+    var title: String {
+        switch self {
+        case .secrets: StatusSecretsKind.secrets.title
+        case .accounts: StatusSecretsKind.accounts.title
+        case .environment: StatusSecretsKind.environment.title
+        case .runtimes: StatusSection.runtimes
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .secrets: StatusSecretsKind.secrets.systemImage
+        case .accounts: StatusSecretsKind.accounts.systemImage
+        case .environment: StatusSecretsKind.environment.systemImage
+        case .runtimes: "cpu"
+        }
+    }
+
+    /// The page; `open` pushes another page of Settings (a secret's account, an account's secret).
+    @MainActor @ViewBuilder
+    func page(open: @escaping (RemoteSettingsDestination) -> Void) -> some View {
+        switch self {
+        case .secrets: RemoteStatusSecretsPage(kind: .secrets, open: open).staleBanner().paperGround()
+        case .accounts: RemoteStatusSecretsPage(kind: .accounts, open: open).staleBanner().paperGround()
+        case .environment: RemoteEnvironmentPage(open: open).staleBanner().paperGround()
+        case .runtimes: RuntimesView().shows([.runtimes, .allowances]).paperGround()
+        }
+    }
+}
+
+/// Settings ▸ Secrets (#5257) and Settings ▸ Accounts (#5258), as the window's: a page each, with no Reveal or Copy
 /// (tier Mac + web, #5112).
 struct RemoteStatusSecretsPage: View {
     let kind: StatusSecretsKind
+    let open: (RemoteSettingsDestination) -> Void
     @Environment(RemoteModel.self) private var model
 
     var body: some View {
@@ -205,7 +263,8 @@ struct RemoteStatusSecretsPage: View {
                             machineNames: names, hostName: "the Mac",
                             selection: $model.secretsSelection, agentTitle: { model.work.agent($0)?.title },
                             openAccount: { account in
-                                model.openStatusPage(.accountsStatus, from: \.secretsSelection, select: \.accountsSelection, account.id)
+                                model.accountsSelection = account.id
+                                open(.accounts)
                             },
                             projectName: { model.projectNames.name(of: $0) })
                 .navigationTitle(SecretsPage.title)
@@ -214,25 +273,11 @@ struct RemoteStatusSecretsPage: View {
             AccountsPageView(control: model.controlPlane, state: model.userScope, machineNames: names,
                              selection: $model.accountsSelection,
                              openSecret: { name in
-                                 model.openStatusPage(.secretsStatus, from: \.accountsSelection, select: \.secretsSelection, "yours/\(name)")
+                                 model.secretsSelection = "yours/\(name)"
+                                 open(.secrets)
                              })
                 .navigationTitle(AccountsPage.title)
                 .navigationBarTitleDisplayMode(.inline)
-        }
-    }
-}
-
-extension RemoteModel {
-    /// From one Status page's pushed detail to an item on the other (#5258): the detail goes back first, and the other
-    /// page opens a moment later with its item selected. On iPhone, a page changed under a pushed detail drops back to
-    /// the sidebar.
-    func openStatusPage(_ page: SidebarItem, from: ReferenceWritableKeyPath<RemoteModel, String?>,
-                        select: ReferenceWritableKeyPath<RemoteModel, String?>, _ id: String) {
-        self[keyPath: from] = nil
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(400))
-            self[keyPath: select] = id
-            sidebarItem = page
         }
     }
 }
