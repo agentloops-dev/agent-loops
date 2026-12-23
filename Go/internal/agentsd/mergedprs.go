@@ -80,7 +80,7 @@ func (d *Daemon) countMergedPRs(ctx context.Context) {
 	}
 }
 
-// countMergedPRsWith asks every folder's gh, and writes what they said for the days asked
+// countMergedPRsWith asks gh once for each repository the folders are in, and writes what they said for the days asked
 // about. The first answer goes back as far as the Time page keeps days.
 func (d *Daemon) countMergedPRsWith(ctx context.Context, gh string) {
 	d.timeMu.Lock()
@@ -101,8 +101,19 @@ func (d *Daemon) countMergedPRsWith(ctx context.Context, gh string) {
 	sort.Strings(folders)
 	var pulls []mergedPull
 	answered := false
+	// One ask for each repository, not each folder: folders of one project, or two clones,
+	// share an origin, and the answer is the same (#10269). A folder whose gh failed leaves
+	// its repository to the next folder of it.
+	asked := map[string]bool{}
 	for _, f := range folders {
 		if _, err := os.Stat(filepath.Join(f, ".git")); err != nil {
+			continue
+		}
+		key := f
+		if origin, err := git(f, "remote", "get-url", "origin"); err == nil && origin != "" {
+			key = "origin:" + origin
+		}
+		if asked[key] {
 			continue
 		}
 		found, err := mergedPullRequests(ctx, gh, f, stamps[len(stamps)-1])
@@ -111,6 +122,7 @@ func (d *Daemon) countMergedPRsWith(ctx context.Context, gh string) {
 			continue
 		}
 		pulls = append(pulls, found...)
+		asked[key] = true
 		answered = true
 	}
 	if !answered {
