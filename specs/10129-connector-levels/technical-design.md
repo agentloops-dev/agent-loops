@@ -410,6 +410,32 @@ Log offsets identify positions in a consumer group.
    outbox work within its configured limit. Stop accepting new work when that limit or its
    age bound is reached. Existing local audit records are outside the event bus.
 
+#### What the old bus holds, and where each part goes (#10235)
+
+Alex decided on 2026-12-23 that the cutover rests on the fixture and race tests. The live
+checks (#10289, #10349, #10350, #10352) stay open and do not gate it. The old bus
+(`Go/internal/controlplane/bus.go`, `busleases.go`, `buswants.go`, and
+`Go/internal/agentsd/bus.go`, `busdata.go`, `subscribe.go`) is more than a log. Remove it
+in three steps, each its own pull request. No setting selects it: it has no deployment
+variable or flag to remove. It is always on, and `AGENTS_CONTROL_EVENT_KAFKA_*` is gone
+(#10361).
+
+| Part of the old bus | Who uses it today | Account before removal | Where it goes |
+| --- | --- | --- | --- |
+| Subscriptions (`bus/subscribe`, in memory, one list for each machine) | Session waits and user workflow triggers on each machine. They are sent again when a machine connects. | None is stored. A restart loses them and each machine sends them again. A removed method makes an old machine's call fail. Record the count by machine before the cutover. | Project waits (`ProjectEventWait`) already use the project route. User workflow triggers end with #10236. |
+| Pending work (`bus/publish` queue on a machine, 1,000 events or 16 MiB; deliveries not yet sent) | Machine events, such as a low-disk alert, and local audit signals. | Best effort by design (#4726): a machine that is not connected misses the event. Stop intake, let the queue drain once, and count what is dropped. Nothing else waits on the old bus. | Machine events stay on the machine's own disk record. Project events use the outbox and the transport. |
+| Poll standby leases and wanted polls (`busleases.go`, `buswants.go`) | Elected polls for MCP event sources. | These coordinate work, so keep them (step 1 of the cutover). Move their state off `eventBus` first. | Project connector routes. |
+| Stored log (`v1/bus/<bus>/log` and `ids`) | The Events page (`bus/log`) and dedupe. | Keep every record readable until the hourly sweep ages it out (90 days, count or 1 GiB). Do not delete a record because its method is gone. | The Events page reads the project event log. The old records stay readable through `bus/log` until age-out. Then delete the empty prefix. |
+| Sealed copies (`busdata.go`) | Data sent to a machine of the person. | Sealed copies are in the stored log and age out with it. | Payload protection (see "Payload protection"). |
+
+Order: (1) move the project waits, poll leases and wanted polls off `eventBus` (#10378); (2) move
+the Events page to the project event log on the Mac, the web and the Remote (#10379); (3) after
+#10236 retires user workflow triggers (#10380), remove the publisher, dispatcher and the
+`bus/publish`, `bus/subscribe` and `bus/deliver` methods, and keep `bus/log` and the
+sweep until the last stored record has aged out. The final pull request removes them
+too and deletes the `v1/bus/` prefix only when it is empty. No record is dropped
+silently: the sweep's bounds are the same as today's.
+
 Review acceptance before cutting over. Verify that store reachability,
 record sizes and retention fit each target. Keep the operational choice of store, tier and
 region separate from the application contract.

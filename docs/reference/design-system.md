@@ -331,6 +331,24 @@ a small button that you press takes `paperHitArea()` inside its label, so the sp
 takes the press. A Remote page puts `paperPageEdge()` on its content. A padding is a
 `Paper.Space` step, not a number of the screen's own.
 
+### Shared rows and states (#10367, redesign #10358)
+
+The Remote's own parts, in `Remote/Sources/Design/`; every page of the redesign (#10368–#10373)
+draws these and none its own. Tokens only (`Paper.Space`, `Paper.Size`, `Paper.Radius.rowTouch`).
+
+- `RemoteSessionRow`: two lines, the title then "project · machine · age", and the state in words
+  (`RemoteStateLabel`: Needs you, Working, Waiting, Done, Failed, Offline) with the dot. 60 high.
+- `RemotePlaceRow`: icon, title, a count or a few words ("3", "2 online") only where it means
+  something, then the chevron. 44 high.
+- `RemoteEmptyState`: icon 28, a title, one sentence on what the page is for, at most one action.
+- `RemoteErrorBanner`: a warning line, a sentence, Try Again; in the page's flow, never over rows.
+- `RemoteLoadingRows`: the real frame with grey bars, no spinner.
+- `RemoteLargeTitle` (the first screen only, drawn in the content so it never changes size) and
+  `.remotePageTitle(_:)` (inline, on every pushed page).
+
+`-design-rows` on a Debug simulator build shows them all (`RemoteDesignWalk`). They have no
+`design/components.json` row: its tiers have no Remote-only value, and the gallery would need a picture of each.
+
 ### Navigation
 
 - **iPhone (#9124, #10257):** no tab bar. The first screen is the iPad's one sidebar
