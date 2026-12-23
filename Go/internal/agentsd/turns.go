@@ -2370,7 +2370,13 @@ func (l *live) cancel() {
 			_ = s.Cancel(ctx)
 			c()
 		}
+		// The runtime may have ended that cycle and begun another while session/cancel
+		// went (#9721): the stop is for turn seq only, not for one begun since.
 		l.mu.Lock()
+		if !l.unprompted || l.turnSeq != seq {
+			l.mu.Unlock()
+			return
+		}
 		for _, pp := range l.pending {
 			select {
 			case pp.answer <- "":
@@ -2378,7 +2384,7 @@ func (l *live) cancel() {
 			}
 		}
 		l.mu.Unlock()
-		l.endUnprompted(wire.AgentStateStopped, wire.EndedReasonCancelled)
+		l.endUnpromptedTurn(seq, wire.AgentStateStopped, wire.EndedReasonCancelled)
 		return
 	}
 	if l.running && !l.inTurn {
