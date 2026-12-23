@@ -47,6 +47,15 @@ const (
 // offer changed (#10306). A test sets it shorter.
 var userConnectorWatchEvery = 15 * time.Second
 
+// ignoresListChanged is the runtimes that were checked and do not act on tools/list_changed
+// (#10309, 2026-12-23): Grok opens no event stream and keeps the tools it listed at the start, so a
+// tool approved or withdrawn later reaches it only in a new session. Claude and OpenCode list again at
+// once; Codex is not checked yet (its account was out of credit).
+var ignoresListChanged = map[string]bool{"grok": true}
+
+// userConnectorStaleNote is what such a runtime's model reads, in the description of the status tool.
+const userConnectorStaleNote = "This runtime lists the tools of a server once, when the session starts. An approval given or withdrawn after the start shows here only in a new session, so start one when a tool you expect is missing."
+
 // userConnectorTools is one connector's server for one session, or, with hub set, the session's
 // one server for the connectors that have no server of their own.
 type userConnectorTools struct {
@@ -59,6 +68,8 @@ type userConnectorTools struct {
 	// connectors that have their own server.
 	hub   bool
 	fixed map[string]bool
+	// stale: the runtime does not list again on tools/list_changed (ignoresListChanged).
+	stale bool
 
 	mu      sync.Mutex
 	unknown map[string]string              // digest of tool and arguments → the call ID that has no answer
@@ -161,7 +172,7 @@ func (d *Daemon) userConnectorServersFor(a *wire.Agent, port int, token string, 
 		if grant == nil {
 			break
 		}
-		grant.userConnectors[name] = &userConnectorTools{daemon: d, agent: a.ID, project: project, connector: name, unknown: map[string]string{}}
+		grant.userConnectors[name] = &userConnectorTools{daemon: d, agent: a.ID, project: project, connector: name, unknown: map[string]string{}, stale: ignoresListChanged[a.RuntimeID]}
 		servers = append(servers, sdk.McpServer{Http: &sdk.McpServerHttpInline{Name: name, Type: "http",
 			Url:     "http://127.0.0.1:" + strconv.Itoa(port) + userConnectorMCPPath + name,
 			Headers: []sdk.HttpHeader{{Name: "Authorization", Value: "Bearer " + token}}}})
@@ -173,7 +184,7 @@ func (d *Daemon) userConnectorServersFor(a *wire.Agent, port int, token string, 
 			for _, name := range names {
 				fixed[name] = true
 			}
-			grant.userConnectorHub = &userConnectorTools{daemon: d, agent: a.ID, project: project, hub: true, fixed: fixed,
+			grant.userConnectorHub = &userConnectorTools{daemon: d, agent: a.ID, project: project, hub: true, fixed: fixed, stale: ignoresListChanged[a.RuntimeID],
 				unknown: map[string]string{}, each: map[string]*userConnectorTools{}}
 			servers = append(servers, sdk.McpServer{Http: &sdk.McpServerHttpInline{Name: userConnectorHubName, Type: "http",
 				Url:     "http://127.0.0.1:" + strconv.Itoa(port) + userConnectorHubPath,
@@ -352,7 +363,23 @@ func (u *userConnectorTools) hubList(ctx context.Context) map[string]any {
 			tools = append(tools, userConnectorToolEntry(c+userConnectorHubSep+name, name, c, schemas))
 		}
 	}
+	if u.stale {
+		tools = append(tools, u.statusTool(""))
+	}
 	return map[string]any{"tools": tools}
+}
+
+// statusTool is the tool that says why nothing is offered and, for a runtime that does not list
+// again, that a new approval needs a new session.
+func (u *userConnectorTools) statusTool(why string) map[string]any {
+	text := "Not available now. " + why
+	if why == "" {
+		text = "Connectors approved after this session started are not listed here."
+	}
+	if u.stale {
+		text += " " + userConnectorStaleNote
+	}
+	return map[string]any{"name": userConnectorStatusTool, "inputSchema": map[string]any{"type": "object"}, "description": text}
 }
 
 // child is the call state of one connector of the hub.
@@ -416,8 +443,9 @@ func (u *userConnectorTools) list(ctx context.Context) map[string]any {
 		tools = append(tools, userConnectorToolEntry(name, name, u.connector, schemas))
 	}
 	if len(tools) == 0 {
-		tools = append(tools, map[string]any{"name": userConnectorStatusTool, "inputSchema": map[string]any{"type": "object"},
-			"description": "Not available now. " + offer.why})
+		tools = append(tools, u.statusTool(offer.why))
+	} else if u.stale {
+		tools = append(tools, u.statusTool(""))
 	}
 	return map[string]any{"tools": tools}
 }
@@ -509,7 +537,6 @@ func clipRunes(s string, most int) string {
 	}
 	return s
 }
-
 
 func (u *userConnectorTools) call(ctx context.Context, params json.RawMessage) map[string]any {
 	if u.hub {
