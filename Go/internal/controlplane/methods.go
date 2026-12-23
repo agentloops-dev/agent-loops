@@ -1749,6 +1749,13 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 			return nil, err
 		}
 		return m.s.hostUserGrants(ctx, host, scope)
+	case wire.CallProjectsOwnerLock.Name:
+		// A member's machine that an owner's grant names reads the owner's lock (#10307).
+		scope, err := require[wire.ProjectScope](params, "ProjectScope")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.hostOwnerLock(ctx, host, scope)
 	case wire.CallProjectsRecordCallApproval.Name:
 		// The leader machine's call approval for a user connector tool that needs Ask (#10284).
 		return m.s.recordCallApprovalFrom(ctx, host, params)
