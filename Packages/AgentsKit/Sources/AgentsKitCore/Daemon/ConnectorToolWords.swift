@@ -63,13 +63,37 @@ public enum ConnectorToolWords {
     public static let userGrantMemberLabel = "Also allow a member"
     public static let userGrantNoMember = "No member"
     public static let userGrantNoMachines = "This member has no machines."
-    public static let userGrantMemberHint = "Pick a member to see their machines. Before you tick one, check its fingerprint with the member, on a call or in person: the control plane supplies it and cannot vouch for it. Only your own and these machines' sessions may call."
+    public static let userGrantMemberHint = "Pick a member to see their machines. Before you tick one, check its fingerprint with the member, on a call or in person: the control plane supplies it and cannot vouch for it. Only your own sessions and sessions on the machines you tick may call."
 
     /// One member machine's line: its name and the key's fingerprint, in groups of four digits.
     public static func memberMachineLine(_ machine: DaemonAPI.UserConnectorMemberMachine) -> String {
         let digits = Array(machine.fingerprint)
         let groups = stride(from: 0, to: digits.count, by: 4).map { String(digits[$0..<min($0 + 4, digits.count)]) }
         return "\(machine.name.isEmpty ? machine.id : machine.name) · " + groups.joined(separator: " ")
+    }
+
+    public static let lockFingerprintTitle = "Your lock's fingerprint"
+    public static let lockFingerprintHint = "Tell a project member this fingerprint on a call or in person, not in chat or mail the control plane carries. They pin it before their sessions may call your connectors: the control plane cannot vouch for it."
+    public static let lockFingerprintNone = "This machine holds no lock yet, so it has no fingerprint to tell."
+    public static let lockPinsTitle = "Owners you trust"
+    public static let lockPinsHint = "Pin the fingerprint an owner told you. A call to that owner's connectors from your sessions is refused until you pin it, or when the lock the control plane shows has another fingerprint."
+    public static let lockPinsNone = "You have pinned no owner."
+    public static let lockPinOwnerLabel = "Owner"
+    public static let lockPinNoOwner = "Pick an owner"
+    public static let lockPinRootLabel = "Fingerprint the owner told you"
+    public static let lockPinAction = "Pin"
+    public static let lockUnpinAction = "Remove"
+
+    /// A fingerprint in groups of four digits, to read out and compare.
+    public static func fingerprintGroups(_ root: String) -> String {
+        let digits = Array(root)
+        return stride(from: 0, to: digits.count, by: 4).map { String(digits[$0..<min($0 + 4, digits.count)]) }.joined(separator: " ")
+    }
+
+    /// The fingerprint a person typed or pasted: no spaces or colons, lower case; nil unless it is 64 hex digits.
+    public static func lockRootInput(_ text: String) -> String? {
+        let digits = text.lowercased().filter { !$0.isWhitespace && $0 != ":" }
+        return digits.count == 64 && digits.allSatisfy(\.isHexDigit) ? digits : nil
     }
 
     /// The tool names in what a person typed: split at commas and spaces, no empty or repeated name.
@@ -79,14 +103,27 @@ public enum ConnectorToolWords {
     }
 
     /// One user connector grant's line: who may call, which tools, and when it ends.
-    public static func userGrantLine(_ grant: DaemonAPI.UserConnectorGrant) -> String {
-        var parts = ["Callers: " + (grant.callers.isEmpty ? "No callers" : grant.callers.joined(separator: ", ")),
+    public static func userGrantLine(_ grant: DaemonAPI.UserConnectorGrant, names: [String: String] = [:]) -> String {
+        var parts = ["Callers: " + userGrantCallers(grant, names: names),
                      "Tools: " + (grant.operations.isEmpty ? "No tools" : grant.operations.joined(separator: ", "))]
         if let expires = grant.expires {
             parts.append("Ends " + expires.formatted(.iso8601.year().month().day()))
         }
         return parts.joined(separator: " · ")
     }
+
+    /// The callers of a grant: the owner as "You", and each other member by name with the machines the owner approved.
+    public static func userGrantCallers(_ grant: DaemonAPI.UserConnectorGrant, names: [String: String] = [:]) -> String {
+        if grant.callers.isEmpty { return "No callers" }
+        return grant.callers.map { person in
+            if person == grant.owner { return "You" }
+            let count = (grant.members ?? []).filter { $0.person == person }.count
+            let name = names[person] ?? person
+            return count == 0 ? name : "\(name) (\(count) \(count == 1 ? "machine" : "machines"))"
+        }.joined(separator: ", ")
+    }
+
+    public static let userGrantNoMachineTicked = "Tick at least one machine of this member, or pick No member."
 
     public static let callApprovalsTitle = "Call approvals"
 

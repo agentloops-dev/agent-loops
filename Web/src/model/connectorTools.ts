@@ -91,7 +91,7 @@ export function grantEndHasPassed(day: string, now: Date): boolean {
 export const userGrantMemberLabel = "Also allow a member";
 export const userGrantNoMember = "No member";
 export const userGrantNoMachines = "This member has no machines.";
-export const userGrantMemberHint = "Pick a member to see their machines. Before you tick one, check its fingerprint with the member, on a call or in person: the control plane supplies it and cannot vouch for it. Only your own and these machines' sessions may call.";
+export const userGrantMemberHint = "Pick a member to see their machines. Before you tick one, check its fingerprint with the member, on a call or in person: the control plane supplies it and cannot vouch for it. Only your own sessions and sessions on the machines you tick may call.";
 
 /** One member machine's line: its name and the key's fingerprint, in groups of four digits. */
 export function memberMachineLine(machine: UserConnectorMemberMachine): string {
@@ -99,10 +99,23 @@ export function memberMachineLine(machine: UserConnectorMemberMachine): string {
   return `${machine.name === "" ? machine.id : machine.name} · ${groups.join(" ")}`;
 }
 
+/** The callers of a grant: the owner as "You", and each other member by name with the machines the owner approved. */
+export function userGrantCallers(grant: UserConnectorGrant, names: Record<string, string> = {}): string {
+  if (grant.callers.length === 0) return "No callers";
+  return grant.callers.map((person) => {
+    if (person === grant.owner) return "You";
+    const count = (grant.members ?? []).filter((member) => member.person === person).length;
+    const name = names[person] ?? person;
+    return count === 0 ? name : `${name} (${count} ${count === 1 ? "machine" : "machines"})`;
+  }).join(", ");
+}
+
+export const userGrantNoMachineTicked = "Tick at least one machine of this member, or pick No member.";
+
 /** One user connector grant's line: who may call, which tools, and when it ends. */
-export function userGrantLine(grant: UserConnectorGrant): string {
+export function userGrantLine(grant: UserConnectorGrant, names: Record<string, string> = {}): string {
   const tools = grant.operations.length === 0 ? "No tools" : grant.operations.join(", ");
-  const callers = grant.callers.length === 0 ? "No callers" : grant.callers.join(", ");
+  const callers = userGrantCallers(grant, names);
   const parts = [`Callers: ${callers}`, `Tools: ${tools}`];
   if (grant.expires !== undefined) parts.push(`Ends ${fromWireDate(grant.expires).toISOString().slice(0, 10)}`);
   return parts.join(" · ");

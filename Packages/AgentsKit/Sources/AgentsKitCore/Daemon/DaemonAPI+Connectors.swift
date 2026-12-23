@@ -638,6 +638,14 @@ extension DaemonAPI {
         public let operations: [String]
         public let leader: UserConnectorLeader
         public let expires: Date?
+        public let owner: String?
+        public let members: [UserConnectorMember]?
+    }
+
+    /// A machine of another project member that the owner's grant names (#10248). Its keys stay in the wire type.
+    public struct UserConnectorMember: Codable, Sendable {
+        public let person: String
+        public let machine: String
     }
 
     public struct UserConnectorLease: Codable, Sendable {
@@ -732,6 +740,32 @@ extension DaemonAPI {
         public let person: String
         public let root: String
         public let machines: [UserConnectorMemberMachine]
+    }
+
+    /// `daemon/lockFingerprint`, and one pin in `daemon/ownerLockPins` and `daemon/ownerLockPin` (#10325): the
+    /// root fingerprint of a person's lock, 64 hex digits. The owner reads theirs and tells a member out of
+    /// band; the member pins it for the owner.
+    public struct LockFingerprint: Codable, Sendable, Hashable, Identifiable {
+        public let person: String
+        public let root: String
+        public var id: String { person }
+
+        public init(person: String, root: String) {
+            self.person = person
+            self.root = root
+        }
+    }
+
+    /// `daemon/ownerLockPins`: the owner locks this machine pinned, at most 64.
+    public struct OwnerLockPins: Codable, Sendable {
+        public let pins: [LockFingerprint]
+    }
+
+    /// `daemon/ownerLockUnpin` params (#10325).
+    public struct OwnerLockUnpin: Codable, Sendable {
+        public let person: String
+
+        public init(person: String) { self.person = person }
     }
 
     /// `projects/setUserGrant`: a grant the machine signed, kept as it came so its signature holds, or
