@@ -705,6 +705,19 @@ extension DaemonAPI {
         }
     }
 
+    /// `projects/decideUserCall`: the owner approves or denies one pending call approval (#10285).
+    public struct UserConnectorCallDecision: Codable, Sendable {
+        public let project: String
+        public let id: String
+        public let decision: String
+
+        public init(project: String, id: String, approved: Bool) {
+            self.project = project
+            self.id = id
+            self.decision = approved ? "approved" : "denied"
+        }
+    }
+
     public struct ConnectorActionGrantSet: Codable, Sendable {
         public let project: String
         public let id: String

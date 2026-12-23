@@ -47,6 +47,13 @@ func (m *Methods) userConnectorGrantMethod(ctx context.Context, method string, p
 		}
 		return m.s.setUserConnectorGrant(ctx, owner, &request)
 	}
+	if method == wire.CallProjectsDecideUserCall.Name {
+		request, err := require[wire.UserConnectorCallDecision](params, "UserConnectorCallDecision")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.decideUserCall(ctx, owner, &request)
+	}
 	project, err := m.s.ownedGrantProject(ctx, params, owner)
 	if err != nil {
 		return nil, err

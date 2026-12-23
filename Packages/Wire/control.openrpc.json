@@ -7045,6 +7045,15 @@
       }
     },
     {
+      "name": "projects/decideUserCall",
+      "description": "As project owner, approve or deny one pending call approval for a user connector call (#10285). Only a pending approval can be decided, and only once. The decision is for that exact call; the leader reads it and runs that call alone. A session or a machine cannot decide.",
+      "x-capability": "projects.user-connector-approvals/1",
+      "tags": [{ "name": "web" }],
+      "paramStructure": "by-name",
+      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/connections.schema.json#/definitions/UserConnectorCallDecision" } }],
+      "result": { "name": "result", "schema": { "$ref": "schema/connections.schema.json#/definitions/UserConnectorGrants" } }
+    },
+    {
       "name": "projects/joined",
       "x-capability": "projects/1",
       "description": "A host, on its channel 0 (#2317): every folder it has and the project id each names. The control plane adopts the ids it does not know, and answers with those projects' slots (#2669).",
