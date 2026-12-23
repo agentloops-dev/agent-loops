@@ -28,11 +28,17 @@ const (
 	projectEventProcessTime = 15 * time.Second
 	projectEventPartitions  = 8
 	projectEventRetained    = 1024
+	projectEventAge         = 90 * 24 * time.Hour
+	projectEventAgeChecks   = 16
 	projectEventLease       = 2 * projectEventProcessTime
 	projectEventGroup       = "connector-dispatch-v1"
-	projectEventLogPrefix   = "v1/project-events/log/"
-	projectEventCursorKey   = "v1/project-events/cursor/"
 )
+
+// store-bounds: kind=log; count=8192; size=512MiB; age=90d; applied=on publish (8 partitions of 1024 events of at most 64KiB, and the oldest beyond 1024 in a partition, or older than 90 days, are deleted)
+const projectEventLogPrefix = "v1/project-events/log/"
+
+// store-bounds: kind=document; count=8; size=1KiB; age=until-deleted; applied=on write (one cursor per partition, for one group)
+const projectEventCursorKey = "v1/project-events/cursor/"
 
 // errProjectEventGap says a checkpoint points before the first retained event.
 // Consumption of that partition stops until someone reconciles it.
@@ -84,12 +90,6 @@ type storeEventTransport struct {
 	idle time.Duration
 }
 
-// store-bounds: kind=log; count=8192 (8 partitions of 1024); size=64KiB per record; age=until-trimmed by count; applied=on publish (the oldest beyond 1024 in the partition are deleted)
-const projectEventLogBounds = projectEventPartitions * projectEventRetained
-
-// store-bounds: kind=document; count=8 per group; size=1KiB; age=until-deleted; applied=on write (one cursor per partition)
-const projectEventCursorBounds = projectEventPartitions
-
 type projectEventCursor struct {
 	Next  int64     `json:"next"`
 	Owner string    `json:"owner"`
@@ -139,8 +139,8 @@ func (t *storeEventTransport) Publish(ctx context.Context, event *projectEventRe
 		}
 		var next int64
 		if len(keys) != 0 {
-			last, err := projectEventOffset(keys[len(keys)-1].Key)
-			if err != nil {
+			last, parseErr := projectEventOffset(keys[len(keys)-1].Key)
+			if parseErr != nil {
 				return errors.New("invalid project event log key")
 			}
 			next = last + 1
@@ -152,14 +152,42 @@ func (t *storeEventTransport) Publish(ctx context.Context, event *projectEventRe
 			return err
 		}
 		// A failed trim leaves old events for the next publish to remove.
-		for _, old := range keys[:max(0, len(keys)+1-projectEventRetained)] {
-			if err := t.store.Delete(ctx, old.Key); err != nil {
-				break
-			}
-		}
+		t.trim(ctx, keys)
 		return nil
 	}
 	return errors.New("project event log is busy")
+}
+
+// trim removes the oldest events beyond the retained count, and a few older
+// than the retained age. The keys are the partition's before the new event.
+func (t *storeEventTransport) trim(ctx context.Context, keys []store.Key) {
+	surplus := max(0, len(keys)+1-projectEventRetained)
+	for i, old := range keys {
+		if i >= surplus && !t.expired(ctx, old.Key, i-surplus) {
+			return
+		}
+		if t.store.Delete(ctx, old.Key) != nil {
+			return
+		}
+	}
+}
+
+// expired reports whether a retained event is older than the retained age. It
+// reads at most projectEventAgeChecks events a publish.
+func (t *storeEventTransport) expired(ctx context.Context, key string, checked int) bool {
+	if checked >= projectEventAgeChecks {
+		return false
+	}
+	object, err := t.store.Get(ctx, key)
+	if err != nil || object == nil {
+		return false
+	}
+	var event projectEventRecord
+	if json.Unmarshal(object.Data, &event) != nil {
+		return false
+	}
+	at, err := time.Parse(time.RFC3339Nano, event.Occurrence.Timestamp)
+	return err == nil && t.now().Sub(at) > projectEventAge
 }
 
 func (t *storeEventTransport) Consume(ctx context.Context, group string,
@@ -258,7 +286,7 @@ func (t *storeEventTransport) consumeOne(ctx context.Context, group string, part
 	if problem == nil {
 		err = accept(work, &event)
 	} else {
-		err = quarantine(work, projectEventPosition{Partition: int32(partition), Offset: cursor.Next}, problem)
+		err = quarantine(work, projectEventPosition{Partition: int32(partition), Offset: cursor.Next}, problem) //nolint:gosec // G115: partition is below projectEventPartitions
 	}
 	if err != nil {
 		return false, err

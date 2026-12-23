@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -51,7 +52,6 @@ func TestProjectEventRecordScope(t *testing.T) {
 	}
 }
 
-
 var _ projectEventTransport = (*storeEventTransport)(nil)
 
 func testProjectEvent(id string, project string) *projectEventRecord {
@@ -68,8 +68,11 @@ func testProjectEvent(id string, project string) *projectEventRecord {
 	}
 }
 
+// testProjectEventNow is the clock of the test transports: the fixture events are dated the day before.
+var testProjectEventNow = time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
+
 func newTestTransport(backing store.Store) *storeEventTransport {
-	transport := newStoreEventTransport(backing, time.Now)
+	transport := newStoreEventTransport(backing, func() time.Time { return testProjectEventNow })
 	transport.idle = 5 * time.Millisecond
 	return transport
 }
@@ -113,7 +116,7 @@ func TestProjectEventTransportResumesAtCheckpoint(t *testing.T) {
 	if err := second.Publish(t.Context(), testProjectEvent("e3", "project")); err != nil {
 		t.Fatal(err)
 	}
-	second.now = func() time.Time { return time.Now().Add(time.Hour) }
+	second.now = func() time.Time { return testProjectEventNow.Add(time.Hour) }
 	if got, err := consumeUntil(t, second, 2); err != nil || len(got) != 2 || got[0] != "e2" || got[1] != "e3" {
 		t.Fatalf("second run: %v, %v", got, err)
 	}
@@ -136,7 +139,7 @@ func TestProjectEventTransportStopsAtExpiredCheckpoint(t *testing.T) {
 		}
 	}
 	// Move the checkpoint behind the retained range.
-	key := projectEventCursorKey + "test-group/" + fmt.Sprint(projectEventPartition(&testProjectEvent("x", "project").Routing)) + ".json"
+	key := projectEventCursorKey + "test-group/" + strconv.Itoa(projectEventPartition(&testProjectEvent("x", "project").Routing)) + ".json"
 	object, err := backing.Get(t.Context(), key)
 	if err != nil || object == nil {
 		t.Fatalf("checkpoint: %v, %v", object, err)
@@ -228,5 +231,24 @@ func TestProjectEventTransportQuarantinesAForgedRecord(t *testing.T) {
 	})
 	if !errors.Is(err, context.Canceled) || at != (projectEventPosition{Partition: 3, Offset: 0}) {
 		t.Fatalf("quarantine at %+v, %v", at, err)
+	}
+}
+
+func TestProjectEventTransportAgesOutOldEvents(t *testing.T) {
+	t.Parallel()
+	backing := store.NewMemory()
+	transport := newTestTransport(backing)
+	old := testProjectEvent("old", "project")
+	old.Occurrence.Timestamp = testProjectEventNow.Add(-100 * 24 * time.Hour).UTC().Format(time.RFC3339Nano)
+	fresh := testProjectEvent("fresh", "project")
+	fresh.Occurrence.Timestamp = testProjectEventNow.UTC().Format(time.RFC3339Nano)
+	for _, event := range []*projectEventRecord{old, fresh, testProjectEvent("later", "project")} {
+		if err := transport.Publish(t.Context(), event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keys, err := backing.List(t.Context(), projectEventLogPrefix)
+	if err != nil || len(keys) != 2 {
+		t.Fatalf("kept %d events, %v", len(keys), err)
 	}
 }
