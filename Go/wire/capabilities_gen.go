@@ -1162,6 +1162,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"projects/joined", "projects/1"},
 	{"projects/leaderCall", "projects.user-connector-calls/1"},
 	{"projects/list", "projects/1"},
+	{"projects/recordUserRefusal", "projects.user-connectors/1"},
 	{"projects/remove", "projects/1"},
 	{"projects/sessions", "projects.sessions/1"},
 	{"projects/set", "projects/1"},

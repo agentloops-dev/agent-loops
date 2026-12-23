@@ -94,10 +94,9 @@ enum RemoteCommandMenu {
         // A secret, an account or a variable opens on its page, selected (#5261), as a link between the pages does.
         if let place = CommandMenuSetup.place(of: item) {
             switch place.page {
-            case .secrets: model.openStatusPage(.secretsStatus, from: \.secretsSelection, select: \.secretsSelection, place.id)
-            case .accounts: model.openStatusPage(.accountsStatus, from: \.accountsSelection, select: \.accountsSelection, place.id)
-            case .environment:
-                model.openStatusPage(.environmentStatus, from: \.environmentSelection, select: \.environmentSelection, place.id)
+            case .secrets: model.secretsSelection = place.id; model.settingsDestination = .secrets
+            case .accounts: model.accountsSelection = place.id; model.settingsDestination = .accounts
+            case .environment: model.environmentSelection = place.id; model.settingsDestination = .environment
             }
             return
         }

@@ -32,6 +32,7 @@ export type PageDraw =
   | { kind: "delivery" }
   | { kind: "work"; work: WorkKind }
   | { kind: "deploys" }
+  | { kind: "reportPane"; pane: "velocity" | "cycletime" | "achievements" }
   | { kind: "next" }
   | { kind: "docs" }
   | { kind: "artifacts" }
@@ -106,6 +107,11 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
         { id: "environments", title: "Environments", group: s.group, under: "delivery", draw: { kind: "delivery" } },
       ] satisfies NavPage[] : [],
     ]),
+    // Velocity, Cycle time and Achievements are Reports' tabs beside Cost (#10254), each a page with its own address. Their
+    // rows are not in the list: Cost's row stands for the tabs (tabOf).
+    { id: "velocity", title: "Velocity", group: "Cost", tabOf: "spend", draw: { kind: "reportPane", pane: "velocity" } },
+    { id: "cycletime", title: "Cycle time", group: "Cost", tabOf: "spend", draw: { kind: "reportPane", pane: "cycletime" } },
+    { id: "achievements", title: "Achievements", group: "Cost", tabOf: "spend", draw: { kind: "reportPane", pane: "achievements" } },
     // Multiplier and Usage went into the Me lens of Outcomes, Spend and Time (#5280): an old address opens there (movedReport).
     adminPage("audit", "Audit", "Records"),
   ],
@@ -246,7 +252,8 @@ export function movedReport(page: string, item: string | undefined): { nav: "rep
     // Usage and Multiplier were the person's own: they open in the Me lens, whatever lens was chosen last.
     case "usage": return { nav: "reports", section: "spend", query: meLens };
     // The Multiplier page took the Achievements page's place (#3990).
-    case "multiplier": case "achievements": return { nav: "reports", section: "outcomes", query: meLens };
+    // Achievements is a tab of Reports (#10254).
+    case "multiplier": case "achievements": return { nav: "reports", section: "achievements" };
     case "features": return { nav: "status", section: "features" };
     // Events left Reports ▸ Records for Status (#3998).
     case "events": return { nav: "status", section: "events" };
@@ -276,8 +283,9 @@ export function movedPage(app: "console" | "a", page: string | undefined): { nav
     // Worktrees (#3627) and resources (#3629) are on each machine's page now.
     case "worktrees": case "resources": return { nav: "machines", section: "machines" };
     case "events": return { nav: "status", section: page };
-    case "achievements": return { nav: "reports", section: "outcomes", query: meLens };
-    case "spending": case "tokens": case "time": case "velocity": return { nav: "reports", section: usageReport[page], usage: page, query: meLens };
+    case "achievements": case "velocity": return { nav: "reports", section: page };
+    case "cycletime": return { nav: "reports", section: "cycletime" };
+    case "spending": case "tokens": case "time": return { nav: "reports", section: usageReport[page], usage: page, query: meLens };
     default: return {};
   }
 }

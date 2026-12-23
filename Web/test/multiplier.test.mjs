@@ -65,7 +65,7 @@ test("the earned badges come earliest first, with the first still to earn next",
   for (const id of all) assert.ok(m.badgeGlyph[id], id);
 });
 
-test("the Multiplier is in Outcomes's Me lens (#5280), and Achievements opens it", () => {
+test("the Multiplier is Reports' Achievements tab (#10254), and the old address opens it", () => {
   assert.ok(!nav.navPages.reports.some((p) => p.id === "multiplier" || p.group === "Yours"));
-  assert.deepEqual(nav.movedPage("a", "achievements"), { nav: "reports", section: "outcomes", query: "lens=me" });
+  assert.deepEqual(nav.movedPage("a", "achievements"), { nav: "reports", section: "achievements" });
 });

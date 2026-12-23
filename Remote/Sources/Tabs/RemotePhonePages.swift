@@ -18,13 +18,6 @@ extension RemoteModel {
         let shown = ProjectPick.shown(SidebarProjects.groups(every), picked: pickedProject)
         return every.filter { shown?.holds($0) ?? true }
     }
-
-    /// Work's list `kind`, from Work's root on an iPhone (#9239): the list itself, not the
-    /// place in it that was open last.
-    func openWorkList(_ kind: WorkList.Kind) {
-        let list = WorkPlace(kind: kind)
-        if workHistory.current != list { workHistory.go(list) }
-    }
 }
 
 /// A page of a tab's stack: one of More's sections, a page about the work, or All Projects.
