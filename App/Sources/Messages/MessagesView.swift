@@ -181,9 +181,6 @@ struct MessagesView: View {
     @Bindable var list: MessagesListState
     /// A project window's Back and Forward go along its conversations (#9471): no Back of its own here.
     var windowBack = false
-    /// With All projects in the new main window (#10011): each folder's project by name, keyed as
-    /// `WorkList.folderKey`, so each row names its project. Nil names none.
-    var projectNames: [String: String]?
 
     private var next: MessagesList.Row? {
         list.open.flatMap { MessagesList.next(after: $0.id, in: list.rows) }
@@ -194,7 +191,7 @@ struct MessagesView: View {
             if let row = list.open {
                 ConversationPage(row: row) { list.markedRead(row.id) }.id(row.id)
             } else {
-                MessagesListPane(list: list, projectNames: projectNames)
+                MessagesListPane(list: list)
             }
         }
         .navigationTitle(list.open?.conversation.title ?? MessagesList.title)
@@ -312,7 +309,6 @@ private struct MessagesListPane: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWorkWindow) private var openWorkWindow
     @Bindable var list: MessagesListState
-    var projectNames: [String: String]?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -332,11 +328,6 @@ private struct MessagesListPane: View {
             ToolbarItem(placement: .primaryAction) { WorkRefreshButton(running: list.reading) { list.asked += 1 } }
                 .paperToolbarBackground()
         }
-    }
-
-    /// The row's project by name, with All projects (#10011); nil for a connector in no folder of a project.
-    private func project(of row: MessagesList.Row) -> String? {
-        projectNames?[WorkList.folderKey(host: row.host, path: row.item.folder)]
     }
 
     /// The conversation here, or with ⌘ held in a window of its own (#5482).
@@ -395,7 +386,7 @@ private struct MessagesListPane: View {
                                                icon: "bubble.left.and.bubble.right")
                     }
                     ForEach(rows) { row in
-                        Button { open(row) } label: { ConversationRow(row: row, project: project(of: row)) }
+                        Button { open(row) } label: { ConversationRow(row: row) }
                             .paperRowButton()
                             .contextMenu { ConversationWindowButton(row: row, list: list) }
                     }
@@ -432,10 +423,9 @@ private struct MessagesListPane: View {
 }
 
 /// A row: the service's icon, who sent the newest message (when the service says), the conversation's title,
-/// its unread count, its project with All projects (#10011) and when it last moved.
+/// its unread count and when it last moved.
 private struct ConversationRow: View {
     let row: MessagesList.Row
-    var project: String?
 
     var body: some View {
         let c = row.conversation
@@ -456,10 +446,6 @@ private struct ConversationRow: View {
                 Text(unread).appText(.fine).foregroundStyle(.tint)
             }
             Spacer(minLength: 8)
-            if let project {
-                Text(verbatim: project).appText(.fine).foregroundStyle(.secondary).lineLimit(1)
-                    .help("Project")
-            }
             if let at = c.lastActivityDate {
                 Text(at, format: .relative(presentation: .named)).appText(.fine).monospacedDigit().foregroundStyle(.secondary)
             }
