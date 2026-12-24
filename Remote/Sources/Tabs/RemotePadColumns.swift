@@ -124,3 +124,22 @@ struct PlaceLink<Label: View>: View {
         NavigationLink(value: place, label: label)
     }
 }
+
+/// What the iPad's detail column shows before anything is picked (#10373, problem 20 of #10358): what to
+/// do next, with the one way to start, never a blank page.
+struct RemotePadEmptyDetail: View {
+    @Environment(RemoteModel.self) private var model
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Pick a session", icon: "bubble.left.and.bubble.right")
+        } description: {
+            Text("Choose one from the list, or start a new one.")
+        } actions: {
+            if !model.needsPairing {
+                NewFolderMenu(showsMachineActions: false, composes: true)
+            }
+        }
+        .paperGround()
+    }
+}
