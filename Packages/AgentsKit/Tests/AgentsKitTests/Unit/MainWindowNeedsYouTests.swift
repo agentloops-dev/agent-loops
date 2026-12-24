@@ -43,4 +43,30 @@ struct MainWindowNeedsYouTests {
         #expect(MainWindowNeedsYou.headline(1) == "1 needs you")
         #expect(MainWindowNeedsYou.headline(6) == "6 need you")
     }
+
+    // MARK: Expired needs (#10478)
+
+    @Test func aCodeThatRanOutIsNotShownAndALiveOneIs() {
+        let expired = MainWindowNeedsYou.Row(id: "e", kind: .signIns, title: "", line2: "", preview: "",
+                                             since: now.addingTimeInterval(-700), ends: now.addingTimeInterval(-100))
+        let live = MainWindowNeedsYou.Row(id: "l", kind: .signIns, title: "", line2: "", preview: "",
+                                          since: now.addingTimeInterval(-60), ends: now.addingTimeInterval(540))
+        #expect(!MainWindowNeedsYou.answerable(expired, now: now))
+        #expect(MainWindowNeedsYou.answerable(live, now: now))
+    }
+
+    @Test func anAskFromNovemberIsOldDataAndOneFromYesterdayIsNot() {
+        let day: TimeInterval = 24 * 3600
+        #expect(!MainWindowNeedsYou.answerable(row("old", .approvals, age: 45 * day), now: now))
+        #expect(MainWindowNeedsYou.answerable(row("new", .approvals, age: day), now: now))
+        #expect(MainWindowNeedsYou.answerable(row("none", .secrets, age: nil), now: now))
+    }
+
+    @Test func onlyASessionThatIsStillThereCanTakeAnAnswer() {
+        #expect(MainWindowNeedsYou.canAnswer(askerState: .waitingOnUser))
+        #expect(MainWindowNeedsYou.canAnswer(askerState: .running))
+        #expect(!MainWindowNeedsYou.canAnswer(askerState: .archived))
+        #expect(!MainWindowNeedsYou.canAnswer(askerState: .stopped))
+        #expect(!MainWindowNeedsYou.canAnswer(askerState: nil))
+    }
 }

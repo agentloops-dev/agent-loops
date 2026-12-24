@@ -40,7 +40,7 @@ extension AppModel {
         let elicited = Set(work.elicitations.map(\.id))
         let permitted = Set(work.permissions.map(\.id))
         for request in work.permissions {
-            guard let agent = work.agent(request.agentID),
+            guard let agent = work.agent(request.agentID), MainWindowNeedsYou.canAnswer(askerState: agent.state),
                   folders.contains(FolderKey(host: agent.host, folder: agent.folderPath)) else { continue }
             asks.append(NeedsYouAsk(row: .init(
                 id: "permission:\(request.id)", kind: .agentQuestions, title: "Permission: \(request.toolCall.title)",
@@ -49,7 +49,7 @@ extension AppModel {
                 source: .permission(request), agent: request.agentID))
         }
         for request in work.elicitations {
-            guard let agent = work.agent(request.agentID),
+            guard let agent = work.agent(request.agentID), MainWindowNeedsYou.canAnswer(askerState: agent.state),
                   folders.contains(FolderKey(host: agent.host, folder: agent.folderPath)) else { continue }
             asks.append(NeedsYouAsk(row: .init(
                 id: "elicitation:\(request.id)", kind: request.secret != nil ? .secrets : .agentQuestions,
@@ -59,13 +59,15 @@ extension AppModel {
         for request in work.requests where !elicited.contains(request.id) && !permitted.contains(request.id) {
             let agent = request.askedBy.flatMap { work.agent($0) }
             if let agent, !folders.contains(FolderKey(host: agent.host, folder: agent.folderPath)) { continue }
+            if let agent, !MainWindowNeedsYou.canAnswer(askerState: agent.state) { continue }
             asks.append(NeedsYouAsk(row: .init(
                 id: "request:\(request.id)", kind: request.secretUse != nil || request.kind == .secret ? .secrets : .agentQuestions,
                 title: request.title(asker: nil), line2: agent.map(place(of:)) ?? request.kindWord,
                 preview: request.line(asker: agent?.title), since: request.askedAt),
                 source: .request(request), agent: request.askedBy))
         }
-        let ordered = MainWindowNeedsYou.ordered(asks.map(\.row))
+        let now = Date()
+        let ordered = MainWindowNeedsYou.ordered(asks.map(\.row).filter { MainWindowNeedsYou.answerable($0, now: now) })
         let byID = Dictionary(asks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return ordered.compactMap { byID[$0.id] }
     }
@@ -94,7 +96,7 @@ extension AppModel {
         case .join(let request):
             .init(id: item.id, kind: .machines, title: "Machine \u{201C}\(request.name)\u{201D} wants to join",
                   line2: "Machines \u{00B7} \(request.platform)", preview: "Code \(request.code). It lasts 10 minutes.",
-                  since: request.expires.addingTimeInterval(-600))
+                  since: request.expires.addingTimeInterval(-600), ends: request.expires)
         case .capReached(let reached):
             .init(id: item.id, kind: .approvals, title: "\(reached.name) reached the daily cap",
                   line2: "Accounts \u{00B7} \(reached.group ?? "People")",
@@ -110,7 +112,7 @@ extension AppModel {
         case .signIn(let request):
             .init(id: item.id, kind: .signIns, title: "New sign-in from \(request.name)",
                   line2: "Sign-ins \u{00B7} \(request.provider)" + (request.login.map { " as \($0)" } ?? ""),
-                  preview: "Compare the code, then approve or deny.", since: request.expires.addingTimeInterval(-600))
+                  preview: "Compare the code, then approve or deny.", since: request.expires.addingTimeInterval(-600), ends: request.expires)
         case .thisDevice:
             .init(id: item.id, kind: .machines, title: "This Mac is not in your machine lock",
                   line2: "Machines \u{00B7} lock", preview: "Ask another device to let it in, or use a recovery key.", since: nil)
@@ -120,24 +122,22 @@ extension AppModel {
         case .lockJoin(let request):
             .init(id: item.id, kind: .machines, title: "\(request.name) asks to join your machine lock",
                   line2: "Machines \u{00B7} lock", preview: "Compare the code, then approve or deny.",
-                  since: request.expires.addingTimeInterval(-600))
+                  since: request.expires.addingTimeInterval(-600), ends: request.expires)
         }
     }
 }
 
-/// The Needs you row of the sidebar (#10430): its title and an orange count.
+/// The Needs you row of the sidebar (#10430): its title, the hand and a grey count.
 struct NeedsYouSidebarRow: View {
     let count: Int
 
     var body: some View {
         PaperRow(MainWindowNeedsYou.title) {
-            PaperRowIcon(icon: "bell.badge")
+            PaperRowIcon(icon: "hand.raised")
         } trailing: {
             Text("\(count)")
-                .appText(.fine).fontWeight(.semibold).monospacedDigit()
-                .foregroundStyle(StateTint.warning.color ?? Paper.secondary)
-                .padding(.horizontal, 7)
-                .overlay(Capsule().strokeBorder(StateTint.warning.color ?? Paper.tertiary, lineWidth: 1))
+                .appText(.fine).monospacedDigit()
+                .foregroundStyle(Paper.tertiary)
                 .accessibilityLabel("\(count) need you")
         }
     }
@@ -190,7 +190,9 @@ struct MainWindowNeedsYouPage: View {
             emptyTitle: MainWindowNeedsYou.emptyTitle, emptyLine: MainWindowNeedsYou.emptyLine,
             selection: $picked,
             placeholder: asks.isEmpty ? nil : AnyView(NeedsYouTiles(counts: MainWindowNeedsYou.counts(asks.map(\.row)),
-                                                                    total: asks.count))
+                                                                    total: asks.count)),
+            emptyIcon: "hand.raised",
+            swipes: { id in asks.first { $0.id == id }.flatMap(swipes) }
         ) { id in
             if let ask = asks.first(where: { $0.id == id }) {
                 detail(ask)
@@ -217,6 +219,37 @@ struct MainWindowNeedsYouPage: View {
             guard settled != nil else { return }
             try? await Task.sleep(for: .seconds(MainWindowNeedsYou.settledSeconds))
             if !Task.isCancelled { settled = nil; picked = nil }
+        }
+    }
+
+    // MARK: Swipe
+
+    /// Approve and Deny by swipe (#10478), for the asks that have both: an approval, a tool
+    /// permission and a machine asking to join. A question to answer, a sign-in whose code the
+    /// person compares, and the rest have none; their card in the detail stays.
+    private func swipes(_ ask: NeedsYouAsk) -> MailSwipes? {
+        switch ask.source {
+        case .approval(let approval, let key):
+            return MailSwipes(
+                approve: { _ = await model.answerApproval(approval, .approve, digest: nil, note: nil, for: key) },
+                deny: { _ = await model.answerApproval(approval, .deny, digest: nil, note: nil, for: key) })
+        case .permission(let request):
+            let allow = request.options.first { $0.kind == .allowOnce } ?? request.options.first { $0.kind.allows }
+            let reject = request.options.first { $0.kind == .rejectOnce } ?? request.options.first { !$0.kind.allows && $0.kind != .unknown }
+            guard allow != nil || reject != nil else { return nil }
+            var swipes = MailSwipes()
+            if let allow {
+                swipes.approve = { _ = await model.answer(request, optionID: allow.optionID) }
+            }
+            if let reject {
+                swipes.deny = { _ = await model.answer(request, optionID: reject.optionID) }
+            }
+            return swipes
+        case .card(.join(let request)):
+            return MailSwipes(approve: { await model.answerJoin(request, approve: true) },
+                              deny: { await model.answerJoin(request, approve: false) })
+        default:
+            return nil
         }
     }
 
