@@ -143,7 +143,7 @@ for an Ask decision. An approved call cannot be reused with modified arguments.
 ## Phase 14 — Completion checks
 
 - [x] T057 Record event and grant coverage for all 16 catalog entries. Check the worktree and machine MCP files for custom declarations and record the scope of that inventory in `specs/10129-connector-levels/technical-design.md`.
-- [ ] T058 Verify Hosted and self-hosted delivery, broker recovery, Work cache authorization and deployment cutover against the acceptance table in `specs/10129-connector-levels/technical-design.md`. Record results with the owning change. Moved to #10237.
+- [x] T058 Verify Hosted and self-hosted delivery, broker recovery, Work cache authorization and deployment cutover against the acceptance table in `specs/10129-connector-levels/technical-design.md`. Record results with the owning change. Done in #10237: results in "Acceptance results" in the technical design. Fixture and race checks pass. Rows that need a real account stay open in #10289, #10349, #10350, #10352 and #10326.
 
 ## Dependencies and parallel work
 
