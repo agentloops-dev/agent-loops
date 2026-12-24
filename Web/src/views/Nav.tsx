@@ -4,7 +4,7 @@
 // name. g then a letter goes to a section, when the focus is not in a field; ⌘K opens the command menu (#4788).
 import { askKey, forgeFolders, forgeHosts, loadList, workList } from "../model/workLists";
 import type { WorkKind } from "../model/work";
-import { useEffect } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import { type ComponentChildren } from "preact";
 import type { Store } from "../model/store";
@@ -20,7 +20,7 @@ import { ConsoleSection, MachinesPage, roleProblemOf } from "./ConsoleApp";
 import { requestCount } from "./ConsoleRecords";
 import { budgetAsks } from "./BudgetAsks";
 import { ReportPane, ReportsPage, lensName } from "./Reports";
-import { inReportTabs, reportTabOf, reportTabs } from "../model/reportTabs";
+import { inReportTabs } from "../model/reportTabs";
 import { lensAsked, lensTitle } from "../model/reports";
 import { BuildsPage } from "./Builds";
 import { DeliveryPage } from "./Delivery";
@@ -30,7 +30,7 @@ import { WorkNext } from "./WorkNext";
 import { WorkDeploysPage } from "./WorkDeploysPage";
 import { DocPage, DocsList } from "./Docs";
 import { ArtifactsPage } from "./ArtifactsPage";
-import { ConversationPage, MessagesList } from "./Messages";
+import { MessagesMail } from "./Messages";
 import { MachinePage } from "./MachinePage";
 import { runningLineOf } from "../model/machineSessions";
 import { machineNeed, machineNeedLine } from "./OfflineStrip";
@@ -49,8 +49,10 @@ import { SecretsPage } from "./SecretsPage";
 import { EnvironmentPage } from "./EnvironmentPage";
 import { AccountsPage } from "./AccountsPage";
 import { statusHelp, useUserScopeStatus } from "./StatusSecrets";
-import { ListPage } from "./ListPage";
-import { byName, listEmptyWords } from "../model/listPage";
+import { MailListPage, type MailRow } from "./MailListPage";
+import { WorkflowPage } from "./WorkflowPage";
+import { workflowDot } from "../model/rowDot";
+import { byName, findRows, listEmptyWords } from "../model/listPage";
 import { inProject } from "../model/projectPick";
 import { orderedFolders } from "../model/sidebar";
 import { newWorkflowPrompt, workflowKind, workflowListedLive, workflowState } from "../model/workflows";
@@ -207,6 +209,38 @@ export function SectionPage({ store, section, down }: {
     ...newMachineItems(store.providers.list.value ?? []).map((item) => ({ label: item.label, run: () => store.newMachine(item.provider) })),
     { label: addMachineWords.menuItem, run: () => { registering.value = true; } },
   ];
+  if (section === "machines") {
+    // Machines in the Mail layout (#10405): the machines as rows, the picked machine's page beside them, and the
+    // all-machines page (bulk start and stop, everyone's machines) when none is picked. No sub-entries.
+    const hostOf = (page: NavPage) => (page.draw.kind === "machine" ? page.draw.host : undefined);
+    const machineRows: MailRow[] = list.flatMap((page) => {
+      const host = hostOf(page);
+      const row = host === undefined ? undefined : store.hosts.value.find((h) => h.id === host);
+      if (host === undefined || !row) return [];
+      const status = machineShownStatus(row.setup, store.machineStatusOnline(host));
+      return [{ id: page.id, name: page.title, trailing: status.text, line2: row.platform, preview: machineNeedWords(store, host) ?? "",
+        dot: needs.has(host) ? "needs" as const : undefined }];
+    });
+    const picked = open && hostOf(open) !== undefined ? open.id : undefined;
+    return (
+      <div class="columns sub-app console one-page" aria-busy={down}>
+        <MailListPage title="Machines" rows={machineRows} selected={picked} hasDetail={open !== undefined} select={(id) => go({ nav: section, section: id })}
+          emptyTitle="No machines" emptyLine="Add a machine to run sessions on it."
+          toolbar={<>
+            <div class="mail-toolbar" role="group" aria-label="Machines toolbar">
+              <button type="button" class="link" disabled={picked === undefined} onClick={() => go({ nav: section })}>All machines</button>
+              <button type="button" class="icon" aria-label="New Machine" title="New Machine" onClick={(e) => openContextMenu(e, headItems())}><Icon name="plus" /></button>
+            </div>
+            {making.map((row) => <MakingRow key={`making-${row.provider}/${row.workspace}/${row.name}`} row={row}
+              join={store.machineJoins.value[`${row.provider}/${row.workspace}`]}
+              onDelete={async () => { if (await ask(deleteMakingQuestion(row))) void store.deleteWorkspace(row.provider, row.workspace); }}
+              onJoin={() => void joinAsking(store, row)} />)}
+          </>}
+          detail={open ? <PageView store={store} page={open} down={down} section={section} /> : null} />
+        {registering.value && <AddMachineDialog store={store} close={() => { registering.value = false; }} />}
+      </div>
+    );
+  }
   return (
     <div class={`columns sub-app console${list.length > 1 ? "" : " one-page"}`} aria-busy={down}>
       {list.length > 1 && (
@@ -289,13 +323,11 @@ export function PageView({ store, page, down, section = sectionOfPage(page) }: {
   // A page under another (#5178) names that page in its breadcrumb: Reports › Delivery › Builds.
   const parent = page.under ? navPages[section].find((p) => p.id === page.under) : undefined;
   // A tab's list is under Work's one title and its tab bar (#10253); an item's page keeps its own title and trail.
-  const tab = section === "work" && workTabPages().some((t) => t.id === page.id) && !(route.value.item && route.value.section === page.id);
+  const tab = section === "work" && workTabPages().some((t) => t.id === page.id);
   // Cost, Velocity, Cycle time and Achievements are one page, Reports, with a tab bar (#10254).
   const reportTab = section === "reports" && inReportTabs(page.id);
   return (
     <Framed title={tab ? sectionTitle("work") : reportTab ? sectionTitle("reports") : page.draw.kind === "report" ? lensTitle(navPages[section].find((p) => p.id === page.tabOf)?.title ?? page.title, lensAsked(route.value.query), lensName.value) : page.title} section={section} parent={parent && { title: parent.title, to: { nav: section, section: parent.id } }}>
-      {tab && <WorkTabs current={page.id} />}
-      {reportTab && <ReportTabs current={page.id} />}
       {gated(page, admin) ? <p class="hint">{admin === null ? "Loading…" : roleProblemOf(store) ?? adminsOnly}</p>
         : page.draw.kind === "console" ? <ConsoleSection store={store} id={page.draw.id} down={down} />
         : page.draw.kind === "reportPane" ? <ReportPane store={store} pane={page.draw.pane} down={down} />
@@ -310,11 +342,16 @@ export function PageView({ store, page, down, section = sectionOfPage(page) }: {
         </>)
         : page.draw.kind === "workflows" ? <AllWorkflows store={store} down={down} />
         // An item of a list Work no longer has (#/work/milestone/<ref>, #3878) opens the Work default's list.
-        : page.draw.kind === "work" ? (route.value.item && route.value.section === page.id
-          ? page.draw.work === "release"
-            ? <WorkReleasePage key={route.value.item} store={store} ref={route.value.item} />
-            : <WorkPage key={route.value.item} store={store} kind={page.draw.work} ref={route.value.item} />
-          : <WorkList key={page.draw.work} store={store} kind={page.draw.work} />)
+        // Issues, Pull requests and Releases are the Mail layout (#10405): the list stays, the item's page is beside it.
+        : page.draw.kind === "work" ? (
+          <div class={`mail-page${route.value.item && route.value.section === page.id ? " has-detail" : ""}`}>
+            <div class="mail-list"><WorkList key={page.draw.work} store={store} kind={page.draw.work} /></div>
+            <div class="mail-detail">{route.value.item && route.value.section === page.id
+              ? page.draw.work === "release"
+                ? <WorkReleasePage key={route.value.item} store={store} ref={route.value.item} />
+                : <WorkPage key={route.value.item} store={store} kind={page.draw.work} ref={route.value.item} />
+              : <div class="mail-empty"><p>No {page.title.toLowerCase()} selected</p></div>}</div>
+          </div>)
         : page.draw.kind === "machine" ? <MachinePage key={page.draw.host} store={store} host={page.draw.host} />
         : page.draw.kind === "deploys" ? <WorkDeploysPage store={store} />
         : page.draw.kind === "next" ? <WorkNext store={store} />
@@ -329,37 +366,8 @@ export function PageView({ store, page, down, section = sectionOfPage(page) }: {
           ? <DocPage key={route.value.item} store={store} docRef={route.value.item} />
           : <DocsList store={store} />)
         : page.draw.kind === "artifacts" ? <ArtifactsPage store={store} />
-        : page.draw.kind === "messages" ? (route.value.item
-          ? <ConversationPage key={route.value.item} store={store} conversationKey={route.value.item} />
-          : <MessagesList store={store} />) : null}
+        : page.draw.kind === "messages" ? <MessagesMail store={store} picked={route.value.item} /> : null}
     </Framed>
-  );
-}
-
-/** Work's tab bar (#10253), as the Mac's: Next, Issues, Pull requests, Releases and Deploys. A tab keeps the filter's project, which is
- * the store's and not the address's. */
-function WorkTabs({ current }: { current: string }) {
-  return (
-    <div class="tabs" role="tablist" aria-label="Work">
-      {workTabPages().map((p) => (
-        <button key={p.id} type="button" role="tab" aria-selected={p.id === current} class={p.id === current ? "on" : ""}
-          onClick={() => go(pageRoute("work", p))}>{p.title}</button>
-      ))}
-    </div>
-  );
-}
-
-/** Reports' tab bar (#10254), as the Mac's: Cost, Velocity, Cycle time and Achievements, for the filter's project. Cost's own
- * tabs (Spend, Tokens, Time, Statement) are under Cost. */
-function ReportTabs({ current }: { current: string }) {
-  const on = reportTabOf(current);
-  return (
-    <div class="tabs" role="tablist" aria-label="Reports">
-      {reportTabs.map(([id, title]) => (
-        <button key={id} type="button" role="tab" aria-selected={id === on} class={id === on ? "on" : ""}
-          onClick={() => go({ nav: "reports", section: id })}>{title}</button>
-      ))}
-    </div>
   );
 }
 
@@ -397,10 +405,19 @@ function AllWorkflows({ store, down }: { store: Store; down: boolean }) {
     for (const { host, folder } of here) store.holdWorkflows(host.id, folder.folder.folder);
     return () => { for (const { host, folder } of here) store.releaseWorkflows(host.id, folder.folder.folder); };
   }, [key]);
-  const rows = here.flatMap(({ host, folder }) => store.folderWorkflows(host.id, folder.folder.folder)
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const [find, setFind] = useState("");
+  const entries = here.flatMap(({ host, folder }) => store.folderWorkflows(host.id, folder.folder.folder)
     .filter((s) => s.scope !== "user" && workflowListedLive(s))
-    .map((s) => ({ id: `${host.id}\n${folder.folder.folder}\n${s.workflow.workflowID}`, name: s.workflow.name,
-      kind: workflowKind(s.workflow), state: workflowState(s)})));
+    .map((s) => ({ id: `${host.id}\n${folder.folder.folder}\n${s.workflow.workflowID}`, name: s.workflow.name, folderName: folder.name,
+      kind: workflowKind(s.workflow), state: workflowState(s), dot: workflowDot(s) })));
+  // Orange: a failed or missed run, or a file problem, or something that waits on the person.
+  const rows: MailRow[] = findRows(byName(entries), find).map((r) => ({
+    id: r.id, name: r.name, trailing: r.state, line2: r.kind, preview: r.folderName,
+    dot: r.dot === "attention" || r.dot === "failed" ? "needs" : undefined,
+  }));
+  const [pickedHost, pickedFolder, pickedFlow] = (picked ?? "").split("\n");
+  const pickedPlace = here.find(({ host, folder }) => host.id === pickedHost && folder.folder.folder === pickedFolder);
   const name = store.shownProjectName.value;
   const start = folders[0];
   const add = start && !down ? () => {
@@ -408,10 +425,19 @@ function AllWorkflows({ store, down }: { store: Store; down: boolean }) {
     if (why) void ask(why);
   } : undefined;
   return (
-    <ListPage title="Workflows" findPrompt="Find workflows" addTitle="New Workflow…"
-      addHelp={start ? "Start an agent that writes a workflow in this project's .agents/workflows" : "This project has no folder here"}
-      emptyMessage={listEmptyWords("workflows", name, false)} noMatchesMessage={listEmptyWords("workflows", name, true)}
-      rows={byName(rows)} add={add}
-      open={(id) => { const [host, folder, workflow] = id.split("\n"); go({ host: host!, folder: folder!, workflow: workflow! }); }} />
+    <MailListPage title="Workflows" rows={rows} selected={picked} select={setPicked}
+      emptyTitle={find.trim() === "" ? "No workflows" : "No matches"} emptyLine={listEmptyWords("workflows", name, find.trim() !== "")}
+      nothingPicked="No workflow selected"
+      toolbar={<div class="mail-toolbar" role="group" aria-label="Workflows toolbar">
+        <input type="search" placeholder="Find workflows" aria-label="Find workflows" value={find}
+          onInput={(e) => setFind((e.currentTarget as HTMLInputElement).value)} />
+        <button type="button" class="icon" aria-label="New Workflow…" disabled={!add}
+          title={add ? "New Workflow…" : start ? "New Workflow…" : "This project has no folder here"}
+          onClick={() => add?.()}><Icon name="plus" /></button>
+      </div>}
+      detail={pickedPlace && pickedFlow ? (
+        <WorkflowPage key={picked} store={store} host={pickedPlace.host.id} folder={pickedPlace.folder.folder.folder}
+          folderName={pickedPlace.folder.name} workflowID={pickedFlow} down={down || !store.hostIsOnline(pickedPlace.host.id)} />
+      ) : null} />
   );
 }

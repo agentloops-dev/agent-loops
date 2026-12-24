@@ -6,10 +6,12 @@ import type { Store } from "../model/store";
 import type { Artifact } from "../protocol/generated";
 import { Capability } from "../protocol/capabilities.generated";
 import { wireProject } from "../model/projectPick";
-import { artifactLine, artifactRows, readArtifacts } from "../model/artifactsList";
-import { listEmptyWords } from "../model/listPage";
+import { artifactLine, artifactRows, artifactState, readArtifacts } from "../model/artifactsList";
+import { bytesInWords } from "../model/artifacts";
+import { findRows, listEmptyWords } from "../model/listPage";
 import { describe } from "../model/errors";
-import { ListPage } from "./ListPage";
+import { Icon } from "./Icon";
+import { MailListPage, type MailRow } from "./MailListPage";
 
 export function ArtifactsPage({ store }: { store: Store }) {
   const project = wireProject(store.shownProject.value);
@@ -28,22 +30,30 @@ export function ArtifactsPage({ store }: { store: Store }) {
     return () => { current = false; };
   }, [project, can]);
   const opened = artifacts?.find((a) => a.ref === chosen);
+  const [find, setFind] = useState("");
+  // Orange: writers diverged and someone has to pick a version.
+  const rows: MailRow[] = findRows(artifactRows(artifacts ?? []), find).map((r) => {
+    const a = artifacts?.find((x) => x.ref === r.id);
+    return { id: r.id, name: r.name, trailing: a?.updated ?? "", line2: `${r.kind}${a?.size === undefined ? "" : ` · ${bytesInWords(a.size)}`}`,
+      preview: a ? artifactLine(a) : r.state, dot: r.state === "Competing versions" ? "needs" : undefined };
+  });
   return (
-    <>
-      {problem && <p class="small failure" role="status">{problem}</p>}
-      <ListPage title="Artifacts" findPrompt="Find artifacts" addTitle="Publish Artifact…"
-        addHelp="Artifacts are published from the Mac or by an agent"
-        emptyMessage={listEmptyWords("artifacts", name, false)} noMatchesMessage={listEmptyWords("artifacts", name, true)}
-        rows={artifactRows(artifacts ?? [])} loading={artifacts === null}
-        open={(id) => setChosen(id === chosen ? undefined : id)}>
-        {opened && (
-          <section class="list-page-detail" aria-label={opened.name}>
-            <h2 class="section-head">{opened.name}</h2>
-            <p class="quiet small">{artifactLine(opened)}</p>
-            <p class="quiet small">{opened.ref}</p>
-          </section>
-        )}
-      </ListPage>
-    </>
+    <MailListPage title="Artifacts" rows={rows} selected={chosen} select={setChosen} reading={artifacts === null}
+      problem={problem ?? undefined} emptyTitle={find.trim() === "" ? "No artifacts" : "No matches"}
+      emptyLine={listEmptyWords("artifacts", name, find.trim() !== "")} nothingPicked="No artifact selected"
+      toolbar={<div class="mail-toolbar" role="group" aria-label="Artifacts toolbar">
+        <input type="search" placeholder="Find artifacts" aria-label="Find artifacts" value={find}
+          onInput={(e) => setFind((e.currentTarget as HTMLInputElement).value)} />
+        <button type="button" class="icon" aria-label="Publish Artifact…" disabled
+          title="Artifacts are published from the Mac or by an agent"><Icon name="plus" /></button>
+      </div>}
+      detail={opened && (
+        <section class="list-page-detail" aria-label={opened.name}>
+          <h2 class="section-head">{opened.name}</h2>
+          <p class="quiet small">{artifactLine(opened)}</p>
+          {artifactState(opened) === "Competing versions" && <p class="small">Competing versions: pick the one to keep on the Mac.</p>}
+          <p class="quiet small">{opened.ref}</p>
+        </section>
+      )} />
   );
 }

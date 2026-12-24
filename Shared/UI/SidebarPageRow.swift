@@ -14,30 +14,42 @@ struct SidebarPageRow: View {
     let icon: String
     let hasSubEntries: Bool
     @Binding var isOpen: Bool
-    /// A blue dot at the row's right: something on the page is unread (#10398). Unread is not needs-you, which is orange.
+    /// Something on the page needs you: an orange dot, the only mark of it (tint.warning).
+    var needsYou = false
+    /// Something on the page is running: an accent dot, shown when nothing needs you.
+    var isRunning = false
+    /// Something on the page is unread (#10398): the accent dot too, shown when nothing needs you. Not needs-you.
     var unread = false
 
     var body: some View {
-        PaperRow(title) {
-            HStack(spacing: Paper.Space.xs) {
-                Group {
-                    if hasSubEntries {
-                        Button { isOpen.toggle() } label: {
-                            Image(icon: "chevron.right").foregroundStyle(Paper.tertiary)
-                                .rotationEffect(.degrees(isOpen ? 90 : 0))
-                        }
-                        .buttonStyle(.plain) // design-token-ignore button-style: a bare chevron with no chrome, as a disclosure draws it
-                        .accessibilityLabel(isOpen ? "Fold \(title)" : "Unfold \(title)")
-                    } else {
-                        Color.clear
+        // The chevron sits beside the row: PaperRow's lead is one 16 pt mark and would clip it.
+        HStack(spacing: 0) {
+            Group {
+                if hasSubEntries {
+                    Button { isOpen.toggle() } label: {
+                        Image(icon: "chevron.right").foregroundStyle(Paper.tertiary)
+                            .rotationEffect(.degrees(isOpen ? 90 : 0))
                     }
+                    .buttonStyle(.plain) // design-token-ignore button-style: a bare chevron with no chrome, as a disclosure draws it
+                    .accessibilityLabel(isOpen ? "Fold \(title)" : "Unfold \(title)")
+                } else {
+                    Color.clear
                 }
-                .frame(width: 14, height: 16)
-                PaperRowIcon(icon: icon)
             }
-        } trailing: {
-            if unread { Circle().fill(Paper.accent).frame(width: 8, height: 8).accessibilityLabel("Unread") }
+            .frame(width: 14, height: 16)
+            PaperRow(title) {
+                PaperRowIcon(icon: icon)
+            } trailing: {
+                if needsYou {
+                    Circle().fill(StateTint.warning.color ?? Paper.tertiary).frame(width: 8, height: 8)
+                        .accessibilityLabel("Needs you")
+                } else if isRunning || unread {
+                    Circle().fill(Paper.accent).frame(width: 8, height: 8).accessibilityLabel(unread ? "Unread" : "Running")
+                }
+            }
         }
+        // The row ignores its children, so the chevron is not reachable by VoiceOver or a walk: the row folds (#10399).
+        .accessibilityAction { if hasSubEntries { isOpen.toggle() } }
     }
 }
 #endif

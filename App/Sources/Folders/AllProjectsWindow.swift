@@ -87,6 +87,8 @@ struct AllProjectsWindow: View {
     /// every page and kept when the page changes; a chat hides it. Nil until a project is known.
     @State private var projectFilter: ProjectWindowKey?
     @State private var artifactFind = ""
+    /// Some artifact has competing versions, as the Artifacts page last read (#10404).
+    @State private var artifactsCompeting = false
     @State private var machineFind = ""
     @State private var machine: MachineRef?
     @State private var connectorFind = ""
@@ -169,11 +171,16 @@ struct AllProjectsWindow: View {
             .onChange(of: model.firstListDrawn) { settleFilter() }
     }
 
+    private var sidebar: some View {
+        AllProjectsSidebarList(pick: $windowState.pick, groups: groups, artifactsCompeting: artifactsCompeting,
+                               query: query, newSession: newSession,
+                               messages: activeFilter.map { model.messagesList(for: model.workProject(of: $0)) })
+    }
+
     /// The columns, the toolbar and the window's environment.
     private var framed: some View {
         NavigationSplitView {
-            AllProjectsSidebarList(pick: $windowState.pick, groups: groups, query: query, newSession: newSession,
-                                   messages: activeFilter.map { model.messagesList(for: model.workProject(of: $0)) })
+            sidebar
                 .searchable(text: $query, placement: .sidebar, prompt: Text("Search"))
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 380)
         } detail: {
@@ -323,6 +330,9 @@ struct AllProjectsWindow: View {
             AllProjectsMessagesPage(filter: activeFilter).id(activeFilter)
         } else if case .work = pick {
             MainWindowWorkPage(filter: activeFilter, tab: $workTab, asked: $windowState.workAsked).id(activeFilter)
+                .onChange(of: pick, initial: true) { _, picked in
+                    if case .work(let kind) = picked, kind != workTab { workTab = kind }
+                }
         } else if pick == .projectConnectorsStatus {
             MainWindowConnectorsPage(filter: activeFilter, find: $connectorFind, opened: $connectorFolder)
         } else if pick == .allWorkflows {
@@ -332,7 +342,7 @@ struct AllProjectsWindow: View {
         } else if pick == .spending {
             MainWindowReportsPage(filter: activeFilter, tab: $reportsTab)
         } else if pick == .allArtifacts {
-            MainWindowArtifactsPage(filter: activeFilter, find: $artifactFind).id(activeFilter)
+            MainWindowArtifactsPage(filter: activeFilter, find: $artifactFind, hasCompeting: $artifactsCompeting).id(activeFilter)
         } else if let chat, agent != nil {
             GeometryReader { pane in
                 ChatWithInspector(chat: chat, width: pane.size.width,
@@ -532,6 +542,7 @@ private struct AllProjectsSidebarList: View {
     @Binding var pick: SidebarItem?
     /// Every project in the main window, one in a project window (#10010).
     let groups: [SidebarProjects.Group]
+    let artifactsCompeting: Bool
     let query: String
     let newSession: () -> Void
     /// The project's Messages, for the unread dot on the Messages row (#10398).
@@ -571,15 +582,11 @@ private struct AllProjectsSidebarList: View {
             // The page rows, Messages first (#10011, epic #10005).
             pageRow(MessagesList.title, icon: "bubble.left.and.bubble.right", tag: .messages, subEntries: [],
                     unread: messages?.rows.contains(where: \.isUnread) == true)
-            // One row for Work (#10012): its tabs are on its page, so the tag names no list.
-            PaperRow(MainWindowWork.title) {
-                PaperRowIcon(icon: "list.number")
-            } trailing: {
-                EmptyView()
+            // Work's lists are its sub-entries (#10012, #10399); the tag names the list shown last.
+            pageRow(MainWindowWork.title, icon: "list.number", tag: workTag,
+                    subEntries: MainWindowWork.tabs.map { SidebarSubEntry(id: $0.rawValue, title: MainWindowWork.tabTitle($0)) }) { entry in
+                if let kind = WorkList.Kind(rawValue: entry.id) { pick = .work(kind) }
             }
-            .help(MainWindowWork.help)
-            .listRowInsets(EdgeInsets())
-            .tag(SidebarItem.work(.next))
             // Every project's connectors on the list page pattern (#10014).
             PaperRow(MainWindowConnectors.title) {
                 PaperRowIcon(icon: "bolt.horizontal.circle")
@@ -589,13 +596,8 @@ private struct AllProjectsSidebarList: View {
             .listRowInsets(EdgeInsets())
             .tag(SidebarItem.projectConnectorsStatus)
             // Every project's workflows on the list page pattern (#10015).
-            PaperRow(MainWindowWorkflows.title) {
-                PaperRowIcon(icon: "flowchart")
-            } trailing: {
-                EmptyView()
-            }
-            .listRowInsets(EdgeInsets())
-            .tag(SidebarItem.allWorkflows)
+            pageRow(MainWindowWorkflows.title, icon: "flowchart", tag: .allWorkflows, subEntries: [],
+                    needsYou: workflowRows.contains(where: \.failed), isRunning: workflowRows.contains(where: \.isRunning))
             PaperRow("Machines") {
                 PaperRowIcon(icon: "server.rack")
             } trailing: {
@@ -612,13 +614,8 @@ private struct AllProjectsSidebarList: View {
             .help(MainWindowReports.help)
             .listRowInsets(EdgeInsets())
             .tag(SidebarItem.spending)
-            PaperRow(MainWindowArtifactsPage.title) {
-                PaperRowIcon(icon: "archivebox")
-            } trailing: {
-                EmptyView()
-            }
-            .listRowInsets(EdgeInsets())
-            .tag(SidebarItem.allArtifacts)
+            pageRow(MainWindowArtifactsPage.title, icon: "archivebox", tag: .allArtifacts, subEntries: [],
+                    needsYou: artifactsCompeting)
             if !model.firstListDrawn {
                 PaperRowSkeleton(share: 0.7)
                     .selectionDisabled()
@@ -672,14 +669,30 @@ private struct AllProjectsSidebarList: View {
         .background { SidebarHighlightOff() }
     }
 
+    /// Every project's workflows (#10401): a failed one marks the Workflows row orange, a running one accent.
+    private var workflowRows: [MainWindowWorkflows.Row] {
+        MainWindowWorkflows.rows(groups.map { group in
+            let folder = SidebarProjects.connectorsFolder(group) { !model.hostUnreachable($0) }.key
+            return MainWindowWorkflows.Project(key: ProjectWindowKey(group.main), name: group.main.name,
+                                               folder: folder, workflows: model.work.workflows(in: folder.folder))
+        }, filter: nil)
+    }
+
+    /// The Work row's tag follows the list shown, so the row stays picked under each sub-entry (#10399).
+    private var workTag: SidebarItem {
+        if case .work = pick { return pick! }
+        return .work(.next)
+    }
+
     /// A page row that folds (#10397): the row, then its sub-entries while it is unfolded. A page
     /// with none has no chevron. A sub-entry opens the page with its filter on.
     @ViewBuilder
-    private func pageRow(_ title: String, icon: String, tag: SidebarItem, subEntries: [SidebarSubEntry], unread: Bool = false,
+    private func pageRow(_ title: String, icon: String, tag: SidebarItem, subEntries: [SidebarSubEntry], needsYou: Bool = false, isRunning: Bool = false, unread: Bool = false,
                          open: @escaping (SidebarSubEntry) -> Void = { _ in }) -> some View {
         let isOpen = Binding(get: { openPages.contains(title) },
                              set: { if $0 { openPages.insert(title) } else { openPages.remove(title) } })
-        SidebarPageRow(title: title, icon: icon, hasSubEntries: !subEntries.isEmpty, isOpen: isOpen, unread: unread)
+        SidebarPageRow(title: title, icon: icon, hasSubEntries: !subEntries.isEmpty, isOpen: isOpen, needsYou: needsYou,
+                        isRunning: isRunning, unread: unread)
             .listRowInsets(EdgeInsets())
             .tag(tag)
         if isOpen.wrappedValue {
