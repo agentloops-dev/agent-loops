@@ -44,7 +44,6 @@ func useReadyMadeFixture() {
 }
 
 func readyMadeIDs() []string                   { return readyMadeFixture().ids() }
-func readyMadeSkillIDs() []string              { return readyMadeFixture().skillIDs() }
 func readyMadeText(id string) (string, string) { return readyMadeFixture().text(id) }
 
 // dotagentsGit runs git in dir for a test, with no global config.
