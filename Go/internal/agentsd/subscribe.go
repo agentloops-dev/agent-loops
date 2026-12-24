@@ -3,14 +3,12 @@ package agentsd
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log"
 	"maps"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,9 +25,9 @@ import (
 // Subscriptions by provider, type, topic and subject, with debounce (#4730, spec
 // 4724-event-bus, "Where agents and people use it"). A wait or a workflow trigger that
 // names a provider, a topic or a subject matches on the event's envelope, and also hears
-// the person's other machines: this machine sends it to the control plane as a
-// subscription on the bus (bus/subscribe), which delivers the events that match it
-// (bus/deliver, bus.go). One that names none of them means what it meant before: this
+// the person's other machines: a project's waits and workflow triggers go to the control
+// plane as project subscriptions (bus/project/subscribe). The old bus/subscribe is gone
+// (#10380). One that names none of them means what it meant before: this
 // folder's servers and the app, on this machine only.
 //
 // From another machine an event has its envelope only, so a pattern that is narrowed by
@@ -46,7 +44,7 @@ const (
 	debounceMost  = time.Hour
 	// debounceHeldMost bounds the bursts held at once; past it, an event goes at once.
 	debounceHeldMost = 1_000
-	// busSubscribeAfter gathers the changes of a moment into one bus/subscribe.
+	// busSubscribeAfter gathers the changes of a moment into one send.
 	busSubscribeAfter = 500 * time.Millisecond
 )
 
@@ -318,12 +316,12 @@ func (d *Daemon) holdBurst(owner string, wait time.Duration, e wire.Event, deliv
 	return true
 }
 
-// Bus subscriptions: every open wait's and every workflow trigger's wide pattern.
+// Project subscriptions: the waits and workflow triggers of the projects this machine
+// holds. The old bus/subscribe is gone (#10380).
 
 type busSubBook struct {
 	busSubMu            sync.Mutex
 	busSubTimer         *time.Timer
-	busSubSent          string
 	projectBusSubMu     sync.Mutex
 	projectBusSubSent   [32]byte
 	projectWorkflowSent map[string][32]byte
@@ -343,109 +341,11 @@ func (d *Daemon) busSubscribeSoon() {
 	}
 }
 
-// sendBusSubscriptions sends them when they changed since the last send, or always.
+// sendBusSubscriptions sends the project waits and workflow changes when they changed
+// since the last send, or always.
 func (d *Daemon) sendBusSubscriptions(always bool) {
 	d.sendProjectWaits(always)
 	d.syncProjectWorkflowChanges(always)
-	ask := d.askControl.Load()
-	if ask == nil || !d.controlHas(wire.CapEventsBus1) || d.ctx.Err() != nil {
-		return
-	}
-	subs := d.busSubscriptions()
-	body, _ := json.Marshal(subs)
-	sum := sha256.Sum256(body)
-	digest := hex.EncodeToString(sum[:])
-	d.busSubMu.Lock()
-	same := d.busSubSent == digest
-	d.busSubMu.Unlock()
-	if same && !always {
-		return
-	}
-	ctx, cancel := context.WithTimeout(d.ctx, reportPatience)
-	defer cancel()
-	if _, err := (*ask)(ctx, wire.CallBusSubscribe.Name, wire.BusSubscribe{Subscriptions: subs}); err != nil {
-		log.Printf("bus/subscribe: %d subscriptions not sent: %v", len(subs), err)
-		return
-	}
-	d.busSubMu.Lock()
-	d.busSubSent = digest
-	d.busSubMu.Unlock()
-}
-
-// busSubscriptions is every wide pattern with no `where`, of the open waits and of the
-// workflows that run here, in a steady order, at most as many as the control plane takes.
-func (d *Daemon) busSubscriptions() []wire.BusSubscription {
-	out := []wire.BusSubscription{}
-	add := func(id, name string, f busFilter) {
-		if !f.wide() {
-			return
-		}
-		hadTopics := len(f.topics) > 0
-		f.topics = slices.DeleteFunc(slices.Clone(f.topics), func(topic string) bool {
-			return wire.VerifiedEventTopicId(topic).Organisation() != ""
-		})
-		if hadTopics && len(f.topics) == 0 {
-			return
-		}
-		s := wire.BusSubscription{ID: id, Topics: f.topics, Subject: f.subject}
-		if f.provider != "" {
-			p := f.provider
-			s.Provider = &p
-		}
-		if name != "" {
-			n := name
-			s.Type = &n
-		}
-		out = append(out, s)
-	}
-	d.busSubscriptionsOfWaits(add)
-	d.workflowMu.Lock()
-	d.busSubscriptionsOfWorkflowsLocked(add)
-	d.workflowMu.Unlock()
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	if len(out) > 1_000 {
-		log.Printf("bus/subscribe: %d subscriptions, sending the first 1000", len(out))
-		out = out[:1_000]
-	}
-	return out
-}
-
-// busSubscriptionsOfWaits calls add for each pattern with no `where` of the open waits.
-func (d *Daemon) busSubscriptionsOfWaits(add func(id, name string, f busFilter)) {
-	list := d.Store.LiveAgents()
-	for j := range list {
-		a := &list[j]
-		w := a.EventWait
-		if w == nil || w.Ending != nil {
-			continue
-		}
-		for i, p := range waitPatterns(w) {
-			if len(p.filters) == 0 {
-				add(fmt.Sprintf("wait:%s:%d", a.ID, i), p.name, p.bus)
-			}
-		}
-	}
-}
-
-// busSubscriptionsOfWorkflowsLocked calls add for each trigger that is not narrowed, of
-// the workflows that run here. Call it with workflowMu held.
-func (d *Daemon) busSubscriptionsOfWorkflowsLocked(add func(id, name string, f busFilter)) {
-	for folder, files := range d.workflowFiles {
-		for id, f := range files {
-			w := f.wf
-			if w.Problem != nil || isArchived(&w) || !d.runsHere(&w) {
-				continue
-			}
-			for i, t := range w.Triggers {
-				if id == diskRecoveryWorkflow && f.scope != "user" && triggerName(t) == diskLowEvent {
-					continue
-				}
-				if bus, narrowed, ok := triggerBus(t); ok && !narrowed {
-					add(fmt.Sprintf("workflow:%s:%s:%d", folder, id, i), triggerName(t), bus)
-				}
-			}
-		}
-	}
 }
 
 // triggerBus is a trigger's filter; narrowed when it has keys of its own (where), which

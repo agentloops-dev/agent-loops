@@ -2937,12 +2937,11 @@ export interface BuildsSyncDay {
 }
 
 /**
- * bus/deliver (#4729): one event on the bus that matched subscriptions of this machine, and which
- * ones. Best effort: usually once, sometimes never, rarely twice.
+ * bus/deliver (#4729): one event of a poll this machine stands by on, made by the machine that
+ * holds the poll's lease. Best effort: usually once, sometimes never, rarely twice.
  */
 export interface BusDelivery {
   event: BusEvent;
-  subscriptions: string[];
 }
 
 /**
@@ -3106,37 +3105,11 @@ export interface BusSealedData {
 }
 
 /**
- * bus/subscribe (#4729): every subscription of a machine, at most 1,000. It replaces the ones the
- * machine sent before; an empty list ends them all. A machine sends it again after each connect, as
- * the control plane keeps none across a restart.
- */
-export interface BusSubscribe {
-  subscriptions: BusSubscription[];
-}
-
-/**
  * bus/subscribe's answer (#4729): how many subscriptions the control plane holds for the machine
  * now.
  */
 export interface BusSubscribed {
   count: number;
-}
-
-/**
- * One subscription on the bus (#4729): a wait or a workflow trigger of a machine. Each field that
- * is there must match the event's envelope; one that is not there matches every event.
- */
-export interface BusSubscription {
-  /** The machine's own name for it, sent back with each event it matches. */
-  id: string;
-  /** The event's provider: github, jira, agents and so on. */
-  provider?: string;
-  /** The event's type, noun.verbed, or noun.* for every type of that noun. */
-  type?: string;
-  /** The topics it is about; none for every topic. Lower case. */
-  topics?: string[];
-  /** The one thing it is about. */
-  subject?: Ref;
 }
 
 /**
@@ -23825,7 +23798,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   BuildsSync: { required: ["repo", "days"], optional: ["reset", "defaultBranch", "readAt", "filledFrom"] },
   BuildsSyncAnswer: { required: [], optional: ["full"] },
   BuildsSyncDay: { required: ["day", "runs"], optional: [] },
-  BusDelivery: { required: ["event", "subscriptions"], optional: [] },
+  BusDelivery: { required: ["event"], optional: [] },
   BusEvent: { required: ["specversion", "id", "type", "provider", "topic", "source", "time", "producer"], optional: ["subject", "sealed", "poll"] },
   BusLease: { required: ["polls"], optional: ["release", "keep"] },
   BusLeased: { required: ["leases"], optional: [] },
@@ -23835,9 +23808,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   BusPublish: { required: ["events"], optional: [] },
   BusPublished: { required: ["kept", "dropped"], optional: [] },
   BusSealedData: { required: ["machine", "sealed"], optional: [] },
-  BusSubscribe: { required: ["subscriptions"], optional: [] },
   BusSubscribed: { required: ["count"], optional: [] },
-  BusSubscription: { required: ["id"], optional: ["provider", "type", "topics", "subject"] },
   BusWant: { required: ["wants"], optional: ["release"] },
   BusWantAnswer: { required: ["polls"], optional: [] },
   BusWantHolder: { required: ["poll"], optional: ["holder"] },

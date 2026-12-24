@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"log"
-	"strings"
 	"sync"
 	"time"
 
@@ -12,13 +11,13 @@ import (
 )
 
 // The event bus (#4729, spec 4724-event-bus, "The bus"). This machine publishes each new
-// event it records, its envelope and its data sealed to the person's other machines
+// event that a poll it holds makes (#10380; machine events stay in its own log), its envelope and its data sealed to the person's other machines
 // (bus/publish, busdata.go, #4825), a short time after it, to a control plane
 // that takes it (events.bus/1). Best effort: an event that cannot be sent then (no control
 // link, a failed send, too many waiting) is not sent later; it stays in events.jsonl, the
 // machine's own log.
 //
-// An event the control plane delivers (bus/deliver) for a subscription of this machine is
+// An event the control plane delivers (bus/deliver) for a poll this machine stands by on is
 // recorded here as for any event, once, with its data when it carries a copy sealed to this
 // machine: one whose id this machine already has (it made it too) is dropped. A delivered
 // event is never published again.
@@ -77,9 +76,13 @@ func (d *Daemon) publishSoon(e wire.Event) { //nolint:gocritic // hugeParam: the
 	if !ok {
 		return
 	}
-	if poll := d.busPollOf(&e); poll != "" {
-		b.Poll = &poll
+	// Only what a poll made goes: the machines that stand by on the poll need it. Machine
+	// events stay on this machine's own log (#10380).
+	poll := d.busPollOf(&e)
+	if poll == "" {
+		return
 	}
+	b.Poll = &poll
 	d.busMu.Lock()
 	defer d.busMu.Unlock()
 	if len(d.busPending) >= busPublishHeld {
@@ -141,7 +144,7 @@ func (d *Daemon) publishBus() {
 	}
 }
 
-// toldBusDelivery is bus/deliver: an event on the bus for this machine's subscriptions.
+// toldBusDelivery is bus/deliver: an event of a poll this machine stands by on.
 func (d *Daemon) toldBusDelivery(params json.RawMessage) {
 	var del wire.BusDelivery
 	if err := json.Unmarshal(params, &del); err != nil {
@@ -152,27 +155,9 @@ func (d *Daemon) toldBusDelivery(params json.RawMessage) {
 	if e.ID == "" || e.Type == "" || d.hasEventID(e.ID) {
 		return
 	}
-	// The event of a poll this machine stands by on: its subscription's own (#4731).
-	if d.takeStandbyDelivery(e) || len(del.Subscriptions) == 0 {
-		return
-	}
-	details := map[string]string{"bus_producer": e.Producer, "bus_subscriptions": strings.Join(del.Subscriptions, ",")}
-	sentence := e.Type
-	if e.Subject != nil {
-		details["subject"] = e.Subject.String()
-		sentence += " on " + e.Subject.String()
-	}
-	if e.Producer != "" {
-		sentence += ", from " + strings.TrimPrefix(e.Producer, "agents:machine:#")
-	}
-	at := wire.DateOf(nowFunc())
-	if t, err := time.Parse(time.RFC3339Nano, e.Time); err == nil {
-		at = wire.DateOf(t)
-	}
-	data := d.openBusDelivery(&e)
-	e.Sealed = nil
-	d.raiseEnveloped(&wire.EventDraft{Name: e.Type, At: at, Scope: macScope(), Sentence: sentence, Details: details},
-		nil, &serverEnvelope{bus: &e, busData: data})
+	// The event of a poll this machine stands by on: its subscription's own (#4731). Any
+	// other event is not one this machine asked for: bus/subscribe is gone (#10380).
+	d.takeStandbyDelivery(e)
 }
 
 // hasEventID says this machine's log has an event with that id among its newest.
