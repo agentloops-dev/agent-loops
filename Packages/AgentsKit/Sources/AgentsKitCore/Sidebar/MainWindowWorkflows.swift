@@ -97,21 +97,7 @@ public enum MainWindowWorkflows {
         }
     }
 
-    /// The sidebar's sub-entries under Workflows (#10401), in order. "" is every workflow.
-    public static let subEntries: [(id: String, title: String)] =
-        [("failed", "Failed"), ("running", "Running"), ("off", "Turned off"), ("yours", "Yours")]
     public static let notRun = "Not run yet"
-
-    /// Whether a row is in a sub-entry's list.
-    public static func matches(_ row: Row, _ entry: String) -> Bool {
-        switch entry {
-        case "failed": row.failed
-        case "running": row.isRunning
-        case "off": row.isOff
-        case "yours": row.project == nil
-        default: true
-        }
-    }
 
     /// The Mail row's time, or Running or Off.
     public static func trailing(_ row: Row, now: Date = Date()) -> String {

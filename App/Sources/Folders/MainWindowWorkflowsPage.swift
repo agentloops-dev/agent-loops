@@ -45,9 +45,6 @@ struct MainWindowWorkflowsPage: View {
         return folder.host == .mac ? folder : nil
     }
 
-    /// The sidebar's sub-entry that is open (#10401): "" is every workflow. The sidebar sets it.
-    @SceneStorage("allProjectsWindow.workflowShow") private var show = ""
-
     var body: some View {
         list
             .toolbar {
@@ -91,12 +88,11 @@ struct MainWindowWorkflowsPage: View {
         let yours = WorkflowsSectionList.user(projects.map(\.folder)) { model.work.workflows(in: $0.folder) }
         let query = find.trimmingCharacters(in: .whitespaces)
         let workflows = MainWindowWorkflows.rows(projects, yours: yours, filter: filter).filter {
-            MainWindowWorkflows.matches($0, show)
-                && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query))
+            (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query))
         }
         let rows = workflows.map { row in
             MailListRow(id: Opened(folder: row.folder, workflowID: row.workflowID),
-                        dot: row.failed ? .failure : nil, name: row.name,
+                        dot: row.failed ? .warning : nil, name: row.name,
                         trailing: MainWindowWorkflows.trailing(row),
                         line2: [row.kind, row.project ?? "Yours"].joined(separator: " \u{00B7} "),
                         preview: row.result)
@@ -105,7 +101,7 @@ struct MainWindowWorkflowsPage: View {
         return MailListPage(
             rows: rows, isReading: !model.firstListDrawn,
             emptyTitle: filterName.map { "No workflows in \($0)" } ?? "No workflows",
-            emptyLine: show.isEmpty ? "A workflow is a file in a project's folder." : "None match this list.",
+            emptyLine: "A workflow is a file in a project's folder.",
             selection: $opened
         ) { opened in
             WorkflowPage(workflowID: opened.workflowID)

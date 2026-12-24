@@ -540,8 +540,6 @@ private struct AllProjectsSidebarList: View {
         get { Set(openPagesRaw.split(separator: "\n").map(String.init)) }
         nonmutating set { openPagesRaw = newValue.sorted().joined(separator: "\n") }
     }
-    /// The Workflows sub-entry that is open (#10401); the page reads it.
-    @SceneStorage("allProjectsWindow.workflowShow") private var workflowShow = ""
     /// Group by (#10374): kept by this client, not by one window.
     @State private var grouping = SessionGroupingStore.window
 
@@ -588,12 +586,13 @@ private struct AllProjectsSidebarList: View {
             .listRowInsets(EdgeInsets())
             .tag(SidebarItem.projectConnectorsStatus)
             // Every project's workflows on the list page pattern (#10015).
-            pageRow(MainWindowWorkflows.title, icon: "flowchart", tag: .allWorkflows,
-                    subEntries: MainWindowWorkflows.subEntries.map { SidebarSubEntry(id: $0.id, title: $0.title) }) {
-                workflowShow = $0.id
-                pick = .allWorkflows
+            PaperRow(MainWindowWorkflows.title) {
+                PaperRowIcon(icon: "flowchart")
+            } trailing: {
+                workflowsDot
             }
-            .onChange(of: pick) { _, new in if new != .allWorkflows { workflowShow = "" } }
+            .listRowInsets(EdgeInsets())
+            .tag(SidebarItem.allWorkflows)
             PaperRow("Machines") {
                 PaperRowIcon(icon: "server.rack")
             } trailing: {
@@ -668,6 +667,24 @@ private struct AllProjectsSidebarList: View {
         .paperRowMatch(query)
         .paperRowDots()
         .background { SidebarHighlightOff() }
+    }
+
+    /// A dot on the Workflows row (#10401): orange while a workflow's last run failed, else the accent
+    /// while one runs, else none.
+    @ViewBuilder
+    private var workflowsDot: some View {
+        let projects = groups.map { group in
+            let folder = SidebarProjects.connectorsFolder(group) { !model.hostUnreachable($0) }.key
+            return MainWindowWorkflows.Project(key: ProjectWindowKey(group.main), name: group.main.name,
+                                               folder: folder, workflows: model.work.workflows(in: folder.folder))
+        }
+        let rows = MainWindowWorkflows.rows(projects, filter: nil)
+        if rows.contains(where: \.failed) {
+            Circle().fill(StateTint.warning.color ?? Paper.tertiary).frame(width: 8, height: 8)
+                .accessibilityLabel("A workflow failed")
+        } else if rows.contains(where: \.isRunning) {
+            Circle().fill(Paper.accent).frame(width: 8, height: 8).accessibilityLabel("A workflow is running")
+        }
     }
 
     /// A page row that folds (#10397): the row, then its sub-entries while it is unfolded. A page
