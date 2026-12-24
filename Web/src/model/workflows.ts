@@ -639,6 +639,7 @@ export function offReasonSentence(s: WorkflowSummary): string | null {
     case "file": return "Off: its file says enabled: false. Turn it on when you are ready";
     case "writtenByAgent": return "Off: written by an agent. Turn it on when you are ready";
     case "agent": return "Off: an agent turned it off";
+    case "retired": return "Retired: user workflows never run";
     default: return null;
   }
 }
@@ -657,15 +658,10 @@ export function readyMadeUpdatedSentence(s: WorkflowSummary): string | null {
 export const readyMadeUpdatedDetail = "You had not edited your copy, so the daemon wrote the new version over it";
 export const newerReadyMadeSentence = "A newer ready-made version is available";
 export const newerReadyMadeDetail = "You edited your copy, so it was not updated";
-/** WorkflowSummary's two buttons under that line (#4075). */
-export const takeReadyMadeTitle = "Take the New Version";
-export const takeReadyMadeHelp = "Write the ready-made version over your copy. It keeps whether it is on or archived, and waits for your approval";
-export const keepEditedTitle = "Keep My Copy";
-export const keepEditedHelp = "Keep your copy as it is, and say no more of this version";
 
-/** WorkflowSummary.scopeSentence (#2759): a user workflow is in every folder; null for a folder's own. */
+/** WorkflowSummary.scopeSentence (#10236): a user workflow is retired; null for a folder's own. */
 export function scopeSentence(s: WorkflowSummary): string | null {
-  return s.scope === "user" ? "Your workflow: in every folder" : null;
+  return s.scope === "user" ? "Retired: a user workflow never runs. Make it in the project's .agents/workflows" : null;
 }
 
 /** The instance WorkflowSummary.turnedOffSentence: led by why, when there is a why. */
@@ -974,6 +970,7 @@ function enabledLine(s: WorkflowSummary): StatusLine {
   const text = why === "file" ? "Off — its file says enabled: false"
     : why === "writtenByAgent" ? "Off — written by an agent, so it arrived off"
     : why === "agent" ? "Off — an agent turned it off"
+    : why === "retired" ? "Retired — a user workflow never runs. Its file stays in ~/.agents/workflows"
     : "Off — turned off here";
   return { glyph: "⏸︎", text, detail: "None of its triggers run it; Run now still does. It doesn't count towards the workflows running" };
 }

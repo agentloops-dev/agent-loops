@@ -56,7 +56,7 @@ struct AgentConfigurationView: View {
             }
             HStack(spacing: 0) {
                 if listsPages {
-                    AgentConfigurationPageList(snapshot: snapshot, workflows: workflows, chosen: page, waiting: waiting,
+                    AgentConfigurationPageList(snapshot: snapshot, place: place, workflows: workflows, chosen: page, waiting: waiting,
                                                choose: choose)
                 }
                 chosenPage
@@ -374,12 +374,16 @@ struct SharedFact: View {
 /// Settings (#754, #1076). Overview only, until the folder is laid out.
 struct AgentConfigurationPageList: View {
     let snapshot: DaemonAPI.SharedSnapshot?
+    var place: AgentsPlace = .you
     var workflows: Int? = nil
     let chosen: AgentConfigurationPage
     var waiting: Set<AgentConfigurationPage> = []
     let choose: (AgentConfigurationPage) -> Void
 
-    private var pages: [AgentConfigurationPage] { AgentConfigurationPage.allCases }
+    /// Yours has no Workflows page: user workflows are retired (#10236). A project's has.
+    private var pages: [AgentConfigurationPage] {
+        AgentConfigurationPage.allCases.filter { place != .you || $0 != .workflows }
+    }
 
     var body: some View {
         PageList {

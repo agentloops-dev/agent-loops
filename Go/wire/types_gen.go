@@ -22942,6 +22942,7 @@ const WorkflowOffReasonFile WorkflowOffReason = "file"
 const WorkflowOffReasonWrittenByAgent WorkflowOffReason = "writtenByAgent"
 const WorkflowOffReasonAgent WorkflowOffReason = "agent"
 const WorkflowOffReasonPerson WorkflowOffReason = "person"
+const WorkflowOffReasonRetired WorkflowOffReason = "retired"
 
 type WorkflowOutcome struct {
 	Ran *WorkflowOutcomeRan `json:"ran,omitzero"`

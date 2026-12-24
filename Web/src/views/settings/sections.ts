@@ -26,7 +26,7 @@ import { ProcessesSection } from "./Processes";
 import { RecoveryKeySection } from "./RecoveryKey";
 import { SidebarGroupsSection } from "./SidebarGroups";
 import { SleepSection } from "./Sleep";
-import { SkillsConfigSection, WorkflowsConfigSection } from "../AgentConfigEditor";
+import { SkillsConfigSection } from "../AgentConfigEditor";
 
 /** Settings' groups by subject (#2157, was by scope #1759): this browser, what agents may do (#2957), the machines
  * that run agents, and what the control plane keeps (the person's sign-ins first). */
@@ -93,7 +93,6 @@ export const settingsSections: readonly SettingsSection[] = [
   { name: "sleep", scope: "machines", order: 37, Section: SleepSection },
   // The control plane's version (#1748); the machines it lists are in the sidebar (#3975).
   { name: "version", scope: "controlPlane", order: 60, Section: VersionsSection },
-  { name: "workflows", scope: "agentConfiguration", order: 30, Section: WorkflowsConfigSection },
 ];
 
 /** One group's sections, in their order, less any not shown now. */

@@ -25,64 +25,6 @@ func refusedForTheLimit(t *testing.T, err error) {
 	}
 }
 
-// Each ready-made state file keeps readyMadeIDsMost ids of readyMadeIDMost bytes: one more is
-// not kept, and an id it holds still changes.
-func TestTheReadyMadeStateFilesKeepTheirMostIDs(t *testing.T) {
-	t.Parallel()
-	home := t.TempDir()
-	for i := range readyMadeIDsMost {
-		markReadyMadeMade(home, fmt.Sprintf("w%d", i), "d")
-		markReadyMadeSkillMade(home, fmt.Sprintf("s%d", i), "d")
-	}
-	markReadyMadeMade(home, "one-more", "d")
-	markReadyMadeSkillMade(home, "one-more", "d")
-	markReadyMadeMade(home, "w0", "e")
-	made, skills := madeReadyMade(home), madeReadyMadeSkills(home)
-	if len(made) != readyMadeIDsMost || made["one-more"] != "" || made["w0"] != "e" {
-		t.Errorf("ready-made-workflows.json: %d ids, one more %q, w0 %q", len(made), made["one-more"], made["w0"])
-	}
-	if len(skills) != readyMadeIDsMost || skills["one-more"] != "" {
-		t.Errorf("ready-made-skills.json: %d ids", len(skills))
-	}
-
-	other := t.TempDir()
-	markReadyMadeMade(other, strings.Repeat("a", readyMadeIDMost), "d")
-	markReadyMadeMade(other, strings.Repeat("b", readyMadeIDMost+1), "d")
-	if got := madeReadyMade(other); len(got) != 1 || got[strings.Repeat("a", readyMadeIDMost)] != "d" {
-		t.Errorf("an id at its most and one over: %d kept", len(got))
-	}
-}
-
-// ready-made-updated.json lets go of an update once its row no longer says it.
-func TestAReadyMadeUpdateGoesWhenItIsNoLongerShown(t *testing.T) {
-	t.Parallel()
-	home := t.TempDir()
-	at := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
-	markReadyMadeUpdated(home, "old", at)
-	markReadyMadeUpdated(home, "new", at.Add(readyMadeUpdatedFor))
-	b, err := os.ReadFile(updatedReadyMadePath(home))
-	must(t, err)
-	if strings.Contains(string(b), `"old"`) || !strings.Contains(string(b), `"new"`) {
-		t.Errorf("ready-made-updated.json: %s", b)
-	}
-}
-
-// removed-workflows.json takes readyMadeIDsMost ids: one more is refused.
-func TestTheRemovedReadyMadeIDsAreRefusedPastTheirMost(t *testing.T) {
-	t.Parallel()
-	home := t.TempDir()
-	set := &readyMadeSet{Tag: "v1", Workflows: map[string]readyMadeWorkflow{}}
-	for i := range readyMadeIDsMost + 1 {
-		set.Workflows[fmt.Sprintf("w%04d", i)] = readyMadeWorkflow{Workflow: "w"}
-	}
-	must(t, saveReadyMade(home, set))
-	for i := range readyMadeIDsMost {
-		must(t, markReadyMadeRemoved(home, fmt.Sprintf("w%04d", i)))
-	}
-	refusedForTheLimit(t, markReadyMadeRemoved(home, fmt.Sprintf("w%04d", readyMadeIDsMost)))
-	must(t, markReadyMadeRemoved(home, "w0000"))
-}
-
 // A fetched copy over readyMadeCopyMost is refused, and the copy before stays.
 func TestAReadyMadeCopyOverItsMostIsRefused(t *testing.T) {
 	t.Parallel()

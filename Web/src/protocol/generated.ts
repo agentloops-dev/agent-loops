@@ -22330,7 +22330,8 @@ export type WorkflowOffReason =
   | "file"
   | "writtenByAgent"
   | "agent"
-  | "person";
+  | "person"
+  | "retired";
 
 export type WorkflowOutcome =
   | { ran: { agentID: UUID; at: WireDate } }

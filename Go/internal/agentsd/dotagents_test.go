@@ -1,7 +1,6 @@
 package agentsd
 
 import (
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,7 +8,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
 
 // readyMadeFixtureDir is a copy of agentloops-dev/dotagents at the pinned tag (#5091), in its
@@ -40,15 +38,12 @@ func readyMadeFixture() *readyMadeSet {
 	return readyMadeFixtureSet
 }
 
-// useReadyMadeFixture makes every test's daemon fetch the fixture, at once, with no network.
+// useReadyMadeFixture pins the commit the fixture stands for.
 func useReadyMadeFixture() {
 	readyMadeCommit = readyMadeFixtureCommit
-	readyMadeFetchInline = true
-	readyMadeFetch = func(repo, tag, commit string) (*readyMadeSet, error) { return readyMadeFixture(), nil }
 }
 
 func readyMadeIDs() []string                   { return readyMadeFixture().ids() }
-func readyMadeSkillIDs() []string              { return readyMadeFixture().skillIDs() }
 func readyMadeText(id string) (string, string) { return readyMadeFixture().text(id) }
 
 // dotagentsGit runs git in dir for a test, with no global config.
@@ -107,87 +102,5 @@ func TestReadyMadeWorkflowsComeFromThePinnedTag(t *testing.T) {
 	}
 	if _, err := fetchReadyMadeFromGit("o/dotagents", "v10", ""); err == nil {
 		t.Fatal("a tag that is not there was fetched")
-	}
-}
-
-// With no network and no copy yet, a daemon installs nothing, and tries again later; once a
-// fetch works, it installs the copy, keeps it, and approves only the pinned text.
-func TestReadyMadeWorkflowsWaitForAFetch(t *testing.T) {
-	oldFetch, oldInline := readyMadeFetch, readyMadeFetchInline
-	defer func() { readyMadeFetch, readyMadeFetchInline = oldFetch, oldInline }()
-	offline := true
-	tries := 0
-	readyMadeFetch = func(repo, tag, commit string) (*readyMadeSet, error) {
-		tries++
-		if offline {
-			return nil, errors.New("no network")
-		}
-		return readyMadeFixture(), nil
-	}
-	d, c := start(t, t.TempDir())
-	defer d.Shutdown()
-	home := t.TempDir()
-	d.PersonalHome = home
-	c.call(t, 1, "workflows/list", map[string]any{"scope": "user"})
-	c.call(t, 2, "workflows/list", map[string]any{"scope": "user"})
-	if ids := workflowIDs(home); len(ids) != 0 || tries != 1 {
-		t.Fatalf("offline: %v, %d tries", ids, tries)
-	}
-	if _, err := os.Stat(readyMadeCopyPath(home)); err == nil {
-		t.Fatal("a copy was kept with no fetch")
-	}
-	// Ten minutes on, the network is back.
-	offline = false
-	d.readyMadeMu.Lock()
-	d.readyMadeFailed = time.Now().Add(-readyMadeRetry)
-	d.readyMadeMu.Unlock()
-	c.call(t, 3, "workflows/list", map[string]any{"scope": "user"})
-	if ids := workflowIDs(home); len(ids) != len(readyMadeIDs()) || tries != 2 {
-		t.Fatalf("online: %v, %d tries", ids, tries)
-	}
-	if set := loadReadyMade(home); !set.pinned() || !slices.Equal(set.ids(), readyMadeIDs()) {
-		t.Fatalf("the copy kept: %+v", set)
-	}
-	// The copy is the pin: no more fetches.
-	c.call(t, 4, "workflows/list", map[string]any{"scope": "user"})
-	if tries != 2 {
-		t.Fatalf("%d tries", tries)
-	}
-	if s, err := d.oneWorkflow(home, "work-an-issue"); err != nil || s.AwaitingApproval != nil {
-		t.Fatalf("the pinned text is not approved: %+v, %v", s, err)
-	}
-}
-
-// A copy that is not the pin (fetched while the release had no commit to check) is installed,
-// but its text waits for the person: only the release's own commit is approved.
-func TestAnUnpinnedCopyWaitsForApproval(t *testing.T) {
-	oldFetch, oldCommit := readyMadeFetch, readyMadeCommit
-	defer func() { readyMadeFetch, readyMadeCommit = oldFetch, oldCommit }()
-	readyMadeCommit = ""
-	offline := true
-	readyMadeFetch = func(repo, tag, commit string) (*readyMadeSet, error) {
-		if offline {
-			return nil, errors.New("no network")
-		}
-		set := *readyMadeFixture()
-		set.Commit = "1111111111111111111111111111111111111111"
-		return &set, nil
-	}
-	d, c := start(t, t.TempDir())
-	defer d.Shutdown()
-	home := t.TempDir()
-	d.PersonalHome = home
-	// The first scan of a person's folder approves every file as it stands: here, none.
-	c.call(t, 1, "workflows/list", map[string]any{"scope": "user"})
-	offline = false
-	d.readyMadeMu.Lock()
-	d.readyMadeFailed = time.Time{}
-	d.readyMadeMu.Unlock()
-	c.call(t, 2, "workflows/list", map[string]any{"scope": "user"})
-	if ids := workflowIDs(home); len(ids) != len(readyMadeIDs()) {
-		t.Fatalf("not installed: %v", ids)
-	}
-	if s, err := d.oneWorkflow(home, "work-an-issue"); err != nil || s.AwaitingApproval == nil {
-		t.Fatalf("an unpinned copy was approved: %+v, %v", s, err)
 	}
 }
