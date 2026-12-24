@@ -178,3 +178,18 @@ struct ArtifactTests {
         #expect(back.annotations == nil)
     }
 }
+
+@Suite("Artifacts newest first (#10444)")
+struct ArtifactOrderTests {
+    private func artifact(_ ref: String, _ name: String, _ updated: String) throws -> DaemonAPI.StoredArtifact {
+        let json = #"{"id":"\#(ref)","ref":"\#(ref)","name":"\#(name)","kind":"document","head":"h","updated":"\#(updated)"}"#
+        return try JSONDecoder().decode(DaemonAPI.StoredArtifact.self, from: Data(json.utf8))
+    }
+
+    @Test func newestFirstThenNameThenRef() throws {
+        let list = [try artifact("r3", "b", "2026-01-01T00:00:00Z"), try artifact("r2", "a10", "2026-02-01T00:00:00Z"),
+                    try artifact("r1", "a2", "2026-02-01T00:00:00Z"), try artifact("r0", "a2", "2026-02-01T00:00:00Z"),
+                    try artifact("r4", "z", "2026-03-01T00:00:00.5Z")]
+        #expect(list.newestFirst().map(\.ref) == ["r4", "r0", "r1", "r2", "r3"])
+    }
+}
