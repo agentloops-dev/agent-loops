@@ -18,8 +18,9 @@ import { Capability } from "../protocol/capabilities.generated";
 import { hostNeedsUpdate } from "../model/capabilities";
 import { ask } from "./MessageKinds";
 import { LastUpdate } from "./LastUpdate";
-import { ListPage } from "./ListPage";
-import { listEmptyWords } from "../model/listPage";
+import { MailListPage, type MailRow } from "./MailListPage";
+import { Icon } from "./Icon";
+import { findRows, listEmptyWords } from "../model/listPage";
 
 /** One host's servers from one file: the person's (no folder) or a folder's. */
 export function MCPServersList({ store, host, folder, only }: { store: Store; host: string; folder?: string; only?: string }) {
@@ -136,30 +137,41 @@ export function MCPServersPage({ store, host, folder, folderName }: {
 }) {
   const [chosen, setChosen] = useState<string | undefined>(undefined);
   const [adding, setAdding] = useState(false);
+  const [find, setFind] = useState("");
   const servers = folderServers(store.mcpHealthOf(host), folder);
   const problem = fileProblem(store.mcpHealthOf(host), folder);
   const project = store.shownProjectName.value ?? folderName;
+  // Orange: the connector needs the person (a sign-in, an approval, a secret) or does not answer.
+  const rows: MailRow[] = findRows(connectorRows(servers), find).map((r) => {
+    const server = servers.find((s) => s.name === r.id);
+    const needs = server !== undefined && (["signIn", "waiting", "missingSecret"].includes(server.check) || healthTone(server) === "failing");
+    return { id: r.id, name: r.name, trailing: r.state, line2: r.kind, preview: server ? healthLine(server) : "", dot: needs ? "needs" : undefined };
+  });
+  const online = store.hostIsOnline(host);
   return (
     <section class="chat activity-page mcp-page" aria-label={`${folderName}: Connectors`}>
       <header class="column-head"><BackToList /><h1>{folderName}: Connectors</h1></header>
       <div class="scroll">
         <div class="activity-body">
-          {problem && <p class="small failure">{problem}</p>}
-          <ListPage title="Connectors" findPrompt="Find connectors" addTitle="Add Connector…"
-            addHelp={store.hostIsOnline(host) ? undefined : "This project's connectors are added on the machine that holds its folder"}
-            emptyMessage={listEmptyWords("connectors", project, false)} noMatchesMessage={listEmptyWords("connectors", project, true)}
-            rows={connectorRows(servers)} open={(id) => { setChosen(id === chosen ? undefined : id); }}
-            add={store.hostIsOnline(host) ? () => setAdding(!adding) : undefined}>
-            {chosen !== undefined && <MCPServersList store={store} host={host} folder={folder} only={chosen} />}
-            {adding && (
+          <MailListPage title="Connectors" rows={rows} selected={adding ? "adding" : chosen} problem={problem ?? undefined}
+            select={(id) => { setAdding(false); setChosen(id); }}
+            emptyTitle={find.trim() === "" ? "No connectors" : "No matches"}
+            emptyLine={listEmptyWords("connectors", project, find.trim() !== "")}
+            nothingPicked={folderIntro}
+            toolbar={<div class="mail-toolbar" role="group" aria-label="Connectors toolbar">
+              <input type="search" placeholder="Find connectors" aria-label="Find connectors" value={find}
+                onInput={(e) => setFind((e.currentTarget as HTMLInputElement).value)} />
+              <button type="button" class="icon" aria-label="Add Connector…" disabled={!online}
+                title={online ? "Add Connector…" : "This project's connectors are added on the machine that holds its folder"}
+                onClick={() => setAdding(!adding)}><Icon name="plus" /></button>
+            </div>}
+            detail={adding ? (
               // On a host too old to have it (#1748), the line that says so in its place (#1866).
               store.has(host, Capability.connectorsSetup1)
                 ? <ConnectorSetupSection store={store} host={host} folder={folder} folderName={folderName}
                   go={(workflow) => go({ host, folder: folder, workflow })} />
                 : <p class="hint">{hostNeedsUpdate}</p>
-            )}
-          </ListPage>
-          <p class="hint">{folderIntro}</p>
+            ) : chosen !== undefined ? <MCPServersList store={store} host={host} folder={folder} only={chosen} /> : null} />
         </div>
       </div>
     </section>
