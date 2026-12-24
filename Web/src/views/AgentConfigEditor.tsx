@@ -154,11 +154,9 @@ export function AgentConfigSettingsSection({ store, down, kind }: {
 
 export const SkillsConfigSection = ({ store, down }: { store: Store; down: boolean }) =>
   <AgentConfigSettingsSection store={store} down={down} kind="skills" />;
-export const WorkflowsConfigSection = ({ store, down }: { store: Store; down: boolean }) =>
-  <AgentConfigSettingsSection store={store} down={down} kind="workflows" />;
 
-/** A workflow's file in the Workflows editor (#2803), over its page: yours, or the folder's, as Settings ▸ Agent
- * Configuration and the folder's Agent Configuration… show them. */
+/** A workflow's file in the Workflows editor (#2803), over its page: the folder's, as its Agent Configuration…
+ * shows it. User workflows are retired (#10236) and have no editor. */
 export function WorkflowFileModal({ store, host, folder, path, down, close }: {
   store: Store; host: string; folder: string | undefined; path: string; down: boolean; close: () => void;
 }) {
@@ -167,7 +165,6 @@ export function WorkflowFileModal({ store, host, folder, path, down, close }: {
   return <Modal label="Workflows" close={close} keep={() => !mayLeave(unsaved)}>
     <div class="sheet-body agent-config-project">
       <h2>Workflows</h2>
-      {!folder && <UserScopeLines />}
       <AgentConfigEditor store={store} host={host} {...(folder ? { folder } : {})} kind="workflows" down={down} open={path}
         onUnsaved={setUnsaved} />
       <div class="sheet-actions"><button type="button" onClick={leave}>Done</button></div>

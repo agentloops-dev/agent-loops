@@ -125,6 +125,7 @@ extension WorkflowSummary {
         case .file?: text = "Off — its file says enabled: false"
         case .writtenByAgent?: text = "Off — written by an agent, so it arrived off"
         case .agent?: text = "Off — an agent turned it off"
+        case .retired?: text = "Retired — a user workflow never runs. Its file stays in ~/.agents/workflows"
         case .person?, nil: text = "Off — turned off here"
         }
         return WorkflowStatusLine(symbol: "pause.circle", text: text,

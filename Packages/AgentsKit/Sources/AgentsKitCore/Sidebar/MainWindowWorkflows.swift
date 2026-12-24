@@ -15,6 +15,8 @@ public enum MainWindowWorkflows {
     /// The State column.
     public static let on = "On"
     public static let off = "Off"
+    /// The State column of a user workflow (#10236): it never runs.
+    public static let retired = "Retired"
     /// The Kind column of a workflow with no trigger: only Run Now runs it.
     public static let byHand = "By hand"
 
@@ -62,8 +64,10 @@ public enum MainWindowWorkflows {
         return words.joined(separator: ", ")
     }
 
-    /// The State column: On, or Off when its file says `enabled: false`.
-    public static func state(_ summary: WorkflowSummary) -> String { summary.isEnabled ? on : off }
+    /// The State column: On, Off when its file says `enabled: false`, or Retired for a user workflow.
+    public static func state(_ summary: WorkflowSummary) -> String {
+        summary.scope == "user" ? retired : summary.isEnabled ? on : off
+    }
 
     /// The rows under the project filter: every project's live workflows with All projects (nil),
     /// and the person's own (`yours`) once, in no project; else only the filtered project's.

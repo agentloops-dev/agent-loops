@@ -55,9 +55,9 @@ test("session place follows Git and keeps a distinct worktree name", () => {
   }
   assert.equal(w.sessionPlace(undefined, []), undefined);
   const selected = tree("shop", 1);
-  assert.equal(w.sessionPlace(selected, []), "agents/shop · shop");
+  assert.equal(w.sessionPlace(selected, []), "agents/shop");
   for (const branch of ["shop", undefined, "feature/cart"]) {
     const listed = [{ ...selected, branch }, { isFolder: true, branch: "main", root: "file:///p" }];
-    assert.equal(w.sessionPlace(selected, listed), branch === "feature/cart" ? "feature/cart · shop" : "shop");
+    assert.equal(w.sessionPlace(selected, listed), branch ?? "shop");
   }
 });

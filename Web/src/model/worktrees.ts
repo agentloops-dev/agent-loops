@@ -8,12 +8,12 @@ import { diskWords } from "./disk";
 import type { Draft } from "./drafts";
 import { giveBackInto } from "./promptQuote";
 
-/** The checked-out branch, with the worktree name when it differs (ReachWords.sessionPlace). */
+/** The checked-out branch alone, else the worktree's name (ReachWords.sessionPlace, #10394). */
 export function sessionPlace(tree: AgentWorktree | undefined, listed: readonly WorktreeSummary[]): string | undefined {
   if (!tree) return listed.find((w) => w.isFolder)?.branch;
   const current = listed.find((w) => folderKey(w.root) === folderKey(tree.root));
   const branch = current ? current.branch : tree.branch;
-  return branch && branch !== tree.name ? `${branch} · ${tree.name}` : tree.name;
+  return branch || tree.name;
 }
 
 /** "4.1 GB", or "over 4.1 GB" when the walk ran out: WorktreeSize.words. */

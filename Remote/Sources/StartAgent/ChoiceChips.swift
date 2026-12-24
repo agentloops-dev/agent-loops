@@ -409,7 +409,7 @@ struct StartWorktreeChip: View {
         case nil: "Folder"
         case .new: "New worktree"
         case .named(let name): name
-        case .existing(let root): root.lastPathComponent
+        case .existing(let root): ReachWords.existingTitle(root, listed: model.startWorktrees)
         case .branch(let name): name
         }
     }

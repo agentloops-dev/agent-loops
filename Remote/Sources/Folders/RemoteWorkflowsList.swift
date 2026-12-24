@@ -4,25 +4,17 @@ import SwiftUI
 /// The project’s workflows in More on iPhone and a page of the sidebar on iPad.
 struct RemoteWorkflowsList: View {
     @Environment(RemoteModel.self) private var model
-    /// Drawn as a page of the iPad's sidebar (#10256): a large title and a search field.
-    @Environment(\.inPadPage) private var inPadPage
-    @Environment(\.dynamicTypeSize) private var typeSize
-    /// Quiet rows (#9838): the name and its dot; the time is in the long press.
-    @Environment(\.paperRowDots) private var dotRows
     @State private var search = ""
     @State private var readID: UUID?
     @State private var readAt: Date?
     @State private var failed = false
-
-    private var icon: String { PhoneTabs.icon(of: .workflows) }
 
     var body: some View {
         let folders = model.shownFolders
         list
         .remoteQuietRows()
         .phoneList()
-        .navigationTitle(PhoneTabs.Section.workflows.rawValue)
-        .navigationBarTitleDisplayMode(inPadPage ? .large : .inline)
+        .remotePageTitle(PhoneTabs.Section.workflows.rawValue)
         .projectTitleMenu()
         .task(id: ReadScope(folders: folders.map(\.key), connected: model.isConnected,
                             reachable: model.reachableHosts.intersection(folders.map(\.host)))) {
@@ -40,41 +32,45 @@ struct RemoteWorkflowsList: View {
                                             folder: $0.key, workflows: model.work.workflows(in: $0.key.folder))
             }
         } ?? []
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         let found = MainWindowWorkflows.rows(projects, filter: nil)
-        let byID = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let rows = found.map { PaperListPageRow(id: $0.id, name: $0.name, kind: $0.kind, state: $0.state, projects: []) }
-        let name = model.shownProjectName
-        return PaperListPage(
-            findPrompt: "Find workflows", addTitle: "New Workflow…",
-            emptyMessage: readAt == nil && !failed ? "Reading workflows…"
-                : name.map { LocalizedStringKey("No workflows in \($0).") } ?? "No workflows.",
-            noMatchesMessage: name.map { LocalizedStringKey("No workflows match in \($0).") } ?? "No workflows match.",
-            rows: rows, find: $search,
-            link: { id, label in
-                if let row = byID[id] {
-                    PlaceLink(place: .page(.workflow(row.workflowID, in: row.folder))) { label }
+        let rows = found.filter { query.isEmpty || $0.name.localizedStandardContains(query)
+            || $0.kind.localizedStandardContains(query) }
+        let loading = readAt == nil && !failed
+        return List {
+            if failed { failure }
+            if readID != nil, readAt != nil || !found.isEmpty { PageUpdating() }
+            ForEach(rows) { row in
+                PlaceLink(place: .page(.workflow(row.workflowID, in: row.folder))) {
+                    RemoteItemRow(row.name, icon: "flowchart", detail: row.kind,
+                                  state: (row.state, row.state == MainWindowWorkflows.on ? .ok : .quiet))
                 }
-            },
-            top: {
-                if failed { failure }
-                if readID != nil, readAt != nil || !rows.isEmpty { PageUpdating() }
-            },
-            // A workflow is a file in the project's folder on a Mac: it is added there.
-            add: nil)
-    }
-
-    private var failure: some View {
-        Group {
-            if let readAt {
-                ChartReadFailureBanner(read: readAt, message: "Could not read workflows", retry: retry)
-            } else {
-                PaneBanner(tone: .failure, "Could not read workflows.") {
-                    Button("Try Again", action: retry)
+            }
+            if rows.isEmpty {
+                if loading {
+                    RemoteLoadingRows(count: 3).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                } else if !found.isEmpty {
+                    Text("No workflows match.").appText(.supporting).foregroundStyle(Paper.tertiary)
+                        .listRowBackground(Color.clear)
+                } else if !failed {
+                    // A workflow is a file in the project's folder on a Mac: it is added there.
+                    RemoteEmptyState(icon: "flowchart", title: "No workflows yet",
+                                     sentence: "A workflow runs an agent on a schedule or when something happens, such as a pull request.")
+                        .frame(minHeight: 320)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 }
             }
         }
-        .listRowInsets(EdgeInsets())
-        .listRowBackground(Color.clear)
+        .searchable(text: $search, prompt: "Find workflows")
+    }
+
+    private var failure: some View {
+        RemoteErrorBanner(title: "Could not read workflows",
+                          sentence: readAt.map { "Last update \($0.formatted(.relative(presentation: .named)))." },
+                          retry: retry)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
     }
 
     private struct ReadScope: Equatable {

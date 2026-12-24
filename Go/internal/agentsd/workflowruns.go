@@ -3,7 +3,6 @@ package agentsd
 import (
 	"fmt"
 	"log"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -328,7 +327,7 @@ func workflowRefusalSet(set func(*wire.WorkflowRefusal)) *wire.WorkflowRefusal {
 func (d *Daemon) refusalOfStateLocked(fr *fireRequest, f *workflowFile) *wire.WorkflowRefusal {
 	r := workflowRefusalSet
 	w := f.wf
-	if f.scope == "user" && slices.Contains(retiredReadyMade, fr.id) {
+	if f.scope == "user" {
 		return r(func(x *wire.WorkflowRefusal) { x.Disabled = &struct{}{} })
 	}
 	exempt := isArchived(&w) || (!fr.byHand && isOff(&w))
@@ -464,8 +463,8 @@ func (d *Daemon) runOnRuntimeLocked(folder, id, runtimeID string) bool {
 func (d *Daemon) fire(fr *fireRequest) {
 	d.workflowMu.Lock()
 	f := d.fileLocked(fr.folder, fr.id)
-	if f == nil || !d.runsHere(&f.wf) ||
-		fr.projectRun != nil && (f.scope == "user" || f.digest != fr.projectRun.Version ||
+	if f == nil || f.scope == "user" || !d.runsHere(&f.wf) ||
+		fr.projectRun != nil && (f.digest != fr.projectRun.Version ||
 			projectOfFolder(fr.folder) != fr.projectRun.Scope.ProjectId || isLabelled(&f.wf)) {
 		d.workflowMu.Unlock()
 		return
