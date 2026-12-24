@@ -87,8 +87,8 @@ struct AllProjectsWindow: View {
     /// every page and kept when the page changes; a chat hides it. Nil until a project is known.
     @State private var projectFilter: ProjectWindowKey?
     @State private var artifactFind = ""
-    /// An Artifacts sub-entry of the sidebar (#10404).
-    @State private var artifactFilter: String?
+    /// Some artifact has competing versions, as the Artifacts page last read (#10404).
+    @State private var artifactsCompeting = false
     @State private var machineFind = ""
     @State private var machine: MachineRef?
     @State private var connectorFind = ""
@@ -172,7 +172,7 @@ struct AllProjectsWindow: View {
     }
 
     private var sidebar: some View {
-        AllProjectsSidebarList(pick: $windowState.pick, groups: groups, artifactFilter: $artifactFilter,
+        AllProjectsSidebarList(pick: $windowState.pick, groups: groups, artifactsCompeting: artifactsCompeting,
                                query: query, newSession: newSession)
     }
 
@@ -220,7 +220,6 @@ struct AllProjectsWindow: View {
         content
         .onAppear(perform: restored)
         .onChange(of: pick) { _, pick in
-            if pick != .allArtifacts { artifactFilter = nil }
             if case .session(let id)? = pick { storedPick = id.uuidString } else { storedPick = "" }
         }
         .onChange(of: projectFilter) { _, filter in storedFilter = filter?.stored ?? "" }
@@ -339,7 +338,7 @@ struct AllProjectsWindow: View {
         } else if pick == .spending {
             MainWindowReportsPage(filter: activeFilter, tab: $reportsTab)
         } else if pick == .allArtifacts {
-            MainWindowArtifactsPage(filter: activeFilter, find: $artifactFind, subFilter: artifactFilter).id(activeFilter)
+            MainWindowArtifactsPage(filter: activeFilter, find: $artifactFind, hasCompeting: $artifactsCompeting).id(activeFilter)
         } else if let chat, agent != nil {
             GeometryReader { pane in
                 ChatWithInspector(chat: chat, width: pane.size.width,
@@ -539,7 +538,7 @@ private struct AllProjectsSidebarList: View {
     @Binding var pick: SidebarItem?
     /// Every project in the main window, one in a project window (#10010).
     let groups: [SidebarProjects.Group]
-    @Binding var artifactFilter: String?
+    let artifactsCompeting: Bool
     let query: String
     let newSession: () -> Void
     @State private var folds = SidebarFolds(defaults: WindowDefaults.store, scope: ".allProjectsWindow")
@@ -618,11 +617,8 @@ private struct AllProjectsSidebarList: View {
             .help(MainWindowReports.help)
             .listRowInsets(EdgeInsets())
             .tag(SidebarItem.spending)
-            pageRow(MainWindowArtifactsPage.title, icon: "archivebox", tag: .allArtifacts,
-                    subEntries: MainWindowArtifactsPage.subEntries) { entry in
-                artifactFilter = entry.id
-                pick = .allArtifacts
-            }
+            pageRow(MainWindowArtifactsPage.title, icon: "archivebox", tag: .allArtifacts, subEntries: [],
+                    needsYou: artifactsCompeting)
             if !model.firstListDrawn {
                 PaperRowSkeleton(share: 0.7)
                     .selectionDisabled()
@@ -679,11 +675,11 @@ private struct AllProjectsSidebarList: View {
     /// A page row that folds (#10397): the row, then its sub-entries while it is unfolded. A page
     /// with none has no chevron. A sub-entry opens the page with its filter on.
     @ViewBuilder
-    private func pageRow(_ title: String, icon: String, tag: SidebarItem, subEntries: [SidebarSubEntry],
+    private func pageRow(_ title: String, icon: String, tag: SidebarItem, subEntries: [SidebarSubEntry], needsYou: Bool = false,
                          open: @escaping (SidebarSubEntry) -> Void = { _ in }) -> some View {
         let isOpen = Binding(get: { openPages.contains(title) },
                              set: { if $0 { openPages.insert(title) } else { openPages.remove(title) } })
-        SidebarPageRow(title: title, icon: icon, hasSubEntries: !subEntries.isEmpty, isOpen: isOpen)
+        SidebarPageRow(title: title, icon: icon, hasSubEntries: !subEntries.isEmpty, isOpen: isOpen, needsYou: needsYou)
             .listRowInsets(EdgeInsets())
             .tag(tag)
         if isOpen.wrappedValue {

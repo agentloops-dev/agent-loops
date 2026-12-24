@@ -4,20 +4,12 @@ import UniformTypeIdentifiers
 
 struct MainWindowArtifactsPage: View {
     static let title = "Artifacts"
-    /// The sidebar's sub-entries (#10404): ids are the page's sub-filter.
-    static let subEntries = [
-        SidebarSubEntry(id: "competing", title: "Competing versions"),
-        SidebarSubEntry(id: "document", title: "Documents"),
-        SidebarSubEntry(id: "image", title: "Images"),
-        SidebarSubEntry(id: "archive", title: "Archives"),
-        SidebarSubEntry(id: "other", title: "Other"),
-    ]
 
     @Environment(AppModel.self) private var model
     let filter: ProjectWindowKey?
     @Binding var find: String
-    /// A sidebar sub-entry's filter (#10404): "competing", or a kind.
-    var subFilter: String?
+    /// Tells the sidebar that some artifact has competing versions.
+    @Binding var hasCompeting: Bool
     @State private var selected: String?
     @State private var rows: [String: Row] = [:]
     @State private var pending: [PageRequest] = []
@@ -73,7 +65,9 @@ struct MainWindowArtifactsPage: View {
                           client: model.controlRequests.map(ObjectIdentifier.init),
                           name: find.trimmingCharacters(in: .whitespacesAndNewlines))
         list
-        .onChange(of: subFilter) { selected = nil }
+        .onChange(of: rows.values.contains { ($0.artifact.heads?.count ?? 0) > 1 }, initial: true) { _, has in
+            hasCompeting = has
+        }
         .task(id: Load(scope: scope, page: pageNumber)) {
             if loadedScope != scope {
                 loadedScope = scope
@@ -101,12 +95,12 @@ struct MainWindowArtifactsPage: View {
     }
 
     private var list: some View {
-        let items = rows.values.filter(matchesSubFilter).map { row in
+        let items = rows.values.map { row in
             let artifact = row.artifact
             let competing = (artifact.heads?.count ?? 0) > 1
             let project = model.projectNames.name(of: row.project.id) ?? row.project.folder.folder.lastPathComponent
             let size = artifact.size.map { " · " + artifactSize($0) } ?? ""
-            return MailListRow(id: artifact.ref, dot: competing ? .attention : nil, name: artifact.name,
+            return MailListRow(id: artifact.ref, dot: competing ? .warning : nil, name: artifact.name,
                                trailing: artifactTimestamp(artifact.updated).formatted(.relative(presentation: .named)),
                                line2: "\(artifact.kind.capitalized) · \(project)\(size)",
                                preview: competing ? "Competing versions: \(artifact.heads?.count ?? 0) heads. Pick one." : "Published")
@@ -156,15 +150,6 @@ struct MainWindowArtifactsPage: View {
                 .disabled(publishProject == nil || model.controlRequests == nil || publishing)
             }
             .paperToolbarBackground()
-        }
-    }
-
-    private func matchesSubFilter(_ row: Row) -> Bool {
-        switch subFilter {
-        case nil: true
-        case "competing": (row.artifact.heads?.count ?? 0) > 1
-        case "other": !["document", "image", "archive"].contains(row.artifact.kind)
-        case let kind?: row.artifact.kind == kind
         }
     }
 

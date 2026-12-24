@@ -99,7 +99,7 @@ struct ProjectArtifactBrowser: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                if selected != nil {
+                if selected != nil, !back.isEmpty || closeArtifact == nil {
                     Button(back.isEmpty ? "Artifacts" : "Back", icon: "chevron.left") {
                         if let previous = back.popLast() {
                             selected = previous
