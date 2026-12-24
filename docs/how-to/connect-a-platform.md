@@ -7,7 +7,7 @@ devices: [mac, web]
 # Connect a platform app to a project
 
 As an organisation administrator, open **Platform connectors** on the project's
-**Connectors** page in the browser. On Mac, use **Manage Platform Connectors in Browser**.
+**Connectors** page, on Mac or in the browser.
 
 ## GitHub
 
