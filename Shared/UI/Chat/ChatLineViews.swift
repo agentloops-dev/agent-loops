@@ -184,7 +184,6 @@ struct ChatDiff: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
         .clipShape(RoundedRectangle(cornerRadius: Paper.Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.rule, lineWidth: 1))
     }
 
     private var head: some View {

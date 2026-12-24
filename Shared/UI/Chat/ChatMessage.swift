@@ -34,9 +34,9 @@ enum ChatMessageState: Equatable {
 }
 
 /// Your message on the approved design (#8742): not a card, a `well` at the right,
-/// `radius.card`, `space.m` inside, at most 600 wide, with a meta line under it. The meta line
-/// says the state, and its buttons are the state's ways on. Nothing in it moves but the
-/// spinner (#5189).
+/// `radius.card`, `space.m` inside, at most 600 wide. Under it, a line for a state that is not
+/// sent (#10465: a sent message has none), with the state's ways on as buttons. Nothing in it
+/// moves but the spinner (#5189).
 struct ChatMessage<Words: View>: View {
     /// The widest a message gets (the chat spec, #8582).
     static var maxWidth: CGFloat { 600 }
@@ -95,12 +95,13 @@ struct ChatMessage<Words: View>: View {
     @ViewBuilder private var metaLine: some View {
         switch state {
         case .sent:
+            // No meta line on the page (#10465). The turn's head stays a heading, so the
+            // rotor still lists the turns (#8582).
             if let meta {
-                Text(meta)
-                    .appText(.fine)
-                    .foregroundStyle(Paper.tertiary)
-                    .monospacedDigit()
-                    // The turns' heads are headings, so the rotor lists the turns (#8582).
+                Color.clear
+                    .frame(width: 0, height: 0)
+                    .accessibilityElement()
+                    .accessibilityLabel(meta)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityHeading(.h3)
             }

@@ -7,8 +7,8 @@ import SwiftUI
 // the person reads or types into: a note keeps its line, a banner moves the pane only when its
 // condition starts or ends, and a toast floats.
 //
-// The tint is on the icon, a banner's 3px bar and its line (Paper v2, #4977). The words are
-// `ink`, on `raised` paper; a message never fills its ground with a tint.
+// The tint is on the icon only (Paper v2, #4977; flat since #10465): no line round a message.
+// The words are `ink`, on `raised` paper; a message never fills its ground with a tint.
 
 extension MessageTone {
     /// The state tint of the icon. Neutral has none.
@@ -19,17 +19,6 @@ extension MessageTone {
         case .warning: .warning
         case .failure: .failure
         case .success: .vouched
-        }
-    }
-
-    /// A banner's line round it: the tone's pale line, or the rule for neutral.
-    var line: Color {
-        switch self {
-        case .neutral: Paper.rule
-        case .attention: Paper.lineAttention
-        case .warning: Paper.lineWarning
-        case .failure: Paper.lineFailure
-        case .success: Paper.lineVouched
         }
     }
 }
@@ -54,8 +43,8 @@ struct MessageIcon: View {
 /// toolbar. Never over the content. It goes when the condition ends. At most two actions, as
 /// buttons.
 ///
-/// The sharpened look, the Mac's (#8585, #8724, #8727): level 0, `raised`, a `rule`
-/// round it and the 3 pt state edge, which is the `rule` for info. Its kinds are the tones
+/// The sharpened look, the Mac's (#8585, #8724, #8727): level 0, `raised`, with no
+/// rule round it and no state edge (#10465). Its kinds are the tones
 /// (failure, warning, needs you as the only yellow, info, success) and busy (a spinner, with
 /// Stop as its action). Only info can be closed: `closes(_:)` gives it its ×.
 struct PaneBanner<Words: View, Actions: View>: View {
@@ -91,9 +80,6 @@ struct PaneBanner<Words: View, Actions: View>: View {
 
     private var closeShown: Bool { PaperSharpened.isOn && tone == .neutral && !busy && close != nil }
 
-    /// The 3 pt state edge: the tone's tint; in the sharpened look, the `rule` for info.
-    private var edge: Color? { tone.tint.color ?? (PaperSharpened.isOn ? Paper.rule : nil) }
-
     var body: some View {
         // Pick a layout without changing state during the chat's top inset layout (#5189).
         ViewThatFits(in: .horizontal) {
@@ -118,12 +104,8 @@ struct PaneBanner<Words: View, Actions: View>: View {
         .buttonStyle(.paper)
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
-        .padding(.leading, edge == nil ? 0 : 3)
+        // Flat (#10465): raised paper, no rule and no state edge; the tone is on the icon.
         .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.card)
-            .strokeBorder(PaperSharpened.isOn ? Paper.rule : tone.line, lineWidth: 1))
-        // The tone's 3px edge follows the corners, as on the Ask card and the web's banner (#5669).
-        .paperEdge(edge, cornerRadius: Paper.Radius.card)
         .accessibilityElement(children: .contain)
         .onAppear { AccessibilityNotification.Announcement(announcement).post() }
         .transition(.move(edge: .top).combined(with: .opacity))
@@ -357,7 +339,8 @@ struct Toast<Actions: View>: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .frame(maxWidth: 520)
-        .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
+        // Flat (#10465): raised paper, no rule.
+        .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
         .accessibilityElement(children: .combine)
         .accessibilityFocused($focused)
         .onHover { hovering = $0 }
