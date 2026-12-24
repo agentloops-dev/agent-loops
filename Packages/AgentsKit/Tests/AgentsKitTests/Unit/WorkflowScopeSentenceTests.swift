@@ -15,9 +15,9 @@ struct WorkflowScopeSentenceTests {
         #expect(own.rowHelp == workflow.summary)
         let user = WorkflowSummary(workflow: workflow, scope: "user")
         #expect(user.scopeSentence == "Retired: a user workflow never runs. Make it in the project's .agents/workflows")
-        #expect(user.rowHelp == "\(workflow.summary)\nYour workflow: in every folder")
+        #expect(user.rowHelp == "\(workflow.summary)\nRetired: a user workflow never runs. Make it in the project's .agents/workflows")
         let off = WorkflowSummary(workflow: workflow, scope: "user", isEnabled: false)
-        #expect(off.rowHelp == "Turned off. \(workflow.summary)\nYour workflow: in every folder")
+        #expect(off.rowHelp == "Turned off. \(workflow.summary)\nRetired: a user workflow never runs. Make it in the project's .agents/workflows")
     }
 
     /// A ready-made copy says it was updated, on its row too, or that a newer version is
@@ -30,6 +30,6 @@ struct WorkflowScopeSentenceTests {
         #expect(back.newerReadyMade == "It asks.")
         let updated = try #require(back.readyMadeUpdatedSentence)
         #expect(updated.hasPrefix("Updated to the new ready-made version on "))
-        #expect(back.rowHelp == "\(workflow.summary)\nYour workflow: in every folder\n\(updated)")
+        #expect(back.rowHelp == "\(workflow.summary)\nRetired: a user workflow never runs. Make it in the project's .agents/workflows\n\(updated)")
     }
 }
