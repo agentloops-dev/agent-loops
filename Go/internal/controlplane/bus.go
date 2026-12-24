@@ -5,13 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"slices"
 	"sort"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
@@ -57,15 +53,8 @@ const (
 	busLogMaxBytes   int64 = 1 << 30
 	busLogMaxAge           = 90 * 24 * time.Hour
 	busLogRecordMost       = 24 << 20
-	// busPublishMost bounds one call, as the wire says; busSubscriptionsMost one
-	// project subscribe call.
-	busPublishMost       = 100
+	// busSubscriptionsMost bounds one project subscribe call.
 	busSubscriptionsMost = 1_000
-	// busTopicsMost bounds one subscription's topics; busTextMost each text in it.
-	busTopicsMost = 100
-	busTextMost   = 1_024
-	// busSealedMost bounds an event's sealed copies: one per machine of the person.
-	busSealedMost = 64
 	// busSealedBytes bounds one copy: 256 KB of data, the raising machine's key and
 	// signature, and the seal's tag; busEncapsulatedBytes its encapsulated key (P-256).
 	busSealedBytes       = 256<<10 + 65 + 64 + 16
@@ -75,14 +64,6 @@ const (
 	busLogStamp = "20060102T150405.000000000Z"
 	busLogDay   = "20060102"
 )
-
-// eventBus is what this copy holds of the bus: the subscriptions of the machines it holds,
-// and what it dropped.
-type eventBus struct {
-	mu sync.Mutex
-	// kept, dropped and delivered count since this copy started.
-	kept, dropped, delivered atomic.Int64
-}
 
 // busOf is the name of a person's bus in the store: one per person today (#4726).
 func busOf(person string) string {
@@ -112,185 +93,6 @@ func busLogName(key string) string { return key[strings.LastIndexByte(key, '/')+
 // sortBusLog sorts log keys by their file names, so by time.
 func sortBusLog(keys []store.Key) {
 	sort.SliceStable(keys, func(i, j int) bool { return busLogName(keys[i].Key) < busLogName(keys[j].Key) })
-}
-
-// busPeer is a new event on the mesh, for the machines other copies hold.
-type busPeer struct {
-	Person string        `json:"person"`
-	Event  wire.BusEvent `json:"event"`
-}
-
-// checkBusEvent says what is wrong with an envelope a machine sent, if anything.
-func checkBusEvent(e *wire.BusEvent) error {
-	switch {
-	case e.Specversion != "1.0":
-		return fmt.Errorf("specversion is %q, not 1.0", e.Specversion)
-	case e.ID == "" || len(e.ID) > busTextMost:
-		return fmt.Errorf("an id is 1 to %d bytes", busTextMost)
-	case e.Type == "" || !strings.Contains(e.ID, "@"+e.Type):
-		return fmt.Errorf("the id %q does not say the type %q", e.ID, e.Type)
-	case e.Provider == "" || len(e.Provider) > busTextMost || len(e.Topic) > busTextMost:
-		return fmt.Errorf("the provider is 1 to %d bytes, the topic at most %d", busTextMost, busTextMost)
-	case len(e.Source) > 2*busTextMost || len(e.Producer) > busTextMost || len(e.Time) > 64:
-		return errors.New("the source, the producer or the time is too long")
-	case e.Subject != nil && e.Subject.Check() != nil:
-		return fmt.Errorf("the subject is not a ref: %v", e.Subject.Check())
-	case e.Poll != nil && checkBusPoll(*e.Poll) != nil:
-		return checkBusPoll(*e.Poll)
-	case len(e.Sealed) > busSealedMost:
-		return fmt.Errorf("at most %d sealed copies", busSealedMost)
-	}
-	to := make(map[string]bool, len(e.Sealed))
-	for _, c := range e.Sealed {
-		switch {
-		case c.Machine == "" || len(c.Machine) > busTextMost || to[c.Machine]:
-			return errors.New("a sealed copy names no machine, or one named before")
-		case len(c.Sealed.Encapsulated) != busEncapsulatedBytes || len(c.Sealed.Ciphertext) > busSealedBytes:
-			return errors.New("a sealed copy is more than 256 KB of data")
-		}
-		to[c.Machine] = true
-	}
-	body, err := json.Marshal(*e)
-	if err != nil {
-		return err
-	}
-	if len(body) > busLogRecordMost {
-		return fmt.Errorf("the encoded envelope is more than %d bytes", busLogRecordMost)
-	}
-	return nil
-}
-
-// busFor is e as it goes to host: with that machine's own sealed copy only, or none.
-func busFor(e wire.BusEvent, host string) wire.BusEvent { //nolint:gocritic // hugeParam: it changes its own copy
-	sealed := e.Sealed
-	e.Sealed = nil
-	for _, c := range sealed {
-		if c.Machine == host {
-			e.Sealed = []wire.BusSealedData{c}
-			break
-		}
-	}
-	return e
-}
-
-// busPublish is bus/publish: each new id goes on the machine's person's bus, into the
-// bus log, and to the machines whose subscriptions match it; a copy of an id already on
-// the bus is dropped and counted.
-func (s *Service) busPublish(ctx context.Context, host string, p wire.BusPublish, now time.Time) (wire.BusPublished, error) {
-	if s.records.Host(host) == nil {
-		return wire.BusPublished{}, fail(noSuchHost, "No machine is called %s.", host)
-	}
-	if len(p.Events) > busPublishMost {
-		return wire.BusPublished{}, fail(invalidParams, "Send at most %d events at a time.", busPublishMost)
-	}
-	for i := range p.Events {
-		e := &p.Events[i]
-		if err := checkBusEvent(e); err != nil {
-			return wire.BusPublished{}, fail(invalidParams, "An event: %v.", err)
-		}
-	}
-	person := s.ownerOf(host)
-	bus := busOf(person)
-	out := wire.BusPublished{}
-	for i := range p.Events {
-		e := &p.Events[i]
-		isNew, err := s.busKeep(ctx, bus, e, now)
-		if err != nil {
-			return out, fail(storeUnavailable, "The bus could not be written: %v", err)
-		}
-		if !isNew {
-			out.Dropped++
-			s.bus.dropped.Add(1)
-			s.metrics.Bus("dropped")
-			// The kept copy may have come from another poll: the machines that stand by on
-			// this one get it still (#4731). They drop one they have.
-			if e.Poll != nil {
-				s.busDeliver(person, host, e)
-				if s.mesh != nil {
-					s.mesh.broadcast(encodePeer("bus", busPeer{Person: person, Event: *e}))
-				}
-			}
-			continue
-		}
-		out.Kept++
-		s.bus.kept.Add(1)
-		s.metrics.Bus("kept")
-		s.busDeliver(person, host, e)
-		if s.mesh != nil {
-			s.mesh.broadcast(encodePeer("bus", busPeer{Person: person, Event: *e}))
-		}
-	}
-	return out, nil
-}
-
-// busKeep writes e on the bus, true when its id was not there: the id's file with a
-// create-if-absent write, then its place in the log, which no one else writes.
-func (s *Service) busKeep(ctx context.Context, bus string, e *wire.BusEvent, now time.Time) (bool, error) {
-	hash := busIDHash(e.ID)
-	logKey := busLogKey(bus, now, hash)
-	mark, err := records.Encode(map[string]any{"id": e.ID, "log": logKey, "at": records.At(now)})
-	if err != nil {
-		return false, err
-	}
-	if _, err := s.cfg.Store.Put(ctx, busIDKey(bus, hash), mark, store.Absent); err != nil {
-		if store.IsConflict(err) {
-			return false, nil
-		}
-		return false, err
-	}
-	body, err := json.Marshal(*e)
-	if err != nil {
-		return true, err
-	}
-	if _, err := s.cfg.Store.Put(ctx, logKey, body, store.Always); err != nil {
-		// The id is on the bus; only the Events page misses it.
-		s.log(fmt.Sprintf("the bus log missed %s: %v", e.ID, err))
-	}
-	return true, nil
-}
-
-// busDeliver sends e to each machine of person held here that stands by on the poll that
-// made it (#4731), but the machine that published it, which has it. A machine no longer
-// held here loses its standby.
-func (s *Service) busDeliver(person, publisher string, e *wire.BusEvent) {
-	type delivery struct{ host string }
-	var out []delivery
-	now := time.Now()
-	s.bus.mu.Lock()
-	hosts := map[string]bool{}
-	s.polls.mu.Lock()
-	for host := range s.polls.standby {
-		hosts[host] = true
-	}
-	for host := range hosts {
-		if !s.router.Holds(host) {
-			delete(s.polls.standby, host)
-			continue
-		}
-		if host == publisher || s.ownerOf(host) != person {
-			continue
-		}
-		if e.Poll != nil && s.polls.standsBy(host, *e.Poll, now) {
-			out = append(out, delivery{host})
-		}
-	}
-	s.polls.mu.Unlock()
-	s.bus.mu.Unlock()
-	for _, d := range out {
-		if s.router.Tell(d.host, wire.NotifyBusDeliver.Name, wire.BusDelivery{Event: busFor(*e, d.host)}) {
-			s.bus.delivered.Add(1)
-			s.metrics.Bus("delivered")
-		}
-	}
-}
-
-// busFromPeer is a new event another copy took: for the machines held here.
-func (s *Service) busFromPeer(raw json.RawMessage) {
-	var p busPeer
-	if json.Unmarshal(raw, &p) != nil || p.Person == "" || checkBusEvent(&p.Event) != nil {
-		return
-	}
-	s.busDeliver(p.Person, "", &p.Event)
 }
 
 // sweepBus applies the bus log's count, byte and age bounds, and deletes at most most

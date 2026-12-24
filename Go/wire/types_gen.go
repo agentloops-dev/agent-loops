@@ -3075,11 +3075,6 @@ type BuildsSyncDay struct {
 	Runs []BuildsRun `json:"runs"`
 }
 
-// bus/deliver (#4729): one event of a poll this machine stands by on, made by the machine that holds the poll's lease. Best effort: usually once, sometimes never, rarely twice.
-type BusDelivery struct {
-	Event BusEvent `json:"event"`
-}
-
 // An event on the bus (#4729, spec 4724-event-bus, "The bus"): its envelope, and its data sealed to the person's machines (#4825). The control plane reads only refs, names and times (principle 7, #4726) and opens no sealed copy; a machine with no copy of its own reads the subject's state now, by its ref.
 type BusEvent struct {
 	// The CloudEvents version of the envelope (#4728, spec 4724-event-bus, "An event"): always "1.0".
@@ -3109,7 +3104,7 @@ type BusEvent struct {
 	// The machine that raised it (#4728), as agents:machine:#<machine>. Not part of the event's identity.
 	Producer string `json:"producer"`
 
-	// The event's data (at most 256 KB), sealed by the machine that raised it to each machine of its person's lock (#4825). In bus/deliver, only the copy for the machine it goes to. None when the data is larger, or the machine has no lock.
+	// The event's data (at most 256 KB), sealed by the machine that raised it to each machine of its person's lock (#4825). None when the data is larger, or the machine has no lock.
 	Sealed []BusSealedData `json:"sealed,omitzero"`
 
 	// The producer lease of the poll that made it (#4731), when a machine polled a server for it: a hash of the folder's project, the server's name, the event and its filters, the same on every machine. The control plane delivers it to the machines that stand by on that poll. Not part of the event's identity.
@@ -3177,18 +3172,6 @@ type BusProducerLease struct {
 	Kept *string `json:"kept,omitzero"`
 }
 
-// bus/publish (#4729): events a machine recorded, at most 100 at a time, oldest first. Best effort: one not sent when it happened is never sent later.
-type BusPublish struct {
-	Events []BusEvent `json:"events"`
-}
-
-// bus/publish's answer (#4729): how many events were new on the bus, and how many were dropped as copies of one already on it (the same id).
-type BusPublished struct {
-	Kept int64 `json:"kept"`
-
-	Dropped int64 `json:"dropped"`
-}
-
 // An event's data sealed to one machine (#4825): HPKE to the sealing key the lock's addMachine names, with the associated data busdata.v1|<person>|m:<machine>|<event id>. Inside is the data and the raising machine's signature of it, so a control plane can neither read it nor make one up.
 type BusSealedData struct {
 	// The machine it is sealed to, by its id.
@@ -3200,50 +3183,6 @@ type BusSealedData struct {
 // bus/subscribe's answer (#4729): how many subscriptions the control plane holds for the machine now.
 type BusSubscribed struct {
 	Count int64 `json:"count"`
-}
-
-// bus/want (#8311, spec 8311-forge-events-on-every-machine): the polls a machine cannot make itself (its server wants a sign-in here), at most 100, each asking another machine of the person to poll it, and the wants it lets go. A want never takes the poll's lease: the machine stands by on it, so the holder's events are delivered here (bus/deliver). A want not asked again for 10 minutes ends.
-type BusWant struct {
-	Wants []BusWantedPoll `json:"wants"`
-
-	// The keys of the polls this machine no longer wants.
-	Release []string `json:"release,omitzero"`
-}
-
-// bus/want's answer (#8311): which machine polls each wanted poll now, in the order asked.
-type BusWantAnswer struct {
-	Polls []BusWantHolder `json:"polls"`
-}
-
-// One wanted poll (#8311) and the machine that holds its lease now; no holder when no machine polls it.
-type BusWantHolder struct {
-	Poll string `json:"poll"`
-
-	// The holder's machine id on the control plane.
-	Holder *string `json:"holder,omitzero"`
-}
-
-// bus/wanted (#8311): every poll that the person's other machines want, in place of the list before. A machine that can make one polls it, as for a wait of its own, and its events go on the bus with the poll.
-type BusWanted struct {
-	Wants []BusWantedPoll `json:"wants"`
-}
-
-// A poll that a machine wants another to make (#8311): its key (BusEvent.poll), and what it is, so a machine with a folder of the same project and a server of the same name can make it. Routing data: no token, no event data.
-type BusWantedPoll struct {
-	// The poll's key, 1 to 128 bytes.
-	Poll string `json:"poll"`
-
-	// The project of the wanting folder.
-	Project string `json:"project"`
-
-	// The MCP server's name in the folder's mcp.json.
-	Server string `json:"server"`
-
-	// The event's name, noun.verbed.
-	Event string `json:"event"`
-
-	// The poll's arguments, as the server's events/poll takes them.
-	Arguments map[string]JSONValue `json:"arguments,omitzero"`
 }
 
 type CancelWaitRequest struct {

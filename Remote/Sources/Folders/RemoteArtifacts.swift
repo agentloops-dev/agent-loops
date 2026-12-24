@@ -41,7 +41,7 @@ private struct RemoteArtifactsList: View {
                     Text("No artifacts match on this page.").appText(.supporting).foregroundStyle(Paper.tertiary)
                         .listRowBackground(Color.clear)
                 }
-                ForEach(page.artifacts.filter { query.isEmpty || $0.name.localizedStandardContains(query) }) { artifact in
+                ForEach(page.artifacts.newestFirst().filter { query.isEmpty || $0.name.localizedStandardContains(query) }) { artifact in
                     PlaceLink(place: .page(.projectArtifact(project: project, ref: artifact.ref, name: artifact.name))) {
                         row(artifact)
                     }

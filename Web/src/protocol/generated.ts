@@ -2937,14 +2937,6 @@ export interface BuildsSyncDay {
 }
 
 /**
- * bus/deliver (#4729): one event of a poll this machine stands by on, made by the machine that
- * holds the poll's lease. Best effort: usually once, sometimes never, rarely twice.
- */
-export interface BusDelivery {
-  event: BusEvent;
-}
-
-/**
  * An event on the bus (#4729, spec 4724-event-bus, "The bus"): its envelope, and its data sealed to
  * the person's machines (#4825). The control plane reads only refs, names and times (principle 7,
  * #4726) and opens no sealed copy; a machine with no copy of its own reads the subject's state now,
@@ -2991,8 +2983,7 @@ export interface BusEvent {
   producer: string;
   /**
    * The event's data (at most 256 KB), sealed by the machine that raised it to each machine of its
-   * person's lock (#4825). In bus/deliver, only the copy for the machine it goes to. None when the
-   * data is larger, or the machine has no lock.
+   * person's lock (#4825). None when the data is larger, or the machine has no lock.
    */
   sealed?: BusSealedData[];
   /**
@@ -3076,23 +3067,6 @@ export interface BusProducerLease {
 }
 
 /**
- * bus/publish (#4729): events a machine recorded, at most 100 at a time, oldest first. Best effort:
- * one not sent when it happened is never sent later.
- */
-export interface BusPublish {
-  events: BusEvent[];
-}
-
-/**
- * bus/publish's answer (#4729): how many events were new on the bus, and how many were dropped as
- * copies of one already on it (the same id).
- */
-export interface BusPublished {
-  kept: number;
-  dropped: number;
-}
-
-/**
  * An event's data sealed to one machine (#4825): HPKE to the sealing key the lock's addMachine
  * names, with the associated data busdata.v1|<person>|m:<machine>|<event id>. Inside is the data
  * and the raising machine's signature of it, so a control plane can neither read it nor make one
@@ -3110,61 +3084,6 @@ export interface BusSealedData {
  */
 export interface BusSubscribed {
   count: number;
-}
-
-/**
- * bus/want (#8311, spec 8311-forge-events-on-every-machine): the polls a machine cannot make itself
- * (its server wants a sign-in here), at most 100, each asking another machine of the person to poll
- * it, and the wants it lets go. A want never takes the poll's lease: the machine stands by on it,
- * so the holder's events are delivered here (bus/deliver). A want not asked again for 10 minutes
- * ends.
- */
-export interface BusWant {
-  wants: BusWantedPoll[];
-  /** The keys of the polls this machine no longer wants. */
-  release?: string[];
-}
-
-/** bus/want's answer (#8311): which machine polls each wanted poll now, in the order asked. */
-export interface BusWantAnswer {
-  polls: BusWantHolder[];
-}
-
-/**
- * One wanted poll (#8311) and the machine that holds its lease now; no holder when no machine polls
- * it.
- */
-export interface BusWantHolder {
-  poll: string;
-  /** The holder's machine id on the control plane. */
-  holder?: string;
-}
-
-/**
- * bus/wanted (#8311): every poll that the person's other machines want, in place of the list
- * before. A machine that can make one polls it, as for a wait of its own, and its events go on the
- * bus with the poll.
- */
-export interface BusWanted {
-  wants: BusWantedPoll[];
-}
-
-/**
- * A poll that a machine wants another to make (#8311): its key (BusEvent.poll), and what it is, so
- * a machine with a folder of the same project and a server of the same name can make it. Routing
- * data: no token, no event data.
- */
-export interface BusWantedPoll {
-  /** The poll's key, 1 to 128 bytes. */
-  poll: string;
-  /** The project of the wanting folder. */
-  project: string;
-  /** The MCP server's name in the folder's mcp.json. */
-  server: string;
-  /** The event's name, noun.verbed. */
-  event: string;
-  /** The poll's arguments, as the server's events/poll takes them. */
-  arguments?: Record<string, JSONValue>;
 }
 
 export interface CancelWaitRequest {
@@ -23798,22 +23717,14 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   BuildsSync: { required: ["repo", "days"], optional: ["reset", "defaultBranch", "readAt", "filledFrom"] },
   BuildsSyncAnswer: { required: [], optional: ["full"] },
   BuildsSyncDay: { required: ["day", "runs"], optional: [] },
-  BusDelivery: { required: ["event"], optional: [] },
   BusEvent: { required: ["specversion", "id", "type", "provider", "topic", "source", "time", "producer"], optional: ["subject", "sealed", "poll"] },
   BusLease: { required: ["polls"], optional: ["release", "keep"] },
   BusLeased: { required: ["leases"], optional: [] },
   BusLogPage: { required: ["events", "hasMore"], optional: ["next"] },
   BusLogQuery: { required: [], optional: ["before", "limit", "provider", "type", "topic"] },
   BusProducerLease: { required: ["poll", "holder", "mine", "until"], optional: ["kept"] },
-  BusPublish: { required: ["events"], optional: [] },
-  BusPublished: { required: ["kept", "dropped"], optional: [] },
   BusSealedData: { required: ["machine", "sealed"], optional: [] },
   BusSubscribed: { required: ["count"], optional: [] },
-  BusWant: { required: ["wants"], optional: ["release"] },
-  BusWantAnswer: { required: ["polls"], optional: [] },
-  BusWantHolder: { required: ["poll"], optional: ["holder"] },
-  BusWanted: { required: ["wants"], optional: [] },
-  BusWantedPoll: { required: ["poll", "project", "server", "event"], optional: ["arguments"] },
   CancelWaitRequest: { required: ["agentID"], optional: ["project"] },
   CapReached: { required: ["user", "name", "spentUSD", "capUSD", "until"], optional: ["group"] },
   CapacityReport: { required: ["level"], optional: ["loadPerCore5", "reasons"] },

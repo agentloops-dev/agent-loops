@@ -196,7 +196,9 @@ func TestBusLeaseAndPublishListNothing(t *testing.T) {
 	}
 
 	for i := range 5 {
-		busSay[wire.BusPublished](t, p, host, wire.CallBusPublish.Name, wire.BusPublish{Events: []wire.BusEvent{prMerged(10_000 + i)}})
+		if _, err := p.s.busPublish(context.Background(), host, busTestPublish{Events: []wire.BusEvent{prMerged(10_000 + i)}}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
 	}
 	counts, listed = ops.take()
 	// Each new event: its id's file, create-if-absent, then its place in the log.
@@ -382,7 +384,7 @@ func TestBusLogListingAfterAPublishStatsOnlyToday(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := p.s.busPublish(ctx, host, wire.BusPublish{Events: []wire.BusEvent{prMerged(1)}}, noon); err != nil {
+	if _, err := p.s.busPublish(ctx, host, busTestPublish{Events: []wire.BusEvent{prMerged(1)}}, noon); err != nil {
 		t.Fatal(err)
 	}
 	today := 31
@@ -394,7 +396,7 @@ func TestBusLogListingAfterAPublishStatsOnlyToday(t *testing.T) {
 		t.Fatalf("the sweep's listing stat'ed %d files after a publish, want today's %d", got, today)
 	}
 
-	if _, err := p.s.busPublish(ctx, host, wire.BusPublish{Events: []wire.BusEvent{prMerged(2)}}, noon.Add(time.Second)); err != nil {
+	if _, err := p.s.busPublish(ctx, host, busTestPublish{Events: []wire.BusEvent{prMerged(2)}}, noon.Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	today++

@@ -173,7 +173,8 @@ struct AllProjectsWindow: View {
 
     private var sidebar: some View {
         AllProjectsSidebarList(pick: $windowState.pick, groups: groups, artifactsCompeting: artifactsCompeting,
-                               query: query, newSession: newSession)
+                               query: query, newSession: newSession,
+                               messages: activeFilter.map { model.messagesList(for: model.workProject(of: $0)) })
     }
 
     /// The columns, the toolbar and the window's environment.
@@ -301,7 +302,7 @@ struct AllProjectsWindow: View {
         if pick == .needsYouPage { return MainWindowNeedsYou.title }
         if pick == .messages { return MessagesList.title }
         if case .work = pick { return MainWindowWork.title }
-        if pick == .allMachines { return machine.map(model.hosts.label) ?? "Machines" }
+        if pick == .allMachines { return "Machines" }
         if pick == .projectConnectorsStatus { return MainWindowConnectors.title }
         if pick == .allWorkflows { return MainWindowWorkflows.title }
         if pick == .spending { return MainWindowReports.title }
@@ -342,7 +343,7 @@ struct AllProjectsWindow: View {
         } else if pick == .allMachines {
             MainWindowMachines(filter: activeFilter, find: $machineFind, machine: $machine)
         } else if pick == .spending {
-            MainWindowReportsPage(filter: activeFilter, tab: $reportsTab)
+            MainWindowReportsPage(filter: activeFilter, tab: reportsTab)
         } else if pick == .allArtifacts {
             MainWindowArtifactsPage(filter: activeFilter, find: $artifactFind, hasCompeting: $artifactsCompeting).id(activeFilter)
         } else if let chat, agent != nil {
@@ -547,9 +548,13 @@ private struct AllProjectsSidebarList: View {
     let artifactsCompeting: Bool
     let query: String
     let newSession: () -> Void
+    /// The project's Messages, for the unread dot on the Messages row (#10398).
+    let messages: MessagesListState?
     @State private var folds = SidebarFolds(defaults: WindowDefaults.store, scope: ".allProjectsWindow")
     /// The page rows whose sub-entries show (#10397), per window.
     @SceneStorage("sidebar.openPages") private var openPagesRaw = ""
+    /// Reports' tab (#10403), the window's own key: a sub-entry sets it.
+    @SceneStorage("allProjectsWindow.reportsTab") private var reportsTab = MainWindowReports.Tab.cost
     private var openPages: Set<String> {
         get { Set(openPagesRaw.split(separator: "\n").map(String.init)) }
         nonmutating set { openPagesRaw = newValue.sorted().joined(separator: "\n") }
@@ -584,40 +589,28 @@ private struct AllProjectsSidebarList: View {
                     .tag(SidebarItem.needsYouPage)
             }
             // The page rows, Messages first (#10011, epic #10005).
-            // Messages has no sub-entries yet, so no chevron (#10397); each page's issue adds its own.
-            pageRow(MessagesList.title, icon: "bubble.left.and.bubble.right", tag: .messages, subEntries: [])
+            pageRow(MessagesList.title, icon: "bubble.left.and.bubble.right", tag: .messages, subEntries: [],
+                    unread: messages?.rows.contains(where: \.isUnread) == true)
             // Work's lists are its sub-entries (#10012, #10399); the tag names the list shown last.
             pageRow(MainWindowWork.title, icon: "list.number", tag: workTag,
                     subEntries: MainWindowWork.tabs.map { SidebarSubEntry(id: $0.rawValue, title: MainWindowWork.tabTitle($0)) }) { entry in
                 if let kind = WorkList.Kind(rawValue: entry.id) { pick = .work(kind) }
             }
-            // Every project's connectors on the list page pattern (#10014).
-            PaperRow(MainWindowConnectors.title) {
-                PaperRowIcon(icon: "bolt.horizontal.circle")
-            } trailing: {
-                EmptyView()
-            }
-            .listRowInsets(EdgeInsets())
-            .tag(SidebarItem.projectConnectorsStatus)
+            // Every project's connectors on the list page pattern (#10014); no sub-entries (#10400).
+            pageRow(MainWindowConnectors.title, icon: "bolt.horizontal.circle", tag: .projectConnectorsStatus,
+                    subEntries: [], needsYou: model.connectorRows(filter: nil).contains(where: \.needsYou))
             // Every project's workflows on the list page pattern (#10015).
             pageRow(MainWindowWorkflows.title, icon: "flowchart", tag: .allWorkflows, subEntries: [],
                     needsYou: workflowRows.contains(where: \.failed), isRunning: workflowRows.contains(where: \.isRunning))
-            PaperRow("Machines") {
-                PaperRowIcon(icon: "server.rack")
-            } trailing: {
-                EmptyView()
+            // Machines has no sub-entries (#10402): an orange dot when a machine needs you.
+            pageRow("Machines", icon: "server.rack", tag: .allMachines, subEntries: [],
+                    needsYou: (model.controlPlaneHosts ?? []).contains { MainWindowMachines.needsYou(model, $0.id) })
+            // Reports folds into its four reports (#10403); a sub-entry opens that report.
+            pageRow(MainWindowReports.title, icon: "chart.bar", tag: .spending,
+                    subEntries: MainWindowReports.Tab.allCases.map { SidebarSubEntry(id: $0.rawValue, title: $0.title) }) { entry in
+                reportsTab = MainWindowReports.Tab(rawValue: entry.id) ?? .cost
+                pick = .spending
             }
-            .listRowInsets(EdgeInsets())
-            .tag(SidebarItem.allMachines)
-            // One row for Reports (#10016): its tabs are on its page, so the tag names Cost, the first.
-            PaperRow(MainWindowReports.title) {
-                PaperRowIcon(icon: "chart.bar")
-            } trailing: {
-                EmptyView()
-            }
-            .help(MainWindowReports.help)
-            .listRowInsets(EdgeInsets())
-            .tag(SidebarItem.spending)
             pageRow(MainWindowArtifactsPage.title, icon: "archivebox", tag: .allArtifacts, subEntries: [],
                     needsYou: artifactsCompeting)
             if !model.firstListDrawn {
@@ -691,12 +684,12 @@ private struct AllProjectsSidebarList: View {
     /// A page row that folds (#10397): the row, then its sub-entries while it is unfolded. A page
     /// with none has no chevron. A sub-entry opens the page with its filter on.
     @ViewBuilder
-    private func pageRow(_ title: String, icon: String, tag: SidebarItem, subEntries: [SidebarSubEntry], needsYou: Bool = false, isRunning: Bool = false,
+    private func pageRow(_ title: String, icon: String, tag: SidebarItem, subEntries: [SidebarSubEntry], needsYou: Bool = false, isRunning: Bool = false, unread: Bool = false,
                          open: @escaping (SidebarSubEntry) -> Void = { _ in }) -> some View {
         let isOpen = Binding(get: { openPages.contains(title) },
                              set: { if $0 { openPages.insert(title) } else { openPages.remove(title) } })
         SidebarPageRow(title: title, icon: icon, hasSubEntries: !subEntries.isEmpty, isOpen: isOpen, needsYou: needsYou,
-                        isRunning: isRunning)
+                        isRunning: isRunning, unread: unread)
             .listRowInsets(EdgeInsets())
             .tag(tag)
         if isOpen.wrappedValue {

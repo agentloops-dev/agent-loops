@@ -235,7 +235,7 @@ func (f busFilter) localWhere(given map[string][]string) map[string][]string {
 	return out
 }
 
-// fromBus is whether the bus delivered the event from another machine (toldBusDelivery).
+// fromBus is whether the bus delivered the event from another machine (a delivered project event).
 func fromBus(e *wire.Event) bool {
 	_, ok := e.Details["bus_producer"]
 	return ok
@@ -534,7 +534,7 @@ func (d *Daemon) recordProjectWaitEvent(folder string, wait wire.UUID, delivery 
 		},
 	}
 	envelope := wire.BusEvent{ID: id, Type: draft.Name, Provider: "project", Topic: topic, Time: delivery.Occurrence.Timestamp}
-	event, _ := d.logEvent(draft, nil, &serverEnvelope{bus: &envelope, busData: data})
+	event := d.logEvent(draft, nil, &serverEnvelope{bus: &envelope, busData: data})
 	d.tellEvents(&event)
 	d.matchWaits(&event)
 }

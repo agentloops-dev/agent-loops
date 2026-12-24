@@ -59,9 +59,12 @@ struct WorkflowPage: View {
     }
 
     var body: some View {
+        // The page is as wide as the column and no wider, so a long line cannot push the cards past the
+        // right edge: the same padding either side, every card the same width (#10447).
+        GeometryReader { column in
         ScrollView {
             if let summary {
-                content(summary)
+                content(summary).frame(width: column.size.width)
             } else {
                 // The file went while it was open — deleted, renamed, or its folder
                 // closed. Saying so and going back beats a page about a workflow that
@@ -72,7 +75,8 @@ struct WorkflowPage: View {
                     .padding(.top, 60)
             }
         }
-        .pageTitle(summary?.workflow.name ?? "Workflow")
+        }
+        // The window's title stays the page's ("Workflows"): the list column's head (#10447).
         // What you do to a workflow, in the window's toolbar (Alex, #495), as a chat's
         // are, rather than on the page's title line.
         .toolbar {

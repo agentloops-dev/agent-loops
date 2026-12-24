@@ -167,3 +167,20 @@ public extension DaemonAPI {
         }
     }
 }
+
+public extension Sequence where Element == DaemonAPI.StoredArtifact {
+    /// Newest `updated` first; ties by name as a person counts, then by ref (#10444).
+    func newestFirst() -> [DaemonAPI.StoredArtifact] {
+        func time(_ artifact: DaemonAPI.StoredArtifact) -> Date {
+            (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(artifact.updated))
+                ?? (try? Date.ISO8601FormatStyle().parse(artifact.updated)) ?? .distantPast
+        }
+        return sorted { a, b in
+            let (x, y) = (time(a), time(b))
+            if x != y { return x > y }
+            let order = a.name.localizedStandardCompare(b.name)
+            if order != .orderedSame { return order == .orderedAscending }
+            return a.ref < b.ref
+        }
+    }
+}

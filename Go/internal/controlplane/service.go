@@ -326,8 +326,6 @@ type Service struct {
 	sealingWants sealingWants
 	// A bot's machine started for its triggers (#2011, FR-034).
 	starts botStarts
-	// The subscriptions of the machines held here, and what the bus kept and dropped (#4729).
-	bus eventBus
 	// The project waits, poll standby leases and wanted polls of the machines held here
 	// (#10378): on the project connector routes, not the old bus.
 	polls projectPolls

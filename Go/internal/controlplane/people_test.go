@@ -427,7 +427,7 @@ func TestRolesAndRemoval(t *testing.T) {
 	var shown wire.ControlCodeShown
 	must(t, json.Unmarshal(call(t, sam.window, "", "clients/startPairing", nil), &shown))
 	if _, err := p.s.busPublish(context.Background(), samMachine.member.Host,
-		wire.BusPublish{Events: []wire.BusEvent{prMerged(6671)}}, time.Now()); err != nil {
+		busTestPublish{Events: []wire.BusEvent{prMerged(6671)}}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 

@@ -5,7 +5,7 @@ import Testing
 /// in that order, under the project filter.
 struct MainWindowReportsTests {
     @Test func theTabsAreCostVelocityCycleTimeAndAchievements() {
-        #expect(MainWindowReports.Tab.allCases.map(\.title) == ["Cost", "Velocity", "Cycle time", "Achievements"])
+        #expect(MainWindowReports.Tab.allCases.map(\.title) == ["Cost", "Velocity", "Cycle time", "Follow-on commits", "Achievements"])
         // The window keeps the tab by its raw value.
         #expect(MainWindowReports.Tab(rawValue: "cycleTime") == .cycleTime)
     }

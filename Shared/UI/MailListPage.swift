@@ -5,7 +5,7 @@ import SwiftUI
 /// A row of the Mail layout's list column (#10397, mocks on #10396): a dot, the name with the time
 /// or state word on the right, a second line and a two-line preview.
 struct MailListRow<ID: Hashable>: Identifiable {
-    /// Accent: unread. The tints: needs you, failed. Nil: read or fine.
+    /// Accent: unread. The tints: needs you, failed. Warning (orange): needs the person. Nil: read or fine.
     enum Dot { case unread, attention, failure, warning }
 
     let id: ID
@@ -33,17 +33,21 @@ struct MailListPage<ID: Hashable, Detail: View>: View {
     @ViewBuilder let detail: (ID) -> Detail
 
     var body: some View {
-        HSplitView {
+        HStack(spacing: 0) {
             VStack(spacing: 0) {
                 if let problem { PaneBanner(tone: .failure, problem).paneBannerInset() }
                 list
             }
-            .frame(minWidth: 260, idealWidth: 320, maxWidth: 420)
+            .frame(width: 320, alignment: .top)
+            .frame(maxHeight: .infinity, alignment: .top)
+            Divider()
             Group {
                 if let selection { detail(selection) } else if let placeholder { placeholder } else { Color.clear }
             }
-            .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
         }
+        // The page fills its column when the list is a banner or an empty state.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     @ViewBuilder
@@ -58,6 +62,18 @@ struct MailListPage<ID: Hashable, Detail: View>: View {
             }
             .listStyle(.inset)
         }
+    }
+}
+
+extension View {
+    /// The find field in a Mail page's toolbar (#10447): a field with its own capsule, as the toolbar
+    /// draws a bare text field with no border.
+    func mailFindField() -> some View {
+        textFieldStyle(.plain)
+            .padding(.horizontal, Paper.Space.s)
+            .padding(.vertical, Paper.Space.xs)
+            .background(Paper.wash, in: Capsule())
+            .frame(width: 160)
     }
 }
 

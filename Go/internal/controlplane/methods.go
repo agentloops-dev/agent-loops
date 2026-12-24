@@ -1733,13 +1733,6 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 			return nil, err
 		}
 		return m.s.putApprovals(ctx, host, put)
-	case wire.CallBusPublish.Name:
-		// The event bus (#4729): events this machine recorded, envelope only.
-		publish, err := require[wire.BusPublish](params, "BusPublish")
-		if err != nil {
-			return nil, err
-		}
-		return m.s.busPublish(ctx, host, publish, time.Now())
 	case wire.CallBusProjectLease.Name, wire.CallBusProjectPolls.Name, wire.CallBusProjectCommit.Name,
 		wire.CallBusProjectSubscribe.Name, wire.CallWorkflowsSyncProjectEvents.Name:
 		return m.hostProjectEvents(ctx, host, method, params)
@@ -1775,13 +1768,6 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 			return nil, err
 		}
 		return m.s.busLeaseCall(ctx, host, lease, time.Now())
-	case wire.CallBusWant.Name:
-		// Wanted polls (#8311): the polls this machine cannot make, for another to make.
-		want, err := require[wire.BusWant](params, "BusWant")
-		if err != nil {
-			return nil, err
-		}
-		return m.s.busWantCall(ctx, host, want, time.Now())
 	case wire.CallConnectorsWhatsAppPlatformPrepare.Name, wire.CallConnectorsWhatsAppPlatformRegister.Name, wire.CallConnectorsWhatsAppPlatformAccess.Name, wire.CallConnectorsSlackPlatformPrepare.Name, wire.CallConnectorsSlackPlatformRegister.Name, wire.CallConnectorsGithubPlatformAccess.Name, wire.CallConnectorsGithubPlatformPrepare.Name, wire.CallConnectorsGithubPlatformRegister.Name:
 		return m.hostPlatformConnection(ctx, host, method, params)
 	case "workflows/claimRun":

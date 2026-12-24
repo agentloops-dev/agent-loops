@@ -67,3 +67,10 @@ test("artifacts are read a page at a time, to a bound", async () => {
   assert.equal(calls, art.mostPages);
   assert.equal(all.length, art.mostPages);
 });
+
+test("artifact rows are newest first, ties by name then ref (#10444)", () => {
+  const a = (ref, name, updated) => ({ ref, name, updated, kind: "document", versions: 1 });
+  const rows = art.artifactRows([a("r3", "b", "2026-01-01T00:00:00Z"), a("r2", "a10", "2026-02-01T00:00:00Z"),
+    a("r1", "a2", "2026-02-01T00:00:00Z"), a("r0", "a2", "2026-02-01T00:00:00Z"), a("r4", "z", "2026-03-01T00:00:00.5Z")]);
+  assert.deepEqual(rows.map((r) => r.id), ["r4", "r0", "r1", "r2", "r3"]);
+});

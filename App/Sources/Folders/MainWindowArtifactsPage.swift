@@ -95,7 +95,9 @@ struct MainWindowArtifactsPage: View {
     }
 
     private var list: some View {
-        let items = rows.values.map { row in
+        let byRef = Dictionary(rows.values.map { ($0.artifact.ref, $0) }, uniquingKeysWith: { first, _ in first })
+        // Newest first across the merged pages of every project (#10444).
+        let items = rows.values.map(\.artifact).newestFirst().compactMap { byRef[$0.ref] }.map { row in
             let artifact = row.artifact
             let competing = (artifact.heads?.count ?? 0) > 1
             let project = model.projectNames.name(of: row.project.id) ?? row.project.folder.folder.lastPathComponent
@@ -104,7 +106,7 @@ struct MainWindowArtifactsPage: View {
                                trailing: artifactTimestamp(artifact.updated).formatted(.relative(presentation: .named)),
                                line2: "\(artifact.kind.capitalized) · \(project)\(size)",
                                preview: competing ? "Competing versions: \(artifact.heads?.count ?? 0) heads. Pick one." : "Published")
-        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }
         let failed = !failures.isEmpty
         return VStack(spacing: 0) {
             if let publishProblem {
@@ -138,7 +140,7 @@ struct MainWindowArtifactsPage: View {
         }
         .toolbar {
             ToolbarItem {
-                TextField("Find artifacts", text: $find).textFieldStyle(.roundedBorder).frame(width: 132)
+                TextField("Find artifacts", text: $find).mailFindField()
             }
             .paperToolbarBackground()
             ToolbarItem {

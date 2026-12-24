@@ -36,6 +36,10 @@ public enum MainWindowConnectors {
         public let name: String
         public let kind: String
         public let state: String
+        /// How it is doing, in a line, for its worst copy (#10400).
+        public let line: String
+        /// It needs a sign-in or a secret, or does not work (#10400): the sidebar's Needs you.
+        public let needsYou: Bool
         /// The projects that use it, by name, in the projects' order.
         public let projects: [String]
         /// Its projects' Connectors folders, in the same order. A press opens the first.
@@ -65,26 +69,35 @@ public enum MainWindowConnectors {
     /// worst of its copies. Sorted by name.
     public static func rows(_ projects: [Project], filter: ProjectWindowKey?) -> [Row] {
         var order: [String] = []
-        var byName: [String: (kind: String, rank: Int, state: String, projects: [String], folders: [FolderKey])] = [:]
+        var byName: [String: (kind: String, rank: Int, state: String, line: String, projects: [String],
+                              folders: [FolderKey])] = [:]
         for project in projects where filter == nil || project.key == filter {
             for server in project.servers {
                 let state = state(server, ended: project.ended)
                 let rank = rank(server, ended: project.ended)
                 guard var row = byName[server.name] else {
                     order.append(server.name)
-                    byName[server.name] = (MCPHealthWords.kind(server), rank, state, [project.name], [project.folder])
+                    byName[server.name] = (MCPHealthWords.kind(server), rank, state, line(server, ended: project.ended),
+                                           [project.name], [project.folder])
                     continue
                 }
-                if rank < row.rank { row.rank = rank; row.state = state }
+                if rank < row.rank { row.rank = rank; row.state = state; row.line = line(server, ended: project.ended) }
                 if !row.projects.contains(project.name) { row.projects.append(project.name) }
                 if !row.folders.contains(project.folder) { row.folders.append(project.folder) }
                 byName[server.name] = row
             }
         }
         return order.compactMap { name in
-            byName[name].map { Row(name: name, kind: $0.kind, state: $0.state, projects: $0.projects, folders: $0.folders) }
+            byName[name].map { Row(name: name, kind: $0.kind, state: $0.state, line: $0.line, needsYou: $0.rank <= 2,
+                    projects: $0.projects, folders: $0.folders)
+            }
         }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// The row's second line: why it needs a sign-in, else its health line.
+    static func line(_ server: DaemonAPI.MCPServerHealth, ended: DaemonAPI.Connection?) -> String {
+        needsSignIn(server, ended: ended) ? "Sign in again to use it." : MCPHealthWords.healthLine(server)
     }
 
     /// Lower is worse: a sign-in first, then not working, needs you, checking, not started, works.

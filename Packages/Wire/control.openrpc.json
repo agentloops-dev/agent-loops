@@ -745,25 +745,9 @@
       }
     },
     {
-      "name": "bus/deliver",
-      "x-capability": "events.bus/1",
-      "description": "To a machine, on its channel 0, which only the control plane writes (#4729, spec 4724-event-bus): an event on the bus that matched the machine's subscriptions. Best effort: a machine that is not connected misses it.",
-      "x-notification": true,
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/workflows.schema.json#/definitions/BusDelivery"
-          }
-        }
-      ]
-    },
-    {
       "name": "bus/lease",
       "x-capability": "events.leases/1",
-      "description": "A machine, on its channel 0, before each poll of a server's events (#4731, spec 4724-event-bus, \"The bus\", step 6): asks for the poll's producer lease or renews it, and lets go of the ones it no longer polls. One machine of the person holds each lease and polls; the others stand by, and the control plane delivers them the events of that poll (bus/deliver). A lease not renewed for 5 minutes goes to the next machine that asks, which polls from now.",
+      "description": "A machine, on its channel 0, before each poll of a server's events (#4731, spec 4724-event-bus, \"The bus\", step 6): asks for the poll's producer lease or renews it, and lets go of the ones it no longer polls. One machine of the person holds each lease. Only the machine lifecycle watcher uses it since #10420: poll standby and wanted polls are gone, and a project's polls use bus/project/lease. A lease not renewed for 5 minutes goes to the next machine that asks, which polls from now.",
       "paramStructure": "by-name",
       "params": [
         {
@@ -906,64 +890,6 @@
           "$ref": "schema/workflows.schema.json#/definitions/BusSubscribed"
         }
       }
-    },
-    {
-      "name": "bus/publish",
-      "x-capability": "events.bus/1",
-      "description": "A machine, on its channel 0 (#4729, spec 4724-event-bus): events it recorded, envelope only. The control plane keeps the first copy of each id in the bus log (the last 100,000 of each person's bus), drops and counts a later copy, and delivers it to the machines that stand by on the poll that made it (bus/deliver). Only events of a poll go here since #10380.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/workflows.schema.json#/definitions/BusPublish"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/workflows.schema.json#/definitions/BusPublished"
-        }
-      }
-    },
-    {
-      "name": "bus/want",
-      "x-capability": "events.relay/1",
-      "description": "A machine, on its channel 0 (#8311, spec 8311-forge-events-on-every-machine): the polls it cannot make itself, as its server wants a sign-in here, for another machine of the person to make. It stands by on each, never takes its lease, and is told who holds it. The control plane passes the wants on (bus/wanted) and delivers the events of each poll to the machines that want it (bus/deliver).",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/workflows.schema.json#/definitions/BusWant"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/workflows.schema.json#/definitions/BusWantAnswer"
-        }
-      }
-    },
-    {
-      "name": "bus/wanted",
-      "x-capability": "events.relay/1",
-      "description": "To a machine, on its channel 0, which only the control plane writes (#8311): every poll the person's other machines want (bus/want), in place of the list before. A machine with a folder of the same project and a server of the same name polls it, as for a wait of its own.",
-      "x-notification": true,
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/workflows.schema.json#/definitions/BusWanted"
-          }
-        }
-      ]
     },
     {
       "name": "clients/announce",

@@ -29,8 +29,6 @@ func TestProducerLeaseHolderSleepsAndAnotherTakesOver(t *testing.T) {
 	t.Parallel()
 	mem := store.NewMemory()
 	p := startPlane(t, mem, controllink.NewPrivateKey())
-	var told busDeliveries
-	p.told = told.told
 	a, b, c := p.host("MAC-A").member.Host, p.host("LINUX-B").member.Host, p.host("MAC-C").member.Host
 	p.waitFor(func() bool { return p.s.router.Holds(a) && p.s.router.Holds(b) && p.s.router.Holds(c) }, "the machines held")
 	const poll = "0123456789abcdef0123456789abcdef"
@@ -43,22 +41,6 @@ func TestProducerLeaseHolderSleepsAndAnotherTakesOver(t *testing.T) {
 	}
 	if l := leaseOf(t, p, b, []string{poll}); l[0].Mine || l[0].Holder != a {
 		t.Fatalf("B should stand by on A, got %+v", l[0])
-	}
-
-	// A's poll makes an event: B, standing by, is told it once; C, which is not, is not.
-	e := prMerged(4702)
-	e.Poll = str(poll)
-	busSay[wire.BusPublished](t, p, a, wire.CallBusPublish.Name, wire.BusPublish{Events: []wire.BusEvent{e}})
-	p.waitFor(func() bool { return len(told.of(b)) >= 1 }, "B told")
-	// The same event from another poll that is a copy goes to that poll's standbys only.
-	busSay[wire.BusPublished](t, p, c, wire.CallBusPublish.Name, wire.BusPublish{Events: []wire.BusEvent{e}})
-	time.Sleep(200 * time.Millisecond)
-	got := told.of(b)
-	if len(got) < 1 || got[0].Event.ID != e.ID || got[0].Event.Poll == nil || *got[0].Event.Poll != poll {
-		t.Fatalf("B was told %+v", got)
-	}
-	if len(told.of(c)) != 0 || len(told.of(a)) != 0 {
-		t.Fatalf("A %+v, C %+v", told.of(a), told.of(c))
 	}
 
 	// A sleeps: it lets the lease go. B takes it at its next ask; A then stands by.
