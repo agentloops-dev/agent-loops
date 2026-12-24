@@ -211,8 +211,8 @@
   --size-button-touch-small: 32px;
   /* A pill on iPhone and iPad: model, level, Charge to, Reach (#9123); its hit area stays size.hit. */
   --size-pill-touch: 28px;
-  /* The section's list column on iPad (#9126). */
-  --size-list-width-touch: 320px;
+  /* The section's list column on iPad (#9126, 340 since #10373). */
+  --size-list-width-touch: 340px;
   /* The narrowest the chat gets on iPad before the list hides (#9126). */
   --size-chat-width-min-touch: 380px;
   /* The narrowest the chat and the inspector each get on iPad before the inspector opens over the chat (#9126). */

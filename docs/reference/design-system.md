@@ -974,7 +974,7 @@ The sizes of the window's parts (#8719): Swift `Paper.Size`, CSS `var(--size-…
 | button.touch | `--size-button-touch` | `Paper.Size.buttonTouch` | `44px` | A card's or a sheet's button on iPhone and iPad (#9123). |
 | button.touch-small | `--size-button-touch-small` | `Paper.Size.buttonTouchSmall` | `32px` | A small button on iPhone and iPad; its hit area stays size.hit (#9123). |
 | pill.touch | `--size-pill-touch` | `Paper.Size.pillTouch` | `28px` | A pill on iPhone and iPad: model, level, Charge to, Reach (#9123); its hit area stays size.hit. |
-| list.width-touch | `--size-list-width-touch` | `Paper.Size.listWidthTouch` | `320px` | The section's list column on iPad (#9126). |
+| list.width-touch | `--size-list-width-touch` | `Paper.Size.listWidthTouch` | `340px` | The section's list column on iPad (#9126, 340 since #10373). |
 | chat.width-min-touch | `--size-chat-width-min-touch` | `Paper.Size.chatWidthMinTouch` | `380px` | The narrowest the chat gets on iPad before the list hides (#9126). |
 | inspector.width-min-touch | `--size-inspector-width-min-touch` | `Paper.Size.inspectorWidthMinTouch` | `320px` | The narrowest the chat and the inspector each get on iPad before the inspector opens over the chat (#9126). |
 | inspector.overlay-width-touch | `--size-inspector-overlay-width-touch` | `Paper.Size.inspectorOverlayWidthTouch` | `360px` | The inspector's width on iPad when it opens over the chat (#9126). |

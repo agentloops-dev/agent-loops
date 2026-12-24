@@ -394,6 +394,9 @@ struct RemoteView: View {
                 } else if let page = model.padPage {
                     // A page row of the iPad's sidebar (#10256).
                     RemotePadPage(page: page)
+                } else if sizeClass == .regular {
+                    // The iPad's detail always has content (#10373, problem 20).
+                    RemotePadEmptyDetail()
                 } else {
                     Color.clear.paperGround()
                 }
