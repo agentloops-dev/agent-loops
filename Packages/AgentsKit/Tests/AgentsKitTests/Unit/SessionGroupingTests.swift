@@ -72,7 +72,7 @@ struct SessionGroupingTests {
     }
 
     @Test func theChoiceAndFoldsAreKept() {
-        let defaults = UserDefaults(suiteName: "grouping-\(UUID())")!
+        let defaults = MemoryDefaults()
         let store = SessionGroupingStore(defaults: defaults)
         #expect(store.grouping == .none)
         store.grouping = .project
