@@ -377,12 +377,6 @@ public struct WorkflowSummary: Codable, Hashable, Sendable, Identifiable {
     /// approved here, this host's servers hear its triggers and send each match to the
     /// control plane, which runs it on one of the bot's machines. Nothing of it runs here.
     public var hearsFor: String?
-    /// When the daemon wrote a newer ready-made version over this unedited copy (#4071),
-    /// for 7 days after it did.
-    public var readyMadeUpdatedAt: Date?
-    /// An edited copy of a ready-made workflow whose ready-made version changed (#4071):
-    /// what the newer version changes. The daemon never writes over an edited copy.
-    public var newerReadyMade: String?
     public var broadcasts: [WorkflowBroadcastStatus]?
     public var broadcastReachable: Int?
     public var broadcastsReadAt: Date?
@@ -533,26 +527,12 @@ public struct WorkflowSummary: Codable, Hashable, Sendable, Identifiable {
     public static let userScopeSentence = "Retired: a user workflow never runs. Make it in the project's .agents/workflows"
     public var scopeSentence: String? { scope == "user" ? Self.userScopeSentence : nil }
 
-    /// What a ready-made copy's row and page say about its newer versions (#4071). The
-    /// Remote and the web page say the same words.
-    public var readyMadeUpdatedSentence: String? {
-        readyMadeUpdatedAt.map { "Updated to the new ready-made version on \($0.formatted(date: .abbreviated, time: .omitted))" }
-    }
-    public static let readyMadeUpdatedDetail = "You had not edited your copy, so the daemon wrote the new version over it"
-    public static let newerReadyMadeSentence = "A newer ready-made version is available"
-    public static let newerReadyMadeDetail = "You edited your copy, so it was not updated"
-    /// The two buttons under that line (#4075).
-    public static let takeReadyMadeTitle = "Take the New Version"
-    public static let takeReadyMadeHelp = "Write the ready-made version over your copy. It keeps whether it is on or archived, and waits for your approval"
-    public static let keepEditedTitle = "Keep My Copy"
-    public static let keepEditedHelp = "Keep your copy as it is, and say no more of this version"
-
     /// A row's tooltip: what it does, led by Turned off when it is, then where it is
-    /// (#2759), its hours (#4819) and a ready-made update (#4071). The Remote's row says
+    /// (#2759), and its hours (#4819). The Remote's row says
     /// where it is and its hours to VoiceOver.
     public var rowHelp: String {
         let what = !isEnabled && !isArchived ? "Turned off. \(workflow.summary)" : workflow.summary
-        return ([what, scopeSentence, hoursRowSentence(), readyMadeUpdatedSentence] as [String?])
+        return ([what, scopeSentence, hoursRowSentence()] as [String?])
             .compactMap { $0 }.joined(separator: "\n")
     }
 
@@ -595,8 +575,6 @@ public struct WorkflowSummary: Codable, Hashable, Sendable, Identifiable {
         mcpTriggers = (try? c.decodeIfPresent([MCPTriggerStatus].self, forKey: .mcpTriggers)) ?? nil
         hearsFor = try c.decodeIfPresent(String.self, forKey: .hearsFor)
         approvedFrom = try c.decodeIfPresent(String.self, forKey: .approvedFrom)
-        readyMadeUpdatedAt = try c.decodeIfPresent(Date.self, forKey: .readyMadeUpdatedAt)
-        newerReadyMade = try c.decodeIfPresent(String.self, forKey: .newerReadyMade)
         broadcasts = try c.decodeIfPresent([WorkflowBroadcastStatus].self, forKey: .broadcasts)
         broadcastReachable = try c.decodeIfPresent(Int.self, forKey: .broadcastReachable)
         broadcastsReadAt = try c.decodeIfPresent(Date.self, forKey: .broadcastsReadAt)

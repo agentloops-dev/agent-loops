@@ -41,8 +41,6 @@ type workflowState struct {
 	WorkflowID       string                `json:"workflowID"`
 	OffBy            *string               `json:"offBy,omitempty"`
 	OffDigest        *string               `json:"offDigest,omitempty"`
-	UserEnabled      *bool                 `json:"userEnabled,omitempty"`
-	UserArchived     bool                  `json:"userArchived,omitempty"`
 	StandingAgentID  *wire.UUID            `json:"standingAgentID,omitempty"`
 	LastFiredAt      *wire.Date            `json:"lastFiredAt,omitempty"`
 	LastFiredBy      *wire.WorkflowCause   `json:"lastFiredBy,omitempty"`
@@ -97,9 +95,6 @@ type workflowRecords struct {
 	// Runs is in workflow-runs.json (#6730); a workflows.json from before has them here.
 	Runs           []workflowRun `json:"runs,omitempty"`
 	ApprovalsBegan *wire.Date    `json:"approvalsBegan,omitempty"`
-	// UserApprovalsBegan is when the user's own workflows began to need approval too: then
-	// each was approved as it stood, as every file is at the first start.
-	UserApprovalsBegan *wire.Date `json:"userApprovalsBegan,omitempty"`
 	// RanBy is, for a session a workflow started on manage_workflows run, the session that
 	// ran it: that one may stop and archive it as one it started (#1730).
 	RanBy map[wire.UUID]wire.UUID `json:"ranBy,omitempty"`
@@ -1327,13 +1322,8 @@ func (d *Daemon) registerWorkflows() {
 	})
 	On(d, wire.CallWorkflowsList, func(ctx context.Context, c *Client, r wire.WorkflowsListRequest) ([]wire.WorkflowSummary, error) {
 		folder := ""
-		if r.Scope != nil && *r.Scope == "user" {
-			folder = d.personalHome()
-		}
 		if r.Folder != nil {
-			if r.Scope == nil || *r.Scope != "user" {
-				folder = store.FolderPath(*r.Folder)
-			}
+			folder = store.FolderPath(*r.Folder)
 		}
 		if r.WorkflowID != nil && folder != "" {
 			return d.listedWorkflow(folder, *r.WorkflowID), nil
@@ -1354,18 +1344,8 @@ func (d *Daemon) registerWorkflows() {
 	On(d, wire.CallWorkflowsDelete, func(ctx context.Context, c *Client, r wire.WorkflowRequest) (wire.Empty, error) {
 		return wire.Empty{}, d.deleteWorkflow(r)
 	})
-	// Retired with the user workflows (#10236); an older client's call is refused.
-	On(d, wire.CallWorkflowsReadyMadeTake, func(ctx context.Context, c *Client, r wire.WorkflowRequest) (wire.WorkflowSummary, error) {
-		return wire.WorkflowSummary{}, retiredUserWorkflow()
-	})
-	On(d, wire.CallWorkflowsReadyMadeKeep, func(ctx context.Context, c *Client, r wire.WorkflowRequest) (wire.WorkflowSummary, error) {
-		return wire.WorkflowSummary{}, retiredUserWorkflow()
-	})
 	On(d, wire.CallWorkflowsSettings, func(ctx context.Context, c *Client, r wire.WorkflowSettingsRequest) (wire.WorkflowSummary, error) {
 		return d.workflowSettingsChange(r, d.byPerson(c))
-	})
-	On(d, wire.CallWorkflowsWrite, func(ctx context.Context, c *Client, r wire.WorkflowWriteRequest) (wire.WorkflowSummary, error) {
-		return wire.WorkflowSummary{}, retiredUserWorkflow()
 	})
 	// The page's Clear on an MCP trigger's missed events (#383).
 	On(d, wire.CallWorkflowsMcpTriggerClearMissed, func(ctx context.Context, c *Client, r wire.WorkflowMCPClearMissedRequest) (wire.WorkflowSummary, error) {

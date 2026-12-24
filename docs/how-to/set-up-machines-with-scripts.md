@@ -38,11 +38,8 @@ The provider receives `root.sh` for first boot. The control plane can read the a
 
 ## An example: `gh`
 
-The example is in the ready-made repository
-[`agentloops-dev/dotagents`](https://github.com/agentloops-dev/dotagents), as `scripts/root.sh`
-and `scripts/setup.sh` (#7461). Each release of Dragon Rider pins one tag of it, as it does for
-the ready-made workflows, and **New root.sh** and **New setup.sh** write that tag's text. Once
-written, the file is yours: a newer tag does not change it.
+**New root.sh** and **New setup.sh** write the example text that is in the app. Once
+written, the file is yours: a newer app does not change it.
 
 `root.sh` installs the GitHub CLI from GitHub's own package source. It does nothing when `gh`
 is there, and on a machine with no apt it only says so:

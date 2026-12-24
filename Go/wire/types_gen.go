@@ -19656,7 +19656,7 @@ type SetupRootLog struct {
 	Cut bool `json:"cut"`
 }
 
-// One set-up script on this machine (#7167): root (root.sh) or setup (setup.sh) in ~/.agents/machine-setup/. present: the file is there. text, hash and size are the file as it is now (hash: SHA-256 in lower-case hexadecimal); problem says why they are absent from a file that is there (over its limit, or unreadable). approvedText and approvedHash are the text a client approved last, and approvals the records in force for it, one a scope. changed: the file is not the approved text, so it is not used until a client approves it. nextSeq is the number to sign the next approval with. example is the ready-made example of this script, from the pinned agentloops-dev/dotagents (scripts/<name>.sh, #7461): what New root.sh and New setup.sh write; left out when this machine has no copy of the pinned tag yet.
+// One set-up script on this machine (#7167): root (root.sh) or setup (setup.sh) in ~/.agents/machine-setup/. present: the file is there. text, hash and size are the file as it is now (hash: SHA-256 in lower-case hexadecimal); problem says why they are absent from a file that is there (over its limit, or unreadable). approvedText and approvedHash are the text a client approved last, and approvals the records in force for it, one a scope. changed: the file is not the approved text, so it is not used until a client approves it. nextSeq is the number to sign the next approval with.
 type SetupScript struct {
 	Name string `json:"name"`
 
@@ -19669,8 +19669,6 @@ type SetupScript struct {
 	Size *int64 `json:"size,omitzero"`
 
 	Problem *string `json:"problem,omitzero"`
-
-	Example *string `json:"example,omitzero"`
 
 	ApprovedText *string `json:"approvedText,omitzero"`
 
@@ -23169,12 +23167,6 @@ type WorkflowSummary struct {
 	// A bot's workflow that does not run here (#2027): the bot's name. This machine hears its server triggers with its own servers, once approved here, and sends each match to the control plane, which runs it on one of the bot's machines. Nothing of it runs here.
 	HearsFor *string `json:"hearsFor,omitzero"`
 
-	// When the daemon wrote a newer ready-made version over this unedited copy (#4071), for 7 days after it did.
-	ReadyMadeUpdatedAt *Date `json:"readyMadeUpdatedAt,omitzero"`
-
-	// An edited copy of a ready-made workflow whose ready-made version changed since the daemon made the copy (#4071): what the newer version changes. The daemon never writes over an edited copy.
-	NewerReadyMade *string `json:"newerReadyMade,omitzero"`
-
 	AwaitingApproval *WorkflowApproval `json:"awaitingApproval,omitzero"`
 
 	DeniedHere *WorkflowApproval `json:"deniedHere,omitzero"`
@@ -23261,22 +23253,11 @@ const WorkflowWhenDoneKeep WorkflowWhenDone = "keep"
 const WorkflowWhenDoneArchiveAllowed WorkflowWhenDone = "archive-allowed"
 const WorkflowWhenDoneArchive WorkflowWhenDone = "archive"
 
-type WorkflowWriteRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	WorkflowID string `json:"workflowID"`
-
-	Content string `json:"content"`
-}
-
 type WorkflowsListRequest struct {
 	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
 
 	Folder *URL `json:"folder,omitzero"`
-
-	Scope *string `json:"scope,omitzero"`
 
 	// Only this workflow of the folder, from the files as last read: no new scan of every folder's workflows (#7888).
 	WorkflowID *string `json:"workflowID,omitzero"`

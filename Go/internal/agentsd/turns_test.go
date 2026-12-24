@@ -75,8 +75,6 @@ func TestMain(m *testing.M) {
 	erasing = false
 	// Nor asks a runtime its version (#3674): that starts the runtime too.
 	runtimeVersion = func(string) string { return "" }
-	// The ready-made fixture's commit is the pin (#5091).
-	useReadyMadeFixture()
 	// Every daemon of the process has one Mac toolsets folder, not its root's own, so tests that
 	// run side by side do not change where the others look (#4733).
 	shared, err := os.MkdirTemp("", "agentsd-tools-")
