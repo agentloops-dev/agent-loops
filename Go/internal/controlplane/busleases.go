@@ -31,9 +31,6 @@ const (
 	// busLeasesMost bounds one call; busPollMost each key.
 	busLeasesMost = 100
 	busPollMost   = 128
-	// busStandbyFor is how long a machine that asked stands by without asking again: past
-	// its slowest pace (5 minutes) with room.
-	busStandbyFor = 10 * time.Minute
 	// busLeaseKept is how long a lease file stays after it ended, for the sweep.
 	busLeaseKept = 24 * time.Hour
 	// busKeepMost bounds what a holder keeps with a lease (#9032).

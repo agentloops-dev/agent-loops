@@ -55,11 +55,6 @@ const (
 	busLogRecordMost       = 24 << 20
 	// busSubscriptionsMost bounds one project subscribe call.
 	busSubscriptionsMost = 1_000
-	// busTopicsMost bounds one subscription's topics; busTextMost each text in it.
-	busTopicsMost = 100
-	busTextMost   = 1_024
-	// busSealedMost bounds an event's sealed copies: one per machine of the person.
-	busSealedMost = 64
 	// busSealedBytes bounds one copy: 256 KB of data, the raising machine's key and
 	// signature, and the seal's tag; busEncapsulatedBytes its encapsulated key (P-256).
 	busSealedBytes       = 256<<10 + 65 + 64 + 16
