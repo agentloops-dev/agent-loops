@@ -42,6 +42,13 @@ public enum MainWindowWorkflows {
         /// The folder its page opens in.
         public let folder: FolderKey
         public let workflowID: Workflow.ID
+        /// For the Mail layout (#10401): when it last started an agent, whether one is running,
+        /// whether it is turned off, and what its last run came to.
+        public let lastFiredAt: Date?
+        public let isRunning: Bool
+        public let isOff: Bool
+        public let failed: Bool
+        public let result: String
 
         public var id: String { folder.stored + "|" + workflowID }
     }
@@ -90,8 +97,24 @@ public enum MainWindowWorkflows {
         }
     }
 
+    public static let notRun = "Not run yet"
+
+    /// The Mail row's time, or Running or Off.
+    public static func trailing(_ row: Row, now: Date = Date()) -> String {
+        if row.isRunning { return "Running" }
+        if row.isOff { return off }
+        return row.lastFiredAt.map { LastUpdate.age(since: $0, now: now) } ?? ""
+    }
+
     private static func row(_ summary: WorkflowSummary, project: String?, folder: FolderKey) -> Row {
-        Row(name: summary.workflow.name, kind: kind(summary.workflow), state: state(summary),
-            project: project, folder: folder, workflowID: summary.workflow.id)
+        // Failed: the last ask was refused for good, not held, queued or turned off.
+        var failed = false
+        if case .refused(let refusal, _, _)? = summary.lastOutcome {
+            failed = !refusal.isHeld && refusal != .queued && refusal != .disabled
+        }
+        return Row(name: summary.workflow.name, kind: kind(summary.workflow), state: state(summary),
+                   project: project, folder: folder, workflowID: summary.workflow.id,
+                   lastFiredAt: summary.lastFiredAt, isRunning: summary.isRunning, isOff: !summary.isEnabled,
+                   failed: failed, result: summary.lastOutcome?.summary ?? notRun)
     }
 }
