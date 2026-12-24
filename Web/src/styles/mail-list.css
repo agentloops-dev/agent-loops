@@ -1,4 +1,5 @@
 /* The Mail layout of a list page (#10405): a list column, then the detail. A dot: blue unread, orange needs you. */
+.mail-frame { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .mail-page { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); }
 .mail-list { min-height: 0; overflow-y: auto; border-right: 1px solid var(--paper-rule); }
 .mail-detail { min-height: 0; overflow-y: auto; }
@@ -32,7 +33,7 @@
 }
 .work-item-row[aria-current="true"] { background: var(--paper-selection); }
 /* A page in the Mail layout fills the page's body: its list and its detail scroll on their own. */
-.scroll:has(> .activity-body > .mail-page) { overflow: hidden; padding: 0; display: flex; flex-direction: column; }
-.scroll > .activity-body:has(> .mail-page) { flex: 1; min-height: 0; max-width: none; padding: 0; display: flex; flex-direction: column; }
-.mail-toolbar { padding: 8px 12px; border-bottom: 1px solid var(--paper-rule); }
+.scroll:has(> .activity-body > :is(.mail-page, .mail-frame)) { overflow: hidden; padding: 0; display: flex; flex-direction: column; }
+.scroll > .activity-body:has(> :is(.mail-page, .mail-frame)) { flex: 1; min-height: 0; max-width: none; padding: 0; display: flex; flex-direction: column; }
+.mail-toolbar { flex: none; padding: 8px 12px; border-bottom: 1px solid var(--paper-rule); }
 .mail-detail > .messages-page { padding: 8px 12px; }

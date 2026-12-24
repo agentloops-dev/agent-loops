@@ -63,6 +63,12 @@ struct MailListPage<ID: Hashable, Detail: View>: View {
     }
 }
 
+extension EnvironmentValues {
+    /// Counts the window toolbar's Refresh (⌘R, #10457) presses on a Mail page; a page that reads
+    /// its rows itself reads again when it changes.
+    @Entry var mailRefreshes = 0
+}
+
 extension View {
     /// The find field in a Mail page's toolbar (#10447): a field with its own capsule, as the toolbar
     /// draws a bare text field with no border.

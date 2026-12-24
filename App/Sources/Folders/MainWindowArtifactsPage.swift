@@ -6,6 +6,7 @@ struct MainWindowArtifactsPage: View {
     static let title = "Artifacts"
 
     @Environment(AppModel.self) private var model
+    @Environment(\.mailRefreshes) private var refreshes
     let filter: ProjectWindowKey?
     @Binding var find: String
     /// Tells the sidebar that some artifact has competing versions.
@@ -46,6 +47,7 @@ struct MainWindowArtifactsPage: View {
     private struct Load: Equatable {
         let scope: Scope
         let page: Int
+        let refreshes: Int
     }
 
     private var projects: [Project] {
@@ -68,7 +70,7 @@ struct MainWindowArtifactsPage: View {
         .onChange(of: rows.values.contains { ($0.artifact.heads?.count ?? 0) > 1 }, initial: true) { _, has in
             hasCompeting = has
         }
-        .task(id: Load(scope: scope, page: pageNumber)) {
+        .task(id: Load(scope: scope, page: pageNumber, refreshes: refreshes)) {
             if loadedScope != scope {
                 loadedScope = scope
                 selected = nil
