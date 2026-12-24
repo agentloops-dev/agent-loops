@@ -8,3 +8,9 @@ extension SidebarFolds {
         self.init(defaults: WindowDefaults.store, scope: "")
     }
 }
+
+extension SessionGroupingStore {
+    /// The main window's Group by choice and folded groups (#10374), shared by the sidebar and
+    /// View ▸ Group By, so a pick in one shows in the other.
+    static let window = SessionGroupingStore(defaults: WindowDefaults.store, scope: ".allProjectsWindow")
+}
