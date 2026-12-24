@@ -230,8 +230,38 @@ func (s *Service) readEventPartition(ctx context.Context, partition int, bound i
 	return out, 0, nil
 }
 
+// projectEventSubject is the ref of what a project event happened to (#10387), read from the
+// occurrence's data: the event name's first word is the type (pr.opened: pr), the data's
+// repositoryId the topic and its number the id, such as github:pr:123#4702. None when the
+// data has no such pair, or the ref is not valid.
+func projectEventSubject(provider string, occurrence *wire.MCPOccurrence) *wire.Ref {
+	kind, _, _ := strings.Cut(occurrence.Name, ".")
+	repository, number := dataWord(occurrence.Data["repositoryId"]), dataWord(occurrence.Data["number"])
+	if repository == "" || number == "" {
+		return nil
+	}
+	ref := wire.Ref{Provider: strings.ToLower(provider), Type: strings.ToLower(kind), Topic: repository, ID: number}
+	if ref.Check() != nil {
+		return nil
+	}
+	return &ref
+}
+
+// dataWord is a JSON number or string as text, and "" for any other value.
+func dataWord(raw json.RawMessage) string {
+	var n json.Number
+	if json.Unmarshal(raw, &n) == nil {
+		return n.String()
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	return ""
+}
+
 // projectEventEnvelope is a project event as the Events page's row: no data, the project as
-// its topic, and the connection's provider.
+// its topic, the connection's provider, and the subject the data names.
 func projectEventEnvelope(record *projectEventRecord) (wire.BusEvent, time.Time, bool) {
 	at, err := time.Parse(time.RFC3339Nano, record.Occurrence.Timestamp)
 	if err != nil {
@@ -241,7 +271,7 @@ func projectEventEnvelope(record *projectEventRecord) (wire.BusEvent, time.Time,
 	topic := strings.ToLower(record.Routing.Project)
 	return wire.BusEvent{
 		Specversion: "1.0", ID: record.Occurrence.EventId, Type: record.Occurrence.Name, Provider: provider,
-		Topic: topic, Source: provider + ":" + topic, Time: at.UTC().Format(time.RFC3339Nano), Producer: "agents:control",
+		Topic: topic, Source: provider + ":" + topic, Subject: projectEventSubject(provider, &record.Occurrence), Time: at.UTC().Format(time.RFC3339Nano), Producer: "agents:control",
 	}, at, true
 }
 
