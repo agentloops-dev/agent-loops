@@ -162,3 +162,91 @@ struct RemotePlaceRow: View {
         .accessibilityLabel([title, trailing].compactMap { $0 }.joined(separator: ", "))
     }
 }
+
+/// What a row's state word is drawn in (#10371): the tint of a state, so the word is never colour alone.
+enum RemoteItemTone {
+    case ok, working, attention, failure, quiet
+
+    var colour: Color {
+        switch self {
+        case .ok: StateTint.vouched.color ?? Paper.tertiary
+        case .working: Paper.accent
+        case .attention: Paper.rowDotAttention
+        case .failure: StateTint.failure.color ?? Paper.tertiary
+        case .quiet: Paper.tertiary
+        }
+    }
+}
+
+/// One machine, connector, workflow or artifact in a list (#10371, redesign #10358 option A): an icon, the name, a
+/// line under it, and the state's word at the right ("Online", "Ready", "On"). 60 pt high like the session row, with
+/// `radius.row-touch`. Nil `state` draws no word (an artifact has none); nil `detail` draws one line. One VoiceOver
+/// element: the name, the state, then the line.
+///
+///     RemoteItemRow("linux-1", icon: "server.rack", detail: "1 session", state: ("Online", .ok))
+struct RemoteItemRow: View {
+    let title: String
+    let icon: String
+    var detail: String?
+    var state: (words: String, tone: RemoteItemTone)?
+    /// A trailing note that is not a state, such as an artifact's date.
+    var note: String?
+    var isSelected = false
+
+    init(_ title: String, icon: String, detail: String? = nil, state: (words: String, tone: RemoteItemTone)? = nil,
+         note: String? = nil, isSelected: Bool = false) {
+        self.title = title
+        self.icon = icon
+        self.detail = detail
+        self.state = state
+        self.note = note
+        self.isSelected = isSelected
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: Paper.Space.s) {
+            Image(icon: icon)
+                .glyph(size: 16)
+                .foregroundStyle(Paper.secondary)
+                .frame(width: Paper.SidebarRow.mark)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .appText(.reading)
+                    .foregroundStyle(Paper.ink)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if let detail, !detail.isEmpty {
+                    Text(detail)
+                        .appText(.fine)
+                        .foregroundStyle(Paper.tertiary)
+                        .lineLimit(2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let state {
+                Text(state.words)
+                    .appText(.fine)
+                    .foregroundStyle(state.tone.colour)
+                    .lineLimit(1)
+                    .fixedSize()
+            } else if let note {
+                Text(note)
+                    .appText(.fine)
+                    .foregroundStyle(Paper.tertiary)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
+        .padding(.horizontal, Paper.Space.m)
+        .padding(.vertical, Paper.Space.s)
+        .frame(minHeight: Paper.Size.rowHeightTwoLineTouch, alignment: .center)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(isSelected ? Paper.selection : Color.clear,
+                    in: RoundedRectangle(cornerRadius: Paper.Radius.rowTouch))
+        .contentShape(RoundedRectangle(cornerRadius: Paper.Radius.rowTouch))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([title, state?.words ?? note, detail].compactMap { $0 }.filter { !$0.isEmpty }
+            .joined(separator: ", "))
+    }
+}

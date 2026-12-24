@@ -92,27 +92,29 @@ struct RemoteStatusConnectors: View {
             : folders.contains { snapshots[$0.host]?.problem(in: $0.key.folder.path) != nil }
         List {
             if model.isConnected, snapshots.isEmpty, !failed {
-                PageFirstLoad(.rows, reading: "Reading connectors…")
+                RemoteLoadingRows(count: 3).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             } else if reading {
                 PageUpdating()
             } else if (failed || hasProblems), model.isConnected {
-                PaneBanner(tone: .failure, "Could not read some connectors.") {
-                    Button("Try Again") { Task { await reload() } }.buttonStyle(.paper)
-                }
+                RemoteErrorBanner(title: "Could not read some connectors",
+                                  sentence: "The rows below are the last that were read.",
+                                  retry: { Task { await reload() } })
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
             }
             if let read = snapshots.values.map(\.at).min(), !model.isStale {
                 LastUpdateText(read: read)
             }
             if personal {
                 ForEach((snapshots[.mac]?.personal ?? []).filter(matches)) { server in
-                    MCPHealthRow(server: server)
+                    RemoteConnectorRow(server: server)
                 }
             } else {
                 ForEach(folders, id: \.key) { folder in
                     let servers = (snapshots[folder.host]?.servers(in: folder.key.folder.path) ?? []).filter(matches)
                     if !servers.isEmpty {
                         Section(folder.name) {
-                            ForEach(servers) { MCPHealthRow(server: $0, inFolder: true) }
+                            ForEach(servers) { RemoteConnectorRow(server: $0) }
                         }
                     }
                 }
@@ -122,14 +124,17 @@ struct RemoteStatusConnectors: View {
                     .listRowBackground(Color.clear)
             }
             if !reading, !failed, !hasProblems, !hasRows, !snapshots.isEmpty {
-                PageEmpty("No connectors yet", icon: "bolt.horizontal.circle",
-                          line: personal ? "Your connectors show here." : "This project's connectors show here.")
+                RemoteEmptyState(icon: "bolt.horizontal.circle", title: "No connectors yet",
+                                 sentence: personal ? "A connector gives your agents a tool, such as GitHub or email."
+                                     : "A connector gives this project’s agents a tool, such as GitHub or email.")
+                    .frame(minHeight: 320)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
             }
         }
         .searchable(text: $find, prompt: "Find connectors")
         .phoneList()
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
+        .remotePageTitle(title)
         .task(id: model.isConnected) { await reload() }
         .refreshable { await reload() }
     }
@@ -165,5 +170,36 @@ struct RemoteStatusConnectors: View {
             }
         }
         failed = missed
+    }
+}
+
+/// One connector (#10371): the shared item row with its health in a word. The line under the name is how it does.
+private struct RemoteConnectorRow: View {
+    let server: DaemonAPI.MCPServerHealth
+
+    var body: some View {
+        let mark = MCPHealthWords.mark(server)
+        RemoteItemRow(server.name, icon: "bolt.horizontal.circle", detail: MCPHealthWords.healthLine(server),
+                      state: (Self.words(mark), Self.tone(mark)))
+    }
+
+    private static func words(_ mark: MCPHealthWords.Mark) -> String {
+        switch mark {
+        case .ok: "Ready"
+        case .checking: "Checking"
+        case .warning: "Problem"
+        case .needsYou: "Needs you"
+        case .quiet: "Not started"
+        }
+    }
+
+    private static func tone(_ mark: MCPHealthWords.Mark) -> RemoteItemTone {
+        switch mark {
+        case .ok: .ok
+        case .checking: .working
+        case .warning: .failure
+        case .needsYou: .attention
+        case .quiet: .quiet
+        }
     }
 }
