@@ -11,6 +11,8 @@ struct NewFolderMenu: View {
     @State private var adding: NewFolderSheet.Kind?
     @State private var picking: RemoteMachinePickerAsk?
     var showsMachineActions = true
+    /// The compose button (#10368): a tap starts a session, a long press opens the menu.
+    var composes = false
 
     var body: some View {
         let machines = model.folderMachines
@@ -33,7 +35,10 @@ struct NewFolderMenu: View {
                 NewMachineItems()
             }
         } label: {
-            Label("New", icon: "plus")
+            Label("New", icon: composes ? "square.and.pencil" : "plus")
+        } primaryAction: {
+            guard composes, !model.isStale, let folder = model.newSessionFolder else { return }
+            model.sidebarItem = .folder(folder)
         }
         .accessibilityHint(showsMachineActions
                            ? "Starts a session, adds or clones a folder, or makes a machine"

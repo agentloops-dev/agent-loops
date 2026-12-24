@@ -327,24 +327,6 @@ struct RuntimesRow: View {
     }
 }
 
-/// The regular iPad sidebar's search field (#176).
-struct SidebarSearchField: ViewModifier {
-    @Environment(RemoteModel.self) private var model
-    @Environment(\.padSessionSearch) private var padSessionSearch
-    let isOn: Bool
-
-    func body(content: Content) -> some View {
-        if isOn, let padSessionSearch {
-            content.searchable(text: Bindable(model).sidebarSearch, isPresented: padSessionSearch,
-                               prompt: "Search")
-        } else if isOn {
-            content.searchable(text: Bindable(model).sidebarSearch, prompt: "Search")
-        } else {
-            content
-        }
-    }
-}
-
 /// Quiet rows (#9838), as the Mac's (#9835, #9836): in a sidebar list, a row with
 /// status is the title and its dot at the right, and a row without is a grey icon and the title.
 /// A long press says the rest; VoiceOver keeps the full words.
