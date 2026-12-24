@@ -97,7 +97,7 @@ private struct MainWindowConnectorList: View {
         }
         .toolbar {
             ToolbarItem {
-                TextField("Find connectors", text: $find).textFieldStyle(.roundedBorder).frame(width: 132)
+                TextField("Find connectors", text: $find).mailFindField()
             }
             .paperToolbarBackground()
             ToolbarItem {
