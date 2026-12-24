@@ -589,14 +589,9 @@ private struct AllProjectsSidebarList: View {
                     subEntries: MainWindowWork.tabs.map { SidebarSubEntry(id: $0.rawValue, title: MainWindowWork.tabTitle($0)) }) { entry in
                 if let kind = WorkList.Kind(rawValue: entry.id) { pick = .work(kind) }
             }
-            // Every project's connectors on the list page pattern (#10014).
-            PaperRow(MainWindowConnectors.title) {
-                PaperRowIcon(icon: "bolt.horizontal.circle")
-            } trailing: {
-                EmptyView()
-            }
-            .listRowInsets(EdgeInsets())
-            .tag(SidebarItem.projectConnectorsStatus)
+            // Every project's connectors on the list page pattern (#10014); no sub-entries (#10400).
+            pageRow(MainWindowConnectors.title, icon: "bolt.horizontal.circle", tag: .projectConnectorsStatus,
+                    subEntries: [], needsYou: model.connectorRows(filter: nil).contains(where: \.needsYou))
             // Every project's workflows on the list page pattern (#10015).
             pageRow(MainWindowWorkflows.title, icon: "flowchart", tag: .allWorkflows, subEntries: [],
                     needsYou: workflowRows.contains(where: \.failed), isRunning: workflowRows.contains(where: \.isRunning))
