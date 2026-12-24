@@ -13,6 +13,8 @@ struct RemoteSessionRows: View {
     var showsNeedsYou = true
     /// The iPhone and iPad first screen draws Needs you and Recent apart, with Places between (#10368).
     var part = Part.all
+    /// Group by (#10376): kept by this client, as the Mac's (#10374).
+    @State private var grouping = SessionGroupingStore.remote
 
     enum Part { case all, needsYou, recent }
 
@@ -60,7 +62,7 @@ struct RemoteSessionRows: View {
         } else {
             if !pinned.isEmpty {
                 groupHeader(SessionsRailList.pinnedTitle)
-                rows(pinned, in: .smart(.pinned), places: places)
+                section(pinned, in: .smart(.pinned), places: places, title: SessionsRailList.pinnedTitle)
             }
             if !folders.isEmpty || !cards.isEmpty {
                 recentHeader
@@ -75,7 +77,7 @@ struct RemoteSessionRows: View {
                         .listRowSeparator(.hidden)
                 }
             }
-            rows(list.recentRows, in: .sessions, places: places)
+            section(list.recentRows, in: .sessions, places: places, title: SessionsRailList.recentTitle)
             if cards.isEmpty, !list.isSearching, list.pinned.isEmpty, list.recentRows.isEmpty, !folders.isEmpty,
                !model.isStale, model.sessionsSnapshot == .ready {
                 Text(SessionsRailList.emptyWords)
@@ -118,8 +120,52 @@ struct RemoteSessionRows: View {
         .selectionDisabled()
     }
 
-    /// The room at the trailing end of Recent's header (#10376 draws Group by here).
-    @ViewBuilder private var recentAccessory: some View { EmptyView() }
+    /// Group by, at the trailing end of Recent's header (#10376): None, Project, Machine, State.
+    private var recentAccessory: some View {
+        Menu {
+            Picker(SessionGrouping.menuTitle, selection: Bindable(grouping).grouping) {
+                ForEach(SessionGrouping.allCases) { Text($0.title).tag($0) }
+            }
+        } label: {
+            Label(grouping.grouping == .none ? SessionGrouping.menuTitle : grouping.grouping.title,
+                  icon: "line.3.horizontal.decrease")
+                .appText(.fine)
+                .foregroundStyle(grouping.grouping == .none ? Paper.secondary : Paper.accent)
+                .frame(minWidth: Paper.Size.rowHeightTouch, minHeight: Paper.Size.rowHeightTouch)
+        }
+        .accessibilityLabel(SessionGrouping.menuTitle)
+        .accessibilityValue(grouping.grouping.title)
+        .padding(.trailing, Paper.Space.s)
+    }
+
+    /// A list's rows as they are (None), or in groups, each with a header that folds (#10376).
+    /// Worked out in one pass; a folded group is given no rows.
+    @ViewBuilder
+    private func section(_ all: [SidebarTree.Row], in fold: SidebarFolds.Fold, places: [FolderKey: String],
+                         title: String) -> some View {
+        if grouping.grouping == .none {
+            rows(all, in: fold, places: places)
+        } else {
+            let made = SessionGrouping.groups(all, by: grouping.grouping, agent: { model.work.agent($0) },
+                                              project: { agent in
+                                                  places[FolderKey(host: agent.host, folder: agent.folderPath)]
+                                                      ?? agent.folderPath.lastPathComponent
+                                              },
+                                              machine: { model.hostLabel($0.host) })
+            ForEach(made) { group in
+                let key = title + "/" + group.id
+                let open = Binding(get: { grouping.isOpen(key) }, set: { grouping.set(key, open: $0) })
+                PaperGroupHeader(group.title, kind: .folder, isExpanded: open, count: group.count)
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .selectionDisabled()
+                if open.wrappedValue {
+                    rows(group.rows, in: fold, places: places)
+                }
+            }
+        }
+    }
 
     /// The header of Pinned or Recent (#9838): a group that does not fold.
     private func groupHeader(_ title: String) -> some View {
