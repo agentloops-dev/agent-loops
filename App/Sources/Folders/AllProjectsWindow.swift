@@ -173,7 +173,8 @@ struct AllProjectsWindow: View {
 
     private var sidebar: some View {
         AllProjectsSidebarList(pick: $windowState.pick, groups: groups, artifactsCompeting: artifactsCompeting,
-                               query: query, newSession: newSession)
+                               query: query, newSession: newSession,
+                               messages: activeFilter.map { model.messagesList(for: model.workProject(of: $0)) })
     }
 
     /// The columns, the toolbar and the window's environment.
@@ -544,6 +545,8 @@ private struct AllProjectsSidebarList: View {
     let artifactsCompeting: Bool
     let query: String
     let newSession: () -> Void
+    /// The project's Messages, for the unread dot on the Messages row (#10398).
+    let messages: MessagesListState?
     @State private var folds = SidebarFolds(defaults: WindowDefaults.store, scope: ".allProjectsWindow")
     /// The page rows whose sub-entries show (#10397), per window.
     @SceneStorage("sidebar.openPages") private var openPagesRaw = ""
@@ -579,8 +582,8 @@ private struct AllProjectsSidebarList: View {
             // machine lock, a sign-in, a secret offer), only while there is one (#10019).
             AccountCards()
             // The page rows, Messages first (#10011, epic #10005).
-            // Messages has no sub-entries yet, so no chevron (#10397); each page's issue adds its own.
-            pageRow(MessagesList.title, icon: "bubble.left.and.bubble.right", tag: .messages, subEntries: [])
+            pageRow(MessagesList.title, icon: "bubble.left.and.bubble.right", tag: .messages, subEntries: [],
+                    unread: messages?.rows.contains(where: \.isUnread) == true)
             // Work's lists are its sub-entries (#10012, #10399); the tag names the list shown last.
             pageRow(MainWindowWork.title, icon: "list.number", tag: workTag,
                     subEntries: MainWindowWork.tabs.map { SidebarSubEntry(id: $0.rawValue, title: MainWindowWork.tabTitle($0)) }) { entry in
@@ -683,12 +686,12 @@ private struct AllProjectsSidebarList: View {
     /// A page row that folds (#10397): the row, then its sub-entries while it is unfolded. A page
     /// with none has no chevron. A sub-entry opens the page with its filter on.
     @ViewBuilder
-    private func pageRow(_ title: String, icon: String, tag: SidebarItem, subEntries: [SidebarSubEntry], needsYou: Bool = false, isRunning: Bool = false,
+    private func pageRow(_ title: String, icon: String, tag: SidebarItem, subEntries: [SidebarSubEntry], needsYou: Bool = false, isRunning: Bool = false, unread: Bool = false,
                          open: @escaping (SidebarSubEntry) -> Void = { _ in }) -> some View {
         let isOpen = Binding(get: { openPages.contains(title) },
                              set: { if $0 { openPages.insert(title) } else { openPages.remove(title) } })
         SidebarPageRow(title: title, icon: icon, hasSubEntries: !subEntries.isEmpty, isOpen: isOpen, needsYou: needsYou,
-                        isRunning: isRunning)
+                        isRunning: isRunning, unread: unread)
             .listRowInsets(EdgeInsets())
             .tag(tag)
         if isOpen.wrappedValue {

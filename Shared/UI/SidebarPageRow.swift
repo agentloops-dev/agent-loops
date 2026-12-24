@@ -18,6 +18,8 @@ struct SidebarPageRow: View {
     var needsYou = false
     /// Something on the page is running: an accent dot, shown when nothing needs you.
     var isRunning = false
+    /// Something on the page is unread (#10398): the accent dot too, shown when nothing needs you. Not needs-you.
+    var unread = false
 
     var body: some View {
         // The chevron sits beside the row: PaperRow's lead is one 16 pt mark and would clip it.
@@ -41,8 +43,8 @@ struct SidebarPageRow: View {
                 if needsYou {
                     Circle().fill(StateTint.warning.color ?? Paper.tertiary).frame(width: 8, height: 8)
                         .accessibilityLabel("Needs you")
-                } else if isRunning {
-                    Circle().fill(Paper.accent).frame(width: 8, height: 8).accessibilityLabel("Running")
+                } else if isRunning || unread {
+                    Circle().fill(Paper.accent).frame(width: 8, height: 8).accessibilityLabel(unread ? "Unread" : "Running")
                 }
             }
         }

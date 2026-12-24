@@ -36,12 +36,14 @@ struct MailListPage<ID: Hashable, Detail: View>: View {
                 if let problem { PaneBanner(tone: .failure, problem).paneBannerInset() }
                 list
             }
-            .frame(minWidth: 260, idealWidth: 320, maxWidth: 420)
+            .frame(minWidth: 260, idealWidth: 320, maxWidth: 420, maxHeight: .infinity, alignment: .top)
             Group {
                 if let selection { detail(selection) } else { Color.clear }
             }
             .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
         }
+        // The page fills its column when the list is a banner or an empty state.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     @ViewBuilder
