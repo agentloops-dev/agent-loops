@@ -485,7 +485,7 @@ extension ComponentGallery {
         return macButtons + paperRows + groupHeaders + popoverAndHelpTag + [
             GalleryEntry("Machine project choices", "normal", width: 420, height: 300) { section(search: false) },
             GalleryEntry("Machine project choices", "filtered", width: 420, height: 380) { section(search: true) },
-        ] + settings + toolbar + chatLines + startIn + pageFigures + listPages
+        ] + settings + toolbar + chatLines + startIn + pageFigures + listPages + mailListPages
         #else
         return []
         #endif
@@ -506,6 +506,27 @@ extension ComponentGallery {
             GalleryEntry("List page", "rows", width: 540, height: 128) { page(rows) },
             GalleryEntry("List page", "empty", width: 540, height: 128) { page([]) },
             GalleryEntry("List page", "no matches", width: 540, height: 128) { page(rows, find: "build-03") },
+        ]
+    }
+
+    /// The Mail layout's list page (#10397).
+    @MainActor private static var mailListPages: [GalleryEntry] {
+        let rows: [MailListRow<Int>] = [
+            MailListRow(id: 1, name: "This Mac", trailing: "Online", line2: "macOS 27 · Apple silicon",
+                        preview: "4 sessions working · payments-api, shop-web"),
+            MailListRow(id: 2, dot: .failure, name: "lane-runner-4", trailing: "Set-up failed", line2: "Linux · DigitalOcean",
+                        preview: "Install Go 1.25 failed: no space left on device. Retry or fix set-up."),
+            MailListRow(id: 3, dot: .attention, name: "mini-studio", trailing: "Asks to join", line2: "macOS 27 · Apple silicon",
+                        preview: "Asked 5 min ago from 192.168.1.40. Approve it to run sessions."),
+        ]
+        func page() -> some View {
+            MailListPage(rows: rows, emptyTitle: "No machines", emptyLine: "Machines run your sessions.",
+                         selection: .constant(2)) { _ in
+                Text("lane-runner-4").appText(.title).padding(Paper.Space.l).frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+        }
+        return [
+            GalleryEntry("Mail list page", "rows", width: 720, height: 300) { page() },
         ]
     }
 

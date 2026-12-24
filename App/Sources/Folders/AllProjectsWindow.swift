@@ -534,6 +534,12 @@ private struct AllProjectsSidebarList: View {
     let query: String
     let newSession: () -> Void
     @State private var folds = SidebarFolds(defaults: WindowDefaults.store, scope: ".allProjectsWindow")
+    /// The page rows whose sub-entries show (#10397), per window.
+    @SceneStorage("sidebar.openPages") private var openPagesRaw = ""
+    private var openPages: Set<String> {
+        get { Set(openPagesRaw.split(separator: "\n").map(String.init)) }
+        nonmutating set { openPagesRaw = newValue.sorted().joined(separator: "\n") }
+    }
     /// Group by (#10374): kept by this client, not by one window.
     @State private var grouping = SessionGroupingStore.window
 
@@ -560,13 +566,8 @@ private struct AllProjectsSidebarList: View {
             // machine lock, a sign-in, a secret offer), only while there is one (#10019).
             AccountCards()
             // The page rows, Messages first (#10011, epic #10005).
-            PaperRow(MessagesList.title) {
-                PaperRowIcon(icon: "bubble.left.and.bubble.right")
-            } trailing: {
-                EmptyView()
-            }
-            .listRowInsets(EdgeInsets())
-            .tag(SidebarItem.messages)
+            // Messages has no sub-entries yet, so no chevron (#10397); each page's issue adds its own.
+            pageRow(MessagesList.title, icon: "bubble.left.and.bubble.right", tag: .messages, subEntries: [])
             // One row for Work (#10012): its tabs are on its page, so the tag names no list.
             PaperRow(MainWindowWork.title) {
                 PaperRowIcon(icon: "list.number")
@@ -666,6 +667,26 @@ private struct AllProjectsSidebarList: View {
         .paperRowMatch(query)
         .paperRowDots()
         .background { SidebarHighlightOff() }
+    }
+
+    /// A page row that folds (#10397): the row, then its sub-entries while it is unfolded. A page
+    /// with none has no chevron. A sub-entry opens the page with its filter on.
+    @ViewBuilder
+    private func pageRow(_ title: String, icon: String, tag: SidebarItem, subEntries: [SidebarSubEntry],
+                         open: @escaping (SidebarSubEntry) -> Void = { _ in }) -> some View {
+        let isOpen = Binding(get: { openPages.contains(title) },
+                             set: { if $0 { openPages.insert(title) } else { openPages.remove(title) } })
+        SidebarPageRow(title: title, icon: icon, hasSubEntries: !subEntries.isEmpty, isOpen: isOpen)
+            .listRowInsets(EdgeInsets())
+            .tag(tag)
+        if isOpen.wrappedValue {
+            ForEach(subEntries) { entry in
+                Button { open(entry) } label: { PaperRow(entry.title, level: 1) { EmptyView() } trailing: { EmptyView() } }
+                    .paperRowButton()
+                    .listRowInsets(EdgeInsets())
+                    .selectionDisabled()
+            }
+        }
     }
 
     /// One tagged row per session, so List need not walk each row's conditions on a pick (#10079).
