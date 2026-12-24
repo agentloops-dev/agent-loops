@@ -18,6 +18,7 @@ export function FoldEntry({ id, icon, title, on, open, subs, current }: {
   const [shown, setShown] = useState(() => stored(id));
   const toggle = () => {
     setShown(!shown);
+    // store-bounds: not a store: one fold flag for each of the two rows that fold, a few bytes, written on the click
     try { storage?.setItem(`sidebar-fold-${id}`, shown ? "closed" : "open"); } catch { /* a browser that keeps nothing folds for this visit */ }
   };
   return (
