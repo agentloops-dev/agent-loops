@@ -187,7 +187,8 @@ public struct StackedBarSeries: Sendable, Equatable {
     public let title: String
     /// What the bars are, for the table's head: "Day".
     public let barName: String
-    /// The parts, bottom first: "Input", "Output", "Cache writes". At most 3: `chart.1`–`chart.3`.
+    /// The parts, bottom first: "Input", "Output", "Cache writes". At most 4: Tokens' 3 in
+    /// `chart.1`–`chart.3`, Time's 4 kinds in their own colours (#10459).
     public let parts: [String]
     public let bars: [Bar]
     /// A total in the series' unit, for the tip, the table and VoiceOver.
@@ -197,7 +198,7 @@ public struct StackedBarSeries: Sendable, Equatable {
                 format: @escaping @Sendable (Double) -> String) {
         self.title = title
         self.barName = barName
-        self.parts = Array(parts.prefix(3))
+        self.parts = Array(parts.prefix(4))
         self.bars = bars
         self.format = format
     }

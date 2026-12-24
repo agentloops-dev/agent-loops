@@ -4,10 +4,11 @@ import SwiftUI
 
 /// Reports ▸ Cost of one project (#8772, wireframes #8588; #10016): Spend, Tokens and Time of
 /// this project only. Alex (2026-12-09): a project's Cost never adds up across projects, so the
-/// filter bar starts with the project as a locked chip, and "By" is Folder · Runtime · Feature ·
-/// Epic. All projects is the app-wide Cost (`CostView`).
+/// filter bar is the project as a locked chip and the range. Alex (2026-12-24, #10459): no
+/// Folder or Runtime filter and no "By" list; Time is by kind. All projects is the app-wide Cost
+/// (`CostView`).
 ///
-/// Read-only. Under 860 pt, Folder and Runtime go into More and the charts show 14 days.
+/// Read-only. Under 860 pt the charts show 14 days.
 struct ProjectCostView: View {
     @Environment(AppModel.self) private var model
     /// The window's project filter (#10016). Its Reports page keeps the tab and draws the daily
@@ -22,9 +23,6 @@ struct ProjectCostView: View {
     }
 
     @State private var range: DaemonAPI.ReportRange = .month
-    @State private var folder: String?
-    @State private var runtime: String?
-    @State private var by: ProjectCost.By = .folder
     @State private var cost: ProjectCost?
     /// The last update failed: the last values stay, with their age.
     @State private var failed = false
@@ -45,8 +43,6 @@ struct ProjectCostView: View {
         let project: String
         let folders: [String]
         let range: DaemonAPI.ReportRange
-        let folder: String?
-        let runtime: String?
     }
 
     /// What each machine last said it spent: a change reads again.
@@ -56,7 +52,7 @@ struct ProjectCostView: View {
     }
 
     private var ask: Ask {
-        Ask(project: project.id, folders: keys.map(\.stored).sorted(), range: range, folder: folder, runtime: runtime)
+        Ask(project: project.id, folders: keys.map(\.stored).sorted(), range: range)
     }
 
     var body: some View {
@@ -113,7 +109,7 @@ struct ProjectCostView: View {
         loading = true
         defer { loading = false }
         let asked = ask
-        let answers = await model.projectUsage(project, keys: keys, range: range, folder: folder, runtime: runtime)
+        let answers = await model.projectUsage(project, keys: keys, range: range)
         guard !Task.isCancelled, asked == ask else { return }
         if let answers {
             cost = ProjectCost(range: range, machines: answers)
@@ -125,8 +121,7 @@ struct ProjectCostView: View {
     }
 
     private func export() async {
-        let answers = await model.projectUsage(project, keys: keys, range: range, folder: folder, runtime: runtime,
-                                               exportCSV: true) ?? []
+        let answers = await model.projectUsage(project, keys: keys, range: range, exportCSV: true) ?? []
         exportProblem = CostExport.save(answers.compactMap(\.usage.csv), name: "\(project.name) cost.csv")
     }
 
@@ -141,23 +136,10 @@ struct ProjectCostView: View {
                           read: read, updating: loading && cost != nil)
     }
 
-    /// The project, locked; Folder and Runtime (in More when narrow); the range.
+    /// The project, locked; the range.
     private var filterBar: some View {
         HStack(spacing: Paper.Space.s) {
             ReportProjectChip(name: project.name)
-            if narrow {
-                Menu {
-                    folderItems
-                    Divider()
-                    runtimeItems
-                } label: {
-                    PaperMenuLabel(folder == nil && runtime == nil ? "More" : "More (filtered)")
-                }
-                .paperMenu()
-            } else {
-                Menu { folderItems } label: { PaperMenuLabel(folderTitle) }.paperMenu()
-                Menu { runtimeItems } label: { PaperMenuLabel(runtimeTitle) }.paperMenu()
-            }
             Spacer(minLength: 0)
             Picker("Range", selection: $range) {
                 Text("D").tag(DaemonAPI.ReportRange.day).help("Last 24 hours")
@@ -171,37 +153,12 @@ struct ProjectCostView: View {
         }
     }
 
-    private var folderTitle: String {
-        guard let folder else { return "All folders" }
-        return cost?.folders.first { $0.name == folder }?.title ?? folder
-    }
-
-    private var runtimeTitle: String { runtime.map(UsageChart.runtimeName) ?? "All runtimes" }
-
-    @ViewBuilder
-    private var folderItems: some View {
-        Picker("Folder", selection: $folder) {
-            Text("All folders").tag(String?.none)
-            ForEach(cost?.folders ?? []) { Text($0.title).tag(Optional($0.name)) }
-        }
-        .pickerStyle(.inline)
-    }
-
-    @ViewBuilder
-    private var runtimeItems: some View {
-        Picker("Runtime", selection: $runtime) {
-            Text("All runtimes").tag(String?.none)
-            ForEach(cost?.runtimes ?? [], id: \.self) { Text(UsageChart.runtimeName($0)).tag(Optional($0)) }
-        }
-        .pickerStyle(.inline)
-    }
-
     // MARK: Content
 
     @ViewBuilder
     private var content: some View {
         if let cost {
-            if cost.isEmpty, folder == nil, runtime == nil {
+            if cost.isEmpty {
                 ContentUnavailableView("Nothing used in \(project.name)", icon: SettingsPane.spending.symbol,
                                        description: Text("What \(project.name)’s sessions cost shows here. Nothing was used in the \(cost.rangeWords.lowercased())."))
                     .frame(maxWidth: .infinity, minHeight: 240)
@@ -263,7 +220,6 @@ struct ProjectCostView: View {
                     }
                 }
             }
-            card { byList(cost) }
         }
     }
 
@@ -283,8 +239,8 @@ struct ProjectCostView: View {
 
     private func time(_ cost: ProjectCost) -> some View {
         VStack(alignment: .leading, spacing: Paper.Space.l) {
-            tiles(cost.timeTiles(project: project.name))
-            card { BarChart(cost.timeSeries(narrow: narrow), format: { ProjectCost.hoursWords($0 * 3600) }) }
+            tiles(cost.timeTiles())
+            card { StackedBarChart(cost.timeSeries(narrow: narrow), colours: TimeKind.allCases.map(\.style)) }
         }
     }
 
@@ -293,48 +249,5 @@ struct ProjectCostView: View {
     private var allProjects: String? {
         guard let state = model.costState else { return nil }
         return ProjectCost.allProjectsWords(today: state.today, daily: state.limits.daily, onStatus: false)
-    }
-
-    /// "By": Folder · Runtime · Feature · Epic, each line with its share of the range.
-    private func byList(_ cost: ProjectCost) -> some View {
-        let shares = cost.shares(by: by)
-        return VStack(alignment: .leading, spacing: Paper.Space.s) {
-            HStack {
-                Text("By").appText(.label).foregroundStyle(Paper.ink)
-                Spacer(minLength: 0)
-                Picker("By", selection: $by) {
-                    ForEach(ProjectCost.By.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-            }
-            if shares.isEmpty {
-                Text("Nothing spent in the \(cost.rangeWords.lowercased()).").appText(.fine).foregroundStyle(Paper.secondary)
-            } else {
-                Grid(alignment: .leading, horizontalSpacing: Paper.Space.m, verticalSpacing: Paper.Space.xs) {
-                    ForEach(shares) { share in
-                        // A GridRow is no view of its own: a modifier on it goes to each cell, so
-                        // VoiceOver read the line once per cell (#9499). The name cell reads the
-                        // whole line, and the figures are hidden from it.
-                        GridRow {
-                            Text(share.name).lineLimit(1).foregroundStyle(Paper.ink)
-                                .accessibilityElement(children: .ignore)
-                                .accessibilityLabel(share.accessibilityLabel(in: cost.currency))
-                            Text(share.partWords)
-                                .monospacedDigit().foregroundStyle(Paper.secondary)
-                                .gridColumnAlignment(.trailing)
-                                .accessibilityHidden(true)
-                            Text(share.amount.money(in: cost.currency))
-                                .monospacedDigit().foregroundStyle(Paper.ink)
-                                .gridColumnAlignment(.trailing)
-                                .accessibilityHidden(true)
-                        }
-                        .appText(.supporting)
-                    }
-                }
-                .textSelection(.enabled)
-            }
-        }
     }
 }

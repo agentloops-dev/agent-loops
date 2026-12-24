@@ -15881,6 +15881,15 @@ type ProjectUsagePeriod struct {
 
 	// The agents' time: their own, their tools' and waiting on others.
 	WorkingSeconds float64 `json:"workingSeconds"`
+
+	// The part of workingSeconds with a tool call open (#10459); absent when none.
+	ToolSeconds *float64 `json:"toolSeconds,omitzero"`
+
+	// The part of workingSeconds waiting on others, leases and events (#10459); absent when none.
+	OthersSeconds *float64 `json:"othersSeconds,omitzero"`
+
+	// Waiting for the person (#10459); absent when none.
+	WaitingSeconds *float64 `json:"waitingSeconds,omitzero"`
 }
 
 // usage/project (#8772, #8952): the window's project, and what its Cost report filters by.
@@ -21483,6 +21492,12 @@ type UsageRollupRow struct {
 
 	// Waiting for the person: TimeBucket's person.
 	WaitingSeconds float64 `json:"waitingSeconds"`
+
+	// The part of workingSeconds with a tool call open (#10459): TimeBucket's tools. Absent when none, and on rows from before #10459.
+	ToolSeconds *float64 `json:"toolSeconds,omitzero"`
+
+	// The part of workingSeconds waiting on others (#10459): `lease_resource` and `wait_for_event`, TimeBucket's others. Absent when none, and on rows from before #10459.
+	OthersSeconds *float64 `json:"othersSeconds,omitzero"`
 
 	// What the agents did (#2019): sessions, pull requests and waits.
 	Counts *ReportCounts `json:"counts,omitzero"`

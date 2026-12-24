@@ -261,6 +261,18 @@ func addEstimated(to, add map[string]float64) map[string]float64 {
 	return out
 }
 
+// addSeconds is two optional sums of seconds added (#10459); nil when neither is.
+func addSeconds(to, add *float64) *float64 {
+	if add == nil {
+		return to
+	}
+	n := *add
+	if to != nil {
+		n += *to
+	}
+	return &n
+}
+
 // addCount is two optional counts added; nil when neither is.
 func addCount(to, add *int64) *int64 {
 	if add == nil {

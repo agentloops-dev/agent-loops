@@ -23,7 +23,8 @@ struct ProjectCostTests {
 
     private var cost: ProjectCost {
         let mac = usage([.init(at: today, cost: ["USD": 12], inputTokens: 2000, outputTokens: 500, thoughtTokens: 100,
-                               cachedReadTokens: 9000, cachedWriteTokens: 400, turns: 3, unpricedTurns: 1, workingSeconds: 7200)],
+                               cachedReadTokens: 9000, cachedWriteTokens: 400, turns: 3, unpricedTurns: 1, workingSeconds: 7200,
+                               toolSeconds: 1800, othersSeconds: 360, waitingSeconds: 1800)],
                         folders: ["web"], byFolder: [("web", 12)], byFeature: [(":overhead", 2), ("design", 10)], todayCost: 12)
         let build = usage([.init(at: today, cost: ["USD": 8], inputTokens: 1000, turns: 1, workingSeconds: 3600)],
                           folders: ["api"], byFolder: [("api", 8)], todayCost: 8)
@@ -66,15 +67,22 @@ struct ProjectCostTests {
         #expect(cost.railWords == "\(Decimal(20).money(in: "USD")) today. 20 tokens today")
     }
 
-    @Test func eachFolderNamesItsMachine() {
+    /// #10459: Time is by kind. The agent's own is working less tools and others, so the
+    /// build machine's time from before the split (no kinds) counts as the agent's.
+    @Test func timeIsByKind() throws {
         let cost = cost
-        #expect(cost.folders.map(\.title) == ["api · build-01", "web · This Mac"])
-        let shares = cost.shares(by: .folder)
-        #expect(shares.map(\.name) == ["web · This Mac", "api · build-01"])
-        #expect(shares.first?.part == 0.6)
-        #expect(shares.first?.accessibilityLabel(in: "USD") == "web · This Mac, $\(shares[0].amount), 60%")
-        #expect(cost.shares(by: .feature).map(\.name) == ["design", "Overhead"])
-        #expect(cost.shares(by: .runtime).first?.amount == 20)
+        #expect(cost.seconds(.agent) == 5040 + 3600)
+        #expect(cost.seconds(.tools) == 1800)
+        #expect(cost.seconds(.others) == 360)
+        #expect(cost.seconds(.person) == 1800)
+        let tiles = cost.timeTiles()
+        #expect(tiles.map(\.key) == ["Agent", "Tools", "Waiting on others", "Needs you"])
+        #expect(tiles.map(\.value) == ["2.4 h", "0.5 h", "0.1 h", "0.5 h"])
+        #expect(tiles.first?.detail == "69 % of the time, last 7 days")
+        let series = cost.timeSeries(narrow: false)
+        #expect(series.parts == ["Agent", "Tools", "Waiting on others", "Needs you"])
+        let last = try #require(series.bars.last)
+        #expect(last.values == [2.4, 0.5, 0.1, 0.5])
     }
 
     @Test func theTilesSayTheProjectAndPointToStatusForTheLimit() {
@@ -91,7 +99,6 @@ struct ProjectCostTests {
         let tokens = cost.tokenTiles(project: "shop", allProjects: nil)
         #expect(tokens.map(\.key) == ["Last 7 days", "Daily average", "Cache reads", "Today in shop"])
         #expect(tokens.map(\.detail).contains("not drawn · 69 % of all tokens read"))
-        #expect(cost.timeTiles(project: "shop").first?.value == "3 h")
         #expect(cost.unpricedWords == "At least this much: 1 turn ran on a runtime that reported no price.")
     }
 
@@ -102,10 +109,6 @@ struct ProjectCostTests {
         let tile = spend[1].value
         #expect(cost.spendSeries(narrow: false).ruleWords(cost.moneyWords) == "Average \(tile)")
         #expect(cost.spendSeries(narrow: true).ruleWords(cost.moneyWords) == "Average \(tile)")
-        let time = cost.timeTiles(project: "shop")
-        try #require(time.count > 1)
-        let hours = time[1].value
-        #expect(cost.timeSeries(narrow: false).ruleWords { ProjectCost.hoursWords($0 * 3600) } == "Average \(hours)")
     }
 
     @Test func aNarrowWindowShowsTheLast14Days() {

@@ -24,7 +24,6 @@ struct RemoteProjectCostPage: View {
 
     @State private var range: DaemonAPI.ReportRange = .month
     @State private var metric: Metric = .spend
-    @State private var by: ProjectCost.By = .folder
     @State private var picked: String?
     @State private var cost: ProjectCost?
     @State private var read: Date?
@@ -74,34 +73,13 @@ struct RemoteProjectCostPage: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Paper.Space.s) {
                 ReportProjectChip(name: name)
-                if metric == .spend { grouping }
                 rangeMenu
             }
             VStack(alignment: .leading, spacing: Paper.Space.s) {
                 ReportProjectChip(name: name)
-                if metric == .spend { grouping }
                 rangeMenu
             }
         }
-    }
-
-    private var grouping: some View {
-        Menu {
-            Button("Folder") { by = .folder }
-            Button("Runtime") { by = .runtime }
-            if phone {
-                Menu("More") { featureAndEpic }
-            } else {
-                featureAndEpic
-            }
-        } label: {
-            PaperMenuLabel("By: \(by.title)")
-        }
-    }
-
-    @ViewBuilder private var featureAndEpic: some View {
-        Button("Feature") { by = .feature }
-        Button("Epic") { by = .epic }
     }
 
     private var rangeMenu: some View {
@@ -162,18 +140,12 @@ struct RemoteProjectCostPage: View {
             BarChart(cost.spendSeries(narrow: phone), selection: $picked, format: cost.moneyWords)
             if let words = cost.unpricedWords { note(words) }
             if cost.hasOtherCurrencies { note("The chart shows \(cost.currency). \(name) also spent in other currencies.") }
-            ForEach(cost.shares(by: by)) { share in
-                LabeledContent(share.name, value: "\(share.amount.money(in: cost.currency)) · \(share.partWords)")
-                    .appText(.supporting)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(share.accessibilityLabel(in: cost.currency))
-            }
         case .tokens:
             tiles(cost.tokenTiles(project: name, allProjects: nil))
             StackedBarChart(cost.tokenSeries(narrow: phone))
         case .time:
-            tiles(cost.timeTiles(project: name))
-            BarChart(cost.timeSeries(narrow: phone), selection: $picked) { ProjectCost.hoursWords($0 * 3600) }
+            tiles(cost.timeTiles())
+            StackedBarChart(cost.timeSeries(narrow: phone), colours: TimeKind.allCases.map(\.style))
         }
     }
 

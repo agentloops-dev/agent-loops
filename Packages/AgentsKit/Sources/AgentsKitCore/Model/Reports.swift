@@ -182,10 +182,17 @@ public extension DaemonAPI {
         public var unpricedTurns: Int
         /// The agents' time: their own, their tools' and waiting on others.
         public var workingSeconds: Double
+        /// Of `workingSeconds`, a tool call open (#10459); nil when none, or from an older host.
+        public var toolSeconds: Double?
+        /// Of `workingSeconds`, waiting on others: leases and events (#10459).
+        public var othersSeconds: Double?
+        /// Waiting for the person (#10459).
+        public var waitingSeconds: Double?
 
         public init(at: String, cost: [String: Decimal] = [:], inputTokens: Int = 0, outputTokens: Int = 0,
                     thoughtTokens: Int = 0, cachedReadTokens: Int = 0, cachedWriteTokens: Int = 0,
-                    turns: Int = 0, unpricedTurns: Int = 0, workingSeconds: Double = 0) {
+                    turns: Int = 0, unpricedTurns: Int = 0, workingSeconds: Double = 0,
+                    toolSeconds: Double? = nil, othersSeconds: Double? = nil, waitingSeconds: Double? = nil) {
             self.at = at
             self.cost = cost
             self.inputTokens = inputTokens
@@ -196,6 +203,21 @@ public extension DaemonAPI {
             self.turns = turns
             self.unpricedTurns = unpricedTurns
             self.workingSeconds = workingSeconds
+            self.toolSeconds = toolSeconds
+            self.othersSeconds = othersSeconds
+            self.waitingSeconds = waitingSeconds
+        }
+
+        /// The seconds of one kind of time (#10459). The agent's own is working time less its
+        /// tools and waiting on others, so time from before the split counts as the agent's.
+        public func seconds(_ kind: TimeKind) -> Double {
+            let tools = toolSeconds ?? 0, others = othersSeconds ?? 0
+            return switch kind {
+            case .agent: max(0, workingSeconds - tools - others)
+            case .tools: tools
+            case .others: others
+            case .person: waitingSeconds ?? 0
+            }
         }
 
         /// Add another machine's same period.
@@ -209,6 +231,14 @@ public extension DaemonAPI {
             turns += other.turns
             unpricedTurns += other.unpricedTurns
             workingSeconds += other.workingSeconds
+            toolSeconds = Self.sum(toolSeconds, other.toolSeconds)
+            othersSeconds = Self.sum(othersSeconds, other.othersSeconds)
+            waitingSeconds = Self.sum(waitingSeconds, other.waitingSeconds)
+        }
+
+        private static func sum(_ lhs: Double?, _ rhs: Double?) -> Double? {
+            guard lhs != nil || rhs != nil else { return nil }
+            return (lhs ?? 0) + (rhs ?? 0)
         }
     }
 
