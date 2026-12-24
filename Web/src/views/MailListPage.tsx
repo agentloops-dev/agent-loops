@@ -17,7 +17,7 @@ export type MailRow = {
 
 export const dotWords = { unread: "Unread", needs: "Needs you" } as const;
 
-export function MailListPage({ title, toolbar, rows, selected, select, detail, reading = false, problem, emptyTitle, emptyLine, nothingPicked }: {
+export function MailListPage({ title, toolbar, rows, selected, select, detail, reading = false, problem, emptyTitle, emptyLine, nothingPicked, hasDetail }: {
   title: string;
   /** Above the rows: the page's own controls (its filters). */
   toolbar?: ComponentChildren;
@@ -34,9 +34,11 @@ export function MailListPage({ title, toolbar, rows, selected, select, detail, r
   emptyLine: string;
   /** The detail column's words when no row is picked. */
   nothingPicked?: string;
+  /** The narrow screen shows the detail and not the list: by default when a row is picked. */
+  hasDetail?: boolean;
 }) {
   return (
-    <div class={`mail-page${selected !== undefined ? " has-detail" : ""}`}>
+    <div class={`mail-page${hasDetail ?? selected !== undefined ? " has-detail" : ""}`}>
       <div class="mail-list" role="region" aria-label={title} aria-busy={reading}>
         {toolbar}
         {problem && <MessageBanner tone="failure" name="banner">{problem}</MessageBanner>}

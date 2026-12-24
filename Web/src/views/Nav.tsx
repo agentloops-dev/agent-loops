@@ -209,6 +209,38 @@ export function SectionPage({ store, section, down }: {
     ...newMachineItems(store.providers.list.value ?? []).map((item) => ({ label: item.label, run: () => store.newMachine(item.provider) })),
     { label: addMachineWords.menuItem, run: () => { registering.value = true; } },
   ];
+  if (section === "machines") {
+    // Machines in the Mail layout (#10405): the machines as rows, the picked machine's page beside them, and the
+    // all-machines page (bulk start and stop, everyone's machines) when none is picked. No sub-entries.
+    const hostOf = (page: NavPage) => (page.draw.kind === "machine" ? page.draw.host : undefined);
+    const machineRows: MailRow[] = list.flatMap((page) => {
+      const host = hostOf(page);
+      const row = host === undefined ? undefined : store.hosts.value.find((h) => h.id === host);
+      if (host === undefined || !row) return [];
+      const status = machineShownStatus(row.setup, store.machineStatusOnline(host));
+      return [{ id: page.id, name: page.title, trailing: status.text, line2: row.platform, preview: machineNeedWords(store, host) ?? "",
+        dot: needs.has(host) ? "needs" as const : undefined }];
+    });
+    const picked = open && hostOf(open) !== undefined ? open.id : undefined;
+    return (
+      <div class="columns sub-app console one-page" aria-busy={down}>
+        <MailListPage title="Machines" rows={machineRows} selected={picked} hasDetail={open !== undefined} select={(id) => go({ nav: section, section: id })}
+          emptyTitle="No machines" emptyLine="Add a machine to run sessions on it."
+          toolbar={<>
+            <div class="mail-toolbar" role="group" aria-label="Machines toolbar">
+              <button type="button" class="link" disabled={picked === undefined} onClick={() => go({ nav: section })}>All machines</button>
+              <button type="button" class="icon" aria-label="New Machine" title="New Machine" onClick={(e) => openContextMenu(e, headItems())}><Icon name="plus" /></button>
+            </div>
+            {making.map((row) => <MakingRow key={`making-${row.provider}/${row.workspace}/${row.name}`} row={row}
+              join={store.machineJoins.value[`${row.provider}/${row.workspace}`]}
+              onDelete={async () => { if (await ask(deleteMakingQuestion(row))) void store.deleteWorkspace(row.provider, row.workspace); }}
+              onJoin={() => void joinAsking(store, row)} />)}
+          </>}
+          detail={open ? <PageView store={store} page={open} down={down} section={section} /> : null} />
+        {registering.value && <AddMachineDialog store={store} close={() => { registering.value = false; }} />}
+      </div>
+    );
+  }
   return (
     <div class={`columns sub-app console${list.length > 1 ? "" : " one-page"}`} aria-busy={down}>
       {list.length > 1 && (
