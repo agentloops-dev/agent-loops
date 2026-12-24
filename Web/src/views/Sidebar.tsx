@@ -10,6 +10,7 @@ import { byStart, folderKey } from "../model/groups";
 import { smartGroupsOn } from "../model/smartGroups";
 import { macHostNoticeDetail, macHostNoticeTitle } from "../model/macHostNotice";
 import { Capability } from "../protocol/capabilities.generated";
+import { appleKeys, commandKey } from "../model/commandMenu";
 import { queryMatches, type SessionQuery } from "../model/sessionSearch";
 import { orderedFolders } from "../model/sidebar";
 import { inProject, pickChoices, wireProject } from "../model/projectPick";
@@ -51,9 +52,6 @@ const helpSite = "https://docs.agentloops.dev/";
 
 /** The most archived matches a fold shows before Show all, as the window's (#176). */
 const matchesShown = 10;
-
-/** How long the typing pauses before the folds filter and the hosts are asked (#176). */
-export const searchPause = 150;
 
 /** A folder's name in the sidebar: `host:Folder` on a server, the name alone on this Mac (`macID`, #1501). */
 export function folderLabel(host: ControlMachine | undefined, folder: FolderSummary, macID = "mac"): string {
@@ -98,25 +96,25 @@ function placeOf(places: ReadonlyMap<string, string>, host: ControlMachine, fold
   return places.get(placeKey(host.id, folder.folder.folder)) ?? folderLabel(host, folder, macID);
 }
 
+/** Search (#10463): opens the command menu as ⌘K does, in place of a search field. */
+function SearchEntry() {
+  const apple = appleKeys();
+  const open = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: apple, ctrlKey: !apple, bubbles: true, cancelable: true }));
+  return (
+    <div class="nav-item">
+      <button type="button" class="row quiet pick" title="Search" aria-keyshortcuts={apple ? "Meta+K" : "Control+K"} onClick={open}>
+        <Icon name="search" class="row-icon" />
+        <span class="title">Search</span>
+        <kbd class="command-key" aria-hidden="true">{commandKey("k", apple)}</kbd>
+      </button>
+    </div>
+  );
+}
+
 export function Sidebar({ session, store, linkDown }: { session: Session; store: Store; linkDown: boolean }) {
-  const search = useSignal("");
-  // What the folds filter by: the field's words once typing pauses, so a keystroke costs the
-  // field and not a pass over every folder (#176, #193).
-  const searched = useSignal("");
   const r = route.value;
   // j and k, e and r, while no field has the keys (#4796).
   useListKeys(store);
-  // After a pause in the typing: the folds filter what is held, and the archived sessions that
-  // match are the hosts' to find, a capped page each (#165).
-  useEffect(() => {
-    const words = search.value.trim();
-    if (words === searched.value) return;
-    const timer = setTimeout(() => {
-      searched.value = words;
-      void store.searchSessions(words);
-    }, words ? searchPause : 0);
-    return () => clearTimeout(timer);
-  }, [search.value]);
   // The next New Session in the + menu starts here too (#495, #628).
   useEffect(() => {
     if (r.host && r.folder && r.compose) rememberFolder(storage, { host: r.host, folder: r.folder });
@@ -153,7 +151,8 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
   }, [connectorPlacesKey]);
   const macHost = store.hosts.value.find((h) => h.id === store.macHostID.value);
   const macNotice = store.macHostNotice.value;
-  const query = searched.value;
+  // The sidebar has no search field (#10463): ⌘K finds sessions, and the folds show every row.
+  const query = "";
   // Quiet rows (#9839): the Mac's entries, then Pinned and Recent of every project (#10250).
   const readSince = pageReadAt(session.state.value, store.copyAt.value);
   const start = newSessionStart(store, folders, linkDown);
@@ -180,10 +179,7 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
       <div class="scroll" onKeyDown={(e) => moveWithKeys(e)}>
         {!held && <section class="sidebar-entries" aria-label="Go to">
           {entry("plus", "New session", false, start, "Start a new session")}
-          <div class="nav-item">
-            <input class="search" type="search" placeholder="Search" aria-label="Search sessions and workflows"
-              value={search.value} onInput={(e) => (search.value = (e.currentTarget as HTMLInputElement).value)} />
-          </div>
+          <SearchEntry />
           {entry("messages-square", "Messages", workPage("messages"), () => go({ nav: "work", section: "messages" }))}
           <FoldEntry id="work" icon="square-check" title="Work" on={here === "work" && !workPage("messages") && !workPage("docs") && !workPage("artifacts")}
             open={() => go({ nav: "work" })} current={r.section ?? "next"}
@@ -199,10 +195,7 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
           {entry("package", "Artifacts", workPage("artifacts"), () => go({ nav: "work", section: "artifacts" }))}
           <hr class="sidebar-rule" />
         </section>}
-        {held && <div class="nav-item">
-          <input class="search" type="search" placeholder="Search" aria-label="Search sessions and workflows"
-            value={search.value} onInput={(e) => (search.value = (e.currentTarget as HTMLInputElement).value)} />
-        </div>}
+        {held && <SearchEntry />}
         {folders.length > 0 && <SmartFold row="pinned" store={store} folders={folders} places={places} query={query}
           linkDown={linkDown} heading={recentWords.pinned} />}
         <RecentSessions store={store} folders={folders} places={places} query={query} linkDown={linkDown} readSince={readSince} />

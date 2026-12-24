@@ -25,6 +25,17 @@ export function byName<R extends { name: string; id: string }>(rows: readonly R[
   return [...rows].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }) || a.id.localeCompare(b.id));
 }
 
+/** The rows newest first by `time` (#10462); one with no time goes last. Ties by name, as a person counts, then id, so the
+ * order never jumps. */
+export function newestFirstBy<R extends { name: string; id: string }>(rows: readonly R[], time: (row: R) => number | undefined): R[] {
+  return [...rows].sort((a, b) => {
+    const [x, y] = [time(a), time(b)];
+    if (x !== y && x !== undefined && y !== undefined) return y - x;
+    if ((x === undefined) !== (y === undefined)) return x === undefined ? 1 : -1;
+    return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }) || a.id.localeCompare(b.id);
+  });
+}
+
 /** The line under an empty table: the page has nothing, or nothing matches the Find words. */
 export function listEmptyWords(noun: string, project: string | undefined, matching: boolean): string {
   const where = project === undefined ? "" : ` in ${project}`;

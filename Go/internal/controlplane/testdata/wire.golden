@@ -196,7 +196,8 @@ machines/list
       "arch=arm64"
     ],
     "seq": <seq>,
-    "seqFrom": <seq>
+    "seqFrom": <seq>,
+    "lastSeen": <date>
   },
   {
     "id": "<host b>",
@@ -221,7 +222,8 @@ machines/list
       "arch=arm64"
     ],
     "seq": <seq>,
-    "seqFrom": <seq>
+    "seqFrom": <seq>,
+    "lastSeen": <date>
   },
   {
     "id": "mac",
@@ -248,7 +250,8 @@ machines/list
       "arch=arm64"
     ],
     "seq": <seq>,
-    "seqFrom": <seq>
+    "seqFrom": <seq>,
+    "lastSeen": <date>
   }
 ]
 
@@ -514,7 +517,8 @@ machines/list
       "arch=arm64"
     ],
     "seq": <seq>,
-    "seqFrom": <seq>
+    "seqFrom": <seq>,
+    "lastSeen": <date>
   },
   {
     "id": "<host b>",
@@ -539,7 +543,8 @@ machines/list
       "arch=arm64"
     ],
     "seq": <seq>,
-    "seqFrom": <seq>
+    "seqFrom": <seq>,
+    "lastSeen": <date>
   },
   {
     "id": "mac",
@@ -566,7 +571,8 @@ machines/list
       "arch=arm64"
     ],
     "seq": <seq>,
-    "seqFrom": <seq>
+    "seqFrom": <seq>,
+    "lastSeen": <date>
   }
 ]
 

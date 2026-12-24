@@ -22,6 +22,7 @@ sidebar holds, in order:
 | --- | --- |
 | **+ New session** | The start form, in the project of the session you picked, else the project filter's, else the project of the newest session. ⌘N does the same. |
 | **Search** | Finds sessions by their words. |
+| **Needs you** | Every ask that waits on you, in one flat list, oldest first, with an orange count. The row is hidden while nothing waits. See [Needs you](#needs-you). |
 | **Messages** | The messages of your connectors. |
 | **Work** | The tabs **Next** (with the Autopilot card), **Issues**, **Pull requests**, **Releases** and **Deploys**. |
 | **Connectors**, **Workflows**, **Machines** | A list page each: a project filter, **Find**, a table and one **+** button. |
@@ -30,7 +31,15 @@ sidebar holds, in order:
 | **Pinned** | The sessions you pinned. |
 | **Recent** | The sessions of all projects, newest first. A row is a dot and the title. |
 
-⌘1 to ⌘7 open the pages, from **Messages** to **Artifacts**.
+⌘1 to ⌘8 open the pages, from **Needs you** to **Artifacts**.
+
+### Needs you
+
+The page has a list and a detail column. A row has an orange dot, the title, the project and machine, the ask in two lines and its age. The detail column holds the card with its buttons (Approve, Deny and the rest). The card leaves when you answer it; when another client answers it, a settled line shows for 4 seconds.
+
+With nothing picked, the detail column shows how many of each kind wait as big numbers: Machines, Sign-ins, Secrets, Connectors, Approvals and Agent questions, and all. There is no sub-menu.
+
+The kinds are: a machine joining, the machine lock cards, a sign-in, a channel link, a secret offer, a cap reached, every approval (connector, workflow, plugin, guarded file, archive, deploy, a failed workflow) and an agent's permission asks and questions. An agent's ask stays in its chat too. The project filter limits the approvals and the agents' asks; the machine and account cards belong to no project. The Dock badge and notifications keep their counts. Messages stays for people's conversations (#10398).
 
 - **The project filter** is one pop-up button in the toolbar, shared by every page. It always
   names one project (#10223): the last one, else the newest session's. It never changes the sidebar.

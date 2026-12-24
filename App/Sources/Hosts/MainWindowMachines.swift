@@ -59,6 +59,7 @@ private struct MainWindowMachineList: View {
     @State private var otherMachines: [DaemonAPI.ControlMachine] = []
     @State private var problem: String?
     @State private var retry = 0
+    @Environment(\.mailRefreshes) private var refreshes
 
     private var known: [DaemonAPI.ControlMachine] { model.controlPlaneHosts ?? [] }
 
@@ -82,7 +83,7 @@ private struct MainWindowMachineList: View {
         .onChange(of: shown.map(\.id)) { _, ids in
             if let picked = machine, !ids.contains(picked) { machine = nil }
         }
-        .task(id: OverflowKey(ids: knownIDs, total: model.controlPlaneMachineTotal, retry: retry)) {
+        .task(id: OverflowKey(ids: knownIDs, total: model.controlPlaneMachineTotal, retry: retry, refreshes: refreshes)) {
             if hasMore {
                 await readOtherMachines(excluding: knownIDs)
             } else {
@@ -96,6 +97,7 @@ private struct MainWindowMachineList: View {
         let ids: Set<MachineRef>
         let total: Int?
         let retry: Int
+        let refreshes: Int
     }
 
     /// The window keeps the first page live. Read the whole list when machines fall outside it.
@@ -132,7 +134,7 @@ private struct MainWindowMachineList: View {
                 projects[folder.key.host, default: []].insert(name)
             }
         }
-        return machines.filter { AllProjectsFilter.includes($0.id, filter: filter, in: groups) }.compactMap { machine in
+        return MachineListChoice.newestFirst(machines.filter { AllProjectsFilter.includes($0.id, filter: filter, in: groups) }).compactMap { machine in
             let host = machine.id
             let status = model.machineShownStatus(host)
             let needsYou = MainWindowMachines.needsYou(model, host)
@@ -148,6 +150,5 @@ private struct MainWindowMachineList: View {
             return MailListRow(id: host, dot: needsYou ? .warning : nil, name: name,
                                trailing: MachineListChoice.stateWords(machine), line2: place, preview: problem ?? usual)
         }
-        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 }

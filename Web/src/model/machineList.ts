@@ -3,7 +3,7 @@
 // machines/2 answers the plain array, so the page filters and sorts that array itself and has no counts to say.
 import type { ControlMachine, MachineCounts, MachineEnvironment, MachineList, MachineListQuery } from "../protocol/generated";
 import { machineActions } from "./machineRow";
-import { byName, type ListRow } from "./listPage";
+import { newestFirstBy, type ListRow } from "./listPage";
 
 export const pageSize = 50;
 
@@ -53,7 +53,7 @@ export interface MachineChoice {
   only?: readonly string[];
 }
 
-export const noChoice: MachineChoice = { search: "", labels: [], sort: "name" };
+export const noChoice: MachineChoice = { search: "", labels: [], sort: "lastSeen" };
 
 /** Whether any search or filter narrows the list. */
 export function narrowed(c: MachineChoice): boolean {
@@ -119,6 +119,12 @@ export function countsOf(all: readonly ControlMachine[]): MachineCounts {
   return out;
 }
 
+/** The machines newest first (#10462): the one seen last on top, an online one counting as now; one with no time goes
+ * last. Ties by name, then id. */
+export function newestFirst<M extends Pick<ControlMachine, "id" | "name" | "lastSeen">>(machines: readonly M[]): M[] {
+  return newestFirstBy(machines, (m) => m.lastSeen);
+}
+
 /** A plain array filtered, sorted and cut as machines/list would, for a control plane before machines/2. */
 export function localList(all: readonly ControlMachine[], c: MachineChoice): ControlMachine[] {
   const words = c.search.trim().toLowerCase();
@@ -126,6 +132,7 @@ export function localList(all: readonly ControlMachine[], c: MachineChoice): Con
     && (!c.state || h.state === c.state) && (!c.provider || h.workspace?.providerName === c.provider)
     && (!c.os || h.platform === c.os) && (!c.version || h.version === c.version)
     && (!c.group || h.group === c.group) && (!c.environment || (h.environment ?? "development") === c.environment));
+  if (c.sort === "lastSeen") return newestFirst(rows);
   const by = (h: ControlMachine) => c.sort === "state" ? h.state : c.sort === "version" ? h.version : h.name;
   return rows.sort((a, b) => by(a).localeCompare(by(b), undefined, { numeric: true }) || a.name.localeCompare(b.name));
 }
@@ -176,8 +183,8 @@ export const emptyWords = (narrow: boolean): string => narrow ? "No machine matc
  * machine that only runs the control plane (#10210). Kind is the OS and the provider; State is the machine's. */
 export function projectMachineRows(machines: readonly ControlMachine[], holds: (host: string) => boolean, macID: string,
   state: (h: ControlMachine) => string): ListRow[] {
-  return byName(listedMachines(machines).filter((h) => holds(h.id)).map((h) => {
+  return newestFirst(listedMachines(machines).filter((h) => holds(h.id))).map((h) => {
     const provider = h.workspace?.providerName ?? h.provider;
     return { id: h.id, name: h.id === macID ? "This Mac" : h.name, kind: provider ? `${h.platform} · ${provider}` : h.platform, state: state(h) };
-  }));
+  });
 }

@@ -175,7 +175,7 @@ page.
 - **Closing the last window** does not quit. A Dock click opens the main window again. The
   badge and notifications continue. ⌘Q quits.
 - **Menu bar:** File has New Session, New Project…, Add Folder… ⇧⌘A, Clone Folder from Git URL…
-  and the Settings items. View has the sidebar's pages, ⌘1–⌘7. Window has **Main Window**
+  and the Settings items. View has the sidebar's pages, ⌘1–⌘8. Window has **Main Window**
   (⇧⌘1), then one item per window. The Dragon Rider menu has Add Machine…. There is no Open
   Project…, Open Recent or Welcome to Dragon Rider (#10019).
 - **Dock:** the badge counts each card once, over all projects.
@@ -189,12 +189,13 @@ page.
   the project. It opens that project's window at the item.
 
 **Machine and account cards** (join, machine lock and recovery key, sign-in, secret offer,
-cap reached, channel link) show in Needs you of every open project window, marked "Same in
-every window". See machine requests in Machines ▸ Needs you.
-Answered once, they leave every window, with a settled line for 4 s in the others. They
-count in each window's Sessions badge and once in the Dock badge. A secret offer shows in
-the windows of projects with folders on that machine, else in every window. Every other
-count (rail badges, Needs you) counts only the window's project.
+cap reached, channel link) have one home, the **Needs you** page of the main window (#10430):
+a flat list in the Mail layout, oldest first, the card in the detail column, and with nothing
+picked a big number for each kind (Machines, Sign-ins, Secrets, Connectors, Approvals, Agent
+questions, and all). The sidebar row has an orange count and is hidden while nothing waits.
+Answered once, a card leaves, with a settled line for 4 s on the other clients. They count once
+in the Dock badge. Every approval kind and an agent's permission asks and questions are on the
+page too; an agent's ask stays in its chat. Rail badges count only the window's project.
 
 ## Layout (Approved, #8558, #8586)
 
@@ -253,7 +254,7 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
 
 | Key | Does |
 |---|---|
-| ⌘1–⌘7 | Messages, Work, Connectors, Workflows, Machines, Reports, Artifacts (#10019) |
+| ⌘1–⌘8 | Needs you, Messages, Work, Connectors, Workflows, Machines, Reports, Artifacts (#10019, #10430) |
 | ⌥⌘1–⌥⌘8, ⌥⌘0 | Inspector panes; show or hide the inspector |
 | ⌥1–⌥9 | A chat question's options, when it has 3 or more (as on the web; replaces ⌘1–⌘9) |
 | ⌘J | The next session that needs you |

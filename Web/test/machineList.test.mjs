@@ -9,9 +9,9 @@ const made = (id, state, canStart, canStop) => ({ id, name: id, state, platform:
   workspace: { provider: "do", providerName: "DigitalOcean", workspace: id, canStart, canStop } });
 
 test("a page asks only for what is chosen, then the cursor", () => {
-  assert.deepEqual(m.pageQuery(m.noChoice), { sort: "name", limit: 50 });
+  assert.deepEqual(m.pageQuery(m.noChoice), { sort: "lastSeen", limit: 50 });
   const c = m.toggled(m.toggled({ ...m.noChoice, search: " box " }, "state", "online"), "labels", "gpu");
-  assert.deepEqual(m.pageQuery(c, "c1"), { sort: "name", limit: 50, query: "box", state: "online", labels: ["gpu"], cursor: "c1" });
+  assert.deepEqual(m.pageQuery(c, "c1"), { sort: "lastSeen", limit: 50, query: "box", state: "online", labels: ["gpu"], cursor: "c1" });
 });
 
 test("a chip toggles: another value replaces it, the same lets it go, labels add up", () => {
@@ -81,4 +81,13 @@ test("Machines lists no machine that only runs the control plane; one that runs 
   const page = m.listedPage({ machines: rows, total: 9, counts: null });
   assert.deepEqual(page.machines.map((h) => h.id), ["mac", "box", "old"]);
   assert.equal(page.total, 8);
+});
+
+test("machines are newest first, then by name, then id; one with no time goes last (#10462)", () => {
+  const seen = (id, name, lastSeen) => ({ ...made(id, "online"), name, lastSeen });
+  const all = [seen("m1", "Zed"), seen("m2", "box10", 100), seen("m3", "box2", 100), seen("m4", "old", 50),
+    seen("m5", "new", 200), seen("m6", "Abe"), seen("m0", "box2", 100)];
+  const order = ["m5", "m0", "m3", "m2", "m4", "m6", "m1"];
+  assert.deepEqual(m.newestFirst(all).map((h) => h.id), order);
+  assert.deepEqual(m.localList(all, m.noChoice).map((h) => h.id), order);
 });

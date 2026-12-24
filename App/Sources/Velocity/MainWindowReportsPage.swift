@@ -7,6 +7,7 @@ import SwiftUI
 /// pages (#8772, #8773). Cost has the daily limit at its top, app-wide, with either.
 struct MainWindowReportsPage: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.mailRefreshes) private var refreshes
     /// The toolbar's project filter: nil is All projects.
     let filter: ProjectWindowKey?
     /// The report picked in the sidebar, kept by the window across filters.
@@ -21,10 +22,15 @@ struct MainWindowReportsPage: View {
         DailyLimitWords(model.costState, byProject: byProject) { model.projectNames.name(of: $0) }
     }
 
+    private struct PageKey: Hashable {
+        let filter: ProjectWindowKey?
+        let refreshes: Int
+    }
+
     var body: some View {
         page
-            // A new filter is a new page, as Work's is.
-            .id(filter)
+            // A new filter is a new page, as Work's is; the toolbar's Refresh (⌘R) reads the report again (#10469).
+            .id(PageKey(filter: filter, refreshes: refreshes))
             .navigationTitle(MainWindowReports.title)
     }
 
