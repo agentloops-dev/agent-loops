@@ -16,6 +16,13 @@ struct MailListRow<ID: Hashable>: Identifiable {
     var preview: String
 }
 
+/// What a swipe on a row does (#10478): Approve from the leading edge, Deny from the trailing one.
+/// A row with neither has no swipe.
+struct MailSwipes {
+    var approve: (@MainActor () async -> Void)?
+    var deny: (@MainActor () async -> Void)?
+}
+
 /// The Mail layout for the Mac main window's list pages (#10397): a list column and a detail
 /// column side by side. The title, find and + are the page's toolbar, as on every page. The states
 /// are the ones the app has: placeholder rows, a banner, an empty state.
@@ -32,6 +39,10 @@ struct MailListPage<ID: Hashable, Detail: View>: View {
     @Binding var selection: ID?
     /// What the detail column shows with nothing picked (#10430); blank without it.
     var placeholder: AnyView?
+    /// The empty state's icon.
+    var emptyIcon = "tray"
+    /// A row's swipe actions, or nil for a row that has none (#10478).
+    var swipes: ((ID) -> MailSwipes?)?
     @ViewBuilder let detail: (ID) -> Detail
 
     var body: some View {
@@ -58,10 +69,20 @@ struct MailListPage<ID: Hashable, Detail: View>: View {
         if isReading {
             List { WorkPlaceholderRows() }.listStyle(.inset).disabled(true)
         } else if rows.isEmpty {
-            PageEmpty(emptyTitle, icon: "tray", line: emptyLine)
+            PageEmpty(emptyTitle, icon: emptyIcon, line: emptyLine)
         } else {
             List(rows, selection: $selection) { row in
                 MailRowView(row: row)
+                    .swipeActions(edge: .leading) {
+                        if let approve = swipes?(row.id)?.approve {
+                            SwipeAction("Approve", systemImage: "checkmark", action: approve).tint(StateTint.vouched.color ?? Paper.accent)
+                        }
+                    }
+                    .swipeActions(edge: .trailing) {
+                        if let deny = swipes?(row.id)?.deny {
+                            SwipeAction("Deny", systemImage: "xmark", action: deny).tint(StateTint.failure.color ?? Paper.edge)
+                        }
+                    }
             }
             .listStyle(.inset)
         }

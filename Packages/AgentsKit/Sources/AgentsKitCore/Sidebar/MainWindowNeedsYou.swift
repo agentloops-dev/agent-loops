@@ -37,14 +37,38 @@ public enum MainWindowNeedsYou {
         public let line2: String
         public let preview: String
         public let since: Date?
+        /// When it can no longer be answered (a code that lasts ten minutes), or nil.
+        public let ends: Date?
 
-        public init(id: String, kind: Kind, title: String, line2: String, preview: String, since: Date?) {
+        public init(id: String, kind: Kind, title: String, line2: String, preview: String, since: Date?, ends: Date? = nil) {
+            self.ends = ends
             self.id = id
             self.kind = kind
             self.title = title
             self.line2 = line2
             self.preview = preview
             self.since = since
+        }
+    }
+
+    /// An ask older than this is old data, not a wait (#10478). The daemon keeps a request 90 days
+    /// (#6718); the list shows only the last 30.
+    public static let staleAfter: TimeInterval = 30 * 24 * 3600
+
+    /// Whether the person can still answer it (#10478): its code has not run out, and it is not
+    /// old data that no one cleared.
+    public static func answerable(_ row: Row, now: Date = Date()) -> Bool {
+        if let ends = row.ends, ends <= now { return false }
+        if let since = row.since, now.timeIntervalSince(since) > staleAfter { return false }
+        return true
+    }
+
+    /// Whether the session that asked can still take an answer: one that ended or was archived
+    /// cannot, so its ask is not shown (#10478).
+    public static func canAnswer(askerState: AgentState?) -> Bool {
+        switch askerState {
+        case .starting, .running, .waitingOnUser: true
+        default: false
         }
     }
 
