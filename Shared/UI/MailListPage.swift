@@ -28,6 +28,8 @@ struct MailListPage<ID: Hashable, Detail: View>: View {
     let emptyTitle: String
     let emptyLine: String
     @Binding var selection: ID?
+    /// What the detail column shows with nothing picked (#10430); blank without it.
+    var placeholder: AnyView?
     @ViewBuilder let detail: (ID) -> Detail
 
     var body: some View {
@@ -38,7 +40,7 @@ struct MailListPage<ID: Hashable, Detail: View>: View {
             }
             .frame(minWidth: 260, idealWidth: 320, maxWidth: 420)
             Group {
-                if let selection { detail(selection) } else { Color.clear }
+                if let selection { detail(selection) } else if let placeholder { placeholder } else { Color.clear }
             }
             .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
         }

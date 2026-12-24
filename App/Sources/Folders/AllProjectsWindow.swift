@@ -47,7 +47,7 @@ final class AllProjectsWindowState {
         case .machine(let host):
             machineAsked = host
             pick = .allMachines
-        case .session, .messages, .work, .allMachines, .projectConnectorsStatus, .allWorkflows, .spending, .allArtifacts:
+        case .session, .messages, .work, .allMachines, .projectConnectorsStatus, .allWorkflows, .spending, .allArtifacts, .needsYouPage:
             pick = item
         default:
             break
@@ -298,6 +298,7 @@ struct AllProjectsWindow: View {
     }
 
     private var windowTitle: String {
+        if pick == .needsYouPage { return MainWindowNeedsYou.title }
         if pick == .messages { return MessagesList.title }
         if case .work = pick { return MainWindowWork.title }
         if pick == .allMachines { return machine.map(model.hosts.label) ?? "Machines" }
@@ -311,7 +312,7 @@ struct AllProjectsWindow: View {
     /// Whether the pick is a page that the project filter serves, not a session.
     private var isPage: Bool {
         switch pick {
-        case .messages, .work, .projectConnectorsStatus, .allWorkflows, .allMachines, .spending, .allArtifacts: true
+        case .needsYouPage, .messages, .work, .projectConnectorsStatus, .allWorkflows, .allMachines, .spending, .allArtifacts: true
         default: false
         }
     }
@@ -325,6 +326,8 @@ struct AllProjectsWindow: View {
                 Button(ProjectMenus.newProject) { Task { await model.newProject() } }
                     .buttonStyle(.paperProminent)
             }
+        } else if pick == .needsYouPage {
+            MainWindowNeedsYouPage(filter: activeFilter, groups: model.allProjectGroups) { pick = .session($0) }
         } else if pick == .messages {
             AllProjectsMessagesPage(filter: activeFilter).id(activeFilter)
         } else if case .work = pick {
@@ -573,9 +576,13 @@ private struct AllProjectsSidebarList: View {
             .paperRowButton()
             .listRowInsets(EdgeInsets())
             .selectionDisabled()
-            // What the person answers for their machines and account (a device joining the
-            // machine lock, a sign-in, a secret offer), only while there is one (#10019).
-            AccountCards()
+            // Every ask that waits on the person, with its count, only while there is one (#10430).
+            // The machine and account cards that were here are on this page now.
+            if let waiting = MainWindowNeedsYou.badge(model.needsYouRows(groups: groups)) {
+                NeedsYouSidebarRow(count: waiting)
+                    .listRowInsets(EdgeInsets())
+                    .tag(SidebarItem.needsYouPage)
+            }
             // The page rows, Messages first (#10011, epic #10005).
             // Messages has no sub-entries yet, so no chevron (#10397); each page's issue adds its own.
             pageRow(MessagesList.title, icon: "bubble.left.and.bubble.right", tag: .messages, subEntries: [])
