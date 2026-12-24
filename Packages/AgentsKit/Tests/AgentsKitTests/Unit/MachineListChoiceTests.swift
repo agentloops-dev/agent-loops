@@ -17,10 +17,10 @@ struct MachineListChoiceTests {
     }
 
     @Test func aPageAsksOnlyForWhatIsChosenThenTheCursor() {
-        #expect(MachineListChoice().query() == DaemonAPI.MachineListQuery(sort: .name, limit: 50))
+        #expect(MachineListChoice().query() == DaemonAPI.MachineListQuery(sort: .lastSeen, limit: 50))
         let choice = MachineListChoice(search: " box ").toggled(.state, "online").toggled(.labels, "gpu")
         #expect(choice.query(cursor: "c1") == DaemonAPI.MachineListQuery(query: "box", state: "online", labels: ["gpu"],
-                                                                          sort: .name, limit: 50, cursor: "c1"))
+                                                                          sort: .lastSeen, limit: 50, cursor: "c1"))
     }
 
     @Test func theQueryIsWrittenAsTheWireSaysIt() throws {
@@ -60,6 +60,20 @@ struct MachineListChoiceTests {
         let counts = DaemonAPI.MachineCounts(os: ["darwin": 1], arch: ["unknown": 1])
         #expect(choice.chips(counts).first { $0.filter == .os }?.words == "macOS 1")
         #expect(choice.chips(counts).first { $0.filter == .arch }?.words == "Unknown 1")
+    }
+
+    /// #10462: the machine seen last on top; one with no time after them, by name, then id.
+    @Test func machinesAreNewestFirstThenByNameThenID() {
+        func seen(_ id: String, _ name: String, _ at: Double?) -> DaemonAPI.ControlMachine {
+            var row = made(id, "online")
+            row.name = name
+            row.lastSeen = at.map { Date(timeIntervalSince1970: $0) }
+            return row
+        }
+        let all = [seen("m1", "Zed", nil), seen("m2", "box10", 100), seen("m3", "box2", 100), seen("m4", "old", 50),
+                   seen("m5", "new", 200), seen("m6", "Abe", nil), seen("m0", "box2", 100)]
+        #expect(MachineListChoice.newestFirst(all).map(\.id.rawValue) == ["m5", "m0", "m3", "m2", "m4", "m6", "m1"])
+        #expect(MachineListChoice().filtered(all).map(\.id.rawValue) == ["m5", "m0", "m3", "m2", "m4", "m6", "m1"])
     }
 
     @Test func aControlPlaneWithNoPagesIsFilteredSortedAndCountedHere() {

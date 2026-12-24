@@ -5228,6 +5228,9 @@ type ControlMachine struct {
 	// Which run of the control plane counted seq (#9035): a count from another run is not compared.
 	SeqFrom *string `json:"seqFrom,omitzero"`
 
+	// When it was last seen (#10462): now while it is online, else when it went away. Absent for one never heard of. Clients list machines by it, newest first.
+	LastSeen *Date `json:"lastSeen,omitzero"`
+
 	// On a machines/start or machines/stop answer (#9032): the key of the power change this call made (AgentMachinesMachine.power). Absent when the call made none: it joined a start or a stop under way, or the machine was in that state already.
 	PowerChange *int64 `json:"powerChange,omitzero"`
 }

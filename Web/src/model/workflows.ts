@@ -11,6 +11,8 @@ import type {
   WorkflowHours, WorkflowSchedule, WorkflowSettings, WorkflowSummary, WorkflowTriggerStored,
 } from "../protocol/generated";
 import { fromWireDate } from "../protocol/dates";
+import type { WireDate } from "../protocol/generated";
+import { newestFirstBy } from "./listPage";
 
 /** What a workflow with no `runtime:` runs on (#2873): Auto, left unsaid in a row. */
 export const defaultRuntime = "auto";
@@ -1155,3 +1157,8 @@ export function workflowState(s: WorkflowSummary): string {
 
 /** What + New Workflow… asks an agent: the form waits for the person's Start. */
 export const newWorkflowPrompt = "Write a new workflow for this project as a file in .agents/workflows: say what should fire it and what the agent does. Ask me what it is for first.";
+
+/** The workflows' list, the last run first (#10462); the ones never run after them, by name, then id. */
+export function workflowsNewestFirst<W extends { name: string; id: string; lastFiredAt?: WireDate | undefined }>(rows: readonly W[]): W[] {
+  return newestFirstBy(rows, (w) => w.lastFiredAt);
+}

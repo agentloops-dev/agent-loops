@@ -132,7 +132,7 @@ test("Priority, Issues' default: High, Medium, none, Low, then on hold; in a pri
   ] }], []);
   assert.deepEqual(w.sortRows(rows, "priority").map((r) => w.refNumber(r.node.ref)), [6, 5, 4, 3, 1, 2]);
   assert.equal(w.defaultSort("issue"), "priority");
-  assert.equal(w.defaultSort("pr"), "updated");
+  assert.equal(w.defaultSort("pr"), "priority");
   assert.deepEqual(w.workSorts("issue"), ["priority", "updated", "newest", "cost"]);
   assert.deepEqual(w.workSorts("pr"), ["priority", "updated", "newest", "cost"]);
   assert.deepEqual(w.workSorts("release"), ["newest", "cost"]);
@@ -404,16 +404,17 @@ test("a credential the forge refused offers Settings ▸ Connectors (#4395)", ()
 
 test("the filters and the sort go in the address and back, only what is not the default (#4395)", () => {
   assert.equal(w.workQuery(w.anyFilter, "priority"), "");
-  // Issues open on Priority (#6093): Last updated is kept as a choice; a PR's default is still Last updated.
+  // Issues and PRs open on Priority (#6093, #10462): Last updated is kept as a choice.
   assert.equal(w.workQuery(w.anyFilter, "updated"), "sort=updated");
-  assert.equal(w.workQuery(w.anyFilter, "updated", "pr"), "");
+  assert.equal(w.workQuery(w.anyFilter, "priority", "pr"), "");
+  assert.equal(w.workQuery(w.anyFilter, "updated", "pr"), "sort=updated");
   const f = { ...w.anyFilter, project: "agents", label: "bug", state: "closed", text: "a b" };
   const q = w.workQuery(f, "newest");
   assert.equal(q, "q=a+b&project=agents&state=closed&label=bug&sort=newest");
   assert.deepEqual(w.parseWorkQuery(q, "issue"), { filter: f, sort: "newest" });
   // A word the list does not know is left out: merged is a PR's state, a board is Issues' only.
   assert.deepEqual(w.parseWorkQuery("state=merged&sort=up", "issue"), { filter: w.anyFilter, sort: "priority" });
-  assert.deepEqual(w.parseWorkQuery("state=merged&board=x", "pr"), { filter: { ...w.anyFilter, state: "merged" }, sort: "updated" });
+  assert.deepEqual(w.parseWorkQuery("state=merged&board=x", "pr"), { filter: { ...w.anyFilter, state: "merged" }, sort: "priority" });
   assert.equal(w.parseWorkQuery("board=x", "issue").filter.board, "x");
 });
 

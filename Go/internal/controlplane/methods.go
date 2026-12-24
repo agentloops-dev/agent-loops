@@ -1315,6 +1315,10 @@ func (m *Methods) hostRowWithLabels(h *records.MachineRecord, labels, automatic 
 		Reach: "dialOut", MachineID: h.MachineID,
 		Owner: optional(m.s.ownerOf(h.ID))}
 	row.Roles = machineRoles(h)
+	// Clients list machines by it, newest first (#10462): online counts as now.
+	if seen := m.router.LastSeen(h.ID); !seen.IsZero() {
+		row.LastSeen = new(wire.DateOf(seen))
+	}
 	// The count of the last note, read with its state (#9035): a client keeps the newest.
 	if seq, ok := described["seq"].(int64); ok {
 		from, _ := described["seqFrom"].(string)

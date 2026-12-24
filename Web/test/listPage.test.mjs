@@ -74,3 +74,9 @@ test("artifact rows are newest first, ties by name then ref (#10444)", () => {
     a("r1", "a2", "2026-02-01T00:00:00Z"), a("r0", "a2", "2026-02-01T00:00:00Z"), a("r4", "z", "2026-03-01T00:00:00.5Z")]);
   assert.deepEqual(rows.map((r) => r.id), ["r4", "r0", "r1", "r2", "r3"]);
 });
+
+test("workflows are the last run first, the never-run after them by name (#10462)", () => {
+  const w = (id, name, lastFiredAt) => ({ id, name, lastFiredAt });
+  const rows = wf.workflowsNewestFirst([w("1", "zed"), w("2", "older", 100), w("3", "abe"), w("4", "recent", 200), w("0", "abe")]);
+  assert.deepEqual(rows.map((r) => r.id), ["4", "2", "0", "3", "1"]);
+});
