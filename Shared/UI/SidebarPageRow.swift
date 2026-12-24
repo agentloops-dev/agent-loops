@@ -14,6 +14,10 @@ struct SidebarPageRow: View {
     let icon: String
     let hasSubEntries: Bool
     @Binding var isOpen: Bool
+    /// Something on the page needs you: an orange dot, the only mark of it (tint.warning).
+    var needsYou = false
+    /// Something on the page is running: an accent dot, shown when nothing needs you.
+    var isRunning = false
 
     var body: some View {
         // The chevron sits beside the row: PaperRow's lead is one 16 pt mark and would clip it.
@@ -34,7 +38,12 @@ struct SidebarPageRow: View {
             PaperRow(title) {
                 PaperRowIcon(icon: icon)
             } trailing: {
-                EmptyView()
+                if needsYou {
+                    Circle().fill(StateTint.warning.color ?? Paper.tertiary).frame(width: 8, height: 8)
+                        .accessibilityLabel("Needs you")
+                } else if isRunning {
+                    Circle().fill(Paper.accent).frame(width: 8, height: 8).accessibilityLabel("Running")
+                }
             }
         }
     }
