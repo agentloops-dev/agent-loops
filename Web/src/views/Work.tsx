@@ -405,7 +405,7 @@ export function WorkRowView({ row, several, dim, open, latest: isLatest = false,
   return (
     <li data-ref={row.node.ref} class={dim ? "stale" : undefined}>
       {/* A link (lists.md section 4): a click opens the page here, a middle-click or ⌘-click in a new tab. */}
-      <a class="work-row work-item-row" href={routeHash({ nav: "work", section: row.node.kind, item: row.node.ref })}
+      <a class="work-row work-item-row" aria-current={route.value.item === row.node.ref} href={routeHash({ nav: "work", section: row.node.kind, item: row.node.ref })}
         onClick={(e) => { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); open(); }}
         {...swipe}
         {...menu ? {

@@ -36,7 +36,7 @@ export function MailListPage({ title, toolbar, rows, selected, select, detail, r
   nothingPicked?: string;
 }) {
   return (
-    <div class="mail-page">
+    <div class={`mail-page${selected !== undefined ? " has-detail" : ""}`}>
       <div class="mail-list" role="region" aria-label={title} aria-busy={reading}>
         {toolbar}
         {problem && <MessageBanner tone="failure" name="banner">{problem}</MessageBanner>}
