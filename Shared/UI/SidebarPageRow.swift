@@ -22,11 +22,11 @@ struct SidebarPageRow: View {
     var unread = false
 
     var body: some View {
-        // The chevron is the row's last 14 pt, kept by every row, so no label moves for it (#10447).
-        HStack(spacing: 0) {
-            PaperRow(title) {
-                PaperRowIcon(icon: icon)
-            } trailing: {
+        // The chevron is just right of the title (#10479); the dot is in a 16 pt column at the end, as a session row's is.
+        PaperRow(title, titleAccessory: hasSubEntries ? AnyView(chevron) : nil) {
+            PaperRowIcon(icon: icon)
+        } trailing: {
+            Group {
                 if needsYou {
                     Circle().fill(StateTint.warning.color ?? Paper.tertiary).frame(width: 8, height: 8)
                         .accessibilityLabel("Needs you")
@@ -34,23 +34,20 @@ struct SidebarPageRow: View {
                     Circle().fill(Paper.accent).frame(width: 8, height: 8).accessibilityLabel(unread ? "Unread" : "Running")
                 }
             }
-            Group {
-                if hasSubEntries {
-                    Button { isOpen.toggle() } label: {
-                        Image(icon: "chevron.right").foregroundStyle(Paper.tertiary)
-                            .rotationEffect(.degrees(isOpen ? 90 : 0))
-                    }
-                    .buttonStyle(.plain) // design-token-ignore button-style: a bare chevron with no chrome, as a disclosure draws it
-                    .accessibilityLabel(isOpen ? "Fold \(title)" : "Unfold \(title)")
-                } else {
-                    Color.clear
-                }
-            }
-            .frame(width: 14, height: 16)
-            .padding(.trailing, Paper.Space.s)
+            .frame(width: Paper.SidebarRow.mark, height: 16)
         }
         // The row ignores its children, so the chevron is not reachable by VoiceOver or a walk: the row folds (#10399).
         .accessibilityAction { if hasSubEntries { isOpen.toggle() } }
+    }
+
+    private var chevron: some View {
+        Button { isOpen.toggle() } label: {
+            Image(icon: "chevron.right").glyph(size: 10).foregroundStyle(Paper.tertiary)
+                .rotationEffect(.degrees(isOpen ? 90 : 0))
+                .frame(width: 14, height: 16)
+        }
+        .buttonStyle(.plain) // design-token-ignore button-style: a bare chevron with no chrome, as a disclosure draws it
+        .accessibilityLabel(isOpen ? "Fold \(title)" : "Unfold \(title)")
     }
 }
 #endif

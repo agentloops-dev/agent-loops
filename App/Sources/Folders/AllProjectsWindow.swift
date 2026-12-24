@@ -602,6 +602,8 @@ private struct AllProjectsSidebarList: View {
     }
     /// Group by (#10374): kept by this client, not by one window.
     @State private var grouping = SessionGroupingStore.window
+    /// Recent shows its rows (#10479), per window; ungrouped only.
+    @SceneStorage("sidebar.recentOpen") private var recentOpen = true
 
     private var connectorsFolders: [DaemonAPI.FolderSummary] {
         groups.map { SidebarProjects.connectorsFolder($0) { !model.hostUnreachable($0) } }
@@ -681,8 +683,9 @@ private struct AllProjectsSidebarList: View {
                 grouped(list.pinned.flatMap { list.pinnedRows[$0.folder] ?? [] }, in: .smart(.pinned),
                         labels: labels, section: SessionsRailList.pinnedTitle)
             }
-            if model.firstListDrawn {
-                header(SessionsRailList.recentTitle, groupMenu: true)
+            // Grouped, the group headers stand alone; the first holds the Group by menu (#10479).
+            if model.firstListDrawn, grouping.grouping == .none {
+                recentHeader
             }
             if model.firstListDrawn, list.pinned.isEmpty, list.recentRows.isEmpty {
                 Text(list.isSearching ? "No sessions match." : SessionsRailList.emptyWords)
@@ -692,9 +695,9 @@ private struct AllProjectsSidebarList: View {
                     .selectionDisabled()
             }
             if grouping.grouping == .none {
-                rows(list.recentRows, in: .sessions, labels: labels)
+                if recentOpen { rows(list.recentRows, in: .sessions, labels: labels) }
             } else {
-                grouped(list.recentRows, in: .sessions, labels: labels, section: SessionsRailList.recentTitle)
+                grouped(list.recentRows, in: .sessions, labels: labels, section: SessionsRailList.recentTitle, groupMenu: true)
             }
         }
         .listStyle(.sidebar)
@@ -783,7 +786,7 @@ private struct AllProjectsSidebarList: View {
     /// Worked out in one pass over the rows; a folded group is given no rows.
     @ViewBuilder
     private func grouped(_ all: [SidebarTree.Row], in place: SidebarFolds.Fold, labels: [FolderKey: String],
-                         section: String) -> some View {
+                         section: String, groupMenu: Bool = false) -> some View {
         let made = SessionGrouping.groups(all, by: grouping.grouping, agent: { model.work.agent($0) },
                                           project: { agent in
                                               labels[FolderKey(host: agent.host, folder: agent.folderPath)]
@@ -793,7 +796,16 @@ private struct AllProjectsSidebarList: View {
         ForEach(made) { group in
             let key = section + "/" + group.id
             let open = Binding(get: { grouping.isOpen(key) }, set: { grouping.set(key, open: $0) })
-            PaperGroupHeader(group.title, kind: .folder, isExpanded: open, count: group.count)
+            Group {
+                if groupMenu, group.id == made.first?.id {
+                    PaperGroupHeader(group.title, kind: .folder, isExpanded: open, count: group.count) { groupByPicker }
+                        .chevronAfterTitle()
+                        .menuAlwaysShown()
+                } else {
+                    PaperGroupHeader(group.title, kind: .folder, isExpanded: open, count: group.count)
+                        .chevronAfterTitle()
+                }
+            }
                 .listRowInsets(EdgeInsets())
                 .listRowSeparator(.hidden)
                 .selectionDisabled()
@@ -803,22 +815,27 @@ private struct AllProjectsSidebarList: View {
         }
     }
 
-    /// Pinned or Recent: a group that does not fold (#9968). Recent's has the Group by menu (#10374).
-    @ViewBuilder
-    private func header(_ title: String, groupMenu: Bool = false) -> some View {
-        if groupMenu {
-            PaperGroupHeader(title, kind: .smart, isExpanded: nil) {
-                Picker(SessionGrouping.menuTitle, selection: $grouping.grouping) {
-                    ForEach(SessionGrouping.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.inline)
-            }
+    /// The Group by menu (#10374): the same pick as View ▸ Group By.
+    private var groupByPicker: some View {
+        Picker(SessionGrouping.menuTitle, selection: $grouping.grouping) {
+            ForEach(SessionGrouping.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.inline)
+    }
+
+    /// Recent, ungrouped (#10479): folds, with the Group by menu always drawn at its right.
+    private var recentHeader: some View {
+        PaperGroupHeader(SessionsRailList.recentTitle, kind: .smart, isExpanded: $recentOpen) { groupByPicker }
+            .chevronAfterTitle()
+            .menuAlwaysShown()
             .listRowInsets(EdgeInsets())
             .listRowSeparator(.hidden)
             .selectionDisabled()
-        } else {
-            plainHeader(title)
-        }
+    }
+
+    /// Pinned: a group that does not fold (#9968).
+    private func header(_ title: String) -> some View {
+        plainHeader(title)
     }
 
     private func plainHeader(_ title: String) -> some View {

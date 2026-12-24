@@ -426,12 +426,15 @@ button.prominent.destructive { background: var(--paper-raised); border-color: va
 .quiet-head .group-by select { font-size: var(--type-fine); color: var(--paper-secondary); background: transparent; border: 0; cursor: pointer; }
 .session-group-head { display: flex; align-items: center; gap: 4px; width: 100%; padding: 4px 10px; background: transparent; border: 0;
   font-size: var(--type-fine); font-weight: 600; color: var(--paper-secondary); cursor: pointer; text-align: left; }
-.session-group-head .session-group-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.session-group-head .session-group-count { color: var(--paper-tertiary); font-variant-numeric: tabular-nums; }
+.session-group-head .session-group-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-group-head .session-group-count { margin-left: auto; color: var(--paper-tertiary); font-variant-numeric: tabular-nums; }
 
-/* A page row that folds (#10405), as the Mac's SidebarPageRow: a chevron at its right edge, over the row, so every
-   page row's icon and label sit in the same columns (#10447); sub-entries under it. */
+/* A page row that folds (#10405), as the Mac's SidebarPageRow: a chevron just right of the title (#10479); sub-entries under it. */
 .fold-head { position: relative; display: flex; align-items: center; }
 .fold-head > .row { flex: 1; min-width: 0; }
-.fold-chevron { position: absolute; right: 8px; width: 20px; height: 24px; padding: 0; border: 0; background: none; color: var(--paper-tertiary); cursor: pointer; }
+.row.quiet.fold .title { flex: 0 1 auto; }
+.row.quiet .row-gap { flex: 1 1 0; }
+.fold-chevron { display: inline-flex; align-items: center; flex: none; width: 20px; height: 24px; color: var(--paper-tertiary); cursor: pointer; }
 .fold-subs .row.quiet { padding-left: calc(10px + 20px + 24px); }
+/* Recent's fold (#10479): the chevron just right of the title. */
+.recent-fold { display: inline-flex; align-items: center; gap: 4px; background: transparent; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }

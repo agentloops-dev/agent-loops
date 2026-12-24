@@ -116,6 +116,8 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     var pullRequest: SessionPulls.Mark?
     /// An editor drawn in place of the title (#10461): a rename keeps the row and its dot.
     var titleEditor: AnyView?
+    /// A view just right of the title (#10479): a page row's fold chevron.
+    var titleAccessory: AnyView?
 
     @Environment(\.paperRowSelected) private var isSelected
     @Environment(\.paperRowDropTarget) private var isDropTarget
@@ -138,9 +140,10 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
          isUnread: Bool = false, level: Int = 0, size: PaperRowSize = .list,
          availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
          trailingWords: String? = nil, detailSince: Date? = nil, placeOnDetail: Bool = false, titleLines: Int = 1,
-         dot: RowDot? = nil, helpTime: String? = nil, pullRequest: SessionPulls.Mark? = nil, titleEditor: AnyView? = nil,
+         dot: RowDot? = nil, helpTime: String? = nil, pullRequest: SessionPulls.Mark? = nil, titleEditor: AnyView? = nil, titleAccessory: AnyView? = nil,
          @ViewBuilder lead: () -> Lead, @ViewBuilder trailing: () -> Trailing, @ViewBuilder footer: () -> Footer) {
         self.titleEditor = titleEditor
+        self.titleAccessory = titleAccessory
         self.dot = dot
         self.helpTime = helpTime
         self.pullRequest = pullRequest
@@ -236,6 +239,7 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
                     .truncationMode(.tail)
                     .layoutPriority(0)
             }
+            titleAccessory
             Spacer(minLength: 0)
             if isQuiet {
                 if isHovered {
@@ -290,6 +294,7 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
                         }
                     }
                     .layoutPriority(0)
+                    titleAccessory
                     if !shownMarks.isEmpty {
                         HStack(spacing: Paper.Space.xs) {
                             ForEach(shownMarks, id: \.self) { mark in
@@ -442,12 +447,12 @@ extension PaperRow where Footer == EmptyView {
          isUnread: Bool = false, level: Int = 0, size: PaperRowSize = .list,
          availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
          trailingWords: String? = nil, detailSince: Date? = nil, placeOnDetail: Bool = false, dot: RowDot? = nil,
-         helpTime: String? = nil, pullRequest: SessionPulls.Mark? = nil, titleEditor: AnyView? = nil,
+         helpTime: String? = nil, pullRequest: SessionPulls.Mark? = nil, titleEditor: AnyView? = nil, titleAccessory: AnyView? = nil,
          @ViewBuilder lead: () -> Lead, @ViewBuilder trailing: () -> Trailing) {
         self.init(title, place: place, detail: detail, marks: marks, isUnread: isUnread, level: level, size: size,
                   availability: availability, state: state, startsWithState: startsWithState,
                   trailingWords: trailingWords, detailSince: detailSince, placeOnDetail: placeOnDetail, dot: dot,
-                  helpTime: helpTime, pullRequest: pullRequest, titleEditor: titleEditor,
+                  helpTime: helpTime, pullRequest: pullRequest, titleEditor: titleEditor, titleAccessory: titleAccessory,
                   lead: lead, trailing: trailing, footer: { EmptyView() })
     }
 }
@@ -594,6 +599,10 @@ struct PaperGroupHeader<MenuItems: View>: View {
     var isPinned: Bool
     var availability: PaperRowAvailability
     var onNewSession: (() -> Void)?
+    /// The chevron just right of the title, not in the lead column (#10479).
+    var chevronAfterTitle = false
+    /// The menu is always drawn, not on hover only (#10479): a Group by menu must be plain to find.
+    var menuAlwaysShown = false
     let menu: MenuItems
 
     @Environment(\.paperRowDropTarget) private var isDropTarget
@@ -624,6 +633,27 @@ struct PaperGroupHeader<MenuItems: View>: View {
     private var isFolded: Bool { folds && !isExpanded }
     private var hasMenu: Bool { MenuItems.self != EmptyView.self }
 
+    /// This header with its chevron just right of the title (#10479).
+    func chevronAfterTitle(_ on: Bool = true) -> Self {
+        var copy = self
+        copy.chevronAfterTitle = on
+        return copy
+    }
+
+    /// This header with its menu always drawn (#10479).
+    func menuAlwaysShown(_ on: Bool = true) -> Self {
+        var copy = self
+        copy.menuAlwaysShown = on
+        return copy
+    }
+
+    private var chevron: some View {
+        Image(icon: "chevron.right")
+            .glyph(size: 12)
+            .foregroundStyle(Paper.tertiary)
+            .rotationEffect(.degrees(isExpanded ? 90 : 0))
+    }
+
     private var titleColour: Color {
         switch kind {
         case .project: Paper.ink
@@ -653,12 +683,7 @@ struct PaperGroupHeader<MenuItems: View>: View {
     private var heading: some View {
         HStack(spacing: 6) {
             Group {
-                if folds {
-                    Image(icon: "chevron.right")
-                        .glyph(size: 12)
-                        .foregroundStyle(Paper.tertiary)
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                }
+                if folds, !chevronAfterTitle { chevron }
             }
             .frame(width: Paper.SidebarRow.mark)
             Text(title)
@@ -666,6 +691,7 @@ struct PaperGroupHeader<MenuItems: View>: View {
                 .foregroundStyle(titleColour)
                 .lineLimit(1)
                 .truncationMode(.tail)
+            if folds, chevronAfterTitle { chevron }
             if isFolded, let summary {
                 Text(summary)
                     .appText(.fine)
@@ -703,7 +729,7 @@ struct PaperGroupHeader<MenuItems: View>: View {
     }
 
     @ViewBuilder private var trailing: some View {
-        if isHovered, onNewSession != nil || hasMenu {
+        if isHovered || (menuAlwaysShown && hasMenu), onNewSession != nil || hasMenu {
             HStack(spacing: Paper.Space.xs) {
                 if let onNewSession {
                     Button(action: onNewSession) {
