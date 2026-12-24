@@ -138,7 +138,7 @@ private struct WorkListPane: View {
     var body: some View {
         VStack(spacing: 0) {
             if compact {
-                filters.padding(.horizontal, 16).padding(.vertical, 6)
+                filters.padding(.vertical, 6)
             } else {
                 filters.padding(.horizontal, 16).padding(.vertical, 8)
                 Divider()
@@ -590,6 +590,9 @@ private struct WorkFooterBarLook: ViewModifier {
             .appText(.fine)
             .foregroundStyle(.secondary)
             .monospacedDigit()
+            // One line that shrinks before it clips ("0 issues" was cut on a phone, #10370).
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
             .padding(.horizontal, 16)
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity)

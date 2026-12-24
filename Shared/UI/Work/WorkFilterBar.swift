@@ -19,17 +19,23 @@ struct WorkFilterBar<Menus: View, More: View, Trailing: View>: View {
     @ViewBuilder var trailing: () -> Trailing
     /// The new main window's Work (#10012) has Find in the toolbar: the bar then has no field of its own.
     @Environment(\.workFindInToolbar) private var findInToolbar
+    /// The Remote's project, as the first chip of the phone's row (#10370).
+    @Environment(\.workProjectName) private var projectName
 
     var body: some View {
         if compact {
+            // The chips scroll sideways from the page's margin, and a chip is not cut at the margin (#10370).
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
+                    if let projectName { ReportProjectChip(name: projectName) }
                     menus(false)
                     if showCompactMore { moreMenu }
                     trailing()
                 }
                 .padding(.vertical, 2)
             }
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+            .scrollClipDisabled()
             .scrollIndicators(.hidden)
         } else {
             ViewThatFits(in: .horizontal) {
@@ -220,4 +226,6 @@ extension EnvironmentValues {
     @Entry var workFindInToolbar = false
     /// Set by the new main window's Work (#10012): the window's title for every tab and item page.
     @Entry var workPageTitle: String?
+    /// Set by the Remote (#10370): the project the lists show, named by the first chip of a phone's filter row.
+    @Entry var workProjectName: String?
 }
