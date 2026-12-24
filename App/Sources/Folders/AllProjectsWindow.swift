@@ -593,13 +593,8 @@ private struct AllProjectsSidebarList: View {
             .listRowInsets(EdgeInsets())
             .tag(SidebarItem.projectConnectorsStatus)
             // Every project's workflows on the list page pattern (#10015).
-            PaperRow(MainWindowWorkflows.title) {
-                PaperRowIcon(icon: "flowchart")
-            } trailing: {
-                EmptyView()
-            }
-            .listRowInsets(EdgeInsets())
-            .tag(SidebarItem.allWorkflows)
+            pageRow(MainWindowWorkflows.title, icon: "flowchart", tag: .allWorkflows, subEntries: [],
+                    needsYou: workflowRows.contains(where: \.failed), isRunning: workflowRows.contains(where: \.isRunning))
             PaperRow("Machines") {
                 PaperRowIcon(icon: "server.rack")
             } trailing: {
@@ -671,6 +666,15 @@ private struct AllProjectsSidebarList: View {
         .background { SidebarHighlightOff() }
     }
 
+    /// Every project's workflows (#10401): a failed one marks the Workflows row orange, a running one accent.
+    private var workflowRows: [MainWindowWorkflows.Row] {
+        MainWindowWorkflows.rows(groups.map { group in
+            let folder = SidebarProjects.connectorsFolder(group) { !model.hostUnreachable($0) }.key
+            return MainWindowWorkflows.Project(key: ProjectWindowKey(group.main), name: group.main.name,
+                                               folder: folder, workflows: model.work.workflows(in: folder.folder))
+        }, filter: nil)
+    }
+
     /// The Work row's tag follows the list shown, so the row stays picked under each sub-entry (#10399).
     private var workTag: SidebarItem {
         if case .work = pick { return pick! }
@@ -680,11 +684,12 @@ private struct AllProjectsSidebarList: View {
     /// A page row that folds (#10397): the row, then its sub-entries while it is unfolded. A page
     /// with none has no chevron. A sub-entry opens the page with its filter on.
     @ViewBuilder
-    private func pageRow(_ title: String, icon: String, tag: SidebarItem, subEntries: [SidebarSubEntry], needsYou: Bool = false,
+    private func pageRow(_ title: String, icon: String, tag: SidebarItem, subEntries: [SidebarSubEntry], needsYou: Bool = false, isRunning: Bool = false,
                          open: @escaping (SidebarSubEntry) -> Void = { _ in }) -> some View {
         let isOpen = Binding(get: { openPages.contains(title) },
                              set: { if $0 { openPages.insert(title) } else { openPages.remove(title) } })
-        SidebarPageRow(title: title, icon: icon, hasSubEntries: !subEntries.isEmpty, isOpen: isOpen, needsYou: needsYou)
+        SidebarPageRow(title: title, icon: icon, hasSubEntries: !subEntries.isEmpty, isOpen: isOpen, needsYou: needsYou,
+                        isRunning: isRunning)
             .listRowInsets(EdgeInsets())
             .tag(tag)
         if isOpen.wrappedValue {
