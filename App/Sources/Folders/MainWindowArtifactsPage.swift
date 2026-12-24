@@ -140,7 +140,7 @@ struct MainWindowArtifactsPage: View {
         }
         .toolbar {
             ToolbarItem {
-                TextField("Find artifacts", text: $find).textFieldStyle(.roundedBorder).frame(width: 132)
+                TextField("Find artifacts", text: $find).mailFindField()
             }
             .paperToolbarBackground()
             ToolbarItem {

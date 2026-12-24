@@ -20,9 +20,7 @@ struct MainWindowMachines: View {
         MainWindowMachineList(filter: filter, find: $find, machine: $machine)
             .toolbar {
                 ToolbarItem {
-                    TextField("Find machines", text: $find)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 132)
+                    TextField("Find machines", text: $find).mailFindField()
                 }
                 .paperToolbarBackground()
                 ToolbarItem {
