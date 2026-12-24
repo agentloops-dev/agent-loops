@@ -302,15 +302,16 @@ struct NeedsYouTiles: View {
     private func tile(_ title: String, _ count: Int) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("\(count)")
-                .font(.system(size: 40, weight: .semibold)) // design-token-ignore font: the one big number of a tile
+                .appText(.title)
+                .fontWeight(.semibold)
                 .monospacedDigit()
                 .foregroundStyle(count == 0 ? Paper.tertiary : (StateTint.warning.color ?? Paper.ink))
             Text(title).appText(.supporting).foregroundStyle(Paper.secondary)
         }
         .padding(Paper.Space.m)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Paper.raised, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Paper.rule))
+        .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.rule))
         .accessibilityElement(children: .combine)
     }
 }

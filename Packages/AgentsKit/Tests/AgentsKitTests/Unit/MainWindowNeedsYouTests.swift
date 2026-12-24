@@ -28,7 +28,7 @@ struct MainWindowNeedsYouTests {
         #expect(counts.map(\.kind) == MainWindowNeedsYou.Kind.allCases)
         #expect(counts.first { $0.kind == .machines }?.count == 2)
         #expect(counts.first { $0.kind == .agentQuestions }?.count == 1)
-        #expect(counts.first { $0.kind == .connectors }?.count == 0)
+        #expect(counts.first { $0.kind == .connectors }?.count == .zero)
     }
 
     @Test func theSidebarRowHidesWhileNothingWaits() {
