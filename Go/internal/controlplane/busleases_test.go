@@ -54,7 +54,7 @@ func TestProducerLeaseHolderSleepsAndAnotherTakesOver(t *testing.T) {
 	busSay[wire.BusPublished](t, p, c, wire.CallBusPublish.Name, wire.BusPublish{Events: []wire.BusEvent{e}})
 	time.Sleep(200 * time.Millisecond)
 	got := told.of(b)
-	if len(got) < 1 || got[0].Event.ID != e.ID || got[0].Event.Poll == nil || *got[0].Event.Poll != poll || len(got[0].Subscriptions) != 0 {
+	if len(got) < 1 || got[0].Event.ID != e.ID || got[0].Event.Poll == nil || *got[0].Event.Poll != poll {
 		t.Fatalf("B was told %+v", got)
 	}
 	if len(told.of(c)) != 0 || len(told.of(a)) != 0 {

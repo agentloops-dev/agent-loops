@@ -31,6 +31,13 @@ func TestBusSealsAnEventsDataToThePersonsOtherMachines(t *testing.T) {
 	}))
 	e := d.raise(wire.EventDraft{Name: "machine.woke", At: wire.DateOf(nowFunc()), Scope: macScope(), Sentence: "woke",
 		Details: map[string]string{"words": "a customer's words"}})
+	// Only a poll's events are published (#10380): queue this one as a poll's.
+	b, _ := busEventOf(&e)
+	poll := "0123456789abcdef0123456789abcdef"
+	b.Poll = &poll
+	d.busMu.Lock()
+	d.busPending = append(d.busPending, busPending{event: b, data: e.Data})
+	d.busMu.Unlock()
 	d.publishBus()
 	mu.Lock()
 	got := sent
@@ -57,28 +64,20 @@ func TestBusSealsAnEventsDataToThePersonsOtherMachines(t *testing.T) {
 	}
 }
 
-// #4825: a delivered event is recorded with its data only when its copy is sealed to this
-// machine and signed by a machine of its lock; otherwise it is recorded envelope only.
+// #4825: a delivered event is given its data only when its copy is sealed to this
+// machine and signed by a machine of its lock; otherwise it has envelope only.
 func TestBusDeliveryOpensOnlyItsOwnSignedCopy(t *testing.T) {
 	d, phone, peer, state := lockedMachine(t)
 	defer d.Shutdown()
 	h1 := memberOf(t, state, "h-1")
 	data := []byte(`{"comment":"ship it"}`)
-	deliver := func(n string, sealed []wire.BusSealedData) *wire.Event {
+	deliver := func(n string, sealed []wire.BusSealedData) json.RawMessage {
 		t.Helper()
 		subject := wire.Ref{Provider: "github", Type: "pr", Topic: "alexec/agents", ID: n}
 		bus := wire.BusEvent{Specversion: "1.0", ID: subject.String() + "@pr.commented", Type: "pr.commented",
 			Provider: "github", Topic: "alexec/agents", Subject: &subject, Source: "github:alexec/agents",
 			Time: "2026-11-11T17:02:11Z", Producer: "agents:machine:#h-2", Sealed: sealed}
-		raw, _ := json.Marshal(wire.BusDelivery{Event: bus, Subscriptions: []string{"w1"}})
-		d.Told(wire.NotifyBusDeliver.Name, raw)
-		for _, ev := range d.eventsPage(&wire.EventsListRequest{Limit: 200}).Events {
-			if ev.ID != nil && *ev.ID == bus.ID {
-				return &ev
-			}
-		}
-		t.Fatalf("%s not recorded", bus.ID)
-		return nil
+		return d.openBusDelivery(&bus)
 	}
 	sealFor := func(n string, signer string) []wire.BusSealedData {
 		t.Helper()
@@ -96,22 +95,22 @@ func TestBusDeliveryOpensOnlyItsOwnSignedCopy(t *testing.T) {
 		}
 		return sealed
 	}
-	if e := deliver("1", sealFor("1", "h-2")); string(e.Data) != string(data) {
-		t.Fatalf("h-2's copy: %s", e.Data)
+	if got := deliver("1", sealFor("1", "h-2")); string(got) != string(data) {
+		t.Fatalf("h-2's copy: %s", got)
 	}
-	if e := deliver("2", nil); len(e.Data) != 0 {
-		t.Fatalf("no copy: %s", e.Data)
+	if got := deliver("2", nil); len(got) != 0 {
+		t.Fatalf("no copy: %s", got)
 	}
 	// Made up by a control plane (or a client): sealed to h-1, signed by no machine of the lock.
 	for i, signer := range []string{"stranger", "phone"} {
 		n := []string{"3", "4"}[i]
-		if e := deliver(n, sealFor(n, signer)); len(e.Data) != 0 {
-			t.Fatalf("a copy signed by the %s was taken: %s", signer, e.Data)
+		if got := deliver(n, sealFor(n, signer)); len(got) != 0 {
+			t.Fatalf("a copy signed by the %s was taken: %s", signer, got)
 		}
 	}
 	// Moved from another event.
-	if e := deliver("5", sealFor("1", "h-2")); len(e.Data) != 0 {
-		t.Fatalf("another event's copy was taken: %s", e.Data)
+	if got := deliver("5", sealFor("1", "h-2")); len(got) != 0 {
+		t.Fatalf("another event's copy was taken: %s", got)
 	}
 }
 

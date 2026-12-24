@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -146,83 +145,6 @@ func TestATriggerByTypeProviderAndTopic(t *testing.T) {
 	bare, _ := parseTriggers(m["on"])
 	if triggerMatches(bare[0], &e) {
 		t.Fatal("a bare trigger fired on the bus")
-	}
-}
-
-// A wait by provider and subject is sent as a subscription, wakes on the bus's event for
-// that subject only, and says its ref and that it is a hint. A bare wait does not hear
-// the bus.
-func TestAWaitBySubjectHearsTheBus(t *testing.T) {
-	t.Parallel()
-
-	d, _ := start(t, t.TempDir())
-	defer d.Shutdown()
-	a := seeded(t, d, t.TempDir(), nil)
-	var mu sync.Mutex
-	var subs []wire.BusSubscription
-	d.SetControlCapabilities(func() []string { return []string{wire.CapEventsBus1} })
-	d.SetControlAsk(askControl(func(_ context.Context, method string, params any) (json.RawMessage, error) {
-		if method == wire.CallBusSubscribe.Name {
-			mu.Lock()
-			subs = params.(wire.BusSubscribe).Subscriptions
-			mu.Unlock()
-		}
-		return json.RawMessage(`{}`), nil
-	}))
-	m := appClient(t, d, a.ID)
-	m.post("initialize", map[string]any{}, 1)
-	answered := make(chan string, 1)
-	go func() {
-		text, _ := m.tool(2, "wait_for_event", map[string]any{"type": "server.offline", "provider": "agents",
-			"subject": "agents:server:elsewhere#ci", "until_minutes": 10})
-		answered <- text
-	}()
-	waitFor(t, "the wait on the record", func() bool { return d.Store.Agent(a.ID).EventWait != nil })
-	waitFor(t, "the subscription sent", func() bool {
-		mu.Lock()
-		defer mu.Unlock()
-		return len(subs) == 1 && subs[0].Type != nil && *subs[0].Type == "server.offline" && subs[0].Subject != nil &&
-			subs[0].Subject.String() == "agents:server:elsewhere#ci"
-	})
-	mu.Lock()
-	subID := subs[0].ID
-	mu.Unlock()
-	deliver := func(id string) {
-		subject, _ := wire.ParseRef("agents:server:elsewhere#" + id)
-		bus := wire.BusEvent{Specversion: "1.0", ID: subject.String() + "@server.offline/1", Type: "server.offline", Provider: "agents",
-			Topic: "elsewhere", Subject: &subject, Source: "agents:elsewhere", Time: "2026-11-11T17:02:11Z", Producer: "agents:machine:#elsewhere"}
-		raw, _ := json.Marshal(wire.BusDelivery{Event: bus, Subscriptions: []string{subID}})
-		d.Told(wire.NotifyBusDeliver.Name, raw)
-	}
-	deliver("cd")
-	if w := d.Store.Agent(a.ID).EventWait; w == nil || w.Ending != nil {
-		t.Fatal("woken by another subject")
-	}
-	deliver("ci")
-	text := <-answered
-	if !strings.HasPrefix(text, "server.offline happened at ") || !strings.Contains(text, "Its ref is agents:server:elsewhere#ci@server.offline/1") ||
-		!strings.Contains(text, "An event is a hint") {
-		t.Fatal(text)
-	}
-	waitFor(t, "the subscription gone", func() bool {
-		mu.Lock()
-		defer mu.Unlock()
-		return len(subs) == 0
-	})
-
-	// A bare wait on the same type hears this machine only.
-	go func() {
-		text, _ := m.tool(3, "wait_for_event", map[string]any{"events": "server.*", "until_minutes": 10})
-		answered <- text
-	}()
-	waitFor(t, "the bare wait", func() bool { return d.Store.Agent(a.ID).EventWait != nil })
-	deliver("ci2")
-	if w := d.Store.Agent(a.ID).EventWait; w == nil || w.Ending != nil {
-		t.Fatal("a bare wait heard the bus")
-	}
-	d.raise(wire.EventDraft{Name: "server.offline", At: now(), Scope: macScope(), Sentence: "ci went offline.", Details: map[string]string{"server": "ci"}})
-	if text := <-answered; !strings.HasPrefix(text, "server.offline happened at ") {
-		t.Fatal(text)
 	}
 }
 

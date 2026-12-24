@@ -450,8 +450,8 @@ Every machine puts the events it records on its person's bus, on the control pla
 spec `specs/4724-event-bus/spec.md`, "The bus"). The Mac download runs the same code on the
 Mac's own control plane.
 
-- **Publish.** About a second after an event is new, the machine sends its envelope
-  (`bus/publish`, at most 100 at a time): the id, type, provider, topic, subject, source,
+- **Publish.** About a second after a poll that the machine holds makes a new event, it sends
+  the envelope (`bus/publish`; other events stay in its own log since #10380; at most 100 at a time): the id, type, provider, topic, subject, source,
   time and producer. Never the details, and never `data` in clear: the control plane reads
   only refs, names and times.
 - **Sealed data (#4825).** The machine seals `data` (at most 256 KB) with HPKE to each other
@@ -480,13 +480,12 @@ Mac's own control plane.
   out. Each entry from the old bus log is marked `older`, and the web page says "old log" on
   its row. Nothing is dropped: an envelope in `v1/bus/` shows until the sweep deletes it. It
   has the same narrowing, page size and `next` as `bus/log`, and gives no data.
-- **Deliver.** A machine says its subscriptions (`bus/subscribe`: `provider`, `type`, a name
-  or `noun.*`, `topics` and `subject`) to the copy that holds it, again after each connect
-  and a short time after each change. `wait_for_event` and a workflow's `on:` make them
-  ([Subscribe by provider, topic and subject](#subscribe-by-provider-topic-and-subject)).
-  A new event goes at once (`bus/deliver`) to each other machine of the person with a
-  subscription that matches it. That machine records it in its own log once (an id it
-  already has is dropped) and never publishes it again.
+- **Deliver.** A new event of a poll goes at once (`bus/deliver`) to each other machine of the
+  person that stands by on that poll (producer leases, below). That machine records it in its
+  own log once (an id it already has is dropped) and never publishes it again. There is no
+  `bus/subscribe` (#10380): a machine no longer says its subscriptions, and a call from an old
+  machine fails. A wait or a workflow trigger on a project's topic hears its events through
+  the project event log (`bus/project/subscribe`).
 - **Producer leases (#4731).** Only one of a person's machines polls each server's poll: a
   folder's project, the server's name, the event and its filters, hashed (`poll` on the
   envelope), so the same on every machine. Before each poll the machine asks for the poll's

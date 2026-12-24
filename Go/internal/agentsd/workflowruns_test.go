@@ -105,30 +105,10 @@ func TestDiskRecoveryRunsOnceLocallyWithoutTheControlPlane(t *testing.T) {
 		return strings.Contains(strings.Join(names(d), " "), "workflow.completed")
 	})
 	d.checkDisk()
-	// A later health delivery must not start the local recovery path.
+	// A later health delivery is no poll this machine stands by on: it starts nothing.
 	d.toldBusDelivery(mustRaw(wire.BusDelivery{
-		Event:         wire.BusEvent{ID: "disk-health/reconnect", Type: diskLowEvent, Provider: "agents", Producer: "control plane"},
-		Subscriptions: []string{"workflow:old-disk-recovery"},
+		Event: wire.BusEvent{ID: "disk-health/reconnect", Type: diskLowEvent, Provider: "agents", Producer: "control plane"},
 	}))
-	found := false
-	events := d.eventsPage(&wire.EventsListRequest{})
-	for _, event := range events.Events {
-		if event.ID == nil || *event.ID != "disk-health/reconnect" {
-			continue
-		}
-		found = true
-		d.workflowMu.Lock()
-		file := d.fileLocked(dir, diskRecoveryWorkflow)
-		_, starts := d.workflowFireForEventLocked(dir, diskRecoveryWorkflow, file, event, nil, false)
-		d.workflowMu.Unlock()
-		if starts {
-			t.Fatal("the health report can start disk recovery")
-		}
-		break
-	}
-	if !found {
-		t.Fatal("the later health report was not recorded")
-	}
 	if runs := strings.Count(strings.Join(names(d), " "), "workflow.ran"); runs != 1 {
 		t.Fatalf("disk recovery started %d times", runs)
 	}

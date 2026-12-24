@@ -87,7 +87,7 @@ func TestAWaitStandsByWhileAnotherMachinePollsAndTakesOverFromNow(t *testing.T) 
 	bus := wire.BusEvent{Specversion: "1.0", ID: subject.String() + "@pr.merged", Type: "pr.merged", Provider: "github",
 		Topic: "alexec/agents", Subject: &subject, Source: "github:alexec/agents", Time: "2026-11-11T17:02:11Z",
 		Producer: "agents:machine:#linux-b", Poll: &poll}
-	raw, _ := json.Marshal(wire.BusDelivery{Event: bus, Subscriptions: []string{}})
+	raw, _ := json.Marshal(wire.BusDelivery{Event: bus})
 	d.Told(wire.NotifyBusDeliver.Name, raw)
 	d.Told(wire.NotifyBusDeliver.Name, raw)
 	awaitLeaseTestAnswer(t, answered, "the wait was never answered")

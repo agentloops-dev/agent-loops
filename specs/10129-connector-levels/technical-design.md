@@ -428,6 +428,14 @@ variable or flag to remove. It is always on, and `AGENTS_CONTROL_EVENT_KAFKA_*` 
 | Stored log (`v1/bus/<bus>/log` and `ids`) | The Events page (`bus/log`) and dedupe. | Keep every record readable until the hourly sweep ages it out (90 days, count or 1 GiB). Do not delete a record because its method is gone. | The Events page reads the project event log. The old records stay readable through `bus/log` until age-out. Then delete the empty prefix. |
 | Sealed copies (`busdata.go`) | Data sent to a machine of the person. | Sealed copies are in the stored log and age out with it. | Payload protection (see "Payload protection"). |
 
+Progress (#10380, 2026-12-23): `bus/subscribe`, the subscription delivery and the publishing of
+machine events are removed. A machine event stays on its own log. What the control plane still
+publishes and delivers is the events of a poll that a machine holds, to the machines that stand
+by on it (`bus/lease`, `bus/want`, `bus/publish`, `bus/deliver`). Its removal is #10420, and
+`bus/log`, the sweep and the `v1/bus/` prefix go in #10421 after the last record has aged out.
+Counts before cutover: subscriptions were never stored; an old machine's `bus/subscribe` now
+fails and the machine logs it. No record was deleted.
+
 Order: (1) move the project waits, poll leases and wanted polls off `eventBus` (#10378); (2) move
 the Events page to the project event log on the Mac, the web and the Remote (#10379); (3) after
 #10236 retires user workflow triggers (#10380), remove the publisher, dispatcher and the
