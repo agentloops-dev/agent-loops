@@ -89,7 +89,7 @@ func (s *Service) eventLog(ctx context.Context, person string, admin bool, q wir
 	if !ok {
 		return wire.EventLogPage{}, fail(invalidParams, "That place in the event log is not one this control plane gave.")
 	}
-	match := wire.BusSubscription{ID: "events/log", Provider: q.Provider, Type: q.Type}
+	match := eventMatch{Provider: q.Provider, Type: q.Type}
 	if q.Topic != nil && *q.Topic != "" {
 		match.Topics = []string{strings.ToLower(*q.Topic)}
 	}
@@ -162,7 +162,7 @@ func (s *Service) eventLog(ctx context.Context, person string, admin bool, q wir
 // readProjectEventLog reads, from each partition, the newest events below the cursor that
 // the caller may see and that pass the filter, at most limit from each. It answers the
 // events, and for each partition the bound it has read down to: 0 for the partition's start.
-func (s *Service) readProjectEventLog(ctx context.Context, person string, admin bool, cursor *eventLogCursor, limit int, match wire.BusSubscription) ([]eventLogEntry, [projectEventPartitions]int64, error) {
+func (s *Service) readProjectEventLog(ctx context.Context, person string, admin bool, cursor *eventLogCursor, limit int, match eventMatch) ([]eventLogEntry, [projectEventPartitions]int64, error) {
 	var scanned [projectEventPartitions]int64
 	if !s.cfg.ProjectEvents {
 		return nil, scanned, nil
@@ -195,7 +195,7 @@ func (s *Service) readProjectEventLog(ctx context.Context, person string, admin 
 
 // readEventPartition reads a partition's newest events below bound, and answers the bound it
 // has read down to: 0 when it read to the start.
-func (s *Service) readEventPartition(ctx context.Context, partition int, bound int64, limit int, visible map[string]bool, match wire.BusSubscription) ([]eventLogEntry, int64, error) {
+func (s *Service) readEventPartition(ctx context.Context, partition int, bound int64, limit int, visible map[string]bool, match eventMatch) ([]eventLogEntry, int64, error) {
 	keys, err := s.cfg.Store.List(ctx, projectEventLogDir(partition))
 	if err != nil {
 		return nil, bound, err
@@ -278,7 +278,7 @@ func projectEventEnvelope(record *projectEventRecord) (wire.BusEvent, time.Time,
 // readOldBusLog reads the old bus log's envelopes below before, newest first, at most limit
 // of those that pass the filter, each marked older. It answers the file name it has read
 // down to, and whether it has read the whole log.
-func (s *Service) readOldBusLog(ctx context.Context, person, before string, limit int, match wire.BusSubscription) ([]eventLogEntry, string, bool, error) {
+func (s *Service) readOldBusLog(ctx context.Context, person, before string, limit int, match eventMatch) ([]eventLogEntry, string, bool, error) {
 	log, err := newBusLogReader(ctx, s.cfg.Store, busOf(person), before)
 	if err != nil {
 		return nil, before, false, err

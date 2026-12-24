@@ -9,9 +9,9 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// #4729: a machine publishes each new event it records, envelope only; an event the bus
-// delivers is recorded once, and never published again.
-func TestBusPublishesAndTakesADeliveryOnce(t *testing.T) {
+// #4729, #10380: a machine publishes only what a poll it holds makes; a machine event stays
+// on its own log, and a delivery for no poll it stands by on is not recorded.
+func TestBusPublishesOnlyPollEvents(t *testing.T) {
 	t.Parallel()
 
 	d, _ := start(t, t.TempDir())
@@ -37,33 +37,27 @@ func TestBusPublishesAndTakesADeliveryOnce(t *testing.T) {
 		return out
 	}
 
-	e := d.raise(wire.EventDraft{Name: "machine.woke", At: wire.DateOf(nowFunc()), Scope: macScope(), Sentence: "woke",
+	// A machine event stays on this machine's own log (#10380).
+	d.raise(wire.EventDraft{Name: "machine.woke", At: wire.DateOf(nowFunc()), Scope: macScope(), Sentence: "woke",
 		Details: map[string]string{}})
-	got := took()
-	if len(got) != 1 || e.ID == nil || got[0].ID != *e.ID || got[0].Type != "machine.woke" || got[0].Specversion != "1.0" {
-		t.Fatalf("published %+v for %+v", got, e)
+	if got := took(); len(got) != 0 {
+		t.Fatalf("published %+v", got)
 	}
 
+	// A delivery for no poll this machine stands by on is not recorded.
 	subject := wire.Ref{Provider: "github", Type: "pr", Topic: "alexec/agents", ID: "4702"}
 	bus := wire.BusEvent{Specversion: "1.0", ID: subject.String() + "@pr.merged", Type: "pr.merged", Provider: "github",
 		Topic: "alexec/agents", Subject: &subject, Source: "github:alexec/agents", Time: "2026-11-11T17:02:11Z",
 		Producer: "agents:machine:#linux-b"}
-	raw, _ := json.Marshal(wire.BusDelivery{Event: bus, Subscriptions: []string{"w1"}})
+	raw, _ := json.Marshal(wire.BusDelivery{Event: bus})
 	d.Told(wire.NotifyBusDeliver.Name, raw)
 	d.Told(wire.NotifyBusDeliver.Name, raw)
 	if again := took(); len(again) != 0 {
-		t.Fatalf("a delivered event was published again: %+v", again)
+		t.Fatalf("a delivered event was published: %+v", again)
 	}
-	n := 0
 	for _, ev := range d.eventsPage(&wire.EventsListRequest{Limit: 200}).Events {
 		if ev.ID != nil && *ev.ID == bus.ID {
-			n++
-			if ev.Producer == nil || *ev.Producer != bus.Producer || ev.Details["subject"] != subject.String() {
-				t.Fatalf("%+v", ev)
-			}
+			t.Fatalf("an event of no poll here was recorded: %+v", ev)
 		}
-	}
-	if n != 1 {
-		t.Fatalf("the delivered event is in the log %d times", n)
 	}
 }
