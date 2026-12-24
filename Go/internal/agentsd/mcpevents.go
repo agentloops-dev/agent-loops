@@ -73,8 +73,6 @@ type mcpSubscription struct {
 	waitIDs []wire.UUID
 	// archives is whether Archive a session when its pull request merges holds it (#2886).
 	archives bool
-	// wants are the polls other machines of the person want of it (#8311, bus/wanted).
-	wants  []string
 	pool   string
 	source eventServer
 	// fingerprint is what a stopped subscription waits to see change: the event as the
@@ -82,9 +80,9 @@ type mcpSubscription struct {
 	fingerprint string
 }
 
-// archiveOnly polls can wait longer. Workflows and remote wants may be time-sensitive.
+// archiveOnly polls can wait longer. Workflows and waits may be time-sensitive.
 func (s *mcpSubscription) archiveOnly() bool {
-	return s.archives && len(s.waits) == 0 && len(s.workflows) == 0 && len(s.wants) == 0
+	return s.archives && len(s.waits) == 0 && len(s.workflows) == 0
 }
 
 // mcpLine is one line under a trigger: a subscription's, or a fixed one saying why there
@@ -255,10 +253,6 @@ type mcpEventsBook struct {
 	// mcpSleep is how a poll waits: false when it was stopped first. A test hands in a
 	// quicker one.
 	mcpSleep func(ctx context.Context, d time.Duration) bool
-	// mcpLeases is which polls this machine holds, and stands by on (#4731).
-	mcpLeases mcpLeaseBook
-	// mcpWanted is what the person's other machines want polled (#8311).
-	mcpWanted mcpWantedBook
 }
 
 func (d *Daemon) mcpEventsPath() string { return filepath.Join(d.Store.Loc.Root, "mcp-events.json") }
@@ -352,9 +346,6 @@ func (d *Daemon) stopMCPEvents() {
 	d.mcpEvStarted = false
 	d.mcpEvStop()
 	d.mcpEvMu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	d.releaseProducerLeases(ctx)
-	cancel()
 	d.mcpEvMu.Lock()
 	for _, cancel := range d.mcpCancels {
 		cancel()
@@ -715,7 +706,6 @@ func (d *Daemon) reconcileMCPEvents(ctx context.Context) {
 		return resolved[folder]
 	}
 	d.addMCPWaits(wanted, serversOf)
-	d.addMCPWanted(wanted, serversOf)
 	d.addMergeArchives(wanted, serversOf)
 	addWorkflowDigestsToMCPFingerprints(hearing, wanted)
 	if ctx.Err() != nil {
@@ -1081,7 +1071,6 @@ func (d *Daemon) applyMCPSubscriptionsLocked(ctx context.Context, wanted map[str
 		delete(d.mcpLives, id)
 		delete(d.mcpTold, id)
 		delete(d.mcpAliveAt, id)
-		d.mcpLetGo(id)
 		log.Printf("mcp events: %s %s unsubscribed (key %s)", gone.server, gone.event, gone.key)
 	}
 	ids := make([]string, 0, len(wanted))
@@ -1118,9 +1107,6 @@ func (d *Daemon) applyMCPSubscriptionsLocked(ctx context.Context, wanted map[str
 		}
 		if s.archives {
 			holders = append(holders, "archive when merged")
-		}
-		if len(s.wants) > 0 {
-			holders = append(holders, "other machines")
 		}
 		log.Printf("mcp events: %s %s subscribed for %s (key %s)", s.server, s.event, strings.Join(holders, ", "), s.key)
 		subCtx, cancel := context.WithCancel(ctx)
@@ -1163,27 +1149,12 @@ func (d *Daemon) runMCPSubscription(ctx context.Context, id string) {
 		if s == nil {
 			return
 		}
-		if d.mcpInRelay(id) {
-			// Its server wants a sign-in here: another machine polls for it (#8311).
-			if d.mcpRelayTurn(ctx, s) {
-				return
-			}
-			continue
-		}
-		if !d.mcpMayPoll(ctx, s) {
-			if !d.mcpStandBy(ctx, id) {
-				return
-			}
-			continue
-		}
 		wait, failed, gone := d.pollMCPPages(ctx, id, s)
 		if gone {
 			return
 		}
 		if failed == nil {
 			failures = 0
-			// Its own poll works again: no other machine is asked for it now (#8311).
-			d.mcpLetRelayGo(id)
 			d.setMCPLive(id, mcpLive{state: wire.MCPTriggerStatusStateActive})
 		} else {
 			var stop bool
@@ -1193,30 +1164,10 @@ func (d *Daemon) runMCPSubscription(ctx context.Context, id string) {
 			}
 		}
 		d.setMCPNextPoll(id, wait)
-		if !d.mcpWaitHolding(ctx, id, wait) {
+		if !d.mcpSleep(ctx, wait) {
 			return
 		}
 	}
-}
-
-// mcpStandBy is one turn of a subscription that another machine polls: the bus brings what
-// it finds (#4731). Its cursor goes, so a poll here, when the lease comes back, starts from
-// now: no backfill (#4726). False when ctx ended in the sleep, or before: an unsubscribe
-// cancels ctx under mcpEvMu, and a subscription that came back with the same id keeps its
-// cursor (#5742).
-func (d *Daemon) mcpStandBy(ctx context.Context, id string) bool {
-	d.mcpEvMu.Lock()
-	if ctx.Err() != nil {
-		d.mcpEvMu.Unlock()
-		return false
-	}
-	if r := d.mcpRecordsLocked().Subscriptions[id]; r != nil && r.Cursor != nil {
-		r.Cursor, r.PreviousCursor = nil, nil
-		d.mcpUnsaved = true
-	}
-	d.mcpEvMu.Unlock()
-	d.setMCPLive(id, mcpLive{state: wire.MCPTriggerStatusStateActive})
-	return d.mcpSleep(ctx, mcpStandbyPace)
 }
 
 // pollMCPPages polls the subscription s, at most mcpPageLimit pages, and delivers what it
@@ -1296,11 +1247,6 @@ const mcpSignInPatience = 5
 func (d *Daemon) mcpPollFailed(id string, s *mcpSubscription, failed *mcpEventsError, failures int, wait time.Duration) (time.Duration, int, bool) {
 	switch failed.kind {
 	case "transport", "timedOut", "needsSignIn":
-		if failed.kind == "needsSignIn" && d.mcpEnterRelay(s) {
-			// Another machine of the person may poll it (#8311): no backoff, no stop here.
-			d.mcpConns.drop(s.pool)
-			return 0, 0, false
-		}
 		failures++
 		if failed.kind == "needsSignIn" && failures >= mcpSignInPatience {
 			// A sign-in that stays missing is not a moment's trouble (#8238): the waits on
@@ -1429,7 +1375,6 @@ func (d *Daemon) stopMCP(id string, s *mcpSubscription, code wire.MCPTriggerFail
 		stoppedWaits: append([]wire.UUID(nil), s.waitIDs...),
 		failure:      &wire.MCPTriggerFailure{Code: code, Message: message, Since: now()}})
 	log.Printf("mcp events: %s %s stopped (%s)", s.server, s.event, code)
-	d.mcpLetGo(id)
 	d.endWaitsOnStoppedServers(s)
 }
 

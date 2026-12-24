@@ -539,10 +539,7 @@ func (d *Daemon) raiseAs(draft *wire.EventDraft, actor *wire.AuditActor) wire.Ev
 // raiseEnveloped is raiseAs for a server's event, with what its server said of its
 // envelope (#4728); nil for the app's own.
 func (d *Daemon) raiseEnveloped(draft *wire.EventDraft, actor *wire.AuditActor, server *serverEnvelope) wire.Event {
-	e, publish := d.logEvent(*draft, actor, server)
-	if publish {
-		d.publishSoon(e)
-	}
+	e := d.logEvent(*draft, actor, server)
 	d.noteSecretRead(&e)
 	d.tellEvents(&e)
 	d.matchWaits(&e)
@@ -556,8 +553,8 @@ func (d *Daemon) raiseEnveloped(draft *wire.EventDraft, actor *wire.AuditActor, 
 
 // logEvent is raiseEnveloped's first half: the event (or a repeat of the last one) written
 // to events.jsonl under eventMu. Nothing has heard it yet: matchWaits runs after, with no
-// lock held. It says whether the event goes to the bus.
-func (d *Daemon) logEvent(draft wire.EventDraft, actor *wire.AuditActor, server *serverEnvelope) (wire.Event, bool) { //nolint:gocritic // hugeParam: the body changes its own copy
+// lock held.
+func (d *Daemon) logEvent(draft wire.EventDraft, actor *wire.AuditActor, server *serverEnvelope) wire.Event { //nolint:gocritic // hugeParam: the body changes its own copy
 	if draft.Details == nil {
 		draft.Details = map[string]string{}
 	}
@@ -568,7 +565,6 @@ func (d *Daemon) logEvent(draft wire.EventDraft, actor *wire.AuditActor, server 
 	d.eventMu.Lock()
 	t := nowFunc()
 	var e wire.Event
-	publish := false
 	if n := len(d.eventList); n > 0 && d.isRepeat(&draft, actor, d.eventList[n-1], t) {
 		last := &d.eventList[n-1]
 		last.Count++
@@ -594,15 +590,12 @@ func (d *Daemon) logEvent(draft wire.EventDraft, actor *wire.AuditActor, server 
 		}
 		d.eventList = append(d.eventList, e)
 		d.appendEventLocked(eventLine{Event: &e})
-		if server == nil || server.bus == nil {
-			publish = true
-		}
 		if len(d.eventList) > eventMaximum+eventCapMargin {
 			d.pruneEventsLocked()
 		}
 	}
 	d.eventMu.Unlock()
-	return e, publish
+	return e
 }
 
 func (d *Daemon) isRepeat(draft *wire.EventDraft, actor *wire.AuditActor, last wire.Event, t time.Time) bool { //nolint:gocritic // hugeParam: the body takes the address of its own copy
@@ -1044,4 +1037,19 @@ func (d *Daemon) registerEvents() {
 		return d.raiseAs(&wire.EventDraft{Name: name, At: now(), Scope: macScope(), Sentence: sentence,
 			Details: map[string]string{"server": server}}, c.actor()), nil
 	})
+}
+
+// busSeenScan is how far back an event's id is looked for in this machine's log.
+const busSeenScan = 2_000
+
+// hasEventID says this machine's log has an event with that id among its newest.
+func (d *Daemon) hasEventID(id string) bool {
+	d.eventMu.Lock()
+	defer d.eventMu.Unlock()
+	for i := len(d.eventList) - 1; i >= 0 && i >= len(d.eventList)-busSeenScan; i-- {
+		if got := d.eventList[i].ID; got != nil && *got == id {
+			return true
+		}
+	}
+	return false
 }

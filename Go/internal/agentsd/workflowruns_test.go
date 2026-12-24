@@ -105,10 +105,6 @@ func TestDiskRecoveryRunsOnceLocallyWithoutTheControlPlane(t *testing.T) {
 		return strings.Contains(strings.Join(names(d), " "), "workflow.completed")
 	})
 	d.checkDisk()
-	// A later health delivery is no poll this machine stands by on: it starts nothing.
-	d.toldBusDelivery(mustRaw(wire.BusDelivery{
-		Event: wire.BusEvent{ID: "disk-health/reconnect", Type: diskLowEvent, Provider: "agents", Producer: "control plane"},
-	}))
 	if runs := strings.Count(strings.Join(names(d), " "), "workflow.ran"); runs != 1 {
 		t.Fatalf("disk recovery started %d times", runs)
 	}

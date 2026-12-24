@@ -132,7 +132,7 @@ func (tr *eventWaitTrace) seed(d *Daemon) {
 }
 
 func (tr *eventWaitTrace) raise(d *Daemon) wire.Event {
-	e, _ := d.logEvent(wire.EventDraft{Name: "machine.woke", At: now(), Scope: macScope(), Sentence: "woke",
+	e := d.logEvent(wire.EventDraft{Name: "machine.woke", At: now(), Scope: macScope(), Sentence: "woke",
 		Details: map[string]string{}}, nil, nil)
 	tr.record(d, "Raise")
 	return e
