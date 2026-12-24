@@ -30,7 +30,7 @@ import { WorkNext } from "./WorkNext";
 import { WorkDeploysPage } from "./WorkDeploysPage";
 import { DocPage, DocsList } from "./Docs";
 import { ArtifactsPage } from "./ArtifactsPage";
-import { ConversationPage, MessagesList } from "./Messages";
+import { MessagesMail } from "./Messages";
 import { MachinePage } from "./MachinePage";
 import { runningLineOf } from "../model/machineSessions";
 import { machineNeed, machineNeedLine } from "./OfflineStrip";
@@ -327,9 +327,7 @@ export function PageView({ store, page, down, section = sectionOfPage(page) }: {
           ? <DocPage key={route.value.item} store={store} docRef={route.value.item} />
           : <DocsList store={store} />)
         : page.draw.kind === "artifacts" ? <ArtifactsPage store={store} />
-        : page.draw.kind === "messages" ? (route.value.item
-          ? <ConversationPage key={route.value.item} store={store} conversationKey={route.value.item} />
-          : <MessagesList store={store} />) : null}
+        : page.draw.kind === "messages" ? <MessagesMail store={store} picked={route.value.item} /> : null}
     </Framed>
   );
 }
