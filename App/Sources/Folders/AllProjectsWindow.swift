@@ -82,7 +82,6 @@ struct AllProjectsWindow: View {
     @SceneStorage("allProjectsWindow.pick") private var storedPick = ""
     /// The project filter, kept with the window.
     @SceneStorage("allProjectsWindow.filter") private var storedFilter = ""
-    @State private var query = ""
     /// The toolbar's project filter (#10009): the project it named, always one (#10223). Shared by
     /// every page and kept when the page changes; a chat hides it. Nil until a project is known.
     @State private var projectFilter: ProjectWindowKey?
@@ -176,7 +175,7 @@ struct AllProjectsWindow: View {
 
     private var sidebar: some View {
         AllProjectsSidebarList(pick: $windowState.pick, groups: groups, artifactsCompeting: artifactsCompeting,
-                               query: query, newSession: newSession,
+                               newSession: newSession,
                                messages: activeFilter.map { model.messagesList(for: model.workProject(of: $0)) })
     }
 
@@ -184,7 +183,6 @@ struct AllProjectsWindow: View {
     private var framed: some View {
         NavigationSplitView {
             sidebar
-                .searchable(text: $query, placement: .sidebar, prompt: Text("Search"))
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 380)
         } detail: {
             detail
@@ -590,7 +588,6 @@ private struct AllProjectsSidebarList: View {
     /// Every project in the main window, one in a project window (#10010).
     let groups: [SidebarProjects.Group]
     let artifactsCompeting: Bool
-    let query: String
     let newSession: () -> Void
     /// The project's Messages, for the unread dot on the Messages row (#10398).
     let messages: MessagesListState?
@@ -612,14 +609,26 @@ private struct AllProjectsSidebarList: View {
 
     var body: some View {
         let labels = AllProjectsSidebar.labels(groups) { model.projectWindowName(ProjectWindowKey($0.main)) }
-        let list = SessionsRailList(AllProjectsSidebar.folders(groups), labels: labels, in: model.work,
-                                    query: query.trimmingCharacters(in: .whitespacesAndNewlines))
+        let list = SessionsRailList(AllProjectsSidebar.folders(groups), labels: labels, in: model.work)
         List(selection: $pick) {
             Button(action: newSession) {
                 PaperRow(AllProjectsSidebar.newSession) {
                     PaperRowIcon(icon: "square.and.pencil")
                 } trailing: {
                     EmptyView()
+                }
+            }
+            .paperRowButton()
+            .listRowInsets(EdgeInsets())
+            .selectionDisabled()
+            // Search (#10463): opens the command menu, as ⌘K does, in place of a search field.
+            Button(action: openCommandMenu) {
+                PaperRow(AllProjectsSidebar.search) {
+                    PaperRowIcon(icon: "magnifyingglass")
+                } trailing: {
+                    Text(MenuKeys.commandMenu.glyphs)
+                        .appText(.fine)
+                        .foregroundStyle(Paper.tertiary)
                 }
             }
             .paperRowButton()
@@ -705,9 +714,21 @@ private struct AllProjectsSidebarList: View {
         .background(Paper.sidebar)
         .environment(\.paperSessionList, true)
         .environment(\.sidebarPicks, SidebarPicks(items: Set([pick].compactMap { $0 })))
-        .paperRowMatch(query)
         .paperRowDots()
         .background { SidebarHighlightOff() }
+    }
+
+    /// Go ▸ Command Menu… (⌘K, #4787): its menu item pressed, so it opens with the same actions.
+    private func openCommandMenu() {
+        guard let go = NSApp.mainMenu?.items.compactMap(\.submenu).first(where: { menu in
+            menu.items.contains { $0.title == CommandMenuWords.menuItem }
+        }), let item = go.items.first(where: { $0.title == CommandMenuWords.menuItem }) else { return }
+        // As opening the menu does: SwiftUI brings a menu's items up to date only then, so a Go menu
+        // never opened would still be off.
+        go.delegate?.menuNeedsUpdate?(go)
+        go.update()
+        guard item.isEnabled else { return }
+        go.performActionForItem(at: go.index(of: item))
     }
 
     /// Every project's workflows (#10401): a failed one marks the Workflows row orange, a running one accent.
