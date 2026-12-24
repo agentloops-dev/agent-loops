@@ -47,6 +47,7 @@ struct MainWindowWorkflowsTests {
         #expect(filtered.map(\.name) == ["Nightly review"])
         let all = MainWindowWorkflows.rows(projects, yours: yours, filter: nil)
         #expect(all.first { $0.name == "Standup" }?.project == nil)
+        #expect(all.first { $0.name == "Standup" }?.state == MainWindowWorkflows.retired)
         #expect(all.count == 4)
     }
 

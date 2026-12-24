@@ -128,6 +128,8 @@ type workflowBook struct {
 	workflowStarting map[wire.UUID]bool // runs whose agent has not returned from startFor
 	workflowRecsBad  bool
 	workflowFiles    map[string]map[string]*workflowFile // folder → id → file
+	// retiredReported is whether this run said which user workflows are inactive (#10236).
+	retiredReported bool // under workflowMu
 	// workflowTold is the digest each watched folder's workflows were last told with
 	// (folder → id → digest). The folder watch compares against it, not workflowFiles:
 	// every reader scans workflowFiles afresh, so a file that arrived just before a
@@ -320,22 +322,16 @@ func (d *Daemon) scanLocked() {
 	// A trigger on a file event watches its paths from when it is read (#3795).
 	defer d.kickFileWatches()
 	files := map[string]map[string]*workflowFile{}
-	d.ensureReadyMadeUserWorkflowsLocked()
 	home := d.personalHome()
 	if home != "" {
-		retireReadyMadeSkill(home, retiredNewAppSkill, madeReadyMadeSkills(home)[retiredNewAppSkill], retiredNewAppSkillDigests)
 		scanUserWorkflowFiles(home, files)
+		d.reportRetiredLocked(files[home])
 	}
 	for _, folder := range d.folderPaths() {
 		if folder == home {
 			continue // The home workflows were read above with user scope.
 		}
-		retireReadyMadeSkill(folder, retiredNewAppSkill, "", retiredNewAppSkillDigests)
 		scanFolderWorkflowFiles(folder, files)
-		if home == "" || !pushesToForge(folder) {
-			continue
-		}
-		d.scanSharedUserWorkflowsLocked(folder, home, files)
 	}
 	d.workflowFiles = files
 	// A server's event a workflow names, or no longer does (#383).
@@ -344,24 +340,34 @@ func (d *Daemon) scanLocked() {
 	d.kickFolderWatches()
 	// A workflow made here can earn the first workflow (#984).
 	defer d.checkAchievementsSoon()
-	d.scanFirstApprovalsLocked(home, files)
+	d.scanFirstApprovalsLocked(files)
 }
 
-// scanUserWorkflowFiles reads the user's own workflows into files[home].
+// scanUserWorkflowFiles reads the user's own workflows into files[home], only to report them
+// as inactive (#10236): a user workflow never runs, is never shown in a folder, and its file
+// stays as it is. A project's workflow is its own file in the project's folder.
 func scanUserWorkflowFiles(home string, files map[string]map[string]*workflowFile) {
 	for _, id := range workflowIDs(home) {
 		path, _ := workflowPath(home, id)
 		text, digest, why := readWorkflowFile(path)
 		f := workflowFileOf(home, id, text, digest, why)
-		if slices.Contains(retiredReadyMade, id) {
-			f.wf.Enabled = new(false)
-		}
+		f.wf.Enabled = new(false)
 		f.sourceFolder, f.scope = home, "user"
 		if files[home] == nil {
 			files[home] = map[string]*workflowFile{}
 		}
 		files[home][id] = f
 	}
+}
+
+// reportRetiredLocked says once which user workflow definitions are inactive (#10236). Their
+// files stay as they are, and nothing imports them: the project's own workflows are the way on.
+func (d *Daemon) reportRetiredLocked(user map[string]*workflowFile) {
+	if d.retiredReported || len(user) == 0 {
+		return
+	}
+	d.retiredReported = true
+	log.Printf("workflows: %d user workflow(s) are retired and inactive, and their files are left as they are: %s", len(user), strings.Join(sortedKeys(user), ", "))
 }
 
 // scanFolderWorkflowFiles reads a folder's own workflows into files[folder].
@@ -381,30 +387,9 @@ func scanFolderWorkflowFiles(folder string, files map[string]map[string]*workflo
 	}
 }
 
-// scanSharedUserWorkflowsLocked shows each user workflow in a folder that pushes to a
-// forge, when the folder has no workflow of the same id.
-func (d *Daemon) scanSharedUserWorkflowsLocked(folder, home string, files map[string]map[string]*workflowFile) {
-	for _, id := range workflowIDs(home) {
-		if files[folder][id] != nil || files[home][id] == nil || slices.Contains(retiredReadyMade, id) {
-			continue
-		}
-		user := *files[home][id]
-		user.scope = "user"
-		user.wf.Folder = store.FolderURL(folder)
-		state := d.stateLocked(folder, id, false)
-		enabled := state != nil && state.UserEnabled != nil && *state.UserEnabled
-		user.wf.Enabled = &enabled
-		if state != nil && state.UserArchived {
-			archived := true
-			user.wf.Archived = &archived
-		}
-		files[folder][id] = &user
-	}
-}
-
-// scanFirstApprovalsLocked approves every file as it stands on the first start, adopts the
-// shared workflows, and approves the ready-made user workflows.
-func (d *Daemon) scanFirstApprovalsLocked(home string, files map[string]map[string]*workflowFile) {
+// scanFirstApprovalsLocked approves every file as it stands on the first start and adopts the
+// shared workflows. A user workflow is never approved (#10236).
+func (d *Daemon) scanFirstApprovalsLocked(files map[string]map[string]*workflowFile) {
 	r := d.recordsLocked()
 	if r.ApprovalsBegan == nil && !d.workflowRecsBad {
 		t := now()
@@ -415,14 +400,6 @@ func (d *Daemon) scanFirstApprovalsLocked(home string, files map[string]map[stri
 		d.saveRecordsLocked(false)
 	}
 	d.adoptSharedWorkflowsLocked(files)
-	if home != "" && !d.workflowRecsBad && (r.UserApprovalsBegan == nil || d.approveReadyMadeLocked(home, files[home])) {
-		if r.UserApprovalsBegan == nil {
-			t := now()
-			r.UserApprovalsBegan = &t
-			d.scanKeepCopiesLocked(home, files[home])
-		}
-		d.saveRecordsLocked(false)
-	}
 }
 
 // scanKeepCopiesLocked approves each readable workflow of a folder as it stands.
@@ -434,38 +411,6 @@ func (d *Daemon) scanKeepCopiesLocked(folder string, ws map[string]*workflowFile
 	}
 }
 
-// approveReadyMadeLocked approves each ready-made user workflow that is, with its skill, the
-// text of the release's pinned commit (#5091), and that was never approved or denied: a first
-// copy. It says whether it approved one. A later version, from a newer pin, waits for the
-// person, as any changed workflow does: what the repository says never keeps an approval.
-func (d *Daemon) approveReadyMadeLocked(home string, files map[string]*workflowFile) bool {
-	set := loadReadyMade(home)
-	if !set.pinned() {
-		return false
-	}
-	changed := false
-	for _, id := range set.ids() {
-		f := files[id]
-		if f == nil || f.digest == "" {
-			continue
-		}
-		workflow, skill := set.text(id)
-		if f.text != workflow || len(f.skills) != 1 || f.skills[0].name != id || f.skills[0].text != skill {
-			continue
-		}
-		st := d.stateLocked(home, id, false)
-		if st != nil && (st.ApprovedDigest != nil || st.DeniedDigest != nil) {
-			continue
-		}
-		if d.canRememberLocked(id, home) != nil || !d.copiesFit(f) {
-			continue
-		}
-		d.keepCopyLocked(d.stateLocked(home, id, true), f)
-		changed = true
-	}
-	return changed
-}
-
 // approvalFolderOf is the folder whose record holds a workflow's approval: a user
 // workflow's is the user's folder, so one approval covers every folder it is shown in.
 func approvalFolderOf(folder string, f *workflowFile) string {
@@ -473,37 +418,6 @@ func approvalFolderOf(folder string, f *workflowFile) string {
 		return f.sourceFolder
 	}
 	return folder
-}
-
-// approvedUserWorkflowsLocked is the user workflows approved as they stand now.
-func (d *Daemon) approvedUserWorkflowsLocked() map[string]bool {
-	home := d.personalHome()
-	out := map[string]bool{}
-	for id, f := range d.workflowFiles[home] {
-		if awaiting, denied := d.approvalOf(home, id, f); awaiting == nil && denied == nil {
-			out[id] = true
-		}
-	}
-	return out
-}
-
-// reapproveUserWorkflowsLocked approves, as they stand after the person's own save in
-// Settings, the user workflows that were approved before it.
-func (d *Daemon) reapproveUserWorkflowsLocked(ids map[string]bool) {
-	home := d.personalHome()
-	changed := false
-	for id := range ids {
-		if f := d.workflowFiles[home][id]; f != nil && f.digest != "" {
-			st := d.stateLocked(home, id, true)
-			if !same(st.ApprovedDigest, &f.digest) {
-				d.keepCopyLocked(st, f)
-				changed = true
-			}
-		}
-	}
-	if changed {
-		d.saveRecordsLocked(false)
-	}
 }
 
 func (d *Daemon) fileLocked(folder, id string) *workflowFile {
@@ -653,15 +567,10 @@ func (d *Daemon) summaryLocked(folder, id string, over map[string]wire.WorkflowL
 	if isLabelled(&f.wf) {
 		d.setBroadcastStatuses(&s, folder, id, *f.wf.To)
 	}
-	if f.scope == "user" {
-		if home := d.personalHome(); home != "" && loadReadyMade(home).has(id) {
-			s.ReadyMadeUpdatedAt, s.NewerReadyMade = readyMadeNotice(home, id, f.text, time.Now())
-		}
-	}
 	st := d.stateLocked(folder, id, false)
-	if f.scope == "user" && folder != d.personalHome() {
-		s.IsEnabled = st != nil && st.UserEnabled != nil && *st.UserEnabled
-		s.IsArchived = st != nil && st.UserArchived
+	if f.scope == "user" {
+		// Inactive for good (#10236): nothing awaits approval, and nothing is next.
+		s.IsEnabled, s.AwaitingApproval, s.DeniedHere = false, nil, nil
 	}
 	if st != nil {
 		d.summaryFromStateLocked(&s, f, st)
@@ -725,6 +634,9 @@ func (d *Daemon) summaryFromStateLocked(s *wire.WorkflowSummary, f *workflowFile
 // did it for this text.
 func summaryOffReason(f *workflowFile, st *workflowState) wire.WorkflowOffReason {
 	reason := wire.WorkflowOffReasonFile
+	if f.scope == "user" {
+		return wire.WorkflowOffReasonRetired
+	}
 	if st != nil && st.OffBy != nil && st.OffDigest != nil && *st.OffDigest == f.digest {
 		reason = wire.WorkflowOffReason(*st.OffBy)
 	}
@@ -765,10 +677,6 @@ func (d *Daemon) summaryNextFiresLocked(s *wire.WorkflowSummary, f *workflowFile
 func (d *Daemon) nextFireLocked(folder, id string, f *workflowFile, over map[string]wire.WorkflowLimit) *wire.Date {
 	st := d.stateLocked(folder, id, false)
 	archived, enabled := isArchived(&f.wf), !isOff(&f.wf)
-	if f.scope == "user" && folder != d.personalHome() {
-		enabled = st != nil && st.UserEnabled != nil && *st.UserEnabled
-		archived = st != nil && st.UserArchived
-	}
 	if _, overLimit := over[folder+"/"+id]; archived || !enabled || overLimit || f.wf.Problem != nil {
 		return nil
 	}
@@ -867,8 +775,8 @@ func (d *Daemon) editWorkflowLocked(folder, id string, byPerson bool, edit func(
 	if f == nil {
 		return noSuchWorkflow(id)
 	}
-	if f.scope == "user" && folder != d.personalHome() {
-		return &Error{Code: wire.FailureNotAllowed, Message: "Edit this workflow in Settings ▸ Agent Configuration ▸ Workflows. Its file belongs to your workflows."}
+	if f.scope == "user" {
+		return retiredUserWorkflow()
 	}
 	path, ok := workflowSourcePath(folder, id, f)
 	if !ok {
@@ -968,55 +876,11 @@ func (d *Daemon) oneWorkflow(folder, id string) (wire.WorkflowSummary, error) {
 	return d.summaryLocked(folder, id, d.ceilingsLocked()), nil
 }
 
-// writeUserWorkflow creates or replaces one file in ~/.agents/workflows.
-func (d *Daemon) writeUserWorkflow(r wire.WorkflowWriteRequest) (wire.WorkflowSummary, error) {
-	home := d.personalHome()
-	if home == "" {
-		return wire.WorkflowSummary{}, &Error{Code: wire.FailureNotAllowed, Message: "User workflows can only be changed in your own workflow folder."}
-	}
-	path, ok := workflowPath(home, r.WorkflowID)
-	if !ok {
-		return wire.WorkflowSummary{}, notInFolder(r.WorkflowID)
-	}
-	if strings.TrimSpace(r.Content) == "" {
-		return wire.WorkflowSummary{}, Invalid("Nothing was written: content must contain the whole workflow file.")
-	}
-	parsed := parseWorkflow(r.Content, r.WorkflowID, home)
-	if p := parsed.Problem; p != nil && p.Unreadable != nil {
-		return wire.WorkflowSummary{}, &Error{Code: wire.FailureWorkflowUnreadable, Message: "The workflow file could not be read: " + p.Unreadable.Value + ". Nothing was written."}
-	}
-	for _, t := range parsed.Triggers {
-		if t.Schedule == nil && !triggerSupported(t) && !isServerEventName(triggerName(t)) {
-			return wire.WorkflowSummary{}, &Error{Code: wire.FailureWorkflowUnreadable, Message: "\"" + triggerName(t) + "\" is not a trigger. Nothing was written."}
-		}
-	}
-	d.workflowMu.Lock()
-	d.scanLocked()
-	// The person's own save approves it, when it was approved as it stood or is new.
-	approved := d.approvedUserWorkflowsLocked()
-	if existing := d.fileLocked(home, r.WorkflowID); existing != nil {
-		if _, _, why := readWorkflowFile(path); why != "" {
-			d.workflowMu.Unlock()
-			return wire.WorkflowSummary{}, &Error{Code: wire.FailureWorkflowUnreadable, Message: why + ". Nothing was written."}
-		}
-	} else {
-		approved[r.WorkflowID] = true
-	}
-	if err := os.MkdirAll(workflowsFolder(home), 0o755); err != nil {
-		d.workflowMu.Unlock()
-		return wire.WorkflowSummary{}, &Error{Code: wire.FailureCouldNotSave, Message: "The workflow folder could not be created: " + err.Error()}
-	}
-	// store-bounds: not a store: the person's own workflow file
-	if err := store.WriteAtomically(path, []byte(r.Content), 0o644); err != nil {
-		d.workflowMu.Unlock()
-		return wire.WorkflowSummary{}, &Error{Code: wire.FailureCouldNotSave, Message: "The workflow was not saved: " + err.Error()}
-	}
-	d.scanLocked()
-	d.reapproveUserWorkflowsLocked(approved)
-	summary := d.summaryLocked(home, r.WorkflowID, d.ceilingsLocked())
-	d.workflowMu.Unlock()
-	d.tellEveryWorkflow()
-	return summary, nil
+// retiredUserWorkflow is the refusal for a change to a user workflow (#10236): it is
+// inactive and its file is left as it is. Move what it does into the project's own
+// .agents/workflows.
+func retiredUserWorkflow() error {
+	return &Error{Code: wire.FailureNotAllowed, Message: "User workflows are retired. They never run and their files stay as they are. Make the workflow in the project's own .agents/workflows instead."}
 }
 
 func strPtr(s string) *string { return &s }
@@ -1036,9 +900,9 @@ func (d *Daemon) enableWorkflow(r wire.WorkflowEnableRequest, by string) (wire.W
 		d.workflowMu.Unlock()
 		return wire.WorkflowSummary{}, err
 	}
-	if r.Enabled && f.scope == "user" && slices.Contains(retiredReadyMade, r.WorkflowID) {
+	if f.scope == "user" {
 		d.workflowMu.Unlock()
-		return wire.WorkflowSummary{}, Invalid("This ready-made workflow was retired.")
+		return wire.WorkflowSummary{}, retiredUserWorkflow()
 	}
 	if r.Enabled && isOff(&f.wf) && !isArchived(&f.wf) {
 		if err := d.enableWorkflowLimitLocked(folder, r.WorkflowID, f); err != nil {
@@ -1046,19 +910,12 @@ func (d *Daemon) enableWorkflow(r wire.WorkflowEnableRequest, by string) (wire.W
 			return wire.WorkflowSummary{}, err
 		}
 	}
-	var err error
-	if f.scope == "user" && folder != d.personalHome() {
-		st := d.stateLocked(folder, r.WorkflowID, true)
-		st.UserEnabled = &r.Enabled
-		f.wf.Enabled = &r.Enabled
-	} else {
-		err = d.editWorkflowLocked(folder, r.WorkflowID, by == "person", func(text string) (string, error) {
-			if r.Enabled {
-				return setFrontMatter("enabled", nil, text)
-			}
-			return setFrontMatter("enabled", strPtr("false"), text)
-		})
-	}
+	err := d.editWorkflowLocked(folder, r.WorkflowID, by == "person", func(text string) (string, error) {
+		if r.Enabled {
+			return setFrontMatter("enabled", nil, text)
+		}
+		return setFrontMatter("enabled", strPtr("false"), text)
+	})
 	if err == nil {
 		st := d.stateLocked(folder, r.WorkflowID, true)
 		if r.Enabled {
@@ -1131,19 +988,8 @@ func (d *Daemon) archiveWorkflow(r wire.WorkflowArchiveRequest, byPerson bool) (
 	var err error
 	if f == nil {
 		err = noSuchWorkflow(r.WorkflowID)
-	} else if f.scope == "user" && folder != d.personalHome() {
-		if err := d.canRememberLocked(r.WorkflowID, folder); err != nil {
-			d.workflowMu.Unlock()
-			return wire.WorkflowSummary{}, err
-		}
-		st := d.stateLocked(folder, r.WorkflowID, true)
-		st.UserArchived = r.Archived
-		if r.Archived {
-			archived := true
-			f.wf.Archived = &archived
-		} else {
-			f.wf.Archived = nil
-		}
+	} else if f.scope == "user" {
+		err = retiredUserWorkflow()
 	} else {
 		err = d.editWorkflowLocked(folder, r.WorkflowID, byPerson, func(text string) (string, error) {
 			if r.Archived {
@@ -1186,21 +1032,15 @@ func (d *Daemon) deleteWorkflow(r wire.WorkflowRequest) error {
 	if f := d.fileLocked(folder, r.WorkflowID); f == nil {
 		d.workflowMu.Unlock()
 		return noSuchWorkflow(r.WorkflowID)
-	} else if f.scope == "user" && folder != d.personalHome() {
+	} else if f.scope == "user" {
 		d.workflowMu.Unlock()
-		return &Error{Code: wire.FailureDeleteRefused, Message: f.wf.Name + " belongs to your workflows. Delete it in Settings ▸ Agent Configuration ▸ Workflows."}
+		return retiredUserWorkflow()
 	}
 	f := d.fileLocked(folder, r.WorkflowID)
 	path, ok := workflowSourcePath(folder, r.WorkflowID, f)
 	if !ok {
 		d.workflowMu.Unlock()
 		return notInFolder(r.WorkflowID)
-	}
-	if folder == d.personalHome() {
-		if err := markReadyMadeRemoved(folder, r.WorkflowID); err != nil {
-			d.workflowMu.Unlock()
-			return &Error{Code: wire.FailureDeleteRefused, Message: "Could not save the removed workflow ID: " + err.Error()}
-		}
 	}
 	if err := os.Remove(path); err != nil {
 		d.workflowMu.Unlock()
@@ -1401,13 +1241,9 @@ func (d *Daemon) approveWorkflow(r wire.WorkflowApproveRequest, approve bool) (w
 		d.workflowMu.Unlock()
 		return wire.WorkflowSummary{}, noSuchWorkflow(r.WorkflowID)
 	}
-	if f.digest != r.Digest {
-		verb := "approved"
-		if !approve {
-			verb = "denied"
-		}
+	if err := approvalRefusal(f, r.Digest, approve); err != nil {
 		d.workflowMu.Unlock()
-		return wire.WorkflowSummary{}, &Error{Code: wire.FailureNotChanged, Message: f.wf.Name + " changed after you looked at it, so it was not " + verb + ". Look again."}
+		return wire.WorkflowSummary{}, err
 	}
 	if err := d.canRememberLocked(r.WorkflowID, approvalFolderOf(folder, f), folder); err != nil {
 		d.workflowMu.Unlock()
@@ -1464,6 +1300,22 @@ func (d *Daemon) approveWorkflow(r wire.WorkflowApproveRequest, approve bool) (w
 	return d.oneWorkflow(folder, r.WorkflowID)
 }
 
+// approvalRefusal is why a workflow cannot be approved or denied now: it is a retired user
+// workflow (#10236), or its file changed after the person looked at it.
+func approvalRefusal(f *workflowFile, digest string, approve bool) error {
+	if f.scope == "user" {
+		return retiredUserWorkflow()
+	}
+	if f.digest != digest {
+		verb := "approved"
+		if !approve {
+			verb = "denied"
+		}
+		return &Error{Code: wire.FailureNotChanged, Message: f.wf.Name + " changed after you looked at it, so it was not " + verb + ". Look again."}
+	}
+	return nil
+}
+
 func (d *Daemon) byPerson(c *Client) bool { return true }
 
 func (d *Daemon) registerWorkflows() {
@@ -1502,17 +1354,18 @@ func (d *Daemon) registerWorkflows() {
 	On(d, wire.CallWorkflowsDelete, func(ctx context.Context, c *Client, r wire.WorkflowRequest) (wire.Empty, error) {
 		return wire.Empty{}, d.deleteWorkflow(r)
 	})
+	// Retired with the user workflows (#10236); an older client's call is refused.
 	On(d, wire.CallWorkflowsReadyMadeTake, func(ctx context.Context, c *Client, r wire.WorkflowRequest) (wire.WorkflowSummary, error) {
-		return d.takeReadyMade(r)
+		return wire.WorkflowSummary{}, retiredUserWorkflow()
 	})
 	On(d, wire.CallWorkflowsReadyMadeKeep, func(ctx context.Context, c *Client, r wire.WorkflowRequest) (wire.WorkflowSummary, error) {
-		return d.keepReadyMade(r)
+		return wire.WorkflowSummary{}, retiredUserWorkflow()
 	})
 	On(d, wire.CallWorkflowsSettings, func(ctx context.Context, c *Client, r wire.WorkflowSettingsRequest) (wire.WorkflowSummary, error) {
 		return d.workflowSettingsChange(r, d.byPerson(c))
 	})
 	On(d, wire.CallWorkflowsWrite, func(ctx context.Context, c *Client, r wire.WorkflowWriteRequest) (wire.WorkflowSummary, error) {
-		return d.writeUserWorkflow(r)
+		return wire.WorkflowSummary{}, retiredUserWorkflow()
 	})
 	// The page's Clear on an MCP trigger's missed events (#383).
 	On(d, wire.CallWorkflowsMcpTriggerClearMissed, func(ctx context.Context, c *Client, r wire.WorkflowMCPClearMissedRequest) (wire.WorkflowSummary, error) {

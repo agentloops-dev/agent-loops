@@ -31,13 +31,6 @@ export const chatStateMethods = {
     }
     return slice.value;
   },
-  /** User-scope workflows from this host, with their source Markdown for Settings. */
-  userWorkflows(this: Work, host: string): WorkflowSummary[] {
-    return Object.entries(this.workflows.value)
-      .filter(([key]) => key.startsWith(`${host}|`))
-      .flatMap(([, workflows]) => workflows)
-      .filter((summary) => summary.scope === "user" && summary.content !== undefined);
-  },
   /** Whether `loadWorkflows` has answered for this folder since it was opened. */
   workflowsKnown(this: Work, host: string, folder: string): boolean {
     return this.workflowsLoaded.has(`${host}|${folderKey(folder)}`);

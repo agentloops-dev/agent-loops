@@ -374,7 +374,7 @@ func (d *Daemon) workflowToolRead(folder, id string) (string, error) {
 	}
 	if f.scope == "user" {
 		d.workflowMu.Unlock()
-		return "", &Error{Code: wire.FailureNotAllowed, Message: "This workflow belongs to your workflows. Open it in Settings ▸ Agent Configuration ▸ Workflows."}
+		return "", retiredUserWorkflow()
 	}
 	if f.wf.Problem != nil && f.wf.Problem.Unreadable != nil {
 		d.workflowMu.Unlock()
@@ -393,7 +393,7 @@ func (d *Daemon) workflowToolWrite(folder, id, content string) (string, error) {
 	existing := d.fileLocked(folder, id)
 	d.workflowMu.Unlock()
 	if existing != nil && existing.scope == "user" {
-		return "", &Error{Code: wire.FailureNotAllowed, Message: "This workflow belongs to your workflows. Edit it in Settings ▸ Agent Configuration ▸ Workflows."}
+		return "", retiredUserWorkflow()
 	}
 	return d.writeWorkflow(folder, id, content)
 }
@@ -405,7 +405,7 @@ func (d *Daemon) workflowToolRemove(folder, id string) (string, error) {
 	existing := d.fileLocked(folder, id)
 	d.workflowMu.Unlock()
 	if existing != nil && existing.scope == "user" {
-		return "", &Error{Code: wire.FailureNotAllowed, Message: "This workflow belongs to your workflows. Remove it in Settings ▸ Agent Configuration ▸ Workflows."}
+		return "", retiredUserWorkflow()
 	}
 	path, ok := workflowPath(folder, id)
 	if !ok {
@@ -437,6 +437,9 @@ func (d *Daemon) workflowToolEnable(a *wire.Agent, folder, id, action string) (s
 	if !on && !s.IsEnabled {
 		return id + " is already turned off.", nil
 	}
+	if on && s.OffReason != nil && *s.OffReason == wire.WorkflowOffReasonRetired {
+		return "", retiredUserWorkflow() // nobody can turn it on (#10236)
+	}
 	if on && s.OffReason != nil {
 		// The person's to turn on: asked by a Needs you card (#4538), refused only where
 		// nobody answers.
@@ -448,7 +451,7 @@ func (d *Daemon) workflowToolEnable(a *wire.Agent, folder, id, action string) (s
 			refusal = &Error{Code: wire.FailureWorkflowTurnedOffByPerson, Message: "Nothing was changed: " + id + " was written by an agent, so it starts off until the person turns it on from its page. Ask them to if it should run."}
 		case wire.WorkflowOffReasonPerson:
 			refusal = &Error{Code: wire.FailureWorkflowTurnedOffByPerson, Message: "Nothing was changed: " + id + " was turned off by the person, so only they can turn it back on, from the folder page. Ask them to if it should run again."}
-		case wire.WorkflowOffReasonAgent:
+		case wire.WorkflowOffReasonAgent, wire.WorkflowOffReasonRetired:
 			// Nothing to do for these.
 		}
 		if refusal != nil {

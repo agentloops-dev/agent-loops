@@ -27,7 +27,6 @@ import SwiftUI
 struct WorkflowPage: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowRequests.self) private var requests
-    @Environment(\.openSettings) private var openSettings
     /// The folder it is in, and how it leaves and opens a session: the main window's
     /// selection, or a folder's own window's (#1090).
     private var place = WindowPlace()
@@ -228,16 +227,22 @@ struct WorkflowPage: View {
     /// toolbar's (Alex, #495), each a labelled button, as Mail's toolbar has them.
     @ViewBuilder
     private func actions(_ summary: WorkflowSummary) -> some View {
+        // A user workflow is retired (#10236): it never runs and has nothing to change here.
+        if summary.scope != "user" {
+            projectActions(summary)
+        }
+    }
+
+    @ViewBuilder
+    private func projectActions(_ summary: WorkflowSummary) -> some View {
         Group {
-            // Its file in Agent Configuration's editor (#2803): Settings' for yours, Folder
-            // Settings' for the folder's, which has that editor only on this Mac.
-            if summary.scope == "user" || place.host == .mac {
+            // Its file in Agent Configuration's editor (#2803): Folder Settings', which has
+            // that editor only on this Mac.
+            if place.host == .mac {
                 Button { editFile(summary) } label: {
                     Label("Edit File…", toolbarIcon: "square.and.pencil")
                 }
-                .help(summary.scope == "user"
-                      ? "Open this workflow's file in Settings ▸ Agent Configuration ▸ Workflows"
-                      : "Open this workflow's file in Project Settings ▸ Agent Configuration ▸ Workflows")
+                .help("Open this workflow's file in Project Settings ▸ Agent Configuration ▸ Workflows")
             }
             Button(role: .destructive) { confirmsDelete = true } label: {
                 Label("Delete…", toolbarIcon: "trash")
@@ -323,15 +328,9 @@ struct WorkflowPage: View {
     }
 
     private func editFile(_ summary: WorkflowSummary) {
-        let user = summary.scope == "user"
-        model.agentConfigFileAsked = AgentConfigFileAsk(folder: user ? nil : summary.workflow.folder, kind: .workflows,
+        model.agentConfigFileAsked = AgentConfigFileAsk(folder: summary.workflow.folder, kind: .workflows,
                                                         path: "\(summary.workflow.workflowID).\(WorkflowPaths.fileExtension)")
-        if user {
-            model.settingsPaneAsked = .agentConfiguration
-            openSettings()
-        } else {
-            requests.projectSettings = .workflows
-        }
+        requests.projectSettings = .workflows
     }
 
     /// What the file could not say, and the file itself.
@@ -370,10 +369,6 @@ struct WorkflowPage: View {
                 }
             }
             .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
-            if summary.newerReadyMade != nil {
-                ReadyMadeChoice(take: { await model.answerReadyMade(summary, take: true) },
-                                keep: { await model.answerReadyMade(summary, take: false) })
-            }
         }
     }
 

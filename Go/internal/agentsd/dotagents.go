@@ -5,10 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -25,9 +23,6 @@ import (
 // the repository changes nothing a release installs. agentsd fetches the pinned tag in the
 // background, keeps the last copy it fetched in readyMadeCopyPath, and installs from that copy.
 // With no network and no copy yet, it installs nothing and tries again later.
-
-// readyMadeRepo is the repository of the ready-made workflows and skills, owner/name.
-var readyMadeRepo = "agentloops-dev/dotagents"
 
 // readyMadeTag and readyMadeCommit are the release's pin: the tag fetched, and the commit it
 // must be. A copy of another commit is refused, so a moved tag installs nothing.
@@ -48,9 +43,6 @@ const readyMadeMaxBytes = 4 << 20
 // readyMadeMaxBytes, with room for JSON's escapes. A larger copy is refused, and the one
 // before stays.
 const readyMadeCopyMost = 2 * readyMadeMaxBytes
-
-// readyMadeRetry is how long after a failed fetch the next is tried.
-const readyMadeRetry = 10 * time.Minute
 
 // readyMadeWorkflow is one ready-made workflow and its skill.
 type readyMadeWorkflow struct {
@@ -84,11 +76,6 @@ func (s *readyMadeSet) script(name string) string {
 // pinned is whether this set is the release's pin, so its text is the release's own.
 func (s *readyMadeSet) pinned() bool {
 	return s != nil && readyMadeCommit != "" && s.Commit == readyMadeCommit
-}
-
-// current is whether this set is the pinned tag, so no fetch is needed.
-func (s *readyMadeSet) current() bool {
-	return s != nil && s.Tag == readyMadeTag && (readyMadeCommit == "" || s.Commit == readyMadeCommit)
 }
 
 // ids is every ready-made workflow, by id, sorted.
@@ -184,14 +171,6 @@ func saveReadyMade(home string, set *readyMadeSet) error {
 	return store.WriteAtomically(path, data, 0o644)
 }
 
-// readyMadeFetch fetches a tag of the repository. A test replaces it with a fixture.
-var readyMadeFetch = fetchReadyMadeFromGit
-
-// readyMadeFetchInline makes the fetch run in the scan that needs it, not after: a test's
-// daemon then has its ready-made workflows when it starts. Never in the app, where the scan
-// holds workflowMu and a fetch can wait on the network.
-var readyMadeFetchInline = false
-
 // fetchReadyMadeFromGit is a shallow clone of repo's tag, read into a set. It refuses a clone
 // whose commit is not commit, when commit is set.
 func fetchReadyMadeFromGit(repo, tag, commit string) (*readyMadeSet, error) {
@@ -278,68 +257,4 @@ func readReadyMadeDir(dir string) (*readyMadeSet, error) {
 		return nil, errors.New("the repository has no ready-made workflows or skills")
 	}
 	return set, nil
-}
-
-// readyMadeFetching is one fetch at a time, and when the last one failed.
-type readyMadeFetching struct {
-	readyMadeMu     sync.Mutex
-	readyMadeBusy   bool
-	readyMadeFailed time.Time
-}
-
-// readyMadeLocked is the ready-made copy to install from: the last one fetched into home. When
-// it is not the pinned tag, a fetch starts; the scan after it installs what it fetched.
-func (d *Daemon) readyMadeLocked(home string) *readyMadeSet {
-	set := loadReadyMade(home)
-	if home == "" || set.current() {
-		return set
-	}
-	d.readyMadeMu.Lock()
-	if d.readyMadeBusy || time.Since(d.readyMadeFailed) < readyMadeRetry {
-		d.readyMadeMu.Unlock()
-		return set
-	}
-	d.readyMadeBusy = true
-	d.readyMadeMu.Unlock()
-	if readyMadeFetchInline {
-		if d.fetchReadyMade(home) {
-			return loadReadyMade(home)
-		}
-		return set
-	}
-	if !d.goAfterTurn("ready-made fetch", func() {
-		if d.fetchReadyMade(home) && !d.going() {
-			d.workflowMu.Lock()
-			d.scanLocked()
-			d.workflowMu.Unlock()
-			d.tellEveryWorkflow()
-		}
-	}) {
-		d.readyMadeMu.Lock()
-		d.readyMadeBusy = false
-		d.readyMadeMu.Unlock()
-	}
-	return set
-}
-
-// fetchReadyMade fetches the pinned tag into home, and says whether it did.
-func (d *Daemon) fetchReadyMade(home string) bool {
-	set, err := readyMadeFetch(readyMadeRepo, readyMadeTag, readyMadeCommit)
-	if err == nil {
-		err = saveReadyMade(home, set)
-	}
-	d.readyMadeMu.Lock()
-	d.readyMadeBusy = false
-	if err != nil {
-		d.readyMadeFailed = time.Now()
-	} else {
-		d.readyMadeFailed = time.Time{}
-	}
-	d.readyMadeMu.Unlock()
-	if err != nil {
-		log.Printf("workflows: the ready-made workflows were not fetched, trying again in %s: %v", readyMadeRetry, err)
-		return false
-	}
-	log.Printf("workflows: fetched the ready-made workflows %s at %s (%s)", readyMadeRepo, set.Tag, strings.TrimSpace(set.Commit))
-	return true
 }

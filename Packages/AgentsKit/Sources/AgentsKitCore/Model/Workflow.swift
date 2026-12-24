@@ -530,7 +530,7 @@ public struct WorkflowSummary: Codable, Hashable, Sendable, Identifiable {
     /// What a user workflow's page says, and its row's help and VoiceOver value (#2759): it
     /// is in every folder, not only this one. Nil for a folder's own. The Remote and the web
     /// page say the same words.
-    public static let userScopeSentence = "Your workflow: in every folder"
+    public static let userScopeSentence = "Retired: a user workflow never runs. Make it in the project's .agents/workflows"
     public var scopeSentence: String? { scope == "user" ? Self.userScopeSentence : nil }
 
     /// What a ready-made copy's row and page say about its newer versions (#4071). The
@@ -633,6 +633,8 @@ public enum WorkflowOffReason: String, Codable, Hashable, Sendable {
     case agent
     /// The person turned it off.
     case person
+    /// A user workflow, retired (#10236): it never runs and its file stays as it is.
+    case retired
 
     /// What the page says first. `nil` for the person's own switch: they know.
     public var sentence: String? {
@@ -641,6 +643,7 @@ public enum WorkflowOffReason: String, Codable, Hashable, Sendable {
         case .writtenByAgent: "Off: written by an agent. Turn it on when you are ready"
         case .agent: "Off: an agent turned it off"
         case .person: nil
+        case .retired: "Retired: user workflows never run"
         }
     }
 }

@@ -3925,7 +3925,8 @@
         "file",
         "writtenByAgent",
         "agent",
-        "person"
+        "person",
+        "retired"
       ]
     },
     "WorkflowOutcome": {

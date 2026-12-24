@@ -12,7 +12,7 @@ import type { Agent } from "../protocol/generated";
 import type { Store } from "../model/store";
 import { allMachineLabels } from "../model/machineLabels";
 import {
-  cooldownSentence, mcpMissedWords, mcpTriggerWords, agentModeWords, unknownLines, isUnapproved, canBeApproved, canBeDenied, workflowStatusLines, takeReadyMadeTitle, takeReadyMadeHelp, keepEditedTitle, keepEditedHelp, isOn, isSupportedTrigger, switchesSentence, scopeSentence, lastRanLine, nextLine, resumedAgent, scopeLine, triggerFilters, triggerGlyph,
+  cooldownSentence, mcpMissedWords, mcpTriggerWords, agentModeWords, unknownLines, isUnapproved, canBeApproved, canBeDenied, workflowStatusLines, isOn, isSupportedTrigger, switchesSentence, scopeSentence, lastRanLine, nextLine, resumedAgent, scopeLine, triggerFilters, triggerGlyph,
   runsOnParts, triggerSummary, workflowRunsOnSentence, workflowHostChoices, workflowSummary, alarmOf,
 } from "../model/workflows";
 import { go } from "../route";
@@ -104,28 +104,27 @@ export function WorkflowPage({ store, host, folder, folderName, workflowID, down
       if (await store.deleteWorkflow(host, summary)) go({ host, folder: folder });
     }
   };
-  // Yours are in ~/.agents on the Mac, as Settings ▸ Agent Configuration edits them; the folder's on its host.
+  // A user workflow is retired (#10236): it never runs, and the page has nothing to change.
   const yours = summary.scope === "user";
   const editFile = <button class="archive" disabled={down}
-    title={yours ? "Open this workflow's file in Settings ▸ Agent Configuration ▸ Workflows"
-      : "Open this workflow's file in the folder's Agent Configuration ▸ Workflows"}
+    title="Open this workflow's file in the folder's Agent Configuration ▸ Workflows"
     onClick={() => { editsFile.value = true; }}>Edit File…</button>;
   return (
     <section class="chat workflow-page" aria-label="Workflow">
       <header class="column-head page-head">{back}
         <PageTitle parts={[{ title: navTitle.workflows, to: { nav: "workflows" } }, { title: folderName }, { title: workflow.name }]}><h1>{workflow.name}</h1></PageTitle>
       </header>
-      {editsFile.value && <WorkflowFileModal store={store} host={yours ? store.macHostID.value : host}
-        folder={yours ? undefined : folder} path={`${workflow.workflowID}.md`} down={down}
+      {editsFile.value && <WorkflowFileModal store={store} host={host}
+        folder={folder} path={`${workflow.workflowID}.md`} down={down}
         close={() => { editsFile.value = false; }} />}
       <div class="scroll">
         <div class="workflow-body">
           <div class="heading">
             {!workflow.problem && <p class="quiet">{workflowSummary(workflow, runtimeName)}</p>}
-            {/* Yours, in every folder (#2759): its rows under a folder do not say so. */}
+            {/* A user workflow is retired (#10236): the page says so. */}
             {scopeSentence(summary) && <p class="quiet small">{scopeSentence(summary)}</p>}
           </div>
-          {summary.isArchived ? (
+          {yours ? null : summary.isArchived ? (
             <div class="controls">
               <button class="run-now prominent" disabled={down} onClick={() => void store.setWorkflowArchived(host, summary, false)}>Unarchive</button>
               {editFile}
@@ -168,7 +167,7 @@ export function WorkflowPage({ store, host, folder, folderName, workflowID, down
             </div>
           )}
           {/* The switches write the workflow's file (#125), the window's words. */}
-          {!summary.isArchived && <p class="quiet small">{switchesSentence(summary)}</p>}
+          {!summary.isArchived && !yours && <p class="quiet small">{switchesSentence(summary)}</p>}
 
           <div class="tabs workflow-panes" role="tablist" aria-label="Show">
             {(["activity", "configuration"] as const).map((p) => (
@@ -193,12 +192,6 @@ export function WorkflowPage({ store, host, folder, folderName, workflowID, down
                 </li>
               ))}
             </ul>
-            {summary.newerReadyMade !== undefined && (
-              <div class="ready-made-choice">
-                <button class="run-now prominent" disabled={down} title={takeReadyMadeHelp} onClick={() => void store.answerReadyMade(host, summary, true)}>{takeReadyMadeTitle}</button>
-                <button class="archive" disabled={down} title={keepEditedHelp} onClick={() => void store.answerReadyMade(host, summary, false)}>{keepEditedTitle}</button>
-              </div>
-            )}
 
             {workflow.problem && "unreadable" in workflow.problem && <UnreadableFile store={store} host={host} folder={folder} workflowID={workflowID} />}
 
