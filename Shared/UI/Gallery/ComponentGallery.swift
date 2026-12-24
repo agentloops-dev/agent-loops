@@ -519,15 +519,14 @@ extension ComponentGallery {
             MailListRow(id: 3, dot: .attention, name: "mini-studio", trailing: "Asks to join", line2: "macOS 27 · Apple silicon",
                         preview: "Asked 5 min ago from 192.168.1.40. Approve it to run sessions."),
         ]
-        func page(problem: String? = nil) -> some View {
-            MailListPage(rows: rows, problem: problem, emptyTitle: "No machines", emptyLine: "Machines run your sessions.",
+        func page() -> some View {
+            MailListPage(rows: rows, emptyTitle: "No machines", emptyLine: "Machines run your sessions.",
                          selection: .constant(2)) { _ in
                 Text("lane-runner-4").appText(.title).padding(Paper.Space.l).frame(maxWidth: .infinity, alignment: .topLeading)
             }
         }
         return [
             GalleryEntry("Mail list page", "rows", width: 720, height: 300) { page() },
-            GalleryEntry("Mail list page", "failed read", width: 720, height: 300) { page(problem: "Could not read machines.") },
         ]
     }
 

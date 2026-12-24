@@ -60,7 +60,7 @@
     {
       "name": "Mail list page",
       "need": "Pick one item of a collection and read it beside the list, in the Mac main window (#10397).",
-      "states": ["rows", "failed read"],
+      "states": ["rows"],
       "tier": "mac",
       "apple": {"symbol": "MailListPage", "file": "Shared/UI/MailListPage.swift", "note": "The Mail layout: a list column and a detail column. A row is a dot, the name with the time or state word on the right, a second line and a two-line preview."},
       "web": {"note": "Not yet: the web port issue of #10397."}
