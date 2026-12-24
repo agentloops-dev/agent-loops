@@ -1761,13 +1761,13 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 			return nil, err
 		}
 		return m.s.leaderCall(ctx, host, &relay)
-	case wire.CallBusLease.Name:
-		// Producer leases (#4731): which machine polls each server's poll.
-		lease, err := require[wire.BusLease](params, "BusLease")
+	case wire.CallMachinesWatch.Name:
+		// The machine lifecycle watch (#10451): which machine of the person watches.
+		watch, err := require[wire.MachineWatch](params, "MachineWatch")
 		if err != nil {
 			return nil, err
 		}
-		return m.s.busLeaseCall(ctx, host, lease, time.Now())
+		return m.s.machineWatchCall(ctx, host, watch, time.Now())
 	case wire.CallConnectorsWhatsAppPlatformPrepare.Name, wire.CallConnectorsWhatsAppPlatformRegister.Name, wire.CallConnectorsWhatsAppPlatformAccess.Name, wire.CallConnectorsSlackPlatformPrepare.Name, wire.CallConnectorsSlackPlatformRegister.Name, wire.CallConnectorsGithubPlatformAccess.Name, wire.CallConnectorsGithubPlatformPrepare.Name, wire.CallConnectorsGithubPlatformRegister.Name:
 		return m.hostPlatformConnection(ctx, host, method, params)
 	case "workflows/claimRun":

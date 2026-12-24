@@ -2996,30 +2996,6 @@ export interface BusEvent {
 }
 
 /**
- * bus/lease (#4731, spec 4724-event-bus, "The bus", step 6): the polls a machine is about to make,
- * at most 100, each asking for its producer lease or renewing it, and the leases it lets go (its
- * Mac goes to sleep, a subscription ended). The control plane gives each lease to one machine at a
- * time, for 5 minutes from its last renewal.
- */
-export interface BusLease {
-  /** The polls' keys (BusEvent.poll), each 1 to 128 bytes. */
-  polls: string[];
-  /** The keys of the leases this machine lets go. One another machine holds is left as it is. */
-  release?: string[];
-  /**
-   * What the holder keeps with each poll's lease it holds (#9032), by poll, at most 16 KiB each,
-   * such as the lifecycle watcher's last look: a machine that takes the lease over goes on from it.
-   * Not written for a lease another machine holds.
-   */
-  keep?: Record<string, string>;
-}
-
-/** bus/lease's answer (#4731): who holds each poll's lease now, in the order asked. */
-export interface BusLeased {
-  leases: BusProducerLease[];
-}
-
-/**
  * bus/log's answer (#4732): envelopes of the caller's bus, newest first. Envelope only, as the bus
  * keeps it: no data.
  */
@@ -3046,24 +3022,6 @@ export interface BusLogQuery {
   type?: string;
   /** Only events on this topic (#4732), such as a repo's full name; lower case. */
   topic?: string;
-}
-
-/**
- * One producer lease (#4731): the machine that polls, until when, and whether it is the one that
- * asked. A machine that is not the holder stands by: it does not poll, and the control plane
- * delivers it what the holder's poll makes.
- */
-export interface BusProducerLease {
-  poll: string;
-  /** The holder's machine id on the control plane. */
-  holder: string;
-  mine: boolean;
-  until: string;
-  /**
-   * What the lease's holders kept with it last (BusLease.keep), also when it moved to this machine
-   * (#9032). Absent when none was kept.
-   */
-  kept?: string;
 }
 
 /**
@@ -12246,6 +12204,36 @@ export interface MachineVersions {
   seen?: WireDate;
   previous?: string;
   deploys: Deploy[];
+}
+
+/**
+ * machines/watch (#10451): the machine lifecycle watcher's turn, once per look. It takes the
+ * person's watch, or renews it, and may keep the watcher's last look with it, at most 16 KiB. The
+ * control plane gives the watch to one machine of the person at a time, for 5 minutes from its last
+ * renewal. A machine that takes it over reads the last look. A release lets it go at once, as the
+ * daemon stops.
+ */
+export interface MachineWatch {
+  /**
+   * The last look to keep, at most 16 KiB. Written only when this machine holds the watch; absent
+   * leaves what was kept.
+   */
+  keep?: string;
+  /** Let the watch go if this machine holds it. One another machine holds is left as it is. */
+  release?: boolean;
+}
+
+/** machines/watch's answer (#10451): who holds the person's watch now. */
+export interface MachineWatching {
+  /** The holder's machine id on the control plane. */
+  holder: string;
+  mine: boolean;
+  until: string;
+  /**
+   * The last look the holders kept, also when the watch moved to this machine. Absent when none was
+   * kept.
+   */
+  kept?: string;
 }
 
 export interface MachineWorkspace {
@@ -23718,11 +23706,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   BuildsSyncAnswer: { required: [], optional: ["full"] },
   BuildsSyncDay: { required: ["day", "runs"], optional: [] },
   BusEvent: { required: ["specversion", "id", "type", "provider", "topic", "source", "time", "producer"], optional: ["subject", "sealed", "poll"] },
-  BusLease: { required: ["polls"], optional: ["release", "keep"] },
-  BusLeased: { required: ["leases"], optional: [] },
   BusLogPage: { required: ["events", "hasMore"], optional: ["next"] },
   BusLogQuery: { required: [], optional: ["before", "limit", "provider", "type", "topic"] },
-  BusProducerLease: { required: ["poll", "holder", "mine", "until"], optional: ["kept"] },
   BusSealedData: { required: ["machine", "sealed"], optional: [] },
   BusSubscribed: { required: ["count"], optional: [] },
   CancelWaitRequest: { required: ["agentID"], optional: ["project"] },
@@ -24374,6 +24359,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineUser: { required: ["user", "kind", "name", "labels"], optional: ["capReachedUntil", "budgetStops", "budgetNotices", "bots"] },
   MachineUserSettings: { required: ["user", "settings", "secrets"], optional: ["waiting", "offersWaiting"] },
   MachineVersions: { required: ["host", "version", "deploys"], optional: ["firstSeen", "seen", "previous"] },
+  MachineWatch: { required: [], optional: ["keep", "release"] },
+  MachineWatching: { required: ["holder", "mine", "until"], optional: ["kept"] },
   MachineWorkspace: { required: ["provider", "providerName", "workspace", "workspaceName", "workspaceState", "canStart", "canStop", "startWhenUsed", "current"], optional: ["hostState", "phase", "since", "problem", "stoppedBy", "stopWhenIdleMinutes", "cost", "idleTimeoutMinutes", "startForSchedules", "tellsSchedule", "nextWorkflow", "nextWorkflowAt", "wakeAt"] },
   MachineWorkspaceCall: { required: ["agent", "method", "params"], optional: ["deliver"] },
   ManagedMCPServer: { required: ["name", "registryName", "version", "run", "addedAt", "destination"], optional: ["byHand"] },

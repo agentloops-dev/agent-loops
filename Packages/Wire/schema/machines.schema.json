@@ -4944,6 +4944,48 @@
       ],
       "additionalProperties": false
     },
+    "MachineWatch": {
+      "type": "object",
+      "description": "machines/watch (#10451): the machine lifecycle watcher's turn, once per look. It takes the person's watch, or renews it, and may keep the watcher's last look with it, at most 16 KiB. The control plane gives the watch to one machine of the person at a time, for 5 minutes from its last renewal. A machine that takes it over reads the last look. A release lets it go at once, as the daemon stops.",
+      "properties": {
+        "keep": {
+          "type": "string",
+          "description": "The last look to keep, at most 16 KiB. Written only when this machine holds the watch; absent leaves what was kept."
+        },
+        "release": {
+          "type": "boolean",
+          "description": "Let the watch go if this machine holds it. One another machine holds is left as it is."
+        }
+      },
+      "additionalProperties": false
+    },
+    "MachineWatching": {
+      "type": "object",
+      "description": "machines/watch's answer (#10451): who holds the person's watch now.",
+      "properties": {
+        "holder": {
+          "type": "string",
+          "description": "The holder's machine id on the control plane."
+        },
+        "mine": {
+          "type": "boolean"
+        },
+        "until": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "kept": {
+          "type": "string",
+          "description": "The last look the holders kept, also when the watch moved to this machine. Absent when none was kept."
+        }
+      },
+      "required": [
+        "holder",
+        "mine",
+        "until"
+      ],
+      "additionalProperties": false
+    },
     "MarkRuntimeAvailable": {
       "type": "object",
       "properties": {

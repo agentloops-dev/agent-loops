@@ -92,7 +92,6 @@ const CapElicitations1 = "elicitations/1"
 const CapEnv1 = "env/1"
 const CapEventsAudit1 = "events.audit/1"
 const CapEventsBus1 = "events.bus/1"
-const CapEventsLeases1 = "events.leases/1"
 const CapEventsProject1 = "events.project/1"
 const CapEventsTeam1 = "events.team/1"
 const CapEvents1 = "events/1"
@@ -199,6 +198,7 @@ const CapMachinesLastHeard1 = "machines.last-heard/1"
 const CapMachinesPendingJoin1 = "machines.pending-join/1"
 const CapMachinesSetupDeliver1 = "machines.setup-deliver/1"
 const CapMachinesSetupStepRetry1 = "machines.setup-step-retry/1"
+const CapMachinesWatch1 = "machines.watch/1"
 const CapMachines1 = "machines/1"
 const CapMachines2 = "machines/2"
 const CapMailbox1 = "mailbox/1"
@@ -938,7 +938,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"builds/historyAll", "builds.read/2"},
 	{"builds/runAll", "builds.read/2"},
 	{"builds/sync", "builds.copy/1"},
-	{"bus/lease", "events.leases/1"},
 	{"bus/log", "events.bus/1"},
 	{"bus/projectCommit", "events.project/1"},
 	{"bus/projectLease", "events.project/1"},
@@ -1131,6 +1130,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"machines/unlink", "machines/1"},
 	{"machines/update", "machines/1"},
 	{"machines/versions", "machines/1"},
+	{"machines/watch", "machines.watch/1"},
 	{"maturity/complete", "maturity/1"},
 	{"messages/conversationsAll", "messages.all/1"},
 	{"multiplier/count", "multiplier/1"},

@@ -294,16 +294,17 @@ when it does not come back, it asks for help.
   raise its own. So:
   1. **The caller.** The daemon that runs `make_machine`, `start_machine`, `stop_machine` or
      `delete_machine` raises the event when the control plane says it is done.
-  2. **The watcher.** One of your machines holds the producer lease `machines-lifecycle`
-     (as for server polls, [The bus](#the-bus)). Every 30 seconds it reads your machines
+  2. **The watcher.** One of your machines holds your watch (`machines/watch`, #10451): one
+     file for each person, kept 5 minutes from its last renewal. Every 30 seconds it reads your machines
      (`machines/forAgent`; the control plane keeps what each provider says a new machine could be for 5 minutes, so the watcher does not ask a slow provider every time)
      and compares them with its last look. It raises what changed: a new or a gone machine,
      a state that went from stopped to running or back, a set-up step that failed, a set-up
      that got to ready. A new holder reads the prior machine rows and power keys from the
-     lease note. If a machine left its provider's list during handover, the new holder raises
+     watch note, at most 16 KiB. The first take reads the note of the old lease
+     `machines-lifecycle` once. If a machine left its provider's list during handover, the new holder raises
      its deletion (#9088). A note from an older watcher or a note too small for the rows
      carries only power keys. A control plane without
-     `events.leases/1` has no watcher, so only the caller's events come.
+     `machines.watch/1` has no watcher, so only the caller's events come.
   3. **The machine that asks to join** raises `machine.join_requested` itself, once per
      request. It is in no lock yet, so the other machines get its envelope only.
 - **One id from both.** The id is `agents:machine:#<machine>@<event>/<change>`, where
@@ -474,9 +475,10 @@ Mac's own control plane.
 - **No `bus/subscribe` (#10380).** A machine no longer says its subscriptions, and a call from
   an old machine fails. A wait or a workflow trigger on a project's topic hears its events
   through the project event log (`bus/project/subscribe`).
-- **Machine lease (#9032).** `bus/lease` (`events.leases/1`) is left for one use: the machine
-  lifecycle watcher takes the lease of its poll, so one machine of the person watches. It
-  goes when that watcher moves off it. A lease lasts 5 minutes from its last renewal.
+- **Machine watch (#9032, #10451).** `machines/watch` (`machines.watch/1`) gives one machine of
+  the person the watch of the machine lifecycle. It lasts 5 minutes from its last renewal and
+  keeps the watcher's last look (at most 16 KiB). `bus/lease` and `events.leases/1` are gone;
+  old lease files stay readable under `v1/bus/<bus>/leases/` until the sweep ages them out.
 - **Best effort.** Usually once, sometimes never, rarely twice. There is no resend and no
   backfill: an event sent while the control link is down is not sent later, and a machine
   that is not connected misses what is delivered meanwhile. A consumer treats an event as

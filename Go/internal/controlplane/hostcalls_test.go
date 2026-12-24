@@ -111,7 +111,7 @@ func TestASlowHostCallLeavesTheLinkRead(t *testing.T) {
 	if err := ws.Ping(ctx); err != nil {
 		t.Fatalf("no pong while a call runs: %v", err)
 	}
-	callHost(t, ws, "quick", "bus/lease")
+	callHost(t, ws, "quick", "machines/watch")
 	if answer(t, lines, "quick", 5*time.Second) {
 		t.Fatal("the quick call failed")
 	}

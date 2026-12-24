@@ -3111,23 +3111,6 @@ type BusEvent struct {
 	Poll *string `json:"poll,omitzero"`
 }
 
-// bus/lease (#4731, spec 4724-event-bus, "The bus", step 6): the polls a machine is about to make, at most 100, each asking for its producer lease or renewing it, and the leases it lets go (its Mac goes to sleep, a subscription ended). The control plane gives each lease to one machine at a time, for 5 minutes from its last renewal.
-type BusLease struct {
-	// The polls' keys (BusEvent.poll), each 1 to 128 bytes.
-	Polls []string `json:"polls"`
-
-	// The keys of the leases this machine lets go. One another machine holds is left as it is.
-	Release []string `json:"release,omitzero"`
-
-	// What the holder keeps with each poll's lease it holds (#9032), by poll, at most 16 KiB each, such as the lifecycle watcher's last look: a machine that takes the lease over goes on from it. Not written for a lease another machine holds.
-	Keep map[string]string `json:"keep,omitzero"`
-}
-
-// bus/lease's answer (#4731): who holds each poll's lease now, in the order asked.
-type BusLeased struct {
-	Leases []BusProducerLease `json:"leases"`
-}
-
 // bus/log's answer (#4732): envelopes of the caller's bus, newest first. Envelope only, as the bus keeps it: no data.
 type BusLogPage struct {
 	Events []BusEvent `json:"events"`
@@ -3155,21 +3138,6 @@ type BusLogQuery struct {
 
 	// Only events on this topic (#4732), such as a repo's full name; lower case.
 	Topic *string `json:"topic,omitzero"`
-}
-
-// One producer lease (#4731): the machine that polls, until when, and whether it is the one that asked. A machine that is not the holder stands by: it does not poll, and the control plane delivers it what the holder's poll makes.
-type BusProducerLease struct {
-	Poll string `json:"poll"`
-
-	// The holder's machine id on the control plane.
-	Holder string `json:"holder"`
-
-	Mine bool `json:"mine"`
-
-	Until string `json:"until"`
-
-	// What the lease's holders kept with it last (BusLease.keep), also when it moved to this machine (#9032). Absent when none was kept.
-	Kept *string `json:"kept,omitzero"`
 }
 
 // An event's data sealed to one machine (#4825): HPKE to the sealing key the lock's addMachine names, with the associated data busdata.v1|<person>|m:<machine>|<event id>. Inside is the data and the raising machine's signature of it, so a control plane can neither read it nor make one up.
@@ -12584,6 +12552,28 @@ type MachineVersions struct {
 	Previous *string `json:"previous,omitzero"`
 
 	Deploys []Deploy `json:"deploys"`
+}
+
+// machines/watch (#10451): the machine lifecycle watcher's turn, once per look. It takes the person's watch, or renews it, and may keep the watcher's last look with it, at most 16 KiB. The control plane gives the watch to one machine of the person at a time, for 5 minutes from its last renewal. A machine that takes it over reads the last look. A release lets it go at once, as the daemon stops.
+type MachineWatch struct {
+	// The last look to keep, at most 16 KiB. Written only when this machine holds the watch; absent leaves what was kept.
+	Keep *string `json:"keep,omitzero"`
+
+	// Let the watch go if this machine holds it. One another machine holds is left as it is.
+	Release *bool `json:"release,omitzero"`
+}
+
+// machines/watch's answer (#10451): who holds the person's watch now.
+type MachineWatching struct {
+	// The holder's machine id on the control plane.
+	Holder string `json:"holder"`
+
+	Mine bool `json:"mine"`
+
+	Until string `json:"until"`
+
+	// The last look the holders kept, also when the watch moved to this machine. Absent when none was kept.
+	Kept *string `json:"kept,omitzero"`
 }
 
 type MachineWorkspace struct {

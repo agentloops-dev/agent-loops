@@ -93,7 +93,6 @@ public enum Capability {
     public static let env1 = "env/1"
     public static let eventsAudit1 = "events.audit/1"
     public static let eventsBus1 = "events.bus/1"
-    public static let eventsLeases1 = "events.leases/1"
     public static let eventsProject1 = "events.project/1"
     public static let eventsTeam1 = "events.team/1"
     public static let events1 = "events/1"
@@ -200,6 +199,7 @@ public enum Capability {
     public static let machinesPendingJoin1 = "machines.pending-join/1"
     public static let machinesSetupDeliver1 = "machines.setup-deliver/1"
     public static let machinesSetupStepRetry1 = "machines.setup-step-retry/1"
+    public static let machinesWatch1 = "machines.watch/1"
     public static let machines1 = "machines/1"
     public static let machines2 = "machines/2"
     public static let mailbox1 = "mailbox/1"
@@ -877,7 +877,6 @@ public enum Capability {
         "builds/historyAll": "builds.read/2",
         "builds/runAll": "builds.read/2",
         "builds/sync": "builds.copy/1",
-        "bus/lease": "events.leases/1",
         "bus/log": "events.bus/1",
         "bus/projectCommit": "events.project/1",
         "bus/projectLease": "events.project/1",
@@ -1070,6 +1069,7 @@ public enum Capability {
         "machines/unlink": "machines/1",
         "machines/update": "machines/1",
         "machines/versions": "machines/1",
+        "machines/watch": "machines.watch/1",
         "maturity/complete": "maturity/1",
         "messages/conversationsAll": "messages.all/1",
         "multiplier/count": "multiplier/1",
