@@ -69,7 +69,7 @@ struct MainWindowWorkMail: View {
                        row.status, row.author, WorkLook.commentsWords(row.comments).map { "\($0) comments" }]
             .compactMap { $0 }.filter { !$0.isEmpty }
         if preview.isEmpty { preview = [WorkLook.rowLine(row, compact: true)] }
-        return MailListRow(id: row.id, dot: WorkLook.checks(row.checks) == .failing ? .attention : nil,
+        return MailListRow(id: row.id, dot: WorkLook.checks(row.checks) == .failing ? .warning : nil,
                            name: title, trailing: row.state == "open" ? WorkLook.ago(row.updated) : row.state.capitalized,
                            line2: line2.joined(separator: " · "), preview: preview.joined(separator: " · "))
     }
