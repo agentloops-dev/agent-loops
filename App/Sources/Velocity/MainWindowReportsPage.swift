@@ -1,16 +1,16 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The Reports page of the new main window (#10016, epic #10005): the tab bar Cost, Velocity, Cycle
-/// time and Achievements at its top, as Work's, under the toolbar's project filter, the server's
+/// The Reports page of the new main window (#10016, #10403): the report picked under Reports in the
+/// sidebar (Cost, Velocity, Cycle time or Achievements), under the toolbar's project filter, the server's
 /// report scope (#8952). All projects is the app-wide pages; a project is its project window's
 /// pages (#8772, #8773). Cost has the daily limit at its top, app-wide, with either.
 struct MainWindowReportsPage: View {
     @Environment(AppModel.self) private var model
     /// The toolbar's project filter: nil is All projects.
     let filter: ProjectWindowKey?
-    /// The tab picked, kept by the window across filters.
-    @Binding var tab: MainWindowReports.Tab
+    /// The report picked in the sidebar, kept by the window across filters.
+    let tab: MainWindowReports.Tab
     /// Cost's own tab, Spend, Tokens or Time, kept across filters.
     @State private var costTab: CostTab = .spend
     /// Each project's spend over the last day (#8774), for the daily limit's card.
@@ -22,23 +22,10 @@ struct MainWindowReportsPage: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: Paper.Space.m) {
-                Picker(MainWindowReports.title, selection: $tab) {
-                    ForEach(MainWindowReports.Tab.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            page
-                // A new filter is a new page, as Work's is.
-                .id(filter)
-        }
-        .navigationTitle(MainWindowReports.title)
+        page
+            // A new filter is a new page, as Work's is.
+            .id(filter)
+            .navigationTitle(MainWindowReports.title)
     }
 
     @ViewBuilder

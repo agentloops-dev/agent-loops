@@ -329,7 +329,7 @@ struct AllProjectsWindow: View {
         } else if pick == .allMachines {
             MainWindowMachines(filter: activeFilter, find: $machineFind, machine: $machine)
         } else if pick == .spending {
-            MainWindowReportsPage(filter: activeFilter, tab: $reportsTab)
+            MainWindowReportsPage(filter: activeFilter, tab: reportsTab)
         } else if pick == .allArtifacts {
             MainWindowArtifactsPage(filter: activeFilter, find: $artifactFind).id(activeFilter)
         } else if let chat, agent != nil {
@@ -536,6 +536,8 @@ private struct AllProjectsSidebarList: View {
     @State private var folds = SidebarFolds(defaults: WindowDefaults.store, scope: ".allProjectsWindow")
     /// The page rows whose sub-entries show (#10397), per window.
     @SceneStorage("sidebar.openPages") private var openPagesRaw = ""
+    /// Reports' tab (#10403), the window's own key: a sub-entry sets it.
+    @SceneStorage("allProjectsWindow.reportsTab") private var reportsTab = MainWindowReports.Tab.cost
     private var openPages: Set<String> {
         get { Set(openPagesRaw.split(separator: "\n").map(String.init)) }
         nonmutating set { openPagesRaw = newValue.sorted().joined(separator: "\n") }
@@ -600,15 +602,12 @@ private struct AllProjectsSidebarList: View {
             }
             .listRowInsets(EdgeInsets())
             .tag(SidebarItem.allMachines)
-            // One row for Reports (#10016): its tabs are on its page, so the tag names Cost, the first.
-            PaperRow(MainWindowReports.title) {
-                PaperRowIcon(icon: "chart.bar")
-            } trailing: {
-                EmptyView()
+            // Reports folds into its four reports (#10403); a sub-entry opens that report.
+            pageRow(MainWindowReports.title, icon: "chart.bar", tag: .spending,
+                    subEntries: MainWindowReports.Tab.allCases.map { SidebarSubEntry(id: $0.rawValue, title: $0.title) }) { entry in
+                reportsTab = MainWindowReports.Tab(rawValue: entry.id) ?? .cost
+                pick = .spending
             }
-            .help(MainWindowReports.help)
-            .listRowInsets(EdgeInsets())
-            .tag(SidebarItem.spending)
             PaperRow(MainWindowArtifactsPage.title) {
                 PaperRowIcon(icon: "archivebox")
             } trailing: {
