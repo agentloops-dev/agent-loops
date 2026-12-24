@@ -20,7 +20,7 @@ import { ConsoleSection, MachinesPage, roleProblemOf } from "./ConsoleApp";
 import { requestCount } from "./ConsoleRecords";
 import { budgetAsks } from "./BudgetAsks";
 import { ReportPane, ReportsPage, lensName } from "./Reports";
-import { inReportTabs, reportTabOf, reportTabs } from "../model/reportTabs";
+import { inReportTabs } from "../model/reportTabs";
 import { lensAsked, lensTitle } from "../model/reports";
 import { BuildsPage } from "./Builds";
 import { DeliveryPage } from "./Delivery";
@@ -294,8 +294,6 @@ export function PageView({ store, page, down, section = sectionOfPage(page) }: {
   const reportTab = section === "reports" && inReportTabs(page.id);
   return (
     <Framed title={tab ? sectionTitle("work") : reportTab ? sectionTitle("reports") : page.draw.kind === "report" ? lensTitle(navPages[section].find((p) => p.id === page.tabOf)?.title ?? page.title, lensAsked(route.value.query), lensName.value) : page.title} section={section} parent={parent && { title: parent.title, to: { nav: section, section: parent.id } }}>
-      {tab && <WorkTabs current={page.id} />}
-      {reportTab && <ReportTabs current={page.id} />}
       {gated(page, admin) ? <p class="hint">{admin === null ? "Loading…" : roleProblemOf(store) ?? adminsOnly}</p>
         : page.draw.kind === "console" ? <ConsoleSection store={store} id={page.draw.id} down={down} />
         : page.draw.kind === "reportPane" ? <ReportPane store={store} pane={page.draw.pane} down={down} />
@@ -333,33 +331,6 @@ export function PageView({ store, page, down, section = sectionOfPage(page) }: {
           ? <ConversationPage key={route.value.item} store={store} conversationKey={route.value.item} />
           : <MessagesList store={store} />) : null}
     </Framed>
-  );
-}
-
-/** Work's tab bar (#10253), as the Mac's: Next, Issues, Pull requests, Releases and Deploys. A tab keeps the filter's project, which is
- * the store's and not the address's. */
-function WorkTabs({ current }: { current: string }) {
-  return (
-    <div class="tabs" role="tablist" aria-label="Work">
-      {workTabPages().map((p) => (
-        <button key={p.id} type="button" role="tab" aria-selected={p.id === current} class={p.id === current ? "on" : ""}
-          onClick={() => go(pageRoute("work", p))}>{p.title}</button>
-      ))}
-    </div>
-  );
-}
-
-/** Reports' tab bar (#10254), as the Mac's: Cost, Velocity, Cycle time and Achievements, for the filter's project. Cost's own
- * tabs (Spend, Tokens, Time, Statement) are under Cost. */
-function ReportTabs({ current }: { current: string }) {
-  const on = reportTabOf(current);
-  return (
-    <div class="tabs" role="tablist" aria-label="Reports">
-      {reportTabs.map(([id, title]) => (
-        <button key={id} type="button" role="tab" aria-selected={id === on} class={id === on ? "on" : ""}
-          onClick={() => go({ nav: "reports", section: id })}>{title}</button>
-      ))}
-    </div>
   );
 }
 
