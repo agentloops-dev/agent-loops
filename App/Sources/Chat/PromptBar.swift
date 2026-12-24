@@ -1890,7 +1890,7 @@ extension PromptBar {
         case nil: nil
         case .new: "New worktree"
         case .named(let name): name
-        case .existing(let root): root.lastPathComponent
+        case .existing(let root): ReachWords.existingTitle(root, listed: model.draftWorktrees)
         case .branch(let name): name
         }
         // The folder's branch, not "Folder": the folder pill is the one choice of folder (#9175).

@@ -15,6 +15,12 @@ struct StartInPlace: Equatable {
     static func == (lhs: StartInPlace, rhs: StartInPlace) -> Bool {
         lhs.requests === rhs.requests && lhs.folders == rhs.folders && lhs.isNarrow == rhs.isNarrow
     }
+
+    /// The same place, with a pill that names the folder alone: the Machine pill beside it
+    /// names the machine (#10394).
+    var folderOnly: StartInPlace {
+        StartInPlace(requests: requests, folders: folders, isNarrow: true, choose: choose)
+    }
 }
 
 extension EnvironmentValues {

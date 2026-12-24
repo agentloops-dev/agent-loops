@@ -101,14 +101,19 @@ public enum ReachWords {
         chosen ?? folderBranch ?? "No worktree"
     }
 
-    /// Prefer the current checkout to the branch recorded at start. A detached
-    /// worktree keeps its name. A folder with no branch keeps the icon alone.
+    /// The Worktree pill names a worktree already there by its branch, not its folder (#10394).
+    /// A detached worktree keeps its folder's name.
+    public static func existingTitle(_ root: URL, listed: DaemonAPI.WorktreesListResponse) -> String {
+        listed.worktrees.first { $0.root.path == root.path }?.branch ?? root.lastPathComponent
+    }
+
+    /// The branch alone (#10394): the current checkout before the branch recorded at start.
+    /// A detached worktree keeps its name. A folder with no branch keeps the icon alone.
     public static func sessionPlace(_ tree: AgentWorktree?, listed: DaemonAPI.WorktreesListResponse?) -> String? {
         guard let tree else { return listed?.worktrees.first(where: \.isFolderPath)?.branch }
         let current = listed?.worktrees.first { $0.root.path == tree.root.path }
         let branch = current == nil ? tree.branch : current?.branch
-        guard let branch, branch != tree.name else { return tree.name }
-        return "\(branch) · \(tree.name)"
+        return branch ?? tree.name
     }
 
     /// Add Folder…'s list: the project's other folders on the session's machine, first, with

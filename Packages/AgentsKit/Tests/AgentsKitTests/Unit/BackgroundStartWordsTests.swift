@@ -23,10 +23,29 @@ struct BackgroundStartWordsTests {
         #expect(ReachWords.sessionPlace(nil, listed: .notARepository) == nil)
         let tree = AgentWorktree(name: "shop", root: root, branch: "agents/shop", folder: api.folder,
                                  base: nil, madeByApp: true)
-        #expect(ReachWords.sessionPlace(tree, listed: nil) == "agents/shop · shop")
-        #expect(ReachWords.sessionPlace(tree, listed: list("cart", folder: false)) == "cart · shop")
+        #expect(ReachWords.sessionPlace(tree, listed: nil) == "agents/shop")
+        #expect(ReachWords.sessionPlace(tree, listed: list("cart", folder: false)) == "cart")
         #expect(ReachWords.sessionPlace(tree, listed: list("shop", folder: false)) == "shop")
         #expect(ReachWords.sessionPlace(tree, listed: list(nil, folder: false)) == "shop")
+    }
+
+    @Test func anExistingWorktreeIsNamedByItsBranch() {
+        let root = web.folder
+        let listed = DaemonAPI.WorktreesListResponse(isRepository: true, worktrees: [
+            .init(name: "shop", root: root, branch: "agents/cart", isFolderPath: false,
+                  exists: true, madeByApp: true, agents: [])
+        ])
+        #expect(ReachWords.existingTitle(root, listed: listed) == "agents/cart")
+        let detached = DaemonAPI.WorktreesListResponse(isRepository: true, worktrees: [
+            .init(name: "shop", root: root, branch: nil, isFolderPath: false,
+                  exists: true, madeByApp: true, agents: [])
+        ])
+        #expect(ReachWords.existingTitle(root, listed: detached) == root.lastPathComponent)
+    }
+
+    @Test func aFolderPillIsNeededOnlyForTwoFoldersOnOneMachine() {
+        #expect(!StartIn.hasSeveralOnOneMachine([web, api]))
+        #expect(StartIn.hasSeveralOnOneMachine([web, api, other]))
     }
 
     @Test func sessionRuntimeUsesTheResolvedID() {
