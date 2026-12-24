@@ -67,7 +67,8 @@ struct AgentRow: View {
     @Environment(\.paperSessionList) private var paperList
     @Environment(\.sidebarPicks) private var picks
     /// With quiet rows on (#9835), the folder-only window's rows are `PaperRow`s too.
-    private var drawsPaper: Bool { (paperList || dotRows) && isCompact && model.renaming != Renaming(id: agent.id, place: .row(rowID)) }
+    private var drawsPaper: Bool { (paperList || dotRows) && isCompact }
+    private var isRenamingHere: Bool { model.renaming == Renaming(id: agent.id, place: .row(rowID)) }
 
     var body: some View {
         Group {
@@ -434,7 +435,8 @@ struct AgentRow: View {
                  isUnread: agent.drawsUnread, level: tree?.indent ?? 0, availability: paperAvailability,
                  state: paperState, startsWithState: needsYouLine != nil,
                  dot: paperDot, helpTime: dotRows ? paperTimeWords : nil,
-                 pullRequest: dotRows ? model.sessionPullMarks[agent.id] : nil) {
+                 pullRequest: dotRows ? model.sessionPullMarks[agent.id] : nil,
+                 titleEditor: isRenamingHere ? AnyView(RenameField(agent: agent)) : nil) {
             paperLead
         } trailing: {
             HStack(spacing: Paper.Space.xs) {
