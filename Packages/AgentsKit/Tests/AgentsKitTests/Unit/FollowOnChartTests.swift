@@ -27,7 +27,7 @@ struct FollowOnChartTests {
     }
 
     @Test("W: a mean a day, the range's mean and percentiles, and the split with 4 or more")
-    func week() {
+    func week() throws {
         let chart = FollowOnChart(history, range: .week, calendar: pacific)
         #expect(chart.bars.count == 7)
         #expect(chart.bars.last?.value == 3)
@@ -41,7 +41,8 @@ struct FollowOnChartTests {
         #expect(chart.split.map(\.count) == [1, 1, 0, 1, 1])
         #expect(chart.split.map(\.name) == ["No follow-on commits", "1 follow-on commit", "2 follow-on commits",
                                             "3 follow-on commits", "4 or more"])
-        #expect(chart.shareWords(chart.split[0]) == "25% (1 PR)")
+        let none = try #require(chart.split.first)
+        #expect(chart.shareWords(none) == "25% (1 PR)")
         #expect(chart.meanWords == FollowOnChart.words(2.5))
     }
 
