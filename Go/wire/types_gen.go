@@ -3075,11 +3075,9 @@ type BuildsSyncDay struct {
 	Runs []BuildsRun `json:"runs"`
 }
 
-// bus/deliver (#4729): one event on the bus that matched subscriptions of this machine, and which ones. Best effort: usually once, sometimes never, rarely twice.
+// bus/deliver (#4729): one event of a poll this machine stands by on, made by the machine that holds the poll's lease. Best effort: usually once, sometimes never, rarely twice.
 type BusDelivery struct {
 	Event BusEvent `json:"event"`
-
-	Subscriptions []string `json:"subscriptions"`
 }
 
 // An event on the bus (#4729, spec 4724-event-bus, "The bus"): its envelope, and its data sealed to the person's machines (#4825). The control plane reads only refs, names and times (principle 7, #4726) and opens no sealed copy; a machine with no copy of its own reads the subject's state now, by its ref.
@@ -3199,32 +3197,9 @@ type BusSealedData struct {
 	Sealed SealedEnvelope `json:"sealed"`
 }
 
-// bus/subscribe (#4729): every subscription of a machine, at most 1,000. It replaces the ones the machine sent before; an empty list ends them all. A machine sends it again after each connect, as the control plane keeps none across a restart.
-type BusSubscribe struct {
-	Subscriptions []BusSubscription `json:"subscriptions"`
-}
-
 // bus/subscribe's answer (#4729): how many subscriptions the control plane holds for the machine now.
 type BusSubscribed struct {
 	Count int64 `json:"count"`
-}
-
-// One subscription on the bus (#4729): a wait or a workflow trigger of a machine. Each field that is there must match the event's envelope; one that is not there matches every event.
-type BusSubscription struct {
-	// The machine's own name for it, sent back with each event it matches.
-	ID string `json:"id"`
-
-	// The event's provider: github, jira, agents and so on.
-	Provider *string `json:"provider,omitzero"`
-
-	// The event's type, noun.verbed, or noun.* for every type of that noun.
-	Type *string `json:"type,omitzero"`
-
-	// The topics it is about; none for every topic. Lower case.
-	Topics []string `json:"topics,omitzero"`
-
-	// The one thing it is about.
-	Subject *Ref `json:"subject,omitzero"`
 }
 
 // bus/want (#8311, spec 8311-forge-events-on-every-machine): the polls a machine cannot make itself (its server wants a sign-in here), at most 100, each asking another machine of the person to poll it, and the wants it lets go. A want never takes the poll's lease: the machine stands by on it, so the holder's events are delivered here (bus/deliver). A want not asked again for 10 minutes ends.

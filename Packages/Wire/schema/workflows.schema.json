@@ -226,21 +226,14 @@
     },
     "BusDelivery": {
       "type": "object",
-      "description": "bus/deliver (#4729): one event on the bus that matched subscriptions of this machine, and which ones. Best effort: usually once, sometimes never, rarely twice.",
+      "description": "bus/deliver (#4729): one event of a poll this machine stands by on, made by the machine that holds the poll's lease. Best effort: usually once, sometimes never, rarely twice.",
       "properties": {
         "event": {
           "$ref": "#/definitions/BusEvent"
-        },
-        "subscriptions": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
         }
       },
       "required": [
-        "event",
-        "subscriptions"
+        "event"
       ],
       "additionalProperties": false
     },
@@ -472,22 +465,6 @@
       ],
       "additionalProperties": false
     },
-    "BusSubscribe": {
-      "type": "object",
-      "description": "bus/subscribe (#4729): every subscription of a machine, at most 1,000. It replaces the ones the machine sent before; an empty list ends them all. A machine sends it again after each connect, as the control plane keeps none across a restart.",
-      "properties": {
-        "subscriptions": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/BusSubscription"
-          }
-        }
-      },
-      "required": [
-        "subscriptions"
-      ],
-      "additionalProperties": false
-    },
     "BusSubscribed": {
       "type": "object",
       "description": "bus/subscribe's answer (#4729): how many subscriptions the control plane holds for the machine now.",
@@ -498,39 +475,6 @@
       },
       "required": [
         "count"
-      ],
-      "additionalProperties": false
-    },
-    "BusSubscription": {
-      "type": "object",
-      "description": "One subscription on the bus (#4729): a wait or a workflow trigger of a machine. Each field that is there must match the event's envelope; one that is not there matches every event.",
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": "The machine's own name for it, sent back with each event it matches."
-        },
-        "provider": {
-          "type": "string",
-          "description": "The event's provider: github, jira, agents and so on."
-        },
-        "type": {
-          "type": "string",
-          "description": "The event's type, noun.verbed, or noun.* for every type of that noun."
-        },
-        "topics": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "The topics it is about; none for every topic. Lower case."
-        },
-        "subject": {
-          "$ref": "core.schema.json#/definitions/Ref",
-          "description": "The one thing it is about."
-        }
-      },
-      "required": [
-        "id"
       ],
       "additionalProperties": false
     },

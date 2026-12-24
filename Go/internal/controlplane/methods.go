@@ -1784,12 +1784,6 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 		return m.s.busWantCall(ctx, host, want, time.Now())
 	case wire.CallConnectorsWhatsAppPlatformPrepare.Name, wire.CallConnectorsWhatsAppPlatformRegister.Name, wire.CallConnectorsWhatsAppPlatformAccess.Name, wire.CallConnectorsSlackPlatformPrepare.Name, wire.CallConnectorsSlackPlatformRegister.Name, wire.CallConnectorsGithubPlatformAccess.Name, wire.CallConnectorsGithubPlatformPrepare.Name, wire.CallConnectorsGithubPlatformRegister.Name:
 		return m.hostPlatformConnection(ctx, host, method, params)
-	case wire.CallBusSubscribe.Name:
-		sub, err := require[wire.BusSubscribe](params, "BusSubscribe")
-		if err != nil {
-			return nil, err
-		}
-		return m.s.busSubscribe(host, sub)
 	case "workflows/claimRun":
 		claim, err := require[wire.WorkflowClaim](params, "WorkflowClaim")
 		if err != nil {
