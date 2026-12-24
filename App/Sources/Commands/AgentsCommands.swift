@@ -227,6 +227,11 @@ struct AgentsCommands: Commands {
         }
 
         CommandGroup(after: .sidebar) {
+            // Group the sessions by None, Project, Machine or State (#10374), with no shortcut.
+            Picker(SessionGrouping.menuTitle, selection: Bindable(SessionGroupingStore.window).grouping) {
+                ForEach(SessionGrouping.allCases) { Text($0.title).tag($0) }
+            }
+            Divider()
             // The sidebar's pages (#10019), ⌘1–⌘7 in its order, as the rail's sections had them (#8740).
             ForEach(Array(pages.enumerated()), id: \.offset) { index, page in
                 Button(page.title) { show(page.item) }

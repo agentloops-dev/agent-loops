@@ -534,6 +534,8 @@ private struct AllProjectsSidebarList: View {
     let query: String
     let newSession: () -> Void
     @State private var folds = SidebarFolds(defaults: WindowDefaults.store, scope: ".allProjectsWindow")
+    /// Group by (#10374): kept by this client, not by one window.
+    @State private var grouping = SessionGroupingStore.window
 
     private var connectorsFolders: [DaemonAPI.FolderSummary] {
         groups.map { SidebarProjects.connectorsFolder($0) { !model.hostUnreachable($0) } }
@@ -620,11 +622,16 @@ private struct AllProjectsSidebarList: View {
             if !list.pinned.isEmpty {
                 header(SessionsRailList.pinnedTitle)
             }
-            ForEach(list.pinned, id: \.folder) { pins in
-                rows(list.pinnedRows[pins.folder] ?? [], in: .smart(.pinned), labels: labels)
+            if grouping.grouping == .none {
+                ForEach(list.pinned, id: \.folder) { pins in
+                    rows(list.pinnedRows[pins.folder] ?? [], in: .smart(.pinned), labels: labels)
+                }
+            } else {
+                grouped(list.pinned.flatMap { list.pinnedRows[$0.folder] ?? [] }, in: .smart(.pinned),
+                        labels: labels, section: SessionsRailList.pinnedTitle)
             }
             if model.firstListDrawn {
-                header(SessionsRailList.recentTitle)
+                header(SessionsRailList.recentTitle, groupMenu: true)
             }
             if model.firstListDrawn, list.pinned.isEmpty, list.recentRows.isEmpty {
                 Text(list.isSearching ? "No sessions match." : SessionsRailList.emptyWords)
@@ -633,7 +640,11 @@ private struct AllProjectsSidebarList: View {
                     .padding(.horizontal, Paper.Space.s)
                     .selectionDisabled()
             }
-            rows(list.recentRows, in: .sessions, labels: labels)
+            if grouping.grouping == .none {
+                rows(list.recentRows, in: .sessions, labels: labels)
+            } else {
+                grouped(list.recentRows, in: .sessions, labels: labels, section: SessionsRailList.recentTitle)
+            }
         }
         .listStyle(.sidebar)
         // The names of shared projects, which the old windows' sidebar loaded (#10019).
@@ -669,8 +680,49 @@ private struct AllProjectsSidebarList: View {
         }
     }
 
-    /// Pinned or Recent: a group that does not fold (#9968).
-    private func header(_ title: String) -> some View {
+    /// A section's rows in groups of the chosen grouping (#10374), each with a header that folds.
+    /// Worked out in one pass over the rows; a folded group is given no rows.
+    @ViewBuilder
+    private func grouped(_ all: [SidebarTree.Row], in place: SidebarFolds.Fold, labels: [FolderKey: String],
+                         section: String) -> some View {
+        let made = SessionGrouping.groups(all, by: grouping.grouping, agent: { model.work.agent($0) },
+                                          project: { agent in
+                                              labels[FolderKey(host: agent.host, folder: agent.folderPath)]
+                                                  ?? agent.folderPath.lastPathComponent
+                                          },
+                                          machine: { model.hosts.label($0.host) })
+        ForEach(made) { group in
+            let key = section + "/" + group.id
+            let open = Binding(get: { grouping.isOpen(key) }, set: { grouping.set(key, open: $0) })
+            PaperGroupHeader(group.title, kind: .folder, isExpanded: open, count: group.count)
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
+                .selectionDisabled()
+            if open.wrappedValue {
+                rows(group.rows, in: place, labels: labels)
+            }
+        }
+    }
+
+    /// Pinned or Recent: a group that does not fold (#9968). Recent's has the Group by menu (#10374).
+    @ViewBuilder
+    private func header(_ title: String, groupMenu: Bool = false) -> some View {
+        if groupMenu {
+            PaperGroupHeader(title, kind: .smart, isExpanded: nil) {
+                Picker(SessionGrouping.menuTitle, selection: $grouping.grouping) {
+                    ForEach(SessionGrouping.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.inline)
+            }
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            .selectionDisabled()
+        } else {
+            plainHeader(title)
+        }
+    }
+
+    private func plainHeader(_ title: String) -> some View {
         PaperGroupHeader(title, kind: .smart)
             .listRowInsets(EdgeInsets())
             .listRowSeparator(.hidden)

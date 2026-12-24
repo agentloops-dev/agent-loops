@@ -546,9 +546,9 @@ function EventsList({ store, hostName }: { store: Store; hostName: (host: string
   const filter = envelope.value;
   const filterKey = JSON.stringify(filter);
   useEffect(() => {
-    void store.loadBusLog(filter);
-    // Other machines' events come from the bus log, which tells no one when it grows.
-    const every = setInterval(() => { if (document.visibilityState === "visible") void store.loadBusLog(filter); }, 30_000);
+    void store.loadEventLog(filter);
+    // Other machines' and projects' events come from the event log, which tells no one when it grows.
+    const every = setInterval(() => { if (document.visibilityState === "visible") void store.loadEventLog(filter); }, 30_000);
     return () => clearInterval(every);
   }, [filterKey]);
   const setEnvelope = (key: keyof EnvelopeFilter, value: string) => {
@@ -571,15 +571,19 @@ function EventsList({ store, hostName }: { store: Store; hostName: (host: string
     .flatMap(([host, page]) => page.events.filter((event) => eventIsIn(where.value, host, event) && envelopeMatches(filter, event))
       .map((event) => ({ host, event })));
   // The bus's events that no host here has: another machine's, with no folder here (#4732).
-  const bus = where.value === "all" ? (store.busLog.value?.events ?? []) : [];
+  const bus = where.value === "all" ? (store.eventLog.value?.events ?? []) : [];
   const events = joinBus(hostItems, bus).filter(({ host, event }) => host !== undefined || envelopeMatches(filter, event));
-  const held = [...Object.values(store.events.value).flatMap((page) => page.events), ...(store.busLog.value?.events ?? []).map((one, index) => busRow(one, -1 - index))];
+  const held = [...Object.values(store.events.value).flatMap((page) => page.events), ...(store.eventLog.value?.events ?? []).map((one, index) => busRow(one, -1 - index))];
+  const olderIds = new Set(store.eventLog.value?.older ?? []);
   const producers = new Map(Object.entries(store.events.value).flatMap(([host, page]) => page.producer ? [[page.producer, host] as const] : []));
   /** Where it happened, or, for another machine's, which machine raised it. */
   const placeOf = (host: string | undefined, event: Event): string => {
     if (host === undefined) {
+      // An event of the project event log has the control plane for its producer (#10379); one from the old bus log says so.
+      const old = event.id !== undefined && olderIds.has(event.id) ? " · old log" : "";
+      if (event.producer === "agents:control") return `Project event${old}`;
       const listed = event.producer ? producers.get(event.producer) : undefined;
-      return `From ${listed ? hostName(listed) : producerMachine(event.producer) ?? "another machine"}`;
+      return `From ${listed ? hostName(listed) : producerMachine(event.producer) ?? "another machine"}${old}`;
     }
     const scope = scopeName(host, event);
     const from = eventFrom(event, store.events.value[host]?.producer);
@@ -607,9 +611,9 @@ function EventsList({ store, hostName }: { store: Store; hostName: (host: string
   };
   const showOlder = () => {
     for (const [host, page] of Object.entries(store.events.value)) if (page.hasMore) void store.loadOlderEvents(host);
-    if (store.busLog.value?.next) void store.loadBusLog(filter, true);
+    if (store.eventLog.value?.next) void store.loadEventLog(filter, true);
   };
-  const hasOlder = Object.values(store.events.value).some((page) => page.hasMore) || !!store.busLog.value?.next;
+  const hasOlder = Object.values(store.events.value).some((page) => page.hasMore) || !!store.eventLog.value?.next;
   const envelopeMenu = (key: keyof EnvelopeFilter, all: string, value: (event: Event) => string | undefined) => (
     <select aria-label={all} value={filter[key] ?? ""} onChange={(e) => setEnvelope(key, (e.currentTarget as HTMLSelectElement).value)}>
       <option value="">{all}</option>
@@ -645,7 +649,7 @@ function EventsList({ store, hostName }: { store: Store; hostName: (host: string
         {envelopeMenu("type", "All types", (event) => event.type ?? event.name)}
         {envelopeMenu("topic", "All topics", (event) => event.topic)}
         {/* Other machines' events are read every 30 s (#5146): how old the last read is. */}
-        {where.value === "all" && store.busLog.value && <LastUpdate at={store.busLog.value.at} />}
+        {where.value === "all" && store.eventLog.value && <LastUpdate at={store.eventLog.value.at} />}
       </div>
       {events.length === 0 && <p class="hint">{where.value === "all" && filterKey === "{}" ? "Nothing yet." : "Nothing has happened there yet."}</p>}
       {[...days.entries()].map(([key, day]) => <section key={key}>

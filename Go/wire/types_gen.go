@@ -7102,6 +7102,43 @@ const EventGroupBranches EventGroup = "branches"
 const EventGroupDropbox EventGroup = "dropbox"
 const EventGroupMac EventGroup = "mac"
 
+// One row of events/log (#10379): an event's envelope, and where it was read from.
+type EventLogEntry struct {
+	Event BusEvent `json:"event"`
+
+	// True when the envelope is from the old bus log (v1/bus/), which stays readable until the 90-day sweep ages it out (#10235). Absent for an event of the project event log.
+	Older *bool `json:"older,omitzero"`
+}
+
+// events/log's answer (#10379): the project event log's events, and the old bus log's that are still kept, newest first by time. Envelope only: no data.
+type EventLogPage struct {
+	Events []EventLogEntry `json:"events"`
+
+	// Where the next page back starts, as before; none when nothing older is left.
+	Next *string `json:"next,omitzero"`
+
+	// Whether older events are on either log.
+	HasMore bool `json:"hasMore"`
+}
+
+// events/log (#10379): a page of the events the caller may see, newest first, narrowed by the envelope's fields.
+type EventLogQuery struct {
+	// The next of the page before: only events older than it.
+	Before *string `json:"before,omitzero"`
+
+	// At most this many; 100 when absent, never more than 500.
+	Limit *int64 `json:"limit,omitzero"`
+
+	// Only events of this provider: github, jira, agents and so on.
+	Provider *string `json:"provider,omitzero"`
+
+	// Only events of this type, noun.verbed, or noun.* for every type of that noun.
+	Type *string `json:"type,omitzero"`
+
+	// Only events on this topic, such as a project id; lower case.
+	Topic *string `json:"topic,omitzero"`
+}
+
 // EventPattern (Model/EventPattern.swift), as its encode(to:) writes it (073): `filters` holds every filter as one string, a list joined by `|` so an older build reads it as a value that never matches, and `anyOf` holds the lists whole. Read `anyOf` over `filters`.
 type EventPattern struct {
 	Name string `json:"name"`

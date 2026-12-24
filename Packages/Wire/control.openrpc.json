@@ -2901,6 +2901,32 @@
       }
     },
     {
+      "name": "events/log",
+      "x-capability": "events.project/1",
+      "description": "A person's client (#10379): a page of the events they may see, newest first, for the Events page: the project event log's, and the old bus log's that are still kept, each marked. Envelope only.",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/workflows.schema.json#/definitions/EventLogQuery"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/workflows.schema.json#/definitions/EventLogPage"
+        }
+      }
+    },
+    {
       "name": "forge/boardsAll",
       "description": "The boards of the caller's machines in one call (#5592).",
       "x-capability": "machines.all/1",

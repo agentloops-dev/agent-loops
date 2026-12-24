@@ -1373,6 +1373,75 @@
       ],
       "additionalProperties": false
     },
+    "EventLogEntry": {
+      "type": "object",
+      "description": "One row of events/log (#10379): an event's envelope, and where it was read from.",
+      "properties": {
+        "event": {
+          "$ref": "#/definitions/BusEvent"
+        },
+        "older": {
+          "type": "boolean",
+          "description": "True when the envelope is from the old bus log (v1/bus/), which stays readable until the 90-day sweep ages it out (#10235). Absent for an event of the project event log."
+        }
+      },
+      "required": [
+        "event"
+      ],
+      "additionalProperties": false
+    },
+    "EventLogPage": {
+      "type": "object",
+      "description": "events/log's answer (#10379): the project event log's events, and the old bus log's that are still kept, newest first by time. Envelope only: no data.",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/EventLogEntry"
+          }
+        },
+        "next": {
+          "type": "string",
+          "description": "Where the next page back starts, as before; none when nothing older is left."
+        },
+        "hasMore": {
+          "type": "boolean",
+          "description": "Whether older events are on either log."
+        }
+      },
+      "required": [
+        "events",
+        "hasMore"
+      ],
+      "additionalProperties": false
+    },
+    "EventLogQuery": {
+      "type": "object",
+      "description": "events/log (#10379): a page of the events the caller may see, newest first, narrowed by the envelope's fields.",
+      "properties": {
+        "before": {
+          "type": "string",
+          "description": "The next of the page before: only events older than it."
+        },
+        "limit": {
+          "type": "integer",
+          "description": "At most this many; 100 when absent, never more than 500."
+        },
+        "provider": {
+          "type": "string",
+          "description": "Only events of this provider: github, jira, agents and so on."
+        },
+        "type": {
+          "type": "string",
+          "description": "Only events of this type, noun.verbed, or noun.* for every type of that noun."
+        },
+        "topic": {
+          "type": "string",
+          "description": "Only events on this topic, such as a project id; lower case."
+        }
+      },
+      "additionalProperties": false
+    },
     "EventPattern": {
       "type": "object",
       "properties": {

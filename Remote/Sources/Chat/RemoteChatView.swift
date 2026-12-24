@@ -230,6 +230,8 @@ struct RemoteChatView: View {
         .onChange(of: model.isConnected) { if model.isConnected { views.reconnected() } }
         .onDisappear { views.tearDownAll() }
         .navigationTitle(agent?.title ?? "Agent")
+        // Project · machine · runtime, said once here and not as pills over the prompt (#10358, problem 13).
+        .navigationSubtitle(agent.map(sessionSubtitle) ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
@@ -342,7 +344,8 @@ struct RemoteChatView: View {
                     }
                 }
             }
-            if let agent {
+            // A phone has no split view to show: its Panes are in the ··· menu (#10358, problem 17).
+            if let agent, sizeClass == .regular {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         let state = model.panes.state(for: agent.id)
@@ -364,6 +367,13 @@ struct RemoteChatView: View {
                 }
             }
         }
+    }
+
+    /// "Project · Machine · Runtime" (#10358, option A).
+    private func sessionSubtitle(_ agent: Agent) -> String {
+        let folder = FolderKey(host: agent.host, folder: agent.folderPath)
+        let project = model.work.folder(folder)?.name ?? agent.folderPath.lastPathComponent
+        return [project, model.hostLabel(agent.host), PromptWords.runtimeName(agent.runtimeID)].joined(separator: " · ")
     }
 
     /// What waits on the person, then the agent's wait on events, at the end of the
@@ -826,6 +836,8 @@ private struct ChatMenu: View, Equatable {
     @Environment(RemoteModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var charging = false
+    @State private var showingOptions = false
+    @State private var showingReach = false
     let state: ChatMenuState
     /// Find in Chat (#1532), over the chat.
     let find: () -> Void
@@ -864,10 +876,16 @@ private struct ChatMenu: View, Equatable {
                 .disabled(!state.findsOnHost)
                 Button("Prompts", icon: "list.number", action: prompts)
             }
+            if sizeClass != .regular {
+                Button("Panes", icon: "sidebar.right") { model.panes.state(for: id).show(.tasks) }
+            }
             Button("Open File…", icon: "magnifyingglass", action: openFile)
             Button(ChatThoughts.menuTitle(showsThoughts: showsThoughts), icon: "brain") { showsThoughts.toggle() }
                 .accessibilityHint(ChatThoughts.menuHelp)
             if !state.isArchived {
+                // Under the prompt until #10369: the prompt keeps Attach, Voice, Dictate and Send.
+                Button("Model and options…", icon: "slider.horizontal.3") { showingOptions = true }
+                Button("Folders and connectors…", icon: "folder.badge.gearshape") { showingReach = true }
                 if let agent = model.work.agent(id), agent.canAssignCharge, model.agent(id, has: Capability.agentsCharge1) {
                     Button("Charge to…", icon: "creditcard") { charging = true }.disabled(state.isStale)
                 }
@@ -918,6 +936,15 @@ private struct ChatMenu: View, Equatable {
         .sheet(isPresented: $charging) {
             if let agent = model.work.agent(id) {
                 SessionChargePicker(agent: agent)
+            }
+        }
+        .sheet(isPresented: $showingOptions) {
+            if let agent = model.work.agent(id) { SessionOptionsSheet(agent: agent) }
+        }
+        .sheet(isPresented: $showingReach) {
+            if let agent = model.work.agent(id) {
+                PromptReachSheet(folder: agent.cwd, folders: agent.additionalDirectories,
+                                 connectors: agent.mcpServers.map(\.name))
             }
         }
     }

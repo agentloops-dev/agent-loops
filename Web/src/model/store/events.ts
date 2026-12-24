@@ -1,6 +1,6 @@
 // Part of the Store (#5384): events.
-import type { Agent, UUID, BusEvent, Event as ActivityEvent, EventsPage } from "../../protocol/generated";
-import { busLogQuery, type EnvelopeFilter } from "../eventBus";
+import type { Agent, UUID, EventLogEntry, Event as ActivityEvent, EventsPage } from "../../protocol/generated";
+import { eventLogQuery, type EnvelopeFilter } from "../eventBus";
 import type { Store } from "../store";
 import { eventsKept, eventsPagedMost } from "./shared";
 
@@ -43,20 +43,26 @@ export const eventsMethods = {
     const hasMore = page.hasMore || merged.length > eventsKept;
     this.events.value = { ...this.events.value, [host]: { ...page, events: merged.slice(0, eventsKept), hasMore } };
   },
-  /** The newest page of the bus log, narrowed by the envelope's fields; an older page with `older`. */
-  async loadBusLog(this: Store, filter: EnvelopeFilter, older = false): Promise<void> {
-    const held = this.busLog.value;
+  /**
+   * The newest page of the event log (#10379): the project event log's events and the old bus log's, narrowed by the
+   * envelope's fields; an older page with `older`. The old bus log's are named in `older`, not dropped.
+   */
+  async loadEventLog(this: Store, filter: EnvelopeFilter, older = false): Promise<void> {
+    const held = this.eventLog.value;
     if (older && !held?.next) return;
-    const page = await this.link.call("bus/log", busLogQuery(filter, older ? held?.next : undefined)).catch(() => null);
+    const page = await this.link.call("events/log", eventLogQuery(filter, older ? held?.next : undefined)).catch(() => null);
     if (!page) return;
-    const now = this.busLog.value;
+    const now = this.eventLog.value;
     // A page for a filter since left is too late.
     if (older && (!now || JSON.stringify(now.filter) !== JSON.stringify(filter))) return;
-    const events = older && now ? [...now.events, ...page.events.filter((e: BusEvent) => !now.events.some((n) => n.id === e.id))] : page.events;
+    const fresh = page.events.filter((e: EventLogEntry) => !(older && now?.events.some((n) => n.id === e.event.id)));
+    const events = older && now ? [...now.events, ...fresh.map((e: EventLogEntry) => e.event)] : page.events.map((e: EventLogEntry) => e.event);
+    const marks = [...(older && now ? now.older : []), ...fresh.filter((e: EventLogEntry) => e.older).map((e: EventLogEntry) => e.event.id)];
     const kept = events.slice(0, eventsPagedMost);
     // `at`: when the newest page was read (#5146), for the page's "Last update" line; an older page leaves it.
     const at = older && now ? now.at : Date.now();
-    this.busLog.value = { events: kept, filter, at, ...(page.hasMore && page.next !== undefined && kept.length < eventsPagedMost && { next: page.next }) };
+    this.eventLog.value = { events: kept, older: marks.filter((id) => kept.some((e) => e.id === id)), filter, at,
+      ...(page.hasMore && page.next !== undefined && kept.length < eventsPagedMost && { next: page.next }) };
   },
   /** Events ▸ Waiting now's ✕ (#541): the wait ends and nothing starts the agent again for it. */
   async cancelWait(this: Store, host: string, agentID: string): Promise<void> {

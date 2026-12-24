@@ -694,6 +694,7 @@ var CallDeploysPinArtifacts = Method[DeployArtifactPinsAsk, DeployArtifactPins]{
 var CallDeploysSync = Method[DeploysSync, Empty]{"deploys/sync"}
 var CallDocsListAll = Method[DocsListAllRequest, DocsListAll]{"docs/listAll"}
 var CallEventsListAll = Method[EventsListAllRequest, EventsListAll]{"events/listAll"}
+var CallEventsLog = Method[EventLogQuery, EventLogPage]{"events/log"}
 var CallForgeBoardsAll = Method[ProjectScope, ForgeBoardsAll]{"forge/boardsAll"}
 var CallForgeExecuteProject = Method[ForgeProjectExecute, JSONValue]{"forge/executeProject"}
 var CallForgeListAll = Method[ForgeListAllRequest, ForgeListAll]{"forge/listAll"}
