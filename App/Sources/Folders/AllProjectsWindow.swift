@@ -325,7 +325,7 @@ struct AllProjectsWindow: View {
 
     private var pageRefreshes: Bool {
         switch pick {
-        case .projectConnectorsStatus, .allWorkflows, .allMachines, .allArtifacts: true
+        case .projectConnectorsStatus, .allWorkflows, .allMachines, .allArtifacts, .spending: true
         default: false
         }
     }

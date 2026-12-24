@@ -35,5 +35,9 @@
 /* A page in the Mail layout fills the page's body: its list and its detail scroll on their own. */
 .scroll:has(> .activity-body > :is(.mail-page, .mail-frame)) { overflow: hidden; padding: 0; display: flex; flex-direction: column; }
 .scroll > .activity-body:has(> :is(.mail-page, .mail-frame)) { flex: 1; min-height: 0; max-width: none; padding: 0; display: flex; flex-direction: column; }
-.mail-toolbar { flex: none; padding: 8px 12px; border-bottom: 1px solid var(--paper-rule); }
+.mail-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--paper-rule); }
+.mail-toolbar { flex: 1 1 0; min-width: 160px; padding: 8px 12px; }
+/* The picked item's actions (#10469): at the right of the one toolbar, over the detail. */
+.mail-item-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-left: auto; padding: 8px 12px; }
+.mail-item-actions .switch { margin: 0; }
 .mail-detail > .messages-page { padding: 8px 12px; }

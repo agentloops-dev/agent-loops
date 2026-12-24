@@ -2,7 +2,19 @@
 // The states are the web's own: placeholder rows while the first read runs, a banner over the rows when a read failed,
 // and an empty state. A dot marks a row: blue for unread or new, orange for what needs you.
 import type { ComponentChildren } from "preact";
+import { useEffect } from "preact/hooks";
+import { signal } from "@preact/signals";
 import { MessageBanner } from "./MessageKinds";
+
+/** The picked item's actions, drawn in the page's one toolbar (#10469), as the Mac's toolbar has them. */
+const itemActions = signal<ComponentChildren>(null);
+
+/** Put the picked item's actions in the toolbar of the Mail page around it; they leave with the item. */
+export function ItemActions({ children, bar }: { children: ComponentChildren; bar: boolean }) {
+  useEffect(() => { if (bar) itemActions.value = children; });
+  useEffect(() => () => { if (bar) itemActions.value = null; }, [bar]);
+  return bar ? null : <div class="controls">{children}</div>;
+}
 
 export type MailRow = {
   id: string;
@@ -40,7 +52,10 @@ export function MailListPage({ title, toolbar, rows, selected, select, detail, r
   // One toolbar over both columns, outside what scrolls (#10457).
   return (
     <div class="mail-frame">
-    {toolbar}
+    <div class="mail-bar">
+      {toolbar}
+      {itemActions.value && <div class="mail-item-actions" role="group" aria-label="Item actions">{itemActions.value}</div>}
+    </div>
     <div class={`mail-page${hasDetail ?? selected !== undefined ? " has-detail" : ""}`}>
       <div class="mail-list" role="region" aria-label={title} aria-busy={reading}>
         {problem && <MessageBanner tone="failure" name="banner">{problem}</MessageBanner>}
