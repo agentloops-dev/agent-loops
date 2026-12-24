@@ -24,4 +24,15 @@
   padding: 16px; text-align: center; color: var(--paper-secondary); }
 .mail-empty h2 { margin: 0; font-size: var(--type-body); color: inherit; }
 .mail-empty p { margin: 0; }
-@media (max-width: 760px) { .mail-page { grid-template-columns: minmax(0, 1fr); } .mail-detail { display: none; } }
+/* Narrow: the list, or the picked item's page when one is picked. */
+@media (max-width: 760px) {
+  .mail-page { grid-template-columns: minmax(0, 1fr); }
+  .mail-detail, .mail-page.has-detail .mail-list { display: none; }
+  .mail-page.has-detail .mail-detail { display: block; }
+}
+.work-item-row[aria-current="true"] { background: var(--paper-selection); }
+/* A page in the Mail layout fills the page's body: its list and its detail scroll on their own. */
+.scroll:has(> .activity-body > .mail-page) { overflow: hidden; padding: 0; display: flex; flex-direction: column; }
+.scroll > .activity-body:has(> .mail-page) { flex: 1; min-height: 0; max-width: none; padding: 0; display: flex; flex-direction: column; }
+.mail-toolbar { padding: 8px 12px; border-bottom: 1px solid var(--paper-rule); }
+.mail-detail > .messages-page { padding: 8px 12px; }

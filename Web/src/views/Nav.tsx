@@ -30,7 +30,7 @@ import { WorkNext } from "./WorkNext";
 import { WorkDeploysPage } from "./WorkDeploysPage";
 import { DocPage, DocsList } from "./Docs";
 import { ArtifactsPage } from "./ArtifactsPage";
-import { ConversationPage, MessagesList } from "./Messages";
+import { MessagesMail } from "./Messages";
 import { MachinePage } from "./MachinePage";
 import { runningLineOf } from "../model/machineSessions";
 import { machineNeed, machineNeedLine } from "./OfflineStrip";
@@ -289,7 +289,7 @@ export function PageView({ store, page, down, section = sectionOfPage(page) }: {
   // A page under another (#5178) names that page in its breadcrumb: Reports › Delivery › Builds.
   const parent = page.under ? navPages[section].find((p) => p.id === page.under) : undefined;
   // A tab's list is under Work's one title and its tab bar (#10253); an item's page keeps its own title and trail.
-  const tab = section === "work" && workTabPages().some((t) => t.id === page.id) && !(route.value.item && route.value.section === page.id);
+  const tab = section === "work" && workTabPages().some((t) => t.id === page.id);
   // Cost, Velocity, Cycle time and Achievements are one page, Reports, with a tab bar (#10254).
   const reportTab = section === "reports" && inReportTabs(page.id);
   return (
@@ -308,11 +308,16 @@ export function PageView({ store, page, down, section = sectionOfPage(page) }: {
         </>)
         : page.draw.kind === "workflows" ? <AllWorkflows store={store} down={down} />
         // An item of a list Work no longer has (#/work/milestone/<ref>, #3878) opens the Work default's list.
-        : page.draw.kind === "work" ? (route.value.item && route.value.section === page.id
-          ? page.draw.work === "release"
-            ? <WorkReleasePage key={route.value.item} store={store} ref={route.value.item} />
-            : <WorkPage key={route.value.item} store={store} kind={page.draw.work} ref={route.value.item} />
-          : <WorkList key={page.draw.work} store={store} kind={page.draw.work} />)
+        // Issues, Pull requests and Releases are the Mail layout (#10405): the list stays, the item's page is beside it.
+        : page.draw.kind === "work" ? (
+          <div class={`mail-page${route.value.item && route.value.section === page.id ? " has-detail" : ""}`}>
+            <div class="mail-list"><WorkList key={page.draw.work} store={store} kind={page.draw.work} /></div>
+            <div class="mail-detail">{route.value.item && route.value.section === page.id
+              ? page.draw.work === "release"
+                ? <WorkReleasePage key={route.value.item} store={store} ref={route.value.item} />
+                : <WorkPage key={route.value.item} store={store} kind={page.draw.work} ref={route.value.item} />
+              : <div class="mail-empty"><p>No {page.title.toLowerCase()} selected</p></div>}</div>
+          </div>)
         : page.draw.kind === "machine" ? <MachinePage key={page.draw.host} store={store} host={page.draw.host} />
         : page.draw.kind === "deploys" ? <WorkDeploysPage store={store} />
         : page.draw.kind === "next" ? <WorkNext store={store} />
@@ -327,9 +332,7 @@ export function PageView({ store, page, down, section = sectionOfPage(page) }: {
           ? <DocPage key={route.value.item} store={store} docRef={route.value.item} />
           : <DocsList store={store} />)
         : page.draw.kind === "artifacts" ? <ArtifactsPage store={store} />
-        : page.draw.kind === "messages" ? (route.value.item
-          ? <ConversationPage key={route.value.item} store={store} conversationKey={route.value.item} />
-          : <MessagesList store={store} />) : null}
+        : page.draw.kind === "messages" ? <MessagesMail store={store} picked={route.value.item} /> : null}
     </Framed>
   );
 }

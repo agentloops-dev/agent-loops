@@ -34,8 +34,6 @@ export default {
     // settle of a quiet burst and of the files pane; one turn of the ring and its whole cycle.
     "src/model/store/shared.ts": ["duplicates"],
     "src/spinnerClock.ts": ["duplicates"],
-    // The shared Mail layout (#10405) lands before the page that draws it; the Messages PR removes this line.
-    "src/views/MailListPage.tsx": ["files", "exports", "types"],
   },
   ignoreDependencies: [
     // lucide.mjs (the esbuild plugin) reads lucide-static's SVGs by require.resolve of a
