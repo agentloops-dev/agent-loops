@@ -423,9 +423,9 @@ func (s *Service) projectPollHasListener(ctx context.Context, project *records.P
 }
 
 func (s *Service) hasLocalProjectWait(wanted *wire.ProjectEventWait) bool {
-	s.bus.mu.Lock()
-	defer s.bus.mu.Unlock()
-	for host, waits := range s.bus.projectWaits {
+	s.polls.mu.Lock()
+	defer s.polls.mu.Unlock()
+	for host, waits := range s.polls.projectWaits {
 		if s.router.Holds(host) && slices.ContainsFunc(waits, func(wait wire.ProjectEventWait) bool {
 			return wait.Matches(wanted.Scope, wanted.TopicId, wanted.Name)
 		}) {
