@@ -21,6 +21,7 @@ import (
 // with no watch written yet, reads that lease's note once, so no last look is lost.
 
 const (
+	// store-bounds: kind=key-value; count=1 a person; size=100KiB a record (a 16KiB note, escaped); age=1d; applied=on write (refused), and hourly sweep
 	machineWatchPrefix = "v1/machine-watch/"
 	// machineWatchMost bounds what a holder keeps with the watch.
 	machineWatchMost = 16 << 10
