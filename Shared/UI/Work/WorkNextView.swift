@@ -16,6 +16,8 @@ struct WorkNextPage: View {
     @State private var problem: [String] = []
     @State private var reading = false
     @State private var asked = 0
+    /// The issue picked in the list (#10460).
+    @State private var picked: String?
     @State private var readAt: Date?
     @State private var fromDevice = false
     @State private var generation = 0
@@ -93,13 +95,13 @@ struct WorkNextPage: View {
     }
 
     @ViewBuilder
-    private func card(rows: [DaemonAPI.ForgeNextRow]) -> some View {
+    private func card(rows: [DaemonAPI.ForgeNextRow], narrow: Bool? = nil) -> some View {
         let status = autopilot?.status
         let next = WorkNext.startsNext(status, rows)
         let card = WorkNext.card(status, starts: rows.first { $0.item.node.ref == next })
             ?? WorkNext.unavailableCard(reading: reading)
         AutopilotCard(card: card, mode: settingMode ?? status?.mode ?? .off, labels: labels,
-                      setting: status == nil || settingMode != nil || settingLabels != nil, narrow: narrow,
+                      setting: status == nil || settingMode != nil || settingLabels != nil, narrow: narrow ?? self.narrow,
                       act: { act($0, rows: rows, proxy: nil) }, setMode: chooseMode,
                       setLabels: { labels in Task { await setLabels(labels) } })
     }
@@ -154,32 +156,120 @@ struct WorkNextPage: View {
         }
     }
     #else
+    /// The Mail layout (#10460): the Autopilot card, then the issues as rows, and the picked issue's page.
     private func macPage(projects: [WorkList.Project], machines: [(id: MachineRef, name: String)],
                          rows: [DaemonAPI.ForgeNextRow], running: [DaemonAPI.AutopilotRow],
                          lines: [String], drawn: Bool) -> some View {
-        VStack(spacing: 0) {
-            if mine == nil { bar(projects) }
-            Text(WorkNext.pageLine)
-                .appText(.supporting)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.top, 6)
-            card(rows: rows)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+        let status = shownStatus
+        let starts = WorkNext.startsNext(status, rows)
+        let mailRows = running.map { r in
+            let state = WorkNext.State.running(session: r.session)
+            let title = r.session.flatMap { model.workSessionTitle($0) }
+            return MailListRow(id: r.ref, dot: .unread, name: title ?? "Issue \(WorkNext.number(r.ref))", trailing: state.words,
+                               line2: WorkNext.number(r.ref), preview: title.map { "session: “\($0)”" } ?? "")
+        } + rows.map { listed in
+            let row = shown(listed)
+            let state = WorkNext.state(status, row, starts: row.item.node.ref == starts)
+            let item = row.item
+            let detail = WorkNext.stateDetail(state, row, in: rows, running: running.count, status: status)
+            let needsYou = WorkNext.fix(state, row, status: status).map { Self.needsYou($0) } ?? false
+            let repo = item.node.ref.replacingOccurrences(of: #"[#!]\d+$"#, with: "", options: .regularExpression)
+            let line2 = [WorkList.shortRef(item.node.ref), repo.isEmpty ? nil : WorkList.repoName(repo)].compactMap { $0 } + item.labels.map(\.name)
+            return MailListRow(id: item.node.ref, dot: needsYou ? .warning : nil, name: item.title,
+                               trailing: WorkWords.priorityWords(item) ?? "",
+                               line2: line2.joined(separator: " · "),
+                               preview: ([state?.words, detail].compactMap { $0 }).joined(separator: " · "))
+        }
+        let failed = next == nil && !reading && !lines.isEmpty
+        let title: String
+        let line: String
+        if machines.isEmpty {
+            (title, line) = (WorkNext.noMachine, "")
+        } else if projects.isEmpty {
+            (title, line) = (WorkNext.noProjectTitle, WorkNext.noProject)
+        } else if failed {
+            (title, line) = (WorkNext.couldNotRead, lines.joined(separator: "\n"))
+        } else {
+            (title, line) = (WorkNext.emptyTitle, emptyLine)
+        }
+        return MailListPage(rows: mailRows,
+                            problem: next != nil && !reading && !lines.isEmpty ? ([WorkLook.couldNotUpdatePage] + lines).joined(separator: ". ") : nil,
+                            isReading: !machines.isEmpty && !projects.isEmpty && next == nil && !failed,
+                            emptyTitle: title, emptyLine: line, header: AnyView(cardHeader(rows: rows)),
+                            selection: $picked) { ref in
+            pickedPage(ref, rows: rows, running: running, status: status, starts: starts)
+        }
+        .toolbar {
+            if mine == nil, projects.count > 1 {
+                ToolbarItem {
+                    WorkFilterMenu(name: "Project", selection: projectChoice(projects), options: projects.map(\.id),
+                                   words: { id in projects.first { $0.id == id }?.name ?? id }, named: true)
+                }
+                .paperToolbarBackground()
+            }
+        }
+    }
+
+    /// The one thing above the rows: the card, and why the last change failed.
+    @ViewBuilder
+    private func cardHeader(rows: [DaemonAPI.ForgeNextRow]) -> some View {
+        VStack(spacing: Paper.Space.s) {
+            card(rows: rows, narrow: true)
             if let fixProblem {
                 PaneBanner(tone: .failure, fixProblem) {
                     Button("Dismiss") { self.fixProblem = nil }.buttonStyle(.paper)
                 }
-                .paneBannerInset()
-                .padding(.bottom, 6)
             }
+        }
+        .padding(Paper.Space.s)
+    }
+
+    /// The picked issue's page, as Issues shows it, under what Autopilot says of it and its one fix.
+    private func pickedPage(_ ref: String, rows: [DaemonAPI.ForgeNextRow], running: [DaemonAPI.AutopilotRow],
+                            status: DaemonAPI.AutopilotStatus?, starts: String?) -> some View {
+        VStack(spacing: 0) {
+            if let r = running.first(where: { $0.ref == ref }) {
+                autopilotLine(.running(session: r.session), detail: nil) {
+                    if let session = r.session {
+                        Button(WorkNext.openSession) { model.openWorkSession(session) }.buttonStyle(.paper).help(WorkNext.sessionHelp)
+                    }
+                }
+            } else if let listed = rows.first(where: { $0.item.node.ref == ref }) {
+                let row = shown(listed)
+                let state = WorkNext.state(status, row, starts: ref == starts)
+                if let state {
+                    autopilotLine(state, detail: WorkNext.stateDetail(state, row, in: rows, running: running.count, status: status)) {
+                        if let fix = WorkNext.fix(state, row, status: status) {
+                            FixButtons(fixes: [fix], room: status?.room, title: model.workSessionTitle,
+                                       openSession: model.openWorkSession) { act($0, rows: rows, proxy: nil) }
+                        }
+                    }
+                }
+            }
+            WorkItemPage(model: model, place: WorkPlace(kind: .issue, ref: ref)).id(ref)
+        }
+    }
+
+    private func autopilotLine(_ state: WorkNext.State, detail: String?, @ViewBuilder fix: () -> some View) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: Paper.Space.s) {
+                Text([state.words, detail].compactMap { $0 }.joined(separator: " · "))
+                    .appText(.supporting).foregroundStyle(.secondary).lineLimit(2)
+                    .accessibilityLabel("Autopilot, \(state.words)")
+                Spacer(minLength: Paper.Space.s)
+                fix()
+            }
+            .padding(.horizontal, Paper.Space.m)
+            .padding(.vertical, Paper.Space.s)
             Divider()
-            middle(projects: projects, machines: machines, rows: rows, running: running, lines: lines)
-            WorkPageBar(state: footer(projects: projects, machines: machines, drawn: drawn, lines: lines),
-                        count: drawn ? WorkLook.pageCount(rows.count + running.count, "issue") : nil,
-                        read: drawn ? readAt : nil) { asked += 1 }
+        }
+    }
+
+    /// A fix the person makes: Autopilot waits for them (orange dot).
+    private static func needsYou(_ fix: WorkNext.Fix) -> Bool {
+        switch fix {
+        case .resume, .takeOffHold, .raiseEstimate: true
+        default: false
         }
     }
     #endif
@@ -203,60 +293,6 @@ struct WorkNextPage: View {
     private func runningLanes(_ rows: [DaemonAPI.ForgeNextRow]) -> [DaemonAPI.AutopilotRow] {
         WorkNext.running(autopilot?.status, rows).filter { r in
             r.session.map { model.workSessionState($0) != .archived } ?? false
-        }
-    }
-
-    private func footer(projects: [WorkList.Project], machines: [(id: MachineRef, name: String)],
-                        drawn: Bool, lines: [String]) -> WorkLook.FooterState {
-        guard !machines.isEmpty, !projects.isEmpty else { return .none }
-        return WorkLook.pageFooterState(drawn: drawn, reading: reading, fromDevice: fromDevice, lines: lines)
-    }
-
-    @ViewBuilder
-    private func bar(_ projects: [WorkList.Project]) -> some View {
-        if projects.count > 1 {
-            HStack(spacing: 14) {
-                WorkFilterMenu(name: "Project", selection: projectChoice(projects), options: projects.map(\.id),
-                               words: { id in projects.first { $0.id == id }?.name ?? id }, named: true)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-        }
-    }
-
-    @ViewBuilder
-    private func middle(projects: [WorkList.Project], machines: [(id: MachineRef, name: String)],
-                        rows: [DaemonAPI.ForgeNextRow], running: [DaemonAPI.AutopilotRow], lines: [String]) -> some View {
-        let empty = rows.isEmpty && running.isEmpty
-        if machines.isEmpty {
-            WorkEmptyState(symbol: WorkList.Kind.next.sidebarIcon, title: WorkNext.noMachine)
-        } else if projects.isEmpty {
-            WorkEmptyState(symbol: WorkList.Kind.next.sidebarIcon, title: WorkNext.noProjectTitle, line: WorkNext.noProject)
-        } else if next == nil {
-            if !reading, !lines.isEmpty {
-                WorkEmptyState(symbol: "exclamationmark.triangle", title: WorkNext.couldNotRead,
-                               line: lines.joined(separator: "\n"), action: (WorkLook.tryAgain, { asked += 1 }))
-            } else {
-                List { WorkPlaceholderRows() }.listStyle(.inset).disabled(true)
-            }
-        } else if empty {
-            if reading {
-                List { WorkPlaceholderRows() }.listStyle(.inset).disabled(true)
-            } else {
-                WorkEmptyState(symbol: WorkList.Kind.next.sidebarIcon, title: WorkNext.emptyTitle, line: emptyLine)
-            }
-        } else {
-            list(rows: rows, running: running)
-        }
-    }
-
-    private func list(rows: [DaemonAPI.ForgeNextRow], running: [DaemonAPI.AutopilotRow]) -> some View {
-        ScrollViewReader { proxy in
-            List {
-                issueRows(rows: rows, running: running, proxy: proxy)
-            }
-            .listStyle(.inset)
         }
     }
 
@@ -365,6 +401,8 @@ struct WorkNextPage: View {
         case let .goTo(ref):
             if let proxy, rows.contains(where: { $0.item.node.ref == ref }) {
                 withAnimation { proxy.scrollTo(ref, anchor: .center) }
+            } else if rows.contains(where: { $0.item.node.ref == ref }) {
+                picked = ref
             } else {
                 openRef(ref)
             }
