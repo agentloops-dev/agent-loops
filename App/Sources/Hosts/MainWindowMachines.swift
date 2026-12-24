@@ -134,7 +134,7 @@ private struct MainWindowMachineList: View {
                 projects[folder.key.host, default: []].insert(name)
             }
         }
-        return machines.filter { AllProjectsFilter.includes($0.id, filter: filter, in: groups) }.compactMap { machine in
+        return MachineListChoice.newestFirst(machines.filter { AllProjectsFilter.includes($0.id, filter: filter, in: groups) }).compactMap { machine in
             let host = machine.id
             let status = model.machineShownStatus(host)
             let needsYou = MainWindowMachines.needsYou(model, host)
@@ -150,6 +150,5 @@ private struct MainWindowMachineList: View {
             return MailListRow(id: host, dot: needsYou ? .warning : nil, name: name,
                                trailing: MachineListChoice.stateWords(machine), line2: place, preview: problem ?? usual)
         }
-        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 }

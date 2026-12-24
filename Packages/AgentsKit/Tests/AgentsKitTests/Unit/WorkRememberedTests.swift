@@ -20,7 +20,7 @@ struct WorkRememberedTests {
         #expect(WorkRemembered.words(.init(), sort: .updated, kind: .issue) == "sort=updated")
         #expect(WorkRemembered.list("sort=updated", kind: .issue).sort == .updated)
         #expect(WorkRemembered.words(.init(), sort: .newest, kind: .release) == "")
-        #expect(WorkRemembered.words(.init(text: "  "), sort: .updated, kind: .pr) == "")
+        #expect(WorkRemembered.words(.init(text: "  "), sort: .priority, kind: .pr) == "")
         let none = WorkRemembered.list(nil, kind: .release)
         #expect(none.filter == .init())
         #expect(none.sort == .newest)

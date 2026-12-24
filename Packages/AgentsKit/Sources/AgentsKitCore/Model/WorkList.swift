@@ -49,11 +49,11 @@ public enum WorkList {
         /// A release's Newest is its version, the highest first (#4421).
         public var sorts: [Sort] { fromForge ? Sort.allCases : self == .release ? [.newest, .cost] : [.updated, .cost] }
 
-        /// The sort a list opens with (#6087): an issue's is Priority, so High is at the top; a release's is
-        /// Newest. A pull request keeps Last updated, as its priority is rarely set.
+        /// The sort a list opens with (#6087, #10462): an issue's and a pull request's is Priority, so High is at
+        /// the top and, among equals, the last updated; a release's is Newest.
         public var defaultSort: Sort {
             switch self {
-            case .issue: .priority
+            case .issue, .pr: .priority
             case .release: .newest
             default: .updated
             }

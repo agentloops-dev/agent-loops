@@ -33,8 +33,8 @@ export const workSortTitle: Record<WorkSort, string> = { priority: "Priority", u
  * highest first (#4421), and it has no Last updated or Priority. */
 export const workSorts = (kind: WorkKind): WorkSort[] => fromForge(kind) ? ["priority", "updated", "newest", "cost"] : ["newest", "cost"];
 
-/** The sort a list opens with: Issues' is Priority (#6087, #6093), Pull requests' Last updated, a release's Newest. */
-export const defaultSort = (kind: WorkKind): WorkSort => kind === "release" ? "newest" : kind === "issue" ? "priority" : "updated";
+/** The sort a list opens with: Issues' and Pull requests' is Priority (#6087, #6093, #10462), a release's Newest. */
+export const defaultSort = (kind: WorkKind): WorkSort => kind === "release" ? "newest" : kind === "issue" || kind === "pr" ? "priority" : "updated";
 
 /** One row of a list: the item as its forge says it, or as lineage resolved it, and its lineage. */
 export interface WorkRow {

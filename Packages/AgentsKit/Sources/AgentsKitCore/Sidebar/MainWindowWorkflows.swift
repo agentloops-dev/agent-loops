@@ -78,7 +78,7 @@ public enum MainWindowWorkflows {
 
     /// The rows under the project filter: every project's live workflows with All projects (nil),
     /// and the person's own (`yours`) once, in no project; else only the filtered project's.
-    /// Sorted by name, then project.
+    /// Last run first (`newestFirst`).
     public static func rows(_ projects: [Project], yours: WorkflowsSectionList.Group? = nil,
                             filter: ProjectWindowKey?) -> [Row] {
         var rows: [Row] = []
@@ -90,10 +90,18 @@ public enum MainWindowWorkflows {
         if filter == nil, let yours {
             rows += yours.rows.map { row($0, project: nil, folder: yours.folder) }
         }
-        return rows.sorted {
+        return newestFirst(rows)
+    }
+
+    /// Last run first (#10462); the ones never run after them, by name, then project, then id.
+    public static func newestFirst(_ rows: [Row]) -> [Row] {
+        rows.sorted {
+            if let x = $0.lastFiredAt, let y = $1.lastFiredAt, x != y { return x > y }
+            if ($0.lastFiredAt == nil) != ($1.lastFiredAt == nil) { return $0.lastFiredAt != nil }
             let order = $0.name.localizedStandardCompare($1.name)
             if order != .orderedSame { return order == .orderedAscending }
-            return ($0.project ?? "").localizedStandardCompare($1.project ?? "") == .orderedAscending
+            let project = ($0.project ?? "").localizedStandardCompare($1.project ?? "")
+            return project != .orderedSame ? project == .orderedAscending : $0.id < $1.id
         }
     }
 

@@ -5000,6 +5000,11 @@ export interface ControlMachine {
    */
   seqFrom?: string;
   /**
+   * When it was last seen (#10462): now while it is online, else when it went away. Absent for one
+   * never heard of. Clients list machines by it, newest first.
+   */
+  lastSeen?: WireDate;
+  /**
    * On a machines/start or machines/stop answer (#9032): the key of the power change this call made
    * (AgentMachinesMachine.power). Absent when the call made none: it joined a start or a stop under
    * way, or the machine was in that state already.
@@ -23836,7 +23841,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ControlEndpoint: { required: ["url"], optional: ["pin"] },
   ControlHello: { required: ["v", "name", "control", "nonce", "copy"], optional: ["previous"] },
   ControlInstallProgress: { required: ["name", "step"], optional: [] },
-  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["group", "environment", "os", "arch", "provider", "machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "updateTo", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels", "seq", "seqFrom", "powerChange"] },
+  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["group", "environment", "os", "arch", "provider", "machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "updateTo", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels", "seq", "seqFrom", "lastSeen", "powerChange"] },
   ControlMove: { required: ["id", "from", "to", "toName", "phase", "startedAt", "updatedAt", "by"], optional: ["failedPhase", "address", "copied", "total", "forwardingUntil", "error"] },
   ControlMoveRequest: { required: ["machine"], optional: [] },
   ControlMoveResult: { required: ["move"], optional: [] },
