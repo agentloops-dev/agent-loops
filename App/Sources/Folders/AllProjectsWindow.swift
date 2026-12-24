@@ -301,7 +301,7 @@ struct AllProjectsWindow: View {
     private var windowTitle: String {
         if pick == .messages { return MessagesList.title }
         if case .work = pick { return MainWindowWork.title }
-        if pick == .allMachines { return machine.map(model.hosts.label) ?? "Machines" }
+        if pick == .allMachines { return "Machines" }
         if pick == .projectConnectorsStatus { return MainWindowConnectors.title }
         if pick == .allWorkflows { return MainWindowWorkflows.title }
         if pick == .spending { return MainWindowReports.title }
@@ -595,13 +595,9 @@ private struct AllProjectsSidebarList: View {
             // Every project's workflows on the list page pattern (#10015).
             pageRow(MainWindowWorkflows.title, icon: "flowchart", tag: .allWorkflows, subEntries: [],
                     needsYou: workflowRows.contains(where: \.failed), isRunning: workflowRows.contains(where: \.isRunning))
-            PaperRow("Machines") {
-                PaperRowIcon(icon: "server.rack")
-            } trailing: {
-                EmptyView()
-            }
-            .listRowInsets(EdgeInsets())
-            .tag(SidebarItem.allMachines)
+            // Machines has no sub-entries (#10402): an orange dot when a machine needs you.
+            pageRow("Machines", icon: "server.rack", tag: .allMachines, subEntries: [],
+                    needsYou: (model.controlPlaneHosts ?? []).contains { MainWindowMachines.needsYou(model, $0.id) })
             // Reports folds into its four reports (#10403); a sub-entry opens that report.
             pageRow(MainWindowReports.title, icon: "chart.bar", tag: .spending,
                     subEntries: MainWindowReports.Tab.allCases.map { SidebarSubEntry(id: $0.rawValue, title: $0.title) }) { entry in
