@@ -58,6 +58,14 @@
       "web": {"symbol": "ListPage", "file": "Web/src/views/ListPage.tsx", "note": "A Find field and one `+` icon button above a table of Name, Kind and State. The project filter names the one project, so there is no Project column. Each row opens its item (#10252)."}
     },
     {
+      "name": "Mail list page",
+      "need": "Pick one item of a collection and read it beside the list, in the Mac main window (#10397).",
+      "states": ["rows"],
+      "tier": "mac",
+      "apple": {"symbol": "MailListPage", "file": "Shared/UI/MailListPage.swift", "note": "The Mail layout: a list column and a detail column. A row is a dot, the name with the time or state word on the right, a second line and a two-line preview."},
+      "web": {"note": "Not yet: the web port issue of #10397."}
+    },
+    {
       "name": "Card button",
       "need": "A button whose label wraps.",
       "states": ["normal", "hover", "pressed", "disabled", "focused"],

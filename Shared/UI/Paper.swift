@@ -218,7 +218,7 @@ enum Paper {
         /// A pill: model, level, Charge to, Reach (its hit area stays `hit`).
         static let pillTouch: CGFloat = 28
         /// The section's list column on iPad.
-        static let listWidthTouch: CGFloat = 320
+        static let listWidthTouch: CGFloat = 340
         /// The narrowest the chat gets on iPad before the list hides.
         static let chatWidthMinTouch: CGFloat = 380
         /// The narrowest the chat and the inspector each get before the inspector opens over the chat,
