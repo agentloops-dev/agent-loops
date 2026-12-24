@@ -5,7 +5,7 @@ import SwiftUI
 /// A row of the Mail layout's list column (#10397, mocks on #10396): a dot, the name with the time
 /// or state word on the right, a second line and a two-line preview.
 struct MailListRow<ID: Hashable>: Identifiable {
-    /// Accent: unread. The tints: needs you, failed, warning (orange: needs the person, #10400). Nil: read or fine.
+    /// Accent: unread. The tints: needs you, failed. Nil: read or fine.
     enum Dot { case unread, attention, failure, warning }
 
     let id: ID

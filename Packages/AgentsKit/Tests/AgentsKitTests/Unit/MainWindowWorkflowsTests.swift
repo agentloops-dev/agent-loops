@@ -61,4 +61,20 @@ struct MainWindowWorkflowsTests {
         #expect(Set(rows.map(\.id)).count == 2)
         #expect(rows.map(\.project) == ["A", "B"])
     }
+
+    /// The Mail layout (#10401): a failed ask, a running run and a turned-off workflow are told apart.
+    @Test func rowsTellFailedRunningAndOffApart() {
+        var failed = flow("broken", in: harborFolder)
+        failed.lastOutcome = .refused(.agentUnavailable, at: Date(), repeats: 1)
+        var held = flow("held", in: harborFolder)
+        held.lastOutcome = .refused(.queued, at: Date(), repeats: 1)
+        var running = flow("busy", in: harborFolder)
+        running.isRunning = true
+        let off = flow("sleeping", in: harborFolder, enabled: false)
+        let rows = MainWindowWorkflows.rows([MainWindowWorkflows.Project(
+            key: .project("p"), name: "P", folder: harborFolder, workflows: [failed, held, running, off])], filter: nil)
+        #expect(rows.filter(\.failed).map(\.name) == ["Broken"])
+        #expect(rows.filter(\.isRunning).map(\.name) == ["Busy"])
+        #expect(rows.filter(\.isOff).map(\.name) == ["Sleeping"])
+    }
 }

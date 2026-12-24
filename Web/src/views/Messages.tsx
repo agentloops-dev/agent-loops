@@ -14,17 +14,18 @@ import { channelName } from "../model/channelLinks";
 import { ago } from "../model/connectorSetup";
 import {
   conversationMarkedRead, keepConversationPage,
-  hasUnread, hostConversationsOf, inThread, lastConsequence, leaveThread, markAllHelp, markAllRead, markedRead, markingAllRead, markProblems, mergeConversations, mostPagesToFind, shownRow,
-  messagesStatusLine, unreadTotal, messagesProblems, messagesSources, nextConversation, nextHelp, nextRow, noConnector, noConnectorIn,
+  hasUnread, hostConversationsOf, inThread, leaveThread, markAllHelp, markAllRead, markedRead, markingAllRead, markProblems, mergeConversations, mostPagesToFind, shownRow,
+  messagesProblems, messagesSources, nextConversation, nextHelp, nextRow, noConnector, noConnectorIn,
   noConversations, noMachine, noMessages, noUnread, outside, replyInThread, replyLabel, replyPlaceholder, replyText, send, senderName,
   sending, sentAs, setUp, sourceGlyph, unreadWords, type HostConversations, type MessagesRow,
 } from "../model/messages";
-import { go, routeHash } from "../route";
+import { go } from "../route";
 import { useReadWhenUp } from "../model/linkReads";
 import { pageFooterState } from "../model/workFooter";
 import { PlaceholderRows, RefreshButton, WorkFooter } from "./WorkParts";
 import { renderMarkdown } from "../render/markdown";
 import { Glyph } from "./Icon";
+import { MailListPage, type MailRow } from "./MailListPage";
 
 /** The list's state, for the tab: a conversation's page goes back to it as it was left. */
 const lists = signal<HostConversations[] | null>(null);
@@ -106,57 +107,30 @@ function useLists(store: Store) {
   });
 }
 
-/** How often the grey line is read again: the count asks every messaging connector over MCP. */
-const statusEvery = 60_000;
-
-/** The grey line at the head of Messages (#4934), as the window's sidebar row: the unread count, and what the newest
- * message.received woke ("12 unread · woke Fix login bug 4 min ago"), across every machine. Read on a timer; the count
- * is left out while it fails. No machine that reads messages: no line. */
-function MessagesStatusLine({ store }: { store: Store }) {
-  const unread = useSignal<number | undefined>(undefined);
-  const now = useSignal(Date.now());
-  const hosts = messagesHosts(store);
-  const hostKey = hosts.map((h) => h.id).join(",");
-  useEffect(() => {
-    let current = true;
-    const read = async () => {
-      const ids = messagesHosts(store).map((h) => h.id);
-      // One call for every machine (#5571); a failed one leaves the count out.
-      const got = await store.link.call("messages/conversationsAll", { limit: 50, unread: true }).then((list) => hostConversationsOf(list), () => null);
-      await store.loadEventsAll(ids);
-      if (!current) return;
-      unread.value = got?.length ? unreadTotal(got) ?? 0 : got ? 0 : undefined;
-      now.value = Date.now();
-    };
-    void read();
-    const timer = setInterval(() => { void read(); }, statusEvery);
-    return () => { current = false; clearInterval(timer); };
-  }, [hostKey, marked.value]);
-  if (hosts.length === 0) return null;
-  const events = hosts.flatMap((h) => store.events.value[h.id]?.events ?? []);
-  const line = messagesStatusLine(unread.value, lastConsequence(events), now.value);
-  return line ? <p class="hint quiet small messages-status" role="status">{line}</p> : null;
-}
-
-export function MessagesList({ store }: { store: Store }) {
+/** Messages in the Mail layout (#10405): the conversations as Mail rows, the picked one's page beside them. */
+export function MessagesMail({ store, picked }: { store: Store; picked: string | undefined }) {
   useLists(store);
-  const more = useSignal(false);
   const hosts = messagesHosts(store);
   const l = lists.value;
   const rows = l ? mergeConversations(l, source.value) : [];
   const firstFolder = Object.entries(store.folders.value).flatMap(([host, fs]) => fs.map((f) => ({ host, folder: f.folder.folder })))[0];
-  const loadMore = async () => {
-    if (!l || more.value) return;
-    more.value = true;
-    const got = await readLists(store, nextCursor.value);
-    if (lists.value === l) take(got, l);
-    more.value = false;
-  };
-
+  const mailRows: MailRow[] = rows.map((r) => {
+    const c = r.item.conversation;
+    const unread = unreadWords(c);
+    return {
+      id: r.key, name: c.sender ? senderName(c.sender) : c.title, trailing: c.lastActivity ? ago(new Date(c.lastActivity)) : "",
+      line2: c.sender ? c.title : channelName(c.source), preview: unread ?? channelName(c.source), dot: unread ? "unread" : undefined,
+    };
+  });
+  const noConnectors = l !== null && noConnectorIn(l) && !unreadOnly.value;
+  const problems = l ? [...messagesProblems(l), ...markLines.value] : [];
   return (
-    <div class="work-list messages-list work-footed">
-      <MessagesStatusLine store={store} />
-      <div class="work-filters" role="group" aria-label="Filters">
+    <MailListPage title="Messages" rows={mailRows} selected={picked} reading={hosts.length > 0 && l === null}
+      select={(key) => go({ nav: "work", section: "messages", item: key })}
+      problem={problems[0]} emptyTitle={hosts.length === 0 ? "No machine reads messages" : noConnectors ? "No messaging connector" : unreadOnly.value ? "No unread messages" : "No conversations"}
+      emptyLine={hosts.length === 0 ? noMachine : noConnectors ? noConnector : unreadOnly.value ? noUnread : noConversations}
+      nothingPicked="No conversation selected"
+      toolbar={<div class="work-filters mail-toolbar" role="group" aria-label="Filters">
         <label>Source <select value={source.value} onChange={(e) => { source.value = (e.target as HTMLSelectElement).value; }}>
           <option value="">All</option>
           {messagesSources(l ?? []).map((s) => <option key={s} value={s}>{channelName(s)}</option>)}
@@ -168,47 +142,10 @@ export function MessagesList({ store }: { store: Store }) {
             onClick={() => { void markAll(store); }}>{markingAll.value ? markingAllRead : markAllRead}</button>
         )}
         <button type="button" class="link" onClick={() => { asked.value++; }}>Refresh</button>
-      </div>
-      {hosts.length === 0 ? <p class="hint">{noMachine}</p>
-        : l === null ? <PlaceholderRows />
-        : noConnectorIn(l) && !unreadOnly.value ? (
-          <div class="messages-empty">
-            <p class="hint">{noConnector}</p>
-            {firstFolder && <button type="button" class="link" title="The folder's Connectors, with its Messaging slot"
-              onClick={() => go({ host: firstFolder.host, folder: firstFolder.folder, mcp: true })}>{setUp}</button>}
-          </div>
-        ) : <>
-          {[...messagesProblems(l), ...markLines.value].map((p) => <p key={p} class="hint">{p}</p>)}
-          {rows.length === 0 ? <p class="hint">{unreadOnly.value ? noUnread : noConversations}</p> : (
-            <ul class="work-rows">
-              {rows.map((r) => <ConversationRow key={r.key} row={r} />)}
-            </ul>
-          )}
-          {nextCursor.value && (
-            <button type="button" class="link" disabled={more.value} onClick={() => { void loadMore(); }}>{more.value ? "Loading…" : "More"}</button>
-          )}
-        </>}
-      {/* How old the list is (#7095). */}
-      {hosts.length > 0 && <WorkFooter state={pageFooterState(l !== null, listReading.value, false, [])} at={listReadAt.value} />}
-    </div>
-  );
-}
-
-function ConversationRow({ row }: { row: MessagesRow }) {
-  const c = row.item.conversation;
-  const unread = unreadWords(c);
-  return (
-    <li data-key={row.key}>
-      <a class={`work-row messages-row${unread ? " unread" : ""}`} href={routeHash({ nav: "work", section: "messages", item: row.key })}>
-        <span class="work-row-head">
-          <span class="messages-source" title={channelName(c.source)} aria-label={channelName(c.source)}><Glyph of={sourceGlyph(c.source)} /></span>
-          {c.sender && <span class="messages-sender" title={c.sender.identity}>{senderName(c.sender)}</span>}
-          <span class={`work-title messages-title${c.sender ? " quiet" : ""}`}>{c.title}</span>
-          {unread && <span class="messages-unread small">{unread}</span>}
-          {c.lastActivity && <span class="quiet small docs-updated">{ago(new Date(c.lastActivity))}</span>}
-        </span>
-      </a>
-    </li>
+        {noConnectors && firstFolder && <button type="button" class="link" title="The folder's Connectors, with its Messaging slot"
+          onClick={() => go({ host: firstFolder.host, folder: firstFolder.folder, mcp: true })}>{setUp}</button>}
+      </div>}
+      detail={picked ? <ConversationPage key={picked} store={store} conversationKey={picked} /> : null} />
   );
 }
 
