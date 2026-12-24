@@ -44,6 +44,8 @@ public struct FollowOnChart: Sendable, Hashable {
     public let p95: Double
     /// The PRs that merged in the range.
     public let count: Int
+    /// No PR merged in the range.
+    public let isEmpty: Bool
 
     public init(_ history: FollowOnHistory, range: Range, repo: String? = nil,
                 calendar: Calendar = .current, monthDays: Int = 30) {
@@ -67,6 +69,7 @@ public struct FollowOnChart: Sendable, Hashable {
         }
         self.bars = bars
         count = all.count
+        isEmpty = all.isEmpty
         mean = Self.mean(all)
         let sorted = all.map(Double.init).sorted()
         p50 = CycleTimeChart.percentile(0.5, sorted: sorted) ?? 0
@@ -78,7 +81,6 @@ public struct FollowOnChart: Sendable, Hashable {
         }
     }
 
-    public var isEmpty: Bool { count == 0 }
 
     /// The figure above the bars: the whole range's mean.
     public static let headline = "Follow-on commits per PR"
@@ -98,7 +100,7 @@ public struct FollowOnChart: Sendable, Hashable {
 
     /// A split row's share of the range: "55% (328 PRs)".
     public func shareWords(_ split: Split) -> String {
-        let percent = count == 0 ? 0 : Int((Double(split.count) / Double(count) * 100).rounded())
+        let percent = isEmpty ? 0 : Int((Double(split.count) / Double(count) * 100).rounded())
         return "\(percent)% (\(ProjectReports.prs(split.count)))"
     }
 
