@@ -89,8 +89,6 @@ struct AllProjectsWindow: View {
     @State private var artifactFind = ""
     @State private var machineFind = ""
     @State private var machine: MachineRef?
-    /// The Machines sub-entry picked in the sidebar (#10402): Needs you or a machine group.
-    @State private var machineSub: String?
     @State private var connectorFind = ""
     /// A project's Connectors page, opened from a row of Connectors (#10014).
     @State private var connectorFolder: FolderKey?
@@ -174,7 +172,7 @@ struct AllProjectsWindow: View {
     /// The columns, the toolbar and the window's environment.
     private var framed: some View {
         NavigationSplitView {
-            AllProjectsSidebarList(pick: $windowState.pick, machineSub: $machineSub, groups: groups, query: query, newSession: newSession)
+            AllProjectsSidebarList(pick: $windowState.pick, groups: groups, query: query, newSession: newSession)
                 .searchable(text: $query, placement: .sidebar, prompt: Text("Search"))
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 380)
         } detail: {
@@ -329,7 +327,7 @@ struct AllProjectsWindow: View {
         } else if pick == .allWorkflows {
             MainWindowWorkflowsPage(filter: activeFilter, find: $workflowFind, opened: $workflow) { pick = .session($0) }
         } else if pick == .allMachines {
-            MainWindowMachines(filter: activeFilter, find: $machineFind, machine: $machine, sub: machineSub)
+            MainWindowMachines(filter: activeFilter, find: $machineFind, machine: $machine)
         } else if pick == .spending {
             MainWindowReportsPage(filter: activeFilter, tab: $reportsTab)
         } else if pick == .allArtifacts {
@@ -531,9 +529,6 @@ private struct AllProjectsMessagesPage: View {
 private struct AllProjectsSidebarList: View {
     @Environment(AppModel.self) private var model
     @Binding var pick: SidebarItem?
-    @Binding var machineSub: String?
-    /// The person's machine groups, for Machines' sub-entries (#10402).
-    @State private var machineGroups: [SidebarSubEntry] = []
     /// Every project in the main window, one in a project window (#10010).
     let groups: [SidebarProjects.Group]
     let query: String
@@ -598,11 +593,9 @@ private struct AllProjectsSidebarList: View {
             }
             .listRowInsets(EdgeInsets())
             .tag(SidebarItem.allWorkflows)
-            pageRow("Machines", icon: "server.rack", tag: .allMachines,
-                    subEntries: [SidebarSubEntry(id: MainWindowMachines.needsYouEntry, title: "Needs you")] + machineGroups) { entry in
-                machineSub = machineSub == entry.id ? nil : entry.id
-                pick = .allMachines
-            }
+            // Machines has no sub-entries (#10402): an orange dot when a machine needs you.
+            pageRow("Machines", icon: "server.rack", tag: .allMachines, subEntries: [],
+                    needsYou: (model.controlPlaneHosts ?? []).contains { MainWindowMachines.needsYou(model, $0.id) })
             // One row for Reports (#10016): its tabs are on its page, so the tag names Cost, the first.
             PaperRow(MainWindowReports.title) {
                 PaperRowIcon(icon: "chart.bar")
@@ -663,12 +656,6 @@ private struct AllProjectsSidebarList: View {
                 try? await Task.sleep(for: .seconds(300))
             }
         }
-        .task(id: model.controlRequests == nil) {
-            guard let control = model.controlRequests,
-                  let listed = try? await control.call(DaemonAPI.Method.machineGroupsList, DaemonAPI.MachineGroupListQuery(),
-                                                       returning: [DaemonAPI.MachineGroupSummary].self) else { return }
-            machineGroups = listed.map { SidebarSubEntry(id: $0.group.id, title: $0.group.name) }
-        }
         .scrollContentBackground(.hidden)
         .background(Paper.sidebar)
         .environment(\.paperSessionList, true)
@@ -681,11 +668,11 @@ private struct AllProjectsSidebarList: View {
     /// A page row that folds (#10397): the row, then its sub-entries while it is unfolded. A page
     /// with none has no chevron. A sub-entry opens the page with its filter on.
     @ViewBuilder
-    private func pageRow(_ title: String, icon: String, tag: SidebarItem, subEntries: [SidebarSubEntry],
+    private func pageRow(_ title: String, icon: String, tag: SidebarItem, subEntries: [SidebarSubEntry], needsYou: Bool = false,
                          open: @escaping (SidebarSubEntry) -> Void = { _ in }) -> some View {
         let isOpen = Binding(get: { openPages.contains(title) },
                              set: { if $0 { openPages.insert(title) } else { openPages.remove(title) } })
-        SidebarPageRow(title: title, icon: icon, hasSubEntries: !subEntries.isEmpty, isOpen: isOpen)
+        SidebarPageRow(title: title, icon: icon, hasSubEntries: !subEntries.isEmpty, isOpen: isOpen, needsYou: needsYou)
             .listRowInsets(EdgeInsets())
             .tag(tag)
         if isOpen.wrappedValue {

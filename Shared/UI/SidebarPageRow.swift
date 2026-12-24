@@ -14,6 +14,8 @@ struct SidebarPageRow: View {
     let icon: String
     let hasSubEntries: Bool
     @Binding var isOpen: Bool
+    /// An orange dot (tint.warning): something on the page needs the person.
+    var needsYou = false
 
     var body: some View {
         PaperRow(title) {
@@ -34,7 +36,7 @@ struct SidebarPageRow: View {
                 PaperRowIcon(icon: icon)
             }
         } trailing: {
-            EmptyView()
+            if needsYou { Circle().fill(StateTint.warning.color ?? Paper.tertiary).frame(width: 8, height: 8) }
         }
     }
 }
