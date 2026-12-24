@@ -66,6 +66,12 @@ public enum StartIn {
         folders.reduce(0) { $0 + $1.rows.count } > 1
     }
 
+    /// A machine holds more than one of the folders: only then is a folder pill needed
+    /// beside the Machine pill, in New session in background (#10394).
+    public static func hasSeveralOnOneMachine(_ folders: [FolderKey]) -> Bool {
+        Set(folders.map(\.host)).count < folders.count
+    }
+
     /// The row of `key`, if it is one of the picker's.
     public static func row(_ key: FolderKey?, in folders: [Folder]) -> (folder: Folder, row: Row)? {
         guard let key else { return nil }

@@ -61,11 +61,11 @@ struct NewSessionControls: View {
             : NewSessionProject.choice(of: summary.key, in: model.newSessionProjects)?.folders ?? []
         if let move {
             projectPill(move: move)
-            // The project's folders on every machine (#10007): in New session in
-            // background's window, where the Project pill changes the project. The
-            // folder pill opens Start in; its choice moves the draft's folder and machine.
-            if let startIn {
-                StartInPill(place: startIn, current: summary.key)
+            // In New session in background's window, Project and Machine say where it
+            // starts (#10394). The folder pill shows only when a machine has more than
+            // one of the project's folders, and then names the folder alone.
+            if let startIn, StartIn.hasSeveralOnOneMachine(startIn.folders) {
+                StartInPill(place: startIn.folderOnly, current: summary.key)
             }
         } else if let startIn {
             StartInPill(place: startIn, current: summary.key, showsProject: true)
