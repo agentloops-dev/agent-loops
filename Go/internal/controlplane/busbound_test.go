@@ -232,7 +232,7 @@ func TestBusSweepsListTheLogAndTheLeasesOnly(t *testing.T) {
 		t.Fatalf("swept %d leases, %v", n, err)
 	}
 	_, listed := ops.take()
-	want := []string{busPrefix + bus + "/log/", busPrefix + bus + "/leases/"}
+	want := []string{busPrefix + bus + "/log/", busPrefix + bus + "/leases/", machineWatchPrefix}
 	if strings.Join(listed, " ") != strings.Join(want, " ") {
 		t.Fatalf("listed %v, want %v", listed, want)
 	}

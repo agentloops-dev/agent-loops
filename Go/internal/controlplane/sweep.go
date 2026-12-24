@@ -285,8 +285,6 @@ func (r *round) copySteps() []func() error {
 		},
 		// Producer leases that ended a day ago (#4731).
 		func() error { return r.bounded("bus leases", &r.report.usage, r.withStore(sweepBusLeases)) },
-		// The machine watches that ended a day ago (#10451).
-		func() error { return r.bounded("machine watches", &r.report.usage, r.withStore(sweepMachineWatches)) },
 		// The merged copy of lineage (#4275): old links and states, and a removed machine's.
 		func() error { return r.bounded("lineage graph", &r.report.usage, r.withRecords(sweepLineageGraph)) },
 		// The copy of the build timings (#5232): a stopped machine's, and a removed machine's.

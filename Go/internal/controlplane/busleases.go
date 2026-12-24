@@ -35,9 +35,18 @@ type busLease struct {
 
 func busLeaseKey(bus, poll string) string { return busPrefix + bus + "/leases/" + poll + ".json" }
 
-// sweepBusLeases deletes at most most lease files that ended more than busLeaseKept ago.
+// sweepBusLeases (the old leases, then the machine watches of #10451) deletes at most most lease files that ended more than busLeaseKept ago.
 // It lists each bus's leases only (#6569), not its log and ids.
 func sweepBusLeases(ctx context.Context, st store.Store, now time.Time, most int) (int, error) {
+	n, err := sweepOldBusLeases(ctx, st, now, most)
+	if err != nil {
+		return n, err
+	}
+	w, err := sweepMachineWatches(ctx, st, now, most-n)
+	return n + w, err
+}
+
+func sweepOldBusLeases(ctx context.Context, st store.Store, now time.Time, most int) (int, error) {
 	if most <= 0 {
 		return 0, nil
 	}
