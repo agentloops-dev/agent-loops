@@ -1,4 +1,4 @@
-// A sidebar page row that folds (#10405), as the Mac's SidebarPageRow (#10397): a chevron at its right edge, taking no room from the label (#10447), and the
+// A sidebar page row that folds (#10405), as the Mac's SidebarPageRow (#10397): a chevron just right of the title (#10479), and the
 // page's sub-entries under it while it is open. The fold is kept per browser. Only Work and Reports have one.
 import { useState } from "preact/hooks";
 import { Icon, type IconName } from "./Icon";
@@ -24,10 +24,12 @@ export function FoldEntry({ id, icon, title, on, open, subs, current }: {
   return (
     <div class="nav-item fold-entry">
       <div class="fold-head">
-        <QuietRow kind="pick" icon={icon} title={title} help={title} chosen={on && !shown} onClick={open} />
-        <button type="button" class="fold-chevron" aria-expanded={shown} aria-label={`${shown ? "Fold" : "Unfold"} ${title}`} onClick={toggle}>
-          <Icon name={shown ? "chevron-down" : "chevron-right"} />
-        </button>
+        <QuietRow kind="pick fold" icon={icon} title={title} help={title} chosen={on && !shown} onClick={open}
+          after={<span role="button" tabIndex={0} class="fold-chevron" aria-expanded={shown} aria-label={`${shown ? "Fold" : "Unfold"} ${title}`}
+            onClick={(e) => { e.stopPropagation(); toggle(); }}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); toggle(); } }}>
+            <Icon name={shown ? "chevron-down" : "chevron-right"} />
+          </span>} />
       </div>
       {shown && <div class="fold-subs" role="group" aria-label={title}>
         {subs.map((sub) => (

@@ -2,7 +2,7 @@
 // a row with status is its title on the left and an 8 px coloured dot on the right, with one pull request icon between
 // them when a session has an open, draft or merged pull request. A row without status is a grey icon and its title, with no count and no
 // colour. The line, the place, the time and the marks move to the `title` attribute; a screen reader hears them all.
-import type { ButtonHTMLAttributes } from "preact";
+import type { ButtonHTMLAttributes, ComponentChildren } from "preact";
 import { rowDotWords, type RowDot } from "../model/rowDot";
 import type { SessionPullMark } from "../model/sessionPulls";
 import { Icon, type IconName } from "./Icon";
@@ -36,10 +36,12 @@ export type QuietRowProps = {
   faded?: boolean;
   /** More classes for the row (session, approval, page-row), which the list's keys find it by. */
   kind?: string;
+  /** Just right of the title (#10479): a page row's fold chevron. */
+  after?: ComponentChildren;
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "title" | "icon">;
 
 /** One quiet row: a `<button>`, so a list's keys, menus and drops work on it as on the full row. */
-export function QuietRow({ title, dot, icon, pull, help, nesting, chosen = false, unread = false, faded = false, kind = "", ...rest }: QuietRowProps) {
+export function QuietRow({ title, dot, icon, pull, help, nesting, chosen = false, unread = false, faded = false, kind = "", after, ...rest }: QuietRowProps) {
   const classes = ["row", "quiet", kind, chosen ? "chosen" : "", faded || dot === "gone" ? "faded" : ""].filter(Boolean).join(" ");
   const description = [help, pull?.words].filter(Boolean).join(". ");
   return (
@@ -47,6 +49,8 @@ export function QuietRow({ title, dot, icon, pull, help, nesting, chosen = false
       aria-description={[nesting, dot ? rowDotWords[dot] : "", description].filter(Boolean).join(". ")} {...rest}>
       {icon && <Icon name={icon} class="row-icon" />}
       <span class={`title${unread ? " unread" : ""}`}>{title}</span>
+      {after}
+      {after && <span class="row-gap" aria-hidden="true" />}
       {pull && <PullMark state={pull.state} />}
       {dot && <RowDotMark dot={dot} />}
     </button>

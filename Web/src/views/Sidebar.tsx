@@ -422,8 +422,8 @@ function GroupSection<R extends { agent: Agent; depth: number }>({ section, grou
     <div class="session-group" role="group" aria-label={group.title}>
       <button class="session-group-head" aria-expanded={open}
         onClick={() => sessionGrouping.setOpen(section, group.id, !open)}>
-        <Icon name={open ? "chevron-down" : "chevron-right"} />
         <span class="session-group-name">{group.title}</span>
+        <Icon name={open ? "chevron-down" : "chevron-right"} />
         <span class="session-group-count">{group.rows.length}</span>
       </button>
       {open && draw(group.rows)}
@@ -443,6 +443,8 @@ function RecentSessions({ store, folders, places, query, linkDown, readSince }: 
   const r = route.value;
   const parsed = query ? store.sidebarQuery(query) : undefined;
   const showsAllMatches = useSignal(false);
+  // Recent folds (#10479); ungrouped only, as the Mac's.
+  const recentOpen = useSignal(true);
   useEffect(() => { showsAllMatches.value = false; }, [query]);
   const placed = new Map<string, Placed>();
   const live: Agent[] = [];
@@ -486,12 +488,18 @@ function RecentSessions({ store, folders, places, query, linkDown, readSince }: 
   return (
     <section class="quiet-group" aria-labelledby="quiet-recent">
       <div class="quiet-head">
-        <h2 class="sidebar-head-label" id="quiet-recent">{recentWords.title}</h2>
+        {by === "none"
+          ? <h2 class="sidebar-head-label" id="quiet-recent">
+            <button class="recent-fold" aria-expanded={recentOpen.value} onClick={() => (recentOpen.value = !recentOpen.value)}>
+              {recentWords.title}<Icon name={recentOpen.value ? "chevron-down" : "chevron-right"} />
+            </button>
+          </h2>
+          : <span id="quiet-recent" class="visually-hidden">{recentWords.title}</span>}
         <GroupMenu />
       </div>
       <SmartFold row="needsYou" store={store} folders={folders} places={places} query={query}
         linkDown={linkDown} readSince={readSince} />
-      {by === "none" ? rows.map((tree) => row(tree.agent, tree))
+      {by === "none" ? (recentOpen.value ? rows.map((tree) => row(tree.agent, tree)) : null)
         : groups.map((group) => <GroupSection key={group.id} section="recent" group={group}
           draw={(inside) => inside.map((tree) => row(tree.agent, tree))} />)}
       {shownArchived.map((agent) => row(agent))}
