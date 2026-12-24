@@ -23,6 +23,8 @@ struct PaperListPage<ID: Hashable>: View {
     let addTitle: LocalizedStringKey
     /// The + button's help when it cannot add here; its title otherwise.
     var addHelp: LocalizedStringKey?
+    /// False on a page whose rows all belong to the page's own project (Artifacts, #10395).
+    var showsProject = true
     let emptyMessage: LocalizedStringKey
     let noMatchesMessage: LocalizedStringKey
     let rows: [PaperListPageRow<ID>]
@@ -48,12 +50,14 @@ struct PaperListPage<ID: Hashable>: View {
                 Text(row.state).lineLimit(1)
             }
             .width(min: 55, ideal: 64)
-            TableColumn("Project") { row in
-                Text(row.projects.isEmpty ? "—" : row.projectNames)
-                    .lineLimit(1)
-                    .help(row.projectNames)
+            if showsProject {
+                TableColumn("Project") { row in
+                    Text(row.projects.isEmpty ? "—" : row.projectNames)
+                        .lineLimit(1)
+                        .help(row.projectNames)
+                }
+                .width(min: 60, ideal: 64)
             }
-            .width(min: 60, ideal: 64)
         }
         .accessibilityLabel(Text(title))
         .scrollContentBackground(.hidden)
