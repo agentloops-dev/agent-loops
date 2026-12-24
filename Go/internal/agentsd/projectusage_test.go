@@ -120,3 +120,39 @@ func TestProjectUsageKeepsFoldersWithOneNameApart(t *testing.T) {
 		}
 	}
 }
+
+// #10459: a turn's time goes into the ledger by kind, and usage/project sends each kind: the
+// agent's own (working less tools and others), its tools, waiting on others and waiting for
+// the person.
+func TestProjectUsageSendsTimeByKind(t *testing.T) {
+	t.Parallel()
+	d, _ := start(t, t.TempDir())
+	defer d.Shutdown()
+	a := seeded(t, d, filepath.Join(t.TempDir(), "kinds"), nil)
+	now := time.Now().UTC().Truncate(time.Hour).Add(30 * time.Minute)
+	d.reportTime(a.ID, "claude", []timeSegment{
+		{kind: "agent", start: now.Add(-10 * time.Minute), end: now.Add(-8 * time.Minute)},
+		{kind: "tools", start: now.Add(-8 * time.Minute), end: now.Add(-5 * time.Minute)},
+		{kind: "others", start: now.Add(-5 * time.Minute), end: now.Add(-4 * time.Minute)},
+		{kind: "person", start: now.Add(-4 * time.Minute), end: now},
+	})
+
+	got, err := d.projectUsage(&wire.ProjectUsageRequest{Project: "p", Folders: []string{"kinds"}, Range: wire.ReportRangeDay}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Periods) != 1 {
+		t.Fatalf("periods: %+v", got.Periods)
+	}
+	p := got.Periods[0]
+	if p.WorkingSeconds != 360 || seconds(p.ToolSeconds) != 180 || seconds(p.OthersSeconds) != 60 || seconds(p.WaitingSeconds) != 240 {
+		t.Fatalf("working %v, tools %v, others %v, waiting %v", p.WorkingSeconds, p.ToolSeconds, p.OthersSeconds, p.WaitingSeconds)
+	}
+}
+
+func seconds(n *float64) float64 {
+	if n == nil {
+		return 0
+	}
+	return *n
+}

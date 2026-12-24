@@ -211,6 +211,8 @@ func addRollupRow(r *wire.UsageRollupRow, o *wire.UsageRollupRow) {
 	r.EstimatedTurns = addCount(r.EstimatedTurns, o.EstimatedTurns)
 	r.WorkingSeconds += o.WorkingSeconds
 	r.WaitingSeconds += o.WaitingSeconds
+	r.ToolSeconds = addSeconds(r.ToolSeconds, o.ToolSeconds)
+	r.OthersSeconds = addSeconds(r.OthersSeconds, o.OthersSeconds)
 	if o.Counts != nil {
 		if r.Counts == nil {
 			r.Counts = &wire.ReportCounts{}
@@ -337,6 +339,13 @@ func (d *Daemon) reportTime(agent wire.UUID, runtime string, segments []timeSegm
 				}
 			} else {
 				add.WorkingSeconds = next.Sub(from).Seconds()
+				// Which part of the working time it was (#10459): the agent's own is the rest.
+				switch s.kind {
+				case "tools":
+					add.ToolSeconds = new(add.WorkingSeconds)
+				case "others":
+					add.OthersSeconds = new(add.WorkingSeconds)
+				}
 			}
 			d.addReportLocked(folder, runtime, workflow, route, utcHour(from), rowForProject(add, project))
 			from = next

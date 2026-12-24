@@ -360,13 +360,16 @@ private struct ChartBarInteraction: View {
 }
 
 /// The stacked bar chart (#8772, the Tokens chart of #8588): up to 3 parts in `chart.1`–
-/// `chart.3`, stacked with a 2 pt gap and `radius.bar`, a legend above, a tip on hover, ← →
+/// `chart.3`, or the colours given (Time's kinds, #10459), stacked with a 2 pt gap and
+/// `radius.bar`, a legend above, a tip on hover, ← →
 /// between bars, and Show as Table (⌥⌘T while it has focus; `chart.3` is under 3:1 on light
 /// paper, so the legend and the table carry it). VoiceOver reads one element with a summary.
 struct StackedBarChart: View {
     let series: StackedBarSeries
     @Environment(\.dynamicTypeSize) private var typeSize
     var height: CGFloat = 180
+    /// Each part's colour, bottom first.
+    let colours: [AnyShapeStyle]
 
     @State private var showsTable: Bool
     @State private var hovered: String?
@@ -375,14 +378,16 @@ struct StackedBarChart: View {
     @State private var width: Double = 0
     @FocusState private var isFocused: Bool
 
-    init(_ series: StackedBarSeries, height: CGFloat = 180, showsTable: Bool = false, picked: String? = nil) {
+    init(_ series: StackedBarSeries, height: CGFloat = 180, colours: [AnyShapeStyle] = Self.colours,
+         showsTable: Bool = false, picked: String? = nil) {
         self.series = series
         self.height = height
+        self.colours = colours
         _showsTable = State(initialValue: showsTable)
         _picked = State(initialValue: picked)
     }
 
-    static let colours = [Paper.chart1, Paper.chart2, Paper.chart3]
+    static let colours = [Paper.chart1, Paper.chart2, Paper.chart3].map { AnyShapeStyle($0) }
 
     private var tipped: String? { hovered ?? picked }
 
@@ -414,7 +419,7 @@ struct StackedBarChart: View {
         return layout {
             ForEach(Array(series.parts.enumerated()), id: \.offset) { index, part in
                 HStack(spacing: Paper.Space.xs) {
-                    RoundedRectangle(cornerRadius: Paper.Radius.bar).fill(Self.colours[index]).frame(width: 10, height: 10)
+                    RoundedRectangle(cornerRadius: Paper.Radius.bar).fill(colours[index]).frame(width: 10, height: 10)
                     Text(part).appText(.fine).foregroundStyle(Paper.secondary)
                 }
             }
@@ -425,11 +430,11 @@ struct StackedBarChart: View {
     private var chart: some View {
         Chart {
             ForEach(series.bars) { bar in
-                ForEach(Array(bar.values.prefix(Self.colours.count).enumerated()), id: \.offset) { index, value in
+                ForEach(Array(bar.values.prefix(colours.count).enumerated()), id: \.offset) { index, value in
                     BarMark(x: .value(series.barName, bar.id), y: .value(series.parts[index], value), width: .inset(1),
                             stacking: .standard)
                         .cornerRadius(Paper.Radius.bar)
-                        .foregroundStyle(Self.colours[index])
+                        .foregroundStyle(colours[index])
                         .opacity(tipped == nil || tipped == bar.id ? 1 : 0.55)
                         .accessibilityLabel(bar.accessibilityLabel(part: index, parts: series.parts))
                 }

@@ -2235,7 +2235,6 @@ final class AppModel {
     /// `usage/project` with the project's id (#8952) and its folders there, named by machine.
     /// A machine too old to know the method is left out; nil when none answers.
     func projectUsage(_ project: WorkList.Project, keys: [FolderKey], range: DaemonAPI.ReportRange,
-                      folder: String? = nil, runtime: String? = nil,
                       exportCSV: Bool? = nil) async -> [(name: String, usage: DaemonAPI.ProjectUsage)]? {
         var machines = chartHosts
         for key in keys where !machines.contains(key.host) { machines.append(key.host) }
@@ -2244,7 +2243,7 @@ final class AppModel {
         let calls = machines.map { host in
             let names = keys.filter { $0.host == host }.map(\.folder.lastPathComponent)
             let request = DaemonAPI.ProjectUsageRequest(project: project.id, folders: names.isEmpty ? nil : names,
-                                                        range: range, folder: folder, runtime: runtime, exportCSV: exportCSV)
+                                                        range: range, exportCSV: exportCSV)
             return (client: client(for: host), request: request,
                     name: isOnThisMac(host) || host == .mac ? hosts.label(.mac) : hosts.label(host))
         }

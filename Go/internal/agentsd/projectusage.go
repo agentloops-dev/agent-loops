@@ -91,6 +91,12 @@ func addProjectPeriod(p *wire.ProjectUsagePeriod, row *wire.UsageRollupRow) {
 	p.Turns += row.Turns
 	p.UnpricedTurns += row.UnpricedTurns
 	p.WorkingSeconds += row.WorkingSeconds
+	// The kinds of time (#10459): tools, waiting on others and waiting for the person.
+	p.ToolSeconds = addSeconds(p.ToolSeconds, row.ToolSeconds)
+	p.OthersSeconds = addSeconds(p.OthersSeconds, row.OthersSeconds)
+	if row.WaitingSeconds > 0 {
+		p.WaitingSeconds = addSeconds(p.WaitingSeconds, new(row.WaitingSeconds))
+	}
 }
 
 func addCost(to map[string]float64, cost map[string]float64) {

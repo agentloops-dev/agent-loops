@@ -2834,6 +2834,18 @@
         "workingSeconds": {
           "type": "number",
           "description": "The agents' time: their own, their tools' and waiting on others."
+        },
+        "toolSeconds": {
+          "type": "number",
+          "description": "The part of workingSeconds with a tool call open (#10459); absent when none."
+        },
+        "othersSeconds": {
+          "type": "number",
+          "description": "The part of workingSeconds waiting on others, leases and events (#10459); absent when none."
+        },
+        "waitingSeconds": {
+          "type": "number",
+          "description": "Waiting for the person (#10459); absent when none."
         }
       },
       "required": [
@@ -4735,6 +4747,14 @@
         "waitingSeconds": {
           "type": "number",
           "description": "Waiting for the person: TimeBucket's person."
+        },
+        "toolSeconds": {
+          "type": "number",
+          "description": "The part of workingSeconds with a tool call open (#10459): TimeBucket's tools. Absent when none, and on rows from before #10459."
+        },
+        "othersSeconds": {
+          "type": "number",
+          "description": "The part of workingSeconds waiting on others (#10459): `lease_resource` and `wait_for_event`, TimeBucket's others. Absent when none, and on rows from before #10459."
         },
         "counts": {
           "$ref": "#/definitions/ReportCounts",

@@ -15467,6 +15467,12 @@ export interface ProjectUsagePeriod {
   unpricedTurns: number;
   /** The agents' time: their own, their tools' and waiting on others. */
   workingSeconds: number;
+  /** The part of workingSeconds with a tool call open (#10459); absent when none. */
+  toolSeconds?: number;
+  /** The part of workingSeconds waiting on others, leases and events (#10459); absent when none. */
+  othersSeconds?: number;
+  /** Waiting for the person (#10459); absent when none. */
+  waitingSeconds?: number;
 }
 
 /** usage/project (#8772, #8952): the window's project, and what its Cost report filters by. */
@@ -20839,6 +20845,16 @@ export interface UsageRollupRow {
   workingSeconds: number;
   /** Waiting for the person: TimeBucket's person. */
   waitingSeconds: number;
+  /**
+   * The part of workingSeconds with a tool call open (#10459): TimeBucket's tools. Absent when
+   * none, and on rows from before #10459.
+   */
+  toolSeconds?: number;
+  /**
+   * The part of workingSeconds waiting on others (#10459): `lease_resource` and `wait_for_event`,
+   * TimeBucket's others. Absent when none, and on rows from before #10459.
+   */
+  othersSeconds?: number;
   /** What the agents did (#2019): sessions, pull requests and waits. */
   counts?: ReportCounts;
   /**
@@ -24616,7 +24632,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectSlotSet: { required: ["id", "slot"], optional: ["value"] },
   ProjectTools: { required: ["id", "name", "slots"], optional: ["connectors", "boards"] },
   ProjectUsage: { required: ["range", "periods", "byFolder", "byRuntime", "byFeature", "byEpic", "today", "allTime", "folders", "runtimes"], optional: ["since", "csv"] },
-  ProjectUsagePeriod: { required: ["at", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds"], optional: [] },
+  ProjectUsagePeriod: { required: ["at", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds"], optional: ["toolSeconds", "othersSeconds", "waitingSeconds"] },
   ProjectUsageRequest: { required: ["project", "range"], optional: ["folders", "folder", "runtime", "exportCSV"] },
   ProjectWorkflowRegistration: { required: ["workflowId", "version", "triggers"], optional: [] },
   ProjectWorkflowRunLookup: { required: ["scope", "runId"], optional: [] },
@@ -25000,7 +25016,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UsageReport: { required: ["range", "rows", "admin"], optional: ["spend", "scope", "budgetUSD", "monthSpentUSD", "budgets"] },
   UsageRollup: { required: ["hours", "days"], optional: ["work"] },
   UsageRollupPeriod: { required: ["at", "rows"], optional: [] },
-  UsageRollupRow: { required: ["runtime", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds", "folder"], optional: ["charge", "workflow", "estimatedCost", "estimatedTurns", "counts", "limitTokens", "route", "project"] },
+  UsageRollupRow: { required: ["runtime", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds", "folder"], optional: ["charge", "workflow", "estimatedCost", "estimatedTurns", "toolSeconds", "othersSeconds", "counts", "limitTokens", "route", "project"] },
   UserAgentConfig: { required: [], optional: ["instructions", "personas", "skills"] },
   UserConnectorApproval: { required: ["key", "sig"], optional: [] },
   UserConnectorCall: { required: ["scope", "connector", "grant", "request", "generation", "caller", "leader", "sealed"], optional: [] },
