@@ -275,6 +275,99 @@ struct ProjectCycleTimePage: View {
     }
 }
 
+// MARK: Follow-on commits
+
+/// Reports ▸ Follow-on commits (#10448; the web's Activity page, #10090): the commits added to a
+/// merged PR after it opened, a mean a bar, with P50, P85 and P95, and the PRs by how many they
+/// had. All projects is a project with no id and no folders: the host counts every repo.
+struct FollowOnPage: View {
+    @Environment(AppModel.self) private var model
+    let project: ReportProject
+
+    @State private var history: FollowOnHistory?
+    /// Built once a read, range or repo (#9493), not in each draw.
+    @State private var chart: FollowOnChart?
+    @State private var repos: [String] = []
+    @State private var read: Date?
+    @State private var failed = false
+    @State private var attempt = 0
+    @State private var lastReading: Reading?
+    @State private var range = ProjectReports.defaultRange
+    @State private var repo = ""
+    @State private var picked: String?
+
+    static let couldNotRead = "Could not read follow-on commits"
+
+    var body: some View {
+        ReportPage(title: "Follow-on commits",
+                   scope: ProjectReports.scope(project: project.name, repos: repos.count,
+                                               what: "commits added after a PR opened"),
+                   read: read, failed: failed, hasHistory: history != nil,
+                   couldNotRead: Self.couldNotRead, retry: { attempt += 1 },
+                   filters: AnyView(ReportFilters(project: project, repo: $repo, repos: repos, range: $range))) {
+            if let chart {
+                figures(chart)
+            }
+        }
+        .onChange(of: range) {
+            picked = nil
+            build()
+        }
+        .onChange(of: repo) {
+            picked = nil
+            build()
+        }
+        .task(id: Reading(model, project: project, attempt: attempt)) {
+            let reading = Reading(model, project: project, attempt: attempt)
+            guard await reading.waitForMerges(after: lastReading) else { return }
+            lastReading = reading
+            switch await readChart({ await model.followOnHistory(project: project.id, folders: project.folders) }) {
+            case let .read(loaded, at):
+                history = loaded
+                repos = FollowOnChart.repositories(in: loaded)
+                build()
+                read = at
+                failed = false
+            case .failed: failed = true
+            case .cancelled: break
+            }
+        }
+    }
+
+    private func build() {
+        chart = history.map { FollowOnChart($0, range: range, repo: repo.isEmpty ? nil : repo) }
+    }
+
+    @ViewBuilder
+    private func figures(_ chart: FollowOnChart) -> some View {
+        StatTileGrid {
+            ForEach(ProjectReports.followOnTiles(chart, picked: ProjectReports.picked(chart, picked)), id: \.key) {
+                StatTile($0)
+            }
+        }
+        if chart.isEmpty {
+            ChartEmpty()
+        } else {
+            BarChart(ProjectReports.series(chart), selection: $picked, format: FollowOnChart.words)
+                .reportCard()
+            VStack(alignment: .leading, spacing: Paper.Space.s) {
+                Text("PRs by follow-on commits").appText(.fine).foregroundStyle(Paper.secondary)
+                ForEach(chart.split) { split in
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(split.name)
+                        Spacer(minLength: Paper.Space.l)
+                        Text(chart.shareWords(split)).monospacedDigit().foregroundStyle(Paper.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .reportCard()
+            Text("Follow-on commits are the commits added to a PR after it opened. A PR that needed none has 0.")
+                .appText(.fine).foregroundStyle(Paper.secondary)
+        }
+    }
+}
+
 // MARK: Achievements
 
 /// Achievements in a project's window: the project's figures for the last 7 days, then each

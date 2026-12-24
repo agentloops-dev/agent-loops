@@ -168,6 +168,54 @@ public enum ProjectReports {
         return tiles
     }
 
+    // MARK: Follow-on commits
+
+    /// Follow-on commits' bars: the mean in each, with the range's mean as the rule.
+    public static func series(_ chart: FollowOnChart) -> BarSeries {
+        BarSeries(title: followOnTitle(chart.range), barName: barKind(chart.range), valueName: "Mean",
+                  bars: chart.bars.map { BarSeries.Bar(barName($0.start, range: chart.range), value: $0.value,
+                                                       valueText: FollowOnChart.words($0.value)) },
+                  rule: chart.range == .day ? nil : .average, average: chart.mean)
+    }
+
+    static func followOnTitle(_ range: UsageChart.Range) -> String {
+        switch range {
+        case .day: "Follow-on commits per PR an hour"
+        case .week, .month: "Follow-on commits per PR a day"
+        case .threeMonths: "Follow-on commits per PR a week"
+        }
+    }
+
+    public static func picked(_ chart: FollowOnChart, _ name: String?) -> FollowOnChart.Bar? {
+        guard let name else { return nil }
+        return chart.bars.first { barName($0.start, range: chart.range) == name }
+    }
+
+    /// Follow-on commits' tiles: the mean (of the picked bar, else of the range), then P50, P85
+    /// and P95 of the range.
+    public static func followOnTiles(_ chart: FollowOnChart, picked: FollowOnChart.Bar?) -> [StatTileWords] {
+        let span = rangeWords(chart.range, bars: chart.bars.count)
+        var tiles: [StatTileWords] = []
+        if let picked {
+            tiles.append(StatTileWords(key: barWhen(picked.start, range: chart.range),
+                                       value: FollowOnChart.words(picked.value),
+                                       detail: "picked · mean of \(prs(picked.count))"))
+        } else {
+            tiles.append(StatTileWords(key: "Per PR", value: chart.meanWords,
+                                       detail: "mean of \(prs(chart.count)) · \(span)"))
+        }
+        let percentiles: [(String, Double, String)] = [
+            ("P50", chart.p50, "half of PRs had this or fewer"),
+            ("P85", chart.p85, "85 of 100 had this or fewer"),
+            ("P95", chart.p95, "95 of 100 had this or fewer"),
+        ]
+        for (key, value, detail) in percentiles {
+            tiles.append(StatTileWords(key: key, value: chart.isEmpty ? "—" : FollowOnChart.words(value),
+                                       detail: chart.isEmpty ? "nothing merged" : detail))
+        }
+        return tiles
+    }
+
     // MARK: Achievements
 
     /// The project's figures over the achievements: the last 7 days in the project.

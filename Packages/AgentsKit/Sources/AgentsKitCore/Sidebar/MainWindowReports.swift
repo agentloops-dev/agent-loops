@@ -8,11 +8,11 @@ public enum MainWindowReports {
     /// The sidebar row and the window's title.
     public static let title = "Reports"
     /// The row's help tag.
-    public static let help = "Cost, velocity, cycle time and achievements of the projects the filter shows"
+    public static let help = "Cost, velocity, cycle time, follow-on commits and achievements of the projects the filter shows"
 
     /// The page's tabs, in order.
     public enum Tab: String, CaseIterable, Identifiable, Sendable {
-        case cost, velocity, cycleTime, achievements
+        case cost, velocity, cycleTime, followOn, achievements
 
         public var id: Self { self }
 
@@ -21,6 +21,7 @@ public enum MainWindowReports {
             case .cost: "Cost"
             case .velocity: "Velocity"
             case .cycleTime: "Cycle time"
+            case .followOn: "Follow-on commits"
             case .achievements: "Achievements"
             }
         }
