@@ -30,8 +30,15 @@ struct RemoteDesignWalk: View {
                         RemoteSessionRow("Lay the remote out for a phone with a very long title that is cut", project: "agents", machine: "mac", age: "1h", dot: .done)
                         RemoteSessionRow("Fix the sign-in loop", project: "agents", machine: "devbox", age: "3h", dot: .failed)
                     }
+                    group("Machines, connectors, workflows, artifacts") {
+                        RemoteItemRow("mac", icon: "desktopcomputer", detail: "2 sessions", state: ("Online", .ok))
+                        RemoteItemRow("devbox", icon: "server.rack", state: ("Offline", .quiet))
+                        RemoteItemRow("GitHub", icon: "bolt.horizontal.circle", detail: "Answered · 3 tools", state: ("Ready", .ok))
+                        RemoteItemRow("Nightly checks", icon: "flowchart", detail: "Schedule", state: ("On", .ok))
+                        RemoteItemRow("Tier report", icon: "doc.text", detail: "Document · 12 KB", note: "Dec 21")
+                    }
                     group("Loading") { RemoteLoadingRows(count: 2) }
-                    RemoteEmptyState(icon: "workflow", title: "No workflows yet",
+                    RemoteEmptyState(icon: "flowchart", title: "No workflows yet",
                                      sentence: "A workflow runs an agent on a schedule or when something happens, such as a pull request.",
                                      action: ("New workflow", {}))
                         .frame(height: 260)

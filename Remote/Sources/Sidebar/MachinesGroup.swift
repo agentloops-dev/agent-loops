@@ -62,16 +62,13 @@ struct RemoteMachineRow: View {
         let offline = OfflineRowWords.machineRow(status)
         Group {
             if dotRows {
-                // No machine icon: the dot at the right is the state (reverses #4113, as the
-                // Mac's #9836); the line is in the long press and VoiceOver.
-                PaperRow(name, detail: words ?? status.text,
-                         dot: RowDot.machine(dot, failed: status.kind == .failed,
-                                             needsYou: model.need(of: host) != nil || model.diskWarns(host))) {
-                    MachineIconView(symbol: MachineIcon.symbol(isThisMac: host == .mac, row: row),
-                                    icon: MachineIcon.of(dot, diskLow: model.diskWarns(host), capacity: model.capacityLevel(host)))
-                } trailing: {
-                    EmptyView()
-                }
+                // The icon says its kind, the word at the right says its state (#10371, redesign #10358).
+                let sessions = model.work.agents.filter { $0.host == host }.count
+                let line = status.kind == .online
+                    ? (words ?? (sessions == 0 ? "No sessions" : sessions == 1 ? "1 session" : "\(sessions) sessions"))
+                    : nil
+                RemoteItemRow(name, icon: host == .mac ? "desktopcomputer" : "server.rack", detail: line,
+                              state: Self.state(status, needsYou: model.need(of: host) != nil || model.diskWarns(host)))
             } else {
                 fullRow(name: name, words: words, offline: offline, dot: dot, row: row)
             }
@@ -139,6 +136,17 @@ struct RemoteMachineRow: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("\(ListFormatter.localizedString(byJoining: stoppingNames)) \(stoppingNames.count == 1 ? "is" : "are") working there. Stopping the machine stops them.")
+        }
+    }
+
+    /// The state's word and tint at the right of the row.
+    private static func state(_ status: MachineSetupWords.Status, needsYou: Bool) -> (words: String, tone: RemoteItemTone) {
+        switch status.kind {
+        case .online: needsYou ? ("Needs you", .attention) : ("Online", .ok)
+        case .offline: ("Offline", .quiet)
+        case .failed: (status.text, .failure)
+        case .stuck: (status.text, .attention)
+        case .settingUp: (status.text, .working)
         }
     }
 

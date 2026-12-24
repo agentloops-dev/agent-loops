@@ -340,6 +340,8 @@ draws these and none its own. Tokens only (`Paper.Space`, `Paper.Size`, `Paper.R
   (`RemoteStateLabel`: Needs you, Working, Waiting, Done, Failed, Offline) with the dot. 60 high.
 - `RemotePlaceRow`: icon, title, a count or a few words ("3", "2 online") only where it means
   something, then the chevron. 44 high.
+- `RemoteItemRow` (#10371): icon, name, a line under it, and the state's word at the right ("Online", "Ready",
+  "On"; `RemoteItemTone` gives its tint). Machines, Connectors, Workflows and Artifacts draw it. 60 high.
 - `RemoteEmptyState`: icon 28, a title, one sentence on what the page is for, at most one action.
 - `RemoteErrorBanner`: a warning line, a sentence, Try Again; in the page's flow, never over rows.
 - `RemoteLoadingRows`: the real frame with grey bars, no spinner.

@@ -9,18 +9,16 @@ struct RemoteArtifactsRoot: View {
         if let project = ProjectPick.wireProject(model.featuredProject) {
             RemoteArtifactsList(project: project).id(project)
         } else {
-            PageEmpty("Choose a project", icon: "shippingbox", line: "Artifacts belong to a project.")
-                .frame(maxHeight: .infinity)
+            RemoteEmptyState(icon: "archivebox", title: "Choose a project",
+                             sentence: "Artifacts belong to a project.")
                 .paperGround()
-                .navigationTitle("Artifacts")
+                .remotePageTitle("Artifacts")
         }
     }
 }
 
 private struct RemoteArtifactsList: View {
     @Environment(RemoteModel.self) private var model
-    @Environment(\.inPadPage) private var inPadPage
-    @Environment(\.dynamicTypeSize) private var typeSize
     let project: String
     @State private var read = ArtifactPageRead<DaemonAPI.ArtifactListPage>()
     @State private var cursors: [String] = []
@@ -32,9 +30,12 @@ private struct RemoteArtifactsList: View {
             read.status("Could not read artifacts", retry: reload)
                 .listRowBackground(Color.clear)
             if let page = read.value {
-                if page.artifacts.isEmpty {
-                    PageEmpty("No artifacts", icon: "shippingbox", line: "Artifacts appear when a build or session adds them.")
+                if page.artifacts.isEmpty, !read.failed {
+                    RemoteEmptyState(icon: "archivebox", title: "Nothing published",
+                                     sentence: "Reports, builds and images an agent publishes in this project appear here.")
+                        .frame(minHeight: 320)
                         .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 }
                 if !query.isEmpty, !page.artifacts.contains(where: { $0.name.localizedStandardContains(query) }) {
                     Text("No artifacts match on this page.").appText(.supporting).foregroundStyle(Paper.tertiary)
@@ -54,13 +55,12 @@ private struct RemoteArtifactsList: View {
                         .disabled(read.updating)
                 }
             } else if !read.failed {
-                PageFirstLoad(.rows, reading: "Reading artifacts…").listRowBackground(Color.clear)
+                RemoteLoadingRows(count: 3).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
         }
         .searchable(text: $find, prompt: "Find artifacts")
         .phoneList()
-        .navigationTitle("Artifacts")
-        .navigationBarTitleDisplayMode(inPadPage ? .large : .inline)
+        .remotePageTitle("Artifacts")
         .projectTitleMenu()
         .task(id: model.controlPlane.map(ObjectIdentifier.init)) { await load(cursors) }
         .refreshable { await load(cursors) }
@@ -69,20 +69,11 @@ private struct RemoteArtifactsList: View {
     private func row(_ artifact: DaemonAPI.StoredArtifact) -> some View {
         let date = (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(artifact.updated))
             ?? (try? Date.ISO8601FormatStyle().parse(artifact.updated))
-        let time = date?.formatted(date: .abbreviated, time: .omitted)
-        let large = typeSize.isAccessibilitySize
         let size = artifact.size.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) }
         let detail = [artifact.kind.capitalized, size].compactMap { $0 }.joined(separator: " · ")
-        let icon = artifact.kind == "document" ? "doc.text" : "shippingbox"
-
-        return PaperRow(artifact.name, detail: detail, size: large ? .reading : .list,
-                        trailingWords: large ? nil : time, titleLines: large ? 3 : 1) {
-            PaperRowIcon(icon: icon)
-        } trailing: {
-            PaperRowTime(text: large ? nil : time)
-        } footer: {
-            PaperRowTime(text: large ? time : nil)
-        }
+        let icon = artifact.kind == "document" ? "doc.text" : "archivebox"
+        return RemoteItemRow(artifact.name, icon: icon, detail: detail,
+                             note: date?.formatted(date: .abbreviated, time: .omitted))
     }
 
     private func reload() { changePage(cursors) }
@@ -271,11 +262,10 @@ private final class ArtifactPageRead<Value: Sendable> {
     @ViewBuilder
     func status(_ message: String, retry: @escaping () -> Void) -> some View {
         if failed {
-            if let readAt {
-                ChartReadFailureBanner(read: readAt, message: message, retry: retry)
-            } else {
-                PaneBanner(tone: .failure, message) { Button("Try Again", action: retry) }
-            }
+            RemoteErrorBanner(title: message,
+                              sentence: readAt.map { "Last update \($0.formatted(.relative(presentation: .named)))." },
+                              retry: retry)
+                .listRowInsets(EdgeInsets())
         } else if updating, value != nil {
             PageUpdating()
         }

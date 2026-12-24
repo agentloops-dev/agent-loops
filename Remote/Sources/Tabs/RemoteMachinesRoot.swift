@@ -44,7 +44,7 @@ private struct RemoteMachinesList: View {
                 Text("No machines match.").appText(.supporting).foregroundStyle(Paper.tertiary)
                     .listRowBackground(Color.clear)
             } else if hosts.isEmpty, readAt == nil, !failed {
-                PageFirstLoad(.rows, reading: "Reading machines…")
+                RemoteLoadingRows(count: 3).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             } else if hosts.isEmpty, !failed || readAt != nil {
                 empty
             } else if !hosts.isEmpty {
@@ -71,7 +71,9 @@ private struct RemoteMachinesList: View {
         }
         .remoteQuietRows()
         .searchable(text: $find, prompt: "Find machines")
-        .phoneRoot(PhoneTabs.Tab.machines.title)
+        .phoneList()
+        .remotePageTitle(PhoneTabs.Tab.machines.title)
+        .projectTitleMenu()
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -94,31 +96,24 @@ private struct RemoteMachinesList: View {
     }
 
     private var failure: some View {
-        Group {
-            if let readAt {
-                ChartReadFailureBanner(read: readAt, message: "Could not read machines", retry: retry)
-            } else {
-                PaneBanner(tone: .failure, "Could not read machines.") {
-                    Button("Try Again", action: retry)
-                }
-            }
-        }
-        .listRowInsets(EdgeInsets())
-        .listRowBackground(Color.clear)
+        RemoteErrorBanner(title: "Could not read machines",
+                          sentence: readAt.map { "Last update \($0.formatted(.relative(presentation: .named)))." },
+                          retry: retry)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
     }
 
     private var empty: some View {
         let name = model.shownProjectName
-        return PageEmpty(
-            name.map { "No machines in \($0)" } ?? "No machines in this project",
+        return RemoteEmptyState(
             icon: PhoneTabs.Tab.machines.icon,
-            line: "Add a machine to run this project’s agents on it."
-        ) {
-            if !model.machineProviders.isEmpty {
-                Button("Add Machine…") { model.newMachine() }
-            }
-        }
+            title: name.map { "No machines in \($0)" } ?? "No machines in this project",
+            sentence: "A machine runs this project’s agents.",
+            action: model.machineProviders.isEmpty ? nil : ("Add Machine…", { model.newMachine() })
+        )
+        .frame(minHeight: 320)
         .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
     }
 
     private func rows(_ hosts: [MachineRef]) -> some View {
