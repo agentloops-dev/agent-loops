@@ -463,11 +463,13 @@ extension DaemonAPI {
     public struct GitHubPlatformCreate: Codable, Sendable {
         public var organisation: String
         public var origin: String
+        public init(organisation: String, origin: String) { self.organisation = organisation; self.origin = origin }
     }
 
     public struct GitHubPlatformInstall: Codable, Sendable {
         public var projectId: String
         public var repository: String
+        public init(projectId: String, repository: String) { self.projectId = projectId; self.repository = repository }
     }
 
     public struct GitHubPlatformApp: Codable, Sendable {
@@ -494,6 +496,10 @@ extension DaemonAPI {
         public var channel: String
         public var botTokenSecret: String
         public var signingSecret: String
+        public init(projectId: String, hook: String, channel: String, botTokenSecret: String, signingSecret: String) {
+            self.projectId = projectId; self.hook = hook; self.channel = channel
+            self.botTokenSecret = botTokenSecret; self.signingSecret = signingSecret
+        }
     }
 
     public struct WhatsAppPlatformVerify: Codable, Sendable {
@@ -504,6 +510,12 @@ extension DaemonAPI {
         public var accessTokenSecret: String
         public var appSecretName: String
         public var verifyTokenSecret: String
+        public init(projectId: String, hook: String, businessAccount: String, phoneNumber: String,
+                    accessTokenSecret: String, appSecretName: String, verifyTokenSecret: String) {
+            self.projectId = projectId; self.hook = hook; self.businessAccount = businessAccount
+            self.phoneNumber = phoneNumber; self.accessTokenSecret = accessTokenSecret
+            self.appSecretName = appSecretName; self.verifyTokenSecret = verifyTokenSecret
+        }
     }
 
     public struct ProjectConnectorDefinition: Codable, Sendable, Hashable {

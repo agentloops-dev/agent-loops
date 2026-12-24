@@ -86,13 +86,7 @@ struct ConnectorSetupView: View {
                         }
                         .id(project)
                     }
-                    if let control, control.status?.person?.isAdmin == true, control.isReachable,
-                       BrowserOpening.linkPage(control.status, onThisMac: control.isOnThisMac) != nil,
-                       let place = platformConnectorsPlace {
-                        Button("Manage Platform Connectors in Browser") {
-                            Task { problem = await control.openInBrowser(place: place) }
-                        }
-                    }
+                    platformConnectors(setup, project: project)
                 }
                 if setup.connection != nil || setup.events.state != .off {
                     heading("Events")
@@ -160,12 +154,17 @@ struct ConnectorSetupView: View {
         }
     }
 
-    private var platformConnectorsPlace: String? {
-        let host = folder.host == .mac ? model.thisMacHostID : folder.host
-        let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
-        guard let host = host?.rawValue.addingPercentEncoding(withAllowedCharacters: unreserved),
-              let path = folder.folder.absoluteString.addingPercentEncoding(withAllowedCharacters: unreserved) else { return nil }
-        return "/h/\(host)/p/\(path)/m/1?platform=1"
+    /// The project's platform connectors (#10483): for an admin, as the web shows them.
+    @ViewBuilder private func platformConnectors(_ setup: DaemonAPI.ConnectorSetup, project: String) -> some View {
+        let capabilities = control?.status?.capabilities ?? []
+        let shown = PlatformConnectorsShown(
+            isAdmin: control?.status?.person?.isAdmin == true, project: project, repository: setup.repository,
+            forge: setup.forge, hostHas: { model.host(folder.host, has: $0) }, planeHas: { capabilities.contains($0) })
+        if shown.any {
+            PlatformConnectorsCard(host: folder.host, project: project, repository: setup.repository, shown: shown) {
+                Task { await load(.cached) }
+            }
+        }
     }
 
     private func heading(_ text: String) -> some View {

@@ -250,3 +250,61 @@ extension AppModel {
         }
     }
 }
+
+// MARK: The project's platform connectors (#10483)
+
+extension AppModel {
+    func githubPlatformStatus(_ request: DaemonAPI.GitHubPlatformInstall, on host: MachineRef) async
+        -> Result<DaemonAPI.GitHubPlatformStatus, ConnectorProblem> {
+        await connectorCall(host) {
+            try await $0.call("connections/githubPlatformStatus", request, returning: DaemonAPI.GitHubPlatformStatus.self)
+        }
+    }
+
+    func githubPlatformStart(_ request: DaemonAPI.GitHubPlatformCreate, on host: MachineRef) async
+        -> Result<DaemonAPI.ConnectionBotStart, ConnectorProblem> {
+        await connectorCall(host) {
+            try await $0.call("connections/githubPlatformStart", request, returning: DaemonAPI.ConnectionBotStart.self)
+        }
+    }
+
+    func githubPlatformComplete(_ request: DaemonAPI.ConnectionBotCompleteRequest, on host: MachineRef) async
+        -> Result<DaemonAPI.GitHubPlatformApp, ConnectorProblem> {
+        await connectorCall(host) {
+            try await $0.call("connections/githubPlatformComplete", request, returning: DaemonAPI.GitHubPlatformApp.self)
+        }
+    }
+
+    func githubPlatformInstall(_ request: DaemonAPI.GitHubPlatformInstall, on host: MachineRef) async
+        -> Result<DaemonAPI.PlatformWebhookRoute, ConnectorProblem> {
+        await connectorCall(host) {
+            try await $0.call("connections/githubPlatformInstall", request, returning: DaemonAPI.PlatformWebhookRoute.self)
+        }
+    }
+
+    func slackPlatformPrepare(on host: MachineRef) async -> Result<DaemonAPI.PlatformWebhookSetup, ConnectorProblem> {
+        await connectorCall(host) {
+            try await $0.call("connections/slackPlatformPrepare", DaemonAPI.Empty(), returning: DaemonAPI.PlatformWebhookSetup.self)
+        }
+    }
+
+    func slackPlatformVerify(_ request: DaemonAPI.SlackPlatformVerify, on host: MachineRef) async
+        -> Result<DaemonAPI.PlatformWebhookRoute, ConnectorProblem> {
+        await connectorCall(host) {
+            try await $0.call("connections/slackPlatformVerify", request, returning: DaemonAPI.PlatformWebhookRoute.self)
+        }
+    }
+
+    func whatsAppPlatformPrepare(on host: MachineRef) async -> Result<DaemonAPI.PlatformWebhookSetup, ConnectorProblem> {
+        await connectorCall(host) {
+            try await $0.call("connections/whatsAppPlatformPrepare", DaemonAPI.Empty(), returning: DaemonAPI.PlatformWebhookSetup.self)
+        }
+    }
+
+    func whatsAppPlatformVerify(_ request: DaemonAPI.WhatsAppPlatformVerify, on host: MachineRef) async
+        -> Result<DaemonAPI.PlatformWebhookRoute, ConnectorProblem> {
+        await connectorCall(host) {
+            try await $0.call("connections/whatsAppPlatformVerify", request, returning: DaemonAPI.PlatformWebhookRoute.self)
+        }
+    }
+}
