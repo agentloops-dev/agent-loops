@@ -313,6 +313,59 @@ public enum WorkDeploys {
         return Grid(columns: columns, rows: rows)
     }
 
+    // MARK: Rows (#10393)
+
+    /// The page's rows on Work's one row: one a target, by component, then environment in tier order.
+    public static func rows(_ targets: [DaemonAPI.DeployTargetNow]) -> [DaemonAPI.DeployTargetNow] {
+        targets.sorted { a, b in
+            let (ca, cb) = (componentName(a.target.component), componentName(b.target.component))
+            if ca != cb { return ca.localizedStandardCompare(cb) == .orderedAscending }
+            let (ra, rb) = (rank(a.target.environment.tier), rank(b.target.environment.tier))
+            if ra != rb { return ra < rb }
+            if a.target.environment.name != b.target.environment.name { return a.target.environment.name < b.target.environment.name }
+            return labelsLine(a.target) < labelsLine(b.target)
+        }
+    }
+
+    /// A row's title: "web in production".
+    public static func rowTitle(_ t: DaemonAPI.DeployTargetNow) -> String {
+        "\(componentName(t.target.component)) in \(t.target.environment.name)"
+    }
+
+    /// The grey number after a row's title: the version that is live, else nil.
+    public static func rowNumber(_ t: DaemonAPI.DeployTargetNow) -> String? {
+        t.live.first.map { versionWords($0.deploy.version) }
+    }
+
+    /// What a row's state is, for its icon.
+    public enum RowState: Sendable, Equatable { case failed, deploying, live, none }
+
+    public static func rowState(_ t: DaemonAPI.DeployTargetNow) -> RowState {
+        if t.failed != nil { return .failed }
+        if t.next.contains(where: { $0.deploy.state != .waiting }) { return .deploying }
+        return t.live.isEmpty ? .none : .live
+    }
+
+    /// A row's info line, with no time: "Deploy failed: v0.19.0", "Deploying v0.20.0",
+    /// "Live · 90 % · next v0.20.0 waiting", "Rollback", "Nothing live"; then its labels.
+    public static func rowInfo(_ t: DaemonAPI.DeployTargetNow) -> String {
+        var parts: [String] = []
+        if let failed = t.failed { parts.append("Deploy failed: " + versionWords(failed.deploy.version)) }
+        if let now = t.live.first {
+            parts.append(now.deploy.rollback == true ? rollback : live)
+            if let share = shareWords(now.share) { parts.append(share) }
+        } else if t.failed == nil {
+            parts.append(noLive)
+        }
+        for next in t.next {
+            let v = versionWords(next.deploy.version)
+            parts.append(next.deploy.state == .waiting ? "next \(v) waiting" : "Deploying \(v)")
+        }
+        let labels = labelsLine(t.target)
+        if !labels.isEmpty { parts.append(labels) }
+        return parts.joined(separator: " · ")
+    }
+
     // MARK: Words
 
     public static let title = "Deploys"

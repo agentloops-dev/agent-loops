@@ -266,9 +266,17 @@ struct WorkNextPage: View {
         let starts = WorkNext.startsNext(status, rows)
         return Section {
             ForEach(running, id: \.ref) { r in
+                let open = r.session.map { id in { model.openWorkSession(id) } }
                 RunningRow(row: r, place: (running.firstIndex(of: r) ?? 0) + 1,
-                           title: r.session.flatMap { model.workSessionTitle($0) }, narrow: narrow,
-                           open: { openRef(r.ref) }, session: { r.session.map { model.openWorkSession($0) } })
+                           title: r.session.flatMap { model.workSessionTitle($0) },
+                           open: { openRef(r.ref) })
+                    .contextMenu {
+                        if let open { Button(WorkNext.openSession, action: open) }
+                    }
+                    .accessibilityActions {
+                        if let open { Button(WorkNext.openSession, action: open) }
+                    }
+                    .workRowInsets()
             }
             ForEach(Array(rows.enumerated()), id: \.element.item.node.ref) { index, listed in
                 let ref = listed.item.node.ref
@@ -277,22 +285,49 @@ struct WorkNextPage: View {
                 let blocker = row.waitsFor?.first
                 let other = blocker.flatMap { otherProject($0.ref) }
                 let elsewhere = other.flatMap { o in blocker.flatMap { WorkNext.elsewhere(state, o, ref: $0.ref) } }
+                // At most one fix a row (#8584), in its menu: the row has no third column (#10393).
+                let fix = WorkNext.fix(state, row, status: status, blockerElsewhere: other != nil)
+                let openBlocker: (() -> Void)? = blocker.flatMap { b in other.map { o in { openOther(b.ref, o) } } }
                 IssueRow(row: row, place: running.count + index + 1, state: state,
                          words: elsewhere?.words,
                          detail: elsewhere?.detail ?? WorkNext.stateDetail(state, row, in: rows, running: running.count, status: status),
-                         blocker: blocker, other: other, narrow: narrow,
-                         open: { open(row) }, openOther: { if let blocker, let other { openOther(blocker.ref, other) } }) {
-                    // At most one fix a row (#8584).
-                    let fix = WorkNext.fix(state, row, status: status, blockerElsewhere: other != nil)
-                    FixButtons(fixes: fix.map { [$0] } ?? [], room: status?.room,
-                               title: model.workSessionTitle, openSession: model.openWorkSession) {
-                        act($0, rows: rows, proxy: proxy)
+                         open: { open(row) })
+                    .modifier(issueActions(row))
+                    .contextMenu {
+                        rowFixes(fix, ref: ref, blocker: blocker, other: other, openBlocker: openBlocker, rows: rows, proxy: proxy)
+                        issueActions(row).menu
                     }
-                }
-                .modifier(issueActions(row))
-                .contextMenu { issueActions(row).menu }
-                .id(ref)
+                    .accessibilityActions {
+                        rowFixes(fix, ref: ref, blocker: blocker, other: other, openBlocker: openBlocker, rows: rows, proxy: proxy)
+                    }
+                    .popover(isPresented: Binding(get: { placesFor == ref }, set: { if !$0 { placesFor = nil } }),
+                             arrowEdge: .bottom) {
+                        PlacesList(room: status?.room, title: model.workSessionTitle) { id in
+                            placesFor = nil
+                            model.openWorkSession(id)
+                        }
+                    }
+                    .workRowInsets()
+                    .id(ref)
             }
+        }
+    }
+
+    @State private var placesFor: String?
+
+    /// A row's fix and its blocker in another project, as menu items (#10393).
+    @ViewBuilder
+    private func rowFixes(_ fix: WorkNext.Fix?, ref: String, blocker: DaemonAPI.ForgeNextWait?, other: WorkNext.OtherProject?,
+                          openBlocker: (() -> Void)?, rows: [DaemonAPI.ForgeNextRow], proxy: ScrollViewProxy) -> some View {
+        if let fix {
+            if fix == .showPlaces {
+                Button(fix.title) { placesFor = ref }
+            } else {
+                Button(fix.title) { act(fix, rows: rows, proxy: proxy) }
+            }
+        }
+        if let blocker, let other, let openBlocker {
+            Button("\(other.words(blocker.ref)) ↗", action: openBlocker)
         }
     }
 
@@ -802,211 +837,53 @@ private struct AutopilotCard: View {
         if picked == labels { labelWords = nil } else { setLabels(picked) }
     }
 }
-/// The cell after a row: its state in semibold with its reason under it, and **Open session**
-/// when its lane runs. The buttons are beside the row's own button, not inside it.
-private struct StateCell: View {
-    let state: WorkNext.State?
-    /// The state's words when the row says them its own way ("Waits: blocker", #8763).
-    var words: String?
-    var detail: String?
-    var session: (() -> Void)?
-
-    var body: some View {
-        if let state {
-            let said = words ?? state.words
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(said).appText(.supporting).fontWeight(.semibold).multilineTextAlignment(.trailing)
-                    .accessibilityLabel("Autopilot, \(said)")
-                if let detail {
-                    Text(detail).appText(.fine).foregroundStyle(.secondary).multilineTextAlignment(.trailing).lineLimit(1)
-                }
-                if case .running = state, let session {
-                    Button(WorkNext.openSession, action: session)
-                        .paperLink()
-                        .help(WorkNext.sessionHelp)
-                }
-            }
-            .fixedSize()
-        }
-    }
-}
-
-/// The place number of a row: where Autopilot takes it.
-private struct PlaceNumber: View {
-    let place: Int
-    var body: some View {
-        Text(verbatim: "\(place)")
-            .appText(.supporting)
-            .monospacedDigit()
-            .foregroundStyle(.secondary)
-            .frame(width: 28, alignment: .trailing)
-            .help(WorkNext.placeHelp)
-            .accessibilityLabel("Place \(place)")
-    }
-}
-
-/// An issue's title and its number beside it: "Checkout v2 #812".
-private struct IssueTitle: View {
-    let title: String
-    let number: String
-    var wraps = false
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            let name = title.hasSuffix(number) ? String(title.dropLast(number.count)).trimmingCharacters(in: .whitespaces) : title
-            Text.forgeTitle(name).lineLimit(wraps ? nil : 1)
-            if !number.isEmpty {
-                Text(verbatim: number).foregroundStyle(.secondary).monospacedDigit().fixedSize()
-            }
-        }
-    }
-}
-
-/// A link to another project's item (#8763): accent words with ↗ and a help tag that names the
-/// project. A press opens that project's window at the item.
-private struct OtherProjectLink: View {
-    let ref: String
-    let title: String
-    let other: WorkNext.OtherProject
-    let open: () -> Void
-
-    var body: some View {
-        #if os(iOS)
-        Button(action: open) {
-            Text(verbatim: "\(other.words(ref)) ↗")
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(minHeight: Paper.Size.hit, alignment: .leading)
-                .contentShape(Rectangle())
-        }
-        .paperLink()
-        .appText(.fine)
-        .accessibilityLabel("\(other.words(ref)), in the project \(other.name)")
-        .accessibilityHint("Switches to the \(other.name) project")
-        #else
-        HStack(spacing: 0) {
-            Text(verbatim: "blocked by ").foregroundStyle(.secondary)
-            Button(action: open) {
-                Text(verbatim: "\(other.words(ref)) ↗")
-            }
-            .paperLink()
-            .help(other.help(ref, title: title))
-            .accessibilityLabel("\(other.words(ref)), in the project \(other.name)")
-            .accessibilityHint("Opens the \(other.name) window")
-        }
-        .appText(.fine)
-        .lineLimit(1)
-        #endif
-    }
-}
-
-/// An issue of `forge/next` (#8763, #8584, #10154): its place, the title and number, the detail
-/// line, the state with its reason, and at most one fix. The title opens the issue. Under 860 pt
-/// the state goes under the detail line, and the fix stays on the row.
-private struct IssueRow<Fixes: View>: View {
+/// An issue of `forge/next` on Work's one row (#10393, #8763, #10154): its place, the title with
+/// its number, and the info line: its size, its priority or On hold, then where Autopilot has it.
+/// The fix and the blocker in another project are in the row's menu.
+private struct IssueRow: View {
     let row: DaemonAPI.ForgeNextRow
     /// Its place on the page: after the running issues, which go first.
     let place: Int
     let state: WorkNext.State?
     var words: String?
     let detail: String?
-    /// The first blocker, and its project when that is another window's.
-    var blocker: DaemonAPI.ForgeNextWait?
-    var other: WorkNext.OtherProject?
-    var narrow = false
     let open: () -> Void
-    var openOther: () -> Void = {}
-    /// The one fix (#8278, #8584).
-    @ViewBuilder let fixes: () -> Fixes
 
     var body: some View {
         let item = row.item
-        let line = WorkWords.issueValues(labels: item.labels, priority: item.priority, name: item.priorityName)
-        let layout = narrow
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Paper.Space.s))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
-        layout {
-            VStack(alignment: .leading, spacing: 2) {
-                Button(action: open) {
-                    HStack(alignment: .top, spacing: 8) {
-                        #if os(macOS)
-                        PlaceNumber(place: place)
-                        #endif
-                        VStack(alignment: .leading, spacing: 2) {
-                            IssueTitle(title: item.title, number: WorkNext.number(item.node.ref), wraps: narrow)
-                            if !line.isEmpty {
-                                Text(line).appText(.fine).foregroundStyle(.secondary).lineLimit(narrow ? nil : 1)
-                            }
-                            if narrow, let state {
-                                Text(words ?? state.words).appText(.fine).fontWeight(.semibold)
-                                if let detail {
-                                    Text(detail).appText(.fine).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        #if os(iOS)
-                        PlaceNumber(place: place)
-                        #endif
-                    }
-                    .contentShape(Rectangle())
-                }
-                .paperRowButton()
-                if let blocker, let other {
-                    OtherProjectLink(ref: blocker.ref, title: blocker.title, other: other, open: openOther)
-                        .padding(.leading, 36)
-                }
+        let values = WorkRowWords.issue(labels: item.labels, priority: item.priority, name: item.priorityName,
+                                        onHold: row.onHold)
+        let said = state.map { words ?? $0.words }
+        let autopilotWords = [said, detail].compactMap { $0 }.joined(separator: ", ")
+        Button(action: open) {
+            WorkRow(title: item.title, number: WorkNext.number(item.node.ref),
+                    info: WorkRowWords.autopilot(values: values, state: autopilotWords), state: said.map { "Autopilot, \($0)" },
+                    numbered: true) {
+                WorkRowPlace(place: place)
             }
-            if !narrow {
-                StateCell(state: state, words: words, detail: detail)
-            }
-            fixes()
         }
-        .padding(.vertical, 2)
+        .paperRowButton()
     }
 }
 
 /// An issue whose lane runs (#10154): `forge/next` leaves it out, as its session takes it. Its
-/// title is the session's, when the window knows it.
+/// title is the session's, when the window knows it. Open session is in its menu.
 private struct RunningRow: View {
     let row: DaemonAPI.AutopilotRow
     let place: Int
     let title: String?
-    var narrow = false
     let open: () -> Void
-    let session: () -> Void
 
     var body: some View {
         let number = WorkNext.number(row.ref)
         let state = WorkNext.State.running(session: row.session)
-        let layout = narrow
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Paper.Space.s))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
-        layout {
-            Button(action: open) {
-                HStack(alignment: .top, spacing: 8) {
-                    #if os(macOS)
-                    PlaceNumber(place: place)
-                    #endif
-                    VStack(alignment: .leading, spacing: 2) {
-                        IssueTitle(title: title ?? "Issue \(number)", number: number, wraps: narrow)
-                        if narrow {
-                            Text(state.words).appText(.fine).fontWeight(.semibold)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    #if os(iOS)
-                    PlaceNumber(place: place)
-                    #endif
-                }
-                .contentShape(Rectangle())
-            }
-            .paperRowButton()
-            if narrow {
-                Button(WorkNext.openSession, action: session).paperLink().help(WorkNext.sessionHelp)
-            } else {
-                StateCell(state: state, detail: title.map { "session: “\($0)”" }, session: session)
+        Button(action: open) {
+            WorkRow(title: title ?? "Issue \(number)", number: number,
+                    info: WorkRowWords.autopilot(values: nil, state: state.words), state: "Autopilot, \(state.words)",
+                    numbered: true) {
+                WorkRowPlace(place: place)
             }
         }
-        .padding(.vertical, 2)
+        .paperRowButton()
     }
 }

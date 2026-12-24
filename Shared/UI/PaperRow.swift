@@ -114,6 +114,8 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     var helpTime: String?
     /// The icon and help for a quiet session row's pull requests.
     var pullRequest: SessionPulls.Mark?
+    /// The lead's column: the mark's 16, or wider for a number (Work ▸ Autopilot's place, #10393).
+    var leadWidth: CGFloat = Paper.SidebarRow.mark
 
     @Environment(\.paperRowSelected) private var isSelected
     @Environment(\.paperRowDropTarget) private var isDropTarget
@@ -137,8 +139,10 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
          availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
          trailingWords: String? = nil, detailSince: Date? = nil, placeOnDetail: Bool = false, titleLines: Int = 1,
          dot: RowDot? = nil, helpTime: String? = nil, pullRequest: SessionPulls.Mark? = nil,
+         leadWidth: CGFloat = Paper.SidebarRow.mark,
          @ViewBuilder lead: () -> Lead, @ViewBuilder trailing: () -> Trailing, @ViewBuilder footer: () -> Footer) {
         self.dot = dot
+        self.leadWidth = leadWidth
         self.helpTime = helpTime
         self.pullRequest = pullRequest
         self.detailSince = detailSince
@@ -348,7 +352,7 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
             }
         }
         .glyph(size: 16)
-        .frame(width: Paper.SidebarRow.mark, height: isReading ? 20 : 16)
+        .frame(width: leadWidth, height: isReading ? 20 : 16)
     }
 
     @ViewBuilder private var trailingPart: some View {
@@ -496,6 +500,8 @@ private struct PaperRowTitleLine: Layout {
         guard let width, width.isFinite else { return ideal }
         guard ideal.count > 1 else { return [min(ideal.first ?? 0, width)] }
         let room = max(width - spacing, 0)
+        // Both fit: neither is cut, so a short title keeps its whole number ("Search v1.24.0", #10393).
+        if ideal[0] + ideal[1] <= room + 0.5 { return ideal }
         let place = min(ideal[1], room * placeShare)
         let title = min(ideal[0], room - place)
         return [title, place]

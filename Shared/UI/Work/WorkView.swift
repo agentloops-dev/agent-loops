@@ -368,6 +368,10 @@ private struct WorkRowsList: View {
             Section { WorkWindowButton(WorkPlace(kind: kind, ref: ref)) }
         }
         if let row = list.all.first(where: { $0.id == ref }) {
+            // The row has no third column for its session (#10393): its menu opens it.
+            if kind != .release, let session = list.working[WorkSessions.itemLabel(row.node)] {
+                Button("Open the Session") { model.openWorkSession(session.id) }
+            }
             let actions = issueActions(row)
             actions.menu
         }

@@ -49,7 +49,7 @@ struct FixButtons: View {
 
 /// **Show places**: the running sessions that use the folder's places, oldest first. Each opens
 /// its chat.
-private struct PlacesList: View {
+struct PlacesList: View {
     let room: DaemonAPI.AutopilotRoom?
     let title: (UUID) -> String?
     let open: (UUID) -> Void
