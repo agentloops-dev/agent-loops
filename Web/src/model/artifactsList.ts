@@ -2,7 +2,7 @@
 // artifacts, read from the control plane's artifacts/list, with the name, its kind and whether writers diverged.
 import type { Artifact, ArtifactListAsk, ArtifactListPage } from "../protocol/generated";
 import { bytesInWords } from "./artifacts";
-import { byName, type ListRow } from "./listPage";
+import type { ListRow } from "./listPage";
 
 /** Pages read for one project: a store bound, so a project with very many artifacts shows the first of them. */
 export const mostPages = 5;
@@ -18,11 +18,19 @@ export function artifactState(a: Pick<Artifact, "heads">): string {
   return (a.heads?.length ?? 0) > 1 ? "Competing versions" : "Published";
 }
 
-/** The rows, by name; a deleted artifact is not listed. */
+/** Newest first by `updated`; ties by name, as a person counts, then ref (#10444). */
+export function newestFirst<A extends Pick<Artifact, "updated" | "name" | "ref">>(artifacts: readonly A[]): A[] {
+  const time = (a: A) => { const t = Date.parse(a.updated); return Number.isNaN(t) ? 0 : t; };
+  return [...artifacts].sort((a, b) => time(b) - time(a)
+    || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })
+    || (a.ref < b.ref ? -1 : a.ref > b.ref ? 1 : 0));
+}
+
+/** The rows, newest first; a deleted artifact is not listed. */
 export function artifactRows(artifacts: readonly Artifact[]): ListRow[] {
-  return byName(artifacts.filter((a) => a.deleted !== true).map((a) => ({
+  return newestFirst(artifacts.filter((a) => a.deleted !== true)).map((a) => ({
     id: a.ref, name: a.name, kind: artifactKind(a), state: artifactState(a),
-  })));
+  }));
 }
 
 /** The line under an opened artifact: its versions and size. */
