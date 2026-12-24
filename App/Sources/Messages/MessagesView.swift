@@ -275,8 +275,8 @@ struct ConversationWindow: View {
     }
 }
 
-/// The Mail layout (#10398): the conversations in the list column, the open one beside them. Source and Unread are
-/// the sidebar's sub-entries under Messages.
+/// The Mail layout (#10398): the conversations in the list column, the open one beside them. Unread is
+/// the Unread toggle in the toolbar; the sidebar row has a blue dot while anything is unread.
 private struct MessagesListPane: View {
     @Environment(AppModel.self) private var model
     @Bindable var list: MessagesListState
@@ -294,6 +294,10 @@ private struct MessagesListPane: View {
         .task(id: list.ask) { await list.load(model: model) }
         // Refresh (⌘R) in the toolbar, as every Work page has it (#9471); an open conversation has its own.
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Toggle("Unread", isOn: $list.unreadOnly).accessibilityLabel("Unread")
+            }
+            .paperToolbarBackground()
             if list.open == nil {
                 ToolbarItem(placement: .primaryAction) { WorkRefreshButton(running: list.reading) { list.asked += 1 } }
                     .paperToolbarBackground()

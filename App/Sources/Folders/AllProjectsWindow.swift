@@ -534,7 +534,7 @@ private struct AllProjectsSidebarList: View {
     let groups: [SidebarProjects.Group]
     let query: String
     let newSession: () -> Void
-    /// The project's Messages, for the sub-entries under the Messages row (#10398).
+    /// The project's Messages, for the unread dot on the Messages row (#10398).
     let messages: MessagesListState?
     @State private var folds = SidebarFolds(defaults: WindowDefaults.store, scope: ".allProjectsWindow")
     /// The page rows whose sub-entries show (#10397), per window.
@@ -569,8 +569,8 @@ private struct AllProjectsSidebarList: View {
             // machine lock, a sign-in, a secret offer), only while there is one (#10019).
             AccountCards()
             // The page rows, Messages first (#10011, epic #10005).
-            pageRow(MessagesList.title, icon: "bubble.left.and.bubble.right", tag: .messages,
-                    subEntries: messageEntries, open: openMessages)
+            pageRow(MessagesList.title, icon: "bubble.left.and.bubble.right", tag: .messages, subEntries: [],
+                    unread: messages?.rows.contains(where: \.isUnread) == true)
             // One row for Work (#10012): its tabs are on its page, so the tag names no list.
             PaperRow(MainWindowWork.title) {
                 PaperRowIcon(icon: "list.number")
@@ -672,34 +672,14 @@ private struct AllProjectsSidebarList: View {
         .background { SidebarHighlightOff() }
     }
 
-    /// Messages' sub-entries (#10398): Unread, then one for each source the list has.
-    private var messageEntries: [SidebarSubEntry] {
-        guard let messages else { return [] }
-        return [SidebarSubEntry(id: "", title: "Unread")]
-            + MessagesList.sources(messages.lists ?? []).map { SidebarSubEntry(id: $0, title: ChannelLinkWords.channel($0)) }
-    }
-
-    /// A sub-entry filters the list; the same one again takes the filter off.
-    private func openMessages(_ entry: SidebarSubEntry) {
-        pick = .messages
-        guard let messages else { return }
-        if entry.id.isEmpty {
-            messages.unreadOnly.toggle()
-            messages.source = ""
-        } else {
-            messages.unreadOnly = false
-            messages.source = messages.source == entry.id ? "" : entry.id
-        }
-    }
-
     /// A page row that folds (#10397): the row, then its sub-entries while it is unfolded. A page
     /// with none has no chevron. A sub-entry opens the page with its filter on.
     @ViewBuilder
-    private func pageRow(_ title: String, icon: String, tag: SidebarItem, subEntries: [SidebarSubEntry],
+    private func pageRow(_ title: String, icon: String, tag: SidebarItem, subEntries: [SidebarSubEntry], unread: Bool = false,
                          open: @escaping (SidebarSubEntry) -> Void = { _ in }) -> some View {
         let isOpen = Binding(get: { openPages.contains(title) },
                              set: { if $0 { openPages.insert(title) } else { openPages.remove(title) } })
-        SidebarPageRow(title: title, icon: icon, hasSubEntries: !subEntries.isEmpty, isOpen: isOpen)
+        SidebarPageRow(title: title, icon: icon, hasSubEntries: !subEntries.isEmpty, isOpen: isOpen, unread: unread)
             .listRowInsets(EdgeInsets())
             .tag(tag)
         if isOpen.wrappedValue {

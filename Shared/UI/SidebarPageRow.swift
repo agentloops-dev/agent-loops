@@ -14,6 +14,8 @@ struct SidebarPageRow: View {
     let icon: String
     let hasSubEntries: Bool
     @Binding var isOpen: Bool
+    /// A blue dot at the row's right: something on the page is unread (#10398). Unread is not needs-you, which is orange.
+    var unread = false
 
     var body: some View {
         PaperRow(title) {
@@ -34,7 +36,7 @@ struct SidebarPageRow: View {
                 PaperRowIcon(icon: icon)
             }
         } trailing: {
-            EmptyView()
+            if unread { Circle().fill(Paper.accent).frame(width: 8, height: 8).accessibilityLabel("Unread") }
         }
     }
 }
