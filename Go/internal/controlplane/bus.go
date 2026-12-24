@@ -80,14 +80,7 @@ const (
 type eventBus struct {
 	mu sync.Mutex
 	// subs is each machine's subscriptions, as its last bus/subscribe sent them.
-	subs         map[string][]wire.BusSubscription
-	projectWaits map[string][]wire.ProjectEventWait
-	// standby is the polls each machine stands by on (#4731), and when it last asked.
-	standby map[string]map[string]time.Time
-	// wants is each machine's wanted polls (#8311), its own copy's and its peers'; told is
-	// what each machine held here was last told of them.
-	wants map[string]*busHostWants
-	told  map[string]busTold
+	subs map[string][]wire.BusSubscription
 	// kept, dropped and delivered count since this copy started.
 	kept, dropped, delivered atomic.Int64
 }
@@ -357,13 +350,14 @@ func (s *Service) busDeliverTo(person, publisher string, e *wire.BusEvent, pollO
 	for host := range s.bus.subs {
 		hosts[host] = true
 	}
-	for host := range s.bus.standby {
+	s.polls.mu.Lock()
+	for host := range s.polls.standby {
 		hosts[host] = true
 	}
 	for host := range hosts {
 		if !s.router.Holds(host) {
 			delete(s.bus.subs, host)
-			delete(s.bus.standby, host)
+			delete(s.polls.standby, host)
 			continue
 		}
 		if host == publisher || s.ownerOf(host) != person {
@@ -377,11 +371,12 @@ func (s *Service) busDeliverTo(person, publisher string, e *wire.BusEvent, pollO
 				}
 			}
 		}
-		standing := e.Poll != nil && s.bus.standsBy(host, *e.Poll, now)
+		standing := e.Poll != nil && s.polls.standsBy(host, *e.Poll, now)
 		if len(matched) > 0 || standing {
 			out = append(out, delivery{host, matched})
 		}
 	}
+	s.polls.mu.Unlock()
 	s.bus.mu.Unlock()
 	for _, d := range out {
 		if s.router.Tell(d.host, wire.NotifyBusDeliver.Name, wire.BusDelivery{Event: busFor(*e, d.host), Subscriptions: d.subs}) {
@@ -638,9 +633,9 @@ func (r *busLogReader) more(ctx context.Context) (bool, error) {
 }
 
 func (s *Service) forgetProjectWaits(host string) {
-	s.bus.mu.Lock()
-	delete(s.bus.projectWaits, host)
-	s.bus.mu.Unlock()
+	s.polls.mu.Lock()
+	delete(s.polls.projectWaits, host)
+	s.polls.mu.Unlock()
 }
 
 func (s *Service) subscribeProjectWaits(ctx context.Context, host string, sub wire.ProjectEventSubscribe) (wire.BusSubscribed, error) {
@@ -685,16 +680,16 @@ func (s *Service) subscribeProjectWaits(ctx context.Context, host string, sub wi
 			waits = append(waits, wait)
 		}
 	}
-	s.bus.mu.Lock()
-	if s.bus.projectWaits == nil {
-		s.bus.projectWaits = map[string][]wire.ProjectEventWait{}
+	s.polls.mu.Lock()
+	if s.polls.projectWaits == nil {
+		s.polls.projectWaits = map[string][]wire.ProjectEventWait{}
 	}
 	if len(waits) == 0 {
-		delete(s.bus.projectWaits, host)
+		delete(s.polls.projectWaits, host)
 	} else {
-		s.bus.projectWaits[host] = waits
+		s.polls.projectWaits[host] = waits
 	}
-	s.bus.mu.Unlock()
+	s.polls.mu.Unlock()
 	return wire.BusSubscribed{Count: int64(len(waits))}, s.replayProjectChatWaits(ctx, waits)
 }
 
@@ -785,11 +780,11 @@ func (s *Service) deliverProjectWaits(ctx context.Context, event *projectEventRe
 	if err != nil || !allowed {
 		return err
 	}
-	s.bus.mu.Lock()
+	s.polls.mu.Lock()
 	matches := make(map[string][]string)
-	for host, waits := range s.bus.projectWaits {
+	for host, waits := range s.polls.projectWaits {
 		if !s.router.Holds(host) {
-			delete(s.bus.projectWaits, host)
+			delete(s.polls.projectWaits, host)
 			continue
 		}
 		for _, wait := range waits {
@@ -802,7 +797,7 @@ func (s *Service) deliverProjectWaits(ctx context.Context, event *projectEventRe
 			}
 		}
 	}
-	s.bus.mu.Unlock()
+	s.polls.mu.Unlock()
 	for host, ids := range matches {
 		if !s.canHearProjectEvents(host, project, scope.OrganisationId) {
 			continue

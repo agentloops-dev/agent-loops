@@ -165,7 +165,23 @@ struct SidebarSessionRow: View {
                        isListening: VoiceMode.shared.isOn(in: agent.id))
     }
 
+    /// The two-line row with its state in words (#10358, #10368): title, then project · machine · age.
+    private var projectName: String {
+        place ?? agent.folderPath.lastPathComponent
+    }
+
+    @ViewBuilder
     private var paperRow: some View {
+        if isQuiet {
+            RemoteSessionRow(agent.title ?? "Untitled", project: projectName, machine: model.hostLabel(agent.host),
+                             age: timeWords, dot: rowDot)
+                .accessibilityValue(spokenPlace ?? "")
+        } else {
+            fullPaperRow
+        }
+    }
+
+    private var fullPaperRow: some View {
         HStack(spacing: 0) {
             PaperRow(agent.title ?? "Untitled", place: place, detail: rowLine, marks: marks,
                      isUnread: agent.drawsUnread, level: tree?.indent ?? 0, availability: availability,

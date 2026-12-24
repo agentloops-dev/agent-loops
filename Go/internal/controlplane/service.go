@@ -328,6 +328,9 @@ type Service struct {
 	starts botStarts
 	// The subscriptions of the machines held here, and what the bus kept and dropped (#4729).
 	bus eventBus
+	// The project waits, poll standby leases and wanted polls of the machines held here
+	// (#10378): on the project connector routes, not the old bus.
+	polls projectPolls
 	// What Reports and the Console read from the store, by entity tag (#2054, #2056).
 	storeReads readCache
 	// lineageMerges counts the reads that decoded and merged the machines' lineage, so a

@@ -970,6 +970,82 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "repo": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "macOnly": false,
+      "meaning": "Follow-on commits per merged PR (#10090) in this folder's repository rose (#10094): current, the mean over the last 7 days, is more than 25% above baseline, the mean over the 28 days before, with at least 20 PRs in each (the numbers are .agents/folder.json followOnTrend's). Raised once per crossing, from a daily look.",
+      "name": "followon.rising",
+      "payloadSchema": {
+        "properties": {
+          "baseline": {
+            "type": "string"
+          },
+          "baseline_prs": {
+            "type": "string"
+          },
+          "current": {
+            "type": "string"
+          },
+          "prs": {
+            "type": "string"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "window": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "folder"
+    },
+    {
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "repo": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "macOnly": false,
+      "meaning": "Follow-on commits per merged PR in this folder's repository, after followon.rising, came back to within 10% of the baseline, so a figure at the line does not flap.",
+      "name": "followon.steady",
+      "payloadSchema": {
+        "properties": {
+          "baseline": {
+            "type": "string"
+          },
+          "baseline_prs": {
+            "type": "string"
+          },
+          "current": {
+            "type": "string"
+          },
+          "prs": {
+            "type": "string"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "window": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "folder"
+    },
+    {
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
           "paths": {
             "description": "The files to watch: globs relative to the folder, such as reports/*.csv; ** reaches into folders, as in docs/**/*.md. Only a change to a file one of them matches is raised.",
             "items": {
