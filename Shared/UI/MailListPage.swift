@@ -6,7 +6,7 @@ import SwiftUI
 /// or state word on the right, a second line and a two-line preview.
 struct MailListRow<ID: Hashable>: Identifiable {
     /// Accent: unread. The tints: needs you, failed. Nil: read or fine.
-    enum Dot { case unread, attention, failure }
+    enum Dot { case unread, attention, failure, warning }
 
     let id: ID
     var dot: Dot?
@@ -82,6 +82,7 @@ private struct MailRowView<ID: Hashable>: View {
         switch row.dot {
         case .attention: Paper.rowDotAttention
         case .failure: StateTint.failure.color ?? Paper.tertiary
+        case .warning: StateTint.warning.color ?? Paper.tertiary
         default: Paper.accent
         }
     }
