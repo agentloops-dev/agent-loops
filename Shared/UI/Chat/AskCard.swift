@@ -8,7 +8,7 @@ extension EnvironmentValues {
 /// The one Ask card (#5031; `specs/session-cards/spec.md`, family 4): every question to the
 /// person has the same fixed head (glyph, title, asker), one body, and the same fixed foot (the
 /// ways to say no as links on the left, at most two buttons on the right, the primary last).
-/// The yellow left edge is the one mark of "needs you" (#5016). The window and the Remote both
+/// The yellow icon is the one mark of "needs you" (#5016; flat since #10465). The window and the Remote both
 /// draw it; the web page's is `Ask.tsx`.
 struct AskCard<Content: View, Decline: View, Buttons: View>: View {
     /// Where the card is drawn: the chat's width, or the sidebar's narrow column (#8611).
@@ -132,16 +132,14 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
         .lineLimit(nil)
         .padding(size == .sidebar ? Paper.Space.m : 14)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // Flat: raised paper, no rule and no state edge; the tint is on the icon (#10465).
         .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.floating))
-        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.floating).strokeBorder(Paper.rule))
-        .paperEdge(StateTint.attention.color ?? Paper.rule, cornerRadius: Paper.Radius.floating)
         .clipShape(RoundedRectangle(cornerRadius: Paper.Radius.floating))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
     }
 
     @ViewBuilder private var foot: some View {
-        Divider().overlay(Paper.rule)
         // A narrow column (the phone, the sidebar, a large text size) puts the buttons under
         // the words.
         let row = ViewThatFits(in: .horizontal) {
@@ -169,8 +167,8 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
 
     private var compact: Bool { size == .sidebar }
 
-    /// The card on the sharpened look: `radius.card`, `raised` with a 1 pt `rule`, no shadow,
-    /// the 3 pt edge of its kind. Compact in the sidebar (`space.m` inside, `supporting`
+    /// The card on the sharpened look: `radius.card`, `raised`, no rule, no shadow and
+    /// no edge (#10465). Compact in the sidebar (`space.m` inside, `supporting`
     /// title), full in the chat (`space.l`, `reading` title, at most `reading.width`).
     @ViewBuilder private func sharp(titlesOnly: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: Paper.Radius.card)
@@ -196,12 +194,9 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
         }
         .lineLimit(nil)
         .padding(inside)
-        // The edge takes 3 pt of the leading padding's room.
-        .padding(.leading, 3)
         .frame(maxWidth: compact ? .infinity : Paper.Size.readingWidth, alignment: .leading)
+        // Flat (#10465): raised paper, no rule and no state edge; the kind's tint is on the icon.
         .background(Paper.raised, in: shape)
-        .overlay(shape.strokeBorder(Paper.rule))
-        .paperEdge(edge, cornerRadius: Paper.Radius.card)
         .clipShape(shape)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(voiceOverLabel)
@@ -212,16 +207,6 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
         }
         .onChange(of: answer) { _, now in
             if let words = now.announcement { AccessibilityNotification.Announcement(words).post() }
-        }
-    }
-
-    /// Yellow while it waits on the person (an Ask, also after a failed answer); the plain
-    /// `rule` for a Notice and once it is settled, as yellow is only "needs you" (#5016).
-    private var edge: Color {
-        if case .answeredElsewhere = answer { return Paper.rule }
-        switch kind {
-        case .ask: return StateTint.attention.color ?? Paper.rule
-        case .notice: return Paper.rule
         }
     }
 
@@ -245,7 +230,8 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
                     .foregroundStyle(Paper.ink)
                     .lineLimit(compact && !typeSize.isAccessibilitySize ? 2 : nil)
                     .fixedSize(horizontal: false, vertical: true)
-                if let asker {
+                // In the chat the asker is the chat's own agent, so only the sidebar says it (#10465).
+                if compact, let asker {
                     Text(asker)
                         .appText(.fine)
                         .foregroundStyle(Paper.secondary)
@@ -278,7 +264,6 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
     /// buttons on the right, the primary last. While it answers, a spinner and the verb take
     /// the links' place and the buttons are off; the foot keeps its size.
     @ViewBuilder private var sharpFoot: some View {
-        Divider().overlay(Paper.rule)
         let links = HStack(spacing: Paper.Space.s) { decline }
             .appText(.fine)
             .opacity(answering == nil ? 1 : 0)

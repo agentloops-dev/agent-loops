@@ -166,7 +166,7 @@
       "need": "A message about a whole pane.",
       "states": ["info", "success", "warning", "failure", "busy"],
       "tier": "core",
-      "apple": {"symbol": "PaneBanner", "file": "Shared/UI/Messages.swift", "note": "On the Mac (#8724): the 3 pt state edge and one of the tones (failure, warning, needs you as the only yellow, info, success) or busy; only info has a ×."},
+      "apple": {"symbol": "PaneBanner", "file": "Shared/UI/Messages.swift", "note": "On the Mac (#8724; flat since #10465): no rule and no state edge, the tone on the icon; one of the tones (failure, warning, needs you as the only yellow, info, success) or busy; only info has a ×."},
       "web": {"symbol": "MessageBanner", "file": "Web/src/views/MessageKinds.tsx"}
     },
     {

@@ -72,7 +72,6 @@ struct ObjectCard<Preview: View, Notes: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Paper.raised)
         .clipShape(RoundedRectangle(cornerRadius: Paper.Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.rule))
         .accessibilityElement(children: .contain)
     }
 

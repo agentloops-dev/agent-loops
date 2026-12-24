@@ -547,7 +547,7 @@ lets one use through.
 | Help tag | The name, the key and why it is off, for every icon-only control and every off control. | `helpTag` (`PopoverAndHelpTag.swift`). `.helpTag(name, key:, off:)`, the system's tool tip: "Archive (⌘⌫)", with the reason on a second line (#8724). | Not yet: the port epic of #8718. | normal | Mac only |
 | Sheet | A form or a choice over the window. | `PaperSheet` (`PaperControls.swift`). On the Mac, a sentence-case title (action + object), content, a sheet note when there is one (`note:`), and one footer: a link on the left (`link:`), Cancel, then the primary. Return is the primary, Esc and ⌘. Cancel. Busy (`busy:` and `.paperBusy` on the primary), failed (a failure note, the choices stay, the primary says Try Again) and warning (a warning note, the primary says what will happen). `Paper.SheetWidth` for the width: `narrow` 420, `regular` 520, `wide` 640, and `settings` 820 for a sheet with a rail. On iPhone and iPad (#9234), the platform's sheet: an inline title, Cancel top left and the primary top right (`primary:` with `PaperSheetPrimary`), the note and the link at the foot, and `size:` (`PaperSheetSize`): `question` opens at the medium detent, `form` and `wide` at the large one, a form sheet of 520 or 640 on iPad. A Remote sheet with a bar of its own takes `.paperSheet(_:)` for the same detents and widths. | `dialog` (`Web/src/styles/sheets.css`). The shared web dialog styles. | open, busy, failed, warning | Core |
 | Alert | A message that stops the person until they answer. | `heldAlert` (`HeldAlert.swift`). `.heldAlert`, which uses SwiftUI's native alert. | `Alerts` (`MessageKinds.tsx`). `Alerts` and `ask`, which use a native `<dialog>`. | open | Core |
-| Banner | A message about a whole pane. | `PaneBanner` (`Messages.swift`). On the Mac (#8724): the 3 pt state edge and one of the tones (failure, warning, needs you as the only yellow, info, success) or busy; only info has a ×. | `MessageBanner` (`MessageKinds.tsx`). | info, success, warning, failure, busy | Core |
+| Banner | A message about a whole pane. | `PaneBanner` (`Messages.swift`). On the Mac (#8724; flat since #10465): no rule and no state edge, the tone on the icon; one of the tones (failure, warning, needs you as the only yellow, info, success) or busy; only info has a ×. | `MessageBanner` (`MessageKinds.tsx`). | info, success, warning, failure, busy | Core |
 | Field note | A message about one field. | `FieldNote` (`Messages.swift`). | `FieldNote` (`MessageKinds.tsx`). Give the note an ID and use the [screen reader rules](#screen-readers) below. | info, warning, failure | Core |
 | Sheet note | A message about a sheet's or a card's action. | `SheetNote` (`Messages.swift`). | `.sheet-note` (`Web/src/styles/sheets.css`). `.sheet-note` in the sheet. See `AddMachineDialog.tsx`. | info, warning, failure | Core |
 | Toast | A short message that goes away by itself. | `Toast` (`Messages.swift`). A success goes after 4 seconds, a toast with Undo (`undo: true`) after 8, and a failure stays until it is closed. | `Toasts` (`MessageKinds.tsx`). | info, success, failure | Core |
@@ -701,10 +701,11 @@ hand-off, sandbox and policy stops).
 
 - **Two sizes:** compact in the sidebar (274 at `sidebar.width` 290, `space.m` inside,
   title `supporting` semibold) and full in the chat (up to 760, `space.l` inside, title
-  `reading` semibold). `radius.card` 10, `raised` + `rule`, no shadow, the 3 pt state edge
-  (see [Edges](#edges)).
-- **Two kinds:** **Ask** (edge `tint.attention`, counts in the Sessions and Dock badges)
-  and **Notice** (edge `rule`, the icon in its own tint, never counts). Cap reached and
+  `reading` semibold). `radius.card` 10, `raised`, no rule, no shadow, no edge: flat since
+  #10465. The kind is on the icon's tint. In the chat the head has no asker line (the chat
+  is the asker's); the sidebar keeps it. The foot has no rule above it.
+- **Two kinds:** **Ask** (icon `tint.attention`, counts in the Sessions and Dock badges)
+  and **Notice** (the icon in its own tint, never counts). Cap reached and
   the achievement are Notices.
 - **One foot:** Deny, Skip, Dismiss or Cancel links on the left. Up to two buttons on
   the right, with the primary last. On a secret offer, Keep Yours is the primary.
@@ -733,7 +734,7 @@ The five families stay: **Strip, Line, Object, Ask, Now**.
 | Column | Centred, at most `reading.width` 760, `space.xl` at each side. A table or a code well can reach into the margins (#3895). |
 | Prose | `reading`, line 1.5, the reading spacing. 14 between the parts of a turn; `space.xxl` and a `rule` between turns. |
 | Motion | Nothing in the transcript moves except the spinner and `motion.quick` on hover. A fold opens with no animation (#5189). |
-| Your message | Not a card: a `well` at the right, `radius.card` 10, `space.m`, at most 600 wide, a meta line under it. States: sent; sending (dashed); **not sent** (`line.failure` edge, the reason, Try Again, Edit); queued (Send Now, Edit, Remove). |
+| Your message | Not a card: a `well` at the right, `radius.card` 10, `space.m`, at most 600 wide. A sent message has no meta line under it (#10465; the turn stays a VoiceOver heading). States: sent; sending (dashed); **not sent** (`line.failure` edge, the reason, Try Again, Edit); queued (Send Now, Edit, Remove). |
 | Agent reply | Prose on the ground. "From the app" and other agents' messages are named. Streaming has no caret, no blink, no fade-in; the Now card says "Writing a reply". |
 | Tool calls | Lines. A run shows counts by kind and a spinner while it runs. A failure says "Failed:" in red with the exit code. Results open in a `well` of one height, **260**, with "Show all N lines" and Open in Terminal. Labels "Input" and "Output". |
 | Diff | A raised box with a rule; its head has the path, +N −N and Open in Changes. Each line has a + or − sign as well as the `diff.*` colours. It folds after **40 lines**. |
@@ -907,6 +908,10 @@ rail's chosen item. `card` 10 is then for cards and wells only, not rows; `contr
 also for every button.
 
 ### Edges
+
+**Since #10465 the session's cards, banners and toasts have no edge and no rule round
+them:** the tint is on the icon only. The rest of this section is for the cards that keep an
+edge (Work ▸ Next, deploys).
 
 A card or banner that has a tint (the Ask card's yellow of needs you, a notice's tone) shows it
 as a 3px **edge** on its leading side (#5669). The edge is a band of the card's own rounded
@@ -1140,8 +1145,8 @@ warning, needs you as the only yellow, info, success, busy). An empty state has 
 action. A failed read with nothing to show uses the empty shape; with data, it is a banner
 and the data stays. Loading is the shape of the rows; a refresh keeps the rows.
 
-**Built on the Mac (#8724):** `PaneBanner` has the `rule` round
-it, the 3 pt edge in the tone's tint (the `rule` for info), the icon at 16 and a bold head.
+**Built on the Mac (#8724; flat since #10465):** `PaneBanner` is `raised` with no rule and no
+edge; the tone is on the icon at 16, with a bold head. A toast is `raised` with no rule too.
 `MessageTone.warning` is the orange warning tone; `.attention` is Needs you. Only an info
 banner has a ×, with `closes(_:)`. The toast already has its times: 4 seconds, 8 seconds
 with Undo, and a failure stays until it is closed (`ToastTime`).
