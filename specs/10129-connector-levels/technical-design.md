@@ -442,6 +442,13 @@ the machine that holds it; a project's polls use `bus/project/lease`. `bus/lease
 `events.leases/1` stay for one user, the machine lifecycle watcher, until it moves off them.
 Stored `v1/bus/` records, leases and ids are untouched and stay readable through `bus/log`.
 
+Progress (#10451, 2026-12-24): the machine lifecycle watcher moved to `machines/watch`
+(`machines.watch/1`): one person-scoped watch in `v1/machine-watch/<person hash>.json`, with the
+last look kept (at most 16 KiB) and handed over with it. The first take reads the old lease note
+of `machines-lifecycle` once. `bus/lease`, `BusLease`, `BusLeased`, `BusProducerLease` and
+`events.leases/1` are removed. Old lease files under `v1/bus/<bus>/leases/` are not deleted; the
+sweep ages them out as before, and #10421 removes the empty prefix after 90 days.
+
 Order: (1) move the project waits, poll leases and wanted polls off `eventBus` (#10378); (2) move
 the Events page to the project event log on the Mac, the web and the Remote (#10379); (3) after
 #10236 retires user workflow triggers (#10380), remove the publisher, dispatcher and the

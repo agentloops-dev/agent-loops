@@ -90,7 +90,7 @@ func TestBusFirstHourlySweepEnforcesBothBounds(t *testing.T) {
 func newBusOps(inner store.Store) *busOps { return &busOps{Store: inner, counts: map[string]int{}} }
 
 func (b *busOps) note(kind, key string) {
-	if !strings.HasPrefix(key, busPrefix) {
+	if !strings.HasPrefix(key, busPrefix) && !strings.HasPrefix(key, machineWatchPrefix) {
 		return
 	}
 	b.mu.Lock()
@@ -172,10 +172,10 @@ func seedBusAs(tb testing.TB, root, bus string, events, size int, from time.Time
 	}
 }
 
-// #6569: bus/lease and bus/publish read and write only their own keys, never a listing, so
+// #6569: machines/watch and bus/publish read and write only their own keys, never a listing, so
 // they answer in the same time and memory whatever the bus holds: 2,000 envelopes here,
 // 82,000 on the live control plane.
-func TestBusLeaseAndPublishListNothing(t *testing.T) {
+func TestMachineWatchAndPublishListNothing(t *testing.T) {
 	t.Parallel()
 	ops := newBusOps(store.NewFolder(t.TempDir()))
 	p := startPlane(t, ops, controllink.NewPrivateKey())
@@ -185,14 +185,14 @@ func TestBusLeaseAndPublishListNothing(t *testing.T) {
 	seedBus(t, root, busOf(p.s.ownerOf(host)), 2_000, 200, time.Now().Add(-48*time.Hour))
 	ops.take()
 
-	const poll = "0123456789abcdef0123456789abcdef"
 	for range 5 {
-		leaseOf(t, p, host, []string{poll})
+		busSay[wire.MachineWatching](t, p, host, wire.CallMachinesWatch.Name, wire.MachineWatch{})
 	}
 	counts, listed := ops.take()
-	// Each ask reads its lease and writes it once: taken the first time, renewed after.
-	if counts["get"] != 5 || counts["put"] != 5 || counts["list"] != 0 || counts["folders"] != 0 {
-		t.Fatalf("5 bus/lease calls did %v, listing %v", counts, listed)
+	// Each ask reads its watch and writes it once: taken the first time (it also reads the old
+	// lease's note, once), renewed after.
+	if counts["get"] != 6 || counts["put"] != 5 || counts["list"] != 0 || counts["folders"] != 0 {
+		t.Fatalf("5 machines/watch calls did %v, listing %v", counts, listed)
 	}
 
 	for i := range 5 {
@@ -305,18 +305,18 @@ func TestFoldersNamesTheFoldersUnderAPrefix(t *testing.T) {
 	}
 }
 
-// BenchmarkBusLeaseAtTheLiveShape is bus/lease's store work on a folder store of the live
+// BenchmarkMachineWatchAtTheLiveShape is machines/watch's store work on a folder store of the live
 // control plane's shape (#6569): 41,250 envelopes, 165,000 files with their locks. It
-// takes the same time and memory as on an empty store, as it reads one key and writes one.
+// takes the same time and memory as on an empty store, as it reads one key (two on the first take) and writes one.
 //
-//	Go/scripts/go.sh test -run '^$' -bench BusLeaseAtTheLiveShape -benchmem ./internal/controlplane/
-func BenchmarkBusLeaseAtTheLiveShape(b *testing.B) {
+//	Go/scripts/go.sh test -run '^$' -bench MachineWatchAtTheLiveShape -benchmem ./internal/controlplane/
+func BenchmarkMachineWatchAtTheLiveShape(b *testing.B) {
 	for _, events := range []int{0, 41_250} {
 		b.Run(fmt.Sprint(events*4, " files"), func(b *testing.B) {
 			ctx := context.Background()
 			folder := store.NewFolder(b.TempDir())
-			const bus = "0011223344556677"
-			seedBus(b, folder.Root, bus, events, 14_000, time.Now().Add(-60*24*time.Hour))
+			const person = "alice"
+			seedBus(b, folder.Root, busOf(person), events, 14_000, time.Now().Add(-60*24*time.Hour))
 			s := &Service{cfg: Config{Store: folder}}
 			runtime.GC()
 			var before runtime.MemStats
@@ -324,7 +324,7 @@ func BenchmarkBusLeaseAtTheLiveShape(b *testing.B) {
 			now := time.Now()
 			b.ResetTimer()
 			for b.Loop() {
-				if _, err := s.busTake(ctx, bus, "MAC-A", "0123456789abcdef0123456789abcdef", nil, now); err != nil {
+				if _, err := s.machineWatchTake(ctx, person, "MAC-A", nil, now); err != nil {
 					b.Fatal(err)
 				}
 			}

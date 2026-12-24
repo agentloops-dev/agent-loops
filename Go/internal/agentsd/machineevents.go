@@ -21,16 +21,16 @@ import (
 //
 //   - the daemon that made the call (make_machine, start_machine, stop_machine,
 //     delete_machine) raises its event at once, with by = agent;
-//   - the lifecycle watcher, on the one machine of the person's that holds its producer
-//     lease (#4731), compares the machine list each time it looks, and raises what changed
+//   - the lifecycle watcher, on the one machine of the person's that holds the
+//     person's watch (machines/watch, #10451), compares the machine list each time it looks, and raises what changed
 //     somewhere else (the window, the web page, a pool, the provider) with by = provider,
 //     and every set-up's ready, failed and stuck steps (#9034).
 //
 // Both give the same event id (the machine, the type and a key from the change), so the bus
 // keeps one copy. A start's or a stop's key is the control plane's key of the power change
 // (#9032, tla/MachinePower.tla): the caller raises it only when its call made the change, and
-// the watcher raises each change since its last look, which it keeps with its lease, so a
-// machine that takes the lease over goes on from it. A machine that asks to join its
+// the watcher raises each change since its last look, which it keeps with its watch, so a
+// machine that takes the watch over goes on from it. A machine that asks to join its
 // person's lock raises join_requested itself.
 const (
 	machineCreated       = "machine.created"
@@ -56,16 +56,14 @@ var machineEventsEvery = mcpPollDefault
 // no power changes: the 5-minute window the watcher saw it in.
 const machineWindow = 5 * time.Minute
 
-// machineKeptMost bounds the last look the watcher keeps with its lease (the control
-// plane's busKeepMost).
+// machineKeptMost bounds the last look the watcher keeps with its watch (the control
+// plane's machineWatchMost).
 const machineKeptMost = 16 << 10
 
 // machineErrorMost is how much of a failed step's error goes in the event: its tail, as a
 // log's.
 const machineErrorMost = 1000
 
-// machineLeasePoll is the lifecycle watcher's producer lease: one per person.
-const machineLeasePoll = "machines-lifecycle"
 
 // machineWindowKey is the change key of a start or a stop seen at t.
 func machineWindowKey(t time.Time) string {
@@ -631,30 +629,24 @@ func (d *Daemon) watchMachines() {
 	})
 }
 
-// lookAtMachines is one look: with the lease, the list now against the last look's.
-// Without producer leases no machine watches, for each would wake its own waits for the
-// same change; the callers' events still come. A look that loses the lease forgets what it
-// saw. The next holder reads the last look from the lease.
+// lookAtMachines is one look: with the watch, the list now against the last look's.
+// Without machines/watch no machine watches, for each would wake its own waits for the
+// same change; the callers' events still come. A look that loses the watch forgets what it
+// saw. The next holder reads the last look from the watch.
 func (d *Daemon) lookAtMachines(ctx context.Context, w *machineWatch) {
-	if !d.leasesOn() {
+	if !d.watchOn() {
 		w.forget()
 		return
 	}
-	leased := d.askLease(ctx, []string{machineLeasePoll}, nil)
-	if leased == nil {
+	got := d.askWatch(ctx, wire.MachineWatch{})
+	if got == nil {
 		return
 	}
-	mine := false
-	var kept *string
-	for _, l := range leased.Leases {
-		if l.Poll == machineLeasePoll && l.Mine {
-			mine, kept = true, l.Kept
-		}
-	}
-	if !mine {
+	if !got.Mine {
 		w.forget()
 		return
 	}
+	kept := got.Kept
 	w.held = true
 	if w.keys == nil {
 		w.restore(deref(kept))
@@ -673,14 +665,14 @@ func (d *Daemon) lookAtMachines(ctx context.Context, w *machineWatch) {
 		d.raiseMachineChange(c)
 	}
 	w.last = seen
-	// Save the look before the lease can pass to another watcher. Only write a
+	// Save the look before the watch can pass to another watcher. Only write a
 	// changed note. If the write fails, the next look can try again.
 	if note := w.keep(); note != deref(kept) {
-		d.askKeepingLease(ctx, []string{machineLeasePoll}, nil, map[string]string{machineLeasePoll: note})
+		d.askWatch(ctx, wire.MachineWatch{Keep: &note})
 	}
 }
 
-// letGoMachineLease gives the watcher's lease back as the daemon stops, so another machine
+// letGoMachineLease gives the watch back as the daemon stops, so another machine
 // takes it at its next look rather than in 5 minutes.
 func (d *Daemon) letGoMachineLease(w *machineWatch) {
 	if !w.held {
@@ -688,5 +680,30 @@ func (d *Daemon) letGoMachineLease(w *machineWatch) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), reportPatience)
 	defer cancel()
-	d.askLease(ctx, nil, []string{machineLeasePoll})
+	release := true
+	d.askWatch(ctx, wire.MachineWatch{Release: &release})
+}
+
+func (d *Daemon) watchOn() bool {
+	return d.askControl.Load() != nil && d.controlHas(wire.CapMachinesWatch1)
+}
+
+// askWatch is one machines/watch (#10451); nil when it could not be asked.
+func (d *Daemon) askWatch(ctx context.Context, p wire.MachineWatch) *wire.MachineWatching {
+	ask := d.askControl.Load()
+	if ask == nil {
+		return nil
+	}
+	c, cancel := context.WithTimeout(ctx, reportPatience)
+	defer cancel()
+	raw, err := (*ask)(c, wire.CallMachinesWatch.Name, p)
+	if err != nil {
+		log.Printf("machines/watch: %v", err)
+		return nil
+	}
+	var got wire.MachineWatching
+	if json.Unmarshal(raw, &got) != nil {
+		return nil
+	}
+	return &got
 }

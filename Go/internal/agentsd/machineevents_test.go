@@ -765,26 +765,24 @@ func TestMachineWatcherWaitsForInventoryAfterControlPlaneRestart(t *testing.T) {
 		},
 	}}}
 	for _, d := range []*Daemon{first, second} {
-		d.SetControlCapabilities(func() []string { return []string{wire.CapEventsLeases1} })
+		d.SetControlCapabilities(func() []string { return []string{wire.CapMachinesWatch1} })
 		d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
 			switch method {
-			case wire.CallBusLease.Name:
-				p := params.(wire.BusLease)
-				if len(p.Release) != 0 && holder == d {
-					holder = nil
-				}
-				if len(p.Polls) == 0 {
-					return json.Marshal(wire.BusLeased{})
+			case wire.CallMachinesWatch.Name:
+				p := params.(wire.MachineWatch)
+				if p.Release != nil && *p.Release {
+					if holder == d {
+						holder = nil
+					}
+					return json.Marshal(wire.MachineWatching{})
 				}
 				if holder == nil {
 					holder = d
 				}
-				if note, ok := p.Keep[machineLeasePoll]; ok && holder == d {
-					kept = note
+				if p.Keep != nil && holder == d {
+					kept = *p.Keep
 				}
-				return json.Marshal(wire.BusLeased{Leases: []wire.BusProducerLease{{
-					Poll: machineLeasePoll, Mine: holder == d, Kept: &kept,
-				}}})
+				return json.Marshal(wire.MachineWatching{Mine: holder == d, Kept: &kept})
 			case "machine/machines":
 				return json.Marshal(listed)
 			default:
