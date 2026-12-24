@@ -13,6 +13,7 @@ struct RemoteWorkRoot: View {
                 VStack(spacing: 0) {
                     RemoteWorkTabs()
                     WorkView(model: model)
+                        .environment(\.workProjectName, model.shownProjectName)
                         .id(model.workLists.project?.id)
                 }
             } else if model.shownWorkProject != nil {
@@ -28,26 +29,28 @@ struct RemoteWorkRoot: View {
 }
 
 /// The tab bar: a tab opens its list, with no Back (the tabs are the way between lists; Back is for
-/// an item's page), as the Mac's.
+/// an item's page), as the Mac's. The control takes the page's width and the five titles share it,
+/// so none is cut off (#10370); "Pull requests" is "PRs" here, as it has no room for more.
 private struct RemoteWorkTabs: View {
     @Environment(RemoteModel.self) private var model
 
     var body: some View {
-        HStack(spacing: Paper.Space.m) {
-            Picker(MainWindowWork.title, selection: Binding(
-                get: { MainWindowWork.tab(of: model.workPlace) },
-                set: { picked in if let picked { model.showWorkTab(picked) } })) {
-                ForEach(MainWindowWork.tabs) { kind in
-                    Text(MainWindowWork.tabTitle(kind)).tag(Optional(kind))
-                }
+        Picker(MainWindowWork.title, selection: Binding(
+            get: { MainWindowWork.tab(of: model.workPlace) },
+            set: { picked in if let picked { model.showWorkTab(picked) } })) {
+            ForEach(MainWindowWork.tabs) { kind in
+                Text(Self.title(kind)).tag(Optional(kind))
+                    .accessibilityLabel(MainWindowWork.tabTitle(kind))
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            Spacer(minLength: 0)
         }
+        .pickerStyle(.segmented)
+        .labelsHidden()
         .padding(.horizontal, Paper.Space.m)
         .padding(.vertical, Paper.Space.s)
+    }
+
+    static func title(_ kind: WorkList.Kind) -> String {
+        kind == .pr ? "PRs" : MainWindowWork.tabTitle(kind)
     }
 }
 
