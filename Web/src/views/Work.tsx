@@ -2,7 +2,6 @@
 // and pull request from forge/issues and forge/pulls on each machine, one row per ref, with what
 // lineage knows (reports/nodes: sessions, cost, lead time) under its title; the releases lineage
 // knows. A row opens its page.
-import { FieldNote } from "./MessageKinds";
 import { effect, useSignal } from "@preact/signals";
 import { Fragment, type ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef } from "preact/hooks";
@@ -16,13 +15,13 @@ import { projectForge, routesConfiguredForgeRef, routesProjectForgeRef } from ".
 import { hostAnswers } from "../model/capabilities";
 import {
   boardChoices, boardName, checksGlyph, choices, clearedFilter, connectForge, couldNotLoadMore, couldNotRead,
-  credentialProblem, emptyWords, endWords, errorWords, eventsSayClose, filtered, fromForge, listTotal, loadingMore, timelineEntries, parseWorkQuery, setFilters, workQuery,
-  lineageOnlyNote, noForgeHere, notReadHere, openOnWords, positionWords, repoName, repoOf, rowLine, rowReviewWords,
+  emptyWords, errorWords, eventsSayClose, filtered, fromForge, listTotal, loadingMore, timelineEntries, parseWorkQuery, setFilters, workQuery,
+  noForgeHere, notReadHere, openOnWords, positionWords, repoName, repoOf, rowLine, rowReviewWords,
   shortRef, titleSaysRef, workKindTitle, workSortTitle, projectOfFolder, workFolderKey,
   defaultSort, doneWords, forgeName, lineageCountWords, pageStateWords, shortPositionWords, stateGlyph, takesLabels,
   workSorts, type WorkFilter, type WorkKind, type WorkProject, type WorkRow, type WorkSort, type WorkState,
 } from "../model/work";
-import { latest, latestWords } from "../model/workRelease";
+import { latestWords } from "../model/workRelease";
 import { newSessionProjects } from "../model/projects";
 import { orderedFolders } from "./Sidebar";
 import { lineageUrl, sessionHost } from "../model/lineage";
@@ -43,9 +42,9 @@ import { workCache } from "../model/workCache";
 import { forgeMarkdown } from "../model/forgeMarkdown";
 import { ForgeTitle } from "../render/ForgeTitle";
 import {
-  Avatar, EmptyState, ErrorStrip, FilterMenu, LabelChip, PlaceholderRows, RefreshButton, StateIcon, WorkFooter, picture, type MenuChoice, type ReadPicture,
+  Avatar, FilterMenu, LabelChip, RefreshButton, StateIcon, WorkFooter, picture, type MenuChoice, type ReadPicture,
 } from "./WorkParts";
-import { footerState, listBody, pageFooterState } from "../model/workFooter";
+import { listBody, pageFooterState } from "../model/workFooter";
 import { WorkChecksPage, WorkCommentBox, WorkFilesChanged, WorkLabelsPicker, WorkMergeBox, WorkStatusMenu } from "./WorkActions";
 import { WorkFilesPage } from "./WorkFilesPage";
 import { branchWords, mergeBox, mergedStrip, offers, pullStateWords, reviewersWords } from "../model/workPull";
@@ -55,7 +54,7 @@ import {
   couldNotSetPriority, holdToggleWords, onHoldHelp, onHoldWords, priorityChoiceWords, priorityChoices, priorityTitle, issueValues, sideLabels,
 } from "../model/forgeNextOrder";
 import { WorkPrioritySection } from "./WorkPrioritySection";
-import { hasActiveSession, workingSession, workingWords } from "../model/workSessions";
+import { hasActiveSession, workingWords } from "../model/workSessions";
 import { go, replace, route, routeHash } from "../route";
 import {
   allRows, askKey, boardHosts, boards, forgeHosts, fromList, hasMore, listProjects, loadBoards, loadList, loadMore, nextAfter, pageNeighbours,
@@ -63,6 +62,8 @@ import {
 } from "../model/workLists";
 import { holdForMenu, isMenuKey, openContextMenu, type MenuItem } from "./ContextMenu";
 import { Icon } from "./Icon";
+import { MailListPage, type MailRow } from "./MailListPage";
+import { workMailRow } from "../model/workMail";
 
 /** The person's projects (#3283), New Session's, for the Project filter and an item's page: each folder by the
  * machine Work's lists read it on. */
@@ -93,7 +94,7 @@ export function pictureReader(store: Store, host: string | undefined): ReadPictu
 // Back on a list, no page is opened from it yet: a pasted address of the last one opened has no Previous or Next.
 effect(() => { if (route.value.nav === "work" && !route.value.item) fromList.value = undefined; });
 
-export function WorkList({ store, kind }: { store: Store; kind: WorkKind }) {
+export function WorkList({ store, kind, detail }: { store: Store; kind: WorkKind; detail: ComponentChildren }) {
   // The list's state lives for the tab (#3257), so an item's page can go through it and Back finds it as it was.
   const l = workList(kind);
   const { filter, sort, lists, problem, more } = l;
@@ -120,12 +121,6 @@ export function WorkList({ store, kind }: { store: Store; kind: WorkKind }) {
   const projects = workProjects(store);
   useEffect(() => { l.projects.value = projects; }, [projectsKey(projects)]);
   const offeredProjects = listProjects(l).map((p) => p.project);
-  // The sessions this page knows, of every machine (#5453): a row shows the one that works on its item now.
-  const agents = Object.values(store.agents.value).flat();
-  const openSession = (a: Agent) => {
-    const host = sessionHost(store.agents.value, a.id);
-    if (host) go({ host, folder: a.worktree?.folder || a.cwd, session: a.id });
-  };
   const rowsAt = useRef<HTMLUListElement>(null);
   const end = useRef<HTMLDivElement>(null);
   // Back from an item's page: the list at the row last opened, selected.
@@ -159,8 +154,6 @@ export function WorkList({ store, kind }: { store: Store; kind: WorkKind }) {
   const all = allRows(l);
   const offered = choices(all);
   const rows = shownRows(l);
-  // The latest release of each repo has a green Latest chip (milestones.md note 19).
-  const newest = kind === "release" ? latest(all) : undefined;
   const errors = (lists.value ?? []).flatMap((h) => h.errors.map((e) => errorWords(e, hosts.length > 1 ? store.hosts.value.find((x) => x.id === h.host)?.name : undefined)));
   const set = (patch: Partial<WorkFilter>) => { filter.value = { ...filter.value, ...patch }; };
   const states: WorkState[] = kind === "pr" ? ["open", "merged", "closed", "all"] : ["open", "closed", "all"];
@@ -212,7 +205,6 @@ export function WorkList({ store, kind }: { store: Store; kind: WorkKind }) {
   const empty = emptyWords(kind, state, narrowed, offered.repos);
   const things = kind === "pr" ? "pull requests" : workKindTitle[kind].toLowerCase();
   const clear = () => { filter.value = clearedFilter(filter_); };
-  const connectors = () => go({ nav: "settings", section: "mcp" });
 
   // The next page loads when the end of the list shows (lists.md section 4), and again while it still shows; a page that
   // failed waits for Try again.
@@ -222,15 +214,7 @@ export function WorkList({ store, kind }: { store: Store; kind: WorkKind }) {
   const total = listTotal((lists.value ?? []).map((h) => h.total), filter.value);
   // What the body draws (#5971, #5967's rule): placeholders while any read runs with no row to show, never an empty state
   // then; what failed in the middle only when nothing was read; the empty state once every read ended.
-  const body = listBody(lists.value !== null, all.length, rows.length, l.loading.value, problems.length > 0);
-  const firstRead = body === "placeholders";
-  const noForge = fromForge(kind) && hosts.length === 0;
-  const shown = !noForge && !firstRead && (rows.length > 0 || further);
-  // The footer (#5971): the read, else the next page; the count and Last update.
-  const read = footerState(lists.value !== null, all.length, l.loading.value, l.fromDevice.value, problems);
-  const idle = more.value ? <><span class="work-spinner" aria-hidden="true" />{loadingMore(rows.length, total)}</>
-    : failed ? <><span title={failed}>{couldNotLoadMore}</span><button type="button" class="link" onClick={() => void loadMore(store, l)}>Try again</button></>
-    : undefined;
+  const shown = !(fromForge(kind) && hosts.length === 0) && listBody(lists.value !== null, all.length, rows.length, l.loading.value, problems.length > 0) !== "placeholders" && (rows.length > 0 || further);
   useEffect(() => {
     const at = end.current;
     if (!at || !shown || !further || failed || more.value || typeof IntersectionObserver === "undefined") return;
@@ -239,9 +223,29 @@ export function WorkList({ store, kind }: { store: Store; kind: WorkKind }) {
     return () => seen.disconnect();
   }, [shown, further, failed, more.value, rows.length]);
 
+  // The Mail layout (#10471), as the Mac's MainWindowWorkMail (#10433): one toolbar over the rows and the picked item's page.
+  const picked = route.value.section === kind ? route.value.item : undefined;
+  const mailRows = rows.map((r): MailRow => {
+    const actions = kind === "issue" ? issueActions(r) : undefined;
+    return { ...workMailRow(r), ...actions ? { menu: actions.menu } : {} };
+  });
+  const body = listBody(lists.value !== null, all.length, rows.length, l.loading.value, problems.length > 0);
+  const firstRead = body === "placeholders";
+  const noForge = fromForge(kind) && hosts.length === 0;
+  const lines = [...planProblem.value ? [`${couldNotSetPriority}: ${planProblem.value}`] : [], ...problems];
   return (
-    <div class="work-list work-footed">
-      <div class="work-filters" role="group" aria-label="Filters">
+    <MailListPage title={workKindTitle[kind]} rows={noForge ? [] : mailRows} selected={picked} hasDetail={picked !== undefined}
+      select={(ref) => { l.opened.value = ref; fromList.value = placeKey(kind, ref); go({ nav: "work", section: kind, item: ref }); }}
+      reading={!noForge && firstRead} problem={body === "failed" && !noForge ? [couldNotRead(kind), ...lines].join(". ") : planProblem.value ? lines.join(". ") : undefined}
+      emptyTitle={noForge ? connectForge(kind) : empty.title}
+      emptyLine={noForge ? noForgeHere : narrowed ? setFilters(filter_, offeredProjects.find((p) => p.id === filter_.project)?.name, filter_.board ? boardName(boards.value, filter_.board) : undefined) ?? "" : empty.line ?? ""}
+      nothingPicked={`No ${things} selected`} detail={detail}
+      footer={<div class="work-list-end quiet small" ref={end} aria-live="polite">
+        {shown && further && !more.value && !failed && <button type="button" onClick={() => void loadMore(store, l)}>Load more</button>}
+        {more.value && <><span class="work-spinner" aria-hidden="true" />{loadingMore(rows.length, total)}</>}
+        {failed && <><span title={failed}>{couldNotLoadMore}</span> <button type="button" class="link" onClick={() => void loadMore(store, l)}>Try again</button></>}
+      </div>}
+      toolbar={<div class="mail-toolbar work-filters" role="group" aria-label="Filters">
         <input type="search" placeholder={`Filter ${things}`} aria-label="Filter by words" value={filter_.text}
           onInput={(e) => set({ text: (e.target as HTMLInputElement).value })} />
         {/* The order of lists.md section 1: Project, State, Repo, Label, Assignee, Board, Clear, then Sort at the end. */}
@@ -265,46 +269,7 @@ export function WorkList({ store, kind }: { store: Store; kind: WorkKind }) {
           </span>
         </div>
         <RefreshButton busy={l.loading.value} onClick={refresh} />
-      </div>
-      {noForge
-        ? <EmptyState kind={kind} title={connectForge(kind)} line={noForgeHere} action={{ words: "Settings ▸ Connectors", run: connectors }} />
-        : firstRead ? <PlaceholderRows />
-        : body === "failed" && !further
-          ? <ErrorStrip lines={problems} retry={refresh} middle title={couldNotRead(kind)}
-              also={problems.some(credentialProblem) ? { words: "Settings ▸ Connectors", run: connectors } : undefined} />
-        : (
-          <>
-            {planProblem.value && (
-              <div class="work-plan-problem" role="alert">
-                <FieldNote>{couldNotSetPriority}: {planProblem.value}</FieldNote>
-                <button type="button" aria-label="Dismiss" onClick={() => { planProblem.value = null; }}><Icon name="x" /></button>
-              </div>
-            )}
-            {rows.length === 0
-              ? <EmptyState kind={kind} title={empty.title}
-                  line={narrowed ? setFilters(filter_, offeredProjects.find((p) => p.id === filter_.project)?.name, filter_.board ? boardName(boards.value, filter_.board) : undefined) : empty.line}
-                  action={narrowed ? { words: "Clear filters", run: clear } : undefined} />
-              : (
-                <ul class="work-rows work-item-rows" ref={rowsAt}>
-                  {rows.map((r) => <WorkRowView key={r.node.ref} row={r} several={offered.repos.length > 1} dim={false}
-                    latest={newest?.has(r.node.ref) === true}
-                    session={kind === "release" ? undefined : workingSession(r.node, agents)} openSession={openSession}
-                    {...kind === "issue" ? issueActions(r) : {}}
-                    open={() => { l.opened.value = r.node.ref; fromList.value = placeKey(kind, r.node.ref); go({ nav: "work", section: kind, item: r.node.ref }); }} />)}
-                </ul>
-              )}
-          </>
-        )}
-      {shown && (
-        <div class="work-list-end quiet small" ref={end} aria-live="polite">
-          {further && !more.value && !failed && <button type="button" onClick={() => void loadMore(store, l)}>Load more</button>}
-        </div>
-      )}
-      {!fromForge(kind) && <p class="quiet small">{lineageOnlyNote}</p>}
-      <WorkFooter state={read} retry={refresh} idle={idle}
-        count={lists.value !== null && !noForge ? endWords(kind, rows.length, further, total) : undefined}
-        at={lists.value !== null ? l.readAt.value : undefined} />
-    </div>
+      </div>} />
   );
 }
 

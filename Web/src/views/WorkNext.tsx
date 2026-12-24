@@ -6,30 +6,30 @@
 // it was left.
 import { signal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
-import type { URLString, AutopilotMode, AutopilotRoom, AutopilotRow, AutopilotStatus, ForgeNext, ForgeNextRequest, ForgeNextRow } from "../protocol/generated";
+import type { URLString, AutopilotMode, AutopilotRoom, AutopilotStatus, ForgeNext, ForgeNextRequest, ForgeNextRow } from "../protocol/generated";
 import { fromWireDate, toWireDate } from "../protocol/dates";
 import type { Store } from "../model/store";
 import { watchWorkRefresh } from "../model/workRefresh";
 import { Capability } from "../protocol/capabilities.generated";
-import { issueValues } from "../model/forgeNextOrder";
 import { describe } from "../model/errors";
 import { sessionHost } from "../model/lineage";
 import { forgeHosts } from "../model/workLists";
 import { keepWork, keptWorkRead } from "../model/workCache";
 import { choiceFrom, rememberEach, remembered } from "../model/workRemembered";
 import {
-  emptyLabelledLine, emptyLine, emptyTitle, itemNode, itemNumber, labelled, nextFolders, nextProblem, nextQuery, nextSummary,
-  noMachine, noProject, noProjectTitle, onHoldTitle, openSession, pageLine, placeHelp, rowFixes, rowState,
+  emptyLabelledLine, emptyLine, emptyTitle, itemNumber, labelled, nextFolders, nextProblem, nextQuery, nextSummary,
+  noMachine, noProject, noProjectTitle, openSession, pageLine, rowFixes, rowState,
   runningLanes, sessionHelp, startsNext, stateDetail, stateWords, fixFailed, type Fix, type NextChoice, type NextState,
 } from "../model/workNext";
 import { FixButtons, chatOf, openFix, type Held } from "./WorkNextFixes";
 import { autopilotLevels, autopilotWords, levelAt, levelIndex, needsConfirm, parseLabels, startsLabelledLine } from "../model/autopilotSettings";
 import { ask as askUser, MessageBanner } from "./MessageKinds";
-import { go, routeHash } from "../route";
-import { lowerIssue, startWorkIssue, useIssueSwipe, WorkCardText, workProjects } from "./Work";
-import { holdForMenu, isMenuKey, openContextMenu, type MenuItem } from "./ContextMenu";
-import { EmptyState, ErrorStrip, PlaceholderRows, RefreshButton, StateIcon, WorkFooter } from "./WorkParts";
-import { pageCount, pageFooterState } from "../model/workFooter";
+import { go, route, routeHash } from "../route";
+import { lowerIssue, startWorkIssue, WorkPage, workProjects } from "./Work";
+import { MailListPage, type MailRow } from "./MailListPage";
+import { priorityWords } from "../model/forgeNextOrder";
+import { type MenuItem } from "./ContextMenu";
+import { RefreshButton } from "./WorkParts";
 
 /** The middle of the page when nothing was read (#5971). */
 const couldNotReadNext = "Could not read the order";
@@ -303,7 +303,6 @@ export function WorkNext({ store }: { store: Store }) {
   const labels = settingLabels.value ?? held?.status.labels ?? [];
   const rows = labelled(next.value?.rows ?? [], labels);
   const errors = [...problem.value ? problem.value.split("\n") : [], ...(next.value?.errors ?? []).map((e) => e.message)];
-  const n = next.value;
   // Autopilot's status as drawn: without the rows of the issues whose fix is on its way.
   const waiting = pending.value;
   const ap = held && waiting.size > 0
@@ -314,19 +313,48 @@ export function WorkNext({ store }: { store: Store }) {
   // A lane the page knows is archived has ended: its row goes.
   const agents = Object.values(store.agents.value).flat();
   const running = runningLanes(ap, rows).filter((r) => agents.find((a) => a.id === r.session)?.state !== "archived");
-  const count = rows.length + running.length;
   const doAct = (f: Fix) => act(store, f, rows);
-  // The read's state, the count and Last update are in the footer, as on every Work page (#5971); no strip.
-  const footer = hosts.length === 0 || projects.length === 0 ? { kind: "none" as const }
-    : pageFooterState(n !== null, reading.value, fromDevice.value, errors);
+  // The Mail layout (#10471), as the Mac's Next (#10460): the Autopilot card above the rows, the issues in forge/next order,
+  // and the picked issue's page. Blue dot: its lane runs. Orange: it waits for you (Resume, Take off hold, Raise estimate).
+  const needsYou = (f: Fix | undefined) => f?.kind === "resume" || f?.kind === "takeOffHold" || f?.kind === "raiseEstimate";
+  const stateOf = (listed: ForgeNextRow) => {
+    const r = waiting.has(listed.item.node.ref) ? { ...listed, onHold: false } : listed;
+    const state = rowState(ap, r, r.item.node.ref === starts);
+    return { r, state, detail: stateDetail(state, r, rows, running.length, ap), fixes: rowFixes(state, r, ap) };
+  };
+  const mailRows: MailRow[] = [
+    ...running.map((r): MailRow => {
+      const host = r.session ? sessionHost(store.agents.value, r.session) : undefined;
+      const title = host && r.session ? store.agent(host, r.session)?.title : undefined;
+      return { id: r.ref, dot: "unread", name: title || `Issue ${itemNumber(r.ref)}`, trailing: stateWords({ kind: "running", session: r.session }),
+        line2: itemNumber(r.ref), preview: title ? `session: “${title}”` : "" };
+    }),
+    ...rows.map((listed): MailRow => {
+      const { r, state, detail, fixes } = stateOf(listed);
+      const item = r.item;
+      const repo = item.node.ref.replace(/[#!]\d+$/, "").replace(/^([a-z][a-z0-9-]*:)+/, "");
+      return { id: item.node.ref, dot: needsYou(fixes[0]) ? "needs" : undefined, name: item.title, trailing: priorityWords(item.priority, item.priorityName) ?? "",
+        line2: [itemNumber(item.node.ref), repo, ...item.labels.map((l) => l.name)].filter(Boolean).join(" · "),
+        preview: [state && stateWords(state), detail].filter(Boolean).join(" · "),
+        ...issueActions(store, r).menu ? { menu: issueActions(store, r).menu! } : {} };
+    }),
+  ];
+  const picked = route.value.section === "next" ? route.value.item : undefined;
+  const pickedRow = rows.find((r) => r.item.node.ref === picked);
+  const pickedState = pickedRow && stateOf(pickedRow);
+  const none = hosts.length === 0 ? { title: noMachine, line: "" } : projects.length === 0 ? { title: noProjectTitle, line: noProject }
+    : next.value === null && errors.length > 0 && !reading.value ? { title: couldNotReadNext, line: errors.join("\n") }
+    : { title: emptyTitle, line: labels.length > 0 ? emptyLabelledLine : emptyLine };
+  const failed = next.value === null && !reading.value && errors.length > 0;
   return (
-    <div class="work-list next-page work-footed">
-      <div class="work-filters next-bar" role="group" aria-label="Autopilot">
-        <div class="work-menus">
-        </div>
-        <RefreshButton busy={reading.value} onClick={refresh} />
-      </div>
-      <p class="next-page-line quiet small">{pageLine}</p>
+    <MailListPage title="Next" rows={hosts.length === 0 || projects.length === 0 ? [] : mailRows} selected={picked} hasDetail={picked !== undefined}
+      select={(ref) => go({ nav: "work", section: "next", item: ref })} nothingPicked="No issue selected"
+      reading={hosts.length > 0 && projects.length > 0 && next.value === null && !failed}
+      problem={next.value !== null && errors.length > 0 && !reading.value ? `${couldNotReadNext}. ${errors.join(". ")}` : undefined}
+      emptyTitle={none.title} emptyLine={none.line}
+      toolbar={<div class="mail-toolbar work-filters" role="group" aria-label="Next toolbar"><RefreshButton busy={reading.value} onClick={refresh} /></div>}
+      header={<>
+        <p class="next-page-line quiet small">{pageLine}</p>
       <div class={`next-autopilot${summary?.paused ? " paused" : ""}`}>
         <strong>{summary?.head ?? "Autopilot"}</strong>
         {" "}<label class="switch-row next-autopilot-switch" title={autopilotWords.switchHelp}>
@@ -349,43 +377,19 @@ export function WorkNext({ store }: { store: Store }) {
           {fixProblem.value}
         </MessageBanner>
       )}
-      {hosts.length === 0 ? <EmptyState kind="issue" title={noMachine} />
-        : projects.length === 0 ? <EmptyState kind="issue" title={noProjectTitle} line={noProject} />
-        : (
-          <>
-            {next.value === null ? (errors.length > 0 && !reading.value ? <ErrorStrip lines={errors} retry={refresh} middle title={couldNotReadNext} /> : <PlaceholderRows />)
-              : count === 0 ? reading.value ? <PlaceholderRows /> : <EmptyState kind="issue" title={emptyTitle} line={labels.length > 0 ? emptyLabelledLine : emptyLine} />
-              : (
-                <>
-                  {<ul class="work-rows next-rows" aria-label="Issues in order">
-                    {running.map((r, i) => (
-                      <RunningRow key={r.ref} store={store} row={r} place={i + 1} />
-                    ))}
-                    {rows.map((listed, i) => {
-                      // Off hold while its Take off hold is on its way.
-                      const r = waiting.has(listed.item.node.ref) ? { ...listed, onHold: false } : listed;
-                      const state = rowState(ap, r, r.item.node.ref === starts);
-                      return (
-                      <IssueRow key={r.item.node.ref} store={store} row={r} place={running.length + i + 1} state={state}
-                        detail={stateDetail(state, r, rows, running.length, ap)} fixes={rowFixes(state, r, ap)} room={ap?.room} act={doAct} />
-                      );
-                    })}
-                  </ul>}
-                </>
-              )}
-          </>
+        {fixProblem.value && (
+          <MessageBanner tone="failure" actions={<button type="button" onClick={() => { fixProblem.value = null; }}>Dismiss</button>}>
+            {fixProblem.value}
+          </MessageBanner>
         )}
-      <WorkFooter state={footer} retry={refresh} at={n !== null ? readAt.value : undefined}
-        count={n !== null ? pageCount(count, "issue") : undefined} />
-    </div>
+      </>}
+      detail={picked && <>
+        {pickedState?.state && (
+          <div class="next-picked"><StateCell store={store} state={pickedState.state} detail={pickedState.detail} fixes={pickedState.fixes.slice(0, 1)} room={ap?.room} act={doAct} /></div>
+        )}
+        <WorkPage key={picked} store={store} kind="issue" ref={picked} />
+      </>} />
   );
-}
-
-/** A left click goes in the page; a click with a key or another button is the browser's (a new tab). */
-export function goIn(e: MouseEvent, to: Parameters<typeof go>[0]) {
-  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  e.preventDefault();
-  go(to);
 }
 
 /** The cell after a row: its state in words, a link to its lane's session when it runs, and the Fix column (#8278): the
@@ -446,56 +450,4 @@ function issueActions(store: Store, row: ForgeNextRow) {
     ...(next && lower ? [{ label: next.title, run: lower }] : []),
   ];
   return { start, lower, menu };
-}
-
-/** An issue of forge/next: its place, the state icon, the title, the priority chip and at most three labels; under it the
- * number and the reasons for its place; then its state. The title is a link to the issue's page. */
-function IssueRow({ store, row, place, state, detail, fixes, room, act }: {
-  store: Store; row: ForgeNextRow; place: number; state: NextState | null; detail: string | undefined; fixes: readonly Fix[];
-  room: AutopilotRoom | undefined; act: (f: Fix) => void;
-}) {
-  const item = row.item;
-  const to = { nav: "work" as const, section: item.node.kind, item: item.node.ref };
-  const { start, lower, menu } = issueActions(store, row);
-  const swipe = useIssueSwipe(start, lower);
-  return (
-    <li data-ref={item.node.ref} class={row.onHold ? "on-hold" : undefined}>
-      <a class="work-row work-item-row next-row" href={routeHash(to)} onClick={(e) => goIn(e, to)}
-        {...swipe} {...menu && {
-          onContextMenu: (e: MouseEvent) => openContextMenu(e, menu()),
-          onKeyDown: (e: KeyboardEvent) => { if (isMenuKey(e)) openContextMenu(e, menu()); },
-          ...holdForMenu(menu),
-        }}>
-        <span class="next-place" title={placeHelp} aria-label={row.onHold ? onHoldTitle : `Place ${place}`}>{place}</span>
-        <span class="work-row-icon"><StateIcon kind={item.node.kind} state={item.state} stateReason={item.stateReason} /></span>
-        <WorkCardText title={item.title} detail={issueValues(item)}
-          number={itemNumber(item.node.ref)} />
-      </a>
-      <StateCell store={store} state={state} detail={detail} fixes={fixes} room={room} act={act} />
-    </li>
-  );
-}
-
-/** An issue whose lane runs (#10154): forge/next leaves it out, as its session takes it. Its title is the session's, when
- * the page knows it. */
-function RunningRow({ store, row, place }: { store: Store; row: AutopilotRow; place: number }) {
-  const node = itemNode(row.ref);
-  const to = node ? { nav: "work" as const, section: node.kind, item: row.ref } : undefined;
-  const host = row.session ? sessionHost(store.agents.value, row.session) : undefined;
-  const title = host && row.session ? store.agent(host, row.session)?.title : undefined;
-  const number = itemNumber(row.ref);
-  const main = (
-    <>
-      <span class="next-place" aria-label={`Place ${place}`}>{place}</span>
-      <span class="work-row-icon"><StateIcon kind="issue" state="open" /></span>
-      <WorkCardText title={title || "Issue"} number={number} detail={null} />
-    </>
-  );
-  return (
-    <li data-ref={row.ref} class="running">
-      {to ? <a class="work-row work-item-row next-row" href={routeHash(to)} onClick={(e) => goIn(e, to)}>{main}</a>
-        : <span class="work-row work-item-row next-row">{main}</span>}
-      <StateCell store={store} state={{ kind: "running", session: row.session }} detail={title ? `session: “${title}”` : undefined} />
-    </li>
-  );
 }

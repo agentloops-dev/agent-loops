@@ -41,3 +41,5 @@
 .mail-item-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-left: auto; padding: 8px 12px; }
 .mail-item-actions .switch { margin: 0; }
 .mail-detail > .messages-page { padding: 8px 12px; }
+/* A one-page section's page is its only column: `.with-sidebar .chat` would put it in the second, off to the right. */
+.columns.sub-app.one-page > .chat { grid-area: 1 / 1; }

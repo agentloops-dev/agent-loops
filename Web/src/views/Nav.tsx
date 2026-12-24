@@ -344,14 +344,11 @@ export function PageView({ store, page, down, section = sectionOfPage(page) }: {
         // An item of a list Work no longer has (#/work/milestone/<ref>, #3878) opens the Work default's list.
         // Issues, Pull requests and Releases are the Mail layout (#10405): the list stays, the item's page is beside it.
         : page.draw.kind === "work" ? (
-          <div class={`mail-page${route.value.item && route.value.section === page.id ? " has-detail" : ""}`}>
-            <div class="mail-list"><WorkList key={page.draw.work} store={store} kind={page.draw.work} /></div>
-            <div class="mail-detail">{route.value.item && route.value.section === page.id
-              ? page.draw.work === "release"
-                ? <WorkReleasePage key={route.value.item} store={store} ref={route.value.item} />
-                : <WorkPage key={route.value.item} store={store} kind={page.draw.work} ref={route.value.item} />
-              : <div class="mail-empty"><p>No {page.title.toLowerCase()} selected</p></div>}</div>
-          </div>)
+          <WorkList key={page.draw.work} store={store} kind={page.draw.work} detail={route.value.item && route.value.section === page.id
+            ? page.draw.work === "release"
+              ? <WorkReleasePage key={route.value.item} store={store} ref={route.value.item} />
+              : <WorkPage key={route.value.item} store={store} kind={page.draw.work} ref={route.value.item} />
+            : null} />)
         : page.draw.kind === "machine" ? <MachinePage key={page.draw.host} store={store} host={page.draw.host} />
         : page.draw.kind === "deploys" ? <WorkDeploysPage store={store} />
         : page.draw.kind === "next" ? <WorkNext store={store} />
