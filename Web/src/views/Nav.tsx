@@ -436,7 +436,7 @@ function AllWorkflows({ store, down }: { store: Store; down: boolean }) {
           onClick={() => add?.()}><Icon name="plus" /></button>
       </div>}
       detail={pickedPlace && pickedFlow ? (
-        <WorkflowPage key={picked} store={store} host={pickedPlace.host.id} folder={pickedPlace.folder.folder.folder}
+        <WorkflowPage key={picked} inBar store={store} host={pickedPlace.host.id} folder={pickedPlace.folder.folder.folder}
           folderName={pickedPlace.folder.name} workflowID={pickedFlow} down={down || !store.hostIsOnline(pickedPlace.host.id)} />
       ) : null} />
   );

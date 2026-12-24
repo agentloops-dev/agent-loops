@@ -30,9 +30,12 @@ import { PageTitle } from "./TopBar";
 import { navTitle } from "../model/nav";
 import { ask } from "./MessageKinds";
 import { Glyph } from "./Icon";
+import { ItemActions } from "./MailListPage";
 
-export function WorkflowPage({ store, host, folder, folderName, workflowID, down }: {
+export function WorkflowPage({ store, host, folder, folderName, workflowID, down, inBar = false }: {
   store: Store; host: string; folder: string; folderName: string; workflowID: string; down: boolean;
+  /** The page sits in a Mail page: its actions go in that page's one toolbar (#10469). */
+  inBar?: boolean;
 }) {
   // Held while the page is open, shared with the sidebar's fold, and let go by the last of them (#291).
   useEffect(() => {
@@ -124,14 +127,14 @@ export function WorkflowPage({ store, host, folder, folderName, workflowID, down
             {/* A user workflow is retired (#10236): the page says so. */}
             {scopeSentence(summary) && <p class="quiet small">{scopeSentence(summary)}</p>}
           </div>
-          {yours ? null : summary.isArchived ? (
-            <div class="controls">
+          {yours ? null : <ItemActions bar={inBar}>{summary.isArchived ? (
+            <>
               <button class="run-now prominent" disabled={down} onClick={() => void store.setWorkflowArchived(host, summary, false)}>Unarchive</button>
               {editFile}
               <button class="archive" disabled={down} title="Delete this workflow file from disk" onClick={() => void deleteWorkflow()}>Delete…</button>
-            </div>
+            </>
           ) : (
-            <div class="controls">
+            <>
               {isUnapproved(summary)
                 ? <>
                   {canBeApproved(summary) && (
@@ -164,8 +167,8 @@ export function WorkflowPage({ store, host, folder, folderName, workflowID, down
                 onClick={async () => { await store.setWorkflowArchived(host, summary, true); go({ host, folder: folder }); }}>Archive</button>
               {editFile}
               <button class="archive" disabled={down} title="Delete this workflow file from disk" onClick={() => void deleteWorkflow()}>Delete…</button>
-            </div>
-          )}
+            </>
+          )}</ItemActions>}
           {/* The switches write the workflow's file (#125), the window's words. */}
           {!summary.isArchived && !yours && <p class="quiet small">{switchesSentence(summary)}</p>}
 
