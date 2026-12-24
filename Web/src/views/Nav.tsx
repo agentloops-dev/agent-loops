@@ -4,7 +4,7 @@
 // name. g then a letter goes to a section, when the focus is not in a field; ⌘K opens the command menu (#4788).
 import { askKey, forgeFolders, forgeHosts, loadList, workList } from "../model/workLists";
 import type { WorkKind } from "../model/work";
-import { useEffect } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import { type ComponentChildren } from "preact";
 import type { Store } from "../model/store";
@@ -49,8 +49,10 @@ import { SecretsPage } from "./SecretsPage";
 import { EnvironmentPage } from "./EnvironmentPage";
 import { AccountsPage } from "./AccountsPage";
 import { statusHelp, useUserScopeStatus } from "./StatusSecrets";
-import { ListPage } from "./ListPage";
-import { byName, listEmptyWords } from "../model/listPage";
+import { MailListPage, type MailRow } from "./MailListPage";
+import { WorkflowPage } from "./WorkflowPage";
+import { workflowDot } from "../model/rowDot";
+import { byName, findRows, listEmptyWords } from "../model/listPage";
 import { inProject } from "../model/projectPick";
 import { orderedFolders } from "../model/sidebar";
 import { newWorkflowPrompt, workflowKind, workflowListedLive, workflowState } from "../model/workflows";
@@ -371,10 +373,19 @@ function AllWorkflows({ store, down }: { store: Store; down: boolean }) {
     for (const { host, folder } of here) store.holdWorkflows(host.id, folder.folder.folder);
     return () => { for (const { host, folder } of here) store.releaseWorkflows(host.id, folder.folder.folder); };
   }, [key]);
-  const rows = here.flatMap(({ host, folder }) => store.folderWorkflows(host.id, folder.folder.folder)
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const [find, setFind] = useState("");
+  const entries = here.flatMap(({ host, folder }) => store.folderWorkflows(host.id, folder.folder.folder)
     .filter((s) => s.scope !== "user" && workflowListedLive(s))
-    .map((s) => ({ id: `${host.id}\n${folder.folder.folder}\n${s.workflow.workflowID}`, name: s.workflow.name,
-      kind: workflowKind(s.workflow), state: workflowState(s)})));
+    .map((s) => ({ id: `${host.id}\n${folder.folder.folder}\n${s.workflow.workflowID}`, name: s.workflow.name, folderName: folder.name,
+      kind: workflowKind(s.workflow), state: workflowState(s), dot: workflowDot(s) })));
+  // Orange: a failed or missed run, or a file problem, or something that waits on the person.
+  const rows: MailRow[] = findRows(byName(entries), find).map((r) => ({
+    id: r.id, name: r.name, trailing: r.state, line2: r.kind, preview: r.folderName,
+    dot: r.dot === "attention" || r.dot === "failed" ? "needs" : undefined,
+  }));
+  const [pickedHost, pickedFolder, pickedFlow] = (picked ?? "").split("\n");
+  const pickedPlace = here.find(({ host, folder }) => host.id === pickedHost && folder.folder.folder === pickedFolder);
   const name = store.shownProjectName.value;
   const start = folders[0];
   const add = start && !down ? () => {
@@ -382,10 +393,19 @@ function AllWorkflows({ store, down }: { store: Store; down: boolean }) {
     if (why) void ask(why);
   } : undefined;
   return (
-    <ListPage title="Workflows" findPrompt="Find workflows" addTitle="New Workflow…"
-      addHelp={start ? "Start an agent that writes a workflow in this project's .agents/workflows" : "This project has no folder here"}
-      emptyMessage={listEmptyWords("workflows", name, false)} noMatchesMessage={listEmptyWords("workflows", name, true)}
-      rows={byName(rows)} add={add}
-      open={(id) => { const [host, folder, workflow] = id.split("\n"); go({ host: host!, folder: folder!, workflow: workflow! }); }} />
+    <MailListPage title="Workflows" rows={rows} selected={picked} select={setPicked}
+      emptyTitle={find.trim() === "" ? "No workflows" : "No matches"} emptyLine={listEmptyWords("workflows", name, find.trim() !== "")}
+      nothingPicked="No workflow selected"
+      toolbar={<div class="mail-toolbar" role="group" aria-label="Workflows toolbar">
+        <input type="search" placeholder="Find workflows" aria-label="Find workflows" value={find}
+          onInput={(e) => setFind((e.currentTarget as HTMLInputElement).value)} />
+        <button type="button" class="icon" aria-label="New Workflow…" disabled={!add}
+          title={add ? "New Workflow…" : start ? "New Workflow…" : "This project has no folder here"}
+          onClick={() => add?.()}><Icon name="plus" /></button>
+      </div>}
+      detail={pickedPlace && pickedFlow ? (
+        <WorkflowPage key={picked} store={store} host={pickedPlace.host.id} folder={pickedPlace.folder.folder.folder}
+          folderName={pickedPlace.folder.name} workflowID={pickedFlow} down={down || !store.hostIsOnline(pickedPlace.host.id)} />
+      ) : null} />
   );
 }
