@@ -41,32 +41,8 @@ struct MainWindowConnectorsPage: View {
     }
 }
 
-/// The sidebar's sub-entries of Connectors and the filter they set (#10400). The filter is kept per
-/// window under one key, so the sidebar and the page read the same one.
-enum ConnectorsFilter {
-    static let key = "allProjectsWindow.connectorFilter"
-    static let needsYou = "needs"
-    static let needsYouTitle = "Needs you"
-
-    /// Needs you, when any connector does, then one entry for each kind.
-    static func subEntries(_ rows: [MainWindowConnectors.Row]) -> [SidebarSubEntry] {
-        var entries = rows.contains(where: \.needsYou) ? [SidebarSubEntry(id: needsYou, title: needsYouTitle)] : []
-        entries += Set(rows.map(\.kind)).sorted().map { SidebarSubEntry(id: "kind:" + $0, title: $0) }
-        return entries
-    }
-
-    static func apply(_ filter: String, to rows: [MainWindowConnectors.Row]) -> [MainWindowConnectors.Row] {
-        switch filter {
-        case "": rows
-        case needsYou: rows.filter(\.needsYou)
-        default: rows.filter { "kind:" + $0.kind == filter }
-        }
-    }
-}
-
 extension AppModel {
-    /// Every project's connectors, or the filtered project's, as the Connectors page and its sidebar
-    /// entries read them.
+    /// Every project's connectors, or the filtered project's, as the Connectors page reads them.
     func connectorRows(filter: ProjectWindowKey?) -> [MainWindowConnectors.Row] {
         let projects = allProjectGroups.map { group in
             let folder = SidebarProjects.connectorsFolder(group) { !hostUnreachable($0) }.key
@@ -85,7 +61,6 @@ private struct MainWindowConnectorList: View {
     @Binding var find: String
     let open: (FolderKey) -> Void
     let add: (FolderKey) -> Void
-    @SceneStorage(ConnectorsFilter.key) private var kindFilter = ""
     @State private var selection: String?
     @State private var problem: String?
     @State private var retry = 0
@@ -105,7 +80,7 @@ private struct MainWindowConnectorList: View {
 
     var body: some View {
         let query = find.trimmingCharacters(in: .whitespacesAndNewlines)
-        let connectors = ConnectorsFilter.apply(kindFilter, to: model.connectorRows(filter: filter)).filter {
+        let connectors = model.connectorRows(filter: filter).filter {
             query.isEmpty || [$0.name, $0.kind, $0.projects.joined(separator: " ")].contains { $0.localizedStandardContains(query) }
         }
         let rows = connectors.map { row in
