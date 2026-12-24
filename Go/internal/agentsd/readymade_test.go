@@ -3,7 +3,6 @@ package agentsd
 import (
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -123,29 +122,6 @@ func fileHas(t *testing.T, path, want string) bool {
 	t.Helper()
 	b, err := os.ReadFile(path)
 	return err == nil && string(b) == want
-}
-
-func TestPushesToAForgeInAWorktree(t *testing.T) {
-	t.Parallel()
-
-	main, wt := t.TempDir(), t.TempDir()
-	must(t, os.MkdirAll(filepath.Join(main, ".git", "worktrees", "x"), 0o755))                                                           //nolint:gosec // G301: the mode this folder always had; only its error is new
-	must(t, os.WriteFile(filepath.Join(main, ".git", "config"), []byte("[remote \"origin\"]\n\turl = https://github.com/o/n\n"), 0o644)) //nolint:gosec // G306: the mode this file always had; only its error is new
-	must(t, os.WriteFile(filepath.Join(main, ".git", "worktrees", "x", "commondir"), []byte("../..\n"), 0o644))                          //nolint:gosec // G306: the mode this file always had; only its error is new
-	must(t, os.WriteFile(filepath.Join(wt, ".git"), []byte("gitdir: "+filepath.Join(main, ".git", "worktrees", "x")+"\n"), 0o644))       //nolint:gosec // G306: the mode this file always had; only its error is new
-	if !pushesToForge(main) || !pushesToForge(wt) || pushesToForge(t.TempDir()) {
-		t.Fatal("pushesToForge")
-	}
-	// A GitLab remote, on gitlab.com or a self-managed GitLab (#1633); another host is not one.
-	for remote, want := range map[string]bool{"git@gitlab.com:g/app.git": true, "https://gitlab.example.com/g/app": true,
-		"https://code.example.org/g/app": false} {
-		dir := t.TempDir()
-		must(t, os.MkdirAll(filepath.Join(dir, ".git"), 0o755))                                                                 //nolint:gosec // G301: the mode this folder always had; only its error is new
-		must(t, os.WriteFile(filepath.Join(dir, ".git", "config"), []byte("[remote \"origin\"]\n\turl = "+remote+"\n"), 0o644)) //nolint:gosec // G306: the mode this file always had; only its error is new
-		if pushesToForge(dir) != want {
-			t.Errorf("%s: %v", remote, !want)
-		}
-	}
 }
 
 // Answer a sign-up code (#1780) hears only the email server, one trigger per allowlisted

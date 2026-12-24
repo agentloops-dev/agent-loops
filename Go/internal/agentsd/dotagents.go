@@ -96,11 +96,6 @@ func (s *readyMadeSet) workflowMap() map[string]readyMadeWorkflow {
 	return s.Workflows
 }
 
-func (s *readyMadeSet) has(id string) bool {
-	_, ok := s.workflowMap()[id]
-	return ok
-}
-
 // text is a ready-made workflow and its skill, or "" for an id that is not one.
 func (s *readyMadeSet) text(id string) (workflow, skill string) {
 	w := s.workflowMap()[id]
@@ -221,7 +216,7 @@ func readReadyMadeDir(dir string) (*readyMadeSet, error) {
 	skills, _ := os.ReadDir(filepath.Join(dir, "skills"))
 	for _, e := range skills {
 		id := e.Name()
-		if id == retiredNewAppSkill || !e.IsDir() || !validWorkflowID(id) {
+		if !e.IsDir() || !validWorkflowID(id) {
 			continue
 		}
 		skill, ok, err := read(filepath.Join(dir, "skills", id, "SKILL.md"))
