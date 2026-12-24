@@ -172,7 +172,8 @@ struct AllProjectsWindow: View {
     /// The columns, the toolbar and the window's environment.
     private var framed: some View {
         NavigationSplitView {
-            AllProjectsSidebarList(pick: $windowState.pick, groups: groups, query: query, newSession: newSession)
+            AllProjectsSidebarList(pick: $windowState.pick, groups: groups, query: query, newSession: newSession,
+                                   messages: activeFilter.map { model.messagesList(for: model.workProject(of: $0)) })
                 .searchable(text: $query, placement: .sidebar, prompt: Text("Search"))
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 380)
         } detail: {
@@ -533,6 +534,8 @@ private struct AllProjectsSidebarList: View {
     let groups: [SidebarProjects.Group]
     let query: String
     let newSession: () -> Void
+    /// The project's Messages, for the sub-entries under the Messages row (#10398).
+    let messages: MessagesListState?
     @State private var folds = SidebarFolds(defaults: WindowDefaults.store, scope: ".allProjectsWindow")
     /// The page rows whose sub-entries show (#10397), per window.
     @SceneStorage("sidebar.openPages") private var openPagesRaw = ""
@@ -566,8 +569,8 @@ private struct AllProjectsSidebarList: View {
             // machine lock, a sign-in, a secret offer), only while there is one (#10019).
             AccountCards()
             // The page rows, Messages first (#10011, epic #10005).
-            // Messages has no sub-entries yet, so no chevron (#10397); each page's issue adds its own.
-            pageRow(MessagesList.title, icon: "bubble.left.and.bubble.right", tag: .messages, subEntries: [])
+            pageRow(MessagesList.title, icon: "bubble.left.and.bubble.right", tag: .messages,
+                    subEntries: messageEntries, open: openMessages)
             // One row for Work (#10012): its tabs are on its page, so the tag names no list.
             PaperRow(MainWindowWork.title) {
                 PaperRowIcon(icon: "list.number")
@@ -667,6 +670,26 @@ private struct AllProjectsSidebarList: View {
         .paperRowMatch(query)
         .paperRowDots()
         .background { SidebarHighlightOff() }
+    }
+
+    /// Messages' sub-entries (#10398): Unread, then one for each source the list has.
+    private var messageEntries: [SidebarSubEntry] {
+        guard let messages else { return [] }
+        return [SidebarSubEntry(id: "", title: "Unread")]
+            + MessagesList.sources(messages.lists ?? []).map { SidebarSubEntry(id: $0, title: ChannelLinkWords.channel($0)) }
+    }
+
+    /// A sub-entry filters the list; the same one again takes the filter off.
+    private func openMessages(_ entry: SidebarSubEntry) {
+        pick = .messages
+        guard let messages else { return }
+        if entry.id.isEmpty {
+            messages.unreadOnly.toggle()
+            messages.source = ""
+        } else {
+            messages.unreadOnly = false
+            messages.source = messages.source == entry.id ? "" : entry.id
+        }
     }
 
     /// A page row that folds (#10397): the row, then its sub-entries while it is unfolded. A page

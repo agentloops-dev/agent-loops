@@ -179,31 +179,15 @@ final class MessagesListState {
 /// web page's is `Web/src/views/Messages.tsx`.
 struct MessagesView: View {
     @Bindable var list: MessagesListState
-    /// A project window's Back and Forward go along its conversations (#9471): no Back of its own here.
-    var windowBack = false
-
     private var next: MessagesList.Row? {
         list.open.flatMap { MessagesList.next(after: $0.id, in: list.rows) }
     }
 
     var body: some View {
-        Group {
-            if let row = list.open {
-                ConversationPage(row: row) { list.markedRead(row.id) }.id(row.id)
-            } else {
-                MessagesListPane(list: list)
-            }
-        }
-        .navigationTitle(list.open?.conversation.title ?? MessagesList.title)
+        MessagesListPane(list: list)
+        .navigationTitle(MessagesList.title)
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
-                if !windowBack {
-                    Button { list.open = nil } label: { Image(toolbarIcon: "chevron.left") }
-                        .disabled(list.open == nil)
-                        .help("Back to Messages")
-                        .accessibilityLabel("Back")
-                        .paperToolbarButton()
-                }
                 // Next (#5137): the next conversation in the list as it is filtered and sorted now.
                 Button { list.open = next } label: { Image(toolbarIcon: "chevron.down") }
                     .keyboardShortcut(.downArrow, modifiers: [.command, .option])
@@ -215,20 +199,6 @@ struct MessagesView: View {
             .paperToolbarBackground()
         }
         .modifier(WorkWindows())
-    }
-}
-
-/// **Open in New Window** in a conversation's row's menu (#5482); its page has none (#7255): Messages' row in the
-/// sidebar has it.
-private struct ConversationWindowButton: View {
-    @Environment(\.openWorkWindow) private var openWorkWindow
-    let row: MessagesList.Row
-    let list: MessagesListState
-
-    var body: some View {
-        if let openWorkWindow {
-            Button(OpenWorkWindow.words) { list.openInWindow(row, openWorkWindow) }
-        }
     }
 }
 
@@ -305,15 +275,14 @@ struct ConversationWindow: View {
     }
 }
 
+/// The Mail layout (#10398): the conversations in the list column, the open one beside them. Source and Unread are
+/// the sidebar's sub-entries under Messages.
 private struct MessagesListPane: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.openWorkWindow) private var openWorkWindow
     @Bindable var list: MessagesListState
 
     var body: some View {
         VStack(spacing: 0) {
-            filters.padding(.horizontal, 16).padding(.vertical, 8)
-            Divider()
             content
             // How old the list is (#7095).
             if !model.messagesMachines.isEmpty {
@@ -323,42 +292,29 @@ private struct MessagesListPane: View {
             }
         }
         .task(id: list.ask) { await list.load(model: model) }
-        // Refresh (⌘R) in the toolbar, as every Work page has it (#9471).
+        // Refresh (⌘R) in the toolbar, as every Work page has it (#9471); an open conversation has its own.
         .toolbar {
-            ToolbarItem(placement: .primaryAction) { WorkRefreshButton(running: list.reading) { list.asked += 1 } }
-                .paperToolbarBackground()
-        }
-    }
-
-    /// The conversation here, or with ⌘ held in a window of its own (#5482).
-    private func open(_ row: MessagesList.Row) {
-        if let openWorkWindow, OpenWorkWindow.commandHeld {
-            list.openInWindow(row, openWorkWindow)
-        } else {
-            list.open = row
-        }
-    }
-
-    private var filters: some View {
-        HStack(spacing: 12) {
-            Picker("Source", selection: $list.source) {
-                Text("All").tag("")
-                ForEach(MessagesList.sources(list.lists ?? []), id: \.self) { Text(ChannelLinkWords.channel($0)).tag($0) }
+            if list.open == nil {
+                ToolbarItem(placement: .primaryAction) { WorkRefreshButton(running: list.reading) { list.asked += 1 } }
+                    .paperToolbarBackground()
             }
-            .fixedSize()
-            Toggle("Unread", isOn: $list.unreadOnly)
-                .toggleStyle(.switch)
-                .accessibilityLabel("Unread")
-            Spacer()
             if !model.messagesMarkMachines.isEmpty {
-                Button(list.markingAll ? MessagesList.markingAllRead : MessagesList.markAllRead) {
-                    Task { await list.markAllRead(model: model) }
+                ToolbarItem(placement: .primaryAction) {
+                    Button(list.markingAll ? MessagesList.markingAllRead : MessagesList.markAllRead) {
+                        Task { await list.markAllRead(model: model) }
+                    }
+                    .disabled(list.markingAll || !(MessagesList.hasUnread(list.lists ?? []) || list.hasMore))
+                    .help(MessagesList.markAllHelp)
+                    .paperToolbarButton()
                 }
-                .linkStyle()
-                .disabled(list.markingAll || !(MessagesList.hasUnread(list.lists ?? []) || list.hasMore))
-                .help(MessagesList.markAllHelp)
+                .paperToolbarBackground()
             }
         }
+    }
+
+    private var selection: Binding<String?> {
+        Binding(get: { list.open?.id },
+                set: { id in list.open = id.flatMap { id in list.rows.first { $0.id == id } } })
     }
 
     @ViewBuilder
@@ -366,47 +322,29 @@ private struct MessagesListPane: View {
         if model.messagesMachines.isEmpty {
             ContentUnavailableView(MessagesList.noMachine, icon: "bubble.left.and.bubble.right")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if let lists = list.lists {
-            if MessagesList.noConnector(lists), !list.unreadOnly {
-                noConnector
-            } else {
-                let rows = list.rows
-                List {
-                    let problems = MessagesList.problems(lists)
-                    if !problems.isEmpty {
-                        PaneBanner(tone: .failure, "Could not read sessions.", detail: problems.joined(separator: "\n")) {
-                            Button("Retry") { list.asked += 1 }
-                        }
-                    }
-                    ForEach(list.markProblems, id: \.self) { line in
-                        PaneBanner(tone: .failure, line)
-                    }
-                    if rows.isEmpty, problems.isEmpty {
-                        ContentUnavailableView(list.unreadOnly ? MessagesList.noUnread : MessagesList.noConversations,
-                                               icon: "bubble.left.and.bubble.right")
-                    }
-                    ForEach(rows) { row in
-                        Button { open(row) } label: { ConversationRow(row: row) }
-                            .paperRowButton()
-                            .contextMenu { ConversationWindowButton(row: row, list: list) }
-                    }
-                    if let problem = list.moreProblem {
-                        PaneBanner(tone: .failure, "Could not read more sessions.", detail: problem) {
-                            Button("Retry") { Task { await list.more(model: model) } }
-                                .disabled(list.loadingMore || list.reading)
-                        }
-                    } else if list.hasMore {
-                        Button("More") { Task { await list.more(model: model) } }
-                            .linkStyle()
-                            .disabled(list.loadingMore || list.reading)
-                    }
-                }
-                .listStyle(.inset)
-            }
+        } else if let lists = list.lists, MessagesList.noConnector(lists), !list.unreadOnly {
+            noConnector
         } else {
-            // The first read: placeholder rows, as Work draws them, no spinner in the middle.
-            List { WorkPlaceholderRows() }.listStyle(.inset).disabled(true)
+            let problems = MessagesList.problems(list.lists ?? []) + list.markProblems + (list.moreProblem.map { [$0] } ?? [])
+            MailListPage(rows: list.rows.map(mailRow), problem: problems.isEmpty ? nil : problems.joined(separator: "\n"),
+                         isReading: list.lists == nil,
+                         emptyTitle: list.unreadOnly ? MessagesList.noUnread : MessagesList.noConversations,
+                         emptyLine: "", selection: selection) { id in
+                if let row = list.rows.first(where: { $0.id == id }) ?? list.open {
+                    ConversationPage(row: row) { list.markedRead(row.id) }.id(row.id)
+                }
+            }
         }
+    }
+
+    /// A conversation as a Mail row: who sent the newest message and when, its title, the service and the unread count.
+    private func mailRow(_ row: MessagesList.Row) -> MailListRow<String> {
+        let c = row.conversation
+        return MailListRow(id: row.id, dot: row.isUnread ? .unread : nil,
+                           name: c.sender.map(MessagesList.sender) ?? ChannelLinkWords.channel(c.source),
+                           trailing: c.lastActivityDate.map { $0.formatted(.relative(presentation: .named)) } ?? "",
+                           line2: c.title,
+                           preview: [ChannelLinkWords.channel(c.source), MessagesList.unread(c)].compactMap { $0 }.joined(separator: " · "))
     }
 
     /// No connector yet: a way to the Messaging slot, in the folder's Connectors.
@@ -419,39 +357,6 @@ private struct MessagesListPane: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-/// A row: the service's icon, who sent the newest message (when the service says), the conversation's title,
-/// its unread count and when it last moved.
-private struct ConversationRow: View {
-    let row: MessagesList.Row
-
-    var body: some View {
-        let c = row.conversation
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(icon: MessagesList.symbol(c.source))
-                .foregroundStyle(.secondary)
-                .frame(width: 18)
-                .help(ChannelLinkWords.channel(c.source))
-                .accessibilityLabel(ChannelLinkWords.channel(c.source))
-            if let sender = c.sender {
-                Text(verbatim: MessagesList.sender(sender)).fontWeight(row.isUnread ? .semibold : .regular).lineLimit(1)
-                    .frame(maxWidth: 180, alignment: .leading)
-                    .help(sender.identity)
-            }
-            Text(verbatim: c.title).fontWeight(row.isUnread ? .semibold : .regular).lineLimit(1)
-                .foregroundStyle(c.sender == nil ? .primary : .secondary)
-            if let unread = MessagesList.unread(c) {
-                Text(unread).appText(.fine).foregroundStyle(.tint)
-            }
-            Spacer(minLength: 8)
-            if let at = c.lastActivityDate {
-                Text(at, format: .relative(presentation: .named)).appText(.fine).monospacedDigit().foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 2)
-        .contentShape(Rectangle())
     }
 }
 
