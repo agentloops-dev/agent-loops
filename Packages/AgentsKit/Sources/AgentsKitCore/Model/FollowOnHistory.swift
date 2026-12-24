@@ -1,8 +1,8 @@
 import Foundation
 
 /// The commits added to each merged PR after it opened, by the hour and the day (#10090):
-/// `followon/history`, counted on each ask from the host's lineage store. The web page draws it;
-/// the Mac does not (web only).
+/// `followon/history`, counted on each ask from the host's lineage store. The web page and the
+/// Mac's Reports (#10448) draw it.
 public struct FollowOnHistory: Codable, Sendable, Hashable {
     /// `yyyy-MM-ddTHH` in the host's own calendar.
     public var hours: [String: FollowOnBucket]

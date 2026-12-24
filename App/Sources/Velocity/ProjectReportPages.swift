@@ -202,16 +202,25 @@ struct ProjectVelocityPage: View {
     }
 }
 
-// MARK: Cycle time
+// MARK: Cycle time and Follow-on commits
 
-struct ProjectCycleTimePage: View {
+/// A report page of one chart that a merge or Try Again reads again (#9493): Cycle time and
+/// Follow-on commits. The chart and the Repo filter's list are built once a read, range or
+/// repo, not in each draw: a bar pick draws again and builds nothing.
+private struct ChartReportPage<History: Sendable, Chart, Figures: View>: View {
     @Environment(AppModel.self) private var model
     let project: ReportProject
+    let title: String
+    /// What the page counts, for the scope line: "first commit to merge".
+    let what: String
+    let couldNotRead: String
+    let load: @MainActor (AppModel, ReportProject) async -> History?
+    let repositories: (History) -> [String]
+    let makeChart: (History, UsageChart.Range, String?) -> Chart
+    @ViewBuilder let figures: (Chart, Binding<String?>) -> Figures
 
-    @State private var history: CycleTimeHistory?
-    /// The chart and the Repo filter's list, built once a read, range or repo (#9493), not
-    /// in each draw: a bar pick draws again and builds nothing.
-    @State private var chart: CycleTimeChart?
+    @State private var history: History?
+    @State private var chart: Chart?
     @State private var repos: [String] = []
     @State private var read: Date?
     @State private var failed = false
@@ -222,13 +231,13 @@ struct ProjectCycleTimePage: View {
     @State private var picked: String?
 
     var body: some View {
-        ReportPage(title: "Cycle time",
-                   scope: ProjectReports.scope(project: project.name, repos: repos.count, what: "first commit to merge"),
+        ReportPage(title: title,
+                   scope: ProjectReports.scope(project: project.name, repos: repos.count, what: what),
                    read: read, failed: failed, hasHistory: history != nil,
-                   couldNotRead: CycleTimeChartsSection<Int>.couldNotRead, retry: { attempt += 1 },
+                   couldNotRead: couldNotRead, retry: { attempt += 1 },
                    filters: AnyView(ReportFilters(project: project, repo: $repo, repos: repos, range: $range))) {
             if let chart {
-                figures(chart)
+                figures(chart, $picked)
             }
         }
         .onChange(of: range) {
@@ -243,10 +252,10 @@ struct ProjectCycleTimePage: View {
             let reading = Reading(model, project: project, attempt: attempt)
             guard await reading.waitForMerges(after: lastReading) else { return }
             lastReading = reading
-            switch await readChart({ await model.cycleTimeHistory(project: project.id, folders: project.folders) }) {
+            switch await readChart({ await load(model, project) }) {
             case let .read(loaded, at):
                 history = loaded
-                repos = CycleTimeChart.repositories(in: loaded)
+                repos = repositories(loaded)
                 build()
                 read = at
                 failed = false
@@ -258,19 +267,75 @@ struct ProjectCycleTimePage: View {
 
     /// The chart of the history read, for the range and repo picked.
     private func build() {
-        chart = history.map { CycleTimeChart($0, range: range, breakdown: .level, repo: repo.isEmpty ? nil : repo) }
+        chart = history.map { makeChart($0, range, repo.isEmpty ? nil : repo) }
+    }
+}
+
+struct ProjectCycleTimePage: View {
+    let project: ReportProject
+
+    var body: some View {
+        ChartReportPage(project: project, title: "Cycle time", what: "first commit to merge",
+                        couldNotRead: CycleTimeChartsSection<Int>.couldNotRead,
+                        load: { await $0.cycleTimeHistory(project: $1.id, folders: $1.folders) },
+                        repositories: CycleTimeChart.repositories(in:),
+                        makeChart: { CycleTimeChart($0, range: $1, breakdown: .level, repo: $2) }) { chart, picked in
+            StatTileGrid {
+                ForEach(ProjectReports.cycleTiles(chart, picked: ProjectReports.picked(chart, picked.wrappedValue)),
+                        id: \.key) { StatTile($0) }
+            }
+            if chart.isEmpty {
+                ChartEmpty()
+            } else {
+                BarChart(ProjectReports.series(chart), selection: picked, format: CycleTimeChart.words)
+                    .reportCard()
+            }
+        }
+    }
+}
+
+/// Reports ▸ Follow-on commits (#10448; the web's Activity page, #10090): the commits added to a
+/// merged PR after it opened, a mean a bar, with P50, P85 and P95, and the PRs by how many they
+/// had. All projects is a project with no id and no folders: the host counts every repo.
+struct FollowOnPage: View {
+    let project: ReportProject
+
+    static let couldNotRead = "Could not read follow-on commits"
+
+    var body: some View {
+        ChartReportPage(project: project, title: "Follow-on commits", what: "commits added after a PR opened",
+                        couldNotRead: Self.couldNotRead,
+                        load: { await $0.followOnHistory(project: $1.id, folders: $1.folders) },
+                        repositories: FollowOnChart.repositories(in:),
+                        makeChart: { FollowOnChart($0, range: $1, repo: $2) }) { chart, picked in
+            StatTileGrid {
+                ForEach(ProjectReports.followOnTiles(chart, picked: ProjectReports.picked(chart, picked.wrappedValue)),
+                        id: \.key) { StatTile($0) }
+            }
+            if chart.isEmpty {
+                ChartEmpty()
+            } else {
+                BarChart(ProjectReports.series(chart), selection: picked, format: FollowOnChart.words)
+                    .reportCard()
+                Self.split(chart).reportCard()
+                Text("Follow-on commits are the commits added to a PR after it opened. A PR that needed none has 0.")
+                    .appText(.fine).foregroundStyle(Paper.secondary)
+            }
+        }
     }
 
-    @ViewBuilder
-    private func figures(_ chart: CycleTimeChart) -> some View {
-        StatTileGrid {
-            ForEach(ProjectReports.cycleTiles(chart, picked: ProjectReports.picked(chart, picked)), id: \.key) { StatTile($0) }
-        }
-        if chart.isEmpty {
-            ChartEmpty()
-        } else {
-            BarChart(ProjectReports.series(chart), selection: $picked, format: CycleTimeChart.words)
-                .reportCard()
+    /// The PRs by how many follow-on commits they had: 0, 1, 2, 3, 4 or more.
+    private static func split(_ chart: FollowOnChart) -> some View {
+        VStack(alignment: .leading, spacing: Paper.Space.s) {
+            Text("PRs by follow-on commits").appText(.fine).foregroundStyle(Paper.secondary)
+            ForEach(chart.split) { split in
+                HStack(alignment: .firstTextBaseline) {
+                    Text(split.name)
+                    Spacer(minLength: Paper.Space.l)
+                    Text(chart.shareWords(split)).monospacedDigit().foregroundStyle(Paper.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
         }
     }
 }
