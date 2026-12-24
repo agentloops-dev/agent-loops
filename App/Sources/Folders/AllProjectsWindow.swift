@@ -87,6 +87,8 @@ struct AllProjectsWindow: View {
     /// every page and kept when the page changes; a chat hides it. Nil until a project is known.
     @State private var projectFilter: ProjectWindowKey?
     @State private var artifactFind = ""
+    /// An Artifacts sub-entry of the sidebar (#10404).
+    @State private var artifactFilter: String?
     @State private var machineFind = ""
     @State private var machine: MachineRef?
     @State private var connectorFind = ""
@@ -169,10 +171,15 @@ struct AllProjectsWindow: View {
             .onChange(of: model.firstListDrawn) { settleFilter() }
     }
 
+    private var sidebar: some View {
+        AllProjectsSidebarList(pick: $windowState.pick, groups: groups, artifactFilter: $artifactFilter,
+                               query: query, newSession: newSession)
+    }
+
     /// The columns, the toolbar and the window's environment.
     private var framed: some View {
         NavigationSplitView {
-            AllProjectsSidebarList(pick: $windowState.pick, groups: groups, query: query, newSession: newSession)
+            sidebar
                 .searchable(text: $query, placement: .sidebar, prompt: Text("Search"))
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 380)
         } detail: {
@@ -213,6 +220,7 @@ struct AllProjectsWindow: View {
         content
         .onAppear(perform: restored)
         .onChange(of: pick) { _, pick in
+            if pick != .allArtifacts { artifactFilter = nil }
             if case .session(let id)? = pick { storedPick = id.uuidString } else { storedPick = "" }
         }
         .onChange(of: projectFilter) { _, filter in storedFilter = filter?.stored ?? "" }
@@ -331,7 +339,7 @@ struct AllProjectsWindow: View {
         } else if pick == .spending {
             MainWindowReportsPage(filter: activeFilter, tab: $reportsTab)
         } else if pick == .allArtifacts {
-            MainWindowArtifactsPage(filter: activeFilter, find: $artifactFind).id(activeFilter)
+            MainWindowArtifactsPage(filter: activeFilter, find: $artifactFind, subFilter: artifactFilter).id(activeFilter)
         } else if let chat, agent != nil {
             GeometryReader { pane in
                 ChatWithInspector(chat: chat, width: pane.size.width,
@@ -531,6 +539,7 @@ private struct AllProjectsSidebarList: View {
     @Binding var pick: SidebarItem?
     /// Every project in the main window, one in a project window (#10010).
     let groups: [SidebarProjects.Group]
+    @Binding var artifactFilter: String?
     let query: String
     let newSession: () -> Void
     @State private var folds = SidebarFolds(defaults: WindowDefaults.store, scope: ".allProjectsWindow")
@@ -609,13 +618,11 @@ private struct AllProjectsSidebarList: View {
             .help(MainWindowReports.help)
             .listRowInsets(EdgeInsets())
             .tag(SidebarItem.spending)
-            PaperRow(MainWindowArtifactsPage.title) {
-                PaperRowIcon(icon: "archivebox")
-            } trailing: {
-                EmptyView()
+            pageRow(MainWindowArtifactsPage.title, icon: "archivebox", tag: .allArtifacts,
+                    subEntries: MainWindowArtifactsPage.subEntries) { entry in
+                artifactFilter = entry.id
+                pick = .allArtifacts
             }
-            .listRowInsets(EdgeInsets())
-            .tag(SidebarItem.allArtifacts)
             if !model.firstListDrawn {
                 PaperRowSkeleton(share: 0.7)
                     .selectionDisabled()

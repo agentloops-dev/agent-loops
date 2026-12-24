@@ -4,14 +4,24 @@ import UniformTypeIdentifiers
 
 struct MainWindowArtifactsPage: View {
     static let title = "Artifacts"
+    /// The sidebar's sub-entries (#10404): ids are the page's sub-filter.
+    static let subEntries = [
+        SidebarSubEntry(id: "competing", title: "Competing versions"),
+        SidebarSubEntry(id: "document", title: "Documents"),
+        SidebarSubEntry(id: "image", title: "Images"),
+        SidebarSubEntry(id: "archive", title: "Archives"),
+        SidebarSubEntry(id: "other", title: "Other"),
+    ]
 
     @Environment(AppModel.self) private var model
     let filter: ProjectWindowKey?
     @Binding var find: String
+    /// A sidebar sub-entry's filter (#10404): "competing", or a kind.
+    var subFilter: String?
+    @State private var selected: String?
     @State private var rows: [String: Row] = [:]
     @State private var pending: [PageRequest] = []
     @State private var failures: [PageRequest] = []
-    @State private var opened: Row?
     @State private var reading = false
     @State private var loadedScope: Scope?
     @State private var pageNumber = 0
@@ -62,25 +72,12 @@ struct MainWindowArtifactsPage: View {
         let scope = Scope(projects: projects, pairing: ControlConfig.client,
                           client: model.controlRequests.map(ObjectIdentifier.init),
                           name: find.trimmingCharacters(in: .whitespacesAndNewlines))
-        Group {
-            if let opened {
-                ProjectArtifactsPage(folder: opened.project.folder, openedArtifact: opened.artifact) { accessLost in
-                    if accessLost {
-                        rows = rows.filter { $0.value.project != opened.project }
-                        pending.removeAll { $0.project == opened.project }
-                        failures.append(PageRequest(project: opened.project))
-                    }
-                    self.opened = nil
-                }
-                .id(opened.artifact.ref)
-            } else {
-                list
-            }
-        }
+        list
+        .onChange(of: subFilter) { selected = nil }
         .task(id: Load(scope: scope, page: pageNumber)) {
             if loadedScope != scope {
                 loadedScope = scope
-                opened = nil
+                selected = nil
                 rows = [:]
                 failures = []
                 pending = scope.projects.map { PageRequest(project: $0) }
@@ -104,50 +101,71 @@ struct MainWindowArtifactsPage: View {
     }
 
     private var list: some View {
-        let items = rows.values.map { row in
+        let items = rows.values.filter(matchesSubFilter).map { row in
             let artifact = row.artifact
-            return PaperListPageRow(id: artifact.ref, name: artifact.name, kind: artifact.kind.capitalized,
-                                    state: (artifact.heads?.count ?? 0) > 1 ? "Competing versions" : "Published",
-                                    projects: [])
-        }.sorted {
-            let order = $0.name.localizedStandardCompare($1.name)
-            return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
-        }
+            let competing = (artifact.heads?.count ?? 0) > 1
+            let project = model.projectNames.name(of: row.project.id) ?? row.project.folder.folder.lastPathComponent
+            let size = artifact.size.map { " · " + artifactSize($0) } ?? ""
+            return MailListRow(id: artifact.ref, dot: competing ? .attention : nil, name: artifact.name,
+                               trailing: artifactTimestamp(artifact.updated).formatted(.relative(presentation: .named)),
+                               line2: "\(artifact.kind.capitalized) · \(project)\(size)",
+                               preview: competing ? "Competing versions: \(artifact.heads?.count ?? 0) heads. Pick one." : "Published")
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let failed = !failures.isEmpty
         return VStack(spacing: 0) {
             if let publishProblem {
                 PaneBanner(tone: .failure, "Could not publish the artifact.", detail: publishProblem)
             }
-            PaperListPage(title: LocalizedStringKey(Self.title), findPrompt: "Find artifacts",
-                          addTitle: "Publish Artifact…",
-                          addHelp: publishProject == nil ? "Select a project to publish an artifact." : nil,
-                          showsProject: false,
-                          emptyMessage: emptyMessage,
-                          noMatchesMessage: reading || !pending.isEmpty || !failures.isEmpty ? "" : "No artifacts match.",
-                          rows: items, find: $find, open: { opened = rows[$0] },
-                          add: publishProject != nil && model.controlRequests != nil && !publishing
-                              ? { choosingFile = true } : nil)
-            if reading || publishing {
-                ProgressView(publishing ? "Publishing…" : "Reading artifacts…")
-                    .controlSize(.small)
-                    .padding(Paper.Space.s)
-            } else if model.controlRequests != nil, !failures.isEmpty || !pending.isEmpty {
-                HStack {
-                    if !failures.isEmpty {
-                        Text("Some projects could not be read.")
-                            .appText(.supporting)
+            MailListPage(rows: items,
+                         problem: failed && !reading ? "Could not read artifacts. Some projects did not answer." : nil,
+                         isReading: reading && rows.isEmpty,
+                         emptyTitle: model.controlRequests == nil ? "Artifacts unavailable" : "No artifacts",
+                         emptyLine: model.controlRequests == nil
+                             ? "Connect to the control plane to read artifacts." : "Published artifacts show here.",
+                         selection: $selected) { ref in
+                if let row = rows[ref] {
+                    ProjectArtifactsPage(folder: row.project.folder, openedArtifact: row.artifact) { accessLost in
+                        if accessLost {
+                            rows = rows.filter { $0.value.project != row.project }
+                            failures.append(PageRequest(project: row.project))
+                        }
+                        selected = nil
                     }
-                    Button(failures.isEmpty ? "Load more" : "Retry") { pageNumber += 1 }
-                        .buttonStyle(.paper)
+                    .id(row.artifact.ref)
                 }
-                .padding(Paper.Space.s)
             }
+            if publishing {
+                ProgressView("Publishing…").controlSize(.small).padding(Paper.Space.s)
+            } else if model.controlRequests != nil, failed || !pending.isEmpty {
+                Button(failed ? "Retry" : "Load more") { pageNumber += 1 }
+                    .buttonStyle(.paper)
+                    .padding(Paper.Space.s)
+            }
+        }
+        .toolbar {
+            ToolbarItem {
+                TextField("Find artifacts", text: $find).textFieldStyle(.roundedBorder).frame(width: 132)
+            }
+            .paperToolbarBackground()
+            ToolbarItem {
+                Button { choosingFile = true } label: {
+                    Label { Text("Publish Artifact…") } icon: { Image(toolbarIcon: "plus") }
+                }
+                .paperToolbarButton()
+                .help(Text(publishProject == nil ? "Select a project to publish an artifact." : "Publish Artifact…"))
+                .disabled(publishProject == nil || model.controlRequests == nil || publishing)
+            }
+            .paperToolbarBackground()
         }
     }
 
-    private var emptyMessage: LocalizedStringKey {
-        if model.controlRequests == nil { return "Connect to the control plane to read artifacts." }
-        if reading || !failures.isEmpty || !pending.isEmpty { return "" }
-        return "No published artifacts."
+    private func matchesSubFilter(_ row: Row) -> Bool {
+        switch subFilter {
+        case nil: true
+        case "competing": (row.artifact.heads?.count ?? 0) > 1
+        case "other": !["document", "image", "archive"].contains(row.artifact.kind)
+        case let kind?: row.artifact.kind == kind
+        }
     }
 
     private func readPages(name: String?) async {
