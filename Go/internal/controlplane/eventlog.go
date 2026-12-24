@@ -40,7 +40,7 @@ func newEventLogCursor() eventLogCursor {
 	return c
 }
 
-func (c eventLogCursor) encode() string {
+func (c *eventLogCursor) encode() string {
 	raw, _ := json.Marshal(c)
 	return base64.RawURLEncoding.EncodeToString(raw)
 }
@@ -97,7 +97,7 @@ func (s *Service) eventLog(ctx context.Context, person string, admin bool, q wir
 		return wire.EventLogPage{}, fail(storeUnavailable, "The event log could not be read: %v", err)
 	}
 	// Each log gives its newest events below the cursor, and the place it has read down to.
-	read, scanned, err := s.readProjectEventLog(ctx, person, admin, cursor, limit, match)
+	read, scanned, err := s.readProjectEventLog(ctx, person, admin, &cursor, limit, match)
 	if err != nil {
 		return unavailable(err)
 	}
@@ -162,7 +162,7 @@ func (s *Service) eventLog(ctx context.Context, person string, admin bool, q wir
 // readProjectEventLog reads, from each partition, the newest events below the cursor that
 // the caller may see and that pass the filter, at most limit from each. It answers the
 // events, and for each partition the bound it has read down to: 0 for the partition's start.
-func (s *Service) readProjectEventLog(ctx context.Context, person string, admin bool, cursor eventLogCursor, limit int, match wire.BusSubscription) ([]eventLogEntry, [projectEventPartitions]int64, error) {
+func (s *Service) readProjectEventLog(ctx context.Context, person string, admin bool, cursor *eventLogCursor, limit int, match wire.BusSubscription) ([]eventLogEntry, [projectEventPartitions]int64, error) {
 	var scanned [projectEventPartitions]int64
 	if !s.cfg.ProjectEvents {
 		return nil, scanned, nil
@@ -179,50 +179,55 @@ func (s *Service) readProjectEventLog(ctx context.Context, person string, admin 
 	}
 	var out []eventLogEntry
 	for partition := range projectEventPartitions {
-		scanned[partition] = cursor.Parts[partition]
-		if scanned[partition] == 0 {
+		bound := cursor.Parts[partition]
+		if bound == 0 {
 			continue
 		}
-		keys, err := s.cfg.Store.List(ctx, projectEventLogDir(partition))
+		found, read, err := s.readEventPartition(ctx, partition, bound, limit, visible, match)
 		if err != nil {
 			return nil, scanned, err
 		}
-		found, reads := 0, 0
-		finished := true
-		for i := len(keys) - 1; i >= 0; i-- {
-			offset, err := projectEventOffset(keys[i].Key)
-			if err != nil || offset >= cursor.Parts[partition] {
-				continue
-			}
-			if found >= limit || reads >= eventLogReadMost {
-				scanned[partition], finished = offset+1, false
-				break
-			}
-			reads++
-			scanned[partition] = offset
-			object, err := s.cfg.Store.Get(ctx, keys[i].Key)
-			if err != nil {
-				return nil, scanned, err
-			}
-			if object == nil {
-				continue
-			}
-			record, err := decodeProjectEvent(object.Data)
-			if err != nil || !visible[record.Routing.Project] {
-				continue
-			}
-			envelope, at, ok := projectEventEnvelope(&record)
-			if !ok || !busMatches(match, &envelope) {
-				continue
-			}
-			found++
-			out = append(out, eventLogEntry{entry: wire.EventLogEntry{Event: envelope}, at: at, partition: partition, offset: offset})
-		}
-		if finished {
-			scanned[partition] = 0
-		}
+		scanned[partition] = read
+		out = append(out, found...)
 	}
 	return out, scanned, nil
+}
+
+// readEventPartition reads a partition's newest events below bound, and answers the bound it
+// has read down to: 0 when it read to the start.
+func (s *Service) readEventPartition(ctx context.Context, partition int, bound int64, limit int, visible map[string]bool, match wire.BusSubscription) ([]eventLogEntry, int64, error) {
+	keys, err := s.cfg.Store.List(ctx, projectEventLogDir(partition))
+	if err != nil {
+		return nil, bound, err
+	}
+	var out []eventLogEntry
+	reads := 0
+	for i := len(keys) - 1; i >= 0; i-- {
+		offset, err := projectEventOffset(keys[i].Key)
+		if err != nil || offset >= bound {
+			continue
+		}
+		if len(out) >= limit || reads >= eventLogReadMost {
+			return out, offset + 1, nil
+		}
+		reads++
+		object, err := s.cfg.Store.Get(ctx, keys[i].Key)
+		if err != nil {
+			return nil, bound, err
+		}
+		if object == nil {
+			continue
+		}
+		record, err := decodeProjectEvent(object.Data)
+		if err != nil || !visible[record.Routing.Project] {
+			continue
+		}
+		envelope, at, ok := projectEventEnvelope(&record)
+		if ok && busMatches(match, &envelope) {
+			out = append(out, eventLogEntry{entry: wire.EventLogEntry{Event: envelope}, at: at, partition: partition, offset: offset})
+		}
+	}
+	return out, 0, nil
 }
 
 // projectEventEnvelope is a project event as the Events page's row: no data, the project as

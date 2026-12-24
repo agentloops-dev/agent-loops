@@ -72,22 +72,7 @@ public extension DaemonAPI {
 
     /// `events/log` (#10379): a page of the events the person may see, newest first, narrowed
     /// by the envelope's provider, type (a name or `noun.*`) and topic.
-    struct EventLogQuery: Codable, Sendable, Hashable {
-        public var before: String?
-        public var limit: Int?
-        public var provider: String?
-        public var type: String?
-        public var topic: String?
-
-        public init(before: String? = nil, limit: Int? = nil, provider: String? = nil, type: String? = nil,
-                    topic: String? = nil) {
-            self.before = before
-            self.limit = limit
-            self.provider = provider
-            self.type = type
-            self.topic = topic
-        }
-    }
+    typealias EventLogQuery = BusLogQuery
 
     /// One row of `events/log`: an envelope, and whether it is from the old bus log
     /// (`v1/bus/`), which the control plane keeps until its 90-day sweep ages it out.
