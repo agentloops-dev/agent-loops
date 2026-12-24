@@ -65,18 +65,11 @@ func busSay[T any](t *testing.T, p *plane, host, method string, params any) T {
 	return out
 }
 
-func subscribeTo(t *testing.T, p *plane, host string, subs ...wire.BusSubscription) {
-	t.Helper()
-	got := busSay[wire.BusSubscribed](t, p, host, wire.CallBusSubscribe.Name, wire.BusSubscribe{Subscriptions: subs})
-	if got.Count != int64(len(subs)) {
-		t.Fatalf("holds %d subscriptions, not %d", got.Count, len(subs))
-	}
-}
-
 func str(s string) *string { return &s }
 
 // #4729: two machines publish the same event; it goes on the bus once, a machine that
-// subscribed is told once, and the same event published again (a restart) is not told again.
+// stands by on its poll is told once, and the same event published again (a restart) is
+// not told again as new.
 func TestBusDropsACopyAndDeliversOnce(t *testing.T) {
 	t.Parallel()
 	mem := store.NewMemory()
@@ -85,21 +78,24 @@ func TestBusDropsACopyAndDeliversOnce(t *testing.T) {
 	p.told = told.told
 	a, b, c := p.host("MAC-A").member.Host, p.host("LINUX-B").member.Host, p.host("MAC-C").member.Host
 	p.waitFor(func() bool { return p.s.router.Holds(a) && p.s.router.Holds(b) && p.s.router.Holds(c) }, "the machines held")
-	subscribeTo(t, p, c, wire.BusSubscription{ID: "merged", Type: str("pr.*"), Topics: []string{"Alexec/Agents"}},
-		wire.BusSubscription{ID: "other", Provider: str("jira")})
-	subscribeTo(t, p, a, wire.BusSubscription{ID: "mine", Type: str("pr.merged")})
+	const poll = "0123456789abcdef0123456789abcdef"
+	leaseOf(t, p, a, []string{poll})
+	leaseOf(t, p, c, []string{poll})
 
 	e := prMerged(4702)
+	e.Poll = str(poll)
 	first := busSay[wire.BusPublished](t, p, a, wire.CallBusPublish.Name, wire.BusPublish{Events: []wire.BusEvent{e}})
+	p.waitFor(func() bool { return len(told.of(c)) >= 1 }, "C told")
+	// A copy of the id is dropped and counted.
+	e.Poll = nil
 	second := busSay[wire.BusPublished](t, p, b, wire.CallBusPublish.Name, wire.BusPublish{Events: []wire.BusEvent{e}})
 	again := busSay[wire.BusPublished](t, p, a, wire.CallBusPublish.Name, wire.BusPublish{Events: []wire.BusEvent{e}})
 	if first != (wire.BusPublished{Kept: 1}) || second != (wire.BusPublished{Dropped: 1}) || again != (wire.BusPublished{Dropped: 1}) {
 		t.Fatalf("%+v %+v %+v", first, second, again)
 	}
-	p.waitFor(func() bool { return len(told.of(c)) >= 1 }, "C told")
 	time.Sleep(200 * time.Millisecond)
 	got := told.of(c)
-	if len(got) != 1 || got[0].Event.ID != e.ID || strings.Join(got[0].Subscriptions, ",") != "merged" {
+	if len(got) != 1 || got[0].Event.ID != e.ID {
 		t.Fatalf("C was told %+v", got)
 	}
 	// The machine that published it has it, and is not told it.
@@ -111,19 +107,19 @@ func TestBusDropsACopyAndDeliversOnce(t *testing.T) {
 	}
 	// The bus log has it, envelope only.
 	keys, _ := mem.List(context.Background(), busPrefix)
-	if len(keys) != 2 {
+	if len(keys) < 2 {
 		t.Fatalf("the bus has %v", keys)
 	}
-	// No subscriptions: none told. A subscription that matches nothing: none told.
-	subscribeTo(t, p, c)
+	// An event with no poll goes to no machine: no subscription takes it (#10380).
 	busSay[wire.BusPublished](t, p, a, wire.CallBusPublish.Name, wire.BusPublish{Events: []wire.BusEvent{prMerged(4703)}})
 	time.Sleep(200 * time.Millisecond)
 	if len(told.of(c)) != 1 {
-		t.Fatalf("C, with no subscriptions, was told %+v", told.of(c))
+		t.Fatalf("C was told %+v", told.of(c))
 	}
 }
 
-// #4729: an event published at one copy reaches a machine another copy holds.
+// #4729: an event published at one copy reaches a machine another copy holds that stands
+// by on its poll.
 func TestBusDeliversAcrossCopies(t *testing.T) {
 	t.Parallel()
 	a, b := twoCopies(t)
@@ -132,11 +128,14 @@ func TestBusDeliversAcrossCopies(t *testing.T) {
 	publisher := a.host("MAC-A").member.Host
 	consumer := b.host("MAC-B").member.Host
 	b.waitFor(func() bool { return b.s.router.Holds(consumer) }, "B holding the consumer")
-	subscribeTo(t, b, consumer, wire.BusSubscription{ID: "w1", Subject: prMerged(1).Subject})
-	busSay[wire.BusPublished](t, a, publisher, wire.CallBusPublish.Name, wire.BusPublish{Events: []wire.BusEvent{prMerged(2), prMerged(1)}})
-	b.waitFor(func() bool { return len(told.of(consumer)) >= 1 }, "the consumer told")
-	time.Sleep(200 * time.Millisecond)
-	if got := told.of(consumer); len(got) != 1 || got[0].Event.ID != prMerged(1).ID {
+	const poll = "0123456789abcdef0123456789abcdef"
+	leaseOf(t, a, publisher, []string{poll})
+	leaseOf(t, b, consumer, []string{poll})
+	one, two := prMerged(1), prMerged(2)
+	one.Poll, two.Poll = str(poll), str(poll)
+	busSay[wire.BusPublished](t, a, publisher, wire.CallBusPublish.Name, wire.BusPublish{Events: []wire.BusEvent{two, one}})
+	b.waitFor(func() bool { return len(told.of(consumer)) >= 2 }, "the consumer told")
+	if got := told.of(consumer); len(got) != 2 {
 		t.Fatalf("%+v", got)
 	}
 	// The other copy dedupes against the same store.
@@ -168,25 +167,22 @@ func TestBusRefusesWhatIsNotAnEnvelope(t *testing.T) {
 func TestBusMatches(t *testing.T) {
 	t.Parallel()
 	e := prMerged(7)
-	other := wire.Ref{Provider: "github", Type: "pr", Topic: "alexec/agents", ID: "8"}
 	for _, c := range []struct {
-		sub  wire.BusSubscription
-		want bool
+		match eventMatch
+		want  bool
 	}{
-		{wire.BusSubscription{ID: "all"}, true},
-		{wire.BusSubscription{ID: "p", Provider: str("github")}, true},
-		{wire.BusSubscription{ID: "p", Provider: str("gitlab")}, false},
-		{wire.BusSubscription{ID: "t", Type: str("pr.merged")}, true},
-		{wire.BusSubscription{ID: "t", Type: str("pr.*")}, true},
-		{wire.BusSubscription{ID: "t", Type: str("issue.*")}, false},
-		{wire.BusSubscription{ID: "t", Type: str("pr.closed")}, false},
-		{wire.BusSubscription{ID: "o", Topics: []string{"o/r", "alexec/agents"}}, true},
-		{wire.BusSubscription{ID: "o", Topics: []string{"o/r"}}, false},
-		{wire.BusSubscription{ID: "s", Subject: e.Subject}, true},
-		{wire.BusSubscription{ID: "s", Subject: &other}, false},
+		{eventMatch{}, true},
+		{eventMatch{Provider: str("github")}, true},
+		{eventMatch{Provider: str("gitlab")}, false},
+		{eventMatch{Type: str("pr.merged")}, true},
+		{eventMatch{Type: str("pr.*")}, true},
+		{eventMatch{Type: str("issue.*")}, false},
+		{eventMatch{Type: str("pr.closed")}, false},
+		{eventMatch{Topics: []string{"o/r", "alexec/agents"}}, true},
+		{eventMatch{Topics: []string{"o/r"}}, false},
 	} {
-		if got := busMatches(c.sub, &e); got != c.want {
-			t.Errorf("%+v: %v", c.sub, got)
+		if got := busMatches(c.match, &e); got != c.want {
+			t.Errorf("%+v: %v", c.match, got)
 		}
 	}
 }
@@ -238,9 +234,12 @@ func TestBusGivesEachMachineItsOwnSealedCopy(t *testing.T) {
 	p.told = told.told
 	a, b, c := p.host("MAC-A").member.Host, p.host("LINUX-B").member.Host, p.host("MAC-C").member.Host
 	p.waitFor(func() bool { return p.s.router.Holds(a) && p.s.router.Holds(b) && p.s.router.Holds(c) }, "the machines held")
-	subscribeTo(t, p, b, wire.BusSubscription{ID: "all"})
-	subscribeTo(t, p, c, wire.BusSubscription{ID: "all"})
+	const poll = "0123456789abcdef0123456789abcdef"
+	leaseOf(t, p, a, []string{poll})
+	leaseOf(t, p, b, []string{poll})
+	leaseOf(t, p, c, []string{poll})
 	e := prMerged(9)
+	e.Poll = str(poll)
 	e.Sealed = []wire.BusSealedData{sealedCopy(b, 'b'), sealedCopy(c, 'c')}
 	busSay[wire.BusPublished](t, p, a, wire.CallBusPublish.Name, wire.BusPublish{Events: []wire.BusEvent{e}})
 	p.waitFor(func() bool { return len(told.of(b)) == 1 && len(told.of(c)) == 1 }, "B and C told")

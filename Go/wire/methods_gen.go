@@ -643,7 +643,6 @@ var CallBusProjectLease = Method[ProjectEventLeaseRequest, ProjectEventLeaseResu
 var CallBusProjectPolls = Method[ProjectEventLeaseRequest, ProjectEventPolls]{"bus/projectPolls"}
 var CallBusProjectSubscribe = Method[ProjectEventSubscribe, BusSubscribed]{"bus/projectSubscribe"}
 var CallBusPublish = Method[BusPublish, BusPublished]{"bus/publish"}
-var CallBusSubscribe = Method[BusSubscribe, BusSubscribed]{"bus/subscribe"}
 var CallBusWant = Method[BusWant, BusWantAnswer]{"bus/want"}
 var CallClientsAnnounce = Method[ClientAnnounce, Admitted]{"clients/announce"}
 var CallClientsConnections = Method[Empty, []ClientConnection]{"clients/connections"}
