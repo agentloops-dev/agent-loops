@@ -9,7 +9,7 @@
 import { useSignal } from "@preact/signals";
 import type { WorkflowSummary } from "../protocol/generated";
 import type { Store } from "../model/store";
-import { canBeApproved, canBeDenied, hoursRowSentence, isOn, isUnapproved, runsHere, readyMadeUpdatedSentence, scopeSentence, workflowMissedRun, workflowStatus } from "../model/workflows";
+import { canBeApproved, canBeDenied, hoursRowSentence, isOn, isUnapproved, runsHere, scopeSentence, workflowMissedRun, workflowStatus } from "../model/workflows";
 import { holdForMenu, isMenuKey, openContextMenu, type MenuItem } from "./ContextMenu";
 import { fromWireDate } from "../protocol/dates";
 import { ask } from "./MessageKinds";
@@ -32,7 +32,7 @@ export function WorkflowRow({ store, host, summary, disabled, chosen, onPick, pi
   // A missed run says "Missed run" and its reason first (#10034), as the Mac and the Remote do.
   const help = quietHelp(undefined, workflowDotWords(summary),
     dot === "disabled" || summary.isArchived || workflowMissedRun(summary) ? undefined : status.words,
-    `Open ${summary.workflow.name}`, scope, hoursRowSentence(summary), readyMadeUpdatedSentence(summary),
+    `Open ${summary.workflow.name}`, scope, hoursRowSentence(summary),
     place, ran ? `Last ran ${ran.toLocaleString()}` : null);
   return (
     <div class="row workflow quiet-wrap" onContextMenu={(e) => openContextMenu(e, menu())}

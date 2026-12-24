@@ -112,8 +112,6 @@ var folderMethods = map[string]folderKey{
 	wire.CallWorkflowsEnable.Name:                  folderParam,
 	wire.CallWorkflowsEndBroadcast.Name:            folderParam,
 	wire.CallWorkflowsMcpTriggerClearMissed.Name:   folderParam,
-	wire.CallWorkflowsReadyMadeKeep.Name:           folderParam,
-	wire.CallWorkflowsReadyMadeTake.Name:           folderParam,
 	wire.CallWorkflowsRun.Name:                     folderParam,
 	wire.CallWorkflowsSettings.Name:                folderParam,
 	wire.CallWorktreesCheck.Name:                   folderParam,

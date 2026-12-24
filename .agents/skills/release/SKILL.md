@@ -129,7 +129,7 @@ your report, not a reason to stop, and it is not started again until the next re
 ### The ready-made workflows' pin (#5091)
 
 The ready-made workflows and skills are in agentloops-dev/dotagents, and each release pins one
-tag of it (`readyMadeTag` and `readyMadeCommit` in `Go/internal/agentsd/dotagents.go`). When
+tag of it (`tag` and `commit` in `Go/internal/agentsd/testdata/dotagents.pin`). When
 `dotagents` main has commits since the pinned tag (`gh api repos/agentloops-dev/dotagents/compare/<tag>...main --jq .ahead_by`):
 
 1. Tag its main with the next tag (`v0.<n+1>.0`): `gh api repos/agentloops-dev/dotagents/git/refs -f ref=refs/tags/<tag> -f sha=<main's sha>`. Never move a tag that is there.

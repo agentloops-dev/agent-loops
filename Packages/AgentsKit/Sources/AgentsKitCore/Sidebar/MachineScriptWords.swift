@@ -237,10 +237,8 @@ public extension MachineScriptWords {
     }
 
     /// The example New root.sh and New setup.sh write: gh, from GitHub's own package source,
-    /// then signed in with a token from Secrets. It is the host's, from the pinned dotagents
-    /// (`readyMade`, #7461), when it has one; else the copy below.
-    static func example(_ name: String, readyMade: String? = nil) -> String {
-        if let readyMade, !readyMade.isEmpty { return readyMade }
+    /// then signed in with a token from Secrets.
+    static func example(_ name: String) -> String {
         return name == "root" ? exampleRoot : exampleSetup
     }
 

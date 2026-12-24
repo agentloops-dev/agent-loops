@@ -667,24 +667,11 @@ and skills. It keeps edited copies and prevents the retired workflows from runni
 The daemon deletes the old Daily checks suggestions file 90 days after its last change.
 It also deletes saved Daily summary pages 90 days after their last change (#6714).
 
-
-- A newer ready-made version replaces your copy only when you did not edit it. The daemon
-  keeps the digest of each copy it makes in `~/.agents/settings/ready-made-workflows.json`.
-  The copy keeps its `enabled:`, `archived:` and `continue-when-back:`. The new
-  version always asks for your approval again (#5091): it came from a repository, so a push
-  there never changes what a workflow you approved does.
-- The ready-made workflows and skills are not in the app (#5091). They are in the public
-  repository [agentloops-dev/dotagents](https://github.com/agentloops-dev/dotagents), as
-  `workflows/<id>.md` and `skills/<id>/SKILL.md`, the same layout as `~/.agents`: you can
-  use them without Dragon Rider. Each release of Dragon Rider pins one tag of it, and that tag's commit.
-  The daemon fetches the pinned tag, keeps the last copy in
-  `~/.agents/settings/ready-made-copy.json`, and installs from that copy. With no network
-  and no copy yet, it installs nothing, and tries again 10 minutes later. A first copy of
-  the pinned commit is approved for you; a copy of any other commit waits for you.
-- The workflow's page and its row's help say "Updated to the new ready-made version on <date>"
-  for 7 days after an update. A copy you edited is not updated: its page says "A newer
-  ready-made version is available", with what the newer version changes (#4071). It says so
-  only for a copy the daemon made after it started to keep digests.
+The app does not fetch, keep or install the ready-made workflows and skills now (#10407). They
+are in the public repository
+[agentloops-dev/dotagents](https://github.com/agentloops-dev/dotagents), as
+`workflows/<id>.md` and `skills/<id>/SKILL.md`, the same layout as `~/.agents`. Files that an
+older version of the app wrote in `~/.agents/settings` are not read, and stay as they are.
 
 ## See also
 

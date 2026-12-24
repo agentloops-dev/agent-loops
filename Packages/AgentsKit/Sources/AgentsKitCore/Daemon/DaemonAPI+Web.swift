@@ -135,7 +135,6 @@ public extension DaemonAPI {
                 Row(Method.worktreesRemove, params: WorktreeRemovalRequest.self, result: WorktreeRemoved.self,
                     kind: .hostRequest),
                 Row(Method.workflowsList, params: WorkflowsListRequest.self, result: [WorkflowSummary].self, kind: .hostRequest),
-                Row(Method.workflowsWrite, params: WorkflowWriteRequest.self, result: WorkflowSummary.self, kind: .hostRequest),
                 Row(Method.personasList, params: PersonasListRequest.self, result: [Persona].self, kind: .hostRequest),
                 Row(Method.personasFiles, params: PersonasFilesRequest.self, result: [PersonaFile].self, kind: .hostRequest),
                 Row(Method.personasSave, params: PersonaFileSaveRequest.self, result: Empty.self, kind: .hostRequest),
@@ -472,11 +471,6 @@ public extension DaemonAPI {
                 Row(Method.workflowsArchive, params: WorkflowArchiveRequest.self, result: WorkflowSummary.self,
                     kind: .hostRequest),
                 Row(Method.workflowsDelete, params: WorkflowRequest.self, result: Empty.self, kind: .hostRequest),
-                // An edited ready-made copy's two buttons (#4075).
-                Row(Method.workflowsReadyMadeTake, params: WorkflowRequest.self, result: WorkflowSummary.self,
-                    kind: .hostRequest),
-                Row(Method.workflowsReadyMadeKeep, params: WorkflowRequest.self, result: WorkflowSummary.self,
-                    kind: .hostRequest),
                 // Its settings, labels and cooldown on the page (#162), each control its one key.
                 Row(Method.workflowsSettings, params: WorkflowSettingsRequest.self, result: WorkflowSummary.self,
                     kind: .hostRequest),

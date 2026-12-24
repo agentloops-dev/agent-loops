@@ -19319,9 +19319,7 @@ export interface SetupRootLog {
  * is there (over its limit, or unreadable). approvedText and approvedHash are the text a client
  * approved last, and approvals the records in force for it, one a scope. changed: the file is not
  * the approved text, so it is not used until a client approves it. nextSeq is the number to sign
- * the next approval with. example is the ready-made example of this script, from the pinned
- * agentloops-dev/dotagents (scripts/<name>.sh, #7461): what New root.sh and New setup.sh write;
- * left out when this machine has no copy of the pinned tag yet.
+ * the next approval with.
  */
 export interface SetupScript {
   name: "root" | "setup";
@@ -19330,7 +19328,6 @@ export interface SetupScript {
   hash?: string;
   size?: number;
   problem?: string;
-  example?: string;
   approvedText?: string;
   approvedHash?: string;
   approvals: LockRecord[];
@@ -22471,16 +22468,6 @@ export interface WorkflowSummary {
    * which runs it on one of the bot's machines. Nothing of it runs here.
    */
   hearsFor?: string;
-  /**
-   * When the daemon wrote a newer ready-made version over this unedited copy (#4071), for 7 days
-   * after it did.
-   */
-  readyMadeUpdatedAt?: WireDate;
-  /**
-   * An edited copy of a ready-made workflow whose ready-made version changed since the daemon made
-   * the copy (#4071): what the newer version changes. The daemon never writes over an edited copy.
-   */
-  newerReadyMade?: string;
   awaitingApproval?: WorkflowApproval;
   deniedHere?: WorkflowApproval;
   lastFiredAt?: WireDate;
@@ -22539,16 +22526,6 @@ export type WorkflowWhenDone =
   | "archive-allowed"
   | "archive";
 
-export interface WorkflowWriteRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * record belongs to it. Optional for now; a server without it ignores the field.
-   */
-  project?: string;
-  workflowID: string;
-  content: string;
-}
-
 export interface WorkflowsListRequest {
   /**
    * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
@@ -22556,7 +22533,6 @@ export interface WorkflowsListRequest {
    */
   project?: string;
   folder?: URLString;
-  scope?: "folder" | "user";
   /**
    * Only this workflow of the folder, from the files as last read: no new scan of every folder's
    * workflows (#7888).
@@ -23251,11 +23227,8 @@ export interface Methods {
   "workflows/enable": { params: WorkflowEnableRequest; result: WorkflowSummary };
   "workflows/list": { params: WorkflowsListRequest; result: WorkflowSummary[] };
   "workflows/mcpTrigger/clearMissed": { params: WorkflowMCPClearMissedRequest; result: WorkflowSummary };
-  "workflows/readyMade/keep": { params: WorkflowRequest; result: WorkflowSummary };
-  "workflows/readyMade/take": { params: WorkflowRequest; result: WorkflowSummary };
   "workflows/run": { params: WorkflowRequest; result: WorkflowSummary };
   "workflows/settings": { params: WorkflowSettingsRequest; result: WorkflowSummary };
-  "workflows/write": { params: WorkflowWriteRequest; result: WorkflowSummary };
   "worktrees/all": { params: ProjectScope; result: FolderWorktrees[] };
   "worktrees/check": { params: WorktreeRemovalRequest; result: RemovalCheck };
   "worktrees/list": { params: WorktreesListRequest; result: WorktreesListResponse };
@@ -23581,11 +23554,8 @@ export const HostMethods = new Set<keyof Methods>([
   "workflows/enable",
   "workflows/list",
   "workflows/mcpTrigger/clearMissed",
-  "workflows/readyMade/keep",
-  "workflows/readyMade/take",
   "workflows/run",
   "workflows/settings",
-  "workflows/write",
   "worktrees/all",
   "worktrees/check",
   "worktrees/list",
@@ -25023,7 +24993,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SetupRootAgain: { required: ["rest"], optional: [] },
   SetupRootCommand: { required: ["command", "hash"], optional: [] },
   SetupRootLog: { required: ["text", "cut"], optional: [] },
-  SetupScript: { required: ["name", "present", "approvals", "changed", "nextSeq"], optional: ["text", "hash", "size", "problem", "example", "approvedText", "approvedHash"] },
+  SetupScript: { required: ["name", "present", "approvals", "changed", "nextSeq"], optional: ["text", "hash", "size", "problem", "approvedText", "approvedHash"] },
   SetupScriptApproval: { required: ["hash", "size"], optional: [] },
   SetupScriptDelivery: { required: ["setup", "sender", "signature"], optional: [] },
   SetupScripts: { required: ["scripts"], optional: ["folder"] },
@@ -25251,10 +25221,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkflowSchedule: { required: ["minutes", "hours", "startMinute", "endMinute", "days"], optional: [] },
   WorkflowSettings: { required: ["options"], optional: ["permissionMode", "runtimeID", "model", "effort", "permissionRequests", "sandbox"] },
   WorkflowSettingsRequest: { required: ["folder", "workflowID", "settings"], optional: ["project", "cooldown", "hours", "whenDone", "continueWhenBack", "priority", "runsOn"] },
-  WorkflowSummary: { required: ["workflow", "isArchived", "isEnabled", "nextFireAtByTrigger", "isRunning", "holdsAFire", "queued"], optional: ["project", "scope", "content", "overLimit", "totalLimit", "nextFireAt", "lastOutcome", "causingEvent", "causingEventName", "hearsFor", "readyMadeUpdatedAt", "newerReadyMade", "awaitingApproval", "deniedHere", "lastFiredAt", "lastFiredBy", "cooldownEndsAt", "hoursOpenAt", "offReason", "standingAgentID", "mcpTriggers", "approvedFrom", "broadcastReachable", "broadcastsReadAt", "lastEndedBroadcast", "broadcasts"] },
+  WorkflowSummary: { required: ["workflow", "isArchived", "isEnabled", "nextFireAtByTrigger", "isRunning", "holdsAFire", "queued"], optional: ["project", "scope", "content", "overLimit", "totalLimit", "nextFireAt", "lastOutcome", "causingEvent", "causingEventName", "hearsFor", "awaitingApproval", "deniedHere", "lastFiredAt", "lastFiredBy", "cooldownEndsAt", "hoursOpenAt", "offReason", "standingAgentID", "mcpTriggers", "approvedFrom", "broadcastReachable", "broadcastsReadAt", "lastEndedBroadcast", "broadcasts"] },
   WorkflowTo: { required: [], optional: ["runtime", "account", "eventCredential"] },
-  WorkflowWriteRequest: { required: ["workflowID", "content"], optional: ["project"] },
-  WorkflowsListRequest: { required: [], optional: ["project", "folder", "scope", "workflowID"] },
+  WorkflowsListRequest: { required: [], optional: ["project", "folder", "workflowID"] },
   WorktreeRemovalRequest: { required: ["root", "confirmed", "folder"], optional: ["project"] },
   WorktreeRemoved: { required: ["removedBranch"], optional: [] },
   WorktreeSize: { required: ["bytes", "partial"], optional: [] },

@@ -117,8 +117,7 @@ const (
 )
 
 // recordMethods are the methods that name a record by its ID (spike #8953's group 4) and what
-// names it. workflows/write is not here: it writes the person's own workflows, which are in
-// no project. lineage/sessions names an issue by its number only, so it narrows its answer
+// names it. lineage/sessions names an issue by its number only, so it narrows its answer
 // to the project's repositories instead (lineagesessions.go).
 var recordMethods = map[string]recordKind{
 	wire.CallForgeAddChild.Name:        recordNode,

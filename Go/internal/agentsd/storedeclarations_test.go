@@ -25,18 +25,6 @@ func refusedForTheLimit(t *testing.T, err error) {
 	}
 }
 
-// A fetched copy over readyMadeCopyMost is refused, and the copy before stays.
-func TestAReadyMadeCopyOverItsMostIsRefused(t *testing.T) {
-	t.Parallel()
-	home := t.TempDir()
-	must(t, saveReadyMade(home, &readyMadeSet{Tag: "v1", Workflows: map[string]readyMadeWorkflow{"a": {Workflow: "w"}}}))
-	big := &readyMadeSet{Tag: "v2", Workflows: map[string]readyMadeWorkflow{"a": {Workflow: strings.Repeat("w", readyMadeCopyMost)}}}
-	refusedForTheLimit(t, saveReadyMade(home, big))
-	if got := loadReadyMade(home); got == nil || got.Tag != "v1" {
-		t.Fatalf("the copy before did not stay: %+v", got)
-	}
-}
-
 // Claude's kept sign-in is refused over claudeSignInMost, and the error does not hold the value.
 func TestTheClaudeSignInIsRefusedOverItsMost(t *testing.T) {
 	t.Parallel()

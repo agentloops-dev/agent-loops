@@ -1,9 +1,9 @@
 #!/bin/sh
 # The ready-made workflows and skills (#5091), and the examples of the machine scripts (#7461), are
 # in agentloops-dev/dotagents, not in agentsd.
-# Each release pins one tag of it and that tag's commit (readyMadeTag and readyMadeCommit in
-# Go/internal/agentsd/dotagents.go), and keeps a copy of that tag in
-# Go/internal/agentsd/testdata/dotagents for the tests, which never use the network.
+# Each release pins one tag of it and that tag's commit (Go/internal/agentsd/testdata/dotagents.pin),
+# and keeps a copy of that tag in Go/internal/agentsd/testdata/dotagents for the tests, which
+# never use the network.
 #
 #   scripts/dotagents.sh pin <tag>   set the pin to <tag> and its commit, and write the copy
 #   scripts/dotagents.sh check       fail when the copy is not the pinned tag's files, or the
@@ -14,17 +14,17 @@
 # names only the tools this release serves.
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-go_file="$root/Go/internal/agentsd/dotagents.go"
+go_file="$root/Go/internal/agentsd/testdata/dotagents.pin"
 copy="$root/Go/internal/agentsd/testdata/dotagents"
 url=${DOTAGENTS_URL:-https://github.com/agentloops-dev/dotagents.git}
 
-# copy <from> <to>: the files of a tag that agentsd reads: workflows/, skills/ and scripts/.
+# copy <from> <to>: the files of a tag that the tests read: workflows/, skills/ and scripts/.
 copy() {
 	cp -R "$1/workflows" "$1/skills" "$2/"
 	if [ -d "$1/scripts" ]; then cp -R "$1/scripts" "$2/"; fi
 }
 
-pinned() { sed -n "s/^[[:space:]]*$1[[:space:]]*= \"\(.*\)\"$/\1/p" "$go_file"; }
+pinned() { sed -n "s/^$1=\(.*\)$/\1/p" "$go_file"; }
 
 # fetch <tag> <dir>: a shallow clone of the tag into dir; it prints the commit.
 fetch() {
@@ -42,15 +42,12 @@ pin)
 	rm -rf "$copy"
 	mkdir -p "$copy"
 	copy "$tmp/d" "$copy"
-	sed -i.bak \
-		-e "s/^\([[:space:]]*readyMadeTag[[:space:]]*= \)\".*\"$/\1\"$tag\"/" \
-		-e "s/^\([[:space:]]*readyMadeCommit[[:space:]]*= \)\".*\"$/\1\"$commit\"/" "$go_file"
-	rm -f "$go_file.bak"
+	printf 'tag=%s\ncommit=%s\n' "$tag" "$commit" >"$go_file"
 	echo "dotagents: pinned $tag ($commit); the copy is in ${copy#"$root"/}"
 	;;
 check)
-	tag=$(pinned readyMadeTag)
-	want=$(pinned readyMadeCommit)
+	tag=$(pinned tag)
+	want=$(pinned commit)
 	if [ -z "$want" ]; then
 		echo "dotagents: no commit is pinned: run scripts/dotagents.sh pin <tag>" >&2
 		exit 1
