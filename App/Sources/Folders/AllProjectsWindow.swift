@@ -329,6 +329,9 @@ struct AllProjectsWindow: View {
             AllProjectsMessagesPage(filter: activeFilter).id(activeFilter)
         } else if case .work = pick {
             MainWindowWorkPage(filter: activeFilter, tab: $workTab, asked: $windowState.workAsked).id(activeFilter)
+                .onChange(of: pick, initial: true) { _, picked in
+                    if case .work(let kind) = picked, kind != workTab { workTab = kind }
+                }
         } else if pick == .projectConnectorsStatus {
             MainWindowConnectorsPage(filter: activeFilter, find: $connectorFind, opened: $connectorFolder)
         } else if pick == .allWorkflows {
@@ -576,15 +579,11 @@ private struct AllProjectsSidebarList: View {
             // The page rows, Messages first (#10011, epic #10005).
             // Messages has no sub-entries yet, so no chevron (#10397); each page's issue adds its own.
             pageRow(MessagesList.title, icon: "bubble.left.and.bubble.right", tag: .messages, subEntries: [])
-            // One row for Work (#10012): its tabs are on its page, so the tag names no list.
-            PaperRow(MainWindowWork.title) {
-                PaperRowIcon(icon: "list.number")
-            } trailing: {
-                EmptyView()
+            // Work's lists are its sub-entries (#10012, #10399); the tag names the list shown last.
+            pageRow(MainWindowWork.title, icon: "list.number", tag: workTag,
+                    subEntries: MainWindowWork.tabs.map { SidebarSubEntry(id: $0.rawValue, title: MainWindowWork.tabTitle($0)) }) { entry in
+                if let kind = WorkList.Kind(rawValue: entry.id) { pick = .work(kind) }
             }
-            .help(MainWindowWork.help)
-            .listRowInsets(EdgeInsets())
-            .tag(SidebarItem.work(.next))
             // Every project's connectors on the list page pattern (#10014).
             PaperRow(MainWindowConnectors.title) {
                 PaperRowIcon(icon: "bolt.horizontal.circle")
@@ -674,6 +673,12 @@ private struct AllProjectsSidebarList: View {
             return MainWindowWorkflows.Project(key: ProjectWindowKey(group.main), name: group.main.name,
                                                folder: folder, workflows: model.work.workflows(in: folder.folder))
         }, filter: nil)
+    }
+
+    /// The Work row's tag follows the list shown, so the row stays picked under each sub-entry (#10399).
+    private var workTag: SidebarItem {
+        if case .work = pick { return pick! }
+        return .work(.next)
     }
 
     /// A page row that folds (#10397): the row, then its sub-entries while it is unfolded. A page
