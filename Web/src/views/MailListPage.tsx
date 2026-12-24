@@ -37,10 +37,12 @@ export function MailListPage({ title, toolbar, rows, selected, select, detail, r
   /** The narrow screen shows the detail and not the list: by default when a row is picked. */
   hasDetail?: boolean;
 }) {
+  // One toolbar over both columns, outside what scrolls (#10457).
   return (
+    <div class="mail-frame">
+    {toolbar}
     <div class={`mail-page${hasDetail ?? selected !== undefined ? " has-detail" : ""}`}>
       <div class="mail-list" role="region" aria-label={title} aria-busy={reading}>
-        {toolbar}
         {problem && <MessageBanner tone="failure" name="banner">{problem}</MessageBanner>}
         {reading ? (
           <div class="mail-rows" aria-hidden="true">
@@ -68,6 +70,7 @@ export function MailListPage({ title, toolbar, rows, selected, select, detail, r
       <div class="mail-detail">
         {selected !== undefined && !reading ? detail : <div class="mail-empty"><p>{nothingPicked ?? ""}</p></div>}
       </div>
+    </div>
     </div>
   );
 }

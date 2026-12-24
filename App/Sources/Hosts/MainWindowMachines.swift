@@ -59,6 +59,7 @@ private struct MainWindowMachineList: View {
     @State private var otherMachines: [DaemonAPI.ControlMachine] = []
     @State private var problem: String?
     @State private var retry = 0
+    @Environment(\.mailRefreshes) private var refreshes
 
     private var known: [DaemonAPI.ControlMachine] { model.controlPlaneHosts ?? [] }
 
@@ -82,7 +83,7 @@ private struct MainWindowMachineList: View {
         .onChange(of: shown.map(\.id)) { _, ids in
             if let picked = machine, !ids.contains(picked) { machine = nil }
         }
-        .task(id: OverflowKey(ids: knownIDs, total: model.controlPlaneMachineTotal, retry: retry)) {
+        .task(id: OverflowKey(ids: knownIDs, total: model.controlPlaneMachineTotal, retry: retry, refreshes: refreshes)) {
             if hasMore {
                 await readOtherMachines(excluding: knownIDs)
             } else {
@@ -96,6 +97,7 @@ private struct MainWindowMachineList: View {
         let ids: Set<MachineRef>
         let total: Int?
         let retry: Int
+        let refreshes: Int
     }
 
     /// The window keeps the first page live. Read the whole list when machines fall outside it.
