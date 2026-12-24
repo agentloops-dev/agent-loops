@@ -40,8 +40,6 @@ public enum MainWindowConnectors {
         public let line: String
         /// It needs a sign-in or a secret, or does not work (#10400): the sidebar's Needs you.
         public let needsYou: Bool
-        /// It does not work, as against needing the person (#10400): the list row's red dot.
-        public let failing: Bool
         /// The projects that use it, by name, in the projects' order.
         public let projects: [String]
         /// Its projects' Connectors folders, in the same order. A press opens the first.
@@ -91,7 +89,7 @@ public enum MainWindowConnectors {
         }
         return order.compactMap { name in
             byName[name].map { Row(name: name, kind: $0.kind, state: $0.state, line: $0.line, needsYou: $0.rank <= 2,
-                    failing: $0.rank <= 1, projects: $0.projects, folders: $0.folders)
+                    projects: $0.projects, folders: $0.folders)
             }
         }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }

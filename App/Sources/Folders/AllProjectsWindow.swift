@@ -579,7 +579,7 @@ private struct AllProjectsSidebarList: View {
             .tag(SidebarItem.work(.next))
             // Every project's connectors on the list page pattern (#10014); no sub-entries (#10400).
             pageRow(MainWindowConnectors.title, icon: "bolt.horizontal.circle", tag: .projectConnectorsStatus,
-                    subEntries: [])
+                    subEntries: [], needsYou: model.connectorRows(filter: nil).contains(where: \.needsYou))
             // Every project's workflows on the list page pattern (#10015).
             PaperRow(MainWindowWorkflows.title) {
                 PaperRowIcon(icon: "flowchart")
@@ -667,11 +667,11 @@ private struct AllProjectsSidebarList: View {
     /// A page row that folds (#10397): the row, then its sub-entries while it is unfolded. A page
     /// with none has no chevron. A sub-entry opens the page with its filter on.
     @ViewBuilder
-    private func pageRow(_ title: String, icon: String, tag: SidebarItem, subEntries: [SidebarSubEntry],
+    private func pageRow(_ title: String, icon: String, tag: SidebarItem, subEntries: [SidebarSubEntry], needsYou: Bool = false,
                          open: @escaping (SidebarSubEntry) -> Void = { _ in }) -> some View {
         let isOpen = Binding(get: { openPages.contains(title) },
                              set: { if $0 { openPages.insert(title) } else { openPages.remove(title) } })
-        SidebarPageRow(title: title, icon: icon, hasSubEntries: !subEntries.isEmpty, isOpen: isOpen)
+        SidebarPageRow(title: title, icon: icon, hasSubEntries: !subEntries.isEmpty, needsYou: needsYou, isOpen: isOpen)
             .listRowInsets(EdgeInsets())
             .tag(tag)
         if isOpen.wrappedValue {

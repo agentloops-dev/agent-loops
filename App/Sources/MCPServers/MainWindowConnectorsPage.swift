@@ -84,7 +84,7 @@ private struct MainWindowConnectorList: View {
             query.isEmpty || [$0.name, $0.kind, $0.projects.joined(separator: " ")].contains { $0.localizedStandardContains(query) }
         }
         let rows = connectors.map { row in
-            MailListRow(id: row.id, dot: row.failing ? .failure : row.needsYou ? .attention : nil, name: row.name,
+            MailListRow(id: row.id, dot: row.needsYou ? .warning : nil, name: row.name,
                         trailing: row.state, line2: ([row.kind] + row.projects).joined(separator: " \u{00B7} "),
                         preview: row.line)
         }
