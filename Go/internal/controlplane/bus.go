@@ -21,11 +21,11 @@ import (
 )
 
 // The event bus (#4729, spec 4724-event-bus, "The bus"). Each machine publishes the
-// events it records (bus/publish), envelope only. The control plane keeps the first copy
+// events that a poll it holds makes (bus/publish; #10380), envelope only. The control plane keeps the first copy
 // of each id on its person's bus and drops a later one, from any machine, with a
 // create-if-absent write in the store, so several copies agree. It delivers a new event at
-// once (bus/deliver) to each machine of the person whose subscriptions (bus/subscribe)
-// match it: the copy that took it delivers to the machines it holds, and every other copy,
+// once (bus/deliver) to each machine of the person that stands by on the poll that made it
+// (bus/lease; bus/subscribe is gone, #10380): the copy that took it delivers to the machines it holds, and every other copy,
 // told on the mesh, to the ones it holds.
 //
 // Best effort (Alex, 2026-11-11, #4726): no backfill and no resend. A machine that is not
@@ -57,7 +57,8 @@ const (
 	busLogMaxBytes   int64 = 1 << 30
 	busLogMaxAge           = 90 * 24 * time.Hour
 	busLogRecordMost       = 24 << 20
-	// busPublishMost and busSubscriptionsMost bound one call, as the wire says.
+	// busPublishMost bounds one call, as the wire says; busSubscriptionsMost one
+	// project subscribe call.
 	busPublishMost       = 100
 	busSubscriptionsMost = 1_000
 	// busTopicsMost bounds one subscription's topics; busTextMost each text in it.
@@ -79,8 +80,6 @@ const (
 // and what it dropped.
 type eventBus struct {
 	mu sync.Mutex
-	// subs is each machine's subscriptions, as its last bus/subscribe sent them.
-	subs map[string][]wire.BusSubscription
 	// kept, dropped and delivered count since this copy started.
 	kept, dropped, delivered atomic.Int64
 }
@@ -119,9 +118,6 @@ func sortBusLog(keys []store.Key) {
 type busPeer struct {
 	Person string        `json:"person"`
 	Event  wire.BusEvent `json:"event"`
-	// PollOnly is a copy that was dropped: only the machines that stand by on its poll get
-	// it (#4731), as another poll may have made the copy that was kept.
-	PollOnly bool `json:"pollOnly,omitempty"`
 }
 
 // checkBusEvent says what is wrong with an envelope a machine sent, if anything.
@@ -209,9 +205,9 @@ func (s *Service) busPublish(ctx context.Context, host string, p wire.BusPublish
 			// The kept copy may have come from another poll: the machines that stand by on
 			// this one get it still (#4731). They drop one they have.
 			if e.Poll != nil {
-				s.busDeliverTo(person, host, e, true)
+				s.busDeliver(person, host, e)
 				if s.mesh != nil {
-					s.mesh.broadcast(encodePeer("bus", busPeer{Person: person, Event: *e, PollOnly: true}))
+					s.mesh.broadcast(encodePeer("bus", busPeer{Person: person, Event: *e}))
 				}
 			}
 			continue
@@ -253,133 +249,35 @@ func (s *Service) busKeep(ctx context.Context, bus string, e *wire.BusEvent, now
 	return true, nil
 }
 
-// busSubscribe is bus/subscribe: the machine's subscriptions, in place of the ones before.
-func (s *Service) busSubscribe(host string, sub wire.BusSubscribe) (wire.BusSubscribed, error) {
-	if s.records.Host(host) == nil {
-		return wire.BusSubscribed{}, fail(noSuchHost, "No machine is called %s.", host)
-	}
-	if len(sub.Subscriptions) > busSubscriptionsMost {
-		return wire.BusSubscribed{}, fail(invalidParams, "Send at most %d subscriptions.", busSubscriptionsMost)
-	}
-	list := make([]wire.BusSubscription, 0, len(sub.Subscriptions))
-	for _, one := range sub.Subscriptions {
-		if err := checkBusSubscription(one); err != nil {
-			return wire.BusSubscribed{}, fail(invalidParams, "A subscription: %v.", err)
-		}
-		for i, t := range one.Topics {
-			one.Topics[i] = strings.ToLower(t)
-		}
-		list = append(list, one)
-	}
-	s.bus.mu.Lock()
-	defer s.bus.mu.Unlock()
-	if s.bus.subs == nil {
-		s.bus.subs = map[string][]wire.BusSubscription{}
-	}
-	if len(list) == 0 {
-		delete(s.bus.subs, host)
-	} else {
-		s.bus.subs[host] = list
-	}
-	return wire.BusSubscribed{Count: int64(len(list))}, nil
-}
-
-func checkBusSubscription(sub wire.BusSubscription) error {
-	text := func(p *string) bool { return p == nil || len(*p) <= busTextMost }
-	switch {
-	case sub.ID == "" || len(sub.ID) > busTextMost:
-		return fmt.Errorf("an id is 1 to %d bytes", busTextMost)
-	case !text(sub.Provider) || !text(sub.Type):
-		return fmt.Errorf("the provider or the type is more than %d bytes", busTextMost)
-	case len(sub.Topics) > busTopicsMost:
-		return fmt.Errorf("at most %d topics", busTopicsMost)
-	case sub.Subject != nil && sub.Subject.Check() != nil:
-		return fmt.Errorf("the subject is not a ref: %v", sub.Subject.Check())
-	}
-	for _, t := range sub.Topics {
-		if len(t) > busTextMost {
-			return fmt.Errorf("a topic is more than %d bytes", busTextMost)
-		}
-	}
-	return nil
-}
-
-// busMatches says whether a subscription takes an event: every field it has matches the
-// envelope.
-func busMatches(sub wire.BusSubscription, e *wire.BusEvent) bool {
-	if sub.Provider != nil && *sub.Provider != "" && *sub.Provider != e.Provider {
-		return false
-	}
-	if sub.Type != nil && *sub.Type != "" {
-		if noun, ok := strings.CutSuffix(*sub.Type, ".*"); ok {
-			if !strings.HasPrefix(e.Type, noun+".") {
-				return false
-			}
-		} else if *sub.Type != e.Type {
-			return false
-		}
-	}
-	if len(sub.Topics) > 0 && !slices.Contains(sub.Topics, strings.ToLower(e.Topic)) {
-		return false
-	}
-	if sub.Subject != nil && (e.Subject == nil || sub.Subject.String() != e.Subject.String()) {
-		return false
-	}
-	return true
-}
-
-// busDeliver sends e to each machine of person held here whose subscriptions match it,
-// once, with the ones that do, or that stands by on the poll that made it (#4731), but the
-// machine that published it, which has it. A machine no longer held here loses its
-// subscriptions: it sends them again where it connects.
+// busDeliver sends e to each machine of person held here that stands by on the poll that
+// made it (#4731), but the machine that published it, which has it. A machine no longer
+// held here loses its standby.
 func (s *Service) busDeliver(person, publisher string, e *wire.BusEvent) {
-	s.busDeliverTo(person, publisher, e, false)
-}
-
-// busDeliverTo is busDeliver; pollOnly sends e only to the machines that stand by on its
-// poll.
-func (s *Service) busDeliverTo(person, publisher string, e *wire.BusEvent, pollOnly bool) {
-	type delivery struct {
-		host string
-		subs []string
-	}
+	type delivery struct{ host string }
 	var out []delivery
 	now := time.Now()
 	s.bus.mu.Lock()
 	hosts := map[string]bool{}
-	for host := range s.bus.subs {
-		hosts[host] = true
-	}
 	s.polls.mu.Lock()
 	for host := range s.polls.standby {
 		hosts[host] = true
 	}
 	for host := range hosts {
 		if !s.router.Holds(host) {
-			delete(s.bus.subs, host)
 			delete(s.polls.standby, host)
 			continue
 		}
 		if host == publisher || s.ownerOf(host) != person {
 			continue
 		}
-		matched := []string{}
-		if !pollOnly {
-			for _, sub := range s.bus.subs[host] {
-				if busMatches(sub, e) {
-					matched = append(matched, sub.ID)
-				}
-			}
-		}
-		standing := e.Poll != nil && s.polls.standsBy(host, *e.Poll, now)
-		if len(matched) > 0 || standing {
-			out = append(out, delivery{host, matched})
+		if e.Poll != nil && s.polls.standsBy(host, *e.Poll, now) {
+			out = append(out, delivery{host})
 		}
 	}
 	s.polls.mu.Unlock()
 	s.bus.mu.Unlock()
 	for _, d := range out {
-		if s.router.Tell(d.host, wire.NotifyBusDeliver.Name, wire.BusDelivery{Event: busFor(*e, d.host), Subscriptions: d.subs}) {
+		if s.router.Tell(d.host, wire.NotifyBusDeliver.Name, wire.BusDelivery{Event: busFor(*e, d.host)}) {
 			s.bus.delivered.Add(1)
 			s.metrics.Bus("delivered")
 		}
@@ -392,7 +290,7 @@ func (s *Service) busFromPeer(raw json.RawMessage) {
 	if json.Unmarshal(raw, &p) != nil || p.Person == "" || checkBusEvent(&p.Event) != nil {
 		return
 	}
-	s.busDeliverTo(p.Person, "", &p.Event, p.PollOnly)
+	s.busDeliver(p.Person, "", &p.Event)
 }
 
 // sweepBus applies the bus log's count, byte and age bounds, and deletes at most most
@@ -512,7 +410,7 @@ func (s *Service) busLog(ctx context.Context, person string, q wire.BusLogQuery)
 	if q.Limit != nil {
 		limit = max(1, min(int(*q.Limit), busLogPageMost))
 	}
-	match := wire.BusSubscription{ID: "bus/log", Provider: q.Provider, Type: q.Type}
+	match := eventMatch{Provider: q.Provider, Type: q.Type}
 	if q.Topic != nil && *q.Topic != "" {
 		match.Topics = []string{strings.ToLower(*q.Topic)}
 	}
@@ -814,4 +712,33 @@ func (s *Service) deliverProjectWaits(ctx context.Context, event *projectEventRe
 		}
 	}
 	return nil
+}
+
+// eventMatch is the filter of an Events page read: the event's provider and type, each
+// one only when it is there. A type of noun.* takes every type of that noun.
+type eventMatch struct {
+	Provider *string
+	Type     *string
+	// Topics are lower case; an event of any of them matches. None matches every topic.
+	Topics []string
+}
+
+// busMatches says whether a filter takes an event's envelope.
+func busMatches(m eventMatch, e *wire.BusEvent) bool {
+	if m.Provider != nil && *m.Provider != "" && *m.Provider != e.Provider {
+		return false
+	}
+	if m.Type != nil && *m.Type != "" {
+		if noun, ok := strings.CutSuffix(*m.Type, ".*"); ok {
+			if !strings.HasPrefix(e.Type, noun+".") {
+				return false
+			}
+		} else if *m.Type != e.Type {
+			return false
+		}
+	}
+	if len(m.Topics) > 0 && !slices.Contains(m.Topics, strings.ToLower(e.Topic)) {
+		return false
+	}
+	return true
 }

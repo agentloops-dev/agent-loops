@@ -886,7 +886,6 @@ export const ControlCapabilities: Readonly<Record<string, Capability>> = {
   "bus/projectPolls": Capability.eventsProject1,
   "bus/projectSubscribe": Capability.eventsProject1,
   "bus/publish": Capability.eventsBus1,
-  "bus/subscribe": Capability.eventsBus1,
   "bus/want": Capability.eventsRelay1,
   "clients/announce": Capability.clients1,
   "clients/connections": Capability.clients1,
