@@ -742,7 +742,7 @@ test("a host's list prunes the folds of its folders that are gone, and no other 
 });
 
 test("Events: the bus log's other events join the list, and the envelope narrows it (#4732)", async () => {
-  const { joinBus, envelopeMatches, busLogQuery, producerMachine, envelopeChoices } = await load("src/model/eventBus.ts");
+  const { joinBus, envelopeMatches, eventLogQuery, producerMachine, envelopeChoices } = await load("src/model/eventBus.ts");
   const { eventDetailRows, eventFrom } = await load("src/views/Activity.tsx");
   const bus = (n, time, producer = "agents:machine:#linux-b", type = "pr.merged", provider = "github") => ({
     specversion: "1.0", id: `${provider}:pr:alexec/agents#${n}@${type}`, type, provider, topic: "alexec/agents",
@@ -762,7 +762,7 @@ test("Events: the bus log's other events join the list, and the envelope narrows
   assert.equal(envelopeMatches({ provider: "jira" }, mine), false);
   assert.equal(envelopeMatches({ provider: "github", type: "pr.merged", topic: "alexec/agents" }, mine), true);
   assert.equal(envelopeMatches({ type: "agent.finished" }, { ...mine, type: undefined, name: "agent.finished" }), true, "an old event matches by name");
-  assert.deepEqual(busLogQuery({ provider: "jira" }, "n"), { limit: 100, before: "n", provider: "jira" });
+  assert.deepEqual(eventLogQuery({ provider: "jira" }, "n"), { limit: 100, before: "n", provider: "jira" });
   assert.deepEqual(envelopeChoices([mine, rows[0].event], (e) => e.provider, "slack"), ["github", "slack"]);
   const detail = eventDetailRows(rows[0].event, "From linux-b").map(([name]) => name);
   assert.deepEqual(detail, ["When", "Where", "Ref", "Provider", "Topic", "Subject"], "a bus row has no position");

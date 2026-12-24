@@ -102,6 +102,7 @@ var own = methodSet(
 	"bots/setCaps",
 	"bots/stopRun",
 	"bus/log",
+	"events/log",
 	"clients/connections",
 	"clients/forget",
 	"clients/forgetSelf",
@@ -515,6 +516,8 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.orgRoutesMethod(ctx, method, params, from)
 	case "sealing/work", "sealing/add":
 		return m.sealingMethod(ctx, method, params, from)
+	case wire.CallEventsLog.Name:
+		return m.eventLogMethod(ctx, params, from)
 	case wire.CallBusLog.Name:
 		return m.busLogMethod(ctx, params, from)
 	case wire.CallDocsListAll.Name, wire.CallMessagesConversationsAll.Name:

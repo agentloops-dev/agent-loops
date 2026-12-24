@@ -937,6 +937,7 @@ export const ControlCapabilities: Readonly<Record<string, Capability>> = {
   "deploys/sync": Capability.deploysCopy1,
   "docs/listAll": Capability.docsAll1,
   "events/listAll": Capability.machinesAll1,
+  "events/log": Capability.eventsProject1,
   "forge/boardsAll": Capability.machinesAll1,
   "forge/executeProject": Capability.forgeProject1,
   "forge/listAll": Capability.machinesAll1,

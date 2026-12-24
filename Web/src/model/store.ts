@@ -531,7 +531,8 @@ export class Store extends Work {
    * The person's bus log (#4732): every machine's events, newest first, for the rows no host here
    * has. Null until read, and on a control plane too old for it. `filter` is what it was read for.
    */
-  readonly busLog = signal<{ events: BusEvent[]; next?: string; filter: EnvelopeFilter; at: number } | null>(null);
+  /** `events/log` (#10379): `older` are the ids of the envelopes from the old bus log, which the control plane still keeps for 90 days. */
+  readonly eventLog = signal<{ events: BusEvent[]; older: string[]; next?: string; filter: EnvelopeFilter; at: number } | null>(null);
 }
 
 export interface Store extends S0, S1, S2, S3, S4, S5, S6, S7, S8, S9, S10, S11, S12, S13 {}

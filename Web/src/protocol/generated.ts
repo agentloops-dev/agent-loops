@@ -6847,6 +6847,45 @@ export type EventGroup =
   | "dropbox"
   | "mac";
 
+/** One row of events/log (#10379): an event's envelope, and where it was read from. */
+export interface EventLogEntry {
+  event: BusEvent;
+  /**
+   * True when the envelope is from the old bus log (v1/bus/), which stays readable until the 90-day
+   * sweep ages it out (#10235). Absent for an event of the project event log.
+   */
+  older?: boolean;
+}
+
+/**
+ * events/log's answer (#10379): the project event log's events, and the old bus log's that are
+ * still kept, newest first by time. Envelope only: no data.
+ */
+export interface EventLogPage {
+  events: EventLogEntry[];
+  /** Where the next page back starts, as before; none when nothing older is left. */
+  next?: string;
+  /** Whether older events are on either log. */
+  hasMore: boolean;
+}
+
+/**
+ * events/log (#10379): a page of the events the caller may see, newest first, narrowed by the
+ * envelope's fields.
+ */
+export interface EventLogQuery {
+  /** The next of the page before: only events older than it. */
+  before?: string;
+  /** At most this many; 100 when absent, never more than 500. */
+  limit?: number;
+  /** Only events of this provider: github, jira, agents and so on. */
+  provider?: string;
+  /** Only events of this type, noun.verbed, or noun.* for every type of that noun. */
+  type?: string;
+  /** Only events on this topic, such as a project id; lower case. */
+  topic?: string;
+}
+
 /**
  * EventPattern (Model/EventPattern.swift), as its encode(to:) writes it (073): `filters` holds
  * every filter as one string, a list joined by `|` so an older build reads it as a value that never
@@ -22820,6 +22859,7 @@ export interface Methods {
   "events/cancelWait": { params: CancelWaitRequest; result: WaitingAgent[] };
   "events/list": { params: EventsListRequest; result: EventsPage };
   "events/listAll": { params: EventsListAllRequest; result: EventsListAll };
+  "events/log": { params: EventLogQuery; result: EventLogPage };
   "files/browse": { params: FilesBrowseRequest; result: DirectoryListing };
   "files/complete": { params: FileCompletionRequest; result: FileCompletions };
   "files/diagnostics": { params: FileDiagnosticsRequest; result: FileDiagnostics };
@@ -24078,6 +24118,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   EnvWriteRequest: { required: ["folder", "name"], optional: ["project", "value", "description"] },
   Event: { required: ["position", "name", "at", "count", "scope", "sentence", "details", "chainDepth", "consequences"], optional: ["lastAt", "publisher", "message", "actor", "specversion", "id", "type", "provider", "topic", "subject", "source", "time", "producer", "data"] },
   EventDraft: { required: ["name", "at", "scope", "sentence", "details", "chainDepth"], optional: ["message"] },
+  EventLogEntry: { required: ["event"], optional: ["older"] },
+  EventLogPage: { required: ["events", "hasMore"], optional: ["next"] },
+  EventLogQuery: { required: [], optional: ["before", "limit", "provider", "type", "topic"] },
   EventPattern: { required: ["name", "filters"], optional: ["anyOf", "provider", "topics", "subject", "debounce"] },
   EventPublisher: { required: ["agentID", "title"], optional: [] },
   EventRaiseRequest: { required: ["draft"], optional: ["consequences"] },
