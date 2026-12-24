@@ -84,7 +84,6 @@ func (s *Service) busLeaseCall(ctx context.Context, host string, p wire.BusLease
 		}
 	}
 	out := wire.BusLeased{Leases: []wire.BusProducerLease{}}
-	var standing []string
 	for _, poll := range p.Polls {
 		keep, keeps := p.Keep[poll]
 		var kept *string
@@ -96,9 +95,6 @@ func (s *Service) busLeaseCall(ctx context.Context, host string, p wire.BusLease
 			return wire.BusLeased{}, fail(storeUnavailable, "The lease could not be written: %v", err)
 		}
 		mine := l.Holder == host
-		if !mine {
-			standing = append(standing, poll)
-		}
 		lease := wire.BusProducerLease{Poll: poll, Holder: l.Holder, Mine: mine,
 			Until: l.Until.UTC().Format(time.RFC3339)}
 		if l.Kept != "" {
@@ -106,7 +102,6 @@ func (s *Service) busLeaseCall(ctx context.Context, host string, p wire.BusLease
 		}
 		out.Leases = append(out.Leases, lease)
 	}
-	s.busStandBy(host, p.Polls, standing, p.Release, now)
 	return out, nil
 }
 
@@ -160,42 +155,6 @@ func (s *Service) busLetGo(ctx context.Context, bus, host, poll string, now time
 		return err
 	}
 	return nil
-}
-
-// busStandBy keeps which polls host stands by on: those another machine holds. A poll it
-// holds, or lets go, it no longer stands by on.
-func (s *Service) busStandBy(host string, asked, standing, released []string, now time.Time) {
-	s.polls.mu.Lock()
-	defer s.polls.mu.Unlock()
-	if s.polls.standby == nil {
-		s.polls.standby = map[string]map[string]time.Time{}
-	}
-	mine := s.polls.standby[host]
-	if mine == nil {
-		mine = map[string]time.Time{}
-	}
-	for _, poll := range append(append([]string(nil), asked...), released...) {
-		delete(mine, poll)
-	}
-	for _, poll := range standing {
-		mine[poll] = now
-	}
-	for poll, at := range mine {
-		if now.Sub(at) > busStandbyFor {
-			delete(mine, poll)
-		}
-	}
-	if len(mine) == 0 {
-		delete(s.polls.standby, host)
-	} else {
-		s.polls.standby[host] = mine
-	}
-}
-
-// standsBy is whether host stands by on poll now. With s.polls.mu held.
-func (b *projectPolls) standsBy(host, poll string, now time.Time) bool {
-	at, ok := b.standby[host][poll]
-	return ok && now.Sub(at) <= busStandbyFor
 }
 
 // sweepBusLeases deletes at most most lease files that ended more than busLeaseKept ago.

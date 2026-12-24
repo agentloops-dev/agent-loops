@@ -6,42 +6,14 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
-
-// busDeliveries is what each host was told on bus/deliver.
-type busDeliveries struct {
-	mu  sync.Mutex
-	got map[string][]wire.BusDelivery
-}
-
-func (b *busDeliveries) told(host, method string, params json.RawMessage) {
-	if method != wire.NotifyBusDeliver.Name {
-		return
-	}
-	var d wire.BusDelivery
-	if json.Unmarshal(params, &d) != nil {
-		return
-	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.got == nil {
-		b.got = map[string][]wire.BusDelivery{}
-	}
-	b.got[host] = append(b.got[host], d)
-}
-
-func (b *busDeliveries) of(host string) []wire.BusDelivery {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return append([]wire.BusDelivery(nil), b.got[host]...)
-}
 
 func prMerged(n int) wire.BusEvent {
 	subject := wire.Ref{Provider: "github", Type: "pr", Topic: "alexec/agents", ID: strconv.Itoa(n)}
@@ -66,103 +38,6 @@ func busSay[T any](t *testing.T, p *plane, host, method string, params any) T {
 }
 
 func str(s string) *string { return &s }
-
-// #4729: two machines publish the same event; it goes on the bus once, a machine that
-// stands by on its poll is told once, and the same event published again (a restart) is
-// not told again as new.
-func TestBusDropsACopyAndDeliversOnce(t *testing.T) {
-	t.Parallel()
-	mem := store.NewMemory()
-	p := startPlane(t, mem, controllink.NewPrivateKey())
-	var told busDeliveries
-	p.told = told.told
-	a, b, c := p.host("MAC-A").member.Host, p.host("LINUX-B").member.Host, p.host("MAC-C").member.Host
-	p.waitFor(func() bool { return p.s.router.Holds(a) && p.s.router.Holds(b) && p.s.router.Holds(c) }, "the machines held")
-	const poll = "0123456789abcdef0123456789abcdef"
-	leaseOf(t, p, a, []string{poll})
-	leaseOf(t, p, c, []string{poll})
-
-	e := prMerged(4702)
-	e.Poll = str(poll)
-	first := busSay[wire.BusPublished](t, p, a, wire.CallBusPublish.Name, wire.BusPublish{Events: []wire.BusEvent{e}})
-	p.waitFor(func() bool { return len(told.of(c)) >= 1 }, "C told")
-	// A copy of the id is dropped and counted.
-	e.Poll = nil
-	second := busSay[wire.BusPublished](t, p, b, wire.CallBusPublish.Name, wire.BusPublish{Events: []wire.BusEvent{e}})
-	again := busSay[wire.BusPublished](t, p, a, wire.CallBusPublish.Name, wire.BusPublish{Events: []wire.BusEvent{e}})
-	if first != (wire.BusPublished{Kept: 1}) || second != (wire.BusPublished{Dropped: 1}) || again != (wire.BusPublished{Dropped: 1}) {
-		t.Fatalf("%+v %+v %+v", first, second, again)
-	}
-	time.Sleep(200 * time.Millisecond)
-	got := told.of(c)
-	if len(got) != 1 || got[0].Event.ID != e.ID {
-		t.Fatalf("C was told %+v", got)
-	}
-	// The machine that published it has it, and is not told it.
-	if len(told.of(a)) != 0 || len(told.of(b)) != 0 {
-		t.Fatalf("A %+v, B %+v", told.of(a), told.of(b))
-	}
-	if p.s.bus.kept.Load() != 1 || p.s.bus.dropped.Load() != 2 || p.s.bus.delivered.Load() != 1 {
-		t.Fatalf("kept %d, dropped %d, delivered %d", p.s.bus.kept.Load(), p.s.bus.dropped.Load(), p.s.bus.delivered.Load())
-	}
-	// The bus log has it, envelope only.
-	keys, _ := mem.List(context.Background(), busPrefix)
-	if len(keys) < 2 {
-		t.Fatalf("the bus has %v", keys)
-	}
-	// An event with no poll goes to no machine: no subscription takes it (#10380).
-	busSay[wire.BusPublished](t, p, a, wire.CallBusPublish.Name, wire.BusPublish{Events: []wire.BusEvent{prMerged(4703)}})
-	time.Sleep(200 * time.Millisecond)
-	if len(told.of(c)) != 1 {
-		t.Fatalf("C was told %+v", told.of(c))
-	}
-}
-
-// #4729: an event published at one copy reaches a machine another copy holds that stands
-// by on its poll.
-func TestBusDeliversAcrossCopies(t *testing.T) {
-	t.Parallel()
-	a, b := twoCopies(t)
-	var told busDeliveries
-	b.told = told.told
-	publisher := a.host("MAC-A").member.Host
-	consumer := b.host("MAC-B").member.Host
-	b.waitFor(func() bool { return b.s.router.Holds(consumer) }, "B holding the consumer")
-	const poll = "0123456789abcdef0123456789abcdef"
-	leaseOf(t, a, publisher, []string{poll})
-	leaseOf(t, b, consumer, []string{poll})
-	one, two := prMerged(1), prMerged(2)
-	one.Poll, two.Poll = str(poll), str(poll)
-	busSay[wire.BusPublished](t, a, publisher, wire.CallBusPublish.Name, wire.BusPublish{Events: []wire.BusEvent{two, one}})
-	b.waitFor(func() bool { return len(told.of(consumer)) >= 2 }, "the consumer told")
-	if got := told.of(consumer); len(got) != 2 {
-		t.Fatalf("%+v", got)
-	}
-	// The other copy dedupes against the same store.
-	if got := busSay[wire.BusPublished](t, b, consumer, wire.CallBusPublish.Name,
-		wire.BusPublish{Events: []wire.BusEvent{prMerged(1)}}); got.Dropped != 1 {
-		t.Fatalf("%+v", got)
-	}
-}
-
-func TestBusRefusesWhatIsNotAnEnvelope(t *testing.T) {
-	t.Parallel()
-	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	host := p.host("MAC-A").member.Host
-	bad := prMerged(1)
-	bad.Type = "pr.closed"
-	for _, e := range []wire.BusEvent{bad, {Specversion: "0.3", ID: "x@y", Type: "y", Provider: "p"}} {
-		raw, _ := json.Marshal(wire.BusPublish{Events: []wire.BusEvent{e}})
-		if _, err := p.s.methods.HostSaid(host, wire.CallBusPublish.Name, raw); err == nil {
-			t.Fatalf("took %+v", e)
-		}
-	}
-	many := make([]wire.BusEvent, busPublishMost+1)
-	raw, _ := json.Marshal(wire.BusPublish{Events: many})
-	if _, err := p.s.methods.HostSaid(host, wire.CallBusPublish.Name, raw); err == nil {
-		t.Fatal("took too many")
-	}
-}
 
 func TestBusMatches(t *testing.T) {
 	t.Parallel()
@@ -197,7 +72,9 @@ func TestSweepBusKeepsTheNewest(t *testing.T) {
 	host := p.host("MAC-A").member.Host
 	events := []wire.BusEvent{prMerged(1), prMerged(2), prMerged(3), prMerged(4)}
 	for _, e := range events {
-		busSay[wire.BusPublished](t, p, host, wire.CallBusPublish.Name, wire.BusPublish{Events: []wire.BusEvent{e}})
+		if _, err := p.s.busPublish(context.Background(), host, busTestPublish{Events: []wire.BusEvent{e}}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
 		time.Sleep(time.Millisecond)
 	}
 	n, err := sweepBus(ctx, mem, 2, 1)
@@ -212,8 +89,11 @@ func TestSweepBusKeepsTheNewest(t *testing.T) {
 	if len(keys) != 4 {
 		t.Fatalf("%v", keys)
 	}
-	got := busSay[wire.BusPublished](t, p, host, wire.CallBusPublish.Name, wire.BusPublish{Events: events})
-	if got != (wire.BusPublished{Kept: 2, Dropped: 2}) {
+	got, err := p.s.busPublish(ctx, host, busTestPublish{Events: events}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != (busTestPublished{Kept: 2, Dropped: 2}) {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -222,54 +102,6 @@ func TestSweepBusKeepsTheNewest(t *testing.T) {
 func sealedCopy(machine string, fill byte) wire.BusSealedData {
 	return wire.BusSealedData{Machine: machine, Sealed: wire.SealedEnvelope{
 		Encapsulated: bytes.Repeat([]byte{4}, busEncapsulatedBytes), Ciphertext: bytes.Repeat([]byte{fill}, 200)}}
-}
-
-// #4825: an event's sealed data is kept in the bus log, and each machine is given its own
-// copy only; a copy too large, or for no machine, is refused.
-func TestBusGivesEachMachineItsOwnSealedCopy(t *testing.T) {
-	t.Parallel()
-	mem := store.NewMemory()
-	p := startPlane(t, mem, controllink.NewPrivateKey())
-	var told busDeliveries
-	p.told = told.told
-	a, b, c := p.host("MAC-A").member.Host, p.host("LINUX-B").member.Host, p.host("MAC-C").member.Host
-	p.waitFor(func() bool { return p.s.router.Holds(a) && p.s.router.Holds(b) && p.s.router.Holds(c) }, "the machines held")
-	const poll = "0123456789abcdef0123456789abcdef"
-	leaseOf(t, p, a, []string{poll})
-	leaseOf(t, p, b, []string{poll})
-	leaseOf(t, p, c, []string{poll})
-	e := prMerged(9)
-	e.Poll = str(poll)
-	e.Sealed = []wire.BusSealedData{sealedCopy(b, 'b'), sealedCopy(c, 'c')}
-	busSay[wire.BusPublished](t, p, a, wire.CallBusPublish.Name, wire.BusPublish{Events: []wire.BusEvent{e}})
-	p.waitFor(func() bool { return len(told.of(b)) == 1 && len(told.of(c)) == 1 }, "B and C told")
-	for host, fill := range map[string]byte{b: 'b', c: 'c'} {
-		got := told.of(host)[0].Event.Sealed
-		if len(got) != 1 || got[0].Machine != host || got[0].Sealed.Ciphertext[0] != fill {
-			t.Fatalf("%s was given %+v", host, got)
-		}
-	}
-	keys, _ := mem.List(context.Background(), busPrefix+busOf(p.s.ownerOf(a))+"/log/")
-	if len(keys) != 1 {
-		t.Fatalf("the log has %v", keys)
-	}
-	body, _ := mem.Get(context.Background(), keys[0].Key)
-	var kept wire.BusEvent
-	if json.Unmarshal(body.Data, &kept) != nil || len(kept.Sealed) != 2 {
-		t.Fatalf("the log keeps %s", body.Data)
-	}
-
-	big := sealedCopy(b, 'b')
-	big.Sealed.Ciphertext = make([]byte, busSealedBytes+1)
-	twice := []wire.BusSealedData{sealedCopy(b, 'b'), sealedCopy(b, 'b')}
-	for name, sealed := range map[string][]wire.BusSealedData{"too large": {big}, "no machine": {sealedCopy("", 'x')}, "twice": twice} {
-		bad := prMerged(10)
-		bad.Sealed = sealed
-		raw, _ := json.Marshal(wire.BusPublish{Events: []wire.BusEvent{bad}})
-		if _, err := p.s.methods.HostSaid(a, wire.CallBusPublish.Name, raw); err == nil {
-			t.Fatalf("took a copy %s", name)
-		}
-	}
 }
 
 // #4732: bus/log is the caller's bus, newest first, narrowed by provider, type and topic,
@@ -285,7 +117,7 @@ func TestBusLogPagesNewestFirstAndNarrows(t *testing.T) {
 	sealed := prMerged(1)
 	sealed.Sealed = []wire.BusSealedData{sealedCopy(a, 'a')}
 	for i, e := range []wire.BusEvent{sealed, jira, prMerged(2), prMerged(3)} {
-		if _, err := p.s.busPublish(ctx, a, wire.BusPublish{Events: []wire.BusEvent{e}}, at.Add(time.Duration(i)*time.Second)); err != nil {
+		if _, err := p.s.busPublish(ctx, a, busTestPublish{Events: []wire.BusEvent{e}}, at.Add(time.Duration(i)*time.Second)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -327,4 +159,37 @@ func TestBusLogPagesNewestFirstAndNarrows(t *testing.T) {
 	if other, _ := p.s.busLog(ctx, "someone-else", wire.BusLogQuery{}); len(other.Events) != 0 {
 		t.Fatalf("someone else reads %+v", other)
 	}
+}
+
+// busTestPublish and busPublish seed the bus log: the old bus/publish is gone (#10420), but
+// stored v1/bus/ records stay readable through bus/log until the sweep ages them out.
+type busTestPublished struct{ Kept, Dropped int }
+
+type busTestPublish struct{ Events []wire.BusEvent }
+
+func (s *Service) busPublish(ctx context.Context, host string, p busTestPublish, now time.Time) (busTestPublished, error) {
+	bus := busOf(s.ownerOf(host))
+	out := busTestPublished{}
+	for i := range p.Events {
+		e := &p.Events[i]
+		hash := busIDHash(e.ID)
+		logKey := busLogKey(bus, now, hash)
+		mark, err := records.Encode(map[string]any{"id": e.ID, "log": logKey, "at": records.At(now)})
+		if err != nil {
+			return out, err
+		}
+		if _, err := s.cfg.Store.Put(ctx, busIDKey(bus, hash), mark, store.Absent); err != nil {
+			if store.IsConflict(err) {
+				out.Dropped++
+				continue
+			}
+			return out, err
+		}
+		body, _ := json.Marshal(*e)
+		if _, err := s.cfg.Store.Put(ctx, logKey, body, store.Always); err != nil {
+			return out, err
+		}
+		out.Kept++
+	}
+	return out, nil
 }

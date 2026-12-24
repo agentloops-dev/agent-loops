@@ -450,21 +450,12 @@ Every machine puts the events it records on its person's bus, on the control pla
 spec `specs/4724-event-bus/spec.md`, "The bus"). The Mac download runs the same code on the
 Mac's own control plane.
 
-- **Publish.** About a second after a poll that the machine holds makes a new event, it sends
-  the envelope (`bus/publish`; other events stay in its own log since #10380; at most 100 at a time): the id, type, provider, topic, subject, source,
-  time and producer. Never the details, and never `data` in clear: the control plane reads
-  only refs, names and times.
-- **Sealed data (#4825).** The machine seals `data` (at most 256 KB) with HPKE to each other
-  machine of its person's lock, to the sealing key the lock names, with its own signature
-  inside (`sealed` on `BusEvent`). The control plane keeps the copies in the bus log, gives
-  each machine its own copy only, and opens none; it cannot make one up, as a machine takes
-  data only signed by a machine of its lock. A machine opens its copy and records it as the
-  event's `data`. A machine that joined after the event, a machine with no lock, and data
-  over 256 KB get the envelope only.
-- **Dedupe.** The control plane keeps the first copy of each `id` and drops a later one,
-  from any machine, with a create-if-absent write in its store, so several copies of the
-  control plane agree. It counts what it drops (`agents_control_bus_events_total`, by
-  `result`: `kept`, `dropped`, `delivered`).
+- **No publish (#10420).** A machine no longer sends events to the bus: `bus/publish`,
+  `bus/deliver`, `bus/want`, `bus/wanted`, the sealed copies of `data` (#4825) and
+  `events.relay/1` are gone. Events of a project's connectors go through the project routes
+  (`bus/project/lease`, `bus/project/polls`, `bus/project/commit`) and the project event
+  log. A poll a machine holds for a subscription of its own is made on that machine alone; no
+  other machine stands by on it. The stored envelopes, with their sealed copies, stay readable.
 - **The bus log** is the last 100,000 envelopes (with their sealed data) of each person's bus,
   at most 1 GiB and 90 days of them, for dedupe and the Events page; the hourly sweep deletes
   the older ones, and removing the person deletes them all (#6671). A person's client
@@ -480,35 +471,12 @@ Mac's own control plane.
   out. Each entry from the old bus log is marked `older`, and the web page says "old log" on
   its row. Nothing is dropped: an envelope in `v1/bus/` shows until the sweep deletes it. It
   has the same narrowing, page size and `next` as `bus/log`, and gives no data.
-- **Deliver.** A new event of a poll goes at once (`bus/deliver`) to each other machine of the
-  person that stands by on that poll (producer leases, below). That machine records it in its
-  own log once (an id it already has is dropped) and never publishes it again. There is no
-  `bus/subscribe` (#10380): a machine no longer says its subscriptions, and a call from an old
-  machine fails. A wait or a workflow trigger on a project's topic hears its events through
-  the project event log (`bus/project/subscribe`).
-- **Producer leases (#4731).** Only one of a person's machines polls each server's poll: a
-  folder's project, the server's name, the event and its filters, hashed (`poll` on the
-  envelope), so the same on every machine. Before each poll the machine asks for the poll's
-  lease, or renews it (`bus/lease`); the lease lasts 5 minutes from the last renewal. The
-  holder polls; another machine stands by: it does not poll, and the control plane delivers
-  it each event of that poll, which it records as its own subscription's, so its waits wake.
-  The holder lets its leases go when its Mac goes to sleep, a subscription ends or stops, or
-  agentsd stops, so another machine takes over at its next poll (10 seconds to 5 minutes);
-  one that goes offline loses them after 5 minutes. A machine that takes over polls from
-  now: what happened in between is missed. A folder with no project, or a control plane
-  without `events.leases/1`, has no lease. Until the bus carries `data` (#4825), only a
-  subscription that waits alone hold stands by: one that a workflow or Archive when merged
-  holds needs the event's data, so it always polls, and takes the lease when it is free.
-- **Wanted polls (#8311).** A machine whose server cannot poll there, as it wants a sign-in
-  (a cloud machine with no GitHub sign-in), does not stop a wait at once. When only waits
-  hold the subscription, it lets its lease go and asks the control plane for another machine
-  to make the poll (`bus/want`), every 30 seconds. It stands by on the poll and never takes
-  its lease. The control plane tells the person's other machines what is wanted
-  (`bus/wanted`); a machine with a folder of the same project and a server of the same name
-  polls it, and its events wake the wait as for any stand-by. When no machine holds the poll
-  for 5 asks in a row (about 2.5 minutes), the wait ends: "no other machine of yours polls
-  it". Every 10 asks the machine tries a poll of its own again. A control plane without
-  `events.relay/1` has no wants. Spec: `specs/8311-forge-events-on-every-machine/spec.md`.
+- **No `bus/subscribe` (#10380).** A machine no longer says its subscriptions, and a call from
+  an old machine fails. A wait or a workflow trigger on a project's topic hears its events
+  through the project event log (`bus/project/subscribe`).
+- **Machine lease (#9032).** `bus/lease` (`events.leases/1`) is left for one use: the machine
+  lifecycle watcher takes the lease of its poll, so one machine of the person watches. It
+  goes when that watcher moves off it. A lease lasts 5 minutes from its last renewal.
 - **Best effort.** Usually once, sometimes never, rarely twice. There is no resend and no
   backfill: an event sent while the control link is down is not sent later, and a machine
   that is not connected misses what is delivered meanwhile. A consumer treats an event as

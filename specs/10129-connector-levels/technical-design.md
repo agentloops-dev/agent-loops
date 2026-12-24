@@ -436,6 +436,12 @@ by on it (`bus/lease`, `bus/want`, `bus/publish`, `bus/deliver`). Its removal is
 Counts before cutover: subscriptions were never stored; an old machine's `bus/subscribe` now
 fails and the machine logs it. No record was deleted.
 
+Progress (#10420, 2026-12-24): `bus/publish`, `bus/deliver`, `bus/want`, `bus/wanted`, the poll
+standby, the sealed copies and `events.relay/1` are removed. A subscription's poll is made on
+the machine that holds it; a project's polls use `bus/project/lease`. `bus/lease` and
+`events.leases/1` stay for one user, the machine lifecycle watcher, until it moves off them.
+Stored `v1/bus/` records, leases and ids are untouched and stay readable through `bus/log`.
+
 Order: (1) move the project waits, poll leases and wanted polls off `eventBus` (#10378); (2) move
 the Events page to the project event log on the Mac, the web and the Remote (#10379); (3) after
 #10236 retires user workflow triggers (#10380), remove the publisher, dispatcher and the
