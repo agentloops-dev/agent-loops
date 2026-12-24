@@ -106,10 +106,9 @@ struct MainWindowArtifactsPage: View {
     private var list: some View {
         let items = rows.values.map { row in
             let artifact = row.artifact
-            let name = model.projectWindowName(.project(row.project.id)) ?? row.project.id
             return PaperListPageRow(id: artifact.ref, name: artifact.name, kind: artifact.kind.capitalized,
                                     state: (artifact.heads?.count ?? 0) > 1 ? "Competing versions" : "Published",
-                                    projects: [name])
+                                    projects: [])
         }.sorted {
             let order = $0.name.localizedStandardCompare($1.name)
             return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
@@ -121,6 +120,7 @@ struct MainWindowArtifactsPage: View {
             PaperListPage(title: LocalizedStringKey(Self.title), findPrompt: "Find artifacts",
                           addTitle: "Publish Artifact…",
                           addHelp: publishProject == nil ? "Select a project to publish an artifact." : nil,
+                          showsProject: false,
                           emptyMessage: emptyMessage,
                           noMatchesMessage: reading || !pending.isEmpty || !failures.isEmpty ? "" : "No artifacts match.",
                           rows: items, find: $find, open: { opened = rows[$0] },

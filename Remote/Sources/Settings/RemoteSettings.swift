@@ -18,10 +18,11 @@ struct RemoteSettings: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Paper.Space.xl) {
                     you
-                    thisApp
                     agents
                     machines
+                    thisApp
                     controlPlane
+                    forget
                 }
                 .padding(.horizontal, Paper.Space.page)
                 .padding(.vertical, Paper.Space.l)
@@ -85,16 +86,32 @@ struct RemoteSettings: View {
                 ComponentGalleryView().navigationBarTitleDisplayMode(.inline)
             }
             #endif
-            // The docs site (#1327), as the Mac's Help ▸ Agents Help.
-            PaperSettingsRow("Help", help: "The docs, in the browser.") {
-                Link(destination: HelpSite.url) {
-                    Image(icon: "arrow.up.right.square")
-                        .frame(minWidth: Paper.Size.hit, minHeight: Paper.Size.hit)
-                        .contentShape(Rectangle())
+            // The docs site (#1327), as the Mac's Help ▸ Agents Help: a one-line row (#10372).
+            Link(destination: HelpSite.url) {
+                HStack(spacing: Paper.Space.m) {
+                    Image(icon: "bubble.left")
+                        .foregroundStyle(Paper.secondary)
+                        .accessibilityHidden(true)
+                    Text("Help").appText(.supporting).foregroundStyle(Paper.ink)
+                    Spacer(minLength: 0)
+                    Image(icon: "arrow.up.right")
+                        .appText(.fine)
+                        .foregroundStyle(Paper.tertiary)
+                        .accessibilityHidden(true)
                 }
-                .accessibilityLabel("Open Help")
+                .padding(.horizontal, Paper.Space.m)
+                .padding(.vertical, Paper.Space.s)
+                .frame(minHeight: Paper.SettingsRow.height)
+                .contentShape(Rectangle())
             }
-            if UIDevice.current.userInterfaceIdiom == .phone, !model.needsPairing {
+            .accessibilityLabel("Help, opens the docs in the browser")
+        }
+    }
+
+    /// Forget This iPhone… in a group of its own at the end (#10372).
+    @ViewBuilder private var forget: some View {
+        if UIDevice.current.userInterfaceIdiom == .phone, !model.needsPairing {
+            PaperSettingsSection("This \(UIDevice.current.model)") {
                 ForgetThisDeviceRow(inSettings: true)
             }
         }
@@ -137,7 +154,7 @@ struct RemoteSettings: View {
         LastUpdateTimeline(read: model.lastReadAt ?? .distantPast) { now in
             let row = RemoteSettingsWords.controlPlane(reach: model.controlPlaneReach, connected: model.isConnected,
                                                        needsPairing: model.needsPairing, read: model.lastReadAt, now: now)
-            PaperSettingsSection(SettingsScope.controlPlane.title) {
+            PaperSettingsSection("Connection") {
                 // The failed state as the row's (a field note under it), but Try Again stays
                 // pressable: the row's own failed state turns its control off.
                 VStack(alignment: .leading, spacing: 0) {
