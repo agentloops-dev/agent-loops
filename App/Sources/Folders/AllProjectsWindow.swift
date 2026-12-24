@@ -89,6 +89,8 @@ struct AllProjectsWindow: View {
     @State private var artifactFind = ""
     @State private var machineFind = ""
     @State private var machine: MachineRef?
+    /// The Machines sub-entry picked in the sidebar (#10402): Needs you or a machine group.
+    @State private var machineSub: String?
     @State private var connectorFind = ""
     /// A project's Connectors page, opened from a row of Connectors (#10014).
     @State private var connectorFolder: FolderKey?
@@ -172,7 +174,7 @@ struct AllProjectsWindow: View {
     /// The columns, the toolbar and the window's environment.
     private var framed: some View {
         NavigationSplitView {
-            AllProjectsSidebarList(pick: $windowState.pick, groups: groups, query: query, newSession: newSession)
+            AllProjectsSidebarList(pick: $windowState.pick, machineSub: $machineSub, groups: groups, query: query, newSession: newSession)
                 .searchable(text: $query, placement: .sidebar, prompt: Text("Search"))
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 380)
         } detail: {
@@ -293,7 +295,7 @@ struct AllProjectsWindow: View {
     private var windowTitle: String {
         if pick == .messages { return MessagesList.title }
         if case .work = pick { return MainWindowWork.title }
-        if pick == .allMachines { return machine.map(model.hosts.label) ?? "Machines" }
+        if pick == .allMachines { return "Machines" }
         if pick == .projectConnectorsStatus { return MainWindowConnectors.title }
         if pick == .allWorkflows { return MainWindowWorkflows.title }
         if pick == .spending { return MainWindowReports.title }
@@ -327,7 +329,7 @@ struct AllProjectsWindow: View {
         } else if pick == .allWorkflows {
             MainWindowWorkflowsPage(filter: activeFilter, find: $workflowFind, opened: $workflow) { pick = .session($0) }
         } else if pick == .allMachines {
-            MainWindowMachines(filter: activeFilter, find: $machineFind, machine: $machine)
+            MainWindowMachines(filter: activeFilter, find: $machineFind, machine: $machine, sub: machineSub)
         } else if pick == .spending {
             MainWindowReportsPage(filter: activeFilter, tab: $reportsTab)
         } else if pick == .allArtifacts {
@@ -529,6 +531,9 @@ private struct AllProjectsMessagesPage: View {
 private struct AllProjectsSidebarList: View {
     @Environment(AppModel.self) private var model
     @Binding var pick: SidebarItem?
+    @Binding var machineSub: String?
+    /// The person's machine groups, for Machines' sub-entries (#10402).
+    @State private var machineGroups: [SidebarSubEntry] = []
     /// Every project in the main window, one in a project window (#10010).
     let groups: [SidebarProjects.Group]
     let query: String
@@ -593,13 +598,11 @@ private struct AllProjectsSidebarList: View {
             }
             .listRowInsets(EdgeInsets())
             .tag(SidebarItem.allWorkflows)
-            PaperRow("Machines") {
-                PaperRowIcon(icon: "server.rack")
-            } trailing: {
-                EmptyView()
+            pageRow("Machines", icon: "server.rack", tag: .allMachines,
+                    subEntries: [SidebarSubEntry(id: MainWindowMachines.needsYouEntry, title: "Needs you")] + machineGroups) { entry in
+                machineSub = machineSub == entry.id ? nil : entry.id
+                pick = .allMachines
             }
-            .listRowInsets(EdgeInsets())
-            .tag(SidebarItem.allMachines)
             // One row for Reports (#10016): its tabs are on its page, so the tag names Cost, the first.
             PaperRow(MainWindowReports.title) {
                 PaperRowIcon(icon: "chart.bar")
@@ -659,6 +662,12 @@ private struct AllProjectsSidebarList: View {
                 await model.refreshEndedConnections(folders: connectorsFolders)
                 try? await Task.sleep(for: .seconds(300))
             }
+        }
+        .task(id: model.controlRequests == nil) {
+            guard let control = model.controlRequests,
+                  let listed = try? await control.call(DaemonAPI.Method.machineGroupsList, DaemonAPI.MachineGroupListQuery(),
+                                                       returning: [DaemonAPI.MachineGroupSummary].self) else { return }
+            machineGroups = listed.map { SidebarSubEntry(id: $0.group.id, title: $0.group.name) }
         }
         .scrollContentBackground(.hidden)
         .background(Paper.sidebar)
