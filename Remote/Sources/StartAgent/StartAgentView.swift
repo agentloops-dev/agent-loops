@@ -123,13 +123,29 @@ struct StartAgentView: View {
                     }
                 }
             }
-            // The mark (#987, #10056) in the space left, last, so with the keyboard up on an iPhone
-            // it is what gives way.
+            // New session asks where it runs, then the work (#10358, problem 14): the prompt below is the work.
             Section {
-                Huddle()
-                    .frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
+                LabeledContent("Project") { RemoteStartProjectPill(folder: key, canMove: sceneFolder == nil) }
+                if sceneFolder == nil {
+                    LabeledContent("Machine") { RemoteStartMachinePill(folder: key) }
+                }
+                LabeledContent("Runtime") {
+                    ChoiceChips {
+                        focused = false
+                        showingMore = true
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                LabeledContent("Worktree") { worktreeChip }
+            } header: {
+                Text("Where it runs")
+            } footer: {
+                Text("Then say what it should do.")
             }
+            .menuStyle(.button)
+            .buttonStyle(.plain) // design-token-ignore button-style: StartChip draws the placement labels.
+            .disabled(model.isStarting || hostOff)
+            .paperListRow()
         }
         .paperForm()
         .navigationTitle("New Session")
@@ -251,14 +267,6 @@ struct StartAgentView: View {
 
                 HStack(spacing: Paper.Space.xs) {
                     AttachButton(attachments: $attachments, refusal: $attachNote)
-                    placement
-                    ChoiceChips {
-                        focused = false
-                        showingMore = true
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .layoutPriority(1)
-                    .disabled(model.isStarting || hostOff)
                     DictateButton(dictation: dictation, begin: beginDictation, send: send, borderless: true)
                         .disabled(model.isStarting)
                     VoiceModeButton(agentID: nil, vocabulary: { seeds }, send: sendSpoken, borderless: true)
@@ -306,20 +314,13 @@ struct StartAgentView: View {
         model.costCentres?.chargeName(project: model.autoMachineProject(key), labels: [])
     }
 
-    private var placement: some View {
+    private var worktreeChip: some View {
         let folders = ReachWords.offered(project: model.startFolders, cwd: folder, reached: [])
-        return PromptPillRow {
-            RemoteStartProjectPill(folder: key, canMove: sceneFolder == nil)
-            if sceneFolder == nil { RemoteStartMachinePill(folder: key) }
-            // Reach is in the Worktree menu (#10093), in a folder that is not a repository too.
-            StartWorktreeChip(reach: folders.isEmpty ? nil : ReachWords.pillTitle(folders: folders.count, servers: 0)) {
-                focused = false
-                showingReach = true
-            }
+        // Reach is in the Worktree menu (#10093), in a folder that is not a repository too.
+        return StartWorktreeChip(reach: folders.isEmpty ? nil : ReachWords.pillTitle(folders: folders.count, servers: 0)) {
+            focused = false
+            showingReach = true
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain) // design-token-ignore button-style: StartChip draws the placement labels.
-        .disabled(model.isStarting || hostOff)
     }
 
     private var workAndCharge: some View {
