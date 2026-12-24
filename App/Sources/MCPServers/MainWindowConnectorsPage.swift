@@ -41,29 +41,58 @@ struct MainWindowConnectorsPage: View {
     }
 }
 
+/// The sidebar's sub-entries of Connectors and the filter they set (#10400). The filter is kept per
+/// window under one key, so the sidebar and the page read the same one.
+enum ConnectorsFilter {
+    static let key = "allProjectsWindow.connectorFilter"
+    static let needsYou = "needs"
+    static let needsYouTitle = "Needs you"
+
+    /// Needs you, when any connector does, then one entry for each kind.
+    static func subEntries(_ rows: [MainWindowConnectors.Row]) -> [SidebarSubEntry] {
+        var entries = rows.contains(where: \.needsYou) ? [SidebarSubEntry(id: needsYou, title: needsYouTitle)] : []
+        entries += Set(rows.map(\.kind)).sorted().map { SidebarSubEntry(id: "kind:" + $0, title: $0) }
+        return entries
+    }
+
+    static func apply(_ filter: String, to rows: [MainWindowConnectors.Row]) -> [MainWindowConnectors.Row] {
+        switch filter {
+        case "": rows
+        case needsYou: rows.filter(\.needsYou)
+        default: rows.filter { "kind:" + $0.kind == filter }
+        }
+    }
+}
+
+extension AppModel {
+    /// Every project's connectors, or the filtered project's, as the Connectors page and its sidebar
+    /// entries read them.
+    func connectorRows(filter: ProjectWindowKey?) -> [MainWindowConnectors.Row] {
+        let projects = allProjectGroups.map { group in
+            let folder = SidebarProjects.connectorsFolder(group) { !hostUnreachable($0) }.key
+            return MainWindowConnectors.Project(
+                key: ProjectWindowKey(group.main),
+                name: projectWindowName(ProjectWindowKey(group.main)) ?? group.main.name,
+                folder: folder, servers: work.mcpServers(in: folder), ended: endedConnections.inFolders[folder])
+        }
+        return MainWindowConnectors.rows(projects, filter: filter)
+    }
+}
+
 private struct MainWindowConnectorList: View {
     @Environment(AppModel.self) private var model
     let filter: ProjectWindowKey?
     @Binding var find: String
     let open: (FolderKey) -> Void
     let add: (FolderKey) -> Void
+    @SceneStorage(ConnectorsFilter.key) private var kindFilter = ""
+    @State private var selection: String?
     @State private var problem: String?
     @State private var retry = 0
 
     /// Each project's Connectors folder: on this Mac when it has one, as a project window reads it.
     private var folders: [DaemonAPI.FolderSummary] {
         model.allProjectGroups.map { SidebarProjects.connectorsFolder($0) { !model.hostUnreachable($0) } }
-    }
-
-    private var projects: [MainWindowConnectors.Project] {
-        model.allProjectGroups.map { group in
-            let folder = SidebarProjects.connectorsFolder(group) { !model.hostUnreachable($0) }.key
-            return MainWindowConnectors.Project(
-                key: ProjectWindowKey(group.main),
-                name: model.projectWindowName(ProjectWindowKey(group.main)) ?? group.main.name,
-                folder: folder, servers: model.work.mcpServers(in: folder),
-                ended: model.endedConnections.inFolders[folder])
-        }
     }
 
     /// The folder + adds to: the filtered project's, when it is on this Mac (the catalogue writes this
@@ -75,30 +104,38 @@ private struct MainWindowConnectorList: View {
     }
 
     var body: some View {
-        let filterName = filter.flatMap { model.projectWindowName($0) }
-        let connectors = MainWindowConnectors.rows(projects, filter: filter)
-        let rows = connectors.map {
-            PaperListPageRow(id: $0.id, name: $0.name, kind: $0.kind, state: $0.state, projects: $0.projects)
+        let query = find.trimmingCharacters(in: .whitespacesAndNewlines)
+        let connectors = ConnectorsFilter.apply(kindFilter, to: model.connectorRows(filter: filter)).filter {
+            query.isEmpty || [$0.name, $0.kind, $0.projects.joined(separator: " ")].contains { $0.localizedStandardContains(query) }
+        }
+        let rows = connectors.map { row in
+            MailListRow(id: row.id, dot: row.failing ? .failure : row.needsYou ? .attention : nil, name: row.name,
+                        trailing: row.state, line2: ([row.kind] + row.projects).joined(separator: " \u{00B7} "),
+                        preview: row.line)
         }
         let byID = Dictionary(connectors.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        VStack(spacing: 0) {
-            if let problem {
-                PaneBanner(tone: .failure, "Could not read connectors.", detail: problem) {
-                    Button(WorkLook.tryAgain) { retry += 1 }
-                }
+        MailListPage(rows: rows, problem: problem.map { "Could not read connectors. \($0)" },
+                     isReading: !model.firstListDrawn,
+                     emptyTitle: "No connectors", emptyLine: "Connectors give a project's agents their tools.",
+                     selection: $selection) { id in
+            if let row = byID[id] { ConnectorDetail(row: row, open: open) }
+        }
+        .toolbar {
+            ToolbarItem {
+                TextField("Find connectors", text: $find).textFieldStyle(.roundedBorder).frame(width: 132)
             }
-            PaperListPage(title: LocalizedStringKey(MainWindowConnectors.title), findPrompt: "Find connectors",
-                          addTitle: LocalizedStringKey(MainWindowConnectors.addConnector),
-                          addHelp: addFolder != nil ? nil
-                              : LocalizedStringKey(filter == nil ? MainWindowConnectors.pickProjectToAdd
-                                                                 : MainWindowConnectors.addOnItsMac),
-                          emptyMessage: filterName.map { LocalizedStringKey("No connectors in \($0).") }
-                              ?? "No connectors.",
-                          noMatchesMessage: filterName.map { LocalizedStringKey("No connectors match in \($0).") }
-                              ?? "No connectors match.",
-                          rows: rows, find: $find,
-                          open: { id in if let folder = byID[id]?.folders.first { open(folder) } },
-                          add: addFolder.map { folder in { add(folder) } })
+            .paperToolbarBackground()
+            ToolbarItem {
+                Button { addFolder.map(add) } label: {
+                    Label { Text(MainWindowConnectors.addConnector) } icon: { Image(toolbarIcon: "plus") }
+                }
+                .paperToolbarButton()
+                .help(Text(addFolder != nil ? LocalizedStringKey(MainWindowConnectors.addConnector)
+                           : LocalizedStringKey(filter == nil ? MainWindowConnectors.pickProjectToAdd
+                                                              : MainWindowConnectors.addOnItsMac)))
+                .disabled(addFolder == nil)
+            }
+            .paperToolbarBackground()
         }
         .task(id: ReadKey(folders: folders.map(\.key), connected: model.isConnected, retry: retry)) {
             await read()
@@ -121,5 +158,48 @@ private struct MainWindowConnectorList: View {
         guard !Task.isCancelled else { return }
         problem = problems.first
         await model.refreshEndedConnections(folders: folders)
+    }
+}
+
+/// One connector in the detail column (#10400): a sign-in banner when it needs one, the projects
+/// that use it, and its tools. Sign In… and Edit… open the project's Connectors page, where those are done.
+private struct ConnectorDetail: View {
+    let row: MainWindowConnectors.Row
+    let open: (FolderKey) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Paper.Space.m) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.name).appText(.title)
+                    Text(row.kind).foregroundStyle(Paper.secondary)
+                    Text(row.state).foregroundStyle(Paper.secondary)
+                }
+                if row.state == MainWindowConnectors.signInAgain {
+                    PaneBanner(tone: .failure, row.line) {
+                        Button("Sign In\u{2026}") { edit() }
+                    }
+                } else if row.needsYou {
+                    PaneBanner(tone: .failure, row.line)
+                }
+                section("Used by") {
+                    ForEach(row.projects, id: \.self) { Text($0) }
+                }
+                Button("Edit\u{2026}") { edit() }
+            }
+            .padding(Paper.Space.m)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func edit() {
+        if let folder = row.folders.first { open(folder) }
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: Paper.Space.xs) {
+            Text(title).appText(.supporting).fontWeight(.semibold).foregroundStyle(Paper.secondary)
+            content()
+        }
     }
 }

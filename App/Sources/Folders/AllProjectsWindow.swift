@@ -540,6 +540,8 @@ private struct AllProjectsSidebarList: View {
         get { Set(openPagesRaw.split(separator: "\n").map(String.init)) }
         nonmutating set { openPagesRaw = newValue.sorted().joined(separator: "\n") }
     }
+    /// The Connectors sub-entry that filters its page (#10400); the page reads the same key.
+    @SceneStorage(ConnectorsFilter.key) private var connectorFilter = ""
     /// Group by (#10374): kept by this client, not by one window.
     @State private var grouping = SessionGroupingStore.window
 
@@ -577,14 +579,12 @@ private struct AllProjectsSidebarList: View {
             .help(MainWindowWork.help)
             .listRowInsets(EdgeInsets())
             .tag(SidebarItem.work(.next))
-            // Every project's connectors on the list page pattern (#10014).
-            PaperRow(MainWindowConnectors.title) {
-                PaperRowIcon(icon: "bolt.horizontal.circle")
-            } trailing: {
-                EmptyView()
+            // Every project's connectors on the list page pattern (#10014); its sub-entries filter it (#10400).
+            pageRow(MainWindowConnectors.title, icon: "bolt.horizontal.circle", tag: .projectConnectorsStatus,
+                    subEntries: ConnectorsFilter.subEntries(model.connectorRows(filter: nil))) { entry in
+                connectorFilter = connectorFilter == entry.id ? "" : entry.id
+                pick = .projectConnectorsStatus
             }
-            .listRowInsets(EdgeInsets())
-            .tag(SidebarItem.projectConnectorsStatus)
             // Every project's workflows on the list page pattern (#10015).
             PaperRow(MainWindowWorkflows.title) {
                 PaperRowIcon(icon: "flowchart")
@@ -667,6 +667,8 @@ private struct AllProjectsSidebarList: View {
         .paperRowMatch(query)
         .paperRowDots()
         .background { SidebarHighlightOff() }
+        // The Connectors filter ends when another page opens (#10400).
+        .onChange(of: pick) { _, item in if item != .projectConnectorsStatus { connectorFilter = "" } }
     }
 
     /// A page row that folds (#10397): the row, then its sub-entries while it is unfolded. A page
