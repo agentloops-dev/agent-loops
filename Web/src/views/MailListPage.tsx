@@ -3,6 +3,7 @@
 // and an empty state. A dot marks a row: blue for unread or new, orange for what needs you.
 import type { ComponentChildren } from "preact";
 import { MessageBanner } from "./MessageKinds";
+import { holdForMenu, isMenuKey, openContextMenu, type MenuItem } from "./ContextMenu";
 
 export type MailRow = {
   id: string;
@@ -13,11 +14,13 @@ export type MailRow = {
   preview: string;
   /** "unread": blue, unread or new. "needs": orange, needs you. */
   dot?: "unread" | "needs" | undefined;
+  /** The row's right-click menu: a right click, the menu key or a finger held on it. */
+  menu?: (() => MenuItem[]) | undefined;
 };
 
 export const dotWords = { unread: "Unread", needs: "Needs you" } as const;
 
-export function MailListPage({ title, toolbar, rows, selected, select, detail, reading = false, problem, emptyTitle, emptyLine, nothingPicked, hasDetail }: {
+export function MailListPage({ title, toolbar, rows, selected, select, detail, reading = false, problem, emptyTitle, emptyLine, nothingPicked, hasDetail, header, footer }: {
   title: string;
   /** Above the rows: the page's own controls (its filters). */
   toolbar?: ComponentChildren;
@@ -36,6 +39,10 @@ export function MailListPage({ title, toolbar, rows, selected, select, detail, r
   nothingPicked?: string;
   /** The narrow screen shows the detail and not the list: by default when a row is picked. */
   hasDetail?: boolean;
+  /** Above the rows, in the list column (Work ▸ Next's Autopilot card). */
+  header?: ComponentChildren;
+  /** After the rows, in the list column (Work's Load more). */
+  footer?: ComponentChildren;
 }) {
   // One toolbar over both columns, outside what scrolls (#10457).
   return (
@@ -43,6 +50,7 @@ export function MailListPage({ title, toolbar, rows, selected, select, detail, r
     {toolbar}
     <div class={`mail-page${hasDetail ?? selected !== undefined ? " has-detail" : ""}`}>
       <div class="mail-list" role="region" aria-label={title} aria-busy={reading}>
+        {header}
         {problem && <MessageBanner tone="failure" name="banner">{problem}</MessageBanner>}
         {reading ? (
           <div class="mail-rows" aria-hidden="true">
@@ -55,7 +63,12 @@ export function MailListPage({ title, toolbar, rows, selected, select, detail, r
             {rows.map((r) => (
               <li key={r.id}>
                 <button type="button" class={`mail-row${r.id === selected ? " chosen" : ""}${r.dot ? " has-dot" : ""}`}
-                  aria-current={r.id === selected} aria-description={r.dot ? dotWords[r.dot] : undefined} onClick={() => select(r.id)}>
+                  aria-current={r.id === selected} aria-description={r.dot ? dotWords[r.dot] : undefined} onClick={() => select(r.id)}
+                  {...r.menu ? {
+                    onContextMenu: (e: MouseEvent) => openContextMenu(e, r.menu!()),
+                    onKeyDown: (e: KeyboardEvent) => { if (isMenuKey(e)) openContextMenu(e, r.menu!()); },
+                    ...holdForMenu(r.menu),
+                  } : {}}>
                   <span class={`mail-dot${r.dot ? ` ${r.dot}` : ""}`} aria-hidden="true" />
                   <span class="mail-name">{r.name}</span>
                   <span class="mail-trailing">{r.trailing}</span>
@@ -66,6 +79,7 @@ export function MailListPage({ title, toolbar, rows, selected, select, detail, r
             ))}
           </ul>
         )}
+        {footer}
       </div>
       <div class="mail-detail">
         {selected !== undefined && !reading ? detail : <div class="mail-empty"><p>{nothingPicked ?? ""}</p></div>}

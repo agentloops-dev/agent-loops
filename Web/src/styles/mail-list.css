@@ -37,3 +37,5 @@
 .scroll > .activity-body:has(> :is(.mail-page, .mail-frame)) { flex: 1; min-height: 0; max-width: none; padding: 0; display: flex; flex-direction: column; }
 .mail-toolbar { flex: none; padding: 8px 12px; border-bottom: 1px solid var(--paper-rule); }
 .mail-detail > .messages-page { padding: 8px 12px; }
+/* A one-page section's page is its only column: `.with-sidebar .chat` would put it in the second, off to the right. */
+.columns.sub-app.one-page > .chat { grid-area: 1 / 1; }

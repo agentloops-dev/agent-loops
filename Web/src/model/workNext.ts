@@ -52,7 +52,6 @@ export function itemNumber(ref: string): string {
   return hash >= 0 ? `#${ref.slice(hash + 1)}` : ref.slice(ref.lastIndexOf(":") + 1);
 }
 
-export const onHoldTitle = "On hold";
 export const openLead = "Open lead";
 export const leadHelp = "Open the epic's lead session";
 /** A running row's link to its lane (#10154). */
@@ -61,7 +60,6 @@ export const sessionHelp = "Open the session Autopilot started for this issue";
 export const noMachine = "No machine reads a forge";
 export const noProjectTitle = "No project reads a forge";
 export const noProject = "Add a folder whose repo is on a forge, and its ready work shows here.";
-export const placeHelp = "Its place in the order: on hold last, then priority, the milestone’s due date and the oldest";
 
 /** The line under Next's title (wireframes v2, #8276). */
 export const pageLine = "The ready issues Autopilot works on, in the order it starts a lane for each, and why each one waits.";
