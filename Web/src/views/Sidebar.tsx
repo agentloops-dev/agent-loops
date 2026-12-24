@@ -33,6 +33,9 @@ import { prefetchOnHover } from "./hoverPrefetch";
 import { canMoveOn, openInNewTab, priorityItems, RenameInput, runSessionAction, sessionActions, startedBy } from "./SessionMenu";
 import { spokenPlace, treeRows, type TreeRow } from "../model/tree";
 import { WorkflowRow } from "./WorkflowRow";
+import { FoldEntry } from "./FoldEntry";
+import { pageRoute, workTabPages } from "../model/nav";
+import { reportTabOf, reportTabs } from "../model/reportTabs";
 import { RequestRow } from "./RequestRow";
 import { ApprovalRow, FailedWorkflowRow } from "./Approval";
 import { approvalID, failedRuns, opensItsSubject } from "../model/approvals";
@@ -182,12 +185,16 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
               value={search.value} onInput={(e) => (search.value = (e.currentTarget as HTMLInputElement).value)} />
           </div>
           {entry("messages-square", "Messages", workPage("messages"), () => go({ nav: "work", section: "messages" }))}
-          {entry("square-check", "Work", here === "work" && !workPage("messages") && !workPage("docs") && !workPage("artifacts"), () => go({ nav: "work" }))}
+          <FoldEntry id="work" icon="square-check" title="Work" on={here === "work" && !workPage("messages") && !workPage("docs") && !workPage("artifacts")}
+            open={() => go({ nav: "work" })} current={r.section ?? "next"}
+            subs={workTabPages().map((p) => ({ id: p.id, title: p.title, go: () => go(pageRoute("work", p)) }))} />
           {entry("plug", "Connectors", !!r.mcp, connectors && !linkDown
             ? () => go({ host: connectors.host.id, folder: connectors.folder.folder.folder, mcp: true }) : undefined)}
           {entry("workflow", "Workflows", here === "workflows", () => go({ nav: "workflows" }))}
           {entry("server", "Machines", here === "machines", () => go({ nav: "machines" }))}
-          {entry("chart-column", "Reports", here === "reports", () => go({ nav: "reports" }))}
+          <FoldEntry id="reports" icon="chart-column" title="Reports" on={here === "reports"} open={() => go({ nav: "reports" })}
+            current={reportTabOf(r.section ?? "spend")}
+            subs={reportTabs.map(([id, title]) => ({ id, title, go: () => go({ nav: "reports", section: id }) }))} />
           {/* The web has Docs where the Mac has Artifacts: its page today (#10250); a later slice changes it. */}
           {entry("package", "Artifacts", workPage("artifacts"), () => go({ nav: "work", section: "artifacts" }))}
           <hr class="sidebar-rule" />
