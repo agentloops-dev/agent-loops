@@ -114,6 +114,8 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     var helpTime: String?
     /// The icon and help for a quiet session row's pull requests.
     var pullRequest: SessionPulls.Mark?
+    /// An editor drawn in place of the title (#10461): a rename keeps the row and its dot.
+    var titleEditor: AnyView?
 
     @Environment(\.paperRowSelected) private var isSelected
     @Environment(\.paperRowDropTarget) private var isDropTarget
@@ -136,8 +138,9 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
          isUnread: Bool = false, level: Int = 0, size: PaperRowSize = .list,
          availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
          trailingWords: String? = nil, detailSince: Date? = nil, placeOnDetail: Bool = false, titleLines: Int = 1,
-         dot: RowDot? = nil, helpTime: String? = nil, pullRequest: SessionPulls.Mark? = nil,
+         dot: RowDot? = nil, helpTime: String? = nil, pullRequest: SessionPulls.Mark? = nil, titleEditor: AnyView? = nil,
          @ViewBuilder lead: () -> Lead, @ViewBuilder trailing: () -> Trailing, @ViewBuilder footer: () -> Footer) {
+        self.titleEditor = titleEditor
         self.dot = dot
         self.helpTime = helpTime
         self.pullRequest = pullRequest
@@ -206,7 +209,8 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
             }
         }
         .help(helpTag)
-        .accessibilityElement(children: .ignore)
+        // While a title is edited its field must stay reachable, to VoiceOver too (#10461).
+        .accessibilityElement(children: titleEditor == nil ? .ignore : .contain)
         .accessibilityLabel(accessibilityWords)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -221,13 +225,17 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
             if isIconRow {
                 leadMark.environment(\.paperRowIconGrey, true)
             }
-            PaperRowMatch.title(title, words: matchWords)
-                .appText(.supporting)
-                .fontWeight(isUnread ? .semibold : .regular)
-                .foregroundStyle(isGone ? Paper.secondary : Paper.ink)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .layoutPriority(0)
+            if let titleEditor {
+                titleEditor.appText(.supporting).layoutPriority(0)
+            } else {
+                PaperRowMatch.title(title, words: matchWords)
+                    .appText(.supporting)
+                    .fontWeight(isUnread ? .semibold : .regular)
+                    .foregroundStyle(isGone ? Paper.secondary : Paper.ink)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .layoutPriority(0)
+            }
             Spacer(minLength: 0)
             if isQuiet {
                 if isHovered {
@@ -263,12 +271,16 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
             VStack(alignment: .leading, spacing: isReading ? Paper.Space.xs : 2) {
                 HStack(spacing: Paper.Space.s) {
                     PaperRowTitleLine(placeShare: 0.4, wrapsTitle: titleLines > 1) {
+                        if let titleEditor {
+                            titleEditor.appText(isReading ? .reading : .supporting)
+                        } else {
                         PaperRowMatch.title(title, words: matchWords)
                             .appText(isReading ? .reading : .supporting)
                             .fontWeight(isUnread ? .semibold : .regular)
                             .foregroundStyle(availability == .available ? Paper.ink : Paper.secondary)
                             .lineLimit(titleLines)
                             .truncationMode(.tail)
+                        }
                         if let place, !placeOnDetail {
                             Text(place)
                                 .appText(.fine)
@@ -430,12 +442,13 @@ extension PaperRow where Footer == EmptyView {
          isUnread: Bool = false, level: Int = 0, size: PaperRowSize = .list,
          availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
          trailingWords: String? = nil, detailSince: Date? = nil, placeOnDetail: Bool = false, dot: RowDot? = nil,
-         helpTime: String? = nil, pullRequest: SessionPulls.Mark? = nil,
+         helpTime: String? = nil, pullRequest: SessionPulls.Mark? = nil, titleEditor: AnyView? = nil,
          @ViewBuilder lead: () -> Lead, @ViewBuilder trailing: () -> Trailing) {
         self.init(title, place: place, detail: detail, marks: marks, isUnread: isUnread, level: level, size: size,
                   availability: availability, state: state, startsWithState: startsWithState,
                   trailingWords: trailingWords, detailSince: detailSince, placeOnDetail: placeOnDetail, dot: dot,
-                  helpTime: helpTime, pullRequest: pullRequest, lead: lead, trailing: trailing, footer: { EmptyView() })
+                  helpTime: helpTime, pullRequest: pullRequest, titleEditor: titleEditor,
+                  lead: lead, trailing: trailing, footer: { EmptyView() })
     }
 }
 

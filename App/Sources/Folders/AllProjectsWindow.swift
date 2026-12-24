@@ -47,7 +47,7 @@ final class AllProjectsWindowState {
         case .machine(let host):
             machineAsked = host
             pick = .allMachines
-        case .session, .messages, .work, .allMachines, .projectConnectorsStatus, .allWorkflows, .spending, .allArtifacts:
+        case .session, .messages, .work, .allMachines, .projectConnectorsStatus, .allWorkflows, .spending, .allArtifacts, .needsYouPage:
             pick = item
         default:
             break
@@ -107,6 +107,9 @@ struct AllProjectsWindow: View {
     @State private var webHolders = WebHolders()
     @State private var states = SidebarStates()
     @State private var windowState: AllProjectsWindowState
+    /// The pages the sidebar went to, for the toolbar's Back and Forward on a Mail page (#10457).
+    @State private var pageHistory = LineageHistory<SidebarItem>()
+    @State private var refreshes = 0
 
     /// The main window takes the app's requests, which the menu bar sets; a project window has its own.
     init(locked: ProjectWindowKey? = nil, requests: WindowRequests? = nil) {
@@ -203,6 +206,7 @@ struct AllProjectsWindow: View {
         .environment(frame)
         .environment(states)
         .environment(requests)
+        .environment(\.mailRefreshes, refreshes)
         .tint(Paper.accent)
         // A file a chat links to is on its host. A session's link picks it here.
         .environment(\.openURL, OpenURLAction { url in
@@ -220,6 +224,9 @@ struct AllProjectsWindow: View {
     private func following(_ content: some View) -> some View {
         content
         .onAppear(perform: restored)
+        .onChange(of: pick, initial: true) { _, pick in
+            if let pick, pageHistory.current != pick { pageHistory.go(pick) }
+        }
         .onChange(of: pick) { _, pick in
             if case .session(let id)? = pick { storedPick = id.uuidString } else { storedPick = "" }
         }
@@ -299,6 +306,7 @@ struct AllProjectsWindow: View {
     }
 
     private var windowTitle: String {
+        if pick == .needsYouPage { return MainWindowNeedsYou.title }
         if pick == .messages { return MessagesList.title }
         if case .work = pick { return MainWindowWork.title }
         if pick == .allMachines { return "Machines" }
@@ -309,10 +317,25 @@ struct AllProjectsWindow: View {
         return agent?.title ?? filterName
     }
 
+    /// Back and Forward are the window's on a Mail page; Work's page has its own history.
+    private var pageHasHistory: Bool {
+        switch pick {
+        case .messages, .projectConnectorsStatus, .allWorkflows, .allMachines, .spending, .allArtifacts: true
+        default: false
+        }
+    }
+
+    private var pageRefreshes: Bool {
+        switch pick {
+        case .projectConnectorsStatus, .allWorkflows, .allMachines, .allArtifacts: true
+        default: false
+        }
+    }
+
     /// Whether the pick is a page that the project filter serves, not a session.
     private var isPage: Bool {
         switch pick {
-        case .messages, .work, .projectConnectorsStatus, .allWorkflows, .allMachines, .spending, .allArtifacts: true
+        case .needsYouPage, .messages, .work, .projectConnectorsStatus, .allWorkflows, .allMachines, .spending, .allArtifacts: true
         default: false
         }
     }
@@ -326,6 +349,8 @@ struct AllProjectsWindow: View {
                 Button(ProjectMenus.newProject) { Task { await model.newProject() } }
                     .buttonStyle(.paperProminent)
             }
+        } else if pick == .needsYouPage {
+            MainWindowNeedsYouPage(filter: activeFilter, groups: model.allProjectGroups) { pick = .session($0) }
         } else if pick == .messages {
             AllProjectsMessagesPage(filter: activeFilter).id(activeFilter)
         } else if case .work = pick {
@@ -432,6 +457,28 @@ struct AllProjectsWindow: View {
                 .disabled(locked != nil)
                 .help(locked == nil ? "Filter pages by project" : "This window shows \(filterName) only")
             }
+        }
+        if pageHasHistory, pageHistory.canGoBack || pageHistory.canGoForward {
+            ToolbarItemGroup(placement: .navigation) {
+                Button { pageHistory.back(); pick = pageHistory.current } label: { Image(toolbarIcon: "chevron.left") }
+                    .disabled(!pageHistory.canGoBack)
+                    .help("Back")
+                    .accessibilityLabel("Back")
+                    .paperToolbarButton()
+                Button { pageHistory.forward(); pick = pageHistory.current } label: { Image(toolbarIcon: "chevron.right") }
+                    .disabled(!pageHistory.canGoForward)
+                    .help("Forward")
+                    .accessibilityLabel("Forward")
+                    .paperToolbarButton()
+            }
+            .paperToolbarBackground()
+        }
+        // Refresh (⌘R) for the Mail pages whose own toolbar has none: Messages and Work have theirs.
+        if pageRefreshes {
+            ToolbarItem(placement: .primaryAction) {
+                WorkRefreshButton { refreshes += 1; Task { await model.refreshWorkflows() } }
+            }
+            .paperToolbarBackground()
         }
         if let agent, chat != nil {
             ToolbarItemGroup {
@@ -578,9 +625,13 @@ private struct AllProjectsSidebarList: View {
             .paperRowButton()
             .listRowInsets(EdgeInsets())
             .selectionDisabled()
-            // What the person answers for their machines and account (a device joining the
-            // machine lock, a sign-in, a secret offer), only while there is one (#10019).
-            AccountCards()
+            // Every ask that waits on the person, with its count, only while there is one (#10430).
+            // The machine and account cards that were here are on this page now.
+            if let waiting = MainWindowNeedsYou.badge(model.needsYouRows(groups: groups)) {
+                NeedsYouSidebarRow(count: waiting)
+                    .listRowInsets(EdgeInsets())
+                    .tag(SidebarItem.needsYouPage)
+            }
             // The page rows, Messages first (#10011, epic #10005).
             pageRow(MessagesList.title, icon: "bubble.left.and.bubble.right", tag: .messages, subEntries: [],
                     unread: messages?.rows.contains(where: \.isUnread) == true)

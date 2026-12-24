@@ -56,6 +56,7 @@ extension AppModel {
 }
 
 private struct MainWindowConnectorList: View {
+    @Environment(\.mailRefreshes) private var refreshes
     @Environment(AppModel.self) private var model
     let filter: ProjectWindowKey?
     @Binding var find: String
@@ -112,7 +113,7 @@ private struct MainWindowConnectorList: View {
             }
             .paperToolbarBackground()
         }
-        .task(id: ReadKey(folders: folders.map(\.key), connected: model.isConnected, retry: retry)) {
+        .task(id: ReadKey(folders: folders.map(\.key), connected: model.isConnected, retry: retry, refreshes: refreshes)) {
             await read()
         }
     }
@@ -121,6 +122,7 @@ private struct MainWindowConnectorList: View {
         let folders: [FolderKey]
         let connected: Bool
         let retry: Int
+        let refreshes: Int
     }
 
     /// Each machine's connectors once, and the connections that ended, as a project window reads them.

@@ -42,7 +42,7 @@ ones every Mac app has.
 | Up Arrow, Down Arrow | In an empty prompt | Brings back the prompts you sent before, one at a time. See [Send a prompt while an agent is working](../how-to/send-while-an-agent-works.md). |
 | Option-Command-B | **Session ▸ Branch** | Starts a new agent from this conversation so far. |
 | Command-J | **Go ▸ Next Needing Attention** | Opens the next session under **Needs you**, then the next unread finished session. |
-| Command-1 to Command-7 | **View ▸ Messages**, **Work**, **Connectors**, **Workflows**, **Machines**, **Reports**, **Artifacts** | Opens that page of the sidebar. |
+| Command-1 to Command-8 | **View ▸ Needs you**, **Messages**, **Work**, **Connectors**, **Workflows**, **Machines**, **Reports**, **Artifacts** | Opens that page of the sidebar. |
 | Option-Command-0 | **View ▸ Show Inspector** or **Hide Inspector** | Opens or closes the sidebar beside the conversation. |
 | Option-Command-1 to Option-Command-8 | **View ▸ Files**, **Changes**, **Terminal**, **Browser**, **Exchanged**, **Background**, **Simulator**, **Agent Browser** | Opens that pane of the sidebar. While a permission or question card is up, these yield to the card's answers. |
 | Command-+, Command-- | **View ▸ Zoom In**, **Zoom Out** | Makes the text of the Markdown page in front larger or smaller. |

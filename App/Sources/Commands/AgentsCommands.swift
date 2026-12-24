@@ -140,9 +140,9 @@ struct AgentsCommands: Commands {
         return model.projectGroup(project)?.main
     }
 
-    /// The sidebar's pages, in its order (#10019): ⌘1 to ⌘7.
+    /// The sidebar's pages, in its order (#10019): ⌘1 to ⌘8, Needs you first (#10430).
     private var pages: [(title: String, item: SidebarItem)] {
-        [(MessagesList.title, .messages), (MainWindowWork.title, .work(.next)),
+        [(MainWindowNeedsYou.title, .needsYouPage), (MessagesList.title, .messages), (MainWindowWork.title, .work(.next)),
          (MainWindowConnectors.title, .projectConnectorsStatus), (MainWindowWorkflows.title, .allWorkflows),
          ("Machines", .allMachines), (MainWindowReports.title, .spending), (MainWindowArtifactsPage.title, .allArtifacts)]
     }
@@ -232,7 +232,7 @@ struct AgentsCommands: Commands {
                 ForEach(SessionGrouping.allCases) { Text($0.title).tag($0) }
             }
             Divider()
-            // The sidebar's pages (#10019), ⌘1–⌘7 in its order, as the rail's sections had them (#8740).
+            // The sidebar's pages (#10019), ⌘1–⌘8 in its order, as the rail's sections had them (#8740).
             ForEach(Array(pages.enumerated()), id: \.offset) { index, page in
                 Button(page.title) { show(page.item) }
                     .keyboardShortcut(MenuKeys.page(at: index))
