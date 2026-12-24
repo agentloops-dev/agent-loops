@@ -16,25 +16,26 @@ struct SidebarPageRow: View {
     @Binding var isOpen: Bool
 
     var body: some View {
-        PaperRow(title) {
-            HStack(spacing: Paper.Space.xs) {
-                Group {
-                    if hasSubEntries {
-                        Button { isOpen.toggle() } label: {
-                            Image(icon: "chevron.right").foregroundStyle(Paper.tertiary)
-                                .rotationEffect(.degrees(isOpen ? 90 : 0))
-                        }
-                        .buttonStyle(.plain) // design-token-ignore button-style: a bare chevron with no chrome, as a disclosure draws it
-                        .accessibilityLabel(isOpen ? "Fold \(title)" : "Unfold \(title)")
-                    } else {
-                        Color.clear
+        // The chevron sits beside the row: PaperRow's lead is one 16 pt mark and would clip it.
+        HStack(spacing: 0) {
+            Group {
+                if hasSubEntries {
+                    Button { isOpen.toggle() } label: {
+                        Image(icon: "chevron.right").foregroundStyle(Paper.tertiary)
+                            .rotationEffect(.degrees(isOpen ? 90 : 0))
                     }
+                    .buttonStyle(.plain) // design-token-ignore button-style: a bare chevron with no chrome, as a disclosure draws it
+                    .accessibilityLabel(isOpen ? "Fold \(title)" : "Unfold \(title)")
+                } else {
+                    Color.clear
                 }
-                .frame(width: 14, height: 16)
-                PaperRowIcon(icon: icon)
             }
-        } trailing: {
-            EmptyView()
+            .frame(width: 14, height: 16)
+            PaperRow(title) {
+                PaperRowIcon(icon: icon)
+            } trailing: {
+                EmptyView()
+            }
         }
     }
 }

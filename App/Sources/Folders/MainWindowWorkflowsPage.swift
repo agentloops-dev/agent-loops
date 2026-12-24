@@ -1,8 +1,8 @@
 import AgentsKitCore
 import SwiftUI
 
-/// Workflows in the new main window (#10015, epic #10005): every project's workflows on the list
-/// page pattern, under the toolbar's project filter. A row opens the workflow's page, with Back;
+/// Workflows in the new main window (#10015, #10401): every project's workflows in the Mail layout,
+/// under the toolbar's project filter. A row shows the workflow's page beside the list;
 /// + New Workflow… opens Project Settings ▸ Workflows for the filtered project, as a project
 /// window's + does.
 struct MainWindowWorkflowsPage: View {
@@ -45,27 +45,35 @@ struct MainWindowWorkflowsPage: View {
         return folder.host == .mac ? folder : nil
     }
 
+    /// The sidebar's sub-entry that is open (#10401): "" is every workflow. The sidebar sets it.
+    @SceneStorage("allProjectsWindow.workflowShow") private var show = ""
+
     var body: some View {
-        Group {
-            if let opened {
-                WorkflowPage(workflowID: opened.workflowID)
-                    .paperGround()
-                    .environment(\.windowFolder, opened.folder)
-                    .environment(\.windowOpen, WindowOpener(owner: owner, open: open))
-                    .toolbar {
-                        ToolbarItem(placement: .navigation) {
-                            Button("Back to Workflows", toolbarIcon: "chevron.left") { self.opened = nil }
-                                .paperToolbarButton()
-                                .help("Back to Workflows")
-                        }
-                        .paperToolbarBackground()
+        list
+            .toolbar {
+                ToolbarItem {
+                    TextField("Find workflows", text: $find)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 132)
+                }
+                .paperToolbarBackground()
+                ToolbarItem {
+                    Button { requests.projectSettings = .workflows } label: {
+                        Label { Text(MainWindowWorkflows.newWorkflow) } icon: { Image(toolbarIcon: "plus") }
                     }
-            } else {
-                list
+                    .paperToolbarButton()
+                    .help(Text(addHelp))
+                    .disabled(addFolder == nil)
+                }
+                .paperToolbarBackground()
             }
-        }
-        // Edit File… on a workflow's page, and + New Workflow…: Project Settings of its folder.
-        .settingsSheets(requests, folder: opened?.folder ?? addFolder)
+            // Edit File… on a workflow's page, and + New Workflow…: Project Settings of its folder.
+            .settingsSheets(requests, folder: opened?.folder ?? addFolder)
+    }
+
+    private var addHelp: LocalizedStringKey {
+        addFolder != nil ? LocalizedStringKey(MainWindowWorkflows.newWorkflow)
+            : LocalizedStringKey(filter == nil ? MainWindowWorkflows.pickProjectToAdd : MainWindowWorkflows.addOnItsMac)
     }
 
     /// What the workflow's page opens: back to the list, another workflow, or a session.
@@ -81,23 +89,30 @@ struct MainWindowWorkflowsPage: View {
     private var list: some View {
         let projects = self.projects
         let yours = WorkflowsSectionList.user(projects.map(\.folder)) { model.work.workflows(in: $0.folder) }
-        let workflows = MainWindowWorkflows.rows(projects, yours: yours, filter: filter)
-        let rows = workflows.map {
-            PaperListPageRow(id: $0.id, name: $0.name, kind: $0.kind, state: $0.state, projects: $0.project.map { [$0] } ?? [])
+        let query = find.trimmingCharacters(in: .whitespaces)
+        let workflows = MainWindowWorkflows.rows(projects, yours: yours, filter: filter).filter {
+            MainWindowWorkflows.matches($0, show)
+                && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query))
         }
-        let byID = Dictionary(workflows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let rows = workflows.map { row in
+            MailListRow(id: Opened(folder: row.folder, workflowID: row.workflowID),
+                        dot: row.failed ? .failure : nil, name: row.name,
+                        trailing: MainWindowWorkflows.trailing(row),
+                        line2: [row.kind, row.project ?? "Yours"].joined(separator: " \u{00B7} "),
+                        preview: row.result)
+        }
         let filterName = filter.flatMap { model.projectWindowName($0) }
-        return PaperListPage(
-            title: LocalizedStringKey(MainWindowWorkflows.title), findPrompt: "Find workflows",
-            addTitle: LocalizedStringKey(MainWindowWorkflows.newWorkflow),
-            addHelp: addFolder != nil ? nil
-                : LocalizedStringKey(filter == nil ? MainWindowWorkflows.pickProjectToAdd : MainWindowWorkflows.addOnItsMac),
-            emptyMessage: filterName.map { LocalizedStringKey("No workflows in \($0).") } ?? "No workflows.",
-            noMatchesMessage: filterName.map { LocalizedStringKey("No workflows match in \($0).") } ?? "No workflows match.",
-            rows: rows, find: $find,
-            open: { id in
-                if let row = byID[id] { opened = Opened(folder: row.folder, workflowID: row.workflowID) }
-            },
-            add: addFolder.map { _ in { requests.projectSettings = .workflows } })
+        return MailListPage(
+            rows: rows, isReading: !model.firstListDrawn,
+            emptyTitle: filterName.map { "No workflows in \($0)" } ?? "No workflows",
+            emptyLine: show.isEmpty ? "A workflow is a file in a project's folder." : "None match this list.",
+            selection: $opened
+        ) { opened in
+            WorkflowPage(workflowID: opened.workflowID)
+                .id(opened)
+                .paperGround()
+                .environment(\.windowFolder, opened.folder)
+                .environment(\.windowOpen, WindowOpener(owner: owner, open: open))
+        }
     }
 }

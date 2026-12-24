@@ -61,4 +61,26 @@ struct MainWindowWorkflowsTests {
         #expect(Set(rows.map(\.id)).count == 2)
         #expect(rows.map(\.project) == ["A", "B"])
     }
+
+    /// The Mail layout's sub-entries (#10401): Failed, Running, Turned off and Yours.
+    @Test func subEntriesPickFailedRunningOffAndYours() {
+        var failed = flow("broken", in: harborFolder)
+        failed.lastOutcome = .refused(.agentUnavailable, at: Date(), repeats: 1)
+        var held = flow("held", in: harborFolder)
+        held.lastOutcome = .refused(.queued, at: Date(), repeats: 1)
+        var running = flow("busy", in: harborFolder)
+        running.isRunning = true
+        let off = flow("sleeping", in: harborFolder, enabled: false)
+        let yours = WorkflowsSectionList.Group(title: WorkflowsSectionList.userTitle, folder: harborFolder,
+                                               rows: [flow("standup", in: harborFolder, scope: "user")])
+        let rows = MainWindowWorkflows.rows([MainWindowWorkflows.Project(
+            key: .project("p"), name: "P", folder: harborFolder, workflows: [failed, held, running, off])],
+            yours: yours, filter: nil)
+        func names(_ entry: String) -> [String] { rows.filter { MainWindowWorkflows.matches($0, entry) }.map(\.name) }
+        #expect(names("failed") == ["Broken"])
+        #expect(names("running") == ["Busy"])
+        #expect(names("off") == ["Sleeping"])
+        #expect(names("yours") == ["Standup"])
+        #expect(names("").count == 5)
+    }
 }

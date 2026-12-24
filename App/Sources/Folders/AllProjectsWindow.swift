@@ -540,6 +540,8 @@ private struct AllProjectsSidebarList: View {
         get { Set(openPagesRaw.split(separator: "\n").map(String.init)) }
         nonmutating set { openPagesRaw = newValue.sorted().joined(separator: "\n") }
     }
+    /// The Workflows sub-entry that is open (#10401); the page reads it.
+    @SceneStorage("allProjectsWindow.workflowShow") private var workflowShow = ""
     /// Group by (#10374): kept by this client, not by one window.
     @State private var grouping = SessionGroupingStore.window
 
@@ -586,13 +588,12 @@ private struct AllProjectsSidebarList: View {
             .listRowInsets(EdgeInsets())
             .tag(SidebarItem.projectConnectorsStatus)
             // Every project's workflows on the list page pattern (#10015).
-            PaperRow(MainWindowWorkflows.title) {
-                PaperRowIcon(icon: "flowchart")
-            } trailing: {
-                EmptyView()
+            pageRow(MainWindowWorkflows.title, icon: "flowchart", tag: .allWorkflows,
+                    subEntries: MainWindowWorkflows.subEntries.map { SidebarSubEntry(id: $0.id, title: $0.title) }) {
+                workflowShow = $0.id
+                pick = .allWorkflows
             }
-            .listRowInsets(EdgeInsets())
-            .tag(SidebarItem.allWorkflows)
+            .onChange(of: pick) { _, new in if new != .allWorkflows { workflowShow = "" } }
             PaperRow("Machines") {
                 PaperRowIcon(icon: "server.rack")
             } trailing: {
