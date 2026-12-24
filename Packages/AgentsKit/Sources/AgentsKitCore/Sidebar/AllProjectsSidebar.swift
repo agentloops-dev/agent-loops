@@ -11,6 +11,8 @@ public enum AllProjectsSidebar {
     public static let mainWindowItem = "Main Window"
     /// The first row of the sidebar: it opens New Session's form.
     public static let newSession = "New session"
+    /// The row under New session that opens the command menu, ⌘K (#10463).
+    public static let search = "Search"
     /// The detail with no session picked.
     public static let pickSession = "Pick a session"
     public static let pickSessionNote = "Pick a session in Pinned or Recent, or press New session."

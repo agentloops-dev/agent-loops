@@ -36,11 +36,11 @@ public struct MachineListChoice: Equatable, Sendable {
     public var group: String?
     /// Only the machines in this environment (#7972).
     public var environment: DaemonAPI.MachineEnvironment?
-    public var sort: Sort = .name
+    public var sort: Sort = .lastSeen
 
     public init(search: String = "", state: String? = nil, provider: String? = nil, os: String? = nil,
                 arch: String? = nil, version: String? = nil, labels: [String] = [], group: String? = nil,
-                environment: DaemonAPI.MachineEnvironment? = nil, sort: Sort = .name) {
+                environment: DaemonAPI.MachineEnvironment? = nil, sort: Sort = .lastSeen) {
         self.search = search
         self.state = state
         self.provider = provider
@@ -159,6 +159,17 @@ public struct MachineListChoice: Equatable, Sendable {
         return counts
     }
 
+    /// The machines newest first (#10462): the one seen last on top, an online one counting as now; ties by
+    /// name as a person counts, then id. A machine with no time goes last, by name.
+    public static func newestFirst(_ machines: [DaemonAPI.ControlMachine]) -> [DaemonAPI.ControlMachine] {
+        machines.sorted { a, b in
+            let (x, y) = (a.lastSeen ?? .distantPast, b.lastSeen ?? .distantPast)
+            if x != y { return x > y }
+            let order = a.name.localizedStandardCompare(b.name)
+            return order != .orderedSame ? order == .orderedAscending : a.id.rawValue < b.id.rawValue
+        }
+    }
+
     /// A plain array filtered and sorted as `machines/list` would, for a control plane before `machines/2`.
     public func filtered(_ all: [DaemonAPI.ControlMachine]) -> [DaemonAPI.ControlMachine] {
         let words = words.lowercased()
@@ -181,6 +192,7 @@ public struct MachineListChoice: Equatable, Sendable {
             case .name, .lastSeen: machine.name
             }
         }
+        if sort == .lastSeen { return Self.newestFirst(rows) }
         return rows.sorted {
             let left = key($0)
             let right = key($1)

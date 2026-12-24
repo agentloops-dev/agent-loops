@@ -28,7 +28,7 @@ struct WorkReleaseLookTests {
         #expect(WorkList.Kind.release.sorts == [.newest, .cost])
         #expect(WorkList.Kind.release.defaultSort == .newest)
         #expect(WorkList.Kind.issue.defaultSort == .priority)
-        #expect(WorkList.Kind.pr.defaultSort == .updated)
+        #expect(WorkList.Kind.pr.defaultSort == .priority)
     }
 
     @Test func latestAndPreviousAreByRepo() {

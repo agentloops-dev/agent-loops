@@ -380,6 +380,9 @@ public extension DaemonAPI {
         /// that counted it: `HostRowNotes` keeps the newest. Nil from an older control plane.
         public var seq: Int?
         public var seqFrom: String?
+        /// When it was last seen (#10462): now while online, else when it went away; nil for one never
+        /// heard of, and from an older control plane. Machines are listed by it, newest first.
+        public var lastSeen: Date?
 
         /// The labels a person set: all of them but the provider's.
         public var ownLabels: [String] {

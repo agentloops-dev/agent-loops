@@ -52,10 +52,10 @@ import { statusHelp, useUserScopeStatus } from "./StatusSecrets";
 import { MailListPage, type MailRow } from "./MailListPage";
 import { WorkflowPage } from "./WorkflowPage";
 import { workflowDot } from "../model/rowDot";
-import { byName, findRows, listEmptyWords } from "../model/listPage";
+import { findRows, listEmptyWords } from "../model/listPage";
 import { inProject } from "../model/projectPick";
 import { orderedFolders } from "../model/sidebar";
-import { newWorkflowPrompt, workflowKind, workflowListedLive, workflowState } from "../model/workflows";
+import { newWorkflowPrompt, workflowKind, workflowListedLive, workflowState, workflowsNewestFirst } from "../model/workflows";
 import { offerStart } from "./NewAgent";
 import { BackToList } from "./BackToList";
 import { PageTitle, PersonMenu, SearchBox } from "./TopBar";
@@ -410,9 +410,9 @@ function AllWorkflows({ store, down }: { store: Store; down: boolean }) {
   const entries = here.flatMap(({ host, folder }) => store.folderWorkflows(host.id, folder.folder.folder)
     .filter((s) => s.scope !== "user" && workflowListedLive(s))
     .map((s) => ({ id: `${host.id}\n${folder.folder.folder}\n${s.workflow.workflowID}`, name: s.workflow.name, folderName: folder.name,
-      kind: workflowKind(s.workflow), state: workflowState(s), dot: workflowDot(s) })));
+      kind: workflowKind(s.workflow), state: workflowState(s), dot: workflowDot(s), lastFiredAt: s.lastFiredAt })));
   // Orange: a failed or missed run, or a file problem, or something that waits on the person.
-  const rows: MailRow[] = findRows(byName(entries), find).map((r) => ({
+  const rows: MailRow[] = findRows(workflowsNewestFirst(entries), find).map((r) => ({
     id: r.id, name: r.name, trailing: r.state, line2: r.kind, preview: r.folderName,
     dot: r.dot === "attention" || r.dot === "failed" ? "needs" : undefined,
   }));

@@ -77,4 +77,16 @@ struct MainWindowWorkflowsTests {
         #expect(rows.filter(\.isRunning).map(\.name) == ["Busy"])
         #expect(rows.filter(\.isOff).map(\.name) == ["Sleeping"])
     }
+
+    /// #10462: the last run first; the ones never run after them, by name.
+    @Test func workflowsAreNewestRunFirstThenNeverRunByName() {
+        var ran = flow("older", in: harborFolder)
+        ran.lastFiredAt = Date(timeIntervalSince1970: 100)
+        var recent = flow("recent", in: harborFolder)
+        recent.lastFiredAt = Date(timeIntervalSince1970: 200)
+        let rows = MainWindowWorkflows.rows([MainWindowWorkflows.Project(
+            key: .project("p"), name: "P", folder: harborFolder,
+            workflows: [flow("zed", in: harborFolder), ran, flow("abe", in: harborFolder), recent])], filter: nil)
+        #expect(rows.map(\.name) == ["Recent", "Older", "Abe", "Zed"])
+    }
 }
