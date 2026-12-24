@@ -1,0 +1,84 @@
+import Foundation
+
+/// The Needs you page in the new main window (#10430): one flat list of every ask, oldest first,
+/// with no sub-menu. With nothing picked, the detail column shows how many of each kind wait.
+public enum MainWindowNeedsYou {
+    public static let title = "Needs you"
+    public static let emptyTitle = "Nothing needs you"
+    public static let emptyLine = "Approvals, sign-ins and agent questions show here. The sidebar row hides itself until one comes."
+    public static let pickOne = "Pick one to answer it."
+    public static let reading = "Reading…"
+    public static let answeredElsewhere = "Answered on another client"
+    /// How long the settled line of an ask answered elsewhere stays (#10430).
+    public static let settledSeconds: TimeInterval = 4
+
+    /// What an ask is, in the words of the big numbers.
+    public enum Kind: String, CaseIterable, Sendable {
+        case machines, signIns, secrets, connectors, approvals, agentQuestions
+
+        public var title: String {
+            switch self {
+            case .machines: "Machines"
+            case .signIns: "Sign-ins"
+            case .secrets: "Secrets"
+            case .connectors: "Connectors"
+            case .approvals: "Approvals"
+            case .agentQuestions: "Agent questions"
+            }
+        }
+    }
+
+    /// One ask, as a row of the list: the model gathers them and the page draws them.
+    public struct Row: Identifiable, Hashable, Sendable {
+        public let id: String
+        public let kind: Kind
+        public let title: String
+        /// Project and machine, or what kind of ask it is.
+        public let line2: String
+        public let preview: String
+        public let since: Date?
+
+        public init(id: String, kind: Kind, title: String, line2: String, preview: String, since: Date?) {
+            self.id = id
+            self.kind = kind
+            self.title = title
+            self.line2 = line2
+            self.preview = preview
+            self.since = since
+        }
+    }
+
+    /// Oldest first, so the one that has waited longest is on top; an ask with no time goes last.
+    public static func ordered(_ rows: [Row]) -> [Row] {
+        var seen = Set<String>()
+        return rows.filter { seen.insert($0.id).inserted }.enumerated().sorted { left, right in
+            switch (left.element.since, right.element.since) {
+            case let (a?, b?) where a != b: return a < b
+            case (_?, nil): return true
+            case (nil, _?): return false
+            default: return left.offset < right.offset
+            }
+        }.map(\.element)
+    }
+
+    /// How many of each kind wait, in the kinds' order, with the ones that have none too.
+    public static func counts(_ rows: [Row]) -> [(kind: Kind, count: Int)] {
+        Kind.allCases.map { kind in (kind: kind, count: rows.count { $0.kind == kind }) }
+    }
+
+    /// The count the sidebar row shows, nil while nothing waits (the row is hidden then).
+    public static func badge(_ rows: [Row]) -> Int? { rows.isEmpty ? nil : rows.count }
+
+    /// The list's head: "6 asks".
+    public static func countLine(_ count: Int) -> String {
+        count == 0 ? "Nothing waits" : count == 1 ? "1 ask" : "\(count) asks"
+    }
+
+    /// The detail's title with nothing picked: "6 need you".
+    public static func headline(_ count: Int) -> String { count == 1 ? "1 needs you" : "\(count) need you" }
+
+    /// The row's time: the age, or "Answered" once it was answered elsewhere.
+    public static func trailing(_ row: Row, now: Date = Date()) -> String {
+        row.since.map { LastUpdate.age(since: $0, now: now) } ?? ""
+    }
+}

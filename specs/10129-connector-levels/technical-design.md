@@ -1140,6 +1140,28 @@ at the edges of the pure Go contracts.
 | Chat | Fixtures check channel and inbox scope, linked users, and replies to the originating wait. [Webhook fixtures](../../Go/internal/controlplane/platformevents_test.go) · [Early answer fixture](../../Go/internal/controlplane/projectchatquestions_test.go) | Read live history and answer a question on each provider. Check that the wait on the originating session resumes. |
 | Workflow recovery and disk alerts | The receipt fixture checks for a duplicate prompt. The disk alert fixture checks that local recovery runs once during a control-plane outage. [Receipt fixture](../../Go/internal/agentsd/workflowonce_test.go) · [Disk fixture](../../Go/internal/agentsd/workflowruns_test.go) | Record pending work and active user definitions on the deployment before source ownership changes. Check that approved project workflows continue after cutover. |
 
+### Acceptance results (#10237, T058, 2026-12-24)
+
+Run on a Mac under the build lease with `go test -race -count=1` on `./internal/controlplane/...`,
+`./internal/agentsd/`, `./internal/hosted/...`, `./internal/emailmcp/...`, `./internal/githubmcp/...`,
+`./internal/userconnector/...` and `./internal/verified/...`: all pass. `TestProjectEventTransport*`
+also passes 20 of 20 with `-race -count=20`. No row failed, so no bug was filed. A fixture proves
+a row; a row that needs a real outside account stays open on its issue (Alex, 2026-12-23: live
+checks do not gate the cutover, #10235).
+
+| Row (area) | Result | Owning change |
+| --- | --- | --- |
+| Hosted and self-hosted delivery: signed ingress, project scope, two copies, two tenants with colliding IDs | Pass on fixtures (`platformevents_test.go`, `mesh_test.go`, `TestProjectWaitStartsPollingAcrossCopies`). Separate real test organisations and the ingress-to-admission time: open. | T013, T014 (#10164); live: #10289 |
+| Broker recovery on the disk store: resume at checkpoint, expired checkpoint, bounded log, two copies once each, forged record, age-out | Pass (`eventtransport_test.go`, 20 of 20 under `-race`). No Kafka or broker is used (#10355), so a managed-broker check does not apply. Pending work and subscription counts: subscriptions are never stored and machines send them again; the old bus queue is best effort (see "What the old bus holds"). | T007, T011 (#10355) |
+| Leader contention, stale publish refused, crash during commit, replay after handover | Pass (`busleases_test.go`, `projectconnectors_test.go`, `projectevents_test.go`). | T006, T025–T028 |
+| Run claimed once, receipt lost, route or grant revoked while queued | Pass (`projectevents_test.go`, `workflowonce_test.go`, `workflowruns_test.go`, `connectorpolicy_test.go`). | T009, T010, T045–T047 |
+| Work cache authorization: foreign repository absent from list, totals and pages; inactive route is a source error; one executor for a comment | Pass on GitHub and GitLab fixtures (`projectconnectors_test.go`, `configuredprojectforge_test.go`, `githubbot_test.go`). Access removal in a running client on both deployments: open. | T016, T046, T047; live: #10326 |
+| Chat sender in several projects, answer reaches its wait | Pass on fixtures (`platformevents_test.go`, `projectchatquestions_test.go`). Live provider reads and answers: open. | T029–T031; live: #10349, #10350 |
+| Disk recovery during a control-plane outage | Pass (`workflowruns_test.go`, in `./internal/agentsd/`). | T042 |
+| Retire user workflows | User workflow launch and scheduling is not retired yet; #10236 owns it. The old bus no longer carries their triggers (#10380). | T041 (#10236) |
+| Cutover of the old bus | Publisher, dispatcher, `bus/subscribe`, `bus/publish`, `bus/deliver`, poll standby and sealed copies are removed (#10380, #10420). `bus/lease`, `bus/log` and stored `v1/bus/` records stay until age-out, then #10421 removes the prefix. No deployment variable remains. | T043 (#10235, #10380, #10420) |
+| Real-account compatibility and latency target | Open. | #10289, #10349, #10350, #10352, #10326 |
+
 Align the Go tool, the Lean dependency and its lockfile to v0.33.0 in a separate toolchain
 change. Regenerate the translated files and run the existing go2lean CI checks for the
 upgrade and the new contracts. The previous pins were v0.13.0 in `Go/go.mod` and v0.6.0 in

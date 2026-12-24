@@ -3,27 +3,7 @@ import SwiftUI
 
 /// The machine and account cards (join, cap reached, channel link, secret offer, sign-in,
 /// machine lock and recovery key): what the person answers for their machines and account,
-/// not for one project, a group each. The main window and a project window list them at the
-/// top of the sidebar, only while there is one (#8566, #10019).
-struct AccountCards: View {
-    @Environment(AppModel.self) private var model
-    /// Every secret offer shows here.
-    private let showsOffer: (DaemonAPI.SecretOffer) -> Bool = { _ in true }
-
-    var body: some View {
-        ForEach(AccountCardKind.allCases, id: \.self) { kind in
-            if model.shows(kind, showsOffer: showsOffer) {
-                Section { rows(kind) }
-            }
-        }
-    }
-
-    private func rows(_ kind: AccountCardKind) -> some View {
-        ForEach(model.accountCardItems(kind, showsOffer: showsOffer)) { item in
-            AccountCardView(item: item)
-        }
-    }
-}
+/// not for one project. The Needs you page of the main window lists them (#10430).
 
 /// One machine or account card (#8566): Needs you lists them one by one, at most 3 at a time.
 enum AccountCardItem: Identifiable {
@@ -126,15 +106,6 @@ enum AccountCardKind: CaseIterable {
 }
 
 extension AppModel {
-    /// Whether the sidebar shows cards of `kind`.
-    func shows(_ kind: AccountCardKind, showsOffer: (DaemonAPI.SecretOffer) -> Bool) -> Bool {
-        accountCardIDs(kind, showsOffer: showsOffer).isEmpty == false
-    }
-
-    private func accountCardIDs(_ kind: AccountCardKind, showsOffer: (DaemonAPI.SecretOffer) -> Bool) -> [String] {
-        accountCardItems(kind, showsOffer: showsOffer).map(\.id)
-    }
-
     /// The cards of `kind` on show, in the order the sidebar lists them.
     func accountCardItems(_ kind: AccountCardKind, showsOffer: (DaemonAPI.SecretOffer) -> Bool) -> [AccountCardItem] {
         switch kind {
