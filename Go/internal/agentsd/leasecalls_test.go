@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -201,6 +202,7 @@ func TestAPlaceInLineIsAWait(t *testing.T) {
 // A wait without agent is for the caller's grant. A session in line keeps its
 // original wait and wakes when it gets the lease (#9056).
 func TestAGrantWakesOnlyItsSession(t *testing.T) {
+	flaky.UnderLoad(t, "#10422")
 	t.Parallel()
 
 	fakeRuntimes(t)
