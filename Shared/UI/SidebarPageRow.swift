@@ -36,6 +36,8 @@ struct SidebarPageRow: View {
         } trailing: {
             EmptyView()
         }
+        // The row ignores its children, so the chevron is not reachable by VoiceOver or a walk: the row folds (#10399).
+        .accessibilityAction { if hasSubEntries { isOpen.toggle() } }
     }
 }
 #endif

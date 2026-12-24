@@ -66,8 +66,8 @@ final class MainWindowWorkModel: WorkModelForwarding {
     var workBase: any WorkModel { base }
 }
 
-/// The Work page of the new main window (#10012): the tab bar Next, Issues, Pull requests, Releases and
-/// Deploys (#10013) at its top, as the Cost page's tabs, under the toolbar's project filter. Next has the
+/// The Work page of the new main window (#10012): the sidebar's sub-entries Next, Issues, Pull requests,
+/// Releases and Deploys (#10013, #10399) pick its list, under the toolbar's project filter. Next has the
 /// Autopilot card at its top; the other tabs have Find in the toolbar. The window gives it an id per filter, so a new filter
 /// starts a new model on the tab that was picked.
 struct MainWindowWorkPage: View {
@@ -83,19 +83,24 @@ struct MainWindowWorkPage: View {
     var body: some View {
         Group {
             if let work {
-                VStack(spacing: 0) {
-                    tabs(work)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                    WorkView(model: work)
-                        .webPlaceLinks()
-                        .environment(\.workFindInToolbar, true)
-                        .environment(\.workPageTitle, MainWindowWork.title)
+                Group {
+                    if let kind = MainWindowWork.tab(of: work.workPlace), MainWindowWork.mail.contains(kind) {
+                        MainWindowWorkMail(work: work, kind: kind, list: work.workLists[kind]).id(kind)
+                    } else {
+                        WorkView(model: work)
+                            .webPlaceLinks()
+                            .environment(\.workFindInToolbar, true)
+                            .environment(\.workPageTitle, MainWindowWork.title)
+                    }
                 }
                 .toolbar { toolbar(work) }
-                    .onChange(of: work.workPlace) { _, place in
-                        if let shown = MainWindowWork.tab(of: place), shown != tab { tab = shown }
-                    }
+                // The sidebar's sub-entries pick the list (#10399); an item opened from a link follows its kind.
+                .onChange(of: tab) { _, picked in
+                    if MainWindowWork.tab(of: work.workPlace) != picked { work.show(tab: picked) }
+                }
+                .onChange(of: work.workPlace) { _, place in
+                    if let shown = MainWindowWork.tab(of: place), shown != tab { tab = shown }
+                }
             } else {
                 Color.clear
             }
@@ -140,23 +145,6 @@ struct MainWindowWorkPage: View {
                     .paperToolbarButton()
             }
             .paperToolbarBackground()
-        }
-    }
-
-    /// The tab bar: a tab opens its list.
-    private func tabs(_ work: MainWindowWorkModel) -> some View {
-        HStack(spacing: Paper.Space.m) {
-            Picker(MainWindowWork.title, selection: Binding(
-                get: { MainWindowWork.tab(of: work.workPlace) },
-                set: { picked in if let picked { work.show(tab: picked) } })) {
-                ForEach(MainWindowWork.tabs) { kind in
-                    Text(MainWindowWork.tabTitle(kind)).tag(Optional(kind))
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            Spacer(minLength: 0)
         }
     }
 }

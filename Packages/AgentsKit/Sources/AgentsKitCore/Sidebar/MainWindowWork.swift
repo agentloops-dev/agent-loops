@@ -12,6 +12,9 @@ public enum MainWindowWork {
     /// The tabs, in order (#10012, #10013).
     public static let tabs: [WorkList.Kind] = [.next, .issue, .pr, .release, .deploy]
 
+    /// The lists drawn in the Mail layout (#10399); Next and Deploys keep their own pages.
+    public static let mail: [WorkList.Kind] = [.issue, .pr, .release]
+
     /// A tab's words: Next is the list Autopilot works on, not Autopilot.
     public static func tabTitle(_ kind: WorkList.Kind) -> String {
         kind == .next ? "Next" : kind.title
