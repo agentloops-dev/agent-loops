@@ -39,6 +39,7 @@ import { approvalID, failedRuns, opensItsSubject } from "../model/approvals";
 import { memo } from "../render/memo";
 import { useListKeys } from "./ListKeys";
 import { Icon, type IconName } from "./Icon";
+import { groupMenuTitle, groupRows, groupingTitles, sessionGrouping, sessionGroupings, type SessionGrouping, type RowGroup } from "../model/sessionGrouping";
 
 
 
@@ -338,6 +339,31 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince, he
   // How old the count is while the link is lost (#1163, #5141).
   if (!lines.length && !asked.length && !approvals.length) return null;
   const readAt = row === "needsYou" ? readSince : undefined;
+  // Pinned's sessions in groups (#10375) while a grouping is on; its workflows follow, ungrouped.
+  const by = sessionGrouping.grouping.value;
+  const sessionLines = new Map<string, Extract<SmartLine, { kind: "session" }>>();
+  for (const line of lines) if (line.kind === "session") sessionLines.set(line.agent.id, line);
+  const pinnedGroups = row === "pinned" && by !== "none"
+    ? groupRows([...sessionLines.values()].map((line) => ({ agent: line.agent, depth: 0, line })), by, {
+      project: (agent) => { const at = sessionLines.get(agent.id); return at ? placeOf(places, at.host, at.folder, store.macHostID.value) : ""; },
+      machine: (agent) => sessionLines.get(agent.id)?.host.name ?? "",
+    }) : undefined;
+  const drawLine = (line: SmartLine) => {
+      const host = line.host.id;
+      const folder = line.folder.folder.folder;
+      const down = linkDown || !store.hostIsOnline(host);
+      const place = placeOf(places, line.host, line.folder, store.macHostID.value);
+      return line.kind === "session" ? (
+        <SidebarSession key={`${host}|${line.agent.id}`} store={store} host={host} folder={folder} agent={line.agent}
+          chosen={r.host === host && r.session === line.agent.id} down={down} pinnedAt={line.pins} place={place} tree={line.tree} />
+      ) : (
+        <div class="nav-item" key={`${host}|${line.summary.workflow.workflowID}`}>
+          <WorkflowRow store={store} host={host} summary={line.summary} disabled={down} place={place}
+            chosen={r.host === host && r.workflow === line.summary.workflow.workflowID} pinnedAt={line.pins}
+            onPick={() => go({ host, folder: folder, workflow: line.summary.workflow.workflowID })} />
+        </div>
+      );
+  };
   const rows = <>
       {asked.map(({ host: on, folder: placed, request }) => {
         const host = on.id;
@@ -345,22 +371,9 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince, he
           place={placed ? placeOf(places, placed.host, placed.folder, store.macHostID.value) : ""}
           chosen={!!request.askedBy && r.host === host && r.session === request.askedBy} />;
       })}
-      {lines.map((line) => {
-        const host = line.host.id;
-        const folder = line.folder.folder.folder;
-        const down = linkDown || !store.hostIsOnline(host);
-        const place = placeOf(places, line.host, line.folder, store.macHostID.value);
-        return line.kind === "session" ? (
-          <SidebarSession key={`${host}|${line.agent.id}`} store={store} host={host} folder={folder} agent={line.agent}
-            chosen={r.host === host && r.session === line.agent.id} down={down} pinnedAt={line.pins} place={place} tree={line.tree} />
-        ) : (
-          <div class="nav-item" key={`${host}|${line.summary.workflow.workflowID}`}>
-            <WorkflowRow store={store} host={host} summary={line.summary} disabled={down} place={place}
-              chosen={r.host === host && r.workflow === line.summary.workflow.workflowID} pinnedAt={line.pins}
-              onPick={() => go({ host, folder: folder, workflow: line.summary.workflow.workflowID })} />
-          </div>
-        );
-      })}
+      {pinnedGroups ? pinnedGroups.map((group) => <GroupSection key={group.id} section="pinned" group={group}
+        draw={(inside) => inside.map((entry) => drawLine(entry.line))} />) : null}
+      {(pinnedGroups ? lines.filter((line) => line.kind !== "session") : lines).map(drawLine)}
       {approvals.map(({ folder: placed, approval }) => {
         const host = placed.host.id;
         const folder = placed.folder.folder.folder;
@@ -385,6 +398,37 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince, he
     </section>
   );
   return <>{readAt !== undefined && <LastUpdate at={readAt} />}{rows}</>;
+}
+
+/** The Group by menu on Recent's header (#10375): None, Project, Machine or State, kept across visits. */
+function GroupMenu() {
+  return (
+    <label class="group-by">
+      <span class="visually-hidden">{groupMenuTitle}</span>
+      <select aria-label={groupMenuTitle} value={sessionGrouping.grouping.value}
+        onChange={(e) => sessionGrouping.setGrouping((e.currentTarget as HTMLSelectElement).value as SessionGrouping)}>
+        {sessionGroupings.map((g) => <option value={g}>{`${groupMenuTitle}: ${groupingTitles[g]}`}</option>)}
+      </select>
+    </label>
+  );
+}
+
+/** One group of a grouped list (#10375): a header with its name and count that folds, and the rows under it while open. */
+function GroupSection<R extends { agent: Agent; depth: number }>({ section, group, draw }: {
+  section: string; group: RowGroup<R>; draw: (rows: R[]) => preact.ComponentChildren;
+}) {
+  const open = sessionGrouping.isOpen(section, group.id);
+  return (
+    <div class="session-group" role="group" aria-label={group.title}>
+      <button class="session-group-head" aria-expanded={open}
+        onClick={() => sessionGrouping.setOpen(section, group.id, !open)}>
+        <Icon name={open ? "chevron-down" : "chevron-right"} />
+        <span class="session-group-name">{group.title}</span>
+        <span class="session-group-count">{group.rows.length}</span>
+      </button>
+      {open && draw(group.rows)}
+    </div>
+  );
 }
 
 /**
@@ -432,13 +476,24 @@ function RecentSessions({ store, folders, places, query, linkDown, readSince }: 
   };
   // No fold (#9980): every lead shows its sessions, whatever fold was kept.
   const rows = treeRows(live, (id) => startedByOf(store, id), () => true, true);
+  // Grouped (#10375): one pass over the rows, and only while a grouping is on.
+  const by = sessionGrouping.grouping.value;
+  const groups = groupRows(rows, by, {
+    project: (agent) => { const at = placed.get(agent.id); return at ? placeOf(places, at.host, at.folder, store.macHostID.value) : ""; },
+    machine: (agent) => placed.get(agent.id)?.host.name ?? "",
+  });
   const shownArchived = archived.slice(0, showsAllMatches.value ? archived.length : matchesShown);
   return (
     <section class="quiet-group" aria-labelledby="quiet-recent">
-      <h2 class="sidebar-head-label" id="quiet-recent">{recentWords.title}</h2>
+      <div class="quiet-head">
+        <h2 class="sidebar-head-label" id="quiet-recent">{recentWords.title}</h2>
+        <GroupMenu />
+      </div>
       <SmartFold row="needsYou" store={store} folders={folders} places={places} query={query}
         linkDown={linkDown} readSince={readSince} />
-      {rows.map((tree) => row(tree.agent, tree))}
+      {by === "none" ? rows.map((tree) => row(tree.agent, tree))
+        : groups.map((group) => <GroupSection key={group.id} section="recent" group={group}
+          draw={(inside) => inside.map((tree) => row(tree.agent, tree))} />)}
       {shownArchived.map((agent) => row(agent))}
       {!showsAllMatches.value && archived.length > matchesShown && (
         <button class="link show-all" onClick={() => (showsAllMatches.value = true)}>Show all {archived.length}</button>

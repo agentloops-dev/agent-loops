@@ -420,3 +420,11 @@ button.prominent.destructive { background: var(--paper-raised); border-color: va
 /* A quiet row inside the wrapper the list's keys and menus find (a workflow's, a page's): the row draws itself. */
 .row.quiet-wrap { display: block; padding: 0; }
 .row.quiet-wrap:hover { background: none; }
+
+/* Group by (#10375): the menu on Recent's header, and a group's header that folds. */
+.quiet-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-right: 10px; }
+.quiet-head .group-by select { font-size: var(--type-fine); color: var(--paper-secondary); background: transparent; border: 0; cursor: pointer; }
+.session-group-head { display: flex; align-items: center; gap: 4px; width: 100%; padding: 4px 10px; background: transparent; border: 0;
+  font-size: var(--type-fine); font-weight: 600; color: var(--paper-secondary); cursor: pointer; text-align: left; }
+.session-group-head .session-group-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-group-head .session-group-count { color: var(--paper-tertiary); font-variant-numeric: tabular-nums; }
