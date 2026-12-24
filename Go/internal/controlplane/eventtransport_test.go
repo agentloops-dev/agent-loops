@@ -59,7 +59,7 @@ func testProjectEvent(id string, project string) *projectEventRecord {
 		Version: projectEventVersion,
 		Occurrence: wire.MCPOccurrence{
 			EventId: id, Name: "pr.opened", Timestamp: "2026-12-21T10:00:00Z",
-			Data: map[string]wire.JSONValue{"repositoryId": json.RawMessage(`"repo"`)},
+			Data: map[string]wire.JSONValue{"repositoryId": json.RawMessage(`"repo"`), "number": json.RawMessage(`7`)},
 		},
 		Routing: projectEventRouting{
 			Organisation: "org", Project: project, ScopeKind: "project", Connection: "app",

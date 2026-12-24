@@ -117,6 +117,9 @@ func TestEventLogMergesProjectAndOldBusLogs(t *testing.T) {
 	if e := first.Events[0].Event; e.Provider != "app" || e.Topic != "mine" || e.Type != "pr.opened" {
 		t.Fatalf("project event row: %+v", e)
 	}
+	if e := first.Events[0].Event; e.Subject == nil || e.Subject.String() != "app:pr:repo#7" {
+		t.Fatalf("project event subject: %+v", e.Subject)
+	}
 }
 
 func TestEventLogShowsOnlyWhatTheCallerMaySee(t *testing.T) {
