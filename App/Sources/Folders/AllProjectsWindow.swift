@@ -624,13 +624,12 @@ private struct AllProjectsSidebarList: View {
             .listRowInsets(EdgeInsets())
             .selectionDisabled()
             // Search (#10463): opens the command menu, as ⌘K does, in place of a search field.
+            // No key text on the row (#10496).
             Button(action: openCommandMenu) {
                 PaperRow(AllProjectsSidebar.search) {
                     PaperRowIcon(icon: "magnifyingglass")
                 } trailing: {
-                    Text(MenuKeys.commandMenu.glyphs)
-                        .appText(.fine)
-                        .foregroundStyle(Paper.tertiary)
+                    EmptyView()
                 }
             }
             .paperRowButton()

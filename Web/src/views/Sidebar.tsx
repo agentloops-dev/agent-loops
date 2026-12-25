@@ -10,7 +10,7 @@ import { byStart, folderKey } from "../model/groups";
 import { smartGroupsOn } from "../model/smartGroups";
 import { macHostNoticeDetail, macHostNoticeTitle } from "../model/macHostNotice";
 import { Capability } from "../protocol/capabilities.generated";
-import { appleKeys, commandKey } from "../model/commandMenu";
+import { appleKeys } from "../model/commandMenu";
 import { queryMatches, type SessionQuery } from "../model/sessionSearch";
 import { orderedFolders } from "../model/sidebar";
 import { inProject, pickChoices, wireProject } from "../model/projectPick";
@@ -96,7 +96,7 @@ function placeOf(places: ReadonlyMap<string, string>, host: ControlMachine, fold
   return places.get(placeKey(host.id, folder.folder.folder)) ?? folderLabel(host, folder, macID);
 }
 
-/** Search (#10463): opens the command menu as ⌘K does, in place of a search field. */
+/** Search (#10463): opens the command menu as ⌘K does, in place of a search field; no key text (#10496). */
 function SearchEntry() {
   const apple = appleKeys();
   const open = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: apple, ctrlKey: !apple, bubbles: true, cancelable: true }));
@@ -105,7 +105,6 @@ function SearchEntry() {
       <button type="button" class="row quiet pick" title="Search" aria-keyshortcuts={apple ? "Meta+K" : "Control+K"} onClick={open}>
         <Icon name="search" class="row-icon" />
         <span class="title">Search</span>
-        <kbd class="command-key" aria-hidden="true">{commandKey("k", apple)}</kbd>
       </button>
     </div>
   );
