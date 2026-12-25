@@ -423,7 +423,10 @@ button.prominent.destructive { background: var(--paper-raised); border-color: va
 
 /* Group by (#10375): the menu on Recent's header, and a group's header that folds. */
 .quiet-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-right: 10px; }
-.quiet-head .group-by select { font-size: var(--type-fine); color: var(--paper-secondary); background: transparent; border: 0; cursor: pointer; }
+/* An icon only (#10500): the select sits over the icon, invisible, and opens the same list. */
+.quiet-head .group-by { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; color: var(--paper-secondary); }
+.quiet-head .group-by.on { color: var(--accent); }
+.quiet-head .group-by select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: var(--type-fine); }
 .session-group-head { display: flex; align-items: center; gap: 4px; width: 100%; padding: 4px 10px; background: transparent; border: 0;
   font-size: var(--type-fine); font-weight: 600; color: var(--paper-secondary); cursor: pointer; text-align: left; }
 .session-group-head .session-group-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

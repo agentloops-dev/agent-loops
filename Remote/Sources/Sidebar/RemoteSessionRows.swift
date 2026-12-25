@@ -120,18 +120,18 @@ struct RemoteSessionRows: View {
         .selectionDisabled()
     }
 
-    /// Group by, at the trailing end of Recent's header (#10376): None, Project, Machine, State.
+    /// Group by, at the trailing end of Recent's header (#10376): None, Project, Machine, State. An icon only (#10500).
     private var recentAccessory: some View {
         Menu {
             Picker(SessionGrouping.menuTitle, selection: Bindable(grouping).grouping) {
                 ForEach(SessionGrouping.allCases) { Text($0.title).tag($0) }
             }
         } label: {
-            Label(grouping.grouping == .none ? SessionGrouping.menuTitle : grouping.grouping.title,
-                  icon: "line.3.horizontal.decrease")
-                .appText(.fine)
+            Image(icon: "line.3.horizontal.decrease")
+                .glyph(size: 18)
                 .foregroundStyle(grouping.grouping == .none ? Paper.secondary : Paper.accent)
                 .frame(minWidth: Paper.Size.rowHeightTouch, minHeight: Paper.Size.rowHeightTouch)
+                .contentShape(Rectangle())
         }
         .accessibilityLabel(SessionGrouping.menuTitle)
         .accessibilityValue(grouping.grouping.title)
