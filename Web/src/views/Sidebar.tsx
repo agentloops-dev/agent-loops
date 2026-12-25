@@ -401,12 +401,14 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince, he
 
 /** The Group by menu on Recent's header (#10375): None, Project, Machine or State, kept across visits. */
 function GroupMenu() {
+  const grouped = sessionGrouping.grouping.value !== "none";
+  const title = `${groupMenuTitle}: ${groupingTitles[sessionGrouping.grouping.value]}`;
   return (
-    <label class="group-by">
-      <span class="visually-hidden">{groupMenuTitle}</span>
-      <select aria-label={groupMenuTitle} value={sessionGrouping.grouping.value}
+    <label class={`group-by${grouped ? " on" : ""}`} title={title}>
+      <Icon name="layers" />
+      <select aria-label={groupMenuTitle} title={title} value={sessionGrouping.grouping.value}
         onChange={(e) => sessionGrouping.setGrouping((e.currentTarget as HTMLSelectElement).value as SessionGrouping)}>
-        {sessionGroupings.map((g) => <option value={g}>{`${groupMenuTitle}: ${groupingTitles[g]}`}</option>)}
+        {sessionGroupings.map((g) => <option value={g}>{groupingTitles[g]}</option>)}
       </select>
     </label>
   );
