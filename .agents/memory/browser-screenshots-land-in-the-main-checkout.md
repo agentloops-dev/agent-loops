@@ -1,6 +1,6 @@
 ---
 name: browser-screenshots-land-in-the-main-checkout
-description: browser_take_screenshot writes only under ~/Agents (or its own cache); a bare file name lands in Alex's main checkout
+description: browser_take_screenshot refuses /tmp; it writes only under ~/Agents (or its own cache), and a bare file name lands in Alex's main checkout
 metadata:
   type: project
 ---
@@ -10,3 +10,5 @@ metadata:
 **Why:** a screenshot left there is an untracked file in Alex's checkout, and could be committed by someone else.
 
 **How to apply:** give a path in your own worktree's ignored `build/` (`.agents/worktrees/<lane>/build/web-x.png`), then move it to `/tmp/run-<slug>-…` for `pr-shots.sh`. See [[use-browser-tool-not-chrome]].
+
+Still hit: on 2026-12-24, 3 sessions gave a `/tmp/...png` filename and were refused. Never give `browser_take_screenshot` a path under `/tmp`.
