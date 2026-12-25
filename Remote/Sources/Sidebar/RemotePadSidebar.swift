@@ -12,11 +12,9 @@ struct RemotePadSidebar: View {
     @Environment(RemoteModel.self) private var model
     @Binding var settings: Bool
     @State private var folds = SidebarFolds(scope: "")
-    /// The search field's words once typing pauses, so a keystroke costs the field and not a
-    /// pass over every folder (#176).
-    @State private var searched = ""
-
-    private var query: String { model.sidebarSearch }
+    /// Places and Work fold, kept on this device (#10502), as the Mac's folds are.
+    @AppStorage("remote.sidebar.placesOpen") private var placesOpen = true
+    @AppStorage("remote.sidebar.workOpen") private var workOpen = true
 
     private var selection: Binding<SidebarItem?> {
         Binding(get: { model.sidebarItem },
@@ -46,26 +44,19 @@ struct RemotePadSidebar: View {
                     .listRowBackground(Color.clear)
                     .selectionDisabled()
             }
-            if !query.trimmingCharacters(in: .whitespaces).isEmpty {
-                Button { model.commandMenu = query } label: {
-                    Label(CommandMenuWords.searchRow(query), icon: CommandFinder.Kind.action.symbol)
-                        .lineLimit(1)
-                }
-                .accessibilityHint(CommandMenuWords.label)
+            // Search (#10502), as the Mac's (#10463): opens the command finder, in place of a field.
+            Button { model.commandMenu = "" } label: {
+                RemotePlaceRow(AllProjectsSidebar.search, icon: "magnifyingglass", showsChevron: false)
             }
+            .paperRowButton()
+            .listRowInsets(rowInsets)
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            .accessibilityHint(CommandMenuWords.label)
             // Needs you first, then Places, then Recent (#10368, option A of #10358).
-            if searched.isEmpty {
-                RemoteSessionRows(folders: every, query: searched, folds: folds, showsDeviceCards: false,
-                                  part: .needsYou)
-                placesGroup
-            }
-            RemoteSessionRows(folders: every, query: searched, folds: folds, showsDeviceCards: false,
-                              part: .recent)
-            if !searched.isEmpty, model.searchHasMore {
-                Button("More matches…") { Task { await model.searchMore() } }
-                    .appText(.fine)
-                    .foregroundStyle(Paper.secondary)
-            }
+            RemoteSessionRows(folders: every, query: "", folds: folds, showsDeviceCards: false, part: .needsYou)
+            placesGroup
+            RemoteSessionRows(folders: every, query: "", folds: folds, showsDeviceCards: false, part: .recent)
             if !model.work.storeNotes.isEmpty {
                 Section {
                     ForEach(model.work.storeNotes, id: \.self) { note in
@@ -84,8 +75,6 @@ struct RemotePadSidebar: View {
         .scrollContentBackground(.hidden)
         .background(Paper.sidebar)
         .toolbarBackground(Paper.sidebar, for: .navigationBar)
-        // Search is a field at the bottom that reserves its own space: no row sits under it (#10358, problem 1).
-        .safeAreaInset(edge: .bottom, spacing: 0) { searchField }
         .remotePageTitle(isPhone ? "" : "Dragon Rider")
         .toolbar {
             if !model.needsPairing {
@@ -95,13 +84,6 @@ struct RemotePadSidebar: View {
                 }
                 ToolbarItem(placement: .primaryAction) { NewFolderMenu(showsMachineActions: false, composes: true) }
             }
-        }
-        .task(id: query) {
-            let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !words.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
-            guard !Task.isCancelled else { return }
-            if words != searched { searched = words }
-            await model.searchSessions(words)
         }
         // Every folder's workflows and pinned pages, and the rows' lease marks (#175).
         .shows([.workflows, .pins, .leases])
@@ -118,50 +100,86 @@ struct RemotePadSidebar: View {
 
     private var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 
-    /// The search field, in its own band under the list (#10368).
-    private var searchField: some View {
-        HStack(spacing: Paper.Space.s) {
-            Image(icon: "magnifyingglass")
-                .glyph(size: 14)
-                .foregroundStyle(Paper.tertiary)
-                .accessibilityHidden(true)
-            TextField("Search sessions", text: Bindable(model).sidebarSearch)
-                .appText(.reading)
-                .submitLabel(.search)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-            if !query.isEmpty {
-                Button { model.sidebarSearch = "" } label: { Image(icon: "xmark.circle.fill") }
-                    .foregroundStyle(Paper.tertiary)
-                    .accessibilityLabel("Clear search")
-            }
-        }
-        .padding(.horizontal, Paper.Space.m)
-        .frame(minHeight: Paper.Size.rowHeightTouch)
-        .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.rowTouch))
-        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.rowTouch).stroke(Paper.rule, lineWidth: 1))
-        .padding(.horizontal, Paper.Space.page)
-        .padding(.vertical, Paper.Space.s)
-        .background(Paper.sidebar)
-    }
-
-    /// Places, with a count where a count means something (#10358, problem 4).
+    /// Places, with a count where a count means something (#10358, problem 4). It folds (#10502); folded,
+    /// a page that needs you shows on the header.
     @ViewBuilder private var placesGroup: some View {
-        PaperGroupHeader("Places", kind: .smart)
+        PaperGroupHeader("Places", kind: .smart, isExpanded: $placesOpen, needsYouCount: placesNeedYou)
+            .chevronAfterTitle()
             .listRowInsets(EdgeInsets())
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
             .selectionDisabled()
-        ForEach(PadSidebar.Page.allCases, id: \.self) { page in
+        if placesOpen {
+            ForEach(PadSidebar.Page.allCases, id: \.self) { page in
+                placeRow(page)
+                if page == .work, workOpen {
+                    ForEach(MainWindowWork.tabs) { kind in
+                        Button { openWork(kind) } label: {
+                            RemotePlaceRow(MainWindowWork.tabTitle(kind), icon: nil, showsChevron: false, isIndented: true)
+                        }
+                        .paperRowButton()
+                        .listRowInsets(rowInsets)
+                        .listRowSeparator(.hidden)
+                        .accessibilityAddTraits(isWorkTab(kind) ? .isSelected : [])
+                        .listRowBackground(isWorkTab(kind) ? AnyView(PaperSelectionRow()) : AnyView(Color.clear))
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func placeRow(_ page: PadSidebar.Page) -> some View {
+        let lit = page == chosenPage && !(page == .work && workOpen)
+        HStack(spacing: 0) {
             Button { openPadPage(page, in: model) } label: {
                 RemotePlaceRow(page.title, icon: page.icon, count: count(of: page), words: words(of: page),
-                               isSelected: false)
+                               isSelected: false, showsChevron: page != .work)
             }
             .paperRowButton()
-            .listRowInsets(rowInsets)
-            .listRowSeparator(.hidden)
-            .accessibilityAddTraits(page == chosenPage ? .isSelected : [])
-            .listRowBackground(page == chosenPage ? AnyView(PaperSelectionRow()) : AnyView(Color.clear))
+            if page == .work {
+                // Work folds (#10502): its own button, so the row still opens the page.
+                Button { withAnimation(Paper.Motion.standard) { workOpen.toggle() } } label: {
+                    Image(icon: "chevron.right")
+                        .glyph(size: 12)
+                        .foregroundStyle(Paper.tertiary)
+                        .rotationEffect(.degrees(workOpen ? 90 : 0))
+                        .frame(width: Paper.Size.rowHeightTouch, height: Paper.Size.rowHeightTouch)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain) // design-token-ignore button-style: a bare chevron with no chrome, as a disclosure draws it
+                .accessibilityLabel(workOpen ? "Fold Work" : "Unfold Work")
+            }
+        }
+        .listRowInsets(rowInsets)
+        .listRowSeparator(.hidden)
+        .accessibilityAddTraits(lit ? .isSelected : [])
+        .listRowBackground(lit ? AnyView(PaperSelectionRow()) : AnyView(Color.clear))
+    }
+
+    /// Work's lists are its sub-entries (#10502), as the Mac's (#10399): one opens that list.
+    private func openWork(_ kind: WorkList.Kind) {
+        openPadPage(.work, in: model)
+        model.showWorkTab(kind)
+    }
+
+    private func isWorkTab(_ kind: WorkList.Kind) -> Bool {
+        chosenPage == .work && MainWindowWork.tab(of: model.workPlace) == kind
+    }
+
+    /// How many pages need you, for the folded header: a failed workflow or a dot badge.
+    private var placesNeedYou: Int {
+        let badges = model.projectBadges()
+        return PadSidebar.Page.allCases.filter { page in
+            guard let section = section(of: page), case .dot? = badges[section] else { return false }
+            return true
+        }.count
+    }
+
+    private func section(of page: PadSidebar.Page) -> SectionRail.Section? {
+        switch page {
+        case .work: .work
+        case .workflows: .workflows
+        default: nil
         }
     }
 
@@ -175,12 +193,7 @@ struct RemotePadSidebar: View {
 
     private func count(of page: PadSidebar.Page) -> Int? {
         guard page != .machines else { return nil }
-        let section: SectionRail.Section? = switch page {
-        case .work: .work
-        case .workflows: .workflows
-        default: nil
-        }
-        guard let section, case .count(let count)? = model.projectBadges()[section] else { return nil }
+        guard let section = section(of: page), case .count(let count)? = model.projectBadges()[section] else { return nil }
         return count
     }
 
