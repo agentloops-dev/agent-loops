@@ -82,6 +82,25 @@ private actor FakeState {
                     }
                     return .success(try JSONValue.encoding([Agent]()))
                 }
+                // A search (#10506): the sessions whose title holds the words; `-fakeSearchMore YES` fills
+                // the first page, so More matches… shows, and the second page is the last.
+                if let request = try? params?.decode(DaemonAPI.ListRequest.self), let words = request.query,
+                   !words.isEmpty {
+                    if UserDefaults.standard.bool(forKey: "fakeSearchMore") {
+                        let filler = request.after == nil ? request.pageSize : 3
+                        let page = request.after == nil ? "Match" : "Later match"
+                        return .success(try JSONValue.encoding((1...max(filler, 1)).map { index in
+                            Agent(id: UUID(), runtimeID: "claude", cwd: Canned.agentsFolder,
+                                  title: "\(page) \(index) for \(words)", state: .archived,
+                                  createdAt: Date(timeIntervalSinceNow: -Double(index) * 60),
+                                  lastActivityAt: Date(timeIntervalSinceNow: -Double(index) * 60),
+                                  archivedReason: .byUser)
+                        }))
+                    }
+                    return .success(try JSONValue.encoding(agents.filter {
+                        ($0.title ?? "").localizedCaseInsensitiveContains(words)
+                    }))
+                }
                 return .success(try JSONValue.encoding(agents))
 
             case DaemonAPI.Method.workflowsList:
