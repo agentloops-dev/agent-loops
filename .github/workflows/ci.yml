@@ -136,7 +136,19 @@ jobs:
           git checkout --quiet --force --detach "$SHA"
           git clean -ffdxq
           echo "checkout: $(git rev-parse --short HEAD), $(git rev-list --count HEAD) commits, origin/main at $(git rev-parse --short --verify --quiet origin/main || echo none), $(git tag | wc -l | tr -d ' ') tags"
+      # The macOS runner can lose DNS for a minute (#8501, #10498), and setup-node tries its
+      # download once: wait, then try once more. A second failure fails the job.
+      - id: node
+        uses: actions/setup-node@v5
+        continue-on-error: true
+        with:
+          node-version-file: Web/.node-version
+          package-manager-cache: false
+      - name: Wait for the runner's network (#10498)
+        if: steps.node.outcome == 'failure'
+        run: sleep 60
       - uses: actions/setup-node@v5
+        if: steps.node.outcome == 'failure'
         with:
           node-version-file: Web/.node-version
           package-manager-cache: false
@@ -269,7 +281,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-batch.sh
+      # A second try when the runner lost its network (#10498; see the first setup-node).
+      - id: node
+        uses: actions/setup-node@v5
+        continue-on-error: true
+        with:
+          node-version-file: Web/.node-version
+          package-manager-cache: false
+      - name: Wait for the runner's network (#10498)
+        if: steps.node.outcome == 'failure'
+        run: sleep 60
       - uses: actions/setup-node@v5
+        if: steps.node.outcome == 'failure'
         with:
           node-version-file: Web/.node-version
           package-manager-cache: false
@@ -534,7 +557,18 @@ jobs:
           echo "NX_WORKSPACE_DATA_DIRECTORY=$RUNNER_TEMP/nx/data" >> "$GITHUB_ENV"
       # As in `changes`; the base commit is the lint's LINT_BASE (the findings in this change's files).
       - *checkout
+      # A second try when the runner lost its network (#10498; see the first setup-node).
+      - id: node
+        uses: actions/setup-node@v5
+        continue-on-error: true
+        with:
+          node-version-file: Web/.node-version
+          package-manager-cache: false
+      - name: Wait for the runner's network (#10498)
+        if: steps.node.outcome == 'failure'
+        run: sleep 60
       - uses: actions/setup-node@v5
+        if: steps.node.outcome == 'failure'
         with:
           node-version-file: Web/.node-version
           package-manager-cache: false
@@ -832,8 +866,19 @@ jobs:
       # agentskit-repo:test depends on web:build, as WebDistManifestTests reads Web/dist, which
       # needs Node and the packages; Go as before the Go tests moved to test-go (#5755);
       # SwiftLint, a task of Nx, Node and the packages.
-      - uses: actions/setup-node@v5
+      # A second try when the runner lost its network (#10498; see the first setup-node).
+      - id: node
+        uses: actions/setup-node@v5
         if: env.SWIFT != 'skip' || env.SWIFTLINT != 'skip'
+        continue-on-error: true
+        with:
+          node-version-file: Web/.node-version
+          package-manager-cache: false
+      - name: Wait for the runner's network (#10498)
+        if: steps.node.outcome == 'failure'
+        run: sleep 60
+      - uses: actions/setup-node@v5
+        if: steps.node.outcome == 'failure'
         with:
           node-version-file: Web/.node-version
           package-manager-cache: false
@@ -1040,8 +1085,19 @@ jobs:
       - *checkout
       - name: Xcode
         run: echo "DEVELOPER_DIR=/Applications/Xcode_$(cat .xcode-version).app/Contents/Developer" >> "$GITHUB_ENV"
-      - uses: actions/setup-node@v5
+      # A second try when the runner lost its network (#10498; see the first setup-node).
+      - id: node
+        uses: actions/setup-node@v5
         if: env.GO != 'skip'
+        continue-on-error: true
+        with:
+          node-version-file: Web/.node-version
+          package-manager-cache: false
+      - name: Wait for the runner's network (#10498)
+        if: steps.node.outcome == 'failure'
+        run: sleep 60
+      - uses: actions/setup-node@v5
+        if: steps.node.outcome == 'failure'
         with:
           node-version-file: Web/.node-version
           package-manager-cache: false
