@@ -594,6 +594,9 @@ final class RemoteModel {
     /// sidebar's search when a phone with no keyboard opens it from there. Nil when shut.
     var commandMenu: String?
 
+    /// The words typed in the command menu now (#10506): the hosts search for them.
+    var commandSearchWords = ""
+
     /// What the command menu asked the open chat to do (#4792): the chat does it and clears it.
     var chatAsk: RemoteChatAsk?
 

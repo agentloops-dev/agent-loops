@@ -83,6 +83,21 @@ enum RemoteCommandMenu {
             + CommandMenuWork.items(model.workLists, .pr, projectOnly: true)
     }
 
+    /// The sessions the hosts found for the words typed in the menu (#10506), as items: archived
+    /// ones a search brought in, and live ones a host matched by what was said.
+    static func serverItems(_ model: RemoteModel, words: String) -> [CommandFinder.Item] {
+        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { return [] }
+        let found = model.work.finds(for: words).found.union(model.searched)
+        let names = Dictionary(model.folders.map { ($0.key, $0.name) }, uniquingKeysWith: { first, _ in first })
+        return model.work.agents.filter { found.contains($0.id) }.map { agent in
+            CommandFinder.Item(id: "session:\(agent.id.uuidString)", kind: .session,
+                               title: agent.title ?? "Untitled",
+                               detail: names[FolderKey(host: agent.host, folder: agent.folderPath)] ?? "",
+                               keywords: ["Find Session"])
+        }
+    }
+
     private static func folderID(_ key: FolderKey) -> String { "\(key.host)|\(key.folder.path)" }
 
     /// What choosing an item that is not an action does: open it.
@@ -135,6 +150,10 @@ struct RemoteCommandMenuOverlay: ViewModifier {
                     let actions = RemoteCommandMenu.actions(model)
                     CommandMenuView(items: RemoteCommandMenu.items(model, actions: actions),
                                     repos: CommandMenuWork.repos(model.workLists), term: term,
+                                    serverItems: RemoteCommandMenu.serverItems(model, words: model.commandSearchWords),
+                                    hasMore: model.searchHasMore,
+                                    askMore: { [model] in Task { await model.searchMore() } },
+                                    termChanged: { [model] in model.commandSearchWords = $0 },
                                     choose: { [model] item in
                                         model.commandMenu = nil
                                         if let action = actions.first(where: { $0.item.id == item.id }) {
@@ -146,6 +165,18 @@ struct RemoteCommandMenuOverlay: ViewModifier {
                                     dismiss: { [model] in model.commandMenu = nil })
                         // The Mac's files of variables, so the menu finds a repo's too (#5261).
                         .task { await model.userScope.readMenuFiles(model) }
+                        // The hosts search for the typed words, a moment after the last key (#10506).
+                        .task(id: model.commandSearchWords) {
+                            let words = model.commandSearchWords.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if !words.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
+                            guard !Task.isCancelled else { return }
+                            await model.searchSessions(words)
+                        }
+                        // Shut, it lets go of what the search brought in.
+                        .onDisappear {
+                            model.commandSearchWords = ""
+                            Task { await model.searchSessions("") }
+                        }
                 }
             }
     }

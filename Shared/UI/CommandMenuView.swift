@@ -13,6 +13,14 @@ struct CommandMenuView: View {
     let repos: [String]
     let choose: (CommandFinder.Item) -> Void
     let dismiss: () -> Void
+    /// What a host's own search found for the typed words (#10506), shown under the items the
+    /// words match here; the app asks for it as `termChanged` says. None on the Mac.
+    let serverItems: [CommandFinder.Item]
+    /// Whether the hosts have more matches than they sent: a More matches… row asks for them.
+    let hasMore: Bool
+    let askMore: () -> Void
+    /// Called with the typed words when they change, and once the menu is open.
+    let termChanged: (String) -> Void
 
     @State private var term: String
     @State private var selected = 0
@@ -21,7 +29,13 @@ struct CommandMenuView: View {
     /// `term` is what is typed to start with: the Remote's sidebar search, when the menu is
     /// opened from it on a phone with no keyboard (#4792).
     init(items: [CommandFinder.Item], repos: [String], term: String = "",
+         serverItems: [CommandFinder.Item] = [], hasMore: Bool = false, askMore: @escaping () -> Void = {},
+         termChanged: @escaping (String) -> Void = { _ in },
          choose: @escaping (CommandFinder.Item) -> Void, dismiss: @escaping () -> Void) {
+        self.serverItems = serverItems
+        self.hasMore = hasMore
+        self.askMore = askMore
+        self.termChanged = termChanged
         self.items = items
         self.repos = repos
         self.choose = choose
@@ -31,7 +45,10 @@ struct CommandMenuView: View {
 
     private var found: [CommandFinder.Item] {
         let matched = CommandFinder.matches(items, query: term)
-        return matched + CommandFinder.refItems(term, repos: repos, known: matched)
+        let known = Set(matched.map(\.id))
+        let fromHosts = term.trimmingCharacters(in: .whitespaces).isEmpty
+            ? [] : serverItems.filter { !known.contains($0.id) }
+        return matched + fromHosts + CommandFinder.refItems(term, repos: repos, known: matched + fromHosts)
     }
 
     var body: some View {
@@ -87,12 +104,19 @@ struct CommandMenuView: View {
         #if os(macOS)
         .onExitCommand(perform: dismiss)
         #endif
-        .onAppear { focused = true }
-        .onChange(of: term) { selected = 0 }
+        .onAppear {
+            focused = true
+            termChanged(term)
+        }
+        .onChange(of: term) {
+            selected = 0
+            termChanged(term)
+        }
     }
 
     private func rows(_ found: [CommandFinder.Item]) -> some View {
         ScrollViewReader { proxy in
+            VStack(alignment: .leading, spacing: 0) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(found.enumerated()), id: \.element.id) { index, item in
@@ -105,6 +129,15 @@ struct CommandMenuView: View {
             }
             .frame(maxHeight: 360)
             .fixedSize(horizontal: false, vertical: true)
+            // The hosts have more session matches than they sent (#10506).
+            if hasMore, !term.trimmingCharacters(in: .whitespaces).isEmpty {
+                Button(CommandMenuWords.moreMatches, action: askMore)
+                    .appText(.fine)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+            }
+            }
             .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
             .onChange(of: selected) {
                 guard found.indices.contains(selected) else { return }
@@ -162,6 +195,8 @@ enum CommandMenuWords {
     static let menuItem = "Command Menu…"
     static let prompt = "Find a session, folder, issue, secret or action"
     static let label = "Command menu"
+    /// The row that asks the hosts for the next page of session matches (#10506).
+    static let moreMatches = "More matches…"
     /// The row at the top of the Remote's sidebar search (#4792): the menu, with no keyboard.
     static func searchRow(_ term: String) -> String {
         "Actions, folders and issues for “\(term.trimmingCharacters(in: .whitespaces))”"
