@@ -45,7 +45,7 @@ struct RemoteStateLabel: View {
 }
 
 /// One session in a list, on two lines (#10358, problems 5 and 23): the title, then
-/// "project · machine · age", with the state's word at the right. 60 pt high with `radius.row-touch`.
+/// "project · machine · age", with the state's dot at the right (no word, #10494). 60 pt high with `radius.row-touch`.
 /// One VoiceOver element: the title, the state, then the second line.
 ///
 ///     RemoteSessionRow("Split the package in two", project: "pricing/api", machine: "mac", age: "2m", dot: .working)
@@ -87,7 +87,9 @@ struct RemoteSessionRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            RemoteStateLabel(dot: dot)
+            // The dot alone, at the right as on the Mac (#10494); the word stays in the VoiceOver label.
+            PaperRowDot(dot: dot)
+                .frame(width: Paper.SidebarRow.mark, height: 16)
         }
         .padding(.horizontal, Paper.Space.m)
         .padding(.vertical, Paper.Space.s)
