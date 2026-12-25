@@ -45,7 +45,7 @@ struct RemoteStateLabel: View {
 }
 
 /// One session in a list, on two lines (#10358, problems 5 and 23): the title, then
-/// "project · machine · age", with the state's word at the right. 60 pt high with `radius.row-touch`.
+/// "project · machine · age", with the state's dot at the right (no word, #10494). 60 pt high with `radius.row-touch`.
 /// One VoiceOver element: the title, the state, then the second line.
 ///
 ///     RemoteSessionRow("Split the package in two", project: "pricing/api", machine: "mac", age: "2m", dot: .working)
@@ -87,7 +87,9 @@ struct RemoteSessionRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            RemoteStateLabel(dot: dot)
+            // The dot alone, at the right as on the Mac (#10494); the word stays in the VoiceOver label.
+            PaperRowDot(dot: dot)
+                .frame(width: Paper.SidebarRow.mark, height: 16)
         }
         .padding(.horizontal, Paper.Space.m)
         .padding(.vertical, Paper.Space.s)
@@ -108,17 +110,24 @@ struct RemoteSessionRow: View {
 ///     RemotePlaceRow("Messages", icon: "bubble.left", count: 3)
 struct RemotePlaceRow: View {
     let title: String
-    let icon: String
+    let icon: String?
     var count: Int?
     var words: String?
     var isSelected = false
+    /// No disclosure chevron: a row that opens a finder, or a sub-entry (#10502).
+    var showsChevron = true
+    /// A sub-entry under a row that folds (#10502): no icon, its title under the parent's.
+    var isIndented = false
 
-    init(_ title: String, icon: String, count: Int? = nil, words: String? = nil, isSelected: Bool = false) {
+    init(_ title: String, icon: String?, count: Int? = nil, words: String? = nil, isSelected: Bool = false,
+         showsChevron: Bool = true, isIndented: Bool = false) {
         self.title = title
         self.icon = icon
         self.count = count
         self.words = words
         self.isSelected = isSelected
+        self.showsChevron = showsChevron
+        self.isIndented = isIndented
     }
 
     /// What sits before the chevron: the words, else a count above zero, else nothing.
@@ -130,10 +139,14 @@ struct RemotePlaceRow: View {
 
     var body: some View {
         HStack(spacing: Paper.Space.s) {
-            Image(icon: icon)
-                .glyph(size: 16)
-                .foregroundStyle(Paper.secondary)
-                .frame(width: Paper.SidebarRow.mark)
+            if let icon {
+                Image(icon: icon)
+                    .glyph(size: 16)
+                    .foregroundStyle(Paper.secondary)
+                    .frame(width: Paper.SidebarRow.mark)
+            } else if isIndented {
+                Color.clear.frame(width: Paper.SidebarRow.mark, height: 1)
+            }
             Text(title)
                 .appText(.reading)
                 .foregroundStyle(Paper.ink)
@@ -147,10 +160,12 @@ struct RemotePlaceRow: View {
                     .lineLimit(1)
                     .fixedSize()
             }
-            Image(icon: "chevron.right")
-                .glyph(size: 12)
-                .foregroundStyle(Paper.tertiary)
-                .accessibilityHidden(true)
+            if showsChevron {
+                Image(icon: "chevron.right")
+                    .glyph(size: 12)
+                    .foregroundStyle(Paper.tertiary)
+                    .accessibilityHidden(true)
+            }
         }
         .padding(.horizontal, Paper.Space.m)
         .frame(minHeight: Paper.Size.rowHeightTouch)

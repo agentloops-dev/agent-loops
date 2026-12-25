@@ -76,7 +76,8 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Developer ID has no Apple sign-in](developer-id-has-no-apple-sign-in.md) — Apple leaves applesignin out of Developer ID profiles; only the Live build has it (#4283); no release secret
 - [Shell is a stranger to the live socket](shell-is-a-stranger-to-the-live-socket.md) — control-role methods refused from a script; ask by manage_connectors approve / manage_workflows enable (a #4538 card); pair_web_page needs Serve to browsers
 - [Claude works after its prompt ends](claude-works-after-its-prompt-ends.md) — background command's end starts a cycle with no prompt; agentsd's unprompted turn (#4323)
-- [Browser screenshots land in the main checkout](browser-screenshots-land-in-the-main-checkout.md) — browser_take_screenshot writes only under ~/Agents; use your worktree's build/
+- [Browser screenshots refuse /tmp](browser-screenshots-land-in-the-main-checkout.md) — browser_take_screenshot refuses /tmp (3 sessions on 2026-12-24); write to your worktree's build/, then move
+- [Browser tool argument names](browser-tool-argument-names.md) — browser_click takes `target` (not `ref`), browser_find takes `text` or `regex` (not `query`); load the schema first
 - [Lineage tests fail on Mac main](lineage-tests-fail-on-mac-main.md) — health/sessions/signin agentsd tests fail on main on the Mac; check on a main copy, let Linux CI prove them
 - [Toolbar draws catalogue symbols empty](toolbar-draws-catalogue-symbols-empty.md) — macOS 27 toolbar items lose Image("lucide.x"); use Image(toolbarIcon:) there, Image(icon:) elsewhere (#4976)
 - [Outside code is not built here](outside-code-is-not-built-here.md) — cloning/building SwiftDraw or running picosvg was refused; data tarballs are fine; prefer platform libraries (#4976)

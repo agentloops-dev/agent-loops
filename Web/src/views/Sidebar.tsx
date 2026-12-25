@@ -10,7 +10,7 @@ import { byStart, folderKey } from "../model/groups";
 import { smartGroupsOn } from "../model/smartGroups";
 import { macHostNoticeDetail, macHostNoticeTitle } from "../model/macHostNotice";
 import { Capability } from "../protocol/capabilities.generated";
-import { appleKeys, commandKey } from "../model/commandMenu";
+import { appleKeys } from "../model/commandMenu";
 import { queryMatches, type SessionQuery } from "../model/sessionSearch";
 import { orderedFolders } from "../model/sidebar";
 import { inProject, pickChoices, wireProject } from "../model/projectPick";
@@ -43,6 +43,7 @@ import { approvalID, failedRuns, opensItsSubject } from "../model/approvals";
 import { memo } from "../render/memo";
 import { useListKeys } from "./ListKeys";
 import { Icon, type IconName } from "./Icon";
+
 import { groupMenuTitle, groupRows, groupingTitles, sessionGrouping, sessionGroupings, type SessionGrouping, type RowGroup } from "../model/sessionGrouping";
 
 
@@ -96,7 +97,7 @@ function placeOf(places: ReadonlyMap<string, string>, host: ControlMachine, fold
   return places.get(placeKey(host.id, folder.folder.folder)) ?? folderLabel(host, folder, macID);
 }
 
-/** Search (#10463): opens the command menu as ⌘K does, in place of a search field. */
+/** Search (#10463): opens the command menu as ⌘K does, in place of a search field; no key text (#10496). */
 function SearchEntry() {
   const apple = appleKeys();
   const open = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: apple, ctrlKey: !apple, bubbles: true, cancelable: true }));
@@ -105,7 +106,6 @@ function SearchEntry() {
       <button type="button" class="row quiet pick" title="Search" aria-keyshortcuts={apple ? "Meta+K" : "Control+K"} onClick={open}>
         <Icon name="search" class="row-icon" />
         <span class="title">Search</span>
-        <kbd class="command-key" aria-hidden="true">{commandKey("k", apple)}</kbd>
       </button>
     </div>
   );
@@ -165,6 +165,14 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
     </div>
   );
   const workPage = (id: string) => here === "work" && r.section === id;
+  // Places folds (#10501); a folded Places shows the needs-you dot, so an ask is never hidden.
+  const placesOpen = useSignal(true);
+  const waiting = folders.some(({ host, folder }) => {
+    const path = folder.folder.folder;
+    const failed = failedRuns(folder.approvals);
+    return smartAgents("needsYou", liveSessions(store, host.id, path), undefined, store.sessionPinsIn(host.id, path), smartGroupsOn.value)
+      .some((a) => !failed.has(a.id));
+  }) || smartApprovals(folders.map((placed) => ({ folder: placed, approvals: placed.folder.approvals }))).length > 0;
   return (
     <nav class="sidebar" aria-label="Sidebar">
       <header class="column-head sidebar-head">
@@ -180,6 +188,13 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
         {!held && <section class="sidebar-entries" aria-label="Go to">
           {entry("plus", "New session", false, start, "Start a new session")}
           <SearchEntry />
+          <h2 class="sidebar-head-label places-head" id="quiet-places">
+            <button class="recent-fold" aria-expanded={placesOpen.value} onClick={() => (placesOpen.value = !placesOpen.value)}>
+              Places<Icon name={placesOpen.value ? "chevron-down" : "chevron-right"} />
+              {!placesOpen.value && waiting && <span class="row-dot attention" role="img" aria-label="Needs you" />}
+            </button>
+          </h2>
+          {placesOpen.value && <>
           {entry("messages-square", "Messages", workPage("messages"), () => go({ nav: "work", section: "messages" }))}
           <FoldEntry id="work" icon="square-check" title="Work" on={here === "work" && !workPage("messages") && !workPage("docs") && !workPage("artifacts")}
             open={() => go({ nav: "work" })} current={r.section ?? "next"}
@@ -193,6 +208,7 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
             subs={reportTabs.map(([id, title]) => ({ id, title, go: () => go({ nav: "reports", section: id }) }))} />
           {/* The web has Docs where the Mac has Artifacts: its page today (#10250); a later slice changes it. */}
           {entry("package", "Artifacts", workPage("artifacts"), () => go({ nav: "work", section: "artifacts" }))}
+          </>}
           <hr class="sidebar-rule" />
         </section>}
         {held && <SearchEntry />}
@@ -402,12 +418,14 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince, he
 
 /** The Group by menu on Recent's header (#10375): None, Project, Machine or State, kept across visits. */
 function GroupMenu() {
+  const grouped = sessionGrouping.grouping.value !== "none";
+  const title = `${groupMenuTitle}: ${groupingTitles[sessionGrouping.grouping.value]}`;
   return (
-    <label class="group-by">
-      <span class="visually-hidden">{groupMenuTitle}</span>
-      <select aria-label={groupMenuTitle} value={sessionGrouping.grouping.value}
+    <label class={`group-by${grouped ? " on" : ""}`} title={title}>
+      <Icon name="layers" />
+      <select aria-label={groupMenuTitle} title={title} value={sessionGrouping.grouping.value}
         onChange={(e) => sessionGrouping.setGrouping((e.currentTarget as HTMLSelectElement).value as SessionGrouping)}>
-        {sessionGroupings.map((g) => <option value={g}>{`${groupMenuTitle}: ${groupingTitles[g]}`}</option>)}
+        {sessionGroupings.map((g) => <option value={g}>{groupingTitles[g]}</option>)}
       </select>
     </label>
   );
