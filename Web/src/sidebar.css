@@ -441,3 +441,5 @@ button.prominent.destructive { background: var(--paper-raised); border-color: va
 .fold-subs .row.quiet { padding-left: calc(10px + 20px + 24px); }
 /* Recent's fold (#10479): the chevron just right of the title. */
 .recent-fold { display: inline-flex; align-items: center; gap: 4px; background: transparent; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+/* Places (#10501): its heading folds like Recent's; the dot shows only while folded. */
+.places-head .row-dot { margin-left: 4px; }

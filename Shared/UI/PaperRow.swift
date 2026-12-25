@@ -603,6 +603,8 @@ struct PaperGroupHeader<MenuItems: View>: View {
     var chevronAfterTitle = false
     /// The menu is always drawn, not on hover only (#10479): a Group by menu must be plain to find.
     var menuAlwaysShown = false
+    /// Something in the group needs you (#10501): an orange dot, drawn only while the group is folded.
+    var needsYouDot = false
     let menu: MenuItems
 
     @Environment(\.paperRowDropTarget) private var isDropTarget
@@ -644,6 +646,13 @@ struct PaperGroupHeader<MenuItems: View>: View {
     func menuAlwaysShown(_ on: Bool = true) -> Self {
         var copy = self
         copy.menuAlwaysShown = on
+        return copy
+    }
+
+    /// This header with an orange dot while folded (#10501), so a needs-you in it is never hidden.
+    func needsYouDot(_ on: Bool = true) -> Self {
+        var copy = self
+        copy.needsYouDot = on
         return copy
     }
 
@@ -757,6 +766,9 @@ struct PaperGroupHeader<MenuItems: View>: View {
                     Image(icon: icon).glyph(size: 12)
                     Text(words).appText(.fine)
                 } else {
+                    if isFolded, needsYouDot {
+                        Circle().fill(StateTint.warning.color ?? Paper.tertiary).frame(width: 8, height: 8)
+                    }
                     if isFolded, needsYouCount > 0 {
                         HStack(spacing: 2) {
                             Image(icon: "hand.raised").glyph(size: 12)
@@ -780,6 +792,7 @@ struct PaperGroupHeader<MenuItems: View>: View {
         var parts = [title]
         if let count { parts.append(count == 1 ? "1 session" : "\(count) sessions") }
         if isFolded, needsYouCount > 0 { parts.append("\(needsYouCount) need you") }
+        if isFolded, needsYouDot { parts.append("needs you") }
         if let summary { parts.append(summary.replacingOccurrences(of: " · ", with: ", ")) }
         if isPinned { parts.append("pinned") }
         switch availability {

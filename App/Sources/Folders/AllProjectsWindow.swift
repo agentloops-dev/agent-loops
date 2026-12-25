@@ -604,9 +604,20 @@ private struct AllProjectsSidebarList: View {
     @State private var grouping = SessionGroupingStore.window
     /// Recent shows its rows (#10479), per window; ungrouped only.
     @SceneStorage("sidebar.recentOpen") private var recentOpen = true
+    /// Places shows its page rows (#10501), per window.
+    @SceneStorage("sidebar.placesOpen") private var placesOpen = true
 
     private var connectorsFolders: [DaemonAPI.FolderSummary] {
         groups.map { SidebarProjects.connectorsFolder($0) { !model.hostUnreachable($0) } }
+    }
+
+    /// A page that needs you (#10501): the dot a folded Places shows.
+    private var placesNeedYou: Bool {
+        MainWindowNeedsYou.badge(model.needsYouRows(groups: groups)) != nil
+            || model.connectorRows(filter: nil).contains(where: \.needsYou)
+            || workflowRows.contains(where: \.failed)
+            || (model.controlPlaneHosts ?? []).contains { MainWindowMachines.needsYou(model, $0.id) }
+            || artifactsCompeting
     }
 
     var body: some View {
@@ -635,6 +646,15 @@ private struct AllProjectsSidebarList: View {
             .paperRowButton()
             .listRowInsets(EdgeInsets())
             .selectionDisabled()
+            // The page rows sit in Places, as the iPad's sidebar has it (#10501); it folds, and a folded
+            // Places shows an orange dot when a page needs you.
+            PaperGroupHeader("Places", kind: .smart, isExpanded: $placesOpen)
+                .chevronAfterTitle()
+                .needsYouDot(placesNeedYou)
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
+                .selectionDisabled()
+            if placesOpen {
             // Every ask that waits on the person, with its count, only while there is one (#10430).
             // The machine and account cards that were here are on this page now.
             if let waiting = MainWindowNeedsYou.badge(model.needsYouRows(groups: groups)) {
@@ -667,6 +687,7 @@ private struct AllProjectsSidebarList: View {
             }
             pageRow(MainWindowArtifactsPage.title, icon: "archivebox", tag: .allArtifacts, subEntries: [],
                     needsYou: artifactsCompeting)
+            }
             if !model.firstListDrawn {
                 PaperRowSkeleton(share: 0.7)
                     .selectionDisabled()
