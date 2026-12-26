@@ -73,3 +73,19 @@ test("the Now card is on the ground with no rule round it (#6818, #10516), with 
   const swift = read("Shared/UI/Chat/NowCard.swift");
   assert.doesNotMatch(swift, /StateTint\.(?!attention\b)|tinted\(/);
 });
+
+test("the foot's line is a line of the transcript that opens to all its words (#10536)", () => {
+  const css = appCss();
+  const foot = css.match(/^\.now-card\.now-foot \{([^}]*)\}/m);
+  assert.ok(foot, "a .now-card.now-foot rule");
+  assert.match(foot[1], /background: none/);
+  assert.match(foot[1], /padding: 0/);
+  assert.match(css, /\.now-head\.open \.now-what \{[^}]*white-space: normal/);
+  const now = read("Web/src/views/Now.tsx");
+  assert.match(now, /title=\{words\}/, "hovering shows all of it");
+  assert.match(now, /full\.value = !full\.value/, "a line with nothing more opens on its own");
+  const swift = read("Shared/UI/Chat/NowCard.swift") + read("Shared/UI/Chat/WaitCard.swift");
+  assert.match(swift, /struct NowOpening/);
+  assert.equal(swift.match(/NowOpening\(help:/g)?.length, 2, "the working and the waiting line both open");
+  assert.match(swift, /\.appText\(sharpened \? \.reading : \.supporting\)/);
+});

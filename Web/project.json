@@ -28,6 +28,7 @@
       "{workspaceRoot}/Shared/UI/Chat/DesktopControlPauseCard.swift",
       "{workspaceRoot}/Shared/UI/Chat/LiveTile.swift",
       "{workspaceRoot}/Shared/UI/Chat/NowCard.swift",
+      "{workspaceRoot}/Shared/UI/Chat/WaitCard.swift",
       "{workspaceRoot}/Shared/UI/Chat/TranscriptRows.swift",
       "{workspaceRoot}/Shared/UI/EarlyFeaturesSection.swift",
       "{workspaceRoot}/design/icons.json",

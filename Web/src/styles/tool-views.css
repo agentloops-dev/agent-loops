@@ -66,6 +66,12 @@ button.now-row, button.now-head { cursor: pointer; }
 .now-answers { display: flex; justify-content: flex-end; gap: 10px; }
 .now-rows { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--paper-rule); padding-top: 8px; }
 .now-rows .background { margin: 0; }
+/* The foot is no well (#10536): its line sits in the transcript as a line of the agent's text, in the
+   turn's face and size, with the transcript's gap round it. */
+.now-card.now-foot { background: none; border-radius: 0; padding: 0; gap: 8px; font-family: var(--font-text); }
+.now-head.open { align-items: flex-start; }
+.now-head.open .now-what { white-space: normal; overflow-wrap: anywhere; }
+.now-head.open .now-mark { margin-top: 2px; }
 .now-foot .working-ring { --well: 16px; opacity: 0.6; }
 .plan .in_progress .content { font-weight: 600; }
 .plan-block.withdrawn .plan .in_progress .content { font-weight: inherit; }
