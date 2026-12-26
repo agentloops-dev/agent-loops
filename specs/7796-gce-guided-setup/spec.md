@@ -25,6 +25,8 @@ Decided: Agent Loops does **not** enable the Compute Engine API, make roles, cha
 
 Decided: workload identity federation is supported by accepting a credential configuration file (the carrier uses Google's own `external_account` flow); Agent Loops does not make pools or providers for the person in the MVP, because that needs `iam.workloadIdentityPools.create` and an identity provider the carrier does not have. A later spike can make the control plane or carrier an OIDC issuer. Alex can overrule.
 
+The attached token has the VM's **access scopes**, not only its roles: the VM must have `compute` (or `cloud-platform`) in its scopes, and the account name comes from `…/service-accounts/default/email`, not from the token (its `tokeninfo` has no email). The metadata server refuses a call without `Metadata-Flavor: Google` (403).
+
 Decided: `attached` is detected, not chosen: when the carrier reaches `metadata.google.internal`, Connect offers **Use this machine's identity (`name@project.iam`)** above the Google sign-in. Alex can overrule.
 
 **Credential order on the Connect step:** attached identity (if present), then **Connect Google…**, then under **Use another way**: a credential configuration file, then a service account key.
@@ -73,12 +75,14 @@ The `provideroauth.Flow` gains Google's endpoints (`accounts.google.com/o/oauth2
 (none) -start-> connecting -finish ok-> connected
 connecting -deny/expired(10m)-> (none)   [or the previous state, when reconnecting]
 connected -list refused: invalid_grant-> disconnected -Reconnect-> connecting
-connected -403 accessNotConfigured-> api_disabled -Check Again ok-> connected
+connected -403 SERVICE_DISABLED-> api_disabled -Check Again ok-> connected
 connected -403 forbidden (IAM)-> permission_denied -Check Again ok-> connected
-connected -scope missing in token-> scope_missing -Reconnect-> connecting
+connected -403 ACCESS_TOKEN_SCOPE_INSUFFICIENT-> scope_missing -Reconnect-> connecting
 connected -billing off (create refused)-> billing_disabled -Check Again ok-> connected
 any -Remove-> (record forgotten, grant revoked)
 ```
+
+The states are read from the bodies proved live in §9: `api_disabled` from `error.details[].reason == "SERVICE_DISABLED"` (Compute also sends `errors[].reason == "accessNotConfigured"`, other APIs do not); `permission_denied` from a 403 with `errors[].reason == "forbidden"` and no `details`, whose message `Required '<permission>' permission for '<resource>'` names the missing permission for **Copy Message for Admin**; `scope_missing` from `ACCESS_TOKEN_SCOPE_INSUFFICIENT`; a bad or expired token is a 401. An API that is off answers `SERVICE_DISABLED` before IAM is checked, so W-G3 shows the API step first.
 
 `invalid_grant` has several causes (revoked, 7-day Testing expiry, password reset, Workspace session length, 6-month disuse): the card says "Google stopped the connection. Reconnect to start and stop its VMs."
 
@@ -153,8 +157,8 @@ External calls (all from the carrier, never the control plane):
 | --- | --- | --- |
 | `POST oauth2.googleapis.com/token` (code, refresh), `/revoke` | n/a | connect, hourly refresh, remove |
 | `GET openidconnect.googleapis.com/v1/userinfo` | `openid email` | account name |
-| `GET cloudresourcemanager.googleapis.com/v1/projects` | `cloudplatformprojects.readonly` | project picker |
-| `GET compute/v1/projects/P/zones`, `…/zones/Z/machineTypes` | `compute` | pickers; a 403 `accessNotConfigured` means the API is off |
+| `GET cloudresourcemanager.googleapis.com/v1/projects` | `cloudplatformprojects.readonly` | project picker; the Cloud Resource Manager API must be on in the **OAuth client's own project** (the consumer project of a call with no project in its path), else every person gets `SERVICE_DISABLED`; an empty `{}` is a 200 (the person sees no project), so the picker also takes a typed project ID |
+| `GET compute/v1/projects/P/zones`, `…/zones/Z/machineTypes` | `compute` | pickers; a 403 `SERVICE_DISABLED` (with `accessNotConfigured`) means the API is off in that project |
 | `POST compute/v1/projects/P/zones/Z/instances?requestId=U` | `compute` | make VM |
 | `GET/POST …/instances`, `…/start`, `…/stop`, `DELETE` | `compute` | as today |
 | `GET …/instances`, `…/machineTypes` | `compute` | permission check: `testIamPermissions` needs a wider scope, so the connection proves read access with these two calls and reports create as unproven until the first make |
@@ -164,7 +168,7 @@ Permissions the connected person's roles need, smallest: Compute Instance Admin 
 ## 6. Idempotency, cancel, retry
 
 - **One provider record.** `oauthFinish` already adds the record before the carrier spends the code and forgets it if the save fails; keep that. Cancel in W-G1 or a Deny leaves nothing. A second Connect for a provider that exists updates it (`ID` given), so a retry never makes a second record. The record is keyed by `(carrier, preset, project)`; adding a duplicate asks "You already have this project. Use it?".
-- **One VM per make.** The VM name is chosen once in the sheet (`agents-1`) and `requestId` is a UUID made when **Make VM** is pressed and kept with the progress entry; Google treats a repeated `requestId` within 60 minutes as the same call. A retry after a crash first lists VMs by `label` and `name`: a found VM is adopted, not remade. A name clash with a foreign VM refuses with "A VM called agents-1 already exists" and suggests `agents-2`.
+- **One VM per make.** The VM name is chosen once in the sheet (`agents-1`) and `requestId` is a UUID made when **Make VM** is pressed and kept with the progress entry; Google treats a repeated `requestId` within 60 minutes as the same call: proved live, a second and a third insert (the third after the operation was `DONE`) returned the same operation id and made one VM. The id must be an RFC 4122 UUID (else 400 `idempotentRequestError`). A new `requestId` for a name that exists is a 409 `alreadyExists`. A retry after a crash first lists VMs by `label` and `name`: a found VM is adopted, not remade. A name clash with a foreign VM refuses with "A VM called agents-1 already exists" and suggests `agents-2`.
 - **Partial failure.** Each step records what exists (ssh key, VM, disk). **Delete the VM** (also deletes the boot disk, `autoDelete`) is offered on any failed step after the insert. Quota errors (`QUOTA_EXCEEDED`, `ZONE_RESOURCE_POOL_EXHAUSTED`) say the zone and offer another zone without remaking the key.
 - **Closing the sheet** leaves the set-up running (§3.3), as DigitalOcean.
 - **Carrier gone.** The provider shows "its carrier is offline"; credentials do not move. Choosing another carrier is **Reconnect…** on that machine; the old carrier revokes nothing it cannot reach, and the card says to remove the app in Google if needed.
@@ -185,9 +189,20 @@ Account and admin action are always shown: the card line is `alex@example.com ·
 | Control plane restored from backup | Records come back; credentials are still on carriers |
 | VM address changes at Start | Handled since #1691 |
 
-## 9. Verification (to do on a real project)
+## 9. Verification (done on a real project, #9931)
 
-Live verification **has not been done by this spike**. What was checked: the Go preset and its fake-Google tests, the DigitalOcean OAuth implementation, and Google's documented behaviour. The agents already have a `cloud.google.com` account, a past project walk (`specs/691-workspace-providers/walks/1346-google-cloud.md`) and a production OAuth app precedent. The first MVP child must prove on a real project, with an integration video (#1793): (1) consent with the two scopes, token refresh after an hour, revoke; (2) `projects.list` with only `cloudplatformprojects.readonly`; (3) 403 `accessNotConfigured` and IAM-denied bodies for W-G3; (4) `requestId` idempotency; (5) attached identity on a Compute Engine VM; (6) a federation file. A step no agent can do (phone check on a new Google account, verification submission) goes to Alex by `hand_to_person`.
+Proved on 2026-12-25 and 2026-12-26 on the agents' project `agents-control` (us-west1-b) with a service account that had no roles, a test `e2-micro` VM and a test workload identity pool; all were deleted after. The bodies are on #7793.
+
+| Item | Result |
+| --- | --- |
+| (1) consent with the two scopes, refresh, revoke | **Not proved.** Google refuses the agents' browser at sign-in ("This browser or app may not be secure", #9986), so the consent screen of an unverified client was not seen. Refresh and revoke are the standard OAuth calls, already used by `upload.py` on the same unverified client. Moved to #10600, blocked by #9986. |
+| (2) `projects.list` with only `cloudplatformprojects.readonly` | **Works**: v1 `projects` and v3 `projects:search` answer 200 with that scope alone; with only `compute` they answer 403 `ACCESS_TOKEN_SCOPE_INSUFFICIENT`. Needs the Resource Manager API on in the consumer project (§5). |
+| (3) error bodies for W-G3 | **Proved** for API off, IAM denied, scope missing, bad token and name clash (§3.4, §6). Billing off was **not** proved: it needs a project with Compute on and no billing account, and the agents have none to spare. The carrier keeps reading the words (`billing account`, `billing must be enabled`). |
+| (4) `requestId` idempotency | **Works** (§6). |
+| (5) attached identity | **Works**: the metadata server gives a `Bearer` token for one hour with the VM's scopes, and the account's email (§2). |
+| (6) credential configuration file | **Works** through `golang.org/x/oauth2/google` (`ExternalAccount`): an OIDC provider with an uploaded JWKS, a `file` subject token, STS, then Compute; both direct federated access and `service_account_impersonation_url`. |
+
+What the Mac build (#7800) may offer: the service account key, the attached identity and the credential configuration file as working paths; Google sign-in with the unverified-app warning (Alex's 2026-12-05 decision) once #9972 makes the real client and turns on the Resource Manager and Compute APIs in its project.
 
 ## 10. Plan (children of #7793, "blocked by" in order)
 
