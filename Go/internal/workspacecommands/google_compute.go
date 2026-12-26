@@ -605,7 +605,6 @@ func (g *gce) requestFor(key string) string {
 		delete(g.requests, oldest)
 	}
 	id := uuid.NewString()
-	// store-bounds: kind=memory; count=20; size=128B; age=60m; applied=on put
 	g.requests[key] = gceRequest{id: id, at: now}
 	return id
 }
