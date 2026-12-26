@@ -13,11 +13,6 @@ enum ChartReadResult<History> {
     return Task.isCancelled ? .cancelled : .failed
 }
 
-func chartPickedBar<Bar>(in bars: [Bar], at picked: Date?, start: (Bar) -> Date) -> Bar? {
-    guard let picked else { return nil }
-    return bars.last { start($0) <= picked }
-}
-
 struct RepositoryOption: Identifiable {
     let key: String
     let name: String
@@ -161,25 +156,6 @@ func applyChartRead<History>(_ result: ChartReadResult<History>, history: inout 
         failed = false
     case .failed: failed = true
     case .cancelled: break
-    }
-}
-
-extension View {
-    /// Reads a chart each time `id` changes, with `updating` true while the read is under way
-    /// (#8775), and gives the result to `apply`.
-    /// A change of range or repository lets go of the picked bar.
-    func chartRead<History, ID: Equatable, Range: Equatable>(
-        id: ID, updating: Binding<Bool>, load: @escaping () async -> History?,
-        apply: @escaping (ChartReadResult<History>) -> Void,
-        picked: Binding<Date?>, range: Range, repo: String
-    ) -> some View {
-        onChange(of: range) { picked.wrappedValue = nil }
-        .onChange(of: repo) { picked.wrappedValue = nil }
-        .task(id: id) {
-            updating.wrappedValue = true
-            defer { updating.wrappedValue = false }
-            apply(await readChart(load))
-        }
     }
 }
 
