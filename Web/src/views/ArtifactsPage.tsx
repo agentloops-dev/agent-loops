@@ -1,5 +1,5 @@
 // Artifacts on the list page pattern (#10252, epic #10005), as the Mac's Artifacts page (#10017): the shown project's
-// published artifacts, Find, and a table of Name, Kind and State. A row opens its details beneath the table. Publishing
+// published artifacts, Find, and a table of Name, Kind and State. A row opens its name and update time (#10520). Publishing
 // is from the Mac or an agent: the + button says so.
 import { useEffect, useState } from "preact/hooks";
 import type { Store } from "../model/store";
@@ -50,9 +50,8 @@ export function ArtifactsPage({ store }: { store: Store }) {
       detail={opened && (
         <section class="list-page-detail" aria-label={opened.name}>
           <h2 class="section-head">{opened.name}</h2>
-          <p class="quiet small">{artifactLine(opened)}</p>
+          <p class="quiet small">Updated {opened.updated}</p>
           {artifactState(opened) === "Competing versions" && <p class="small">Competing versions: pick the one to keep on the Mac.</p>}
-          <p class="quiet small">{opened.ref}</p>
         </section>
       )} />
   );
