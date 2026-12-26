@@ -27,6 +27,11 @@
       "description": "The control plane accepts project ids in providers/create and keeps them for the new host to pull after Your set-up."
     },
     {
+      "name": "providers.codespaces/1",
+      "by": "control",
+      "description": "The control plane accepts codespaces-api in providers/oauthStart (#9739): the Agent Loops Dev GitHub App's device flow, kept on the carrier, which needs providers.carry/16 there. providers/oauthFinish with the state alone waits for the code and answers data.reason pending until it is typed. ProviderSummary.credential says the GitHub login and not_installed when the App has no installation for the person."
+    },
+    {
       "name": "providers.google/3",
       "by": "control",
       "description": "The control plane accepts provider and read in providers/discover for a gcp-compute-api provider (#10602): read projects is one page of the Google Cloud projects its connection can see, with a cursor bound to the person and the provider; read check is the provider's project check. Both are read on its carrier, which needs providers.carry/15 there."
@@ -7543,7 +7548,7 @@
           "name": "web"
         }
       ],
-      "description": "An admin's (#6072): start connecting a provider with OAuth on the machine that will carry it, which keeps the PKCE verifier and, after providers/oauthFinish, the tokens (Principle 6: the control plane keeps none). providers.oauth/2 (#9829) adds the preset coder-api, with its deployment and client. providers.google/2 (#9935) adds gcp-compute-api, with its commands.",
+      "description": "An admin's (#6072): start connecting a provider with OAuth on the machine that will carry it, which keeps the PKCE verifier and, after providers/oauthFinish, the tokens (Principle 6: the control plane keeps none). providers.oauth/2 (#9829) adds the preset coder-api, with its deployment and client. providers.google/2 (#9935) adds gcp-compute-api, with its commands. providers.codespaces/1 (#9739) adds codespaces-api, a GitHub App device flow: the result has the code to type.",
       "paramStructure": "by-name",
       "params": [
         {

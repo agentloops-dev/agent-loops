@@ -15769,9 +15769,11 @@ export interface ProviderCarried {
    * api_disabled (#9932: the Compute Engine API is off in the project), permission_denied (#9932:
    * Google refused a call for the account's IAM roles), billing_disabled (#9932: the project has no
    * billing account). For gcp-compute-api, disconnected is a refused credential and scope_missing
-   * is a token without the compute scope.
+   * is a token without the compute scope. pending (#9739): a device flow's code is not typed yet;
+   * ask again with the same state. not_installed (#9739): the person has not installed the Agent
+   * Loops Dev GitHub App on their account or an organization, so GitHub refuses repository calls.
    */
-  code?: "denied" | "disconnected" | "scope_missing" | "account_inactive" | "expired" | "setup_script_changed" | "needs_permission" | "unreachable" | "api_disabled" | "permission_denied" | "billing_disabled";
+  code?: "denied" | "disconnected" | "scope_missing" | "account_inactive" | "expired" | "setup_script_changed" | "needs_permission" | "unreachable" | "api_disabled" | "permission_denied" | "billing_disabled" | "pending" | "not_installed";
 }
 
 /**
@@ -15937,12 +15939,13 @@ export interface ProviderCredential {
   /**
    * oauth: a sign-in at the provider (DigitalOcean's too). attached: the identity of the Compute
    * Engine VM that carries it. federation: a workload identity federation credential configuration.
-   * serviceAccountKey: a service account's JSON key.
+   * serviceAccountKey: a service account's JSON key. For codespaces-api (#9739), oauth is the Agent
+   * Loops Dev GitHub App's device flow; a pasted token and the gh CLI preset have no credential.
    */
   method: "oauth" | "attached" | "federation" | "serviceAccountKey";
   /**
    * oauth: the account's email. attached and serviceAccountKey: the service account's email. Absent
-   * when it is not known, as for a key given before #9932.
+   * when it is not known, as for a key given before #9932. codespaces-api: the GitHub login.
    */
   account?: string;
   /** oauth: the team the person chose on DigitalOcean's consent page. */
@@ -15952,9 +15955,17 @@ export interface ProviderCredential {
    * deleted): connect again. scope_missing: the token can't use the API (for attached, the VM's
    * access scopes leave out compute). api_disabled: the Compute Engine API is off in the project.
    * permission_denied: the account's roles refuse the call. billing_disabled: the project has no
-   * billing account. Check Again after an admin's fix.
+   * billing account. Check Again after an admin's fix. not_installed (#9739, codespaces-api): the
+   * person authorized the GitHub App but has not installed it on their account or an organization:
+   * install it at https://github.com/apps/agent-loops-dev/installations/new, then Check Again.
    */
-  state: "connected" | "disconnected" | "scope_missing" | "api_disabled" | "permission_denied" | "billing_disabled";
+  state: "connected" | "disconnected" | "scope_missing" | "api_disabled" | "permission_denied" | "billing_disabled" | "not_installed";
+  /**
+   * scope_missing (#9739, codespaces-api): the GitHub App permissions GitHub said a call needs
+   * (X-Accepted-GitHub-Permissions), such as codespaces=write, which the installation's owner must
+   * approve.
+   */
+  permissionsMissing?: string[];
   /** When its state was last known: its last list, or when it was connected. */
   checkedAt?: WireDate;
 }
@@ -16132,20 +16143,36 @@ export interface ProviderOAuthCarried {
   discovered?: ProviderDiscovered;
   /** stage (#9829): the opaque ID of the credential kept for 10 minutes. */
   staged?: string;
+  /** start of a device flow (#9739): the code the person types; url is where. */
+  userCode?: string;
+  /** start of a device flow: when the code ends. */
+  expiresAt?: WireDate;
+  /** start of a device flow: GitHub's seconds between polls. */
+  interval?: number;
+  /**
+   * finish of codespaces-api (#9739): false when GET /user/installations has no installation of the
+   * App for this person, so no repository can have a codespace yet (not_installed).
+   */
+  installed?: boolean;
 }
 
 /**
  * providers/oauth (#6072): the control plane asks the machine that will carry a provider to start
  * an OAuth connection (make and keep the PKCE verifier, about 10 minutes, and give the address to
  * open) or to finish it (spend the code with the verifier, and keep the tokens for `provider` in
- * ~/.agents-secrets). The verifier and the tokens never leave that machine.
+ * ~/.agents-secrets). The verifier and the tokens never leave that machine. For codespaces-api
+ * (#9739, providers.carry/16): start asks GitHub for a device code and keeps it here; finish waits
+ * up to `wait` seconds for the token, keeps it with its refresh token, then reads GET
+ * /user/installations.
  */
 export interface ProviderOAuthCarry {
   /**
    * discover and stage (#9829, providers.carry/8): read a Coder deployment's sign-in methods, or
-   * check a Coder token and keep it for 10 minutes under an opaque ID.
+   * check a Coder token and keep it for 10 minutes under an opaque ID. check (#9739,
+   * providers.carry/16): for codespaces-api, whether the GitHub App is installed for the connected
+   * person now (installed in the result).
    */
-  op: "start" | "finish" | "discover" | "stage";
+  op: "start" | "finish" | "discover" | "stage" | "check";
   /** coder-api (#9829): the Coder deployment's address. */
   deployment?: string;
   clientId?: string;
@@ -16163,13 +16190,21 @@ export interface ProviderOAuthCarry {
   code?: string;
   /** finish: the provider's error from the callback, such as access_denied. */
   error?: string;
+  /**
+   * finish of a device flow: the most seconds to wait for the person before the answer is the code
+   * pending, with the device code kept.
+   */
+  wait?: number;
 }
 
 /**
  * providers/oauthFinish (#6072): what the hand-back page gave the client (the code and the state,
  * or the provider's error). The machine that started it spends the code; the control plane then
  * adds the provider (or, with the `id` of one it started for, connects it again) with no secret of
- * its own.
+ * its own. For a device flow (#9739) the client gives the state alone (and the name): the call
+ * waits up to about a minute for the person to type the code on GitHub, then fails with data.reason
+ * pending, and the client calls again with the same state until the code's expiresAt; denied and
+ * expired end it.
  */
 export interface ProviderOAuthFinish {
   state?: string;
@@ -16186,9 +16221,18 @@ export interface ProviderOAuthFinish {
  * app its admin registered (confidential: `clientSecret` goes on to that machine, which keeps it
  * with the tokens; the control plane keeps none). With none, that machine registers a public client
  * by the deployment's dynamic registration (PKCE only), which an admin must have turned on.
+ * codespaces-api (#9739) connects with the Agent Loops Dev GitHub App's device flow (`flow` device,
+ * the only flow it has): the carrier asks GitHub for a code and keeps the device code; the client
+ * shows the code and opens GitHub.
  */
 export interface ProviderOAuthStart {
-  preset: "digitalocean-api" | "coder-api" | "gcp-compute-api";
+  preset: "digitalocean-api" | "coder-api" | "gcp-compute-api" | "codespaces-api";
+  /**
+   * device (#9739): the device flow (RFC 8628), with no hand-back page: the result has `userCode`
+   * and `url` is the page where the person types it. codespaces-api takes only device, and none
+   * means device for it.
+   */
+  flow?: "device";
   /**
    * gcp-compute-api (#9935): the new provider's preset config (project, zone, and label when not
    * the default). The provider's own when id is given.
@@ -16215,13 +16259,21 @@ export interface ProviderOAuthStart {
 /**
  * providers/oauthStart's result: the provider's consent page to open (in
  * ASWebAuthenticationSession, or a new window on the web), its state, and the machine that will
- * keep the connection.
+ * keep the connection. For a device flow (#9739): `url` is the page where the person types
+ * `userCode`, which the code is good for until `expiresAt`; the client then calls
+ * providers/oauthFinish with the state alone, again each time it answers pending.
  */
 export interface ProviderOAuthStarted {
   url: string;
   state: string;
   machine: MachineRef;
   machineName?: string;
+  /** device: the code the person types on GitHub, such as WDJB-MJHT. */
+  userCode?: string;
+  /** device: when the code ends; start again after it. */
+  expiresAt?: WireDate;
+  /** device: the seconds to wait between providers/oauthFinish calls that answer pending. */
+  interval?: number;
 }
 
 /**
@@ -24517,7 +24569,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderConnectMethod: { required: ["method", "available"], optional: ["account", "project", "reason", "scopes", "page", "command", "callback"] },
   ProviderCreate: { required: [], optional: ["id", "name", "options", "projects", "clones", "repository", "imagePreference", "imageId", "operation", "coder"] },
   ProviderCreated: { required: ["workspace", "joining"], optional: ["imageUsedId", "fallbackReason", "operation"] },
-  ProviderCredential: { required: ["method", "state"], optional: ["account", "team", "checkedAt"] },
+  ProviderCredential: { required: ["method", "state"], optional: ["account", "team", "permissionsMissing", "checkedAt"] },
   ProviderDiscover: { required: ["preset"], optional: ["deployment", "create", "machine", "provider", "read", "cursor"] },
   ProviderDiscovered: { required: ["deployment", "methods"], optional: ["version", "machine", "machineName", "provider", "projects", "nextCursor", "more", "check"] },
   ProviderForget: { required: ["provider"], optional: [] },
@@ -24531,11 +24583,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderList: { required: ["providers"], optional: [] },
   ProviderMachineGroup: { required: ["id", "name", "state"], optional: ["desired", "min", "max"] },
   ProviderOAuth: { required: ["state"], optional: ["account", "team"] },
-  ProviderOAuthCarried: { required: [], optional: ["url", "state", "account", "team", "scope", "secretNames", "coder", "discovered", "staged"] },
-  ProviderOAuthCarry: { required: ["op", "preset"], optional: ["deployment", "clientId", "clientSecret", "create", "method", "token", "provider", "origin", "state", "code", "error"] },
+  ProviderOAuthCarried: { required: [], optional: ["url", "state", "account", "team", "scope", "secretNames", "coder", "discovered", "staged", "userCode", "expiresAt", "interval", "installed"] },
+  ProviderOAuthCarry: { required: ["op", "preset"], optional: ["deployment", "clientId", "clientSecret", "create", "method", "token", "provider", "origin", "state", "code", "error", "wait"] },
   ProviderOAuthFinish: { required: [], optional: ["state", "code", "error", "name"] },
-  ProviderOAuthStart: { required: ["preset"], optional: ["commands", "deployment", "clientId", "clientSecret", "create", "machine", "id", "origin"] },
-  ProviderOAuthStarted: { required: ["url", "state", "machine"], optional: ["machineName"] },
+  ProviderOAuthStart: { required: ["preset"], optional: ["flow", "commands", "deployment", "clientId", "clientSecret", "create", "machine", "id", "origin"] },
+  ProviderOAuthStarted: { required: ["url", "state", "machine"], optional: ["machineName", "userCode", "expiresAt", "interval"] },
   ProviderOptions: { required: ["schema"], optional: ["id", "values", "name", "coder", "aws"] },
   ProviderRequest: { required: [], optional: ["id", "cursor", "templateCursor", "organization", "template", "preset"] },
   ProviderSSH: { required: ["provider", "op", "destination"], optional: ["hostCode", "noRuntimes", "codespace", "knownHosts", "name", "renew", "trust"] },
