@@ -29,7 +29,8 @@ type Request struct {
 	// Body is JSON, sent when not nil: each string in it has the values filled in.
 	Body any
 	// Answer is "xml" for an API that answers XML (AWS's Query APIs), read into the same
-	// values as JSON; "" for JSON.
+	// values as JSON; "compute-aggregated" for Compute Engine's aggregated list, read as
+	// {items: [each zone's instances, with zone as its name]} (#9933); "" for JSON.
 	Answer string
 	// Sign, when set, signs the request for AWS with the AWS_* secrets (#1345).
 	Sign *AWSSign
@@ -194,8 +195,11 @@ func retryAfter(header http.Header, now time.Time) time.Duration {
 
 // value is an answer read as the request says: JSON, or XML.
 func (r *Request) value(answer []byte) (any, error) {
-	if r.Answer == "xml" {
+	switch r.Answer {
+	case "xml":
 		return xmlValue(answer)
+	case answerComputeAggregated:
+		return computeAggregated(answer)
 	}
 	return decode(answer)
 }

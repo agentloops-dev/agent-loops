@@ -18,6 +18,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -39,6 +40,17 @@ type fakeGoogle struct {
 	scopes         string
 	refuse         int
 	refusal        string
+	// The set-up calls (#9933): the zones of each VM, the requestIds an insert was sent
+	// with and the operation each gave, an operation's error, and the projects.
+	zones        map[string]string
+	inserts      map[string]string
+	opError      string
+	projects     []string
+	refuseFor    string
+	foreign      map[string]bool
+	unavailable  int
+	requestIDs   []string
+	projectsAuth string
 }
 
 func (f *fakeGoogle) serve(t *testing.T) *httptest.Server {
@@ -61,57 +73,27 @@ func (f *fakeGoogle) serve(t *testing.T) *httptest.Server {
 			_ = json.Unmarshal(claims, &said)
 			if f.badSigner || rsa.VerifyPKCS1v15(f.public, crypto.SHA256, digest[:], signature) != nil ||
 				said["iss"] != "walker@p.iam.gserviceaccount.com" || said["aud"] != s.URL+"/token" ||
-				said["scope"] != "https://www.googleapis.com/auth/compute" {
+				said["scope"] != "https://www.googleapis.com/auth/compute" && said["scope"] != googleProjectsScope {
 				w.WriteHeader(http.StatusBadRequest)
 				fmt.Fprint(w, `{"error":"invalid_grant","error_description":"Invalid JWT Signature."}`)
 				return
 			}
 			f.tokens++
+			if said["scope"] == googleProjectsScope {
+				fmt.Fprint(w, `{"access_token":"ya29.projects","expires_in":3599,"token_type":"Bearer"}`)
+				return
+			}
 			fmt.Fprint(w, `{"access_token":"ya29.fake","expires_in":3599,"token_type":"Bearer"}`)
 			return
 		}
 		if f.answeredFirst(w, r) {
 			return
 		}
-		if r.Header.Get("Authorization") != "Bearer ya29.fake" {
-			w.WriteHeader(http.StatusUnauthorized)
-			fmt.Fprint(w, `{"error":{"code":401,"message":"Request had invalid authentication credentials."}}`)
+		if f.compute(w, r, body) {
 			return
 		}
-		const prefix = "/compute/v1/projects/p/zones/us-west1-b/instances"
-		name := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, prefix), "/")
-		switch {
-		case r.Method == http.MethodGet:
-			var items []any
-			for n, state := range f.states {
-				item := map[string]any{"name": n, "status": state, "labels": map[string]any{"agents": ""}}
-				if state == "RUNNING" {
-					item["networkInterfaces"] = []any{map[string]any{"accessConfigs": []any{map[string]any{"natIP": "203.0.113.20"}}}}
-				}
-				items = append(items, item)
-			}
-			out := map[string]any{"kind": "compute#instanceList"}
-			if len(items) > 0 {
-				out["items"] = items
-			}
-			_ = json.NewEncoder(w).Encode(out)
-		case r.Method == http.MethodPost && strings.HasSuffix(name, "/start"):
-			f.states[strings.TrimSuffix(name, "/start")] = "RUNNING"
-			fmt.Fprint(w, `{"kind":"compute#operation","status":"RUNNING"}`)
-		case r.Method == http.MethodPost && strings.HasSuffix(name, "/stop"):
-			f.states[strings.TrimSuffix(name, "/stop")] = "TERMINATED"
-			fmt.Fprint(w, `{"kind":"compute#operation","status":"RUNNING"}`)
-		case r.Method == http.MethodPost && name == "":
-			_ = json.Unmarshal(body, &f.made)
-			f.states[fmt.Sprint(f.made["name"])] = "PROVISIONING"
-			fmt.Fprint(w, `{"kind":"compute#operation"}`)
-		case r.Method == http.MethodDelete:
-			delete(f.states, name)
-			fmt.Fprint(w, `{"kind":"compute#operation"}`)
-		default:
-			w.WriteHeader(http.StatusNotFound)
-			fmt.Fprint(w, `{"error":{"code":404,"message":"The resource was not found"}}`)
-		}
+		w.WriteHeader(http.StatusNotFound)
+		fmt.Fprint(w, `{"error":{"code":404,"message":"The resource was not found"}}`)
 	}))
 	t.Cleanup(s.Close)
 	return s
@@ -184,7 +166,7 @@ func TestComputeListsLabelledVMsWithATokenFromTheKey(t *testing.T) {
 			t.Errorf("%+v", w)
 		}
 	}
-	if f.requests[0] != "GET /compute/v1/projects/p/zones/us-west1-b/instances?filter=labels.agents%3A%2A" {
+	if f.requests[0] != "GET /compute/v1/projects/p/aggregated/instances?filter=labels.agents%3A%2A" {
 		t.Errorf("%s", f.requests[0])
 	}
 	// The token is kept: a second list asks for none.
@@ -518,4 +500,170 @@ func TestComputeListsWithASignInsToken(t *testing.T) {
 	if _, err := none.List(); err == nil || !strings.Contains(err.Error(), "GOOGLE_OAUTH_ACCESS_TOKEN") {
 		t.Errorf("with no token: %v", err)
 	}
+}
+
+// compute answers as Compute Engine and the Resource Manager (#9933). f.mu is held.
+func (f *fakeGoogle) compute(w http.ResponseWriter, r *http.Request, body []byte) bool {
+	path := r.URL.Path
+	if path == "/v1/projects" {
+		if r.Header.Get("Authorization") != "Bearer ya29.projects" && r.Header.Get("Authorization") != "Bearer ya29.fake" { //nolint:gosec // G101: a test's fake token
+			w.WriteHeader(http.StatusForbidden)
+			fmt.Fprint(w, `{"error":{"code":403,"message":"Request had insufficient authentication scopes."}}`)
+			return true
+		}
+		f.projectsAuth = r.Header.Get("Authorization")
+		f.projectPage(w, r)
+		return true
+	}
+	if r.Header.Get("Authorization") != "Bearer ya29.fake" {
+		w.WriteHeader(http.StatusUnauthorized)
+		fmt.Fprint(w, `{"error":{"code":401,"message":"Request had invalid authentication credentials."}}`)
+		return true
+	}
+	if f.refuseFor != "" && strings.Contains(path, f.refuseFor) {
+		w.WriteHeader(http.StatusForbidden)
+		fmt.Fprint(w, f.refusal)
+		return true
+	}
+	const project = "/compute/v1/projects/p"
+	switch {
+	case r.Method == http.MethodGet && path == project+"/aggregated/instances":
+		f.aggregated(w)
+	case r.Method == http.MethodGet && path == project+"/zones":
+		fmt.Fprint(w, `{"items":[{"name":"europe-west1-b","status":"UP"},{"name":"us-central1-a","status":"UP"},`+
+			`{"name":"us-west1-b","status":"UP"},{"name":"us-west1-c","status":"DOWN"}]}`)
+	case r.Method == http.MethodGet && path == project+"/aggregated/machineTypes":
+		if r.URL.Query().Get("pageToken") == "" {
+			fmt.Fprint(w, `{"items":{"zones/us-west1-b":{"machineTypes":[`+
+				`{"name":"e2-standard-2","guestCpus":2,"memoryMb":8192,"zone":"us-west1-b"},`+
+				`{"name":"e2-small","guestCpus":2,"memoryMb":2048,"zone":"us-west1-b"},`+
+				`{"name":"e2-micro","guestCpus":2,"memoryMb":1024,"zone":"us-west1-b","deprecated":{"state":"DEPRECATED"}}]},`+
+				`"zones/us-west1-c":{"machineTypes":[{"name":"e2-standard-2","guestCpus":2,"memoryMb":8192,"zone":"us-west1-c"}]}},`+
+				`"nextPageToken":"two"}`)
+			return true
+		}
+		fmt.Fprint(w, `{"items":{"zones/us-central1-a":{"machineTypes":[`+
+			`{"name":"e2-standard-2","guestCpus":2,"memoryMb":8192,"zone":"us-central1-a"},`+
+			`{"name":"n2d-standard-2","guestCpus":2,"memoryMb":8192,"zone":"us-central1-a"}]}}}`)
+	case r.Method == http.MethodGet && strings.HasSuffix(path, "/machineTypes"):
+		fmt.Fprint(w, `{"items":[{"name":"e2-micro"}]}`)
+	case r.Method == http.MethodPost && strings.HasSuffix(path, "/wait"):
+		if f.opError != "" {
+			fmt.Fprintf(w, `{"name":"op-1","status":"DONE","error":{"errors":[%s]}}`, f.opError)
+			return true
+		}
+		fmt.Fprint(w, `{"name":"op-1","status":"DONE"}`)
+	case strings.HasPrefix(path, project+"/zones/"):
+		zone, rest, _ := strings.Cut(strings.TrimPrefix(path, project+"/zones/"), "/instances")
+		name := strings.TrimPrefix(rest, "/")
+		switch {
+		case r.Method == http.MethodPost && strings.HasSuffix(name, "/start"):
+			f.states[strings.TrimSuffix(name, "/start")] = "RUNNING"
+			fmt.Fprint(w, `{"kind":"compute#operation","status":"RUNNING"}`)
+		case r.Method == http.MethodPost && strings.HasSuffix(name, "/stop"):
+			f.states[strings.TrimSuffix(name, "/stop")] = "TERMINATED"
+			fmt.Fprint(w, `{"kind":"compute#operation","status":"RUNNING"}`)
+		case r.Method == http.MethodPost && name == "":
+			f.insert(w, r, zone, body)
+		case r.Method == http.MethodDelete:
+			delete(f.states, name)
+			fmt.Fprint(w, `{"kind":"compute#operation"}`)
+		default:
+			return false
+		}
+	default:
+		return false
+	}
+	return true
+}
+
+// insert is instances.insert: the same requestId is the same operation, and a name that
+// exists with a new one is a 409 (as proved on #9931). f.mu is held.
+func (f *fakeGoogle) insert(w http.ResponseWriter, r *http.Request, zone string, body []byte) {
+	id := r.URL.Query().Get("requestId")
+	f.requestIDs = append(f.requestIDs, id)
+	if f.unavailable > 0 {
+		f.unavailable--
+		w.WriteHeader(http.StatusServiceUnavailable)
+		fmt.Fprint(w, `{"error":{"code":503,"message":"Backend Error"}}`)
+		return
+	}
+	if f.inserts == nil {
+		f.inserts = map[string]string{}
+	}
+	if _, seen := f.inserts[id]; seen {
+		fmt.Fprint(w, `{"kind":"compute#operation","name":"op-1","status":"RUNNING"}`)
+		return
+	}
+	var made map[string]any
+	_ = json.Unmarshal(body, &made)
+	name := fmt.Sprint(made["name"])
+	if _, exists := f.states[name]; exists || f.foreign[name] {
+		w.WriteHeader(http.StatusConflict)
+		fmt.Fprintf(w, `{"error":{"code":409,"message":"The resource 'projects/p/zones/%s/instances/%s' already exists","errors":[{"reason":"alreadyExists"}]}}`, zone, name) //nolint:gosec // G705: a test's fake
+		return
+	}
+	f.inserts[id] = name
+	f.made = made
+	if f.opError == "" {
+		f.states[name] = "PROVISIONING"
+		if f.zones == nil {
+			f.zones = map[string]string{}
+		}
+		f.zones[name] = zone
+	}
+	fmt.Fprint(w, `{"kind":"compute#operation","name":"op-1","status":"RUNNING"}`)
+}
+
+func (f *fakeGoogle) zoneOf(name string) string {
+	if zone, ok := f.zones[name]; ok {
+		return zone
+	}
+	return "us-west1-b"
+}
+
+// projectPage is a page of 50 of f.projects, with a nextPageToken while more are left.
+func (f *fakeGoogle) projectPage(w http.ResponseWriter, r *http.Request) {
+	from, _ := strconv.Atoi(r.URL.Query().Get("pageToken"))
+	if r.URL.Query().Get("filter") != "lifecycleState:ACTIVE" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	out := map[string]any{}
+	var page []any
+	for i := from; i < len(f.projects) && i < from+50; i++ {
+		page = append(page, map[string]any{"projectId": f.projects[i], "name": "Project " + f.projects[i], "projectNumber": strconv.Itoa(1000 + i)})
+	}
+	if len(page) > 0 {
+		out["projects"] = page
+	}
+	if from+50 < len(f.projects) {
+		out["nextPageToken"] = strconv.Itoa(from + 50)
+	}
+	_ = json.NewEncoder(w).Encode(out)
+}
+
+// aggregated is the aggregated list of instances: each VM in its zone. f.mu is held.
+func (f *fakeGoogle) aggregated(w http.ResponseWriter) {
+	scopes := map[string]any{}
+	for n, state := range f.states {
+		zone := f.zoneOf(n)
+		item := map[string]any{"name": n, "status": state, "labels": map[string]any{"agents": ""},
+			"zone": "https://www.googleapis.com/compute/v1/projects/p/zones/" + zone}
+		if state == "RUNNING" {
+			item["networkInterfaces"] = []any{map[string]any{"accessConfigs": []any{map[string]any{"natIP": "203.0.113.20"}}}}
+		}
+		scoped, _ := scopes["zones/"+zone].(map[string]any)
+		if scoped == nil {
+			scoped = map[string]any{"instances": []any{}}
+			scopes["zones/"+zone] = scoped
+		}
+		scoped["instances"] = append(scoped["instances"].([]any), item)
+	}
+	scopes["zones/europe-west1-b"] = map[string]any{"warning": map[string]any{"code": "NO_RESULTS_ON_PAGE"}}
+	out := map[string]any{"kind": "compute#instanceAggregatedList"}
+	if len(f.states) > 0 {
+		out["items"] = scopes
+	}
+	_ = json.NewEncoder(w).Encode(out)
 }

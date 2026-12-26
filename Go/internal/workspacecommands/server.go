@@ -214,6 +214,14 @@ func NewServer(config Config, timing Timing, run Runner, version string) *Server
 				text("base", 64), text("fingerprint", 64)},
 			Required: []string{"action"}, Annotations: map[string]any{"destructiveHint": true}})
 	}
+	if config.google != nil {
+		tools = append(tools,
+			Tool{Name: "gcp_projects", Title: "List Google Cloud projects",
+				Description: "One page of the active projects the connection can see, at most 200 in all (#9933). Beyond them, type the project's ID.",
+				Properties:  []Property{{Name: "cursor", Kind: "string", MaxLength: 512, Description: "The last page's next."}}, Annotations: readOnly},
+			Tool{Name: "gcp_check", Title: "Check the Google Cloud project",
+				Description: "Whether the provider's project can be used, and what an admin must do when it cannot (#9933).", Annotations: readOnly})
+	}
 	return &Server{Provider: &Provider{Config: config, Timing: timing, Run: run}, Version: version, tools: tools}
 }
 
@@ -313,6 +321,11 @@ func (s *Server) call(tool *Tool, arguments any) (any, error) {
 		result, err = p.Config.groups(p, tool.Name, id, cursor)
 	case "workspace_image":
 		result, err = p.Config.images(p, args)
+	case "gcp_projects":
+		cursor, _ := args["cursor"].(string)
+		result, err = p.Config.google.projects(p, cursor)
+	case "gcp_check":
+		result, err = p.Config.google.check(p)
 	case "workspace_join_marker":
 		marker, _ := args["marker"].(string)
 		remove, _ := args["remove"].(bool)
