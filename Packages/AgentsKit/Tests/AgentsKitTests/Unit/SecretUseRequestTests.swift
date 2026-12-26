@@ -18,9 +18,9 @@ struct SecretUseRequestTests {
         #expect(fill.title(asker: "Sign up") == "Wants to use GITLAB_PASSWORD")
         #expect(fill.line(asker: "Sign up") == "Sign up · Fill on gitlab.com")
         #expect(fill.secretUse?.actions == [.once, .session, .always, .deny])
-        let ci = try request(#"{"secretUse":{"name":"TOKEN","use":"ci","place":"alexec/agents","sessionOnly":true}}"#)
-        #expect(ci.line(asker: nil) == "CI secret in alexec/agents")
-        #expect(ci.secretUse?.actions == [.once, .session, .deny])
+        let session = try request(#"{"secretUse":{"name":"TOKEN","use":"fill","place":"gitlab.com","sessionOnly":true}}"#)
+        #expect(session.line(asker: nil) == "Fill on gitlab.com")
+        #expect(session.secretUse?.actions == [.once, .session, .deny])
         let mcp = try request(#"{"secretUse":{"name":"NOTES_TOKEN","use":"mcp","place":"notes"}}"#)
         #expect(mcp.line(asker: nil) == "MCP server notes")
         // #4163: an agent's read of an account with Ask before use, with a secret's answers.

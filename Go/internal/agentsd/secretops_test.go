@@ -257,24 +257,6 @@ func TestSecretHintIn(t *testing.T) {
 	}
 }
 
-// set_ci_secret's read names the repo it went to.
-func TestACISecretsReadIsRecorded(t *testing.T) {
-	t.Parallel()
-
-	d, _, _, _ := forgeDaemon(t)
-	a := seeded(t, d, gitFolder(t, "git@github.com:alexec/newapp.git"), func(a *wire.Agent) { a.State, a.EndedReason = wire.AgentStateRunning, nil })
-	if err := d.saveSecret("SENTRY_TOKEN", "sntrys_4156-not-real", false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.setCISecret(a.ID, ciArgs("name", "SENTRY_AUTH_TOKEN", "secret", "SENTRY_TOKEN")); err != nil {
-		t.Fatal(err)
-	}
-	read := secretEvents(d, "secret.read")
-	if len(read) != 1 || read[0].Details["name"] != "SENTRY_TOKEN" || read[0].Details["use"] != "ci" || read[0].Details["place"] != "alexec/newapp" {
-		t.Fatalf("%+v", read)
-	}
-}
-
 // A sync of the person's secrets says what it added, replaced and removed here.
 func TestUserSecretChanges(t *testing.T) {
 	t.Parallel()

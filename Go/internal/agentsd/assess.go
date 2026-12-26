@@ -114,9 +114,6 @@ var appToolMethods = map[string]string{
 	"publish_artifact":       "artifacts/publish",
 	"read_artifacts":         "artifacts/read",
 	"commit_trailers":        "git/trailers",
-	"set_ci_secret":          "secrets/setCI",
-	"set_ci_variable":        "variables/setCI",
-	"set_environment_gate":   "environments/setGate",
 	"make_public_repository": "repositories/makePublic",
 }
 

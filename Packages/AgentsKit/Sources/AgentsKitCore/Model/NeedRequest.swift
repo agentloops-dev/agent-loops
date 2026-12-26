@@ -113,7 +113,7 @@ public struct NeedRequest: Codable, Sendable, Hashable, Identifiable {
     /// The wire's `RequestSecretUse`: the secret's name, never its value, and where agentsd
     /// puts the value.
     public struct SecretUse: Codable, Sendable, Hashable {
-        /// fill (fill_secret), ci (set_ci_secret), mcp (an HTTP MCP server's header, #4120),
+        /// fill (fill_secret), mcp (an HTTP MCP server's header, #4120),
         /// terminal (`agents-secret NAME` with no session's grant, #4179), account (a
         /// manage_accounts read of an account with Ask before use, #4163), or browser and screen
         /// (an agent's lease of the browser or the screen on a machine that asks, #4264), or
@@ -178,7 +178,6 @@ public struct NeedRequest: Codable, Sendable, Hashable, Identifiable {
         /// Where the value goes, as the row's grey line says it. A terminal's says the known gap.
         public var `where`: String {
             switch use {
-            case "ci": "CI secret in \(place)"
             case "mcp": "MCP server \(place)"
             case "terminal": "Terminal: \(place) · \(Self.terminalCaveat)"
             case "account": "Account: manage_accounts \(call ?? "get")"

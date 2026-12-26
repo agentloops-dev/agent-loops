@@ -14,11 +14,10 @@ import (
 )
 
 // Ask before use (#4015, the spike #4013): each use of a flagged secret waits on a person.
-// The uses are only agentsd's own: fill_secret types the value into a page, set_ci_secret
-// sends it to GitHub, and an HTTP MCP server's ${NAME} is filled on each request agentsd
-// sends the server for a session (secretproxy.go, #4120). A use is a Needs you request of
-// kind approve that names the secret, the session and the place (the field's domain,
-// owner/repo, the server's name), never the value. A tool's call is held as ask_question's
+// The uses are only agentsd's own: fill_secret types the value into a page, and an HTTP MCP
+// server's ${NAME} is filled on each request agentsd sends the server for a session
+// (secretproxy.go, #4120). A use is a Needs you request of kind approve that names the
+// secret, the session and the place (the field's domain, the server's name), never the value. A tool's call is held as ask_question's
 // is (formHoldLimit); after the hold the agent waits on the request with wait_for_event and
 // calls again. An MCP server's request is never held: a start never waits on a person.
 //
@@ -60,8 +59,7 @@ func secretUseKey(agent wire.UUID, name string, use wire.SecretUse, place string
 	return string(sessionKey(agent)) + "|" + name + "|" + grantPlace(use, place)
 }
 
-// grantPlace is a place as the sealed record keeps it: fill:<domain>, ci:<owner/repo>,
-// mcp:<server>.
+// grantPlace is a place as the sealed record keeps it: fill:<domain>, mcp:<server>.
 func grantPlace(use wire.SecretUse, place string) string { return string(use) + ":" + place }
 
 // secretUseWords are what an agent reads when its use of a secret waits, or was refused.
@@ -80,9 +78,8 @@ func secretUseWords(r *wire.RequestSecretUse, id wire.UUID) string {
 		return "Nothing was sent to the MCP server " + r.Place + ": " + r.Name + " has Ask before use, and a person has not yet approved its use there. " +
 			requestWaitWords(id) + ". Once they allow it, the server connects from your next turn."
 	}
-	what := map[wire.SecretUse]string{wire.SecretUseFill: "fill_secret", wire.SecretUseCi: "set_ci_secret"}[r.Use]
 	return "Nothing was used yet: " + r.Name + " has Ask before use, and a person has not yet approved its use at " + r.Place +
-		". " + requestWaitWords(id) + ". Then call " + what + " again."
+		". " + requestWaitWords(id) + ". Then call fill_secret again."
 }
 
 // errSecretUseDenied is a use a person denied, or whose request was dropped.
@@ -251,7 +248,6 @@ func (d *Daemon) openSecretUseRequest(agent wire.UUID, ask wire.RequestSecretUse
 	at := now()
 	asker := agent
 	title := map[wire.SecretUse]string{wire.SecretUseFill: "Fill " + ask.Name + " on " + ask.Place,
-		wire.SecretUseCi:        "Set " + ask.Name + " as a CI secret in " + ask.Place,
 		wire.SecretUseMCP:       "Send " + ask.Name + " to the MCP server " + ask.Place,
 		wire.SecretUseAccount:   "Read the account " + ask.Name,
 		wire.SecretUseBrowser:   "Use the browser on " + ask.Place,
@@ -460,11 +456,11 @@ func validGrant(g wire.SecretGrant) error {
 	if !secretAskName.MatchString(g.Name) {
 		return Invalid("A secret's name is letters, digits and underscores, e.g. GITLAB_PASSWORD.")
 	}
-	if g.Use != wire.SecretUseFill && g.Use != wire.SecretUseCi && g.Use != wire.SecretUseMCP {
-		return Invalid("A grant's use is fill, ci or mcp.")
+	if g.Use != wire.SecretUseFill && g.Use != wire.SecretUseMCP {
+		return Invalid("A grant's use is fill or mcp.")
 	}
 	if strings.TrimSpace(g.Place) == "" || strings.ContainsAny(g.Place, " \t\n") {
-		return Invalid("A grant's place is a domain for a fill, owner/repo for CI, or the server's name for an MCP server.")
+		return Invalid("A grant's place is a domain for a fill, or the server's name for an MCP server.")
 	}
 	return nil
 }
