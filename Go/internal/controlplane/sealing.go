@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/usersettings"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )

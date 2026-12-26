@@ -17897,9 +17897,6 @@ type RuntimeAllowancesRow struct {
 
 	// That account's name.
 	AccountName *string `json:"accountName,omitzero"`
-
-	// An org account's tokens today on this host, as reported by the runtime. Only on an org account's row.
-	TokensToday *int64 `json:"tokensToday,omitzero"`
 }
 
 type RuntimeAssessmentCheck struct {
@@ -20931,6 +20928,9 @@ type TurnUsage struct {
 	CachedWriteTokens *int64 `json:"cachedWriteTokens,omitzero"`
 
 	Cost *Cost `json:"cost,omitzero"`
+
+	// The org route the turn went through (#999).
+	Route *string `json:"route,omitzero"`
 }
 
 type TurnsPage struct {
@@ -21174,6 +21174,9 @@ type UsageRollupRow struct {
 
 	// The row's tokens as the machine counts them for a limit (#998, FR-017): fresh input and output, no cache reads and no thoughts. Absent from an older machine, whose rows count as inputTokens + outputTokens.
 	LimitTokens *int64 `json:"limitTokens,omitzero"`
+
+	// The org route of this row's turns (#999, FR-021); absent for the person's own sign-in and accounts.
+	Route *string `json:"route,omitzero"`
 
 	// The folder name, so the same repository on two machines adds up.
 	Folder string `json:"folder"`
