@@ -477,6 +477,35 @@ struct SidebarModelTests {
         #expect(SidebarSmartRow.needsYou.count(in: model, folders: folders, on: on) == 2)
     }
 
+    /// A session the window does not hold is archived or gone (#10621): its approval and its
+    /// request are not listed or counted. An approval and a request of no session still are.
+    @Test func aSessionNotHeldNeedsNothing() {
+        let model = AgentsModel()
+        let live = started(api, .waitingOnUser, "live", at: 1)
+        model.replaceAgents([live])
+        let notHeld = UUID()
+        var api = summary(self.api)
+        api.approvals = [
+            Approval(kind: .file, key: ".agents/pins.json", title: "pins", digest: "d1", line: "Changed by old",
+                     since: t0, actions: [.approve, .deny], agentID: notHeld),
+            Approval(kind: .mcpServer, key: "ci", title: "ci", digest: "d2", line: "New MCP server",
+                     since: t0, actions: [.approve, .deny]),
+        ]
+        model.replaceFolders([api])
+        let asked = NeedRequest(id: UUID(), kind: .approve, source: "agent", title: "Old ask", folder: self.api,
+                                askedBy: notHeld, askedAt: t0)
+        let forge = NeedRequest(id: UUID(), kind: .account, source: "forge", title: "Sign up", folder: self.api,
+                                askedBy: nil, askedAt: t0)
+        model.replaceRequests([asked, forge])
+
+        #expect(SidebarSmartRow.waiting(in: model, key).map(\.key) == ["ci"])
+        #expect(SidebarSmartRow.ownApprovals(in: model, key).map(\.key) == ["ci"])
+        #expect(model.requests(in: key).isEmpty)
+        #expect(!MainWindowNeedsYou.showsRequest(asker: asked.askedBy, held: model.agent(asked.askedBy)))
+        #expect(MainWindowNeedsYou.showsRequest(asker: forge.askedBy, held: model.agent(forge.askedBy)))
+        #expect(MainWindowNeedsYou.showsRequest(asker: live.id, held: model.agent(live.id)))
+    }
+
     /// A failed workflow is a row of Needs You (#989), and its run's agent is that row, not a
     /// session row as well: listed once, and counted once.
     @Test func aFailedWorkflowStandsForItsRunsAgent() {

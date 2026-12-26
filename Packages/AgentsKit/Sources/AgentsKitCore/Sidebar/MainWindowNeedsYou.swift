@@ -72,6 +72,15 @@ public enum MainWindowNeedsYou {
         }
     }
 
+    /// Whether a request is still an ask (#10621): one of no session (a forge item, a terminal's
+    /// `agents-secret`) is; one of a session is only while that session is held and can take an
+    /// answer. A session the client does not hold is archived or gone: the live ones are all held.
+    public static func showsRequest(asker: UUID?, held: Agent?) -> Bool {
+        guard asker != nil else { return true }
+        guard let held else { return false }
+        return canAnswer(askerState: held.state)
+    }
+
     /// Oldest first, so the one that has waited longest is on top; an ask with no time goes last.
     public static func ordered(_ rows: [Row]) -> [Row] {
         var seen = Set<String>()

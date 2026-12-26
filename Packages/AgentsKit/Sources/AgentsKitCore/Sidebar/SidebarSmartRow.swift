@@ -354,10 +354,13 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
 
     /// One folder's approvals that someone can still answer (#10512): not what an archived
     /// session asked (a file it changed, a workflow run of it that failed), which waits on no one.
+    /// A session this client does not hold is archived or gone (#10621): the live ones are all
+    /// held, so its approval waits on no one too. An approval of no session stays.
     @MainActor
     public static func waiting(in work: AgentsModel, _ key: FolderKey) -> [Approval] {
         (work.folder(key)?.approvals ?? []).filter { approval in
-            approval.agentID.flatMap { work.agent($0) }?.state != .archived
+            guard let id = approval.agentID else { return true }
+            return work.agent(id).map { $0.state != .archived } ?? false
         }
     }
 
