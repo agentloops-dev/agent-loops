@@ -18,8 +18,11 @@ enum NowWords {
     static let showMore = "Show more"
     static let showLess = "Show less"
 
-    /// "In the background · 2", the foot's line when only background work is left.
-    static func background(_ count: Int) -> String { "In the background · \(count)" }
+    /// "1 background task", "2 background tasks" (#10518): the working line's quiet detail, and
+    /// the foot's line when only background work is left. Nothing for none.
+    static func background(_ count: Int) -> String { count == 1 ? "1 background task" : "\(count) background tasks" }
+    /// The words when anything runs, else nil.
+    static func backgroundDetail(_ count: Int) -> String? { count > 0 ? background(count) : nil }
 
     /// The plan's one line in the transcript (#5033): "Plan · 5 steps", or "Plan, dropped ·
     /// 5 steps" for a withdrawn one. It opens to the steps as they were then.
@@ -285,19 +288,20 @@ struct NowCard: View {
             let title = tool ?? (agent.state == .starting ? AgentState.startingLabel
                 : writesReply ? NowWords.writing : NowWords.working)
             let count = showsTaskCount ? agent.planInForce?.taskCount : nil
+            let background = NowWords.backgroundDetail(running.count)
             if let count, let openTasks {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: Paper.Space.s) {
-                        workingHead(title: title, tool: tool)
+                        workingHead(title: title, tool: tool, detail: background)
                         taskButton(count, open: openTasks)
                     }
                     VStack(alignment: .leading, spacing: Paper.Space.xs) {
-                        workingHead(title: title, tool: tool)
+                        workingHead(title: title, tool: tool, detail: background)
                         taskButton(count, open: openTasks)
                     }
                 }
             } else {
-                workingHead(title: title, tool: tool, count: count)
+                workingHead(title: title, tool: tool, detail: background, count: count)
             }
         } else if isQueued, capacityStart == nil {
             NowHead(title: HelperLimit.queuedLabel(position: nil), closedMeta: summary) {
@@ -326,12 +330,12 @@ struct NowCard: View {
         }
     }
 
-    private func workingHead(title: String, tool: String?, count: String? = nil) -> some View {
-        NowHead(title: title, meta: count,
+    private func workingHead(title: String, tool: String?, detail: String? = nil, count: String? = nil) -> some View {
+        NowHead(title: title, detail: detail, meta: count,
                 stacksAtAccessibilitySizes: showsTaskCount) {
             WorkingRing(size: 16, doing: tool != nil)
         }
-        .accessibilityLabel([tool.map(RunningToolWords.label) ?? title, count].compactMap { $0 }.joined(separator: ". "))
+        .accessibilityLabel([tool.map(RunningToolWords.label) ?? title, detail, count].compactMap { $0 }.joined(separator: ". "))
     }
 
     private func taskButton(_ count: String, open: @escaping @MainActor () -> Void) -> some View {
