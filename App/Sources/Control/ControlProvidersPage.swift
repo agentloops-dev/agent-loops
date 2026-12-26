@@ -26,6 +26,16 @@ struct ControlProvidersPage: View {
         let start: CoderSetupSheet.Start
     }
 
+    /// The guided AWS EC2 set-up (#7802), at Connect (Reconnect…, Use a Role…) or Choose a machine.
+    @State private var awsSetup: AWSSetupAsk?
+
+    struct AWSSetupAsk: Identifiable {
+        let id = UUID()
+        let start: AWSSetupSheet.Start
+    }
+
+    private func guidedAWS(_ provider: DaemonAPI.ProviderSummary) -> Bool { AWSSetupWords.isGuided(provider) }
+
     private func guided(_ provider: DaemonAPI.ProviderSummary) -> Bool { CoderSetupWords.isGuided(provider) }
     /// Whether this page draws machine groups: the control plane has them.
     private var showsGroups: Bool { control.machineGroups.here }
@@ -64,6 +74,9 @@ struct ControlProvidersPage: View {
         .sheet(item: $coderSetup) { ask in
             CoderSetupSheet(control: control, step: ask.start, close: { coderSetup = nil }).paperSheet()
         }
+        .sheet(item: $awsSetup) { ask in
+            AWSSetupSheet(control: control, step: ask.start, close: { awsSetup = nil }).paperSheet()
+        }
         // The same form as Machines ▸ New Machine…, at this provider.
         .sheet(item: $making) { provider in
             AddMachineSheet(control: control, start: .provider(provider.id)).paperSheet()
@@ -76,6 +89,8 @@ struct ControlProvidersPage: View {
         } message: { provider in
             if let coder = provider.coder, guided(provider) {
                 Text(CoderSetupWords.removeNote(coder, machine: provider.machineName))
+            } else if let aws = provider.aws, guidedAWS(provider) {
+                Text(AWSSetupWords.removeNote(aws, machine: provider.machineName))
             } else {
                 Text(DigitalOceanConnectWords.isOAuth(provider) ? DigitalOceanConnectWords.removeNote
                      : "Its machines stay as they are, unlinked: nothing here can start or stop them any more.")
@@ -95,6 +110,14 @@ struct ControlProvidersPage: View {
                         Button(CoderSetupWords.reconnect) { coderSetup = CoderSetupAsk(start: .connect(reconnecting: provider)) }
                             .buttonStyle(.paper)
                     }
+                } else if guidedAWS(provider) {
+                    // W6 (#7802): New Machine… opens Choose a machine; Reconnect… opens Connect.
+                    Button("New Machine…") { awsSetup = AWSSetupAsk(start: .choose(provider.id)) }.buttonStyle(.paper)
+                        .disabled(!provider.usable)
+                    if control.isAdmin {
+                        Button(AWSSetupWords.reconnect) { awsSetup = AWSSetupAsk(start: .connect(reconnecting: provider)) }
+                            .buttonStyle(.paper)
+                    }
                 } else if provider.capabilities.contains("create") {
                     Button("New Machine…") { making = provider }.buttonStyle(.paper)
                         .disabled(!provider.usable)
@@ -103,6 +126,12 @@ struct ControlProvidersPage: View {
                 // W6 (#6074): connect again with the browser, on the machine that keeps it.
                 if control.isAdmin, DigitalOceanConnectWords.isOAuth(provider) {
                     Button(DigitalOceanConnectWords.reconnect) { reconnecting = provider }.buttonStyle(.paper)
+                }
+                // W2c (#7802): a manual aws-ec2-api provider converts in place, its links kept.
+                if control.isAdmin, control.supportsGuidedAWS, AWSSetupWords.isManual(provider) {
+                    Button(AWSSetupWords.useRole) { awsSetup = AWSSetupAsk(start: .connect(reconnecting: provider)) }
+                        .buttonStyle(.paper)
+                        .help(AWSSetupWords.useRoleNote)
                 }
                 Menu {
                     // Who may start machines from it (#1761): an admin gives it to a group.
@@ -150,6 +179,10 @@ struct ControlProvidersPage: View {
             let words = CoderSetupWords.chip(coder, machineOffline: provider.machineOffline == true)
             return provider.default == true ? "default · " + words : words
         }
+        if let aws = provider.aws, guidedAWS(provider) {
+            let words = AWSSetupWords.chip(aws, machineOffline: provider.machineOffline == true)
+            return provider.default == true ? "default · " + words : words
+        }
         // W6 (#6074): an OAuth connection says whether it still works.
         if let oauth = provider.oauth, DigitalOceanConnectWords.isOAuth(provider) {
             let words = oauth.disconnected ? DigitalOceanConnectWords.disconnectedChip : DigitalOceanConnectWords.connectedChip
@@ -177,6 +210,17 @@ struct ControlProvidersPage: View {
                 noted = true
             }
             parts.append(CoderSetupWords.accountLine(coder))
+        }
+        // W6 (#7802): the account, region, tag and role; then what a state that needs the person asks for.
+        if let aws = provider.aws, guidedAWS(provider) {
+            if let note = AWSSetupWords.note(aws, machine: provider.machineName, machineOffline: provider.machineOffline == true) {
+                parts.append(note)
+                noted = true
+            }
+            parts.append(AWSSetupWords.accountLine(aws))
+            // A set-up in progress shows here after Close (W6).
+            let making = provider.workspaces.filter { $0.setupId != nil && $0.joining == true }.count
+            if making > 0 { parts.append(making == 1 ? "1 instance setting up" : "\(making) instances setting up") }
         }
         if let oauth = provider.oauth, DigitalOceanConnectWords.isOAuth(provider) {
             if oauth.disconnected { parts.append(DigitalOceanConnectWords.disconnected) }
@@ -346,7 +390,8 @@ struct AddProviderSheet: View {
     }
 
     @State private var kind: Kind?
-    /// Coder Workspaces is guided behind the flag (#7801).
+    /// Use an Access Key… on the guided AWS Connect (#7802): the manual form, as before.
+    @State private var manualAWS = false
     @State private var name = ""
     // Presets
     @State private var containers = ""
@@ -397,6 +442,9 @@ struct AddProviderSheet: View {
         Group {
             if kind == .coder, supportsGuidedCoder {
                 CoderSetupSheet(control: control, step: .connect(reconnecting: nil), back: { kind = nil }, close: { dismiss() })
+            } else if kind == .aws, control.supportsGuidedAWS, !manualAWS {
+                AWSSetupSheet(control: control, step: .connect(reconnecting: nil), back: { kind = nil },
+                              manual: { manualAWS = true }, close: { dismiss() })
             } else if kind == .digitalOcean {
                 DigitalOceanConnect(control: control, back: { kind = nil }, cancel: { dismiss() }) { added in
                     if let onAdded { onAdded(added) } else { dismiss() }
@@ -415,10 +463,19 @@ struct AddProviderSheet: View {
         }
         .frame(width: Paper.SheetWidth.regular)
         .task { carrier = ProviderCarrier.start(nil, choices: control.carriers) }
+        // Back from the manual AWS form: AWS EC2 Instances is guided again.
+        .onChange(of: kind) { _, now in if now == nil { manualAWS = false } }
     }
 
     private var supportsGuidedCoder: Bool {
         control.status?.capabilities?.contains(Capability.providersCoder1) == true
+    }
+
+    /// A kind's line: a guided one says what its guide does (W1).
+    private func summary(_ each: Kind) -> String {
+        if each == .coder, supportsGuidedCoder { return CoderSetupWords.rowSummary }
+        if each == .aws, control.supportsGuidedAWS { return AWSSetupWords.rowSummary }
+        return each.summary
     }
 
     private var title: String { kind.map { "Add \($0.title)" } ?? "Add a provider" }
@@ -438,7 +495,7 @@ struct AddProviderSheet: View {
                             Button { choose(each) } label: { kindRow(each) }
                                 .paperRowButton()
                                 .accessibilityLabel(each.title)
-                                .accessibilityHint(each == .coder && supportsGuidedCoder ? CoderSetupWords.rowSummary : each.summary)
+                                .accessibilityHint(summary(each))
                         }
                     }
                 }
@@ -456,12 +513,12 @@ struct AddProviderSheet: View {
                 .frame(width: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(each.title)
-                Text(each == .coder && supportsGuidedCoder ? CoderSetupWords.rowSummary : each.summary)
+                Text(summary(each))
                     .appText(.supporting).foregroundStyle(.secondary)
             }
             Spacer()
             // W1 (#6074): the guided kind says so.
-            if each == .digitalOcean || (each == .coder && supportsGuidedCoder) {
+            if each == .digitalOcean || (each == .coder && supportsGuidedCoder) || (each == .aws && control.supportsGuidedAWS) {
                 Text(DigitalOceanConnectWords.guidedChip).appText(.fine).foregroundStyle(.secondary)
                     .padding(.horizontal, 6).padding(.vertical, 1)
                     .overlay(Capsule().strokeBorder(Paper.rule))

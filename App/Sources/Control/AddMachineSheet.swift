@@ -66,6 +66,9 @@ struct AddMachineSheet: View {
         if let summary = control.providers.first(where: { $0.id == provider }), CoderSetupWords.isGuided(summary) {
             // A guided Coder provider (#7801): Choose a machine, then Set up.
             CoderSetupSheet(control: control, step: .choose(provider), close: { dismiss() })
+        } else if let summary = control.providers.first(where: { $0.id == provider }), AWSSetupWords.isGuided(summary) {
+            // A guided AWS EC2 provider (#7802): Choose an instance, then Set up.
+            AWSSetupSheet(control: control, step: .choose(provider), close: { dismiss() })
         } else {
             plainForm(provider)
         }
@@ -81,10 +84,13 @@ struct AddMachineSheet: View {
 
     // MARK: Choose a way
 
-    /// A guided Coder provider makes machines from its workspaces and templates (#7801).
+    /// A guided Coder provider makes machines from its workspaces and templates (#7801); a
+    /// guided AWS EC2 one sets up its tagged instances (#7802).
     private var makers: [DaemonAPI.ProviderSummary] {
         AddMachine.makers(control.providers)
-            + control.providers.filter { CoderSetupWords.isGuided($0) && $0.usable && !$0.capabilities.contains("create") }
+            + control.providers.filter {
+                (CoderSetupWords.isGuided($0) || AWSSetupWords.isGuided($0)) && $0.usable && !$0.capabilities.contains("create")
+            }
     }
     private var chosenMaker: ProviderID? { picked.flatMap { id in makers.first { $0.id == id }?.id } ?? makers.first?.id }
 

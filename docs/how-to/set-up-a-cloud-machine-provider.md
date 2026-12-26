@@ -64,7 +64,47 @@ it has.
 
 ## AWS EC2 Instances
 
-You need an IAM user's access key. Give the user the smallest policy: it lists the
+AWS EC2 is guided on the Mac (#7802) when the control plane can do it: the row in **Add a
+Provider** says **Guided**. One of your machines takes an IAM role that an administrator
+makes, and keeps the AWS session. Dragon Rider uses only the EC2 instances that you have,
+with a tag. It makes and terminates no instance, and it changes nothing in IAM.
+
+1. In **Add a Provider**, choose **AWS EC2 Instances**.
+2. In **Keeps the connection**, choose the machine that takes the role. An EC2 instance uses
+   its own instance profile. A machine outside AWS uses an IAM user whose only right is to
+   take the role.
+3. Give the 12-digit **AWS account**, the **Region**, the **Tag** (default `agents`, and an
+   optional value) and the **SSH user** (default `ec2-user`). Choose **Continue**. This
+   makes no AWS call.
+4. The sheet shows what the administrator makes in IAM: the role name, the external ID, the
+   trust policy, the permissions policy and the source policy, each with **Copy**, and
+   **Open IAM Console**. **Copy Steps for the Admin** copies all of them. The steps stay
+   the same for 30 minutes: close the sheet and come back with the same account, region
+   and tag. For a machine outside AWS, give the IAM user's key once first, with **Give
+   Key**. It stays on that machine, and the fields clear.
+5. Paste the role's ARN into **Role ARN** and choose **Check Role**. The machine reads its
+   identity, takes the role, reads the session's account, lists the tagged instances and
+   dry-runs Start and Stop. Nothing changes in AWS. When a step fails, the sheet says which
+   one and the IAM action it needs. Fix it in IAM, then choose **Check Again**.
+6. **Choose a machine** lists the tagged instances, 50 to a page. A row that cannot be set
+   up says why: added already, starting or stopping, instance store, or terminated. A
+   stopped instance shows who pays and about how much before **Start and Set Up**. An
+   instance that is one of your machines already shows **Link**: it keeps its trust.
+7. **Set up** starts the instance when it is stopped, checks SSH from the carrier, installs
+   Dragon Rider and joins it. When the carrier sees a new SSH host key, compare it with the
+   key in the instance's system log, then choose **Trust and Go On**. **Cancel Set-up**
+   leaves the instance as it is. Dragon Rider never stops or terminates it for you.
+
+The provider's card says **Connected**, **Needs you**, **Disconnected** or **Offline**, with
+the account, region, tag and role. **Reconnect…** connects it again. A provider that uses an
+access key shows **Use a Role…**, which converts it in place and keeps its machines.
+**Remove…** forgets the connection on the carrier; delete the role in IAM yourself.
+
+### With an access key (manual)
+
+For an account that does not permit a role for this, choose **Use an access key instead
+(manual)** on Connect, then **Use an Access Key…**. On a control plane that cannot guide
+the set-up, this form is the only one. You need an IAM user's access key. Give the user the smallest policy: it lists the
 instances, and starts and stops only the ones with the tag (here `agents`):
 
 ```json
