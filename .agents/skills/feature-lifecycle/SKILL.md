@@ -10,7 +10,7 @@ iterative. It is not a spec-driven waterfall: do not use the `speckit-*` skills 
 
 - **A feature is a `feature:<name>` label,** not an issue. Every issue of the feature has
   the label. There is no epic and no lead (#10151): each issue is ordinary work, and
-  Autopilot or a person starts a lane for it in `forge/next` order.
+  A person starts a lane for it.
 - **The order is "blocked by"** between the issues, never prose or a parent issue.
 - **Thin slices, no feature flag, no design gate (Alex, 2026-12-20, #10029).** Each
   issue works when it lands and is on for everyone. Ask Alex about a design only when it

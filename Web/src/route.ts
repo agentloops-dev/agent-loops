@@ -111,7 +111,7 @@ export function parseRoute(hash: string): Route {
     const moved = nav === "reports" ? movedReport(decodeURIComponent(section), item === undefined ? undefined : decodeURIComponent(item)) : undefined;
     if (moved) return query && moved.nav === "reports" ? { ...moved, query: moved.query ? `${moved.query}&${query}` : query } : moved;
     // Removed planning pages open the ready work list.
-    if (nav === "work" && (section === "timeline" || section === "goals" || section === "lanes")) return { nav, section: "next" };
+    if (nav === "work" && (section === "timeline" || section === "goals" || section === "lanes")) return { nav, section: "issue" };
     // Old Settings links open the corresponding Status page (#7269).
     // Status' Runtimes, Secrets, Accounts and Environment are Settings' pages (#10255).
     if (nav === "status" && (section === "runtimes" || section === "secrets" || section === "accounts" || section === "environment")) return { nav: "settings", section };

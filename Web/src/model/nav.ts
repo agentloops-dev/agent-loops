@@ -33,7 +33,6 @@ export type PageDraw =
   | { kind: "work"; work: WorkKind }
   | { kind: "deploys" }
   | { kind: "reportPane"; pane: "velocity" | "cycletime" | "achievements" }
-  | { kind: "next" }
   | { kind: "docs" }
   | { kind: "artifacts" }
   | { kind: "messages" }
@@ -81,10 +80,6 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
     { id: "messages", title: "Messages", group: "Work", draw: { kind: "messages" } },
     ...workKinds.flatMap((k): NavPage[] => [
       { id: k, title: workKindTitle[k], group: "Work", draw: { kind: "work", work: k } },
-      // Next (#5691) after Issues: the ready work in one order, with the reason for each place, from forge/next.
-      ...k === "issue" ? [
-        { id: "next", title: "Next", group: "Work", draw: { kind: "next" } } satisfies NavPage,
-      ] : [],
       ...k === "release" ? [
         { id: "deploys", title: "Deploys", group: "Work", draw: { kind: "deploys" } } satisfies NavPage,
       ] : [],
@@ -195,7 +190,7 @@ export function openPage(section: NavSection, id: string | undefined, admin: boo
 
 /** Work's tabs (#10253), in order, as the Mac's MainWindowWork.tabs (#10013): one page, each tab a page of Work with its own
  * address (#/work/issue). Docs, Artifacts and Messages are the sidebar's rows, not tabs. */
-export const workTabs: readonly string[] = ["next", "issue", "pr", "release", "deploys"];
+export const workTabs: readonly string[] = ["issue", "pr", "release", "deploys"];
 
 /** Work's tabs as pages, in the tabs' order. */
 export function workTabPages(): NavPage[] {
@@ -204,7 +199,7 @@ export function workTabPages(): NavPage[] {
 
 /** The page a section opens on when it is not its first: Settings, below the You group (#3998); Work's Issues, after Docs and
  * Messages (#5267). */
-const sectionHome: Partial<Record<NavSection, string>> = { settings: "settings", work: "next" };
+const sectionHome: Partial<Record<NavSection, string>> = { settings: "settings", work: "issue" };
 
 /** Whether a page is for admins only and this person is not one (or not known yet). */
 export function gated(page: NavPage, admin: boolean | null): boolean {

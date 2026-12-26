@@ -197,7 +197,7 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
           {placesOpen.value && <>
           {entry("messages-square", "Messages", workPage("messages"), () => go({ nav: "work", section: "messages" }))}
           <FoldEntry id="work" icon="square-check" title="Work" on={here === "work" && !workPage("messages") && !workPage("docs") && !workPage("artifacts")}
-            current={r.section ?? "next"}
+            current={r.section ?? "issue"}
             subs={workTabPages().map((p) => ({ id: p.id, title: p.title, go: () => go(pageRoute("work", p)) }))} />
           {entry("plug", "Connectors", !!r.mcp, connectors && !linkDown
             ? () => go({ host: connectors.host.id, folder: connectors.folder.folder.folder, mcp: true }) : undefined)}

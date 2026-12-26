@@ -982,11 +982,6 @@ func (d *Daemon) startWithinLimits(folder string, r wire.StartRequest) (wire.UUI
 // startWithinLimitsBy is startWithinLimits for the start by (a lead's start through its target
 // carries its reserved ID and target, #8108).
 func (d *Daemon) startWithinLimitsBy(folder string, r *wire.StartRequest, by startedBy) (wire.UUID, error) {
-	// Autopilot starts nothing near or at capacity, nor at the total (#8555), also under
-	// project admission, which would keep the start pending until the machine has room.
-	if why := d.autopilotCapacityRefusal(); why != "" {
-		return "", &Error{Code: wire.FailureBusy, Message: why}
-	}
 	admitted := d.hasProjectAdmission(folder)
 	if admitted {
 		if why := d.admissionTotalRefusal(folder); why != "" {
@@ -1012,4 +1007,21 @@ func (d *Daemon) startWithinLimitsBy(folder string, r *wire.StartRequest, by sta
 		d.queueMu.Unlock()
 	}()
 	return d.startFor(*r, by)
+}
+
+// admissionTotalRefusal is why the project's ledger has no place, as Reserve refuses one at the
+// total (#8542); "" when it has one, or is not active yet (its Reserve decides then). A ledger
+// that cannot be read gives no place.
+func (d *Daemon) admissionTotalRefusal(folder string) string {
+	answer, ok, err := d.admissionSnapshot(folder)
+	switch {
+	case err != nil:
+		return "the project's places could not be read (" + sessionadmission.Why(err) + ")"
+	case !ok:
+		return ""
+	case answer.Total >= answer.Limits.Total:
+		return fmt.Sprintf("%s already has %d of %d sessions not yet archived (helpers.mostNotArchived)",
+			scopeWords(folder), answer.Total, answer.Limits.Total)
+	}
+	return ""
 }

@@ -6,7 +6,7 @@ const forgeCacheDelay = 61_000;
 const fallback = 5 * 60_000;
 
 export function movesWork(name: string): boolean {
-  return name.startsWith("issue.") || name.startsWith("autopilot.") ||
+  return name.startsWith("issue.") ||
     ["pr.opened", "pr.merged", "pr.closed", "pr.reopened"].includes(name);
 }
 

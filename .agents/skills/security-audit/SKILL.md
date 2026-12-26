@@ -149,7 +149,7 @@ security finding stays private as a draft advisory for one release. If it is sti
 in the next release, the release starts a lane with its advisory URL as priority
 work; the release does not wait for the fix. Low findings stay recorded and are not
 worked. A dependency alert is not given a helper: its issue gets a lane through the
-release (step 3), or Autopilot.
+release (step 3).
 
 - At most **2 helpers per run**. Call `list_sessions` with `started_by: me` first and start no more than
   the free running places allow (the folder's helper limits are 3 running and 5 not

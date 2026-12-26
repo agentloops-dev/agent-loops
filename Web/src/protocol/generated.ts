@@ -391,8 +391,6 @@ export interface Agent {
   projectRunReceipts?: Record<string, ProjectDeliveryScope>;
   /** Historical persona identifier. New starts ignore it. */
   persona?: string;
-  /** Marks a lane started by Autopilot for project limits. */
-  autopilotLane?: boolean;
   restartPickUps?: number;
   report?: WorkReport;
   outcomeAsked?: boolean;
@@ -600,8 +598,8 @@ export interface AgentMachinesHost {
    */
   capacityAt?: WireDate;
   /**
-   * The machine's platform as it announced it (macOS 15, Linux), so Autopilot (#5900) sends a
-   * linux-ok issue to a Linux machine. Absent when it did not say.
+   * The machine's platform as it announced it (macOS 15, Linux), so a linux-ok issue can go to a
+   * Linux machine. Absent when it did not say.
    */
   platform?: string;
 }
@@ -1835,149 +1833,6 @@ export interface AutoSettings {
 export interface AutoSkip {
   runtimeID: string;
   reason: string;
-}
-
-/**
- * An epic's spend against its kept estimate, in one currency (#8278). Autopilot pauses the epic at
- * pauseAt times its estimate, and resumes it below that.
- */
-export interface AutopilotBudget {
-  /** USD when the estimate has dollars. */
-  currency: string;
-  /** What the epic and its children cost so far. */
-  spent: number;
-  /** The kept estimate. */
-  estimate: number;
-  /** The agents' time at work so far. */
-  spentSeconds?: number;
-  /** The kept estimate's time at work. */
-  estimateSeconds?: number;
-  /** The multiple of the estimate that Autopilot pauses the epic at (2). */
-  pauseAt: number;
-}
-
-/**
- * What Autopilot starts in a folder (#8977). Off starts nothing. A priority starts ready work at
- * that priority or higher, using the effective forge/next priority. Absent is off. The daemon reads
- * legacy on as lowest.
- */
-export type AutopilotMode =
-  | "off"
-  | "urgent"
-  | "high"
-  | "medium"
-  | "none"
-  | "low"
-  | "lowest";
-
-export interface AutopilotRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
-   * the field.
-   */
-  project?: string;
-  folder: URLString;
-}
-
-export interface AutopilotResumeRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
-   * the field.
-   */
-  project?: string;
-  folder: URLString;
-  /** The paused issue or epic, as autopilot/status names it. */
-  ref: string;
-}
-
-/** What the folder and the machine allow Autopilot now (#8278), as its run looks at them. */
-export interface AutopilotRoom {
-  /** Sessions started by sessions or by Autopilot that run now, with the ones still starting. */
-  working: number;
-  /** Legacy working limit for older clients. */
-  mostWorking: number;
-  /** Project session places in use; absent when the count could not be read. */
-  total?: number;
-  /** Project limit on sessions not archived; absent when the count could not be read. */
-  mostTotal?: number;
-  /** The running sessions that use the places, the oldest first. */
-  places: UUID[];
-  /** The repo's open pull requests that are not drafts; absent when the forge could not be read. */
-  openPRs?: number;
-  /** The open-PR limit: the folder's most sessions not archived. */
-  mostOpenPRs: number;
-  capacity: CapacityLevel;
-}
-
-export interface AutopilotRow {
-  /** The issue, as the forge names it (#123), or main for the folder's main-red pause. */
-  ref: string;
-  kind: AutopilotRowKind;
-  state: AutopilotRowState;
-  /**
-   * Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity
-   * full`, `on hold`, `main red`, `no priority`, `mode <minimum priority>`, `one lane a run`,
-   * `start failed: …`; for main, how long it has been red. Empty when it started.
-   */
-  reason: string;
-  /**
-   * The session Autopilot started for it; absent until it started one. For main, the open Fix main
-   * session (#8278).
-   */
-  session?: UUID;
-  since: WireDate;
-  /**
-   * Unused since #10152 (no epics); older daemons set it for an epic paused over budget (#8278).
-   */
-  budget?: AutopilotBudget;
-  /** For main red: the newest failed run of main on the forge (#8278). */
-  url?: string;
-}
-
-/**
- * A lane is for an issue, and the main pause. Since #10152 Autopilot starts no lead: lead is only
- * in rows of older daemons.
- */
-export type AutopilotRowKind =
-  | "lead"
-  | "lane";
-
-export type AutopilotRowState =
-  | "started"
-  | "waiting"
-  | "paused";
-
-export interface AutopilotSetRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
-   * the field.
-   */
-  project?: string;
-  folder: URLString;
-  mode: AutopilotMode;
-  /**
-   * The label filter (#10152), any one of them; empty means every issue. Absent keeps the folder's
-   * current list.
-   */
-  labels?: string[];
-}
-
-export interface AutopilotStatus {
-  mode: AutopilotMode;
-  /** When Autopilot last looked at the folder's work; absent when it never has. */
-  lastRunAt?: WireDate;
-  /** The newest 100 rows, the newest first. */
-  rows: AutopilotRow[];
-  /**
-   * What the folder and the machine allow now (#8278): places working, open PRs and capacity.
-   * Absent when Autopilot is off.
-   */
-  room?: AutopilotRoom;
-  /** The folder's label filter (#10152), any one of them; absent or empty means every issue. */
-  labels?: string[];
 }
 
 export interface BackgroundItem {
@@ -7140,8 +6995,6 @@ export interface Folder {
   archivedAt?: WireDate;
   addedAt: WireDate;
   helperLimits?: HelperLimits;
-  /** What Autopilot may start in this folder (#5898). Absent is off. */
-  autopilot?: FolderAutopilot;
   diskSpace?: DiskThresholds;
   pinned?: boolean;
   /** Absent is off (#2352). */
@@ -7151,18 +7004,6 @@ export interface Folder {
    * from .agents/folder.json. Absent is 09:00-17:00, Mon-Fri. Never named.
    */
   workingHours?: WorkflowHours;
-}
-
-export interface FolderAutopilot {
-  mode: AutopilotMode;
-  /** Who chose the mode: a person's name, or the name of what set it. */
-  setBy: string;
-  setAt: WireDate;
-  /**
-   * The label filter (#10152): Autopilot starts a lane only for an issue that has any one of these
-   * labels. Absent or empty means every issue.
-   */
-  labels?: string[];
 }
 
 export interface FolderHunk {
@@ -19929,8 +19770,6 @@ export interface StartRequest {
   priority?: SessionPriority;
   /** Historical persona identifier. New starts ignore it. */
   persona?: string;
-  /** Marks a lane started by Autopilot for project limits. */
-  autopilotLane?: boolean;
   /**
    * The values in the shared words (#2658). With runtimeID auto, the daemon picks the runtime
    * (FR-006).
@@ -22464,9 +22303,6 @@ export interface Methods {
   "auto/preview": { params: AutoPreviewRequest; result: AutoPreview };
   "auto/set": { params: AutoSettings; result: AutoSettings };
   "auto/state": { params: Empty; result: AutoSettings };
-  "autopilot/resume": { params: AutopilotResumeRequest; result: AutopilotStatus };
-  "autopilot/set": { params: AutopilotSetRequest; result: AutopilotStatus };
-  "autopilot/status": { params: AutopilotRequest; result: AutopilotStatus };
   "backups/configure": { params: BackupSettings; result: BackupState };
   "backups/make": { params: BackupMakeRequest; result: BackupState };
   "backups/restore": { params: BackupRestoreRequest; result: BackupRestoreResult };
@@ -23015,9 +22851,6 @@ export const HostMethods = new Set<keyof Methods>([
   "auto/preview",
   "auto/set",
   "auto/state",
-  "autopilot/resume",
-  "autopilot/set",
-  "autopilot/status",
   "backups/configure",
   "backups/make",
   "backups/restore",
@@ -23367,7 +23200,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AddFolderRequest: { required: ["folder"], optional: ["project"] },
   Admitted: { required: [], optional: ["environment", "client", "host"] },
   AdoptRequest: { required: ["runtimeID", "sessionID", "cwd"], optional: ["project"] },
-  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "projectRunReceipts", "persona", "autopilotLane", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "worksOn", "chargeAssignment", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
+  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "projectRunReceipts", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "worksOn", "chargeAssignment", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
   AgentChanges: { required: ["epoch", "revision", "removed", "all"], optional: [] },
   AgentConfigEditorFile: { required: ["path", "content"], optional: [] },
   AgentConfigEditorRequest: { required: ["kind"], optional: ["project", "folder"] },
@@ -23463,13 +23296,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AutoPreviewRequest: { required: ["cwd"], optional: ["project", "levels", "sandbox", "needs"] },
   AutoSettings: { required: ["order", "excluded", "overrides"], optional: ["selectionMode", "weights", "allowanceContinuation", "selectionRevision", "setBy"] },
   AutoSkip: { required: ["runtimeID", "reason"], optional: [] },
-  AutopilotBudget: { required: ["currency", "spent", "estimate", "pauseAt"], optional: ["spentSeconds", "estimateSeconds"] },
-  AutopilotRequest: { required: ["folder"], optional: ["project"] },
-  AutopilotResumeRequest: { required: ["folder", "ref"], optional: ["project"] },
-  AutopilotRoom: { required: ["working", "mostWorking", "places", "mostOpenPRs", "capacity"], optional: ["total", "mostTotal", "openPRs"] },
-  AutopilotRow: { required: ["ref", "kind", "state", "reason", "since"], optional: ["session", "budget", "url"] },
-  AutopilotSetRequest: { required: ["folder", "mode"], optional: ["project", "labels"] },
-  AutopilotStatus: { required: ["mode", "rows"], optional: ["lastRunAt", "room", "labels"] },
   BackgroundItem: { required: ["id", "kind", "name", "state", "canStop", "isStopping", "startedAt"], optional: ["taskType", "detail", "command", "parentID", "toolCallID", "outputFilePath", "summary", "lastToolName", "endedAt"] },
   Backup: { required: ["id", "machine", "rootID", "madeAt", "bytes", "agents", "thisMachine"], optional: [] },
   BackupMakeRequest: { required: [], optional: ["wait"] },
@@ -23820,8 +23646,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   FindResult: { required: ["matches", "more"], optional: [] },
   FleetBoard: { required: ["machines"], optional: [] },
   FleetMachine: { required: ["host", "ownerName", "bot"], optional: ["running", "heardAt"] },
-  Folder: { required: ["folder", "addedAt"], optional: ["archivedAt", "helperLimits", "autopilot", "diskSpace", "pinned", "prCostComment", "workingHours"] },
-  FolderAutopilot: { required: ["mode", "setBy", "setAt"], optional: ["labels"] },
+  Folder: { required: ["folder", "addedAt"], optional: ["archivedAt", "helperLimits", "diskSpace", "pinned", "prCostComment", "workingHours"] },
   FolderHunk: { required: ["oldStart", "newStart", "noNewlineAtEnd", "lines"], optional: [] },
   FolderMCPServer: { required: ["name", "summary", "approval", "missingSecrets", "secretNames", "entryDigest"], optional: ["managed", "signIn", "views", "approvedFrom"] },
   FolderPins: { required: ["folder", "pins"], optional: ["sessions", "workflows", "views", "reviews"] },
@@ -24756,7 +24581,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SpendRequest: { required: ["range"], optional: ["exportCSV"] },
   SpendTotal: { required: ["key", "cost"], optional: ["shared"] },
   StartOptions: { required: ["values", "extraArguments"], optional: [] },
-  StartRequest: { required: ["runtimeID", "cwd", "prompt", "attachments", "startOptions", "additionalDirectories", "mcpServers"], optional: ["project", "draftID", "worktree", "requestID", "sandbox", "priority", "persona", "autopilotLane", "levels", "purpose", "accountID", "voice", "startedFrom", "startedVia", "autoChose", "parentID", "worksOn"] },
+  StartRequest: { required: ["runtimeID", "cwd", "prompt", "attachments", "startOptions", "additionalDirectories", "mcpServers"], optional: ["project", "draftID", "worktree", "requestID", "sandbox", "priority", "persona", "levels", "purpose", "accountID", "voice", "startedFrom", "startedVia", "autoChose", "parentID", "worksOn"] },
   StartedFrom: { required: ["machine", "agent", "who"], optional: [] },
   StartedMachinePreview: { required: ["host", "name", "state", "unpushed"], optional: ["unknown"] },
   StartingPoint: { required: ["repository", "commit"], optional: [] },

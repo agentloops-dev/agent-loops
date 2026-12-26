@@ -241,7 +241,7 @@ if [ "$HOST_FIRST" = 1 ]; then HOST_ARGS=(--control-network); else HOST_ARGS=(--
 # HOST_NAME names the scratch machine in place of this Mac's own name, for pictures (#3491).
 if [ -n "${HOST_NAME:-}" ]; then HOST_ARGS+=(--host-name "$HOST_NAME"); fi
 # Fakes only (#8289): the host starts every runtime from <root>/fake-runtimes, never its own
-# copy of Claude in <root>/cache/tools nor one on the PATH, so Autopilot, a lead or any start
+# copy of Claude in <root>/cache/tools nor one on the PATH, so a lead or any start
 # on a scratch root costs nothing. A turn's behaviour is <root>/fake-runtimes/<name>.behaviour
 # (scripts/fake-acp-runtime.py; npx is Claude). --env AGENTS_TEST_RUNTIMES=<dir> names another
 # folder; --real-runtimes lets real ones start.

@@ -51,7 +51,7 @@ export function MailListPage({ title, toolbar, rows, selected, select, detail, r
   nothingPicked?: string;
   /** The narrow screen shows the detail and not the list: by default when a row is picked. */
   hasDetail?: boolean;
-  /** Above the rows, in the list column (Work ▸ Next's Autopilot card). */
+  /** Above the rows, in the list column . */
   header?: ComponentChildren;
   /** After the rows, in the list column (Work's Load more). */
   footer?: ComponentChildren;

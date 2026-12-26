@@ -5,11 +5,11 @@ import { load } from "./load.mjs";
 const { Work } = await load("src/model/store.ts");
 const { movesWork, watchWorkRefresh } = await load("src/model/workRefresh.ts");
 
-test("only new issue, Autopilot and pull request lifecycle events refresh Work", () => {
-  for (const name of ["issue.closed", "autopilot.started", "pr.opened", "pr.merged", "pr.closed", "pr.reopened"]) {
+test("only new issue and pull request lifecycle events refresh Work", () => {
+  for (const name of ["issue.closed", "pr.opened", "pr.merged", "pr.closed", "pr.reopened"]) {
     assert.equal(movesWork(name), true, name);
   }
-  for (const name of ["", "issue", "issuer.closed", "autopilot", "agent.finished", "checks.passed", "pr.commented", "pr.reviewed"]) {
+  for (const name of ["", "issue", "issuer.closed", "agent.finished", "checks.passed", "pr.commented", "pr.reviewed"]) {
     assert.equal(movesWork(name), false, name);
   }
   const work = new Work();
@@ -22,7 +22,7 @@ test("only new issue, Autopilot and pull request lifecycle events refresh Work",
   hear(2, "pr.closed");
   hear(4, "checks.passed");
   assert.equal(work.workChanges.value, 1);
-  hear(1, "autopilot.started", "box");
+  hear(1, "issue.opened", "box");
   assert.equal(work.workChanges.value, 2);
 });
 
@@ -55,36 +55,36 @@ test("Next waits 61 seconds after its last read and reads once for a burst", ({ 
   }
 });
 
-test("Autopilot settles for two seconds and both pages fall back to a five-minute tick", ({ mock }) => {
+test("The Work page settles for two seconds and both pages fall back to a five-minute tick", ({ mock }) => {
   mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"] });
   const work = new Work();
   work.workChanges.value++;
   const next = [];
-  const autopilot = [];
+  const second = [];
   const stopNext = watchWorkRefresh(work.workChanges, () => next.push(Date.now()), () => 0);
-  const stopAutopilot = watchWorkRefresh(work.workChanges, () => autopilot.push(Date.now()));
+  const stopSecond = watchWorkRefresh(work.workChanges, () => second.push(Date.now()));
   try {
     mock.timers.tick(299_999);
     assert.deepEqual(next, []);
-    assert.deepEqual(autopilot, []);
+    assert.deepEqual(second, []);
     mock.timers.tick(1);
     assert.deepEqual(next, [300_000]);
-    assert.deepEqual(autopilot, [300_000]);
+    assert.deepEqual(second, [300_000]);
 
     work.workChanges.value++;
     mock.timers.tick(1_000);
     work.workChanges.value++;
     mock.timers.tick(1_999);
-    assert.deepEqual(autopilot, [300_000]);
+    assert.deepEqual(second, [300_000]);
     mock.timers.tick(1);
-    assert.deepEqual(autopilot, [300_000, 303_000]);
+    assert.deepEqual(second, [300_000, 303_000]);
 
     work.workChanges.value++;
   } finally {
     stopNext();
-    stopAutopilot();
+    stopSecond();
   }
   mock.timers.tick(300_000);
   assert.deepEqual(next, [300_000, 303_000]);
-  assert.deepEqual(autopilot, [300_000, 303_000]);
+  assert.deepEqual(second, [300_000, 303_000]);
 });

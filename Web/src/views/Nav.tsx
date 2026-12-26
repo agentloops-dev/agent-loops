@@ -26,7 +26,6 @@ import { BuildsPage } from "./Builds";
 import { DeliveryPage } from "./Delivery";
 import { WorkList, WorkPage } from "./Work";
 import { WorkReleasePage } from "./WorkRelease";
-import { WorkNext } from "./WorkNext";
 import { WorkDeploysPage } from "./WorkDeploysPage";
 import { DocPage, DocsList } from "./Docs";
 import { ArtifactsPage } from "./ArtifactsPage";
@@ -291,7 +290,7 @@ function QuietPageRow({ store, section, page, on }: { store: Store; section: Exc
 /** Each page's grey icon (#9836), as the Mac's rails: one meaning, one icon (design/icons.json). */
 const pageIcons: Readonly<Record<string, IconName>> = {
   docs: "file-text", messages: "messages-square", issue: "circle-dot", pr: "git-pull-request",
-  release: "package", next: "zap", autopilot: "history", deploys: "cloud",
+  release: "package", deploys: "cloud",
   machines: "server", workflows: "workflow", team: "workflow", builds: "hammer", environments: "cloud", audit: "scroll-text",
   requests: "mail", people: "contact", signIn: "lock", runtimes: "cpu", events: "radio", secrets: "key", accounts: "contact",
   environment: "code", features: "sparkles", mcp: "plug", settings: "settings", policy: "shield-check",
@@ -351,7 +350,6 @@ export function PageView({ store, page, down, section = sectionOfPage(page) }: {
             : null} />)
         : page.draw.kind === "machine" ? <MachinePage key={page.draw.host} store={store} host={page.draw.host} />
         : page.draw.kind === "deploys" ? <WorkDeploysPage store={store} />
-        : page.draw.kind === "next" ? <WorkNext store={store} />
         // Every secret of the person's (#5257): theirs (#1760), a machine's for one session (#3548) and what agents saved
         // on that machine (#5122), in one list beside the selected one's detail. Settings ▸ You keeps a line to it.
         : page.draw.kind === "secrets" ? <SecretsPage store={store} down={down} />

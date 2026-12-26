@@ -634,7 +634,7 @@ score uses the app tables above.
 | GitHub Agent HQ | ◐ | ◐ | ● | ● | ◐ | ◐ | ?⃝ | ◐ |
 | Entire | ◐ | ?⃝ | ?⃝ | ◐ | ● | ?⃝ | ?⃝ | ◐ |
 
-- **Dragon Rider**. Intake, epic plans, leads and Autopilot cover work through merge. External systems deploy and roll back. Dragon Rider shows deploy state and health. [Work plans](../explanation/why-agents.md), [Deploys](../explanation/deploys.md).
+- **Dragon Rider**. Intake, epic plans and leads cover work through merge. External systems deploy and roll back. Dragon Rider shows deploy state and health. [Work plans](../explanation/why-agents.md), [Deploys](../explanation/deploys.md).
 - **8090 (Software Factory)**. Requirements and blueprints lead to work orders. Agents build and run acceptance tests in workspaces. Since v0.63.0 (December 7, 2026), a person merges a pull request from the Pull Request Viewer. [Workspaces](https://docs.8090.ai/workspaces/overview), [Changelog](https://docs.8090.ai/resources/changelog).
 - **Factory**. Droids use prompts and plans, run work in connected repositories, and support review. [Factory release notes](https://docs.factory.com/changelog/release-notes).
 - **Devin (Cognition)**. Devin plans and dispatches work. Devin Review supports GitHub auto-merge. It also supports review and testing. [Devin updates](https://docs.devin.ai/release-notes/overview).
