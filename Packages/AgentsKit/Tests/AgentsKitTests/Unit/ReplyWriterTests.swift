@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-@testable import AgentsKit
 @testable import AgentsKitCore
 
 /// What wrote each reply, and the divider where it changes (#10035). The web has the same

@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-@testable import AgentsKit
 @testable import AgentsKitCore
 
 /// One test per row of `contracts/acp-session-failure.md` (052). What is recognised

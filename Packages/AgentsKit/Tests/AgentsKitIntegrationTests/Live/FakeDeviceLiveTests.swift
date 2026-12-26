@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-@testable import AgentsKit
 @testable import AgentsKitCore
 
 /// A fake iPhone against a control plane, dialling exactly as the Remote does since 058's

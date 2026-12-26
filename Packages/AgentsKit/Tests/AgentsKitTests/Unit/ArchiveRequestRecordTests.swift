@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-@testable import AgentsKit
 @testable import AgentsKitCore
 
 /// The Archiving needs approval mark on the record and on the wire, and what a record from the

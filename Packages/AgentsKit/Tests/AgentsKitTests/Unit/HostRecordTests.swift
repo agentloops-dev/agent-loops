@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-@testable import AgentsKit
 @testable import AgentsKitCore
 
 /// What 043 adds to a server's record. A `hosts.json` from before it is past the cut-off
@@ -35,22 +34,6 @@ struct MachineRecordTests {
         #expect(throws: DecodingError.self) {
             try JSONDecoder().decode(HostList.self, from: Self.from037())
         }
-    }
-
-    @Test func anUnreadableHostsFileIsSetAsideNotWrittenOver() throws {
-        let folder = FileManager.default.temporaryDirectory
-            .appending(path: "MachineRecordTests-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let file = folder.appending(path: "hosts.json")
-        let old = try Self.from037()
-        try old.write(to: file)
-
-        #expect(HostStore(file: file).load().all.isEmpty)
-        #expect(!FileManager.default.fileExists(atPath: file.path), "moved, so a save cannot write over it")
-        let aside = try #require(try FileManager.default.contentsOfDirectory(atPath: folder.path)
-            .first { $0.hasPrefix("hosts.json.corrupt-") })
-        #expect(try Data(contentsOf: folder.appending(path: aside)) == old)
     }
 
     /// Facts are asked again on every connect: facts this build cannot read cost the

@@ -1,4 +1,4 @@
-import AgentsKit
+import AgentsKitCore
 import AgentsKitCore
 import Foundation
 
