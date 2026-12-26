@@ -38,7 +38,7 @@ down for a runtime that has none. [Overall score](#overall-score), after the
 tables, adds every feature up.
 
 The matrix was filled in on 2026-10-12 from each app's own docs, changelog, README,
-releases and, where open, source. Dragon Rider's row was last brought up to date on 2026-12-20.
+releases and, where open, source. Dragon Rider's row was last brought up to date on 2026-12-26.
 For every app, a ● needs the whole feature, documented by the app itself, and a ○ needs evidence, such as an
 app that ships for macOS alone having no Android app. Once per release, after the
 Competitor check, the Feature matrix workflow (`.agents/workflows/feature-matrix.md`)
@@ -144,13 +144,13 @@ Dragon Rider has none of these features:
 | App | Several agents at once | A git worktree per agent | Several runtimes | ACP | Runs with the computer off | Sandboxed tools | Score |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|--:|
 | Agentastic | ● | ● | ● | ● | ● | ● | 100% |
-| **Dragon Rider** | ● | ● | ● | ● | ● | ● | 100% |
 | Codeg | ● | ● | ● | ● | ● | ● | 100% |
+| **Dragon Rider** | ● | ● | ● | ● | ● | ● | 100% |
 | Paseo | ● | ● | ● | ● | ● | ● | 100% |
 | GitHub Copilot | ● | ● | ● | ◐ | ● | ● | 92% |
 | Happy | ● | ● | ● | ◐ | ● | ● | 92% |
-| Cursor | ● | ● | ○ | ● | ● | ● | 83% |
 | Emdash | ● | ● | ● | ● | ● | ?⃝ | 83% |
+| Grok Build (was Cursor) | ● | ● | ○ | ● | ● | ● | 83% |
 | Nimbalyst | ● | ● | ● | ◐ | ◐ | ● | 83% |
 | Nuphos | ● | ?⃝ | ● | ● | ● | ● | 83% |
 | T3 Code | ● | ● | ● | ● | ● | ?⃝ | 83% |
@@ -160,12 +160,12 @@ Dragon Rider has none of these features:
 | Conductor | ● | ● | ● | ?⃝ | ● | ◐ | 75% |
 | Orca | ● | ● | ● | ◐ | ◐ | ◐ | 75% |
 | Paradev (was Superset) | ● | ● | ● | ?⃝ | ● | ◐ | 75% |
+| Parallel Code | ● | ● | ● | ?⃝ | ◐ | ● | 75% |
 | Pragma | ● | ● | ● | ◐ | ● | ?⃝ | 75% |
 | Ace | ● | ● | ● | ?⃝ | ● | ?⃝ | 67% |
 | Claude Code | ● | ● | ○ | ?⃝ | ● | ● | 67% |
 | CodeAgentSwarm | ● | ● | ● | ◐ | ○ | ◐ | 67% |
 | OpenAI Codex | ● | ● | ○ | ?⃝ | ● | ● | 67% |
-| Parallel Code | ● | ● | ● | ?⃝ | ○ | ● | 67% |
 | Roamgate | ● | ● | ● | ?⃝ | ● | ?⃝ | 67% |
 | Rove | ● | ● | ● | ?⃝ | ● | ?⃝ | 67% |
 | Vibe Kanban | ● | ● | ● | ?⃝ | ● | ?⃝ | 67% |
@@ -182,6 +182,7 @@ Dragon Rider has none of these features:
 
 | App | Windows or Linux desktop | iPhone or iPad app | Android app | Web client | End-to-end encrypted relay | Notifications | Score |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|--:|
+| Codeg | ● | ● | ● | ● | ● | ● | 100% |
 | Happy | ● | ● | ● | ● | ● | ● | 100% |
 | Paseo | ● | ● | ● | ● | ● | ● | 100% |
 | T3 Code | ● | ● | ● | ● | ◐ | ● | 92% |
@@ -192,8 +193,7 @@ Dragon Rider has none of these features:
 | Pragma | ● | ● | ● | ● | ○ | ● | 83% |
 | Parallel Code | ● | ○ | ● | ● | ◐ | ● | 75% |
 | Ace | ● | ● | ○ | ● | ?⃝ | ● | 67% |
-| Codeg | ● | ◐ | ◐ | ● | ○ | ● | 67% |
-| Cursor | ● | ● | ○ | ● | ○ | ● | 67% |
+| Grok Build (was Cursor) | ● | ● | ○ | ● | ○ | ● | 67% |
 | Orca | ● | ◐ | ◐ | ◐ | ◐ | ● | 67% |
 | Threadlines | ● | ○ | ○ | ● | ● | ● | 67% |
 | CodeAgentSwarm | ● | ◐ | ◐ | ◐ | ?⃝ | ● | 58% |
@@ -206,13 +206,13 @@ Dragon Rider has none of these features:
 | Vibe Kanban | ● | ○ | ○ | ● | ?⃝ | ● | 50% |
 | VibeiDE | ● | ○ | ○ | ● | ● | ?⃝ | 50% |
 | Agentastic | ○ | ◐ | ○ | ○ | ● | ● | 42% |
+| Conductor | ○ | ● | ?⃝ | ?⃝ | ○ | ● | 33% |
 | DockTerm | ● | ○ | ○ | ○ | ○ | ● | 33% |
 | Emdash | ● | ○ | ○ | ○ | ○ | ● | 33% |
 | Helicon | ● | ○ | ○ | ● | ○ | ?⃝ | 33% |
 | Rove | ○ | ◐ | ◐ | ○ | ○ | ● | 33% |
 | Sculptor | ● | ○ | ○ | ?⃝ | ○ | ● | 33% |
 | tuios | ○ | ○ | ○ | ● | ○ | ● | 33% |
-| Conductor | ○ | ◐ | ?⃝ | ?⃝ | ○ | ● | 25% |
 | ReevesAgents | ○ | ○ | ○ | ● | ○ | ○ | 17% |
 | Atelier (was Acepe) | ◐ | ○ | ○ | ○ | ○ | ?⃝ | 8% |
 | Claude Squad | ○ | ○ | ○ | ○ | ○ | ○ | 0% |
@@ -224,14 +224,14 @@ Dragon Rider has none of these features:
 | **Dragon Rider** | ● | ● | ● | ● | ● | ● | ● | ● | 100% |
 | GitHub Copilot | ● | ● | ● | ● | ● | ● | ● | ● | 100% |
 | Claude Code | ● | ● | ● | ● | ● | ◐ | ?⃝ | ● | 81% |
-| Cursor | ● | ● | ?⃝ | ● | ● | ● | ● | ◐ | 81% |
+| Codeg | ● | ● | ◐ | ● | ● | ● | ?⃝ | ● | 81% |
+| Grok Build (was Cursor) | ● | ● | ?⃝ | ● | ● | ● | ● | ◐ | 81% |
 | Ace | ● | ?⃝ | ● | ● | ● | ● | ?⃝ | ● | 75% |
 | Nimbalyst | ● | ?⃝ | ● | ● | ● | ● | ● | ○ | 75% |
 | OpenAI Codex | ● | ● | ◐ | ● | ● | ◐ | ?⃝ | ● | 75% |
 | Threadlines | ● | ?⃝ | ● | ● | ● | ● | ?⃝ | ● | 75% |
 | Warp | ● | ● | ◐ | ● | ● | ● | ◐ | ○ | 75% |
 | Agentastic | ● | ● | ● | ● | ◐ | ● | ?⃝ | ?⃝ | 69% |
-| Codeg | ● | ● | ◐ | ● | ?⃝ | ● | ?⃝ | ● | 69% |
 | Happy | ● | ?⃝ | ◐ | ● | ● | ● | ?⃝ | ● | 69% |
 | Nuphos | ● | ● | ● | ● | ◐ | ● | ?⃝ | ○ | 69% |
 | Orca | ● | ● | ◐ | ◐ | ● | ◐ | ◐ | ◐ | 69% |
@@ -239,10 +239,10 @@ Dragon Rider has none of these features:
 | Paseo | ● | ● | ◐ | ● | ● | ◐ | ?⃝ | ◐ | 69% |
 | T3 Code | ● | ?⃝ | ◐ | ● | ◐ | ● | ◐ | ● | 69% |
 | Atelier (was Acepe) | ● | ● | ◐ | ● | ● | ○ | ◐ | ?⃝ | 63% |
+| Conductor | ● | ?⃝ | ● | ● | ◐ | ● | ?⃝ | ◐ | 63% |
 | Maestro | ● | ● | ◐ | ● | ?⃝ | ◐ | ?⃝ | ● | 63% |
 | Paradev (was Superset) | ● | ● | ◐ | ● | ● | ◐ | ?⃝ | ○ | 63% |
 | Pragma | ● | ● | ◐ | ● | ?⃝ | ◐ | ?⃝ | ◐ | 56% |
-| Conductor | ● | ?⃝ | ?⃝ | ● | ◐ | ● | ?⃝ | ◐ | 50% |
 | Emdash | ● | ● | ?⃝ | ● | ◐ | ◐ | ?⃝ | ○ | 50% |
 | DockTerm | ● | ● | ◐ | ?⃝ | ● | ?⃝ | ?⃝ | ○ | 44% |
 | tuios | ● | ● | ◐ | ● | ?⃝ | ○ | ○ | ○ | 44% |
@@ -261,8 +261,8 @@ Dragon Rider has none of these features:
 | App | Diff review | Pull requests | Git hosts beyond GitHub | CI checks | A second agent reviews | Score |
 |---|:-:|:-:|:-:|:-:|:-:|--:|
 | **Dragon Rider** | ● | ● | ● | ● | ● | 100% |
-| Cursor | ● | ● | ● | ● | ● | 100% |
 | GitHub Copilot | ● | ● | ● | ● | ● | 100% |
+| Grok Build (was Cursor) | ● | ● | ● | ● | ● | 100% |
 | Threadlines | ● | ● | ● | ● | ● | 100% |
 | Agentastic | ● | ● | ◐ | ● | ● | 90% |
 | Codeg | ● | ● | ● | ● | ◐ | 90% |
@@ -270,6 +270,7 @@ Dragon Rider has none of these features:
 | Claude Code | ● | ● | ◐ | ● | ◐ | 80% |
 | Conductor | ● | ● | ?⃝ | ● | ● | 80% |
 | Orca | ● | ● | ● | ● | ○ | 80% |
+| Paradev (was Superset) | ● | ● | ◐ | ● | ◐ | 80% |
 | Roamgate | ● | ● | ● | ● | ?⃝ | 80% |
 | Sculptor | ● | ● | ?⃝ | ● | ● | 80% |
 | T3 Code | ● | ● | ● | ● | ?⃝ | 80% |
@@ -277,7 +278,6 @@ Dragon Rider has none of these features:
 | Nimbalyst | ● | ● | ◐ | ● | ?⃝ | 70% |
 | Nuphos | ◐ | ● | ● | ● | ?⃝ | 70% |
 | OpenAI Codex | ● | ● | ◐ | ?⃝ | ● | 70% |
-| Paradev (was Superset) | ● | ● | ○ | ● | ◐ | 70% |
 | Atelier (was Acepe) | ● | ● | ○ | ● | ?⃝ | 60% |
 | Parallel Code | ● | ● | ?⃝ | ● | ?⃝ | 60% |
 | Pragma | ● | ● | ?⃝ | ● | ?⃝ | 60% |
@@ -301,8 +301,8 @@ Dragon Rider has none of these features:
 |---|:-:|:-:|:-:|:-:|:-:|:-:|--:|
 | **Dragon Rider** | ● | ● | ● | ● | ● | ● | 100% |
 | Agentastic | ● | ● | ● | ?⃝ | ● | ● | 80% |
-| Cursor | ● | ● | ● | ?⃝ | ● | ● | 80% |
 | GitHub Copilot | ● | ● | ● | ?⃝ | ● | ● | 80% |
+| Grok Build (was Cursor) | ● | ● | ● | ?⃝ | ● | ● | 80% |
 | T3 Code | ● | ● | ● | ● | ● | ○ | 80% |
 | Claude Code | ● | ● | ● | ◐ | ● | ?⃝ | 70% |
 | Emdash | ● | ● | ◐ | ?⃝ | ● | ● | 70% |
@@ -340,7 +340,7 @@ Dragon Rider has none of these features:
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|--:|
 | **Dragon Rider** | ● | ● | ● | ● | ● | ● | ● | ● | ● | ○ | 90% |
 | Codeg | ● | ● | ● | ● | ● | ● | ○ | ◐ | ○ | ◐ | 70% |
-| Cursor | ?⃝ | ● | ● | ● | ● | ● | ?⃝ | ?⃝ | ● | ◐ | 65% |
+| Grok Build (was Cursor) | ?⃝ | ● | ● | ● | ● | ● | ?⃝ | ?⃝ | ● | ◐ | 65% |
 | OpenAI Codex | ?⃝ | ● | ● | ● | ● | ● | ?⃝ | ?⃝ | ● | ◐ | 65% |
 | Orca | ● | ● | ● | ● | ● | ● | ○ | ◐ | ○ | ○ | 65% |
 | Paradev (was Superset) | ● | ● | ● | ● | ● | ● | ?⃝ | ◐ | ?⃝ | ○ | 65% |
@@ -349,11 +349,11 @@ Dragon Rider has none of these features:
 | Claude Code | ?⃝ | ● | ◐ | ● | ● | ● | ?⃝ | ◐ | ● | ○ | 60% |
 | Conductor | ?⃝ | ● | ● | ● | ● | ● | ?⃝ | ◐ | ?⃝ | ◐ | 60% |
 | GitHub Copilot | ?⃝ | ● | ● | ● | ● | ● | ?⃝ | ?⃝ | ◐ | ◐ | 60% |
+| Parallel Code | ● | ● | ◐ | ● | ● | ● | ○ | ◐ | ○ | ○ | 60% |
 | Maestro | ?⃝ | ● | ?⃝ | ● | ● | ● | ○ | ○ | ● | ◐ | 55% |
 | Paseo | ?⃝ | ● | ○ | ● | ● | ● | ○ | ◐ | ● | ○ | 55% |
 | Rove | ● | ● | ◐ | ● | ● | ● | ○ | ○ | ○ | ○ | 55% |
 | Nimbalyst | ● | ?⃝ | ◐ | ● | ● | ● | ?⃝ | ?⃝ | ?⃝ | ◐ | 50% |
-| Parallel Code | ● | ● | ◐ | ?⃝ | ● | ● | ○ | ◐ | ○ | ○ | 50% |
 | Nuphos | ?⃝ | ?⃝ | ● | ● | ● | ● | ○ | ◐ | ○ | ○ | 45% |
 | Pragma | ● | ◐ | ?⃝ | ● | ● | ● | ?⃝ | ?⃝ | ?⃝ | ○ | 45% |
 | Threadlines | ?⃝ | ● | ?⃝ | ● | ● | ● | ○ | ◐ | ○ | ○ | 45% |
@@ -365,10 +365,10 @@ Dragon Rider has none of these features:
 | Happy | ?⃝ | ?⃝ | ?⃝ | ● | ● | ● | ○ | ○ | ○ | ○ | 30% |
 | Sculptor | ?⃝ | ?⃝ | ● | ◐ | ?⃝ | ● | ○ | ◐ | ○ | ○ | 30% |
 | tuios | ?⃝ | ?⃝ | ?⃝ | ◐ | ● | ● | ○ | ◐ | ○ | ○ | 30% |
+| VibeiDE | ● | ?⃝ | ● | ?⃝ | ● | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ○ | 30% |
 | Vibe Kanban | ○ | ?⃝ | ◐ | ?⃝ | ● | ● | ○ | ○ | ○ | ○ | 25% |
 | ReevesAgents | ?⃝ | ○ | ?⃝ | ○ | ● | ● | ○ | ○ | ○ | ○ | 20% |
 | Roamgate | ?⃝ | ?⃝ | ?⃝ | ◐ | ◐ | ?⃝ | ○ | ○ | ○ | ○ | 10% |
-| VibeiDE | ● | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ○ | 10% |
 | Helicon | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ○ | ◐ | ○ | ○ | 5% |
 | Claude Squad | ?⃝ | ?⃝ | ○ | ?⃝ | ?⃝ | ?⃝ | ○ | ○ | ○ | ○ | 0% |
 | DockTerm | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ?⃝ | ○ | ○ | ○ | ○ | 0% |
@@ -379,10 +379,10 @@ Dragon Rider has none of these features:
 |---|:-:|:-:|:-:|:-:|:-:|:-:|--:|
 | GitHub Copilot | ● | ● | ● | ● | ● | ?⃝ | 100% |
 | Agentastic | ● | ● | ● | ?⃝ | ● | ?⃝ | 80% |
-| **Dragon Rider** | ● | ● | ● | ◐ | ◐ | ◐ | 80% |
 | Claude Code | ● | ● | ● | ● | ?⃝ | ?⃝ | 80% |
 | CodeAgentSwarm | ● | ?⃝ | ● | ● | ● | ◐ | 80% |
-| Cursor | ● | ● | ● | ● | ?⃝ | ?⃝ | 80% |
+| **Dragon Rider** | ● | ● | ● | ◐ | ◐ | ◐ | 80% |
+| Grok Build (was Cursor) | ● | ● | ● | ● | ?⃝ | ?⃝ | 80% |
 | OpenAI Codex | ● | ● | ● | ● | ?⃝ | ?⃝ | 80% |
 | Paradev (was Superset) | ● | ● | ● | ?⃝ | ● | ?⃝ | 80% |
 | Nimbalyst | ● | ● | ● | ◐ | ?⃝ | ?⃝ | 70% |
@@ -418,8 +418,8 @@ Dragon Rider has none of these features:
 |---|:-:|:-:|:-:|:-:|:-:|:-:|--:|
 | Paradev (was Superset) | ● | ● | ● | ● | ● | ● | 100% |
 | Paseo | ● | ● | ● | ● | ● | ● | 100% |
-| **Dragon Rider** | ● | ● | ● | ● | ○ | ● | 83% |
 | Codeg | ● | ● | ?⃝ | ● | ● | ● | 83% |
+| **Dragon Rider** | ● | ● | ● | ● | ○ | ● | 83% |
 | Nimbalyst | ● | ● | ● | ◐ | ● | ◐ | 83% |
 | Nuphos | ?⃝ | ● | ● | ● | ● | ● | 83% |
 | Orca | ○ | ● | ● | ◐ | ● | ● | 75% |
@@ -434,8 +434,8 @@ Dragon Rider has none of these features:
 | Vibe Kanban | ○ | ● | ● | ○ | ● | ● | 67% |
 | Ace | ?⃝ | ● | ● | ?⃝ | ○ | ● | 50% |
 | Atelier (was Acepe) | ?⃝ | ?⃝ | ● | ?⃝ | ● | ● | 50% |
-| Cursor | ?⃝ | ● | ● | ● | ○ | ○ | 50% |
 | GitHub Copilot | ?⃝ | ● | ● | ● | ○ | ?⃝ | 50% |
+| Grok Build (was Cursor) | ?⃝ | ● | ● | ● | ○ | ○ | 50% |
 | Maestro | ?⃝ | ● | ?⃝ | ?⃝ | ● | ● | 50% |
 | Pragma | ?⃝ | ● | ?⃝ | ?⃝ | ● | ● | 50% |
 | ReevesAgents | ?⃝ | ?⃝ | ● | ?⃝ | ● | ● | 50% |
@@ -459,13 +459,13 @@ Each app's score in every table, and overall: its points over the 51 scored feat
 |--:|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
 | 1 | **Dragon Rider** | 100% | 50% | 100% | 100% | 100% | 90% | 80% | 83% | **88%** |
 | 2 | GitHub Copilot | 92% | 83% | 100% | 100% | 80% | 60% | 100% | 50% | **81%** |
-| 3 | Paseo | 100% | 100% | 69% | 90% | 60% | 55% | 60% | 100% | **77%** |
-| 4 | Cursor | 83% | 67% | 81% | 100% | 80% | 65% | 80% | 50% | **75%** |
-| 5 | Claude Code | 67% | 83% | 81% | 80% | 70% | 60% | 80% | 67% | **73%** |
-| 5 | Codeg | 100% | 67% | 69% | 90% | 60% | 70% | 40% | 83% | **73%** |
+| 3 | Codeg | 100% | 100% | 81% | 90% | 60% | 70% | 40% | 83% | **78%** |
+| 4 | Paseo | 100% | 100% | 69% | 90% | 60% | 55% | 60% | 100% | **77%** |
+| 5 | Grok Build (was Cursor) | 83% | 67% | 81% | 100% | 80% | 65% | 80% | 50% | **75%** |
+| 6 | Claude Code | 67% | 83% | 81% | 80% | 70% | 60% | 80% | 67% | **73%** |
 | 7 | Nimbalyst | 83% | 83% | 75% | 70% | 70% | 50% | 70% | 83% | **72%** |
-| 8 | Orca | 75% | 67% | 69% | 80% | 70% | 65% | 70% | 75% | **71%** |
-| 8 | Paradev (was Superset) | 75% | 58% | 63% | 70% | 60% | 65% | 80% | 100% | **71%** |
+| 7 | Paradev (was Superset) | 75% | 58% | 63% | 80% | 60% | 65% | 80% | 100% | **72%** |
+| 9 | Orca | 75% | 67% | 69% | 80% | 70% | 65% | 70% | 75% | **71%** |
 | 10 | OpenAI Codex | 67% | 83% | 75% | 70% | 40% | 65% | 80% | 67% | **69%** |
 | 11 | Agentastic | 100% | 42% | 69% | 90% | 80% | 60% | 80% | 33% | **68%** |
 | 12 | Warp | 83% | 58% | 75% | 60% | 70% | 65% | 70% | 50% | **67%** |
@@ -474,11 +474,11 @@ Each app's score in every table, and overall: its points over the 51 scored feat
 | 15 | Pragma | 75% | 83% | 56% | 60% | 60% | 45% | 60% | 50% | **60%** |
 | 16 | Nuphos | 83% | 58% | 69% | 70% | 40% | 45% | 20% | 83% | **59%** |
 | 17 | Ace | 67% | 67% | 75% | 50% | 60% | 40% | 40% | 50% | **56%** |
+| 17 | Conductor | 75% | 33% | 63% | 80% | 40% | 60% | 20% | 67% | **56%** |
 | 17 | Happy | 92% | 100% | 69% | 30% | 20% | 30% | 40% | 67% | **56%** |
-| 19 | Maestro | 50% | 50% | 63% | 50% | 60% | 55% | 60% | 50% | **55%** |
-| 20 | Emdash | 83% | 33% | 50% | 70% | 70% | 35% | 40% | 67% | **54%** |
-| 21 | Conductor | 75% | 25% | 50% | 80% | 40% | 60% | 20% | 67% | **53%** |
-| 22 | Parallel Code | 67% | 75% | 69% | 60% | 20% | 50% | 20% | 33% | **51%** |
+| 20 | Maestro | 50% | 50% | 63% | 50% | 60% | 55% | 60% | 50% | **55%** |
+| 21 | Emdash | 83% | 33% | 50% | 70% | 70% | 35% | 40% | 67% | **54%** |
+| 21 | Parallel Code | 75% | 75% | 69% | 60% | 20% | 60% | 20% | 33% | **54%** |
 | 23 | Rove | 67% | 33% | 25% | 60% | 20% | 55% | 40% | 50% | **44%** |
 | 24 | Atelier (was Acepe) | 50% | 8% | 63% | 60% | 60% | 30% | 20% | 50% | **42%** |
 | 24 | CodeAgentSwarm | 67% | 58% | 31% | 30% | 30% | 35% | 80% | 17% | **42%** |
@@ -486,8 +486,8 @@ Each app's score in every table, and overall: its points over the 51 scored feat
 | 26 | Vibe Kanban | 67% | 50% | 25% | 60% | 30% | 25% | 20% | 67% | **41%** |
 | 28 | Sculptor | 58% | 33% | 25% | 80% | 20% | 30% | 20% | 33% | **36%** |
 | 29 | Roamgate | 67% | 50% | 25% | 80% | 20% | 10% | 0% | 50% | **35%** |
-| 30 | Helicon | 42% | 33% | 38% | 20% | 0% | 5% | 40% | 67% | **29%** |
-| 31 | VibeiDE | 50% | 50% | 25% | 40% | 30% | 10% | 20% | 8% | **27%** |
+| 30 | VibeiDE | 50% | 50% | 25% | 40% | 30% | 30% | 20% | 8% | **31%** |
+| 31 | Helicon | 42% | 33% | 38% | 20% | 0% | 5% | 40% | 67% | **29%** |
 | 32 | DockTerm | 17% | 33% | 44% | 20% | 40% | 0% | 20% | 33% | **25%** |
 | 33 | ReevesAgents | 33% | 17% | 25% | 0% | 20% | 20% | 0% | 50% | **22%** |
 | 34 | Claude Squad | 50% | 0% | 13% | 20% | 20% | 0% | 0% | 33% | **16%** |
@@ -508,10 +508,10 @@ thing. A ?⃝ has no link: the app's docs did not say.
 - **CodeAgentSwarm:** Leases ?⃝; Waits ?⃝; Workflows in the repository ?⃝; Live documents ?⃝.
 - **Codeg:** Leases ○ ([source](https://github.com/spacering-net/codeg)); Waits ◐, a task run waits for the agent's own background work and its follow-up reply ([source](https://github.com/xintaofei/codeg/releases/tag/v0.45.0)); Workflows in the repository ○ ([source](https://github.com/spacering-net/codeg/blob/HEAD/src-tauri/src/db/entities/automation.rs)); Live documents ?⃝.
 - **Conductor:** Leases ?⃝; Waits ◐, an agent waits for the reply of a chat it started ([source](https://www.conductor.build/changelog/0.95.0-agents-that-manage-your-local-workspaces)); Workflows in the repository ?⃝; Live documents ?⃝.
-- **Cursor:** Leases ?⃝; Waits ?⃝; Workflows in the repository ● ([source](https://cursor.com/docs/cli/github-actions)); Live documents ● ([source](https://cursor.com/help/ai-features/agent)).
 - **DockTerm:** Leases ○ ([source](https://github.com/munvard/dockterm)); Waits ○ ([source](https://github.com/munvard/dockterm)); Workflows in the repository ○ ([source](https://github.com/munvard/dockterm)); Live documents ?⃝.
 - **Emdash:** Leases ○ ([source](https://github.com/generalaction/emdash)); Waits ○ ([source](https://github.com/generalaction/emdash)); Workflows in the repository ○ ([source](https://github.com/generalaction/emdash)); Live documents ?⃝.
 - **GitHub Copilot:** Leases ?⃝; Waits ?⃝; Workflows in the repository ◐ ([source](https://github.blog/changelog/2026-06-11-github-agentic-workflows-is-now-in-public-preview/)); Live documents ● ([source](https://code.visualstudio.com/docs/agents/run/review-code-edits)).
+- **Grok Build (was Cursor):** Leases ?⃝; Waits ?⃝; Workflows in the repository ● ([source](https://cursor.com/docs/cli/github-actions)); Live documents ● ([source](https://cursor.com/help/ai-features/agent)).
 - **Happy:** Leases ○ ([source](https://github.com/slopus/happy)); Waits ○ ([source](https://github.com/slopus/happy)); Workflows in the repository ○ ([source](https://github.com/slopus/happy/blob/HEAD/docs/roadmap.md)); Live documents ?⃝.
 - **Helicon:** Leases ○ ([source](https://github.com/HarjjotSinghh/helicon)); Waits ◐ ([source](https://github.com/HarjjotSinghh/helicon/blob/HEAD/docs/CHANGELOG.md)); Workflows in the repository ○ ([source](https://github.com/HarjjotSinghh/helicon)); Live documents ?⃝.
 - **Maestro:** Leases ○ ([source](https://github.com/RunMaestro/Maestro)); Waits ○ ([source](https://github.com/RunMaestro/Maestro)); Workflows in the repository ● ([source](https://github.com/RunMaestro/Maestro/blob/HEAD/docs/maestro-cue-configuration.md)); Live documents ?⃝.
@@ -549,10 +549,10 @@ has the page that did not say.
 - **CodeAgentSwarm:** ?⃝ ([source](https://www.codeagentswarm.com/en)).
 - **Codeg:** ● a goal card for Claude Code and Codex ([source](https://github.com/xintaofei/codeg/releases/tag/v0.26.0)).
 - **Conductor:** ◐ Codex goals only, and the Goal button removed in 0.77.0 ([source](https://www.conductor.build/changelog/0.65.0-codex-goal-support)).
-- **Cursor:** ◐ durable goals in the CLI, in a gated rollout ([source](https://cursor.com/docs/cli/changelog)).
 - **DockTerm:** ○ ([source](https://github.com/munvard/dockterm)).
 - **Emdash:** ○ ([source](https://github.com/generalaction/emdash)).
 - **GitHub Copilot:** ● a pinned goal panel in the CLI ([source](https://github.com/github/copilot-cli/blob/main/changelog.md)).
+- **Grok Build (was Cursor):** ◐ durable goals in the CLI, in a gated rollout ([source](https://cursor.com/docs/cli/changelog)).
 - **Happy:** ● a goal bar for Claude and Codex ([source](https://github.com/slopus/happy/releases/tag/cli-1.1.10)).
 - **Helicon:** ● a goal panel and progress on the sidebar row ([source](https://github.com/HarjjotSinghh/helicon/releases/tag/v0.6.0)).
 - **Maestro:** ● its own goal-driven Auto Run, with progress each pass ([source](https://github.com/RunMaestro/Maestro/releases/tag/v1.0.0)).
@@ -589,10 +589,10 @@ changelog, releases and README. A ?⃝ has the page that did not say.
 - **CodeAgentSwarm:** ?⃝ ([source](https://www.codeagentswarm.com/en)).
 - **Codeg:** ◐ Project Boot makes a new project with a live preview, with no deploy ([source](https://github.com/spacering-net/codeg)).
 - **Conductor:** ◐ Quick start makes a new repository, with no deploy and not from an idea ([source](https://www.conductor.build/docs/first-workspace)).
-- **Cursor:** ◐ Build Live Apps makes a new repository from a description and publishes it, for cloud agents on paid plans only ([source](https://cursor.com/changelog/build-live-apps)).
 - **DockTerm:** ○ it opens existing projects ([source](https://github.com/munvard/dockterm)).
 - **Emdash:** ◐ it makes a new GitHub repository, with no deploy ([source](https://emdash.sh/docs/github-accounts)).
 - **GitHub Copilot:** ◐ the app's onboarding makes a new repository, with no deploy; Spark takes no new apps since 2026-08-04 ([source](https://github.com/github/app/releases)).
+- **Grok Build (was Cursor):** ◐ Build Live Apps makes a new repository from a description and publishes it, for cloud agents on paid plans only ([source](https://cursor.com/changelog/build-live-apps)).
 - **Happy:** ○ projects stay ordinary folders ([source](https://github.com/slopus/happy)).
 - **Helicon:** ○ you add an existing folder ([source](https://github.com/HarjjotSinghh/helicon)).
 - **Maestro:** ◐ its wizard asks an empty folder what to build and writes a plan, with no repository and no deploy ([source](https://docs.runmaestro.ai/getting-started)).
@@ -634,7 +634,7 @@ score uses the app tables above.
 | GitHub Agent HQ | ◐ | ◐ | ● | ● | ◐ | ◐ | ?⃝ | ◐ |
 | Entire | ◐ | ?⃝ | ?⃝ | ◐ | ● | ?⃝ | ?⃝ | ◐ |
 
-- **Dragon Rider**. Intake, epic plans, leads and Autopilot cover work through merge. External systems deploy and roll back. Dragon Rider shows deploy state and health. [Work plans](../explanation/why-agents.md), [Deploys](../explanation/deploys.md).
+- **Dragon Rider**. Intake, issue plans, Autopilot and auto-merge cover work through merge; epics and leads were removed (#10151). External systems deploy and roll back. Dragon Rider shows deploy state and health. [Work plans](../explanation/why-agents.md), [Deploys](../explanation/deploys.md).
 - **8090 (Software Factory)**. Requirements and blueprints lead to work orders. Agents build and run acceptance tests in workspaces. Since v0.63.0 (December 7, 2026), a person merges a pull request from the Pull Request Viewer. [Workspaces](https://docs.8090.ai/workspaces/overview), [Changelog](https://docs.8090.ai/resources/changelog).
 - **Factory**. Droids use prompts and plans, run work in connected repositories, and support review. [Factory release notes](https://docs.factory.com/changelog/release-notes).
 - **Devin (Cognition)**. Devin plans and dispatches work. Devin Review supports GitHub auto-merge. It also supports review and testing. [Devin updates](https://docs.devin.ai/release-notes/overview).
@@ -656,10 +656,10 @@ score uses the app tables above.
 - **[CodeAgentSwarm](https://www.codeagentswarm.com/en):** A closed-source desktop app supervising agent CLIs in grid panes, with a task board and budgets.
 - **[Codeg](https://github.com/spacering-net/codeg):** An ACP-based desktop and web workspace with a self-hosted server.
 - **[Conductor](https://www.conductor.build):** A Mac app running Claude Code and Codex in parallel workspaces, with cloud workspaces and an iOS app.
-- **[Cursor](https://cursor.com/docs):** An editor with an Dragon Rider Window, cloud agents, Projects and an iOS app.
 - **[DockTerm](https://github.com/munvard/dockterm):** An Electron terminal workspace around the claude CLI only.
 - **[Emdash](https://github.com/generalaction/emdash):** An open-source desktop app, a worktree per task, locally or on your own SSH hosts.
 - **[GitHub Copilot](https://github.com/github/app/releases):** The Copilot app, coding agent, Agent HQ and VS Code sessions.
+- **[Grok Build (was Cursor)](https://grok.com/product/build/changelog):** An editor with an Agents Window, cloud agents, Projects and an iOS app. Its release notes moved from cursor.com to Grok Build in December 2026.
 - **[Happy](https://github.com/slopus/happy):** An open-source harness with desktop, iOS, Android and web clients.
 - **[Helicon](https://github.com/HarjjotSinghh/helicon):** An unofficial desktop, web and VS Code client for Meta's Muse Code CLI.
 - **[Maestro](https://github.com/RunMaestro/Maestro):** An open-source (AGPL) orchestration command centre with event-triggered prompts.
