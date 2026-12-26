@@ -2,7 +2,7 @@
 # The pinned pnpm (#5628), with the pinned Node first on PATH (scripts/node.sh).
 #
 #   scripts/pnpm.sh install --frozen-lockfile
-#   scripts/pnpm.sh exec nx run web:test
+#   scripts/pnpm.sh exec nx run go:test
 #
 # The version and the SHA-512 of its npm tarball are the root package.json's `packageManager`
 # (pnpm@<version>+sha512.<hex>). The first run downloads that tarball, refuses it when its hash

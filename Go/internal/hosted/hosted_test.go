@@ -13,12 +13,12 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 )
@@ -191,9 +191,9 @@ func (b *browser) signInWith(code, invite string) *http.Response {
 	return back
 }
 
-// #1807: sign up with GitHub, get a control plane of your own, and this browser is sent to
-// it with a code it pairs itself with. Signing in again finds the same account; deleting
-// it deletes its control plane's store.
+// #1807: sign up with GitHub, get a control plane of your own, and the account page gives
+// its address (#10653: the control plane has no web page). Signing in again finds the same
+// account; deleting it deletes its control plane's store.
 func TestSignUpGivesAControlPlaneOfYourOwn(t *testing.T) {
 	st := store.NewMemory()
 	s, b := start(t, st)
@@ -202,7 +202,7 @@ func TestSignUpGivesAControlPlaneOfYourOwn(t *testing.T) {
 		t.Fatal(page)
 	}
 
-	id := signUpIsSentToItsControlPlane(t, b, st)
+	id := signUpGetsItsControlPlane(t, b, st)
 	signInAgainOpensTheSameAccount(t, s, b, id)
 	token := s.sessions.form(id)
 
@@ -220,39 +220,48 @@ func TestSignUpGivesAControlPlaneOfYourOwn(t *testing.T) {
 		t.Fatal("a deleted account's address does not say gone (#6785)")
 	}
 	// The same GitHub user can sign up again, with a new control plane.
-	res := b.signIn("good")
-	if again, _ := url.Parse(res.Header.Get("Location")); again == nil || strings.HasPrefix(again.Host, id) {
-		t.Fatal(res.Header.Get("Location"))
+	if again := signedUp(t, b); again == id {
+		t.Fatal("the same account again:", again)
 	}
 }
 
-// signUpIsSentToItsControlPlane signs up and checks the browser is sent to the account's
-// own control plane with its code, and that the control plane answers there. It gives the
-// account's id.
-func signUpIsSentToItsControlPlane(t *testing.T, b *browser, st store.Store) string {
+// signedUp signs up with GitHub, checks the browser is sent to the account page, and
+// gives the new account's id.
+func signedUp(t *testing.T, b *browser) string {
 	t.Helper()
-	res := b.signIn("good")
-	to, err := url.Parse(res.Header.Get("Location"))
-	if err != nil || res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("%d %v", res.StatusCode, err)
+	if res := b.signIn("good"); res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/account" {
+		t.Fatalf("%d %s %s", res.StatusCode, res.Header.Get("Location"), b.last)
 	}
-	id, ok := strings.CutSuffix(to.Host, "."+domain)
-	if !ok || !validID(id) || to.Scheme != "https" || to.Path != "/" {
-		t.Fatal(to)
+	return accountID(t, b)
+}
+
+// accountID is the id of the account this browser is signed in to, from the control
+// plane's address on its account page.
+func accountID(t *testing.T, b *browser) string {
+	t.Helper()
+	_, page := b.get("https://" + domain + "/account")
+	m := regexp.MustCompile(`href="https://([a-z0-9]+)\.` + regexp.QuoteMeta(domain) + `"`).FindStringSubmatch(page)
+	if m == nil || !validID(m[1]) {
+		t.Fatal("no control plane address on the account page:", page)
 	}
-	text, ok := strings.CutPrefix(to.Fragment, "code=")
-	if !ok {
-		t.Fatal(to)
+	return m[1]
+}
+
+// signUpGetsItsControlPlane signs up and checks the browser is sent to the account page,
+// which names the account's own control plane, and that the control plane answers there.
+// It gives the account's id.
+func signUpGetsItsControlPlane(t *testing.T, b *browser, st store.Store) string {
+	t.Helper()
+	id := signedUp(t, b)
+	_, page := b.get("https://" + domain + "/account")
+	if !strings.Contains(page, "open Dragon Rider on your Mac") || strings.Contains(page, "Open in This Browser") {
+		t.Fatal(page)
 	}
-	code, err := controllink.ParseCode(text)
-	if err != nil || code.URL != "https://"+id+"."+domain || code.Host {
-		t.Fatalf("%+v %v", code, err)
-	}
-	// The code is that account's control plane's, under its own prefix and key.
+	// The account's control plane is under its own prefix and key.
 	o, _ := st.Get(context.Background(), "accounts/"+id+"/v1/control.json")
 	var settings records.Settings
-	if o == nil || json.Unmarshal(o.Data, &settings) != nil || !bytes.Equal(settings.ControlKey, code.ControlKey) {
-		t.Fatal("the code is not the account's control plane's")
+	if o == nil || json.Unmarshal(o.Data, &settings) != nil || len(settings.ControlKey) == 0 {
+		t.Fatal("the account has no control plane of its own")
 	}
 	if o, _ := st.Get(context.Background(), "accounts/"+id+"/v1/keys/control.sealed"); o == nil {
 		t.Fatal("the account's key is not sealed in its prefix")
@@ -292,11 +301,10 @@ func controlPlaneAnswersAtItsName(t *testing.T, b *browser, id string) {
 
 }
 
-// signInAgainOpensTheSameAccount signs in again: the same account, and this browser can
-// be sent to it again, by its own form only.
+// signInAgainOpensTheSameAccount signs in again: the same account, and its page names the
+// same control plane. Nothing sends this browser to the control plane (#10653).
 func signInAgainOpensTheSameAccount(t *testing.T, s *Service, b *browser, id string) {
 	t.Helper()
-	// Signing in again is the same account, and this browser can be sent to it again.
 	res := b.signIn("good")
 	if res.Header.Get("Location") != "/account" {
 		t.Fatal(res.Header.Get("Location"))
@@ -305,14 +313,8 @@ func signInAgainOpensTheSameAccount(t *testing.T, s *Service, b *browser, id str
 	if !strings.Contains(page, "https://"+id+"."+domain) || !strings.Contains(page, "as ana") {
 		t.Fatal(page)
 	}
-	token := s.sessions.form(id)
-	res, _ = b.post("https://"+domain+"/account/open", url.Values{"token": {token}})
-	if !strings.HasPrefix(res.Header.Get("Location"), "https://"+id+"."+domain+"/#code=") {
-		t.Fatal(res.Header.Get("Location"))
-	}
-	// A form from anywhere else does nothing.
-	if res, _ := b.post("https://"+domain+"/account/open", url.Values{"token": {"forged"}}); res.Header.Get("Location") != "/" {
-		t.Fatal(res.Header.Get("Location"))
+	if res, _ := b.post("https://"+domain+"/account/open", url.Values{"token": {s.sessions.form(id)}}); res.StatusCode != http.StatusNotFound {
+		t.Fatalf("/account/open is still served: %d", res.StatusCode)
 	}
 }
 
@@ -320,14 +322,15 @@ func signInAgainOpensTheSameAccount(t *testing.T, s *Service, b *browser, id str
 // proxy's: one client's sockets do not count against another.
 func TestTheCopyCountsEachClientNotTheProxy(t *testing.T) {
 	s, b := startBehind(t, store.NewMemory(), []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")})
-	to, _ := url.Parse(b.signIn("good").Header.Get("Location"))
+	id := signedUp(t, b)
+	host := id + "." + domain
 	// On Pro, whose 200 connections are more than the copy's 50 a client (#2224).
 	s.mu.Lock()
-	s.copies[strings.TrimSuffix(to.Host, "."+domain)].limits.setPlan(new(plans[PlanPro]))
+	s.copies[id].limits.setPlan(new(plans[PlanPro]))
 	s.mu.Unlock()
 	connect := func(from string) *http.Response {
 		t.Helper()
-		req, _ := http.NewRequest(http.MethodGet, "https://"+to.Host+"/v1/connect", nil)
+		req, _ := http.NewRequest(http.MethodGet, "https://"+host+"/v1/connect", nil)
 		for k, v := range map[string]string{"Connection": "Upgrade", "Upgrade": "websocket", "Sec-WebSocket-Version": "13",
 			"Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==", "X-Forwarded-For": from} {
 			req.Header.Set(k, v)

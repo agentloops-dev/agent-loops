@@ -14,8 +14,6 @@ something particular done.
   agents and the control plane here and pairs its window by itself.
 - [Connect a window or phone](connect-a-window-or-phone.md): pair another Mac, an iPhone,
   an iPad or a browser, connect this Mac to another control plane, and forget a client.
-- [Use Dragon Rider in a browser](use-agents-in-a-browser.md): open Dragon Rider in Safari or Chrome on
-  the Mac that runs Dragon Rider, pair it once, and forget it.
 - [Sign in with Google, Apple or GitHub](sign-in-with-google-apple-or-github.md): pair a
   client with no code, and turn those sign-ins on for your control plane.
 - [Set up Google, Apple and GitHub sign-in for your own build](set-up-sign-in-for-your-own-build.md):
@@ -36,8 +34,6 @@ something particular done.
   each one needs.
 - [Run the control plane in the cloud](run-the-control-plane-in-the-cloud.md): on a
   machine you rent, at your own domain with a public certificate.
-- [Run Dragon Rider with no Mac](run-agents-with-no-mac.md): a control plane in the cloud, the
-  web page and a GitHub Codespace that runs your agents.
 - [Run the control plane as several copies](run-several-copies.md): over one bucket,
   behind a load balancer, so it stays up when your Mac sleeps.
 - [Move an existing set-up across](move-an-existing-set-up.md): bring the earlier app's

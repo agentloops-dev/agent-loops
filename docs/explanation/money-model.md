@@ -48,5 +48,4 @@ one centre accounts for 75% of the direct spend used for the split, it receives 
 of the shared cost. Unassigned work remains unassigned. The allocation distributes
 the same spend across centres.
 
-See [Show what agents cost to finance](../how-to/show-what-agents-cost-to-finance.md)
-for budgets and statements, and [Reports](../reference/reports.md) for the API and exports.
+See [Reports](../reference/reports.md) for the API and exports.

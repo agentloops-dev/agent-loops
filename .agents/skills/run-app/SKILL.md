@@ -85,9 +85,7 @@ lane's work"). A scratch app is no part of it: close it first.
 
 Then it:
 1. starts `agents-control serve --home $ROOT/control` on a free loopback port, with
-   no Bonjour (its log is `$ROOT/control/control.log`), serving the web remote (071) from
-   this checkout's `Web/dist` (built by the `AgentsHost` build, not checked in) on another free
-   loopback port, printed as `WEB_URL` (never the live 8792);
+   no Bonjour (its log is `$ROOT/control/control.log`);
 2. starts `agentsd --control-code <host code>` on `$ROOT`, as the app's launch agent
    would, with this session's `CLAUDE_*` and `AGENTS_*` taken out of its environment;
 3. opens the window with `AGENTS_CONTROL=<client code>` and `--walk run-<slug>`: it
@@ -124,8 +122,7 @@ and pairs itself; `stop.sh <root>` boots them out. The host side's controls (Set
 the same way: open the scratch build with `AGENTS_ROOT=$ROOT` (its plists and jobs are the
 root's, and `stop.sh` boots them out). Make
 more codes with `"$HOSTAPP/Contents/Helpers/agents-control" code --client
---home $ROOT/control` (add `--browser` for a code the web remote pairs with: a browser's code
-works only through the loopback listener, and any other only over TLS), where `HOSTAPP` is `build/DD/Build/Products/Debug/Dragon Rider.app`.
+--home $ROOT/control`, where `HOSTAPP` is `build/DD/Build/Products/Debug/Dragon Rider.app`.
 
 ## Rules that are not optional
 
@@ -430,26 +427,6 @@ for f in bb:$BITBUCKET_REMOTE fj:$FORGEJO_REMOTE; do
 done
 ```
 
-## A fixture GitHub (#4092)
-
-A walk of a Work page on GitHub starts one of the fixture GitHubs in `Web/test/walk/*-github.py`
-(each one's top comment says what it holds) and points the host at it with `--env
-AGENTS_TEST_GITHUB_URL=http://127.0.0.1:<port>`. With that set, `connections/sign-in/token`
-checks a GitHub token at the fixture's `/api/user`, never at api.github.com, and each fixture
-takes any token as `sam`'s: connect it with a token, with no Keychain item by hand. Give the
-folder the fixture's origin (most of them `https://github.com/example/shop`). Stop the fixture
-when you are done, as `stop.sh` does not know it ("When you are done", step 1).
-
-```sh
-python3 -I Web/test/walk/forge3268-github.py 8931 & FIXTURE=$!
-eval "$($S/launch.sh --slug work --env AGENTS_TEST_GITHUB_URL=http://127.0.0.1:8931)"
-$S/rpc.py $ROOT call connections/sign-in/token '{"provider":"github","token":"walk"}'
-git init -q $ROOT/shop && git -C $ROOT/shop remote add origin https://github.com/example/shop
-$S/rpc.py $ROOT call folders/add "{\"folder\":\"file://$ROOT/shop\"}"
-# … walk …
-kill $FIXTURE
-```
-
 ## The Remote
 
 The Remote is built for the generic simulator:
@@ -495,30 +472,6 @@ runs in another process, so it is drawn white (`key escape` first, for a full pi
 context menus and feel stay with the user on a device. A fake device
 (`FakeDeviceLiveTests`) still stands in for a phone in tests.
 
-## The web remote in a browser (071)
-
-`WEB_URL` is the scratch control plane's web remote. Walk it by hand with the app's own
-browser, the `browser_*` tools (they take the `browser` lease themselves; it draws on a
-locked screen too), never Alex's own browser: `browser_navigate` to `<WEB_URL>#code=<code>`,
-with a code made as above (`code --client --browser`), put in as it prints or escaped
-(#4129). The page pairs and opens Overview; `browser_snapshot`, `browser_click` and
-`browser_take_screenshot` walk it. Its profile is kept and shared, but each launch's
-`WEB_URL` is a new port, so a new origin with no key. `browser_close` when done.
-For a scripted walk, use headless Chrome with a throwaway profile: `node Web/test/walk/cdp.mjs`
-is a dependency-free DevTools client (launch, open, set the viewport, press by accessible
-name, type, screenshot, read the console and network), and `parity.mjs` below runs on it.
-Safari is walked only with Alex's go-ahead, asked with the question tool; on a locked screen its WebDriver session timed out (#1172, with Alex's Safari open), so a locked walk is headless Chrome.
-
-**Before handing back a change to the window's or the Remote's UI**, check the page against it:
-1. Run the scene of `node Web/test/walk/parity.mjs <WEB_URL> <browser code> <ROOT> <out dir> <prefix> [scene…]`
-   that covers the change, or add a scene. Make a fresh browser code for each run; a code is spent once
-   used. The control plane reads `Web/dist` once at start, so after rebuilding the page restart only
-   your root's control plane (its `control/control.pid`) with the arguments `launch.sh` used.
-2. Add or update the change's row in its screen's file, `specs/071-web-remote/walks/parity/<screen>.md`: the page's shot, the
-   window's shot, and has, partly, lacks or by design.
-3. A gap you don't close in the same branch gets a parity issue, named in the commit, when the row's
-   tier names that client (#2796). A Mac + web row gets no Remote issue: its line is `remote: tier mac+web`.
-
 ## Screenshots and clips (optional)
 
 A UI PR needs no screenshots: it auto-merges when CI is green (AGENTS.md, #9184). Walk a
@@ -528,10 +481,9 @@ for someone else only when they are asked for: a feature's wireframes on an issu
 
 - **One shot per state and per client** that draws the change: the Mac window
   (`$S/walk.py $ROOT shot`, or `$S/shot.sh $ROOT`), the Remote in the walk simulator
-  (`$S/walk.py remote shot`, with `key escape` first) and the web page in the app's browser
-  (`browser_take_screenshot`) or headless Chrome (`cdp.mjs`'s screenshot).
-- **Name each file `<client>-<state>.png`**, with `mac`, `remote`, `ipad` or `web` and a
-  short state: `mac-empty.png`, `web-error.png`, `remote-question.png`.
+  (`$S/walk.py remote shot`, with `key escape` first).
+- **Name each file `<client>-<state>.png`**, with `mac`, `remote` or `ipad` and a
+  short state: `mac-empty.png`, `mac-error.png`, `remote-question.png`.
 - **Only scratch data.** The repo is public: a scratch root and the fake runtime, never a
   real name, path, token, session or Alex's own windows. Read each PNG before you upload it:
   GitHub has no way to delete one.
@@ -601,17 +553,16 @@ Stop the setup yourself as soon as you finish with it.
 Before you commit, push, hand back or end your turn, close everything you started and delete
 the scratch app and its files. Do this also when the walk failed, and as soon as you have
 finished with the app: not when the lane ends. A scratch app left running is a bug in the
-lane: a headless Chrome from one web walk ran for 20 hours after its PR merged (#1624). A
+lane: a headless Chrome from one walk ran for 20 hours after its PR merged (#1624). A
 scratch app left on disk is one too: 264 `/tmp/run-*` items and four worktrees' builds of
 0.7–7 GB each were found waiting on CI and review (#2400).
 
-1. For every fixture or helper process you started yourself (a fixture GitHub from
-   `Web/test/walk/*-github.py`, a `python3 -m http.server`, any other process you put in the
-   background with `&`): `kill` it by the pid you kept (`kill $FIXTURE`). `stop.sh` does not
+1. For every fixture or helper process you started yourself (a `python3 -m http.server`,
+   any other process you put in the background with `&`): `kill` it by the pid you kept (`kill $FIXTURE`). `stop.sh` does not
    know these. The fake Azure DevOps, Bitbucket and Forgejo that `launch.sh` started are
    not in this step: `stop.sh` stops them.
 2. For every page you opened with the `browser_*` tools: `browser_close`. For every headless
-   Chrome from `Web/test/walk/cdp.mjs`: `await chrome.close()`. Its
+   Chrome from `scripts/walk/cdp.mjs`: `await chrome.close()`. Its
    profile, `/tmp/run-<slug>-chrome*`, goes in step 4.
 3. If you started the walk simulator: `$S/remote.sh down`. It uninstalls the Remote too.
 4. For every root you launched: `$S/stop.sh $ROOT`. It must print `clean`. It removes the
@@ -619,11 +570,11 @@ scratch app left on disk is one too: 264 `/tmp/run-*` items and four worktrees' 
    shots, the Chrome profiles). A root you kept with `--keep`: run `$S/stop.sh $ROOT` again
    the moment you have read it.
 5. Check that nothing is left, running or on disk. Each must print nothing. In the second
-   line, put the script and port of every fixture from step 1 (here `forge3268-github.py 8931`):
+   line, put the script and port of every helper from step 1 (here `http.server 8931`):
 
    ```sh
    pgrep -fl -- "--walk run-<slug>|/tmp/run-<slug>"
-   pgrep -fl -- "Web/test/walk/.*-github\.py 8931"
+   pgrep -fl -- "http\.server 8931"
    ls -d /tmp/run-<slug>* 2>/dev/null
    ```
 

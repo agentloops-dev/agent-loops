@@ -11,4 +11,4 @@ Alex parked #829 (usage charts by label) on 2026-10-13 and again on 2026-10-15, 
 The work is on branch `agents/work-github-issue-829` (pushed, no PR): the earlier branch `agents/829-area-usage-usage` moved onto main e57508e1, plus one commit that counts only people's labels. The usage + agent tests pass. Web checks did not run and it has not been walked. Decisions are posted on the issue with the `decided` label.
 
 **Why:** Alex stopped two lanes on it; a third start without asking wastes a lane.
-**How to apply:** If the Lead queues #829, first check with Alex that it is no longer parked. Then continue from that branch (run `scripts/web.sh check/test`, walk it, open the PR).
+**How to apply:** If the Lead queues #829, first check with Alex that it is no longer parked. Then continue from that branch (walk it on the Mac, open the PR). Its web part went with the web client (#10653).

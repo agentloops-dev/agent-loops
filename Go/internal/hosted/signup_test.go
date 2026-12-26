@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,10 +13,10 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 )
 
-// madeAccount says whether a sign-in made an account and sent the browser to it.
+// madeAccount says whether a sign-in made an account and sent the browser to its page. A
+// sign-in that made none ends on the waitlist or a refusal.
 func madeAccount(res *http.Response) bool {
-	to, err := url.Parse(res.Header.Get("Location"))
-	return err == nil && res.StatusCode == http.StatusSeeOther && strings.HasSuffix(to.Host, "."+domain)
+	return res.StatusCode == http.StatusSeeOther && res.Header.Get("Location") == "/account"
 }
 
 // signInPage signs in and gives the page it ends on, for a sign-in that made no account.
@@ -257,8 +256,7 @@ func TestSuspendAnAccount(t *testing.T) {
 	st := store.NewMemory()
 	s, browserFor := startWith(t, Config{Store: st, SignUp: SignUpOpen})
 	b := browserFor()
-	to, _ := url.Parse(b.signIn("good").Header.Get("Location"))
-	id := strings.TrimSuffix(to.Host, "."+domain)
+	id := signedUp(t, b)
 	if res, _ := b.get("https://" + id + "." + domain + "/readyz"); res.StatusCode != http.StatusOK {
 		t.Fatal(res.StatusCode)
 	}
@@ -271,7 +269,7 @@ func TestSuspendAnAccount(t *testing.T) {
 	if res.StatusCode != http.StatusForbidden || res.Header.Get("Agents-Refusal") != "suspended" || !strings.Contains(text, "suspended") {
 		t.Fatal(res.StatusCode, text)
 	}
-	if _, page := b.get("https://" + domain + "/account"); !strings.Contains(page, "suspended: Spam from its agents") || strings.Contains(page, "Open in This Browser") {
+	if _, page := b.get("https://" + domain + "/account"); !strings.Contains(page, "suspended: Spam from its agents") || strings.Contains(page, "open Dragon Rider on your Mac") {
 		t.Fatal(page)
 	}
 	// A suspended name keeps its certificate, so the refusal is served over TLS.

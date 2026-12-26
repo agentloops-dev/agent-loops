@@ -1,8 +1,7 @@
 #!/bin/bash
 # The night's performance times (#4784): on a seeded scratch root on this Mac, the host's
 # answers (scripts/perf-budgets.py), the window's cold start, first list and chat open, in one
-# folder and across two (scripts/perf-window.sh), the web page's first list, session open, long
-# transcript and send to echo (Web/test/walk/budgets.mjs), the calls the Mac window and the Remote make
+# folder and across two (scripts/perf-window.sh), the calls the Mac window and the Remote make
 # before their first list (the host's `first list:` lines, #4891), and the .perfBudget tests
 # (scripts/perf-tests.sh), each against the `night` budgets in scripts/perf-budgets.json. A run over budget files a `feature:performance` issue with the
 # numbers, or comments on the one still open. The Performance budgets workflow runs it.
@@ -14,7 +13,7 @@
 # .agents/skills/run-app/scripts/stop.sh /tmp/run-perf-night.
 #
 # Run it on a quiet Mac, under the "build" lease and the "Agents Walk simulator" lease: a time
-# measured beside a build measures the build. The send to echo goes to a session of the stand-in
+# measured beside a build measures the build. The seeded sessions use the stand-in
 # runtime (scripts/fake-acp-runtime.py, as `grok`), in the one folder the host starts runtimes
 # from (AGENTS_TEST_RUNTIMES, #8289): a seeded session's runtime is Claude, which the run never
 # prompts, and the run stops when the host would start any other `grok`. It builds Agents (Debug) with run-app's launch.sh, unless --no-build, and takes the
@@ -88,29 +87,9 @@ PY
 flags=(--slug "$SLUG" --seeded --env "AGENTS_TEST_RUNTIMES=$OUT/fake")
 [ "$BUILD" = 1 ] || flags+=(--no-build)
 "$RUNAPP/launch.sh" "${flags[@]}" >"$OUT/launch.txt" 2>&1 || { cat "$OUT/launch.txt" >&2; echo "perf-nightly: launch failed" >&2; exit 1; }
-WEB_URL=$(sed -n 's/^WEB_URL=//p' "$OUT/launch.txt")
-# With no pinned Node, the build leaves an empty Web/dist and the scratch control plane serves no
-# web page, so the web walk could only time out (#4904): say so and stop.
-if [ ! -f "$REPO/Web/dist/MANIFEST" ]; then
-  echo "perf-nightly: $REPO/Web/dist/MANIFEST is missing, so the scratch app has no web page; install Node $(cat "$REPO/.node-version") (scripts/web.sh dist says why in $OUT/launch.txt)" >&2
-  exit 1
-fi
 python3 "$RUNAPP/rpc.py" "$ROOT" call folders/add "{\"folder\": \"file://$ROOT/work\"}" >/dev/null
 python3 "$RUNAPP/rpc.py" "$ROOT" call folders/add "{\"folder\": \"file://$ROOT/big\"}" >/dev/null
 sleep 5
-
-# The session the page sends to: the stand-in's, and never a real runtime's.
-FAKE=$(python3 "$RUNAPP/rpc.py" "$ROOT" call runtimes/list | python3 -c '
-import json, sys
-for r in json.load(sys.stdin):
-    if r["runtime"]["id"] == "grok":
-        print(r["availability"].get("available", {}).get("path", ""))')
-if [ "$FAKE" != "$OUT/fake/grok" ]; then
-  echo "perf-nightly: the host's grok is ${FAKE:-missing}, not the stand-in at $OUT/fake/grok; nothing is sent" >&2
-  exit 1
-fi
-ECHOID=$(python3 "$RUNAPP/rpc.py" "$ROOT" call agents/start "{\"runtimeID\": \"grok\", \"cwd\": \"file://$ROOT/work\", \"prompt\": \"Ready\"}" \
-  | python3 -c 'import json, sys; print(json.load(sys.stdin))')
 
 # Is this Mac at its own speed (#7439)? On 2026-11-26 a thermal emergency at 01:59 left it about
 # three times slower all night: every time went over together, its builds took three times as long,
@@ -136,10 +115,6 @@ over=0
 "$REPO/scripts/perf-window.sh" "$SLUG" \
   work "Seeded live agent 20" big "Seeded live agent in big" work "Long transcript 100k" >"$OUT/mac.txt" 2>&1 || over=1
 HOSTAPP="$REPO/build/DD/Build/Products/Debug/Dragon Rider.app"
-CODE=$("$HOSTAPP/Contents/Helpers/agents-control" code --client --browser --home "$ROOT/control" 2>/dev/null | tail -1)
-SESSION=$(grep -l '"Seeded live agent 20"' "$ROOT"/agents/*/agent.json | head -1 | xargs dirname | xargs basename)
-HOSTID=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["host"])' "$ROOT/control-host.json")
-node "$REPO/Web/test/walk/budgets.mjs" "$ROOT" "$WEB_URL" "$CODE" "$HOSTID" "file://$ROOT/work/" "$SESSION" "$LONG" "$ECHOID" >"$OUT/web.txt" 2>&1 || over=1
 
 # The calls before the first list (#4891): the most any connection of the client made, from the
 # host's `first list: <client> after <n> calls: …` lines (Go/internal/agentsd/firstlist.go).
@@ -226,12 +201,6 @@ grep -q SLOW "$OUT/mac-state.txt" && slow=1
   echo
   echo '```'
   cat "$OUT/calls.txt"
-  echo '```'
-  echo
-  echo "## The web page"
-  echo
-  echo '```'
-  cat "$OUT/web.txt"
   echo '```'
   echo
   echo "## The .perfBudget tests"
