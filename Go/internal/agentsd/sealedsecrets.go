@@ -29,7 +29,7 @@ import (
 )
 
 // Ask before use (#4014, the spike #4013): a secret with the flag on is kept sealed, and only
-// agentsd opens it, for its own uses (fill_secret, set_ci_secret). Its value is never in
+// agentsd opens it, for its own uses (fill_secret, an HTTP MCP server). Its value is never in
 // secrets.env, a session's file, an agent's environment or a tool's reply: every session runs
 // as the same user, so a value in one session's process or file is every session's.
 //
@@ -387,7 +387,7 @@ func (d *Daemon) sealedLocalSecret(home, name string) (string, bool) {
 
 // secretIsSealed is whether the name an agent uses is flagged: its session's own, else this
 // machine's. For this machine's, the person's current setting counts as well as this copy's
-// (secretAsksHere, #8338): agents-secret, fill_secret, set_ci_secret, a passkey and an MCP
+// (secretAsksHere, #8338): agents-secret, fill_secret, a passkey and an MCP
 // server's ${NAME} ask before use when either says so, or when the last sync does not read.
 func (d *Daemon) secretIsSealed(agent wire.UUID, name string) bool {
 	if v, ok := d.readSessionSecrets(agent).Secrets[name]; ok {
@@ -515,7 +515,7 @@ func sameFileStamp(a, b os.FileInfo) bool {
 	return os.SameFile(a, b) && a.Size() == b.Size() && a.ModTime().Equal(b.ModTime())
 }
 
-// localSecret is what agentsd itself uses for name (fill_secret, set_ci_secret): the
+// localSecret is what agentsd itself uses for name (fill_secret): the
 // session's own first (#3548), then the store's (flag on or off, #4176), then secrets.env.
 // #4015 asks a person here before a flagged value is used.
 func (d *Daemon) localSecret(agent wire.UUID, name string) (value string, ok, expired bool) {

@@ -118,9 +118,6 @@ func appToolCalls() []appTool {
 		{"publish_artifact", (*Daemon).publishArtifact},
 		{"read_artifacts", (*Daemon).readArtifacts},
 		{"commit_trailers", (*Daemon).commitTrailersTool},
-		{"set_ci_secret", (*Daemon).setCISecret},
-		{"set_ci_variable", (*Daemon).setCIVariable},
-		{"set_environment_gate", (*Daemon).setEnvironmentGate},
 		{"make_public_repository", (*Daemon).makePublicRepository},
 	}
 }

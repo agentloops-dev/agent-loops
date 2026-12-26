@@ -39,7 +39,6 @@ export function secretUseTitle(use: RequestSecretUse): string {
 
 /** Where the value goes, as the row's grey line says it. */
 export function secretUseWhere(use: RequestSecretUse): string {
-  if (use.use === "ci") return `CI secret in ${use.place}`;
   if (use.use === "terminal") return `Terminal: ${use.place} · ${terminalCaveat}`;
   if (use.use === "pairing") return `Terminal: ${use.place} · ${pairOnTheMac}`;
   if (use.use === "account") return `Account: manage_accounts ${use.call ?? "get"}`;

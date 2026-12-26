@@ -358,11 +358,8 @@ func toolsBrief(browser, screen, bot, github bool) string {
 			"list_machines and make_machine give a made machine's public addresses, for ssh with the Dragon Rider key.",
 	}
 	if github {
-		lines = append(lines, "- set_ci_secret, set_ci_variable and set_environment_gate: set up a GitHub repository's CI. "+
-			"set_ci_secret puts a secret I gave you with ask_secret into it, without you seeing the value; never put a secret's value in a variable. "+
-			"For a secret with Ask before use it waits on my approval; when it names a request, wait for it with wait_for_event, then call it again.",
-			"- make_public_repository: make a public GitHub repository from a folder's files. It is the only way to make one: "+
-				"it asks me on a card and makes nothing until I say yes. Never make a repository public with gh or git.")
+		lines = append(lines, "- make_public_repository: make a public GitHub repository from a folder's files. It is the only way to make one: "+
+			"it asks me on a card and makes nothing until I say yes. Never make a repository public with gh or git.")
 	}
 	if browser {
 		lines = append(lines,
