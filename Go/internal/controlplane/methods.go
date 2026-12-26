@@ -507,7 +507,7 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.policyMethod(ctx, method, params, from)
 	case "pool/list", "pool/set", "pool/delete", "pool/claim":
 		return m.poolMethod(ctx, method, params, from)
-	case wire.CallMachineImagesList.Name, wire.CallMachineImagesRefresh.Name, wire.CallMachineImagesRetire.Name:
+	case wire.CallMachineImagesList.Name, wire.CallMachineImagesRefresh.Name:
 		return m.imagesMethod(ctx, method, params, from)
 	case "policy/askForMore", "policy/requests", "policy/refuseMore":
 		return m.policyAskMethod(ctx, method, params, from)

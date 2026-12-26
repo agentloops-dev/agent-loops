@@ -417,29 +417,6 @@ func (m *machineImages) refresh(ctx context.Context, person string, request wire
 	return st.wire(m.clock()), nil
 }
 
-func (m *machineImages) retire(ctx context.Context, person string, request wire.MachineImageRetire) (wire.MachineImages, error) {
-	provider, region := string(request.Provider), request.Region
-	if err := m.allowed(person, provider, region); err != nil {
-		return wire.MachineImages{}, err
-	}
-	st, err := m.change(ctx, person, provider, region, request.ExpectedVersion, func(st *storedImages) error {
-		img := st.image(request.ID)
-		if img == nil {
-			return fail(invalidParams, "There is no such image.")
-		}
-		if img.State == wire.MachineImageStateBuilding || img.State == wire.MachineImageStateVerifying {
-			return fail(invalidParams, "The image is still being built. Wait for it to finish.")
-		}
-		st.retireImage(img, "", m.clock())
-		return nil
-	})
-	if err != nil {
-		return wire.MachineImages{}, err
-	}
-	m.kick(machineImagesKey(person, provider, region))
-	return st.wire(m.clock()), nil
-}
-
 // retireImage stops an image's use and queues its snapshot's deletion; the ready pointer moves
 // to the newest other eligible image, or to none.
 func (st *storedImages) retireImage(img *storedImage, code string, now time.Time) {
@@ -960,7 +937,7 @@ func (s *Service) startImages() {
 	go s.images.every(imagesEvery)
 }
 
-// imagesMethod is machineImages/list, machineImages/refresh and machineImages/retire.
+// imagesMethod is machineImages/list and machineImages/refresh.
 func (m *Methods) imagesMethod(ctx context.Context, method string, params json.RawMessage, from Caller) (any, error) {
 	if m.s.images == nil {
 		return nil, m.s.providersOff()
@@ -972,17 +949,11 @@ func (m *Methods) imagesMethod(ctx context.Context, method string, params json.R
 			return nil, err
 		}
 		return m.s.images.list(ctx, from.Person, request)
-	case wire.CallMachineImagesRefresh.Name:
+	default:
 		request, err := require[wire.MachineImagesRefresh](params, "MachineImagesRefresh")
 		if err != nil {
 			return nil, err
 		}
 		return m.s.images.refresh(ctx, from.Person, request)
-	default:
-		request, err := require[wire.MachineImageRetire](params, "MachineImageRetire")
-		if err != nil {
-			return nil, err
-		}
-		return m.s.images.retire(ctx, from.Person, request)
 	}
 }

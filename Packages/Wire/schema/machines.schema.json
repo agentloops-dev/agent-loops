@@ -3985,30 +3985,6 @@
       ],
       "additionalProperties": false
     },
-    "MachineImageRetire": {
-      "type": "object",
-      "description": "machineImages/retire: stop using an image and delete its snapshot.",
-      "properties": {
-        "provider": {
-          "$ref": "core.schema.json#/definitions/ProviderID"
-        },
-        "region": {
-          "type": "string"
-        },
-        "id": {
-          "type": "string"
-        },
-        "expectedVersion": {
-          "type": "integer"
-        }
-      },
-      "required": [
-        "provider",
-        "region",
-        "id"
-      ],
-      "additionalProperties": false
-    },
     "MachineImageState": {
       "type": "string",
       "description": "A tested image's state (#9619): building (the builder runs), verifying (a separate machine boots it), ready (it passed and may be used), failed (it failed; its snapshot is deleted), retiring (replaced or retired; its snapshot is being deleted).",

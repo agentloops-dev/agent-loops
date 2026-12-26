@@ -11461,14 +11461,6 @@ export interface MachineImagePolicy {
   refreshQueued?: boolean;
 }
 
-/** machineImages/retire: stop using an image and delete its snapshot. */
-export interface MachineImageRetire {
-  provider: ProviderID;
-  region: string;
-  id: string;
-  expectedVersion?: number;
-}
-
 /**
  * A tested image's state (#9619): building (the builder runs), verifying (a separate machine boots
  * it), ready (it passed and may be used), failed (it failed; its snapshot is deleted), retiring
@@ -24329,7 +24321,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineImage: { required: ["id", "provider", "region", "eligible", "state", "generation", "createdAt"], optional: ["architecture", "os", "setupFingerprint", "securityRevision", "verifiedAt", "lastUsedAt", "failureCode", "sizeGB", "cleanupFailing"] },
   MachineImageBuild: { required: ["id", "imageId", "generation", "stage", "startedAt"], optional: ["finishedAt", "errorCode"] },
   MachineImagePolicy: { required: ["version", "desiredFingerprint", "minimumSecurityRevision"], optional: ["readyImageId", "cooldownUntil", "refreshQueued"] },
-  MachineImageRetire: { required: ["provider", "region", "id"], optional: ["expectedVersion"] },
   MachineImages: { required: ["images", "builds", "policy"], optional: ["updatedAt"] },
   MachineImagesList: { required: ["provider", "region"], optional: [] },
   MachineImagesRefresh: { required: ["provider", "region"], optional: ["idempotencyKey", "expectedVersion"] },

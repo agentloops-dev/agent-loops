@@ -5077,27 +5077,6 @@
       }
     },
     {
-      "name": "machineImages/retire",
-      "x-capability": "machine-images/1",
-      "description": "Retire a tested machine image (#9619): New Machine stops using it and its snapshot is deleted.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/machines.schema.json#/definitions/MachineImageRetire"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/machines.schema.json#/definitions/MachineImages"
-        }
-      }
-    },
-    {
       "name": "machines/agents",
       "tags": [
         {

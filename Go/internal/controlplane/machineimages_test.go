@@ -411,7 +411,10 @@ func TestImageCleanupRetries(t *testing.T) {
 	refreshImages(t, m)
 	id := buildToReady(t, m, f, now)
 	f.refuse["delete_image"] = errors.New("refused")
-	if _, err := m.retire(context.Background(), "alex", wire.MachineImageRetire{Provider: "do", Region: "nyc3", ID: id}); err != nil {
+	if _, err := m.change(context.Background(), "alex", "do", "nyc3", nil, func(st *storedImages) error {
+		st.retireImage(st.image(id), "", *now)
+		return nil
+	}); err != nil {
 		t.Fatal(err)
 	}
 	for range 30 {

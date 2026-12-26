@@ -786,7 +786,6 @@ var CallMachineGroupsSet = Method[MachineGroupSet, MachineGroup]{"machineGroups/
 var CallMachineGroupsStopInstall = Method[MachineGroupRevision, MachineGroup]{"machineGroups/stopInstall"}
 var CallMachineImagesList = Method[MachineImagesList, MachineImages]{"machineImages/list"}
 var CallMachineImagesRefresh = Method[MachineImagesRefresh, MachineImages]{"machineImages/refresh"}
-var CallMachineImagesRetire = Method[MachineImageRetire, MachineImages]{"machineImages/retire"}
 var CallMachinesAgents = Method[MachineRequest, MachineAgents]{"machines/agents"}
 var CallMachinesAgentsChanges = Method[AgentsChangesRequest, AgentsChanges]{"machines/agentsChanges"}
 var CallMachinesAnnounce = Method[MachineAnnounce, Admitted]{"machines/announce"}
