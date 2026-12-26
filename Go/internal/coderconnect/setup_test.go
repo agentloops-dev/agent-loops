@@ -178,6 +178,41 @@ func TestReadySaysAFailedBuild(t *testing.T) {
 	}
 }
 
+// A running build whose template makes no agent fails at once, not after ReadyWait (#10560).
+func TestReadyFailsAtOnceWhenTheTemplateMakesNoAgent(t *testing.T) {
+	f := newFakeSetup(t, "running", "start")
+	f.workspace.LatestBuild.Resources = nil
+	c := setupCarrier(t, f, "")
+	ask := setupAsk
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out := c.Ready(ctx, "p", &ask)
+	if out.Code != NoAgent || out.Reason != NoAgentWords {
+		t.Fatalf("no agent: %+v", out)
+	}
+}
+
+// With UntilBuilt, Ready returns once the build runs, before its agent connects (#10560).
+func TestReadyUntilBuiltReturnsBeforeTheAgent(t *testing.T) {
+	f := newFakeSetup(t, "running", "start")
+	f.workspace.LatestBuild.Resources[0].Agents[0].Status = "connecting"
+	c := setupCarrier(t, f, "")
+	ask := setupAsk
+	ask.UntilBuilt = true
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out := c.Ready(ctx, "p", &ask)
+	if out.Reason != "" || !out.Built || out.Agent != "" || out.Build != 1 {
+		t.Fatalf("built: %+v", out)
+	}
+	f.mu.Lock()
+	f.workspace.LatestBuild.Resources[0].Agents[0].Status = "connected"
+	f.mu.Unlock()
+	if out := c.Ready(ctx, "p", &ask); !out.Built || out.Agent != "main" {
+		t.Fatalf("built with its agent: %+v", out)
+	}
+}
+
 // Another account's workspace is refused before anything is asked of it.
 func TestReadyRefusesAnotherAccountsWorkspace(t *testing.T) {
 	f := newFakeSetup(t, "running", "start")

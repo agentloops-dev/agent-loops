@@ -43,8 +43,6 @@ public enum CoderSetupWords {
         "\(machine) is checking \(host(deployment)): version, sign-in methods, scopes…"
     }
 
-    public static let checkingFoot = "The ways to sign in show when the check ends."
-
     // W2b: waiting, and the refusals.
     public static func waiting(_ deployment: String) -> String { "Waiting for \(host(deployment))…" }
     public static let waitingHelp = "Sign in on Coder (your company’s sign-in, GitHub or a password), then choose Allow. Come back here when you are done. This ends in 10 min."
@@ -91,7 +89,7 @@ public enum CoderSetupWords {
     // W2d: a scoped token.
     public static let operateScopes = ["coder:workspaces.operate", "workspace:ssh", "user:read"]
     public static let createScopes = ["coder:workspaces.create", "organization:read", "workspace:ssh", "user:read"]
-    public static let tokenLead = "Make a token with the Coder CLI, with these scopes and a life of 30 days or less. Coder’s token page makes tokens with all of your rights, so do not use it for this."
+    public static let tokenLead = "Make a token with the Coder CLI, with these scopes and a life of 7 days. Coder lets an owner make tokens of at most 7 days unless an admin changes it. Coder’s token page makes tokens with all of your rights, so do not use it for this."
     public static let tokenRun = "Run this in a terminal:"
     public static let tokenField = "Token"
     public static func tokenHelp(_ machine: String) -> String {
@@ -105,7 +103,7 @@ public enum CoderSetupWords {
     public static func tokenCommand(_ method: DaemonAPI.ProviderConnectMethod?, deployment: String, create: Bool) -> String {
         if let command = method?.command, !command.isEmpty { return command }
         let scopes = (create ? createScopes : operateScopes).map { "--scope \($0)" }.joined(separator: " ")
-        return "coder login \(deployment) && coder tokens create --name agent-loops --lifetime 720h \(scopes)"
+        return "coder login \(deployment) && coder tokens create --name dragon-rider --lifetime 168h \(scopes)"
     }
 
     // W2e: a session token.
@@ -157,12 +155,13 @@ public enum CoderSetupWords {
         template.displayName.flatMap { $0.isEmpty ? nil : $0 } ?? template.name
     }
 
-    public static func installNote(_ name: String) -> String {
-        "Dragon Rider installs itself on \(name) and adds it to your machines. Nothing else on \(name) changes."
-    }
-
     public static func use(_ name: String?) -> String { name.map { "Use \($0)" } ?? "Use Workspace" }
     public static let makeWorkspace = "Make Workspace"
+    /// Beside a disabled Use or Make Workspace (#10561): no project is selected, and pressing it
+    /// goes to Projects to pull.
+    public static func chooseProject(anyPullable: Bool) -> String {
+        anyPullable ? "Choose a project to pull" : "Add a project with a Git address"
+    }
     public static let back = "Back"
     public static let tryAgain = "Try Again"
     public static let openCoder = "Open Coder"
@@ -183,6 +182,7 @@ public enum CoderSetupWords {
         case "quota": return nil
         case "no_organization": return "Your Coder account is in no organization, so it cannot make workspaces."
         case "too_many_templates": return "Your organization has over 500 templates. Make the workspace in Coder, then choose it here."
+        case "templates_unread": return "Coder did not say which templates you may use, so they are not shown. Try again, or make the workspace in Coder, then choose it here."
         default: return "Your connection cannot make workspaces. Its key has no coder:workspaces.create, or your organization lets you use no template."
         }
     }
@@ -191,7 +191,6 @@ public enum CoderSetupWords {
 
     // W3: a new workspace from a template.
     public static let template = "Template"
-    public static let templateHelp = "Only templates that your organization lets you use. Coder checks again when you choose Make Workspace."
     public static let name = "Name"
     public static let nameHelp = "Reserved for this set-up, so a retry never makes a second workspace."
     public static let required = "Required"
@@ -225,7 +224,6 @@ public enum CoderSetupWords {
 
     public static func openInCoder(_ name: String) -> String { "Open \(name) in Coder" }
     public static let comesBack = "Your new workspace shows under “Your workspaces” when Coder lists it."
-    public static let makeOff = "Make Workspace is off for this template."
 
     // W4: Set up.
     public static let closeNote = "You can close this. The machine shows in Machines when it joins."

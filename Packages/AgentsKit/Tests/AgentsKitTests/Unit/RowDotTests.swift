@@ -115,13 +115,6 @@ struct OtherRowDotTests {
         #expect(RowDot.machine(.offline, failed: true, needsYou: false) == .failed)
         #expect(RowDot.machine(.attention, failed: false, needsYou: false) == .attention)
     }
-
-    @Test func aProjectSaysItsMostUrgentSession() {
-        #expect(RowDot.project(working: 0, needsYou: 0, isOffline: false) == .idle)
-        #expect(RowDot.project(working: 2, needsYou: 0, isOffline: false) == .working)
-        #expect(RowDot.project(working: 2, needsYou: 1, isOffline: false) == .attention)
-        #expect(RowDot.project(working: 2, needsYou: 1, isOffline: true) == .gone)
-    }
 }
 
 extension OtherRowDotTests {

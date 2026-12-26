@@ -43,7 +43,6 @@ import (
 //     environments (#5246, below); it is a rollback when its release is older than the one it replaced;
 //     and what it brings is the PRs between the last deploy that succeeded in the same
 //     environment and it, from the forge's compare of their commits, as a release's are.
-//   - Old target nodes and deployed-as links (#3584, #3657) are read until they age out.
 
 const (
 	// deploysKept bounds lineage-deploys.json: the deploys seen longest ago go first.

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -28,8 +27,8 @@ import (
 // Use the Agent's on a client. A machine that offered nothing yet keeps its copy too, and
 // offers it at the next delivery.
 //
-// Passkeys and a connector form's secrets stay on this machine (Alex, 2026-11-15). An old
-// save (from "", before #5308) is offered when no MCP server names it and it is no passkey.
+// Passkeys and a connector form's secrets stay on this machine (Alex, 2026-11-15). A save
+// from "" (before #5308) is not offered (#6023).
 
 // sealedFromAgent is a secret an agent saved here, for the person (#5308).
 const sealedFromAgent = "agent"
@@ -98,22 +97,14 @@ func (d *Daemon) offerIfStillWaitingLocked(agent wire.UUID, name, fallback strin
 }
 
 // waitingAgentSecret is name's record in sealed.json when it waits for an offer: an agent's
-// save with no offer yet, or an old save (from "") that qualifies (decision 2) and that the
-// person has none of. Never one of the person's own (from "user").
+// save with no offer yet. Never one of the person's own (from "user").
 func (d *Daemon) waitingAgentSecret(home, name string) (sealedValue, bool) {
 	s, ok := sealedSecretsHere(home)[name]
 	switch {
 	case !ok || !secretNameHere.MatchString(name) || s.Offer != "" || s.Release:
 		return s, false
-	case s.From == sealedFromAgent:
-		return s, true
-	case s.From == "":
-		d.userScopeMu.Lock()
-		mark := d.userMarkLocked()
-		d.userScopeMu.Unlock()
-		return s, !slices.Contains(mark.Secrets, name) && d.oldAgentSave(home, name)
 	}
-	return s, false
+	return s, s.From == sealedFromAgent
 }
 
 // offerAgentSecretLocked makes the offer. Called with agentOffersMu held.
@@ -190,7 +181,7 @@ func (d *Daemon) noteOffer(name, offer string) {
 		return
 	}
 	s, ok := f.Secrets[name]
-	if !ok || s.From != sealedFromAgent && s.From != "" {
+	if !ok || s.From != sealedFromAgent {
 		return
 	}
 	s.From, s.Offer = sealedFromAgent, offer
@@ -200,8 +191,8 @@ func (d *Daemon) noteOffer(name, offer string) {
 	}
 }
 
-// offerWaitingAgentSecrets offers each agent's secret here that has no offer yet, and each old
-// save that qualifies (decision 2), after a delivery. One that does not open here (a Linux
+// offerWaitingAgentSecrets offers each agent's secret here that has no offer yet, after a
+// delivery. One that does not open here (a Linux
 // value with Ask before use, which opens only with a person's approval) stays here.
 //
 // Each delivery calls it, and each offer brings a delivery, so one run goes at a time: a call
@@ -251,20 +242,6 @@ func (d *Daemon) offerWaitingAgentSecretsOnce() {
 		}
 		d.offerIfStillWaitingLocked("", name, "", false)
 	}
-}
-
-// oldAgentSave is whether a secret kept here before #5308 was an agent's: no MCP server names
-// it (a connector's form sets those) and it is no passkey.
-func (d *Daemon) oldAgentSave(home, name string) bool {
-	if d.secretNamedElsewhere(name, "", "", home) {
-		return false
-	}
-	v, ok := d.sealedLocalSecret(home, name)
-	if !ok {
-		return false
-	}
-	_, err := parsePasskeys(v)
-	return err != nil
 }
 
 // keptForOffers is, for a delivery, each agent's secret here that keeps this machine's copy:

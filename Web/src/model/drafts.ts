@@ -100,24 +100,6 @@ export class Drafts {
     if (this.forget(key)) this.release();
   }
 
-  /** The draft under `from` goes to `to`, unless `to` has one already (#5376: a folder's draft, kept before it was a project's). */
-  move(from: string, to: string): void {
-    if (from === to || this.get(to)) return;
-    const draft = this.held.get(from);
-    if (!draft) return;
-    const saved = this.saved.get(from);
-    this.forget(from);
-    if (!saved) {
-      this.put(to, draft);
-      return;
-    }
-    // Not a new draft, so no limit refuses what is kept already.
-    this.held.set(to, draft);
-    this.saved.set(to, saved);
-    this.writeSaved();
-    if (draft !== saved) this.keep(to);
-  }
-
   /** Every draft goes: the control plane they were typed to forgot this browser (#3670). */
   clear(): void {
     for (const key of [...this.held.keys()]) this.forget(key);

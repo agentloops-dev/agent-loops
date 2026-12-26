@@ -272,6 +272,9 @@ public extension DaemonAPI {
         /// A guided Coder connection (#9829): the deployment, the account, the method and its
         /// state. Nil for any other provider, and for a Coder one added by hand.
         public var coder: ProviderCoder?
+        /// A guided AWS EC2 connection (#9950): the account, role, region, tag and state. Nil for
+        /// any other provider, and for an aws-ec2-api provider added by hand.
+        public var aws: ProviderAWS?
 
         public init(id: ProviderID, name: String, kind: String, secrets: [String: Bool] = [:],
                     capabilities: [String] = [], contract: Int = 1, preset: String? = nil,
@@ -496,9 +499,12 @@ public extension DaemonAPI {
         public var templateCursor: String?
         public var organization: String?
         public var template: String?
+        /// With no `id` and aws-ec2-api, providers/options gives the AWS region catalogue (#9951).
+        public var preset: String?
         public init(id: ProviderID?, cursor: String? = nil, templateCursor: String? = nil,
-                    organization: String? = nil, template: String? = nil) {
+                    organization: String? = nil, template: String? = nil, preset: String? = nil) {
             self.id = id
+            self.preset = preset
             self.cursor = cursor
             self.templateCursor = templateCursor
             self.organization = organization
@@ -570,6 +576,9 @@ public extension DaemonAPI {
         public var name: String?
         /// A guided Coder provider's workspaces and templates (#9830).
         public var coder: CoderOptions?
+        /// A guided AWS EC2 provider's region catalogue and rights (#9951); with `preset`
+        /// aws-ec2-api and no `id`, the catalogue alone.
+        public var aws: ProviderAWSOptions?
     }
 
     /// `providers/create`.

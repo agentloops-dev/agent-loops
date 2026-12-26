@@ -214,7 +214,6 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
     void store.link.call("reports/costCentres", {}).then((c) => { if (current) costCentres.value = c; }, () => {});
     return () => { current = false; };
   }, [host, folderKey(folder)]);
-  store.drafts.move(newSessionDraftKey(host, folderKey(folder), undefined), draftKey);
   useEffect(() => {
     if (!offered || offered.host !== host || folderKey(offered.folder) !== folderKey(folder)) return;
     store.offeredStart.value = null;

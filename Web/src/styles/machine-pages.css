@@ -257,3 +257,7 @@
 .control-move-steps .step-current { background: var(--line-accent); color: var(--paper-ink); }
 .control-move-steps .step-failed { background: var(--line-failure); color: var(--paper-ink); }
 .machines-list .spinner { width: 10px; height: 10px; }
+/* The guided AWS EC2 set-up (#7804): a value or policy to copy, and the tag's key = value. */
+.aws-code { margin: 6px 0; }
+.aws-tag { display: flex; align-items: flex-end; gap: 6px; }
+.aws-tag label { flex: 1; }

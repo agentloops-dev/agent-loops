@@ -149,6 +149,10 @@ func GoogleRefusalCode(words string) string {
 	lower := strings.ToLower(words)
 	refused := strings.Contains(lower, " answered 400") || strings.Contains(lower, " answered 403")
 	switch {
+	case strings.Contains(words, "(QUOTA_EXCEEDED)"), strings.Contains(words, "(ZONE_RESOURCE_POOL_EXHAUSTED)"),
+		strings.Contains(words, "(alreadyExists)"):
+		// A make's refusal in the preset's words (#9933): the credential is as it was.
+		return ""
 	case refused && (strings.Contains(lower, "billing account") || strings.Contains(lower, "billing must be enabled") ||
 		strings.Contains(lower, "requires billing") || strings.Contains(lower, "billing_disabled")):
 		return "billing_disabled"

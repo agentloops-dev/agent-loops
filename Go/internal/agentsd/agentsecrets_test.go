@@ -3,8 +3,6 @@ package agentsd
 import (
 	"context"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"slices"
 	"sync"
 	"testing"
@@ -150,51 +148,6 @@ func TestAnAgentsSecretIsOfferedToThePersonsApps(t *testing.T) {
 		t.Fatal("a dropped offer's copy stayed")
 	}
 	assertNotUnder(t, root, "npm_agent_saved")
-}
-
-// Alex, 2026-11-15: an old save is offered at the next delivery, but not a passkey, not a
-// connector form's secret (an MCP server names it) and not a name the control plane does not
-// take.
-func TestOldSavesAreOfferedButNotPasskeysOrConnectorSecrets(t *testing.T) {
-	t.Parallel()
-
-	root, home := t.TempDir(), t.TempDir()
-	personalHomeFor(t, home)
-	machineKeys(t, root)
-	if err := os.MkdirAll(filepath.Join(home, ".agents"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(home, ".agents", "mcp.json"), []byte(`{"mcpServers":{
-		"linear":{"url":"https://mcp.linear.app/mcp","headers":{"Authorization":"Bearer ${LINEAR_TOKEN}"}}}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	d, _ := start(t, root)
-	defer d.Shutdown()
-	d.SettingsDir = t.TempDir()
-	for name, value := range map[string]string{
-		"OLD_TOKEN":    "old-agent-save-1234",
-		"LINEAR_TOKEN": "lin_api_connector",
-		"SITE_PASSKEY": `{"site":"example.com","passkeys":[]}`,
-		"lower_case":   "not-taken-by-the-control-plane",
-	} {
-		if err := d.saveSecret(name, value, false); err != nil {
-			t.Fatal(err)
-		}
-	}
-	app := withPersonsApp(t, d)
-	d.offerWaitingAgentSecrets()
-	offers := app.offered()
-	if len(offers) != 1 || offers[0].Name != "OLD_TOKEN" || app.open(t, &offers[0]) != "old-agent-save-1234" {
-		t.Fatalf("%+v", offers)
-	}
-	if s := sealedSecretsHere(home)["OLD_TOKEN"]; s.From != sealedFromAgent || s.Offer == "" {
-		t.Fatalf("%+v", s)
-	}
-	// Offered once: the next delivery does not offer it again.
-	d.offerWaitingAgentSecrets()
-	if n := len(app.offered()); n != 1 {
-		t.Fatalf("%d offers", n)
-	}
 }
 
 // On a control plane older than #5308, nothing is offered and the secret stays here.

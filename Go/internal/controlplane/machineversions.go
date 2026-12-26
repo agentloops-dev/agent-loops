@@ -109,15 +109,6 @@ func (s *Service) changeMachineVersions(ctx context.Context, host string, change
 	}
 }
 
-// previous is the version before the one now. An object kept before #5273 does not say it:
-// the deploy before the newest names it.
-func (m *storedMachineVersions) previous() string {
-	if m.Previous == "" && len(m.Deploys) > 1 && m.Deploys[1].Version.Name != nil {
-		return *m.Deploys[1].Version.Name
-	}
-	return m.Previous
-}
-
 // dropOld drops the deploys that ended machineDeploysKept ago, and says whether there were any.
 func (m *storedMachineVersions) dropOld(now time.Time) bool {
 	had := len(m.Deploys)
@@ -139,8 +130,6 @@ func sweepMachineVersions(ctx context.Context, rs *records.Records, now time.Tim
 		if gone {
 			return nil, now.Sub(stored.Seen) >= goneVersionsKept
 		}
-		// Kept before the deploy that names it goes.
-		stored.Previous = stored.previous()
 		if !stored.dropOld(now) {
 			return nil, false
 		}
@@ -232,7 +221,7 @@ func (s *Service) machineVersions(ctx context.Context, host string) (wire.Machin
 	}
 	out.Version = stored.Version
 	out.FirstSeen, out.Seen = optional(wire.DateOf(stored.FirstSeen)), optional(wire.DateOf(stored.Seen))
-	out.Previous = optional(stored.previous())
+	out.Previous = optional(stored.Previous)
 	if stored.Deploys != nil {
 		out.Deploys = stored.Deploys
 	}

@@ -3716,9 +3716,10 @@ export interface CoderCreateAccess {
   /**
    * Why not: no_permission (authcheck refused create), quota (the budget is spent), no_organization
    * (the account is in none), too_many_templates (the organization has over 500: narrow it, or make
-   * the workspace in Coder).
+   * the workspace in Coder), templates_unread (Coder did not answer the template list or authcheck:
+   * the workspaces still show; #10556).
    */
-  reason?: "no_permission" | "quota" | "no_organization" | "too_many_templates";
+  reason?: "no_permission" | "quota" | "no_organization" | "too_many_templates" | "templates_unread";
   /** The quota credits in use, when the deployment has a quota. */
   quotaConsumed?: number;
   /** The quota budget; 0 or none for no quota. */
@@ -22703,6 +22704,7 @@ export interface Methods {
   "machines/agents": { params: MachineRequest; result: MachineAgents };
   "machines/agentsChanges": { params: AgentsChangesRequest; result: AgentsChanges };
   "machines/approveJoin": { params: JoinRequestDecide; result: JoinApproved };
+  "machines/cancelSetup": { params: MachineCancelSetup; result: MachineSetupRetryResult };
   "machines/checkAgain": { params: MachineRequest; result: Empty };
   "machines/deleteMachine": { params: MachineRequest; result: Empty };
   "machines/deletePreview": { params: MachineRequest; result: StartedMachinePreview };

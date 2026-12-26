@@ -25,6 +25,8 @@ test("a refusal says one fix, by the control plane's reason (#9829)", () => {
 test("the token command asks for the least scopes, or the ones to make workspaces", () => {
   assert.match(w.tokenCommand(undefined, "https://c.dev", false), /--scope coder:workspaces\.operate --scope workspace:ssh --scope user:read$/);
   assert.match(w.tokenCommand(undefined, "https://c.dev", true), /--scope coder:workspaces\.create/);
+  // Coder lets an owner make a token of at most 168h by default (#10557).
+  assert.match(w.tokenCommand(undefined, "https://c.dev", false), /coder tokens create --name dragon-rider --lifetime 168h /);
   assert.equal(w.tokenCommand({ method: "token", available: true, command: "coder tokens create x" }, "https://c.dev", false), "coder tokens create x");
   assert.match(w.adminSteps(undefined, "https://c.dev"), /^1\. Start Coder at https:\/\/c\.dev with --oauth2-provider-enable\./);
 });
@@ -68,15 +70,9 @@ const guided = { id: "c1", name: "Coder", capabilities: ["list", "start", "stop"
   coder: { deployment: "https://c.dev", userId: "u", method: "oauth", state: "connected" } };
 const droplets = { id: "do", name: "DO", capabilities: ["list", "create"], preset: "digitalocean-api", workspaces: [], current: true, secrets: {}, kind: "commands", contract: 1 };
 
-test("New Machine opens a guided Coder provider at Choose a machine (#7805)", () => {
+test("New Machine sets up from a guided Coder provider (#7805)", () => {
   assert.deepEqual(w.coderMakers([guided, droplets]).map((p) => p.id), ["c1"]);
   assert.deepEqual(w.coderMakers([{ ...guided, machineOffline: true }]), []);
-  assert.equal(w.guidedCoderAsk([guided, droplets], "c1"), "c1");
-  assert.equal(w.guidedCoderAsk([guided, droplets], "do"), undefined);
-  // With none asked: the default, else a plain maker first, else the guided one.
-  assert.equal(w.guidedCoderAsk([guided, droplets], undefined), undefined);
-  assert.equal(w.guidedCoderAsk([{ ...guided, default: true }, droplets], undefined), "c1");
-  assert.equal(w.guidedCoderAsk([guided], undefined), "c1");
 });
 
 test("Connect with Token stages the token on the carrier, then adds the provider naming it (#9829)", async () => {
@@ -112,4 +108,9 @@ test("a refused call answers the words and the reason; the first page of choices
   p.coderOptionsCache.clear();
   await p.coderOptions({ id: "c1", cursor: "next" });
   assert.equal(p.coderOptionsCache.size, 0);
+});
+
+test("a disabled Use says it waits for a project (#10561)", () => {
+  assert.equal(w.coderWords.chooseProject(true), "Choose a project to pull");
+  assert.equal(w.coderWords.chooseProject(false), "Add a project with a Git address");
 });

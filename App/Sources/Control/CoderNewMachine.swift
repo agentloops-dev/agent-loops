@@ -55,6 +55,9 @@ struct CoderNewMachine: View {
     @State private var projectList: Result<MachineProjectList, NewMachineRefusal>?
     @State private var readingProjects = false
     @State private var selectedProjects: Set<String> = []
+    /// Choose a project to pull was pressed: the form scrolls to Projects to pull (#10561).
+    @State private var showProjects = 0
+    private static let projectsAnchor = "projects-to-pull"
 
     private var summary: DaemonAPI.ProviderSummary? { control.providers.first { $0.id == provider } }
     private var coder: DaemonAPI.ProviderCoder? { summary?.coder }
@@ -98,44 +101,54 @@ struct CoderNewMachine: View {
             if let coder, !keyRefused {
                 Text(Words.connected(coder)).appText(.supporting).foregroundStyle(.secondary)
             }
-            Form {
-                if let readFailure {
-                    Section {
-                        SheetNote(tone: .failure, text: Words.failedRead(deployment, words: readFailure), reservesSpace: false)
-                        HStack {
-                            if keyRefused, let summary {
-                                Button(Words.reconnect) { reconnect(summary) }.buttonStyle(.paper)
+            ScrollViewReader { reader in
+                Form {
+                    if let readFailure {
+                        Section {
+                            SheetNote(tone: .failure, text: Words.failedRead(deployment, words: readFailure), reservesSpace: false)
+                            HStack {
+                                if keyRefused, let summary {
+                                    Button(Words.reconnect) { reconnect(summary) }.buttonStyle(.paper)
+                                }
+                                Button(Words.tryAgain) { Task { await read() } }.buttonStyle(.paper)
                             }
-                            Button(Words.tryAgain) { Task { await read() } }.buttonStyle(.paper)
+                        }
+                    }
+                    if let found {
+                        Section {
+                            Picker("Choose", selection: wayBinding) {
+                                Text(Words.wayWorkspace).tag(Way.workspace)
+                                Text(Words.wayTemplate).tag(Way.template)
+                            }
+                            .pickerStyle(.segmented).labelsHidden()
+                        }
+                        if shownWay == .workspace { workspaceSection(found) } else { templateSection(found) }
+                        MachineProjectsSection(
+                            list: projectList, selection: $selectedProjects, reading: readingProjects,
+                            note: "The machine pulls the selected projects after Your set-up. Git uses the settings from setup.sh.",
+                            allowsSearch: true)
+                        .id(Self.projectsAnchor)
+                    } else if readFailure == nil {
+                        Section(Words.yourWorkspaces) {
+                            HStack(spacing: 6) {
+                                ProgressView().controlSize(.small)
+                                Text(Words.reading(deployment)).foregroundStyle(.secondary)
+                            }
+                            WorkPlaceholderRows(count: 2)
                         }
                     }
                 }
-                if let found {
-                    Section {
-                        Picker("Choose", selection: wayBinding) {
-                            Text(Words.wayWorkspace).tag(Way.workspace)
-                            Text(Words.wayTemplate).tag(Way.template)
-                        }
-                        .pickerStyle(.segmented).labelsHidden()
-                    }
-                    if shownWay == .workspace { workspaceSection(found) } else { templateSection(found) }
-                    MachineProjectsSection(
-                        list: projectList, selection: $selectedProjects, reading: readingProjects,
-                        note: "The machine pulls the selected projects after Your set-up. Git uses the settings from setup.sh.",
-                        allowsSearch: true)
-                } else if readFailure == nil {
-                    Section(Words.yourWorkspaces) {
-                        HStack(spacing: 6) {
-                            ProgressView().controlSize(.small)
-                            Text(Words.reading(deployment)).foregroundStyle(.secondary)
-                        }
-                        WorkPlaceholderRows(count: 2)
-                    }
+                .formStyle(.grouped)
+                .frame(minHeight: 320, idealHeight: 520)
+                .onChange(of: showProjects) {
+                    withAnimation { reader.scrollTo(Self.projectsAnchor, anchor: .top) }
                 }
             }
-            .formStyle(.grouped)
-            .frame(minHeight: 320, idealHeight: 520)
         } actions: {
+            if needsProject {
+                Button(Words.chooseProject(anyPullable: !pullableProjects.isEmpty)) { showProjects += 1 }
+                    .paperLink()
+            }
             Button("Cancel") { close() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
             choosePrimary
         } link: {
@@ -171,11 +184,19 @@ struct CoderNewMachine: View {
         projectList = result
     }
 
-    /// The selected projects that can be pulled: those with a git remote.
-    private var projectsToPull: [String] {
+    /// The projects that can be pulled: those with a git remote.
+    private var pullableProjects: Set<String> {
         guard case .success(let list) = projectList else { return [] }
-        let eligible = Set(list.projects.compactMap { project in project.repository.flatMap { GitRemote($0.url) }.map { _ in project.id } })
-        return selectedProjects.intersection(eligible).sorted()
+        return Set(list.projects.compactMap { project in project.repository.flatMap { GitRemote($0.url) }.map { _ in project.id } })
+    }
+
+    /// The selected projects that can be pulled.
+    private var projectsToPull: [String] { selectedProjects.intersection(pullableProjects).sorted() }
+
+    /// Use or Make Workspace waits only for a project: say so beside it (#10561).
+    private var needsProject: Bool {
+        guard pick != nil, !sending, case .success = projectList else { return false }
+        return projectsToPull.isEmpty
     }
 
     @ViewBuilder
@@ -381,7 +402,7 @@ struct CoderNewMachine: View {
                         ForEach(steps.steps) { step in
                             // A stopped set-up runs no step: a step the workspace still says runs shows as waiting (#9893).
                             let shown = stopped != nil && step.state == .running ? Self.halted(step) : step
-                            TimelineView(.periodic(from: .now, by: 1)) { context in stepRow(shown, now: context.date) }
+                            TimelineView(.periodic(from: .now, by: 1)) { context in SetupStepRow(step: shown, now: context.date) }
                         }
                     }
                 }
@@ -441,28 +462,6 @@ struct CoderNewMachine: View {
         var step = step
         step.state = .waiting
         return step
-    }
-
-    private func stepRow(_ step: DaemonAPI.MachineSetupStep, now: Date) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            let warned = MachineSetupWords.isWarned(step)
-            Image(icon: warned ? MachineSetupSection<EmptyView>.warningSymbol : MachineSetupSection<EmptyView>.symbol(step.state))
-                .foregroundStyle((warned ? StateTint.warning : MachineSetupSection<EmptyView>.tint(step.state)).style(or: .secondary))
-                .frame(width: 18)
-                .accessibilityLabel(MachineSetupSection<EmptyView>.stateWords(step.state))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(MachineSetupWords.name(step))
-                Text(MachineSetupWords.line(step, now: now))
-                    .appText(.fine)
-                    .foregroundStyle(step.state == .failed ? StateTint.failure.style(or: .primary) : AnyShapeStyle(.secondary))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 8)
-            if let time = MachineSetupWords.time(step, now: now) {
-                Text(time).monospacedDigit().foregroundStyle(.secondary)
-            }
-        }
-        .accessibilityElement(children: .combine)
     }
 
     // MARK: Calls

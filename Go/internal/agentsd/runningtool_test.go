@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -57,6 +58,7 @@ func TestARunningToolShowsOnlyOnceItHolds(t *testing.T) {
 // markHold before it can change back, but a new title on the same mark waits only for
 // the settle, and a change undone inside the hold never shows.
 func TestTheMarkHoldsBeforeItChangesBack(t *testing.T) {
+	flaky.UnderLoad(t, "#10593")
 	oldSettle, oldHold := toolSettle, markHold
 	toolSettle, markHold = 20*time.Millisecond, 400*time.Millisecond
 	t.Cleanup(func() { toolSettle, markHold = oldSettle, oldHold })

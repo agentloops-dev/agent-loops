@@ -236,48 +236,6 @@ private struct ActivityIcon: ViewModifier {
     }
 }
 
-/// A folder's long-press menu: New Session, Open Folder, its hidden views and Pin. Folder
-/// management (Agent Configuration, Project, the Drop Box, Archive, Export and Import) is
-/// Mac + web (#2798).
-private struct FolderMenuItems: View {
-    @Environment(RemoteModel.self) private var model
-    let summary: DaemonAPI.FolderSummary
-    /// The project's other folders (#3278): with any, Folders lists them, to open one.
-    /// Managing them is the Mac's and the web page's (#2798).
-    var others: [DaemonAPI.FolderSummary] = []
-
-    var body: some View {
-        NewSessionButton(folder: summary.key)
-        // The folder alone (#1089): a scene of its own on an iPad, a screen on an iPhone.
-        OpenFolderButton(key: summary.key)
-        if !others.isEmpty {
-            Menu(SidebarProjects.foldersMenu) {
-                ForEach([summary] + others, id: \.key) { folder in
-                    let state = SidebarProjects.state(offline: model.hostIsOffline(folder.host),
-                                                      workspaceState: model.controlHost(folder.host)?.workspace?.workspaceState)
-                    Menu(SidebarProjects.folderLine(folder, machine: model.hostLabel(folder.host), state: state)) {
-                        Button(SidebarProjects.openFolder) { model.sidebarItem = .folder(folder.key) }
-                    }
-                }
-            }
-        }
-        ShowHiddenViewsButton(summary: summary)
-        // Work at Once, Sessions and Policy (#2798 kept the rest of it on the Mac and the web).
-        Button(RemoteProjectSettingsWords.menuItem, icon: "gearshape") {
-            model.projectSettingsFolder = summary.key
-        }
-        .disabled(model.hostIsOffline(summary.host))
-        // To the top of the sidebar, as the window's Pin.
-        Button {
-            Task { await model.setPinned(!summary.folder.isPinned, for: summary) }
-        } label: {
-            Label(summary.folder.isPinned ? "Unpin" : "Pin",
-                  icon: summary.folder.isPinned ? "pin.slash" : "pin")
-        }
-        .disabled(model.isStale(on: summary.host))
-    }
-}
-
 /// New session in a folder: its page, the start form (029, #366).
 struct NewSessionButton: View {
     @Environment(RemoteModel.self) private var model

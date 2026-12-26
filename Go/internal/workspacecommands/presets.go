@@ -574,17 +574,24 @@ func gcpComputeAPI(o map[string]any) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	instances := base + "/compute/v1/projects/" + project + "/zones/" + zone + "/instances"
+	compute := base + "/compute/v1/projects/" + project
+	// A VM is in the zone New Machine chose (#9933): the list is every zone's, and each VM
+	// is started, stopped and deleted in its own.
+	instances := compute + "/zones/${zone}/instances"
 	metadata := []any{map[string]any{"key": "startup-script", "value": gcpStartup}}
 	if keys := strings_(o["sshKeys"]); len(keys) > 0 {
 		metadata = append(metadata, map[string]any{"key": "agents-ssh-keys", "value": strings.Join(keys, "\n") + "\n"})
 	}
-	text := func(title, value, description string) map[string]any {
-		return map[string]any{"type": "string", "title": title, "default": value, "description": description}
+	resourceManager := googleResourceManager
+	if o["api"] != nil {
+		// A test's fake answers both.
+		resourceManager = base
 	}
-	return newConfig(nil, &Listing{
-		Request: &Request{Method: "GET", URL: instances + "?filter=" + url.QueryEscape("labels."+label+":*"), Google: auth},
-		Shape: Shape{Items: "items", Fields: map[string]string{"id": "name", "name": "name", "state": "status",
+	setup := &gce{compute: compute, resourceManager: resourceManager, project: project, zone: zone, auth: auth}
+	config := newConfig(nil, &Listing{
+		Request: &Request{Method: "GET", URL: compute + "/aggregated/instances?filter=" + url.QueryEscape("labels."+label+":*"),
+			Answer: answerComputeAggregated, Google: auth},
+		Shape: Shape{Items: "items", Fields: map[string]string{"id": "name", "name": "name", "state": "status", "zone": "zone",
 			"ip": "networkInterfaces[0].accessConfigs[0].natIP", "ip6": "networkInterfaces[0].ipv6AccessConfigs[0].externalIpv6"}},
 		Commands: Commands{
 			StartRequest: &Request{Method: "POST", URL: instances + "/${id}/start", Google: auth},
@@ -592,10 +599,13 @@ func gcpComputeAPI(o map[string]any) (Config, error) {
 			SSH:          ptr(user + "@${ip}"), Tunnel: tunnel},
 	}, map[string]State{"provisioning": Starting, "staging": Starting, "running": Running, "stopping": Stopping,
 		"suspending": Stopping, "terminated": Stopped, "stopped": Stopped, "suspended": Stopped}, &Making{
-		CreateRequest: &Request{Method: "POST", URL: instances, Google: auth, Body: map[string]any{
+		// The requestId is kept for the name and zone until the make is over (#9933): Google
+		// treats a repeated one as the same insert, so a retry never makes a second VM.
+		CreateRequest: &Request{Method: "POST", URL: instances + "?requestId=${requestId}", Google: auth, Body: map[string]any{
 			"name":        "${name}",
-			"machineType": "zones/" + zone + "/machineTypes/${machineType}",
+			"machineType": "zones/${zone}/machineTypes/${machineType}",
 			"labels":      map[string]any{label: ""},
+			"tags":        map[string]any{"items": []any{gceNetworkTag}},
 			"disks": []any{map[string]any{"boot": true, "autoDelete": true,
 				"initializeParams": map[string]any{"sourceImage": "${image}", "diskSizeGb": "${diskSizeGb}"}}},
 			"networkInterfaces": []any{map[string]any{"network": "global/networks/default",
@@ -603,13 +613,24 @@ func gcpComputeAPI(o map[string]any) (Config, error) {
 			"metadata": map[string]any{"items": metadata},
 		}},
 		DeleteRequest: &Request{Method: "DELETE", URL: instances + "/${id}", Google: auth},
+		// The plain form, when the project's choices can't be read.
 		Options: map[string]any{"type": "object", "properties": map[string]any{
-			"machineType": text("Machine type", "e2-small", "Such as e2-small or e2-standard-2."),
-			"image": text("Image", "projects/debian-cloud/global/images/family/debian-12",
-				"An image with systemd, such as projects/debian-cloud/global/images/family/debian-12."),
-			"diskSizeGb": text("Disk (GB)", "20", "The boot disk's size."),
+			"zone":        gceText("Zone", zone, "A zone's name, such as us-west1-b."),
+			"machineType": gceText("Machine type", gceRecommendedType, "Such as e2-small or e2-standard-2."),
+			"image":       gceText("Image", gceImage, "An image with systemd, such as "+gceImage+"."),
+			"diskSizeGb":  gceText("Disk (GB)", gceDisk, "The boot disk's size."),
 		}},
-	}), nil
+		Choices: setup.choices,
+		Prepare: setup.prepare,
+		Made:    setup.made,
+		Settle:  setup.settle,
+		Refused: setup.refused,
+		Forget:  setup.forget,
+		Adopt:   true,
+		NotMade: gceNotMade,
+	})
+	config.google = setup
+	return config, nil
 }
 
 // GCPPreset is the Compute Engine preset (#1346).

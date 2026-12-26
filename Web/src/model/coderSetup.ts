@@ -67,7 +67,7 @@ export const coderWords = {
   useToken: "Use a Scoped Token",
   oauthApps: "OAuth apps in Coder",
   // W2d
-  tokenLead: "Make a token with the Coder CLI, with these scopes and a life of 30 days or less. Coder’s token page makes tokens with all of your rights, so do not use it for this.",
+  tokenLead: "Make a token with the Coder CLI, with these scopes and a life of 7 days. Coder lets an owner make tokens of at most 7 days unless an admin changes it. Coder’s token page makes tokens with all of your rights, so do not use it for this.",
   tokenRun: "Run this in a terminal:",
   tokenField: "Token",
   tokenHelp: (machine: string) => `Dragon Rider checks the token on ${machine} and does not show it again.`,
@@ -98,6 +98,8 @@ export const coderWords = {
   more: "Show More",
   use: (name?: string) => (name ? `Use ${name}` : "Use Workspace"),
   makeWorkspace: "Make Workspace",
+  /** Beside a disabled Use or Make Workspace (#10561): no project is selected; it goes to Projects to pull. */
+  chooseProject: (anyPullable: boolean) => (anyPullable ? "Choose a project to pull" : "Add a project with a Git address"),
   back: "Back",
   tryAgain: "Try Again",
   openCoder: "Open Coder",
@@ -178,7 +180,7 @@ export function adminSteps(m: ProviderConnectMethod | undefined, deployment: str
 export function tokenCommand(m: ProviderConnectMethod | undefined, deployment: string, create: boolean): string {
   if (m?.command) return m.command;
   const scopes = (create ? createScopes : operateScopes).map((s) => `--scope ${s}`).join(" ");
-  return `coder login ${deployment} && coder tokens create --name agent-loops --lifetime 720h ${scopes}`;
+  return `coder login ${deployment} && coder tokens create --name dragon-rider --lifetime 168h ${scopes}`;
 }
 
 /** "✓ Connected to coder.acme.dev as alex (Alex C)". */
@@ -206,6 +208,7 @@ export function noCreate(access: CoderCreateAccess): string | undefined {
     case "quota": return undefined;
     case "no_organization": return "Your Coder account is in no organization, so it cannot make workspaces.";
     case "too_many_templates": return "Your organization has over 500 templates. Make the workspace in Coder, then choose it here.";
+    case "templates_unread": return "Coder did not say which templates you may use, so they are not shown. Try again, or make the workspace in Coder, then choose it here.";
     default: return "Your connection cannot make workspaces. Its key has no coder:workspaces.create, or your organization lets you use no template.";
   }
 }
@@ -329,18 +332,6 @@ export function isGuidedCoder(provider: ProviderSummary): boolean {
 /** The guided Coder providers New Machine can make machines from, as the window's makers (#7801). */
 export function coderMakers(providers: readonly ProviderSummary[]): ProviderSummary[] {
   return providers.filter((p) => isGuidedCoder(p) && p.mayUse !== false && !p.machineOffline && !p.capabilities.includes("create"));
-}
-
-/**
- * The guided Coder provider a New Machine ask opens at Choose a machine, or undefined for the
- * plain New Machine sheet: the asked provider, else the default of the providers that make machines.
- */
-export function guidedCoderAsk(providers: readonly ProviderSummary[], asked: string | undefined): string | undefined {
-  const guided = coderMakers(providers);
-  if (asked) return guided.some((p) => p.id === asked) ? asked : undefined;
-  const plain = providers.filter((p) => p.capabilities.includes("create") && p.mayUse !== false);
-  const chosen = [...plain, ...guided].find((p) => p.default) ?? (plain.length ? undefined : guided[0]);
-  return chosen && guided.includes(chosen) ? chosen.id : undefined;
 }
 
 /** A new set-up operation's ID (#9830): letters, digits, - and _. */

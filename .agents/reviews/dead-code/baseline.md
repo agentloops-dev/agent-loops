@@ -212,9 +212,9 @@ Added 2026-12-08:
   `ReportPolicy.outputBaselines` and `ChargeWork.adjustment` are
   Codable fields with entries in the reports wire schema.
 - `Shared/UI/Paper.swift` `Paper.Space.xxl`, `xxxl`,
-  `Paper.Size.railWidth`, `railItemWidth`, `railItemHeight`,
   `sidebarWidthMin` and `sidebarWidthMax` are named in
-  `design/tokens.json` for the design-token contract.
+  `design/tokens.json` for the design-token contract. The rail
+  tokens went in #10528.
 - `Go/internal/controlplane/fanall.go` `forge/boardsAll` ("took no params
   before #8954"). The current Mac sends `Empty` and the web sends `{}`. Both
   decode as no project. The path is live (added 2026-12-10).
@@ -319,3 +319,35 @@ Added 2026-12-25 (#10527, the Mac batch of the housekeeping Swift audit):
 - `AppModel.permissionsForSelection` and `elicitationForSelection` (#9915) were removed:
   the Needs you count reads `work.permissions` and `work.elicitations` itself
   (`needsYouAsks` in `App/Sources/Folders/MainWindowNeedsYouPage.swift`).
+
+Added 2026-12-25 (#10529, Remote orphans):
+
+- `RemoteFolderState` (`Remote/Sources/Sidebar/RemoteFolderScene.swift`) and `RemoteModel.phoneFolder`: `OpenFolderButton`,
+  their last menu entry, went in #10529, but the scene is restored by iPadOS and
+  `TakeOverView` still reads `phoneFolder`. Live; check before you remove them.
+
+Added 2026-12-25 (#10528, Shared/UI orphans).
+
+- `Shared/UI/Paper.swift` `Paper.forgeWaitingWash` has no Swift reader, but its token
+  `--forge-waiting-wash` is live on the web (`Web/src/styles/work-item.css`). Keep it.
+- Kept for the other lanes of the 2026-12-25 audit, not proven dead by #10528:
+  `Maturity.swift` `EarlyFeatures` (AgentsKitCore batch; MaturityTests still read it),
+  `AppModel+Achievements.swift` `achievementCard`, `dismissAchievement` and
+  `restoreAchievement` (Mac batch), and the words only the removed Work views read
+  (`WorkWords.onHoldWords`, `onHoldHelp`, `WorkLook.fromDevice`), which
+  the core-words batch checks.
+
+Added 2026-12-25 (#10526, AgentsKitCore types that only tests use; `MachineBulkActions` and
+`EarlyFeatures` went with it once #10527 and #10528 removed their callers):
+
+- `Packages/AgentsKit/Sources/AgentsKitCore/Model/EventCatalogue.swift` `EventList`: only
+  `EventCatalogueTests` names it, but those tests read the Go hosts' sources through it to
+  hold the Swift catalogue and the Go list in step. Uncertain, so kept until a run shows
+  the Go list is checked some other way.
+- `Packages/AgentsKit/Sources/AgentsKitCore/Model/Maturity.swift` `EarlyFeature` and
+  `MaturityClient`: no Swift reader since `EarlyFeatures` went (once #10528 removed
+  `MaturityBadge`), but `Go/cmd/wiregen` writes `EarlyFeature.all` into
+  `Maturity.generated.swift`. Generated code; keep them while wiregen makes it.
+- `WorkWords.onHoldWords` and `WorkLook.fromDevice` (named by #10528): live, read by
+  `Shared/UI/Work/WorkItemRow.swift` and `WorkLook.FooterState`. `WorkWords.onHoldHelp` was
+  removed.

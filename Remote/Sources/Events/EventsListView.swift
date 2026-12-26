@@ -243,28 +243,3 @@ private struct EventSheet: View {
         .paperSheet()
     }
 }
-
-/// The Events row under Activity, the Mac's shape: the title (#587), and in grey under it
-/// how many sessions wait for an event; when the last event came is said to VoiceOver.
-struct EventsRow: View {
-    @Environment(RemoteModel.self) private var model
-    /// Quiet rows (#9838): the title only; VoiceOver keeps the words.
-    @Environment(\.paperRowIcons) private var titleOnly
-
-    var body: some View {
-        let waiting = EventsWords.waitingLine(model.work.waitingAgents.count)
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Events")
-                Spacer()
-            }
-            if !titleOnly, let waiting {
-                Text(waiting).appText(.fine).foregroundStyle(Paper.secondary).lineLimit(1)
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityValue([waiting, model.work.lastEventAt.map { "last at \(LeaseWords.clock($0))" }]
-            .compactMap { $0 }.joined(separator: ", "))
-        .accessibilityHint("Opens Events")
-    }
-}

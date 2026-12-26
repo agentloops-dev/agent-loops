@@ -39,9 +39,6 @@ import UIKit
 enum Paper {
     static let ground = Color(light: 0xFCFBF9, dark: 0x1A1A19)
     static let sidebar = Color(light: 0xF8F7F4, dark: 0x171716)
-    /// The section rail (#8719): a step darker than the sidebar, with a rule between them.
-    /// Every text colour is 4.5:1 or more on it.
-    static let rail = Color(light: 0xF3F2EE, dark: 0x141413)
     static let raised = Color(light: 0xFFFFFF, dark: 0x212120)
     static let well = Color(light: 0xF6F5F2, dark: 0x262625)
     static let wash = Color(light: 0xF1F0EC, dark: 0x2E2E2C)
@@ -93,9 +90,8 @@ enum Paper {
     static let forgeClosed = Color(light: 0xCF222E, dark: 0xF85149)
     /// The forge's amber: an item that waits on someone, a check that still runs.
     static let forgeWaiting = Color(light: 0x9A6700, dark: 0xD29922)
-    /// A notice in the amber: its fill and its edge.
+    /// A notice in the amber: its fill.
     static let forgeWaitingWash = Color(light: 0xFFF8C5, dark: 0x2F2A1A)
-    static let forgeWaitingRule = Color(light: 0xD4A72C, dark: 0x6B5A1E)
     /// The near-black disc under a connector's letters (GH, GL) in its set-up sheet.
     static let forgeMark = Color(light: 0x212121, dark: 0x212121)
     /// A state chip's fill under white words, GitHub's state label, as the web page draws it.
@@ -188,28 +184,17 @@ enum Paper {
         static let rowHeight: CGFloat = 28
         /// A row with a second line: a request, a machine.
         static let rowHeightTwoLine: CGFloat = 46
-        /// The section rail.
-        static let railWidth: CGFloat = 56
-        /// A rail button: icon 20, the label under it in `fine`.
-        static let railItemWidth: CGFloat = 40
-        static let railItemHeight: CGFloat = 44
         /// The sidebar column, and the narrowest and widest it gets.
         static let sidebarWidth: CGFloat = 290
         static let sidebarWidthMin: CGFloat = 240
         static let sidebarWidthMax: CGFloat = 360
         /// The widest a transcript, a doc or a page's column gets.
         static let readingWidth: CGFloat = 760
-        /// The widest a toolbar button's words get, as Back's place name (#9475).
-        static let toolbarLabelWidthMax: CGFloat = 160
 
         // iPhone and iPad (#9123, #9126): the touch sizes. The Mac uses the sizes above.
         /// A one-line row, and a two-line row (a session, #8914).
         static let rowHeightTouch: CGFloat = 44
         static let rowHeightTwoLineTouch: CGFloat = 60
-        /// The section rail on iPad, and its buttons.
-        static let railWidthTouch: CGFloat = 72
-        static let railItemWidthTouch: CGFloat = 60
-        static let railItemHeightTouch: CGFloat = 56
         /// The least hit area of a control, both ways (Apple's 44 pt).
         static let hit: CGFloat = 44
         /// A card's or a sheet's button, and a small one (its hit area stays `hit`).

@@ -46,11 +46,6 @@ public enum BackgroundStart {
         return typed + "\n\n" + kept
     }
 
-    /// The foot's line beside Start.
-    public static let footHint = "Return starts it and closes this window · Esc keeps the draft"
-    /// The foot's primary button.
-    public static let start = "Start"
-
     /// The one way forward when the project has no folder: its title.
     public static func noFolderTitle(project: String) -> String { "\(project) has no folder yet" }
     public static let noFolderNote = "A session runs in a folder of this project."

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -17,7 +18,7 @@ import (
 
 // Choose a machine and make one from a template (#9830, epic #7791, "Choose a machine", "One
 // provider and one workspace per operation"). The calls are the data model's: one workspace
-// page, one template list for the organization, one authcheck batch for the page, the quota,
+// page, one template list for the organization, authcheck for the page in batches of ten, the quota,
 // one parameter read for the chosen version, at most one create for an operation, and an exact
 // lookup by owner and name or by UUID. No call for each row.
 
@@ -51,6 +52,9 @@ const (
 	NoPermission     = "no_permission"
 	NoOrganization   = "no_organization"
 	TooManyTemplates = "too_many_templates"
+	// TemplatesUnread is a template list or authcheck that Coder did not answer: the
+	// workspaces still show (#10556).
+	TemplatesUnread = "templates_unread"
 )
 
 // cut is s in at most n bytes, on a rune boundary.
@@ -175,22 +179,40 @@ func (c *Client) Templates(ctx context.Context, org string) ([]Template, error) 
 	return all, nil
 }
 
-// CreateChecks is one authcheck batch: may the account make a workspace in org, and use
-// each template. Template uses are keyed by the template's ID.
+// MostResourceChecks is the most checks with a resource_id that Coder takes in one authcheck:
+// v2.39.7 refuses more with 400 "Endpoint only supports using \"resource_id\" field 10 times"
+// (#10556).
+const MostResourceChecks = 10
+
+// CreateChecks asks authcheck whether the account may make a workspace in org, and use each
+// template, in batches of at most MostResourceChecks templates; the first batch also asks
+// create. Template uses are keyed by the template's ID.
 func (c *Client) CreateChecks(ctx context.Context, owner, org string, templates []string) (create bool, use map[string]bool, err error) {
-	checks := map[string]authCheck{"create": {authObject{ResourceType: "workspace", OwnerID: owner, OrganizationID: org}, "create"}}
-	for i, id := range templates {
-		checks["t"+strconv.Itoa(i)] = authCheck{authObject{ResourceType: "template", ResourceID: id, OrganizationID: org}, "use"}
-	}
-	var answer map[string]bool
-	if err := c.do(ctx, http.MethodPost, "/api/v2/authcheck", map[string]any{"checks": checks}, &answer); err != nil {
-		return false, nil, err
-	}
 	use = map[string]bool{}
-	for i, id := range templates {
-		use[id] = answer["t"+strconv.Itoa(i)]
+	for start := 0; start == 0 || start < len(templates); start += MostResourceChecks {
+		batch := templates[start:min(start+MostResourceChecks, len(templates))]
+		checks := map[string]authCheck{}
+		if start == 0 {
+			checks["create"] = authCheck{authObject{ResourceType: "workspace", OwnerID: owner, OrganizationID: org}, "create"}
+		}
+		for i, id := range batch {
+			checks["t"+strconv.Itoa(i)] = authCheck{authObject{ResourceType: "template", ResourceID: id, OrganizationID: org}, "use"}
+		}
+		var answer map[string]bool
+		if err := c.do(ctx, http.MethodPost, "/api/v2/authcheck", map[string]any{"checks": checks}, &answer); err != nil {
+			return false, nil, err
+		}
+		if start == 0 {
+			create = answer["create"]
+			if !create {
+				return false, use, nil
+			}
+		}
+		for i, id := range batch {
+			use[id] = answer["t"+strconv.Itoa(i)]
+		}
 	}
-	return answer["create"], use, nil
+	return create, use, nil
 }
 
 // Quota is the account's quota in org: consumed and budget, ok false when the deployment
@@ -452,8 +474,8 @@ type templatePage struct {
 	next int
 }
 
-// templates is the create part of Options: one template list, one authcheck batch for the
-// page, the quota, and the chosen template's inputs.
+// templates is the create part of Options: one template list, authcheck for the page in
+// batches of ten, the quota, and the chosen template's inputs.
 func (c *Carrier) templates(ctx context.Context, client *Client, owner, org string, ask OptionsAsk) (wire.CoderCreateAccess, templatePage, *wire.CoderTemplateInputs, error) {
 	none := templatePage{next: -1}
 	all, err := client.Templates(ctx, org)
@@ -466,7 +488,7 @@ func (c *Carrier) templates(ctx context.Context, client *Client, owner, org stri
 		all, err = nil, nil
 	}
 	if err != nil {
-		return wire.CoderCreateAccess{}, none, nil, coderFailure(client, err, "list templates")
+		return unread(client, err, "list templates")
 	}
 	offset, err := offsetOf(ask.TemplateCursor)
 	if err != nil {
@@ -475,7 +497,7 @@ func (c *Carrier) templates(ctx context.Context, client *Client, owner, org stri
 	live, shown, end, chosen, ids := window(all, offset, ask.Template)
 	create, use, err := client.CreateChecks(ctx, owner, org, ids)
 	if err != nil {
-		return wire.CoderCreateAccess{}, none, nil, coderFailure(client, err, "check what the account may do")
+		return unread(client, err, "check what the account may do")
 	}
 	access := wire.CoderCreateAccess{Allowed: create}
 	if !create {
@@ -507,6 +529,17 @@ func (c *Carrier) templates(ctx context.Context, client *Client, owner, org stri
 	}
 	inputs, err := inputsOf(ctx, client, chosen)
 	return access, page, inputs, err
+}
+
+// unread is the create part when Coder did not answer it: no templates, and the reason, so
+// the workspaces still show (#10556). A credential Coder refuses, or a cancel, still fails.
+func unread(client *Client, err error, doing string) (wire.CoderCreateAccess, templatePage, *wire.CoderTemplateInputs, error) {
+	none := templatePage{next: -1}
+	if status(err) == http.StatusUnauthorized || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return wire.CoderCreateAccess{}, none, nil, coderFailure(client, err, doing)
+	}
+	log.Printf("coder: templates not shown: %s could not %s: %v", client.Deployment, doing, err)
+	return wire.CoderCreateAccess{Reason: new(TemplatesUnread)}, none, nil, nil
 }
 
 // window is the page of the organization's live templates from offset (a deprecated one

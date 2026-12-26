@@ -127,6 +127,18 @@ type Making struct {
 	JoinMarker func(p *Provider, id, marker string, remove bool) error
 	// NotMade is said after a create the provider refused, such as "No droplet was made."
 	NotMade string
+	// Adopt (#9933): a listed workspace with the new one's name is the one an earlier make
+	// made (a retry after a crash), so the make answers with it and makes nothing. Without
+	// it, the make is refused.
+	Adopt bool
+	// Refused is a create's refusal in the preset's own words (#9933), such as a name clash
+	// or a quota; the refusal as it is when nil.
+	Refused func(refused Failure, values map[string]string) Failure
+	// Settle is a make's last step after the provider accepted it (#9933): it waits a short
+	// time for the provider's operation, and gives its failure when the operation failed.
+	Settle func(p *Provider, answer []byte, values map[string]string) error
+	// Forget is told a make is over, made or not (#9933): what the make kept for a retry goes.
+	Forget func(values map[string]string)
 }
 
 // Form is the New Machine form (workspace_options): the account's choices, else Options.
@@ -182,6 +194,9 @@ type Config struct {
 	groupHistory bool
 	// images is the workspace_image tool (#9619): tested machine images, on DigitalOcean.
 	images func(p *Provider, args map[string]any) (map[string]any, error)
+	// google is the gcp-compute-api preset's set-up calls (#9933): its projects and its
+	// project check, the gcp_projects and gcp_check tools.
+	google *gce
 }
 
 func newConfig(workspaces []Entry, listing *Listing, states map[string]State, making *Making) Config {

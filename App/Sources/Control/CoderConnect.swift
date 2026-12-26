@@ -191,6 +191,8 @@ struct CoderConnect: View {
         let oauth = found.method("oauth")
         Toggle(Words.makeToo, isOn: $create)
             .toggleStyle(.switch)
+            // A switch in a grouped Form has no AX title of its own (#10562); its label Text has none to stack on.
+            .accessibilityLabel(Words.makeToo)
             .disabled(busy || signInRunning)
             .onChange(of: create) { _, _ in discover() }
         if oauth?.available == true {
@@ -338,7 +340,9 @@ struct CoderConnect: View {
             if let page = found.method("session")?.page.flatMap(URL.init(string:)) {
                 Link("Tokens in Coder", destination: page).appText(.supporting)
             }
-            Toggle(Words.sessionUnderstood, isOn: $understood).toggleStyle(.switch)
+            Toggle(Words.sessionUnderstood, isOn: $understood)
+                .toggleStyle(.switch)
+                .accessibilityLabel(Words.sessionUnderstood)
         }
     }
 

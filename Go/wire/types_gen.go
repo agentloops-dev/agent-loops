@@ -3989,7 +3989,7 @@ type CoderCreateAccess struct {
 	// Coder's authcheck says this account may make a workspace in the organization, and its quota has room.
 	Allowed bool `json:"allowed"`
 
-	// Why not: no_permission (authcheck refused create), quota (the budget is spent), no_organization (the account is in none), too_many_templates (the organization has over 500: narrow it, or make the workspace in Coder).
+	// Why not: no_permission (authcheck refused create), quota (the budget is spent), no_organization (the account is in none), too_many_templates (the organization has over 500: narrow it, or make the workspace in Coder), templates_unread (Coder did not answer the template list or authcheck: the workspaces still show; #10556).
 	Reason *string `json:"reason,omitzero"`
 
 	// The quota credits in use, when the deployment has a quota.

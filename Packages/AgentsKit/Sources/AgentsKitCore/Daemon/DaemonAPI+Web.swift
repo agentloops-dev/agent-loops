@@ -581,6 +581,9 @@ public extension DaemonAPI {
                 // Delete… and New Machine's Start from (#5354).
                 Row(Method.hostsRetrySetup, params: MachineSetupRetryRequest.self, result: MachineSetupRetryResult.self,
                     kind: .controlRequest),
+                // Cancel Set-up on a guided EC2 set-up (#7804).
+                Row(Method.hostsCancelSetup, params: MachineCancelSetup.self, result: MachineSetupRetryResult.self,
+                    kind: .controlRequest),
                 Row(Method.poolList, params: Empty.self, result: WarmPools.self, kind: .controlRequest),
                 Row(Method.poolSet, params: WarmPoolSet.self, result: WarmPool.self, kind: .controlRequest),
                 Row(Method.poolDelete, params: WarmPoolRequest.self, result: Empty.self, kind: .controlRequest),
@@ -637,12 +640,16 @@ public extension DaemonAPI {
                 Row(Method.providersDiscover, params: ProviderDiscover.self, result: ProviderDiscovered.self,
                     kind: .controlRequest),
                 Row(Method.providersStage, params: ProviderStage.self, result: ProviderStaged.self, kind: .controlRequest),
-                // The guided AWS EC2 connect (#9950); its screens and Swift types are #7802.
-                Row(Method.providersAWSConnectStart, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row(Method.providersAWSConnectCheck, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row(Method.providersAWSConnectCancel, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                // The guided AWS EC2 instance pages (#9951); their screens and Swift types are #7802.
-                Row(Method.providersAWSInstances, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
+                // The guided AWS EC2 connect (#9950), drawn by #7802.
+                Row(Method.providersAWSConnectStart, params: ProviderAWSConnectStart.self, result: ProviderAWSAttempt.self,
+                    kind: .controlRequest),
+                Row(Method.providersAWSConnectCheck, params: ProviderAWSConnectCheck.self, result: ProviderAWSAttempt.self,
+                    kind: .controlRequest),
+                Row(Method.providersAWSConnectCancel, params: ProviderAWSConnectCancel.self, result: ProviderAWSAttempt.self,
+                    kind: .controlRequest),
+                // The guided AWS EC2 instance pages (#9951), drawn by #7802.
+                Row(Method.providersAWSInstances, params: ProviderAWSInstancesRequest.self, result: ProviderAWSInstances.self,
+                    kind: .controlRequest),
                 Row(Method.providersCancelCreate, params: CoderCancel.self, result: CoderOperation.self,
                     kind: .controlRequest),
                 // Prompts and starts kept for a stopped workspace (#691 US3).

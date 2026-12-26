@@ -104,6 +104,8 @@ struct CoderSetupWordsTests {
         let made = Words.tokenCommand(nil, deployment: "https://c", create: true)
         #expect(made.contains("--scope coder:workspaces.create"))
         #expect(made.contains("--scope organization:read"))
+        // Coder lets an owner make a token of at most 168h by default (#10557).
+        #expect(made.contains("coder tokens create --name dragon-rider --lifetime 168h "))
     }
 
     @Test("a guided provider is a coder-api one with a Coder connection")
@@ -128,5 +130,11 @@ struct CoderSetupWordsTests {
         #expect(options.workspaces.first.map(Words.workspaceLine) == "running · outdated template version")
         #expect(options.operations?.first?.setupId == "h1")
         #expect(Words.noCreate(options.create) != nil)
+    }
+
+    @Test("a disabled Use says it waits for a project (#10561)")
+    func chooseProject() {
+        #expect(Words.chooseProject(anyPullable: true) == "Choose a project to pull")
+        #expect(Words.chooseProject(anyPullable: false) == "Add a project with a Git address")
     }
 }

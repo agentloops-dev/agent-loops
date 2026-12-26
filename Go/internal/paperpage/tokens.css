@@ -7,8 +7,6 @@
   --paper-ground: #fcfbf9;
   /* The folders column, one small step from the page; a rule sets it apart. */
   --paper-sidebar: #f8f7f4;
-  /* The section rail: one step darker than the sidebar, with a rule between them. Every text colour clears 4.5:1 on it. */
-  --paper-rail: #f3f2ee;
   /* Cards, the prompt bar, menus, sheets. Set apart by a rule, not a shadow. */
   --paper-raised: #ffffff;
   /* What is set into the page: code, your own message, a filled field. */
@@ -81,8 +79,6 @@
   --forge-waiting: #9a6700;
   /* Under a notice in the forge's amber. */
   --forge-waiting-wash: #fff8c5;
-  /* The edge of a notice in the forge's amber. */
-  --forge-waiting-rule: #d4a72c;
   /* The near-black disc under a connector's letters (GH, GL) in its set-up sheet. */
   --forge-mark: #212121;
   /* An open badge; the merge button. */
@@ -181,18 +177,6 @@
   --size-row-height-touch: 44px;
   /* A two-line row on iPhone and iPad: a session (#8914), a request, a machine (#9123). */
   --size-row-height-two-line-touch: 60px;
-  /* The section rail. */
-  --size-rail-width: 56px;
-  /* A rail button: icon 20, the label under it in fine. */
-  --size-rail-item-width: 40px;
-  /* A rail button's height. */
-  --size-rail-item-height: 44px;
-  /* The section rail on iPad (#9126). */
-  --size-rail-width-touch: 72px;
-  /* A rail button on iPad: icon 20, the label under it in fine (#9126). */
-  --size-rail-item-width-touch: 60px;
-  /* A rail button's height on iPad (#9126). */
-  --size-rail-item-height-touch: 56px;
   /* The sidebar column. */
   --size-sidebar-width: 290px;
   /* The narrowest the sidebar column gets. */
@@ -201,8 +185,6 @@
   --size-sidebar-width-max: 360px;
   /* The widest a transcript, a doc or a page's column gets. */
   --size-reading-width: 760px;
-  /* The widest a toolbar button's words get, as Back's place name; longer words are cut in the middle (#9475). */
-  --size-toolbar-label-width-max: 160px;
   /* The least hit area of a control on iPhone and iPad, both ways: Apple's 44 pt (#9123). A smaller control keeps this area round it. */
   --size-hit: 44px;
   /* A card's or a sheet's button on iPhone and iPad (#9123). */
@@ -255,7 +237,6 @@
   :root {
     --paper-ground: #1a1a19;
     --paper-sidebar: #171716;
-    --paper-rail: #141413;
     --paper-raised: #212120;
     --paper-well: #262625;
     --paper-wash: #2e2e2c;
@@ -292,7 +273,6 @@
     --forge-draft: #8b949e;
     --forge-waiting: #d29922;
     --forge-waiting-wash: #2f2a1a;
-    --forge-waiting-rule: #6b5a1e;
     --forge-mark: #212121;
     --forge-fill-open: #238636;
     --forge-fill-done: #8957e5;

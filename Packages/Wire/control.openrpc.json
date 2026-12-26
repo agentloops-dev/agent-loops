@@ -5171,6 +5171,11 @@
     {
       "name": "machines/cancelSetup",
       "x-capability": "machines.aws-setup/1",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
       "description": "Cancel pending guided EC2 setup and invalidate its unspent join code. Keep the instance in its current power state.",
       "paramStructure": "by-name",
       "params": [

@@ -29,7 +29,9 @@ type fakeWorkspaces struct {
 	calls      []string
 	// loseCreate makes the next create's answer a 502 after Coder made it.
 	loseCreate bool
-	server     *httptest.Server
+	// refuseChecks makes every authcheck a 400.
+	refuseChecks bool
+	server       *httptest.Server
 }
 
 const (
@@ -79,20 +81,7 @@ func (f *fakeWorkspaces) serve(w http.ResponseWriter, r *http.Request) {
 	case path == "/api/v2/organizations/"+org+"/templates":
 		write(f.templates)
 	case path == "/api/v2/authcheck":
-		var body struct {
-			Checks map[string]authCheck `json:"checks"`
-		}
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		out := map[string]bool{}
-		for k, c := range body.Checks {
-			switch c.Object.ResourceType {
-			case "workspace":
-				out[k] = f.canCreate && c.Object.OrganizationID == org
-			case "template":
-				out[k] = f.canUse[c.Object.ResourceID]
-			}
-		}
-		write(out)
+		f.authcheck(w, r)
 	case strings.HasSuffix(path, "/workspace-quota"):
 		if f.quota[1] == 0 {
 			w.WriteHeader(http.StatusForbidden)
@@ -153,6 +142,39 @@ func (f *fakeWorkspaces) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 	}
 }
+
+// authcheck answers by organization and template, and refuses a batch that uses
+// resource_id more than 10 times, as Coder v2.39.7 does (#10556).
+func (f *fakeWorkspaces) authcheck(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Checks map[string]authCheck `json:"checks"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	// Coder v2.39.7 takes resource_id at most 10 times in one batch (#10556).
+	ids := 0
+	for _, c := range body.Checks {
+		if c.Object.ResourceID != "" {
+			ids++
+		}
+	}
+	if ids > 10 || f.refuseChecks {
+		w.WriteHeader(http.StatusBadRequest)
+		writeJSON(w, map[string]string{"message": fmt.Sprintf("Endpoint only supports using \"resource_id\" field 10 times, found %d usages", ids)})
+		return
+	}
+	out := map[string]bool{}
+	for k, c := range body.Checks {
+		switch c.Object.ResourceType {
+		case "workspace":
+			out[k] = f.canCreate && c.Object.OrganizationID == org
+		case "template":
+			out[k] = f.canUse[c.Object.ResourceID]
+		}
+	}
+	writeJSON(w, out)
+}
+
+func writeJSON(w http.ResponseWriter, v any) { _ = json.NewEncoder(w).Encode(v) }
 
 func (f *fakeWorkspaces) count(prefix string) int {
 	f.mu.Lock()
@@ -230,6 +252,41 @@ func TestOptionsPagesWorkspacesThenTemplates(t *testing.T) {
 	must(t, err)
 	if spent.Create.Allowed || deref(spent.Create.Reason) != Quota || spent.Create.QuotaBudget == nil || *spent.Create.QuotaBudget != 10 {
 		t.Fatalf("quota: %+v", spent.Create)
+	}
+}
+
+// An organization with more than 10 templates: authcheck goes in batches of at most 10
+// resource checks, so a page of 50 is shown; a refused authcheck still shows the workspaces,
+// with the reason the templates are not (#10556).
+func TestOptionsChecksManyTemplatesInBatches(t *testing.T) {
+	f := newFakeWorkspaces(t)
+	for i := range 57 {
+		id := fmt.Sprintf("t-%02d", i)
+		f.templates = append(f.templates, Template{ID: id, Name: id, OrganizationID: org, ActiveVersionID: "v-" + id})
+		f.canUse[id] = i%2 == 0
+	}
+	c := connected(t, f)
+	ctx := context.Background()
+	first, err := c.Options(ctx, "p", OptionsAsk{})
+	must(t, err)
+	// 59 live templates: the first page is t-docker, t-gpu and t-00…t-47 (24 usable).
+	if !first.Create.Allowed || len(first.Templates) != 25 || deref(first.NextTemplateCursor) != "50" || len(first.Workspaces) != 50 {
+		t.Fatalf("first: %+v %d %v", first.Create, len(first.Templates), first.NextTemplateCursor)
+	}
+	if n := f.count("POST /api/v2/authcheck"); n != 5 {
+		t.Fatalf("authcheck batches for 50 templates: %d, want 5", n)
+	}
+	// The chosen template, off the page of 49, is the 50th check, in the last batch.
+	chosen, err := c.Options(ctx, "p", OptionsAsk{TemplateCursor: "10", Template: "t-docker"})
+	must(t, err)
+	if chosen.Template == nil || chosen.Template.VersionId != "v-docker" || f.count("POST /api/v2/authcheck") != 10 {
+		t.Fatalf("chosen: %+v", chosen.Template)
+	}
+	f.refuseChecks = true
+	refused, err := c.Options(ctx, "p", OptionsAsk{})
+	must(t, err)
+	if refused.Create.Allowed || deref(refused.Create.Reason) != TemplatesUnread || len(refused.Templates) != 0 || len(refused.Workspaces) != 50 {
+		t.Fatalf("refused: %+v %d", refused.Create, len(refused.Workspaces))
 	}
 }
 

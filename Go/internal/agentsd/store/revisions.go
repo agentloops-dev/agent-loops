@@ -186,9 +186,9 @@ func ChangedSince(a *wire.Agent, since int64) bool {
 	return a.Revision == nil || *a.Revision > since
 }
 
-// revisionsAtOpen starts the order of changes from the records read: a record no revision
-// of this epoch covers (one from before #4785, or written by another build) gets one, so a
-// client that resumes is sent it.
+// revisionsAtOpen starts the order of changes after the highest revision of the records read.
+// A record with no revision (from before #4785) gets none: ChangedSince sends it to every
+// client (#6023).
 func (s *Store) revisionsAtOpen() {
 	high := int64(0)
 	for _, a := range s.agents {
@@ -197,12 +197,6 @@ func (s *Store) revisionsAtOpen() {
 		}
 	}
 	s.openRevisions(high)
-	for _, a := range s.agents {
-		if a.Revision == nil {
-			n := s.nextRevision()
-			a.Revision = &n
-		}
-	}
 }
 
 // AgentsChangedSince is the records changed after revision since, archived ones too (an

@@ -20,10 +20,8 @@
   "targets": {
     "build": {
       "executor": "nx:run-commands",
-      "parallelism": false,
       "options": {
         "commands": [
-          "xcodegen generate --quiet",
           "mkdir -p App/Resources/servers",
           "scripts/build-cache.sh xcodebuild build -project Agents.xcodeproj -scheme AgentsHost -destination 'platform=macOS' -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO"
         ],
@@ -50,6 +48,7 @@
         "{workspaceRoot}/scripts/version.sh"
       ],
       "dependsOn": [
+        "workspace:xcodeproj",
         "wire:gen",
         "design:gen",
         "web:build"

@@ -225,7 +225,7 @@ struct DesignTokensTests {
             }
             checked += 1
         }
-        #expect(checked == 25, "the scan found \(checked) size and motion tokens")
+        #expect(checked == 18, "the scan found \(checked) size and motion tokens")
     }
 
     /// The text style a step draws in on one platform, from TypeScale's `font` switch:
@@ -323,7 +323,7 @@ struct DesignTokensTests {
             let token = try #require(byPath["color.\(path)"], "design/tokens.json has no color.\(path)")
             return try #require(dark ? token.string("dev.agentloops.dark") : token.fields["$value"] as? String)
         }
-        let surfaces = ["ground", "sidebar", "rail", "raised", "well", "wash", "selection"]
+        let surfaces = ["ground", "sidebar", "raised", "well", "wash", "selection"]
         let texts = ["ink", "secondary", "tertiary", "accent", "tint.attention", "tint.warning", "tint.failure", "tint.vouched",
                      "label.issue", "label.pull"]
         var low: [String] = []

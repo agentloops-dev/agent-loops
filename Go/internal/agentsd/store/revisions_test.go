@@ -69,8 +69,7 @@ func TestRevisionsOrderTheChanges(t *testing.T) {
 	}
 }
 
-// A record no revision of the epoch covers (from before #4785) gets one when read, and a
-// lost or copied revisions file starts a new epoch.
+// A lost or copied revisions file starts a new epoch.
 func TestRevisionsNewEpoch(t *testing.T) {
 	s, _ := Open(t.TempDir())
 	a := NewUUID()

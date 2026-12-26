@@ -164,29 +164,6 @@ final class WorkPictureCache {
     }
 }
 
-/// Up to three avatars, overlapped, then "+2" (the row's trailing edge).
-struct WorkAvatarStack: View {
-    let logins: [String]
-    /// The pictures the forge gives, by login (the author's, #4363): the rest are initials.
-    var avatars: [String: String] = [:]
-    var limit = 3
-
-    var body: some View {
-        if !logins.isEmpty {
-            HStack(spacing: -6) {
-                ForEach(logins.prefix(limit), id: \.self) { login in
-                    WorkAvatar(login: login, url: avatars[login]).overlay(Circle().strokeBorder(Paper.raised, lineWidth: 1.5))
-                }
-                if logins.count > limit {
-                    Text("+\(logins.count - limit)").appText(.fine).foregroundStyle(.secondary).padding(.leading, 8)
-                }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Assigned to \(logins.joined(separator: ", "))")
-        }
-    }
-}
-
 /// A label in its forge's colour (#2956, #4391 parts.md section 3): the colour at a low opacity
 /// as its fill, a stronger border, and text that keeps 4.5:1 to the fill (`WorkLook.chip`). With
 /// no colour, the grey chip. A scoped label's scope ("feature:") is in the regular weight.
@@ -233,19 +210,6 @@ struct WorkLabelChip: View {
 
 extension WorkLook.RGB {
     var color: Color { Color(red: r, green: g, blue: b) }
-}
-
-/// "+2": the chips a wide row leaves out.
-struct WorkMoreChips: View {
-    let count: Int
-
-    var body: some View {
-        if count > 0 {
-            Text("+\(count)").appText(.fine).foregroundStyle(.secondary)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(count) more labels")
-        }
-    }
 }
 
 /// An item's priority (#5690), from `ForgeItem.priority`: the label chip's look, with the state
@@ -323,38 +287,5 @@ struct WorkPriorityChip: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(said ?? "Priority \(words)")
             .help(said ?? "Priority \(words)")
-    }
-}
-
-/// An item that is on hold (#6090), from `ForgeItem.onHold`: the label chip's look with no state
-/// tint (on hold is not a failure), a pause glyph before the words. Not on hold has no chip.
-struct WorkOnHoldChip: View {
-    /// On a selected row in a key window the chip goes white, as the row's text does.
-    @Environment(\.backgroundProminence) private var prominence
-
-    init?(_ item: DaemonAPI.ForgeItem) { self.init(onHold: WorkWords.onHold(item)) }
-
-    init?(onHold: Bool) {
-        guard onHold else { return nil }
-    }
-
-    var body: some View {
-        let white = prominence == .increased
-        HStack(spacing: 3) {
-            Image(icon: "pause.fill").imageScale(.small)
-            Text(WorkWords.onHoldWords).fontWeight(.medium)
-        }
-        .appText(.fine)
-        .lineLimit(1)
-        .padding(.horizontal, 6)
-        .frame(minHeight: 18)
-        .foregroundStyle(white ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
-        .background(Capsule().fill(white ? .clear : Paper.well))
-        .overlay(Capsule().strokeBorder(white ? .white : Paper.rule))
-        .fixedSize()
-        // One element with one label: a label stacked on a Text's own crashes AppKit's accessibility.
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(WorkWords.onHoldWords)
-        .help(WorkWords.onHoldHelp)
     }
 }

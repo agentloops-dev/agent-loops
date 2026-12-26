@@ -173,7 +173,7 @@ struct MachineSessionCountsTests {
         func read() {
             withObservationTracking {
                 for host in hosts { _ = Self.sidebarRead(model, host).busy }
-                for host in hosts.prefix(MachinesGroup.limit) { _ = Self.sidebarRead(model, host).runningLine }
+                for host in hosts.prefix(7) { _ = Self.sidebarRead(model, host).runningLine }
             } onChange: { invalidated.withLock { $0 = true } }
         }
         read()

@@ -62,7 +62,6 @@ struct EventWaitModelTests {
         #expect(wait.isTimeWait)
         #expect(wait.cardTitle.hasPrefix("Waiting until "))
         #expect(WaitEventLine.lines(for: wait, names: { _ in nil }).isEmpty)
-        #expect(EventWords.timedOut(wait, at: since).hasPrefix("The time you asked for has come"))
         let other = EventWait(patterns: [EventPattern("folder.idle")], from: 0, since: since)
         #expect(!other.isTimeWait)
         #expect(other.cardTitle == "Waiting for event")

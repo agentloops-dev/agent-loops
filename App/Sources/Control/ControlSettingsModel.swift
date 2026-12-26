@@ -326,6 +326,82 @@ final class ControlSettingsModel {
         }
     }
 
+    // MARK: The guided AWS EC2 set-up (#7802)
+
+    /// The control plane can connect with a role (#9950), page instances (#9951) and set them
+    /// up over SSH (#9952).
+    var supportsGuidedAWS: Bool {
+        let can = status?.capabilities ?? []
+        return can.contains(Capability.providersAws2) && can.contains(Capability.machinesAwsSetup1)
+    }
+
+    private func awsCall<Answer: Decodable & Sendable>(_ method: String, _ params: some Encodable & Sendable,
+                                                       returning: Answer.Type) async -> Result<Answer, OAuthRefusal> {
+        do {
+            return .success(try await client.call(method, params, returning: Answer.self))
+        } catch {
+            return .failure(Self.oauthRefusal(error))
+        }
+    }
+
+    /// The region catalogue for Connect, from the build (no AWS call).
+    func awsRegions() async -> [String] {
+        let request = DaemonAPI.ProviderRequest(id: nil, preset: AWSSetupWords.preset)
+        let answer = await awsCall(DaemonAPI.Method.providersOptions, request, returning: DaemonAPI.ProviderOptions.self)
+        return (try? answer.get())?.aws?.regions ?? []
+    }
+
+    /// providers/awsConnectStart (#9950): the attempt and the admin's steps; no AWS call.
+    func awsConnectStart(_ request: DaemonAPI.ProviderAWSConnectStart) async -> Result<DaemonAPI.ProviderAWSAttempt, OAuthRefusal> {
+        await awsCall(DaemonAPI.Method.providersAWSConnectStart, request, returning: DaemonAPI.ProviderAWSAttempt.self)
+    }
+
+    /// providers/awsConnectCheck (#9950): the carrier checks; a pass commits the provider.
+    func awsConnectCheck(_ request: DaemonAPI.ProviderAWSConnectCheck) async -> Result<DaemonAPI.ProviderAWSAttempt, OAuthRefusal> {
+        let answer = await awsCall(DaemonAPI.Method.providersAWSConnectCheck, request, returning: DaemonAPI.ProviderAWSAttempt.self)
+        if case .success(let attempt) = answer, attempt.state == "validated" { await refresh() }
+        return answer
+    }
+
+    func awsConnectCancel(_ request: DaemonAPI.ProviderAWSConnectCancel) async {
+        _ = await awsCall(DaemonAPI.Method.providersAWSConnectCancel, request, returning: DaemonAPI.ProviderAWSAttempt.self)
+    }
+
+    /// The last first page of each guided AWS provider's instances: Choose a machine shows it at
+    /// once while it reads again (#7792 "Hot reads"). A page AWS did not give is not kept.
+    private(set) var awsInstancesCache: [ProviderID: DaemonAPI.ProviderAWSInstances] = [:]
+
+    /// providers/awsInstances (#9951): one page, read by the carrier.
+    func awsInstances(_ request: DaemonAPI.ProviderAWSInstancesRequest) async -> Result<DaemonAPI.ProviderAWSInstances, OAuthRefusal> {
+        let answer = await awsCall(DaemonAPI.Method.providersAWSInstances, request, returning: DaemonAPI.ProviderAWSInstances.self)
+        if case .success(let page) = answer, page.reason == nil, request.cursor == nil {
+            // An older generation's page never replaces a newer one.
+            if (awsInstancesCache[request.id]?.generation ?? 0) <= page.generation { awsInstancesCache[request.id] = page }
+        }
+        return answer
+    }
+
+    /// machines/install for a guided EC2 instance (#9952): the machine it makes and its set-up.
+    func awsInstall(_ request: DaemonAPI.MachineAWSInstall) async -> Result<DaemonAPI.MachineSetupRetryResult, OAuthRefusal> {
+        let answer = await awsCall(DaemonAPI.Method.hostsInstall, request, returning: DaemonAPI.MachineSetupRetryResult.self)
+        await refresh()
+        return answer
+    }
+
+    /// machines/retrySetup for a guided EC2 set-up (#9952): Re-run, or Trust and Go On.
+    func awsRetry(_ request: DaemonAPI.MachineSetupRetryRequest) async -> Result<DaemonAPI.MachineSetupRetryResult, OAuthRefusal> {
+        let answer = await awsCall(DaemonAPI.Method.hostsRetrySetup, request, returning: DaemonAPI.MachineSetupRetryResult.self)
+        await refresh()
+        return answer
+    }
+
+    /// machines/cancelSetup (#9952): the instance stays as it is.
+    func awsCancelSetup(_ request: DaemonAPI.MachineCancelSetup) async -> Result<DaemonAPI.MachineSetupRetryResult, OAuthRefusal> {
+        let answer = await awsCall(DaemonAPI.Method.hostsCancelSetup, request, returning: DaemonAPI.MachineSetupRetryResult.self)
+        await refresh()
+        return answer
+    }
+
     /// Gives a provider to a group, or with nil to the admins alone (#1761).
     func setGroup(_ provider: ProviderID, _ group: String?) async {
         await perform(DaemonAPI.Method.providersSetGroup, DaemonAPI.ProviderGroup(provider: provider, group: group))

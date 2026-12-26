@@ -73,7 +73,7 @@ func missingScopes(have, want []string) []string {
 func TokenCommand(deployment string, create bool) string {
 	scopes := Scopes(create)
 	parts := make([]string, 0, 2+len(scopes))
-	parts = append(parts, "coder login "+deployment+" &&", "coder tokens create --name agent-loops --lifetime 720h")
+	parts = append(parts, "coder login "+deployment+" &&", "coder tokens create --name dragon-rider --lifetime 168h")
 	for _, s := range scopes {
 		parts = append(parts, "--scope "+s)
 	}
@@ -143,7 +143,7 @@ func tokenMethod(ctx context.Context, c *Client, scopes []string, create bool) w
 		m.Reason = new("This deployment's tokens can't have " + strings.Join(missingScopes(have, scopes), ", ") + ".")
 	default:
 		m.Available = true
-		m.Reason = new("Run the command with the Coder CLI and give the token it prints. It ends in 30 days, or sooner if the deployment says so.")
+		m.Reason = new("Run the command with the Coder CLI and give the token it prints. It ends in 7 days, the most Coder gives an owner's token unless an admin changes it.")
 	}
 	return m
 }
