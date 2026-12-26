@@ -52,6 +52,8 @@ extension Trait where Self == ConditionTrait {
     ///   RuntimeExitTests.aSessionWhoseRuntimeDiesGivesBackEveryDescriptor and
     ///   tenDeathsLeaveNothingBehind;
     ///   GitBoundsTests.aChildWhoseGrandchildHoldsItsPipeEndsWithItsOwnStatus.
+    /// - HangWatchdogTests.sampleAllPutsTheWatchedThreadFirst — the stack missed
+    ///   `hangWatchdogTestMarker` on main (2026-12-26); passed 20 of 20 alone (#10606).
     ///
     /// Slow quarantine, run manually from `.github/workflows/slow-tests.yml`:
     /// - RelayCarryingTests.aReplyOfFiveMegabytesArrivesWhole — 62 s on the shared

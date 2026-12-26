@@ -45,8 +45,8 @@ struct HangWatchdogTests {
         #expect(text.contains("Binary images:"))
     }
 
-    @Test("every thread is sampled, the one asked for first")
-    func sampleAllPutsTheWatchedThreadFirst() {
+    /// Every thread is sampled, the one asked for first. Quarantined (#10606).
+    @Test(.flakyUnderLoad) func sampleAllPutsTheWatchedThreadFirst() {
         let stuck = Stuck()
         stuck.start()
         defer { stuck.finish() }
