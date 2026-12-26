@@ -14655,6 +14655,13 @@ type PlaneMoveRow struct {
 	Confirm *string `json:"confirm,omitzero"`
 }
 
+// projects/leaderRead (#10628): a sealed read of a platform connector (WhatsApp history, Slack, GitHub), signed by the calling machine for the project leader machine. deliver.params is the text of one UserConnectorCall with no grant, as signed; its sealed body holds the tool and its arguments. check is the project connector action the caller read under: the control plane checks the caller's level for it (Allow only) and that it names the call's project and connector. It cannot open the call and cannot change it.
+type PlatformReadRelay struct {
+	Deliver LockDelivery `json:"deliver"`
+
+	Check ConnectorActionCheck `json:"check"`
+}
+
 type PlatformWebhookRoute struct {
 	TopicId string `json:"topicId"`
 }
@@ -21671,7 +21678,7 @@ type UserConnectorRefusal struct {
 	Reason UserConnectorRefusalReason `json:"reason"`
 }
 
-// ended: the grant ended. wrong-leader: this machine is not the leader, or the call is for another leader generation. not-allowed: the grant does not cover the caller or the tool. no-grant: no grant covers the call. other: the call was old, replayed or not from an interactive session. no-leader: the relay found no current leader machine for the project (#10310). leader-offline: the leader machine was offline, so the relay did not send the call (#10310).
+// ended: the grant ended. wrong-leader: this machine is not the leader, or the call is for another leader generation. not-allowed: the grant does not cover the caller or the tool. no-grant: no grant covers the call. other: the call was old, replayed or not from an interactive session. no-leader: the relay found no current leader machine for the project (#10310). leader-offline: the leader machine was offline, so the relay did not send the call (#10310). no-credential: the leader has no credential or history for a platform connector read (#10628).
 type UserConnectorRefusalReason string
 
 const UserConnectorRefusalReasonEnded UserConnectorRefusalReason = "ended"
@@ -21681,6 +21688,7 @@ const UserConnectorRefusalReasonNoGrant UserConnectorRefusalReason = "no-grant"
 const UserConnectorRefusalReasonOther UserConnectorRefusalReason = "other"
 const UserConnectorRefusalReasonNoLeader UserConnectorRefusalReason = "no-leader"
 const UserConnectorRefusalReasonLeaderOffline UserConnectorRefusalReason = "leader-offline"
+const UserConnectorRefusalReasonNoCredential UserConnectorRefusalReason = "no-credential"
 
 // From the leader machine: record a refused call (#10276).
 type UserConnectorRefusalSet struct {

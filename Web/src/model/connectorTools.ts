@@ -179,6 +179,7 @@ export function userRefusalReason(reason: string): string {
     case "no-grant": return "No grant covered the call.";
     case "no-leader": return "The project had no leader machine.";
     case "leader-offline": return "The leader machine was offline.";
+    case "no-credential": return "No credential on the leader.";
     default: return "The call was old, sent twice, or not from a chat session.";
   }
 }
