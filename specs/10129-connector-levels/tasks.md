@@ -142,7 +142,7 @@ for an Ask decision. An approved call cannot be reused with modified arguments.
 
 ## Phase 13b — Leader answers platform connector reads (#10626)
 
-- [ ] T059 [US4] Add `projects/leaderRead`, the sealed read relay to the current leader, in `Go/internal/controlplane/userconnectorrelay.go` and the daemon. #10628.
+- [x] T059 [US4] Add `projects/leaderRead`, the sealed read relay to the current leader, in `Go/internal/controlplane/userconnectorrelay.go` and the daemon. #10628.
 - [ ] T060 [US4] WhatsApp history follows the project leader (`Go/internal/controlplane/platformwhatsapp.go`). #10629.
 - [ ] T061 [US4] WhatsApp `read_messages` and the workflow text filter answered by the leader (`Go/internal/agentsd/platformwhatsapp.go`). #10630.
 - [ ] T062 [US4] Slack `read_messages` answered by the leader. #10631.

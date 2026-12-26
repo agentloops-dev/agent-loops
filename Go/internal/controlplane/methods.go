@@ -1765,6 +1765,13 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 			return nil, err
 		}
 		return m.s.leaderCall(ctx, host, &relay)
+	case wire.CallProjectsLeaderRead.Name:
+		// A sealed platform connector read for the project leader machine (#10628): relayed, never read.
+		relay, err := require[wire.PlatformReadRelay](params, "PlatformReadRelay")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.leaderRead(ctx, host, &relay)
 	case wire.CallMachinesWatch.Name:
 		// The machine lifecycle watch (#10451): which machine of the person watches.
 		watch, err := require[wire.MachineWatch](params, "MachineWatch")

@@ -234,6 +234,7 @@ public enum Capability {
     public static let projectsChatQuestions1 = "projects.chat-questions/1"
     public static let projectsConnectorActions1 = "projects.connector-actions/1"
     public static let projectsConnectors1 = "projects.connectors/1"
+    public static let projectsLeaderReads1 = "projects.leader-reads/1"
     public static let projectsRepository1 = "projects.repository/1"
     public static let projectsSessions1 = "projects.sessions/1"
     public static let projectsUserConnectorApprovals1 = "projects.user-connector-approvals/1"
@@ -644,6 +645,7 @@ public enum Capability {
         "preferences/set": "preferences/1",
         "presence/report": "presence/1",
         "processes/list": "processes/1",
+        "projects/leaderPlatformRead": "projects.leader-reads/1",
         "projects/leaderUserCall": "projects.user-connector-calls/1",
         "providers/aws": "providers.carry/11",
         "providers/carry": "providers.carry/15",
@@ -1091,6 +1093,7 @@ public enum Capability {
         "projects/decideUserCall": "projects.user-connector-approvals/1",
         "projects/joined": "projects/1",
         "projects/leaderCall": "projects.user-connector-calls/1",
+        "projects/leaderRead": "projects.leader-reads/1",
         "projects/list": "projects/1",
         "projects/memberLock": "projects.user-connectors/1",
         "projects/ownerLock": "projects.user-connectors/1",

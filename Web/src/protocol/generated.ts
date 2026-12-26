@@ -14259,6 +14259,19 @@ export interface PlaneMoveRow {
   confirm?: string;
 }
 
+/**
+ * projects/leaderRead (#10628): a sealed read of a platform connector (WhatsApp history, Slack,
+ * GitHub), signed by the calling machine for the project leader machine. deliver.params is the text
+ * of one UserConnectorCall with no grant, as signed; its sealed body holds the tool and its
+ * arguments. check is the project connector action the caller read under: the control plane checks
+ * the caller's level for it (Allow only) and that it names the call's project and connector. It
+ * cannot open the call and cannot change it.
+ */
+export interface PlatformReadRelay {
+  deliver: LockDelivery;
+  check: ConnectorActionCheck;
+}
+
 export interface PlatformWebhookRoute {
   topicId: string;
 }
@@ -21066,7 +21079,8 @@ export interface UserConnectorRefusal {
  * leader generation. not-allowed: the grant does not cover the caller or the tool. no-grant: no
  * grant covers the call. other: the call was old, replayed or not from an interactive session.
  * no-leader: the relay found no current leader machine for the project (#10310). leader-offline:
- * the leader machine was offline, so the relay did not send the call (#10310).
+ * the leader machine was offline, so the relay did not send the call (#10310). no-credential: the
+ * leader has no credential or history for a platform connector read (#10628).
  */
 export type UserConnectorRefusalReason =
   | "ended"
@@ -21075,7 +21089,8 @@ export type UserConnectorRefusalReason =
   | "no-grant"
   | "other"
   | "no-leader"
-  | "leader-offline";
+  | "leader-offline"
+  | "no-credential";
 
 /** From the leader machine: record a refused call (#10276). */
 export interface UserConnectorRefusalSet {
@@ -24445,6 +24460,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   PlaneMoveMember: { required: ["name", "kind", "state"], optional: ["note"] },
   PlaneMoveReport: { required: ["mac", "rows"], optional: ["flow", "problem"] },
   PlaneMoveRow: { required: ["kind", "title", "detail"], optional: ["attention", "button", "action", "disabled", "confirm"] },
+  PlatformReadRelay: { required: ["deliver", "check"], optional: [] },
   PlatformWebhookRoute: { required: ["topicId"], optional: [] },
   PlatformWebhookSetup: { required: ["hook", "webhookUrl"], optional: [] },
   PluginApproveRequest: { required: ["plugin", "digest"], optional: ["project"] },
