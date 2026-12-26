@@ -15957,7 +15957,7 @@ export interface ProviderCredential {
    * permission_denied: the account's roles refuse the call. billing_disabled: the project has no
    * billing account. Check Again after an admin's fix. not_installed (#9739, codespaces-api): the
    * person authorized the GitHub App but has not installed it on their account or an organization:
-   * install it at https://github.com/apps/agent-loops-dev/installations/new, then Check Again.
+   * install it from the App's page on GitHub, then Check Again.
    */
   state: "connected" | "disconnected" | "scope_missing" | "api_disabled" | "permission_denied" | "billing_disabled" | "not_installed";
   /**

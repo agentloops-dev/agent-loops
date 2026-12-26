@@ -523,6 +523,13 @@ func (c *Carrier) Fresh(ctx context.Context, provider string) (bool, error) {
 		// Not reached, or a fault there: the old token may still work until it expires.
 		return false, err
 	}
+	return c.raceWonOrDisconnected(provider, f, refresh)
+}
+
+// raceWonOrDisconnected is a refused refresh token's end: the file is read again, and a
+// pair that another process made since is used; only when there is none is the connection
+// disconnected.
+func (c *Carrier) raceWonOrDisconnected(provider string, f *Flow, refresh string) (bool, error) {
 	c.Store.Reload()
 	again := c.Store.Values(provider)
 	if again[f.RefreshSecret] != "" && again[f.RefreshSecret] != refresh && !c.expiring(again[f.ExpiresSecret]) {

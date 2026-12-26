@@ -16338,7 +16338,7 @@ type ProviderCredential struct {
 	// oauth: the team the person chose on DigitalOcean's consent page.
 	Team *string `json:"team,omitzero"`
 
-	// From its last call. disconnected: the provider refused the credential (revoked, expired or deleted): connect again. scope_missing: the token can't use the API (for attached, the VM's access scopes leave out compute). api_disabled: the Compute Engine API is off in the project. permission_denied: the account's roles refuse the call. billing_disabled: the project has no billing account. Check Again after an admin's fix. not_installed (#9739, codespaces-api): the person authorized the GitHub App but has not installed it on their account or an organization: install it at https://github.com/apps/agent-loops-dev/installations/new, then Check Again.
+	// From its last call. disconnected: the provider refused the credential (revoked, expired or deleted): connect again. scope_missing: the token can't use the API (for attached, the VM's access scopes leave out compute). api_disabled: the Compute Engine API is off in the project. permission_denied: the account's roles refuse the call. billing_disabled: the project has no billing account. Check Again after an admin's fix. not_installed (#9739, codespaces-api): the person authorized the GitHub App but has not installed it on their account or an organization: install it from the App's page on GitHub, then Check Again.
 	State string `json:"state"`
 
 	// scope_missing (#9739, codespaces-api): the GitHub App permissions GitHub said a call needs (X-Accepted-GitHub-Permissions), such as codespaces=write, which the installation's owner must approve.

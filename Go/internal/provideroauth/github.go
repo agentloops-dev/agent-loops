@@ -208,12 +208,7 @@ func (c *Carrier) freshDevice(ctx context.Context, provider string, f *Flow, val
 		// Not reached, or a fault there: the old token may still work until it expires.
 		return false, err
 	}
-	c.Store.Reload()
-	again := c.Store.Values(provider)
-	if again[f.RefreshSecret] != "" && again[f.RefreshSecret] != refresh && !c.expiring(again[f.ExpiresSecret]) {
-		return true, nil
-	}
-	return false, failure(Disconnected, "%s disconnected Dragon Rider: connect it again.", f.Name)
+	return c.raceWonOrDisconnected(provider, f, refresh)
 }
 
 // Installed says whether provider's GitHub connection has an installation of the App for
