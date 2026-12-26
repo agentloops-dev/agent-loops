@@ -91,7 +91,7 @@ public enum CoderSetupWords {
     // W2d: a scoped token.
     public static let operateScopes = ["coder:workspaces.operate", "workspace:ssh", "user:read"]
     public static let createScopes = ["coder:workspaces.create", "organization:read", "workspace:ssh", "user:read"]
-    public static let tokenLead = "Make a token with the Coder CLI, with these scopes and a life of 30 days or less. Coder’s token page makes tokens with all of your rights, so do not use it for this."
+    public static let tokenLead = "Make a token with the Coder CLI, with these scopes and a life of 7 days. Coder lets an owner make tokens of at most 7 days unless an admin changes it. Coder’s token page makes tokens with all of your rights, so do not use it for this."
     public static let tokenRun = "Run this in a terminal:"
     public static let tokenField = "Token"
     public static func tokenHelp(_ machine: String) -> String {
@@ -105,7 +105,7 @@ public enum CoderSetupWords {
     public static func tokenCommand(_ method: DaemonAPI.ProviderConnectMethod?, deployment: String, create: Bool) -> String {
         if let command = method?.command, !command.isEmpty { return command }
         let scopes = (create ? createScopes : operateScopes).map { "--scope \($0)" }.joined(separator: " ")
-        return "coder login \(deployment) && coder tokens create --name agent-loops --lifetime 720h \(scopes)"
+        return "coder login \(deployment) && coder tokens create --name dragon-rider --lifetime 168h \(scopes)"
     }
 
     // W2e: a session token.

@@ -25,6 +25,8 @@ test("a refusal says one fix, by the control plane's reason (#9829)", () => {
 test("the token command asks for the least scopes, or the ones to make workspaces", () => {
   assert.match(w.tokenCommand(undefined, "https://c.dev", false), /--scope coder:workspaces\.operate --scope workspace:ssh --scope user:read$/);
   assert.match(w.tokenCommand(undefined, "https://c.dev", true), /--scope coder:workspaces\.create/);
+  // Coder lets an owner make a token of at most 168h by default (#10557).
+  assert.match(w.tokenCommand(undefined, "https://c.dev", false), /coder tokens create --name dragon-rider --lifetime 168h /);
   assert.equal(w.tokenCommand({ method: "token", available: true, command: "coder tokens create x" }, "https://c.dev", false), "coder tokens create x");
   assert.match(w.adminSteps(undefined, "https://c.dev"), /^1\. Start Coder at https:\/\/c\.dev with --oauth2-provider-enable\./);
 });

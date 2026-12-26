@@ -104,6 +104,8 @@ struct CoderSetupWordsTests {
         let made = Words.tokenCommand(nil, deployment: "https://c", create: true)
         #expect(made.contains("--scope coder:workspaces.create"))
         #expect(made.contains("--scope organization:read"))
+        // Coder lets an owner make a token of at most 168h by default (#10557).
+        #expect(made.contains("coder tokens create --name dragon-rider --lifetime 168h "))
     }
 
     @Test("a guided provider is a coder-api one with a Coder connection")
