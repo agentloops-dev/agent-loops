@@ -23,17 +23,6 @@ struct NeedTests {
         #expect(NeedID.report(agent, at) != NeedID.report(agent, at.addingTimeInterval(1)))
     }
 
-    @Test func raisedAtIsUnchangedByARedecide() {
-        let raised = Date(timeIntervalSinceReferenceDate: 500)
-        let need = Need(id: .permission(UUID()), agentID: UUID(), folder: URL(filePath: "/p"),
-                        kind: .permission, raisedAt: raised, headline: .placeholder)
-        let thresholds = AttentionThresholds()
-        _ = Routing.decide(need: need, presences: [:], devices: [], delivery: nil, thresholds: thresholds, now: raised)
-        _ = Routing.decide(need: need, presences: [:], devices: [], delivery: nil, thresholds: thresholds,
-                           now: raised.addingTimeInterval(1000))
-        #expect(need.raisedAt == raised)
-    }
-
     @Test func aHeadlineIsTruncatedBeforeItIsSealedAndNeverBlank() {
         let long = String(repeating: "x", count: 500)
         let cut = Headline(h1: long, h2: "", h3: "   ").truncating(to: 100)

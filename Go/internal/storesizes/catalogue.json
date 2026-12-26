@@ -27,7 +27,7 @@
   {"id": "client.new-session-folder", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 2, "atLimit": "write", "sources": ["Packages/AgentsKit/Sources/AgentsKitCore/Sidebar/ClientDefaults.swift"]},
   {"id": "client.new-session-projects", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 1000, "atLimit": "write", "sources": ["Packages/AgentsKit/Sources/AgentsKitCore/Sidebar/ClientDefaults.swift"]},
   {"id": "client.open-sessions", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 200, "atLimit": "write", "sources": ["Packages/AgentsKit/Sources/AgentsKitCore/Sidebar/SidebarFolds.swift"]},
-  {"id": "client.pinned-machines", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 100, "atLimit": "write", "sources": ["Packages/AgentsKit/Sources/AgentsKitCore/Sidebar/MachinesGroup.swift"]},
+  {"id": "client.pinned-machines", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 100, "atLimit": "write", "sources": ["Packages/AgentsKit/Sources/AgentsKitCore/Sidebar/MachinePins.swift"]},
   {"id": "client.recent-machines", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 5, "atLimit": "write", "sources": ["Packages/AgentsKit/Sources/AgentsKitCore/Sidebar/MachinePickerChoice.swift"]},
   {"id": "client.remote-log", "owner": "client", "scope": "person", "kind": "log", "maxBytes": 524288, "atLimit": "write", "sources": ["Packages/AgentsKit/Sources/AgentsKitCore/Remote/RollingLog.swift"]},
   {"id": "client.shared-inbox", "owner": "client", "scope": "person", "kind": "blob", "maxBytes": 10000000, "maxRecords": 100, "atLimit": "hourly", "sources": ["Packages/AgentsKit/Sources/AgentsKitCore/Widget/SharedInbox.swift"]},

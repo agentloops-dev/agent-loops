@@ -128,9 +128,6 @@ public enum SectionSearch {
         let list = names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " and " + last
         return names.count == 1 ? "\(list) is offline and was not searched." : "\(list) are offline and were not searched."
     }
-
-    /// The help of an "other section" row: what a click does.
-    public static func goHelp(_ section: Section) -> String { "Show \(section.rawValue), with the same search" }
 }
 
 // MARK: The Remote's search (#9243)
@@ -215,7 +212,4 @@ extension SectionSearch {
         default: "The search looked in \(project)."
         }
     }
-
-    /// Work's first load in the search: its lists have not been read yet.
-    public static let workNotRead = "Reading this project's issues and pull requests…"
 }

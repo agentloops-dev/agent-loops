@@ -336,3 +336,18 @@ Added 2026-12-25 (#10528, Shared/UI orphans).
   `restoreAchievement` (Mac batch), and the words only the removed Work views read
   (`WorkWords.onHoldWords`, `onHoldHelp`, `WorkLook.fromDevice`), which
   the core-words batch checks.
+
+Added 2026-12-25 (#10526, AgentsKitCore types that only tests use; `MachineBulkActions` and
+`EarlyFeatures` went with it once #10527 and #10528 removed their callers):
+
+- `Packages/AgentsKit/Sources/AgentsKitCore/Model/EventCatalogue.swift` `EventList`: only
+  `EventCatalogueTests` names it, but those tests read the Go hosts' sources through it to
+  hold the Swift catalogue and the Go list in step. Uncertain, so kept until a run shows
+  the Go list is checked some other way.
+- `Packages/AgentsKit/Sources/AgentsKitCore/Model/Maturity.swift` `EarlyFeature` and
+  `MaturityClient`: no Swift reader since `EarlyFeatures` went (once #10528 removed
+  `MaturityBadge`), but `Go/cmd/wiregen` writes `EarlyFeature.all` into
+  `Maturity.generated.swift`. Generated code; keep them while wiregen makes it.
+- `WorkWords.onHoldWords` and `WorkLook.fromDevice` (named by #10528): live, read by
+  `Shared/UI/Work/WorkItemRow.swift` and `WorkLook.FooterState`. `WorkWords.onHoldHelp` was
+  removed.

@@ -255,9 +255,4 @@ public enum MachineSetupWords {
         guard isReady(setup), let ready = setup.readyAt, now.timeIntervalSince(ready) >= 24 * 3600 else { return nil }
         return "Set up in \(duration(ready.timeIntervalSince(setup.startedAt)))"
     }
-
-    /// Whether the steps have folded into one line (#5357): ready for 24 hours or more.
-    public static func foldedAway(_ setup: DaemonAPI.MachineSetup, now: Date = Date()) -> Bool {
-        foldedLine(setup, now: now) != nil
-    }
 }

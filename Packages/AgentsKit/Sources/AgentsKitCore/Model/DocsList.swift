@@ -308,11 +308,6 @@ public enum DocsList {
         }
     }
 
-    /// The prompt Map it… starts a session with, in the folder whose Docs slot holds the connector.
-    public static func mapItPrompt(_ source: DaemonAPI.DocsSource) -> String {
-        "Map the docs server \(source.name) with the map-a-docs-server skill, so Docs can list and read it."
-    }
-
     /// Every machine's search results, the most matches first, each doc once.
     public static func merged(_ lists: [(host: MachineRef, results: [DaemonAPI.DocsSearchResult])]) -> [Result] {
         var seen = Set<String>()
@@ -347,6 +342,4 @@ public enum DocsList {
     public static func windowAddress(_ ref: String) -> String { "agents://docs/\(ref)" }
 
     public static let noDocsHere = "No machine here reads docs yet. Docs come from a project’s Docs slot, in Project Settings ▸ Tools."
-    public static let noDocs = "No docs. A folder’s Markdown files at its top and under specs/ and docs/ show here."
-    public static let noResults = "No doc has those words."
 }

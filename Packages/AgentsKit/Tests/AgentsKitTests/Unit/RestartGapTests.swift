@@ -36,24 +36,6 @@ struct RestartGapTests {
         #expect(words(3 * 86_400) == "3 days")
     }
 
-    @Test func whatReplaysAndWhatDoesNot() {
-        for name in ["pr.merged", "checks.*", "branch.moved", "system.restarted", "machine.disk_low", "person.back"] {
-            #expect(EventWords.caughtUpAfterRestart(name), "\(name)")
-        }
-        for name in ["agent.finished", "agent.*", "lease.released", "mac.wake", "workflow.completed"] {
-            #expect(!EventWords.caughtUpAfterRestart(name), "\(name)")
-        }
-    }
-
-    @Test func aWaitIsToldOnlyWhatItMayHaveMissed() {
-        let gap = RestartGap(at: at, reason: .crashed, downSince: at.addingTimeInterval(-180))
-        let wait = EventWait(patterns: [EventPattern("agent.finished"), EventPattern("pr.merged")], from: 0, since: at)
-        let notice = EventWords.restartNotice([gap], wait: wait)
-        #expect(notice.contains("Events in that time may be missing: agent.finished. "))
-        #expect(!notice.contains("missing: agent.finished, pr.merged"))
-        #expect(EventWords.restartNotice([], wait: wait).isEmpty)
-    }
-
     @Test func noServerMayRaiseASystemEvent() {
         #expect(EventCatalogue.reservedNouns.contains("system"))
         #expect(!EventCatalogue.isServerEventName("system.restarted"))

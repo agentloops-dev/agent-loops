@@ -99,8 +99,8 @@ struct SessionPaceTests {
         }
     }
 
-    /// A session that starts in a back window's project, and moves through its states and
-    /// its smart groups, is one update of the folder's list and of each group's (#8991).
+    /// A session that starts in a back window's project, and moves through its states, is one
+    /// update of the folder's list (#8991).
     @Test func aBackWindowsListsTakeAStartAndItsStatesInOneUpdate() async {
         let model = AgentsModel()
         model.upsert(working("already here"))
@@ -108,14 +108,9 @@ struct SessionPaceTests {
         let gate = Gate()
         let pace = SessionPace(isLive: false, sleep: { _ in await gate.wait() }) { model.agent($0) }
         let fold = { pace.value("fold") { SidebarFolderFold(key, label: "api", in: model, isOpen: true, readsAgents: false) } }
-        func list(_ row: SidebarSmartRow) -> SidebarSmartList {
-            pace.value(row) { SidebarSmartList(row, in: model, folders: [key], isOpen: true, kept: nil) }
-        }
         #expect(fold().members.count == 1)
-        #expect(list(.working).count == 1)
-        #expect(list(.needsYou).count == 0)
         let told = Told()
-        told.watch { _ = fold(); _ = list(.working); _ = list(.needsYou) }
+        told.watch { _ = fold() }
 
         var new = Agent(runtimeID: "claude", cwd: api, title: "new", state: .starting)
         model.upsert(new)
@@ -134,8 +129,6 @@ struct SessionPaceTests {
         await settle()
         #expect(told.count == 1)
         #expect(fold().members.map(\.id).contains(new.id))
-        #expect(list(.working).members.map(\.id).contains(new.id))
-        #expect(list(.working).count == 2)
     }
 
     /// A session that leaves the model leaves the pace's copies.
@@ -149,33 +142,5 @@ struct SessionPaceTests {
         model.forget([agent.id])
         await settle()
         #expect(pace.held == 0)
-    }
-}
-
-/// A value worked out once for each change, for every window (#8946).
-@MainActor
-@Suite("A derived value")
-struct DerivedTests {
-    @MainActor private final class Draws { var count = 0 }
-
-    @Test func itChangesOnlyWhenTheAnswerChanges() async {
-        let model = AgentsModel()
-        var agent = Agent(runtimeID: "claude", cwd: URL(filePath: "/tmp/work/api"), title: "line 0", state: .running)
-        model.upsert(agent)
-        let running = Derived { model.agents.contains { $0.state == .running } }
-        let told = Draws()
-        withObservationTracking { _ = running.value } onChange: { Task { @MainActor in told.count += 1 } }
-        for line in 1...10 {
-            agent.title = "line \(line)"
-            model.upsert(agent)
-            for _ in 0..<5 { await Task.yield() }
-        }
-        #expect(told.count == 0)
-        #expect(running.value)
-        agent.state = .finished
-        model.upsert(agent)
-        for _ in 0..<5 { await Task.yield() }
-        #expect(!running.value)
-        #expect(told.count == 1)
     }
 }

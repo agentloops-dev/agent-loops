@@ -91,13 +91,4 @@ public enum RowDot: String, Hashable, Sendable, CaseIterable {
         case .online: return needsYou ? .attention : .done
         }
     }
-
-    /// A project's dot on Welcome (#9836): its most urgent session. A ring when its machine is
-    /// offline, yellow when a session needs you, blue when one works, else grey.
-    public static func project(working: Int, needsYou: Int, isOffline: Bool) -> RowDot {
-        if isOffline { return .gone }
-        if needsYou > 0 { return .attention }
-        if working > 0 { return .working }
-        return .idle
-    }
 }

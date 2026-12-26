@@ -64,7 +64,6 @@ let package = Package(
         //   DesignTokensTests      design/tokens.json, Shared/UI/{Paper,StateTint,TypeScale}.swift,
         //                          Packages/CodeText/Sources/CodeText/InkValues.swift, App, Remote
         //   EventCatalogueTests    Go/ (the hosts' sources, less tests and Go/wire)
-        //   FrontMatterEditTests   .agents/workflows, project.yml
         //   LucideIconsTests       design/icons.json, Shared/UI (Icons.xcassets, LucideIcons.swift,
         //                          PaperIcon.swift, WorkingMarks.swift), App/Sources, Remote/Sources
         //   MarkdownBlockTests, MarkdownStreamTests  specs/
