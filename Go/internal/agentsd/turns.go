@@ -612,7 +612,7 @@ func (d *Daemon) newStartedAgent(r *wire.StartRequest, by startedBy, path string
 		StartOptions:      options,
 		AdvertisedOptions: []wire.ConfigOption{}, AvailableCommands: []wire.SlashCommand{},
 		CreatedAt: t, LastActivityAt: t, MadeInRoot: &d.Store.RootID, StartRequestID: r.RequestID,
-		StartedByAgent: by.agent, SandboxOverride: r.Sandbox, AutopilotLane: r.AutopilotLane, AccountID: r.AccountID,
+		StartedByAgent: by.agent, SandboxOverride: r.Sandbox, AccountID: r.AccountID,
 		Auto: pick, ClientPermission: client, PrioritySet: r.Priority,
 	}
 	if id := by.reservedID(); id != nil {

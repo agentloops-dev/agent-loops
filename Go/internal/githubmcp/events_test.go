@@ -1283,7 +1283,7 @@ func TestPRCommentedNarrowsByPR(t *testing.T) {
 // wait narrows by PR.
 func TestPRReviewedRaisesAPersonsReviewAndLeavesOutBots(t *testing.T) {
 	h := newHarness(t)
-	pr := PR{Number: 960, Title: "A new control", Branch: "agents/960-ui", URL: "u960", Author: "alexec-agents[bot]"}
+	pr := PR{Number: 960, Title: "A new control", Branch: "agents/960-ui", URL: "u960", Author: "alexec"}
 	other := PR{Number: 961, URL: "u961"}
 	byPR, anyone := map[string]any{"repo": repo, "pr": 960}, map[string]any{"repo": repo, "pr": 960, "anyone": true}
 	a, b := h.poll("pr.reviewed", byPR, nil), h.poll("pr.reviewed", anyone, nil)
@@ -1299,55 +1299,4 @@ func TestPRReviewedRaisesAPersonsReviewAndLeavesOutBots(t *testing.T) {
 	equal(t, data["pr"].(map[string]any)["branch"], "agents/960-ui", "pr")
 	equal(t, ids(h.poll("pr.reviewed", anyone, b["cursor"])),
 		[]string{"pr.reviewed:" + repo + ":1", "pr.reviewed:" + repo + ":2", "pr.reviewed:" + repo + ":3"}, "anyone")
-}
-
-// #3860: once lanes open PRs as the person's agents' bot, mine still names them.
-func TestMineCountsTheAgentsBotsPRs(t *testing.T) {
-	y := Yours{Login: "alexec"}
-	equal(t, y.ownsPR(&PR{Number: 1, Author: "alexec-agents[bot]"}), true, "REST's bot")
-	equal(t, y.ownsPR(&PR{Number: 1, Author: "alexec-agents"}), true, "GraphQL's bot")
-	equal(t, y.ownsPR(&PR{Number: 1, Author: "alexec"}), true, "the person")
-	equal(t, y.ownsPR(&PR{Number: 1, Author: "alexec[bot]"}), false, "another bot")
-	equal(t, y.ownsPR(&PR{Number: 1, Author: "mallory-agents[bot]"}), false, "someone else's bot")
-}
-
-func TestRepositoryPollsUseInstallationWithoutChangingPersonalPolls(t *testing.T) {
-	h := newHarness(t)
-	bot := newHarness(t)
-	bot.fake.addPR(732, "agents/bot", func(p *fakePR) { p.blocking.HeadSHA = "bot-head" })
-	selected := 0
-	h.events.InstallationGitHub = func(_ context.Context, got string) GitHub {
-		equal(t, got, repo, "installation repository")
-		selected++
-		return bot.fake
-	}
-	args := map[string]any{"repo": repo, "any": true}
-	first := h.poll("pr.blocked", args, nil)
-	bot.fake.edit(732, func(p *fakePR) { p.blocking.Conflict = true })
-	equal(t, len(ids(h.poll("pr.blocked", args, first["cursor"]))), 1, "the installation's PR became blocked")
-	h.poll("pr.blocked", map[string]any{"repo": repo, "mine": true}, nil)
-	h.poll("review.requested", map[string]any{"repo": repo}, nil)
-	equal(t, selected, 2, "only the repository-scoped polls look for an installation")
-}
-
-type installationBlockedError struct {
-	GitHub
-	err error
-}
-
-func (g installationBlockedError) BlockedPRs(context.Context, string) ([]BlockedPR, error) {
-	return nil, g.err
-}
-
-func TestRepositoryPollFallsBackOnInstallationRefusal(t *testing.T) {
-	h := newHarness(t)
-	install := installationBlockedError{GitHub: h.fake, err: &GitHubError{Kind: NotFound}}
-	h.events.InstallationGitHub = func(context.Context, string) GitHub { return install }
-	h.poll("pr.blocked", map[string]any{"repo": repo}, nil)
-
-	install.err = rateLimited(30_000)
-	_, err := h.rpc(map[string]any{"name": "pr.blocked", "arguments": map[string]any{"repo": repo}})
-	if err == nil || err.Code != -32013 {
-		t.Fatalf("installation rate limit should be returned, got %+v", err)
-	}
 }

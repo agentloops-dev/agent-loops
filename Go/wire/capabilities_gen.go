@@ -30,7 +30,6 @@ const CapAutoMachine1 = "auto-machine/1"
 const CapAutoContinuation1 = "auto.continuation/1"
 const CapAutoWeights1 = "auto.weights/1"
 const CapAuto1 = "auto/1"
-const CapAutopilot2 = "autopilot/2"
 const CapBackupsStore1 = "backups.store/1"
 const CapBackups1 = "backups/1"
 const CapBots1 = "bots/1"
@@ -55,8 +54,6 @@ const CapClient1 = "client/1"
 const CapClients1 = "clients/1"
 const CapClone1 = "clone/1"
 const CapConnection1 = "connection/1"
-const CapConnectionsBot1 = "connections.bot/1"
-const CapConnectionsBotkey1 = "connections.botkey/1"
 const CapConnectionsEmail1 = "connections.email/1"
 const CapConnections1 = "connections/1"
 const CapConnectorsGithubPlatform1 = "connectors.github-platform/1"
@@ -397,9 +394,6 @@ var HostCapabilities = pairs([][2]string{
 	{"auto/preview", "auto/1"},
 	{"auto/set", "auto/1"},
 	{"auto/state", "auto/1"},
-	{"autopilot/resume", "autopilot/2"},
-	{"autopilot/set", "autopilot/2"},
-	{"autopilot/status", "autopilot/2"},
 	{"backups/configure", "backups/1"},
 	{"backups/make", "backups/1"},
 	{"backups/restore", "backups/1"},
@@ -426,12 +420,6 @@ var HostCapabilities = pairs([][2]string{
 	{"clientPermissions/state", "client-permissions/1"},
 	{"clients/pairTerminal", "host.terminal-pairing/1"},
 	{"connection/bindDevice", "connection/1"},
-	{"connections/bot", "connections.bot/1"},
-	{"connections/bot/complete", "connections.bot/1"},
-	{"connections/bot/drop", "connections.botkey/1"},
-	{"connections/bot/remove", "connections.bot/1"},
-	{"connections/bot/start", "connections.bot/1"},
-	{"connections/bot/take", "connections.botkey/1"},
 	{"connections/disconnect", "connections/1"},
 	{"connections/githubPlatformComplete", "connectors.github-platform/1"},
 	{"connections/githubPlatformInstall", "connectors.github-platform/1"},
@@ -1071,7 +1059,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"machines/agentsChanges", "machines/1"},
 	{"machines/announce", "machines/1"},
 	{"machines/approveJoin", "hosts.join/1"},
-	{"machines/botKey", "connections.botkey/1"},
 	{"machines/cancelSetup", "machines.aws-setup/1"},
 	{"machines/checkAgain", "machines/1"},
 	{"machines/deleteMachine", "machines/1"},

@@ -22,7 +22,6 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Drive a scratch window by pid with AX](drive-a-scratch-window-by-pid-with-ax.md) — Swift AXUIElement helper by pid presses cards a…
 - [Driving agentsd by hand](driving-agentsd-by-hand.md) — never `env -i` (auth dies), cwd must be a file…
 - [Fake runtime needs a scratch shell](fake-runtime-needs-a-scratch-shell.md) — AGENTS_TEST_SEARCH_PATHS is dead; the host reads AGENTS_TEST_RUNTIMES (launch.sh default, #8289); check runtimes/list
-- [Autopilot walks start real Claude](autopilot-walk-starts-real-claude.md) — the host prefers its own Claude in cache/tools; since #8289 launch.sh gives fakes only unless --real-runtimes
 - [The suite is broadly flaky under load](flaky-stop-before-pickup-test.md) — many tests, not two; compare six full runs on b…
 - [Full autonomy goal](full-autonomy-goal.md) — Alex 2026-11-07: every human step becomes an automation; file it under the autonomy epic
 - [Grok cannot ask over ACP](grok-question-goes-to-needs-answer.md) — its question tool is a TUI card with no ACP cha…
@@ -95,7 +94,7 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Held calls and Mac sleep](held-calls-and-mac-sleep.md) — a call open over a sleep ends in the client's timeout; match timeouts to `pmset -g log` first (#6310)
 - [Periphery removed](periphery-removed.md) — Alex 2026-11-21 (#6526): no Swift dead-code gate; it cost ~8.5 min warm per swift-lint run and a 2.6 GB cache
 - [@AppStorage hears no key with a dot](appstorage-key-with-a-dot.md) — KVO reads a dot as a key path: a mirrored display key a view reads must have none (#6254, flag:<name>)
-- [Fix main root-cause handoff](fix-main-root-cause-handoff.md) — file a priority bug, start no lane; Autopilot or a person starts it
+- [Fix main root-cause handoff](fix-main-root-cause-handoff.md) — file a priority bug, start no lane; a person starts it
 - [No changed HOME for agentsd on a Mac](no-changed-home-for-agentsd-on-a-mac.md) — #6890: "Keychain Not Found" dialogs that stay; a pool-machine walk needs Linux
 - [Scratch server host on the Mac](scratch-server-host-on-the-mac.md) — a second agentsd as a server by a Go overlay; a fake HOME alone raises a Keychain dialog
 - [Second scratch host by a second root](second-scratch-host-by-a-second-root.md) — an online second machine for a walk: agentsd on its own root, real HOME, --control-code + --host-name; set-up records are store files (#7558)
@@ -112,7 +111,7 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [No feature flags](no-feature-flags.md) — Alex 2026-12-20: thin slices on for everyone, no flag, no design gates
 - [Walk reads slow list sweeps](walk-reads-slow-list-sweeps.md) — each AX read (find/tree/press/sweep TEXT) makes SwiftUI List scrolls slower; sweep with no TEXT on a fresh launch (#10079)
 - [Lock join cards are in the main window](lock-join-cards-are-in-the-main-window.md) — at the top of the main window's sidebar; press the folded browser line, Compare Digits, Approve; flags via preferences/set
-- [No epics, no leads](no-epics-no-leads.md) — Alex 2026-12-21: Autopilot starts a lane per issue in forge/next order, label filter; #10151–#10155
+- [No epics, no leads](no-epics-no-leads.md) — Alex 2026-12-21: no epics, no leads; #10151–#10155. Autopilot was removed 2026-12-26 (#10645)
 - [10355-no-kafka-disk-event-transport](10355-no-kafka-disk-event-transport.md) — Alex 2026-12-23: no real Kafka; project events use a disk log in the control plane store
 - [Agents sign up, never ask for credentials](agents-sign-up-never-ask-for-credentials.md) — Alex 2026-12-23: own accounts via agentloops@fastmail.com; only SMS, passkey, root MFA go to Alex (#10356)
 - [Platform connector tests: two parts](platform-connector-tests-two-parts.md) — Alex 2026-12-25 (#10531): local first (scratch app + plane, tunnel, test App and repo), then production on control.agentloops.dev; results per part on the issue

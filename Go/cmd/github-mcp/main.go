@@ -26,7 +26,6 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/apicalls"
 	"github.com/agentloops-dev/agent-loops/Go/internal/buildinfo"
@@ -65,35 +64,17 @@ func serve(toolsets string, readOnly bool) error {
 			sets = append(sets, s)
 		}
 	}
-	// The official toolsets post as the person's bot when it is installed on this folder's
-	// owner (#3858). Views and person-only tools keep the user token.
-	identity := githubmcp.NewIdentity(token, githubmcp.GitRepo())
 	upstream, issueReader, err := githubmcp.NewUpstreamWithIssueReader(ctx, githubmcp.UpstreamConfig{
-		Version: buildinfo.Version, Token: identity.Token, Toolsets: sets, ReadOnly: readOnly, Logger: logger,
-		Bot: identity.Bot, Meter: meter,
+		Version: buildinfo.Version, Token: token, Toolsets: sets, ReadOnly: readOnly, Logger: logger,
+		Meter: meter,
 	})
 	if err != nil {
 		return err
 	}
-	// A host with only the bot (a Linux host that never signed the person in, #8238) has no
-	// user token: the views and the events then use the bot's installation token, as the
-	// official toolsets do, and never ask GitHub with an empty one.
-	viewToken := githubmcp.UserOrBot(token, identity.Token)
-	gh := githubmcp.NewRealGitHub(os.Getenv("GITHUB_MCP_API_URL"), viewToken, githubmcp.GitRepo(), issueReader)
+	gh := githubmcp.NewRealGitHub(os.Getenv("GITHUB_MCP_API_URL"), token, githubmcp.GitRepo(), issueReader)
 	meter.Client(gh.Client)
 	githubmcp.AddViews(upstream, gh, os.Getenv(githubmcp.HostedEnv) == "1")
-	bot := githubmcp.NewRealGitHub(os.Getenv("GITHUB_MCP_API_URL"), func() string {
-		ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-		defer cancel()
-		return identity.InstallationToken(ctx, "")
-	}, gh.Repo)
-	meter.Client(bot.Client)
-	events := &githubmcp.Events{GitHub: gh, InstallationGitHub: func(ctx context.Context, repo string) githubmcp.GitHub {
-		if identity.InstallationToken(ctx, repo) == "" {
-			return nil
-		}
-		return bot
-	}}
+	events := &githubmcp.Events{GitHub: gh}
 	front := githubmcp.NewFront(buildinfo.Version, events, upstream)
 	// A signal ends it at once: the front would otherwise wait on stdin.
 	go func() {

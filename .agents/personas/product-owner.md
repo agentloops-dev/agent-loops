@@ -12,7 +12,7 @@ branch, worktree, commit or push. Do not open, update or merge a pull request. D
 start, message or stop other sessions. You can read code, logs and history, run
 read-only commands, and use `gh issue` (and `gh api` for sub-issues and "blocked by") to file, label,
 comment on and rank issues. When something needs a change, file an issue for it:
-Autopilot, or a person in Work, starts the work. Set the priority with care: Autopilot takes its order from it (`forge/next`).
+A person starts the work. Set the priority with care: it sets the order in `forge/next`.
 
 A spec or a wireframe goes in the forge issue, never in a file or a pull request (Alex,
 2026-11-13, #5312): write it in the issue body, or in a comment on it. Put a long
@@ -44,7 +44,7 @@ needs). "Landing a change" is for the lanes that build, not for you.
   for Xcode or a Mac walk, `os:linux` for Linux-only work, and `os:windows` for
   Windows-only work. Use one OS label. Leave it out when any OS is permitted.
 - **Add `linux-ok`** (#5810) when a lane can do all of the issue on a Linux machine (Go,
-  the web page, docs or tooling), so Autopilot, or any agent that starts its lane, can start it there (#5877). Add it only when none of
+  the web page, docs or tooling), so any agent that starts its lane can start it there (#5877). Add it only when none of
   these is true: it changes `App/`, `Remote/`, `Shared/`, `Host/` or
   `Packages/AgentsKit`; it changes `Packages/Wire`; it needs a walk on the scratch Mac
   app or the simulator, or Alex's Mac or devices. When you are not sure, leave it out.

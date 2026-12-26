@@ -17,8 +17,7 @@ import (
 // gives its median, P90 and the share of merged PRs that waited, and time/history its
 // median for Reports ▸ Time.
 //
-// A person's answer is one not by a bot (an author that ends in [bot], as the agents' bot,
-// alexec-agents[bot]) and not a comment that starts with <!-- agent -->, which an agent
+// A person's answer is one not by a bot (an author that ends in [bot]) and not a comment that starts with <!-- agent -->, which an agent
 // posting as the person writes (AGENTS.md, "Who an agent posts as"). The events already leave
 // both out unless a subscription asked for anyone's; this holds for those too.
 //
