@@ -4,17 +4,6 @@ import SwiftUI
 /// What the Work views (#3119, #3130) ask of the app that draws them: the Mac's `AppModel` and
 /// the Remote's `RemoteModel` (#3256). Each reaches the machines its own way: the Mac through the
 /// control plane's hosts, the phone through its home host and the others it has a link to.
-/// A place outside Work that a fix on Work ▸ Next opens (#8278).
-enum WorkOutside: Equatable, Sendable {
-    /// Project Settings ▸ Policy of the folder's project: how many sessions may run and stay (#8907).
-    case limits(FolderKey)
-    /// Project Settings ▸ Autopilot of the folder's project.
-    /// The machine's page: what uses it now.
-    case machine(MachineRef)
-    /// Another project's item (#8763): that project's window, by one of its folders, at the place.
-    case projectWindow(FolderKey, WorkPlace)
-}
-
 @MainActor
 protocol WorkModel: AnyObject, Sendable {
     /// Work's places: the list or the item's page open, and the ones before and after it.
@@ -36,8 +25,6 @@ protocol WorkModel: AnyObject, Sendable {
     var deploysMachines: [(id: MachineRef, name: String)] { get }
     /// The person's projects (#3283), for Work's Project filter: Mac + web, so the Remote has none.
     var workProjects: [WorkList.Project] { get }
-    /// Projects that can open a blocker from Work Next.
-    var workLinkProjects: [WorkList.Project] { get }
     /// Every machine's live folders, as this app knows them: Work's lists read again when they change (#6152).
     var workFolders: [FolderKey] { get }
     /// The machines that keep links, the home one first.
@@ -59,9 +46,6 @@ protocol WorkModel: AnyObject, Sendable {
                                              returning: R.Type) async throws -> R?
     /// A page of the lineage nodes of a kind, from the control plane; nil with none.
     func reportNodes(_ query: DaemonAPI.ReportNodesQuery) async throws -> DaemonAPI.ReportNodes?
-    /// Goes up on each new issue, pull request or Autopilot event this app hears (#9468): Next and
-    /// Next reads again. 0 where the app hears none.
-    var workChanges: Int { get }
     /// What a node is linked to, `depth` links away (1 to 4).
     func lineageWalk(_ node: DaemonAPI.LineageNode, depth: Int, on host: MachineRef) async throws -> DaemonAPI.LineageGraph
     func lineageCost(_ node: DaemonAPI.LineageNode, on host: MachineRef) async -> DaemonAPI.LineageCostRollup?
@@ -80,9 +64,6 @@ protocol WorkModel: AnyObject, Sendable {
     /// Ask Settings to show Connectors (#4393), for a forge whose credential was refused; false
     /// where the app has no such pane, and the list offers only Try again.
     func askWorkConnectors() -> Bool
-    /// Open a place outside Work that a fix on Work ▸ Next goes to (#8278): Project Settings at
-    /// the limits or Autopilot, or a machine's page. False where the app has none (the Remote).
-    func openOutside(_ place: WorkOutside) -> Bool
     /// This device's copy (#4930): Work's last answers, drawn before the host answers; nil
     /// where the app keeps none.
     var workCopy: LocalCopy? { get }
@@ -112,9 +93,7 @@ extension WorkModel {
     var isOwnWindow: Bool { false }
     var isProjectWindow: Bool { false }
     var workProjects: [WorkList.Project] { [] }
-    var workLinkProjects: [WorkList.Project] { workProjects }
     func askWorkConnectors() -> Bool { false }
-    func openOutside(_ place: WorkOutside) -> Bool { false }
     var workCopy: LocalCopy? { nil }
     var workCache: (any WorkCaching)? { nil }
     var workSaves: WorkSaves? { nil }
@@ -195,7 +174,6 @@ extension WorkModel {
     }
 
     var deploysMachines: [(id: MachineRef, name: String)] { [] }
-    var workChanges: Int { 0 }
 
     /// The boards of every machine's folders' projects (#3282), each once, by url, the first
     /// name kept; none from a machine that cannot be read. With a control plane, every machine's in

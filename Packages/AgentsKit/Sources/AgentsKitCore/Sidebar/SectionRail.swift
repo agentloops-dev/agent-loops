@@ -176,10 +176,10 @@ public enum SectionRail {
     }
 }
 
-/// Work's list in the rail (#8558): three groups, each a row per page.
+/// Work's list in the rail (#8558): two groups, each a row per page. Plan, whose one row was
+/// Next, went with Autopilot (#10647).
 public enum WorkSectionList {
     public enum Group: String, CaseIterable, Sendable {
-        case plan = "Plan"
         case forge = "Forge"
         case team = "Team"
     }
@@ -210,8 +210,6 @@ public enum WorkSectionList {
     /// The rows of each group, in order. The Dashboard is not in Team: it is being removed (#8894).
     public static func rows(_ group: Group) -> [Row] {
         switch group {
-        case .plan:
-            [.list(.next)]
         case .forge:
             [.list(.issue), .list(.pr), .list(.release), .list(.deploy)]
         case .team:

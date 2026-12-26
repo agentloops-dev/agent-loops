@@ -9,12 +9,11 @@ public enum WorkList {
     public enum Kind: String, CaseIterable, Identifiable, Sendable, Hashable, Codable {
         /// Deploys (#5270) is every component in every environment (`WorkDeploys`), Mac + web; its
         /// raw value is lineage's deploy kind, but a deploy node opens no Work page.
-        /// Next (#8211) follows Issues, as the web page's Work group does, and Autopilot
-        /// activity (#8276) follows Next. Timeline (#10003), Goals and Lanes were removed.
-        case issue, next, pr, release, deploy
+        /// Timeline (#10003), Goals, Lanes and Next (Autopilot's page, #10647) were removed.
+        case issue, pr, release, deploy
 
-        /// The kind a word names. "timeline", "goals" and "lanes", Work's words before they were removed
-        /// (#10003), name Issues, so a saved place, a window or a link from an older build opens a page
+        /// The kind a word names. "timeline", "goals", "lanes" and "next", Work's words before they were
+        /// removed (#10003, #10647), name Issues, so a saved place, a window or a link from an older build opens a page
         /// that is there.
         public init?(rawValue: String) {
             if Self.removed.contains(rawValue) {
@@ -25,8 +24,9 @@ public enum WorkList {
             self = kind
         }
 
-        /// The words of Work's lists that were removed: Timeline (#10003), Goals and Lanes (#10059).
-        public static let removed: Set<String> = ["timeline", "goals", "lanes"]
+        /// The words of Work's lists that were removed: Timeline (#10003), Goals and Lanes (#10059),
+        /// Next (#10647).
+        public static let removed: Set<String> = ["timeline", "goals", "lanes", "next"]
 
         public var id: Self { self }
 
@@ -36,7 +36,6 @@ public enum WorkList {
             case .pr: "Pull requests"
             case .release: "Releases"
             case .deploy: "Deploys"
-            case .next: "Autopilot"
             }
         }
 
@@ -709,7 +708,7 @@ public enum WorkList {
     /// The Work list a node's page is in: an issue, a PR or a release; nil for any other.
     public static func kind(of node: DaemonAPI.LineageNode) -> Kind? {
         Kind(rawValue: node.kind).flatMap {
-            $0 == .deploy || $0 == .next ? nil : $0
+            $0 == .deploy ? nil : $0
         }
     }
 

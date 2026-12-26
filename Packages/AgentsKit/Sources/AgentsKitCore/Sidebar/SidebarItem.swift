@@ -51,7 +51,6 @@ public enum SidebarItem: Hashable, Sendable {
     case resources
     /// What happened, and what came of it (042), under **Status** (#3998).
     case events
-    case autopilotStatus
     case projectConnectorsStatus
     case personalConnectorsStatus
     /// Each runtime and where its allowance stands (065). Status, not a control, so it

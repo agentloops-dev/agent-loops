@@ -645,7 +645,7 @@ final class AppModel {
                 machinePage = host
             case .allMachines:
                 showsMachines = true
-            case .autopilotStatus, .projectConnectorsStatus, .personalConnectorsStatus, .projectArtifact, .allWorkflows, .allArtifacts, .needsYouPage:
+            case .projectConnectorsStatus, .personalConnectorsStatus, .projectArtifact, .allWorkflows, .allArtifacts, .needsYouPage:
                 break
             case .card:
                 // A Needs you card (#8951) is picked to take a key; it opens no page.
@@ -868,9 +868,6 @@ final class AppModel {
     /// What the main window picks when it opens (#8735): a notification clicked while the
     /// window was closed, waiting for the window's state.
     @ObservationIgnored var mainWindowPickAsked: SidebarItem?
-    /// Work's place a project's window shows when it opens (#8763): another project's link
-    /// clicked while the window was closed.
-    @ObservationIgnored var projectWindowWork: [ProjectWindowKey: WorkPlace] = [:]
     /// Whether the connection is kept by the model rather than by the main window (#8733):
     /// every window can close and the app stays connected.
     @ObservationIgnored private var connectionKept = false
@@ -5582,22 +5579,8 @@ struct FolderGoneAsk: Identifiable, Equatable {
 
 /// Work (#3119) is drawn by `Shared/UI/Work`, for the window and the Remote (#3256).
 extension AppModel: WorkModel {
-    /// This Mac's daemon's issue, pull request and Autopilot events (#9468).
-    var workChanges: Int { work.workChanges }
-
     func askWorkConnectors() -> Bool {
         settingsPaneAsked = .connectors
-        return true
-    }
-
-    /// A fix on Work ▸ Next (#8278): a machine's page here, or Project Settings over the main
-    /// window, which takes `projectSettingsAsked`.
-    func openOutside(_ place: WorkOutside) -> Bool {
-        switch place {
-        case let .machine(host): machinePage = host
-        case let .limits(key): projectSettingsAsked = ProjectSettingsAsk(folder: key, pane: .policy)
-        case let .projectWindow(key, place): return showWork(place, inProjectOf: key)
-        }
         return true
     }
 }

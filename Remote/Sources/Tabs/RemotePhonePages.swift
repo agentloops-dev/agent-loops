@@ -88,7 +88,6 @@ struct RemotePagesList: View {
                                        tint: tally?.isLow == true ? .warning : .failure)
         case .events:
             PhoneRow(title: StatusSection.events, icon: "list.bullet.rectangle")
-        case .autopilotStatus: PhoneRow(title: StatusSection.autopilot, icon: "clock.arrow.circlepath")
         case .projectConnectorsStatus: PhoneRow(title: StatusSection.connectors, icon: "bolt.horizontal.circle")
         case .personalConnectorsStatus: PhoneRow(title: WelcomeRail.yourConnectors, icon: "bolt.horizontal.circle")
         case .secretsStatus, .accountsStatus, .environmentStatus:

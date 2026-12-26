@@ -56,7 +56,6 @@ extension RemoteModel {
 
     func pickProject(_ key: ProjectWindowKey) {
         guard pickedProject != key else { return }
-        workProjectReturn = nil
         pickedProject = key
         // A scene's own project (#9521) is the scene's: the last pick kept is the device's model's.
         guard ownsDevice else { return }
