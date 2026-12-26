@@ -97,7 +97,7 @@ struct AllProjectsWindow: View {
     /// A workflow's page, opened from a row of Workflows (#10015).
     @State private var workflow: MainWindowWorkflowsPage.Opened?
     /// Work's tab (#10012), kept with the window and across filters.
-    @SceneStorage("allProjectsWindow.workTab") private var workTab = WorkList.Kind.next
+    @SceneStorage("allProjectsWindow.workTab") private var workTab = WorkList.Kind.issue
     /// Reports' tab (#10016), kept with the window and across filters.
     @SceneStorage("allProjectsWindow.reportsTab") private var reportsTab = MainWindowReports.Tab.cost
     /// The picked session's own page of its transcript, as a session's own window has.
@@ -285,8 +285,6 @@ struct AllProjectsWindow: View {
             projectFilter = filter
         }
         model.openWindowState(windowState)
-        // Another project's link, while it was closed (#8763).
-        if let locked, let asked = model.projectWindowWork.removeValue(forKey: locked) { windowState.showWork(asked) }
         model.keepWindowOpeners(openWindow)
         settleFilter()
         // Opened with no other window, it is what connects (#8733).
@@ -659,7 +657,7 @@ private struct AllProjectsSidebarList: View {
             // Work's lists are its sub-entries (#10012, #10399); a click on Work folds it (#10521).
             pageRow(MainWindowWork.title, icon: "list.number", tag: nil,
                     subEntries: MainWindowWork.tabs.map { SidebarSubEntry(id: $0.rawValue, title: MainWindowWork.tabTitle($0)) },
-                    shown: { pick == .work(WorkList.Kind(rawValue: $0.id) ?? .next) }) { entry in
+                    shown: { pick == .work(WorkList.Kind(rawValue: $0.id) ?? .issue) }) { entry in
                 if let kind = WorkList.Kind(rawValue: entry.id) { pick = .work(kind) }
             }
             // Every project's connectors on the list page pattern (#10014); no sub-entries (#10400).

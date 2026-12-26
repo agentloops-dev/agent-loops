@@ -1,24 +1,18 @@
 import Foundation
 
-/// Status (#8774, epic #8769): a project's window has the project's group (Autopilot,
-/// Connectors, Events); Welcome has the App-wide group (Runtimes and allowances, Secrets,
+/// Status (#8774, epic #8769): a project's window has the project's group (Connectors,
+/// Events); Welcome has the App-wide group (Runtimes and allowances, Secrets,
 /// Accounts, Environment, Your connectors), with the daily limit for all projects as the first
 /// card of Runtimes and allowances. The Status dot is on Welcome: a runtime that does not work,
 /// a low allowance, or the daily limit, with its reason on a row in words.
 public enum StatusSection {
     /// The project group's rows, in order.
-    public static let autopilot = "Autopilot"
     public static let connectors = "Connectors"
     public static let events = "Events"
-    public static let projectPages = [autopilot, connectors, events]
+    public static let projectPages = [connectors, events]
 
     /// The App-wide group's first row and its page's title.
     public static let runtimes = "Runtimes and allowances"
-
-    /// The Autopilot row's grey line: "On, all work", "On, High and above", "Off"; nil until read.
-    public static func autopilotWords(_ mode: DaemonAPI.AutopilotMode?) -> String? {
-        mode.map(AutopilotWords.title(of:))
-    }
 
     /// The Connectors row's grey line: "3 connectors, 1 not answering", or "No connectors yet".
     public static func connectorWords(_ tally: String?) -> String { tally ?? "No connectors yet" }

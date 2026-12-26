@@ -16,10 +16,8 @@ extension WorkModelForwarding {
     var boardMachines: [(id: MachineRef, name: String)] { workBase.boardMachines }
     var deploysMachines: [(id: MachineRef, name: String)] { workBase.deploysMachines }
     var workProjects: [WorkList.Project] { workBase.workProjects }
-    var workLinkProjects: [WorkList.Project] { workBase.workLinkProjects }
     var workFolders: [FolderKey] { workBase.workFolders }
     var lineageMachines: [(id: MachineRef, name: String)] { workBase.lineageMachines }
-    var workChanges: Int { workBase.workChanges }
     var workAgents: [Agent] { workBase.workAgents }
     var workCopy: LocalCopy? { workBase.workCopy }
     var workCache: (any WorkCaching)? { workBase.workCache }
@@ -28,7 +26,6 @@ extension WorkModelForwarding {
     func openWorkSession(_ id: UUID) { workBase.openWorkSession(id) }
     func offerStart(_ start: AppViewStart, in key: FolderKey) -> String? { workBase.offerStart(start, in: key) }
     func askWorkConnectors() -> Bool { workBase.askWorkConnectors() }
-    func openOutside(_ place: WorkOutside) -> Bool { workBase.openOutside(place) }
     func forgeWrites(on host: MachineRef) -> Bool { workBase.forgeWrites(on: host) }
     func readsImageHosts(on host: MachineRef) -> Bool { workBase.readsImageHosts(on: host) }
     func workSessionTitle(_ id: UUID) -> String? { workBase.workSessionTitle(id) }

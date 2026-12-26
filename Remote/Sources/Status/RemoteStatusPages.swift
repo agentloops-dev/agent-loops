@@ -15,65 +15,6 @@ extension RemoteModel {
     }
 }
 
-struct RemoteAutopilotStatus: View {
-    @Environment(RemoteModel.self) private var model
-    @State private var status: DaemonAPI.AutopilotStatus?
-    @State private var readAt: Date?
-    @State private var reading = false
-    @State private var failed = false
-
-    var body: some View {
-        List {
-            if model.isConnected, model.shownProjectFolder != nil, status == nil, !failed {
-                PageFirstLoad(.rows, reading: "Reading Autopilot…")
-            } else if reading {
-                PageUpdating()
-            } else if failed, model.isConnected {
-                PaneBanner(tone: .failure, "Could not read Autopilot.") {
-                    Button("Try Again") { Task { await reload() } }.buttonStyle(.paper)
-                }
-            }
-            if let readAt, !model.isStale { LastUpdateText(read: readAt) }
-            if let status {
-                Section {
-                    Text(StatusSection.autopilotWords(status.mode) ?? "")
-                    if status.rows.isEmpty {
-                        PageEmpty("No work yet", icon: "clock.arrow.circlepath",
-                                  line: "Autopilot's work in this project shows here.")
-                    }
-                    ForEach(status.rows, id: \.ref) { row in
-                        PaperRow(row.ref, detail: row.reason.isEmpty ? row.state.rawValue.capitalized : row.reason,
-                                 icon: "clock.arrow.circlepath", time: nil)
-                    }
-                }
-            } else if model.shownProjectFolder == nil {
-                ContentUnavailableView("No project", icon: "folder")
-            }
-        }
-        .phoneList()
-        .navigationTitle(StatusSection.autopilot)
-        .navigationBarTitleDisplayMode(.inline)
-        .task(id: model.isConnected) { await reload() }
-        .refreshable { await reload() }
-    }
-
-    private func reload() async {
-        guard model.isConnected, !reading, let folder = model.shownProjectFolder else { return }
-        reading = true
-        defer { reading = false }
-        do {
-            status = try await model.statusRead(DaemonAPI.Method.autopilotStatus,
-                                                DaemonAPI.AutopilotRequest(folder: folder.folder),
-                                                project: model.shownProject, on: folder.host,
-                                                returning: DaemonAPI.AutopilotStatus.self)
-            readAt = Date()
-            failed = false
-        } catch {
-            if !Task.isCancelled { failed = true }
-        }
-    }
-}
-
 struct RemoteStatusConnectors: View {
     @Environment(RemoteModel.self) private var model
     let personal: Bool

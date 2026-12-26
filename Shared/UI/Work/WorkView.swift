@@ -22,9 +22,6 @@ struct WorkView: View {
                 WorkItemPage(model: model, place: place).id(place)
             } else if place.kind == .deploy {
                 WorkDeploysPane(model: model, state: model.workLists.deploys)
-            } else if place.kind == .next {
-                // Not a forge list: the subscript would read `reports/nodes` of kind `next` (#8211).
-                WorkNextPage(model: model)
             } else {
                 WorkListPane(model: model, kind: place.kind, list: model.workLists[place.kind]).id(place.kind)
             }
@@ -59,7 +56,6 @@ struct WorkView: View {
     private static func title(_ place: WorkPlace) -> String {
         #if os(iOS)
         if let ref = place.ref { return WorkList.shortRef(ref) }
-        if place.kind == .next { return "Next" }
         #endif
         return place.kind.title
     }
@@ -92,7 +88,6 @@ extension WorkList.Kind {
         case .pr: "arrow.triangle.pull"
         case .release: "shippingbox"
         case .deploy: "server.rack"
-        case .next: "list.number"
         }
     }
 
@@ -106,7 +101,6 @@ extension WorkList.Kind {
         case .pr: "Every pull request in \(repos), and what agents spent on each"
         case .release: "The releases lineage knows, and what went into each"
         case .deploy: "Every component in every environment: what is live, since when, and what goes next"
-        case .next: "The ready issues Autopilot works on, in the order it starts them, and why each one waits"
         }
     }
 }

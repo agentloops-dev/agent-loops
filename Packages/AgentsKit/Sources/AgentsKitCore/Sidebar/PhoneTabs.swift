@@ -80,7 +80,7 @@ public enum PhoneTabs {
         case page(SidebarItem)
     }
 
-    public static let projectStatusPages: [SidebarItem] = [.autopilotStatus, .projectConnectorsStatus, .events]
+    public static let projectStatusPages: [SidebarItem] = [.projectConnectorsStatus, .events]
     public static let appStatusPages: [SidebarItem] = [
         .runtimes, .secretsStatus, .accountsStatus, .environmentStatus, .personalConnectorsStatus,
     ]

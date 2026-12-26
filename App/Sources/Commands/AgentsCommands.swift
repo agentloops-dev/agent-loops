@@ -137,7 +137,7 @@ struct AgentsCommands: Commands {
 
     /// The sidebar's pages, in its order (#10019): ⌘1 to ⌘8, Needs you first (#10430).
     private var pages: [(title: String, item: SidebarItem)] {
-        [(MainWindowNeedsYou.title, .needsYouPage), (MessagesList.title, .messages), (MainWindowWork.title, .work(.next)),
+        [(MainWindowNeedsYou.title, .needsYouPage), (MessagesList.title, .messages), (MainWindowWork.title, .work(.issue)),
          (MainWindowConnectors.title, .projectConnectorsStatus), (MainWindowWorkflows.title, .allWorkflows),
          ("Machines", .allMachines), (MainWindowReports.title, .spending), (MainWindowArtifactsPage.title, .allArtifacts)]
     }

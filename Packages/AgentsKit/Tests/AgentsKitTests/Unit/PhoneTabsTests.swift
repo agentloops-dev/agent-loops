@@ -62,7 +62,7 @@ struct PhoneTabsTests {
     }
 
     @Test func statusSeparatesProjectPagesFromAppWidePages() {
-        #expect(PhoneTabs.projectStatusPages == [.autopilotStatus, .projectConnectorsStatus, .events])
+        #expect(PhoneTabs.projectStatusPages == [.projectConnectorsStatus, .events])
         #expect(PhoneTabs.appStatusPages == [
             .runtimes, .secretsStatus, .accountsStatus, .environmentStatus, .personalConnectorsStatus,
         ])
@@ -86,9 +86,8 @@ struct PhoneTabsTests {
         #expect(PhoneTabs.open(.folderMCPServers(harbor)) == nil)
     }
 
-    @Test func workOpensEveryPlanForgeAndTeamPage() {
+    @Test func workOpensEveryForgeAndTeamPage() {
         #expect(PhoneTabs.workRows == [
-            .list(.next),
             .list(.issue), .list(.pr), .list(.release), .list(.deploy), .messages, .docs,
         ])
         for row in PhoneTabs.workRows {
