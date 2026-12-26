@@ -34,10 +34,9 @@ func (d *Daemon) appClient() *connections.AppClient {
 
 func (d *Daemon) registerGitHubApp() {
 	d.registerGitHubPlatformTools()
-	d.goJob("forget the github bot", d.forgetGitHubBot)
 }
 
-// forgetGitHubBot deletes what an earlier build kept of the person's bot (#10643): its key in the
+// forgetGitHubBot deletes, once as the connection clock starts, what an earlier build kept of the person's bot (#10643): its key in the
 // connection store and the list of the machines that held a copy. Nothing else reads them.
 func (d *Daemon) forgetGitHubBot() {
 	if d.Store.Loc.Root != "" {

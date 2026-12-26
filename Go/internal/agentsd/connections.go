@@ -1067,6 +1067,7 @@ func (d *Daemon) StartConnections() {
 }
 
 func (d *Daemon) connectionClock() {
+	d.forgetGitHubBot()
 	d.renewConnections()
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
