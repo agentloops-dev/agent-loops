@@ -64,7 +64,8 @@ struct RemoteSessionRows: View {
                 groupHeader(SessionsRailList.pinnedTitle)
                 section(pinned, in: .smart(.pinned), places: places, title: SessionsRailList.pinnedTitle)
             }
-            if !folders.isEmpty || !cards.isEmpty {
+            // Grouped, the group headers stand alone; the first holds the Group by icon (#10510).
+            if grouping.grouping == .none, !folders.isEmpty || !cards.isEmpty {
                 recentHeader
             }
             // What waits that is not a session: a device's ask stays a card; a request, an
@@ -155,7 +156,12 @@ struct RemoteSessionRows: View {
             ForEach(made) { group in
                 let key = title + "/" + group.id
                 let open = Binding(get: { grouping.isOpen(key) }, set: { grouping.set(key, open: $0) })
-                PaperGroupHeader(group.title, kind: .folder, isExpanded: open, count: group.count)
+                HStack(spacing: Paper.Space.s) {
+                    PaperGroupHeader(group.title, kind: .folder, isExpanded: open, count: group.count)
+                    if part != .needsYou, title == SessionsRailList.recentTitle, group.id == made.first?.id {
+                        recentAccessory
+                    }
+                }
                     .listRowInsets(EdgeInsets())
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
