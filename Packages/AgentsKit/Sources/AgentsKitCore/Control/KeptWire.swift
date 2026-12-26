@@ -2,17 +2,8 @@ import Foundation
 
 /// Kept requests (#691 US3, research R9): a prompt or an agent start for a host whose
 /// workspace is stopped, held by the control plane, which starts the workspace and delivers
-/// the request once the host connects.
-///
-/// The router doesn't know about providers or the store. It asks this, for a request it
-/// would otherwise refuse as offline, and tells it when a host attaches.
-public protocol KeptHandling: Sendable {
-    /// A prompt or an agent start for a host that can't take it now. The error to answer
-    /// with: `kept` when it was kept, another refusal, or nil to refuse it as today.
-    func keep(host: MachineRef, method: String, params: JSONValue?, from caller: ControlRouter.Caller) async -> JSONRPCError?
-    /// A host's uplink is up: what was kept for it goes now, in order.
-    func attached(_ host: MachineRef) async
-}
+/// the request once the host connects. The Go control plane keeps them (#1314); these are
+/// the wire words clients use.
 
 public extension DaemonAPI.Method {
     /// The only requests that are kept, and so the only ones that start a workspace

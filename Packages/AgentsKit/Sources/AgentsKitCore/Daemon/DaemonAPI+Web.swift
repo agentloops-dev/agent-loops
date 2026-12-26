@@ -938,7 +938,7 @@ public extension DaemonAPI {
                     kind: .hostNotification),
                 Row(Notification.pagesChanged, params: PagesChangedNotification.self, result: Empty.self,
                     kind: .hostNotification),
-                // An ad-hoc dictionary from ControlRouter.described: a `ControlMachine`'s state, and
+                // An ad-hoc dictionary from the Go router (Go/internal/controlplane): a `ControlMachine`'s state, and
                 // its `workspace` (#691) when it is linked.
                 Row(Notification.controlHostChanged, params: JSONValue.self, result: Empty.self, kind: .controlNotification),
                 Row(Notification.controlClientChanged, params: JSONValue.self, result: Empty.self, kind: .controlNotification),

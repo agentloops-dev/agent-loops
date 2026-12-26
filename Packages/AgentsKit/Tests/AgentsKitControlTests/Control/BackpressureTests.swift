@@ -30,16 +30,6 @@ struct BackpressureTests {
         #expect(throws: (any Error).self) { try ControlWire.readHost(#"{"f":[0,1],"m":{}}"#) }
     }
 
-    @Test func answeredIDReadsOnlyTheTopLevel() {
-        #expect(ControlRouter.answeredID(#"{"id":7,"jsonrpc":"2.0","result":{"id":9}}"#) == .number(7))
-        #expect(ControlRouter.answeredID(#"{"jsonrpc":"2.0","result":{"id":9,"method":"no"},"id":"a\"b"}"#) == .string("a\"b"))
-        #expect(ControlRouter.answeredID(#"{"jsonrpc":"2.0","error":{"code":1,"message":"}"},"id":-2}"#) == .number(-2))
-        // A request the host makes of the client, and a notification: no reply in either.
-        #expect(ControlRouter.answeredID(#"{"id":3,"method":"ask","params":{}}"#) == nil)
-        #expect(ControlRouter.answeredID(#"{"method":"agent/changed","params":{"id":4}}"#) == nil)
-        #expect(ControlRouter.answeredID(#"{"result":[1,{"id":5}]}"#) == nil)
-    }
-
     @Test func boundedLinesSaysWhenTheBacklogPassesItsLimitAndWhenItFalls() async throws {
         final class Marks: @unchecked Sendable {
             let lock = NSLock()
@@ -63,93 +53,6 @@ struct BackpressureTests {
         _ = try await iterator.next()
         #expect(marks.lock.withLock { marks.low } == 1)
         #expect(lines.bytesWaiting == 5)
-    }
-
-    // MARK: The router
-
-    func connectHost(_ router: ControlRouter, _ id: MachineRef) async -> FakeUplinkHost {
-        let (ours, theirs) = PairedTransport.pair()
-        await router.attachHost(id, transport: ours)
-        return FakeUplinkHost(transport: theirs)
-    }
-
-    func connectClient(_ router: ControlRouter, _ record: ClientRecord) async -> FakeControlClient {
-        let (ours, theirs) = PairedTransport.pair()
-        await router.attachClient(record, transport: ours)
-        return FakeControlClient(transport: theirs)
-    }
-
-    @Test func everyChannelIsOpenedForFanOut() async throws {
-        let router = ControlRouter(handler: StubControl(), homeHost: home)
-        let host = await connectHost(router, server)
-        _ = await connectClient(router, client(.mac))
-        _ = await connectClient(router, client(.iPhone))
-        await eventually { host.openChannels.count == 2 }
-        #expect(host.allOpened.values.allSatisfy { $0.fanOut == true })
-        host.stop()
-    }
-
-    @Test func aFanOutReachesOnlyTheChannelsItNames() async throws {
-        let router = ControlRouter(handler: StubControl(), homeHost: home)
-        let host = await connectHost(router, server)
-        var made: [FakeControlClient] = []
-        for _ in 0..<3 {
-            let one = await connectClient(router, client(.iPhone))
-            try one.request(1, DaemonAPI.Method.ping, host: nil)
-            made.append(one)
-        }
-        let clients = made  // index-ok: three, made above
-        await eventually { host.openChannels.count == 3 && clients.allSatisfy { !$0.lines.isEmpty } }
-        let channels = await clientChannels(router)
-        try #require(channels.count == 3)
-        // Only what the host said: the control plane's own news (clientChanged) is not counted.
-        let fromHost: @Sendable (FakeControlClient) -> [String] = { client in client.lines.filter { $0.hasPrefix(#"{"h":"k3v9x0qa""#) } }
-
-        let note = #"{"jsonrpc":"2.0","method":"agent/entry","params":{"agent":"a"}}"#
-        // The first and the last are watching; the middle one is not.
-        try host.transport.write(line: ControlWire.fanOut([channels[0], channels[2], 999], message: note))
-        await eventually { fromHost(clients[0]).count == 1 && fromHost(clients[2]).count == 1 }
-        // And one more for all three, so the middle one has had time to hear the first.
-        try host.transport.write(line: ControlWire.fanOut(channels, message: note))
-        await eventually { fromHost(clients[1]).count == 1 && fromHost(clients[0]).count == 2 && fromHost(clients[2]).count == 2 }
-        #expect(clients.map { fromHost($0).count } == [2, 1, 2])
-        #expect(fromHost(clients[0]).first == ControlWire.wrap(host: server, message: note))
-        host.stop()
-    }
-
-    /// The channel each client's session has on `server`, in the order they connected.
-    func clientChannels(_ router: ControlRouter) async -> [Int] {
-        await router.channels(of: server)
-    }
-
-    @Test func aBareClientOfTheHomeHostHearsAFanOutUnwrapped() async throws {
-        let router = ControlRouter(handler: StubControl(), homeHost: home)
-        let host = await connectHost(router, home)
-        let remote = await connectClient(router, client(.iPhone))
-        await eventually { host.openChannels.count == 1 }
-        let note = #"{"jsonrpc":"2.0","method":"agent/changed","params":{}}"#
-        try host.transport.write(line: ControlWire.fanOut(host.openChannels, message: note))
-        await eventually { remote.lines == [note] }
-        host.stop()
-    }
-
-    @Test func aClientWhoseTransportGivesUpIsDetachedAndItsChannelClosed() async throws {
-        final class GivesUp: LineTransport, @unchecked Sendable {
-            let base = PairedTransport.pair().0
-            func write(line: String) throws { throw JSONRPCTransportError.closed }
-            func lines() -> AsyncThrowingStream<String, any Error> { base.lines() }
-            func close() {}
-        }
-        let router = ControlRouter(handler: StubControl(), homeHost: home)
-        let host = await connectHost(router, home)
-        await router.attachClient(client(.iPhone), transport: GivesUp())
-        let other = await connectClient(router, client(.iPhone))
-        await eventually { host.openChannels.count == 2 }
-        let note = #"{"jsonrpc":"2.0","method":"agent/changed","params":{}}"#
-        try host.transport.write(line: ControlWire.fanOut(host.openChannels, message: note))
-        await eventually { await router.sessionCount == 1 && host.closedChannels.count == 1 }
-        await eventually { other.lines == [note] }
-        host.stop()
     }
 
     // MARK: The host
