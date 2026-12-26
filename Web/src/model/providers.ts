@@ -2,8 +2,9 @@
 // ControlSettingsModel: listed when Settings opens, kept by control/providersChanged, and each
 // change sent to the control plane. Secrets pass through in a request and are not kept here.
 import { signal } from "@preact/signals";
-import type { ControlMachine, Group, MachineRef, ProviderAdd, ProviderID, ProviderOAuthFinish, ProviderOAuthStart, ProviderOAuthStarted, ProviderOptions, ProviderSummary, WarmPool, WarmPoolClaim,
-  WarmPoolClaimed, WarmPoolSet } from "../protocol/generated";
+import type { CoderCancel, CoderOperation, ControlMachine, Group, MachineRef, ProviderAdd, ProviderCreate, ProviderCreated, ProviderDiscover,
+  ProviderDiscovered, ProviderID, ProviderOAuthFinish, ProviderOAuthStart, ProviderOAuthStarted, ProviderOptions, ProviderRequest, ProviderStage, ProviderStaged,
+  ProviderSummary, WarmPool, WarmPoolClaim, WarmPoolClaimed, WarmPoolSet } from "../protocol/generated";
 import { Failure } from "../protocol/generated";
 import type { Caller } from "../protocol/methods";
 import { CallFailed, LinkDown } from "../wire/link";
@@ -114,6 +115,73 @@ export class Providers {
       const list = this.list.value ?? [];
       this.list.value = list.some((p) => p.id === saved.id) ? list.map((p) => (p.id === saved.id ? saved : p)) : [...list, saved];
       return saved;
+    } catch (error) {
+      return oauthRefusal(error);
+    }
+  }
+
+  // The guided Coder set-up (#7805), as the window's ControlSettingsModel (#7801).
+
+  /** providers/discover (#9829): the carrier reads a deployment's ways to connect. */
+  async coderDiscover(request: ProviderDiscover): Promise<ProviderDiscovered | OAuthRefusal> {
+    try {
+      return await this.caller.call("providers/discover", request);
+    } catch (error) {
+      return oauthRefusal(error);
+    }
+  }
+
+  /**
+   * providers/stage, then providers/add or providers/update naming it (#9829): the carrier checks
+   * the token and keeps it; this page holds it no longer than this call. Answers the provider's ID.
+   */
+  async coderConnect(request: ProviderStage, name: string): Promise<{ id: string | undefined } | OAuthRefusal> {
+    let staged: ProviderStaged;
+    try {
+      staged = await this.caller.call("providers/stage", request);
+    } catch (error) {
+      return oauthRefusal(error);
+    }
+    const before = new Set((this.list.peek() ?? []).map((p) => p.id));
+    const add: ProviderAdd = { name, kind: "commands", machine: staged.machine, staged: staged.staged, ...(request.id ? { id: request.id } : {}) };
+    try {
+      const saved = await this.caller.call(request.id ? "providers/update" : "providers/add", add);
+      const list = this.list.peek() ?? [];
+      this.list.value = list.some((p) => p.id === saved.id) ? list.map((p) => (p.id === saved.id ? saved : p)) : [...list, saved];
+      return { id: request.id ?? (before.has(saved.id) ? undefined : saved.id) };
+    } catch (error) {
+      return oauthRefusal(error);
+    }
+  }
+
+  /** The last first page of each guided Coder provider's choices: Choose a machine shows it at once and reads again. */
+  readonly coderOptionsCache = new Map<string, ProviderOptions>();
+
+  /** providers/options for a guided Coder provider (#9830): a page of workspaces, the templates, or a template's inputs. */
+  async coderOptions(request: ProviderRequest): Promise<ProviderOptions | OAuthRefusal> {
+    try {
+      const options = await this.caller.call("providers/options", request);
+      if (!options.coder) return { refused: "This control plane cannot set up Coder workspaces yet: update it first." };
+      if (request.id && !request.cursor && !request.templateCursor && !request.template) this.coderOptionsCache.set(request.id, options);
+      return options;
+    } catch (error) {
+      return oauthRefusal(error);
+    }
+  }
+
+  /** providers/create with a Coder choice and the operation's ID; Re-run sends the same. */
+  async coderCreate(request: ProviderCreate): Promise<ProviderCreated | OAuthRefusal> {
+    try {
+      return await this.caller.call("providers/create", request);
+    } catch (error) {
+      return oauthRefusal(error);
+    }
+  }
+
+  /** providers/cancelCreate (#9830): the workspace is kept; `abandon` gives up an unknown outcome. */
+  async coderCancel(request: CoderCancel): Promise<CoderOperation | OAuthRefusal> {
+    try {
+      return await this.caller.call("providers/cancelCreate", request);
     } catch (error) {
       return oauthRefusal(error);
     }

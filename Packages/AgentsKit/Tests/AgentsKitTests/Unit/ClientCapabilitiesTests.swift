@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-@testable import AgentsKit
 @testable import AgentsKitCore
 
 /// What the app promises a runtime in `initialize` (052 adds typed failures).

@@ -164,15 +164,14 @@ func TestForgeItemsSayTheirHierarchy(t *testing.T) {
 func TestForgePlanStepsAndLead(t *testing.T) {
 	t.Parallel()
 
-	d, c, gh, _ := forgeDaemon(t)
+	d, _, gh, _ := forgeDaemon(t)
 	gh.plan = githubmcp.Plan{Epic: planIssue(3265, "open", "epic", "feature:work"), Children: []githubmcp.PlanChild{
 		{Item: planIssue(3268, "open", "story"), BlockedBy: []githubmcp.Ref{{Repo: "alexec/agents", Number: 3267, Open: true}}},
 		{Item: planIssue(3267, "closed", "task"), BlockedBy: []githubmcp.Ref{}},
 	}}
 	gh.plan.Epic.SubTotal, gh.plan.Epic.SubDone = 2, 1
 	epic := wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#3265"}
-	var plan wire.ForgePlan
-	mustUnmarshal(t, c.call(t, 1, "forge/plan", wire.ForgePlanRequest{Node: epic}), &plan)
+	plan := mustPlan(t, d, wire.ForgePlanRequest{Node: epic})
 	if plan.Item.Node != epic || plan.Item.Progress == nil || plan.Item.Progress.Done != 1 || len(plan.Children) != 2 ||
 		plan.Children[0].Item.Node.Ref != "github:issue:alexec/agents#3267" || plan.Children[1].Step != 2 || plan.Lead != nil {
 		t.Fatalf("plan: %+v", plan)
@@ -196,7 +195,7 @@ func TestForgePlanStepsAndLead(t *testing.T) {
 	d.noteLineage(nil, lane)
 	d.lineageSettle(5 * time.Second)
 	plan = wire.ForgePlan{}
-	mustUnmarshal(t, c.call(t, 2, "forge/plan", wire.ForgePlanRequest{Node: epic}), &plan)
+	plan = mustPlan(t, d, wire.ForgePlanRequest{Node: epic})
 	if plan.Lead == nil || plan.Lead.Session != lead.ID || deref(plan.Lead.Title) != "Plans lead" || plan.Lead.State != wire.AgentStateRunning {
 		t.Fatalf("lead: %+v", plan.Lead)
 	}
@@ -260,16 +259,15 @@ func TestThreeAsksOfOnePlanAtOnceReadItOnce(t *testing.T) {
 func TestForgePlanOnGitLabAndLinear(t *testing.T) {
 	t.Parallel()
 
-	_, c, _, _, _, _ := allForgesDaemon(t)
-	var plan wire.ForgePlan
-	mustUnmarshal(t, c.call(t, 1, "forge/plan", wire.ForgePlanRequest{Node: wire.LineageNode{Kind: "issue", Ref: "gitlab:issue:group/app#5"}}), &plan)
+	d, _, _, _, _, _ := allForgesDaemon(t)
+	plan := mustPlan(t, d, wire.ForgePlanRequest{Node: wire.LineageNode{Kind: "issue", Ref: "gitlab:issue:group/app#5"}})
 	if len(plan.Children) != 2 || plan.Children[0].Item.Node.Ref != "gitlab:issue:group/app#7" || plan.Children[1].Step != 2 ||
 		plan.Children[0].Item.Parent == nil || plan.Children[0].Item.Parent.Ref != "gitlab:issue:group/app#5" || deref(plan.Item.Level) != "epic" ||
 		plan.Item.Progress == nil || plan.Item.Progress.Total != 2 {
 		t.Fatalf("GitLab plan: %+v", plan)
 	}
 	plan = wire.ForgePlan{}
-	mustUnmarshal(t, c.call(t, 2, "forge/plan", wire.ForgePlanRequest{Node: wire.LineageNode{Kind: "issue", Ref: "linear:issue:eng#ENG-5"}}), &plan)
+	plan = mustPlan(t, d, wire.ForgePlanRequest{Node: wire.LineageNode{Kind: "issue", Ref: "linear:issue:eng#ENG-5"}})
 	if deref(plan.Item.Feature) != "Billing" || deref(plan.Item.Level) != "epic" || len(plan.Children) != 1 ||
 		len(plan.Children[0].BlockedOutside) != 1 || plan.Children[0].BlockedOutside[0].Ref != "linear:issue:ops#OPS-1" || plan.Children[0].Step != 1 {
 		t.Fatalf("Linear plan: %+v", plan)
@@ -285,4 +283,14 @@ func TestForgeFeatureFilter(t *testing.T) {
 	if searches, _ := gh.asked(); len(searches) != 1 || !strings.Contains(searches[0], `label:"feature:work"`) {
 		t.Fatalf("searches: %q", searches)
 	}
+}
+
+// mustPlan is the plan read that forge/next and lineage/estimate use (forge/plan, the method, is gone: #10533).
+func mustPlan(t *testing.T, d *Daemon, r wire.ForgePlanRequest) wire.ForgePlan {
+	t.Helper()
+	p, err := d.forgePlan(t.Context(), r)
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	return p
 }

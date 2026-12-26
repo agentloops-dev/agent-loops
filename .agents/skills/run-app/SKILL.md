@@ -155,7 +155,6 @@ works only through the loopback listener, and any other only over TLS), where `H
    record carries a real runtime session, worktree and folder: a scratch host that resumed
    copies of live agents once had them merge, archive and start agents in the real repo.
    Seed synthetic agents under the scratch root instead:
-   `.agents/reviews/robustness-performance/tools/rp-seed.py /tmp/run-<slug> …`, or
    `scripts/seed-archived.swift --root /tmp/run-<slug> …`, then `launch.sh --seeded`.
    `launch.sh` refuses a root holding records copied from the real one, and the host
    itself shows any record stamped with another root as *imported*, stopped, and never
@@ -229,14 +228,14 @@ are plain to `cat`. `$ROOT/control/control.log` is the control plane's side.
 (`npx` is Claude) and starts the host with `AGENTS_TEST_RUNTIMES` set to it (printed as
 `RUNTIMES=`). The host then starts runtimes from that folder only: never its own copy of Claude
 in `$ROOT/cache/tools`, never one on the PATH, and nothing installs at its first use. So
-Autopilot, a lead or any `agents/start` on a scratch root costs nothing. A turn does what
+Autopilot or any `agents/start` on a scratch root costs nothing. A turn does what
 `$ROOT/fake-runtimes/<name>.behaviour` says (`ok`, `spent`, `stream`, `tool`, … in the fake's
 header). `--env AGENTS_TEST_RUNTIMES=<dir>` names another folder of fakes.
 
 `launch.sh --real-runtimes` lets the host start real runtimes, as the app does: only for a walk
 that needs one (a runtime install, 048; a real conversation). An agent started then is real: it
 costs money and it edits files. Point it at `$ROOT/work`, keep the prompt small, do not turn
-Autopilot on (it starts a lead per ready epic of the real forge), and stop every session the
+Autopilot on (it starts a lane per ready issue of the real forge), and stop every session the
 walk started.
 
 ## Looking at it

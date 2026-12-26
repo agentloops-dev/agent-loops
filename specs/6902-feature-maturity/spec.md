@@ -35,7 +35,7 @@ Each row names a proposed flag and the task used to score it. **Unverified** mea
 | Feature | Task to verify | Assessment | Evidence |
 |---|---|---|---|
 | Session chat | Send a prompt and read the answer | Beta | [Client](../../Web/src/views/Chat.tsx) and dated session records above |
-| Voice mode | Dictate a prompt and hear the reply | Unverified | [Speech review](../../.agents/reviews/voice/2515-speech-transcriber.md) |
+| Voice mode | Dictate a prompt and hear the reply | Unverified | [Speech review (#2515)](https://github.com/agentloops-dev/agent-loops/issues/2515) |
 | Dashboard | Read a project tile on the folder Dashboard | Unverified | [Dashboard walks and implementation](../../specs/071-web-remote/walks/parity.md) |
 | Work | Open a tracked issue and read its current state | Unverified | [Client](../../Web/src/views/Work.tsx) |
 | Session review | Inspect the diff of completed work | Unverified | [Client](../../Web/src/views/Review.tsx) |

@@ -108,6 +108,12 @@
 .do-token { margin: 10px 0; }
 .do-token label { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 .do-token small { font-size: var(--type-fine); }
+/* The guided Coder set-up (#7805): a command to copy, the admin's steps, an admin's OAuth app. */
+.coder-code { display: flex; align-items: flex-start; gap: 8px; }
+.coder-code code { white-space: pre-wrap; word-break: break-all; font-size: var(--type-fine); }
+.coder-steps { white-space: pre-wrap; margin: 6px 0; }
+.coder-app { margin: 8px 0; }
+.coder-app label { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 .do-token .do-connect { justify-content: space-between; margin-top: 8px; }
 /* Move to Another Machine… and Run It Here Again… (#4255), as the window's sheets. */
 .plane-move-row .dot { display: inline-block; width: 7px; height: 7px; border-radius: var(--radius-round); margin-right: 6px; background: var(--tint-attention); }

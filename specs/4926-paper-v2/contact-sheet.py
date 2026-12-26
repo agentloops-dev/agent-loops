@@ -172,10 +172,13 @@ def chat_cards():
     now = [
         tile("Working", "Shared/UI/Chat/NowCard.swift · Now.tsx",
              f'<div class="pline">{ring}<b>Running tests</b><span class="d"> · 2 background tasks</span></div>',
-             "One line: the working ring and what works. No border, bar or time. Else “Working”, else “Writing a reply” (#10516).", bare=True),
+             "One line at the size of the messages, in the transcript with the gap between two messages round it: the working ring and what works. No border, well, bar or time. Else “Working”, else “Writing a reply” (#10516, #10536).", bare=True),
         tile("Waiting", "Shared/UI/Chat/WaitCard.swift · Chat.tsx WaitCard",
              f'<div class="pline">{beacon}<span><b>Waiting for “Fix login” to finish</b> <span class="d">for 1h30m</span></span></div>',
-             "One line: what it waits for and how long is left. No border, bar, event lines or buttons. A message ends the wait (#10516).", bare=True),
+             "One line at the size of the messages: what it waits for and how long is left. No border, well, bar, event lines or buttons. A message ends the wait (#10516, #10536).", bare=True),
+        tile("A long line, opened", "Shared/UI/Chat/NowCard.swift NowOpening · Now.tsx NowHead",
+             f'<div class="pline open">{beacon}<span><b>Waiting for “Fix login”, “Docs: dark mode” and “Settings: one form for machines and folders” to finish</b> <span class="d">for 35m</span></span></div>',
+             "Too long for one line, it ends in “…”. A click (a tap on the Remote) opens it to all its words, wrapped; a second click closes it. Hovering shows all of it (#10536).", bare=True),
         tile("Wait on sessions (Block wait)", "Shared/UI/Chat/WaitCard.swift BlockWaitCard · Chat.tsx",
              f'<div class="pline">{beacon}<span><b>Waiting for “Fix login” and “Docs: dark mode” to finish</b> <span class="d">for 35m</span></span></div>',
              "The wait_for_event on agent.ended card, as one line. A message ends the wait.", bare=True),
@@ -470,7 +473,8 @@ pre {{ font: 13px/1.6 var(--mono); background: var(--well); border-radius: 10px;
 .nh .meta {{ margin-left: auto; font-size: 11.5px; color: var(--tertiary); font-variant-numeric: tabular-nums; }}
 .ring {{ width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--rule); border-top-color: var(--accent); box-sizing: border-box; flex: none; display: inline-block; }}
 .beacon {{ width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--secondary); box-sizing: border-box; flex: none; display: inline-block; }}
-.pline {{ display: flex; align-items: center; gap: 8px; padding: 2px 0; }}
+.pline {{ display: flex; align-items: center; gap: 8px; font-size: 15px; min-width: 0; }} .pline > span {{ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+.pline.open {{ align-items: flex-start; }} .pline.open > span {{ white-space: normal; }} .pline.open > .beacon {{ margin-top: 4px; }}
 .nbar {{ height: 4px; border-radius: 2px; background: var(--rule); margin: 9px 0; position: relative; }} .nbar i {{ position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 2px; }}
 .ev {{ font-size: 12px; color: var(--secondary); margin: 4px 0; }} .act {{ color: var(--accent); text-decoration: underline; margin-left: 6px; }} .ev .act {{ margin: 0; }}
 .hr {{ border: 0; border-top: 1px solid var(--rule); margin: 8px 0; }}

@@ -110,33 +110,6 @@ func TestAPlanIsTheIssuesAnEpicDependsOn(t *testing.T) {
 	}
 }
 
-func TestThePlansWrites(t *testing.T) {
-	f, fj := newPlanFake(t)
-	ctx := context.Background()
-	if err := fj.SetBlockedBy(ctx, "acme/app", 2, "acme/lib", 4, true); err != nil {
-		t.Fatal(err)
-	}
-	if err := fj.SetBlockedBy(ctx, "acme/app", 2, "acme/app", 3, false); err != nil {
-		t.Fatal(err)
-	}
-	n, url, err := fj.CreateIssue(ctx, "acme/app", "New", []string{"story", "feature:export"})
-	if err != nil || n != 12 || url != "https://fj.test/acme/app/issues/12" {
-		t.Fatalf("created %d %s %v", n, url, err)
-	}
-	want := []string{
-		`POST repos/acme/app/issues/2/dependencies {"index":4,"owner":"acme","repo":"lib"}`,
-		`DELETE repos/acme/app/issues/2/dependencies {"index":3,"owner":"acme","repo":"app"}`,
-		`POST repos/acme/app/issues {"title":"New"}`,
-		`POST repos/acme/app/issues/12/labels {"labels":["story","feature:export"]}`,
-	}
-	if strings.Join(f.sent, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("sent:\n%s", strings.Join(f.sent, "\n"))
-	}
-	if err := fj.SetBlockedBy(ctx, "acme/app", 2, "nobody", 4, true); err == nil {
-		t.Fatal("a blocker with no owner")
-	}
-}
-
 // #4242: Blockers are each issue's dependencies, a call each.
 func TestBlockersAreEachIssuesDependencies(t *testing.T) {
 	_, fj := newPlanFake(t)

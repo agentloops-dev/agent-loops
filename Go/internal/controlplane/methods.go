@@ -483,9 +483,9 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 			return nil, err
 		}
 		return m.listProjectForgeAll(ctx, &request, from)
-	case "forge/projectAddChild", "forge/projectBlockedBy", "forge/projectApprove", "forge/projectAssign", "forge/projectCancelAutoMerge", "forge/projectChecks", "forge/projectClose", "forge/projectComment", "forge/projectDiff",
+	case "forge/projectApprove", "forge/projectAssign", "forge/projectCancelAutoMerge", "forge/projectChecks", "forge/projectClose", "forge/projectComment", "forge/projectDiff",
 		"forge/projectHold", "forge/projectImage", "forge/projectIssue", "forge/projectIssues", "forge/projectLabel", "forge/projectLabels", "forge/projectLog", "forge/projectMerge",
-		"forge/projectPlan", "forge/projectPriority", "forge/projectPull", "forge/projectPulls", "forge/projectReady", "forge/projectRelease", "forge/projectReleases", "forge/projectRequestChanges", "forge/projectRerun":
+		"forge/projectPriority", "forge/projectPull", "forge/projectPulls", "forge/projectReady", "forge/projectRelease", "forge/projectReleases", "forge/projectRequestChanges", "forge/projectRerun":
 		return m.projectForgeMethod(ctx, method, params, from)
 	case wire.CallProjectsActionGrants.Name, wire.CallProjectsSetActionGrant.Name:
 		return m.connectorGrantMethod(ctx, method, params, from)
@@ -507,7 +507,7 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.policyMethod(ctx, method, params, from)
 	case "pool/list", "pool/set", "pool/delete", "pool/claim":
 		return m.poolMethod(ctx, method, params, from)
-	case wire.CallMachineImagesList.Name, wire.CallMachineImagesRefresh.Name, wire.CallMachineImagesRetire.Name:
+	case wire.CallMachineImagesList.Name, wire.CallMachineImagesRefresh.Name:
 		return m.imagesMethod(ctx, method, params, from)
 	case "policy/askForMore", "policy/requests", "policy/refuseMore":
 		return m.policyAskMethod(ctx, method, params, from)

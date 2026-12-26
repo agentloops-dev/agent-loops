@@ -1,13 +1,10 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// Two targets, split by platform, because the phone needs the model and the protocol
-// and cannot have `Process`, `posix_spawn` or a PTY.
-//
-// `AgentsKitCore` is everything both platforms can hold: the record, the JSON-RPC
+// `AgentsKitCore` is everything the Mac and the phone share: the record, the JSON-RPC
 // line protocol, the daemon's method names, and the client that speaks them over any
-// transport. `AgentsKit` is what Agents Host needs beyond it (the daemon
-// itself is Go since #1138, and its Swift sources went in #1314), and re-exports Core.
+// transport. The daemon is Go (#1138); its Swift sources went in #1314, and the last of
+// its server, ssh and store code with the `AgentsKit` target in #10525.
 //
 // Written as a string rather than `.macOS(.v27)`: this tools version has no `.v27`
 // case and the enum form does not compile.
@@ -15,8 +12,7 @@ let package = Package(
     name: "AgentsKit",
     platforms: [.macOS("27.0"), .iOS("27.0")],
     products: [
-        .library(name: "AgentsKit", targets: ["AgentsKit"]),
-        // The phone links this one. It is the only product that builds for iOS.
+        // The Mac and the phone link this one.
         .library(name: "AgentsKitCore", targets: ["AgentsKitCore"]),
         // The control plane's WebSocket (058): the tests dial and serve with it. Never
         // linked by the apps.
@@ -47,13 +43,6 @@ let package = Package(
                 .product(name: "NIOSSL", package: "swift-nio-ssl"),
                 .product(name: "NIOExtras", package: "swift-nio-extras"),
             ]),
-        // What Agents Host still links (#1314): the move of a set-up, ssh, and the local
-        // socket's server.
-        // The daemon is Go (#1138). SwiftTerm belongs to the app, declared in `project.yml`.
-        .target(
-            name: "AgentsKit",
-            dependencies: ["AgentsKitCore"],
-            swiftSettings: [.treatAllWarnings(as: .error)]),
         // The tests are in four targets (#5630), so a build tool can select, run and cache
         // each one alone, and a change to one runs only it. `Support/` and `Fixtures/` are
         // in AgentsKitTests; each other target has links to them. A suite in `Support/`
@@ -62,7 +51,7 @@ let package = Package(
         // Unit: the model, the protocol and the client, with nothing outside this package.
         .testTarget(
             name: "AgentsKitTests",
-            dependencies: ["AgentsKit", "AgentsKitCore"],
+            dependencies: ["AgentsKitCore"],
             exclude: ["Fixtures"],
             swiftSettings: [.treatAllWarnings(as: .error)]),
         // Repo: the suites that read files outside this package, so their inputs are the
@@ -88,14 +77,14 @@ let package = Package(
         //   WebFixturesTests       Packages/Wire/schema, by WireSchemaTests' schema
         .testTarget(
             name: "AgentsKitRepoTests",
-            dependencies: ["AgentsKit", "AgentsKitCore"],
+            dependencies: ["AgentsKitCore"],
             // project.json is Nx's: this target is a project of its own (#5631).
             exclude: ["Fixtures", "project.json"],
             swiftSettings: [.treatAllWarnings(as: .error)]),
         // Control: the control plane's link, sign-in and store, and replies that fail on it.
         .testTarget(
             name: "AgentsKitControlTests",
-            dependencies: ["ControlDial", "AgentsKit", "AgentsKitCore",
+            dependencies: ["ControlDial", "AgentsKitCore",
                            // A proxy and a server of the tests' own, for the dial (#2177).
                            .product(name: "NIOCore", package: "swift-nio"),
                            .product(name: "NIOPosix", package: "swift-nio")],
@@ -104,18 +93,10 @@ let package = Package(
         // Integration: real sockets and processes, and the live tests.
         .testTarget(
             name: "AgentsKitIntegrationTests",
-            dependencies: ["ControlDial", "AgentsKit", "AgentsKitCore", "accept-probe",
+            dependencies: ["ControlDial", "AgentsKitCore",
                            .product(name: "NIOCore", package: "swift-nio"),
                            .product(name: "NIOPosix", package: "swift-nio")],
             exclude: ["Fixtures"],
-            swiftSettings: [.treatAllWarnings(as: .error)]),
-        // Tests only, and no product: a daemon socket in a process of its own with few
-        // descriptors (#201). Out of descriptors is the whole process's state, so it
-        // cannot be done to a server inside the test process beside every other test.
-        .executableTarget(
-            name: "accept-probe",
-            dependencies: ["AgentsKit"],
-            path: "Tests/AcceptProbe",
             swiftSettings: [.treatAllWarnings(as: .error)]),
     ]
 )

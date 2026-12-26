@@ -50,43 +50,6 @@ func restAPI(t *testing.T) (*RealGitHub, func() []string) {
 	}
 }
 
-// #3271: a new child is an issue with its labels; a sub-issue and a blocker go by the issue's id,
-// not its number; a link to take off that is not there is not an error; an issue that is not
-// there is.
-func TestPlanWritesGoByIssueID(t *testing.T) {
-	g, got := restAPI(t)
-	ctx := context.Background()
-	n, url, err := g.CreateIssue(ctx, "o/r", "New child", "Issue body", []string{"task", "feature:work"})
-	if err != nil || n != 9 || url != "https://github.com/o/r/issues/9" {
-		t.Fatalf("create: %d %q %v", n, url, err)
-	}
-	if err := g.AddSubIssue(ctx, "o/r", 1, "o/s", 7); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.SetBlockedBy(ctx, "o/r", 7, "o/r", 8, true); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.SetBlockedBy(ctx, "o/r", 7, "o/r", 8, false); err != nil {
-		t.Fatalf("a link that is not there: %v", err)
-	}
-	if err := g.AddSubIssue(ctx, "o/r", 1, "o/r", 404); err == nil {
-		t.Fatal("added an issue that is not there")
-	}
-	want := []string{
-		`POST /repos/o/r/issues {"body":"Issue body","labels":["task","feature:work"],"title":"New child"}`,
-		`GET /repos/o/s/issues/7`,
-		`POST /repos/o/r/issues/1/sub_issues {"replace_parent":true,"sub_issue_id":700}`,
-		`GET /repos/o/r/issues/8`,
-		`POST /repos/o/r/issues/7/dependencies/blocked_by {"issue_id":800}`,
-		`GET /repos/o/r/issues/8`,
-		`DELETE /repos/o/r/issues/7/dependencies/blocked_by/800`,
-		`GET /repos/o/r/issues/404`,
-	}
-	if g := got(); !slices.Equal(g, want) {
-		t.Fatalf("asked:\n%q\nwant\n%q", g, want)
-	}
-}
-
 // #3865: a forge request's answer writes the issue's body and takes the person off it.
 func TestRequestWritesSetBodyAndUnassign(t *testing.T) {
 	g, got := restAPI(t)

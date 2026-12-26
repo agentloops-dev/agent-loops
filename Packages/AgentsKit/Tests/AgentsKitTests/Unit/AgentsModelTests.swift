@@ -2,7 +2,6 @@ import Foundation
 import Observation
 import Synchronization
 import Testing
-@testable import AgentsKit
 @testable import AgentsKitCore
 
 /// What a notification from the daemon does to a client.

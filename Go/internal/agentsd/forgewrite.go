@@ -51,10 +51,6 @@ type forgeGitHubWrites interface {
 	FailedLog(ctx context.Context, repo string, runID int, job string) (string, error)
 	PRDiff(ctx context.Context, repo string, number int, sha string) (map[string]any, error)
 	RepoLabels(ctx context.Context, repo string) ([]string, map[string]string, error)
-	// The plan's (#3271).
-	CreateIssue(ctx context.Context, repo, title, body string, labels []string) (int, string, error)
-	AddSubIssue(ctx context.Context, repo string, number int, childRepo string, childNumber int) error
-	SetBlockedBy(ctx context.Context, repo string, number int, blockerRepo string, blockerNumber int, blocked bool) error
 	// A waiting deploy's answer (#3587).
 	ReviewDeployments(ctx context.Context, repo string, runID int, environments []int64, approve bool, comment string) error
 	// A deploy waiting for an approval in Dragon Rider, on any GitHub plan (#5564).
@@ -101,10 +97,6 @@ type forgeLinearWrites interface {
 	SetLabels(ctx context.Context, identifier string, add, remove []string) error
 	SetState(ctx context.Context, identifier string, closed bool) error
 	Labels(ctx context.Context, identifier string) ([]string, map[string]string, error)
-	// The plan's (#3271).
-	AddChild(ctx context.Context, epic, title string, labels []string) (string, string, error)
-	SetParent(ctx context.Context, identifier, epic string) error
-	SetBlockedBy(ctx context.Context, identifier, blocker string, blocked bool) error
 	// SetPriority sets its priority (#6091).
 	SetPriority(ctx context.Context, identifier, priority string) error
 }

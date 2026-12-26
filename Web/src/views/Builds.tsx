@@ -12,7 +12,8 @@ import { Capability } from "../protocol/capabilities.generated";
 import type { Store } from "../model/store";
 import { hostAnswers } from "../model/capabilities";
 import { go, replace, route, routeHash } from "../route";
-import { ranges, rangeSpan } from "../model/reports";
+import { rangeAsked, ranges, rangeSpan } from "../model/reports";
+import { chooseRange, reportRange } from "../model/reportRange";
 import {
   allJobsNote, betweenLine, branchOptions, branchWords, buildsBars, buildsQuery, buildsRepo, buildsRepoWords, buildsTiles, cardsNote,
   changeContext, changeHeading, changeLine, changeMark, changePlot, changeTitle, chartTop, dayKeys, dayTicks, dayWords, fillingWords,
@@ -35,7 +36,10 @@ const at = (a: BuildsAsk) => ({ nav: "reports" as const, section: "delivery", it
 interface Read { from: BuildsFrom; history: BuildsHistory; last?: BuildsHistory | undefined; before?: BuildsHistory | undefined; key: string }
 
 export function BuildsPage({ store, down }: { store: Store; down: boolean }) {
-  const ask = parseBuildsQuery(route.value.query);
+  const ask = parseBuildsQuery(route.value.query, reportRange.value);
+  // A range the address names, a picked one too, is every report's (#10522).
+  const named = rangeAsked(route.value.query);
+  useEffect(() => { if (named && named === ask.range && named !== reportRange.peek()) chooseRange(named); }, [named]);
   const hosts = store.hosts.value.filter((h) => hostAnswers(h.state) && store.has(h.id, Capability.buildsTrends2)).map((h) => h.id);
   const mac = store.macHostID.value;
   // This Mac first, so a tie goes to it.

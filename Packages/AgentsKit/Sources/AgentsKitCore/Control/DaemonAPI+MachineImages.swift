@@ -8,8 +8,6 @@ public extension DaemonAPI.Method {
     static let machineImagesList = "machineImages/list"
     /// `MachineImagesRefresh` → `MachineImages`: build one now, or queue one.
     static let machineImagesRefresh = "machineImages/refresh"
-    /// `MachineImageRetire` → `MachineImages`: stop using one and delete its snapshot.
-    static let machineImagesRetire = "machineImages/retire"
 }
 
 public extension DaemonAPI {
@@ -149,20 +147,6 @@ public extension DaemonAPI {
             self.provider = provider
             self.region = region
             self.idempotencyKey = idempotencyKey
-            self.expectedVersion = expectedVersion
-        }
-    }
-
-    /// `machineImages/retire`.
-    struct MachineImageRetire: Codable, Sendable, Hashable {
-        public var provider: ProviderID
-        public var region: String
-        public var id: String
-        public var expectedVersion: Int?
-        public init(provider: ProviderID, region: String, id: String, expectedVersion: Int? = nil) {
-            self.provider = provider
-            self.region = region
-            self.id = id
             self.expectedVersion = expectedVersion
         }
     }

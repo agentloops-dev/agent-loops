@@ -336,7 +336,6 @@ public extension DaemonAPI {
                 Row(Method.forgeReady, params: ForgeNodeRequest.self, result: ForgeDone.self, kind: .hostRequest),
                 Row(Method.forgeLog, params: ForgeLogRequest.self, result: ForgeLog.self, kind: .hostRequest),
                 Row(Method.forgeDiff, params: ForgeNodeRequest.self, result: ForgeDiff.self, kind: .hostRequest),
-                Row(Method.forgePlan, params: ForgePlanRequest.self, result: ForgePlan.self, kind: .hostRequest),
                 Row(Method.forgeNext, params: ForgeNextRequest.self, result: ForgeNext.self, kind: .hostRequest),
                 Row(Method.forgeBoards, params: ForgeBoardsRequest.self, result: ForgeBoards.self, kind: .hostRequest),
                 Row(Method.forgeImage, params: ForgeImageRequest.self, result: ForgeImage.self, kind: .hostRequest),
@@ -345,8 +344,6 @@ public extension DaemonAPI {
                 Row(Method.imageHostsRemove, params: ImageHostRequest.self, result: ImageHosts.self, kind: .hostRequest),
                 Row(Method.forgeReleases, params: ForgeReleasesRequest.self, result: ForgeReleases.self, kind: .hostRequest),
                 Row(Method.forgeRelease, params: ForgeReleaseRequest.self, result: ForgeReleaseDetail.self, kind: .hostRequest),
-                Row(Method.forgeAddChild, params: ForgeAddChildRequest.self, result: ForgeDone.self, kind: .hostRequest),
-                Row(Method.forgeBlockedBy, params: ForgeBlockedByRequest.self, result: ForgeDone.self, kind: .hostRequest),
                 Row(Method.forgeChanges, params: ForgeChangesRequest.self, result: ForgeChanges.self, kind: .hostRequest),
                 Row(Method.forgeIds, params: ForgeIdsRequest.self, result: ForgeIds.self, kind: .hostRequest),
                 Row(Method.forgeChecks, params: ForgeChecksRequest.self, result: ForgeChecks.self, kind: .hostRequest),
@@ -539,10 +536,8 @@ public extension DaemonAPI {
                     kind: .controlRequest),
                 // Every machine's Work lists, boards, forecast, features, events and connections in one call (#5592).
                 Row(Method.forgeListAll, params: ForgeListAllRequest.self, result: ForgeListAll.self, kind: .controlRequest),
-                Row("forge/projectAddChild", params: ForgeAddChildRequest.self, result: ForgeDone.self, kind: .controlRequest),
                 Row("forge/projectApprove", params: ForgeApproveRequest.self, result: ForgeDone.self, kind: .controlRequest),
                 Row("forge/projectAssign", params: ForgeAssignRequest.self, result: ForgeDone.self, kind: .controlRequest),
-                Row("forge/projectBlockedBy", params: ForgeBlockedByRequest.self, result: ForgeDone.self, kind: .controlRequest),
                 Row("forge/projectCancelAutoMerge", params: ForgeNodeRequest.self, result: ForgeDone.self, kind: .controlRequest),
                 Row("forge/projectChecks", params: ForgeChecksRequest.self, result: ForgeChecks.self, kind: .controlRequest),
                 Row("forge/projectClose", params: ForgeCloseRequest.self, result: ForgeDone.self, kind: .controlRequest),
@@ -557,7 +552,6 @@ public extension DaemonAPI {
                 Row("forge/projectList", params: ForgeListAllRequest.self, result: ForgeListAll.self, kind: .controlRequest),
                 Row("forge/projectLog", params: ForgeLogRequest.self, result: ForgeLog.self, kind: .controlRequest),
                 Row("forge/projectMerge", params: ForgeMergeRequest.self, result: ForgeDone.self, kind: .controlRequest),
-                Row("forge/projectPlan", params: ForgePlanRequest.self, result: ForgePlan.self, kind: .controlRequest),
                 Row("forge/projectPriority", params: ForgePriorityRequest.self, result: ForgeDone.self, kind: .controlRequest),
                 Row("forge/projectPull", params: ForgeItemRequest.self, result: ForgeItemDetail.self, kind: .controlRequest),
                 Row("forge/projectPulls", params: ForgeListRequest.self, result: ForgeList.self, kind: .controlRequest),
@@ -938,7 +932,7 @@ public extension DaemonAPI {
                     kind: .hostNotification),
                 Row(Notification.pagesChanged, params: PagesChangedNotification.self, result: Empty.self,
                     kind: .hostNotification),
-                // An ad-hoc dictionary from ControlRouter.described: a `ControlMachine`'s state, and
+                // An ad-hoc dictionary from the Go router (Go/internal/controlplane): a `ControlMachine`'s state, and
                 // its `workspace` (#691) when it is linked.
                 Row(Notification.controlHostChanged, params: JSONValue.self, result: Empty.self, kind: .controlNotification),
                 Row(Notification.controlClientChanged, params: JSONValue.self, result: Empty.self, kind: .controlNotification),

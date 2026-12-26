@@ -8,7 +8,8 @@ struct SidebarSubEntry: Identifiable, Hashable {
 }
 
 /// A page row in the sidebar that folds (#10397): a chevron at its right while the page has sub-entries,
-/// none without. The sub-entries are rows under it, shown while `isOpen`.
+/// none without. The sub-entries are rows under it, shown while `isOpen`. A row with sub-entries is a
+/// button that folds and unfolds them (#10521); one without is a tagged row that opens its page.
 struct SidebarPageRow: View {
     let title: String
     let icon: String
@@ -22,6 +23,17 @@ struct SidebarPageRow: View {
     var unread = false
 
     var body: some View {
+        if hasSubEntries {
+            // A click on the row folds or unfolds it (#10521): the row opens no page of its own, its sub-entries do.
+            Button { withAnimation(Paper.Motion.standard) { isOpen.toggle() } } label: { row }
+                .paperRowButton()
+                .help(isOpen ? "Fold \(title)" : "Unfold \(title)")
+        } else {
+            row
+        }
+    }
+
+    private var row: some View {
         // The chevron is just right of the title (#10479); the dot is in a 16 pt column at the end, as a session row's is.
         PaperRow(title, titleAccessory: hasSubEntries ? AnyView(chevron) : nil) {
             PaperRowIcon(icon: icon)
@@ -36,18 +48,16 @@ struct SidebarPageRow: View {
             }
             .frame(width: Paper.SidebarRow.mark, height: 16)
         }
-        // The row ignores its children, so the chevron is not reachable by VoiceOver or a walk: the row folds (#10399).
+        // The row ignores its children, so VoiceOver and a walk fold it with this action (#10399).
         .accessibilityAction { if hasSubEntries { isOpen.toggle() } }
     }
 
+    /// Only a mark now (#10521): the whole row is the button.
     private var chevron: some View {
-        Button { isOpen.toggle() } label: {
-            Image(icon: "chevron.right").glyph(size: 10).foregroundStyle(Paper.tertiary)
-                .rotationEffect(.degrees(isOpen ? 90 : 0))
-                .frame(width: 14, height: 16)
-        }
-        .buttonStyle(.plain) // design-token-ignore button-style: a bare chevron with no chrome, as a disclosure draws it
-        .accessibilityLabel(isOpen ? "Fold \(title)" : "Unfold \(title)")
+        Image(icon: "chevron.right").glyph(size: 10).foregroundStyle(Paper.tertiary)
+            .rotationEffect(.degrees(isOpen ? 90 : 0))
+            .frame(width: 14, height: 16)
+            .accessibilityHidden(true)
     }
 }
 #endif

@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import AgentsKit
+@testable import AgentsKitCore
 
 @Suite("How wide a document reads")
 struct PageMetricsTests {

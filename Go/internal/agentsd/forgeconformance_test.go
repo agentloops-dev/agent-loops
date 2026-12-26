@@ -136,21 +136,6 @@ func (g conformGitHub) Plan(_ context.Context, _ string, number int) (githubmcp.
 	return githubmcp.Plan{Epic: conformGitHubItems[3]}, nil
 }
 
-func (g conformGitHub) CreateIssue(_ context.Context, repo, title, _ string, _ []string) (int, string, error) {
-	g.note("create %s %s", repo, title)
-	return 9, "https://github.com/" + repo + "/issues/9", nil
-}
-
-func (g conformGitHub) AddSubIssue(_ context.Context, repo string, number int, childRepo string, childNumber int) error {
-	g.note("sub-issue %s#%d %s#%d", repo, number, childRepo, childNumber)
-	return nil
-}
-
-func (g conformGitHub) SetBlockedBy(_ context.Context, repo string, number int, blockerRepo string, blockerNumber int, blocked bool) error {
-	g.note("blocked-by %s#%d %s#%d %v", repo, number, blockerRepo, blockerNumber, blocked)
-	return nil
-}
-
 func conformGitHubDaemon(t *testing.T) (*Daemon, *conn) {
 	d, c, gh, _ := forgeDaemon(t)
 	fake := conformGitHub{gh}
@@ -920,26 +905,15 @@ func conformCapsWrite(t *testing.T, f Forge, kind, name string, on bool, err err
 	}
 }
 
-// conformCapsPlan checks that Caps agrees with the plan methods on an open issue.
+// conformCapsPlan checks that Caps agrees with the plan read on an open issue.
 func conformCapsPlan(t *testing.T, ctx context.Context, f Forge, caps *forgeCaps, refs map[string]forgeRef) {
 	t.Helper()
 	r, ok := refs[lineage.KindIssue+" open"]
 	if !ok {
 		return
 	}
-	for name, on := range map[string]bool{actionPlan: caps.Plan, actionAddChild: caps.AddChild, actionBlockedBy: caps.BlockedBy} {
-		var err error
-		switch name {
-		case actionPlan:
-			_, err = f.Plan(ctx, r)
-		case actionAddChild:
-			_, err = f.AddChild(ctx, r, forgeChild{Title: "A child"})
-		case actionBlockedBy:
-			err = f.SetBlockedBy(ctx, r, refs[lineage.KindIssue+" closed"], true)
-		}
-		if errors.Is(err, errForgeCannot) == on {
-			t.Errorf("issue %s: caps say %v, the method says %v", name, on, err)
-		}
+	if _, err := f.Plan(ctx, r); errors.Is(err, errForgeCannot) == caps.Plan {
+		t.Errorf("issue %s: caps say %v, the method says %v", actionPlan, caps.Plan, err)
 	}
 }
 
@@ -1251,7 +1225,7 @@ func conformItemActions(t *testing.T, caps *forgeCaps, i *wire.ForgeItem, action
 		a = caps.PR
 	}
 	for _, name := range actions {
-		if n := string(name); n != actionAddChild && n != actionBlockedBy && n != actionPriority && n != actionHold && !a.on(n) {
+		if n := string(name); n != actionPriority && n != actionHold && !a.on(n) {
 			t.Errorf("%v: actions has %s, which caps say no to", i.Node, n)
 		}
 	}
@@ -1276,9 +1250,6 @@ func conformItemActions(t *testing.T, caps *forgeCaps, i *wire.ForgeItem, action
 	issue := i.Node.Kind == lineage.KindIssue
 	if has(wire.ForgeActionPriority) != (caps.Priority && issue) || has(wire.ForgeActionHold) != (caps.Hold && issue) {
 		t.Errorf("%v: priority and hold in actions %v, caps say %v, %v", i.Node, actions, caps.Priority, caps.Hold)
-	}
-	if i.Node.Kind == lineage.KindPR && (has(wire.ForgeActionAddChild) || has(wire.ForgeActionBlockedBy)) {
-		t.Errorf("%v: a pull request with a plan's actions %v", i.Node, actions)
 	}
 }
 
@@ -1313,8 +1284,6 @@ func TestForgeNoneCannotAnything(t *testing.T) {
 	r := forgeRef{Node: wire.LineageNode{Kind: lineage.KindPR, Ref: "none:a#1"}}
 	calls := conformActions(f, r)
 	calls[actionPlan] = func(ctx context.Context) error { _, err := f.Plan(ctx, r); return err }
-	calls[actionAddChild] = func(ctx context.Context) error { _, err := f.AddChild(ctx, r, forgeChild{}); return err }
-	calls[actionBlockedBy] = func(ctx context.Context) error { return f.SetBlockedBy(ctx, r, r, true) }
 	calls["labels"] = func(ctx context.Context) error { _, err := f.Labels(ctx, r); return err }
 	calls["read"] = func(ctx context.Context) error { _, err := f.Item(ctx, r, ""); return err }
 	for name, call := range calls {

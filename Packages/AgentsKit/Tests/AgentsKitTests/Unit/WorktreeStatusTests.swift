@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import AgentsKit
+@testable import AgentsKitCore
 
 /// The words a worktree's row says about its git status, on the Mac and the phone.
 @Suite("A worktree's git status in a few words")

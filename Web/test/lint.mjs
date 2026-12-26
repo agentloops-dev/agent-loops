@@ -48,6 +48,11 @@ const allowedURLs = new Set([
   // The guided DigitalOcean Connect (#6074): DigitalOcean's sign-up, token and billing pages, the
   // same for every person, as the window's; links opened in a new tab, never fetched.
   "https://cloud.digitalocean.com/registrations/new",
+  // The guided Coder set-up (#7805), as the window's CoderSetupWords: the deployment field's
+  // example, and the callback an admin registers, said in the steps Copy Steps for the Admin copies.
+  // Text for the person, never fetched.
+  "https://coder.example.com",
+  "https://oauth.agentloops.dev/oauth/callback",
   "https://cloud.digitalocean.com/account/api/tokens",
   "https://cloud.digitalocean.com/account/billing",
   // Repositories on github.com (#1685): where the person changes which repositories the GitHub

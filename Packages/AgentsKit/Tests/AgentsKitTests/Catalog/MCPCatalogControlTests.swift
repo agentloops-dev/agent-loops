@@ -1,7 +1,6 @@
 #if canImport(CryptoKit)
 import Foundation
 import Testing
-@testable import AgentsKit
 import AgentsKitCore
 
 @Suite("MCP catalogue methods are a person's")

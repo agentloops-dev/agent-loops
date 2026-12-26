@@ -16,9 +16,6 @@ import (
 // jiraNoPRs is why a Jira issue has no merge, approval, run or diff: Jira has no pull requests.
 const jiraNoPRs = "Jira has issues only: a pull request is on its repository's forge"
 
-// jiraPlanHere is why a Jira plan has no new child and no blocked-by here.
-const jiraPlanHere = "a Jira plan is changed in Jira, not yet here"
-
 // jiraForge is Jira on the forge interface (#4329, #4358): the issues of the projects the
 // folders' .agents/folder.json name in "jiraProjects", with the jira connector's sign-in, through
 // forgeJira. An issue closes, reopens or moves by a transition of its workflow. Its plan is read
@@ -64,8 +61,6 @@ func (jiraForge) Caps() forgeCaps {
 			actionRerun:      jiraNoPRs,
 			actionLog:        jiraNoPRs,
 			actionDiff:       jiraNoPRs,
-			actionAddChild:   jiraPlanHere,
-			actionBlockedBy:  jiraPlanHere,
 		},
 	}
 }

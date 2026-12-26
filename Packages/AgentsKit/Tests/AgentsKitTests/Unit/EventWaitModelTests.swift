@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-@testable import AgentsKit
 @testable import AgentsKitCore
 
 /// A wait, as a value on the agent's record (042 R3, FR-007, FR-014).

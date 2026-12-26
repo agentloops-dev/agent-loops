@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-@testable import AgentsKit
 @testable import AgentsKitCore
 
 /// Approvals, a move to a worktree, the prompt on its way and the display choices are

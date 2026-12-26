@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-@testable import AgentsKit
 @testable import AgentsKitCore
 
 /// The fold kept up a chunk at a time says exactly what the fold from the top says,

@@ -349,7 +349,6 @@
   },
   "MachineImagesList": {"provider": "digitalocean-x7k2", "region": "nyc3"},
   "MachineImagesRefresh": {"provider": "digitalocean-x7k2", "region": "nyc3", "idempotencyKey": "k", "expectedVersion": 3},
-  "MachineImageRetire": {"provider": "digitalocean-x7k2", "region": "nyc3", "id": "img-1", "expectedVersion": 3},
   "MachineImageState": "ready",
   "ProviderCreate": {
     "id": "digitalocean-x7k2",

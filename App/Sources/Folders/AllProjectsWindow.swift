@@ -187,6 +187,10 @@ struct AllProjectsWindow: View {
         } detail: {
             detail
                 .columnFloor()
+                // The window's toasts (#10523): errors and Undo after Archive, at the foot of the
+                // detail column. The main window only: the model holds one toast, and a project
+                // window drawing it too would show it twice.
+                .modifier(WindowToasts(isShown: locked == nil))
         }
         .paperGround()
         // Go ▸ Open File… (⌘P, #415) and the command menu (⌘K, #4787), over the window.
@@ -665,9 +669,10 @@ private struct AllProjectsSidebarList: View {
             // The page rows, Messages first (#10011, epic #10005).
             pageRow(MessagesList.title, icon: "bubble.left.and.bubble.right", tag: .messages, subEntries: [],
                     unread: messages?.rows.contains(where: \.isUnread) == true)
-            // Work's lists are its sub-entries (#10012, #10399); the tag names the list shown last.
-            pageRow(MainWindowWork.title, icon: "list.number", tag: workTag,
-                    subEntries: MainWindowWork.tabs.map { SidebarSubEntry(id: $0.rawValue, title: MainWindowWork.tabTitle($0)) }) { entry in
+            // Work's lists are its sub-entries (#10012, #10399); a click on Work folds it (#10521).
+            pageRow(MainWindowWork.title, icon: "list.number", tag: nil,
+                    subEntries: MainWindowWork.tabs.map { SidebarSubEntry(id: $0.rawValue, title: MainWindowWork.tabTitle($0)) },
+                    shown: { pick == .work(WorkList.Kind(rawValue: $0.id) ?? .next) }) { entry in
                 if let kind = WorkList.Kind(rawValue: entry.id) { pick = .work(kind) }
             }
             // Every project's connectors on the list page pattern (#10014); no sub-entries (#10400).
@@ -679,9 +684,10 @@ private struct AllProjectsSidebarList: View {
             // Machines has no sub-entries (#10402): an orange dot when a machine needs you.
             pageRow("Machines", icon: "server.rack", tag: .allMachines, subEntries: [],
                     needsYou: (model.controlPlaneHosts ?? []).contains { MainWindowMachines.needsYou(model, $0.id) })
-            // Reports folds into its four reports (#10403); a sub-entry opens that report.
-            pageRow(MainWindowReports.title, icon: "chart.bar", tag: .spending,
-                    subEntries: MainWindowReports.Tab.allCases.map { SidebarSubEntry(id: $0.rawValue, title: $0.title) }) { entry in
+            // Reports folds into its four reports (#10403); a sub-entry opens that report, a click on Reports folds it (#10521).
+            pageRow(MainWindowReports.title, icon: "chart.bar", tag: nil,
+                    subEntries: MainWindowReports.Tab.allCases.map { SidebarSubEntry(id: $0.rawValue, title: $0.title) },
+                    shown: { pick == .spending && reportsTab.rawValue == $0.id }) { entry in
                 reportsTab = MainWindowReports.Tab(rawValue: entry.id) ?? .cost
                 pick = .spending
             }
@@ -721,6 +727,10 @@ private struct AllProjectsSidebarList: View {
             }
         }
         .listStyle(.sidebar)
+        // → and ← unfold and fold Work or Reports while one of its pages shows (#10521): its row takes no
+        // pick, so the list's keys reach it this way.
+        .onKeyPress(.rightArrow) { foldShownPageRow(open: true) }
+        .onKeyPress(.leftArrow) { foldShownPageRow(open: false) }
         // The names of shared projects, which the old windows' sidebar loaded (#10019).
         .task(id: SidebarProjects.sharedProjects(groups)) {
             await model.projectNames.load(SidebarProjects.sharedProjects(groups), from: model.controlRequests)
@@ -763,31 +773,55 @@ private struct AllProjectsSidebarList: View {
         }, filter: nil)
     }
 
-    /// The Work row's tag follows the list shown, so the row stays picked under each sub-entry (#10399).
-    private var workTag: SidebarItem {
-        if case .work = pick { return pick! }
-        return .work(.next)
-    }
-
     /// A page row that folds (#10397): the row, then its sub-entries while it is unfolded. A page
-    /// with none has no chevron. A sub-entry opens the page with its filter on.
+    /// with none has no chevron and opens on its tag. A page with sub-entries has no tag: a click on
+    /// it folds or unfolds it (#10521), and a sub-entry opens the page with its filter on; the one
+    /// `shown` is drawn picked.
     @ViewBuilder
-    private func pageRow(_ title: String, icon: String, tag: SidebarItem, subEntries: [SidebarSubEntry], needsYou: Bool = false, isRunning: Bool = false, unread: Bool = false,
+    private func pageRow(_ title: String, icon: String, tag: SidebarItem?, subEntries: [SidebarSubEntry], needsYou: Bool = false, isRunning: Bool = false, unread: Bool = false,
+                         shown: @escaping (SidebarSubEntry) -> Bool = { _ in false },
                          open: @escaping (SidebarSubEntry) -> Void = { _ in }) -> some View {
-        let isOpen = Binding(get: { openPages.contains(title) },
-                             set: { if $0 { openPages.insert(title) } else { openPages.remove(title) } })
-        SidebarPageRow(title: title, icon: icon, hasSubEntries: !subEntries.isEmpty, isOpen: isOpen, needsYou: needsYou,
-                        isRunning: isRunning, unread: unread)
-            .listRowInsets(EdgeInsets())
-            .tag(tag)
-        if isOpen.wrappedValue {
+        let isOpen = pageOpen(title)
+        if let tag {
+            SidebarPageRow(title: title, icon: icon, hasSubEntries: false, isOpen: isOpen, needsYou: needsYou,
+                           isRunning: isRunning, unread: unread)
+                .listRowInsets(EdgeInsets())
+                .tag(tag)
+        } else {
+            SidebarPageRow(title: title, icon: icon, hasSubEntries: true, isOpen: isOpen, needsYou: needsYou,
+                           isRunning: isRunning, unread: unread)
+                .listRowInsets(EdgeInsets())
+                // Folded, the row is drawn picked while one of its pages shows, as the web's and the iPad's are.
+                .paperRowSelected(!isOpen.wrappedValue && subEntries.contains(where: shown))
+                .selectionDisabled()
+        }
+        if tag == nil, isOpen.wrappedValue {
             ForEach(subEntries) { entry in
                 Button { open(entry) } label: { PaperRow(entry.title, level: 1) { EmptyView() } trailing: { EmptyView() } }
                     .paperRowButton()
+                    .paperRowSelected(shown(entry))
                     .listRowInsets(EdgeInsets())
                     .selectionDisabled()
             }
         }
+    }
+
+    /// Whether a page row's sub-entries show (#10397), kept per window.
+    private func pageOpen(_ title: String) -> Binding<Bool> {
+        Binding(get: { openPages.contains(title) },
+                set: { if $0 { openPages.insert(title) } else { openPages.remove(title) } })
+    }
+
+    private func foldShownPageRow(open: Bool) -> KeyPress.Result {
+        guard let title = shownPageRow, pageOpen(title).wrappedValue != open else { return .ignored }
+        withAnimation(Paper.Motion.standard) { pageOpen(title).wrappedValue = open }
+        return .handled
+    }
+
+    /// The page row that folds over the page shown (#10521), for → and ←: Work or Reports.
+    private var shownPageRow: String? {
+        if case .work = pick { return MainWindowWork.title }
+        return pick == .spending ? MainWindowReports.title : nil
     }
 
     /// One tagged row per session, so List need not walk each row's conditions on a pick (#10079).

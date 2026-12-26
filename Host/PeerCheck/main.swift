@@ -5,8 +5,8 @@
 // It begins with one line: `team <ID>`, the team it is signed by, or `unsigned`, and then
 // stops. After `team`, it reads one audit token a line, as 64 hex digits (the kernel's 32
 // bytes, as LOCAL_PEERTOKEN gives them), and answers that process's role on a line:
-// control, agent, hostApp, window or stranger. These are RolePolicy.signedRoles and
-// CallerSignature's requirement (AgentsKit), which the Swift agentsd checks for itself.
+// control, agent, hostApp, window or stranger: the roles the Go agentsd gives a signed
+// caller (Go/internal/agentsd/roles_darwin.go).
 //
 // `agents-peer container <group>` instead makes the app group's container and says its path
 // (#1118): macOS refuses a plain mkdir there, and Go cannot ask for it without cgo.

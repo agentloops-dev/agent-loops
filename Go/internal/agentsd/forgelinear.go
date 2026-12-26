@@ -50,7 +50,7 @@ func (linearForge) Caps() forgeCaps {
 		CreatedAt:   true, ClosedAt: true, Children: true, LinkedPulls: true, Events: true,
 		// Linear does not count an issue's comments: a list reads at most 50.
 		CommentCount: "capped", CommentsMost: 50,
-		Plan: true, BlockedBy: true, AddChild: true,
+		Plan: true, BlockedBy: true,
 		Reasons: map[string]string{
 			actionAssign:     "the app does not set a Linear issue's assignee yet",
 			actionReleases:   "Linear has no releases: it is a tracker, with no repositories",
@@ -280,37 +280,6 @@ func (l linearForge) SetState(ctx context.Context, r forgeRef, closed bool, tran
 		return err
 	}
 	return ln.SetState(ctx, r.Key, closed)
-}
-
-// AddChild makes a new issue in the epic's team as its sub-issue, or makes the issue that
-// child.Issue names (ENG-4, or its URL on linear.app) one.
-func (l linearForge) AddChild(ctx context.Context, epic forgeRef, child forgeChild) (wire.ForgeDone, error) {
-	const method = "forge/add-child"
-	ln, err := l.d.forgeLinear()
-	if err != nil {
-		return wire.ForgeDone{}, err
-	}
-	if child.Issue == "" {
-		_, link, err := ln.AddChild(ctx, epic.Key, child.Title, child.Labels)
-		return wire.ForgeDone{URL: optional(link)}, err
-	}
-	m := linearIssueRef.FindStringSubmatch(child.Issue)
-	if m == nil {
-		return wire.ForgeDone{}, Invalid("%s: %q is not a Linear issue: give its key, such as ENG-4", method, child.Issue)
-	}
-	key := strings.ToUpper(m[1])
-	if key == epic.Key {
-		return wire.ForgeDone{}, Invalid("%s: an epic is not its own child", method)
-	}
-	return wire.ForgeDone{}, ln.SetParent(ctx, key, epic.Key)
-}
-
-func (l linearForge) SetBlockedBy(ctx context.Context, r, blocker forgeRef, blocked bool) error {
-	ln, err := l.d.forgeLinear()
-	if err != nil {
-		return err
-	}
-	return ln.SetBlockedBy(ctx, r.Key, blocker.Key, blocked)
 }
 
 // linearNode is a Linear issue's node.

@@ -22,7 +22,8 @@ struct ProjectCostView: View {
         self.tab = tab
     }
 
-    @State private var range: DaemonAPI.ReportRange = .month
+    /// The range every report keeps (#10522).
+    @AppStorage(ReportRangeChoice.key, store: WindowDefaults.store) private var range = ReportRangeChoice.standard
     @State private var cost: ProjectCost?
     /// The last update failed: the last values stay, with their age.
     @State private var failed = false

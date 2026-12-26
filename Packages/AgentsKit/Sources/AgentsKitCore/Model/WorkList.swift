@@ -754,8 +754,6 @@ public enum WorkList {
         case DaemonAPI.Method.forgeReady: "Ready for review."
         case DaemonAPI.Method.forgeCancelAutoMerge: "Auto-merge cancelled."
         case DaemonAPI.Method.forgeRequestChanges: "Changes requested."
-        case DaemonAPI.Method.forgeAddChild: "Child added."
-        case DaemonAPI.Method.forgeBlockedBy: "Blocked by changed."
         case DaemonAPI.Method.forgeClose: reopened ? "Reopened." : "Closed."
         case DaemonAPI.Method.forgeRerun:
             done.reran.map { $0 == 1 ? "1 run started again." : "\($0) runs started again." } ?? "Started again."
