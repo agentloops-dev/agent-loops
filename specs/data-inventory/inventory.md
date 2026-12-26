@@ -532,7 +532,6 @@ These had no row above. Paths in the evidence are relative to `Go/internal/`.
 | `<root>/alive.json`, `background.json` | key-value | Last run; background processes over a stop | 1 of each; `alive.json` 1 MiB, a larger one not written (#7350) | `agentsd/restarts.go` (`writeAlive`), `agentsd/backgroundended.go:159` |
 | `<root>/catalog-pending.json` | document | An install in progress | 1, removed at recovery | `agentsd/skillcatalog/installer.go:230` |
 | `<root>/secret-ops.json` | key-value | Last operation of each secret | life (its secret); 500 of 16 KiB, the oldest first (#7350) | `agentsd/secretops.go` (`saveSecretOpsLocked`) |
-| `<root>/github-bot-copies.json` | key-value | Who has the bot's key | lock's machines; 16 forgotten Apps | `agentsd/githubbotcopy.go:42` |
 | `<root>/control-clients.json` | key-value | Copy of the paired clients | replaced by each list | `agentsd/localpath.go:45` |
 | `<root>/policy-yours-seen.json`, `lock.json`, `suspended.json` | key-value | Small state | fixed shape; `suspended.json` 4 KiB, a larger one applied and not kept (#7350) | `agentsd/policyyours.go:33`, `agentsd/lock.go:38`, `agentsd/usersuspend.go` (`keepSuspension`) |
 | `<root>/setup-reports.jsonl` | log | Steps of the machine's set-up | one run; a new run truncates it | `hostsetup/report.go:23` |

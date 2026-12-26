@@ -20,7 +20,7 @@
     ok = false;
   }
   if (!ok) {
-    words.textContent = "This page is for making your agents' bot from Dragon Rider. Start again from Dragon Rider.";
+    words.textContent = "This page is for making your organisation's GitHub App from Dragon Rider. Start again from Dragon Rider.";
     return;
   }
   form.action = action;

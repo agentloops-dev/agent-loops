@@ -107,7 +107,7 @@ func (d *Daemon) projectGitHubToolTarget(ctx context.Context, folder string) (pr
 	if err != nil {
 		return target, err
 	}
-	_, installation, _, repository, err := d.botClient().PlatformGitHubRepository(ctx, &credential, repo.path)
+	_, installation, _, repository, err := d.appClient().PlatformGitHubRepository(ctx, &credential, repo.path)
 	if err != nil {
 		return target, err
 	}
@@ -198,7 +198,7 @@ func (d *Daemon) postProjectGitHubComment(ctx context.Context, id wire.UUID, tar
 	if err != nil || credential.URL != target.hook {
 		return errors.New("the GitHub App connection changed")
 	}
-	client, err := d.botClient().PlatformGitHubClient(work, &credential, target.installation, target.repository, true)
+	client, err := d.appClient().PlatformGitHubClient(work, &credential, target.installation, target.repository, true)
 	if err != nil {
 		return err
 	}

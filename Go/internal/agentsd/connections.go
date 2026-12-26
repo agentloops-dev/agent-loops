@@ -1074,9 +1074,8 @@ func (d *Daemon) connectionClock() {
 		select {
 		case <-d.ctx.Done():
 			return
-		case now := <-t.C:
+		case <-t.C:
 			d.renewConnections()
-			d.shareBotKeyDue(now)
 		}
 	}
 }

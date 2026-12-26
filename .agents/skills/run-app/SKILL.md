@@ -591,8 +591,7 @@ scratch app has no microphone or speech. A walk plays nothing out loud, so the s
    add files** under the new comment's box, then `browser_file_upload` with the path. When the
    upload ends, the box holds a `https://github.com/user-attachments/assets/<id>` link: read
    it with `browser_evaluate` (the box's `value`), then empty the box and do not post the
-   comment. Only a person's github.com sign-in can upload: the agents' bot (#3926) has none,
-   and the REST API has no upload for attachments.
+   comment. Only a person's github.com sign-in can upload: the REST API has no upload for attachments.
 5. **Put the link on a line of its own** under `## Screenshots` in the PR body
    (`gh pr edit <n> --body-file`). The body can be the bot's. `browser_close` when done.
 

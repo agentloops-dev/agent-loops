@@ -214,7 +214,7 @@ type Daemon struct {
 	deviceBook
 	localBook
 	connectionBook
-	botBook
+	appBook
 	setupBook
 	forgeBook
 	orgPolicyState

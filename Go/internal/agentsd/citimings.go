@@ -652,7 +652,7 @@ func (d *Daemon) ciGet(ctx context.Context, h ciRepoHere, path string) ([]byte, 
 		return d.ciGetForgejo(ctx, path)
 	}
 	owner, _, _ := strings.Cut(h.repo.path, "/")
-	token, _ := d.githubTokenFor(ctx, owner)
+	token := d.githubTokenFor(ctx, owner)
 	if token == "" && d.ciAPI == "" {
 		exe := forgeCLI("gh")
 		if exe == "" {

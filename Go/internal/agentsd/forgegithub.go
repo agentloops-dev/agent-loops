@@ -621,13 +621,12 @@ func (d *Daemon) gitHubPlatformStatus(ctx context.Context, req wire.GitHubPlatfo
 	if err != nil || !found {
 		return status, err
 	}
-	bot := connections.Bot{Slug: credential.Login}
-	status.InstallUrl = new(bot.InstallURL())
+	status.InstallUrl = new(connections.AppInstallURL(credential.Login))
 	ask := d.askControl.Load()
 	if ask == nil || !d.controlHas(wire.CapConnectorsGithubPlatform1) {
 		return status, nil
 	}
-	_, _, _, repository, err := d.botClient().PlatformGitHubRepository(ctx, &credential, req.Repository)
+	_, _, _, repository, err := d.appClient().PlatformGitHubRepository(ctx, &credential, req.Repository)
 	if err != nil {
 		return status, nil //nolint:nilerr // keep installation instructions when verification cannot complete
 	}
@@ -673,9 +672,9 @@ func (d *Daemon) startGitHubPlatform(ctx context.Context, req wire.GitHubPlatfor
 		return result, invalid("The GitHub App setup could not start: " + err.Error() + ".")
 	}
 	now := time.Now()
-	expires := now.Add(botSetupLimit)
-	d.botMu.Lock()
-	defer d.botMu.Unlock()
+	expires := now.Add(appSetupLimit)
+	d.githubAppMu.Lock()
+	defer d.githubAppMu.Unlock()
 	if d.platformGitHubSetups == nil {
 		d.platformGitHubSetups = make(map[string]gitHubPlatformSetup)
 	}
@@ -694,8 +693,8 @@ func (d *Daemon) startGitHubPlatform(ctx context.Context, req wire.GitHubPlatfor
 }
 
 func (d *Daemon) takeGitHubPlatformSetup(state string) (gitHubPlatformSetup, bool) {
-	d.botMu.Lock()
-	defer d.botMu.Unlock()
+	d.githubAppMu.Lock()
+	defer d.githubAppMu.Unlock()
 	for expected, pending := range d.platformGitHubSetups {
 		if subtle.ConstantTimeCompare([]byte(expected), []byte(state)) == 1 {
 			delete(d.platformGitHubSetups, expected)
@@ -717,7 +716,7 @@ func (d *Daemon) completeGitHubPlatform(ctx context.Context, req wire.Connection
 	}
 	work, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	credential, err := d.botClient().ConvertPlatformGitHub(work, *req.Code, setup.organisation, setup.hook)
+	credential, err := d.appClient().ConvertPlatformGitHub(work, *req.Code, setup.organisation, setup.hook)
 	if err != nil {
 		return result, err
 	}
@@ -733,8 +732,7 @@ func (d *Daemon) completeGitHubPlatform(ctx context.Context, req wire.Connection
 	if err != nil {
 		return result, invalid("This machine could not keep the GitHub App's key.")
 	}
-	bot := connections.Bot{Slug: credential.Login}
-	return wire.GitHubPlatformApp{InstallUrl: bot.InstallURL()}, nil
+	return wire.GitHubPlatformApp{InstallUrl: connections.AppInstallURL(credential.Login)}, nil
 }
 
 func (d *Daemon) installGitHubPlatform(ctx context.Context, req wire.GitHubPlatformInstall) (wire.GitHubPlatformRoute, error) {
@@ -759,7 +757,7 @@ func (d *Daemon) installGitHubPlatform(ctx context.Context, req wire.GitHubPlatf
 	}
 	work, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	app, installation, owner, repository, err := d.botClient().PlatformGitHubRepository(work, &credential, req.Repository)
+	app, installation, owner, repository, err := d.appClient().PlatformGitHubRepository(work, &credential, req.Repository)
 	if err != nil {
 		return result, err
 	}

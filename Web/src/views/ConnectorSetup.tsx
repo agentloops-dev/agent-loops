@@ -7,7 +7,7 @@ import { Fragment } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Store } from "../model/store";
 import type {
-  Connection, ConnectionProvider, ConnectionSignIn, ConnectorSetup, ConnectorSetupReading, ConnectorSlot, ConnectorSlotKind, UUID,
+  Connection, ConnectionBotStart, ConnectionProvider, ConnectionSignIn, ConnectorSetup, ConnectorSetupReading, ConnectorSlot, ConnectorSlotKind, UUID,
 } from "../protocol/generated";
 import { folderPath } from "../model/hostedMCP";
 import { Capability } from "../protocol/capabilities.generated";
@@ -21,13 +21,28 @@ import type {
 import { addMachineWords, whereAgentsRun } from "../model/addMachine";
 import { Modal } from "./Modal";
 import { AddMachineDialog } from "./AddMachineDialog";
-import { AgentsBotRow, postGitHubManifest } from "./AgentsBot";
 import { OwnerLockPins, ProjectConnectorGrants } from "./ConnectorTools";
 import { ask } from "./MessageKinds";
 
 function why(e: unknown): string {
   if (e && typeof e === "object" && "message" in e) return String((e as { message: unknown }).message);
   return String(e);
+}
+
+export function postGitHubManifest(started: ConnectionBotStart, target: string) {
+  // GitHub's manifest flow takes a form post, not an address.
+  const form = document.createElement("form");
+  form.method = "post";
+  form.action = started.action;
+  form.target = target;
+  const field = document.createElement("input");
+  field.type = "hidden";
+  field.name = "manifest";
+  field.value = started.manifest;
+  form.appendChild(field);
+  document.body.appendChild(form);
+  form.submit();
+  form.remove();
 }
 
 function openOut(address: string) {
@@ -522,7 +537,7 @@ function ProjectGitHubSetup({ store, host, project, repository, changed }: {
       }, host);
       const listen = (event: MessageEvent) => {
         if (event.source !== popup) return;
-        const callback = words.botCallback(event, manifest.state);
+        const callback = words.githubAppCallback(event, manifest.state);
         if (!callback) return;
         stop.current?.();
         setBusy(true);
@@ -1313,9 +1328,6 @@ export function YourConnections({ store, host }: { store: Store; host: string })
               : c.provider === "github" && <button class="link small" onClick={() => openOut(words.installationsURL)}>Repositories on github.com</button>}
             <button class="destructive" onClick={() => void disconnect(c)}>Disconnect</button>
           </li>
-          {/* The person's agents' bot (#3858), on a host that makes one. */}
-          {c.provider === "github" && c.state === "connected" && store.has(host, Capability.connectionsBot1)
-            && <AgentsBotRow store={store} host={host} />}
           </Fragment>
         ))}
 

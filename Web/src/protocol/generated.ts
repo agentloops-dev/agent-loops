@@ -4004,29 +4004,6 @@ export interface Connection {
   newest?: ConnectorProof;
 }
 
-/** The person's agents' bot on this machine (#3858). Never its key. */
-export interface ConnectionBot {
-  made: boolean;
-  /** The bot's GitHub name: <slug>[bot]. */
-  name?: string;
-  slug?: string;
-  /** The account the App is on. */
-  owner?: string;
-  /** Where the person installs the App on repositories. */
-  installURL?: string;
-  /** The App's page on GitHub, where the person deletes it. */
-  appURL?: string;
-  /** Absent when GitHub could not be asked. */
-  installations?: ConnectionBotInstallation[];
-  /**
-   * The person's machines in their lock and whether each holds the bot's key, as this machine knows
-   * (#3950). Absent with no lock: then the key is on this machine only.
-   */
-  keyOn?: ConnectionBotMachine[];
-  /** What failed, in words. */
-  message?: string;
-}
-
 /**
  * What the hand-back page gave the client after GitHub made the App: the code and the state, or
  * GitHub's error. The host checks the state and turns the code into the App's key at once; the key
@@ -4036,46 +4013,6 @@ export interface ConnectionBotCompleteRequest {
   state: string;
   code?: string;
   error?: string;
-}
-
-/**
- * The bot's key, sealed by one of the person's machines to another (#3950): HPKE to the receiving
- * machine's sealing key from the person's lock, under com.alexecollins.agents.githubbot.v1, with
- * the associated data githubbot.v1|<person>|m:<machine>|<appId>|<version>. Delivered as
- * connections/bot/take, signed by the giving machine. No client and not the control plane can open
- * it.
- */
-export interface ConnectionBotCopy {
-  appId: number;
-  /** When the bot was made, in Unix milliseconds: a machine keeps the newest bot. */
-  version: number;
-  sealed: SealedEnvelope;
-}
-
-/**
- * Forget the Bot on one machine, sent to the others (#3950): each deletes its copy of that App's
- * key, and takes no copy of it again.
- */
-export interface ConnectionBotDrop {
-  appId: number;
-}
-
-/** An account the bot is installed on. */
-export interface ConnectionBotInstallation {
-  account: string;
-  /** True when it reaches every repository of the account, false for the ones chosen. */
-  all: boolean;
-  /** Where the installation's repositories are chosen on GitHub. */
-  settingsURL?: string;
-}
-
-/** One of the person's machines, and whether it holds the bot's key (#3950). */
-export interface ConnectionBotMachine {
-  name: string;
-  /** The machine that answered. */
-  here?: boolean;
-  /** False while it waits: it gets the key when it and a machine with the key are both online. */
-  has: boolean;
 }
 
 /**
@@ -4089,20 +4026,6 @@ export interface ConnectionBotStart {
   manifest: string;
   state: string;
   expiresAt: WireDate;
-}
-
-/**
- * Make the person's agents' bot (#3858): the host makes the GitHub App manifest for its GitHub
- * connection's account.
- */
-export interface ConnectionBotStartRequest {
-  /** The web page's origin, as connections/sign-in takes it; left out on the Mac. */
-  origin?: string;
-  /**
-   * True when an organisation must install the bot: GitHub lets only the owning account install a
-   * private App (spec 3856 §4).
-   */
-  public?: boolean;
 }
 
 export interface ConnectionDisconnectAnswer {
@@ -10894,17 +10817,6 @@ export interface MachineAnnounce {
 export type MachineArch =
   | "arm64"
   | "amd64";
-
-/**
- * machines/botKey through machine/machines (#3950): one of the person's machines gives the bot's
- * key, sealed, to another of theirs (copy), or tells it to forget it (drop). Exactly one of them.
- */
-export interface MachineBotKey {
-  /** The machine's id, as the person's lock names it. */
-  host: string;
-  copy?: ConnectionBotCopy;
-  drop?: ConnectionBotDrop;
-}
 
 export interface MachineCancelSetup {
   setupId: string;
@@ -22501,10 +22413,6 @@ export interface Methods {
   "clients/startPairing": { params: ClientPairingRequest; result: ControlCodeShown };
   "clients/stopPairing": { params: Empty; result: Empty };
   "clients/webPushKey": { params: Empty; result: WebPushKey };
-  "connections/bot": { params: Empty; result: ConnectionBot };
-  "connections/bot/complete": { params: ConnectionBotCompleteRequest; result: ConnectionBot };
-  "connections/bot/remove": { params: Empty; result: ConnectionBot };
-  "connections/bot/start": { params: ConnectionBotStartRequest; result: ConnectionBotStart };
   "connections/disconnect": { params: ConnectionProviderRequest; result: ConnectionDisconnectAnswer };
   "connections/githubPlatformComplete": { params: ConnectionBotCompleteRequest; result: GitHubPlatformApp };
   "connections/githubPlatformInstall": { params: GitHubPlatformInstall; result: GitHubPlatformRoute };
@@ -23040,10 +22948,6 @@ export const HostMethods = new Set<keyof Methods>([
   "client/catchUp",
   "clientPermissions/set",
   "clientPermissions/state",
-  "connections/bot",
-  "connections/bot/complete",
-  "connections/bot/remove",
-  "connections/bot/start",
   "connections/disconnect",
   "connections/githubPlatformComplete",
   "connections/githubPlatformInstall",
@@ -23607,14 +23511,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ConnectAnotherRequest: { required: [], optional: ["code", "hosted"] },
   ConnectReport: { required: [], optional: ["step", "problem"] },
   Connection: { required: ["provider", "state", "connectedAt"], optional: ["login", "installURL", "workspace", "expiresAt", "byToken", "newest"] },
-  ConnectionBot: { required: ["made"], optional: ["name", "slug", "owner", "installURL", "appURL", "installations", "keyOn", "message"] },
   ConnectionBotCompleteRequest: { required: ["state"], optional: ["code", "error"] },
-  ConnectionBotCopy: { required: ["appId", "version", "sealed"], optional: [] },
-  ConnectionBotDrop: { required: ["appId"], optional: [] },
-  ConnectionBotInstallation: { required: ["account", "all"], optional: ["settingsURL"] },
-  ConnectionBotMachine: { required: ["name", "has"], optional: ["here"] },
   ConnectionBotStart: { required: ["action", "manifest", "state", "expiresAt"], optional: [] },
-  ConnectionBotStartRequest: { required: [], optional: ["origin", "public"] },
   ConnectionDisconnectAnswer: { required: [], optional: ["error"] },
   ConnectionEmailRequest: { required: ["server", "user", "password"], optional: [] },
   ConnectionProviderRequest: { required: ["provider"], optional: ["origin", "url"] },
@@ -24084,7 +23982,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineAgentsOther: { required: ["host", "name", "version"], optional: ["since", "ahead", "behind"] },
   MachineAgentsVersion: { required: ["version"], optional: ["since"] },
   MachineAnnounce: { required: ["publicKey", "name", "platform", "version", "machineID"], optional: ["os", "arch", "implementation", "roles"] },
-  MachineBotKey: { required: ["host"], optional: ["copy", "drop"] },
   MachineCancelSetup: { required: ["setupId", "aws"], optional: [] },
   MachineCatalog: { required: ["items"], optional: [] },
   MachineClient: { required: ["id", "kind", "publicKey"], optional: ["person"] },

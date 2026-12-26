@@ -460,56 +460,6 @@
       ],
       "additionalProperties": false
     },
-    "ConnectionBot": {
-      "type": "object",
-      "description": "The person's agents' bot on this machine (#3858). Never its key.",
-      "properties": {
-        "made": {
-          "type": "boolean"
-        },
-        "name": {
-          "type": "string",
-          "description": "The bot's GitHub name: <slug>[bot]."
-        },
-        "slug": {
-          "type": "string"
-        },
-        "owner": {
-          "type": "string",
-          "description": "The account the App is on."
-        },
-        "installURL": {
-          "type": "string",
-          "description": "Where the person installs the App on repositories."
-        },
-        "appURL": {
-          "type": "string",
-          "description": "The App's page on GitHub, where the person deletes it."
-        },
-        "installations": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/ConnectionBotInstallation"
-          },
-          "description": "Absent when GitHub could not be asked."
-        },
-        "keyOn": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/ConnectionBotMachine"
-          },
-          "description": "The person's machines in their lock and whether each holds the bot's key, as this machine knows (#3950). Absent with no lock: then the key is on this machine only."
-        },
-        "message": {
-          "type": "string",
-          "description": "What failed, in words."
-        }
-      },
-      "required": [
-        "made"
-      ],
-      "additionalProperties": false
-    },
     "ConnectionBotCompleteRequest": {
       "type": "object",
       "description": "What the hand-back page gave the client after GitHub made the App: the code and the state, or GitHub's error. The host checks the state and turns the code into the App's key at once; the key stays on this machine.",
@@ -526,85 +476,6 @@
       },
       "required": [
         "state"
-      ],
-      "additionalProperties": false
-    },
-    "ConnectionBotCopy": {
-      "type": "object",
-      "description": "The bot's key, sealed by one of the person's machines to another (#3950): HPKE to the receiving machine's sealing key from the person's lock, under com.alexecollins.agents.githubbot.v1, with the associated data githubbot.v1|<person>|m:<machine>|<appId>|<version>. Delivered as connections/bot/take, signed by the giving machine. No client and not the control plane can open it.",
-      "properties": {
-        "appId": {
-          "type": "integer"
-        },
-        "version": {
-          "type": "integer",
-          "description": "When the bot was made, in Unix milliseconds: a machine keeps the newest bot."
-        },
-        "sealed": {
-          "$ref": "org.schema.json#/definitions/SealedEnvelope"
-        }
-      },
-      "required": [
-        "appId",
-        "version",
-        "sealed"
-      ],
-      "additionalProperties": false
-    },
-    "ConnectionBotDrop": {
-      "type": "object",
-      "description": "Forget the Bot on one machine, sent to the others (#3950): each deletes its copy of that App's key, and takes no copy of it again.",
-      "properties": {
-        "appId": {
-          "type": "integer"
-        }
-      },
-      "required": [
-        "appId"
-      ],
-      "additionalProperties": false
-    },
-    "ConnectionBotInstallation": {
-      "type": "object",
-      "description": "An account the bot is installed on.",
-      "properties": {
-        "account": {
-          "type": "string"
-        },
-        "all": {
-          "type": "boolean",
-          "description": "True when it reaches every repository of the account, false for the ones chosen."
-        },
-        "settingsURL": {
-          "type": "string",
-          "description": "Where the installation's repositories are chosen on GitHub."
-        }
-      },
-      "required": [
-        "account",
-        "all"
-      ],
-      "additionalProperties": false
-    },
-    "ConnectionBotMachine": {
-      "type": "object",
-      "description": "One of the person's machines, and whether it holds the bot's key (#3950).",
-      "properties": {
-        "name": {
-          "type": "string"
-        },
-        "here": {
-          "type": "boolean",
-          "description": "The machine that answered."
-        },
-        "has": {
-          "type": "boolean",
-          "description": "False while it waits: it gets the key when it and a machine with the key are both online."
-        }
-      },
-      "required": [
-        "name",
-        "has"
       ],
       "additionalProperties": false
     },
@@ -633,22 +504,6 @@
         "state",
         "expiresAt"
       ],
-      "additionalProperties": false
-    },
-    "ConnectionBotStartRequest": {
-      "type": "object",
-      "description": "Make the person's agents' bot (#3858): the host makes the GitHub App manifest for its GitHub connection's account.",
-      "properties": {
-        "origin": {
-          "type": "string",
-          "description": "The web page's origin, as connections/sign-in takes it; left out on the Mac."
-        },
-        "public": {
-          "type": "boolean",
-          "description": "True when an organisation must install the bot: GitHub lets only the owning account install a private App (spec 3856 §4)."
-        }
-      },
-      "required": [],
       "additionalProperties": false
     },
     "ConnectionDisconnectAnswer": {
@@ -1686,26 +1541,6 @@
         "installUrl": { "type": "string" },
         "topicId": { "type": "string" }
       },
-      "additionalProperties": false
-    },
-    "MachineBotKey": {
-      "type": "object",
-      "description": "machines/botKey through machine/machines (#3950): one of the person's machines gives the bot's key, sealed, to another of theirs (copy), or tells it to forget it (drop). Exactly one of them.",
-      "properties": {
-        "host": {
-          "type": "string",
-          "description": "The machine's id, as the person's lock names it."
-        },
-        "copy": {
-          "$ref": "#/definitions/ConnectionBotCopy"
-        },
-        "drop": {
-          "$ref": "#/definitions/ConnectionBotDrop"
-        }
-      },
-      "required": [
-        "host"
-      ],
       "additionalProperties": false
     },
     "MessageSender": {
