@@ -85,8 +85,8 @@ feature; the critical and high ones block the port.
 
 ## 6. Port to the other clients
 
-Port the feature to the clients that its tier names: the web page, and the Remote on
-iPhone and iPad when the tier is Core. One issue per client, "blocked by" the review.
+Port the feature to the Remote on iPhone and iPad when the tier is Core (there is no web
+client, #10649). One issue per client, "blocked by" the review.
 Each port follows the same principles and has the same cache shape. Update the parity
 table (`docs-parts/parity/`) in the same branch.
 
