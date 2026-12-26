@@ -509,6 +509,10 @@ func (p *Provider) CreateRooted(name string, options map[string]any, firstBoot, 
 	}
 	for i := range all {
 		if all[i].Name == name || all[i].ID == name {
+			if making.Adopt {
+				// An earlier make of this name, whose answer was lost: it is the one (#9933).
+				return all[i], []string{"Found " + name + ", which an earlier try made: it is used, and no second one is made."}, nil
+			}
 			return Workspace{}, nil, Failure{Reason: "There is already a workspace called " + name + "."}
 		}
 	}
@@ -553,7 +557,12 @@ func (p *Provider) CreateRooted(name string, options map[string]any, firstBoot, 
 	if err != nil {
 		return Workspace{}, nil, err
 	}
-	return p.findCreatedWorkspace(name, createdID, said)
+	workspace, said, err := p.findCreatedWorkspace(name, createdID, said)
+	if err == nil && making.Forget != nil {
+		// Listed: a retry adopts it, and a later make of the name is a new one.
+		making.Forget(values)
+	}
+	return workspace, said, err
 }
 
 func (p *Provider) findCreatedWorkspace(name, createdID string, said []string) (Workspace, []string, error) {
@@ -600,11 +609,25 @@ func (p *Provider) make(request *Request, values map[string]string, name string)
 	data, err := p.doResult(making.Create, request, values, "create "+name, "making "+name)
 	if err != nil {
 		var refused Failure
-		if making.NotMade != "" && errors.As(err, &refused) && refused.Status != 0 {
-			refused.Reason += " " + making.NotMade
+		if errors.As(err, &refused) && refused.Status != 0 {
+			if making.Forget != nil && refused.Status < 500 {
+				// A refusal: the next try is a new make. A 5xx may have made it.
+				making.Forget(values)
+			}
+			if making.Refused != nil {
+				refused = making.Refused(refused, values)
+			}
+			if making.NotMade != "" {
+				refused.Reason += " " + making.NotMade
+			}
 			return nil, "", refused
 		}
 		return nil, "", err
+	}
+	if making.Settle != nil {
+		if err := making.Settle(p, data, values); err != nil {
+			return nil, "", err
+		}
 	}
 	if making.Made != nil {
 		said = append(said, making.Made(values))
@@ -685,6 +708,9 @@ func (p *Provider) Delete(id string) error {
 	}
 	if err := p.do(making.Delete, making.DeleteRequest, workspace.Values, "delete "+workspace.Name, "deleting "+workspace.Name); err != nil {
 		return err
+	}
+	if making.Forget != nil {
+		making.Forget(workspace.Values)
 	}
 	p.setLeft(id, "", false)
 	return nil
