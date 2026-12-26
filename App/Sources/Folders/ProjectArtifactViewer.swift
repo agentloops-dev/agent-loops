@@ -29,6 +29,8 @@ struct ProjectArtifactViewer: View {
     }
 
     @State private var showingHistory = false
+    // Most people only want the artifact and when it changed (#10520): the rest waits behind Details.
+    @State private var showingDetails = false
     @State private var branch: String?
     @State private var folderBranch: String?
     @State private var choosingBranch = true
@@ -97,9 +99,17 @@ struct ProjectArtifactViewer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                if let oldestRead { LastUpdateText(read: oldestRead) }
+                if let version = visibleVersion {
+                    Text("Updated \(artifactTimestamp(version.created).formatted(.relative(presentation: .named)))")
+                        .appText(.fine).foregroundStyle(Paper.secondary)
+                        .help(artifactDate(version.created))
+                }
                 if refreshing || loadingHistory { Text("Refreshing…").appText(.fine).foregroundStyle(Paper.secondary) }
+                Spacer()
+                Button(showingDetails ? "Hide Details" : "Details") { showingDetails.toggle() }
+                    .buttonStyle(.paper)
             }
+            if showingDetails, let oldestRead { LastUpdateText(read: oldestRead) }
             if let checkoutNotice { PaneBanner(tone: .attention, checkoutNotice) }
             if let actionProblem { PaneBanner(tone: .failure, actionProblem) }
             if let previewProblem {
@@ -107,17 +117,22 @@ struct ProjectArtifactViewer: View {
                     Button("Retry") { retry += 1 }.buttonStyle(.paper)
                 }
             }
-            if compact {
-                ScrollView(.horizontal) { actions }
-                    .scrollIndicators(.hidden)
-            } else {
-                actions
+            if showingDetails {
+                if compact {
+                    ScrollView(.horizontal) { actions }
+                        .scrollIndicators(.hidden)
+                } else {
+                    actions
+                }
             }
             if competingHeads.count > 1 {
                 PaneBanner(tone: .attention, branch.map { "Competing versions on \($0)" } ?? "Competing versions",
-                           detail: "Select a version to review its contents.")
+                           detail: showingDetails ? "Select a version to review its contents."
+                                                  : "Open Details to select a version.")
             }
-            if compact {
+            if !showingDetails {
+                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if compact {
                 Button(showingHistory ? "Preview" : "Versions") { showingHistory.toggle() }
                     .buttonStyle(.paper)
                 if showingHistory {
@@ -252,7 +267,11 @@ struct ProjectArtifactViewer: View {
         }
     }
 
-    private var content: some View {
+    @ViewBuilder private var content: some View {
+        if showingDetails { detailedContent } else { preview }
+    }
+
+    private var detailedContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 preview
@@ -281,7 +300,7 @@ struct ProjectArtifactViewer: View {
             }
             StoredArtifactPreview(layer: layer)
                 .id(layer.digest)
-                .frame(height: 240)
+                .frame(minHeight: showingDetails ? 240 : nil, maxHeight: showingDetails ? 240 : .infinity)
         } else if refreshing && visibleVersion == nil {
             ProgressView("Reading version…").frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {

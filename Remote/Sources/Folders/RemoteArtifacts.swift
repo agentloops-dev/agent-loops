@@ -143,7 +143,7 @@ struct RemoteArtifactPage: View {
             if exportFailed { PaneBanner(tone: .failure, "Could not save the file.") }
             if let result = read.value {
                 let version = result.version
-                Text("Version \(version.number)").appText(.supporting).foregroundStyle(Paper.secondary)
+                Text("Updated \(Self.updated(version.created))").appText(.supporting).foregroundStyle(Paper.secondary)
                     .accessibilityAddTraits(.isHeader)
                 if let layers = version.layers, !layers.isEmpty {
                     if layers.count == 1, let layer = layers.first {
@@ -209,6 +209,13 @@ struct RemoteArtifactPage: View {
                 .buttonStyle(.paper)
             }
         }
+    }
+
+    // The version's own time, not when this page read it (#10520).
+    private static func updated(_ raw: String) -> String {
+        let date = (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(raw))
+            ?? (try? Date.ISO8601FormatStyle().parse(raw))
+        return date?.formatted(.relative(presentation: .named)) ?? raw
     }
 
     private func retry() { Task { await load() } }
