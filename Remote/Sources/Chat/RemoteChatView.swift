@@ -628,9 +628,6 @@ struct RemoteChatView: View {
                 }
                 model.panes.state(for: agentID).open(file: URL(filePath: location.path), line: location.line)
             },
-            terminalOutput: { [model, popped] id in
-                popped.map { $0.work.terminalOutput[id] ?? "" } ?? model.terminalOutput(id)
-            },
             unqueue: { [model] prompt, agentID in await model.unqueue(prompt, from: agentID) },
             editQueued: { [model] prompt, text, agentID in await model.editQueued(prompt, text: text, of: agentID) },
             canEditQueued: { [model] agentID in model.agent(agentID, has: Capability.agentsEditQueued1) },

@@ -202,7 +202,6 @@ public enum Capability {
     public static let machinesWatch1 = "machines.watch/1"
     public static let machines1 = "machines/1"
     public static let machines2 = "machines/2"
-    public static let mailbox1 = "mailbox/1"
     public static let marketplaces1 = "marketplaces/1"
     public static let maturity1 = "maturity/1"
     public static let mcpToolLevels1 = "mcp.tool-levels/1"
@@ -418,7 +417,6 @@ public enum Capability {
         "builds/history": "builds.trends/2",
         "builds/run": "builds.trends/2",
         "capacity/state": "capacity/1",
-        "catalog/destination-state": "catalog/1",
         "catalog/preview": "catalog/1",
         "catalog/search": "catalog/1",
         "changes/file": "changes/1",
@@ -585,7 +583,6 @@ public enum Capability {
         "mac/reveal": "mac/1",
         "mac/terminal": "mac/1",
         "machine/usage": "machine.usage/1",
-        "mailbox/carry": "mailbox/1",
         "marketplaces/add": "marketplaces/1",
         "marketplaces/list": "marketplaces/1",
         "marketplaces/remove": "marketplaces/1",
