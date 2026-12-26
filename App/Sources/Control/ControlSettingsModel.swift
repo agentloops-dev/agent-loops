@@ -460,6 +460,36 @@ final class ControlSettingsModel {
         return answer
     }
 
+    // MARK: The guided GitHub Codespaces set-up (#7789)
+
+    /// The control plane connects codespaces-api with the Agent Loops Dev App's device flow
+    /// (#9739), on top of the repository and machine options and the make without duplicates (#9740).
+    var supportsGuidedCodespaces: Bool {
+        status?.capabilities?.contains(Capability.providersCodespaces1) == true
+    }
+
+    /// The last New Machine options of each guided Codespaces provider: Choose a machine shows
+    /// them at once while it reads again.
+    private(set) var codespacesOptionsCache: [ProviderID: DaemonAPI.ProviderOptions] = [:]
+
+    /// providers/options for a guided Codespaces provider (#9740): the first page of
+    /// repositories, and the first one's machine types and payer. A good read also tells the
+    /// control plane's next list that the App is installed now.
+    func codespacesOptions(_ provider: ProviderID) async -> Result<DaemonAPI.ProviderOptions, OAuthRefusal> {
+        let answer = await awsCall(DaemonAPI.Method.providersOptions, DaemonAPI.ProviderRequest(id: provider),
+                                   returning: DaemonAPI.ProviderOptions.self)
+        if case .success(let options) = answer { codespacesOptionsCache[provider] = options }
+        return answer
+    }
+
+    /// providers/create for a guided Codespaces provider (#9740): the same name again is the
+    /// same codespace, which the carrier finds by its display name before each try.
+    func codespacesCreate(_ request: DaemonAPI.ProviderCreate) async -> Result<DaemonAPI.ProviderCreated, OAuthRefusal> {
+        let answer = await awsCall(DaemonAPI.Method.providersCreate, request, returning: DaemonAPI.ProviderCreated.self)
+        await refresh()
+        return answer
+    }
+
     /// Gives a provider to a group, or with nil to the admins alone (#1761).
     func setGroup(_ provider: ProviderID, _ group: String?) async {
         await perform(DaemonAPI.Method.providersSetGroup, DaemonAPI.ProviderGroup(provider: provider, group: group))

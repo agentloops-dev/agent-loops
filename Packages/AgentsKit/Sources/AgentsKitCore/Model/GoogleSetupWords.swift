@@ -314,12 +314,7 @@ public enum GoogleSetupWords {
     }
 
     public static func chip(_ credential: DaemonAPI.ProviderCredential, machineOffline: Bool) -> String {
-        if machineOffline { return "Offline" }
-        switch credential.state {
-        case "connected": return connectedChip
-        case "disconnected": return "Disconnected"
-        default: return "Needs you"
-        }
+        credential.chip(machineOffline: machineOffline)
     }
 
     /// "alex@example.com · service account key"

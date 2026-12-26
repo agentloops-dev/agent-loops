@@ -73,6 +73,10 @@ struct AddMachineSheet: View {
                   GoogleSetupWords.isGuided(summary) {
             // A guided Google Compute Engine provider (#7800): Choose a machine, then Set up.
             GoogleSetupSheet(control: control, step: .choose(provider), close: { dismiss() })
+        } else if control.supportsGuidedCodespaces, let summary = control.providers.first(where: { $0.id == provider }),
+                  CodespacesSetupWords.isGuided(summary) {
+            // A guided GitHub Codespaces provider (#7789): Choose a machine, then Set up.
+            CodespacesSetupSheet(control: control, step: .choose(provider), close: { dismiss() })
         } else {
             plainForm(provider)
         }
