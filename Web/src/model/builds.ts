@@ -6,6 +6,7 @@ import type { BuildsBetween, BuildsChange, BuildsDay, BuildsFigures, BuildsHisto
 import { fromWireDate } from "../protocol/dates";
 import { formatRef, refFromLineage } from "../protocol/ref";
 import { rangeSpan, ranges } from "./reports";
+import { defaultRange } from "./reportRange";
 
 /** The page's filters and what is picked, as the address keeps them after "?" (spec 5166 board 1 note 1). */
 export interface BuildsAsk {
@@ -29,10 +30,11 @@ export interface BuildsAsk {
 
 export const pullsBranch = "pulls";
 
-/** The filters an address names: #/reports/value/builds?repo=github:alexec/agents&range=month. */
-export function parseBuildsQuery(query: string | undefined): BuildsAsk {
+/** The filters an address names: #/reports/value/builds?repo=github:alexec/agents&range=month. With no range, `kept`:
+ * the range every report keeps (#10522). */
+export function parseBuildsQuery(query: string | undefined, kept: ReportRange = defaultRange): BuildsAsk {
   const q = new URLSearchParams(query ?? "");
-  const range = ranges.find((r) => r === q.get("range")) ?? "month";
+  const range = ranges.find((r) => r === q.get("range")) ?? kept;
   const change = q.get("change");
   const of = q.get("of");
   const drill = q.get("drill");

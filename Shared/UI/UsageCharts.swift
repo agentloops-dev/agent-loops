@@ -152,17 +152,6 @@ struct UsageChartsSection<Refresh: Equatable>: View {
     }
 }
 
-extension UsageChart.Range {
-    var reportRange: DaemonAPI.ReportRange {
-        switch self {
-        case .day: .day
-        case .week: .week
-        case .month: .month
-        case .threeMonths: .threeMonths
-        }
-    }
-}
-
 private struct UsageChartBody: View {
     let chart: UsageChart
     let showsEmptyRange: Bool

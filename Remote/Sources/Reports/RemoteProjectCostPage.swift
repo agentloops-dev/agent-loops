@@ -22,7 +22,8 @@ struct RemoteProjectCostPage: View {
         let attempt: Int
     }
 
-    @State private var range: DaemonAPI.ReportRange = .month
+    /// The range every report keeps (#10522).
+    @AppStorage(ReportRangeChoice.key) private var range = ReportRangeChoice.standard
     @State private var metric: Metric = .spend
     @State private var picked: String?
     @State private var cost: ProjectCost?
@@ -85,6 +86,7 @@ struct RemoteProjectCostPage: View {
     private var rangeMenu: some View {
         Menu {
             Picker("Range", selection: $range) {
+                Text("Last 24 hours").tag(DaemonAPI.ReportRange.day)
                 Text("Last 7 days").tag(DaemonAPI.ReportRange.week)
                 Text("Last 30 days").tag(DaemonAPI.ReportRange.month)
                 Text("Last 90 days").tag(DaemonAPI.ReportRange.threeMonths)

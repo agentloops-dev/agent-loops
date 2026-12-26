@@ -10,10 +10,11 @@ import { Capability } from "../protocol/capabilities.generated";
 import type { Store } from "../model/store";
 import { hostAnswers } from "../model/capabilities";
 import { replace, route } from "../route";
-import { ranges, rangeSpan } from "../model/reports";
+import { rangeAsked, rangeSpan } from "../model/reports";
+import { chooseRange, reportRange } from "../model/reportRange";
 import {
   askLine, deployTiles, deploysNote, deploysQuery, fewDeploys, fewWords, noDeployMachine, noTargetsWords, parseDeploysQuery,
-  resolvingWords, targetLine, targetTitle, tierOptions, type DeploysAsk,
+  deployRanges, resolvingWords, targetLine, targetTitle, tierOptions, type DeploysAsk,
 } from "../model/deploys";
 import { CallFailed } from "../wire/link";
 import { Choice } from "./Choice";
@@ -33,7 +34,10 @@ interface Read { delivery: DeploysDelivery; everyTier: number; readAt: number; k
 const mine: ReportScope = { kind: "me" };
 
 export function DeliveryPage({ store, down }: { store: Store; down: boolean }) {
-  const ask = parseDeploysQuery(route.value.query);
+  const ask = parseDeploysQuery(route.value.query, reportRange.value);
+  // A range the address names, a picked one too, is every report's (#10522).
+  const named = rangeAsked(route.value.query);
+  useEffect(() => { if (named && named === ask.range && named !== reportRange.peek()) chooseRange(named); }, [named]);
   const hosts = store.hosts.value.filter((h) => hostAnswers(h.state) && store.has(h.id, Capability.deploysDelivery1)).map((h) => h.id);
   const mac = store.macHostID.value;
   // This Mac first, so a tie goes to it.
@@ -84,7 +88,7 @@ export function DeliveryPage({ store, down }: { store: Store; down: boolean }) {
     <div class="reports-pane deploys-page">
       {shown && <LastUpdate at={shown.readAt} />}
       <div class="builds-filters">
-        <Choice label="Range" value={ask.range} options={ranges.filter((r) => r !== "day").map((r) => [r, rangeSpan[r]] as const)} onPick={(r) => set({ range: r })} />
+        <Choice label="Range" value={ask.range} options={deployRanges.map((r) => [r, rangeSpan[r]] as const)} onPick={(r) => set({ range: r })} />
         <Choice label="Tier" value={ask.tier} options={tierOptions} onPick={(t) => set({ tier: t })} />
       </div>
       <p class="quiet small">{askLine(rangeSpan[ask.range], ask)}</p>

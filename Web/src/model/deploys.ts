@@ -4,6 +4,10 @@
 import type { DeployDeliveryTarget, EnvironmentTier, ReportRange } from "../protocol/generated";
 import { spanWords } from "./delivery";
 import { ranges } from "./reports";
+import { defaultRange, rangeOffered } from "./reportRange";
+
+/** The ranges Delivery offers: no day. */
+export const deployRanges: readonly ReportRange[] = ranges.filter((r) => r !== "day");
 
 /** The page's filters, after the "?" of #/reports/value/delivery. tier "" is every tier. */
 export interface DeploysAsk { range: ReportRange; tier: EnvironmentTier | "" }
@@ -17,10 +21,11 @@ export const tierWords: Record<EnvironmentTier, string> = {
 /** The Tier filter's choices: each tier, then every tier. */
 export const tierOptions: readonly (readonly [EnvironmentTier | "", string])[] = [...tiers.map((t) => [t, tierWords[t]] as const), ["", "Every tier"]];
 
-/** The filters an address names: the last 30 days and production when it names none. Day is not offered: a deploy a day is too few. */
-export function parseDeploysQuery(query: string | undefined): DeploysAsk {
+/** The filters an address names: `kept` (the range every report keeps, #10522) and production when it names none. Day is not
+ * offered: a deploy a day is too few, so a kept day is the last 30 days. */
+export function parseDeploysQuery(query: string | undefined, kept: ReportRange = defaultRange): DeploysAsk {
   const q = new URLSearchParams(query ?? "");
-  const range = ranges.find((r) => r !== "day" && r === q.get("range")) ?? "month";
+  const range = deployRanges.find((r) => r === q.get("range")) ?? rangeOffered(kept, deployRanges);
   const named = q.get("tier");
   const tier = named === "all" ? "" : tiers.find((t) => t === named) ?? "production";
   return { range, tier };

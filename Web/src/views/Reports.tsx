@@ -27,6 +27,7 @@ import { assumesLine, burnLine, burnRuntime, laneOptions, loadedLine, mergeBurns
   noNextHere, noNextOffline, noScores, serviceLevelLine, spendLines, whatIfLines, whatIfNote, whatIfOf } from "../model/planning";
 import { deliveryCards, deliveryNote, noDelivery, repoTitle, sparkPath } from "../model/delivery";
 import { deploysQuery } from "../model/deploys";
+import { chooseRange, rangeOffered, reportRange } from "../model/reportRange";
 import { buildsLinkQuery } from "../model/builds";
 import { Capability } from "../protocol/capabilities.generated";
 import { storesID, type Section } from "../model/console";
@@ -82,7 +83,7 @@ function useReport(store: Store, range: ReportRange, scope: ReportScope | undefi
  * it itself (#2200). */
 export function ReportsPane({ store, runtimeName, scope, seesMore, initial, metric = "cost" }: { store: Store; runtimeName: (id: string) => string;
   scope?: ReportScope | undefined; seesMore?: boolean; initial?: Initial | undefined; metric?: ReportMetric }) {
-  const range = useSignal<ReportRange>(initial?.range ?? "week");
+  const range = useSignal<ReportRange>(initial?.range ?? reportRange.peek());
   const by = useSignal<ReportDimension>(initial?.by ?? (metric === "cost" ? "runtime" : "person"));
   const { problem, shown } = useReport(store, range.value, scope);
   const offered = useSignal<boolean>(false);
@@ -129,7 +130,7 @@ export function ReportsPane({ store, runtimeName, scope, seesMore, initial, metr
   return (
     <div class="reports-pane">
       <div class="reports-head">
-        <Choice label="Range" value={range.value} options={ranges.map((r) => [r, rangeSpan[r]] as const)} onPick={(r) => { range.value = r; }} />
+        <Choice label="Range" value={range.value} options={ranges.map((r) => [r, rangeSpan[r]] as const)} onPick={(r) => { pickRange(range, r); }} />
         <span class="reports-export">
           <button title="Save the rows of this range as CSV" onClick={() => void exportRows("csv")}>Export CSV</button>
           <button title="Save the rows of this range as JSON lines" onClick={() => void exportRows("jsonl")}>Export JSON lines</button>
@@ -360,9 +361,20 @@ function YoursPart({ store, section }: { store: Store; section: string }) {
   );
 }
 
+/** A picked range is every report's (#10522). An address that named another range drops it, so a reload keeps the pick. */
+function pickRange(range: { value: ReportRange }, picked: ReportRange) {
+  range.value = picked;
+  chooseRange(picked);
+  const at = route.peek();
+  if (!rangeAsked(at.query)) return;
+  const q = new URLSearchParams(at.query);
+  q.delete("range");
+  replace({ ...at, query: q.toString().replace(/%3A/g, ":") || undefined });
+}
+
 function RangePicker({ range, from = 0 }: { range: { value: ReportRange }; from?: number }) {
   return (
-    <Choice label="Range" value={range.value} options={ranges.slice(from).map((r) => [r, rangeSpan[r]] as const)} onPick={(r) => { range.value = r; }} />
+    <Choice label="Range" value={range.value} options={ranges.slice(from).map((r) => [r, rangeSpan[r]] as const)} onPick={(r) => { pickRange(range, r); }} />
   );
 }
 
@@ -371,7 +383,7 @@ function RangePicker({ range, from = 0 }: { range: { value: ReportRange }; from?
 function CountsPane({ store, runtimeName, scope, kind, initial }: { store: Store; runtimeName: (id: string) => string; scope: ReportScope | undefined;
   kind: CountsKind; initial?: Initial | undefined }) {
   const page = countsPages[kind];
-  const range = useSignal<ReportRange>(initial?.range ?? "week");
+  const range = useSignal<ReportRange>(initial?.range ?? reportRange.peek());
   const by = useSignal<ReportDimension>(initial?.by ?? page.by);
   const { problem, shown } = useReport(store, range.value, scope);
   const ways = kind === "workflows" ? ["workflow" as const, ...dimensionsFor(scope)] : dimensionsFor(scope);
@@ -415,7 +427,7 @@ function CountsPane({ store, runtimeName, scope, kind, initial }: { store: Store
 
 /** Reports ▸ Adoption (R5), #2019: each week's active people, sessions, runtimes and workflows in use. */
 function AdoptionPane({ store, scope, initial }: { store: Store; scope: ReportScope | undefined; initial?: Initial | undefined }) {
-  const range = useSignal<ReportRange>(initial?.range ?? "month");
+  const range = useSignal<ReportRange>(initial?.range ?? rangeOffered(reportRange.peek(), ranges.slice(1)));
   const { problem, shown } = useReport(store, range.value, scope);
   const weeks = useMemo(() => shown ? adoption(shown.rows) : null, [shown]);
   return (
@@ -457,7 +469,7 @@ type ValuePart = "delivery" | "forecast" | "estimates";
  * service levels, and What if (#4531). Estimates: how the estimates scored. */
 function ValuePane({ store, scope, part, initial, admin, down }: { store: Store; scope: ReportScope | undefined; part: ValuePart;
   initial?: Initial | undefined; admin: boolean; down: boolean }) {
-  const range = useSignal<ReportRange>(initial?.range ?? "month");
+  const range = useSignal<ReportRange>(initial?.range ?? reportRange.peek());
   const value = useSignal<ReportValue | null>(null);
   const problem = useSignal<string | null>(null);
   const asked = { range: range.value, scope: scope ?? { kind: "me" as const } };
@@ -837,6 +849,8 @@ export function ReportsPage({ store, section, down }: { store: Store; section: S
   useEffect(() => { if (!tabbed && !named && !view && lastLens.value.kind !== "me" && section.id !== "features" && section.id !== storesID) setLens(lastLens.value); }, [section.id]);
   // Cost's Open Reports on the Mac (#4938) names the range in the address: #/reports/spend?range=month.
   const asked = rangeAsked(route.value.query);
+  // The range the address names is every report's from now on (#10522).
+  useEffect(() => { if (asked && asked !== reportRange.peek()) chooseRange(asked); }, [asked]);
   const initial = view ? { range: view.range, by: viewBy(view) } : asked ? { range: asked } : undefined;
   const list = scopes.value ?? [];
   const shown = store.shownProject.value;

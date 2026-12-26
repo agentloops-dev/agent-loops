@@ -9,12 +9,17 @@ import SwiftUI
 /// are set in Settings ▸ Agents ▸ Policy (#2957).
 struct TokensView: View {
     @Environment(AppModel.self) private var model
+    /// The range every report keeps (#10522).
+    @AppStorage(ReportRangeChoice.key, store: WindowDefaults.store) private var kept = ReportRangeChoice.standard
+    private var shownRange: Binding<UsageChart.Range> {
+        Binding(get: { UsageChart.Range(kept) }, set: { kept = $0.reportRange })
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 // Over time, as Health draws it (#823).
-                UsageChartsSection(metric: .tokens, load: { await model.usageHistory() }, refresh: model.costState,
+                UsageChartsSection(metric: .tokens, load: { await model.usageHistory() }, refresh: model.costState, shown: shownRange,
                                    alsoRead: model.work.costStateReadAt)
                     .padding(.bottom, 8)
                 if let state = model.costState { TokensToday(state: state) }
