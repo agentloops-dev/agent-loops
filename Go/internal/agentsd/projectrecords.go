@@ -110,7 +110,6 @@ type recordKind int
 
 const (
 	recordNode      recordKind = iota // node: a forge or lineage node
-	recordBlockedBy                   // node, add and remove: forge/blocked-by
 	recordFromTo                      // from and to: a lineage link
 	recordRequest                     // id: a request
 	recordDoc                         // ref: a doc
@@ -120,10 +119,8 @@ const (
 // names it. lineage/sessions names an issue by its number only, so it narrows its answer
 // to the project's repositories instead (lineagesessions.go).
 var recordMethods = map[string]recordKind{
-	wire.CallForgeAddChild.Name:        recordNode,
 	wire.CallForgeApprove.Name:         recordNode,
 	wire.CallForgeAssign.Name:          recordNode,
-	wire.CallForgeBlockedBy.Name:       recordBlockedBy,
 	wire.CallForgeCancelAutoMerge.Name: recordNode,
 	wire.CallForgeClose.Name:           recordNode,
 	wire.CallForgeComment.Name:         recordNode,
@@ -134,7 +131,6 @@ var recordMethods = map[string]recordKind{
 	wire.CallForgeLabels.Name:          recordNode,
 	wire.CallForgeLog.Name:             recordNode,
 	wire.CallForgeMerge.Name:           recordNode,
-	wire.CallForgePlan.Name:            recordNode,
 	wire.CallForgePriority.Name:        recordNode,
 	wire.CallForgePull.Name:            recordNode,
 	wire.CallForgeReady.Name:           recordNode,
@@ -163,12 +159,6 @@ type recordAsk struct {
 	Ref     string            `json:"ref"`
 }
 
-// blockedByAsk is forge/blocked-by's other nodes.
-type blockedByAsk struct {
-	Add    []wire.LineageNode `json:"add"`
-	Remove []wire.LineageNode `json:"remove"`
-}
-
 // checkRecordsInProject wraps the handler of each method of recordMethods so that a call that
 // names a project is refused notInProject for a record of another project. A call whose params
 // do not read is left to its handler, which says what is wrong with them.
@@ -181,7 +171,7 @@ func (d *Daemon) checkRecordsInProject() {
 		d.handlers[method] = func(ctx context.Context, c *Client, raw json.RawMessage) (any, error) {
 			var ask recordAsk
 			if len(raw) > 0 && json.Unmarshal(raw, &ask) == nil {
-				if err := d.recordInProject(kind, &ask, raw); err != nil {
+				if err := d.recordInProject(kind, &ask); err != nil {
 					return nil, err
 				}
 			}
@@ -191,22 +181,16 @@ func (d *Daemon) checkRecordsInProject() {
 }
 
 // recordInProject checks that the record a call names is in the project it names.
-func (d *Daemon) recordInProject(kind recordKind, ask *recordAsk, raw json.RawMessage) error {
+func (d *Daemon) recordInProject(kind recordKind, ask *recordAsk) error {
 	id, err := askedProject(ask.Project)
 	if err != nil || id == "" {
 		return err
 	}
 	switch kind {
-	case recordNode, recordBlockedBy:
+	case recordNode:
 		nodes := []wire.LineageNode{}
 		if ask.Node != nil {
 			nodes = append(nodes, *ask.Node)
-		}
-		if kind == recordBlockedBy {
-			var more blockedByAsk
-			if json.Unmarshal(raw, &more) == nil {
-				nodes = append(append(nodes, more.Add...), more.Remove...)
-			}
 		}
 		return d.nodesInProject(ask.Project, nodes...)
 	case recordFromTo:

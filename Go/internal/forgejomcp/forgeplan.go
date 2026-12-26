@@ -3,7 +3,6 @@ package forgejomcp
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"slices"
 	"strings"
 )
@@ -159,31 +158,4 @@ func (f *RealForgejo) Parents(ctx context.Context, repo string, numbers []int) (
 		}
 	}
 	return out, nil
-}
-
-// SetBlockedBy makes repo's issue number depend on blockerRepo's issue blockerNumber, or no
-// longer depend on it.
-func (f *RealForgejo) SetBlockedBy(ctx context.Context, repo string, number int, blockerRepo string, blockerNumber int, blocked bool) error {
-	owner, name, ok := strings.Cut(blockerRepo, "/")
-	if !ok {
-		return &ForgejoError{Kind: Failed, Message: "Forgejo: " + blockerRepo + " is not owner/repo"}
-	}
-	method := map[bool]string{true: http.MethodPost, false: http.MethodDelete}[blocked]
-	return f.send(ctx, method, fmt.Sprintf("%s/issues/%d/dependencies", repoPath(repo), number),
-		map[string]any{"owner": owner, "repo": name, "index": blockerNumber}, nil)
-}
-
-// CreateIssue makes an issue in repo with labels, by name, and says its number and link.
-// Forgejo makes an issue with labels by id only, so they are added by name after.
-func (f *RealForgejo) CreateIssue(ctx context.Context, repo, title string, labels []string) (int, string, error) {
-	var j forgeJSON
-	if err := f.send(ctx, http.MethodPost, repoPath(repo)+"/issues", map[string]any{"title": title}, &j); err != nil {
-		return 0, "", err
-	}
-	if len(labels) > 0 {
-		if err := f.SetLabels(ctx, repo, j.Number, labels, nil); err != nil {
-			return j.Number, j.HTMLURL, err
-		}
-	}
-	return j.Number, j.HTMLURL, nil
 }

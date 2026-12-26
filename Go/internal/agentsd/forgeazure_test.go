@@ -101,19 +101,6 @@ func (f *fakeForgeBoards) Plan(_ context.Context, project string, id int) (azure
 		}}, nil
 }
 
-func (f *fakeForgeBoards) AddChild(_ context.Context, project string, parent int, title string, labels []string, level string) (int, string, error) {
-	return 15, "https://dev.azure.com/acme/web%20app/_workitems/edit/15",
-		f.note(fmt.Sprintf("child %s#%d %q %s %s", project, parent, title, strings.Join(labels, ","), level))
-}
-
-func (f *fakeForgeBoards) SetParent(_ context.Context, project string, id, parent int) error {
-	return f.note(fmt.Sprintf("parent %s#%d %d", project, id, parent))
-}
-
-func (f *fakeForgeBoards) SetBlockedBy(_ context.Context, project string, id, blocker int, blocked bool) error {
-	return f.note(fmt.Sprintf("blocked %s#%d %d %v", project, id, blocker, blocked))
-}
-
 func (f *fakeForgeBoards) TeamAreas(_ context.Context, project, team string) ([]azureboardsmcp.Area, error) {
 	return []azureboardsmcp.Area{{Path: `Web App\Payments`, Under: true}, {Path: "Web App", Under: false}},
 		f.note(fmt.Sprintf("areas %s %s", project, team))
@@ -256,36 +243,14 @@ func TestForgeAzureBoardsNotSignedIn(t *testing.T) {
 	}
 }
 
-// #3815: forge/plan reads a work item's children in steps, by their predecessors; a new child,
-// one that is there, and a blocker go to Azure Boards.
+// #3815: the plan read reads a work item's children in steps, by their predecessors.
 func TestForgePlanOfAnAzureBoardsWorkItem(t *testing.T) {
 	t.Parallel()
 
-	_, c, b, _ := boardsDaemon(t)
-	var plan wire.ForgePlan
-	mustUnmarshal(t, c.call(t, 1, "forge/plan", wire.ForgePlanRequest{Node: boardsItem}), &plan)
+	d, _, _, _ := boardsDaemon(t)
+	plan := mustPlan(t, d, wire.ForgePlanRequest{Node: boardsItem})
 	if plan.Item.Node != boardsItem || len(plan.Children) != 2 || plan.Children[1].Item.Node.Ref != "azureboards:issue:acme/web app#14" || plan.Children[1].Step != 2 {
 		t.Fatalf("plan: %+v", plan)
-	}
-	c.call(t, 2, "forge/add-child", wire.ForgeAddChildRequest{Node: boardsItem, Title: new("Send the export"), Level: new("task")})
-	c.call(t, 3, "forge/add-child", wire.ForgeAddChildRequest{Node: boardsItem, Issue: new("AB#20")})
-	c.call(t, 4, "forge/add-child", wire.ForgeAddChildRequest{Node: boardsItem, Issue: new("https://dev.azure.com/acme/Web%20App/_workitems/edit/21")})
-	other := wire.LineageNode{Kind: "issue", Ref: "azureboards:issue:acme/web app#13"}
-	c.call(t, 5, "forge/blocked-by", wire.ForgeBlockedByRequest{Node: boardsItem, Add: []wire.LineageNode{other}})
-	_, wrote := b.asked()
-	want := []string{`child acme/web app#12 "Send the export" task task`, "parent acme/web app#20 12", "parent acme/web app#21 12",
-		"blocked acme/web app#12 13 true"}
-	if !slices.Equal(wrote, want) {
-		t.Fatalf("wrote %q, want %q", wrote, want)
-	}
-	for n, r := range []wire.ForgeAddChildRequest{{Node: boardsItem, Issue: new("ENG-4")}, {Node: boardsItem, Issue: new("12")}} {
-		if e := c.callError(t, 6+n, "forge/add-child", r); e == nil {
-			t.Fatalf("added %s", deref(r.Issue))
-		}
-	}
-	elsewhere := wire.LineageNode{Kind: "issue", Ref: "azureboards:issue:contoso/web#3"}
-	if e := c.callError(t, 9, "forge/blocked-by", wire.ForgeBlockedByRequest{Node: boardsItem, Add: []wire.LineageNode{elsewhere}}); e == nil {
-		t.Fatal("a blocker in another organization was linked")
 	}
 }
 

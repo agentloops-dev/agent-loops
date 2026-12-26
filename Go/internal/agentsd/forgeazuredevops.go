@@ -126,8 +126,6 @@ func (azureDevOpsForge) Caps() forgeCaps {
 			actionReleases:   "Azure Repos has no releases, only tags",
 			actionTransition: "only a Jira issue or an Azure Boards work item moves by a transition",
 			actionPlan:       azureDevOpsNoIssues,
-			actionAddChild:   azureDevOpsNoIssues,
-			actionBlockedBy:  azureDevOpsNoIssues,
 		},
 	}
 }

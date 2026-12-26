@@ -13,7 +13,7 @@ import (
 
 // Plans in Work (#3265, #3267): work has one hierarchy. A feature is the label feature:<name>; an
 // epic is a parent issue, labelled epic; its children are stories, tasks and spikes (labels
-// story, task and spike), in the order the forge's "blocked by" links say. forge/plan reads an
+// story, task and spike), in the order the forge's "blocked by" links say. The plan read reads an
 // epic's children with their blockers and puts them in steps. The plan is the forge's own sub-issues and links, never a file of ours, so it
 // cannot go out of date, and other people and tools read it too.
 
@@ -23,11 +23,9 @@ var forgeLevels = []string{"epic", "story", "task", "spike"}
 // featurePrefix starts a feature's label.
 const featurePrefix = "feature:"
 
+// The methods forge/plan, forge/add-child and forge/blocked-by went with epics (#10156, #10533).
+// The read stays: forge/next reads blockers with it, and lineage/estimate an issue's item.
 func (d *Daemon) registerForgePlans() {
-	On(d, wire.CallForgePlan, func(ctx context.Context, _ *Client, r wire.ForgePlanRequest) (wire.ForgePlan, error) {
-		return d.forgePlan(ctx, r)
-	})
-	d.registerForgePlanWrites()
 	d.registerForgeNext()
 }
 

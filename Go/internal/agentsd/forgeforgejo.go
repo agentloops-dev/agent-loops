@@ -55,8 +55,6 @@ type forgeForgejo interface {
 	Blockers(ctx context.Context, repo string, numbers []int) (map[int][]forgejomcp.Ref, error)
 	// Parents are the epics of a standing epic's issues, for parent: none (#4335).
 	Parents(ctx context.Context, repo string, numbers []int) (map[int]forgejomcp.Ref, error)
-	CreateIssue(ctx context.Context, repo, title string, labels []string) (int, string, error)
-	SetBlockedBy(ctx context.Context, repo string, number int, blockerRepo string, blockerNumber int, blocked bool) error
 }
 
 // forgejoNoChecksAPI is why a Forgejo pull request's checks are not run again or read here.
@@ -140,7 +138,7 @@ func (forgejoForge) Caps() forgeCaps {
 		Branches: true, MergedBy: true, MergeCommit: true, Size: true, Reviewers: true,
 		CommentCount: "exact",
 		Releases:     true,
-		Plan:         true, BlockedBy: true, AddChild: true,
+		Plan:         true, BlockedBy: true,
 		Reasons: map[string]string{
 			actionTransition: "only a Jira issue or an Azure Boards work item moves by a transition",
 			actionRerun:      forgejoNoChecksAPI,
@@ -496,40 +494,6 @@ func (g forgejoForge) RequestChanges(ctx context.Context, r forgeRef, sha, body 
 	}
 	link, err := fj.RequestChanges(ctx, named, r.Number, sha, body)
 	return wire.ForgeDone{URL: optional(link)}, err
-}
-
-// AddChild makes a new issue in the epic's repository, or takes the issue that child.Issue names
-// (#12, owner/repo#12 or its URL on the connected Forgejo), and makes the epic depend on it: a
-// Forgejo epic's children are the issues it depends on.
-func (g forgejoForge) AddChild(ctx context.Context, epic forgeRef, child forgeChild) (wire.ForgeDone, error) {
-	const method = "forge/add-child"
-	fj, named, _, err := g.of(ctx, method, epic)
-	if err != nil {
-		return wire.ForgeDone{}, err
-	}
-	if child.Issue == "" {
-		n, link, err := fj.CreateIssue(ctx, named, child.Title, child.Labels)
-		if err == nil {
-			err = fj.SetBlockedBy(ctx, named, epic.Number, named, n, true)
-		}
-		return wire.ForgeDone{URL: optional(link)}, err
-	}
-	repo, n, ok := g.d.forgejoIssueOf(child.Issue, named)
-	if !ok {
-		return wire.ForgeDone{}, Invalid("%s: %q is not an issue on the connected Forgejo: give #12, owner/repo#12 or its URL", method, child.Issue)
-	}
-	if forgejoNode(repo, n, false) == epic.Node {
-		return wire.ForgeDone{}, Invalid("%s: an epic is not its own child", method)
-	}
-	return wire.ForgeDone{}, fj.SetBlockedBy(ctx, named, epic.Number, repo, n, true)
-}
-
-func (g forgejoForge) SetBlockedBy(ctx context.Context, r, blocker forgeRef, blocked bool) error {
-	fj, named, _, err := g.of(ctx, "forge/blocked-by", r)
-	if err != nil {
-		return err
-	}
-	return fj.SetBlockedBy(ctx, named, r.Number, blocker.Repo, blocker.Number, blocked)
 }
 
 // forgejoOf is the connected Forgejo, repo as Forgejo says it, and a folder on it: a node names

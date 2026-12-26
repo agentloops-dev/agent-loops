@@ -25,9 +25,6 @@ type gitlabForge struct {
 	folder, repository string
 }
 
-// gitlabNoPlanWrite is why a GitLab plan is not changed here.
-const gitlabNoPlanWrite = "a GitLab plan is changed on GitLab, not yet here"
-
 // gitlabNoRequestChanges is why Request changes is not offered: GitLab's documented REST API
 // has no write for a request-changes review (#5857).
 const gitlabNoRequestChanges = "GitLab's API has no request-changes review"
@@ -60,8 +57,6 @@ func (gitlabForge) Caps() forgeCaps {
 		Reasons: map[string]string{
 			actionTransition:     "only a Jira issue or an Azure Boards work item moves by a transition",
 			actionRequestChanges: gitlabNoRequestChanges,
-			actionAddChild:       gitlabNoPlanWrite,
-			actionBlockedBy:      gitlabNoPlanWrite,
 		},
 	}
 }

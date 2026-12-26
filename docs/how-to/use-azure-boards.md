@@ -127,11 +127,8 @@ not read.
 - **A work item's page** shows its description and its comments as Markdown, Open on Azure
   Boards, Start Agent, Labels (its tags), a comment box, and a state menu in place of Close
   and Reopen: the other states of its type.
-- **Its plan** is its children (its Child links), each in the step after its predecessors
-  (its Predecessor links). Add child makes a new work item of the level's type (User Story,
-  Product Backlog Item, Requirement or Issue for a story or a spike; Task; Bug), or moves
-  one that is there (give `12`, `AB#12` or its page) under it. Blocked by adds or takes off
-  a predecessor in the same organization.
+- **Its blockers** are its Predecessor links: Work ▸ Next shows a work item with an open
+  predecessor as not ready (#10151).
 - **Epics and features (#3939):** an Epic work item is an epic, with no `epic` tag; a work
   item tagged `epic` is one too. A `feature:<name>` tag is the work item's feature. With a
   board chosen, Work ▸ Issues shows only the work items under the team's area paths.

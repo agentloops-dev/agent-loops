@@ -141,11 +141,6 @@ func orgOf(project string) string {
 // orgPath is an organization's part of an API path: org/_apis/.
 func orgPath(org string) string { return url.PathEscape(org) + "/_apis/" }
 
-// workItemURL is a work item's API address, as a link names it.
-func (f *RealBoards) workItemURL(org string, id int) string {
-	return f.Base + orgPath(org) + "wit/workItems/" + itoa(id)
-}
-
 func (w workItemJSON) number(field string) int {
 	var n int
 	_ = json.Unmarshal(w.Fields[field], &n)
@@ -840,88 +835,6 @@ func (f *RealBoards) Blockers(ctx context.Context, project string, ids []int) (m
 		out[i.ID] = append([]Ref{}, by[i.ID]...)
 	}
 	return out, nil
-}
-
-// childTypes are the work item types a new child of a level is, the first the process has:
-// Agile's, Scrum's, CMMI's and Basic's.
-var childTypes = map[string][]string{
-	"":      {"User Story", "Product Backlog Item", "Requirement", "Issue"},
-	"story": {"User Story", "Product Backlog Item", "Requirement", "Issue"},
-	"spike": {"User Story", "Product Backlog Item", "Requirement", "Issue"},
-	"task":  {"Task"},
-	"bug":   {"Bug", "Issue"},
-}
-
-// AddChild makes a work item titled title, with tags, a child of parent: of the type its level
-// (story, task, spike or bug, "" for none) is in the project's process. It is the new one's id
-// and page.
-func (f *RealBoards) AddChild(ctx context.Context, project string, parent int, title string, labels []string, level string) (int, string, error) {
-	project = strings.ToLower(project)
-	types, err := f.typesOf(ctx, project)
-	if err != nil {
-		return 0, "", err
-	}
-	kind := ""
-	for _, t := range childTypes[level] {
-		if _, ok := types[t]; ok {
-			kind = t
-			break
-		}
-	}
-	if kind == "" {
-		return 0, "", &BoardsError{Kind: Failed, Message: "Azure Boards: the project's process has no work item type for this child"}
-	}
-	ops := patch{{"op": "add", "path": "/fields/" + fieldTitle, "value": title},
-		{"op": "add", "path": "/relations/-", "value": relation{Rel: relParent, URL: f.workItemURL(orgOf(project), parent)}}}
-	if len(labels) > 0 {
-		ops = append(ops, map[string]any{"op": "add", "path": "/fields/" + fieldTags, "value": strings.Join(labels, "; ")})
-	}
-	var made struct {
-		ID int `json:"id"`
-	}
-	if err := f.call(ctx, http.MethodPost, api(projectPath(project)+"wit/workitems/"+url.PathEscape("$"+kind), nil, apiVersion), ops, false, &made); err != nil {
-		return 0, "", err
-	}
-	return made.ID, f.webURL(project, made.ID), nil
-}
-
-// SetParent makes a work item of the organization a child of parent, in place of the parent it had.
-func (f *RealBoards) SetParent(ctx context.Context, project string, id, parent int) error {
-	project = strings.ToLower(project)
-	w, err := f.read(ctx, project, id)
-	if err != nil {
-		return err
-	}
-	ops := patch{{"op": "test", "path": "/rev", "value": w.Rev}}
-	// From the last, so each index is still the link's.
-	for n := len(w.Relations) - 1; n >= 0; n-- {
-		if w.Relations[n].Rel == relParent {
-			if w.Relations[n].linked() == parent {
-				return nil
-			}
-			ops = append(ops, map[string]any{"op": "remove", "path": "/relations/" + itoa(n)})
-		}
-	}
-	ops = append(ops, map[string]any{"op": "add", "path": "/relations/-", "value": relation{Rel: relParent, URL: f.workItemURL(orgOf(project), parent)}})
-	return f.change(ctx, project, id, ops)
-}
-
-// SetBlockedBy makes blocker a predecessor of a work item, or with blocked false no longer one.
-func (f *RealBoards) SetBlockedBy(ctx context.Context, project string, id, blocker int, blocked bool) error {
-	project = strings.ToLower(project)
-	w, err := f.read(ctx, project, id)
-	if err != nil {
-		return err
-	}
-	at := slices.IndexFunc(w.Relations, func(r relation) bool { return r.Rel == relPredecessor && r.linked() == blocker })
-	switch {
-	case blocked && at >= 0, !blocked && at < 0:
-		return nil
-	case blocked:
-		return f.change(ctx, project, id, patch{{"op": "add", "path": "/relations/-",
-			"value": relation{Rel: relPredecessor, URL: f.workItemURL(orgOf(project), blocker)}}})
-	}
-	return f.change(ctx, project, id, patch{{"op": "test", "path": "/rev", "value": w.Rev}, {"op": "remove", "path": "/relations/" + itoa(at)}})
 }
 
 // Azure Boards uses priority 2 by default and has no separate High or Medium option.

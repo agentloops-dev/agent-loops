@@ -3,7 +3,8 @@
 //   sidebar  N label changes to agents across every folder (agent/changed per change);
 //   chat     a demo agent's chat open while it is prompted again and again (agent/entry).
 // For each, the main thread's script and task time per event, the DOM mutations per event, and
-// the heap and node count after a collection. Needs the host started with AGENTS_TEST_RUNTIME=echo.
+// the heap and node count after a collection. Needs the host started with fake runtimes (run-app's
+// launch.sh sets AGENTS_TEST_RUNTIMES to them).
 //
 //   node Web/test/walk/events.mjs <WEB_URL> <browser code> <ROOT> <out file> [label]
 

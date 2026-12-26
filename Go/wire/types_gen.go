@@ -7644,7 +7644,7 @@ type FollowOnSample struct {
 	Repo string `json:"repo"`
 }
 
-// A write or a read that an item's page offers (#4329, #4361): forge/comment, forge/label, forge/close (a close, a reopen or a transition; closeNotPlanned is a close with reason not_planned, where the forge has it, #4404), forge/merge (now, or with auto), forge/approve, forge/request-changes (#5857), forge/rerun, forge/log, forge/diff, forge/add-child, forge/blocked-by, forge/assign (#4403), forge/cancel-auto-merge and forge/ready (#4410), and on an issue forge/priority and forge/hold (#6091, #6092).
+// A write or a read that an item's page offers (#4329, #4361): forge/comment, forge/label, forge/close (a close, a reopen or a transition; closeNotPlanned is a close with reason not_planned, where the forge has it, #4404), forge/merge (now, or with auto), forge/approve, forge/request-changes (#5857), forge/rerun, forge/log, forge/diff, forge/assign (#4403), forge/cancel-auto-merge and forge/ready (#4410), and on an issue forge/priority and forge/hold (#6091, #6092).
 type ForgeAction string
 
 const ForgeActionComment ForgeAction = "comment"
@@ -7660,27 +7660,11 @@ const ForgeActionRequestChanges ForgeAction = "requestChanges"
 const ForgeActionRerun ForgeAction = "rerun"
 const ForgeActionLog ForgeAction = "log"
 const ForgeActionDiff ForgeAction = "diff"
-const ForgeActionAddChild ForgeAction = "addChild"
-const ForgeActionBlockedBy ForgeAction = "blockedBy"
 const ForgeActionAssign ForgeAction = "assign"
 const ForgeActionCancelAutoMerge ForgeAction = "cancelAutoMerge"
 const ForgeActionReady ForgeAction = "ready"
 const ForgeActionPriority ForgeAction = "priority"
 const ForgeActionHold ForgeAction = "hold"
-
-// forge/add-child (#3271): add a child to an epic's plan: a new issue (title, with level story, task, spike or bug) or one that is there (issue: #12, owner/repo#12, its URL, or a Linear key such as ENG-4). A new child gets the level's label and the epic's feature: label. GitHub and Linear.
-type ForgeAddChildRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Node LineageNode `json:"node"`
-
-	Title *string `json:"title,omitzero"`
-
-	Level *string `json:"level,omitzero"`
-
-	Issue *string `json:"issue,omitzero"`
-}
 
 // forge/approve (#3130): approve a pull request at sha, the head commit its page shows (refused when the head moved).
 type ForgeApproveRequest struct {
@@ -7702,18 +7686,6 @@ type ForgeAssignRequest struct {
 	Add []string `json:"add,omitzero"`
 
 	Remove []string `json:"remove,omitzero"`
-}
-
-// forge/blocked-by (#3271): the issues that block a child of a plan, to add and to take off, by node. GitHub and Linear.
-type ForgeBlockedByRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Node LineageNode `json:"node"`
-
-	Add []LineageNode `json:"add,omitzero"`
-
-	Remove []LineageNode `json:"remove,omitzero"`
 }
 
 // forge/boards (#3282): the boards of the projects of this machine's folders, each once, by url, in its project's order.
@@ -7950,7 +7922,7 @@ type ForgeDiffHunk struct {
 	Lines []DiffLine `json:"lines"`
 }
 
-// What a forge write did (#3130): url is the comment or the item on the forge; auto says a merge waits for the checks; reran is how many runs or pipelines were run again. item is the item the write was on, as the forge has it after the write, with its updatedAt (#6351, epic #6348): a client cache replaces its optimistic value with it. On forge/add-child it is the epic. Absent when the read after the write failed (the write still happened), and from an earlier daemon.
+// What a forge write did (#3130): url is the comment or the item on the forge; auto says a merge waits for the checks; reran is how many runs or pipelines were run again. item is the item the write was on, as the forge has it after the write, with its updatedAt (#6351, epic #6348): a client cache replaces its optimistic value with it. Absent when the read after the write failed (the write still happened), and from an earlier daemon.
 type ForgeDone struct {
 	URL *string `json:"url,omitzero"`
 

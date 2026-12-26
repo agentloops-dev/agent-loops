@@ -152,16 +152,6 @@ func (f *fakeForgeForgejo) Plan(_ context.Context, repo string, number int) (for
 	}}, nil
 }
 
-func (f *fakeForgeForgejo) CreateIssue(_ context.Context, repo, title string, labels []string) (int, string, error) {
-	f.note(&f.wrote, fmt.Sprintf("create %s %s %v", repo, title, labels))
-	return 12, "http://localhost:3753/" + repo + "/issues/12", nil
-}
-
-func (f *fakeForgeForgejo) SetBlockedBy(_ context.Context, repo string, number int, blockerRepo string, blockerNumber int, blocked bool) error {
-	f.note(&f.wrote, fmt.Sprintf("blocked %s#%d by %s#%d %v", repo, number, blockerRepo, blockerNumber, blocked))
-	return nil
-}
-
 // forgejoDaemon is a daemon with a folder on the connected Forgejo (localhost:3753), one on
 // Codeberg, and one on GitHub, with a Forgejo connection as a fake Forgejo.
 func forgejoDaemon(t *testing.T) (*Daemon, *conn, *fakeForgeForgejo, *connections.File) {
@@ -339,10 +329,9 @@ func TestForgejoOfNode(t *testing.T) {
 func TestForgePlanReadsAForgejoEpic(t *testing.T) {
 	t.Parallel()
 
-	_, c, fj, _ := forgejoDaemon(t)
+	d, _, fj, _ := forgejoDaemon(t)
 	epic := wire.LineageNode{Kind: "issue", Ref: "forgejo:issue:walkalex/app#1"}
-	var plan wire.ForgePlan
-	mustUnmarshal(t, c.call(t, 1, "forge/plan", wire.ForgePlanRequest{Node: epic}), &plan)
+	plan := mustPlan(t, d, wire.ForgePlanRequest{Node: epic})
 	if deref(plan.Item.Level) != "epic" || deref(plan.Item.Feature) != "Export" || plan.Item.Progress == nil ||
 		plan.Item.Progress.Done != 1 || plan.Item.Progress.Total != 3 || deref(plan.Item.Folder) == "" {
 		t.Fatalf("epic: %+v", plan.Item)
@@ -363,50 +352,10 @@ func TestForgePlanReadsAForgejoEpic(t *testing.T) {
 	if fj.items[0] != "plan walkalex/App#1" {
 		t.Fatalf("Forgejo was asked %v", fj.items)
 	}
-	for i, n := range []wire.LineageNode{{Kind: "issue", Ref: "forgejo:issue:walkalex/app#404"}, {Kind: "issue", Ref: "forgejo:issue:kim/notes#1"}} {
-		if e := c.callError(t, 10+i, "forge/plan", wire.ForgePlanRequest{Node: n}); e == nil || !strings.Contains(e.Message, "forge/plan") {
-			t.Fatalf("%s: %v", n.Ref, e)
+	for _, n := range []wire.LineageNode{{Kind: "issue", Ref: "forgejo:issue:walkalex/app#404"}, {Kind: "issue", Ref: "forgejo:issue:kim/notes#1"}} {
+		if _, err := d.forgePlan(t.Context(), wire.ForgePlanRequest{Node: n}); err == nil || !strings.Contains(err.Error(), "forge/plan") {
+			t.Fatalf("%s: %v", n.Ref, err)
 		}
-	}
-}
-
-// Add child makes the Forgejo epic depend on a new issue (in the epic's feature) or one that is
-// there; Blocked by makes a child depend on another, or no longer.
-func TestForgePlanWritesOnAForgejoEpic(t *testing.T) {
-	t.Parallel()
-
-	_, c, fj, _ := forgejoDaemon(t)
-	epic := wire.LineageNode{Kind: "issue", Ref: "forgejo:issue:walkalex/app#1"}
-	var done wire.ForgeDone
-	mustUnmarshal(t, c.call(t, 1, "forge/add-child", wire.ForgeAddChildRequest{Node: epic, Title: new("Export as CSV"), Level: new("story")}), &done)
-	if deref(done.URL) != "http://localhost:3753/walkalex/App/issues/12" {
-		t.Fatalf("add child: %+v", done)
-	}
-	c.call(t, 2, "forge/add-child", wire.ForgeAddChildRequest{Node: epic, Issue: new("#5")})
-	c.call(t, 3, "forge/add-child", wire.ForgeAddChildRequest{Node: epic, Issue: new("walkalex/lib#6")})
-	c.call(t, 4, "forge/add-child", wire.ForgeAddChildRequest{Node: epic, Issue: new("http://localhost:3753/walkalex/App/issues/7")})
-	child := wire.LineageNode{Kind: "issue", Ref: "forgejo:issue:walkalex/app#2"}
-	c.call(t, 5, "forge/blocked-by", wire.ForgeBlockedByRequest{Node: child, Add: []wire.LineageNode{{Kind: "issue", Ref: "forgejo:issue:walkalex/app#4"}},
-		Remove: []wire.LineageNode{{Kind: "issue", Ref: "forgejo:issue:walkalex/app#3"}}})
-	want := []string{"create walkalex/App Export as CSV [story feature:Export]", "blocked walkalex/App#1 by walkalex/App#12 true",
-		"blocked walkalex/App#1 by walkalex/app#5 true", "blocked walkalex/App#1 by walkalex/lib#6 true",
-		"blocked walkalex/App#1 by walkalex/app#7 true",
-		"blocked walkalex/App#2 by walkalex/app#4 true", "blocked walkalex/App#2 by walkalex/app#3 false"}
-	if strings.Join(fj.wrote, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("wrote:\n%s", strings.Join(fj.wrote, "\n"))
-	}
-	for i, r := range []struct{ issue, says string }{
-		{"#1", "not its own child"},
-		{"https://codeberg.org/kim/notes/issues/3", "not an issue on the connected Forgejo"},
-		{"ENG-4", "not an issue on the connected Forgejo"},
-	} {
-		if e := c.callError(t, 10+i, "forge/add-child", wire.ForgeAddChildRequest{Node: epic, Issue: new(r.issue)}); e == nil || !strings.Contains(e.Message, r.says) {
-			t.Fatalf("%s: %v", r.issue, e)
-		}
-	}
-	if e := c.callError(t, 20, "forge/blocked-by", wire.ForgeBlockedByRequest{Node: child, Add: []wire.LineageNode{{Kind: "issue", Ref: "github:issue:alexec/agents#1"}}}); e == nil ||
-		!strings.Contains(e.Message, "not on the forge") {
-		t.Fatalf("a blocker on GitHub: %v", e)
 	}
 }
 

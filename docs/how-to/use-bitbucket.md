@@ -100,11 +100,10 @@ connection, the list says Bitbucket is not connected.
   and a check's log is the end of its failed steps' logs; another CI's checks run again and
   show their logs on their own pages.
 - **Features (#3880):** an issue whose component is `feature:<name>`, such as
-  `feature:export`, has that feature. Bitbucket has no epics.
+  `feature:export`, has that feature.
 - **Not on Bitbucket:** *Merge when checks pass* (its API has none), **Reopen** of a
-  declined pull request (Bitbucket cannot reopen one), an epic's **Plan** (Bitbucket's issues
-  have no sub-issues or dependencies) and a board in the **Board** filter (its API has no
-  boards).
+  declined pull request (Bitbucket cannot reopen one), blockers (Bitbucket's issues have no
+  dependencies) and a board in the **Board** filter (its API has no boards).
 
 Each write is yours, with your token, from the machine that read the item.
 
@@ -251,7 +250,7 @@ the members of the workspace instead.
   squash commit's title, or else the commit's pull request), and the cost comment on a
   merged pull request (when the folder's `prCostComment` says so). An issue's labels are its
   kind and component. Bitbucket has no parent issues. A doc's address is `/src/HEAD/<path>`, on the main branch.
-- **Not yet:** an epic's plan and the Board filter.
+- **Not yet:** the Board filter.
 
 ## See also
 

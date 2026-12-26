@@ -43,11 +43,6 @@ func TestRecordMethodsCheckTheirProject(t *testing.T) {
 		t.Fatalf("a bad project id: %+v, want invalid params", e)
 	}
 
-	// Each node a call names is checked: a blocker in another project is refused before the forge is asked.
-	blocked := map[string]any{"node": node, "add": []wire.LineageNode{theirs.issue(9)}, "project": "p-one"}
-	if e := c.callError(t, 7, "forge/blocked-by", blocked); e == nil || e.Code != wire.FailureNotInProject {
-		t.Fatalf("a blocker in another project: %+v, want notInProject", e)
-	}
 	link := map[string]any{"from": node, "to": theirs.issue(9), "rel": "fixes", "source": "manual", "project": "p-one"}
 	if e := c.callError(t, 8, "lineage/link", link); e == nil || e.Code != wire.FailureNotInProject {
 		t.Fatalf("a link to another project: %+v, want notInProject", e)

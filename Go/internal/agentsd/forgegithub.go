@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -56,7 +55,7 @@ func (githubForge) Caps() forgeCaps {
 		CommentCount: "exact",
 		Releases:     true,
 		Total:        true,
-		Plan:         true, BlockedBy: true, AddChild: true,
+		Plan:         true, BlockedBy: true,
 		Reasons: map[string]string{
 			actionTransition:      "only a Jira issue or an Azure Boards work item moves by a transition",
 			actionCloseNotPlanned: githubPRNoReason,
@@ -547,44 +546,6 @@ func (g githubForge) Rerun(ctx context.Context, r forgeRef) (wire.ForgeDone, err
 		url, _ = out["url"].(string)
 	}
 	return wire.ForgeDone{URL: optional(url), Reran: new(int64(len(runs)))}, nil
-}
-
-// AddChild makes a new issue in the epic's repo and makes it a sub-issue, or makes the issue
-// that child.Issue names (#12, owner/repo#12 or its URL) one.
-func (g githubForge) AddChild(ctx context.Context, epic forgeRef, child forgeChild) (wire.ForgeDone, error) {
-	const method = "forge/add-child"
-	gh, err := g.d.forgeGitHub()
-	if err != nil {
-		return wire.ForgeDone{}, err
-	}
-	if child.Issue == "" {
-		n, url, err := gh.CreateIssue(ctx, epic.Repo, child.Title, "", child.Labels)
-		if err == nil {
-			err = gh.AddSubIssue(ctx, epic.Repo, epic.Number, epic.Repo, n)
-		}
-		return wire.ForgeDone{URL: optional(url)}, err
-	}
-	m := githubIssueRef.FindStringSubmatch(child.Issue)
-	if m == nil {
-		return wire.ForgeDone{}, Invalid("%s: %q is not a GitHub issue: give #12, owner/repo#12 or its URL", method, child.Issue)
-	}
-	repo := strings.ToLower(m[1] + m[2])
-	if repo == "" {
-		repo = epic.Repo
-	}
-	n, _ := strconv.Atoi(m[3])
-	if (forgeRepo{"github", repo}).issue(n) == epic.Node {
-		return wire.ForgeDone{}, Invalid("%s: an epic is not its own child", method)
-	}
-	return wire.ForgeDone{}, gh.AddSubIssue(ctx, epic.Repo, epic.Number, repo, n)
-}
-
-func (g githubForge) SetBlockedBy(ctx context.Context, r, blocker forgeRef, blocked bool) error {
-	gh, err := g.d.forgeGitHub()
-	if err != nil {
-		return err
-	}
-	return gh.SetBlockedBy(ctx, r.Repo, r.Number, blocker.Repo, blocker.Number, blocked)
 }
 
 // githubStart is the new-agent form for a GitHub issue (Start Agent), as the GitHub issues view

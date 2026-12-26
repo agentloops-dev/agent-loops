@@ -144,8 +144,6 @@ func (bitbucketForge) Caps() forgeCaps {
 			actionLabel:      bitbucketmcp.NoPRLabels,
 			actionReopen:     bitbucketNoReopen,
 			actionPlan:       bitbucketNoPlan,
-			actionAddChild:   bitbucketNoPlan,
-			actionBlockedBy:  bitbucketNoPlan,
 		},
 	}
 }
