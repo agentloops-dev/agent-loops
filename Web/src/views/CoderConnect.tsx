@@ -4,6 +4,7 @@
 // Coder CLI, a session token (its rights said first), or the Coder CLI on the carrier. This page
 // never keeps a credential: a token goes once to the carrier (providers/stage) and the OAuth code
 // goes to it (providers/oauthFinish), from the shared hand-back page, as DigitalOcean's does.
+import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { MachineRef, ProviderDiscovered, ProviderID, ProviderOAuthStarted, ProviderSummary } from "../protocol/generated";
 import type { Store } from "../model/store";
@@ -233,7 +234,7 @@ export function CoderConnect({ store, reconnecting, back, cancel, done }: {
     }
   };
 
-  const disclosure = (title: string, way: Manual, body: preact.ComponentChildren) => (
+  const disclosure = (title: string, way: Manual, body: ComponentChildren) => (
     <details class="do-token" open={manual === way}
       onToggle={(e) => { const isOpen = (e.currentTarget as HTMLDetailsElement).open; setManual(isOpen ? way : manual === way ? undefined : manual); }}>
       <summary>{title}</summary>
