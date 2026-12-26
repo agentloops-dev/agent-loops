@@ -246,13 +246,6 @@ extension RemoteModel {
         }
     }
 
-    /// The current checkout for the session's place below the prompt.
-    func sessionWorktrees(of agent: Agent) async -> DaemonAPI.WorktreesListResponse? {
-        let request = DaemonAPI.WorktreesListRequest(folder: agent.folderPath)
-        return try? await client(for: request, on: agent.host).call(
-            DaemonAPI.Method.worktreesList, request, returning: DaemonAPI.WorktreesListResponse.self)
-    }
-
     /// Where the draft is made: in a worktree already there when one is chosen, so the
     /// start can use it; otherwise the folder (030, research R2).
     var startOptionsFolder: URL? {

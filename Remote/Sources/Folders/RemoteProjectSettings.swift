@@ -4,7 +4,6 @@ import SwiftUI
 /// The words of the Remote's Project Settings page.
 enum RemoteProjectSettingsWords {
     static let title = "Project Settings"
-    static let menuItem = "Project Settings…"
     static let folder = "Folder"
     static let missing = "Folder is missing"
     static let machine = "Machine"

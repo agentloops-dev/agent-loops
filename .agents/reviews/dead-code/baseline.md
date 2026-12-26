@@ -305,3 +305,12 @@ Added 2026-12-15 (`2026-12-15.md`).
   `hostsLastHeard*`): wire types that the Mac, the Remote and the web method catalogue
   (`DaemonAPI+Web.swift`) still use. #10524 removed the Swift control plane around them,
   and kept them (added 2026-12-25).
+
+Added 2026-12-25 (#10529, Remote orphans):
+
+- `Shared/UI/SectionRailBadge.swift` `SectionRailBadge`: its last caller,
+  `RemoteTabLabel`, went in #10529. It is Shared/UI, so #10528 removes it, not the Remote
+  lane. Not a false positive: kept only to stay out of that lane's files.
+- `RemoteFolderState` (`Remote/Sources/Sidebar/RemoteFolderScene.swift`) and `RemoteModel.phoneFolder`: `OpenFolderButton`,
+  their last menu entry, went in #10529, but the scene is restored by iPadOS and
+  `TakeOverView` still reads `phoneFolder`. Live; check before you remove them.

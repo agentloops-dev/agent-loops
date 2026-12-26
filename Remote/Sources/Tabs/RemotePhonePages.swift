@@ -130,15 +130,6 @@ struct PhoneRow: View {
 }
 
 extension View {
-    /// A tab's root list: a large title over Paper (#9123), with the stale line when the data is old.
-    func phoneRoot(_ title: String) -> some View {
-        phoneList()
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.large)
-            // The project in view, as a menu over the large title (#9241).
-            .projectTitleMenu()
-    }
-
     /// A tab's list on Paper's ground, not the system's grey.
     func phoneList() -> some View {
         listStyle(.insetGrouped)

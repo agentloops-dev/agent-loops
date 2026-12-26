@@ -14,27 +14,16 @@ struct SidebarSessionRow: View {
     /// child one indent in, as on the Mac.
     private let tree: SidebarTree.Row?
     private let folds: SidebarFolds?
-    /// In its folder's Sessions fold: one level in, under the word Sessions (#2312).
-    private let isNested: Bool
-    /// On the Archived Sessions page (#4448): the time is when it was archived.
-    private let showsArchivedTime: Bool
-    private let paper: Bool
     /// Quiet rows (#9838): the list sets it; the row is the title and its dot.
     @Environment(\.paperRowDots) private var dotRows
     @State private var showsActions = false
     @State private var afterActions: (() -> Void)?
-    /// The mark's well and the gap after it, as the Workflows fold's rows have them (#750).
-    @ScaledMetric private var scale: CGFloat = 1
 
-    init(agent: Agent, place: String? = nil, tree: SidebarTree.Row? = nil, folds: SidebarFolds? = nil,
-         isNested: Bool = false, showsArchivedTime: Bool = false, paper: Bool = false) {
+    init(agent: Agent, place: String? = nil, tree: SidebarTree.Row? = nil, folds: SidebarFolds? = nil) {
         given = agent
-        self.paper = paper
-        self.showsArchivedTime = showsArchivedTime
         self.place = place
         self.tree = tree
         self.folds = folds
-        self.isNested = isNested
     }
 
     /// The session whose mark the row shows: its own, or for a folded parent the most
@@ -66,12 +55,10 @@ struct SidebarSessionRow: View {
     }
 
     /// A quiet row (#9838): a `PaperRow` in a list that asks for dots.
-    private var isQuiet: Bool { paper && dotRows }
+    private var isQuiet: Bool { dotRows }
 
     var body: some View {
-        Group {
-            if paper { paperRow } else { legacyRow }
-        }
+        paperRow
         // A quiet row has no fold (#9980): a lead always shows its sessions.
         .modifier(FoldAction(tree: isQuiet ? nil : tree, toggle: toggleFold))
         .paperTag(SidebarItem.session(agent.id))
@@ -153,10 +140,9 @@ struct SidebarSessionRow: View {
             ?? SessionRowLine(FileToSeeWords.reportLine(agent)).text
     }
 
-    /// When it last did anything, or was archived, in words.
+    /// When it last did anything, in words.
     private var timeWords: String {
-        showsArchivedTime ? ArchivedPage.time(agent.archivedOrder, now: .now)
-            : ActivityWords.short(since: ActivityWords.lastActivity(of: agent))
+        ActivityWords.short(since: ActivityWords.lastActivity(of: agent))
     }
 
     /// The session's dot (#9832): its state in one of six colours.
@@ -253,116 +239,6 @@ struct SidebarSessionRow: View {
             // Only the count folds; the rest of the row opens the chat.
             .rowButtons()
         }
-    }
-
-    private var legacyRow: some View {
-        HStack(alignment: .top, spacing: 10) {
-            // What it wants, as the window's sidebar says it (#495): the state is the
-            // row's mark; unread is the bold title (#1323). Archived keeps its icon.
-            if offlineMachine == nil { statusMark } else { PaperRowIcon(icon: OfflineRowWords.icon) }
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    // The folder's name whole up to 40% of the line, then cut (#936), as on the Mac.
-                    TitleAndPlace {
-                        Text(agent.title ?? "Untitled")
-                            .appText(.supporting)
-                            .fontWeight(agent.drawsUnread ? .semibold : .regular)
-                            .foregroundStyle(offlineMachine == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(Paper.secondary))
-                            .lineLimit(1)
-                        if let place {
-                            Text(place)
-                                .appText(.fine)
-                                .foregroundStyle(Paper.tertiary)
-                                .lineLimit(1)
-                        }
-                    }
-                    if agent.showsUnassignedCharge {
-                        Text("Unassigned").appText(.fine).foregroundStyle(.secondary)
-                    }
-                    // Started by a workflow (the Mac row's mark), then by another agent.
-                    if let workflowName = startedByWorkflowName {
-                        Image(icon: "flowchart")
-                            .appText(.fine)
-                            .foregroundStyle(Paper.tertiary)
-                            .accessibilityLabel("started by the workflow \(workflowName)")
-                    }
-                    if let starter = model.startedByAgentLabel(agent) {
-                        Image(icon: AgentsModel.startedByAgentSymbol)
-                            .appText(.fine)
-                            .foregroundStyle(Paper.tertiary)
-                            // Said, as the workflow mark is and the Mac's row says it (#1326).
-                            .accessibilityLabel(starter)
-                    }
-                    // High or low (#5849), as the Mac's row marks it.
-                    if let chip = WorkPriorityChip(agent) { chip }
-                    // Voice mode listens in this chat (#2518), beside the mute mark.
-                    if VoiceMode.shared.isOn(in: agent.id) {
-                        ListeningMark()
-                    }
-                    // A file it showed that the person has not looked at (#1802), as on the Mac.
-                    if let file = FileToSeeWords.line(agent) {
-                        Image(icon: FileToSeeWords.symbol)
-                            .appText(.fine)
-                            .foregroundStyle(Paper.secondary)
-                            .accessibilityLabel(file)
-                    }
-                }
-                // The agent's own account of its last turn, one line, as on the Mac.
-                if let acting = model.acting(agent.id) {
-                    Telling(host: model.answerRecipient(agent.id), doing: acting.doing)
-                } else if let queued = model.queuedLine(agent) {
-                    // Its place in its folder's queue (#362), as the Mac's row says it.
-                    Text(queued)
-                        .appText(.fine)
-                        .foregroundStyle(Paper.secondary)
-                } else if let reason = needsYouLine {
-                    Text(reason)
-                        .appText(.fine)
-                        .foregroundStyle(Paper.secondary)
-                        .lineLimit(1)
-                } else if agent.missingFolder != nil, agent.state != .archived {
-                    Text(MissingFolderWords.label)
-                        .appText(.fine)
-                        .foregroundStyle(Paper.secondary)
-                } else if let said = model.work.finds(for: model.sidebarSearch).saidLines[agent.id] {
-                    // While the sidebar searches: the line it said that matches, in the
-                    // report's place, so a row found by what it said says why (#1663).
-                    Text(said)
-                        .appText(.fine)
-                        .foregroundStyle(Paper.secondary)
-                        .lineLimit(1)
-                } else {
-                    // A file to see is named here first, as on the Mac (#1873). Always two
-                    // lines, as on the Mac (#8914): an en dash holds the height.
-                    let line = SessionRowLine(FileToSeeWords.reportLine(agent))
-                    Text(line.text)
-                        .appText(.fine)
-                        .foregroundStyle(Paper.secondary)
-                        .lineLimit(1)
-                        .accessibilityHidden(!line.isSpoken)
-                }
-                // The row is the title and that one line (#587): what it holds, waits on,
-                // runs or is labelled with is the chat's to say, and Carry on is in the
-                // row's long press.
-            }
-            Spacer(minLength: 0)
-            // How many it started, and their fold (#835), as on the Mac.
-            foldButton
-            if let offlineMachine {
-                // In the time's place, as the Mac's `PaperRow` says it.
-                PaperRowTime(text: OfflineRowWords.time(machine: offlineMachine))
-            } else if showsArchivedTime {
-                ArchivedTime(date: agent.archivedOrder)
-            } else {
-                // When it last did anything, as the page's row has it (#341).
-                ActivityTime(date: ActivityWords.lastActivity(of: agent))
-            }
-        }
-        // A child one indent a level in, under its parent's mark (#835, #3553); in a
-        // Sessions fold, one more (#2312).
-        .padding(.leading, CGFloat(tree?.indent ?? 0) * 26 + (isNested ? 20 * scale + 10 : 0))
-        .accessibilityElement(children: .combine)
-        .accessibilityValue([agent.drawsUnread ? "unread" : nil, spokenPlace].compactMap(\.self).joined(separator: ", "))
     }
 
     /// What VoiceOver says of a nested row's place (#8091): "under Billing page, level 3".
@@ -524,106 +400,6 @@ private struct SessionMark: View {
     }
 }
 
-/// One workflow under its folder: its name, and at its end when it last ran, as a
-/// session's row has its time (#755), or nothing if it never has: off is its pause mark,
-/// said to VoiceOver (#100). What it does is its page's to say (#495). Its page opens in
-/// the detail as a session's chat does.
-struct SidebarWorkflowRow: View {
-    @Environment(RemoteModel.self) private var model
-    let summary: WorkflowSummary
-    let folder: FolderKey
-    /// In its folder's Workflows fold: one level in, under the word Workflows (#1079).
-    var isNested = false
-    /// The mark's well and the gap after it, as a session's row has them (#750).
-    @ScaledMetric private var scale: CGFloat = 1
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            WorkflowMark(summary: summary)
-            VStack(alignment: .leading, spacing: 3) {
-                // Heavier only while it waits for an OK (#520), as a session's title is while unread.
-                Text(summary.workflow.name)
-                    .appText(.supporting)
-                    .fontWeight(summary.awaitingApproval != nil && !summary.isArchived ? .semibold : .regular)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 4)
-            // A running one counts from when this run started (#755).
-            if let at = summary.lastFiredAt {
-                ActivityTime(date: at)
-            }
-        }
-        .padding(.leading, isNested ? 20 * scale + 10 : 0)
-        .accessibilityElement(children: .combine)
-        // A user workflow says it is in every folder (#2759), pinned or under Needs You too.
-        .accessibilityValue([!summary.isEnabled && !summary.isArchived ? "turned off" : nil, summary.scopeSentence,
-                             summary.hoursRowSentence()]
-            .compactMap { $0 }.joined(separator: ", "))
-        .paperTag(SidebarItem.workflow(summary.id, in: folder))
-        // Pin or Unpin (#432), from the leading edge, as a session's row has it.
-        .swipeActions(edge: .leading) {
-            if !summary.isArchived {
-                PinWorkflowButton(summary: summary).tint(Paper.accent)
-            }
-        }
-        .swipeActions(edge: .trailing) {
-            if summary.isArchived {
-                Button("Unarchive", icon: "arrow.uturn.backward") {
-                    Task { await model.setWorkflowArchived(summary, false) }
-                }
-            } else {
-                Button("Archive", icon: "archivebox") {
-                    Task { await model.setWorkflowArchived(summary, true) }
-                }
-                .tint(Paper.edge)
-            }
-        }
-        .contextMenu {
-            if summary.isArchived {
-                Button("Unarchive", icon: "arrow.uturn.backward") {
-                    Task { await model.setWorkflowArchived(summary, false) }
-                }
-            } else {
-                if summary.canBeApproved {
-                    Button("Approve", icon: "checkmark.shield") {
-                        Task { await model.approveWorkflow(summary) }
-                    }
-                }
-                // Not on this host, without archiving it everywhere (#391).
-                if summary.canBeDenied {
-                    Button("Deny", icon: "hand.raised.slash") {
-                        Task { await model.denyWorkflow(summary) }
-                    }
-                }
-                if !summary.isUnapproved && summary.runsHere {
-                    Button("Run now", icon: "play") { Task { await model.runWorkflow(summary) } }
-                        .disabled(summary.isRunning)
-                }
-                PinWorkflowButton(summary: summary)
-                if model.isPinned(summary) {
-                    let ids = model.pinnedWorkflows(in: summary.folder)
-                    Button("Move Up", icon: "arrow.up") { step(-1, in: ids) }
-                        .disabled(ids.first == summary.workflowID || model.isStale)
-                    Button("Move Down", icon: "arrow.down") { step(1, in: ids) }
-                        .disabled(ids.last == summary.workflowID || model.isStale)
-                }
-                Button(summary.isEnabled ? "Turn Off" : "Turn On",
-                       icon: summary.isEnabled ? "pause.circle" : "play.circle") {
-                    Task { await model.setWorkflowEnabled(summary, !summary.isEnabled) }
-                }
-                Button("Archive", icon: "archivebox") { Task { await model.setWorkflowArchived(summary, true) } }
-            }
-        }
-    }
-
-    private func step(_ by: Int, in ids: [String]) {
-        var ids = ids
-        guard let index = ids.firstIndex(of: summary.workflowID), ids.indices.contains(index + by) else { return }
-        ids.swapAt(index, index + by)
-        Task { await model.arrangeWorkflowPins(ids, in: summary.folder) }
-    }
-}
-
 /// Pin or Unpin a workflow (#432): in its row's menu, its leading swipe, and its page.
 struct PinWorkflowButton: View {
     @Environment(RemoteModel.self) private var model
@@ -779,23 +555,3 @@ struct ServerViewRows: View {
     }
 }
 
-/// The folder's long press: every server view hidden in it, back in the sidebar (#2032).
-/// Left out when none is hidden.
-struct ShowHiddenViewsButton: View {
-    @Environment(RemoteModel.self) private var model
-    let summary: DaemonAPI.FolderSummary
-
-    var body: some View {
-        let hidden = model.serverViews(in: summary.folder.folder).filter { $0.hidden == true }
-        if !hidden.isEmpty {
-            Button {
-                Task {
-                    for view in hidden { await model.setViewHidden(view.path, false, in: summary.folder.folder) }
-                }
-            } label: {
-                Label("Show Hidden Views (\(hidden.count))", icon: "eye")
-            }
-            .disabled(model.isStale(on: summary.host))
-        }
-    }
-}
