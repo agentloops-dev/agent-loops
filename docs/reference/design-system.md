@@ -548,7 +548,7 @@ lets one use through.
 | Help tag | The name, the key and why it is off, for every icon-only control and every off control. | `helpTag` (`PopoverAndHelpTag.swift`). `.helpTag(name, key:, off:)`, the system's tool tip: "Archive (⌘⌫)", with the reason on a second line (#8724). | Not yet: the port epic of #8718. | normal | Mac only |
 | Sheet | A form or a choice over the window. | `PaperSheet` (`PaperControls.swift`). On the Mac, a sentence-case title (action + object), content, a sheet note when there is one (`note:`), and one footer: a link on the left (`link:`), Cancel, then the primary. Return is the primary, Esc and ⌘. Cancel. Busy (`busy:` and `.paperBusy` on the primary), failed (a failure note, the choices stay, the primary says Try Again) and warning (a warning note, the primary says what will happen). `Paper.SheetWidth` for the width: `narrow` 420, `regular` 520, `wide` 640, and `settings` 820 for a sheet with a rail. On iPhone and iPad (#9234), the platform's sheet: an inline title, Cancel top left and the primary top right (`primary:` with `PaperSheetPrimary`), the note and the link at the foot, and `size:` (`PaperSheetSize`): `question` opens at the medium detent, `form` and `wide` at the large one, a form sheet of 520 or 640 on iPad. A Remote sheet with a bar of its own takes `.paperSheet(_:)` for the same detents and widths. | `dialog` (`Web/src/styles/sheets.css`). The shared web dialog styles. | open, busy, failed, warning | Core |
 | Alert | A message that stops the person until they answer. | `heldAlert` (`HeldAlert.swift`). `.heldAlert`, which uses SwiftUI's native alert. | `Alerts` (`MessageKinds.tsx`). `Alerts` and `ask`, which use a native `<dialog>`. | open | Core |
-| Banner | A message about a whole pane. | `PaneBanner` (`Messages.swift`). On the Mac (#8724; flat since #10465): no rule and no state edge, the tone on the icon; one of the tones (failure, warning, needs you as the only yellow, info, success) or busy; only info has a ×. | `MessageBanner` (`MessageKinds.tsx`). | info, success, warning, failure, busy | Core |
+| Banner | A message about a whole pane. | `PaneBanner` (`Messages.swift`). On the Mac (#8724; #10465, #10616): the plain rule round it and no state edge, the tone on the icon; one of the tones (failure, warning, needs you as the only yellow, info, success) or busy; only info has a ×. | `MessageBanner` (`MessageKinds.tsx`). | info, success, warning, failure, busy | Core |
 | Field note | A message about one field. | `FieldNote` (`Messages.swift`). | `FieldNote` (`MessageKinds.tsx`). Give the note an ID and use the [screen reader rules](#screen-readers) below. | info, warning, failure | Core |
 | Sheet note | A message about a sheet's or a card's action. | `SheetNote` (`Messages.swift`). | `.sheet-note` (`Web/src/styles/sheets.css`). `.sheet-note` in the sheet. See `AddMachineDialog.tsx`. | info, warning, failure | Core |
 | Toast | A short message that goes away by itself. | `Toast` (`Messages.swift`). A success goes after 4 seconds, a toast with Undo (`undo: true`) after 8, and a failure stays until it is closed. | `Toasts` (`MessageKinds.tsx`). | info, success, failure | Core |
@@ -908,8 +908,9 @@ also for every button.
 
 ### Edges
 
-**Since #10465 the session's cards, banners and toasts have no edge and no rule round
-them:** the tint is on the icon only. The rest of this section is for the cards that keep an
+**Since #10465 the session's cards, banners and toasts have no edge:** the tint is on the
+icon only. Banners and toasts keep the plain `rule` round them (#10616), and so does a card
+that asks (#10516). The rest of this section is for the cards that keep an
 edge (Work ▸ Next, deploys).
 
 A card or banner that has a tint (the Ask card's yellow of needs you, a notice's tone) shows it
@@ -1137,8 +1138,9 @@ warning, needs you as the only yellow, info, success, busy). An empty state has 
 action. A failed read with nothing to show uses the empty shape; with data, it is a banner
 and the data stays. Loading is the shape of the rows; a refresh keeps the rows.
 
-**Built on the Mac (#8724; flat since #10465):** `PaneBanner` is `raised` with no rule and no
-edge; the tone is on the icon at 16, with a bold head. A toast is `raised` with no rule too.
+**Built on the Mac (#8724; no edge since #10465):** `PaneBanner` is `raised` with the plain
+`rule` round it (#10616) and no edge; the tone is on the icon at 16, with a bold head. A toast
+is `raised` with the `rule` too.
 `MessageTone.warning` is the orange warning tone; `.attention` is Needs you. Only an info
 banner has a ×, with `closes(_:)`. The toast already has its times: 4 seconds, 8 seconds
 with Undo, and a failure stays until it is closed (`ToastTime`).
