@@ -456,3 +456,20 @@ func (m *Methods) botRuns(ctx context.Context, bots map[string]*wire.TeamBot, no
 	}
 	return nil
 }
+
+// the machine's own agents/stop, kept for it for 10 seconds.
+func (m *Methods) stopAgentOn(host string, agent wire.UUID, from Caller) error {
+	answer := m.router.DeliverKept(wire.CallAgentsStop.Name, wire.AgentStopRequest{AgentID: agent, ByAdmin: new(true)}, from.Client, from.Kind, host,
+		10*time.Second)
+	if answer == nil {
+		return fail(hostOffline, "%s is not online.", m.records.Host(host).Name)
+	}
+	if len(answer.Error) > 0 {
+		var refused RPCError
+		if json.Unmarshal(answer.Error, &refused) == nil && refused.Message != "" {
+			return &refused
+		}
+		return fail(invalidParams, "%s did not stop it.", m.records.Host(host).Name)
+	}
+	return nil
+}

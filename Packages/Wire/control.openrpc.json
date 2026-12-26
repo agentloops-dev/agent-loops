@@ -473,56 +473,6 @@
       }
     },
     {
-      "name": "audit/setSinks",
-      "x-capability": "audit.sinks/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/AuditSinks"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/AuditSinksState"
-        }
-      }
-    },
-    {
-      "name": "audit/sinks",
-      "x-capability": "audit.sinks/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/AuditSinksState"
-        }
-      }
-    },
-    {
       "name": "backups/commit",
       "x-capability": "backups.store/1",
       "description": "A host, on its channel 0 (#1815): a backup's parts are all there; write its .json and keep the newest keep.",
@@ -596,81 +546,6 @@
           "required": true,
           "schema": {
             "$ref": "schema/machines.schema.json#/definitions/BackupStorePart"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
-      "name": "bots/make",
-      "x-capability": "bots/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/connections.schema.json#/definitions/BotMake"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/connections.schema.json#/definitions/BotMade"
-        }
-      }
-    },
-    {
-      "name": "bots/setCaps",
-      "x-capability": "bots/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/connections.schema.json#/definitions/BotCaps"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
-      "name": "bots/stopRun",
-      "x-capability": "bots/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/connections.schema.json#/definitions/BotStopRun"
           }
         }
       ],
@@ -1457,32 +1332,6 @@
       }
     },
     {
-      "name": "console/teamWorkflows",
-      "x-capability": "console/1",
-      "description": "Console ▸ Team Workflows (#1804, M6): each bot, the workflows it ran and what runs now. Admins only.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/workflows.schema.json#/definitions/TeamWorkflows"
-        }
-      }
-    },
-    {
       "name": "control/budgetRequested",
       "x-capability": "policy.ask/1",
       "description": "To admins, and to the person who asked (#3262): an Ask for More waits, or was raised or refused.",
@@ -1499,26 +1348,6 @@
           "required": true,
           "schema": {
             "$ref": "schema/reports.schema.json#/definitions/BudgetRequest"
-          }
-        }
-      ]
-    },
-    {
-      "name": "control/capReached",
-      "x-capability": "bots/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "x-notification": true,
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/CapReached"
           }
         }
       ]
@@ -1686,47 +1515,6 @@
           "$ref": "schema/machines.schema.json#/definitions/ControlEligible"
         }
       }
-    },
-    {
-      "name": "control/governanceRequested",
-      "x-capability": "governance/1",
-      "description": "To admins (#2019, M5): a request for an MCP server or skill waits, or was decided.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "x-notification": true,
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/mcp.schema.json#/definitions/CatalogRequest"
-          }
-        }
-      ]
-    },
-    {
-      "name": "control/groupsChanged",
-      "x-capability": "groups/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "x-notification": true,
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/GroupsChanged"
-          }
-        }
-      ]
     },
     {
       "name": "control/hostChanged",
@@ -3227,284 +3015,6 @@
       "paramStructure": "by-name",
       "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeNodeRequest" } }],
       "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeDone" } }
-    },
-    {
-      "name": "governance/approvals",
-      "x-capability": "governance/1",
-      "description": "An admin's (#2019, M5): every approval.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/mcp.schema.json#/definitions/CatalogApprovalList"
-        }
-      }
-    },
-    {
-      "name": "governance/decide",
-      "x-capability": "governance/1",
-      "description": "An admin's (#2019, M5): approve a request, for a group or the person, or refuse it.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/mcp.schema.json#/definitions/CatalogDecide"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/mcp.schema.json#/definitions/CatalogRequest"
-        }
-      }
-    },
-    {
-      "name": "governance/report",
-      "x-capability": "governance/1",
-      "description": "A host, on its channel 0 (#2019, M5): the MCP servers and skills it has from a catalogue.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/mcp.schema.json#/definitions/MachineCatalog"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
-      "name": "governance/request",
-      "x-capability": "governance/1",
-      "description": "Anyone's (#2019, M5): ask for an MCP server or skill. Approved at once when a group of theirs, or they, already have it approved.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/mcp.schema.json#/definitions/CatalogAsk"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/mcp.schema.json#/definitions/CatalogRequest"
-        }
-      }
-    },
-    {
-      "name": "governance/requests",
-      "x-capability": "governance/1",
-      "description": "To an admin, the requests waiting; to anyone, their own (#2019, M5).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/mcp.schema.json#/definitions/CatalogRequestList"
-        }
-      }
-    },
-    {
-      "name": "governance/revoke",
-      "x-capability": "governance/1",
-      "description": "An admin's (#2019, M5): take back an approval.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/mcp.schema.json#/definitions/CatalogRevoke"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/mcp.schema.json#/definitions/CatalogApprovalList"
-        }
-      }
-    },
-    {
-      "name": "governance/usage",
-      "x-capability": "governance/1",
-      "description": "An admin's (#2019, M5): who uses each MCP server and skill, and at which version.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/reports.schema.json#/definitions/CatalogUsage"
-        }
-      }
-    },
-    {
-      "name": "groups/list",
-      "x-capability": "groups/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/GroupList"
-        }
-      }
-    },
-    {
-      "name": "groups/remove",
-      "x-capability": "groups/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/GroupRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
-      "name": "groups/set",
-      "x-capability": "groups/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/GroupSet"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/Group"
-        }
-      }
-    },
-    {
-      "name": "groups/setRole",
-      "x-capability": "org-identity/1",
-      "description": "An admin's (#1002, FR-020, FR-021): a SCIM group gives the admin role, or not. The roles of its members follow, never leaving no admin.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/GroupRoleSet"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/Group"
-        }
-      },
-      "tags": [
-        {
-          "name": "web"
-        }
-      ]
     },
     {
       "name": "handover/status",
@@ -7621,31 +7131,6 @@
       }
     },
     {
-      "name": "providers/setGroup",
-      "x-capability": "groups/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/ProviderGroup"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
       "name": "providers/stage",
       "x-capability": "providers.coder/1",
       "tags": [
@@ -9298,27 +8783,6 @@
       }
     },
     {
-      "name": "workflows/fire",
-      "x-capability": "events.team/1",
-      "description": "To a bot's machine, on its channel 0, which only the control plane writes (#2011, FR-035): run a runs-on: workflow for a trigger the control plane took once.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/workflows.schema.json#/definitions/TeamTrigger"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/workflows.schema.json#/definitions/TeamTriggerFired"
-        }
-      }
-    },
-    {
       "name": "workflows/startProjectRun",
       "x-capability": "events.project/1",
       "description": "On the machine channel, start an admitted run or return the receipt of an earlier start.",
@@ -9357,27 +8821,6 @@
         "name": "result",
         "schema": {
           "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
-      "name": "workflows/trigger",
-      "x-capability": "events.team/1",
-      "description": "A machine, on its channel 0 (#2011, FR-035): a server's event or a schedule matched a runs-on: workflow. When runs-on: names a bot, the control plane sends it once, to one of the bot's machines (workflows/fire).",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/workflows.schema.json#/definitions/TeamTrigger"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/workflows.schema.json#/definitions/TeamTriggerSent"
         }
       }
     }

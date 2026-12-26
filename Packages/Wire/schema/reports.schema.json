@@ -1109,27 +1109,6 @@
       ],
       "additionalProperties": false
     },
-    "CatalogUsage": {
-      "type": "object",
-      "description": "governance/usage (#2019, M5), an admin's: who uses each MCP server and skill, at each version, from what each machine last reported.",
-      "properties": {
-        "rows": {
-          "type": "array",
-          "items": {
-            "$ref": "mcp.schema.json#/definitions/CatalogUseRow"
-          }
-        },
-        "machines": {
-          "type": "integer",
-          "description": "How many machines have reported."
-        }
-      },
-      "required": [
-        "rows",
-        "machines"
-      ],
-      "additionalProperties": false
-    },
     "ChargeKind": {
       "type": "string",
       "description": "What was bought (#5525): ai is a runtime's turns; compute is a machine's hour at its provider's list price, split over the work that ran on it by working time, with the rest idle. Absent means ai.",

@@ -313,8 +313,8 @@ type Service struct {
 	toldLocks toldLocks
 	// The clients asking to join a person's lock (#3490).
 	lockJoins *lockJoins
-	// Which bots are at a spend cap today (#1761).
-	caps botCaps
+	// One machine/user notice at a time for each machine.
+	userTelling keyLocks
 	// budgetStops is the Stop budgets reached (#5522).
 	budgetStops budgetStops
 	// The organisation's policy as this copy knows it, and what each machine was sent (#998).
