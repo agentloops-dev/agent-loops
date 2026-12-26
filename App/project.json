@@ -9,7 +9,6 @@
     "agentskit",
     "codetext",
     "go",
-    "web",
     "wire",
     "design",
     "host",
@@ -40,7 +39,6 @@
         "!{workspaceRoot}/Go/internal/controlplane/walk/observability/run/**/*",
         "go-toolchain",
         "{workspaceRoot}/scripts/check-window-defaults.py",
-        "{workspaceRoot}/scripts/web.sh",
         "{workspaceRoot}/scripts/node.sh",
         "{workspaceRoot}/scripts/go-agentsd.sh",
         "{workspaceRoot}/scripts/go-control.sh",
@@ -50,8 +48,7 @@
       "dependsOn": [
         "workspace:xcodeproj",
         "wire:gen",
-        "design:gen",
-        "web:build"
+        "design:gen"
       ]
     },
     "test": {
@@ -76,7 +73,6 @@
         "!{workspaceRoot}/Go/internal/controlplane/walk/observability/run/**/*",
         "go-toolchain",
         "{workspaceRoot}/scripts/check-window-defaults.py",
-        "{workspaceRoot}/scripts/web.sh",
         "{workspaceRoot}/scripts/node.sh",
         "{workspaceRoot}/scripts/go-agentsd.sh",
         "{workspaceRoot}/scripts/go-control.sh",

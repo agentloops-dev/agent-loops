@@ -22,8 +22,8 @@ at the keyboard, that is true only of a run of the workflow.
 - **Never turn workflows on or off**, this one included.
 - **Write only under `.agents/reviews/performance/`.** Never change
   `.agents/reviews/security/`; it is the Security review's.
-- **The build lease.** Before any xcodebuild, swift build, swift test, scripts/web.sh
-  build or ship.sh, lease the resource "build" with lease_resource (minutes sized to the
+- **The build lease.** Before any xcodebuild, swift build, swift test
+  or ship.sh, lease the resource "build" with lease_resource (minutes sized to the
   job, at most 60), and release it with release_resource the moment the command ends.
   Never hold it while reading, editing or waiting on the screen. If you're told you're
   in line, keep editing or end your turn; you'll be started when it's yours. Take
@@ -75,13 +75,13 @@ at the keyboard, that is true only of a run of the workflow.
         every update, and what a long chat costs to open;
      6. `start-up`: work done before the first window draws or before the daemon
         answers;
-     7. `reconnects`: Remote and web reconnects: retries without backoff, state rebuilt
+     7. `reconnects`: Remote reconnects: retries without backoff, state rebuilt
         from scratch on each;
      8. `complexity`: work that grows faster than linear in the number of agents,
         sessions, events, files or transcript bytes: nested loops over the same
         collection, `contains`, `firstIndex` or `slices.Contains` in a loop, a sort or a
         full copy on each insert or update, a full rebuild of an index on each change.
-        In the daemon, the control plane, the window, the Remote and the web page.
+        In the daemon, the control plane, the window and the Remote.
 
 ## 2. Review
 
@@ -133,7 +133,7 @@ Only **critical** and **high** findings are fixed; medium and low stay recorded.
   >    suite is flaky under load: compare runs, never one run against one run.
   > 4. Leave the branch unmerged for Alex. Never merge, push, ship, file issues or
   >    delete a worktree or branch. Never call the live app's daemon.sock.
-  > Before any xcodebuild, swift build, swift test, scripts/web.sh build or ship.sh,
+  > Before any xcodebuild, swift build, swift test or ship.sh,
   > lease the resource "build" with lease_resource (minutes sized to the job, at most
   > 60), and release it with release_resource the moment the command ends. Never hold it
   > while reading, editing or waiting on the screen. If you're told you're in line, keep

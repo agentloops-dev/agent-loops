@@ -95,7 +95,6 @@ nav:
       - how-to/sign-in-with-google-apple-or-github.md
       - how-to/sign-in-with-your-organisation.md
       - how-to/set-up-sign-in-for-your-own-build.md
-      - how-to/use-agents-in-a-browser.md
       - how-to/add-a-machine.md
       - how-to/invite-someone.md
       - how-to/set-an-organisation-policy.md
@@ -107,7 +106,6 @@ nav:
       - how-to/add-a-machine-provider.md
       - how-to/set-up-a-cloud-machine-provider.md
       - how-to/run-the-control-plane-in-the-cloud.md
-      - how-to/run-agents-with-no-mac.md
       - how-to/run-the-hosted-service.md
       - how-to/run-several-copies.md
       - how-to/move-an-existing-set-up.md
@@ -170,7 +168,6 @@ nav:
       - how-to/share-one-copy-of-a-local-connector.md
       - how-to/keep-going-when-a-runtime-runs-out.md
       - how-to/see-usage-cost-and-time.md
-      - how-to/show-what-agents-cost-to-finance.md
       - how-to/limit-spending.md
       - how-to/archive-and-stop.md
       - how-to/find-saved-meeting-notes.md
@@ -198,7 +195,6 @@ nav:
       - reference/policy.md
       - reference/on-every-machine.md
       - reference/reports.md
-      - reference/console.md
       - reference/machine-providers.md
       - reference/integrations.md
       - reference/sign-in.md

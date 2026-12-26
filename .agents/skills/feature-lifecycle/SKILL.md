@@ -37,7 +37,7 @@ Talk the area through with Alex. Find how other products do it: search the web, 
 the competitor reports in `~/.agents/reviews/competitors/`.
 
 - Pick or make the `feature:` label. Give the feature a role and a tier (AGENTS.md,
-  "Keeping the three clients in step"). The tier says which clients step 6 ports to.
+  "Keeping the clients in step"). The tier says which clients step 6 ports to.
 - File the first issues: the missing behavior, what other products do (with links), and
   the options, the recommended one first.
 
@@ -85,8 +85,8 @@ feature; the critical and high ones block the port.
 
 ## 6. Port to the other clients
 
-Port the feature to the clients that its tier names: the web page, and the Remote on
-iPhone and iPad when the tier is Core. One issue per client, "blocked by" the review.
+Port the feature to the Remote on iPhone and iPad when the tier is Core (there is no web
+client, #10649). One issue per client, "blocked by" the review.
 Each port follows the same principles and has the same cache shape. Update the parity
 table (`docs-parts/parity/`) in the same branch.
 

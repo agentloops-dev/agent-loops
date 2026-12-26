@@ -358,11 +358,8 @@ func toolsBrief(browser, screen, bot, github bool) string {
 			"list_machines and make_machine give a made machine's public addresses, for ssh with the Dragon Rider key.",
 	}
 	if github {
-		lines = append(lines, "- set_ci_secret, set_ci_variable and set_environment_gate: set up a GitHub repository's CI. "+
-			"set_ci_secret puts a secret I gave you with ask_secret into it, without you seeing the value; never put a secret's value in a variable. "+
-			"For a secret with Ask before use it waits on my approval; when it names a request, wait for it with wait_for_event, then call it again.",
-			"- make_public_repository: make a public GitHub repository from a folder's files. It is the only way to make one: "+
-				"it asks me on a card and makes nothing until I say yes. Never make a repository public with gh or git.")
+		lines = append(lines, "- make_public_repository: make a public GitHub repository from a folder's files. It is the only way to make one: "+
+			"it asks me on a card and makes nothing until I say yes. Never make a repository public with gh or git.")
 	}
 	if browser {
 		lines = append(lines,
@@ -373,9 +370,7 @@ func toolsBrief(browser, screen, bot, github bool) string {
 			"- generate_secret: make a new account's password, save it as one of my secrets and type it into the field. Never make a password yourself.",
 			"- capture_secret: save a value the page shows once (an app password, an API token) as one of my secrets. Never read it with browser_snapshot first.",
 			"- browser_passkey: a software passkey, kept as one of my secrets, for a site that takes only a passkey or asks for one to confirm access. "+
-				"Call it before you open the page. Use a password and TOTP where the site takes them.",
-			"- pair_web_page: open the app's web page in the browser, paired as me, for a step only the web page does (Connectors, Settings). Never ask me for a pairing code. "+
-				"Never approve a connector or turn on a workflow there for me: manage_connectors and manage_workflows ask me.")
+				"Call it before you open the page. Use a password and TOTP where the site takes them.")
 		if !bot {
 			lines = append(lines, "- "+handToPersonName+": give me one step on the page that only I can do, such as a CAPTCHA or a sign-in.")
 		}

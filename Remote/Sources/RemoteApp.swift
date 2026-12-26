@@ -485,8 +485,6 @@ struct RemoteActivityPage: View {
         switch item {
         case .events:
             EventsListView().id(model.shownProject).staleBanner().paperGround()
-        case .autopilotStatus:
-            RemoteAutopilotStatus().id(model.shownProject)
         case .projectConnectorsStatus:
             RemoteStatusConnectors(personal: false).id(model.shownProject)
         case .personalConnectorsStatus:

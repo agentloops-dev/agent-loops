@@ -63,7 +63,7 @@ for main on everything. Alex approved its restart for a ship with `--control-pla
 The script runs `deploy/gcp/up.sh` in the checkout that ships, before the Mac restart:
 - On a release tag (`scripts/version.sh` says `X.Y.Z`), the VM pulls that release's image.
 - On any other commit, `--build` builds the binaries (linux/amd64, with this Mac's Go)
-  and the web page (`scripts/web.sh build`) here, sends them to the VM, and the VM's
+  here, sends them to the VM, and the VM's
   Docker builds the image from them (`deploy/Containerfile`, `BINARIES=prebuilt`). This
   Mac needs no Docker.
 

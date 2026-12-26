@@ -81,6 +81,11 @@ struct VelocityChartTests {
         #expect(siteChart.shares.map(\.name) == ["alexec/agents-site"])
         #expect(siteChart.shares.map(\.merged) == [1])
 
+        // The average counts only the days the repo had a PR, as the web's does (#10650).
+        let siteWeek = VelocityChart(history, range: .week, repo: site, calendar: pacific)
+        #expect(siteWeek.total == 1)
+        #expect(siteWeek.average == 1)
+
         let agentsChart = VelocityChart(history, range: .week, repo: agents, calendar: pacific)
         #expect(agentsChart.total == 7)
         #expect(agentsChart.reverted == 1)

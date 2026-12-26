@@ -18,7 +18,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
-import { launch } from "../../Web/test/walk/cdp.mjs";
+import { launch } from "../walk/cdp.mjs";
 
 const options = JSON.parse(process.argv[3] ?? "{}");
 const chrome = await launch({ profile: process.argv[2], headed: !!options.headed,

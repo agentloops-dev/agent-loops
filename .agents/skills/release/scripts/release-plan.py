@@ -54,7 +54,7 @@ def bump(tag):
 
 # The paths of an enhancement that makes a minor (#2857): the clients, the host and daemon,
 # and the capability list (capability-changes.py's documents).
-SEEN = ("App/Sources/", "Remote/Sources/", "Shared/UI/", "Web/src/", "Go/", "Host/",
+SEEN = ("App/Sources/", "Remote/Sources/", "Shared/UI/", "Go/", "Host/",
         "Packages/AgentsKit/Sources/", "Packages/Wire/daemon.openrpc.json", "Packages/Wire/daemon/",
         "Packages/Wire/control.openrpc.json")
 
@@ -87,7 +87,7 @@ def selftest():
     assert finished([]) == []
     assert bump("v0.15.0") == "0.16.0"
     assert bump("v0.14.1") == "0.15.0"
-    assert seen(["Web/src/App.tsx", "docs/a.md"])
+    assert seen(["App/Sources/App.swift", "docs/a.md"])
     assert seen(["Go/cmd/agentsd/main.go"])
     assert seen(["Packages/Wire/daemon.openrpc.json"])
     assert not seen([".agents/skills/release/SKILL.md", "AGENTS.md", "docs/reference/x.md"])

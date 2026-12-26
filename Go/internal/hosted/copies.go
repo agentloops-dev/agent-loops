@@ -342,21 +342,6 @@ func (s *Service) stopRunning(id string, c *copyRunning) {
 	}
 }
 
-// firstCode is a browser pairing code from an account's control plane, and the address
-// that pairs this browser with it: the page pairs itself from #code= (#109).
-func (s *Service) firstCode(ctx context.Context, id string) (string, error) {
-	c, err := s.copyFor(ctx, id)
-	if err != nil {
-		return "", err
-	}
-	defer s.done(c)
-	shown, err := c.service.Codes().Issue(ctx, false, true, controllink.CodeLifetime)
-	if err != nil {
-		return "", err
-	}
-	return s.accountURL(id) + "/#code=" + escapeCode(shown.Text), nil
-}
-
 // escapeCode escapes all but the unreserved characters, as BrowserOpening.pairingURL
 // does, so the page's decodeURIComponent gives the code back whole.
 func escapeCode(code string) string {

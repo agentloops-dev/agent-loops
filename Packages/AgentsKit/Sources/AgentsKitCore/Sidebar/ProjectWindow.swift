@@ -94,7 +94,7 @@ public enum ProjectWindowTitle {
         case .spending, .tokens, .time, .velocity, .cycletime, .achievements: .reports
         case .machine, .allMachines, .resources: .machines
         case .events, .runtimes, .secretsStatus, .accountsStatus, .environmentStatus,
-             .autopilotStatus, .projectConnectorsStatus, .personalConnectorsStatus: .status
+             .projectConnectorsStatus, .personalConnectorsStatus: .status
         case nil, .folder, .session, .pin, .archivedSessions, .review, .card: .sessions
         }
     }

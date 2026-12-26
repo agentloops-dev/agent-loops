@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,6 +14,16 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/githubmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
+
+// repoArgs is a tool call's arguments from name, value pairs.
+func repoArgs(kv ...any) map[string]json.RawMessage {
+	args := map[string]json.RawMessage{}
+	for i := 0; i+1 < len(kv); i += 2 {
+		b, _ := json.Marshal(kv[i+1])
+		args[kv[i].(string)] = b
+	}
+	return args
+}
 
 // publicCard waits for make_public_repository's card and answers it with answer.
 func publicCard(t *testing.T, c *conn, id int, answer string) wire.ElicitationRequest {
@@ -57,7 +68,7 @@ func TestMakePublicRepositoryWaitsForThePersonsYes(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(src, "setup.sh"), []byte("#!/bin/sh\n"), 0o755))                      //nolint:gosec // G306: the mode this file always had; only its error is new
 	must(t, os.WriteFile(filepath.Join(src, ".github", "workflows", "ci.yml"), []byte("on: push\n"), 0o644)) //nolint:gosec // G306: the mode this file always had; only its error is new
 	must(t, os.WriteFile(filepath.Join(src, ".git", "config"), []byte("[core]\n"), 0o644))                   //nolint:gosec // G306: the mode this file always had; only its error is new
-	args := ciArgs("name", "app-starter", "folder", src, "template", true, "about", "A starter")
+	args := repoArgs("name", "app-starter", "folder", src, "template", true, "about", "A starter")
 
 	// A no makes nothing.
 	said := make(chan string, 1)
@@ -103,7 +114,7 @@ func TestMakePublicRepositoryWaitsForThePersonsYes(t *testing.T) {
 
 	// Again, with a yes: the repository has its commit, so nothing more is pushed.
 	go func() {
-		text, _ := d.makePublicRepository(a.ID, ciArgs("name", "app-starter", "folder", src))
+		text, _ := d.makePublicRepository(a.ID, repoArgs("name", "app-starter", "folder", src))
 		said <- text
 	}()
 	publicCard(t, c, 5, "yes")
@@ -114,7 +125,7 @@ func TestMakePublicRepositoryWaitsForThePersonsYes(t *testing.T) {
 	// A private one there already is not made public, nor pushed to.
 	gh.private = []string{"alexec/hidden"}
 	go func() {
-		_, err := d.makePublicRepository(a.ID, ciArgs("name", "hidden", "folder", src))
+		_, err := d.makePublicRepository(a.ID, repoArgs("name", "hidden", "folder", src))
 		if err != nil {
 			said <- err.Error()
 		} else {
@@ -142,11 +153,11 @@ func TestMakePublicRepositoryWaitsForThePersonsYes(t *testing.T) {
 		linked:                        "keys is a link or a special file",
 		filepath.Join(src, "missing"): "is not a folder",
 	} {
-		if _, err := d.makePublicRepository(a.ID, ciArgs("name", "x", "folder", folder)); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := d.makePublicRepository(a.ID, repoArgs("name", "x", "folder", folder)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v, want %q", folder, err, want)
 		}
 	}
-	if _, err := d.makePublicRepository(a.ID, ciArgs("name", "../x", "folder", src)); err == nil {
+	if _, err := d.makePublicRepository(a.ID, repoArgs("name", "../x", "folder", src)); err == nil {
 		t.Error("../x was taken as a name")
 	}
 	if len(gh.public) != 3 {

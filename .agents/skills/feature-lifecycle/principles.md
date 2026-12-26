@@ -84,7 +84,7 @@ and filled again from the backend. The backend's store does not change (below).
 ## The API
 
 - **RPC.** Each API is RPC, not REST and not GraphQL. Add methods to
-  `Packages/Wire` (AGENTS.md, "Web/dist and generated.ts").
+  `Packages/Wire` (AGENTS.md, "Generated files").
 - **Pages for lists that can grow.** A list that can grow large has pages, so the size
   of each response has a limit. A small list with a fixed, known limit needs no pages.
   A cursor or an offset is satisfactory, when the response size has a limit.

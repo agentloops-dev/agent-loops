@@ -54,7 +54,7 @@
     {
       "name": "host.secret-grants/2",
       "by": "host",
-      "description": "A use of a secret with Ask before use (fill_secret, set_ci_secret) waits on a person's approval (#4015): a request of kind approve, answered Approve, Approve for This Session, Always Approve or Deny by the control and device roles. secrets/grants, secrets/addGrant and secrets/removeGrant keep the Always Approve places. host.secret-grants/2 (#6875): SecretUse may be pairing, which an older host does not know."
+      "description": "A use of a secret with Ask before use (fill_secret, an HTTP MCP server) waits on a person's approval (#4015): a request of kind approve, answered Approve, Approve for This Session, Always Approve or Deny by the control and device roles. secrets/grants, secrets/addGrant and secrets/removeGrant keep the Always Approve places. host.secret-grants/2 (#6875): SecretUse may be pairing, which an older host does not know."
     },
     {
       "name": "host.session-secrets/1",

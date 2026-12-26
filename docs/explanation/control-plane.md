@@ -557,5 +557,4 @@ special.
 - [Connect a window or phone](../how-to/connect-a-window-or-phone.md).
 - [The window and the machine](window-and-daemon.md).
 - [How the phone and iPad reach your agents](phone-and-ipad.md).
-- [Use Dragon Rider in a browser](../how-to/use-agents-in-a-browser.md).
 - [Machine providers](../reference/machine-providers.md).

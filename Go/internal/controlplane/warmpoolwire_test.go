@@ -3,7 +3,6 @@ package controlplane
 import (
 	"context"
 	"encoding/json"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -67,22 +66,42 @@ func poolPlane(t *testing.T) (p *plane, mac *fakeHost, made string, pool *stored
 	return p, mac, made, pool
 }
 
-// A pool member belongs on the pool card until the person claims it (#7110).
-func TestMachinesListOmitsUnclaimedPoolMembers(t *testing.T) {
+// A pool's machine is listed as its pool's until the person claims it (#10625), also in its
+// project's window, and never with the claim's set-up steps (#7110).
+func TestMachinesListShowsPoolMachinesAsTheirPools(t *testing.T) {
 	t.Parallel()
 	p, _, made, pool := poolPlane(t)
 	ctx := t.Context()
 	_, window := p.client("window")
-	listed := func() []wire.ControlMachine {
+	row := func(params any) *wire.ControlMachine {
 		t.Helper()
-		var rows []wire.ControlMachine
-		must(t, json.Unmarshal(call(t, window, "", "machines/list", nil), &rows))
-		return rows
+		var page wire.MachineList
+		must(t, json.Unmarshal(call(t, window, "", "machines/list", params), &page))
+		for i := range page.Machines {
+			if string(page.Machines[i].ID) == made {
+				return &page.Machines[i]
+			}
+		}
+		return nil
 	}
-
-	before := listed()
-	if slices.ContainsFunc(before, func(row wire.ControlMachine) bool { return string(row.ID) == made }) {
-		t.Fatal("the pool machine was listed during set-up")
+	held := func(want string) {
+		t.Helper()
+		for _, params := range []any{map[string]any{"limit": 10}, map[string]any{"limit": 10, "project": "prj-app"}} {
+			got := row(params)
+			if got == nil {
+				t.Fatalf("%v: the pool machine was not listed", params)
+			}
+			if got.WarmPool == nil || got.WarmPool.Pool != pool.ID || got.WarmPool.Name != pool.Name || got.WarmPool.State != want {
+				t.Fatalf("%v: warmPool = %+v, want %s in %s", params, got.WarmPool, want, pool.Name)
+			}
+			if got.Setup != nil {
+				t.Fatalf("%v: the pool machine was listed as setting up: %+v", params, got.Setup)
+			}
+		}
+	}
+	held("setting-up")
+	if got := row(map[string]any{"limit": 10, "project": "prj-other"}); got != nil {
+		t.Fatal("another project's window listed the pool machine")
 	}
 	must(t, p.s.setupStep(ctx, made, rep(wire.MachineSetupStepIDProjects, wire.MachineSetupStateRunning)))
 	must(t, p.s.setupStep(ctx, made, rep(wire.MachineSetupStepIDProjects, wire.MachineSetupStateDone)))
@@ -90,22 +109,15 @@ func TestMachinesListOmitsUnclaimedPoolMembers(t *testing.T) {
 	if backend.Stage(pool.Provider, "ws-1", pool.Machines[0].MadeAt, time.Now()) != stageReady {
 		t.Fatal("the pool machine is not ready")
 	}
-	var page wire.MachineList
-	must(t, json.Unmarshal(call(t, window, "", "machines/list", map[string]int{"limit": 10}), &page))
-	if page.Total != int64(len(before)) || slices.ContainsFunc(page.Machines, func(row wire.ControlMachine) bool { return string(row.ID) == made }) {
-		t.Fatalf("the ready pool machine changed the list: total %d, want %d", page.Total, len(before))
-	}
+	held("ready")
 
 	_, err := p.s.pools.takeMachine(ctx, pool.ID, "ws-1")
 	must(t, err)
 	_, err = backend.Bind(p.s.localOwner(), pool.Provider, "ws-1", nil, []string{"prj-app"})
 	must(t, err)
-	for _, row := range listed() {
-		if string(row.ID) == made && row.Setup != nil {
-			return
-		}
+	if got := row(map[string]any{"limit": 10}); got == nil || got.WarmPool != nil || got.Setup == nil {
+		t.Fatalf("the claimed machine is not listed as the person's with its set-up: %+v", got)
 	}
-	t.Fatal("the claimed machine and its set-up were not listed")
 }
 
 // #6890, #6896: over the real backend. A pool machine is told the pool's projects and who has

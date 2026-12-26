@@ -73,7 +73,5 @@ is written to disk or put in the chat's history.
 
 ## Related
 
-- [Use Dragon Rider in a browser](use-agents-in-a-browser.md): the web page, where the tile
-  shows too
 - [Watch background work](watch-background-work.md)
 - [Agent tools](../reference/agent-tools.md): `drive_screen`

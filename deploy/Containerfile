@@ -1,13 +1,13 @@
 # agents-control as a container (058, T068): static Go binaries and a user of their own.
 # The image builds them itself (#1381), from the repository: agents-control (#1137),
-# workspace-commands (#1364) and the web remote (071). Nothing is built on a Mac first, unless
+# workspace-commands (#1364) and agents-hosted (#1807). Nothing is built on a Mac first, unless
 # BINARIES=prebuilt says (below).
 #
 #   docker build -f deploy/Containerfile -t agents-control .
 #   docker buildx build --platform linux/amd64 -f deploy/Containerfile -t agents-control .
 #
-# from the repository's root; deploy/Containerfile.dockerignore sends only Go/, Web/, the
-# runtimes' toolsets and the deploy files.
+# from the repository's root; deploy/Containerfile.dockerignore sends only Go/, the
+# runtimes' toolsets and the deploy files. The web client's /web went with it (#10653).
 #
 # The image carries all a control plane on a server needs (#2140), so a release's image is the
 # only download: the Linux host it hands to servers that join (/servers, both architectures, as
@@ -29,9 +29,7 @@
 
 # The Go its go.mod names; GO_IMAGE moves it, as Go/scripts/go.sh's does.
 ARG GO_IMAGE=golang:1.26
-# Web/.node-version's Node.
-ARG NODE_IMAGE=node:26.8.2-alpine
-# Where the binaries and the web page come from: built here (the default, as the release
+# Where the binaries come from: built here (the default, as the release
 # builds it), or "prebuilt", from deploy/prebuilt/ in the build context, as deploy/gcp/up.sh
 # --build makes them on a Mac with no Docker of its own and sends them to the VM, which builds
 # the image (#4712). BuildKit builds only the stages the image needs, so a prebuilt build
@@ -70,34 +68,11 @@ RUN mkdir -p /out/servers && for arch in x86_64:amd64 aarch64:arm64; do \
       done; \
     done && printf '%s' "$VERSION" > /out/servers/VERSION
 
-# The web remote, built here as it is not checked in (#473), as scripts/web.sh build makes it
-# (the pinned pnpm installs from the lockfile, then build.mjs writes the MANIFEST the control
-# plane checks; #5628), so the page and
-# the control plane are one version. Off unless asked for: AGENTS_CONTROL_PUBLIC_WEB=/web
-# serves it at the control plane's own address (compose.public.yaml, #1459); `--web /web
-# --web-port <port>` on the container's loopback. Its output is static files, so it also runs
-# on the machine that builds.
-FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS web
-WORKDIR /src
-COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
-COPY Web/package.json Web/.node-version Web/
-COPY scripts/node.sh scripts/pnpm.sh scripts/
-# The web app's packages only, not Nx's (no install script runs: pnpm-workspace.yaml).
-RUN scripts/pnpm.sh install --frozen-lockfile --filter ./Web
-COPY Web/ Web/
-WORKDIR /src/Web
-# Readable by every user (#4756): the build context is the build machine's checkout, whose
-# files can be 0600 where git has 0644, and cpSync keeps the mode. agents-control runs as
-# control, and a /web file it cannot read turns the whole page off.
-RUN node build.mjs && chmod -R a+rX dist
-
 # What the image carries that a build makes, one tree for either source:
 #   /control/   agents-control, workspace-commands and agents-hosted, for the image's platform
-#   /web/       the web page (Web/dist)
 #   /servers/   the Linux host and its MCP servers, both architectures, with VERSION
 FROM scratch AS out-built
 COPY --from=go /out/agents-control /out/workspace-commands /out/agents-hosted /control/
-COPY --from=web /src/Web/dist/ /web/
 COPY --from=servers /out/servers/ /servers/
 
 FROM scratch AS out-prebuilt
@@ -110,7 +85,6 @@ RUN apk add --no-cache ca-certificates openssh-client github-cli tini && adduser
  && mkdir /data && chown control /data
 # workspace-commands sits beside agents-control, where it looks first.
 COPY --from=out /control/ /
-COPY --from=out /web/ /web/
 COPY --from=out /servers/ /servers/
 # Readable by the control user whatever the build machine's umask left them (#3383): a
 # /toolsets it could not read put no runtime on a server that joined.

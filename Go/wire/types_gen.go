@@ -5213,6 +5213,9 @@ type ControlMachine struct {
 	// How its set-up stands, while it sets itself up and after (#5355). Absent for a machine that was not set up by the control plane.
 	Setup *MachineSetup `json:"setup,omitzero"`
 
+	// The warm pool that holds this machine until a claim gives it to the person (#10625): its row says the pool and how the machine stands in it, never the claim's set-up steps (#7110). Absent for a machine no pool holds.
+	WarmPool *MachineWarmPool `json:"warmPool,omitzero"`
+
 	// What it does (#6609): agents, control or both. Absent from an older control plane, which means agents.
 	Roles []string `json:"roles,omitzero"`
 
@@ -12508,6 +12511,18 @@ type MachineVersions struct {
 	Deploys []Deploy `json:"deploys"`
 }
 
+// A warm pool's hold on a machine it made and has not given to anyone yet (#10625).
+type MachineWarmPool struct {
+	// The pool's id.
+	Pool string `json:"pool"`
+
+	// The pool's name.
+	Name string `json:"name"`
+
+	// making: the provider makes it; setting-up: it sets itself up for the pool; ready: a claim can take it; failed: its set-up failed.
+	State string `json:"state"`
+}
+
 // machines/watch (#10451): the machine lifecycle watcher's turn, once per look. It takes the person's watch, or renews it, and may keep the watcher's last look with it, at most 16 KiB. The control plane gives the watch to one machine of the person at a time, for 5 minutes from its last renewal. A machine that takes it over reads the last look. A release lets it go at once, as the daemon stops.
 type MachineWatch struct {
 	// The last look to keep, at most 16 KiB. Written only when this machine holds the watch; absent leaves what was kept.
@@ -18691,11 +18706,10 @@ type SecretOperation struct {
 	ID *string `json:"id,omitzero"`
 }
 
-// How a secret was read (#4156): fill (fill_secret), ci (set_ci_secret), mcp (an HTTP MCP server's header or url, through agentsd, #4120), env (given to a session at its start: its own secrets as variables, or an MCP server's ${NAME} from secrets.env) or command (agents-secret NAME, printed for a session's own command, #4178, or for a call with no session's grant that a person allowed, with the place terminal, #4179).
+// How a secret was read (#4156): fill (fill_secret), mcp (an HTTP MCP server's header or url, through agentsd, #4120), env (given to a session at its start: its own secrets as variables, or an MCP server's ${NAME} from secrets.env) or command (agents-secret NAME, printed for a session's own command, #4178, or for a call with no session's grant that a person allowed, with the place terminal, #4179).
 type SecretOperationUse string
 
 const SecretOperationUseFill SecretOperationUse = "fill"
-const SecretOperationUseCi SecretOperationUse = "ci"
 const SecretOperationUseMCP SecretOperationUse = "mcp"
 const SecretOperationUseEnv SecretOperationUse = "env"
 const SecretOperationUseCommand SecretOperationUse = "command"
@@ -18773,11 +18787,10 @@ type SecretTerminalValue struct {
 	Words *string `json:"words,omitzero"`
 }
 
-// What agentsd does with a secret with Ask before use (#4015): fill types it into a page (fill_secret), ci sends it to GitHub (set_ci_secret), mcp adds it to an HTTP MCP server's header or URL on each request agentsd sends the server for a session (#4120). terminal (#4179) prints a secret that does not ask to `agents-secret NAME` run with no session's grant, such as from a terminal: agentsd cannot tell that caller from an agent that dropped its grant. account (#4163) is not a secret's use: manage_accounts reads an account with Ask before use; the request names the account, and Always Approve turns its Ask before use off. browser and screen (#4264) are not a secret's use either: an agent's lease of the browser or the screen on a machine whose Browser or Desktop control is ask; name is the browser or the screen, place the machine, app the app drive_screen names, and Always Approve sets the setting to always. workflow and connector (#4538) are not a secret's use either: an agent asks to turn on a workflow of its folder that is the person's to turn on (manage_workflows enable), or to approve a server waiting in its folder's .agents/mcp.json (manage_connectors approve); name is the workflow's id or the server's name, place the folder's name, digest the server's entry as the agent saw it. Their answers are once (Approve: agentsd makes the change as the person) and deny. pairing (#6875) is not a secret's use either: loops with no pairing asks this Mac's agentsd for one (clients/pairTerminal); name is the terminal's name, place the command that asked, client and key the client id and lock key it will pair with. Its answers are once (Approve, only from Agent Loops on this Mac, with pairingCode) and deny.
+// What agentsd does with a secret with Ask before use (#4015): fill types it into a page (fill_secret), mcp adds it to an HTTP MCP server's header or URL on each request agentsd sends the server for a session (#4120). terminal (#4179) prints a secret that does not ask to `agents-secret NAME` run with no session's grant, such as from a terminal: agentsd cannot tell that caller from an agent that dropped its grant. account (#4163) is not a secret's use: manage_accounts reads an account with Ask before use; the request names the account, and Always Approve turns its Ask before use off. browser and screen (#4264) are not a secret's use either: an agent's lease of the browser or the screen on a machine whose Browser or Desktop control is ask; name is the browser or the screen, place the machine, app the app drive_screen names, and Always Approve sets the setting to always. workflow and connector (#4538) are not a secret's use either: an agent asks to turn on a workflow of its folder that is the person's to turn on (manage_workflows enable), or to approve a server waiting in its folder's .agents/mcp.json (manage_connectors approve); name is the workflow's id or the server's name, place the folder's name, digest the server's entry as the agent saw it. Their answers are once (Approve: agentsd makes the change as the person) and deny. pairing (#6875) is not a secret's use either: loops with no pairing asks this Mac's agentsd for one (clients/pairTerminal); name is the terminal's name, place the command that asked, client and key the client id and lock key it will pair with. Its answers are once (Approve, only from Agent Loops on this Mac, with pairingCode) and deny.
 type SecretUse string
 
 const SecretUseFill SecretUse = "fill"
-const SecretUseCi SecretUse = "ci"
 const SecretUseMCP SecretUse = "mcp"
 const SecretUseTerminal SecretUse = "terminal"
 const SecretUseAccount SecretUse = "account"
@@ -22402,11 +22415,6 @@ const WarmPoolStateEmpty WarmPoolState = "empty"
 
 type WarmPools struct {
 	Pools []WarmPool `json:"pools"`
-}
-
-// machine/pairWebPage (#4214): the web page's address with a one-time browser code after #code=, for the agent browser to open.
-type WebPagePairing struct {
-	URL string `json:"url"`
 }
 
 // clients/webPushKey (#1486): the control plane's VAPID public key, X9.63, base64url without padding, as pushManager.subscribe takes it. None when this control plane sends no Web Push.

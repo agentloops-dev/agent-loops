@@ -37,11 +37,6 @@ The first time you open Dragon Rider, it sets everything up with no question and
 makes the control key, registers and starts the two launch agents, joins this Mac's host to
 the control plane, and pairs the window. Closing or quitting the window stops no agent.
 
-Beside the window and the iPhone and iPad app, Dragon Rider serves itself as a web page for a
-browser on this Mac, at `http://localhost:8792`. **View ▸ Open in Browser** in the window,
-or **Open in Browser** in the menu bar, opens it and pairs that browser the first time. See
-[Use Dragon Rider in a browser](https://docs.agentloops.dev/how-to/use-agents-in-a-browser/).
-
 The control plane is yours: on your Mac, which is the default, or Hosted at agentloops.dev,
 or as several copies of `agents-control` in containers on hosting you rent, sharing an
 S3-compatible bucket. **Settings ▸ Control plane ▸ Connect to Another…** connects this Mac
@@ -66,21 +61,14 @@ The schemes:
 | `AgentsHost` | the Mac app, Dragon Rider (`Dragon Rider.app`): the window, with `agentsd` and `agents-control` (Go, built from `Go/`) |
 | `Remote` | the iPhone and iPad app |
 
-The web page lives in `Web/`: Preact and TypeScript, bundled by esbuild. Its build,
-`Web/dist`, is not checked in: the `AgentsHost` build makes it with the Node in
-`Web/.node-version`, writes a `MANIFEST` of hashes, and carries it. Without that Node, the
-Mac app still builds, with a warning, and serves no web page. Its protocol types,
-`Web/src/protocol/generated.ts`, are generated from `Packages/Wire` and checked in.
-`scripts/web.sh` does all of it:
+The wire's Go types are generated from `Packages/Wire` and checked in:
 
 ```sh
-scripts/wire.sh gen    # regenerate the Go and TypeScript types after changing Packages/Wire
-scripts/web.sh build   # build Web/dist (needs the Node in Web/.node-version); the `AgentsHost` build runs it
-scripts/web.sh check   # what CI checks: types fresh, dist matching its manifest, and with Node, the tests
+scripts/wire.sh gen    # regenerate the Go types after changing Packages/Wire
 ```
 
-A test fails, in Swift as well as in Node, when `generated.ts` is out of date with the
-Swift, or a built `Web/dist` is out of date with its source.
+A test fails when the generated Go is out of date with `Packages/Wire`, and
+`WireSchemaTests` fails when the Swift is.
 
 From the command line:
 
@@ -276,9 +264,8 @@ and high findings fixed by helper agents on branches of their own (failing test 
   start-up and reconnects. At most one helper a run, whose proof is six runs of the
   measurement on `main` and six on its branch.
 - **Dead-code review** (`.agents/workflows/dead-code-review.md`, #2161): compatibility
-  code from old builds, in Go, Swift and the web app. Unreachable code fails lint on every
-  PR (`deadcode` in `go:lint`, #6334; Knip in
-  `web:lint`, #6337). It records findings under `.agents/reviews/dead-code/` and removes
+  code from old builds, in Go and Swift. Unreachable Go code fails lint on every
+  PR (`deadcode` in `go:lint`, #6334). It records findings under `.agents/reviews/dead-code/` and removes
   only code proven dead, with a separate pull request for each client or language.
 - **HADR review** (`.agents/workflows/hadr-review.md`, #1557): high availability, disaster
   recovery and bounded data. Every store has an enforced bound, writes are atomic, each
@@ -295,7 +282,7 @@ schedule; **Run now** tries one.
 
 **Free disk space** (`.agents/workflows/free-disk-space.md`, #199) runs on `machine.disk_low`. It
 deletes build output (the folders `.gitignore` ignores and git tracks nothing in, such as
-`build/`, `.build`, `DerivedData` and `Web/node_modules`) from the worktrees that no process
+`build/`, `.build`, `DerivedData` and `node_modules`) from the worktrees that no process
 works in and in which nothing changed for an hour. It bounds the shared build cache (Swift,
 Go, and the Go temp folders that killed runs leave), ends headless walk Chromes left
 running over 6 hours, removes older Xcode device support and CoreDevice's install deltas,

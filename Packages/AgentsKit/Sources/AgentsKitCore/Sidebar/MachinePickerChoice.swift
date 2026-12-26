@@ -58,7 +58,8 @@ public enum MachinePickerChoice {
     /// label. A machine appears once, in the first section that takes it. `keep` says which machines may be picked.
     public static func sections(_ page: [DaemonAPI.ControlMachine], pinned: [String], recent: [String],
                                 keep: (DaemonAPI.ControlMachine) -> Bool = { _ in true }) -> [Section] {
-        let rows = page.filter(keep)
+        // A warm pool's machine is given only by a claim (#10625).
+        let rows = page.filter { $0.pickable && keep($0) }
         var taken = Set<MachineRef>()
         func take(_ ids: [String], _ title: String) -> [Section] {
             let found = ids.compactMap { id in rows.first { $0.id.rawValue == id } }.filter { taken.insert($0.id).inserted }

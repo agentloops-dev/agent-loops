@@ -238,7 +238,6 @@ run-app skill's "A silent clip" says when and how to put it on a PR.
 | U4 | Read an agent's changes | `u4.py` | yes |
 | U5 | Follow a live document | `u5.py` | yes |
 | U8 | Start in a worktree | `u8.py` | yes |
-| U9 | Use Agents in a browser | `u9.py` | yes |
 
 | Integration | Scene | Made |
 |---|---|---|

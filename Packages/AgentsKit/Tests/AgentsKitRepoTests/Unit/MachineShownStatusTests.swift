@@ -31,7 +31,7 @@ struct MachineShownStatusTests {
         let root = URL(filePath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appending(path: "Web/test/machine-status.json"))
+        let data = try Data(contentsOf: root.appending(path: "Packages/AgentsKit/Tests/AgentsKitTests/Fixtures/machine-status.json"))
         return try JSONDecoder().decode(Fixture.self, from: data)
     }
 

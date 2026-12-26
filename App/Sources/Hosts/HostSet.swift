@@ -95,9 +95,10 @@ final class HostSet {
     }
 
     /// A machine that still sets itself up takes no new session until step 8 passes (#5357). It
-    /// can be online all the same (#7108).
+    /// can be online all the same (#7108). A warm pool's machine takes none until a claim gives
+    /// it to the person (#10625).
     func settingUp(_ id: MachineRef) -> Bool {
-        id != .mac && MachineSetupWords.isSettingUp(controlRows[id]?.setup)
+        id != .mac && (MachineSetupWords.isSettingUp(controlRows[id]?.setup) || controlRows[id]?.warmPool != nil)
     }
 
     func client() -> DaemonClient? { nil }

@@ -127,6 +127,10 @@ public struct CycleTimeChart: Sendable, Hashable {
         }
     }
 
+    /// The lines the web said when there is no split or no PR without a start (#10650).
+    public static let noSplitLine = "Coding and PR time unavailable."
+    public static let noNoStartLine = "No PRs without a recorded start."
+
     /// The split's line: how much of the median was coding and how much was PR review.
     public var splitLine: String? {
         guard let coding, let pr else { return nil }
@@ -143,10 +147,14 @@ public struct CycleTimeChart: Sendable, Hashable {
 
     static func percentile(_ fraction: Double, _ values: [Double]) -> Double? { percentile(fraction, sorted: values.sorted()) }
 
+    /// The value at `fraction` of the sorted list, by linear interpolation, as the web's
+    /// `percentile` in cycletime.ts is (#10650): P85 of 1h, 2h and 8h is 6.2h.
     static func percentile(_ fraction: Double, sorted: [Double]) -> Double? {
         guard !sorted.isEmpty else { return nil }
-        let rank = Int((Double(sorted.count) * fraction).rounded(.up))
-        return sorted[max(0, min(sorted.count - 1, rank - 1))]
+        let rank = Double(sorted.count - 1) * min(1, max(0, fraction))
+        let lower = Int(rank.rounded(.down))
+        let upper = Int(rank.rounded(.up))
+        return sorted[lower] + (sorted[upper] - sorted[lower]) * (rank - Double(lower))
     }
 
     public static func repositories(in history: CycleTimeHistory) -> [String] {

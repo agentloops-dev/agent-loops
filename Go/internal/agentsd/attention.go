@@ -342,9 +342,6 @@ func permissionAnswers(r *wire.PermissionRequest) []wire.QuickAnswer {
 // secretUseWanted is a secret use's line on its banner: the secret's name, never its
 // value, and where the value goes.
 func secretUseWanted(u *wire.RequestSecretUse) string {
-	if u.Use == wire.SecretUseCi {
-		return "Wants to use " + u.Name + " as a CI secret in " + u.Place
-	}
 	if u.Use == wire.SecretUseAccount {
 		return "Wants to read the account " + u.Name
 	}

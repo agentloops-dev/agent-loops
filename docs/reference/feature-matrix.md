@@ -646,7 +646,7 @@ score uses the app tables above.
 
 ## The apps
 
-- **Dragon Rider:** this project. Mac window, Remote on iPhone and iPad, web page, and agentsd hosts.
+- **Dragon Rider:** this project. Mac window, Remote on iPhone and iPad, a small sign-up page, and agentsd hosts. The web client, teams, organisations as teams, policy, achievements, bots, and forge releases and deploys were removed on 2026-12-26 (#10649); rows that score Dragon Rider for them are brought down by the next feature-matrix run.
 - **[8090](https://www.8090.ai):** 8090 Solutions' Software Factory, a governed workspace where people write natural-language documents and third-party agents turn them into code, for regulated enterprises. It is in the platforms table above, not scored with the apps.
 - **[Agentastic](https://www.agentastic.dev/):** A closed-source native Mac IDE for many agents, with an iPhone companion and cloud agents.
 - **[Ace](https://useace.dev):** A closed-source native app for Claude Code, Cursor and its own agent, on Mac, Windows and Linux, from the maker of Atelier. Its row is filled from its release notes ([flazouh/ace-releases](https://github.com/flazouh/ace-releases/releases)). Since 0.1.53 it is Sessions and Code only: the Browser, Git, Tasks, Usage and Marketplace pages are gone "for now".

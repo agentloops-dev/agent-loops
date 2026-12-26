@@ -1,14 +1,10 @@
 # Recorded daemon streams (#6187)
 
 A file here is a scripted session: the notifications a daemon sent for it, one after another, and
-what the daemon held after each. Two runners play it into a client model with drops, duplicates and
+what the daemon held after each. A runner plays it into a client model with drops, duplicates and
 reconnects, and the client must end at the daemon's state:
-
-- `Web/test/streamHarness.test.mjs` (the web model; `web:test`), with `Web/test/streamPlayer.mjs`;
-- `Packages/AgentsKit/Tests/AgentsKitTests/Unit/StreamHarnessTests.swift` (AgentsKit, which the Mac
-  window and the Remote share; `agentskit:test`).
-
-The same file is the input of both, so a difference between the clients is a failed test.
+`Packages/AgentsKit/Tests/AgentsKitTests/Unit/StreamHarnessTests.swift` (AgentsKit, which the Mac
+window and the Remote share; `agentskit:test`).
 
 The files: `session-basic.json` (agents and a chat), and `session-cards.json` with `session-cards-server.json` (the same
 cards session from the Mac's host and from a second machine, #6188): a permission and a question, asked and answered,

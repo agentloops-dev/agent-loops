@@ -99,7 +99,7 @@ Do not rerun the failed jobs to find out (Rules). Read the failure and the batch
 **First, run the test alone, 20 times (#6129).** A test that fails under load only is a
 flake; a test that fails with no load has a real fault, in the product or in the test. Two
 of the three Go tests in quarantine on 2026-11-17 were not load (#6098, #6106). Run only that
-test, under the "build" lease (a Linux machine is good for Go and web), in the foreground:
+test, under the "build" lease (a Linux machine is good for Go), in the foreground:
 
 ```sh
 # Go: the package path is from Go/; -run takes the test's whole name ('^TestX$/^sub$' for a subtest).
@@ -107,17 +107,13 @@ Go/scripts/go.sh test -race -count=20 -timeout=30m -run '^TestX$' ./internal/age
 # Swift (Swift Testing): it stops at the first failure.
 AGENTS_QUARANTINE=0 scripts/build-cache.sh swift test --package-path Packages/AgentsKit \
   --filter '<Suite type>/<test function>' --repeat-until fail --maximum-repetitions 20
-# Web (node:test has no -count): a loop that stops at the first failure.
-(cd Web && for i in $(seq 20); do node --test --test-force-exit \
-  --test-name-pattern='<the test name>' test/<file>.test.mjs || { echo "failed on run $i"; exit 1; }; done)
 ```
 
 The Go run takes seconds to a few minutes; the Swift run about 3 minutes with a warm cache
-(most of it the build); the web run seconds (after `scripts/web.sh build` when the test reads
-the build). Swift and web have no `-race`: Swift's thread sanitizer (`--sanitize=thread`)
+(most of it the build). Swift has no `-race`: Swift's thread sanitizer (`--sanitize=thread`)
 builds the package and its dependencies again with no cache, which costs more than the check
-gives, and Node has no race detector. An XCTest test has no `--repeat-until`: run its
-`swift test --filter` in the same loop as the web one.
+gives. An XCTest test has no `--repeat-until`: run its `swift test --filter` in a shell loop
+that stops at the first failure.
 
 - **It fails alone, in any of the 20 runs:** it is a bug, not a flake. Do not quarantine it,
   and do not use `flaky.UnderLoad`, `.flakyUnderLoad` or `flakyUnderLoad`. File one `bug`
@@ -144,14 +140,12 @@ gives, and Node has no race detector. An XCTest test has no `--repeat-until`: ru
      `Packages/AgentsKit/Tests/AgentsKitTests/Support/FlakyUnderLoad.swift` with the bug.
    - **Go:** `flaky.UnderLoad(t, "#<bug>")` as the test's first line
      (`Go/internal/flaky`).
-   - **Web:** `{ skip: flakyUnderLoad("#<bug>") }` as the test's options
-     (`Web/test/flaky.mjs`).
 
    Each one skips the test in CI and runs it with `AGENTS_RUN_FLAKY=1`.
 5. Run the test's task on this Mac under the "build" lease (`scripts/nx.sh affected -t
    gen build vet lint test`).
 6. Commit with the subject "Quarantine `<test>`: flaky on main (#<bug>)" and the line
-   `mac: docs only, remote: docs only, web: docs only`. Call `conflict_risk_analysis`,
+   `mac: docs only, remote: docs only`. Call `conflict_risk_analysis`,
    push, and open the PR with `gh pr create`: the body says `Refs #<bug>` (not `Fixes`:
    the bug is for the fix), the failing run and step 2.5's reason. Turn on squash
    auto-merge at once. Add the quarantine PR's ref with `set_session_refs`.
@@ -207,8 +201,8 @@ Comment on the bug with the first bad commit, its PR and the bisect's runs.
 3. **When the fix is not clear, or needs a decision from a person:** do not push. Comment
    on the bug with what you found, and ask Alex at once (step 6, "Ask Alex").
 4. Commit with the subject "Fix main: <what> (#<bug>)" and these lines: `mac: same,
-   remote: same, web: same` when the fix changes a client, else `mac: docs only, remote:
-   docs only, web: docs only` (AGENTS.md, "Keeping the three clients in step").
+   remote: same` when the fix changes a client, else `mac: docs only, remote:
+   docs only` (AGENTS.md, "Keeping the clients in step").
 5. Call `conflict_risk_analysis`, push, open the PR with `Fixes #<bug>`, the bad commit's
    PR, the failing run and the bisect, and turn on squash auto-merge. Add the fix PR's ref
    with `set_session_refs`.

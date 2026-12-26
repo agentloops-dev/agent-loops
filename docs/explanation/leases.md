@@ -86,7 +86,7 @@ Some things agents should take turns with are not on the screen at all. A Mac ca
 take so many builds at once, and a test database can only be reset by one agent at a
 time. You can declare a resource like that in **Settings ▸ Resources**, with a description
 of when to take it, for example **build**: "Lease before any xcodebuild, swift build,
-swift test, scripts/web.sh build or ship.sh; release as soon as it ends." Agents see
+swift test or ship.sh; release as soon as it ends." Agents see
 declared resources in `list_resources` and in their briefing, even while nobody holds them,
 and are told to lease one whenever its description applies.
 

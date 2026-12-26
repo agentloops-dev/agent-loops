@@ -70,7 +70,7 @@ WEB = [
 ]
 OPENINGS = {".go": GO, ".swift": SWIFT, ".ts": WEB, ".tsx": WEB}
 
-TREES = ("Go/", "App/", "Remote/", "Shared/", "Host/", "Packages/", "Web/src/")
+TREES = ("Go/", "App/", "Remote/", "Shared/", "Host/", "Packages/")
 # A key family is a store only where a control plane's store is in hand.
 FAMILY_TREES = ("Go/internal/controlplane/", "Go/internal/hosted/")
 # The packages whose Spec and Bounds declare a store.

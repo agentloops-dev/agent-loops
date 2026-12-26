@@ -5,7 +5,7 @@ Every approval a person gives an agent says Approve, Approve for This Session, A
 Approve, Approve for 1 Hour or Deny, on the Mac window, the Remote, the web page, in
 notifications and in agentsd's replies to the agent (docs/reference/approval-words.md).
 
-This reads the clients' copy (App/Sources, Remote/Sources, Shared/UI, Web/src,
+This reads the clients' copy (App/Sources, Remote/Sources, Shared/UI,
 Packages/AgentsKit/Sources) and agentsd (Go/internal/agentsd, Go/internal/policylayers),
 and fails on a string literal or a button's text that is one of the old words: Allow Once,
 Allow for This Session, Allow Always, Allow for 1 Hour, Refuse, Reject or Yes to all.
@@ -20,7 +20,7 @@ import sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
 
-PATHS = ["App/Sources", "Remote/Sources", "Shared/UI", "Web/src", "Packages/AgentsKit/Sources",
+PATHS = ["App/Sources", "Remote/Sources", "Shared/UI", "Packages/AgentsKit/Sources",
          "Go/internal/agentsd", "Go/internal/policylayers"]
 SUFFIXES = {".swift", ".ts", ".tsx", ".go"}
 OLD = r"(Allow Once|Allow for This Session|Allow Always|Allow for 1 Hour|Refuse|Reject|Yes to all)"

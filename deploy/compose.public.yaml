@@ -1,7 +1,7 @@
 # The control plane on a machine of its own, at a real domain with a publicly trusted
 # certificate (#61): one copy over a folder on this machine, and Caddy in front, getting the
-# certificate from Let's Encrypt. Codes carry no pin. The web page is served at the domain
-# too (#1459), for a browser anywhere, and its MCP Apps views at a second name (#1484). The how-to is
+# certificate from Let's Encrypt. Codes carry no pin. The web page that was served at the domain
+# (#1459) went with the web client (#10653). The how-to is
 # docs/how-to/run-the-control-plane-in-the-cloud.md.
 #
 #   deploy/make-secrets.sh --public --kms projects/P/locations/L/keyRings/R/cryptoKeys/K \
@@ -83,10 +83,6 @@ services:
       AGENTS_CONTROL_RELEASES: /data/releases
       # A stable host release to offer when the control plane runs a development build.
       AGENTS_CONTROL_RELEASE_VERSION: ${AGENTS_CONTROL_RELEASE_VERSION:-}
-      # The web page at https://AGENTS_DOMAIN/ (#1459), built into the image with the control
-      # plane, so the two are one version. A browser pairs there by a code from Add a
-      # Browser… on a paired Mac, iPhone or iPad. Empty serves no page.
-      AGENTS_CONTROL_PUBLIC_WEB: ${AGENTS_CONTROL_PUBLIC_WEB-/web}
       # The second name, where the page's MCP Apps views are drawn (#1484): the sandbox proxy
       # must be at another origin than the page's. Only /sandbox.html and /sandbox.js are
       # served there.

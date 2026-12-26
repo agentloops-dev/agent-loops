@@ -5,7 +5,7 @@ import Foundation
 /// `workQuery` in `model/work.ts`), each left out while it is its default, so the three clients keep the same.
 /// The window and the Remote keep it in defaults, under `key(_:)`; the web page in localStorage, under the same name.
 public enum WorkRemembered {
-    /// What a page is kept under: `agents.work.filters.issue`, `.pr`, `.release` or `.next`.
+    /// What a page is kept under: `agents.work.filters.issue`, `.pr` or `.release`.
     public static func key(_ kind: WorkList.Kind) -> String { prefix + kind.rawValue }
     /// What every page's key starts with.
     public static let prefix = "agents.work.filters."

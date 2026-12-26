@@ -19,7 +19,7 @@ import (
 
 const (
 	// appCookie says the sign-in under way was started by the app, so its callback goes
-	// back to the app and not to the control plane's page.
+	// back to the app and not to the account page.
 	appCookie = "agents_app"
 	// appReturn is where the app's authentication session waits.
 	appReturn = "agents://hosted"

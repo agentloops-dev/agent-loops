@@ -430,26 +430,11 @@ public enum PeopleWords {
 
     public static func managedBy(_ provider: String) -> String { "Managed by \(provider)" }
     public static let waitingFirstSignIn = "Waiting for first sign-in"
-    public static let editInConsole = "Edit in Console"
-
-    /// Console ▸ People on the web page, for Edit in Console (D17), where Console ▸ Policy is.
-    public static func consoleURL(_ status: DaemonAPI.ControlStatus?) -> URL? {
-        guard let policy = OrgPolicyWords.consoleURL(status),
-              var parts = URLComponents(url: policy, resolvingAgainstBaseURL: false) else { return nil }
-        parts.fragment = "/console/people"
-        return parts.url
-    }
-    /// Console ▸ Sign-In on the web page, for the providers' Edit in Console (D17).
-    public static func signInConsoleURL(_ status: DaemonAPI.ControlStatus?) -> URL? {
-        guard let people = consoleURL(status), var parts = URLComponents(url: people, resolvingAgainstBaseURL: false) else { return nil }
-        parts.fragment = "/console/signIn"
-        return parts.url
-    }
     public static let orgProvidersTitle = "Your organisation’s sign-in"
     /// Under the providers, read only on the Mac and the Remote (D17).
     public static func orgProvidersFoot(admin: Bool) -> String {
-        admin ? "People see these on the sign-in screen, in this order. Change them, their domains and SCIM in Console ▸ Sign-In on the web page."
-            : "People see these on the sign-in screen, in this order. An admin changes them in Console ▸ Sign-In on the web page."
+        admin ? "People see these on the sign-in screen, in this order."
+            : "People see these on the sign-in screen, in this order. An admin changes them."
     }
     public static func suspendedBy(_ provider: String) -> String { "Suspended by \(provider)" }
     /// A SCIM group's line: where it comes from.

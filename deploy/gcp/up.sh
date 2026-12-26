@@ -27,8 +27,8 @@
 # deploy/compose.public.yaml and the secrets to /opt/agents on the VM, has the VM pull the
 # release's image, ghcr.io/<the repo's owner>/agents-control:<version> (#2140, #5472), which carries the Linux host
 # for servers that join, and starts the control plane and Caddy there. --build is for a commit
-# no release has: it builds the binaries (linux/amd64) and the web page here, with this machine's
-# own Go and Node and no Docker, sends them to the VM, and the VM's Docker builds the image from
+# no release has: it builds the binaries (linux/amd64) here, with this machine's
+# own Go and no Docker, sends them to the VM, and the VM's Docker builds the image from
 # them (deploy/Containerfile, BINARIES=prebuilt; #4712). The VM has no service
 # account file (an empty one): it uses the key as its own service account.
 #
@@ -84,7 +84,7 @@ pick_version
 release_version=$(host_release)
 image_of_repo "$root"
 say "image: $image:$tag"
-# With --build, Go and Node build here (Go/scripts/go.sh and scripts/web.sh); Docker is the VM's.
+# With --build, Go builds here (Go/scripts/go.sh); Docker is the VM's.
 ((!build || dry_run)) || "$root/Go/scripts/go.sh" version >/dev/null ||
 	die "--build needs Go here: brew install go"
 
@@ -228,7 +228,7 @@ mkdir -p "$stage/deploy"
 if ((build)); then
 	# The build context the VM's Docker gets: the Containerfile, the files the image carries,
 	# and deploy/prebuilt/, which takes the place of the stages that compile (out-prebuilt).
-	say "== the binaries and the web page, built here: $version"
+	say "== the binaries, built here: $version"
 	ctx=$stage/context
 	pre=$ctx/deploy/prebuilt
 	run mkdir -p "$pre/control" "$pre/servers" "$ctx/App/Resources"
@@ -238,9 +238,6 @@ if ((build)); then
 			-o "$pre/control/$cmd" "./cmd/$cmd"
 	done
 	run env AGENTS_MARKETING_VERSION="$version" "$root/scripts/build-linux-agentsd.sh" --out "$pre/servers"
-	run "$root/scripts/web.sh" build
-	[[ $dry_run == 1 || -s $root/Web/dist/MANIFEST ]] || die "scripts/web.sh build made no Web/dist/MANIFEST"
-	run cp -R "$root/Web/dist" "$pre/web"
 	run cp -R "$root/App/Resources/toolsets" "$ctx/App/Resources/toolsets"
 	run cp "$root/deploy/Containerfile" "$root/deploy/compose.public.yaml" "$root/deploy/compose.hosted.yaml" \
 		"$root/deploy/Caddyfile.public" "$root/deploy/Caddyfile.hosted" "$root/deploy/make-secrets.sh" "$ctx/deploy/"

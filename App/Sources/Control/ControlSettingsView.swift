@@ -133,8 +133,6 @@ struct ControlOverviewPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if control.isOnThisMac { ControlBrowserCard(control: control) }
-            if let host = HostScenes.model { HostServeCard(host: host) }
             ControlCard {
                 ControlRow(dot: control.isReachable ? .online : .offline,
                            title: control.isOnThisMac ? "This Mac" : (control.status?.name ?? "Control plane"),
@@ -238,41 +236,6 @@ struct ControlOverviewPage: View {
     private func hostName(_ host: DaemonAPI.ControlMachine) -> String {
         let name = host.machineID == MachineID.current ? "This Mac" : host.name
         return host.state == "online" ? name : "\(name) (\(UpdateWords.state(host)))"
-    }
-}
-
-/// The page in a browser on this Mac, first on the page so it is found (#109): what the
-/// control plane says of it, never just the address (071 R3), and Open in Browser beside it.
-struct ControlBrowserCard: View {
-    let control: ControlSettingsModel
-    @State private var opening = false
-
-    var body: some View {
-        ControlCard {
-            ControlRow(dot: web?.served == false ? .attention : .none,
-                       title: "Use Dragon Rider in Safari or Chrome on this Mac", detail: detail) {
-                if web?.served == true {
-                    Button("Open in Browser") {
-                        opening = true
-                        Task {
-                            control.problem = await control.openInBrowser()
-                            opening = false
-                        }
-                    }
-                    .buttonStyle(.paper)
-                    .disabled(opening)
-                } else {
-                    Text("Not serving").appText(.reading).foregroundStyle(.secondary)
-                }
-            }
-        }
-    }
-
-    private var web: DaemonAPI.WebRemoteStatus? { control.status?.web }
-
-    private var detail: String {
-        guard let web, !web.isOff else { return BrowserOpening.offWords }
-        return web.served ? "\(web.summary) The first time, it pairs that browser too." : "\(web.summary) Retry is beside Serve Dragon Rider to browsers on this Mac."
     }
 }
 

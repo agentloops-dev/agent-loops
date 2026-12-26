@@ -34,8 +34,6 @@ struct MailListPage<ID: Hashable, Detail: View>: View {
     /// What the page is for, when it has no rows.
     let emptyTitle: String
     let emptyLine: String
-    /// One thing above the rows, in the list column (Work ▸ Next's Autopilot card, #10460).
-    var header: AnyView?
     @Binding var selection: ID?
     /// What the detail column shows with nothing picked (#10430); blank without it.
     var placeholder: AnyView?
@@ -48,7 +46,6 @@ struct MailListPage<ID: Hashable, Detail: View>: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                if let header { header }
                 if let problem { PaneBanner(tone: .failure, problem).paneBannerInset() }
                 list
             }

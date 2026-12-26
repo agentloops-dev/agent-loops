@@ -5,7 +5,7 @@ import Testing
 /// The bytes a browser must reproduce with WebCrypto to prove its key (071, T001).
 ///
 /// Fixed keys, nonces and origin, run through the same calls the control plane makes, and
-/// written to `Web/test/vectors.json`, which the spike page and the web app's tests read.
+/// written to `Go/internal/controllink/testdata/vectors.json`, which the Go tests read.
 /// The file is checked in; this fails when what Swift derives no longer matches it. Set
 /// `AGENTS_WRITE_WEB_VECTORS=1` to write it again.
 @Suite("Control agreement vectors for the browser")
@@ -13,7 +13,7 @@ struct ControlAgreementVectorTests {
     static let file = URL(filePath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appending(path: "Web/test/vectors.json")
+        .appending(path: "Go/internal/controllink/testdata/vectors.json")
 
     @Test func theCheckedInVectorsAreWhatSwiftDerives() throws {
         let made = try Self.vectors()
@@ -23,7 +23,7 @@ struct ControlAgreementVectorTests {
             try made.write(to: Self.file)
         }
         let stored = try Data(contentsOf: Self.file)
-        #expect(stored == made, "Web/test/vectors.json is stale; run with AGENTS_WRITE_WEB_VECTORS=1")
+        #expect(stored == made, "Go/internal/controllink/testdata/vectors.json is stale; run with AGENTS_WRITE_WEB_VECTORS=1")
     }
 
     static func vectors() throws -> Data {

@@ -73,12 +73,14 @@ public enum MainWindowNeedsYou {
         }
     }
 
-    /// Whether a request the daemon holds (a secret's use, a question) is on the list: one with no
-    /// session that this client knows is; one from a session is while that session can take the
-    /// answer (#10624).
+    /// Whether a request the daemon holds (a secret's use, a question) is on the list: one of no
+    /// session (a forge item, a terminal's `agents-secret`) is; one from a session is while that
+    /// session can take the answer (#10624). A session this client does not hold is archived or
+    /// gone, as the live ones are all held, so its request is not listed (#10621).
     @MainActor
     public static func lists(_ request: NeedRequest, in work: AgentsModel) -> Bool {
-        guard let agent = request.askedBy.flatMap({ work.agent($0) }) else { return true }
+        guard let asker = request.askedBy else { return true }
+        guard let agent = work.agent(asker) else { return false }
         return canAnswer(askerState: agent.state)
     }
 

@@ -21,7 +21,7 @@ on the machine that carries the provider.
 | Google Compute Engine VMs | a Google sign-in, the VM's own identity, a credential configuration file or a service account's JSON key | no | VMs with a label, in one project |
 | Google Cloud Workstations | no | `gcloud` | one cluster and configuration's workstations |
 | DigitalOcean Droplets | an API token | `doctl` | droplets with a tag |
-| GitHub Codespaces | a GitHub token | `gh` | your codespaces, or one repository's |
+| GitHub Codespaces | a GitHub sign-in (the Agent Loops Dev App) or a GitHub token | `gh` | your codespaces, or one repository's |
 | Coder Machines | a session token | `coder` | your Coder machines |
 
 ## Where to add one
@@ -279,6 +279,34 @@ A `doctl` provider that you added before #6074 still works: `doctl` must be sign
 machine that carries it.
 
 ## GitHub Codespaces
+
+GitHub Codespaces is guided on the Mac (#7789) when the control plane can do it: the row in
+**Add a Provider** says **Guided**. It connects with GitHub's device flow for the Agent Loops
+Dev GitHub App. One of your machines keeps the GitHub token, and runs `gh` for the
+codespaces with it. The control plane keeps no token.
+
+1. In **Add a Provider**, choose **GitHub Codespaces**.
+2. In **Keeps the connection**, choose the machine that keeps the token.
+3. Choose **Connect GitHub…**. The sheet shows a code. Choose **Copy Code and Open GitHub**,
+   paste the code on GitHub's page, and choose **Authorize**. The sheet waits until you do,
+   or until the code ends (about 15 min).
+4. When Agent Loops Dev is not installed on your account or an organization yet, the sheet
+   says so. Choose **Install on GitHub**, install it on the repositories for your agents,
+   then choose **Check Again**. For an organization, send its owner the link
+   (**Copy Link**).
+5. In **Choose a machine**, choose the **Repository** (the repositories where the App is
+   installed), the **Machine type** (the types the repository's policy permits, with
+   GitHub's list price) and the **Name**. The sheet says who pays (GitHub's billable owner).
+   Under **More options**, change when GitHub stops it when idle. For a repository after the
+   first, GitHub chooses the machine type.
+6. Choose **Make Codespace**. **Set up** shows each step: the codespace, the install over
+   `gh codespace ssh`, and the join. A failed step has **Re-run**, which uses the same
+   codespace. You can close the sheet: the set-up goes on.
+
+The App gives Dragon Rider Codespaces permissions only: no code and no keys. **Reconnect…**
+on the card connects again. **Remove** forgets the token; it ends by itself in 8 hours, or
+revoke Agent Loops Dev on GitHub (Settings ▸ Applications). An organization that allows no
+GitHub Apps uses **Use a Token or the GitHub CLI…**, the manual form below.
 
 Through its API, you need a GitHub token: a fine-grained one with Codespaces lifecycle
 admin (read and write), or a classic one with the `codespace` scope.

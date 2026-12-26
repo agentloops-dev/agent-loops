@@ -9,7 +9,6 @@
 Each output is the same tokens as CSS custom properties, with the dark values where its
 surface looks for them:
 
-    Web/src/theme/tokens.css        the web page; paper.css imports it
     www/tokens.css                  agentloops.dev
     docs/stylesheets/tokens.css     the docs site (Material's slate scheme is the dark)
     Go/internal/forgepages/tokens.css   the forge connector pages, as light-dark() pairs
@@ -25,7 +24,7 @@ and the token tables on the docs' design-system page (#4604), docs/reference/des
 gen writes each table between its `<!-- design.sh gen: NAME -->` and `<!-- /design.sh gen -->`
 lines and leaves the rest of the page as it is. The same page's Components table comes from
 design/components.json (#8627): each standard component, the file and symbol that draw it on the
-Mac and Remote and on the web, its states and its tier. check also fails when a component's file
+Mac and Remote, its states and its tier. check also fails when a component's file
 is gone or no longer names its symbol.
 
 Our own code rather than Style Dictionary: every output needs a format of its own (the
@@ -66,8 +65,6 @@ def name(path):
     named for what they draw (the tints, the labels, the forge's states, code's inks, the
     timeline, the charts), which keep the names the web page has always used."""
     head, rest = path[0], path[1:]
-    if head == "web":
-        return "--" + "-".join(rest)
     if head == "color":
         if rest[0] in ("tint", "label", "forge", "code", "timeline", "line", "chart"):
             return "--" + "-".join(rest)
@@ -130,9 +127,6 @@ def comment(token, indent):
 
 # What each output holds: the groups, and how the dark is written.
 OUTPUTS = {
-    # The :root blocks paper.css held before #4602, and the two lines it always had; since #4608
-    # also the colours app.css named itself.
-    "Web/src/theme/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "size", "motion", "font", "type", "web"), "dark": "media", "web": True},
     "www/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "size", "motion", "font", "type"), "dark": "media"},
     "docs/stylesheets/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "size", "motion", "font", "type"), "dark": "material"},
     "Go/internal/forgepages/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "size", "motion", "font", "type"), "dark": "light-dark"},
@@ -186,8 +180,6 @@ def render(source, spec):
                 value = f"light-dark({value}, {dark})"
         out.append(comment(token, "  "))
         out.append(f"  {name(path)}: {value};\n")
-        if spec.get("web") and name(path) == "--accent":
-            out.append("  accent-color: var(--accent);\n")
     out.append("}\n")
     darks = [(path, css(token, kind, dark=True)) for path, token, kind in chosen]
     darks = [(path, value) for path, value in darks if value is not None]
@@ -294,10 +286,10 @@ def tables(source):
 
 
 # A component's file as the Components table shows it: these folders are named once above it.
-SHORT = ("Shared/UI/", "Web/src/views/")
+SHORT = ("Shared/UI/",)
 TIERS = {"core": "Core", "mac+web": "Mac + web", "web+link": "Web + Mac link", "mac": "Mac only",
          "web": "Web only", "remote": "Remote only"}
-CLIENTS = ("apple", "web")
+CLIENTS = ("apple",)
 
 
 def component_errors(source, exists=lambda path: (ROOT / path).exists(),
@@ -345,10 +337,10 @@ def component_cell(part):
 
 
 def components_table(source):
-    rows = ["| Component | For | Mac and Remote | Web | States | Tier |", "|---|---|---|---|---|---|"]
+    rows = ["| Component | For | Mac and Remote | States | Tier |", "|---|---|---|---|---|"]
     for component in source["components"]:
         rows.append(f"| {cell(component['name'])} | {cell(component['need'])} | "
-                    f"{component_cell(component['apple'])} | {component_cell(component['web'])} | "
+                    f"{component_cell(component['apple'])} | "
                     f"{cell(', '.join(component['states']))} | {TIERS[component['tier']]} |")
     return rows
 
@@ -416,7 +408,7 @@ def selftest():
         "type": {"leading": {"reading": {"$type": "number", "$value": 1.5}}},
         "font": {"$type": "fontFamily", "mono": {"$value": ["ui-monospace", "SF Mono"]}},
     }
-    web = render(source, OUTPUTS["Web/src/theme/tokens.css"])
+    web = render(source, OUTPUTS["www/tokens.css"])
     for want in ("--paper-ground: #ffffff;", "--paper-shadow: rgb(32 36 42 / 10%);",
                  "--tint-failure: #f08086;", "--forge-fill-open: #238636;", "--radius-card: 10px;", "--space-m: 12px;", "--sheet-width-narrow: 420px;", '--font-mono: ui-monospace, "SF Mono";',
                  "--shadow-floating: 0 4px 12px rgb(26 25 24 / 10%);", "--shadow-floating: 0 4px 12px rgb(0 0 0 / 40%);",
@@ -454,21 +446,18 @@ def selftest():
         raise AssertionError(bad)
     parts = {"components": [
         {"name": "Banner", "need": "A message | a pane.", "states": ["info", "failure"], "tier": "core",
-         "apple": {"symbol": "PaneBanner", "file": "Shared/UI/Messages.swift"},
-         "web": {"symbol": "MessageBanner", "file": "Web/src/views/MessageKinds.tsx", "note": "See `Cards.tsx`."}},
+         "apple": {"symbol": "PaneBanner", "file": "Shared/UI/Messages.swift", "note": "See `Cards.swift`."}},
         {"name": "Switch", "need": "On or off.", "states": ["on"], "tier": "mac+web",
-         "apple": {"symbol": "Toggle", "note": "SwiftUI `Toggle`."},
-         "web": {"symbol": ".switch-row", "file": "Web/src/styles/sheets.css"}}]}
-    files = {"Shared/UI/Messages.swift": "struct PaneBanner", "Web/src/views/MessageKinds.tsx": "MessageBanner",
-             "Web/src/styles/sheets.css": ".switch-row {"}
+         "apple": {"symbol": "PaperSwitch", "file": "App/Sources/PaperSwitch.swift"}}]}
+    files = {"Shared/UI/Messages.swift": "struct PaneBanner", "App/Sources/PaperSwitch.swift": "struct PaperSwitch"}
     assert component_errors(parts, files.__contains__, files.get) == [], component_errors(parts, files.__contains__, files.get)
     rows = components_table(parts)
-    assert rows[2] == ("| Banner | A message \\| a pane. | `PaneBanner` (`Messages.swift`). | "
-                       "`MessageBanner` (`MessageKinds.tsx`). See `Cards.tsx`. | info, failure | Core |"), rows
-    assert rows[3] == ("| Switch | On or off. | SwiftUI `Toggle`. | `.switch-row` (`Web/src/styles/sheets.css`). | "
+    assert rows[2] == ("| Banner | A message \\| a pane. | `PaneBanner` (`Messages.swift`). See `Cards.swift`. | "
+                       "info, failure | Core |"), rows
+    assert rows[3] == ("| Switch | On or off. | `PaperSwitch` (`App/Sources/PaperSwitch.swift`). | "
                        "on | Mac + web |"), rows
     files["Shared/UI/Messages.swift"] = "struct Banner"
-    del files["Web/src/styles/sheets.css"]
+    del files["App/Sources/PaperSwitch.swift"]
     parts["components"][1]["tier"] = "everywhere"
     errors = component_errors(parts, files.__contains__, files.get)
     assert len(errors) == 3 and "does not name PaneBanner" in errors[0] and "tier" in errors[1] \
