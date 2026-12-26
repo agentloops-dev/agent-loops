@@ -956,16 +956,3 @@ func TestAPushedLayerReachesDisplay(t *testing.T) {
 		}
 	}
 }
-
-// policyStops is every Stopped by a policy card in an agent's chat (#2957, FR-025).
-func policyStops(d *Daemon, id wire.UUID) []wire.PolicyRefusal {
-	entries, _, _ := d.Store.Transcript(id, 0)
-	var out []wire.PolicyRefusal
-	for i := range entries {
-		e := &entries[i]
-		if e.Kind.PolicyStopped != nil {
-			out = append(out, e.Kind.PolicyStopped.Value)
-		}
-	}
-	return out
-}

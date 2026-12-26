@@ -82,7 +82,6 @@ func TestUserSettingsGoIntoTheMachinesFiles(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "from-control-plane.json")); !os.IsNotExist(err) {
 		t.Fatalf("old scope marker remains: %v", err)
 	}
-	c.call(t, 2, "cost/setLimits", map[string]any{"dailyTokens": 1})
 	c.call(t, 3, "resources/declare", wire.DeclareResourceRequest{Resource: wire.DeclaredResource{
 		Name: "build", DisplayName: "Build", Description: "Build jobs", Holders: 3,
 	}})
@@ -100,7 +99,6 @@ func TestUserSettingsGoIntoTheMachinesFiles(t *testing.T) {
 	if secrets := fmt.Sprint(d.secrets()); strings.Contains(secrets, "GITHUB_TOKEN") || !strings.Contains(secrets, "MINE:kept") {
 		t.Fatal("secrets after")
 	}
-	c.call(t, 4, "cost/setLimits", map[string]any{"dailyTokens": 1})
 }
 
 // sealedSecret is what a person's client seals to this machine (#3397).

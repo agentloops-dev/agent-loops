@@ -78,15 +78,6 @@ struct PolicyLayersWordsTests {
         #expect(PolicyLayersWords.layerLine(.init(kind: "folder", name: "payments-api", folder: "/p")) == "payments-api (.agents/policy.json)")
     }
 
-    @Test func anEmptyFieldIsNoLimitAndTextThatIsNoAmountSavesNothing() {
-        #expect(PolicyLayersWords.moneyValue("") == .some(nil))
-        #expect(PolicyLayersWords.moneyValue("$40") == .some(.object(["amount": .double(40), "currency": .string("USD")])))
-        #expect(PolicyLayersWords.moneyValue("forty") == nil)
-        #expect(PolicyLayersWords.tokensValue("2,000,000") == .some(.int(2_000_000)))
-        #expect(PolicyLayersWords.tokensValue("0") == nil)
-        #expect(PolicyLayersWords.amountWords(.object(["amount": .double(40), "currency": .string("USD")])) == "40")
-    }
-
     // MARK: Stopped by a policy (FR-025)
 
     @Test func theStopCardOffersAChangeOnlyForALayerThePersonEdits() {
