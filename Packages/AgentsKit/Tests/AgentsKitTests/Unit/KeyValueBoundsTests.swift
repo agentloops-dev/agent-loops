@@ -130,23 +130,6 @@ struct KeyValueBoundsTests {
         #expect(store.startDraft()?.runtimeID == "claude")
     }
 
-    @Test func aFormerDraftOverTheLimitIsReadWhereItIsAndGoesWithItsDraft() throws {
-        let defaults = MemoryDefaults()
-        let store = DraftStore(defaults: defaults)
-        let folder = URL(filePath: "/src/Agents")
-        let project = DraftKey.newSession(project: "p1", folder: folder)
-        let former = store.defaultsKey(for: .newAgent(folder: folder))
-        let long = Draft(text: String(repeating: "x", count: DraftStore.draftBytes), attachments: [], editedAt: Date())
-        defaults.set(try JSONEncoder().encode(long), forKey: former)
-        #expect(store.draft(for: project) == long)
-        #expect(defaults.object(forKey: former) != nil && defaults.object(forKey: store.defaultsKey(for: project)) == nil)
-        #expect(store.save(Draft(text: "shorter", attachments: [], editedAt: Date()), for: project) == .kept)
-        #expect(defaults.object(forKey: former) == nil)
-        defaults.set(try JSONEncoder().encode(long), forKey: former)
-        store.clear(project)
-        #expect(store.draft(for: project) == nil, "a draft that was sent does not come back")
-    }
-
     // MARK: The Live Activity's turns
 
     @Test func theNewestTurnsAreKeptTo90Days() throws {

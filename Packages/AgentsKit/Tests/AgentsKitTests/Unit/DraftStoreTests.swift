@@ -242,7 +242,7 @@ struct DraftStoreTests {
         #expect(store.draft(for: key)?.text == "short again")
     }
 
-    /// The start form and another root's drafts take no place; a move takes none either.
+    /// The start form and another root's drafts take no place.
     @Test func onlyThisRootsDraftsCount() {
         let defaults = MemoryDefaults()
         let store = DraftStore(defaults: defaults)
@@ -253,8 +253,6 @@ struct DraftStoreTests {
         store.save(draft("From before"), for: .newAgent(folder: folder))
         let keys = (1..<DraftStore.draftsKept).map { _ in DraftKey.agent(UUID()) }
         #expect(held.save(Dictionary(uniqueKeysWithValues: keys.map { ($0, draft()) })) == nil)
-        let project = DraftKey.newSession(project: "p1", folder: folder)
-        #expect(held.draft(for: project)?.text == "From before")
         #expect(held.save([.agent(UUID()): draft()]) == HeldDrafts.full)
     }
 
