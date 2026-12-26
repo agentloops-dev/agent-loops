@@ -2,8 +2,8 @@
 """No colour is named outside a token file (#4609, epic #4600; specs/4600-design-system/spec.md).
 
 The colours come from `design/tokens.json`, through the `tokens.css` files that
-`scripts/design.sh gen` writes. This fails on a colour named anywhere else in the web page
-(`Web/src`), www (`www`), the docs site's styles (`docs/stylesheets`), the forge pages
+`scripts/design.sh gen` writes. This fails on a colour named anywhere else in www
+(`www`), the docs site's styles (`docs/stylesheets`), the forge pages
 (`Go/internal/forgepages`), the small pages Agents serves (`Go/internal/paperpage`) and the
 hosted sign-in pages (`deploy/site/www/oauth`):
 
@@ -26,7 +26,6 @@ import sys
 root = pathlib.Path(__file__).resolve().parent.parent
 ALLOWLIST = "design/colour-allowlist.txt"
 PLACES = [
-    "Web/src",
     "www",
     "docs/stylesheets",
     "Go/internal/forgepages",
@@ -34,7 +33,7 @@ PLACES = [
     "deploy/site/www/oauth",
 ]
 # Written by scripts/design.sh gen from design/tokens.json; the wire's generated types name no colour.
-GENERATED = ("tokens.css", "Web/src/protocol/generated.ts")
+GENERATED = ("tokens.css",)
 MARKUP = {"css", "svg", "html"}
 CODE = {"ts", "tsx", "js", "mjs", "go"}
 

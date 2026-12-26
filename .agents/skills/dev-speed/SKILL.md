@@ -192,7 +192,7 @@ and the expected saving.
    timed; say which sessions it would have changed and how.
 4. Lint what you touched (`scripts/lint.sh`, under the lease). Commit with the numbers
    (cost in the window, the cause, the before and after times) and end the message with
-   `mac: docs only, remote: docs only, web: docs only` when no client changes.
+   `mac: docs only, remote: docs only` when no client changes.
 5. Push, open the PR (`gh pr create`), and turn on squash auto-merge at once
    (`gh pr merge --auto --squash`). The body has the top of the report (the totals and
    the top 10 categories, numbers only), the cause and the measured saving. Then go on

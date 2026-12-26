@@ -93,9 +93,8 @@ client offers every feature, and a call that the host does not know fails as it 
 ## Where the names come from
 
 The schema owns the names. Each method and notification in `Packages/Wire/*.openrpc.json` and `Packages/Wire/daemon/*.openrpc.json` has
-`x-capability`, and `scripts/wire.sh gen` makes the constants for Go, Swift and TypeScript
-(`Go/wire/capabilities_gen.go`, `Capabilities.generated.swift`,
-`Web/src/protocol/capabilities.generated.ts`). The generator refuses a method without one.
+`x-capability`, and `scripts/wire.sh gen` makes the constants for Go and Swift
+(`Go/wire/capabilities_gen.go`, `Capabilities.generated.swift`). The generator refuses a method without one.
 
 - A method that was in 0.5.0 has its namespace: `agents/list` is `agents/1`.
 - A method added after that has the name of its feature, so that a client can gate it:

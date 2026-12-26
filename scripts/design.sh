@@ -3,7 +3,7 @@
 #
 #   scripts/design.sh gen             write the CSS token files from design/tokens.json (#4602;
 #                                     Nx's design:gen, #5628):
-#                                     Web/src/theme/tokens.css, www/tokens.css,
+#                                     www/tokens.css,
 #                                     docs/stylesheets/tokens.css, Go/internal/forgepages/tokens.css,
 #                                     Go/internal/paperpage/tokens.css, deploy/site/www/oauth/tokens.css,
 #                                     the token tables in docs/reference/design-system.md (#4604),
@@ -109,16 +109,8 @@ marks() {
 
 	render tile.svg 1024 design/logo/blob/final/tile-1024.png
 
-	# Copy the approved web and docs assets from the production artwork.
+	# Copy the approved site and docs assets from the production artwork.
 	copy_dragon() { cp "$dragon/$1" "$(put "$2")"; }
-	copy_dragon favicon-active.ico Web/assets/favicon.ico
-	copy_dragon favicon-idle.ico Web/assets/favicon-asleep.ico
-	copy_dragon favicon-needs-attention.ico Web/assets/favicon-quizzical.ico
-	copy_dragon web-icon-192.png Web/assets/icon-192.png
-	copy_dragon web-icon-512.png Web/assets/icon-512.png
-	copy_dragon web-maskable-512.png Web/assets/icon-maskable-512.png
-	copy_dragon apple-touch-icon-180.png Web/assets/apple-touch-icon.png
-	copy_dragon site-docs-logo.svg Web/assets/dragon-rider.svg
 	copy_dragon site-docs-logo-256.png Shared/UI/BrandAssets.xcassets/DragonRiderMark.imageset/dragon-rider.png
 	copy_dragon site-docs-logo.svg www/assets/icon.svg
 	copy_dragon favicon-active.ico www/assets/favicon.ico

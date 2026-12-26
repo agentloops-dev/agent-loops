@@ -26,8 +26,8 @@ at the keyboard, that is true only of a run of the workflow.
 - **Never turn workflows on or off**, this one included.
 - **Write only under `.agents/reviews/security/`.** Never change
   `.agents/reviews/performance/`; it is the Performance review's.
-- **The build lease.** Before any xcodebuild, swift build, swift test, scripts/web.sh
-  build or ship.sh, lease the resource "build" with lease_resource (minutes sized to the
+- **The build lease.** Before any xcodebuild, swift build, swift test
+  or ship.sh, lease the resource "build" with lease_resource (minutes sized to the
   job, at most 60), and release it with release_resource the moment the command ends.
   Never hold it while reading, editing or waiting on the screen. If you're told you're
   in line, keep editing or end your turn; you'll be started when it's yours. Take
@@ -71,7 +71,7 @@ at the keyboard, that is true only of a run of the workflow.
      even when it looks wrong. The threats:
      1. `tokens`: relay and pairing tokens, browser session keys: where they are made,
         stored, compared and sent (Relay, Control, ControlDial, Go/internal/controlplane,
-        Remote pairing, Web/src);
+        Remote pairing);
      2. `socket-roles`: which daemon.sock calls each kind of client (control, agent,
         device, browser, stranger) may make, and how a caller is identified
         (Go/internal/agentsd: roles.go, rpc.go; Host/PeerCheck, the signature checks);
@@ -88,13 +88,13 @@ at the keyboard, that is true only of a run of the workflow.
         prompts, file contents, paths with secrets.
    - `dependencies` (#1910): every **open** Dependabot alert, whatever the diff touches:
      `gh api --paginate 'repos/agentloops-dev/agent-loops/dependabot/alerts?state=open'`. That is every
-     manifest (`Web/`, `Go/`, `App/Resources/toolsets/*`). For each alert, note its number,
+     manifest (`Go/`, the root `package.json`, `App/Resources/toolsets/*`). For each alert, note its number,
      the package and manifest, its severity (`security_advisory.severity`), the advisory
      (`security_advisory.ghsa_id`), the first patched version
      (`security_vulnerability.first_patched_version`) and Dependabot's own pull request,
      if any (`gh pr list --author app/dependabot --search <package>`). Whether the
      vulnerable code is reached helps say how urgent it is: the govulncheck lines of
-     `scripts/lint.sh` for Go, and `npm audit --omit=dev` in `Web/` for the page. That is
+     `scripts/lint.sh` for Go. That is
      optional, and never lowers the alert's severity on its own.
 
 ## 2. Review
@@ -170,7 +170,7 @@ release (step 3).
   > 4. Leave the branch unmerged for Alex. Never merge, push, ship, file issues or
   >    delete a worktree or branch. Never call the live app's daemon.sock. Never
   >    describe the finding anywhere public.
-  > Before any xcodebuild, swift build, swift test, scripts/web.sh build or ship.sh,
+  > Before any xcodebuild, swift build, swift test or ship.sh,
   > lease the resource "build" with lease_resource (minutes sized to the job, at most
   > 60), and release it with release_resource the moment the command ends. Never hold it
   > while reading, editing or waiting on the screen. If you're told you're in line, keep

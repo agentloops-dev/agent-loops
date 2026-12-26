@@ -40,7 +40,6 @@ while [ $# -gt 0 ]; do
     --host-first) HOST_FIRST=1 ;;    # the host starts while the control plane is down, then it comes up (#113)
     --slug)      SLUG="$2"; shift ;;
     --config)    CONFIG="$2"; shift ;;   # Debug (the default) or Live, ship-app's optimised build
-    --web-port)  WEB_PORT="$2"; shift ;;   # the web remote's port, e.g. one held already (071 R3)
     --seeded)    SEEDED=1 ;;         # the root exists, filled beforehand (scripts/seed-archived.swift), with no control/ yet
     --env)       EXTRA_ENV+=("$2"); shift ;;   # KEY=VALUE for the host, e.g. AGENTS_TEST_…=…
     --window-env) WINDOW_ENV+=("$2"); shift ;; # KEY=VALUE for the window, e.g. AGENTS_TEST_HOME=… (#6875)
@@ -54,7 +53,7 @@ while [ $# -gt 0 ]; do
     --fake-bitbucket) FAKE_BITBUCKET=1 ;;  # Bitbucket Cloud for the host (scripts/fake-bitbucket.py, #4136)
     --fake-forgejo) FAKE_FORGEJO=1 ;;      # a Forgejo for the host (scripts/fake-forgejo.py, #4136)
     --real-runtimes) REAL_RUNTIMES=1 ;;    # the host may start real, paid runtimes (the app's own copy, the PATH); default: fakes only (#8289)
-    *) echo "usage: launch.sh [--slug NAME] [--config Debug|Live] [--seeded] [--no-build] [--front] [--place WHERE] [--no-window] [--first-run] [--lan] [--host-first] [--web-port N] [--env KEY=VALUE]… [--window-env KEY=VALUE]… [--control-env KEY=VALUE]… [--control-arg ARG]… [--appearance light|dark] [--app-arg ARG]… [--outside-checkout] [--person NAME] [--fake-azure-devops] [--fake-bitbucket] [--fake-forgejo] [--real-runtimes]" >&2; exit 2 ;;
+    *) echo "usage: launch.sh [--slug NAME] [--config Debug|Live] [--seeded] [--no-build] [--front] [--place WHERE] [--no-window] [--first-run] [--lan] [--host-first] [--env KEY=VALUE]… [--window-env KEY=VALUE]… [--control-env KEY=VALUE]… [--control-arg ARG]… [--appearance light|dark] [--app-arg ARG]… [--outside-checkout] [--person NAME] [--fake-azure-devops] [--fake-bitbucket] [--fake-forgejo] [--real-runtimes]" >&2; exit 2 ;;
   esac
   shift
 done
@@ -192,9 +191,6 @@ fi
 # The control plane: a single copy on a free loopback port, its store, key and certificate
 # in <root>/control, and no Bonjour, so no window on the network finds it.
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
-# The web remote (071): Web/dist, as the AgentsHost build left it, on a free loopback port of the root's own,
-# never the live 8792, so a scratch browser's key is bound to a scratch origin.
-WEB_PORT="${WEB_PORT:-$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')}"
 URL="https://127.0.0.1:$PORT"
 if [ "$LAN" = 1 ]; then
   # A container cannot reach this Mac's loopback (test-servers).
@@ -210,7 +206,7 @@ start_control() {
   "${CLEAN[@]}" ${SSH_AUTH_SOCK:+SSH_AUTH_SOCK="$SSH_AUTH_SOCK"} AGENTS_CONTROL_URL="$URL" AGENTS_CONTROL_NAME="run-$SLUG" \
     ${SERVERS[@]+"${SERVERS[@]}"} ${CONTROL_ENV[@]+"${CONTROL_ENV[@]}"} \
     nohup "$CONTROL" serve --home "$ROOT/control" --port "$PORT" --no-bonjour \
-      --web "$REPO/Web/dist" --web-port "$WEB_PORT" --host-root "$ROOT" ${CONTROL_ARGS[@]+"${CONTROL_ARGS[@]}"} \
+      --host-root "$ROOT" ${CONTROL_ARGS[@]+"${CONTROL_ARGS[@]}"} \
     >>"$ROOT/control/control.log" 2>&1 &
   echo $! >"$ROOT/control/control.pid"
   for _ in $(seq 1 100); do
@@ -345,7 +341,6 @@ WINDOW_ON=${WINDOW_ON:-}
 DAEMON_PID=${DAEMON_PID:-unknown}
 CONTROL_PID=$(cat "$ROOT/control/control.pid")
 CONTROL_URL=$URL
-WEB_URL=http://localhost:$WEB_PORT/
 PAIR_CODE=${PAIR_CODE:-}
 SOCK=$ROOT/daemon.sock
 LOG=$ROOT/logs/daemon.log

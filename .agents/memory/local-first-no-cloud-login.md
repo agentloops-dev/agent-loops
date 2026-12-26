@@ -16,4 +16,4 @@ Alex 2026-10-16 (during the Go migration spikes, #1125/#1126):
 
 2026-10-18: Alex chose one identity model over mandatory SSO (#995, #1117): every client belongs to a person; providers are Google, Apple, GitHub or a built-in "local owner" (no account, no network); codes are the local provider's sign-in. Mandatory outside sign-in on a public control plane (#61) is not decided.
 
-2026-11-18 (#6253, the epic-lifecycle skill): Alex's epic principles give each client a local cache: SQLite in the Swift apps, IndexedDB on the web page. That is a client cache only, which can be deleted and filled again. The backend's store stays plain files or a bucket (`docs/explanation/direction.md`, "Where data lives").
+2026-11-18 (#6253, the epic-lifecycle skill): Alex's epic principles give each client a local cache: SQLite in the Swift apps (the web page and its IndexedDB went in #10653). That is a client cache only, which can be deleted and filled again. The backend's store stays plain files or a bucket (`docs/explanation/direction.md`, "Where data lives").

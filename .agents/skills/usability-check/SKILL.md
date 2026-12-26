@@ -28,8 +28,8 @@ at the keyboard, that is true only of a run of the workflow.
 - **GitHub issues** are the one thing you publish. File one only for a finding that
   passes step 4, after searching open and closed issues for it. Never comment on or
   close anyone else's issue.
-- **The build lease.** Before any xcodebuild, swift build, swift test, scripts/web.sh
-  build or ship.sh (and the run-app launch, which builds), lease the resource "build"
+- **The build lease.** Before any xcodebuild, swift build, swift test
+  or ship.sh (and the run-app launch, which builds), lease the resource "build"
   with lease_resource (minutes sized to the job, at most 60), and release it with
   release_resource the moment the command ends. Never hold it while reading, editing or
   waiting on the screen. If you're told you're in line, keep reading or end your turn;
@@ -58,7 +58,7 @@ at the keyboard, that is true only of a run of the workflow.
    has `reviewed-through:` (a commit of `main`, your last-run marker) in its front
    matter. `findings.md` there is the running list of every finding ever recorded.
 3. Read `specs/071-web-remote/walks/parity.md` and its screens, `walks/parity/*.md` (the table of where each client stands),
-   and the "Keeping the three clients in step" section of `AGENTS.md`. Search GitHub for
+   and the "Keeping the clients in step" section of `AGENTS.md`. Search GitHub for
    open issues about parity and usability, so nothing is reported twice.
 4. **Scope** is:
    - the UI changes on `main` since the last release tag, `git describe --tags --abbrev=0 origin/main`

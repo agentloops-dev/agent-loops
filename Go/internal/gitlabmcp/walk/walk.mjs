@@ -11,7 +11,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdirSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
-import { launch } from "../../../../Web/test/walk/cdp.mjs";
+import { launch } from "../../../../scripts/walk/cdp.mjs";
 
 const [binary, out] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });

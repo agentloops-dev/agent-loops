@@ -121,14 +121,14 @@ struct GallerySnapshotTests {
     static let snapshots = repository.appending(path: "App/Tests/Gallery/Snapshots")
     static let olderSnapshots = snapshots.appending(path: "xcode-27-20261123")
 
-    /// The clients each parity tier (#2796) draws a component on. A web+link component is drawn
-    /// on the web only: the Mac shows a link to it. Keep in step with Web/dev/catalog.ts.
+    /// The clients each parity tier (#2796) draws a component on. There is no web client since
+    /// #10653, so a tier that named it names only the Mac or nothing.
     static let tierClients: [String: Set<String>] = [
-        "core": ["mac", "remote", "web"],
-        "mac+web": ["mac", "web"],
-        "web+link": ["web"],
+        "core": ["mac", "remote"],
+        "mac+web": ["mac"],
+        "web+link": [],
         "mac": ["mac"],
-        "web": ["web"],
+        "web": [],
         "remote": ["remote"],
     ]
 

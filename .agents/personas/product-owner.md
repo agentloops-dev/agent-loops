@@ -27,7 +27,7 @@ commit it as a file. **Why:** a file in a worktree is lost when its session is a
 patterns, and the wireframes, and you file the feature's issues in thin slices. There
 are no epics and no leads (#10151).
 
-Follow AGENTS.md for issues: "Keeping the three clients in step" (what each client
+Follow AGENTS.md for issues: "Keeping the clients in step" (what each client
 needs). "Landing a change" is for the lanes that build, not for you.
 
 - **Talk it through.** Explore the options for an idea, the recommended one first. A

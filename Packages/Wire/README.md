@@ -16,14 +16,11 @@ and the control plane (#1135, step 0 of the move to Go, #1134). It is not a Swif
 
 - **Go:** `Go/wire/types_gen.go` (a type per definition) and `Go/wire/methods_gen.go` (a typed
   `Call…` or `Notify…` value per method, and the `Failure…` codes).
-- **TypeScript:** `Web/src/protocol/generated.ts`, for the web page: every type, and the
-  methods and notifications tagged `web`.
-- **Capabilities (#1748):** `Go/wire/capabilities_gen.go`,
-  `Web/src/protocol/capabilities.generated.ts` and AgentsKitCore's
+- **Capabilities (#1748):** `Go/wire/capabilities_gen.go` and AgentsKitCore's
   `Daemon/Capabilities.generated.swift`: a constant per capability, and the capability of each
   method and notification.
 - **Maturity (#6052):** AgentsKitCore's `Model/Maturity.generated.swift` (`EarlyFeature.all`)
-  and `Web/src/protocol/maturity.generated.ts`, from `maturity.json`: each capability that is
+  from `maturity.json`: each capability that is
   not GA, with its level (`pilot`, `alpha` or `beta`), the title of its feature, its issue and,
   for a pilot on some clients only, its clients. A capability it does not list is GA. The
   generator refuses a name that no document has. `Go/wire/maturity_gen.go` has the levels for

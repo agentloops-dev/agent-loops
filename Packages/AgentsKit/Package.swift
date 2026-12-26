@@ -59,7 +59,7 @@ let package = Package(
         // Tests/AgentsKitRepoTests/project.json, #5631):
         //   ConsistencyTests       App/Sources, Remote/Sources, Remote/Info.plist, Shared/UI,
         //                          Host/Sources, Host/Info.plist, project.yml
-        //   ControlAgreementVectorTests  Web/test/vectors.json
+        //   ControlAgreementVectorTests  Go/internal/controllink/testdata/vectors.json
         //   ControlPushTests       Go/internal/controlplane/apns/testdata/control-push.json
         //   DesignTokensTests      design/tokens.json, Shared/UI/{Paper,StateTint,TypeScale}.swift,
         //                          Packages/CodeText/Sources/CodeText/InkValues.swift, App, Remote
@@ -71,7 +71,6 @@ let package = Package(
         //   PassageTests           README.md
         //   ToolbarLayoutLoopTests App/Sources, Shared/UI
         //   ToolsetTests           App/Resources/toolsets
-        //   WebDistManifestTests   Web/ (its build's inputs and Web/dist)
         //   WireSchemaTests        Packages/Wire (schema, daemon, docs)
         //   GovernanceWordsTests, MachineBrowserTests, MessagesListTests, MultiplierTests,
         //   WebFixturesTests       Packages/Wire/schema, by WireSchemaTests' schema

@@ -46,8 +46,6 @@ something up, not for reading through.
   the control plane keeps for you and sends to each machine of yours.
 - [Reports](reports.md): usage, cost and time by person, folder and machine, added up on
   the control plane.
-- [The Console](console.md): the control plane's app for admins on the web page, and what
-  each of its pages does.
 - [Achievements](achievements.md): every achievement, when each is ticked, where it
   shows, and how to hide it.
 - [Charts and diagrams](charts-and-diagrams.md): which Vega-Lite charts and Mermaid

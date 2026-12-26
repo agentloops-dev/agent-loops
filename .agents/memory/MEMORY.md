@@ -33,7 +33,6 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Launch the app with a clean environment](launch-the-app-with-a-clean-environment.md) — `open` from this session leaks CLAUDE_* into th…
 - [leftover-launchd-jobs-look-like-crashes](leftover-launchd-jobs-look-like-crashes.md) — An app that "keeps crashing" every ~60s with no crash report is usually a leftover launchctl-submitted helper 
 - [Local first, no cloud login](local-first-no-cloud-login.md) — every cloud service has a local version; backend store is plain files, no SQLite; client caches may use SQLite/IndexedDB (#6253)
-- [Mac is for engineers, no reports](mac-is-for-engineers-no-reports.md) — Alex 2026-11-01: reports + other people's data are web only (#3224); Mac = personal usage
 - [mac-swipe-walk-needs-hid-and-a-wide-window](mac-swipe-walk-needs-hid-and-a-wide-window.md) — Walking a trackpad swipe on a scratch window needs HID-tap scroll events with the window in front, and a windo
 - [Machines and groups](machines-and-groups.md) — Alex 2026-10-15: one user per machine, scopes control plane/user/project, approve-to-join…
 - [message_session goes downward](message-session-goes-downward.md) — a session takes messages only from its starter; a lane reports by ending its turn, a lead messages only lanes it started
@@ -81,7 +80,7 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Toolbar draws catalogue symbols empty](toolbar-draws-catalogue-symbols-empty.md) — macOS 27 toolbar items lose Image("lucide.x"); use Image(toolbarIcon:) there, Image(icon:) elsewhere (#4976)
 - [Outside code is not built here](outside-code-is-not-built-here.md) — cloning/building SwiftDraw or running picosvg was refused; data tarballs are fine; prefer platform libraries (#4976)
 - [The repo is agent-loops](repo-is-agent-loops.md) — agentloops-dev/agent-loops since 2026-11-13 (#5296); old names redirect; daemon alias learnt daily
-- [Never link node_modules into a worktree](never-link-node-modules-into-a-worktree.md) — the AgentsHost build's install empties the link's target, the main checkout's packages (#5137); install with scripts/pnpm.sh (#5628)
+- [Never link node_modules into a worktree](never-link-node-modules-into-a-worktree.md) — an install in the worktree empties the link's target, the main checkout's packages (#5137); install with scripts/pnpm.sh (#5628)
 - [Chrome port 0 sets webdriver](chrome-port-zero-sets-webdriver.md) — Historical result for the retired Google Chrome launcher (#7260).
 - [Ink drops Enter in a long write](ink-drops-enter-in-a-long-write.md) — claude setup-token lost the Enter sent with a real code; write the code, wait, then \r alone (#5202)
 - [Reach a codespace agentsd socket](reach-a-codespace-agentsd-socket.md) — gh codespace ssh -- -N -L forwards daemon.sock as control; server log path; no strace (ptrace_scope 1)
@@ -99,7 +98,6 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [No changed HOME for agentsd on a Mac](no-changed-home-for-agentsd-on-a-mac.md) — #6890: "Keychain Not Found" dialogs that stay; a pool-machine walk needs Linux
 - [Scratch server host on the Mac](scratch-server-host-on-the-mac.md) — a second agentsd as a server by a Go overlay; a fake HOME alone raises a Keychain dialog
 - [Second scratch host by a second root](second-scratch-host-by-a-second-root.md) — an online second machine for a walk: agentsd on its own root, real HOME, --control-code + --host-name; set-up records are store files (#7558)
-- [Control calls through the scratch web page](control-calls-through-the-scratch-web-page.md) — rpc.py reaches only the host; send providers/add (a preset's api) or machineGroups/* over the paired page's WebSocket
 - [Xcode tests see a mapped #filePath](xcode-tests-see-a-mapped-filepath.md) — build-cache.sh maps it to /^worktree; pass the root by TEST_RUNNER_ env (#8629)
 - [set_session_refs item kinds](set-session-refs-item-kind.md) — `itemKind` is `issue` or `pullRequest`; `pr` and `pull_request` are refused as an unknown kind
 - [Helper limits refuse another machine's start](helper-limits-refuse-another-machine-start.md) — start_session refuses at the project's 5 of 5 total and 3 of 3 running, on every machine; the policy ceiling is not the limit that applies

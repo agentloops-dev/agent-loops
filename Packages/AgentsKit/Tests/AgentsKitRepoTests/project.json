@@ -10,7 +10,6 @@
     "codetext",
     "wire",
     "design",
-    "web",
     "go",
     "mac",
     "remote",
@@ -46,10 +45,6 @@
         "!{workspaceRoot}/Go/out/**/*",
         "!{workspaceRoot}/Go/coverage.out",
         "!{workspaceRoot}/Go/internal/controlplane/walk/observability/run/**/*",
-        "{workspaceRoot}/Web/**/*",
-        "!{workspaceRoot}/Web/dist/**/*",
-        "!{workspaceRoot}/Web/node_modules/**/*",
-        "!{workspaceRoot}/Web/coverage/**/*",
         "{workspaceRoot}/specs/**/*",
         "{workspaceRoot}/design/**/*",
         "{workspaceRoot}/.agents/workflows/**/*",
@@ -58,8 +53,7 @@
       ],
       "dependsOn": [
         "wire:gen",
-        "design:gen",
-        "web:build"
+        "design:gen"
       ]
     }
   }

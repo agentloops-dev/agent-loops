@@ -26,8 +26,8 @@ copies](run-several-copies.md).
   smallest size a provider offers is plenty: 1 CPU and 1 GB of memory. The control plane
   runs no agents itself.
 - A domain you control, such as `example.com`, so that you can add DNS records for two
-  names like `agents.example.com` and `views.example.com`. The second is where the web
-  page draws MCP Apps views.
+  names like `agents.example.com` and `views.example.com`. The compose file needs the
+  second for MCP Apps views (#1484).
 - An email address for Let's Encrypt to write to about the certificate.
 - A Google Cloud project with Cloud KMS turned on, and the `gcloud` command signed in to
   it. Cloud KMS keeps the key that seals the control plane's own key, so that key is never
@@ -64,8 +64,8 @@ Each takes `--dry-run`, which prints every command and runs none.
 4. For notices on iPhone and iPad with no Mac host: the APNs `.p8` key, as in
    [Get what it runs](#get-what-it-runs). Its name gives the Key ID.
 5. On your Mac: `gcloud` (`brew install --cask gcloud-cli`). To deploy a commit that no
-   release has (`up.sh --build`), also Go (`brew install go`) and the Node in
-   `Web/.node-version`: the binaries and the web page are built on your Mac, and the VM's
+   release has (`up.sh --build`), also Go (`brew install go`): the binaries are built
+   on your Mac, and the VM's
    own Docker builds the image from them. Your Mac needs no Docker.
 
 ### Run the scripts
@@ -130,8 +130,7 @@ In the repository on your Mac:
 
 `up.sh` runs the release in `AGENTS_VERSION`, such as `0.19.0`. Without it,
 `scripts/version.sh` says, which is a release's version only in a checkout of its tag. For
-a commit that no release has, give `--build`: it builds the binaries and the web
-page on your Mac from the checkout, stamps that version on them, and the machine builds the
+a commit that no release has, give `--build`: it builds the binaries on your Mac from the checkout, stamps that version on them, and the machine builds the
 image from them. That takes 15 to 27 minutes on an e2-micro, with each step in the output. It
 stops after 45 minutes, or when the connection to the machine ends.
 
@@ -191,9 +190,8 @@ On another provider, or to do it by hand, follow these steps.
    with the machine's IPv4 address. If the machine has IPv6, add an **AAAA** record too.
    If it has no IPv6, add no AAAA record: Let's Encrypt prefers IPv6, and a record that
    reaches nothing makes the certificate fail.
-2. Add the same records for the views name, such as `views.example.com`. The web page
-   draws MCP Apps views from this name, because a view must have an origin of its own,
-   apart from the page. A **CNAME** record to the first name is also correct.
+2. Add the same records for the views name, such as `views.example.com`. The compose
+   file needs it (#1484). A **CNAME** record to the first name is also correct.
 3. Check both from your computer:
 
    ```sh
@@ -286,7 +284,7 @@ joins, and the runtimes' toolsets, so that the server installs Claude by itself.
    the machine for it, and delete them there afterwards.
 
 To run a commit that no release has, build from source instead: copy the repository's
-`deploy/`, `Go/`, `Web/` and `App/Resources/toolsets/` to the machine with the same layout,
+`deploy/`, `Go/` and `App/Resources/toolsets/` to the machine with the same layout,
 and give `--build` to `docker compose up` below. The image is then built on the machine.
 
 ### Start it
@@ -348,35 +346,6 @@ The first code comes from the machine. After that, every code comes from a paire
 
 Pair your iPhone and iPad from that window, as in
 [Connect a window or phone](connect-a-window-or-phone.md).
-
-**With no Mac, pair a browser first.** Add `--browser` to the command, so the code is
-for the web page:
-
-```sh
-docker compose -f deploy/compose.public.yaml exec control /agents-control code --client --browser
-```
-
-Open `https://agents.example.com/` in the browser, paste the code under **Connect this
-browser to your agents**, and click **Connect**. The code works once, for five minutes.
-See [Run Dragon Rider with no Mac](run-agents-with-no-mac.md) for the rest.
-
-### Use Dragon Rider in a browser
-
-The control plane serves the Dragon Rider page at its own address, `https://agents.example.com/`,
-so a browser anywhere can use it. The first browser can pair by a code from the machine
-(see [Pair your first window](#pair-your-first-window)). After that, a browser pairs by a
-code from a window, phone or browser that is already paired:
-
-1. In Dragon Rider on your Mac, open **Settings ▸ Control plane ▸ Clients** and click
-   **Pair a Client…**, then choose **Browser**. On an iPhone or iPad, tap **Add a Browser…** at the foot of the
-   sidebar.
-2. In the browser, open `https://agents.example.com/`, paste the code, and click
-   **Connect**. The code works once, for five minutes.
-
-The browser shows in **Clients** as *Chrome on the web* (or its own name). It can do all a
-window can. To cut it off, click **Forget…** on its row. To serve no page, set
-`AGENTS_CONTROL_PUBLIC_WEB=` (empty) in `deploy/.env`. Sign-in with an account comes later
-(#995).
 
 ### Enrol a Linux server
 
@@ -512,14 +481,6 @@ service (APNs), with the APNs key (`--apns`). A need from any host, on a Mac or 
 server, gets to the locked phone. Without the key, the iPhone and iPad get no
 notifications.
 
-The web page gets notifications by Web Push (#1486). `make-secrets.sh` makes the VAPID key
-once, in `deploy/secrets/vapid-key`, and `up.sh` makes it on the VM and never replaces it: a
-new key ends every browser's subscription. Allow notifications in the page's Settings ▸
-Notifications; when no iPhone gets a need, that browser shows it, also with the page closed.
-On an iPhone or iPad, Safari gives Web Push only to the page added to the Home Screen.
-`AGENTS_WEBPUSH_SUBJECT` in `deploy/.env` is the `mailto:` or `https:` address a push service
-may write to about it; without it, the project's page.
-
 ## What to know
 
 - **The certificate renews itself.** Caddy renews it about a month before it runs out.
@@ -532,14 +493,6 @@ may write to about it; without it, the project's page.
   from anywhere else it's the direct peer, as without a proxy at all. See "Cloudflare in
   front" in `deploy/README.md` to put Cloudflare's proxy and rate rules in front of
   `agentloops.dev` (#2151); a self-hosted control plane needs none of it.
-- **The page and the control plane are one version.** The image builds the page from the
-  same checkout, so an upgrade changes both. A browser that has the page open loads it
-  again when it reconnects.
-- **MCP Apps views on the page come from the views name.** At `views.example.com` the
-  control plane serves only the two files that hold a view (`/sandbox.html` and
-  `/sandbox.js`), and only the page may frame them. At `agents.example.com` it refuses
-  them. If the views name has no DNS record or no certificate, the page loads, but each
-  view stays empty.
 - **Don't set `AGENTS_CONTROL_PIN`** with a publicly trusted certificate. Caddy makes a
   new key at each renewal, so a pin would stop every window, phone and host from
   connecting after the first renewal.
@@ -791,7 +744,6 @@ of the same version:
 | Path | What it is |
 | --- | --- |
 | `/agents-control`, `/workspace-commands`, `/agents-hosted` | The control plane, the command machine provider, and the hosted service |
-| `/web` | The web page |
 | `/servers` | The Linux host and the MCP servers beside it, for x86-64 and ARM64 servers |
 | `/toolsets` | The runtimes' toolsets, which a server that joins installs |
 | `/deploy` | The compose files, the Caddyfiles and `make-secrets.sh` |
@@ -848,8 +800,6 @@ one, and `apk add` them.
 
 ## Related
 
-- [Run Dragon Rider with no Mac](run-agents-with-no-mac.md): this control plane, the web page
-  and a codespace.
 - [Run the control plane as several copies](run-several-copies.md).
 - [The control plane](../explanation/control-plane.md).
 
@@ -866,9 +816,8 @@ A Linux machine can run the control plane as a systemd user unit beside `agentsd
 - With `--domain`, the control plane makes its own publicly trusted certificate (Let's Encrypt, TLS-ALPN-01) in the process, so there is no Caddy unit. Port 443 must reach the unit. A user cannot bind 443: forward it, or allow it once with `sysctl net.ipv4.ip_unprivileged_port_start=443`. The installer never asks for root.
 - Without `--domain`, the certificate is the control plane's own, and its pin is in every code, as on the Mac.
 - Without `--domain`, the address in each code is not the machine's hostname, because another machine cannot resolve a droplet's hostname (#7467). The install gives `--address` when you give it: a name or IP address that other machines reach this one at, such as a tunnel's name (`--address plane.tail1234.ts.net`). With no `--address`, the install takes the machine's own IP address: a public IPv4 address on an interface, then a public IPv6 one, then the source address of its default route. A cloud VM behind NAT (GCP, AWS) has only a private address on its interfaces: when this machine joined a control plane before, the install then takes the public address that control plane saw its uplink come from (#7493). A VM that never joined a control plane gets its public address from the cloud's metadata service (GCP, AWS and DigitalOcean), which the install asks for at most 1.5 seconds (#7638). The install says which address it took. When that address is private, the install says so: only machines on the same network reach it. To reach it from elsewhere, install again with `--address` and the public address or a tunnel's name. An install again with no `--address` keeps the address it took before, so the codes that you already gave stay good. A second machine then joins with a host code from this control plane (`agentsd install --join <code>`).
-- The web page is in the tarball (`web/`). The install puts it in `~/.agents-server/web`. With `--domain`, the control plane serves it at `https://<domain>`. Without `--domain`, it serves it at `http://localhost:8792` on that machine only, as on the Mac.
 - The unit is `~/.config/systemd/user/agents-control.service`. Its folder is `~/.agents-control`. Run the install again to change a flag.
-- To update, unpack the newer release's tarball and run the same install from it. The install replaces `agents-control` and the web page together, and restarts the unit.
+- To update, unpack the newer release's tarball and run the same install from it. The install replaces `agents-control` and restarts the unit.
 - With both roles, the control plane goes first (#6613). Its unit has a higher `CPUWeight` and IO priority, and `MemoryLow`. The drop-in `~/.config/systemd/user/agents-host.service.d/10-control-first.conf` puts the host and its agents lower. A setting that the user manager cannot apply has no effect. `MemoryLow` has an effect only when the slices above the unit also have it (root sets that). The machine's capacity level is the higher of the two roles' levels, and it keeps one core's load free. A host that already runs takes the drop-in at its next start.
 
 The container above stays for a machine that has a container and Cloudflare in front: its Caddy also serves the second (views) name.
