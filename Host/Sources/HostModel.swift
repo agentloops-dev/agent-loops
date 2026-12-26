@@ -413,11 +413,6 @@ final class HostModel {
     /// The control plane and this Mac's host, both here, and the host enrolled with it.
     func runHere() async {
         guard busy == nil else { return }
-        // A control plane of its own is another than the one the organisation pins (FR-027).
-        if let pin, pin.namesAControlPlane {
-            problem = pin.refusal
-            return
-        }
         problem = nil
         settings.role = .runHere
         saveSettings()
@@ -485,11 +480,6 @@ final class HostModel {
         let code = code.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let parsed = ControlCode(text: code), parsed.purpose == .host else {
             problem = "That isn't a machine code. Ask the other control plane for one: Settings ▸ Machines ▸ Add a Mac."
-            return
-        }
-        // A code for another control plane than the pinned one (#998, US7 AS2).
-        if let pin, !pin.admits(parsed) {
-            problem = pin.refusal
             return
         }
         busy = "Joining…"

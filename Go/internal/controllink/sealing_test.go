@@ -79,8 +79,9 @@ func TestTheSealingVectorsOpen(t *testing.T) {
 	if len(file.Vectors) != len(vectors) {
 		t.Fatalf("%d vectors, not %d", len(file.Vectors), len(vectors))
 	}
-	for i, v := range file.Vectors {
-		if want := vectors[i].AD; want != "" && v.AD != want {
+	for i, wanted := range vectors {
+		v := file.Vectors[i]
+		if want := wanted.AD; want != "" && v.AD != want {
 			t.Errorf("%s: the associated data is %q, not %q", v.ID+v.User, v.AD, want)
 		}
 		if got := string(v.ad()); got != v.AD {

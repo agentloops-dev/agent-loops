@@ -253,7 +253,7 @@ Go/internal/bitbucketmcp/views.go <-> Go/internal/forgejomcp/views.go
 Go/internal/bitbucketmcp/views.go <-> Go/internal/forgejomcp/views.go
 Go/internal/controllink/exchange.go <-> Go/internal/controlplane/records/types.go
 Go/internal/controllink/hostkey.go <-> Go/internal/controllink/personkey.go
-Go/internal/controllink/orgroute.go <-> Go/internal/controlplane/apns/seal.go
+Go/internal/controllink/sealing.go <-> Go/internal/controlplane/apns/seal.go
 Go/internal/controlplane/hostinstall/install.go <-> Go/internal/controlplane/hosttunnels/ssh.go
 Go/internal/controlplane/hostinstall/ssh.go <-> Go/internal/controlplane/hosttunnels/ssh.go
 Go/internal/controlplane/hostinstall/ssh.go <-> Go/internal/controlplane/hosttunnels/ssh.go
