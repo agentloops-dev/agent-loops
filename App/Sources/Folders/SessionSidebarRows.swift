@@ -177,7 +177,6 @@ enum RailFigures: Equatable {
 /// What the sidebar has picked, and whether it has the keyboard, for `SidebarInk`.
 struct SidebarPicks {
     var items: Set<SidebarItem> = []
-    var listFocused = false
 }
 
 extension EnvironmentValues {

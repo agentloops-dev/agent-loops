@@ -78,62 +78,6 @@ extension AppModel {
         host == .mac ? macClient : client(for: host)
     }
 
-    /// What removing one of a folder's worktrees would lose, or nil when it could
-    /// not be asked (and `problem` says why).
-    func checkWorktreeRemoval(_ root: URL, in folder: URL, on host: MachineRef = .mac) async -> DaemonAPI.RemovalCheck? {
-        do {
-            return try await worktreeClient(host).call(DaemonAPI.Method.worktreesCheck,
-                                         DaemonAPI.WorktreeRemovalRequest(folder: folder, root: root),
-                                         returning: DaemonAPI.RemovalCheck.self)
-        } catch {
-            problem = describe(error)
-            return nil
-        }
-    }
-
-    /// Remove the worktrees Clean Up… ticked (#8756), one at a time, then list them again
-    /// once. The daemon checks each again and refuses one that would lose work the sheet did
-    /// not show (#9141). `removing` hears the number of each, from 1, as it starts, so the
-    /// sheet says how far it is (#9171). Returns what stopped one, or nil when all went.
-    func removeWorktrees(_ worktrees: [DaemonAPI.WorktreeSummary], in folder: URL, on host: MachineRef,
-                         removing: (Int) -> Void = { _ in }) async -> String? {
-        defer { Task { await reloadWorktrees(of: folder, on: host) } }
-        for (index, worktree) in worktrees.enumerated() {
-            removing(index + 1)
-            do {
-                var confirmed = false
-                if (worktree.status?.unmerged ?? 0) > 0 {
-                    let check = try await worktreeClient(host).call(DaemonAPI.Method.worktreesCheck,
-                                                                    DaemonAPI.WorktreeRemovalRequest(folder: folder, root: worktree.root),
-                                                                    returning: DaemonAPI.RemovalCheck.self)
-                    confirmed = ProjectWorktrees.cleanUpConfirms(worktree, check: check)
-                }
-                _ = try await worktreeClient(host).call(DaemonAPI.Method.worktreesRemove,
-                                                        DaemonAPI.WorktreeRemovalRequest(folder: folder, root: worktree.root,
-                                                                                         confirmed: confirmed),
-                                                        returning: DaemonAPI.WorktreeRemoved.self)
-            } catch {
-                return describe(error)
-            }
-        }
-        return nil
-    }
-
-    /// Remove one of a folder's worktrees. `confirmed` is the person having seen
-    /// what would be lost; the daemon checks again either way.
-    func removeWorktree(_ root: URL, in folder: URL, on host: MachineRef = .mac, confirmed: Bool) async {
-        do {
-            _ = try await worktreeClient(host).call(DaemonAPI.Method.worktreesRemove,
-                                      DaemonAPI.WorktreeRemovalRequest(folder: folder, root: root,
-                                                                       confirmed: confirmed),
-                                      returning: DaemonAPI.WorktreeRemoved.self)
-        } catch {
-            problem = describe(error)
-        }
-        await reloadWorktrees(of: folder, on: host)
-        if draftCwd != nil { await loadDraftWorktrees() }
-    }
-
     /// Delete an idle worktree's build output (#790), and say what it freed; nil when it
     /// could not (and `problem` says why).
     func removeBuildOutput(_ root: URL, in folder: URL, on host: MachineRef = .mac) async -> String? {
@@ -147,12 +91,6 @@ extension AppModel {
             problem = describe(error)
             return nil
         }
-    }
-
-    /// Clean up worktrees (030): a new session in the folder, offered the words.
-    func offerCleanUp(in folder: URL, on host: MachineRef = .mac) {
-        showFolder(FolderKey(host: host, folder: folder))
-        offeredPrompt = PromptOffer(agentID: nil, words: WorktreeTally.cleanUpPrompt)
     }
 
     /// What an agent changed (035). Asked by the Changes pane on its own triggers —
