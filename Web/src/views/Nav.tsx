@@ -36,7 +36,6 @@ import { runningLineOf } from "../model/machineSessions";
 import { machineNeed, machineNeedLine } from "./OfflineStrip";
 import { MachinesList } from "./MachinesList";
 import { ProjectMachines } from "./ProjectMachines";
-import { listedMachines } from "../model/machineList";
 import { MachineRow, MakingRow } from "./MachineRow";
 import { machineShownStatus } from "../model/machineSetup";
 import { deleteMakingQuestion, joinTrustQuestion, type MachineMaking, makingRows, newMachineItems } from "../model/machineRow";
@@ -168,7 +167,7 @@ export function SectionPage({ store, section, down }: {
   const r = route.value;
   // A page per machine under Machines (#3626).
   const artifactPolicyOn = section === "settings" && admin === true;
-  const more = section === "machines" ? machinePages(listedMachines(store.hosts.value), store.macHostID.value)
+  const more = section === "machines" ? machinePages(store.hosts.value, store.macHostID.value)
     : artifactPolicyOn ? [artifactPolicyPage] : [];
   const open = openPage(section, routePageID(section, r, more), admin, more);
   const making = section === "machines" ? makingRows(store.machinesMaking.value, store.providers.list.value, store.hosts.value,
@@ -336,7 +335,7 @@ export function PageView({ store, page, down, section = sectionOfPage(page) }: {
         : page.draw.kind === "delivery" ? <DeliveryPage store={store} down={down} />
         : page.draw.kind === "machines" ? (<>
           <ProjectMachines store={store} />
-          {/* Every machine, with its filters and Start, Stop and Delete for many at once (#5285): the project's list above is the page's. */}
+          {/* Every machine, with its filters and Start, Stop and Delete for many at once (#5285): every machine is in the list above too (#10619). */}
           <h2 class="section-head">All machines</h2><MachinesList store={store} />
           {admin === true && <><h2 class="section-head">Everyone’s machines</h2><MachinesPage store={store} down={down} /></>}
         </>)

@@ -210,6 +210,15 @@ during leader handover and check that the same workflow starts once.
 5. **Given** the same provider event reaches a workflow through two subscriptions or
    after handover, **when** both attempt to start the workflow, **then** only one gets
    the claim for that event and workflow.
+6. **Given** a session in any folder of the project, **when** it reads WhatsApp messages
+   (or a Slack channel, or GitHub), **then** the control plane routes the read to the current
+   leader and the leader answers from its own history or credential (#10626).
+7. **Given** a leader that lacks the WhatsApp history or a connector's credential,
+   **when** a session reads that connector, **then** the read reports the connector unavailable
+   and no other machine's credential or history is used.
+8. **Given** a WhatsApp message arrives and the project has no leader, **when** the webhook
+   is received, **then** it is not acknowledged, so the platform retries, and the control plane keeps
+   no text.
 
 ---
 
@@ -383,6 +392,13 @@ the web page shows four rows with four different levels.
   same action and destination rules as the corresponding MCP tool. List and aggregate
   responses MUST exclude sources the caller cannot read. The authorised machine MUST
   recheck the applicable grant before calling the provider.
+- **FR-049**: The project's leader machine MUST answer reads of platform and project
+  connectors for every folder in the project: WhatsApp messages and the workflow text
+  filter first, then Slack channel reads and GitHub reads. The control plane MUST route
+  a read only to the current leader, checking the generation on both sides, and MUST NOT keep
+  plaintext beyond the sealed call. A leader without the credential or history MUST report the
+  connector unavailable and MUST NOT borrow another machine's. Event sources MUST show
+  the leader. See "Platform connector reads on the leader" in the technical design.
 
 ### Key Entities
 

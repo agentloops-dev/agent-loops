@@ -82,6 +82,11 @@ type Flow struct {
 	Authorize, Token, Revoke, API string
 	// The secrets it keeps: the access token (the one the preset reads), and the rest.
 	AccessSecret, RefreshSecret, ExpiresSecret, ScopeSecret string
+	// RefreshExpiresSecret is when the refresh token ends, when the provider says (GitHub).
+	RefreshExpiresSecret string
+	// Device is a device flow's client (GitHub's App, #9739), which StartDevice and
+	// FinishDevice use instead of the consent page and the hand-back page; nil for none.
+	Device *connections.DeviceFlow
 }
 
 // DigitalOceanClientID is the Dragon Rider OAuth client on DigitalOcean (#6072): one public
@@ -166,7 +171,13 @@ func (f *Flow) Ready() error {
 
 // SecretNames are the names of the secrets a connection keeps.
 func (f *Flow) SecretNames() []string {
-	return []string{f.AccessSecret, f.ExpiresSecret, f.RefreshSecret, f.ScopeSecret}
+	var out []string
+	for _, n := range []string{f.AccessSecret, f.ExpiresSecret, f.RefreshSecret, f.ScopeSecret, f.RefreshExpiresSecret} {
+		if n != "" {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // Store is where a carried provider's secrets are: providers.Secrets.
@@ -188,7 +199,9 @@ const refreshLead = 5 * time.Minute
 type pending struct {
 	flow     *Flow
 	verifier string
-	until    time.Time
+	// code is a device flow's (#9739), which stays here; nil for a consent page's.
+	code  *connections.DeviceCode
+	until time.Time
 }
 
 // Carrier is the OAuth connections of the providers one machine carries.
@@ -206,8 +219,8 @@ type Carrier struct {
 
 // NewCarrier is the connections kept in store, for every preset that has a flow.
 func NewCarrier(store Store) *Carrier {
-	do, google := DigitalOcean(), Google()
-	return &Carrier{Store: store, Flows: map[string]*Flow{do.Preset: do, google.Preset: google},
+	do, google, github := DigitalOcean(), Google(), GitHub()
+	return &Carrier{Store: store, Flows: map[string]*Flow{do.Preset: do, google.Preset: google, github.Preset: github},
 		HTTP: &http.Client{Timeout: 30 * time.Second}}
 }
 
@@ -238,6 +251,9 @@ func (c *Carrier) Start(preset, origin string) (address, state string, err error
 	if err != nil {
 		return "", "", err
 	}
+	if f.Device != nil {
+		return "", "", fmt.Errorf("%s connects with a code to type: start its device flow", f.Name)
+	}
 	p, err := connections.NewPKCE(origin)
 	if err != nil {
 		return "", "", err
@@ -245,16 +261,8 @@ func (c *Carrier) Start(preset, origin string) (address, state string, err error
 	address = c.codeFlow(f).AuthorizeURL(p)
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.pending == nil {
-		c.pending = map[string]pending{}
-	}
-	now := c.now()
-	for s, held := range c.pending {
-		if now.After(held.until) {
-			delete(c.pending, s)
-		}
-	}
-	c.pending[p.State] = pending{flow: f, verifier: p.Verifier, until: now.Add(pendingLife)}
+	c.dropEndedLocked()
+	c.pending[p.State] = pending{flow: f, verifier: p.Verifier, until: c.now().Add(pendingLife)}
 	return address, p.State, nil
 }
 
@@ -262,6 +270,8 @@ func (c *Carrier) Start(preset, origin string) (address, state string, err error
 type Connected struct {
 	Account, Team, Scope string
 	SecretNames          []string
+	// Installed is a device flow's (#9739): the App has an installation for the person.
+	Installed bool
 }
 
 // Finish spends the code with the verifier its state keeps, checks the scopes and the
@@ -275,7 +285,7 @@ func (c *Carrier) Finish(ctx context.Context, provider, state, code, providerErr
 	if providerError == "access_denied" {
 		return Connected{}, failure(Denied, "You chose Deny, so Dragon Rider isn't connected.")
 	}
-	if !ok || c.now().After(held.until) {
+	if !ok || held.code != nil || c.now().After(held.until) {
 		return Connected{}, failure(Expired, "That sign-in was started too long ago, or on another machine: start again.")
 	}
 	f := held.flow
@@ -446,7 +456,11 @@ func (c *Carrier) Pasted(secrets map[string]string) map[string]string {
 	}
 	for _, f := range c.Flows {
 		if secrets[f.AccessSecret] != "" && secrets[f.RefreshSecret] == "" {
-			out[f.RefreshSecret], out[f.ExpiresSecret], out[f.ScopeSecret] = "", "", ""
+			for _, n := range f.SecretNames() {
+				if n != f.AccessSecret {
+					out[n] = ""
+				}
+			}
 		}
 	}
 	return out
@@ -480,6 +494,9 @@ func (c *Carrier) Fresh(ctx context.Context, provider string) (bool, error) {
 	if f == nil || !c.expiring(values[f.ExpiresSecret]) {
 		return false, nil
 	}
+	if f.Device != nil {
+		return c.freshDevice(ctx, provider, f, values)
+	}
 	refresh := values[f.RefreshSecret]
 	var response oauthhttp.Response
 	config := f.oauthConfig()
@@ -506,6 +523,13 @@ func (c *Carrier) Fresh(ctx context.Context, provider string) (bool, error) {
 		// Not reached, or a fault there: the old token may still work until it expires.
 		return false, err
 	}
+	return c.raceWonOrDisconnected(provider, f, refresh)
+}
+
+// raceWonOrDisconnected is a refused refresh token's end: the file is read again, and a
+// pair that another process made since is used; only when there is none is the connection
+// disconnected.
+func (c *Carrier) raceWonOrDisconnected(provider string, f *Flow, refresh string) (bool, error) {
 	c.Store.Reload()
 	again := c.Store.Values(provider)
 	if again[f.RefreshSecret] != "" && again[f.RefreshSecret] != refresh && !c.expiring(again[f.ExpiresSecret]) {
@@ -531,7 +555,8 @@ func (c *Carrier) expiring(at string) bool {
 func (c *Carrier) Revoke(ctx context.Context, provider string) error {
 	values := c.Store.Values(provider)
 	f := c.connected(values)
-	if f == nil || values[f.AccessSecret] == "" {
+	if f == nil || values[f.AccessSecret] == "" || f.Revoke == "" {
+		// A public GitHub App cannot revoke its grant: the token is forgotten, and ends by itself.
 		return nil
 	}
 	return c.revoke(ctx, f, values[f.AccessSecret], values[f.RefreshSecret])

@@ -16204,7 +16204,7 @@ type ProviderCarried struct {
 
 	Error *string `json:"error,omitzero"`
 
-	// Why it failed, for a client to say (#6072, W2b): denied (the person chose Deny), disconnected (the provider no longer takes the connection: it was removed there, or its refresh was refused), scope_missing (the person gave less than Agent Loops needs), account_inactive (the account can't make machines yet, such as no payment method), expired (the sign-in was not finished in time; start again), setup_script_changed (#7157: the person's root.sh is not the text a client of their lock approved for new machines, so the make stopped), needs_permission (#9829: Coder refused what a feature needs, or an admin must turn on OAuth or registration first), unreachable (#9829: the Coder deployment did not answer, or is not a Coder deployment), api_disabled (#9932: the Compute Engine API is off in the project), permission_denied (#9932: Google refused a call for the account's IAM roles), billing_disabled (#9932: the project has no billing account). For gcp-compute-api, disconnected is a refused credential and scope_missing is a token without the compute scope.
+	// Why it failed, for a client to say (#6072, W2b): denied (the person chose Deny), disconnected (the provider no longer takes the connection: it was removed there, or its refresh was refused), scope_missing (the person gave less than Agent Loops needs), account_inactive (the account can't make machines yet, such as no payment method), expired (the sign-in was not finished in time; start again), setup_script_changed (#7157: the person's root.sh is not the text a client of their lock approved for new machines, so the make stopped), needs_permission (#9829: Coder refused what a feature needs, or an admin must turn on OAuth or registration first), unreachable (#9829: the Coder deployment did not answer, or is not a Coder deployment), api_disabled (#9932: the Compute Engine API is off in the project), permission_denied (#9932: Google refused a call for the account's IAM roles), billing_disabled (#9932: the project has no billing account). For gcp-compute-api, disconnected is a refused credential and scope_missing is a token without the compute scope. pending (#9739): a device flow's code is not typed yet; ask again with the same state. not_installed (#9739): the person has not installed the Agent Loops Dev GitHub App on their account or an organization, so GitHub refuses repository calls.
 	Code *string `json:"code,omitzero"`
 }
 
@@ -16344,17 +16344,20 @@ type ProviderCreated struct {
 
 // How a provider is connected (#9932, specs/7796-gce-guided-setup §3.1): the method, whose account, and whether the connection still works. Never a secret: the machine that carries the provider keeps it, or (attached) there is none.
 type ProviderCredential struct {
-	// oauth: a sign-in at the provider (DigitalOcean's too). attached: the identity of the Compute Engine VM that carries it. federation: a workload identity federation credential configuration. serviceAccountKey: a service account's JSON key.
+	// oauth: a sign-in at the provider (DigitalOcean's too). attached: the identity of the Compute Engine VM that carries it. federation: a workload identity federation credential configuration. serviceAccountKey: a service account's JSON key. For codespaces-api (#9739), oauth is the Agent Loops Dev GitHub App's device flow; a pasted token and the gh CLI preset have no credential.
 	Method string `json:"method"`
 
-	// oauth: the account's email. attached and serviceAccountKey: the service account's email. Absent when it is not known, as for a key given before #9932.
+	// oauth: the account's email. attached and serviceAccountKey: the service account's email. Absent when it is not known, as for a key given before #9932. codespaces-api: the GitHub login.
 	Account *string `json:"account,omitzero"`
 
 	// oauth: the team the person chose on DigitalOcean's consent page.
 	Team *string `json:"team,omitzero"`
 
-	// From its last call. disconnected: the provider refused the credential (revoked, expired or deleted): connect again. scope_missing: the token can't use the API (for attached, the VM's access scopes leave out compute). api_disabled: the Compute Engine API is off in the project. permission_denied: the account's roles refuse the call. billing_disabled: the project has no billing account. Check Again after an admin's fix.
+	// From its last call. disconnected: the provider refused the credential (revoked, expired or deleted): connect again. scope_missing: the token can't use the API (for attached, the VM's access scopes leave out compute). api_disabled: the Compute Engine API is off in the project. permission_denied: the account's roles refuse the call. billing_disabled: the project has no billing account. Check Again after an admin's fix. not_installed (#9739, codespaces-api): the person authorized the GitHub App but has not installed it on their account or an organization: install it from the App's page on GitHub, then Check Again.
 	State string `json:"state"`
+
+	// scope_missing (#9739, codespaces-api): the GitHub App permissions GitHub said a call needs (X-Accepted-GitHub-Permissions), such as codespaces=write, which the installation's owner must approve.
+	PermissionsMissing []string `json:"permissionsMissing,omitzero"`
 
 	// When its state was last known: its last list, or when it was connected.
 	CheckedAt *Date `json:"checkedAt,omitzero"`
@@ -16541,11 +16544,23 @@ type ProviderOAuthCarried struct {
 
 	// stage (#9829): the opaque ID of the credential kept for 10 minutes.
 	Staged *string `json:"staged,omitzero"`
+
+	// start of a device flow (#9739): the code the person types; url is where.
+	UserCode *string `json:"userCode,omitzero"`
+
+	// start of a device flow: when the code ends.
+	ExpiresAt *Date `json:"expiresAt,omitzero"`
+
+	// start of a device flow: GitHub's seconds between polls.
+	Interval *int64 `json:"interval,omitzero"`
+
+	// finish of codespaces-api (#9739): false when GET /user/installations has no installation of the App for this person, so no repository can have a codespace yet (not_installed).
+	Installed *bool `json:"installed,omitzero"`
 }
 
-// providers/oauth (#6072): the control plane asks the machine that will carry a provider to start an OAuth connection (make and keep the PKCE verifier, about 10 minutes, and give the address to open) or to finish it (spend the code with the verifier, and keep the tokens for `provider` in ~/.agents-secrets). The verifier and the tokens never leave that machine.
+// providers/oauth (#6072): the control plane asks the machine that will carry a provider to start an OAuth connection (make and keep the PKCE verifier, about 10 minutes, and give the address to open) or to finish it (spend the code with the verifier, and keep the tokens for `provider` in ~/.agents-secrets). The verifier and the tokens never leave that machine. For codespaces-api (#9739, providers.carry/16): start asks GitHub for a device code and keeps it here; finish waits up to `wait` seconds for the token, keeps it with its refresh token, then reads GET /user/installations.
 type ProviderOAuthCarry struct {
-	// discover and stage (#9829, providers.carry/8): read a Coder deployment's sign-in methods, or check a Coder token and keep it for 10 minutes under an opaque ID.
+	// discover and stage (#9829, providers.carry/8): read a Coder deployment's sign-in methods, or check a Coder token and keep it for 10 minutes under an opaque ID. check (#9739, providers.carry/16): for codespaces-api, whether the GitHub App is installed for the connected person now (installed in the result).
 	Op string `json:"op"`
 
 	// coder-api (#9829): the Coder deployment's address.
@@ -16576,9 +16591,12 @@ type ProviderOAuthCarry struct {
 
 	// finish: the provider's error from the callback, such as access_denied.
 	Error *string `json:"error,omitzero"`
+
+	// finish of a device flow: the most seconds to wait for the person before the answer is the code pending, with the device code kept.
+	Wait *int64 `json:"wait,omitzero"`
 }
 
-// providers/oauthFinish (#6072): what the hand-back page gave the client (the code and the state, or the provider's error). The machine that started it spends the code; the control plane then adds the provider (or, with the `id` of one it started for, connects it again) with no secret of its own.
+// providers/oauthFinish (#6072): what the hand-back page gave the client (the code and the state, or the provider's error). The machine that started it spends the code; the control plane then adds the provider (or, with the `id` of one it started for, connects it again) with no secret of its own. For a device flow (#9739) the client gives the state alone (and the name): the call waits up to about a minute for the person to type the code on GitHub, then fails with data.reason pending, and the client calls again with the same state until the code's expiresAt; denied and expired end it.
 type ProviderOAuthFinish struct {
 	State *string `json:"state,omitzero"`
 
@@ -16590,9 +16608,12 @@ type ProviderOAuthFinish struct {
 	Name *string `json:"name,omitzero"`
 }
 
-// providers/oauthStart (#6072): connect a provider with OAuth instead of a pasted token. `machine` carries it (the caller's first online one when none); `id` connects an existing provider again; `origin` is the web page's. coder-api (#9829) also needs `deployment`. With `clientId`, the OAuth app its admin registered (confidential: `clientSecret` goes on to that machine, which keeps it with the tokens; the control plane keeps none). With none, that machine registers a public client by the deployment's dynamic registration (PKCE only), which an admin must have turned on.
+// providers/oauthStart (#6072): connect a provider with OAuth instead of a pasted token. `machine` carries it (the caller's first online one when none); `id` connects an existing provider again; `origin` is the web page's. coder-api (#9829) also needs `deployment`. With `clientId`, the OAuth app its admin registered (confidential: `clientSecret` goes on to that machine, which keeps it with the tokens; the control plane keeps none). With none, that machine registers a public client by the deployment's dynamic registration (PKCE only), which an admin must have turned on. codespaces-api (#9739) connects with the Agent Loops Dev GitHub App's device flow (`flow` device, the only flow it has): the carrier asks GitHub for a code and keeps the device code; the client shows the code and opens GitHub.
 type ProviderOAuthStart struct {
 	Preset string `json:"preset"`
+
+	// device (#9739): the device flow (RFC 8628), with no hand-back page: the result has `userCode` and `url` is the page where the person types it. codespaces-api takes only device, and none means device for it.
+	Flow *string `json:"flow,omitzero"`
 
 	// gcp-compute-api (#9935): the new provider's preset config (project, zone, and label when not the default). The provider's own when id is given.
 	Commands JSONValue `json:"commands,omitzero"`
@@ -16616,7 +16637,7 @@ type ProviderOAuthStart struct {
 	Origin *string `json:"origin,omitzero"`
 }
 
-// providers/oauthStart's result: the provider's consent page to open (in ASWebAuthenticationSession, or a new window on the web), its state, and the machine that will keep the connection.
+// providers/oauthStart's result: the provider's consent page to open (in ASWebAuthenticationSession, or a new window on the web), its state, and the machine that will keep the connection. For a device flow (#9739): `url` is the page where the person types `userCode`, which the code is good for until `expiresAt`; the client then calls providers/oauthFinish with the state alone, again each time it answers pending.
 type ProviderOAuthStarted struct {
 	URL string `json:"url"`
 
@@ -16625,6 +16646,15 @@ type ProviderOAuthStarted struct {
 	Machine MachineRef `json:"machine"`
 
 	MachineName *string `json:"machineName,omitzero"`
+
+	// device: the code the person types on GitHub, such as WDJB-MJHT.
+	UserCode *string `json:"userCode,omitzero"`
+
+	// device: when the code ends; start again after it.
+	ExpiresAt *Date `json:"expiresAt,omitzero"`
+
+	// device: the seconds to wait between providers/oauthFinish calls that answer pending.
+	Interval *int64 `json:"interval,omitzero"`
 }
 
 // providers/options: the New Machine form, a JSON Schema, with what New Machine would make (#4634). With no `id`, the person's default provider.

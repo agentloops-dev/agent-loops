@@ -8,6 +8,7 @@
 // resources or version history (#10054): the sidebar, the chat and the project's worktrees have those. Read with
 // machine/usage when it opens and every few seconds while it is open and the tab is seen. A read that fails says when
 // the last one worked (#5146): the page reads every 3 s, so it shows no line while they work.
+import { controlOnly, controlRowLine } from "../model/machineList";
 import { useEffect, useState } from "preact/hooks";
 import type { Store } from "../model/store";
 import { hostHas } from "../model/capabilities";
@@ -109,6 +110,7 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
       </div>
       {/* One notice, once, under the header (#8547): offline, or a Dragon Rider too old to say how it is doing. */}
       {notice && <p class="hint machine-notice" role="status">{notice}</p>}
+      {controlOnly(machine) && <p class="hint machine-notice" role="status">{controlRowLine}: it has no sessions, start or stop.</p>}
       {needsProject && <p class="hint machine-notice" role="status">
         Project setup pending. Add an existing folder to a project or pull a project on this machine.
       </p>}

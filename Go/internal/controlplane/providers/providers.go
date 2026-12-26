@@ -1607,6 +1607,16 @@ func (p *Providers) Refresh(only string) {
 			// A guided AWS EC2 provider's linked instances, by their IDs (#9951).
 			list = func() ([]MachineInfo, error) { return p.awsLinked(&r, connection.List) }
 		}
+		if r, ok := p.record(id); ok && r.Credential != nil && r.Credential.State == StateNotInstalled {
+			// A GitHub App with no installation yet (#9739): each good list checks again.
+			list = func() ([]MachineInfo, error) {
+				ws, err := connection.List()
+				if err == nil {
+					p.checkInstalled(&r)
+				}
+				return ws, err
+			}
+		}
 		go func() {
 			at := time.Now()
 			workspaces, err := list()

@@ -170,6 +170,14 @@ public struct MachineListChoice: Equatable, Sendable {
         }
     }
 
+    /// The main window's Machines page (#10619): every machine the control plane lists, newest first,
+    /// whatever the toolbar's project filter, so a machine with no folder in that project, or no folder
+    /// at all, is listed too, and one that only runs the control plane. The pickers leave that one
+    /// out (`ControlPlaneMachine.listed`).
+    public static func machinesPage(_ machines: [DaemonAPI.ControlMachine]) -> [DaemonAPI.ControlMachine] {
+        newestFirst(machines)
+    }
+
     /// A plain array filtered and sorted as `machines/list` would, for a control plane before `machines/2`.
     public func filtered(_ all: [DaemonAPI.ControlMachine]) -> [DaemonAPI.ControlMachine] {
         let words = words.lowercased()

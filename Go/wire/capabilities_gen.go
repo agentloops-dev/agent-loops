@@ -248,6 +248,7 @@ const CapProvidersCarry12 = "providers.carry/12"
 const CapProvidersCarry13 = "providers.carry/13"
 const CapProvidersCarry14 = "providers.carry/14"
 const CapProvidersCarry15 = "providers.carry/15"
+const CapProvidersCarry16 = "providers.carry/16"
 const CapProvidersCarry2 = "providers.carry/2"
 const CapProvidersCarry3 = "providers.carry/3"
 const CapProvidersCarry4 = "providers.carry/4"
@@ -258,6 +259,7 @@ const CapProvidersCarry8 = "providers.carry/8"
 const CapProvidersCarry9 = "providers.carry/9"
 const CapProvidersCoder1 = "providers.coder/1"
 const CapProvidersCoder2 = "providers.coder/2"
+const CapProvidersCodespaces1 = "providers.codespaces/1"
 const CapProvidersGoogle1 = "providers.google/1"
 const CapProvidersGoogle2 = "providers.google/2"
 const CapProvidersGoogle3 = "providers.google/3"
@@ -1389,6 +1391,7 @@ var DeclaredCapabilities = map[string][]string{
 		"machines.setup-step-retry/1",
 		"machine-images/1",
 		"providers.projects/1",
+		"providers.codespaces/1",
 		"providers.google/3",
 		"providers.google/2",
 		"providers.google/1",
@@ -1434,6 +1437,7 @@ var DeclaredCapabilities = map[string][]string{
 		"providers.carry/3",
 		"providers.carry/12",
 		"providers.carry/13",
+		"providers.carry/16",
 		"providers.carry/15",
 		"providers.carry/14",
 		"providers.carry/4",

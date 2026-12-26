@@ -64,7 +64,8 @@ struct RemoteMachineRow: View {
             if dotRows {
                 // The icon says its kind, the word at the right says its state (#10371, redesign #10358).
                 let sessions = model.work.agents.filter { $0.host == host }.count
-                let line = status.kind == .online
+                let line = ControlPlaneMachine.controlOnly(row) ? ControlPlaneMachine.rowLine
+                    : status.kind == .online
                     ? (words ?? (sessions == 0 ? "No sessions" : sessions == 1 ? "1 session" : "\(sessions) sessions"))
                     : nil
                 RemoteItemRow(name, icon: host == .mac ? "desktopcomputer" : "server.rack", detail: line,

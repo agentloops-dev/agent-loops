@@ -7,12 +7,15 @@ import { newestFirstBy, type ListRow } from "./listPage";
 
 export const pageSize = 50;
 
+/** A control-only machine's Kind on the Machines page (#10619), as the window's ControlPlaneMachine.rowLine. */
+export const controlRowLine = "Runs the control plane, no agents";
+
 /** The machine runs the control plane and no agents (#10210), as the window's ControlPlaneMachine.controlOnly. */
 export const controlOnly = (h: Pick<ControlMachine, "roles">): boolean =>
   h.roles?.includes("control") === true && !h.roles.includes("agents");
 
-/** The machines that Machines, its pages and the machine pickers list (#10158, #10210): every one but a machine that only
- * runs the control plane. A machine that runs both stays, as a usual machine. */
+/** The machines that the machine pickers list (#10158, #10210): every one but a machine that only runs the control plane.
+ * A machine that runs both stays, as a usual machine. The Machines page lists every machine (#10619). */
 export function listedMachines<T extends Pick<ControlMachine, "roles">>(rows: readonly T[]): T[] {
   return rows.filter((h) => !controlOnly(h));
 }
@@ -179,12 +182,12 @@ export function bulkDeleteQuestion(names: readonly string[], unpushed: readonly 
 export const showMoreWords = (shown: number, total: number): string => `Show more (${shown} of ${total})`;
 export const emptyWords = (narrow: boolean): string => narrow ? "No machine matches. Clear the search or a filter." : "No machines yet. Add one under Machines in the sidebar.";
 
-/** The list page's rows (#10252), as the Mac's Machines (#10016): the machines that hold a folder of the shown project, no
- * machine that only runs the control plane (#10210). Kind is the OS and the provider; State is the machine's. */
-export function projectMachineRows(machines: readonly ControlMachine[], holds: (host: string) => boolean, macID: string,
-  state: (h: ControlMachine) => string): ListRow[] {
-  return newestFirst(listedMachines(machines).filter((h) => holds(h.id))).map((h) => {
+/** The list page's rows (#10252), as the Mac's Machines: every machine, whatever the shown project, and one that only runs
+ * the control plane too (#10619). Kind is the OS and the provider, or what a control-only machine runs; State is the machine's. */
+export function machinePageRows(machines: readonly ControlMachine[], macID: string, state: (h: ControlMachine) => string): ListRow[] {
+  return newestFirst(machines).map((h) => {
     const provider = h.workspace?.providerName ?? h.provider;
-    return { id: h.id, name: h.id === macID ? "This Mac" : h.name, kind: provider ? `${h.platform} · ${provider}` : h.platform, state: state(h) };
+    const kind = controlOnly(h) ? `${h.platform} · ${controlRowLine}` : provider ? `${h.platform} · ${provider}` : h.platform;
+    return { id: h.id, name: h.id === macID ? "This Mac" : h.name, kind, state: state(h) };
   });
 }

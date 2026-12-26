@@ -62,8 +62,11 @@ export interface MachineActions {
 
 /** What a row offers, in its menu and its swipes. */
 export function machineActions(host: ControlMachine, macID: string): MachineActions {
-  // The pool owns its unclaimed machine: its card starts, stops and deletes (#10625).
-  if (host.id === macID || host.warmPool) return { start: false, stop: false, delete: false, remove: false };
+  // This Mac, and a machine that only runs the control plane (#10619), offer nothing. The pool owns its unclaimed
+  // machine: its card starts, stops and deletes (#10625).
+  if (host.id === macID || host.warmPool || (host.roles?.includes("control") === true && !host.roles.includes("agents"))) {
+    return { start: false, stop: false, delete: false, remove: false };
+  }
   const ws = host.workspace;
   const changing = host.state === "starting" || host.state === "stopping";
   return {
