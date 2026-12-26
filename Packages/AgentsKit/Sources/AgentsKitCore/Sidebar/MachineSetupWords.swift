@@ -10,6 +10,8 @@ public enum MachineSetupWords {
 
         public enum Kind: String, Sendable {
             case offline, failed, stuck, settingUp, online
+            /// Ready in a warm pool, for a claim (#10625).
+            case pooled
         }
 
         public var isFailure: Bool { kind == .offline || kind == .failed }
@@ -19,14 +21,16 @@ public enum MachineSetupWords {
             case .offline, .failed: .offline
             case .stuck: .attention
             case .settingUp: .busy
-            case .online: online
+            case .online, .pooled: online
             }
         }
     }
 
     /// The status of a machine on its page and in the sidebar. Provider power alone
     /// does not tell whether the client can reach the machine.
-    public static func status(_ setup: DaemonAPI.MachineSetup?, online: Bool) -> Status {
+    public static func status(_ setup: DaemonAPI.MachineSetup?, online: Bool,
+                              warmPool: DaemonAPI.MachineWarmPool? = nil) -> Status {
+        if let warmPool { return status(warmPool) }
         guard online else { return Status(text: "Offline", kind: .offline) }
         if let setup {
             if failedStep(setup) != nil { return Status(text: chip(setup), kind: .failed) }
@@ -34,6 +38,17 @@ public enum MachineSetupWords {
             if !isReady(setup) { return Status(text: chip(setup), kind: .settingUp) }
         }
         return Status(text: "Online", kind: .online)
+    }
+
+    /// A machine a warm pool holds (#10625): how it stands in its pool, never the claim's steps
+    /// (#7110). A ready one is `pooled`, not online: only a claim gives it to the person.
+    public static func status(_ pool: DaemonAPI.MachineWarmPool) -> Status {
+        switch pool.state {
+        case "making": Status(text: "Being made for warm pool \(pool.name)", kind: .settingUp)
+        case "setting-up": Status(text: "Setting up in warm pool \(pool.name)", kind: .settingUp)
+        case "ready": Status(text: "Ready in warm pool \(pool.name)", kind: .pooled)
+        default: Status(text: "Set-up failed in warm pool \(pool.name)", kind: .failed)
+        }
     }
 
     /// The steps' names, as the page lists them, by the wire's id.

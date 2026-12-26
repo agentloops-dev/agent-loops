@@ -75,6 +75,8 @@ export function needsSignIn(status: RuntimeStatus): boolean {
  *  null when it needs nothing. */
 export function machineNeed(host: ControlMachine | undefined, online: boolean, runtimes: readonly RuntimeStatus[],
   disks: readonly DiskAlarm[] = [], capacity?: CapacityLevel, reasons: readonly CapacityReason[] = []): MachineNeed | null {
+  // A warm pool's machine needs nothing of the person: the pool's card has it (#10625).
+  if (host?.warmPool) return null;
   if (host?.setup && isSettingUp(host.setup)) return { kind: "settingUp", setup: host.setup };
   if (!online) {
     const ws = host?.workspace;

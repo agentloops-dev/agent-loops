@@ -145,7 +145,8 @@ private struct MainWindowMachineList: View {
             let counts = model.work.sessionCounts(on: host)
             let count = (projects[host] ?? []).count
             let usual = "\(counts.working) working · \(count) \(count == 1 ? "project" : "projects")"
-            let problem = status.kind == .failed || status.kind == .stuck ? status.text : nil
+            // A warm pool's machine says its pool instead of its work (#10625).
+            let problem = machine.warmPool != nil || status.kind == .failed || status.kind == .stuck ? status.text : nil
             guard query.isEmpty || [name, place].contains(where: { $0.localizedStandardContains(query) }) else { return nil }
             return MailListRow(id: host, dot: needsYou ? .warning : nil, name: name,
                                trailing: MachineListChoice.stateWords(machine), line2: place, preview: problem ?? usual)

@@ -161,6 +161,7 @@ public struct HostRowNotes: Sendable {
             merged.state = fresh.state
             merged.workspace = fresh.workspace
             merged.setup = fresh.setup
+            merged.warmPool = fresh.warmPool
             out.append(merged)
         }
         for row in current where !seen.contains(row.id) {

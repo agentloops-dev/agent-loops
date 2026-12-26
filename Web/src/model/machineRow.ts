@@ -27,7 +27,7 @@ export function shownStatusDot(status: MachineShownStatus, online: MachineDot): 
     case "offline": case "failed": return "offline";
     case "stuck": return "attention";
     case "settingUp": return "busy";
-    case "online": return online;
+    case "online": case "pooled": return online;
   }
 }
 
@@ -62,7 +62,8 @@ export interface MachineActions {
 
 /** What a row offers, in its menu and its swipes. */
 export function machineActions(host: ControlMachine, macID: string): MachineActions {
-  if (host.id === macID) return { start: false, stop: false, delete: false, remove: false };
+  // The pool owns its unclaimed machine: its card starts, stops and deletes (#10625).
+  if (host.id === macID || host.warmPool) return { start: false, stop: false, delete: false, remove: false };
   const ws = host.workspace;
   const changing = host.state === "starting" || host.state === "stopping";
   return {

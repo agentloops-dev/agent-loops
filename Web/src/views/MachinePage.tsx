@@ -64,7 +64,8 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
   }, [store, host, asks]);
 
   if (!machine) return <p class="hint">No machine by that name here now.</p>;
-  const setup = machine.setup;
+  // A warm pool's machine shows no steps: they are the claim's (#7110, #10625).
+  const setup = machine.warmPool ? undefined : machine.setup;
   const needsProject = (!machine.roles?.length || machine.roles.includes("agents"))
     && !store.folders.value[host]?.some((folder) => !!folder.project);
   // The disk the summary names and Disks shows open: the worst, or the folders' own; the others fold (#3743).
@@ -85,7 +86,7 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
     </div>
   );
   // Sections that apply here (#8547): one left out is never moved, and a group with none is left out too.
-  const status = machineShownStatus(setup, online);
+  const status = machineShownStatus(setup, online, machine.warmPool);
   const notice = machineNotice(name, online, !!asks);
   const isMac = host === store.macHostID.value;
   const showsRoot = online && !isMac && !machine.workspace && machine.platform.toLowerCase().startsWith("linux");

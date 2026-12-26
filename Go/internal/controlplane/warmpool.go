@@ -580,20 +580,28 @@ func (w *warmPools) all(ctx context.Context, person string) ([]storedPool, error
 
 type poolWorkspace struct{ provider, workspace string }
 
-// poolInventory lists the machines that belong on their pool's card until claimed.
+// poolInventory is the machines a pool holds until a claim gives one to the person: Machines
+// lists them as their pool's (#10625), not as setting up (#7110), and pickers leave them out.
 type poolInventory struct {
-	making     map[string]bool
-	workspaces map[poolWorkspace]bool
+	making     map[string]heldMachine
+	workspaces map[poolWorkspace]heldMachine
+}
+
+// heldMachine is a pool's hold on one machine: its pool, how it stands, and the pool's projects,
+// which a project's window lists it for.
+type heldMachine struct {
+	pool     wire.MachineWarmPool
+	projects []string
 }
 
 func (w *warmPools) inventory(ctx context.Context, person string) (poolInventory, error) {
-	held := poolInventory{making: map[string]bool{}, workspaces: map[poolWorkspace]bool{}}
+	held := poolInventory{making: map[string]heldMachine{}, workspaces: map[poolWorkspace]heldMachine{}}
 	// Take this snapshot before reading the store: a make can become a saved pool
 	// member between the two reads.
 	w.makingMu.Lock()
 	for name, p := range w.making { //nolint:gocritic // rangeValCopy: a map's values cannot be addressed
 		if p.Owner == person {
-			held.making[name] = true
+			held.making[name] = heldMachine{pool: wire.MachineWarmPool{Pool: p.ID, Name: p.Name, State: "making"}, projects: p.Projects}
 		}
 	}
 	w.makingMu.Unlock()
@@ -601,22 +609,45 @@ func (w *warmPools) inventory(ctx context.Context, person string) (poolInventory
 	if err != nil {
 		return poolInventory{}, err
 	}
+	now := time.Now()
 	for i := range pools {
 		p := &pools[i]
-		for _, machine := range p.Machines {
-			held.workspaces[poolWorkspace{p.Provider, machine.Workspace}] = true
+		var projects []string
+		for _, m := range w.machines(p, now) {
+			if projects == nil {
+				if projects, err = w.backend.PoolProjectIDs(ctx, p.Owner, p.Projects); err != nil {
+					projects = p.Projects
+				}
+			}
+			var state string
+			switch m.stage {
+			case stageReady:
+				state = "ready"
+			case stageSettingUp:
+				state = "setting-up"
+			case stageFailed:
+				state = "failed"
+			default:
+				state = "failed"
+			}
+			held.workspaces[poolWorkspace{p.Provider, m.Workspace}] = heldMachine{
+				pool: wire.MachineWarmPool{Pool: p.ID, Name: p.Name, State: state}, projects: projects}
 		}
 	}
 	return held, nil
 }
 
-func (p poolInventory) contains(host *records.MachineRecord) bool {
+// of is the pool's hold on a machine, nil when no pool holds it.
+func (p poolInventory) of(host *records.MachineRecord) *heldMachine {
 	if link := providers.LinkOf(host); link != nil {
-		if p.workspaces[poolWorkspace{link.Provider, link.Workspace}] {
-			return true
+		if h, ok := p.workspaces[poolWorkspace{link.Provider, link.Workspace}]; ok {
+			return &h
 		}
 	}
-	return p.making[host.Name]
+	if h, ok := p.making[host.Name]; ok {
+		return &h
+	}
+	return nil
 }
 
 func (w *warmPools) machines(p *storedPool, now time.Time) []poolMachine {

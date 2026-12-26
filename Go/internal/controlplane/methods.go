@@ -1211,10 +1211,10 @@ func (m *Methods) visibleMachineFacts(ctx context.Context, from Caller, project 
 		h := &machines[i]
 		// A machine with only the control role is shown to admins only (#6609).
 		if (h.ControlOnly() && admin) || (!h.ControlOnly() && m.owns(from, h.ID)) {
-			if held.contains(h) {
-				continue
-			}
-			if _, ok := inProject[h.ID]; project != nil && !ok {
+			// A pool's machine is listed as its pool's (#10625), and in the window of a
+			// project the pool is for, before it has the project's folders.
+			pool := held.of(h)
+			if _, ok := inProject[h.ID]; project != nil && !ok && (pool == nil || !slices.Contains(pool.projects, *project)) {
 				continue
 			}
 			groupID := deref(h.Group)
@@ -1223,7 +1223,11 @@ func (m *Methods) visibleMachineFacts(ctx context.Context, from Caller, project 
 				name = m.machineGroupLabel(h)
 				groupNames[groupID] = name
 			}
-			rows = append(rows, m.machineFactsOf(h, name))
+			facts := m.machineFactsOf(h, name)
+			if pool != nil {
+				facts.pool = &pool.pool
+			}
+			rows = append(rows, facts)
 		}
 	}
 	return rows, nil

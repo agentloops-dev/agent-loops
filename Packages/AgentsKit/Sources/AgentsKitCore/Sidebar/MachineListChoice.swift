@@ -262,12 +262,14 @@ public struct MachineListChoice: Equatable, Sendable {
         let out = rows.map { row -> DaemonAPI.ControlMachine in
             guard let now = known[row.id],
                   now.state != row.state || now.reach != row.reach || now.setup != row.setup || now.workspace != row.workspace
+                  || now.warmPool != row.warmPool
             else { return row }
             changed = true
             var next = row
             next.state = now.state
             next.reach = now.reach
             next.setup = now.setup
+            next.warmPool = now.warmPool
             next.workspace = now.workspace
             return next
         }
