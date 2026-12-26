@@ -117,7 +117,9 @@ func TestARetriedMakeSendsTheSameRequestIDAndMakesOneVM(t *testing.T) {
 }
 
 func TestAMakeAdoptsTheLabelledVMOfItsName(t *testing.T) {
-	f := &fakeGoogle{states: map[string]string{"agents-1": "RUNNING"}}
+	// The same first boot as the earlier try: the VM is the one it made.
+	f := &fakeGoogle{states: map[string]string{"agents-1": "RUNNING"},
+		metadataOf: map[string][]any{"agents-1": {map[string]any{"key": gceFirstBootKey, "value": firstBootID("true")}}}}
 	p, _ := gcpProvider(t, f)
 	w, said, err := p.Create("agents-1", map[string]any{"machineType": "e2-small"}, "true")
 	if err != nil || w.ID != "agents-1" || len(said) != 1 || !strings.Contains(said[0], "an earlier try made") {

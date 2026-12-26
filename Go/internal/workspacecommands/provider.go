@@ -507,14 +507,13 @@ func (p *Provider) CreateRooted(name string, options map[string]any, firstBoot, 
 	if err != nil {
 		return Workspace{}, nil, err
 	}
-	for i := range all {
-		if all[i].Name == name || all[i].ID == name {
-			if making.Adopt {
-				// An earlier make of this name, whose answer was lost: it is the one (#9933).
-				return all[i], []string{"Found " + name + ", which an earlier try made: it is used, and no second one is made."}, nil
-			}
-			return Workspace{}, nil, Failure{Reason: "There is already a workspace called " + name + "."}
+	adopted, err := sameName(&making, all, name)
+	if err != nil || adopted != nil && making.Reuse == nil {
+		if err == nil {
+			// An earlier make of this name, whose answer was lost: it is the one (#9933).
+			return *adopted, []string{"Found " + name + ", which an earlier try made: it is used, and no second one is made."}, nil
 		}
+		return Workspace{}, nil, err
 	}
 	values := map[string]string{"name": name, "firstBoot": firstBoot, "rootBoot": rootBoot}
 	removeRootBoot, err := putRootBootFile(&making, values)
@@ -542,6 +541,14 @@ func (p *Provider) CreateRooted(name string, options map[string]any, firstBoot, 
 		chosen[key] = value
 	}
 	putChoices(values, chosen)
+	if adopted != nil {
+		// The same make again, or Re-run on the same workspace (#9934): the preset says which.
+		said, err := making.Reuse(p, adopted, values)
+		if err != nil {
+			return Workspace{}, nil, err
+		}
+		return *adopted, said, nil
+	}
 	// A repository as owner/name (#1809) is also its two parts, for an address such as
 	// /repos/${repository.owner}/${repository.name}/codespaces.
 	if owner, name, ok := strings.Cut(values["repository"], "/"); ok && owner != "" && name != "" && !strings.Contains(name, "/") {
@@ -563,6 +570,20 @@ func (p *Provider) CreateRooted(name string, options map[string]any, firstBoot, 
 		making.Forget(values)
 	}
 	return workspace, said, err
+}
+
+// sameName is the listed workspace a make of name finds, when the preset adopts it, or nil;
+// without Adopt, one of that name refuses the make.
+func sameName(making *Making, all []Workspace, name string) (*Workspace, error) {
+	for i := range all {
+		if all[i].Name == name || all[i].ID == name {
+			if !making.Adopt {
+				return nil, Failure{Reason: "There is already a workspace called " + name + "."}
+			}
+			return &all[i], nil
+		}
+	}
+	return nil, nil
 }
 
 func (p *Provider) findCreatedWorkspace(name, createdID string, said []string) (Workspace, []string, error) {
@@ -711,6 +732,9 @@ func (p *Provider) Delete(id string) error {
 	}
 	if making.Forget != nil {
 		making.Forget(workspace.Values)
+	}
+	if making.Deleted != nil {
+		making.Deleted(workspace.Values)
 	}
 	p.setLeft(id, "", false)
 	return nil

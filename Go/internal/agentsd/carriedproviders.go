@@ -395,6 +395,13 @@ func (c *carriedProviders) call(request *wire.ProviderCarry) wire.ProviderCarrie
 	case "joinMarker":
 		remove := request.RemoveMarker != nil && *request.RemoveMarker
 		return carriedResult(nil, connection.JoinMarker(workspace, deref(request.Marker), remove))
+	case "gcp_setup":
+		// A Compute Engine VM's set-up and its port 22 check from here (#9934).
+		var args struct{ Name, Zone string }
+		if len(request.Options) == 0 || json.Unmarshal(request.Options, &args) != nil {
+			return carriedError("The set-up read's arguments are not valid.")
+		}
+		return carriedResult(connection.GCPSetup(args.Name, args.Zone))
 	case "create":
 		return c.carriedCreate(connection, request)
 	case "delete":

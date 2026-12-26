@@ -511,7 +511,7 @@ func gcpName(value, what string) error {
 // the VM. The person's root.sh (${rootBoot}, #7154) starts beside the install, once; when it
 // gave the user a group, the user's manager restarts after it, so the host has that group.
 const gcpStartup = `#!/bin/sh
-[ -f /var/lib/agents-first-boot-done ] && exit 0
+[ "$(cat /var/lib/agents-first-boot-done 2>/dev/null)" = '${firstBootId}' ] && exit 0
 id -u agents >/dev/null 2>&1 || useradd -m -s /bin/bash agents
 mkdir -p /home/agents/.ssh
 curl -fsS -H 'Metadata-Flavor: Google' \
@@ -533,7 +533,7 @@ agents_root_done() {
 }
 ${rootBoot}
 ` + firstBootService + `
-touch /var/lib/agents-first-boot-done
+echo '${firstBootId}' > /var/lib/agents-first-boot-done
 wait
 `
 
@@ -578,16 +578,20 @@ func gcpComputeAPI(o map[string]any) (Config, error) {
 	// A VM is in the zone New Machine chose (#9933): the list is every zone's, and each VM
 	// is started, stopped and deleted in its own.
 	instances := compute + "/zones/${zone}/instances"
+	// The startup script runs a first boot once: the one whose hash is agents-first-boot-id.
+	// Re-run on the same VM gives it another (#9934).
 	metadata := []any{map[string]any{"key": "startup-script", "value": gcpStartup}}
 	if keys := strings_(o["sshKeys"]); len(keys) > 0 {
 		metadata = append(metadata, map[string]any{"key": "agents-ssh-keys", "value": strings.Join(keys, "\n") + "\n"})
 	}
+	metadata = append(metadata, map[string]any{"key": gceFirstBootKey, "value": "${firstBootId}"})
 	resourceManager := googleResourceManager
 	if o["api"] != nil {
 		// A test's fake answers both.
 		resourceManager = base
 	}
-	setup := &gce{compute: compute, resourceManager: resourceManager, project: project, zone: zone, auth: auth}
+	setup := &gce{compute: compute, resourceManager: resourceManager, project: project, zone: zone, auth: auth,
+		label: label, metadata: metadata}
 	config := newConfig(nil, &Listing{
 		Request: &Request{Method: "GET", URL: compute + "/aggregated/instances?filter=" + url.QueryEscape("labels."+label+":*"),
 			Answer: answerComputeAggregated, Google: auth},
@@ -627,6 +631,8 @@ func gcpComputeAPI(o map[string]any) (Config, error) {
 		Refused: setup.refused,
 		Forget:  setup.forget,
 		Adopt:   true,
+		Reuse:   setup.reuse,
+		Deleted: setup.deleted,
 		NotMade: gceNotMade,
 	})
 	config.google = setup

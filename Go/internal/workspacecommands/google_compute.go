@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -201,9 +202,15 @@ type gce struct {
 	project, zone   string
 	auth            *GoogleAuth
 
+	label    string // the label each of its VMs carries
+	metadata []any  // a new VM's metadata items, a template (#9934)
+	// dial is the port 22 check's connect; nil is net.DialTimeout (#9934).
+	dial func(network, address string, timeout time.Duration) (net.Conn, error)
+
 	mu       sync.Mutex
-	requests map[string]gceRequest // zone/name: the insert's requestId
-	types    map[string]gceType    // the machine types as last read
+	requests map[string]gceRequest   // zone/name: the insert's requestId
+	types    map[string]gceType      // the machine types as last read
+	progress map[string]*gceProgress // zone/name: a VM's set-up (#9934)
 }
 
 type gceRequest struct {
@@ -576,6 +583,8 @@ func (g *gce) prepare(_ *Provider, request *Request, values map[string]string) (
 		return nil, nil, Failure{Reason: "Choose a machine type, such as " + gceRecommendedType + ". " + gceNotMade}
 	}
 	values["requestId"] = g.requestFor(values["zone"] + "/" + values["name"])
+	// The startup script runs this first boot once; Re-run gives the VM another (#9934).
+	values["firstBootId"] = firstBootID(values["firstBoot"])
 	return request, nil, nil
 }
 
@@ -656,6 +665,7 @@ func (g *gce) settle(p *Provider, answer []byte, values map[string]string) error
 		op = waited
 	}
 	if op.Error == nil || len(op.Error.Errors) == 0 {
+		g.asked(values, op.Name)
 		return nil
 	}
 	g.forget(values)

@@ -247,6 +247,7 @@ public enum Capability {
     public static let providersCarry11 = "providers.carry/11"
     public static let providersCarry12 = "providers.carry/12"
     public static let providersCarry13 = "providers.carry/13"
+    public static let providersCarry14 = "providers.carry/14"
     public static let providersCarry2 = "providers.carry/2"
     public static let providersCarry3 = "providers.carry/3"
     public static let providersCarry4 = "providers.carry/4"
@@ -641,7 +642,7 @@ public enum Capability {
         "processes/list": "processes/1",
         "projects/leaderUserCall": "projects.user-connector-calls/1",
         "providers/aws": "providers.carry/11",
-        "providers/carry": "providers.carry/13",
+        "providers/carry": "providers.carry/14",
         "providers/forget": "providers.carry/1",
         "providers/keepSecrets": "providers.carry/1",
         "providers/oauth": "providers.carry/8",
@@ -1603,6 +1604,7 @@ public enum Capability {
             "providers.carry/3",
             "providers.carry/12",
             "providers.carry/13",
+            "providers.carry/14",
             "providers.carry/4",
             "providers.carry/2",
             "project.scope/1",

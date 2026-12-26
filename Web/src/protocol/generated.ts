@@ -15792,9 +15792,10 @@ export interface ProviderCarry {
    * agent, then check SSH and install over coder ssh. aws_instances, aws_status and aws_power
    * (#9951) require providers.carry/12: a guided AWS EC2 provider's page of tagged instances, its
    * linked instances read by their IDs, and one Start or Stop after a read and a dry run, their
-   * arguments in `options`.
+   * arguments in `options`. gcp_setup (#9934) requires providers.carry/14: a gcp-compute-api VM's
+   * set-up and its port 22 check, `options` {name, zone}.
    */
-  call: "check" | "list" | "start" | "stop" | "options" | "create" | "delete" | "joinMarker" | "groups_list" | "group_members" | "group_history" | "image" | "coder_options" | "coder_create" | "coder_lookup" | "coder_ready" | "coder_install" | "aws_instances" | "aws_status" | "aws_power";
+  call: "check" | "list" | "start" | "stop" | "options" | "create" | "delete" | "joinMarker" | "groups_list" | "group_members" | "group_history" | "image" | "coder_options" | "coder_create" | "coder_lookup" | "coder_ready" | "coder_install" | "aws_instances" | "aws_status" | "aws_power" | "gcp_setup";
   /** The provider group ID for group_members and group_history. */
   workspace?: string;
   name?: string;

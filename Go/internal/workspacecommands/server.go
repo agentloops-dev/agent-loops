@@ -220,7 +220,12 @@ func NewServer(config Config, timing Timing, run Runner, version string) *Server
 				Description: "One page of the active projects the connection can see, at most 200 in all (#9933). Beyond them, type the project's ID.",
 				Properties:  []Property{{Name: "cursor", Kind: "string", MaxLength: 512, Description: "The last page's next."}}, Annotations: readOnly},
 			Tool{Name: "gcp_check", Title: "Check the Google Cloud project",
-				Description: "Whether the provider's project can be used, and what an admin must do when it cannot (#9933).", Annotations: readOnly})
+				Description: "Whether the provider's project can be used, and what an admin must do when it cannot (#9933).", Annotations: readOnly},
+			Tool{Name: "gcp_setup", Title: "Read a Compute Engine VM's set-up",
+				Description: "The set-up of this provider's VM now (#9934): asked, starting, running or gone, and the port 22 check from this machine, with the admin's firewall command when it is closed.",
+				Properties: []Property{{Name: "name", Kind: "string", MaxLength: 63, Description: "The VM's name."},
+					{Name: "zone", Kind: "string", MaxLength: 63, Description: "Its zone; found from the list when left out."}},
+				Required: []string{"name"}, Annotations: readOnly})
 	}
 	return &Server{Provider: &Provider{Config: config, Timing: timing, Run: run}, Version: version, tools: tools}
 }
@@ -326,6 +331,10 @@ func (s *Server) call(tool *Tool, arguments any) (any, error) {
 		result, err = p.Config.google.projects(p, cursor)
 	case "gcp_check":
 		result, err = p.Config.google.check(p)
+	case "gcp_setup":
+		name, _ := args["name"].(string)
+		zone, _ := args["zone"].(string)
+		result, err = p.Config.google.setup(p, name, zone)
 	case "workspace_join_marker":
 		marker, _ := args["marker"].(string)
 		remove, _ := args["remove"].(bool)

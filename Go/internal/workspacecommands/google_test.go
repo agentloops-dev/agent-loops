@@ -51,6 +51,11 @@ type fakeGoogle struct {
 	unavailable  int
 	requestIDs   []string
 	projectsAuth string
+	// The set-up after the insert (#9934): each VM's metadata items, its network interface's
+	// address (none for no external address), and the restarts asked.
+	metadataOf map[string][]any
+	noAddress  map[string]bool
+	restarts   []string
 }
 
 func (f *fakeGoogle) serve(t *testing.T) *httptest.Server {
@@ -558,6 +563,7 @@ func (f *fakeGoogle) compute(w http.ResponseWriter, r *http.Request, body []byte
 		name := strings.TrimPrefix(rest, "/")
 		switch {
 		case r.Method == http.MethodPost && strings.HasSuffix(name, "/start"):
+			f.restarts = append(f.restarts, name)
 			f.states[strings.TrimSuffix(name, "/start")] = "RUNNING"
 			fmt.Fprint(w, `{"kind":"compute#operation","status":"RUNNING"}`)
 		case r.Method == http.MethodPost && strings.HasSuffix(name, "/stop"):
@@ -565,6 +571,19 @@ func (f *fakeGoogle) compute(w http.ResponseWriter, r *http.Request, body []byte
 			fmt.Fprint(w, `{"kind":"compute#operation","status":"RUNNING"}`)
 		case r.Method == http.MethodPost && name == "":
 			f.insert(w, r, zone, body)
+		case r.Method == http.MethodPost && strings.HasSuffix(name, "/setMetadata"):
+			var given struct{ Items []any }
+			_ = json.Unmarshal(body, &given)
+			if f.metadataOf == nil {
+				f.metadataOf = map[string][]any{}
+			}
+			f.metadataOf[strings.TrimSuffix(name, "/setMetadata")] = given.Items
+			fmt.Fprint(w, `{"kind":"compute#operation","name":"op-2","status":"RUNNING"}`)
+		case r.Method == http.MethodPost && (strings.HasSuffix(name, "/reset") || strings.HasSuffix(name, "/resume")):
+			f.restarts = append(f.restarts, name)
+			fmt.Fprint(w, `{"kind":"compute#operation","name":"op-3","status":"RUNNING"}`)
+		case r.Method == http.MethodGet && name != "" && !strings.Contains(name, "/"):
+			f.instanceAt(w, zone, name)
 		case r.Method == http.MethodDelete:
 			delete(f.states, name)
 			fmt.Fprint(w, `{"kind":"compute#operation"}`)
@@ -666,4 +685,26 @@ func (f *fakeGoogle) aggregated(w http.ResponseWriter) {
 		out["items"] = scopes
 	}
 	_ = json.NewEncoder(w).Encode(out)
+}
+
+// instanceAt is instances.get: a VM of the fake's, labelled, or a foreign one, or a 404. f.mu
+// is held.
+func (f *fakeGoogle) instanceAt(w http.ResponseWriter, zone, name string) {
+	state, ours := f.states[name]
+	if !ours && !f.foreign[name] || ours && f.zoneOf(name) != zone {
+		w.WriteHeader(http.StatusNotFound)
+		fmt.Fprint(w, `{"error":{"code":404,"message":"The resource was not found"}}`)
+		return
+	}
+	item := map[string]any{"name": name, "status": state, "labels": map[string]any{}}
+	if ours {
+		item["labels"] = map[string]any{"agents": ""}
+	}
+	nic := map[string]any{"network": "https://www.googleapis.com/compute/v1/projects/p/global/networks/default"}
+	if state == "RUNNING" && !f.noAddress[name] {
+		nic["accessConfigs"] = []any{map[string]any{"natIP": "203.0.113.20"}}
+	}
+	item["networkInterfaces"] = []any{nic}
+	item["metadata"] = map[string]any{"fingerprint": "fp-1", "items": f.metadataOf[name]}
+	_ = json.NewEncoder(w).Encode(item)
 }
