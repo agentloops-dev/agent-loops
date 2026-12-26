@@ -314,3 +314,32 @@ func TestAFileTheAppNoLongerKeepsWaitsForNothing(t *testing.T) {
 		t.Fatalf("%+v", s.GuardedChanges)
 	}
 }
+
+// A change waiting in a folder that is gone (a deleted worktree) goes when the records are read:
+// it can be neither kept nor undone, so no row waits on it for ever (#10512).
+func TestAChangeWaitingInAGoneFolderIsDropped(t *testing.T) {
+	t.Parallel()
+
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := folder(t, c, 1)
+	gone := store.FolderURL(filepath.Join(t.TempDir(), "deleted-worktree"))
+	pending := func() *guardedPending {
+		return &guardedPending{ChangedByIDs: []wire.UUID{}, ChangedBy: []string{"Tidy"}}
+	}
+	recs := guardedRecords{States: []guardedState{
+		{Folder: gone, Path: ".agents/pins.json", Pending: pending()},
+		{Folder: store.FolderURL(dir), Path: ".agents/pins.json", Pending: pending()},
+	}}
+	b, _ := json.Marshal(recs)
+	must(t, os.WriteFile(d.guardedFile(), b, 0o644)) //nolint:gosec // G306: the mode this file always had; only its error is new
+	d.guardedMu.Lock()
+	d.guarded = nil
+	d.guardedMu.Unlock()
+	if s, _ := d.summaryFor(dir); len(s.GuardedChanges) != 1 {
+		t.Fatalf("%+v", s.GuardedChanges)
+	}
+	if got := d.guardedFileChanges(store.FolderPath(gone)); len(got) != 0 {
+		t.Fatalf("%+v", got)
+	}
+}

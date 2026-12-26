@@ -146,14 +146,17 @@ export function withKept(agents: readonly Agent[], kept: Agent | undefined): Age
 /**
  * What waits for an OK across the folders named, each with its folder (#773), as
  * `SidebarSmartRow.approvals`: only Needs You lists them, after its sessions, oldest waiting first
- * (one with no time first of all). A session's archive request is its own row, not one of these. A
+ * (one with no time first of all). A session's archive request is its own row, not one of these, and
+ * what an archived session asked (`archived`, its ids) is not listed at all (#10512). A
  * search matches the title, the kind and the grey line.
  */
 export function smartApprovals<P>(folders: readonly { folder: P; approvals?: readonly Approval[] | undefined }[],
-  query = ""): { folder: P; approval: Approval }[] {
+  query = "", archived: ReadonlySet<string> = new Set()): { folder: P; approval: Approval }[] {
   const words = query.trim().toLowerCase();
   return folders.flatMap(({ folder, approvals }) => (approvals ?? [])
     .filter((a) => !isSessionApproval(a)
+      // An archived session needs nothing (#10512), as SidebarSmartRow.ownApprovals.
+      && !(a.agentID !== undefined && archived.has(a.agentID))
       && (!words || `${a.title} ${kindWords[a.kind]} ${a.line}`.toLowerCase().includes(words)))
     .map((approval) => ({ folder, approval })))
     .sort((a, b) => sinceOf(a.approval) - sinceOf(b.approval));

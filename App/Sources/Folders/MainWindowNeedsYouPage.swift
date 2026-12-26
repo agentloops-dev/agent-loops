@@ -33,7 +33,7 @@ extension AppModel {
         }
         let folders = Set(AllProjectsSidebar.folders(groups))
         for key in AllProjectsSidebar.folders(groups) {
-            for approval in work.folder(key)?.approvals ?? [] {
+            for approval in SidebarSmartRow.waiting(in: work, key) {
                 asks.append(NeedsYouAsk(row: row(approval, in: key), source: .approval(approval, key), agent: approval.agentID))
             }
         }

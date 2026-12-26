@@ -107,9 +107,16 @@ func (d *Daemon) guardedRecs() *guardedRecords {
 		// kept or undone, so its record goes (#2680).
 		kept := d.guarded.States[:0]
 		for _, s := range d.guarded.States {
-			if _, ok := guardedFiles[s.Path]; ok {
-				kept = append(kept, s)
+			if _, ok := guardedFiles[s.Path]; !ok {
+				continue
 			}
+			// A change waiting in a folder that is gone (a deleted worktree) can be neither
+			// kept nor undone, so its record goes and no row waits on it for ever (#10512).
+			if s.Pending != nil && !isDir(store.FolderPath(s.Folder)) {
+				log.Printf("guarded-files.json: dropped the change waiting in %s, which is gone: %s", s.Folder, s.Path)
+				continue
+			}
+			kept = append(kept, s)
 		}
 		d.guarded.States = kept
 	}
