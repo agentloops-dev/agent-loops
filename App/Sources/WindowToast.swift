@@ -52,11 +52,18 @@ enum WindowToast: Identifiable, Equatable {
 /// (`ToastLiftKey`). The toast is held here, as the alert was (#101): a reconnect that clears
 /// the model's problem does not take a failure away before the person has read it.
 struct WindowToasts: ViewModifier {
+    /// Off in a project window (#10523): only the main window draws the model's toast.
+    var isShown = true
     @Environment(AppModel.self) private var model
     @State private var toast: WindowToast?
     @State private var lift: CGFloat = 0
 
+    @ViewBuilder
     func body(content: Content) -> some View {
+        if isShown { toasts(content) } else { content }
+    }
+
+    private func toasts(_ content: Content) -> some View {
         content
             .onPreferenceChange(ToastLiftKey.self) { lift = $0 }
             .overlay(alignment: .bottom) {

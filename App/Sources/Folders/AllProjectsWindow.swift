@@ -187,6 +187,10 @@ struct AllProjectsWindow: View {
         } detail: {
             detail
                 .columnFloor()
+                // The window's toasts (#10523): errors and Undo after Archive, at the foot of the
+                // detail column. The main window only: the model holds one toast, and a project
+                // window drawing it too would show it twice.
+                .modifier(WindowToasts(isShown: locked == nil))
         }
         .paperGround()
         // Go ▸ Open File… (⌘P, #415) and the command menu (⌘K, #4787), over the window.
