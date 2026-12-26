@@ -203,6 +203,7 @@ export function noCreate(access: CoderCreateAccess): string | undefined {
     case "quota": return undefined;
     case "no_organization": return "Your Coder account is in no organization, so it cannot make workspaces.";
     case "too_many_templates": return "Your organization has over 500 templates. Make the workspace in Coder, then choose it here.";
+    case "templates_unread": return "Coder did not say which templates you may use, so they are not shown. Try again, or make the workspace in Coder, then choose it here.";
     default: return "Your connection cannot make workspaces. Its key has no coder:workspaces.create, or your organization lets you use no template.";
   }
 }
