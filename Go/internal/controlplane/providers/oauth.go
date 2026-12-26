@@ -34,7 +34,10 @@ type oauthStarted struct {
 	deployment string
 	// commands are a new gcp-compute-api provider's (#9935): its project and zone.
 	commands map[string]any
-	until    time.Time
+	// device is a device flow's (#9739): finish waits for the code, and a pending finish
+	// puts the state back.
+	device bool
+	until  time.Time
 }
 
 type oauthStarts struct {
@@ -69,7 +72,11 @@ func (o *oauthStarts) take(state string) (oauthStarted, bool) {
 
 // oauthFlows are the presets that connect with OAuth, by preset.
 var oauthFlows = map[string]*provideroauth.Flow{"digitalocean-api": provideroauth.DigitalOcean(),
-	GooglePreset: provideroauth.Google()}
+	GooglePreset: provideroauth.Google(), provideroauth.CodespacesPreset: provideroauth.GitHub()}
+
+// deviceWait is how long one providers/oauthFinish of a device flow waits on its carrier for
+// the person to type the code (#9739) before it answers pending: under a client's patience.
+const deviceWait = 50 * time.Second
 
 func coded(code, words string) *ProviderFailure { return &ProviderFailure{Words: words, Code: code} }
 
@@ -84,6 +91,10 @@ func (p *Providers) oauthStart(request wire.ProviderOAuthStart, caller Caller) (
 	flow := oauthFlows[preset]
 	if flow == nil {
 		return wire.ProviderOAuthStarted{}, invalid("%s can't be connected with a sign-in: give its token instead.", preset)
+	}
+	device := flow.Device != nil
+	if f := deref(request.Flow); f != "" && (f == "device") != device {
+		return wire.ProviderOAuthStarted{}, invalid("%s can't be connected with the %s flow.", flow.Name, f)
 	}
 	var before *ProviderRecord
 	provider := ""
@@ -109,7 +120,11 @@ func (p *Providers) oauthStart(request wire.ProviderOAuthStart, caller Caller) (
 			return wire.ProviderOAuthStarted{}, err
 		}
 	}
-	if !p.router.HostCan(machine, wire.CapProvidersCarry3) {
+	needs := wire.CapProvidersCarry3
+	if device {
+		needs = wire.CapProvidersCarry16
+	}
+	if !p.router.HostCan(machine, needs) {
 		return wire.ProviderOAuthStarted{}, invalid("%s can’t keep a %s connection: update Dragon Rider on it first, or give a token.",
 			p.hostName(machine), flow.Name)
 	}
@@ -125,10 +140,21 @@ func (p *Providers) oauthStart(request wire.ProviderOAuthStart, caller Caller) (
 	if json.Unmarshal(raw, &started) != nil || deref(started.URL) == "" || deref(started.State) == "" {
 		return wire.ProviderOAuthStarted{}, providerFailure("%s answered with something this control plane can’t read.", p.hostName(machine))
 	}
+	until := time.Now().Add(oauthLife)
+	if device && started.ExpiresAt != nil && started.ExpiresAt.Time().Before(until) {
+		until = started.ExpiresAt.Time()
+	}
 	p.oauth.put(*started.State, &oauthStarted{machine: machine, person: caller.Person, preset: preset, provider: provider,
-		commands: commands, until: time.Now().Add(oauthLife)})
-	return wire.ProviderOAuthStarted{URL: *started.URL, State: *started.State, Machine: wire.MachineRef(machine),
-		MachineName: optional(p.hostName(machine))}, nil
+		commands: commands, device: device, until: until})
+	out := wire.ProviderOAuthStarted{URL: *started.URL, State: *started.State, Machine: wire.MachineRef(machine),
+		MachineName: optional(p.hostName(machine))}
+	if device {
+		if deref(started.UserCode) == "" {
+			return wire.ProviderOAuthStarted{}, providerFailure("%s gave no code to type.", p.hostName(machine))
+		}
+		out.UserCode, out.ExpiresAt, out.Interval = started.UserCode, dateOf(until), started.Interval
+	}
+	return out, nil
 }
 
 // oauthFinish is providers/oauthFinish: the machine the state is for spends the code and
@@ -174,10 +200,17 @@ func (p *Providers) oauthFinish(request wire.ProviderOAuthFinish, caller Caller)
 		return ProviderSummary{}, err
 	}
 	pid := wire.ProviderID(id)
-	raw, err := Ask(p.router, started.machine, p.hostName(started.machine), wire.CallProvidersOauth.Name,
-		wire.ProviderOAuthCarry{Op: "finish", Preset: started.preset, Provider: &pid, State: &state,
-			Code: request.Code, Error: request.Error}, 3*time.Minute)
+	ask := wire.ProviderOAuthCarry{Op: "finish", Preset: started.preset, Provider: &pid, State: &state,
+		Code: request.Code, Error: request.Error}
+	if started.device {
+		ask.Code, ask.Error, ask.Wait = nil, nil, new(int64(deviceWait/time.Second))
+	}
+	raw, err := Ask(p.router, started.machine, p.hostName(started.machine), wire.CallProvidersOauth.Name, ask, 3*time.Minute)
 	if err != nil {
+		if started.device && failureCode(err) == provideroauth.Pending {
+			// Not typed yet: the same state finishes it on the next call, until the code ends.
+			p.oauth.put(state, &started)
+		}
 		return ProviderSummary{}, err
 	}
 	var connected wire.ProviderOAuthCarried
@@ -188,12 +221,21 @@ func (p *Providers) oauthFinish(request wire.ProviderOAuthFinish, caller Caller)
 	request2.Machine = &m
 	summary, err := p.saveConnected(request2, updating, caller, &connectedSave{id: id, machine: started.machine,
 		names: connected.SecretNames, credential: &Credential{Method: CredentialOAuth, Account: deref(connected.Account),
-			Team: deref(connected.Team), State: StateConnected, CheckedAt: new(records.Now())}})
+			Team: deref(connected.Team), State: connectedState(&connected), CheckedAt: new(records.Now())}})
 	if err != nil && !updating {
 		// Its machine kept tokens for a provider that was not added: revoked and forgotten.
 		p.forget(&ProviderRecord{ID: id, Machine: &started.machine})
 	}
 	return summary, err
+}
+
+// connectedState is a finished connection's state: not_installed when a GitHub App's
+// carrier found no installation for the person (#9739), else connected.
+func connectedState(c *wire.ProviderOAuthCarried) string {
+	if c.Installed != nil && !*c.Installed {
+		return StateNotInstalled
+	}
+	return StateConnected
 }
 
 // summaryOAuth is a summary's oauth: disconnected when its last list was refused.

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"slices"
 	"sort"
@@ -1211,10 +1210,10 @@ func (m *Methods) visibleMachineFacts(ctx context.Context, from Caller, project 
 		h := &machines[i]
 		// A machine with only the control role is shown to admins only (#6609).
 		if (h.ControlOnly() && admin) || (!h.ControlOnly() && m.owns(from, h.ID)) {
-			if held.contains(h) {
-				continue
-			}
-			if _, ok := inProject[h.ID]; project != nil && !ok {
+			// A pool's machine is listed as its pool's (#10625), and in the window of a
+			// project the pool is for, before it has the project's folders.
+			pool := held.of(h)
+			if _, ok := inProject[h.ID]; project != nil && !ok && (pool == nil || !slices.Contains(pool.projects, *project)) {
 				continue
 			}
 			groupID := deref(h.Group)
@@ -1223,7 +1222,11 @@ func (m *Methods) visibleMachineFacts(ctx context.Context, from Caller, project 
 				name = m.machineGroupLabel(h)
 				groupNames[groupID] = name
 			}
-			rows = append(rows, m.machineFactsOf(h, name))
+			facts := m.machineFactsOf(h, name)
+			if pool != nil {
+				facts.pool = &pool.pool
+			}
+			rows = append(rows, facts)
 		}
 	}
 	return rows, nil
@@ -1677,7 +1680,6 @@ var startsWork = methodSet(
 	"backups/upload",
 	"links/check",
 	"machine/offerSecret",
-	"machine/pairWebPage",
 	"workflows/claimRun",
 	"workflows/trigger",
 )
@@ -1717,8 +1719,6 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 	case "machine/orgRoutesAgain":
 		m.s.orgRoutesAgain(host)
 		return map[string]any{}, nil
-	case wire.CallMachinePairWebPage.Name:
-		return m.pairWebPage(ctx, host)
 	case "machine/lockAdd", "machine/lockAgain", "machine/lockJoin", "machine/lockJoinReveal":
 		return m.hostLockMethod(ctx, host, method, params)
 	case wire.CallMachineSecretKey.Name, wire.CallMachineSecretRelease.Name:
@@ -2250,31 +2250,6 @@ func readJoinFile(file string) *MachineJoinStatus {
 	return &MachineJoinStatus{Member: read.Status.Member, Connected: read.Status.Connected, Problem: read.Status.Problem,
 		At: dateOf(read.Status.At)}
 }
-
-// pairWebPage is a one-time browser code for the agent browser that host's agentsd launched
-// (#4214), as the web page's address with #code=, so an agent can use the web page with no
-// person. Only the machine on this control plane's own Mac may ask, while the page is
-// served: its browser is the one that reaches localhost. The code is the machine's
-// person's, as a code from Open in Browser is, and like any browser code it pairs only
-// from the page.
-func (m *Methods) pairWebPage(ctx context.Context, host string) (*wire.WebPagePairing, error) {
-	settings, record := m.records.Settings(), m.records.Host(host)
-	if m.s.cfg.Hosted || settings == nil || record == nil || record.MachineID == nil || *record.MachineID != settings.MachineID {
-		return nil, fail(notSupported, "Only the machine this control plane runs on pairs its browser with the web page.")
-	}
-	port := m.s.WebPort()
-	if port == 0 {
-		return nil, fail(notSupported, "This control plane serves no web page: turn on Serve Agents to browsers on this Mac in Settings ▸ Control plane.")
-	}
-	shown, err := m.s.codes.Issue(withCodeOwner(ctx, m.s.ownerOf(host)), false, true, webPageCodeLifetime)
-	if err != nil {
-		return nil, err
-	}
-	return &wire.WebPagePairing{URL: web.OriginFor(port) + "/#code=" + url.QueryEscape(shown.Text)}, nil
-}
-
-// webPageCodeLifetime is how long pairWebPage's code works: the agent browser opens it at once.
-const webPageCodeLifetime = 2 * time.Minute
 
 func (m *Methods) hostPlatformConnection(ctx context.Context, host, method string, params json.RawMessage) (any, error) {
 	switch method {

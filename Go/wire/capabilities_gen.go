@@ -160,7 +160,6 @@ const CapHostUserSettings1 = "host.user-settings/1"
 const CapHostUserSettings2 = "host.user-settings/2"
 const CapHostUserSettings3 = "host.user-settings/3"
 const CapHostUserSettings4 = "host.user-settings/4"
-const CapHostWebPairing1 = "host.web-pairing/1"
 const CapHostWire1 = "host.wire/1"
 const CapHostsJoin1 = "hosts.join/1"
 const CapImageHosts1 = "image-hosts/1"
@@ -246,6 +245,8 @@ const CapProvidersCarry11 = "providers.carry/11"
 const CapProvidersCarry12 = "providers.carry/12"
 const CapProvidersCarry13 = "providers.carry/13"
 const CapProvidersCarry14 = "providers.carry/14"
+const CapProvidersCarry15 = "providers.carry/15"
+const CapProvidersCarry16 = "providers.carry/16"
 const CapProvidersCarry2 = "providers.carry/2"
 const CapProvidersCarry3 = "providers.carry/3"
 const CapProvidersCarry4 = "providers.carry/4"
@@ -256,8 +257,10 @@ const CapProvidersCarry8 = "providers.carry/8"
 const CapProvidersCarry9 = "providers.carry/9"
 const CapProvidersCoder1 = "providers.coder/1"
 const CapProvidersCoder2 = "providers.coder/2"
+const CapProvidersCodespaces1 = "providers.codespaces/1"
 const CapProvidersGoogle1 = "providers.google/1"
 const CapProvidersGoogle2 = "providers.google/2"
+const CapProvidersGoogle3 = "providers.google/3"
 const CapProvidersOauth1 = "providers.oauth/1"
 const CapProvidersOauth2 = "providers.oauth/2"
 const CapProvidersProjects1 = "providers.projects/1"
@@ -637,7 +640,7 @@ var HostCapabilities = pairs([][2]string{
 	{"processes/list", "processes/1"},
 	{"projects/leaderUserCall", "projects.user-connector-calls/1"},
 	{"providers/aws", "providers.carry/11"},
-	{"providers/carry", "providers.carry/14"},
+	{"providers/carry", "providers.carry/15"},
 	{"providers/forget", "providers.carry/1"},
 	{"providers/keepSecrets", "providers.carry/1"},
 	{"providers/oauth", "providers.carry/8"},
@@ -1037,7 +1040,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"machine/orgRouteCheck", "host.org-routes/2"},
 	{"machine/orgRoutesAgain", "host.org-routes/2"},
 	{"machine/orgRoutesApplied", "host.org-routes/2"},
-	{"machine/pairWebPage", "host.web-pairing/1"},
 	{"machine/policyApplied", "host.policy/1"},
 	{"machine/secretClients", "machine.agent-secrets/1"},
 	{"machine/secretKey", "host.secret-release/1"},
@@ -1383,6 +1385,8 @@ var DeclaredCapabilities = map[string][]string{
 		"machines.setup-step-retry/1",
 		"machine-images/1",
 		"providers.projects/1",
+		"providers.codespaces/1",
+		"providers.google/3",
 		"providers.google/2",
 		"providers.google/1",
 		"machine.setup-attempt/1",
@@ -1427,6 +1431,8 @@ var DeclaredCapabilities = map[string][]string{
 		"providers.carry/3",
 		"providers.carry/12",
 		"providers.carry/13",
+		"providers.carry/16",
+		"providers.carry/15",
 		"providers.carry/14",
 		"providers.carry/4",
 		"providers.carry/2",

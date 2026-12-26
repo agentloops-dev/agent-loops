@@ -137,7 +137,7 @@ struct AgentsCommands: Commands {
 
     /// The sidebar's pages, in its order (#10019): ⌘1 to ⌘8, Needs you first (#10430).
     private var pages: [(title: String, item: SidebarItem)] {
-        [(MainWindowNeedsYou.title, .needsYouPage), (MessagesList.title, .messages), (MainWindowWork.title, .work(.next)),
+        [(MainWindowNeedsYou.title, .needsYouPage), (MessagesList.title, .messages), (MainWindowWork.title, .work(.issue)),
          (MainWindowConnectors.title, .projectConnectorsStatus), (MainWindowWorkflows.title, .allWorkflows),
          ("Machines", .allMachines), (MainWindowReports.title, .spending), (MainWindowArtifactsPage.title, .allArtifacts)]
     }
@@ -258,9 +258,6 @@ struct AgentsCommands: Commands {
             // Settings ▸ You ▸ Accounts (#5258, #10025).
             Button("Accounts") { model.showAccounts(); openSettings() }
                 .disabled(ControlConfig.endpoint == nil)
-            // Agents as a web page on this Mac, found from here (#109).
-            Button("Open in browser") { openInBrowser() }
-                .disabled(model.controlPlaneHosts == nil)
             Divider()
             // A menu item rather than a shortcut on the button. The button only
             // exists while you are scrolled away from the end, which is precisely
@@ -429,21 +426,6 @@ struct AgentsCommands: Commands {
 
     // MARK: File
 
-    /// The page in the default browser, paired in the same step the first time; or why not,
-    /// in an alert, rather than a page that isn't there.
-    private func openInBrowser() {
-        guard let control = ControlConfig.endpoint.flatMap({ ControlSettingsModel(endpoint: $0) }) else { return }
-        Task {
-            let why = await control.openInBrowser()
-            control.stop()
-            guard let why else { return }
-            let alert = NSAlert()
-            alert.messageText = "Dragon Rider cannot open in a browser"
-            alert.informativeText = why
-            alert.runModal()
-        }
-    }
-
     /// File ▸ Add Folder…: in a project window (#8736), into that project with no picker, which
     /// the window does; else the panel with its Project picker (#2671).
     private func addFolder() {
@@ -535,8 +517,8 @@ struct AgentsCommands: Commands {
         Task { await work(agent) }
     }
 
-    /// Session ▸ Rename…: the title's field in the key window's toolbar, and only that
-    /// window's (#1452): a session's own, a main window's or a project window's.
+    /// Session ▸ Rename…: the title's field in a sheet over the key window's chat (#1452,
+    /// #10623): a session's own, a main window's or a project window's.
     private func rename() {
         guard let agent = sessionAgent, agent.state != .archived else { return }
         model.renaming = Renaming(id: agent.id, place: .ownWindow)

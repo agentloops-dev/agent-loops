@@ -63,21 +63,6 @@ extension AppModel {
         show(pick, inProjectOf: key)
     }
 
-    /// Another project's Work item (#8763): its project's window, on Work at the item's list. False
-    /// with the window's action not known yet.
-    @discardableResult
-    func showWork(_ place: WorkPlace, inProjectOf key: FolderKey) -> Bool {
-        guard let openProjectWindow else { return false }
-        let project = projectWindowKey(of: key)
-        if let window = projectWindows[project] {
-            window.showWork(place)
-        } else {
-            projectWindowWork[project] = place
-        }
-        openProjectWindow(project)
-        return true
-    }
-
     /// The main window, at `pick` when given (#8735): where a machine's or an account's
     /// notification opens. False with the window's action not known yet.
     @discardableResult

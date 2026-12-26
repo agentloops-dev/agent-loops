@@ -155,7 +155,7 @@ struct WaitCard: View {
 }
 
 /// One line for a wait (#10516): the waiting mark, "Waiting for “Fix login” to finish" in bold
-/// and "for 1h30m" quiet. No border, bar, events or buttons; a message ends the wait.
+/// and "for up to 1h30m" quiet. No border, bar, events or buttons; a message ends the wait.
 struct WaitLine: View {
     let what: String
     /// Seconds to the deadline; nil with none.
@@ -168,13 +168,13 @@ struct WaitLine: View {
         let time = what.hasPrefix("until ") ? nil : WaitStatus.timeLeft(left)
         let words = WaitStatus.oneLine(what: what)
         // One line that opens to all of it on a click (#10536), at the size of the messages.
-        NowOpening(help: words + (time.map { " for \($0)" } ?? "")) { isOpen in
+        NowOpening(help: words + (time.map { " for up to \($0)" } ?? "")) { isOpen in
             HStack(alignment: isOpen ? .top : .center, spacing: 8) {
                 WaitingBeacon(size: 14, kind: kind ?? .agents)
                     .frame(width: 18)
                     .padding(.top, isOpen ? 3 : 0)
                     .accessibilityHidden(true)
-                Text("\(Text(words).fontWeight(.semibold).foregroundStyle(Paper.ink))\(Text(time.map { " for \($0)" } ?? "").foregroundStyle(.secondary))")
+                Text("\(Text(words).fontWeight(.semibold).foregroundStyle(Paper.ink))\(Text(time.map { " for up to \($0)" } ?? "").foregroundStyle(.secondary))")
                     .appText(sharpened ? .reading : .supporting)
                     .lineLimit(isOpen ? nil : 1)
                     .truncationMode(.tail)

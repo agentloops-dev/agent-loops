@@ -40,7 +40,6 @@ extension RemoteModel {
 extension WorkSectionList.Row {
     var workTitle: String {
         switch self {
-        case .list(.next): "Next"
         case .list(let kind): kind.title
         case .messages: "Messages"
         case .docs: "Docs"

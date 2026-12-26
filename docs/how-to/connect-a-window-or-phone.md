@@ -1,7 +1,7 @@
 ---
 diataxis: how-to
 devices: [mac, iphone, ipad]
-description: Pair a window on another Mac, an iPhone or iPad, or a browser on this Mac with your control plane, connect this Mac to another control plane, and forget a client.
+description: Pair a window on another Mac or an iPhone or iPad with your control plane, connect this Mac to another control plane, and forget a client.
 ---
 
 # Connect a window or phone
@@ -37,8 +37,8 @@ together.
 5. The sheet says what happens next. Click **Connect**.
 
    The window is paired, and that Mac is a machine of your control plane. The window lists
-   the folders on every host. The control plane on that Mac stops. Its iPhone, iPad and
-   browsers must pair again.
+   the folders on every host. The control plane on that Mac stops. Its iPhone and iPad must
+   pair again.
 
 A code from **Add a machine by code** is for a machine, not a window. The sheet refuses it.
 
@@ -54,7 +54,7 @@ of the one on this Mac:
    - **Use a Code…**, with a Mac code from **Settings ▸ Clients ▸ Pair a Client…** on the control
      plane that you run. Paste it and click **Next**.
 3. The sheet says what happens: this Mac's agents report to the other control plane, your
-   sessions stay on this Mac, your iPhone, iPad and browsers must pair again, and the
+   sessions stay on this Mac, your iPhone and iPad must pair again, and the
    control plane on this Mac stops. Click **Connect**.
 
    The window and this Mac's host join the other control plane together. You sign in or
@@ -82,19 +82,6 @@ item opens the same sheet, with **iPhone or iPad** chosen.
 An iPhone or iPad whose Dragon Rider predates the control plane can't read these codes. It says
 **That isn't a pairing code from Dragon Rider on your Mac.** Install the current Dragon Rider on it
 first.
-
-### Connect a browser on this Mac
-
-1. In a paired window, open **Settings ▸ Control plane**, and click **Show** beside
-   **Clients**.
-2. Click **Pair a Client…**, choose **Browser**, then click **Copy**.
-3. In Safari or Chrome on the Mac that runs Dragon Rider, open **http://localhost:8792**,
-   paste the code, and click **Connect**.
-
-Only a browser on that Mac can use the code, and a code for an iPhone, an iPad or a Mac does
-not pair a browser. A change of the choice in **Pair a Client…** makes a new code. **Open in Browser** in the Dragon Rider menu bar item
-pairs the default browser with no code. See
-[Use Dragon Rider in a browser](use-agents-in-a-browser.md) for what the page can do.
 
 ### Forget a window or device
 
@@ -130,5 +117,4 @@ that runs the control plane: its window pairs itself again.
 
 - [Sign in with Google, Apple or GitHub](sign-in-with-google-apple-or-github.md): pair with no code.
 - [The control plane](../explanation/control-plane.md).
-- [Use Dragon Rider in a browser](use-agents-in-a-browser.md).
 - [Answer a question or a permission request](answer-a-question.md).

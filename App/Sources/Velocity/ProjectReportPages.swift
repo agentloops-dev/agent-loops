@@ -1,10 +1,12 @@
 import AgentsKitCore
 import SwiftUI
 
-// Velocity, Cycle time and Achievements in a project's window (#8773, epic #8769; the #8588
-// wireframes): only the window's project, never every project. Each read sends the project, and
+// Velocity, Cycle time, Follow-on commits and Achievements in Reports (#8773, epic #8769; the #8588
+// wireframes): the toolbar filter's project, or All projects. Each read sends the project, and
 // the host answers with the PRs in the repos of that project's folders, so the Repo filter lists
-// only the project's repos. A click on a bar picks it (an accent outline), and the tiles show it.
+// only the project's repos; All projects sends none, and the host counts every repo. A click on a
+// bar picks it (an accent outline), and the tiles show it. The pages show the figures the web's
+// VelocityCharts, CycleTimeCharts and FollowOnCharts showed (#10650), from the same reads.
 
 /// The project a window's reports count: its name, and the id the host knows it by. A window of
 /// a folder with no project has no id, and the host answers for that folder's Mac as before.
@@ -125,6 +127,9 @@ struct ProjectVelocityPage: View {
     @Environment(AppModel.self) private var model
     let project: ReportProject
 
+    /// What the page says when the read failed (#5972).
+    static let couldNotRead = "Could not read velocity"
+
     @State private var history: VelocityHistory?
     @State private var read: Date?
     @State private var failed = false
@@ -148,7 +153,7 @@ struct ProjectVelocityPage: View {
         ReportPage(title: "Velocity",
                    scope: ProjectReports.scope(project: project.name, repos: repos.count, what: "pull requests merged"),
                    read: read, failed: failed, hasHistory: history != nil,
-                   couldNotRead: VelocityChartsSection<Int>.couldNotRead, retry: { attempt += 1 },
+                   couldNotRead: Self.couldNotRead, retry: { attempt += 1 },
                    filters: AnyView(ReportFilters(project: project, repo: $repo, repos: repos, range: $range))) {
             if let history {
                 figures(VelocityChart(history, range: range, repo: repo.isEmpty ? nil : repo))
@@ -190,6 +195,10 @@ struct ProjectVelocityPage: View {
         } else {
             BarChart(ProjectReports.series(chart), selection: $picked, format: ProjectReports.figure)
                 .reportCard()
+            ReportShares(title: "PRs by repository",
+                         rows: chart.shares.map { (name: $0.name, value: $0.merged.formatted(), count: nil) })
+                .reportCard()
+            Text(chart.revertsLine).appText(.fine).foregroundStyle(Paper.secondary)
         }
     }
 
@@ -217,6 +226,8 @@ private struct ChartReportPage<History: Sendable, Chart, Figures: View>: View {
     let load: @MainActor (AppModel, ReportProject) async -> History?
     let repositories: (History) -> [String]
     let makeChart: (History, UsageChart.Range, String?) -> Chart
+    /// What else the chart is made from, such as Cycle time's breakdown: a new one builds it again.
+    var options: AnyHashable = 0
     @ViewBuilder let figures: (Chart, Binding<String?>) -> Figures
 
     @State private var history: History?
@@ -248,6 +259,7 @@ private struct ChartReportPage<History: Sendable, Chart, Figures: View>: View {
             picked = nil
             build()
         }
+        .onChange(of: options) { build() }
         .task(id: Reading(model, project: project, attempt: attempt)) {
             let reading = Reading(model, project: project, attempt: attempt)
             guard await reading.waitForMerges(after: lastReading) else { return }
@@ -274,12 +286,18 @@ private struct ChartReportPage<History: Sendable, Chart, Figures: View>: View {
 struct ProjectCycleTimePage: View {
     let project: ReportProject
 
+    static let couldNotRead = "Could not read cycle time"
+
+    /// The shares by level or by repository, as the web's By choice (#10650).
+    @State private var breakdown: CycleTimeChart.Breakdown = .level
+
     var body: some View {
         ChartReportPage(project: project, title: "Cycle time", what: "first commit to merge",
-                        couldNotRead: CycleTimeChartsSection<Int>.couldNotRead,
+                        couldNotRead: Self.couldNotRead,
                         load: { await $0.cycleTimeHistory(project: $1.id, folders: $1.folders) },
                         repositories: CycleTimeChart.repositories(in:),
-                        makeChart: { CycleTimeChart($0, range: $1, breakdown: .level, repo: $2) }) { chart, picked in
+                        makeChart: { [breakdown] in CycleTimeChart($0, range: $1, breakdown: breakdown, repo: $2) },
+                        options: breakdown) { chart, picked in
             StatTileGrid {
                 ForEach(ProjectReports.cycleTiles(chart, picked: ProjectReports.picked(chart, picked.wrappedValue)),
                         id: \.key) { StatTile($0) }
@@ -289,6 +307,56 @@ struct ProjectCycleTimePage: View {
             } else {
                 BarChart(ProjectReports.series(chart), selection: picked, format: CycleTimeChart.words)
                     .reportCard()
+                ReportShares(title: "Median cycle time", rows: chart.shares.map {
+                    (name: $0.name, value: CycleTimeChart.words($0.value), count: ProjectReports.prs($0.count))
+                }) {
+                    Picker("By", selection: $breakdown) {
+                        ForEach(CycleTimeChart.Breakdown.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                .reportCard()
+                ForEach([chart.splitLine ?? CycleTimeChart.noSplitLine, chart.noStartLine ?? CycleTimeChart.noNoStartLine],
+                        id: \.self) { line in
+                    Text(line).appText(.fine).foregroundStyle(Paper.secondary)
+                }
+            }
+        }
+    }
+}
+
+/// A card of rows under a chart: a name, its figure, and its PRs; the web's shares (#10650).
+private struct ReportShares<Accessory: View>: View {
+    let title: String
+    let rows: [(name: String, value: String, count: String?)]
+    @ViewBuilder let accessory: () -> Accessory
+
+    init(title: String, rows: [(name: String, value: String, count: String?)],
+         @ViewBuilder accessory: @escaping () -> Accessory = { EmptyView() }) {
+        self.title = title
+        self.rows = rows
+        self.accessory = accessory
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Paper.Space.s) {
+            HStack {
+                Text(title).appText(.fine).foregroundStyle(Paper.secondary)
+                Spacer(minLength: Paper.Space.s)
+                accessory()
+            }
+            ForEach(rows, id: \.name) { row in
+                HStack(alignment: .firstTextBaseline) {
+                    Text(row.name)
+                    Spacer(minLength: Paper.Space.l)
+                    Text(row.value).monospacedDigit()
+                    if let count = row.count {
+                        Text(count).monospacedDigit().foregroundStyle(Paper.secondary)
+                    }
+                }
+                .accessibilityElement(children: .combine)
             }
         }
     }

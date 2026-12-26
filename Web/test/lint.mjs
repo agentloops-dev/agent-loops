@@ -60,6 +60,10 @@ const allowedURLs = new Set([
   // The two Console pages are template literals in awsSetup.ts; "$" + "{" keeps biome from taking them for a template here.
   "https://$" + "{region}.console.aws.amazon.com/ec2/home?region=$" + "{region}#InstanceDetails:instanceId=$" + "{instance}",
   "https://$" + "{region}.console.aws.amazon.com/ec2/home?region=$" + "{region}#Instances:",
+  // The guided Google Compute Engine set-up (#7803), as the window's GoogleSetupWords: the Google
+  // Cloud console, under which the VM's page, the Compute Engine API's page and a check's page sit.
+  // Links the person opens in a new tab, or text to copy for an admin, never fetched.
+  "https://console.cloud.google.com/",
   "https://cloud.digitalocean.com/account/api/tokens",
   "https://cloud.digitalocean.com/account/billing",
   // Repositories on github.com (#1685): where the person changes which repositories the GitHub

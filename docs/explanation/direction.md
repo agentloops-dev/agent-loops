@@ -1,6 +1,6 @@
 ---
 diataxis: explanation
-description: What Dragon Rider is for, the principles for hosting, trust and data, the three ways to run it, how one organisation's data is kept apart from another's, and where each kind of data lives and is backed up.
+description: What Dragon Rider is for, the principles for hosting, trust and data, the three ways to run it, how one account's data is kept apart from another's, and where each kind of data lives and is backed up.
 devices: [mac, iphone, ipad, server]
 ---
 
@@ -9,8 +9,7 @@ devices: [mac, iphone, ipad, server]
 Dragon Rider is agentic software delivery. Agents do the work of the whole software
 lifecycle, and a person is not necessary for each step. It has three parts: idea to epic,
 epic to merged pull request, and deployment and rollback. Many coding agents work at once on
-machines in the cloud or on your desk. You watch and answer them from a Mac, a phone or a
-browser. The tools you work with every day, such as the tracker, code review, CI and mail,
+machines in the cloud or on your desk. You watch and answer them from a Mac or a phone. The tools you work with every day, such as the tracker, code review, CI and mail,
 show in the same place.
 
 This page says where the product is going. It is the reference that milestones, specs and
@@ -22,20 +21,23 @@ same branch.
 Alex set these on 2026-11-03 (#3392, #3401, #3403). Every spec, plan and issue agrees with
 them. A change that cannot agree says why, and which principle it leaves out.
 
-- **Principle 1: Nothing relies on the Mac.** The web page is a full client and has every feature. A
-  Mac is a client, and a machine for its own local folders. It owns nothing else: no
-  control plane that others need, and no relay.
-- **Principle 2: Three shapes, one product.** Hosted at agentloops.dev is the default way in.
-  Self-hosted is for a customer who runs the control plane in their own cloud account or
-  data centre. A person on their own is a hosted account with one person, or runs a
-  control plane on their Mac as an option. Single-user use stays. Say "self-hosted", not
-  "on-prem"; use "on-premises" only as a search word beside it.
+- **Principle 1: Two clients, no web client.** The Mac and the Remote (iPhone and iPad) are
+  the clients (Alex, 2026-12-26, #10649). There is no web client. One small **sign-up page**
+  on the web is where a person signs up and signs in to a hosted account. A Mac is a
+  client, and a machine for its own local folders. It owns no control plane that others
+  need, and no relay.
+- **Principle 2: One person, one control plane.** Hosted at agentloops.dev is the default
+  way in: one person has one hosted account, or runs a control plane on their Mac. Self-hosted
+  stays only as one person running the control plane themselves, in their own cloud account
+  or on their own hardware. Say "self-hosted", not "on-prem"; use "on-premises" only as a
+  search word beside it.
 - **Principle 3: Everyone signs in. Nobody is anonymous.** A person signs in with Apple, Google or
-  GitHub. A team organisation is expected to use single sign-on (OIDC, and SAML later)
-  and SCIM. Single sign-on is free in every shape.
-- **Principle 4: Anyone can sign up, and gets an organisation of their own.** Each organisation is
-  fully isolated from the others. The hosted service is free for now.
-- **Principle 5: Customers bring their own compute, repositories, AI and policies.** They set them up
+  GitHub. There is no single sign-on, SCIM, group, bot or policy layer: the product is for
+  one person.
+- **Principle 4: Anyone can sign up, and gets an account of their own.** The account's store
+  prefix (still called "organisation" in the store) is the isolation unit: each account is
+  fully isolated from the others. It does not mean a team. The hosted service is free for now.
+- **Principle 5: Customers bring their own compute, repositories and AI.** They set them up
   themselves. The operator of the hosted service cannot do it for them, or act for them.
 - **Principle 6: The control plane holds nothing it could misuse.** It routes messages and keeps a
   directory of people, clients and machines. It holds no customer AI key and no compute
@@ -63,29 +65,26 @@ cursor with the accepted event batch.
 The one Mac app (#4224) keeps Principle 1 and leaves out parts of Principles 2 and 3. Alex
 decided this on 2026-11-09.
 
-- **Principle 1 is kept.** The control plane on a Mac is for that one person only. The web
-  page is still a full client.
+- **Principle 1 is kept.** The control plane on a Mac is for that one person only.
 - **Principle 2: Hosted is not the default way in for the Mac download.** When a person
   opens Dragon Rider on a Mac, the default is a control plane on that Mac, because Alex wants it
-  to work with nothing remote. Hosted is still the default for a person who starts in a
-  browser. The person can connect Hosted, or a self-hosted control plane, later in
+  to work with nothing remote. Hosted is still the default for a person who starts on the sign-up page. The person can connect Hosted, or a self-hosted control plane, later in
   **Settings ▸ Control plane ▸ Connect to Another…**.
 - **Principle 3: the single-user Mac shape has no sign-in.** That shape has one person, who
   owns the Mac. The person signs in when they connect Hosted or a self-hosted control plane.
 
 ## From nothing to working
 
-The path a new person takes must be short, and must need only a browser. These are its steps, in order:
+The path a new person takes must be short. These are its steps, in order:
 
-- Sign up on the web.
+- Sign up on the sign-up page.
 - Get a control plane of their own. They type no command and hold no key.
 - Connect a machine provider, such as DigitalOcean, Codespaces, Coder or Docker.
 - Pick a repository. A machine starts, clones it with a short-lived token and shows it as
   a folder.
-- Work in the web page. Add the Mac app, the phone or a desktop machine later, by signing
-  in on each.
+- Work in the Mac app or the Remote, by signing in on each.
 
-Milestone 0.8 "Start on the web" builds this path. Each step that needs a CLI, a Mac or a
+Milestone 0.8 "Start on the web" built the sign-up part of this path. Each step that needs a CLI, a Mac or a
 second screen today is a gap.
 
 ## From idea to production
@@ -106,18 +105,18 @@ The spec is `specs/3579-outer-loop/spec.md`.
 
 ## Three ways to run it
 
-The same programs make all three. Only who runs the control plane, and how many
-organisations it serves, changes.
+The same programs make all three. Only who runs the control plane changes. Each serves one
+person.
 
-| Shape | Who runs the control plane | Organisations on it | For |
+| Shape | Who runs the control plane | Accounts on it | For |
 |---|---|---|---|
-| **Hosted** (the default way in) | Us, at agentloops.dev | Many, one per account | Anyone who starts in a browser, alone or as a team |
+| **Hosted** (the default way in) | Us, at agentloops.dev | Many, one per person | Anyone who signs up on the sign-up page |
 | **Single user** | Us, at agentloops.dev: a hosted account with one person. Or, as an option, Dragon Rider on your Mac (the Mac download's default, #4224) | One, with one person | One developer on their own |
-| **Self-hosted** (on-premises, or in your own cloud account) | You, as a container on your own hosting | One | A team or a company that keeps everything in its own account |
+| **Self-hosted** (on-premises, or in your own cloud account) | You, as a container on your own hosting | One, with one person | One person who keeps everything in their own account |
 
 - In every shape, the agents run on the customer's own machines. "Hosted" means that we run
   the control plane, not the agents.
-- A person on their own is the single-user case. In a browser, they sign up at
+- A person on their own is the single-user case. They sign up at
   agentloops.dev, and their account has one person. Their Mac joins that account as a
   machine for its local folders.
 - Dragon Rider on a Mac can run a control plane for its one person. This is an option, and the
@@ -130,13 +129,12 @@ organisations it serves, changes.
 
 ## Tenancy: what belongs to what
 
-Every record and every folder belongs to one organisation and one person:
+Every record and every folder belongs to one account (the store's "organisation") and one person:
 
 ```text
-organisation           one control plane store prefix (hosted: one per account)
-└── person             signed in with Google, Apple, GitHub or the organisation's single
-    │                  sign-on; keyed by (issuer, subject)
-    ├── client         a window, phone, iPad or browser; belongs to one person
+account (organisation) one control plane store prefix (hosted: one per account)
+└── person             signed in with Google, Apple or GitHub; keyed by (issuer, subject)
+    ├── client         a window, phone or iPad; belongs to one person
     ├── machine        started by a machine provider, or registered; belongs to one person
     │                  (#1117)
     │   └── folder     a place to work on this machine
@@ -150,7 +148,7 @@ The control plane adopts an id that it does not know, so a clone joins with noth
 
 ### Glossary
 
-- **Dragon Rider:** the product: the Mac app, the Remote on iPhone and iPad, the web page
+- **Dragon Rider:** the product: the Mac app, the Remote on iPhone and iPad, the sign-up page
   and the hosts (#4925). Its internal names keep the old name "agents": the daemon
   `agentsd`, the folder `~/.agents`, the `agents` MCP server and its tools, the bundle ids,
   the data folder `~/Library/Application Support/Agents` and the program
@@ -167,29 +165,28 @@ The control plane adopts an id that it does not know, so a clone joins with noth
 - **Project:** the thing people work on. It joins folders across machines and has a
   tracker, code review, CI and reporting.
 
-- **Organisation.** The control plane's records live under one store prefix,
-  `<prefix>/v1/`. One organisation is one prefix. Nothing inside the prefix names the
-  organisation, so records do not change when many prefixes share one service.
-- **Person.** A person is in one organisation. Their user-scope settings and secrets go
+- **Account (organisation in the store).** The control plane's records live under one store prefix,
+  `<prefix>/v1/`. One account is one prefix. Nothing inside the prefix names the
+  account, so records do not change when many prefixes share one service.
+- **Person.** A person has one account. Their user-scope settings and secrets go
   with them to each of their machines.
 - **Machine.** A machine belongs to one person. The Unix account is the security boundary:
-  two people never share one account or one `agentsd`. A team build server is one person's
-  machine, or a bot's.
+  two people never share one account or one `agentsd`. A build server is one person's machine.
 - **Folder.** A folder belongs to one machine. Its settings live in the folder's
   repository, in `.agents/`, when it has a repository.
 
 ### Isolation
 
-- **Control plane data:** a store prefix for each organisation, and a control key for each
-  organisation. A hosted organisation that asks for more gets a bucket and an encryption
+- **Control plane data:** a store prefix for each account, and a control key for each
+  account. A hosted account that asks for more gets a bucket and an encryption
   key of its own. No record is read across prefixes.
 - **Machine data:** on the machine, in the owner's account. The control plane passes
   requests through, but does not keep transcripts, files or runtime sign-ins, except a
   server's backups, sealed, under its owner's prefix (#1815).
-- **Credentials:** a secret lives in the person's account on their machines, or, for an
-  organisation credential (such as a Slack app or an org model key), on the control plane,
+- **Credentials:** a secret lives in the person's account on their machines, or, for a
+  shared credential (such as a Slack app or a model key), on the control plane,
   sealed to each machine's key. A secret is never written to the store in clear text.
-  For org model keys and personal synced secrets, the customer's client seals each value
+  For model keys and personal synced secrets, the customer's client seals each value
   to the recipient's key. The control plane stores the encrypted values and has no key
   that can open them (#3397).
 
@@ -197,7 +194,7 @@ The control plane adopts an id that it does not know, so a clone joins with noth
 
 | Data | Where | System of record |
 |---|---|---|
-| People, clients, machines, codes, machine providers, policy | Control plane store: a folder or an S3 bucket | The store |
+| People, clients, machines, codes, machine providers | Control plane store: a folder or an S3 bucket | The store |
 | Agents, transcripts, usage, time | The machine's data folder | The machine |
 | Person's settings, skills, MCP servers | `~/.agents` on each machine | The machine, synced from the control plane later |
 | Secrets | `~/.agents-secrets`, the Keychain | The machine |
@@ -216,7 +213,7 @@ SQL database unless a measured need shows that the store cannot do the job.
   made from it. Keep the key in a secret manager with its own backup.
 - **Machines:** a machine is the only copy of its agents and transcripts. A cloud machine
   that is deleted takes its history with it. So a server backs up its agents and
-  transcripts to the organisation's store, under its owner, sealed, and a new machine of
+  transcripts to the account's store, under its owner, sealed, and a new machine of
   the same person can restore them (#1815). A provider's delete backs the machine up
   first. A Mac backs up to a folder (#1810).
 - **Release check:** the Review HADR workflow (#1557) checks availability, recovery and
@@ -237,14 +234,13 @@ Dragon Rider shows the tools a person works with, so that they do not leave the 
 
 ## Reports
 
-People who run an organisation must see what it used and did:
+A person must see what they used and did, on the Mac:
 
 - **Usage, cost and time** for each person, project and machine, added up on the control
   plane from what machines send. Today each machine keeps its own figures, and only the
   clients add them up.
 - **Who did what:** every action on a machine carries its person and client (T3, #996).
-- **Policy and budgets** are set on the control plane, and machines enforce them (T5,
-  #998).
+- **Policy** layers are removed (#10649): there are no organisation policies or budgets.
 
 ## Money
 
@@ -261,5 +257,5 @@ cost centres that incurred them. See [The money model](money-model.md).
 ## Milestones
 
 The milestones to 1.0 are in issue #1340. The order follows this page: the cloud way in
-first (0.8), then teams (0.9), the docs, promotion and videos (0.10), enterprises (0.11) and
-many organisations on one service (0.12).
+first (0.8), then the docs, promotion and videos (0.10). The team (0.9), enterprise (0.11) and
+many-organisations (0.12) milestones are dropped with teams and policy (#10649).

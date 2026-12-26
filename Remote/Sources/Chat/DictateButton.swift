@@ -20,7 +20,7 @@ struct DictateButton: View {
             // The microphone, blue while it listens: the waveform is voice mode's (Alex, 2026-10-29).
             Image(icon: "microphone")
                 .appText(.reading).fontWeight(.semibold)
-                .foregroundStyle(dictation.isListening ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                .foregroundStyle(dictation.isListening ? AnyShapeStyle(.tint) : AnyShapeStyle(Paper.secondary))
                 .frame(width: 22, height: 22)
                 .symbolEffect(.variableColor.iterative, isActive: dictation.isListening)
         }

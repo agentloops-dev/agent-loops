@@ -436,6 +436,10 @@ struct WireSchemaTests {
         #expect(!schema.errors(1.5, against: "TranscriptPage", at: "firstIndex").isEmpty)
     }
 
+    /// Methods the Swift clients no longer call, still in Packages/Wire until the schema change
+    /// for #10645 removes them (#10647). Once that lands this names nothing; remove it then.
+    static let goneFromSwift: Set<String> = ["autopilot/set", "autopilot/status", "autopilot/resume"]
+
     /// WebSignatures, which the web page's tests and the grants read, and the OpenRPC documents
     /// the TypeScript is made from, name the same methods going to the same place.
     @Test func webSignaturesAreTheMethodsTaggedWeb() throws {
@@ -446,7 +450,8 @@ struct WireSchemaTests {
         ] {
             for method in try Self.readMethods(file) {
                 let tags = method["tags"]?.arrayValue?.compactMap { $0["name"]?.stringValue } ?? []
-                guard tags.contains("web"), let name = method["name"]?.stringValue else { continue }
+                guard tags.contains("web"), let name = method["name"]?.stringValue,
+                      !Self.goneFromSwift.contains(name) else { continue }
                 documented[name] = method["x-notification"]?.boolValue == true ? notification : request
             }
         }

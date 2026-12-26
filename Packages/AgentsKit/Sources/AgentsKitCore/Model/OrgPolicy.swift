@@ -494,7 +494,6 @@ public enum OrgPolicyWords {
     public static let setByYou = "Set by you"
     public static let setByFolder = "Set by this folder"
     public static let none = "Your organisation sets no policy."
-    public static let editInConsole = "Edit in Console"
     /// Over the person's pass-through names (`runtime-environment.json`).
     public static let passThroughTitle = "Variables passed to it"
     /// Under the budgets on Cost, when no budget is reached and none caps a limit of the person's.
@@ -646,15 +645,6 @@ public enum OrgPolicyWords {
     /// The total helper limit, when set.
     public static func helperWords(_ h: DaemonAPI.PolicyHelpers) -> String? {
         h.mostNotArchived.map { "At most \($0) in total in a folder" }
-    }
-
-    /// Console ▸ Policy on the web page, for **Edit in Console**: on the control plane's own domain
-    /// when it serves the page there, else where this Mac serves it. Nil when it is served nowhere.
-    public static func consoleURL(_ status: DaemonAPI.ControlStatus?) -> URL? {
-        let page = status?.publicWeb ?? status?.web.flatMap { $0.served ? $0.address : nil }
-        guard let page, !page.isEmpty else { return nil }
-        let base = page.hasSuffix("/") ? String(page.dropLast()) : page
-        return URL(string: "\(base)/#/console/policy")
     }
 
     /// The running agents each machine last listed, or nil when none ever listed them.

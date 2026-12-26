@@ -1,15 +1,27 @@
 // A machine's set-up in words (#5354, epic #5353), as the window's MachineSetupWords: the header chip, the sidebar's
 // grey line and each step's line, from the control plane's record of the eight steps (`ControlMachine.setup`).
-import type { MachineSetup, MachineSetupState, MachineSetupStep } from "../protocol/generated";
+import type { MachineSetup, MachineSetupState, MachineSetupStep, MachineWarmPool } from "../protocol/generated";
 import { fromWireDate } from "../protocol/dates";
 
 export interface MachineShownStatus {
   text: string;
-  kind: "offline" | "failed" | "stuck" | "settingUp" | "online";
+  kind: "offline" | "failed" | "stuck" | "settingUp" | "online" | "pooled";
+}
+
+/** A machine a warm pool holds (#10625), as MachineSetupWords.status(pool): how it stands in its pool, never the
+ *  claim's steps (#7110). A ready one is `pooled`, not online: only a claim gives it to the person. */
+export function poolShownStatus(pool: MachineWarmPool): MachineShownStatus {
+  switch (pool.state) {
+    case "making": return { text: `Being made for warm pool ${pool.name}`, kind: "settingUp" };
+    case "setting-up": return { text: `Setting up in warm pool ${pool.name}`, kind: "settingUp" };
+    case "ready": return { text: `Ready in warm pool ${pool.name}`, kind: "pooled" };
+    default: return { text: `Set-up failed in warm pool ${pool.name}`, kind: "failed" };
+  }
 }
 
 /** The same status as MachineSetupWords.status. Use the client's live reachability. */
-export function machineShownStatus(setup: MachineSetup | undefined, online: boolean): MachineShownStatus {
+export function machineShownStatus(setup: MachineSetup | undefined, online: boolean, warmPool?: MachineWarmPool): MachineShownStatus {
+  if (warmPool) return poolShownStatus(warmPool);
   if (!online) return { text: "Offline", kind: "offline" };
   if (setup) {
     if (failedStep(setup)) return { text: setupChip(setup), kind: "failed" };

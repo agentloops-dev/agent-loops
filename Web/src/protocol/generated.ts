@@ -4832,6 +4832,12 @@ export interface ControlMachine {
    */
   setup?: MachineSetup;
   /**
+   * The warm pool that holds this machine until a claim gives it to the person (#10625): its row
+   * says the pool and how the machine stands in it, never the claim's set-up steps (#7110). Absent
+   * for a machine no pool holds.
+   */
+  warmPool?: MachineWarmPool;
+  /**
    * What it does (#6609): agents, control or both. Absent from an older control plane, which means
    * agents.
    */
@@ -12001,6 +12007,19 @@ export interface MachineVersions {
   deploys: Deploy[];
 }
 
+/** A warm pool's hold on a machine it made and has not given to anyone yet (#10625). */
+export interface MachineWarmPool {
+  /** The pool's id. */
+  pool: string;
+  /** The pool's name. */
+  name: string;
+  /**
+   * making: the provider makes it; setting-up: it sets itself up for the pool; ready: a claim can
+   * take it; failed: its set-up failed.
+   */
+  state: "making" | "setting-up" | "ready" | "failed";
+}
+
 /**
  * machines/watch (#10451): the machine lifecycle watcher's turn, once per look. It takes the
  * person's watch, or renews it, and may keep the watcher's last look with it, at most 16 KiB. The
@@ -15610,9 +15629,11 @@ export interface ProviderCarried {
    * api_disabled (#9932: the Compute Engine API is off in the project), permission_denied (#9932:
    * Google refused a call for the account's IAM roles), billing_disabled (#9932: the project has no
    * billing account). For gcp-compute-api, disconnected is a refused credential and scope_missing
-   * is a token without the compute scope.
+   * is a token without the compute scope. pending (#9739): a device flow's code is not typed yet;
+   * ask again with the same state. not_installed (#9739): the person has not installed the Agent
+   * Loops Dev GitHub App on their account or an organization, so GitHub refuses repository calls.
    */
-  code?: "denied" | "disconnected" | "scope_missing" | "account_inactive" | "expired" | "setup_script_changed" | "needs_permission" | "unreachable" | "api_disabled" | "permission_denied" | "billing_disabled";
+  code?: "denied" | "disconnected" | "scope_missing" | "account_inactive" | "expired" | "setup_script_changed" | "needs_permission" | "unreachable" | "api_disabled" | "permission_denied" | "billing_disabled" | "pending" | "not_installed";
 }
 
 /**
@@ -15634,9 +15655,11 @@ export interface ProviderCarry {
    * (#9951) require providers.carry/12: a guided AWS EC2 provider's page of tagged instances, its
    * linked instances read by their IDs, and one Start or Stop after a read and a dry run, their
    * arguments in `options`. gcp_setup (#9934) requires providers.carry/14: a gcp-compute-api VM's
-   * set-up and its port 22 check, `options` {name, zone}.
+   * set-up and its port 22 check, `options` {name, zone}. gcp_projects and gcp_check (#10602)
+   * require providers.carry/15: a gcp-compute-api provider's page of projects, `options` {cursor},
+   * and its project check.
    */
-  call: "check" | "list" | "start" | "stop" | "options" | "create" | "delete" | "joinMarker" | "groups_list" | "group_members" | "group_history" | "image" | "coder_options" | "coder_create" | "coder_lookup" | "coder_ready" | "coder_install" | "aws_instances" | "aws_status" | "aws_power" | "gcp_setup";
+  call: "check" | "list" | "start" | "stop" | "options" | "create" | "delete" | "joinMarker" | "groups_list" | "group_members" | "group_history" | "image" | "coder_options" | "coder_create" | "coder_lookup" | "coder_ready" | "coder_install" | "aws_instances" | "aws_status" | "aws_power" | "gcp_setup" | "gcp_projects" | "gcp_check";
   /** The provider group ID for group_members and group_history. */
   workspace?: string;
   name?: string;
@@ -15776,12 +15799,13 @@ export interface ProviderCredential {
   /**
    * oauth: a sign-in at the provider (DigitalOcean's too). attached: the identity of the Compute
    * Engine VM that carries it. federation: a workload identity federation credential configuration.
-   * serviceAccountKey: a service account's JSON key.
+   * serviceAccountKey: a service account's JSON key. For codespaces-api (#9739), oauth is the Agent
+   * Loops Dev GitHub App's device flow; a pasted token and the gh CLI preset have no credential.
    */
   method: "oauth" | "attached" | "federation" | "serviceAccountKey";
   /**
    * oauth: the account's email. attached and serviceAccountKey: the service account's email. Absent
-   * when it is not known, as for a key given before #9932.
+   * when it is not known, as for a key given before #9932. codespaces-api: the GitHub login.
    */
   account?: string;
   /** oauth: the team the person chose on DigitalOcean's consent page. */
@@ -15791,9 +15815,17 @@ export interface ProviderCredential {
    * deleted): connect again. scope_missing: the token can't use the API (for attached, the VM's
    * access scopes leave out compute). api_disabled: the Compute Engine API is off in the project.
    * permission_denied: the account's roles refuse the call. billing_disabled: the project has no
-   * billing account. Check Again after an admin's fix.
+   * billing account. Check Again after an admin's fix. not_installed (#9739, codespaces-api): the
+   * person authorized the GitHub App but has not installed it on their account or an organization:
+   * install it from the App's page on GitHub, then Check Again.
    */
-  state: "connected" | "disconnected" | "scope_missing" | "api_disabled" | "permission_denied" | "billing_disabled";
+  state: "connected" | "disconnected" | "scope_missing" | "api_disabled" | "permission_denied" | "billing_disabled" | "not_installed";
+  /**
+   * scope_missing (#9739, codespaces-api): the GitHub App permissions GitHub said a call needs
+   * (X-Accepted-GitHub-Permissions), such as codespaces=write, which the installation's owner must
+   * approve.
+   */
+  permissionsMissing?: string[];
   /** When its state was last known: its last list, or when it was connected. */
   checkedAt?: WireDate;
 }
@@ -15810,6 +15842,22 @@ export interface ProviderDiscover {
   /** Give the scope set that makes workspaces from templates too. */
   create?: boolean;
   machine?: MachineRef;
+  /**
+   * gcp-compute-api with providers.google/3 (#10602): read this provider's Google Cloud projects or
+   * its project check on the machine that carries it, with `read`. machine and create are not used.
+   */
+  provider?: ProviderID;
+  /**
+   * With provider (#10602): projects is one page of the active projects the connection can see (50
+   * a page, at most 200); check is whether the provider's project can be used and, when it cannot,
+   * what an admin must do. Required with provider.
+   */
+  read?: "projects" | "check";
+  /**
+   * With read projects: the next page, as nextCursor gave it (at most 4 KiB); none for the first.
+   * It is bound to the person and the provider, and lasts 10 minutes.
+   */
+  cursor?: string;
 }
 
 /**
@@ -15823,6 +15871,19 @@ export interface ProviderDiscovered {
   methods: ProviderConnectMethod[];
   machine?: MachineRef;
   machineName?: string;
+  /** With a provider's read (#10602): that provider. methods is empty. */
+  provider?: ProviderID;
+  /**
+   * read projects: one page. An empty page is normal (a connection that sees none): the picker also
+   * takes a typed project ID.
+   */
+  projects?: ProviderGoogleProject[];
+  /** read projects: the next page's cursor; none on the last page, or past 200 projects. */
+  nextCursor?: string;
+  /** read projects: Google has more than the 200 projects listed; type the project's ID. */
+  more?: boolean;
+  /** read check: the provider's project check. */
+  check?: ProviderGoogleCheck;
 }
 
 /**
@@ -15831,6 +15892,39 @@ export interface ProviderDiscovered {
  */
 export interface ProviderForget {
   provider: ProviderID;
+}
+
+/**
+ * A gcp-compute-api provider's project check (#9933, #10602; specs/7796-gce-guided-setup W-G3): two
+ * read calls on the carrier. Making a VM is proved at the first make (createProven false).
+ */
+export interface ProviderGoogleCheck {
+  project: string;
+  state: "connected" | "not_found" | "api_disabled" | "permission_denied" | "billing_disabled" | "scope_missing" | "disconnected";
+  createProven: boolean;
+  /** The Compute Engine API is on in the project. */
+  computeOn?: boolean;
+  /** The connection can list the project's VMs. */
+  canList?: boolean;
+  /** The state in words for the person. */
+  reason?: string;
+  /** What the person or an admin does next. */
+  action?: string;
+  /** The Google Cloud console page to open for the action. */
+  page?: string;
+  /** A message for the person to copy to an admin. */
+  message?: string;
+  /** permission_denied: the permission Google said is missing. */
+  permission?: string;
+  /** What Google said. */
+  said?: string;
+}
+
+/** One Google Cloud project the connection can see (#10602): its ID, its name and its number. */
+export interface ProviderGoogleProject {
+  id: string;
+  name?: string;
+  number?: string;
 }
 
 /**
@@ -15909,20 +16003,36 @@ export interface ProviderOAuthCarried {
   discovered?: ProviderDiscovered;
   /** stage (#9829): the opaque ID of the credential kept for 10 minutes. */
   staged?: string;
+  /** start of a device flow (#9739): the code the person types; url is where. */
+  userCode?: string;
+  /** start of a device flow: when the code ends. */
+  expiresAt?: WireDate;
+  /** start of a device flow: GitHub's seconds between polls. */
+  interval?: number;
+  /**
+   * finish of codespaces-api (#9739): false when GET /user/installations has no installation of the
+   * App for this person, so no repository can have a codespace yet (not_installed).
+   */
+  installed?: boolean;
 }
 
 /**
  * providers/oauth (#6072): the control plane asks the machine that will carry a provider to start
  * an OAuth connection (make and keep the PKCE verifier, about 10 minutes, and give the address to
  * open) or to finish it (spend the code with the verifier, and keep the tokens for `provider` in
- * ~/.agents-secrets). The verifier and the tokens never leave that machine.
+ * ~/.agents-secrets). The verifier and the tokens never leave that machine. For codespaces-api
+ * (#9739, providers.carry/16): start asks GitHub for a device code and keeps it here; finish waits
+ * up to `wait` seconds for the token, keeps it with its refresh token, then reads GET
+ * /user/installations.
  */
 export interface ProviderOAuthCarry {
   /**
    * discover and stage (#9829, providers.carry/8): read a Coder deployment's sign-in methods, or
-   * check a Coder token and keep it for 10 minutes under an opaque ID.
+   * check a Coder token and keep it for 10 minutes under an opaque ID. check (#9739,
+   * providers.carry/16): for codespaces-api, whether the GitHub App is installed for the connected
+   * person now (installed in the result).
    */
-  op: "start" | "finish" | "discover" | "stage";
+  op: "start" | "finish" | "discover" | "stage" | "check";
   /** coder-api (#9829): the Coder deployment's address. */
   deployment?: string;
   clientId?: string;
@@ -15940,13 +16050,21 @@ export interface ProviderOAuthCarry {
   code?: string;
   /** finish: the provider's error from the callback, such as access_denied. */
   error?: string;
+  /**
+   * finish of a device flow: the most seconds to wait for the person before the answer is the code
+   * pending, with the device code kept.
+   */
+  wait?: number;
 }
 
 /**
  * providers/oauthFinish (#6072): what the hand-back page gave the client (the code and the state,
  * or the provider's error). The machine that started it spends the code; the control plane then
  * adds the provider (or, with the `id` of one it started for, connects it again) with no secret of
- * its own.
+ * its own. For a device flow (#9739) the client gives the state alone (and the name): the call
+ * waits up to about a minute for the person to type the code on GitHub, then fails with data.reason
+ * pending, and the client calls again with the same state until the code's expiresAt; denied and
+ * expired end it.
  */
 export interface ProviderOAuthFinish {
   state?: string;
@@ -15963,9 +16081,18 @@ export interface ProviderOAuthFinish {
  * app its admin registered (confidential: `clientSecret` goes on to that machine, which keeps it
  * with the tokens; the control plane keeps none). With none, that machine registers a public client
  * by the deployment's dynamic registration (PKCE only), which an admin must have turned on.
+ * codespaces-api (#9739) connects with the Agent Loops Dev GitHub App's device flow (`flow` device,
+ * the only flow it has): the carrier asks GitHub for a code and keeps the device code; the client
+ * shows the code and opens GitHub.
  */
 export interface ProviderOAuthStart {
-  preset: "digitalocean-api" | "coder-api" | "gcp-compute-api";
+  preset: "digitalocean-api" | "coder-api" | "gcp-compute-api" | "codespaces-api";
+  /**
+   * device (#9739): the device flow (RFC 8628), with no hand-back page: the result has `userCode`
+   * and `url` is the page where the person types it. codespaces-api takes only device, and none
+   * means device for it.
+   */
+  flow?: "device";
   /**
    * gcp-compute-api (#9935): the new provider's preset config (project, zone, and label when not
    * the default). The provider's own when id is given.
@@ -15992,13 +16119,21 @@ export interface ProviderOAuthStart {
 /**
  * providers/oauthStart's result: the provider's consent page to open (in
  * ASWebAuthenticationSession, or a new window on the web), its state, and the machine that will
- * keep the connection.
+ * keep the connection. For a device flow (#9739): `url` is the page where the person types
+ * `userCode`, which the code is good for until `expiresAt`; the client then calls
+ * providers/oauthFinish with the state alone, again each time it answers pending.
  */
 export interface ProviderOAuthStarted {
   url: string;
   state: string;
   machine: MachineRef;
   machineName?: string;
+  /** device: the code the person types on GitHub, such as WDJB-MJHT. */
+  userCode?: string;
+  /** device: when the code ends; start again after it. */
+  expiresAt?: WireDate;
+  /** device: the seconds to wait between providers/oauthFinish calls that answer pending. */
+  interval?: number;
 }
 
 /**
@@ -18003,15 +18138,14 @@ export interface SecretOperation {
 }
 
 /**
- * How a secret was read (#4156): fill (fill_secret), ci (set_ci_secret), mcp (an HTTP MCP server's
- * header or url, through agentsd, #4120), env (given to a session at its start: its own secrets as
- * variables, or an MCP server's ${NAME} from secrets.env) or command (agents-secret NAME, printed
- * for a session's own command, #4178, or for a call with no session's grant that a person allowed,
- * with the place terminal, #4179).
+ * How a secret was read (#4156): fill (fill_secret), mcp (an HTTP MCP server's header or url,
+ * through agentsd, #4120), env (given to a session at its start: its own secrets as variables, or
+ * an MCP server's ${NAME} from secrets.env) or command (agents-secret NAME, printed for a session's
+ * own command, #4178, or for a call with no session's grant that a person allowed, with the place
+ * terminal, #4179).
  */
 export type SecretOperationUse =
   | "fill"
-  | "ci"
   | "mcp"
   | "env"
   | "command";
@@ -18115,28 +18249,26 @@ export interface SecretTerminalValue {
 
 /**
  * What agentsd does with a secret with Ask before use (#4015): fill types it into a page
- * (fill_secret), ci sends it to GitHub (set_ci_secret), mcp adds it to an HTTP MCP server's header
- * or URL on each request agentsd sends the server for a session (#4120). terminal (#4179) prints a
- * secret that does not ask to `agents-secret NAME` run with no session's grant, such as from a
- * terminal: agentsd cannot tell that caller from an agent that dropped its grant. account (#4163)
- * is not a secret's use: manage_accounts reads an account with Ask before use; the request names
- * the account, and Always Approve turns its Ask before use off. browser and screen (#4264) are not
- * a secret's use either: an agent's lease of the browser or the screen on a machine whose Browser
- * or Desktop control is ask; name is the browser or the screen, place the machine, app the app
- * drive_screen names, and Always Approve sets the setting to always. workflow and connector (#4538)
- * are not a secret's use either: an agent asks to turn on a workflow of its folder that is the
- * person's to turn on (manage_workflows enable), or to approve a server waiting in its folder's
- * .agents/mcp.json (manage_connectors approve); name is the workflow's id or the server's name,
- * place the folder's name, digest the server's entry as the agent saw it. Their answers are once
- * (Approve: agentsd makes the change as the person) and deny. pairing (#6875) is not a secret's use
- * either: loops with no pairing asks this Mac's agentsd for one (clients/pairTerminal); name is the
- * terminal's name, place the command that asked, client and key the client id and lock key it will
- * pair with. Its answers are once (Approve, only from Agent Loops on this Mac, with pairingCode)
- * and deny.
+ * (fill_secret), mcp adds it to an HTTP MCP server's header or URL on each request agentsd sends
+ * the server for a session (#4120). terminal (#4179) prints a secret that does not ask to
+ * `agents-secret NAME` run with no session's grant, such as from a terminal: agentsd cannot tell
+ * that caller from an agent that dropped its grant. account (#4163) is not a secret's use:
+ * manage_accounts reads an account with Ask before use; the request names the account, and Always
+ * Approve turns its Ask before use off. browser and screen (#4264) are not a secret's use either:
+ * an agent's lease of the browser or the screen on a machine whose Browser or Desktop control is
+ * ask; name is the browser or the screen, place the machine, app the app drive_screen names, and
+ * Always Approve sets the setting to always. workflow and connector (#4538) are not a secret's use
+ * either: an agent asks to turn on a workflow of its folder that is the person's to turn on
+ * (manage_workflows enable), or to approve a server waiting in its folder's .agents/mcp.json
+ * (manage_connectors approve); name is the workflow's id or the server's name, place the folder's
+ * name, digest the server's entry as the agent saw it. Their answers are once (Approve: agentsd
+ * makes the change as the person) and deny. pairing (#6875) is not a secret's use either: loops
+ * with no pairing asks this Mac's agentsd for one (clients/pairTerminal); name is the terminal's
+ * name, place the command that asked, client and key the client id and lock key it will pair with.
+ * Its answers are once (Approve, only from Agent Loops on this Mac, with pairingCode) and deny.
  */
 export type SecretUse =
   | "fill"
-  | "ci"
   | "mcp"
   | "terminal"
   | "account"
@@ -21549,14 +21681,6 @@ export interface WarmPools {
 }
 
 /**
- * machine/pairWebPage (#4214): the web page's address with a one-time browser code after #code=,
- * for the agent browser to open.
- */
-export interface WebPagePairing {
-  url: string;
-}
-
-/**
  * clients/webPushKey (#1486): the control plane's VAPID public key, X9.63, base64url without
  * padding, as pushManager.subscribe takes it. None when this control plane sends no Web Push.
  */
@@ -23489,7 +23613,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ControlEndpoint: { required: ["url"], optional: ["pin"] },
   ControlHello: { required: ["v", "name", "control", "nonce", "copy"], optional: ["previous"] },
   ControlInstallProgress: { required: ["name", "step"], optional: [] },
-  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["group", "environment", "os", "arch", "provider", "machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "updateTo", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels", "seq", "seqFrom", "lastSeen", "powerChange"] },
+  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["group", "environment", "os", "arch", "provider", "machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "updateTo", "capacity", "loadPerCore5", "capacityAt", "setup", "warmPool", "roles", "labels", "autoLabels", "seq", "seqFrom", "lastSeen", "powerChange"] },
   ControlMove: { required: ["id", "from", "to", "toName", "phase", "startedAt", "updatedAt", "by"], optional: ["failedPhase", "address", "copied", "total", "forwardingUntil", "error"] },
   ControlMoveRequest: { required: ["machine"], optional: [] },
   ControlMoveResult: { required: ["move"], optional: [] },
@@ -24006,6 +24130,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineUser: { required: ["user", "kind", "name", "labels"], optional: ["capReachedUntil", "budgetStops", "budgetNotices", "bots"] },
   MachineUserSettings: { required: ["user", "settings", "secrets"], optional: ["waiting", "offersWaiting"] },
   MachineVersions: { required: ["host", "version", "deploys"], optional: ["firstSeen", "seen", "previous"] },
+  MachineWarmPool: { required: ["pool", "name", "state"], optional: [] },
   MachineWatch: { required: [], optional: ["keep", "release"] },
   MachineWatching: { required: ["holder", "mine", "until"], optional: ["kept"] },
   MachineWorkspace: { required: ["provider", "providerName", "workspace", "workspaceName", "workspaceState", "canStart", "canStop", "startWhenUsed", "current"], optional: ["hostState", "phase", "since", "problem", "stoppedBy", "stopWhenIdleMinutes", "cost", "idleTimeoutMinutes", "startForSchedules", "tellsSchedule", "nextWorkflow", "nextWorkflowAt", "wakeAt"] },
@@ -24278,10 +24403,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderConnectMethod: { required: ["method", "available"], optional: ["account", "project", "reason", "scopes", "page", "command", "callback"] },
   ProviderCreate: { required: [], optional: ["id", "name", "options", "projects", "clones", "repository", "imagePreference", "imageId", "operation", "coder"] },
   ProviderCreated: { required: ["workspace", "joining"], optional: ["imageUsedId", "fallbackReason", "operation"] },
-  ProviderCredential: { required: ["method", "state"], optional: ["account", "team", "checkedAt"] },
-  ProviderDiscover: { required: ["preset"], optional: ["deployment", "create", "machine"] },
-  ProviderDiscovered: { required: ["deployment", "methods"], optional: ["version", "machine", "machineName"] },
+  ProviderCredential: { required: ["method", "state"], optional: ["account", "team", "permissionsMissing", "checkedAt"] },
+  ProviderDiscover: { required: ["preset"], optional: ["deployment", "create", "machine", "provider", "read", "cursor"] },
+  ProviderDiscovered: { required: ["deployment", "methods"], optional: ["version", "machine", "machineName", "provider", "projects", "nextCursor", "more", "check"] },
   ProviderForget: { required: ["provider"], optional: [] },
+  ProviderGoogleCheck: { required: ["project", "state", "createProven"], optional: ["computeOn", "canList", "reason", "action", "page", "message", "permission", "said"] },
+  ProviderGoogleProject: { required: ["id"], optional: ["name", "number"] },
   ProviderGroup: { required: ["provider"], optional: ["group"] },
   ProviderGroupHistoryPage: { required: ["history"], optional: ["next"] },
   ProviderGroupMembersPage: { required: ["members"], optional: ["next"] },
@@ -24290,11 +24417,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderList: { required: ["providers"], optional: [] },
   ProviderMachineGroup: { required: ["id", "name", "state"], optional: ["desired", "min", "max"] },
   ProviderOAuth: { required: ["state"], optional: ["account", "team"] },
-  ProviderOAuthCarried: { required: [], optional: ["url", "state", "account", "team", "scope", "secretNames", "coder", "discovered", "staged"] },
-  ProviderOAuthCarry: { required: ["op", "preset"], optional: ["deployment", "clientId", "clientSecret", "create", "method", "token", "provider", "origin", "state", "code", "error"] },
+  ProviderOAuthCarried: { required: [], optional: ["url", "state", "account", "team", "scope", "secretNames", "coder", "discovered", "staged", "userCode", "expiresAt", "interval", "installed"] },
+  ProviderOAuthCarry: { required: ["op", "preset"], optional: ["deployment", "clientId", "clientSecret", "create", "method", "token", "provider", "origin", "state", "code", "error", "wait"] },
   ProviderOAuthFinish: { required: [], optional: ["state", "code", "error", "name"] },
-  ProviderOAuthStart: { required: ["preset"], optional: ["commands", "deployment", "clientId", "clientSecret", "create", "machine", "id", "origin"] },
-  ProviderOAuthStarted: { required: ["url", "state", "machine"], optional: ["machineName"] },
+  ProviderOAuthStart: { required: ["preset"], optional: ["flow", "commands", "deployment", "clientId", "clientSecret", "create", "machine", "id", "origin"] },
+  ProviderOAuthStarted: { required: ["url", "state", "machine"], optional: ["machineName", "userCode", "expiresAt", "interval"] },
   ProviderOptions: { required: ["schema"], optional: ["id", "values", "name", "coder", "aws"] },
   ProviderRequest: { required: [], optional: ["id", "cursor", "templateCursor", "organization", "template", "preset"] },
   ProviderSSH: { required: ["provider", "op", "destination"], optional: ["hostCode", "noRuntimes", "codespace", "knownHosts", "name", "renew", "trust"] },
@@ -24698,7 +24825,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WarmPoolRequest: { required: ["id"], optional: [] },
   WarmPoolSet: { required: ["name", "provider", "minReady", "maxSize"], optional: ["id", "scope", "size", "region", "runtimes", "projects", "replaceAfter", "hours", "reviewed"] },
   WarmPools: { required: ["pools"], optional: [] },
-  WebPagePairing: { required: ["url"], optional: [] },
   WebPushKey: { required: [], optional: ["publicKey"] },
   WebPushSubscription: { required: [], optional: ["endpoint", "p256dh", "auth"] },
   WebRemoteStatus: { required: ["port", "served"], optional: ["reason", "detail"] },

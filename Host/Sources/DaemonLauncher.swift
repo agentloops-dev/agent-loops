@@ -22,7 +22,6 @@ enum DaemonLauncher {
             setpriority(PRIO_PROCESS, 0, Int32(niceBesideControl))
         }
         let rest = Array(CommandLine.arguments.dropFirst().filter { $0 != argument })
-            + pageArguments(settings, paths: paths)
             + pinArguments()
         let argv = ([tool] + rest).map { strdup($0) } + [nil]
         execv(tool, argv)
@@ -39,13 +38,5 @@ enum DaemonLauncher {
             FileHandle.standardError.write(Data("Agents Host: the profile's \(keys.joined(separator: ", ")) ignored: rules come only from the control plane\n".utf8))
         })
         return pin?.arguments ?? []
-    }
-
-    /// The web page for agentsd to serve on loopback (#1480, #1952): only when the control
-    /// plane runs elsewhere, so this Mac runs none to serve it, and the person serves Agents
-    /// to browsers on this Mac. With the control plane here, its own listener serves it.
-    static func pageArguments(_ settings: HostSettings, paths: HostPaths) -> [String] {
-        guard settings.role == .joinElsewhere, settings.servesWebRemote else { return [] }
-        return ["--web", paths.webRemote.path, "--web-port", String(paths.webPort)]
     }
 }

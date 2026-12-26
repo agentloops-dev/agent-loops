@@ -140,6 +140,15 @@ for an Ask decision. An approved call cannot be reused with modified arguments.
 - [ ] T055 [US5] Surface standing grants, refusal reasons and call-specific approvals in `App/Sources/Folders/ConnectorToolsList.swift` and `Web/src/views/ConnectorTools.tsx`. Verify equivalent access and approval behavior in clients that offer the action. Moved to #10233.
 - [x] T056 [US5] Document who may grant and revoke access and how Work and MCP share the policy in `docs/reference/policy.md` and `docs/reference/settings.md`.
 
+## Phase 13b — Leader answers platform connector reads (#10626)
+
+- [ ] T059 [US4] Add `projects/leaderRead`, the sealed read relay to the current leader, in `Go/internal/controlplane/userconnectorrelay.go` and the daemon. #10628.
+- [ ] T060 [US4] WhatsApp history follows the project leader (`Go/internal/controlplane/platformwhatsapp.go`). #10629.
+- [ ] T061 [US4] WhatsApp `read_messages` and the workflow text filter answered by the leader (`Go/internal/agentsd/platformwhatsapp.go`). #10630.
+- [ ] T062 [US4] Slack `read_messages` answered by the leader. #10631.
+- [ ] T063 [US4] GitHub project reads answered by the leader, after #10531. #10632.
+- [ ] T064 [US4] Event sources shows the leader and each connector's read state, Mac and web. #10633.
+
 ## Phase 14 — Completion checks
 
 - [x] T057 Record event and grant coverage for all 16 catalog entries. Check the worktree and machine MCP files for custom declarations and record the scope of that inventory in `specs/10129-connector-levels/technical-design.md`.

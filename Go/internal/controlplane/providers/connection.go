@@ -310,8 +310,28 @@ func (c *Connection) JoinMarker(id, marker string, remove bool) error {
 // GCPSetup is the gcp_setup tool (#9934): a Compute Engine VM's set-up now and its port 22
 // check, as the provider's server says them.
 func (c *Connection) GCPSetup(name, zone string) (map[string]any, error) {
-	content, err := c.call(Call{Tool: "gcp_setup", Arguments: map[string]any{"name": "{name}", "zone": "{zone}"}},
-		map[string]any{"name": name, "zone": zone}, c.timing.Quick)
+	return c.mapCall(Call{Tool: "gcp_setup", Arguments: map[string]any{"name": "{name}", "zone": "{zone}"}},
+		map[string]any{"name": name, "zone": zone})
+}
+
+// GCPProjects is the gcp_projects tool (#10602): one page of the Google Cloud projects the
+// connection can see. cursor is the last page's next, or none for the first.
+func (c *Connection) GCPProjects(cursor string) (map[string]any, error) {
+	call := Call{Tool: "gcp_projects"}
+	if cursor != "" {
+		call.Arguments = map[string]any{"cursor": "{cursor}"}
+	}
+	return c.mapCall(call, map[string]any{"cursor": cursor})
+}
+
+// GCPCheck is the gcp_check tool (#10602): whether the provider's project can be used.
+func (c *Connection) GCPCheck() (map[string]any, error) {
+	return c.mapCall(Call{Tool: "gcp_check"}, nil)
+}
+
+// mapCall is a quick tool call whose answer is an object.
+func (c *Connection) mapCall(call Call, values map[string]any) (map[string]any, error) {
+	content, err := c.call(call, values, c.timing.Quick)
 	if err != nil {
 		return nil, err
 	}

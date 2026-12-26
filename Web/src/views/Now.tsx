@@ -22,7 +22,7 @@ export function useNowOpen(): boolean {
 /** A Now card's head: mark, what in bold, a quiet detail, the meta, and the chevron when it has more. */
 export function NowHead({ mark, title, detail, quiet, meta, closedMeta }: {
   mark: ComponentChildren; title: string; detail?: string | null | undefined; meta?: string | null | undefined;
-  /** Quiet words straight after the title, "for 1h30m" (#10516). */
+  /** Quiet words straight after the title, "for up to 1h30m" (#10516). */
   quiet?: string | null | undefined;
   /** A meta that the detail says again, so it shows only while the card is closed. */
   closedMeta?: string | null | undefined;

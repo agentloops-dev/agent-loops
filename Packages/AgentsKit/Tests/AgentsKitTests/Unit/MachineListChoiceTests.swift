@@ -76,6 +76,27 @@ struct MachineListChoiceTests {
         #expect(MachineListChoice().filtered(all).map(\.id.rawValue) == ["m5", "m0", "m3", "m2", "m4", "m6", "m1"])
     }
 
+    /// #10619: the main window's Machines lists every machine, newest first, whatever the project
+    /// filter (it takes none): one with no folder in the filtered project, or none at all, and one
+    /// that only runs the control plane, which offers no start, stop, delete or remove.
+    @Test func machinesPageListsEveryMachine() throws {
+        func seen(_ id: String, _ at: Double, roles: [String]? = nil) -> DaemonAPI.ControlMachine {
+            var row = made(id, "online")
+            row.lastSeen = Date(timeIntervalSince1970: at)
+            row.roles = roles
+            return row
+        }
+        let all = [seen("in-project", 100), seen("no-folder", 300), seen("other-project", 200),
+                   seen("control", 400, roles: ["control"]), seen("both", 50, roles: ["agents", "control"])]
+        #expect(MachineListChoice.machinesPage(all).map(\.id.rawValue)
+            == ["control", "no-folder", "other-project", "in-project", "both"])
+        #expect(ControlPlaneMachine.listed(all).map(\.id.rawValue) == ["in-project", "no-folder", "other-project", "both"])
+        let control = try #require(all.first { $0.id.rawValue == "control" })
+        let both = try #require(all.first { $0.id.rawValue == "both" })
+        #expect(MachineRowActions.of(control, isThisMac: false) == MachineRowActions())
+        #expect(MachineRowActions.of(both, isThisMac: false).delete)
+    }
+
     @Test func aControlPlaneWithNoPagesIsFilteredSortedAndCountedHere() {
         let all = [made("b", "online"), made("a", "stopped"), made("c", "online", version: "0.17.0")]
         #expect(MachineListChoice().filtered(all).map(\.name) == ["a", "b", "c"])

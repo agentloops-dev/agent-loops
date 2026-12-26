@@ -172,7 +172,7 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
     const failed = failedRuns(folder.approvals);
     return smartAgents("needsYou", liveSessions(store, host.id, path), undefined, store.sessionPinsIn(host.id, path), smartGroupsOn.value)
       .some((a) => !failed.has(a.id));
-  }) || smartApprovals(folders.map((placed) => ({ folder: placed, approvals: placed.folder.approvals })), "", archivedIDs(store)).length > 0;
+  }) || smartApprovals(folders.map((placed) => ({ folder: placed, approvals: placed.folder.approvals })), "", liveIDs(store)).length > 0;
   return (
     <nav class="sidebar" aria-label="Sidebar">
       <header class="column-head sidebar-head">
@@ -269,9 +269,10 @@ function startedByOf(store: Store, id: string): string | undefined {
 }
 
 /** The ids of the archived sessions on every host: an archived session needs nothing (#10512). */
-function archivedIDs(store: Store): Set<string> {
+/** The sessions held and not archived (#10621): an approval of any other session waits on no one. */
+function liveIDs(store: Store): Set<string> {
   return new Set(Object.values(store.agents.value).flatMap((agents) =>
-    (agents ?? []).filter((a) => a.state === "archived").map((a) => a.id)));
+    (agents ?? []).filter((a) => a.state !== "archived").map((a) => a.id)));
 }
 
 function liveSessions(store: Store, host: string, folder: string): Agent[] {
@@ -357,7 +358,7 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince, he
   const asked = parsed ? requests.filter(({ request }) => request.title.toLowerCase().includes(query.toLowerCase())) : requests;
   // What waits for an OK, each folder's, after the sessions (#773).
   const waiting = row !== "needsYou" ? [] : folders.map((placed) => ({ folder: placed, approvals: placed.folder.approvals }));
-  const approvals = smartApprovals(waiting, query, archivedIDs(store));
+  const approvals = smartApprovals(waiting, query, liveIDs(store));
   // How old the count is while the link is lost (#1163, #5141).
   if (!lines.length && !asked.length && !approvals.length) return null;
   const readAt = row === "needsYou" ? readSince : undefined;
@@ -715,7 +716,7 @@ function Elsewhere({ store, folders }: { store: Store; folders: Placed[] }) {
     count += asking.length;
     if (!first && asking[0]) first = { host: host.id, folder: path, id: asking[0].id };
   }
-  count += smartApprovals(folders.map((placed) => ({ folder: placed, approvals: placed.folder.approvals })), "", archivedIDs(store)).length;
+  count += smartApprovals(folders.map((placed) => ({ folder: placed, approvals: placed.folder.approvals })), "", liveIDs(store)).length;
   if (count === 0) return null;
   return (
     <button class="link elsewhere" title="Sessions in other folders need you"

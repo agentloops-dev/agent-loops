@@ -73,7 +73,7 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [go fmt rewrites other files](go-fmt-rewrites-other-files.md) — Go/scripts/go.sh fmt touches files on main that are not gofmt-clean; restore them
 - [The Mac executable keeps the Agents Host name](one-app-program-keeps-agents-host-name.md) — Dragon Rider.app (#7868) keeps Contents/MacOS/Agents Host and the three legacy update ZIP names.
 - [Developer ID has no Apple sign-in](developer-id-has-no-apple-sign-in.md) — Apple leaves applesignin out of Developer ID profiles; only the Live build has it (#4283); no release secret
-- [Shell is a stranger to the live socket](shell-is-a-stranger-to-the-live-socket.md) — control-role methods refused from a script; ask by manage_connectors approve / manage_workflows enable (a #4538 card); pair_web_page needs Serve to browsers
+- [Shell is a stranger to the live socket](shell-is-a-stranger-to-the-live-socket.md) — control-role methods refused from a script; ask by manage_connectors approve / manage_workflows enable (a #4538 card); pair_web_page is gone (#10652)
 - [Claude works after its prompt ends](claude-works-after-its-prompt-ends.md) — background command's end starts a cycle with no prompt; agentsd's unprompted turn (#4323)
 - [Browser screenshots refuse /tmp](browser-screenshots-land-in-the-main-checkout.md) — browser_take_screenshot refuses /tmp (3 sessions on 2026-12-24); write to your worktree's build/, then move
 - [Browser tool argument names](browser-tool-argument-names.md) — browser_click takes `target` (not `ref`), browser_find takes `text` or `regex` (not `query`); load the schema first

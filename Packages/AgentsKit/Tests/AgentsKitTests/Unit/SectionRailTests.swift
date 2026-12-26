@@ -130,10 +130,8 @@ struct SectionRailTests {
         #expect(SectionRail.sessionCount([]) == 0)
     }
 
-    @Test func workIsPlanForgeAndTeam() {
-        #expect(WorkSectionList.Group.allCases == [.plan, .forge, .team])
-        #expect(WorkSectionList.rows(.plan)
-            == [.list(.next)])
+    @Test func workIsForgeAndTeam() {
+        #expect(WorkSectionList.Group.allCases == [.forge, .team])
         #expect(WorkSectionList.rows(.forge)
             == [.list(.issue), .list(.pr), .list(.release), .list(.deploy)])
         #expect(WorkSectionList.rows(.team) == [.messages, .docs])
@@ -148,6 +146,16 @@ struct SectionRailTests {
         #expect(split.others == [build])
         #expect(MachinesSectionList.folded(["a", "b"]) == "a, b")
         #expect(MachinesSectionList.folded(["a", "b", "c", "d"]) == "a, b and 2 more")
+    }
+
+    /// #10619: the Remote's Machines lists every machine; one with no folder in the shown project,
+    /// or no folder at all, is under Other machines, not left out.
+    @Test func machinesLeaveNoMachineOut() {
+        let bare = MachineRef(rawValue: "bare")
+        let devbox = MachineRef(rawValue: "devbox")
+        let split = MachinesSectionList.split([.mac, bare, devbox], projectHosts: [devbox])
+        #expect(Set(split.project + split.others) == [.mac, bare, devbox])
+        #expect(split.others == [.mac, bare])
     }
 
     // MARK: Badges (#8565)

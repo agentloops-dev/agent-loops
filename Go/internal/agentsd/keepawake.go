@@ -38,6 +38,9 @@ type awakeSession struct {
 	provider string
 	cancel   context.CancelFunc
 	lease    *time.Timer
+	// token is the newest the control plane's asks gave: a GitHub App user token lasts 8
+	// hours (#9739), so a session made again after one ends takes the refreshed one.
+	token string
 	// until is when the lease ends: the last keepAwake plus keepAwakeLease. The timer's
 	// callback can fire and then wait for the lock while a keepAwake resets the lease, so
 	// it ends the session only once until has passed (#8912, tla/KeepAwake.tla).
@@ -53,18 +56,22 @@ func (a *awake) keepAwake(provider, codespace, token string) {
 		a.held = map[string]*awakeSession{}
 	}
 	if s := a.held[codespace]; s != nil {
+		s.token = token
 		s.until = time.Now().Add(keepAwakeLease)
 		s.lease.Reset(keepAwakeLease)
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &awakeSession{provider: provider, cancel: cancel, until: time.Now().Add(keepAwakeLease)}
+	s := &awakeSession{provider: provider, cancel: cancel, token: token, until: time.Now().Add(keepAwakeLease)}
 	s.lease = time.AfterFunc(keepAwakeLease, func() { a.leaseEnded(codespace, s) })
 	a.held[codespace] = s
 	log.Printf("providers: keeping %s awake", codespace)
 	go func() {
 		for {
-			err := keepAwakeSession(ctx, codespace, token)
+			a.mu.Lock()
+			current := s.token
+			a.mu.Unlock()
+			err := keepAwakeSession(ctx, codespace, current)
 			if ctx.Err() != nil {
 				return
 			}

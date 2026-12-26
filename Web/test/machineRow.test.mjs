@@ -26,6 +26,8 @@ test("a provider's machine starts, stops and is deleted; a registered one is rem
   assert.deepEqual(m.machineActions(made("starting"), "mac"), { start: false, stop: false, delete: true, remove: false });
   assert.deepEqual(m.machineActions(registered, "mac"), { start: false, stop: false, delete: false, remove: true });
   assert.deepEqual(m.machineActions(mac, "mac"), { start: false, stop: false, delete: false, remove: false });
+  // A machine that only runs the control plane is listed on Machines but offers nothing (#10619).
+  assert.deepEqual(m.machineActions({ ...registered, roles: ["control"] }, "mac"), { start: false, stop: false, delete: false, remove: false });
 });
 
 test("swipe right starts or stops, swipe left deletes or removes", () => {

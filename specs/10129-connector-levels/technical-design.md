@@ -708,6 +708,75 @@ fixtures. Keep user private keys, plaintext arguments, and plaintext results off
 control plane. The customer webhook receiver follows the same principle with its own
 explicit producer trust and customer-approved recipient keys. It is a later slice.
 
+### Platform connector reads on the leader (#10626)
+
+A platform or project connector read is answered by the project's leader machine. Today the
+machine that registered the inbox or holds the token answers: WhatsApp's `Receiver` keeps the
+history and runs `read_messages` and the workflow text filter (`projectWhatsAppFilter`); a
+session on another machine cannot read it. Slack and GitHub reads use the credential of the
+machine that makes the call. Decisions, settled 2026-12-26:
+
+| Read | Moves? | Why |
+| --- | --- | --- |
+| WhatsApp `read_messages` | **Yes, first.** | The history is local to one machine. The leader keeps it, so one machine answers for every folder. |
+| WhatsApp workflow text filter (`MatchStoredMessage`, run in `selectProjectChatTrigger`) | **Yes, with the history.** | The run starts on the leader, which holds the message text it filters on. No other machine sees the text. |
+| WhatsApp send, reply, template and question | No. | Writes keep today's path and ACLs. Only the inbox's sender number and verification are per machine. |
+| Slack `read_messages` (channel and thread) | **Yes, second.** | Needs the bot token. The leader holds the project's Slack token; a caller borrows none. The Slack API is the history, so no local store moves. |
+| GitHub reads (`list_*`, item, checks) | **Yes, third, after #10531.** | Needs the App installation token, which the live GitHub App run settles (how a platform route reaches a project). |
+| Google Chat message filter | No. | Not a platform connector read; its Pub/Sub pull stays on the poller. |
+| User connector calls | Already on the leader (#10232). | Unchanged. |
+
+**One relay.** Add `projects/leaderRead`, beside `projects/leaderCall` (`userconnectorrelay.go`).
+It carries a sealed read signed by the calling machine for the current leader, bound to the
+organisation, project, platform connector, caller, leader machine, generation and request ID. The
+relay checks what `userCallRefusal` and `userCallRoute` check, with two differences: the
+authority is the project's own route and the Allow/Ask/Off level from `projects/checkAction`, not
+an owner's user grant, and the caller may be any machine with a folder in the project. It reads
+routing members only. It never sends a call twice. A call that went out and was not answered is
+unknown, as for `leaderCall`. The sealed arguments and the sealed result stay closed to the
+control plane. No hosted copy of plaintext exists beyond the sealed call. The leader checks the
+caller, project, connector, generation and the `checkAction` level again before it reads.
+
+**The leader holds the credential or history, or the connector is unavailable.**
+
+- A leader without the credential (WhatsApp access token and inbox settings, the Slack bot
+  token secret, the GitHub installation access) or without the WhatsApp history reports the
+  connector **unavailable**: the reply says which, in the refusal reasons that Event sources
+  already shows (`no leader`, `wrong leader`, and a new `no credential on the leader`). No other
+  machine's credential or history is borrowed or sent.
+- **WhatsApp history follows the leader.** The inbox endpoint names the machines that verified
+  it (each did `connections/whatsAppPlatformVerify` with the same business account and number
+  and holds the secrets), not one `Receiver`. The control plane delivers each message
+  (`WhatsAppProjectMessage`) to the **current leader** if it is one of those machines, and
+  the leader keeps it. If the project has no leader or the leader is not one of them, the
+  webhook is not acknowledged (the retryable failure that `keepWhatsAppProjectHistory` already
+  returns), so Meta sends it again, up to its retry window, and no text is kept on the control plane.
+  After a handover, the new leader has the history from its tenure only; messages before it stay
+  on the former leader's disk. A read for an older message says the history starts at a
+  time (the leader's first kept message) rather than inventing an answer. Moving or copying old history
+  between machines is out of scope for the first release, as credentials are.
+- **The workflow text filter runs on the leader.** `selectProjectChatTrigger` for WhatsApp runs
+  on the leader's daemon, which holds the text, and the run starts there. A filtered trigger whose
+  message is not in local history does not match and records why (as `projectWhatsAppFilter`
+  does today); it does not read another machine.
+- A stale leader cannot answer: the generation in the sealed read is checked on both sides, and
+  a former leader refuses a read for a newer generation.
+
+The session's tool call keeps its existing interface (`read_messages`, the Slack and GitHub
+tools). The session's own daemon routes the call: if it is on the leader, it answers
+locally; otherwise it sends `projects/leaderRead`. Show the leader on Event sources (Mac and
+web) as for polling: the leader folder and machine, and per connector whether the leader can
+read it.
+
+Thin slices, each blocked by the one before:
+
+1. `projects/leaderRead` relay and the leader's handler, with a fake connector (no provider).
+2. WhatsApp history follows the leader (`Receivers`, delivery to the leader, history start).
+3. WhatsApp `read_messages` and the workflow text filter answered by the leader.
+4. Slack `read_messages` answered by the leader.
+5. GitHub reads answered by the leader (after #10531).
+6. Event sources shows the leader and each connector's read state (Mac and web).
+
 ### Part 2 connector action ACLs
 
 Use each connector's own tools, such as Slack message send, WhatsApp reply or template

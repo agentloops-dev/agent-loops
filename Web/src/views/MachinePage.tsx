@@ -8,6 +8,7 @@
 // resources or version history (#10054): the sidebar, the chat and the project's worktrees have those. Read with
 // machine/usage when it opens and every few seconds while it is open and the tab is seen. A read that fails says when
 // the last one worked (#5146): the page reads every 3 s, so it shows no line while they work.
+import { controlOnly, controlRowLine } from "../model/machineList";
 import { useEffect, useState } from "preact/hooks";
 import type { Store } from "../model/store";
 import { hostHas } from "../model/capabilities";
@@ -64,7 +65,8 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
   }, [store, host, asks]);
 
   if (!machine) return <p class="hint">No machine by that name here now.</p>;
-  const setup = machine.setup;
+  // A warm pool's machine shows no steps: they are the claim's (#7110, #10625).
+  const setup = machine.warmPool ? undefined : machine.setup;
   const needsProject = (!machine.roles?.length || machine.roles.includes("agents"))
     && !store.folders.value[host]?.some((folder) => !!folder.project);
   // The disk the summary names and Disks shows open: the worst, or the folders' own; the others fold (#3743).
@@ -85,7 +87,7 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
     </div>
   );
   // Sections that apply here (#8547): one left out is never moved, and a group with none is left out too.
-  const status = machineShownStatus(setup, online);
+  const status = machineShownStatus(setup, online, machine.warmPool);
   const notice = machineNotice(name, online, !!asks);
   const isMac = host === store.macHostID.value;
   const showsRoot = online && !isMac && !machine.workspace && machine.platform.toLowerCase().startsWith("linux");
@@ -108,6 +110,7 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
       </div>
       {/* One notice, once, under the header (#8547): offline, or a Dragon Rider too old to say how it is doing. */}
       {notice && <p class="hint machine-notice" role="status">{notice}</p>}
+      {controlOnly(machine) && <p class="hint machine-notice" role="status">{controlRowLine}: it has no sessions, start or stop.</p>}
       {needsProject && <p class="hint machine-notice" role="status">
         Project setup pending. Add an existing folder to a project or pull a project on this machine.
       </p>}

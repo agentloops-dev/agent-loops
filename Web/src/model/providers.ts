@@ -275,6 +275,67 @@ export class Providers {
     }
   }
 
+  // The guided Google Compute Engine set-up (#7803), as the window's ControlSettingsModel (#7800).
+
+  /** providers/discover for gcp-compute-api (#9932): the carrier's ways to connect Google. */
+  async googleDiscover(machine: string | undefined): Promise<ProviderDiscovered | OAuthRefusal> {
+    try {
+      return await this.caller.call("providers/discover", { preset: "gcp-compute-api", ...(machine ? { machine: machine as MachineRef } : {}) });
+    } catch (error) {
+      return oauthRefusal(error);
+    }
+  }
+
+  /** providers/discover with a provider and a read (#10602): one page of its projects, or its project check, read on its carrier. */
+  async googleRead(provider: string, read: "projects" | "check", cursor?: string): Promise<ProviderDiscovered | OAuthRefusal> {
+    try {
+      return await this.caller.call("providers/discover", { preset: "gcp-compute-api", provider: provider as ProviderID, read, ...(cursor ? { cursor } : {}) });
+    } catch (error) {
+      return oauthRefusal(error);
+    }
+  }
+
+  /**
+   * providers/add or providers/update for a Google provider: a key or a file passes once to the
+   * carrier, and this page holds it no longer than this call. The provider's ID, or the refusal
+   * with its reason (`exists`, spec §6).
+   */
+  async googleSave(request: ProviderAdd): Promise<{ id: string } | OAuthRefusal> {
+    try {
+      const saved = await this.caller.call(request.id ? "providers/update" : "providers/add", request);
+      const list = this.list.peek() ?? [];
+      this.list.value = list.some((p) => p.id === saved.id) ? list.map((p) => (p.id === saved.id ? saved : p)) : [...list, saved];
+      return { id: saved.id };
+    } catch (error) {
+      return oauthRefusal(error);
+    }
+  }
+
+  /** The last New Machine options of each guided Google provider: Choose a machine shows them at once while it reads again. */
+  readonly googleOptionsCache = new Map<string, ProviderOptions>();
+
+  /** providers/options for a guided Google provider (#9933): the zones and machine types. */
+  async googleOptions(provider: string): Promise<ProviderOptions | OAuthRefusal> {
+    try {
+      const options = await this.caller.call("providers/options", { id: provider as ProviderID });
+      this.googleOptionsCache.set(provider, options);
+      return options;
+    } catch (error) {
+      return oauthRefusal(error);
+    }
+  }
+
+  /** providers/create for a guided Google provider (#9933): the same name and zone again is Re-run on the same VM (#9934), never a second VM. */
+  async googleCreate(request: ProviderCreate): Promise<ProviderCreated | OAuthRefusal> {
+    try {
+      const made = await this.caller.call("providers/create", request);
+      await this.load();
+      return made;
+    } catch (error) {
+      return oauthRefusal(error);
+    }
+  }
+
   /** `groups/list`, again on each control/groupsChanged (#1761). */
   async loadGroups(): Promise<void> {
     this.groups.value = (await this.caller.call("groups/list", {}).catch(() => null))?.groups ?? [];

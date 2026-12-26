@@ -91,7 +91,7 @@ export function MachineRow({ store, host, on, open, needsYou, line }: {
   const actions = machineActions(row, store.macHostID.value);
   const swipes = machineSwipes(actions);
   const sheets = machineSheets(row, store.macHostID.value, store.hostIsOnline(host));
-  const status = machineShownStatus(row.setup, store.machineStatusOnline(host));
+  const status = machineShownStatus(row.setup, store.machineStatusOnline(host), row.warmPool);
   const dot = shownStatusDot(status, machineDot(row, true, store.hostsBeingStarted.value.includes(host)));
   const quietDot = machineRowDot(dot, status.kind === "failed", needsYou);
 

@@ -367,7 +367,9 @@ func codespacesAPI(o map[string]any) (Config, error) {
 	if given := nonEmpty(o["ssh"]); given != nil {
 		ssh = given
 	}
-	return newConfig(nil, &Listing{
+	repo, _ := o["repo"].(string)
+	setup := &codespacesSetup{base: base, headers: headers, repo: repo}
+	config := newConfig(nil, &Listing{
 		Request: &Request{Method: "GET", URL: list, Headers: headers},
 		Shape: Shape{Items: "codespaces", Fields: map[string]string{"id": "name", "name": "display_name",
 			"state": "state", "ref": "git_status.ref", "idleTimeoutMinutes": "idle_timeout_minutes"}},
@@ -380,22 +382,27 @@ func codespacesAPI(o map[string]any) (Config, error) {
 		"shutdown": Stopped}, &Making{
 		// From a repository (#1809): the codespace clones it itself, with its own git
 		// credentials. It has no user data, so Agents is installed over ssh afterwards.
-		// With no repository, it is made from GitHub's public blank template (#4260).
-		// GitHub stops a codespace that nobody uses after its idle timeout, set only at
-		// creation, and counts no background process as use (#4636): its maximum keeps a
-		// turn from being stopped half-way. An organisation's policy can cap it lower.
+		// With no repository, it is made from GitHub's public blank template (#4260), with
+		// a classic token only (U3, #9738). GitHub stops a codespace that nobody uses after
+		// its idle timeout, set only at creation, and counts no background process as use
+		// (#4636): its maximum keeps a turn from being stopped half-way. An organisation's
+		// policy can cap it lower. The machine is one codespaces/machines lists (#9740).
 		CreateRequest: &Request{Method: "POST", URL: base + "/repos/${repository.owner}/${repository.name}/codespaces",
-			Headers: headers, Body: map[string]any{"display_name": "${name}", "idle_timeout_minutes": "${idleTimeout}"}},
+			Headers: headers, Body: map[string]any{"display_name": "${name}", "idle_timeout_minutes": "${idleTimeout}",
+				"machine": "${machine}"}},
 		DeleteRequest: &Request{Method: "DELETE", URL: base + "/user/codespaces/${id}", Headers: headers},
-		Options: map[string]any{"type": "object", "properties": map[string]any{
-			"repository": map[string]any{"type": "string", "title": "Repository", "default": BlankCodespace,
-				"description": "The repository to make the codespace from, as owner/name. Empty: " + BlankCodespace + "."},
-			// The first choice is the default: the Mac's picker takes the first one.
-			"idleTimeout": map[string]any{"type": "integer", "title": "Stops after idle (minutes)",
-				"enum": []any{CodespaceIdleTimeout, 120, 60, 30}, "default": CodespaceIdleTimeout,
-				"description": "GitHub stops the codespace when nobody has used it for this long. It can't be changed later."},
-		}},
-	}), nil
+		Options:       codespacesOptions(),
+		Choices:       setup.choices,
+		Prepare:       setup.prepare,
+		Made:          setup.made,
+		CreatedID:     createdCodespace,
+		// GitHub's create has no idempotency key (#9740): the list is read before each try,
+		// and a codespace with the new one's display name is the one an earlier try made.
+		Adopt:   true,
+		NotMade: codespacesNotMade,
+	})
+	config.codespaces = setup
+	return config, nil
 }
 
 // CodespaceIdleTimeout is a new codespace's idle timeout in minutes: GitHub's maximum (#4636).

@@ -227,6 +227,16 @@ func NewServer(config Config, timing Timing, run Runner, version string) *Server
 					{Name: "zone", Kind: "string", MaxLength: 63, Description: "Its zone; found from the list when left out."}},
 				Required: []string{"name"}, Annotations: readOnly})
 	}
+	if config.codespaces != nil {
+		tools = append(tools,
+			Tool{Name: "codespaces_repositories", Title: "List repositories for a codespace",
+				Description: "One page of the repositories a codespace can be made from, 100 to a page, at most 1000 (#9740). With the GitHub App, its installations' repositories, or not_installed with the install page.",
+				Properties:  []Property{{Name: "cursor", Kind: "string", MaxLength: 64, Description: "The last page's next."}}, Annotations: readOnly},
+			Tool{Name: "codespaces_repository", Title: "Read a repository's codespace choices",
+				Description: "Who pays, the default location and the machine types policy lets the person use, for one repository (#9740). GitHub's refusal is refused, as GitHub says it.",
+				Properties:  []Property{{Name: "repository", Kind: "string", MaxLength: 141, Description: "owner/name."}},
+				Required:    []string{"repository"}, Annotations: readOnly})
+	}
 	return &Server{Provider: &Provider{Config: config, Timing: timing, Run: run}, Version: version, tools: tools}
 }
 
@@ -329,6 +339,15 @@ func (s *Server) call(tool *Tool, arguments any) (any, error) {
 	case "gcp_projects":
 		cursor, _ := args["cursor"].(string)
 		result, err = p.Config.google.projects(p, cursor)
+	case "codespaces_repositories":
+		cursor, _ := args["cursor"].(string)
+		result, err = p.Config.codespaces.repositories(p, cursor)
+	case "codespaces_repository":
+		repository, _ := args["repository"].(string)
+		var read *codespacesRepository
+		if read, err = p.Config.codespaces.repository(p, repository); err == nil {
+			result = read.json()
+		}
 	case "gcp_check":
 		result, err = p.Config.google.check(p)
 	case "gcp_setup":

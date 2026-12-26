@@ -42,12 +42,9 @@ struct StatusSectionTests {
         #expect(daily.reason == "Daily limit reached: $41 of $40")
     }
 
-    @Test func aProjectsAutopilotAndConnectorsInWords() {
-        #expect(StatusSection.autopilotWords(nil) == nil)
-        #expect(StatusSection.autopilotWords(.lowest) == "On, all work")
-        #expect(StatusSection.autopilotWords(.high) == "On, High and above")
+    @Test func aProjectsConnectorsInWords() {
         #expect(StatusSection.connectorWords(nil) == "No connectors yet")
-        #expect(StatusSection.projectPages == ["Autopilot", "Connectors", "Events"])
+        #expect(StatusSection.projectPages == ["Connectors", "Events"])
     }
 
     @Test func aProjectsEventsAreItsFoldersOnly() {

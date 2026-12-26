@@ -36,7 +36,8 @@ struct MachinePage: View {
     }
 
     private var activeSetup: DaemonAPI.MachineSetup? {
-        guard let setup = row?.setup,
+        // A warm pool's machine shows no steps: they are the claim's (#7110, #10625).
+        guard row?.warmPool == nil, let setup = row?.setup,
               MachineSetupWords.isSettingUp(setup) || MachineSetupWords.failedStep(setup) != nil else { return nil }
         return setup
     }
@@ -65,6 +66,9 @@ struct MachinePage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             head
+            if ControlPlaneMachine.controlOnly(row) {
+                statusNotice("\(ControlPlaneMachine.rowLine): it has no sessions, start or stop.")
+            }
             if needsProject {
                 statusNotice("Project setup pending. Add an existing folder to a project or pull a project on this machine.")
             }
@@ -417,10 +421,10 @@ private struct MachineLinkSections: View {
 
 extension AppModel {
     func machineShownStatus(_ host: MachineRef) -> MachineSetupWords.Status {
-        let setup = host == .mac ? controlRecord(host)?.setup : hosts.controlRows[host]?.setup
+        let row = host == .mac ? controlRecord(host) : hosts.controlRows[host]
         let needsList = controlLink != nil && host != .mac && host != directHost
             && (machineSetupReadAt ?? .distantPast) < (controlPlaneReadAt ?? .distantPast)
-        return MachineSetupWords.status(setup, online: !needsList && !hostUnreachable(host))
+        return MachineSetupWords.status(row?.setup, online: !needsList && !hostUnreachable(host), warmPool: row?.warmPool)
     }
 
     /// Whether the Machines group shows the machine before the rest (#5286): it needs something,

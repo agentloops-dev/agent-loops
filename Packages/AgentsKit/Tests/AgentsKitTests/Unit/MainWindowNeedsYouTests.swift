@@ -65,8 +65,50 @@ struct MainWindowNeedsYouTests {
     @Test func onlyASessionThatIsStillThereCanTakeAnAnswer() {
         #expect(MainWindowNeedsYou.canAnswer(askerState: .waitingOnUser))
         #expect(MainWindowNeedsYou.canAnswer(askerState: .running))
+        #expect(MainWindowNeedsYou.canAnswer(askerState: .finished))
         #expect(!MainWindowNeedsYou.canAnswer(askerState: .archived))
         #expect(!MainWindowNeedsYou.canAnswer(askerState: .stopped))
         #expect(!MainWindowNeedsYou.canAnswer(askerState: nil))
+    }
+}
+
+/// A session that ended its turn to wait for a secret's use still has its ask listed (#10624);
+/// an archived or stopped one does not.
+@MainActor
+struct MainWindowNeedsYouRequestTests {
+    private let folder = URL(filePath: "/tmp/work/api")
+
+    private func session(_ state: AgentState) -> Agent {
+        var agent = Agent(runtimeID: "claude", cwd: folder, title: "Live setup", state: state)
+        if state == .finished { agent.endedReason = .endTurn }
+        return agent
+    }
+
+    private func secretUse(askedBy: UUID?) throws -> NeedRequest {
+        NeedRequest(id: UUID(), kind: .approve, source: "secretUse", title: "Fill GITHUB_PASSKEY on github.com",
+                    detail: try JSONValue.parse(Data(#"{"secretUse":{"name":"GITHUB_PASSKEY","use":"fill","place":"github.com"}}"#.utf8)),
+                    folder: folder, askedBy: askedBy, askedAt: Date(timeIntervalSince1970: 10))
+    }
+
+    @Test func aSecretUseFromAFinishedSessionIsListed() throws {
+        let work = AgentsModel()
+        let finished = session(.finished)
+        work.replaceAgents([finished])
+        #expect(MainWindowNeedsYou.lists(try secretUse(askedBy: finished.id), in: work))
+    }
+
+    @Test func aSecretUseFromAnArchivedOrStoppedSessionIsNot() throws {
+        let work = AgentsModel()
+        let archived = session(.archived)
+        var stopped = session(.stopped)
+        stopped.endedReason = .cancelled
+        work.replaceAgents([archived, stopped])
+        #expect(!MainWindowNeedsYou.lists(try secretUse(askedBy: archived.id), in: work))
+        #expect(!MainWindowNeedsYou.lists(try secretUse(askedBy: stopped.id), in: work))
+    }
+
+    @Test func aRequestWithNoKnownSessionIsListed() throws {
+        let work = AgentsModel()
+        #expect(MainWindowNeedsYou.lists(try secretUse(askedBy: nil), in: work))
     }
 }

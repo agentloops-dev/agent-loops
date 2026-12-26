@@ -19,7 +19,6 @@ struct WorkWindow: View {
 
     var body: some View {
         page
-            .webPlaceLinks()
             .paperGround()
             .windowFloor(width: 480, height: 360)
             .tint(Paper.accent)

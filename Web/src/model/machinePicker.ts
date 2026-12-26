@@ -45,7 +45,8 @@ const byName = (a: ControlMachine, b: ControlMachine) => a.name.localeCompare(b.
  * A machine appears once, in the first section that takes it. `skip` leaves out machines (the one the session is on).
  */
 export function sections(page: readonly ControlMachine[], pinned: readonly string[], recent: readonly string[], skip: (h: ControlMachine) => boolean = () => false): PickerSection[] {
-  const rows = page.filter((h) => !skip(h));
+  // A warm pool's machine is given only by a claim (#10625).
+  const rows = page.filter((h) => !h.warmPool && !skip(h));
   const taken = new Set<string>();
   const take = (ids: readonly string[], title: string): PickerSection[] => {
     const found = ids.map((id) => rows.find((h) => h.id === id)).filter((h): h is ControlMachine => !!h && !taken.has(h.id));

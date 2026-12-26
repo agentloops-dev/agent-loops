@@ -35,7 +35,6 @@ import { runningLineOf } from "../model/machineSessions";
 import { machineNeed, machineNeedLine } from "./OfflineStrip";
 import { MachinesList } from "./MachinesList";
 import { ProjectMachines } from "./ProjectMachines";
-import { listedMachines } from "../model/machineList";
 import { MachineRow, MakingRow } from "./MachineRow";
 import { machineShownStatus } from "../model/machineSetup";
 import { deleteMakingQuestion, joinTrustQuestion, type MachineMaking, makingRows, newMachineItems } from "../model/machineRow";
@@ -140,7 +139,7 @@ export function machinesNeedingYou(store: Store): Set<string> {
   const project = new Set(store.hosts.value.filter((host) => (store.folders.value[host.id] ?? []).some((f) => f.folder.archivedAt === undefined))
     .map((host) => host.id));
   return new Set(store.hosts.value.filter((row) => {
-    if (!project.has(row.id) || machineShownStatus(row.setup, store.machineStatusOnline(row.id)).kind !== "online") return false;
+    if (!project.has(row.id) || machineShownStatus(row.setup, store.machineStatusOnline(row.id), row.warmPool).kind !== "online") return false;
     const need = needOf(store, row);
     return !!need && need.kind !== "offline" && need.kind !== "stopped" && need.kind !== "settingUp";
   }).map((row) => row.id));
@@ -153,7 +152,7 @@ function machineNeedWords(store: Store, host: string): string | null {
   if (!row) return null;
   // Nothing wrong: how many sessions run, or wait, on it (#5490, #8205), from the count the machine's page reads.
   const counts = store.sessionsByMachine.value[host];
-  const status = machineShownStatus(row.setup, store.machineStatusOnline(host));
+  const status = machineShownStatus(row.setup, store.machineStatusOnline(host), row.warmPool);
   const words = status.kind !== "online" ? status.text
     : need ? machineNeedLine(need, row) : runningLineOf({ running: counts?.working ?? 0, waiting: counts?.waiting ?? 0 });
   return words || null;
@@ -167,7 +166,7 @@ export function SectionPage({ store, section, down }: {
   const r = route.value;
   // A page per machine under Machines (#3626).
   const artifactPolicyOn = section === "settings" && admin === true;
-  const more = section === "machines" ? machinePages(listedMachines(store.hosts.value), store.macHostID.value)
+  const more = section === "machines" ? machinePages(store.hosts.value, store.macHostID.value)
     : artifactPolicyOn ? [artifactPolicyPage] : [];
   const open = openPage(section, routePageID(section, r, more), admin, more);
   const making = section === "machines" ? makingRows(store.machinesMaking.value, store.providers.list.value, store.hosts.value,
@@ -216,7 +215,7 @@ export function SectionPage({ store, section, down }: {
       const host = hostOf(page);
       const row = host === undefined ? undefined : store.hosts.value.find((h) => h.id === host);
       if (host === undefined || !row) return [];
-      const status = machineShownStatus(row.setup, store.machineStatusOnline(host));
+      const status = machineShownStatus(row.setup, store.machineStatusOnline(host), row.warmPool);
       return [{ id: page.id, name: page.title, trailing: status.text, line2: row.platform, preview: machineNeedWords(store, host) ?? "",
         dot: needs.has(host) ? "needs" as const : undefined }];
     });
@@ -335,7 +334,7 @@ export function PageView({ store, page, down, section = sectionOfPage(page) }: {
         : page.draw.kind === "delivery" ? <DeliveryPage store={store} down={down} />
         : page.draw.kind === "machines" ? (<>
           <ProjectMachines store={store} />
-          {/* Every machine, with its filters and Start, Stop and Delete for many at once (#5285): the project's list above is the page's. */}
+          {/* Every machine, with its filters and Start, Stop and Delete for many at once (#5285): every machine is in the list above too (#10619). */}
           <h2 class="section-head">All machines</h2><MachinesList store={store} />
           {admin === true && <><h2 class="section-head">Everyone’s machines</h2><MachinesPage store={store} down={down} /></>}
         </>)

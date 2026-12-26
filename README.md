@@ -37,11 +37,6 @@ The first time you open Dragon Rider, it sets everything up with no question and
 makes the control key, registers and starts the two launch agents, joins this Mac's host to
 the control plane, and pairs the window. Closing or quitting the window stops no agent.
 
-Beside the window and the iPhone and iPad app, Dragon Rider serves itself as a web page for a
-browser on this Mac, at `http://localhost:8792`. **View ▸ Open in Browser** in the window,
-or **Open in Browser** in the menu bar, opens it and pairs that browser the first time. See
-[Use Dragon Rider in a browser](https://docs.agentloops.dev/how-to/use-agents-in-a-browser/).
-
 The control plane is yours: on your Mac, which is the default, or Hosted at agentloops.dev,
 or as several copies of `agents-control` in containers on hosting you rent, sharing an
 S3-compatible bucket. **Settings ▸ Control plane ▸ Connect to Another…** connects this Mac

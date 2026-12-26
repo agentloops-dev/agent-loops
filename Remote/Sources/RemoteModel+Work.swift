@@ -17,35 +17,12 @@ extension RemoteModel {
         return workProject(group)
     }
 
-    var workLinkProjects: [WorkList.Project] { projectGroups.map(workProject) }
-
     private func workProject(_ group: SidebarProjects.Group) -> WorkList.Project {
         let key = ProjectWindowKey(group.main)
         return WorkList.Project(id: ProjectPick.wireProject(key) ?? key.stored, name: projectName(of: group),
                                 folders: Set(group.folders.map {
                                     WorkList.folderKey(host: $0.key.host, path: $0.key.folder.path(percentEncoded: false))
                                 }))
-    }
-
-    func openOutside(_ place: WorkOutside) -> Bool {
-        guard case let .projectWindow(folder, item) = place,
-              let previous = featuredProject, let name = shownProjectName else { return false }
-        let path = folder.folder.path(percentEncoded: false)
-        guard let group = projectGroups.first(where: { workProject($0).has(folder: path, on: folder.host) }) else {
-            return false
-        }
-        let destination = ProjectWindowKey(group.main)
-        guard destination != previous else { return false }
-        let origin = workPlace
-        openProjectWork(destination, at: item)
-        workProjectReturn = .workProject(name, previous, origin, UUID())
-        return true
-    }
-
-    func openProjectWork(_ project: ProjectWindowKey, at place: WorkPlace) {
-        pickProject(project)
-        syncWorkProject()
-        showWork(place)
     }
 
     var hasWorkProject: Bool {

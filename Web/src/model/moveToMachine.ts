@@ -8,7 +8,8 @@ import { hostAnswers } from "./capabilities";
 
 /** The machines a session on `host` can move to: the others that are online now, by name. */
 export function moveTargets(hosts: readonly ControlMachine[], host: string): ControlMachine[] {
-  return hosts.filter((h) => h.id !== host && hostAnswers(h.state))
+  // A warm pool's machine is given only by a claim (#10625).
+  return hosts.filter((h) => h.id !== host && hostAnswers(h.state) && !h.warmPool)
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
 

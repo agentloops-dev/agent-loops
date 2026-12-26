@@ -158,8 +158,17 @@ test("an archived session needs nothing: what it asked is not listed (#10512)", 
     approval("workflowFailed", "nightly", { agentID: "live" }),
     approval("mcpServer", "github"),
   ] }];
-  assert.deepEqual(smartApprovals(folders, "", new Set(["old"])).map(({ approval }) => approval.key), ["nightly", "github"]);
-  assert.equal(smartApprovals(folders).length, 3, "no archived ids, nothing hidden");
+  assert.deepEqual(smartApprovals(folders, "", new Set(["live"])).map(({ approval }) => approval.key), ["nightly", "github"]);
+  assert.equal(smartApprovals(folders).length, 3, "no live ids given, nothing hidden");
+});
+
+test("a session the page does not hold needs nothing: what it asked is not listed (#10621)", async () => {
+  const { smartApprovals } = await load("src/model/sidebar.ts");
+  const folders = [{ folder: "a", approvals: [
+    approval("file", ".agents/pins.json", { agentID: "not-held" }),
+    approval("mcpServer", "github"),
+  ] }];
+  assert.deepEqual(smartApprovals(folders, "", new Set(["live"])).map(({ approval }) => approval.key), ["github"]);
 });
 
 test("For Review lists every folder's pull requests waiting for approval, newest first, and a search matches them (#3330)", async () => {

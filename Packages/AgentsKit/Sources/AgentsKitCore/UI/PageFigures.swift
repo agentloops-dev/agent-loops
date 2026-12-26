@@ -78,15 +78,19 @@ public struct BarSeries: Sendable, Equatable {
     /// rule over the bars on show (14 of 30 in a narrow window, or days with no data) must not
     /// disagree. Nil: the mean of the bars.
     public let average: Double?
+    /// The P85 the page says, for the rule (#10650): Cycle time's is over every PR in the range,
+    /// as the web draws it, not over the bars' medians. Nil: the P85 of the bars.
+    public let p85: Double?
 
     public init(title: String, barName: String, valueName: String, bars: [Bar], rule: Rule? = .average,
-                average: Double? = nil) {
+                average: Double? = nil, p85: Double? = nil) {
         self.title = title
         self.barName = barName
         self.valueName = valueName
         self.bars = bars
         self.rule = rule
         self.average = average
+        self.p85 = p85
     }
 
     /// The rule's value, or nil with no rule or no bars.
@@ -97,7 +101,7 @@ public struct BarSeries: Sendable, Equatable {
         case .average:
             return average ?? values.reduce(0, +) / Double(values.count)
         case .p85:
-            return Self.percentile(85, of: values)
+            return p85 ?? Self.percentile(85, of: values)
         }
     }
 

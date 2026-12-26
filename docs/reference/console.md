@@ -6,6 +6,8 @@ description: The Console, the control plane's app for admins on the web page —
 
 # The Console
 
+> **Removed (#10649, Alex 2026-12-26).** There is no web client, so no Console, and no teams, groups, bots, policy or organisation admin. One small sign-up page stays. The pages below describe the Console as it was; the code issues #10650–#10661 delete it, and its used reports move to the Mac. To bring it back, revert the #10649 PR and those.
+
 The Console is the control plane's app for admins (#1804). It is on the web page only. The
 switcher at the top of the page moves between three apps: **Workspace** (the sidebar and the
 chats), **Console** and **Reports**. The address is `#/console/<page>`.
