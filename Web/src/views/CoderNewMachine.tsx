@@ -57,7 +57,7 @@ export function CoderNewMachine({ store, provider: id, close, reconnect }: {
   const [pick, setPick] = useState<Pick>();
   /** Undefined until the first page shows: then firstWay, until the person picks one. */
   const [way, setWay] = useState<Way>();
-  const wayNow = useRef<Way>();
+  const wayNow = useRef<Way | undefined>(undefined);
   const pickWay = (next: Way | undefined) => { wayNow.current = next; setWay(next); };
   const [inputs, setInputs] = useState<CoderTemplateInputs>();
   const [readingInputs, setReadingInputs] = useState(false);
