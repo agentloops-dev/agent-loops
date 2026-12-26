@@ -88,7 +88,6 @@ struct MainWindowWorkPage: View {
                         MainWindowWorkMail(work: work, kind: kind, list: work.workLists[kind]).id(kind)
                     } else {
                         WorkView(model: work)
-                            .webPlaceLinks()
                             .environment(\.workFindInToolbar, true)
                             .environment(\.workPageTitle, MainWindowWork.title)
                     }

@@ -672,9 +672,8 @@ final class ControlSettingsModel {
                                        returning: [DaemonAPI.SSHHost].self)) ?? []
     }
 
-    /// A code for a new client, or for a new host (frame G, Add by Code). A browser's is
-    /// good only through the page's own listener (071 R2).
-    func startCode(forHost: Bool, browser: Bool = false, pendingSetup: Bool = false) async -> DaemonAPI.ControlCodeShown? {
+    /// A code for a new client, or for a new host (frame G, Add by Code).
+    func startCode(forHost: Bool, pendingSetup: Bool = false) async -> DaemonAPI.ControlCodeShown? {
         do {
             let shown: DaemonAPI.ControlCodeShown = if forHost {
                 // With an invite on the lock in the code, so the machine adds itself (#3491, D3).
@@ -684,8 +683,7 @@ final class ControlSettingsModel {
                                            on: client, pins: LockPins(defaults: WindowDefaults.store, name: ControlConfig.lockPinName),
                                            account: ControlConfig.lockAccount)
             } else {
-                try await client.call(DaemonAPI.Method.clientsStartPairing,
-                                      JSONValue.object(browser ? ["kind": .string(ClientRecord.Kind.browser.rawValue)] : [:]),
+                try await client.call(DaemonAPI.Method.clientsStartPairing, JSONValue.object([:]),
                                       returning: DaemonAPI.ControlCodeShown.self)
             }
             problem = nil
@@ -717,58 +715,6 @@ final class ControlSettingsModel {
             problem = "The control plane cannot be reached."
         }
         return nil
-    }
-
-    /// **Open in Browser** (#109): the page in the default browser, pairing it in the same
-    /// step if no browser of its kind is paired yet (`BrowserOpening`). Nil once opened, else
-    /// why not, in words to show.
-    ///
-    /// With a `place` (a link of the Web + Mac link tier, #4937, such as Cost's Open Reports), the
-    /// page opens there, also after it pairs. With the control plane on another machine, it opens
-    /// the page on the control plane's own domain, whose sign-in keeps the address (#4937).
-    func openInBrowser(place: String? = nil) async -> String? {
-        await refresh()
-        guard isReachable, let status else { return "The control plane cannot be reached." }
-        guard isOnThisMac else {
-            if place != nil, let page = BrowserOpening.linkPage(status, onThisMac: false),
-               let url = BrowserOpening.pageURL(page, place: place) {
-                Self.open(url)
-                return nil
-            }
-            return "The page is served only to a browser on the Mac that runs the control plane."
-        }
-        let browsers = clients.filter { $0.kind == .browser }.map(\.name)
-        switch BrowserOpening.step(web: status.web, browsers: browsers, family: Self.defaultBrowserFamily) {
-        case .notServed(let why):
-            return why
-        case .open(let url):
-            Self.open(place.flatMap { BrowserOpening.pageURL(url.absoluteString, place: $0) } ?? url)
-            return nil
-        case .pair:
-            guard let web = status.web, let code = await startCode(forHost: false, browser: true) else {
-                return problem ?? "No code could be made."
-            }
-            guard let url = BrowserOpening.pairingURL(web, code: code.text, place: place) else { return "No code could be made." }
-            Self.open(url)
-            return nil
-        }
-    }
-
-    /// A walk drives a headless Chrome of its own, never the person's browser.
-    private static var defaultBrowserFamily: String? {
-        if ControlConfig.walk != nil { return "Chrome" }
-        let app = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "http://localhost")!)
-        return BrowserOpening.family(bundleID: app.flatMap { Bundle(url: $0)?.bundleIdentifier })
-    }
-
-    /// The default browser, or for a walk the file its headless browser is pointed at by.
-    private static func open(_ url: URL) {
-        if let file = ControlConfig.walkOpenedURL {
-            // store-bounds: not a store: a walk's hand-off file, that the walk's own browser reads once
-            try? Data(url.absoluteString.utf8).write(to: file, options: .atomic)
-            return
-        }
-        NSWorkspace.shared.open(url)
     }
 
     func stopCodes() async {

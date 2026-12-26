@@ -17,9 +17,6 @@ struct GroupsPane: View {
     @State private var problem: String?
     @State private var editing: GroupSheet.Editing?
     @State private var removing: DaemonAPI.Group?
-    /// Console ▸ People and Groups on the web page, for a SCIM group's Edit in Console (#1002, D17).
-    @State private var console: URL?
-    @Environment(\.openURL) private var openURL
 
     private struct Load: Hashable {
         var reachable: Bool
@@ -49,9 +46,6 @@ struct GroupsPane: View {
                         if let source = group.source {
                             Text(GroupWords.orgLine(group, provider: state.providerName(source.scim)))
                                 .appText(.fine).foregroundStyle(.secondary)
-                            if admin, let console {
-                                Button(PeopleWords.editInConsole) { openURL(console) }.paperLink()
-                            }
                         }
                         GroupLine(title: "People", words: GroupWords.members(group, people: people))
                         // Its bots apart from its people (#2132).
@@ -89,10 +83,6 @@ struct GroupsPane: View {
         .task(id: Load(reachable: control != nil, revision: state.revision)) {
             while !(await load()), !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(3))
-            }
-            if let control, admin, console == nil {
-                let status = try? await control.call(DaemonAPI.Method.controlStatus, returning: DaemonAPI.ControlStatus.self)
-                console = PeopleWords.consoleURL(status)
             }
         }
         .refreshable { await load() }

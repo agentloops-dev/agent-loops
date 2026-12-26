@@ -473,12 +473,6 @@ class Video:
         title = self.agent(agent_id).get("title", "")
         return self.select(title[:40])
 
-    def opened_url(self):
-        """The address Open in Browser wrote, in place of opening a browser (#109)."""
-        path = (Path.home() / "Library/Application Support"
-                / f"Agents/walks/run-vid-{self.scene.ID}/opened-url")
-        return path.read_text().strip() if path.exists() else None
-
     def approve_machines(self):
         """Approves the scratch machine's join card (the machine lock, #3490), so it is not
         in the picture: a person set up already approved their Mac."""

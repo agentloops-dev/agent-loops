@@ -62,9 +62,6 @@ On the iPhone, iPad and web page, the page also shows **Today**, and each host's
 limit and limit for each agent, with what is left. You set limits only on the Mac, in
 **Settings ▸ Cost**.
 
-On the Mac, **Open Reports** opens the same report on the web page, from what each machine
-sends to the control plane. See [Reports](../reference/reports.md).
-
 ## What Tokens shows
 
 The chart shows the fresh tokens of each turn: input, output, thought, and tokens written

@@ -16,31 +16,17 @@ import SwiftUI
 /// to the sidebar. It fetches nothing.
 ///
 /// Read-only. Nothing on this page starts, stops, archives or deletes anything.
-///
-/// **Open Reports** (#4938) opens Reports ▸ Spend on the web page, in the Me scope and the range
-/// the charts show: Reports is a Web + Mac link feature (#4937), so the Mac draws this one link
-/// and nothing more. It shows only when this Mac can open the page; with no control plane, or no
-/// page served, there is no link and no Reports.
 struct SpendingView: View {
     @Environment(AppModel.self) private var model
 
     /// The range every report keeps (#10522).
     @AppStorage(ReportRangeChoice.key, store: WindowDefaults.store) private var kept = ReportRangeChoice.standard
-    /// Its own link to the control plane, while the page is open; nil with none.
-    @State private var control: ControlSettingsModel?
-    @State private var reportsProblem: String?
     @State private var exportProblem: String?
 
     private var spending: Spending { Spending(model.folders) }
     private var range: UsageChart.Range { UsageChart.Range(kept) }
     private var shownRange: Binding<UsageChart.Range> {
         Binding(get: { UsageChart.Range(kept) }, set: { kept = $0.reportRange })
-    }
-
-    /// Whether this Mac can open the web page now.
-    private var reportsShown: Bool {
-        guard let control, control.isReachable else { return false }
-        return BrowserOpening.linkPage(control.status, onThisMac: control.isOnThisMac) != nil
     }
 
     var body: some View {
@@ -52,37 +38,13 @@ struct SpendingView: View {
                         .paperToolbarButton()
                 }
                 .paperToolbarBackground()
-                if reportsShown {
-                    ToolbarItem {
-                        Button(ReportsLink.title, icon: "chart.bar.doc.horizontal") { openReports() }
-                            .labelStyle(.titleAndIcon)
-                            .help(ReportsLink.help)
-                    }
-                }
             }
-            .task {
-                guard control == nil, let endpoint = ControlConfig.endpoint,
-                      let made = ControlSettingsModel(endpoint: endpoint) else { return }
-                control = made
-                await made.refresh()
-            }
-            .onDisappear {
-                control?.stop()
-                control = nil
-            }
-            .heldProblem("Dragon Rider cannot open Reports", problem: { reportsProblem }, dismiss: { reportsProblem = nil })
             .heldProblem("Dragon Rider cannot export cost", problem: { exportProblem }, dismiss: { exportProblem = nil })
     }
 
     private func exportSpend() async {
         let reports = await model.usageSpend(range.reportRange, exportCSV: true)
         exportProblem = CostExport.save(reports.compactMap(\.csv), name: "Cost.csv")
-    }
-
-    private func openReports() {
-        guard let control else { return }
-        let place = ReportsLink.place(range: range)
-        Task { reportsProblem = await control.openInBrowser(place: place) }
     }
 
     private var cost: some View {

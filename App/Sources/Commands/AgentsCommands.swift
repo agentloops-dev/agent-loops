@@ -258,9 +258,6 @@ struct AgentsCommands: Commands {
             // Settings ▸ You ▸ Accounts (#5258, #10025).
             Button("Accounts") { model.showAccounts(); openSettings() }
                 .disabled(ControlConfig.endpoint == nil)
-            // Agents as a web page on this Mac, found from here (#109).
-            Button("Open in browser") { openInBrowser() }
-                .disabled(model.controlPlaneHosts == nil)
             Divider()
             // A menu item rather than a shortcut on the button. The button only
             // exists while you are scrolled away from the end, which is precisely
@@ -428,21 +425,6 @@ struct AgentsCommands: Commands {
     }
 
     // MARK: File
-
-    /// The page in the default browser, paired in the same step the first time; or why not,
-    /// in an alert, rather than a page that isn't there.
-    private func openInBrowser() {
-        guard let control = ControlConfig.endpoint.flatMap({ ControlSettingsModel(endpoint: $0) }) else { return }
-        Task {
-            let why = await control.openInBrowser()
-            control.stop()
-            guard let why else { return }
-            let alert = NSAlert()
-            alert.messageText = "Dragon Rider cannot open in a browser"
-            alert.informativeText = why
-            alert.runModal()
-        }
-    }
 
     /// File ▸ Add Folder…: in a project window (#8736), into that project with no picker, which
     /// the window does; else the panel with its Project picker (#2671).

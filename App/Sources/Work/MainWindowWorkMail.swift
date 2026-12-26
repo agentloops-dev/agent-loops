@@ -38,7 +38,6 @@ struct MainWindowWorkMail: View {
                      emptyLine: WorkLook.emptyLine(kind, repos: Array(list.repos), project: work.isProjectWindow),
                      selection: selection) { _ in
             WorkView(model: work)
-                .webPlaceLinks()
                 .environment(\.workPageTitle, MainWindowWork.title)
         }
         .toolbar {

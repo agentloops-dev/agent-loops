@@ -129,7 +129,7 @@ struct ConnectLinearSheet: View {
 extension AppModel {
     /// A walk's window (#1794) opens no authentication session: that would be Safari's sheet
     /// on the person's screen. It writes the flow and its address to `sign-in.json` in the
-    /// walk's folder, as Open in Browser writes `opened-url` (#109). The walk approves in its
+    /// walk's folder. The walk approves in its
     /// own browser, gives the code to the host (`connections/sign-in/complete`), and this
     /// waits for the host to say how the sign-in ended.
     func handOffSignIn(_ flow: DaemonAPI.ConnectionSignIn, to folder: URL, on host: MachineRef) async -> CodeFlowSignIn.Outcome {

@@ -84,7 +84,7 @@ folders of all your machines. See
 
 Dragon Rider also has an item in the menu bar. It shows how many agents work and how many need
 you, also when no window is open. It has **Open Dragon Rider**, **Pair a Phone or iPad…**,
-**Open in Browser**, **Settings…** and **Quit Dragon Rider**.
+**Settings…** and **Quit Dragon Rider**.
 
 ## What to know
 

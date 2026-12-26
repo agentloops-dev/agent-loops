@@ -31,9 +31,6 @@ enum ControlConfig {
         guard !name.isEmpty, name.unicodeScalars.allSatisfy(allowed.contains) else { return nil }
         return name
     }()
-    /// Where a walk's window writes the page Open in Browser would open (#109), for the
-    /// walk's headless browser to go to: a walk never opens the person's own browser.
-    static var walkOpenedURL: URL? { walk == nil ? nil : folder.appendingPathComponent("opened-url") }
     /// A walk's own folder, where its walk socket is (#1172); nil for the person's window.
     static var walkFolder: URL? { walk == nil ? nil : folder }
     /// Not backed up (#1031): a restored Mac pairs again. Not in `~/.agents` (#6800, Alex
