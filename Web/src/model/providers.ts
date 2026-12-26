@@ -2,7 +2,9 @@
 // ControlSettingsModel: listed when Settings opens, kept by control/providersChanged, and each
 // change sent to the control plane. Secrets pass through in a request and are not kept here.
 import { signal } from "@preact/signals";
-import type { CoderCancel, CoderOperation, ControlMachine, Group, MachineRef, ProviderAdd, ProviderCreate, ProviderCreated, ProviderDiscover,
+import type { CoderCancel, CoderOperation, ControlMachine, Group, MachineCancelSetup, MachineInstall, MachineRef, MachineSetupRetryRequest,
+  MachineSetupRetryResult, ProviderAWSAttempt, ProviderAWSConnectCancel, ProviderAWSConnectCheck, ProviderAWSConnectStart, ProviderAWSInstances,
+  ProviderAWSInstancesRequest, ProviderAdd, ProviderCreate, ProviderCreated, ProviderDiscover,
   ProviderDiscovered, ProviderID, ProviderOAuthFinish, ProviderOAuthStart, ProviderOAuthStarted, ProviderOptions, ProviderRequest, ProviderStage, ProviderStaged,
   ProviderSummary, WarmPool, WarmPoolClaim, WarmPoolClaimed, WarmPoolSet } from "../protocol/generated";
 import { Failure } from "../protocol/generated";
@@ -187,6 +189,92 @@ export class Providers {
     }
   }
 
+  // The guided AWS EC2 set-up (#7804), as the window's ControlSettingsModel (#7802).
+
+  /** The region catalogue for Connect, from the control plane's build (no AWS call). */
+  async awsRegions(): Promise<string[]> {
+    try {
+      return (await this.caller.call("providers/options", { preset: "aws-ec2-api" })).aws?.regions ?? [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** providers/awsConnectStart (#9950): the attempt and the admin's steps; no AWS call. */
+  async awsConnectStart(request: ProviderAWSConnectStart): Promise<ProviderAWSAttempt | OAuthRefusal> {
+    try {
+      return await this.caller.call("providers/awsConnectStart", request);
+    } catch (error) {
+      return oauthRefusal(error);
+    }
+  }
+
+  /** providers/awsConnectCheck (#9950): the carrier checks; a pass commits the provider. An IAM user's key passes once. */
+  async awsConnectCheck(request: ProviderAWSConnectCheck): Promise<ProviderAWSAttempt | OAuthRefusal> {
+    try {
+      const attempt = await this.caller.call("providers/awsConnectCheck", request);
+      if (attempt.state === "validated") await this.load();
+      return attempt;
+    } catch (error) {
+      return oauthRefusal(error);
+    }
+  }
+
+  /** providers/awsConnectCancel (#9950): Change… fences the attempt. */
+  async awsConnectCancel(request: ProviderAWSConnectCancel): Promise<void> {
+    await this.caller.call("providers/awsConnectCancel", request).catch(() => undefined);
+  }
+
+  /** The last first page of each guided AWS provider's instances: Choose a machine shows it at once while it reads again. */
+  readonly awsInstancesCache = new Map<string, ProviderAWSInstances>();
+
+  /** providers/awsInstances (#9951): one page, read by the carrier. A page AWS did not give is not kept. */
+  async awsInstances(request: ProviderAWSInstancesRequest): Promise<ProviderAWSInstances | OAuthRefusal> {
+    try {
+      const page = await this.caller.call("providers/awsInstances", request);
+      // An older generation's page never replaces a newer one.
+      if (!page.reason && !request.cursor && (this.awsInstancesCache.get(request.id)?.generation ?? 0) <= page.generation) {
+        this.awsInstancesCache.set(request.id, page);
+      }
+      return page;
+    } catch (error) {
+      return oauthRefusal(error);
+    }
+  }
+
+  /** machines/install for a guided EC2 instance (#9952): the machine it makes and its set-up. */
+  async awsInstall(request: MachineInstall): Promise<MachineSetupRetryResult | OAuthRefusal> {
+    try {
+      const made = await this.caller.call("machines/install", request) as MachineSetupRetryResult;
+      await this.load();
+      return made;
+    } catch (error) {
+      return oauthRefusal(error);
+    }
+  }
+
+  /** machines/retrySetup for a guided EC2 set-up (#9952): Re-run, or Trust and Go On. */
+  async awsRetry(request: MachineSetupRetryRequest): Promise<MachineSetupRetryResult | OAuthRefusal> {
+    try {
+      const answer = await this.caller.call("machines/retrySetup", request);
+      await this.load();
+      return answer;
+    } catch (error) {
+      return oauthRefusal(error);
+    }
+  }
+
+  /** machines/cancelSetup (#9952): the instance stays as it is. */
+  async awsCancelSetup(request: MachineCancelSetup): Promise<MachineSetupRetryResult | OAuthRefusal> {
+    try {
+      const answer = await this.caller.call("machines/cancelSetup", request);
+      await this.load();
+      return answer;
+    } catch (error) {
+      return oauthRefusal(error);
+    }
+  }
+
   /** `groups/list`, again on each control/groupsChanged (#1761). */
   async loadGroups(): Promise<void> {
     this.groups.value = (await this.caller.call("groups/list", {}).catch(() => null))?.groups ?? [];
@@ -240,11 +328,12 @@ export class Providers {
    * command has no host key trusted yet (#3379): its fingerprint comes back to show, and `trust`
    * is that fingerprint once the person said it is the one the machine shows.
    */
-  async link(host: string, provider: string, workspace: string, startWhenUsed: boolean, stopWhenIdleMinutes: number,
+  async link(host: string, provider: string, workspace: string, startWhenUsed: boolean, stopWhenIdleMinutes: number | undefined,
     trust?: string): Promise<LinkOutcome> {
     try {
       await this.caller.call("machines/link", {
-        host: host as MachineRef, provider: provider as ProviderID, workspace, startWhenUsed, stopWhenIdleMinutes,
+        host: host as MachineRef, provider: provider as ProviderID, workspace, startWhenUsed,
+        ...(stopWhenIdleMinutes === undefined ? {} : { stopWhenIdleMinutes }),
         ...(trust ? { trust } : {}),
       });
       return { linked: true };

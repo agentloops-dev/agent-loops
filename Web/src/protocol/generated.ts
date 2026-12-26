@@ -22703,6 +22703,7 @@ export interface Methods {
   "machines/agents": { params: MachineRequest; result: MachineAgents };
   "machines/agentsChanges": { params: AgentsChangesRequest; result: AgentsChanges };
   "machines/approveJoin": { params: JoinRequestDecide; result: JoinApproved };
+  "machines/cancelSetup": { params: MachineCancelSetup; result: MachineSetupRetryResult };
   "machines/checkAgain": { params: MachineRequest; result: Empty };
   "machines/deleteMachine": { params: MachineRequest; result: Empty };
   "machines/deletePreview": { params: MachineRequest; result: StartedMachinePreview };

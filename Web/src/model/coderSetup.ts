@@ -328,17 +328,5 @@ export function coderMakers(providers: readonly ProviderSummary[]): ProviderSumm
   return providers.filter((p) => isGuidedCoder(p) && p.mayUse !== false && !p.machineOffline && !p.capabilities.includes("create"));
 }
 
-/**
- * The guided Coder provider a New Machine ask opens at Choose a machine, or undefined for the
- * plain New Machine sheet: the asked provider, else the default of the providers that make machines.
- */
-export function guidedCoderAsk(providers: readonly ProviderSummary[], asked: string | undefined): string | undefined {
-  const guided = coderMakers(providers);
-  if (asked) return guided.some((p) => p.id === asked) ? asked : undefined;
-  const plain = providers.filter((p) => p.capabilities.includes("create") && p.mayUse !== false);
-  const chosen = [...plain, ...guided].find((p) => p.default) ?? (plain.length ? undefined : guided[0]);
-  return chosen && guided.includes(chosen) ? chosen.id : undefined;
-}
-
 /** A new set-up operation's ID (#9830): letters, digits, - and _. */
 export function newOperation(): string { return `op-${crypto.randomUUID()}`; }
