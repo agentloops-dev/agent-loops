@@ -241,7 +241,7 @@ func accountID(t *testing.T, b *browser) string {
 	t.Helper()
 	_, page := b.get("https://" + domain + "/account")
 	m := regexp.MustCompile(`href="https://([a-z0-9]+)\.` + regexp.QuoteMeta(domain) + `"`).FindStringSubmatch(page)
-	if m == nil || !validID(m[1]) {
+	if len(m) < 2 || !validID(m[1]) {
 		t.Fatal("no control plane address on the account page:", page)
 	}
 	return m[1]
