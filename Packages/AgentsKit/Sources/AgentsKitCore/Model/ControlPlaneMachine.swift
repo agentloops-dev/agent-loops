@@ -61,9 +61,12 @@ public enum ControlPlaneMachine {
         return roles.contains("control") && !roles.contains("agents")
     }
 
-    /// The machines that Machines and the machine pickers list (#10158, #10210, #10222): every
-    /// machine except one that only runs the control plane. A machine with both roles stays, as a
-    /// usual machine.
+    /// A control-only machine's line on the Machines page (#10619), where its sessions would be.
+    public static let rowLine = "Runs the control plane, no agents"
+
+    /// The machines that the machine pickers list (#10158, #10210, #10222): every machine except
+    /// one that only runs the control plane. A machine with both roles stays, as a usual machine.
+    /// The Machines page lists every machine (#10619).
     public static func listed(_ rows: [DaemonAPI.ControlMachine]) -> [DaemonAPI.ControlMachine] {
         rows.filter { !controlOnly($0) }
     }

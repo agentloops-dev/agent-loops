@@ -33,10 +33,10 @@ public struct MachineRowActions: Equatable, Sendable {
     /// Remove…: Agents forgets it; the computer stays.
     public var remove = false
 
-    /// What a row offers, in its menu and its swipes. This Mac, and a machine with no
-    /// control plane row, offers nothing.
+    /// What a row offers, in its menu and its swipes. This Mac, a machine with no control
+    /// plane row, and one that only runs the control plane (#10619) offer nothing.
     public static func of(_ row: DaemonAPI.ControlMachine?, isThisMac: Bool) -> MachineRowActions {
-        guard !isThisMac, let row else { return MachineRowActions() }
+        guard !isThisMac, let row, !ControlPlaneMachine.controlOnly(row) else { return MachineRowActions() }
         guard let workspace = row.workspace else { return MachineRowActions(remove: true) }
         let changing = row.state == "starting" || row.state == "stopping"
         let up = row.state == "online" || row.state == "needsUpdate"

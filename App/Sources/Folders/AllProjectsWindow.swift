@@ -234,7 +234,6 @@ struct AllProjectsWindow: View {
         }
         .onChange(of: projectFilter) { _, filter in storedFilter = filter?.stored ?? "" }
         .onChange(of: activeFilter) {
-            restoreMachineIfFilteredOut()
             connectorFolder = nil
             workflow = nil
         }
@@ -300,13 +299,6 @@ struct AllProjectsWindow: View {
         projectFilter = active
     }
 
-    /// A machine that the new filter leaves out goes back to the list.
-    private func restoreMachineIfFilteredOut() {
-        if let machine, !AllProjectsFilter.includes(machine, filter: activeFilter, in: model.allProjectGroups) {
-            self.machine = nil
-        }
-    }
-
     private var windowTitle: String {
         if pick == .needsYouPage { return MainWindowNeedsYou.title }
         if pick == .messages { return MessagesList.title }
@@ -365,7 +357,7 @@ struct AllProjectsWindow: View {
         } else if pick == .allWorkflows {
             MainWindowWorkflowsPage(filter: activeFilter, find: $workflowFind, opened: $workflow) { pick = .session($0) }
         } else if pick == .allMachines {
-            MainWindowMachines(filter: activeFilter, find: $machineFind, machine: $machine)
+            MainWindowMachines(find: $machineFind, machine: $machine)
         } else if pick == .spending {
             MainWindowReportsPage(filter: activeFilter, tab: reportsTab)
         } else if pick == .allArtifacts {

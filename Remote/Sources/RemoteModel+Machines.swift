@@ -9,11 +9,11 @@ extension RemoteModel {
     // MARK: Machines (#4034), as the window's Machines group (#3973)
 
     /// The Machines group's rows: This Mac first, then every other machine the control plane
-    /// lists, but one that only runs the control plane (#10210). None against a bridge with no
+    /// lists, one that only runs the control plane too (#10619). None against a bridge with no
     /// control plane.
     var machines: [MachineRef] {
         guard let home = controlHome, !controlHosts.isEmpty else { return [] }
-        return [.mac] + ControlPlaneMachine.listed(controlHosts).map(\.id).filter { $0 != home && $0 != .mac }
+        return [.mac] + controlHosts.map(\.id).filter { $0 != home && $0 != .mac }
     }
 
     var projectMachineGroups: (project: [MachineRef], others: [MachineRef]) {
