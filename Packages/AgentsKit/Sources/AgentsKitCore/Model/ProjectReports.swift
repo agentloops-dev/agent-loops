@@ -130,7 +130,7 @@ public enum ProjectReports {
         BarSeries(title: cycleTitle(chart.range), barName: barKind(chart.range), valueName: "Median",
                   bars: chart.bars.map { BarSeries.Bar(barName($0.start, range: chart.range), value: $0.value,
                                                        valueText: CycleTimeChart.words($0.value)) },
-                  rule: chart.range == .day ? nil : .p85)
+                  rule: chart.isEmpty ? nil : .p85, p85: chart.p85)
     }
 
     static func cycleTitle(_ range: UsageChart.Range) -> String {
@@ -175,7 +175,7 @@ public enum ProjectReports {
         BarSeries(title: followOnTitle(chart.range), barName: barKind(chart.range), valueName: "Mean",
                   bars: chart.bars.map { BarSeries.Bar(barName($0.start, range: chart.range), value: $0.value,
                                                        valueText: FollowOnChart.words($0.value)) },
-                  rule: chart.range == .day ? nil : .average, average: chart.mean)
+                  rule: chart.isEmpty ? nil : .average, average: chart.mean)
     }
 
     static func followOnTitle(_ range: UsageChart.Range) -> String {

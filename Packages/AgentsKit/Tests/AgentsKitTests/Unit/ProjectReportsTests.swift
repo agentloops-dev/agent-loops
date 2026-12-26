@@ -121,6 +121,9 @@ struct ProjectReportsTests {
         let chart = CycleTimeChart(history, range: .threeMonths, breakdown: .level, calendar: pacific)
         let series = ProjectReports.series(chart)
         #expect(series.rule == .p85)
+        // The rule is the P85 of every PR in the range, not of the bars' medians (#10650).
+        #expect(series.ruleValue == chart.p85)
+        #expect(ProjectReports.series(CycleTimeChart(history, range: .day, calendar: pacific)).rule == nil)
         #expect(series.valueName == "Median")
         let tiles = ProjectReports.cycleTiles(chart, picked: nil)
         try #require(tiles.map(\.key) == ["Median", "P85", "Coding", "No start"])

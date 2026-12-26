@@ -62,12 +62,13 @@ public struct VelocityChart: Sendable, Hashable {
             for key in slot.keys {
                 guard let repos = tier[key] else { continue }
                 for (keyRepo, bucket) in repos {
-                    guard repo == nil || keyRepo == repo else { continue }
+                    guard repo == nil || keyRepo == repo, bucket.merged > 0 else { continue }
                     merged += bucket.merged
                     total.add(bucket)
                     byRepo[keyRepo, default: 0] += bucket.merged
+                    // Only a day with a PR of the repo picked counts in the average, as on the web (#10650).
+                    daysWithData.insert(String(key.prefix(10)))
                 }
-                daysWithData.insert(String(key.prefix(10)))
             }
             bars.append(Bar(stamp: slot.stamp, start: slot.start, merged: merged))
         }

@@ -2285,9 +2285,10 @@ final class AppModel {
     /// The commits added to each merged PR after it opened (#10448), for Reports ▸ Follow-on
     /// commits; with a project, only the PRs in the repos of that project's folders.
     func followOnHistory(project: String? = nil, folders: [String]? = nil) async -> FollowOnHistory? {
-        try? await macClient.call(DaemonAPI.Method.followonHistory,
-                                  DaemonAPI.ProjectScope(project: project, folders: project == nil ? folders : nil),
-                                  returning: FollowOnHistory.self)
+        guard let history = try? await macClient.call(DaemonAPI.Method.followonHistory,
+                                                    DaemonAPI.ProjectScope(project: project, folders: project == nil ? folders : nil),
+                                                    returning: FollowOnHistory.self) else { return nil }
+        return .merged([history])
     }
 
     /// The Multiplier of one project (#8773), for its window's Achievements: this Mac's merges in the

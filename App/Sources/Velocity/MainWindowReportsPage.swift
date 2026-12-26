@@ -62,11 +62,11 @@ struct MainWindowReportsPage: View {
                 byProject = spent
             }
         case .velocity:
-            if let project { ProjectVelocityPage(project: project) } else { VelocityView() }
+            ProjectVelocityPage(project: project ?? Self.allProjects)
         case .cycleTime:
-            if let project { ProjectCycleTimePage(project: project) } else { CycleTimeView() }
+            ProjectCycleTimePage(project: project ?? Self.allProjects)
         case .followOn:
-            FollowOnPage(project: project ?? ReportProject(id: nil, name: "All projects"))
+            FollowOnPage(project: project ?? Self.allProjects)
         case .achievements:
             if let project {
                 ProjectAchievementsPage(project: project)
@@ -79,6 +79,9 @@ struct MainWindowReportsPage: View {
             }
         }
     }
+
+    /// All projects: no id and no folders, so the host counts every repo, as the web's page did (#10650).
+    static let allProjects = ReportProject(id: nil, name: "All projects")
 
     /// The filter's project as the report pages count it, as a project window's (#8773): a project
     /// by its id; a folder in no project by its folders on this Mac, whose lineage the pages read (#9501).

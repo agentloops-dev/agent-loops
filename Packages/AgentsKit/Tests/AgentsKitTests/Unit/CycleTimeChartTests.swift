@@ -39,7 +39,8 @@ struct CycleTimeChartTests {
         #expect(chart.count == 3)
         #expect(chart.noStart == 1)
         #expect(chart.median == 2 * 3600)
-        #expect(chart.p85 == 8 * 3600)
+        // Linear between the sorted 2h and 8h, as the web's percentile is (#10650).
+        #expect(abs(chart.p85 - 6.2 * 3600) < 0.001)
         #expect(chart.coding == 1.25 * 3600)
         #expect(chart.pr == 3.75 * 3600)
         #expect(chart.noStartLine == "1 PR had no start recorded; not drawn.")
@@ -68,7 +69,7 @@ struct CycleTimeChartTests {
         #expect(chart.bars.last?.count == 1)
         #expect(chart.count == 2)
         #expect(chart.median == 4.5 * 3600)
-        #expect(chart.p85 == 8 * 3600)
+        #expect(abs(chart.p85 - 6.95 * 3600) < 0.001)
         #expect(chart.shares.map(\.name) == ["alexec/agents"])
         #expect(chart.shares.map(\.count) == [2])
         #expect(chart.noStart == 1)
