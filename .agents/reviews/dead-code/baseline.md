@@ -320,6 +320,12 @@ Added 2026-12-25 (#10527, the Mac batch of the housekeeping Swift audit):
   the Needs you count reads `work.permissions` and `work.elicitations` itself
   (`needsYouAsks` in `App/Sources/Folders/MainWindowNeedsYouPage.swift`).
 
+Added 2026-12-25 (#10529, Remote orphans):
+
+- `RemoteFolderState` (`Remote/Sources/Sidebar/RemoteFolderScene.swift`) and `RemoteModel.phoneFolder`: `OpenFolderButton`,
+  their last menu entry, went in #10529, but the scene is restored by iPadOS and
+  `TakeOverView` still reads `phoneFolder`. Live; check before you remove them.
+
 Added 2026-12-25 (#10528, Shared/UI orphans).
 
 - `Shared/UI/Paper.swift` `Paper.forgeWaitingWash` has no Swift reader, but its token
