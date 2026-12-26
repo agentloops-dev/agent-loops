@@ -1094,9 +1094,6 @@
     "ControlMachine": {
       "type": "object",
       "properties": {
-        "group": {
-          "type": "string"
-        },
         "environment": {
           "$ref": "machines.schema.json#/definitions/MachineEnvironment"
         },
@@ -3196,9 +3193,6 @@
         "project": {
           "type": "string"
         },
-        "group": {
-          "type": "string"
-        },
         "environment": {
           "$ref": "machines.schema.json#/definitions/MachineEnvironment"
         },
@@ -3326,8 +3320,7 @@
         "kind": {
           "type": "string",
           "enum": [
-            "person",
-            "bot"
+            "person"
           ]
         },
         "name": {
@@ -3338,9 +3331,6 @@
           "items": {
             "type": "string"
           }
-        },
-        "capReachedUntil": {
-          "$ref": "core.schema.json#/definitions/WireDate"
         },
         "budgetStops": {
           "type": "array",
@@ -3354,13 +3344,6 @@
           "description": "The budgets at a warning or reached that cover a project this person works on, or every turn (#5523).",
           "items": {
             "$ref": "#/definitions/BudgetNotice"
-          }
-        },
-        "bots": {
-          "type": "array",
-          "description": "For a person: the names of the bots in their groups (#2027). A runs-on: workflow that names one is heard here, once approved here, and its matches are sent to the control plane, never run here.",
-          "items": {
-            "type": "string"
           }
         }
       },
@@ -4629,8 +4612,7 @@
         "kind": {
           "type": "string",
           "enum": [
-            "person",
-            "bot"
+            "person"
           ]
         },
         "role": {
@@ -4659,18 +4641,6 @@
           "items": {
             "$ref": "#/definitions/PersonMachine"
           }
-        },
-        "group": {
-          "type": "string",
-          "description": "A bot's group (#1761)."
-        },
-        "caps": {
-          "$ref": "reports.schema.json#/definitions/SpendCaps",
-          "description": "A bot's caps (#1761)."
-        },
-        "spentTodayUSD": {
-          "type": "number",
-          "description": "A bot's spend today, UTC, as its machines reported it (#1761)."
         },
         "scim": {
           "$ref": "#/definitions/PersonSCIM",
@@ -7592,8 +7562,7 @@
         "kind": {
           "type": "string",
           "enum": [
-            "person",
-            "bot"
+            "person"
           ]
         },
         "githubLogin": {

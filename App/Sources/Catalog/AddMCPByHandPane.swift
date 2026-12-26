@@ -54,11 +54,7 @@ struct AddMCPByHandPane: View {
             // Refused by the organisation's policy (#998): the form stays, Add does not, and the
             // person can ask an admin for it by the name typed (#2355).
             if let mark = refusedBy {
-                HStack(alignment: .firstTextBaseline) {
-                    OrgPolicyLine(mark: mark)
-                    Spacer()
-                    AskAdminButton(kind: .mcp, name: name)
-                }
+                OrgPolicyLine(mark: mark)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {

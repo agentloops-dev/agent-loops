@@ -666,9 +666,6 @@ public extension DaemonAPI {
                 Row(Method.auditList, params: AuditQuery.self, result: AuditList.self, kind: .controlRequest),
                 Row(Method.auditExport, params: AuditQuery.self, result: AuditExport.self, kind: .controlRequest),
                 Row(Method.controlSetAuditDays, params: AuditDays.self, result: AuditDays.self, kind: .controlRequest),
-                // Where the audit is sent (#1001): Console ▸ Audit ▸ Sinks.
-                Row(Method.auditSinks, params: Empty.self, result: AuditSinksState.self, kind: .controlRequest),
-                Row(Method.auditSetSinks, params: AuditSinks.self, result: AuditSinksState.self, kind: .controlRequest),
                 // Rotate Control Key… in Settings ▸ People (#997).
                 Row(Method.controlRotate, params: Empty.self, result: Empty.self, kind: .controlRequest),
                 // Settings ▸ Control plane ▸ Overview on the page this Mac serves (#4252).
@@ -719,21 +716,11 @@ public extension DaemonAPI {
                 // The Console (#1804): the admins' app on the web page.
                 Row(Method.controlCapacity, params: Empty.self, result: ControlCapacityBoard.self, kind: .controlRequest),
                 Row(Method.consoleFleet, params: Empty.self, result: FleetBoard.self, kind: .controlRequest),
-                Row(Method.consoleTeamWorkflows, params: Empty.self, result: TeamWorkflows.self, kind: .controlRequest),
                 Row(Method.consoleLive, params: Empty.self, result: LiveBoard.self, kind: .controlRequest),
                 Row(Method.consoleStopAgent, params: ConsoleStopAgent.self, result: Empty.self, kind: .controlRequest),
-                // Console ▸ Sign-In and the SCIM groups' admin role (#1002, slice 4): the web page's only, so
+                // Console ▸ Sign-In (#1002, slice 4): the web page's only, so
                 // no Swift types; the shapes are Packages/Wire's.
-                Row("groups/setRole", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 Row("people/removeRequests", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                // Catalogue governance (#2019, M5): a person's ask in Settings ▸ Policy, on all three
-                // (#2335); the rest are the Console's and the web page's only, so no Swift types.
-                Row(Method.governanceRequest, params: CatalogAsk.self, result: CatalogRequest.self, kind: .controlRequest),
-                Row(Method.governanceRequests, params: Empty.self, result: CatalogRequestList.self, kind: .controlRequest),
-                Row("governance/approvals", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("governance/decide", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("governance/revoke", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("governance/usage", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 // The read API's tokens and the OTLP exporter (#2019): the Console's only.
                 Row("readApi/list", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 Row("readApi/make", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
@@ -804,11 +791,6 @@ public extension DaemonAPI {
                 // section, and Settings ▸ Account's GitHub, GitLab and Linear login fields.
                 Row(Method.peopleForViews, params: Empty.self, result: PeopleForViews.self, kind: .controlRequest),
                 Row(Method.peopleSetForgeLogins, params: ForgeLogins.self, result: Empty.self, kind: .controlRequest),
-                // Groups own machine providers (#1761): Settings ▸ Groups.
-                Row(Method.groupsList, params: Empty.self, result: GroupList.self, kind: .controlRequest),
-                Row(Method.groupsSet, params: GroupSet.self, result: Group.self, kind: .controlRequest),
-                Row(Method.groupsRemove, params: GroupRequest.self, result: Empty.self, kind: .controlRequest),
-                Row(Method.providersSetGroup, params: ProviderGroup.self, result: Empty.self, kind: .controlRequest),
                 // Projects, the record that folders join (#2317): a folder's Project.
                 Row("artifacts/get", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 Row("artifacts/list", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
@@ -827,11 +809,6 @@ public extension DaemonAPI {
                 Row(Method.projectsSetBoards, params: ProjectBoardsSet.self, result: Project.self, kind: .controlRequest),
                 Row(Method.projectsSetRepository, params: ProjectRepositorySet.self, result: Project.self, kind: .controlRequest),
                 Row(Method.projectsRemove, params: ProjectRequest.self, result: Empty.self, kind: .controlRequest),
-                // Bots run the team's workflows (#1761): in Settings ▸ People.
-                Row(Method.botsMake, params: BotMake.self, result: BotMade.self, kind: .controlRequest),
-                Row(Method.botsSetCaps, params: BotCaps.self, result: Empty.self, kind: .controlRequest),
-                Row(Method.botsStopRun, params: BotStopRun.self, result: Empty.self, kind: .controlRequest),
-                // A host code, the page's for a bot's machine (#1761).
                 Row(Method.hostsStartEnroll, params: MachineEnroll.self, result: ControlCodeShown.self, kind: .controlRequest),
                 // A machine that asks to join, approved on a card (#994).
                 Row(Method.hostsJoinRequests, params: Empty.self, result: [JoinRequest].self, kind: .controlRequest),
@@ -948,13 +925,9 @@ public extension DaemonAPI {
                     kind: .controlNotification),
                 Row(Notification.controlLockJoinDecided, params: LockJoinDecided.self, result: Empty.self,
                     kind: .controlNotification),
-                Row(Notification.controlGroupsChanged, params: GroupsChanged.self, result: Empty.self,
-                    kind: .controlNotification),
                 Row(Notification.controlProjectsChanged, params: ProjectsChanged.self, result: Empty.self,
                     kind: .controlNotification),
                 Row(Notification.controlLineageChanged, params: LineageChanged.self, result: Empty.self,
-                    kind: .controlNotification),
-                Row(Notification.controlCapReached, params: CapReached.self, result: Empty.self,
                     kind: .controlNotification),
                 Row(Notification.controlPeopleChanged, params: PeopleChanged.self, result: Empty.self,
                     kind: .controlNotification),
@@ -973,8 +946,6 @@ public extension DaemonAPI {
                 Row(Notification.controlConnectReported, params: ConnectAnother.Report.self, result: Empty.self,
                     kind: .controlNotification),
                 Row(Notification.controlPlaneMoveReported, params: PlaneMove.Report.self, result: Empty.self,
-                    kind: .controlNotification),
-                Row(Notification.controlGovernanceRequested, params: CatalogRequest.self, result: Empty.self,
                     kind: .controlNotification),
                 Row(Notification.controlBudgetRequested, params: BudgetRequest.self, result: Empty.self,
                     kind: .controlNotification),

@@ -2194,10 +2194,6 @@
         "ownerName": {
           "type": "string"
         },
-        "bot": {
-          "type": "boolean",
-          "description": "Whether the machine is a bot's."
-        },
         "agent": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -2235,7 +2231,6 @@
         "hostName",
         "owner",
         "ownerName",
-        "bot",
         "agent",
         "runtime",
         "state"

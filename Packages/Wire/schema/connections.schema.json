@@ -1352,9 +1352,6 @@
         },
         "user": {
           "type": "string"
-        },
-        "group": {
-          "type": "string"
         }
       },
       "required": [

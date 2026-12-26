@@ -3,7 +3,7 @@ import Foundation
 import Observation
 
 /// What a client keeps of people (#994): the machines waiting for this person's approval,
-/// who this client belongs to, and the one list of people and groups that every pane reads
+/// who this client belongs to, and the one list of people that every pane reads
 /// (#2055), loaded once per change and not once per open pane.
 ///
 /// The window's model and the Remote's each own one, and feed it from the control
@@ -16,9 +16,6 @@ final class PeopleState {
     private(set) var links = ChannelLinkRequestQueue()
     /// Goes up on `control/linksChanged`, so an open Control plane ▸ Channels loads again.
     private(set) var linksRevision = 0
-    /// Goes up on `control/governanceRequested` (#2335), so Settings ▸ Policy loads the person's
-    /// own requests again.
-    private(set) var governanceRevision = 0
     /// Goes up on `control/policyChanged`, `control/stopAll` and `control/orgRoutesChanged`
     /// (#2392), so an open Settings ▸ Policy loads the rules, the kill switch and the routes again.
     private(set) var policyRevision = 0
@@ -37,22 +34,10 @@ final class PeopleState {
     private(set) var orgNames: [String: String] = [:]
     /// The org providers in sign-in order (#1002, D17), shown read only. Loaded with `list`.
     private(set) var orgProviders: [DaemonAPI.SignInOrgProvider] = []
-    /// The groups (#1761), loaded with `list`. Empty from a control plane before groups.
-    private(set) var groups: [DaemonAPI.Group] = []
-    /// Goes up on `control/peopleChanged` and `control/groupsChanged` (#1761), for what a
-    /// pane loads beside the list.
+    /// Goes up on `control/peopleChanged`, for what a pane loads beside the list.
     private(set) var revision = 0
-    /// The bots stopped at a cap (#1761, `control/capReached`), shown to admins: one per
-    /// bot, each only while it is true (#2073, `CapNotices`).
-    private(set) var capped: [DaemonAPI.CapReached] = []
-    /// Takes a notice away when its day ends.
-    private var capExpiry: Task<Void, Never>?
     /// Requests answered from here and not decided yet: their buttons wait.
     private(set) var answering: Set<String> = []
-
-    /// Whether Settings lists Groups: for an admin, and for a member in a group, who sees
-    /// the groups they are in (#2076), as the web page does.
-    var showsGroups: Bool { you?.isAdmin != false || !groups.isEmpty }
 
     /// The approval cards to show now.
     func open(at now: Date = Date()) -> [DaemonAPI.JoinRequest] { queue.open(at: now) }
@@ -69,10 +54,10 @@ final class PeopleState {
         await loadLinks(control)
     }
 
-    /// Loads the people, and the groups with them, once for every pane. False when the
-    /// control plane did not answer at all, so it is worth asking again.
+    /// Loads the people once for every pane. False when the control plane did not answer at
+    /// all, so it is worth asking again.
     @discardableResult
-    func loadList(_ control: DaemonClient, groups withGroups: Bool = true) async -> Bool {
+    func loadList(_ control: DaemonClient) async -> Bool {
         do {
             list = try await control.call(DaemonAPI.Method.peopleList, DaemonAPI.Empty(),
                                           returning: DaemonAPI.PeopleList.self)
@@ -82,50 +67,17 @@ final class PeopleState {
             listProblem = PeopleWords.refusal(error)
             return error is JSONRPCError
         }
-        if withGroups { await loadGroups(control) }
         // The providers for People's lines and its read-only list (D17); a control plane before
         // org providers names none.
         let providers = try? await control.call(DaemonAPI.Method.signInProviders, DaemonAPI.Empty(),
                                                 returning: DaemonAPI.SignInProviders.self)
         orgProviders = providers?.orgs ?? []
         orgNames = Dictionary(orgProviders.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
-        keepCapsTrue()
         return true
     }
 
     /// An org provider's name; its id when it is not on.
     func providerName(_ id: String) -> String { orgNames[id] ?? id }
-
-    /// A control plane before groups has none: no bot can be made.
-    private func loadGroups(_ control: DaemonClient) async {
-        groups = (try? await control.call(DaemonAPI.Method.groupsList, DaemonAPI.Empty(),
-                                          returning: DaemonAPI.GroupList.self))?.groups ?? []
-        keepCapsTrue()
-    }
-
-    /// Drops the cap notices that are no longer true, and wakes when the next one's day ends.
-    private func keepCapsTrue() {
-        let open = CapNotices.open(capped, people: list?.people, groups: groups)
-        if open != capped { capped = open }
-        capExpiry?.cancel()
-        guard let next = capped.map(\.until).min() else { return }
-        capExpiry = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSinceNow)))
-            guard !Task.isCancelled else { return }
-            self?.keepCapsTrue()
-        }
-    }
-
-    /// OK on a cap notice: gone until the bot stops at a cap again.
-    func dismissCap(_ reached: DaemonAPI.CapReached) {
-        capped.removeAll { $0.user == reached.user }
-    }
-
-    /// Undo after Dismiss (#8951): the notice back, while it is still true.
-    func restoreCap(_ reached: DaemonAPI.CapReached) {
-        capped = CapNotices.adding(reached, to: capped)
-        keepCapsTrue()
-    }
 
     /// The link requests this person decides, and for an admin who to send them on to.
     private func loadLinks(_ control: DaemonClient) async {
@@ -158,8 +110,6 @@ final class PeopleState {
             }
         case DaemonAPI.Notification.controlLinksChanged:
             linksRevision += 1
-        case DaemonAPI.Notification.controlGovernanceRequested:
-            governanceRevision += 1
         case DaemonAPI.Notification.controlBudgetRequested:
             // An answer to this person's Ask for More (#5528): the chat's stop says it.
             if let request = try? params?.decode(DaemonAPI.BudgetRequest.self) { PolicyStopAsks.shared.heard(request) }
@@ -170,15 +120,6 @@ final class PeopleState {
             // A role changed or a person went: who this is, what they may approve, and the list.
             await connected(control)
             revision += 1
-        case DaemonAPI.Notification.controlGroupsChanged:
-            await loadGroups(control)
-            revision += 1
-        case DaemonAPI.Notification.controlCapReached:
-            if let reached = try? params?.decode(DaemonAPI.CapReached.self) {
-                capped = CapNotices.adding(reached, to: capped)
-            }
-            // Only the bot's spend today changed.
-            await loadList(control, groups: false)
         default:
             return false
         }

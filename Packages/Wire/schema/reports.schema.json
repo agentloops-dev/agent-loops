@@ -4087,17 +4087,6 @@
       ],
       "additionalProperties": false
     },
-    "SpendCaps": {
-      "type": "object",
-      "description": "Spend caps (#1761, spec 736 FR-033): a bot or a group stops starting work once its spend today (UTC) reaches one. None is no cap.",
-      "properties": {
-        "dailyUSD": {
-          "type": "number"
-        }
-      },
-      "required": [],
-      "additionalProperties": false
-    },
     "SpendRequest": {
       "type": "object",
       "properties": {

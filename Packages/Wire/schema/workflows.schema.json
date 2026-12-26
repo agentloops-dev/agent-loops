@@ -4287,10 +4287,6 @@
         "isRunning": {
           "type": "boolean"
         },
-        "hearsFor": {
-          "type": "string",
-          "description": "A bot's workflow that does not run here (#2027): the bot's name. This machine hears its server triggers with its own servers, once approved here, and sends each match to the control plane, which runs it on one of the bot's machines. Nothing of it runs here."
-        },
         "awaitingApproval": {
           "$ref": "#/definitions/WorkflowApproval"
         },
