@@ -715,105 +715,6 @@
       ],
       "additionalProperties": false
     },
-    "BudgetNotice": {
-      "type": "object",
-      "description": "A budget at a warning or reached (#5523), sent with machine/user to the machines of the people who work on what it covers, and kept in cost/state for the clients: the machine posts it once as a notice, the prompt bar says it when it stops a turn, and New Session says it for the chosen project.",
-      "properties": {
-        "budget": {
-          "type": "string",
-          "description": "The budget's id."
-        },
-        "state": {
-          "$ref": "reports.schema.json#/definitions/BudgetState"
-        },
-        "percent": {
-          "type": "integer",
-          "description": "How much of the budget is used, in whole percent, at most 999."
-        },
-        "words": {
-          "type": "string",
-          "description": "The notice, for the person: the budget, the percent used, its amount and currency, when it starts again, and its holder."
-        },
-        "line": {
-          "type": "string",
-          "description": "The short line New Session shows: the percent used, the amount and when it starts again."
-        },
-        "until": {
-          "$ref": "core.schema.json#/definitions/WireDate",
-          "description": "When the period ends and the count starts again."
-        },
-        "stopped": {
-          "type": "boolean",
-          "description": "A Stop budget that is reached: no new turn of what it covers starts until then."
-        },
-        "holder": {
-          "type": "string",
-          "description": "The name of the person who holds the budget, when it has one."
-        },
-        "all": {
-          "type": "boolean",
-          "description": "Every turn: the organisation's budget."
-        },
-        "projects": {
-          "type": "array",
-          "description": "The projects it covers that this person works on, by id.",
-          "items": {
-            "type": "string"
-          }
-        },
-        "noProject": {
-          "type": "boolean",
-          "description": "The turns in a folder of no project."
-        }
-      },
-      "required": [
-        "budget",
-        "state",
-        "percent",
-        "words",
-        "line",
-        "until"
-      ],
-      "additionalProperties": false
-    },
-    "BudgetStop": {
-      "type": "object",
-      "description": "A Stop budget that is reached (#5522), sent with machine/user: until when this machine starts no new turn of what it covers. A turn already running finishes.",
-      "properties": {
-        "budget": {
-          "type": "string",
-          "description": "The budget's id."
-        },
-        "words": {
-          "type": "string",
-          "description": "Why a turn is refused, for the person: the budget, its amount and when it starts again."
-        },
-        "until": {
-          "$ref": "core.schema.json#/definitions/WireDate"
-        },
-        "all": {
-          "type": "boolean",
-          "description": "Every turn: the organisation's budget."
-        },
-        "projects": {
-          "type": "array",
-          "description": "The turns in a folder of one of these projects.",
-          "items": {
-            "type": "string"
-          }
-        },
-        "noProject": {
-          "type": "boolean",
-          "description": "The turns in a folder of no project."
-        }
-      },
-      "required": [
-        "budget",
-        "words",
-        "until"
-      ],
-      "additionalProperties": false
-    },
     "BusSealedData": {
       "type": "object",
       "description": "An event's data sealed to one machine (#4825): HPKE to the sealing key the lock's addMachine names, with the associated data busdata.v1|<person>|m:<machine>|<event id>. Inside is the data and the raising machine's signature of it, so a control plane can neither read it nor make one up.",
@@ -3583,20 +3484,6 @@
         "capReachedUntil": {
           "$ref": "core.schema.json#/definitions/WireDate"
         },
-        "budgetStops": {
-          "type": "array",
-          "description": "The Stop budgets that are reached (#5522): this machine starts no new turn of what each covers until its until.",
-          "items": {
-            "$ref": "#/definitions/BudgetStop"
-          }
-        },
-        "budgetNotices": {
-          "type": "array",
-          "description": "The budgets at a warning or reached that cover a project this person works on, or every turn (#5523).",
-          "items": {
-            "$ref": "#/definitions/BudgetNotice"
-          }
-        },
         "bots": {
           "type": "array",
           "description": "For a person: the names of the bots in their groups (#2027). A runs-on: workflow that names one is heard here, once approved here, and its matches are sent to the control plane, never run here.",
@@ -3693,7 +3580,7 @@
     },
     "OrgPolicy": {
       "type": "object",
-      "description": "The organisation's policy (#998, spec 998 FR-001, FR-002): one document, kept by the control plane at v1/policy.json, signed by its control key and sent to every machine that says host.policy/1. Each rule is optional; an absent rule sets no ceiling. Only an admin changes it. The control plane sets version, issued, changedBy and requires; stopAll and budgets.raises change only by policy/stopAll and policy/raise.",
+      "description": "The organisation's policy (#998, spec 998 FR-001, FR-002): one document, kept by the control plane at v1/policy.json, signed by its control key and sent to every machine that says host.policy/1. Each rule is optional; an absent rule sets no ceiling. Only an admin changes it. The control plane sets version, issued, changedBy and requires; stopAll changes only by policy/stopAll.",
       "properties": {
         "sessionEnvironments": {"type": "array", "items": {"$ref": "machines.schema.json#/definitions/MachineEnvironment"}},
         "version": {
@@ -3738,9 +3625,6 @@
         },
         "marketplaces": {
           "$ref": "mcp.schema.json#/definitions/PolicyMarketplaces"
-        },
-        "budgets": {
-          "$ref": "reports.schema.json#/definitions/PolicyBudgets"
         },
         "helpers": {
           "$ref": "#/definitions/PolicyHelpers"
@@ -5073,24 +4957,6 @@
       ],
       "additionalProperties": false
     },
-    "PolicyAskForMore": {
-      "type": "object",
-      "description": "policy/askForMore (#3262, spec 998 FR-019): a person at their organisation's budget asks an admin to raise it for today. With budget (#5528), a person at a project's, cost centre's or the organisation's Budget asks its holder for amount more in this period.",
-      "properties": {
-        "why": {
-          "type": "string"
-        },
-        "budget": {
-          "type": "string",
-          "description": "The Budget's id (#5528), as a Stop refusal's rule names it after \"budgets.\". Absent: the person's budget a day."
-        },
-        "amount": {
-          "type": "number",
-          "description": "How much more, in the budget's currency (#5528). Required with budget."
-        }
-      },
-      "additionalProperties": false
-    },
     "PolicyBehindMachine": {
       "type": "object",
       "description": "A machine of the person's that does not say host.policy-layers/1 (#2957, EffectivePolicy.behind, Edge Cases \"A machine of an older version\").",
@@ -5248,10 +5114,6 @@
           "additionalProperties": {
             "type": "integer"
           }
-        },
-        "request": {
-          "$ref": "reports.schema.json#/definitions/BudgetRequest",
-          "description": "policy/raise of a budget's Ask for More (#5528): the request as answered. policy, rev and machines are absent: a holder does not read the policy."
         }
       },
       "additionalProperties": false
@@ -5283,32 +5145,6 @@
       ],
       "additionalProperties": false
     },
-    "PolicyRaiseRequest": {
-      "type": "object",
-      "description": "policy/raise (#998): an admin raises a person's budget for today (UTC). With amount and a budget request's id (#5528), the budget's holder (the admins when it has none) approves amount more of that Budget for its period.",
-      "properties": {
-        "user": {
-          "type": "string"
-        },
-        "daily": {
-          "type": "number"
-        },
-        "dailyTokens": {
-          "type": "integer"
-        },
-        "request": {
-          "type": "string"
-        },
-        "amount": {
-          "type": "number",
-          "description": "How much more of the request's Budget is approved for this period, in its currency (#5528)."
-        }
-      },
-      "required": [
-        "user"
-      ],
-      "additionalProperties": false
-    },
     "PolicyReach": {
       "type": "string",
       "enum": [
@@ -5326,7 +5162,6 @@
           "type": "string",
           "enum": [
             "policy",
-            "budget",
             "stopAll",
             "noPolicy",
             "mustJoin",
@@ -5352,19 +5187,6 @@
       "required": [
         "reason",
         "words"
-      ],
-      "additionalProperties": false
-    },
-    "PolicyRefuseMore": {
-      "type": "object",
-      "description": "policy/refuseMore (#3262), an admin's: refuse an Ask for More. policy/raise with the request's id raises it.",
-      "properties": {
-        "request": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "request"
       ],
       "additionalProperties": false
     },
@@ -5395,10 +5217,6 @@
         "permissionMode",
         "permissionRequests",
         "sandbox",
-        "budgets.perAgent",
-        "budgets.daily",
-        "budgets.perAgentTokens",
-        "budgets.dailyTokens",
         "helpers.mostNotArchived",
         "workflows.mostOn",
         "noticeLimits.burst",
@@ -5437,9 +5255,6 @@
         },
         "sandbox": {
           "$ref": "#/definitions/SandboxChoice"
-        },
-        "budgets": {
-          "$ref": "reports.schema.json#/definitions/PolicyRuleBudgets"
         },
         "helpers": {
           "$ref": "#/definitions/PolicyHelpers"
@@ -5583,7 +5398,7 @@
         },
         "policy": {
           "$ref": "#/definitions/OrgPolicy",
-          "description": "The rules in force here, with only this machine's person's raises."
+          "description": "The rules in force here."
         },
         "stopAll": {
           "type": "boolean",
@@ -5653,7 +5468,7 @@
     },
     "PolicyView": {
       "type": "object",
-      "description": "policy/mine and control/policyChanged (#998): the policy in force, for any person, with only their own budget raises. No policy when none was ever set.",
+      "description": "policy/mine and control/policyChanged (#998): the policy in force, for any person. No policy when none was ever set.",
       "properties": {
         "policy": {
           "$ref": "#/definitions/OrgPolicy"
@@ -5724,103 +5539,6 @@
       "required": [
         "provider",
         "secrets"
-      ],
-      "additionalProperties": false
-    },
-    "ReadAPI": {
-      "type": "object",
-      "description": "readApi/list (#2019), an admin's: the read API's tokens, newest first, revoked ones too; its URL; and the OTLP exporter when one is set.",
-      "properties": {
-        "tokens": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/ReadToken"
-          }
-        },
-        "url": {
-          "type": "string"
-        },
-        "otlp": {
-          "$ref": "core.schema.json#/definitions/OTLPExport"
-        }
-      },
-      "required": [
-        "tokens",
-        "url"
-      ],
-      "additionalProperties": false
-    },
-    "ReadToken": {
-      "type": "object",
-      "description": "A read API token (#2019, #1804 decision 4), with no value: the control plane keeps only its SHA-256. It reads the organisation's reports at /v1/read/reports, and nothing else.",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "made": {
-          "$ref": "#/definitions/OrgRouteStamp"
-        },
-        "lastUse": {
-          "$ref": "#/definitions/SCIMTokenUse"
-        },
-        "revoked": {
-          "$ref": "#/definitions/OrgRouteStamp"
-        }
-      },
-      "required": [
-        "id",
-        "name",
-        "made"
-      ],
-      "additionalProperties": false
-    },
-    "ReadTokenMade": {
-      "type": "object",
-      "description": "readApi/make (#2019): the token, its value once (never shown again), and the URL to read.",
-      "properties": {
-        "token": {
-          "$ref": "#/definitions/ReadToken"
-        },
-        "value": {
-          "type": "string"
-        },
-        "url": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "token",
-        "value",
-        "url"
-      ],
-      "additionalProperties": false
-    },
-    "ReadTokenMake": {
-      "type": "object",
-      "description": "readApi/make (#2019): a name for the token, such as the BI tool that uses it.",
-      "properties": {
-        "name": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "name"
-      ],
-      "additionalProperties": false
-    },
-    "ReadTokenRevoke": {
-      "type": "object",
-      "description": "readApi/revoke (#2019): the token to stop at once.",
-      "properties": {
-        "id": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "id"
       ],
       "additionalProperties": false
     },
@@ -8367,9 +8085,6 @@
         "runtimes": {
           "$ref": "core.schema.json#/definitions/JSONValue"
         },
-        "costLimits": {
-          "$ref": "core.schema.json#/definitions/JSONValue"
-        },
         "notifications": {
           "$ref": "core.schema.json#/definitions/JSONValue",
           "description": "The person's notice limits (#2859), as a NoticeLimits."
@@ -8461,7 +8176,6 @@
         "mcpServers",
         "agentConfig",
         "runtimes",
-        "costLimits",
         "notifications",
         "accounts",
         "timeZone",

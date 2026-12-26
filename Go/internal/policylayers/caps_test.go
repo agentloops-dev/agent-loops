@@ -31,12 +31,12 @@ func TestWithCapsNamesTheLayerAbove(t *testing.T) {
 // "Your policy".
 func TestWithCapsForAFolderNamesYourPolicy(t *testing.T) {
 	org := Layer{Ref: orgRef, Rules: wire.PolicyRules{}}
-	you := Layer{Ref: youRef, Rules: wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{Daily: cost(40)}}}
+	you := Layer{Ref: youRef, Rules: wire.PolicyRules{Workflows: &wire.PolicyWorkflows{MostOn: i64(40)}}}
 	folder := Layer{Ref: folderRef, Rules: wire.PolicyRules{}}
 	resolved := Resolve([]Layer{org, you, folder})
 	eff := WithCaps(&resolved, []Layer{org, you})
-	r := ruleOf(&eff, wire.PolicyRuleNameBudgetsDaily)
-	if r.CapLine == nil || *r.CapLine != "Your policy: at most $40.00 a day" {
+	r := ruleOf(&eff, wire.PolicyRuleNameWorkflowsMostOn)
+	if r.CapLine == nil || *r.CapLine != "Your policy: at most 40 turned on" {
 		t.Fatalf("capLine = %v", r.CapLine)
 	}
 }

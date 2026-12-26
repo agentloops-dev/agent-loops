@@ -134,13 +134,7 @@
             "type": "number"
           }
         },
-        "costCeiling": {
-          "$ref": "reports.schema.json#/definitions/Cost"
-        },
         "tokensToDate": {
-          "type": "integer"
-        },
-        "tokenCeiling": {
           "type": "integer"
         },
         "plans": {

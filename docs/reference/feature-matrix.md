@@ -54,10 +54,8 @@ on it.
 
 Dragon Rider's ◐ cells, and why:
 
-- **Spending limits:** in money or in tokens (#838), so only for runtimes that report a
-  price or tokens. Cursor, Antigravity and Grok report neither, and run past every
-  session limit. Organisation, project and cost centre budgets can also stop new turns
-  based on reported spend (#8655). See [Limit spending](../how-to/limit-spending.md).
+- **Spending limits:** none since #10654. Cost shows what agents spent; nothing stops
+  them at an amount.
 - **Several accounts per runtime:** for Claude and Codex alone (#840). The person picks
   the account at start or when continuing after its allowance runs out. See
   [More than one account](runtimes.md#more-than-one-account).

@@ -33,7 +33,7 @@ func TestLooserTrueWhenARuleIsRelaxed(t *testing.T) {
 }
 
 func TestLooserTrueWhenARestrictionIsRemoved(t *testing.T) {
-	approved := wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{Daily: cost(10)}}
+	approved := wire.PolicyRules{Workflows: &wire.PolicyWorkflows{MostOn: i64(10)}}
 	next := wire.PolicyRules{}
 	if !Looser(&approved, &next) {
 		t.Fatal("removing a restriction entirely must be looser")
@@ -42,7 +42,7 @@ func TestLooserTrueWhenARestrictionIsRemoved(t *testing.T) {
 
 func TestLooserFalseWhenAddingARestriction(t *testing.T) {
 	approved := wire.PolicyRules{}
-	next := wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{Daily: cost(10)}}
+	next := wire.PolicyRules{Workflows: &wire.PolicyWorkflows{MostOn: i64(10)}}
 	if Looser(&approved, &next) {
 		t.Fatal("adding a restriction must not be looser")
 	}

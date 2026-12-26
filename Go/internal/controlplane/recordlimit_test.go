@@ -219,7 +219,6 @@ func TestATokensUseAndRevokeAreWithinTheLargestRecord(t *testing.T) {
 		must(t, err)
 		return len(object.Data)
 	}
-	read := readTokenRecord{ID: "r", SHA256: strings.Repeat("a", 64)}
 	scim := scimTokenRecord{ID: strings.Repeat("b", 12), Provider: "o", SHA256: strings.Repeat("b", 64)}
 	put := func(key string, v any) string {
 		data, err := records.Encode(v)
@@ -228,13 +227,9 @@ func TestATokensUseAndRevokeAreWithinTheLargestRecord(t *testing.T) {
 		must(t, err)
 		return tag
 	}
-	tag := put(readTokenKey(read.SHA256), read)
 	put(scimTokenKey(scim.SHA256), scim)
-	if ok, err := p.s.readAPI.markRevoked(t.Context(), read, tag, &wire.OrgRouteStamp{By: actor, At: wire.DateOf(time.Now())}); err != nil || !ok {
-		t.Fatalf("%v: %v", ok, err)
-	}
 	must(t, p.s.scimTokens.revoke(t.Context(), scim.ID, actor))
-	for _, key := range []string{readTokenKey(read.SHA256), scimTokenKey(scim.SHA256)} {
+	for _, key := range []string{scimTokenKey(scim.SHA256)} {
 		if n := size(key); n > 32<<10 {
 			t.Errorf("%s is %d bytes", key, n)
 		}
@@ -249,19 +244,16 @@ func TestATokensUseAndRevokeAreWithinTheLargestRecord(t *testing.T) {
 	// A use is noted in the background: a short one says that the long one is done too.
 	for i, address := range []string{long, "10.0.0.1"} {
 		hash := strings.Repeat(string("cd"[i]), 64)
-		put(readTokenKey(hash), readTokenRecord{ID: "u", SHA256: hash})
 		put(scimTokenKey(hash), scimTokenRecord{ID: "u", SHA256: hash})
-		p.s.readAPI.noteUse(hash, address, time.Now())
 		p.s.scimTokens.noteUse(hash, address, time.Now())
 	}
 	short := strings.Repeat("d", 64)
 	waitFor(t, func() bool {
-		a, _ := st.Get(t.Context(), readTokenKey(short))
 		b, _ := st.Get(t.Context(), scimTokenKey(short))
-		return strings.Contains(string(a.Data), "10.0.0.1") && strings.Contains(string(b.Data), "10.0.0.1")
+		return strings.Contains(string(b.Data), "10.0.0.1")
 	})
 	time.Sleep(50 * time.Millisecond)
-	for _, key := range []string{readTokenKey(strings.Repeat("c", 64)), scimTokenKey(strings.Repeat("c", 64))} {
+	for _, key := range []string{scimTokenKey(strings.Repeat("c", 64))} {
 		if n := size(key); n > 16<<10 {
 			t.Errorf("a use made %s %d bytes", key, n)
 		}

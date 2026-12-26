@@ -14,17 +14,9 @@ struct RuntimesView: View {
     @State private var reading = false
     @State private var read = false
     @State private var allowancesFailed = false
-    @State private var byProject: [DaemonAPI.SpendTotal] = []
 
     var body: some View {
         List {
-            if let daily = DailyLimitWords(model.costState, byProject: byProject, projectName: { model.projectNames.name(of: $0) }) {
-                VStack(alignment: .leading, spacing: Paper.Space.s) {
-                    AllowanceMeter(daily.meter, width: nil)
-                    Text(daily.line).appText(.supporting).monospacedDigit()
-                }
-                .accessibilityElement(children: .combine)
-            }
             if model.isConnected, !read, model.runtimes.isEmpty, model.runtimeAllowances == nil {
                 PageFirstLoad(.rows, reading: "Reading runtimes and allowances…")
             } else if reading {
@@ -135,11 +127,9 @@ struct RuntimesView: View {
             async let allowances = model.refreshRuntimeAllowances()
             async let passThrough: Void = model.refreshPassThrough()
             async let cost: Void = model.refreshCostState()
-            async let spend = model.dailySpendByProject()
-            let (_, gotAllowances, _, _, totals) = await (runtimes, allowances, passThrough, cost, spend)
+            let (_, gotAllowances, _, _) = await (runtimes, allowances, passThrough, cost)
             guard !Task.isCancelled else { return }
             allowancesFailed = !gotAllowances
-            if let totals { byProject = totals }
             read = true
         }
     }

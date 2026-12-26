@@ -301,9 +301,6 @@ type Service struct {
 	// SCIM at /scim/v2/ (#1002, slice 2a).
 	scimTokens *scimTokens
 	scimServer *scim.Server
-	// The read API's tokens, and the OTLP exporter when one is set (#2019).
-	readAPI         *readTokens
-	otlp            *otlpExporter
 	signInApprovals *signInApprovals
 	// Each person's settings and secrets (#1760), and what each machine here was sent.
 	users     *usersettings.Book
@@ -315,8 +312,6 @@ type Service struct {
 	lockJoins *lockJoins
 	// Which bots are at a spend cap today (#1761).
 	caps botCaps
-	// budgetStops is the Stop budgets reached (#5522).
-	budgetStops budgetStops
 	// The organisation's policy as this copy knows it, and what each machine was sent (#998).
 	policies policyBook
 	// The organisation's routes to the model (#999): opened secrets, tokens, and what each
@@ -415,7 +410,6 @@ func New(cfg Config) (*Service, error) { //nolint:gocritic // hugeParam: it chan
 	s.links = newLinks(s)
 	s.signIns = newSignIns(s, cfg.SignIn)
 	s.scimTokens = &scimTokens{s: s}
-	s.readAPI = &readTokens{s: s}
 	s.scimServer = &scim.Server{Directory: scimDirectory{s}, Tokens: s.scimTokens, Log: s.log, URL: func() string {
 		base, _ := s.signIns.httpsBase()
 		return base + scim.Base
@@ -1306,8 +1300,6 @@ func (s *Service) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		s.signIns.serveOIDC(w, r)
 	case path == scim.Base || strings.HasPrefix(path, scim.Base+"/"):
 		s.scimServer.ServeHTTP(w, r)
-	case path == readAPIPath:
-		s.readAPI.serve(w, r)
 	case path == "/v1/join" || strings.HasPrefix(path, "/v1/join/"):
 		s.joins.serve(w, r)
 	case path == "/v1/connect":

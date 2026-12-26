@@ -806,11 +806,11 @@ func orgProvidersNamed(ctx context.Context, rs *records.Records) (names map[stri
 // sweepRequests reads each request store, so the ended requests go within the hour
 // (#3649), not only when someone next lists them: each list deletes what is past its
 // own bound on the way (joins, lock joins and sign-ins an hour after they end, link
-// requests a day after, budget requests the next day, decided governance requests after
+// requests a day after, decided governance requests after
 // 30 days, and a removed person's or machine's at once), the channel links not used for
 // linkUnusedKept (#6763), the governance approvals of a person or group that is gone
-// (#3748), the policy versions replaced policyVersionAge ago (#6765), and the SCIM and read
-// tokens that stopped working deadTokenKept ago (#6766, #6767). Last, the capacity samples of copies that
+// (#3748), the policy versions replaced policyVersionAge ago (#6765), and the SCIM
+// tokens that stopped working deadTokenKept ago (#6766). Last, the capacity samples of copies that
 // crashed (#7251).
 func (s *Service) sweepRequests(ctx context.Context, now time.Time) {
 	failed := func(what string, err error) {
@@ -828,8 +828,6 @@ func (s *Service) sweepRequests(ctx context.Context, now time.Time) {
 	_, err = s.links.all(ctx)
 	failed("link requests", err)
 	failed("channel links", s.links.expire(ctx, now, mostPerSweep))
-	_, err = s.budgetRequests(ctx, now)
-	failed("budget requests", err)
 	_, err = s.governanceUsage(ctx)
 	failed("governance reports", err)
 	_, err = s.governanceRequests(ctx, now)
@@ -837,7 +835,6 @@ func (s *Service) sweepRequests(ctx context.Context, now time.Time) {
 	failed("governance approvals", s.sweepApprovals(ctx))
 	failed("policy versions", s.sweepPolicyVersions(ctx, now))
 	failed("SCIM tokens", s.scimTokens.sweep(ctx, now))
-	failed("read API tokens", s.readAPI.sweep(ctx, now))
 	_, err = s.removeRequests(ctx)
 	failed("remove requests", err)
 	failed("capacity samples", sweepControlCapacity(ctx, s.cfg.Store, now))

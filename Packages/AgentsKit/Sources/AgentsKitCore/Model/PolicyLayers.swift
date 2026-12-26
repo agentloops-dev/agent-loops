@@ -5,23 +5,6 @@ import Foundation
 /// against `Packages/Wire/schema` (`WireSchemaTests`); `policylayers.Resolve` in Go
 /// is the one place the layers are actually combined (R12: clients draw, the machine decides).
 public extension DaemonAPI {
-    /// Money and tokens a layer caps per agent and per UTC day (data-model.md "PolicyRules").
-    /// Unlike `PolicyBudgets`, no `allowUnmetered` or `raises`: only the organisation layer has
-    /// those (FR-003).
-    struct PolicyRuleBudgets: Codable, Sendable, Hashable {
-        public var perAgent: Cost?
-        public var daily: Cost?
-        public var perAgentTokens: Int?
-        public var dailyTokens: Int?
-
-        public init(perAgent: Cost? = nil, daily: Cost? = nil, perAgentTokens: Int? = nil, dailyTokens: Int? = nil) {
-            self.perAgent = perAgent
-            self.daily = daily
-            self.perAgentTokens = perAgentTokens
-            self.dailyTokens = dailyTokens
-        }
-    }
-
     /// How many approved workflows may be turned on in each folder (data-model.md "PolicyRules").
     /// Unset means 20.
     struct PolicyWorkflows: Codable, Sendable, Hashable {
@@ -78,7 +61,6 @@ public extension DaemonAPI {
         public var permissionMode: PermissionLevel?
         public var permissionRequests: ClientPermissionMode?
         public var sandbox: SandboxChoice?
-        public var budgets: PolicyRuleBudgets?
         public var helpers: PolicyHelpers?
         public var workflows: PolicyWorkflows?
         public var noticeLimits: PolicyNoticeLimits?
@@ -94,7 +76,7 @@ public extension DaemonAPI {
         public var commitTrailers: [String: CommitTrailerValue]?
 
         public init(permissionMode: PermissionLevel? = nil, permissionRequests: ClientPermissionMode? = nil,
-                    sandbox: SandboxChoice? = nil, budgets: PolicyRuleBudgets? = nil, helpers: PolicyHelpers? = nil,
+                    sandbox: SandboxChoice? = nil, helpers: PolicyHelpers? = nil,
                     workflows: PolicyWorkflows? = nil, noticeLimits: PolicyNoticeLimits? = nil, archiveMyChats: Bool? = nil,
                     runtimes: [String: PolicyRuntimeRule]? = nil, marketplaces: PolicyMarketplaces? = nil,
                     environment: PolicyEnvironment? = nil, connectorTools: [String: PolicyConnectorRule]? = nil,
@@ -103,7 +85,6 @@ public extension DaemonAPI {
             self.permissionMode = permissionMode
             self.permissionRequests = permissionRequests
             self.sandbox = sandbox
-            self.budgets = budgets
             self.helpers = helpers
             self.workflows = workflows
             self.noticeLimits = noticeLimits
@@ -174,7 +155,7 @@ public extension DaemonAPI {
     /// The effective value of one rule, with every layer that sets it (#2957, data-model.md
     /// "EffectiveRule").
     struct EffectiveRule: Codable, Sendable, Hashable {
-        /// `permissionMode`, `budgets.daily`, `helpers.mostNotArchived`, and so on.
+        /// `permissionMode`, `sandbox`, `helpers.mostNotArchived`, and so on.
         public var rule: String
         public var value: JSONValue?
         public var words: String

@@ -218,12 +218,8 @@ var own = methodSet(
 	"people/removeRequests",
 	"people/setForgeLogins",
 	"people/setRole",
-	"policy/askForMore",
 	"policy/get",
 	"policy/mine",
-	"policy/raise",
-	"policy/refuseMore",
-	"policy/requests",
 	"policy/set",
 	"policy/stopAll",
 	"pool/claim",
@@ -245,15 +241,10 @@ var own = methodSet(
 	"projects/setUserGrant",
 	"projects/userGrants",
 	"providers/setGroup",
-	"readApi/list",
-	"readApi/make",
-	"readApi/revoke",
 	"reports/changes",
 	"reports/export",
 	"reports/nodes",
-	"reports/output",
 	"reports/sendStoreSizes",
-	"reports/statement",
 	"reports/storeSizes",
 	"reports/usage",
 	"reports/value",
@@ -379,9 +370,6 @@ var writes = methodSet(
 	"people/remove",
 	"people/setForgeLogins",
 	"people/setRole",
-	"policy/askForMore",
-	"policy/raise",
-	"policy/refuseMore",
 	"policy/set",
 	"policy/stopAll",
 	"pool/claim",
@@ -393,10 +381,6 @@ var writes = methodSet(
 	"projects/setRepository",
 	"projects/setSlot",
 	"providers/setGroup",
-	"readApi/make",
-	"readApi/revoke",
-	"reports/setCostCentres",
-	"reports/setPolicy",
 	"scim/set",
 	"scim/tokens/make",
 	"scim/tokens/revoke",
@@ -502,14 +486,12 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.scimMethod(ctx, method, params, from)
 	case "bots/make", "bots/setCaps", "bots/stopRun":
 		return m.botsMethod(ctx, method, params, from)
-	case "policy/get", "policy/mine", "policy/set", "policy/stopAll", "policy/raise":
+	case "policy/get", "policy/mine", "policy/set", "policy/stopAll":
 		return m.policyMethod(ctx, method, params, from)
 	case "pool/list", "pool/set", "pool/delete", "pool/claim":
 		return m.poolMethod(ctx, method, params, from)
 	case wire.CallMachineImagesList.Name, wire.CallMachineImagesRefresh.Name:
 		return m.imagesMethod(ctx, method, params, from)
-	case "policy/askForMore", "policy/requests", "policy/refuseMore":
-		return m.policyAskMethod(ctx, method, params, from)
 	case "orgRoutes/mine", "orgRoutes/list", "orgRoutes/set", "orgRoutes/replaceKey", "orgRoutes/check", "orgRoutes/remove",
 		"orgRoutes/recipients", "orgRoutes/sealed":
 		return m.orgRoutesMethod(ctx, method, params, from)
@@ -542,7 +524,7 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		"signIn/domains/check", "signIn/domains/claim", "signIn/domains/list", "signIn/domains/preview",
 		"signIn/domains/remove", "signIn/domains/set":
 		return m.signInMethod(ctx, method, params, from)
-	case "reports/usage", "reports/export", "reports/value", "reports/nodes", "reports/changes", wire.CallReportsOutput.Name, "reports/statement", wire.CallReportsStoreSizes.Name,
+	case "reports/usage", "reports/export", "reports/value", "reports/nodes", "reports/changes", wire.CallReportsStoreSizes.Name,
 		wire.CallReportsSendStoreSizes.Name:
 		return m.reportMethod(ctx, method, params, from)
 	case "user/settings", "user/setAgentConfigFile", "user/setSettings", "user/setSecret", "user/removeSecret", "user/secretNames",
@@ -615,8 +597,6 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.auditSinksMethod(ctx, method, params, from)
 	case "governance/usage", "governance/request", "governance/requests", "governance/decide", "governance/approvals", "governance/revoke":
 		return m.governanceMethod(ctx, method, params, from)
-	case "readApi/list", "readApi/make", "readApi/revoke":
-		return m.readAPIMethod(ctx, method, params, from)
 	case "control/connectAnother", "control/connectReport":
 		return m.connectAnotherMethod(method, params, from)
 	case "control/planeMove", "control/planeMoveReport":
@@ -2007,8 +1987,6 @@ func (m *Methods) keepUsageRollup(ctx context.Context, host string, params json.
 	if owner := m.s.ownerOf(host); m.s.isBot(owner) {
 		go m.s.checkCaps(owner)
 	}
-	// Everyone's spend against the Stop budgets (#5522), at most once a minute.
-	m.s.checkBudgetsNow(ctx, time.Now())
 	return map[string]any{}, nil
 }
 

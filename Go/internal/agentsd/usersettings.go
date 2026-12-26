@@ -32,7 +32,6 @@ import (
 //	mcpServers    ~/.agents/mcp.json's mcpServers
 //	agentConfig   ~/.agents/AGENTS.md, ~/.agents/skills/<name>/SKILL.md
 //	runtimes      <settings>/sandbox.json and <settings>/client-permissions.json
-//	costLimits    <settings>/limits.json
 //	notifications <settings>/display.json's noticeBurst and noticeCooldownMinutes (#2859)
 //	resources     <root>/resources.json
 //	secrets       ~/.agents-secrets/sealed.json, sealed (#4177)
@@ -638,8 +637,6 @@ func (d *Daemon) userPartHere(part wire.UserSettingsPartName) (wire.UserPartHere
 		out.Value, out.LeftOut = asJSON(config), left
 	case wire.UserSettingsPartNameRuntimes:
 		out.Value = asJSON(userRuntimes{Sandbox: new(d.sandboxSettings()), ClientPermissions: new(d.clientPermissions())})
-	case wire.UserSettingsPartNameCostLimits:
-		out.Value = asJSON(d.costState().Limits)
 	default:
 		return out, Invalid("There is no part called %q.", part)
 	}
@@ -725,7 +722,7 @@ func (d *Daemon) applyUserSettingsPartsLocked(home string, s *wire.UserSettings,
 	if partSent(s.Runtimes) {
 		note(wire.UserSettingsPartNameRuntimes, d.writeRuntimeChoices(s.Runtimes))
 	}
-	// costLimits and notifications go (#2957, research R11): their rules now come from
+	// notifications go (#2957, research R11): their rules now come from
 	// your layer, sent in the part policy instead and applied by applyYoursFromControlPlane.
 	if partSent(s.Policy) {
 		note(wire.UserSettingsPartNamePolicy, d.applyYoursFromControlPlane(s.Policy))

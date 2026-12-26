@@ -58,7 +58,7 @@ public extension DaemonAPI {
 
     /// One rule a layer sets, in the Policy pane's words (#3230).
     struct PolicyRuleLine: Codable, Sendable, Hashable {
-        /// `permissionMode`, `budgets.daily`, and so on.
+        /// `permissionMode`, `sandbox`, and so on.
         public var rule: String
         public var title: String
         public var words: String

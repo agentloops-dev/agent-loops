@@ -245,7 +245,7 @@ machine set-ups, updates and failed makes, and those of machines and providers t
 the approvals of people and groups that are gone, and probes and move marks left by a
 copy that stopped (#3748).
 
-The control plane's configuration (its settings, sign-in settings, policy, budgets, org keys
+The control plane's configuration (its settings, sign-in settings, policy, org keys
 and gateways, audit sinks, report views, and a person's settings and secrets) stays in the
 control plane's own store (Alex, 2026-11-24), and has no age: it stays until it is changed or
 removed. A write over a limit is refused with a message, and nothing is evicted. A record
@@ -291,8 +291,8 @@ script again. The target checks the signed approval before it runs the script.
 | Link requests | document | A channel link that waits | 24 hours; 50 open; 8 KiB each, and 1,000 kept: a new one over that is not made, and none is evicted (#7249) | On read and hourly, 24 hours after expiry |
 | Sign-in state | secret | PKCE state and sealed refresh tokens while a sign-in runs | 10 and 2 minutes; 1,000 sign-ins started, each with at most one ticket (#3748). 16 KiB a started sign-in and 64 KiB a ticket; more is refused, and nobody is signed out (#7249) | Hourly, 1 hour after expiry |
 | Sign-in settings | key-value; secret | Org OIDC providers, domain claims, one sealed refresh token a person and provider | The sign-in settings are one record of 16 KiB (50 domains, 50 organisations). 5 org providers of 16 KiB, and 20 domain claims of 4 KiB; more is refused. The daily check of a claim is never refused. A removed provider's tombstone keeps its ID from a new provider: it goes after 90 days, or when no person and no SCIM token or name has the ID, whichever is later; at 95 tombstones a new provider is refused (#6773, #6774, #6775). A refresh token over 16 KiB is not kept at a sign-in, which still works: its person is then checked at sign-in only. A renewed one is always kept, because the old one is spent; its answer is at most 1 MiB. It goes with the person, the sign-in or the provider. A SCIM name is 1 KiB, one a person; a removed person's goes hourly (#7249) | On write; tombstones hourly; a claim also with its provider |
-| SCIM and read tokens | secret | Token hashes, address of last use | SCIM: 2 live of 20 a provider; read: 10 live of 50; a new one over 8 KiB is refused. A live token has no age: until it is revoked or ends. A revoked or ended one goes 90 days after that; a removed provider's go with it (#6766, #6767) | On write; hourly |
-| Policy, governance and remove requests | document | Asks for a budget, a catalogue item, or removal of a person | 1,000; a decided one 30 days; a governance one 90 days from the ask at most, and 8 KiB (#6764). A budget request is 8 KiB, with its reason and names cut, and goes the next day. A remove request is 1 KiB, one a person, and stays until it is answered (#7249) | On read and hourly |
+| SCIM tokens | secret | Token hashes, address of last use | 2 live of 20 a provider; a new one over 8 KiB is refused. A live token has no age: until it is revoked or ends. A revoked or ended one goes 90 days after that; a removed provider's go with it (#6766) | On write; hourly |
+| Governance and remove requests | document | Asks for a catalogue item, or removal of a person | 1,000; a decided one 30 days; a governance one 90 days from the ask at most, and 8 KiB (#6764). A remove request is 1 KiB, one a person, and stays until it is answered (#7249) | On read and hourly |
 
 ### Work data
 
@@ -316,7 +316,6 @@ script again. The target checks the signed approval before it runs the script.
 | Warm pools | document | Pools of ready machines, and their claims | 10 a provider, over every person, and 256 KiB a pool: a pool past that is refused. Claims: 7 days and 500 a pool. The pool has no age. Deleted, with the machines nobody claimed, when the person is removed (#6761). | On write; every 30 s; on remove |
 | Failed machine makes | log | Why a machine could not be made | 5 a provider, 64 KiB at most; a reason is cut at 4 KiB. 90 days: one kept with no time counts from the first write or sweep. Deleted with the provider (#6971) | On write; on remove; hourly |
 | Event bus | log | Events between a person's machines: refs, names and times, and sealed data | 90 days; 100,000 envelopes and 1 GiB of encoded log records a person, the oldest deleted first with their dedupe ids. An envelope is at most 24 MiB encoded: 64 sealed copies of 256 KiB, in base64. Deleted when the person is removed (#6671). | On write; hourly; on remove |
-| Budgets | key-value | The org's budgets | One record of 4 KiB, with one budget (#6778) | On write |
 | Feature maturity | document | Evidence for each feature's rating | 84 records of 4 KiB, each updated in place: one more, or a larger one, is refused. A rating is current state, so it has no age: an idle feature keeps it (#6905, #6972). | On write |
 | Store sizes | key-value | The last measurement of each declared store of the control plane: its bytes and its count, never a key or what is stored (`v1/store-sizes.json`, #6906) | One record of 128 KiB; a larger one is refused | Each measurement, every 6 hours, replaces the last |
 

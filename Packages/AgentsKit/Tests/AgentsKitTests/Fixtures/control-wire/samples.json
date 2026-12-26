@@ -920,9 +920,6 @@
         }
       }
     },
-    "costLimits": {
-      "dailyTokens": 100000
-    },
     "updated": "2026-10-21T14:00:00Z"
   },
   "UserSettingsPart": {

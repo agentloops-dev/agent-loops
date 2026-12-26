@@ -30,7 +30,7 @@ Estimates show on Work's issue pages on every client, as one line under the titl
 ## What is not planning
 
 - **The Multiplier** (#3901) compares a person's output with an average engineer's. It is a figure to show, not a plan.
-- **Usage and spending limits** say what was spent and stop an agent at a limit. Planning says what will be spent.
+- **Usage** says what was spent. Planning says what will be spent.
 
 ## Read more
 

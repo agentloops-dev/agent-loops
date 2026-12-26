@@ -38,7 +38,7 @@ at. Dragon Rider on iPhone and iPad, and the web page, each have a **Settings** 
 same three groups; everything else follows the Mac they are paired
 with.
 
-The settings that are yours rather than this Mac's (the spending limits, how long archived
+The settings that are yours rather than this Mac's (how long archived
 agents are kept, the workflow limit, what agents call you, and each runtime's sandbox) are
 files in `~/.agents/settings`, one each, so they can go with you to another Mac. A file
 changed by hand counts at once. See [The `~/.agents` folder](agents-folder.md). Cursor,
@@ -85,14 +85,12 @@ Change one on any of them and the others follow. They are kept on your Mac, in
 | Mac, iPhone, iPad, web | Secrets (Mac and Remote: Settings ▸ You; web: Status) ▸ For One Session | **Add for a Session…**, **Remove…** | A machine's secrets for one session only (#3548), with the session each belongs to. Only that session's agent can use one (`fill_secret`, its environment, `${NAME}` in its connectors), and the machine deletes it when the session is archived; then the agent is told it expired. It is never in the machine's sealed store and never leaves the machine. The `ask_secret` card sets one with **For this session only**. |
 | Mac, web | Policy | The banner | Who sets limits above yours, with a link to **Organisation Policy**; or **You set every limit**, with how many folders set rules of their own. A machine of yours that does not follow the layers yet is named under it. |
 | Mac, web | Policy | **Permissions**: **Permission mode**, **Permission requests**, **Sandbox** | Your layer of the policy (#2957). Each row starts at **Not set**, which leaves the rule to the layers above and the default. **Permission mode** is the mode Auto gives a new agent and the loosest anyone may choose: **Plan**, **Ask**, **Approve for me** or **Bypass Permissions**. **Permission requests**: **Ask me** or **Approve for me**. **Sandbox**: **Off allowed**, **The runtime's** or **On**. |
-| Mac, web | Policy | **Money**: **Per agent**, **Tokens per agent**, **Per day**, **Tokens per day** | Was in Cost. The most one agent may spend across its whole life, and the most everything may spend in one local day, in US dollars and in tokens. Type a number and press Return; an empty field is no limit, never a zero. An agent that reaches a limit finishes its turn and takes no further prompt. A runtime that reports neither a cost nor tokens is not stopped by your limits. |
 | Mac, web | Policy | **Work at once**: **Session limit in each project** (1–1,000, default 5), **Workflows turned on in each folder** (1–100, default 20) | The session limit applies to starts by agents and automation. It counts every session not archived, a person's and a lead's too (#8784). The workflow limit applies in each folder. |
 | Mac, web | Policy | **Your attention**: **Notices in a burst** (1–20, default 3), **Wait after a burst** (default 10 minutes), **Agents may archive the chats I start** | Were in Notifications and Sidebar. See the iPhone and iPad rows for what each does. |
 | Mac, web | Policy | **Tools**: **Runtimes and models**, **Marketplaces**, **Connectors added by hand**, **Variables agents get**, **Connector tools** | Read only here: what the layers allow. Agent Runtimes and Connectors set them up. |
 | Mac, web | Policy | A capped row | 🔒 and the line that names the layer above and its value, such as **Your organisation: at most Approve for me**. A menu shows the values above it dimmed, with that line. Your own value above it shows **Kept, not used**: it applies again when the layer above lets it. |
 | Mac, web | Policy | **Where this comes from** | Each layer of the rule from the top down (Organisation, You, a folder's `.agents/policy.json`), with its value or **Not set**. The layer that decides is lit and says **Decides**. |
-| Mac | Spending | **Today** | What today has cost so far and the tokens it has used, and how much is left under **Per day** and **Tokens per day**. Shows **Nothing yet** before anything is spent. |
-| Mac | Spending | **What the limits have stopped** | The agents that reached a limit, with what each spent. Shown only when there are some. |
+| Mac | Spending | **Today** | What today has cost so far and the tokens it has used. Shows **Nothing yet** before anything is spent. |
 | Mac, iPhone, iPad, web | Policy | The organisation's rules, read only | Each rule of your organisation's policy in words, the version, and who changed it last; "Your organisation sets no policy." when there is none. A rule caps your own settings and never changes them. An admin also has **Edit in Console**, which opens Console ▸ Policy on the web page. See [Set an organisation policy](../how-to/set-an-organisation-policy.md). |
 | Mac, iPhone, iPad, web | Policy | **Stop All Agent Work**, **Resume Agent Work** (admins) | Asked first, with how many agents run now. Stops every running turn on every machine, refuses new agents and prompts, and pauses every workflow, until an admin resumes. While it is on, the pane says "Your organisation has stopped all agent work." and who stopped it. **Resume Agent Work** starts nothing by itself. |
 | Mac | Control plane ▸ Clients | The list of clients | Every window, device and browser paired with the control plane, each of which may do everything, and whether it is **connected** now, or when it was last seen. **Forget…** cuts a client off at once. Any client may be forgotten, the last one too. See [Connect a window or phone](../how-to/connect-a-window-or-phone.md). |
@@ -205,12 +203,9 @@ On iPhone and iPad, **Resources** under **Activity** shows the same list read-on
 does **Resources** under each host on the web page. Declaring, editing and ending leases
 are on the Mac.
 
-When an agent reaches a spending limit, **Raise the limit** above the prompt opens the
-Settings window.
-
 ## See also
 
-- [Limit what agents spend](../how-to/limit-spending.md)
+- [See usage, cost and time](../how-to/see-usage-cost-and-time.md)
 - [Keep going when a runtime runs out](../how-to/keep-going-when-a-runtime-runs-out.md)
 - [Add a machine](../how-to/add-a-machine.md)
 - [Leases on shared resources](../explanation/leases.md)

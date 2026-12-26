@@ -315,9 +315,6 @@ final class RemoteModel {
     /// True after the watch lists the machines on this connection.
     var machineRowsLive = false
     var failedMachinesProject: ProjectWindowKey?
-    /// The organisation's cost centres, for Charge to (#8970): nil before they are read,
-    /// with no control plane, or for a person who is not an admin.
-    var costCentres: DaemonAPI.CostCentres?
     /// The names of the projects the sidebar groups (#3278).
     let projectNames = ProjectNames()
     /// People (#994): the machines waiting for this person's approval, fed from the watch.

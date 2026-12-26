@@ -135,8 +135,6 @@ func TestAnAdminSavesASignedPolicy(t *testing.T) {
 	for _, bad := range []wire.OrgPolicy{
 		{PermissionMode: optional(wire.PermissionLevel("yolo"))},
 		{Sandbox: optional("sometimes")},
-		{Budgets: &wire.PolicyBudgets{Daily: optional(2_000_000.0)}},
-		{Budgets: &wire.PolicyBudgets{DailyTokens: optional(int64(-1))}},
 		{Environment: &wire.PolicyEnvironment{PassThrough: []string{"NOT A NAME"}}},
 		{Runtimes: map[string]wire.PolicyRuntimeRule{"claude": {Models: []string{"claude-*-x*"}}}},
 		{Marketplaces: &wire.PolicyMarketplaces{Allowed: []string{"github"}, CustomServers: "maybe"}},
@@ -148,7 +146,7 @@ func TestAnAdminSavesASignedPolicy(t *testing.T) {
 		}
 	}
 	// A member may read the rules, not the document, and changes nothing.
-	for _, method := range []string{"policy/get", "policy/set", "policy/stopAll", "policy/raise"} {
+	for _, method := range []string{"policy/get", "policy/set", "policy/stopAll"} {
 		if e := callError(t, sam.window, "", method, map[string]any{"policy": map[string]any{}, "on": true, "user": sam.id}); !strings.Contains(e, "-32045") {
 			t.Errorf("%s: %s", method, e)
 		}
@@ -157,9 +155,8 @@ func TestAnAdminSavesASignedPolicy(t *testing.T) {
 	rules := wire.OrgPolicy{
 		PermissionMode: optional(wire.PermissionLevelApproveForMe), Sandbox: optional("required"),
 		Runtimes:    map[string]wire.PolicyRuntimeRule{"claude": {Models: []string{"claude-sonnet-*"}}, "codex": {}},
-		Budgets:     &wire.PolicyBudgets{Daily: optional(40.0), DailyTokens: optional(int64(500_000))},
 		Environment: &wire.PolicyEnvironment{PassThrough: []string{"AWS_*", "HTTPS_PROXY"}},
-		// The kill switch and raises change only by their own methods; version is the plane's.
+		// The kill switch changes only by its own method; version is the plane's.
 		StopAll: &wire.PolicyStopAll{On: true}, Version: 41,
 	}
 	first := setPolicy(t, window, &rules, nil)
@@ -329,107 +326,6 @@ func TestTheKillSwitchReachesEveryone(t *testing.T) {
 		}
 		return n == 2
 	}, "both turns of the switch in the audit")
-}
-
-// FR-019: a raise is for one person and today; a person sees only their own.
-func TestARaiseIsForOnePersonAndToday(t *testing.T) {
-	t.Parallel()
-	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	_, window := p.client("Alex's Mac")
-	sam := p.invite(window, "Sam", wire.UserRoleMember)
-	bea := p.invite(window, "Bea", wire.UserRoleMember)
-
-	if e := callError(t, window, "", "policy/raise", wire.PolicyRaiseRequest{User: sam.id, Daily: optional(80.0)}); !strings.Contains(e, "no budget") {
-		t.Fatal(e)
-	}
-	setPolicy(t, window, &wire.OrgPolicy{Budgets: &wire.PolicyBudgets{Daily: optional(40.0)}}, nil)
-	if e := callError(t, window, "", "policy/raise", wire.PolicyRaiseRequest{User: "nobody", Daily: optional(80.0)}); !strings.Contains(e, "-32602") {
-		t.Fatal(e)
-	}
-	call(t, window, "", "policy/raise", wire.PolicyRaiseRequest{User: sam.id, Daily: optional(60.0)})
-	var kept wire.PolicyKept
-	must(t, json.Unmarshal(call(t, window, "", "policy/raise", wire.PolicyRaiseRequest{User: sam.id, Daily: optional(80.0), Request: optional("R1")}), &kept))
-	raises := kept.Policy.Budgets.Raises
-	today := time.Now().UTC().Format(time.DateOnly)
-	if len(raises) != 1 || raises[0].User != sam.id || raises[0].Day != today || deref(raises[0].Daily) != 80 || deref(raises[0].Request) != "R1" {
-		t.Fatalf("%+v", raises)
-	}
-	var view wire.PolicyView
-	must(t, json.Unmarshal(call(t, bea.window, "", "policy/mine", nil), &view))
-	if len(view.Policy.Budgets.Raises) != 0 {
-		t.Fatalf("Bea sees %+v", view.Policy.Budgets.Raises)
-	}
-	view = wire.PolicyView{}
-	must(t, json.Unmarshal(call(t, sam.window, "", "policy/mine", nil), &view))
-	if len(view.Policy.Budgets.Raises) != 1 {
-		t.Fatalf("%+v", view.Policy.Budgets)
-	}
-	// Yesterday's raise goes at the next change.
-	if got := currentRaises([]wire.BudgetRaise{{User: sam.id, Day: "2026-01-01"}, raises[0]}, time.Now()); len(got) != 1 || got[0].Day != today {
-		t.Fatalf("%+v", got)
-	}
-}
-
-// #3262, FR-019: a person at the budget asks for more; an admin sees it waiting, and a raise
-// or a refusal answers it. One request a person a day.
-func TestAskForMoreIsAnsweredByARaiseOrARefusal(t *testing.T) {
-	t.Parallel()
-	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	_, window := p.client("Alex's Mac")
-	sam := p.invite(window, "Sam", wire.UserRoleMember)
-	bea := p.invite(window, "Bea", wire.UserRoleMember)
-
-	if e := callError(t, sam.window, "", "policy/askForMore", wire.PolicyAskForMore{}); !strings.Contains(e, "no budget") {
-		t.Fatal(e)
-	}
-	setPolicy(t, window, &wire.OrgPolicy{Budgets: &wire.PolicyBudgets{Daily: optional(40.0)}}, nil)
-	var asked, again wire.BudgetRequest
-	must(t, json.Unmarshal(call(t, sam.window, "", "policy/askForMore", wire.PolicyAskForMore{Why: optional("  the release  ")}), &asked))
-	if asked.State != wire.BudgetRequestStateWaiting || asked.User != sam.id || asked.UserName != "Sam" || deref(asked.Why) != "the release" {
-		t.Fatalf("%+v", asked)
-	}
-	must(t, json.Unmarshal(call(t, sam.window, "", "policy/askForMore", wire.PolicyAskForMore{}), &again))
-	if again.ID != asked.ID {
-		t.Fatalf("asked twice: %+v", again)
-	}
-	var beas wire.BudgetRequest
-	must(t, json.Unmarshal(call(t, bea.window, "", "policy/askForMore", wire.PolicyAskForMore{}), &beas))
-
-	requests := func(s *controllink.Session) []wire.BudgetRequest {
-		var list wire.BudgetRequestList
-		must(t, json.Unmarshal(call(t, s, "", "policy/requests", wire.Empty{}), &list))
-		return list.Requests
-	}
-	if got := requests(window); len(got) != 2 {
-		t.Fatalf("the admin sees %+v", got)
-	}
-	if got := requests(bea.window); len(got) != 1 || got[0].User != bea.id {
-		t.Fatalf("Bea sees %+v", got)
-	}
-	if e := callError(t, sam.window, "", "policy/refuseMore", wire.PolicyRefuseMore{Request: beas.ID}); !strings.Contains(e, "Only an admin") {
-		t.Fatal(e)
-	}
-
-	call(t, window, "", "policy/raise", wire.PolicyRaiseRequest{User: sam.id, Daily: optional(80.0), Request: optional(asked.ID)})
-	var refused wire.BudgetRequest
-	must(t, json.Unmarshal(call(t, window, "", "policy/refuseMore", wire.PolicyRefuseMore{Request: beas.ID}), &refused))
-	if refused.State != wire.BudgetRequestStateRefused || refused.DecidedBy == nil {
-		t.Fatalf("%+v", refused)
-	}
-	if e := callError(t, window, "", "policy/refuseMore", wire.PolicyRefuseMore{Request: asked.ID}); !strings.Contains(e, "Somebody else") {
-		t.Fatal(e)
-	}
-	if got := requests(window); len(got) != 0 {
-		t.Fatalf("still waiting: %+v", got)
-	}
-	if got := requests(sam.window); len(got) != 1 || got[0].State != wire.BudgetRequestStateRaised || deref(got[0].Daily) != 80 {
-		t.Fatalf("Sam sees %+v", got)
-	}
-	// Refused, asking again the same day answers the refusal.
-	must(t, json.Unmarshal(call(t, bea.window, "", "policy/askForMore", wire.PolicyAskForMore{}), &again))
-	if again.State != wire.BudgetRequestStateRefused {
-		t.Fatalf("%+v", again)
-	}
 }
 
 // Edge case "a machine of an older version": with requireFollowing, a machine that has not

@@ -26,7 +26,7 @@ sidebar holds, in order:
 | **Messages** | The messages of your connectors. |
 | **Work** | The tabs **Next** (with the Autopilot card), **Issues**, **Pull requests**, **Releases** and **Deploys**. |
 | **Connectors**, **Workflows**, **Machines** | A list page each: a project filter, **Find**, a table and one **+** button. |
-| **Reports** | The tabs **Cost** (the daily limit at the top), **Velocity**, **Cycle time** and **Achievements**. |
+| **Reports** | The tabs **Cost**, **Velocity**, **Cycle time** and **Achievements**. |
 | **Artifacts** | The project's artifacts, with its docs. |
 | **Pinned** | The sessions you pinned. |
 | **Recent** | The sessions of all projects, newest first. A row is a dot and the title. |

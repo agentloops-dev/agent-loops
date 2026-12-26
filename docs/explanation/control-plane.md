@@ -312,8 +312,7 @@ nothing changes.
   copy. It tells the control plane which version it keeps (`machine/policyApplied`). A machine
   that does not say the capability gets nothing.
 - **Only an admin changes it.** `policy/set` saves the rules, and fails when another admin
-  saved first. `policy/stopAll` turns the kill switch on or off. `policy/raise` raises one
-  person's budget for today (UTC). The audit records each of them. Every person can read the
+  saved first. `policy/stopAll` turns the kill switch on or off. The audit records each of them. Every person can read the
   rules in force with `policy/mine`.
 - **Machines that do not follow it.** When the policy sets `requireFollowing`, the control
   plane refuses to start work (a new agent, a prompt, a fork) on a machine that has not

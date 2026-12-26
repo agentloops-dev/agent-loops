@@ -13,7 +13,6 @@
       "!{projectRoot}/out/**/*",
       "!{projectRoot}/coverage.out",
       "!{projectRoot}/project.json",
-      "!{projectRoot}/internal/controlplane/walk/observability/run/**/*",
       "generator-sources"
     ],
     "go-test-reads": [

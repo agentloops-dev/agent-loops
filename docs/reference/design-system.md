@@ -239,7 +239,7 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
     **App-wide** group (Runtimes and allowances, Secrets, Accounts, Environment, Your
     connectors) is on Welcome ▸ Status. Its rail dot is red when no runtime can start
     and orange when a runtime allowance is low. The Runtimes and allowances row gives the
-    reason. The daily limit for all projects is on the first card of the detail page.
+    reason.
 - **Search** searches only the section on show. When nothing matches, it lists the other
   sections that match. ⌘K searches everything in the project.
 - **Narrow window (under 860 pt):** the list hides and the rail stays. A press on the rail
@@ -478,8 +478,7 @@ no Project filter, no "All projects", no total over projects, no Dashboard (#889
   Epic fold into More. Velocity reads a Repo filter with the project's repos (no "All
   repositories").
 - **Status:** the project group (Autopilot, Connectors, Events) and the App-wide group,
-  marked "Same in every project". The daily limit for all projects is the first card of
-  Runtimes and allowances.
+  marked "Same in every project".
 
 ### States on every page
 

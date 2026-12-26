@@ -133,8 +133,6 @@ something particular done.
   runtimes are out, and continue a chat's work in a new chat on another.
 - [See usage, cost and time](see-usage-cost-and-time.md): open the Cost report's Spend, Tokens and Time
   tabs, read their charts, and see how much of a runtime's allowance is used.
-- [Limit what agents spend](limit-spending.md): the Spending page, and a limit per agent
-  or per day.
 
 ### Servers
 

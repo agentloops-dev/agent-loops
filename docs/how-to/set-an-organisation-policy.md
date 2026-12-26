@@ -36,17 +36,13 @@ A control plane with no policy works as before. Nothing is capped until an admin
      `*` at the end (`claude-sonnet-*`). An empty field allows every model.
    - **Marketplaces**: turn on **Allow only the marketplaces named**, type their ids, and
      choose whether to refuse MCP servers added by hand.
-   - **Budget for Each Person**: dollars and tokens a day, and dollars and tokens an agent.
-     A day is a UTC day. A runtime that reports tokens and no cost (for example, one on a
-     subscription) counts against the token budget. A runtime that reports neither (Cursor,
-     Antigravity, Grok) is refused while a budget is set, unless you allow it by name.
    - **Helper Sessions in a Folder**: the most helper sessions running, and not archived,
      in one folder.
    - **Variables Passed to Runtimes**: turn on **Allow only the variables named**, and type
      the variable names that a person's own pass-through list can name, with `*` at the end.
    - **Machines**: **Refuse agents on machines that do not follow the policy**.
 3. Read **What Changes**. It lists each rule that changes, and what the new policy refuses:
-   no runtime left, runtimes that the sandbox or the budget refuses, and machines that do not
+   no runtime left, runtimes that the sandbox refuses, and machines that do not
    follow the policy.
 4. Choose **Save**. If no runtime is left, the page asks you first.
 
@@ -95,8 +91,6 @@ the rule. On the iPhone, the iPad and the web page, the rule is on the line.
   and Activity ▸ Runtimes on the web page. A runtime that is not allowed says so. Each list
   also shows your own pass-through variables. A variable that the policy does not allow is
   dimmed, and the machine does not pass it.
-- **Cost**: Settings ▸ Cost on the Mac, and Spending on the other clients, show the
-  organisation's budget under your own limits. The lower number applies.
 - **Project Settings ▸ Work at Once** on the Mac: a helper limit above the organisation's cap says so.
 - **Connectors** on the Mac: a marketplace that is not allowed is not listed.
   **Add by Hand** does not add a machine when servers added by hand are not allowed.
@@ -124,5 +118,4 @@ Each person sends their next prompt, and paused workflows run at their next trig
 
 - [Organisation policy](../explanation/organisation-policy.md)
 - [Policy](../reference/policy.md)
-- [Limit spending](limit-spending.md)
 - [Settings](../reference/settings.md)

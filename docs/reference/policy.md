@@ -31,7 +31,6 @@ Mac window passes to a server with `policy/applyYours`.
 | `sandbox` | `required` | Refuses an agent with no command sandbox, or one that the app cannot vouch for. |
 | `runtimes` | `{<runtime id>: {models?: [id], reach?: [way]}}` | Only these runtimes. `models` names the models allowed; `*` at the end matches more than one (`claude-sonnet-*`, which also takes the family `claude-sonnet`). A pattern is matched with the runtime's own value, that value without its context suffix (`opus[1m]` is `opus`) and, for Claude, whose values are aliases, the model the option's name says (`Sonnet 5` is `claude-sonnet-5`) and its family (#2274). Claude's `default` is matched as the model its description names. `reach` (#999) names the ways the runtime may reach the model: `signIn` (the person's own sign-in), `orgKey`, `gateway`. Absent: every way. `[orgKey, gateway]` is the org path only. Console ▸ Policy shows it as **Any way**, **Org key or gateway only** and **Own sign-in only**; to set it with no runtime list, the Console names every runtime. |
 | `marketplaces` | `{allowed: [id], customServers: allow \| refuse}` | Only these marketplaces, and whether an MCP server added by hand is allowed. |
-| `budgets` | `{daily?, dailyTokens?, perAgent?, perAgentTokens?, allowUnmetered: [runtime id], raises: [...]}` | Each person's budget, in US dollars and tokens, per UTC day and per agent. A ceiling over the person's own cost limits. |
 | `helpers` | `{mostNotArchived?}` | The total above which agents and automation cannot start a session. An organisation can set **0** to refuse all such starts. Personal and folder policy accept **1** to **1,000**. Older policy files can still contain the retired working and pending-start fields. The app ignores those fields. |
 | `permissionRequests` | `alwaysApprove`, `default` | The loosest answer to a permission request (#2957). `default` makes each request a card. Console ▸ Policy names it **Ask me**. |
 | `workflows` | `{mostOn?}` | The most workflows turned on at once in each folder (#2957). |
@@ -54,13 +53,8 @@ The control plane sets these fields itself:
 | `changedBy` | The admin and their client, as the audit names them. |
 | `requires` | The capabilities a machine needs to follow the policy: `host.policy/1`, and `host.org-routes/1` when `reach` or `notices.antigravityTerms` is set. |
 
-**Bounds.** The document is under 64 KiB. A list has at most 200 items. A budget is from $0 to
-$1,000,000 a day. A helper limit is from 0 to 1,000. A value out of bounds is refused, and
+**Bounds.** The document is under 64 KiB. A list has at most 200 items. A helper limit is from 0 to 1,000. A value out of bounds is refused, and
 nothing is kept.
-
-**Raises.** `policy/raise` gives one person a higher budget for today (UTC). A person has at
-most one raise each day; the newest one is kept. Raises of past days are removed at the next
-change. A person sees only their own raises.
 
 ## Connector tools
 
@@ -202,11 +196,10 @@ runtime hook: it never holds an agent's tool use.
 
 | Method | Who | What |
 |---|---|---|
-| `policy/mine` | Any person | The policy in force, with only their own raises. |
+| `policy/mine` | Any person | The policy in force. |
 | `policy/get` | An admin | The policy, its `rev`, and the version each machine keeps. |
 | `policy/set` | An admin | Saves the rules with the `rev` that was read. Fails with `changedElsewhere` when another admin saved first. |
 | `policy/stopAll` | An admin | Turns the kill switch on or off. |
-| `policy/raise` | An admin | Raises a person's budget for today. |
 | `control/policyChanged` | To every client | The policy changed. |
 | `control/stopAll` | To every client | The kill switch was turned on or off. |
 | `machine/policy` | To a machine | The signed policy, or `{none: true}`. |
@@ -222,14 +215,14 @@ A machine says `host.policy/1` when it follows the policy (slice 2a). How it fol
 | `<root>/policy.json` | The newest signed policy, as `{policy, signature}`, 0600. |
 | `<root>/policy-seen.json` | The highest version applied, and the control key before a rotation, trusted 30 days. |
 | `<settings>/runtime-environment.json` | The person's own pass-through names: `{names: [name], runtimes: {<id>: [name]}}`, `*` at the end for a prefix. |
-| `daemon/policyState` | The policy as the machine follows it: `version`, the rules with only this person's raises, `stopAll`, `noPolicy`, `update` (the capabilities it lacks) and `refusal`. `daemon/policyStateChanged` says each change. |
+| `daemon/policyState` | The policy as the machine follows it: `version`, the rules, `stopAll`, `noPolicy`, `update` (the capabilities it lacks) and `refusal`. `daemon/policyStateChanged` says each change. |
 | `settings/passThrough` | The person's pass-through names, each marked with `setBy` when the policy refuses it. |
 
 The lists marked with `setBy` (`{by: "organisation", rule, words}`): `runtimes/list` on each
 runtime, each mode and model value of an agent's options and of `agents/options`,
-`sandbox/state`, `cost/state` (with `organisation`, the budgets in force today), and
+`sandbox/state`, and
 `helperLimitsSetBy` on a folder. Each roll-up row of `usage/rollup` has `limitTokens`.
 
 A refusal is the error `policyRefused` (-32076). Its data is a `PolicyRefusal`: the reason
-(`policy`, `budget`, `stopAll`, `noPolicy`, `mustJoin` or `update`), the rule, and the
+(`policy`, `stopAll`, `noPolicy`, `mustJoin` or `update`), the rule, and the
 words for the client.

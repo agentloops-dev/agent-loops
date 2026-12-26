@@ -150,38 +150,13 @@ func reportSpan(r wire.ReportRange, now time.Time) (prefix, first string, ok boo
 	return usageDaysPrefix, first, true
 }
 
-// report is the range's rows, oldest first, of the people keep says (reports_scope.go), with
-// the seat prices spread over them (#5524).
-func (s *Service) report(ctx context.Context, r wire.ReportRange, keep func(person string) bool, seats map[string]float64, now time.Time) ([]wire.ReportRow, error) {
+// report is the range's rows, oldest first, of the people keep says (reports_scope.go).
+func (s *Service) report(ctx context.Context, r wire.ReportRange, keep func(person string) bool, now time.Time) ([]wire.ReportRow, error) {
 	prefix, first, ok := reportSpan(r, now)
 	if !ok {
 		return nil, fail(invalidParams, "Say a range: day, week, month or threeMonths.")
 	}
-	rows, err := s.reportFrom(ctx, prefix, first, keep)
-	if err != nil {
-		return nil, err
-	}
-	return s.withSeats(ctx, rows, prefix, first, keep, seats, now)
-}
-
-// monthSpentUSD is what the people keep says spent this calendar month, UTC, in US
-// dollars, seats too (#5524): the budget's figure, so the page need not ask for the month's
-// rows (#2057).
-func (s *Service) monthSpentUSD(ctx context.Context, keep func(person string) bool, seats map[string]float64, now time.Time) (float64, error) {
-	first := now.UTC().Format("2006-01") + "-01"
-	rows, err := s.reportFrom(ctx, usageDaysPrefix, first, keep)
-	if err != nil {
-		return 0, err
-	}
-	if rows, err = s.withSeats(ctx, rows, usageDaysPrefix, first, keep, seats, now); err != nil {
-		return 0, err
-	}
-	spent := 0.0
-	for i := range rows {
-		row := &rows[i]
-		spent += row.Cost["USD"]
-	}
-	return spent, nil
+	return s.reportFrom(ctx, prefix, first, keep)
 }
 
 // reportFrom is the rows under prefix from the period first on, oldest first.
@@ -347,29 +322,15 @@ func (s *Service) reportProjects(ctx context.Context) map[string]map[string]*rec
 }
 
 // reportMethod answers reports/usage, reports/export, reports/value (#2351), reports/nodes
-// (#3118), reports/changes (#6350) and reports/statement (#5526) for a scope (#1804), and the scopes and their policy. With no scope, a member sees
+// (#3118) and reports/changes (#6350) for a scope (#1804), and the scopes. With no scope, a member sees
 // their own machines and an admin every person's.
 func (m *Methods) reportMethod(ctx context.Context, method string, params json.RawMessage, from Caller) (any, error) {
 	user := m.s.actorFor(from.Client).User
 	switch method {
 	case "reports/scopes":
 		return m.s.reportScopes(ctx, user)
-	case "reports/costCentres", "reports/setCostCentres":
-		return m.costCentresMethod(ctx, method, params, user)
 	case "reports/views", "reports/saveView", "reports/deleteView":
 		return m.viewMethod(ctx, method, params, user)
-	case "reports/policy", "reports/setPolicy":
-		if !m.s.isAdmin(user) {
-			return nil, fail(notPermitted, "Only an admin can see or change the report policy.")
-		}
-		if method == "reports/policy" {
-			return m.s.reportPolicy(ctx)
-		}
-		policy, err := require[wire.ReportPolicy](params, "ReportPolicy")
-		if err != nil {
-			return nil, err
-		}
-		return m.s.setReportPolicy(ctx, policy)
 	case wire.CallReportsSendStoreSizes.Name:
 		request, err := require[wire.ClientStoreSizes](params, "ClientStoreSizes")
 		if err != nil {
@@ -382,24 +343,12 @@ func (m *Methods) reportMethod(ctx context.Context, method string, params json.R
 			return nil, err
 		}
 		return m.s.storeSizes(ctx, request, user)
-	case wire.CallReportsOutput.Name:
-		request, err := require[wire.OutputQuery](params, "OutputQuery")
-		if err != nil {
-			return nil, err
-		}
-		return m.s.outputReport(ctx, request, user, time.Now())
 	case "reports/changes":
 		request, err := require[wire.ReportChangesQuery](params, "ReportChangesQuery")
 		if err != nil {
 			return nil, err
 		}
 		return m.s.changesReport(ctx, request, user)
-	case "reports/statement":
-		request, err := require[wire.ReportStatementQuery](params, "ReportStatementQuery")
-		if err != nil {
-			return nil, err
-		}
-		return m.s.statementReport(ctx, request, user, time.Now())
 	case "reports/nodes":
 		request, err := require[wire.ReportNodesQuery](params, "ReportNodesQuery")
 		if err != nil {
@@ -459,7 +408,7 @@ func reportCSV(rows []wire.ReportRow) string {
 		codes = append(codes, c)
 	}
 	sort.Strings(codes)
-	header := make([]string, 0, 9+3*len(codes)+24)
+	header := make([]string, 0, 9+2*len(codes)+24)
 	header = append(header, "at", "person", "personName", "host", "hostName", "folder", "project", "projectName", "runtime")
 	for _, c := range codes {
 		header = append(header, "cost"+c)
@@ -468,9 +417,9 @@ func reportCSV(rows []wire.ReportRow) string {
 		"cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds",
 		"workflow", "sessions", "failedSessions", "prsOpened", "prsMerged", "prsReverted", "mergeSeconds", "waits",
 		"workflowRuns", "workflowFailures", "estimatedTurns")
-	// The estimated and seat parts of each cost column (#5524), after the columns before them.
+	// The estimated part of each cost column, after the columns before them.
 	for _, c := range codes {
-		header = append(header, "estimatedCost"+c, "seatCost"+c)
+		header = append(header, "estimatedCost"+c)
 	}
 	header = append(header, "chargeMethod", "workNode", "epic", "feature")
 	var b bytes.Buffer
@@ -512,7 +461,7 @@ func reportCSV(rows []wire.ReportRow) string {
 		}
 		line = append(line, i(estimated))
 		for _, c := range codes {
-			line = append(line, f(r.EstimatedCost[c]), f(r.SeatCost[c]))
+			line = append(line, f(r.EstimatedCost[c]))
 		}
 		line = append(line, csvChargeFields(r.Charge)...)
 		// A csv.Writer to a bytes.Buffer does not fail.

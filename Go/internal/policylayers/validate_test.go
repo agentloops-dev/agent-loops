@@ -32,8 +32,6 @@ func TestValidateRejectsAnUnknownEnumValue(t *testing.T) {
 
 func TestValidateRejectsANumberOutOfRange(t *testing.T) {
 	cases := []string{
-		`{"budgets":{"perAgentTokens":0}}`,
-		`{"budgets":{"dailyTokens":-1}}`,
 		`{"helpers":{"mostNotArchived":0}}`,
 		`{"helpers":{"mostNotArchived":1001}}`,
 		`{"workflows":{"mostOn":0}}`,
@@ -52,7 +50,6 @@ func TestValidateRejectsANumberOutOfRange(t *testing.T) {
 		`{"helpers":{"mostNotArchived":1000}}`,
 		`{"workflows":{"mostOn":100}}`,
 		`{"noticeLimits":{"burst":20,"waitMinutes":1440}}`,
-		`{"budgets":{"perAgentTokens":1,"dailyTokens":1}}`,
 	}
 	for _, raw := range valid {
 		if _, err := Validate([]byte(raw)); err != nil {

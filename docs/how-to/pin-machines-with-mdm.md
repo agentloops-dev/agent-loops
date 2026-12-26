@@ -16,7 +16,7 @@ it. Both carry three settings, and only three:
 | The key | `ControlPlaneKey` | `controlPlane.key` | The control plane's key. Copy it from a code (see below). |
 | Must join | `MustJoin` | `mustJoin` | `true`: the machine runs nothing until it has joined that control plane. |
 
-The rules (modes, budgets, runtimes and the kill switch) come only from the control plane.
+The rules (modes, runtimes and the kill switch) come only from the control plane.
 See [Set an organisation policy](set-an-organisation-policy.md). A profile or a file with
 any other key is still used, but that key is ignored, and the machine's log says so once.
 

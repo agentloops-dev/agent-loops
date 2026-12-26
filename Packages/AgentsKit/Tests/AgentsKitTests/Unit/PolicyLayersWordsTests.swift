@@ -18,13 +18,12 @@ struct PolicyLayersWordsTests {
         #expect(PolicyLayersWords.projectValue(nil, rule: "helpers.mostNotArchived") == nil)
     }
 
-    @Test func everyRuleOfTheSpecHasARowInOneOfTheFiveSections() {
+    @Test func everyRuleOfTheSpecHasARowInOneOfTheFourSections() {
         let rules = Set(PolicyLayersWords.rows.map(\.rule))
-        #expect(rules == ["permissionMode", "permissionRequests", "sandbox", "budgets.perAgent", "budgets.daily",
-                          "budgets.perAgentTokens", "budgets.dailyTokens", "helpers.mostNotArchived",
+        #expect(rules == ["permissionMode", "permissionRequests", "sandbox", "helpers.mostNotArchived",
                           "workflows.mostOn", "noticeLimits.burst", "noticeLimits.waitMinutes", "archiveMyChats", "runtimes",
                           "marketplaces.allowed", "marketplaces.customServers", "environment", "connectorTools"])
-        #expect(PolicyLayersWords.Section.allCases.map(\.title) == ["Permissions", "Money", "Work at once", "Your attention", "Tools"])
+        #expect(PolicyLayersWords.Section.allCases.map(\.title) == ["Permissions", "Work at once", "Your attention", "Tools"])
     }
 
     @Test func theBannerNamesTheOrganisationOrSaysYouSetEveryLimit() {
@@ -46,20 +45,14 @@ struct PolicyLayersWordsTests {
         #expect(PolicyLayersWords.isLooser(Self.row("helpers.mostNotArchived"), .int(5), than: .int(3)))
         #expect(PolicyLayersWords.isLooser(Self.row("noticeLimits.waitMinutes"), .int(5), than: .int(10)))
         #expect(!PolicyLayersWords.isLooser(Self.row("noticeLimits.waitMinutes"), .int(30), than: .int(10)))
-        #expect(PolicyLayersWords.isLooser(Self.row("budgets.daily"), .object(["amount": .int(50), "currency": .string("USD")]),
-                                           than: .object(["amount": .double(40), "currency": .string("USD")])))
         #expect(PolicyLayersWords.isLooser(Self.row("archiveMyChats"), .bool(true), than: .bool(false)))
     }
 
     @Test func settingARuleKeepsOnlyTheRulesTheLayerSets() {
         var rules = DaemonAPI.PolicyRules()
-        rules = PolicyLayersWords.setting(rules, "budgets.daily", to: .object(["amount": .int(40), "currency": .string("USD")]))
-        #expect(rules.budgets?.daily == Cost(amount: 40, currency: "USD"))
-        #expect(PolicyLayersWords.value(rules, "budgets.daily") == .object(["amount": .double(40), "currency": .string("USD")]))
-        rules = PolicyLayersWords.setting(rules, "budgets.daily", to: nil)
-        #expect(rules.budgets == nil)
         rules = PolicyLayersWords.setting(rules, "permissionMode", to: .string("ask"))
         #expect(rules.permissionMode == .ask)
+        #expect(PolicyLayersWords.value(rules, "permissionMode") == .string("ask"))
         // On is the default, so only Off is kept.
         rules = PolicyLayersWords.setting(rules, "archiveMyChats", to: .bool(true))
         #expect(rules.archiveMyChats == nil)
@@ -105,42 +98,18 @@ struct PolicyLayersWordsTests {
         }
         #expect(stop(you) == .changeYours)
         #expect(stop(folder) == .changeFolder("/src/payments-api"))
-        #expect(stop(org, "budget") == .openSpending)
         #expect(stop(org) == .seeOrganisation)
         #expect(PolicyLayersWords.stopAction(.init(reason: "update", words: "w")) == .seeOrganisation)
         #expect(PolicyLayersWords.stopActionTitle(.changeYours) == "Change in Agents ▸ Policy")
         #expect(PolicyLayersWords.stopActionTitle(.changeFolder("/x")) == "Change in Project Settings ▸ Policy")
     }
 
-    @Test func onlyTheOrganisationsBudgetOffersAskForMore() {
-        func refusal(_ kind: String, _ reason: String) -> DaemonAPI.PolicyRefusal {
-            .init(reason: reason, rule: "budgets.daily", words: "w", layer: .init(kind: kind, name: "Acme"))
-        }
-        #expect(PolicyLayersWords.canAskForMore(refusal("organisation", "budget")))
-        #expect(!PolicyLayersWords.canAskForMore(refusal("you", "budget")))
-        #expect(!PolicyLayersWords.canAskForMore(refusal("organisation", "policy")))
-        #expect(PolicyLayersWords.canAskForMore(.init(reason: "budget", words: "w")))
-    }
-
-    @Test func theStopCardSaysWhereAnAskStands() {
-        var r = DaemonAPI.BudgetRequest(id: "r", user: "u", userName: "Sam", day: "2026-11-03", at: Date())
-        #expect(PolicyLayersWords.asked(r) == "Asked. An admin can raise today's budget.")
-        r.state = .raised
-        r.daily = 80
-        r.decidedBy = "Alex"
-        #expect(PolicyLayersWords.asked(r) == "Raised to $80 for today by Alex. Send again to go on.")
-        r.state = .refused
-        #expect(PolicyLayersWords.asked(r) == "Refused for today by Alex.")
-        let old = JSONRPCError(code: JSONRPCError.methodNotFound, message: "no")
-        #expect(PolicyLayersWords.askRefusal(old).hasPrefix("This control plane cannot take the request yet."))
-    }
-
     @Test func theStopCardNamesTheRuleAndTheLayersValue() {
-        #expect(PolicyLayersWords.ruleTitle("budgets.daily") == "Per day")
-        #expect(PolicyLayersWords.ruleTitle("budgets") == "Budget")
-        let r = DaemonAPI.PolicyRefusal(reason: "budget", rule: "budgets.daily", words: "What you sent is waiting.",
-                                        layer: .init(kind: "you", name: "You"), value: "at most $1.00 a day")
-        #expect(PolicyLayersWords.stopLine(r) == "Your policy: at most $1.00 a day")
+        #expect(PolicyLayersWords.ruleTitle("sandbox") == "Sandbox")
+        #expect(PolicyLayersWords.ruleTitle("unknown") == "unknown")
+        let r = DaemonAPI.PolicyRefusal(reason: "policy", rule: "permissionMode", words: "What you sent is waiting.",
+                                        layer: .init(kind: "you", name: "You"), value: "up to Ask")
+        #expect(PolicyLayersWords.stopLine(r) == "Your policy: up to Ask")
         var same = r
         same.value = same.words
         #expect(PolicyLayersWords.stopLine(same) == nil)
@@ -163,7 +132,7 @@ struct PolicyLayersWordsTests {
     }
 
     @Test func aPolicyStopIsReadAndWrittenAsTheWireHasIt() throws {
-        let raw = #"{"policyStopped":{"_0":{"reason":"budget","rule":"budgets.daily","words":"w","layer":{"kind":"you","name":"You"},"value":"v"}}}"#
+        let raw = #"{"policyStopped":{"_0":{"reason":"policy","rule":"permissionMode","words":"w","layer":{"kind":"you","name":"You"},"value":"v"}}}"#
         let kind = try JSONDecoder().decode(TranscriptEntry.Kind.self, from: Data(raw.utf8))
         guard case .policyStopped(let refusal) = kind else {
             Issue.record("read as \(kind)")
@@ -176,12 +145,12 @@ struct PolicyLayersWordsTests {
 
     /// Rules signed on another Mac (#3230): the same words as the web page's, read as the wire has them.
     @Test func rulesSignedOnAnotherMacSaySoAndOfferToSignAgain() throws {
-        let raw = #"{"policy":{"rules":{},"revision":0,"changed":0,"person":"local","keeper":"h"},"keeper":{"host":"h","name":"h"},"untrusted":{"file":"policy-yours.json","rules":{"budgets":{"daily":{"amount":40,"currency":"USD"}}},"revision":2,"changed":815227200,"keeper":"h","keyID":"k","lines":[{"rule":"budgets.daily","title":"Per day","words":"$40.00 a day"}]}}"#
+        let raw = #"{"policy":{"rules":{},"revision":0,"changed":0,"person":"local","keeper":"h"},"keeper":{"host":"h","name":"h"},"untrusted":{"file":"policy-yours.json","rules":{"permissionMode":"ask"},"revision":2,"changed":815227200,"keeper":"h","keyID":"k","lines":[{"rule":"permissionMode","title":"Mode","words":"Up to Ask"}]}}"#
         let state = try JSONDecoder().decode(DaemonAPI.YourPolicyState.self, from: Data(raw.utf8))
         let copy = try #require(state.untrusted)
         #expect(PolicyLayersWords.untrustedLine(copy).hasPrefix("These rules were signed on another Mac on "))
         let line = try #require(copy.lines.first)
-        #expect(PolicyLayersWords.untrustedRule(line) == "Per day: $40.00 a day")
+        #expect(PolicyLayersWords.untrustedRule(line) == "Mode: Up to Ask")
         #expect(PolicyLayersWords.signAgain == "Sign with This Mac’s Key")
         #expect(PolicyLayersWords.setAside == "Don’t Use Them")
     }

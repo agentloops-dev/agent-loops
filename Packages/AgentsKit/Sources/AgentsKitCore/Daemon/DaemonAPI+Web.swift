@@ -407,7 +407,6 @@ public extension DaemonAPI {
                 // Start now (#5156): a queued session, at once, by the person's click.
                 Row(Method.agentsStartNow, params: AgentRequest.self, result: Empty.self, kind: .hostRequest),
                 Row(Method.agentsSetPriority, params: SetPriorityRequest.self, result: Agent.self, kind: .hostRequest),
-                Row(Method.agentsSetCeiling, params: SetCeilingRequest.self, result: Agent.self, kind: .hostRequest),
                 Row(Method.agentsSetSandbox, params: SetSandboxRequest.self, result: Agent.self, kind: .hostRequest),
                 Row(Method.agentsSetLevels, params: SetLevelsRequest.self, result: Agent.self, kind: .hostRequest),
                 Row(Method.agentsSetClientPermission, params: SetClientPermissionRequest.self, result: Agent.self, kind: .hostRequest),
@@ -705,13 +704,6 @@ public extension DaemonAPI {
                 Row(Method.deploysDeliveryAll, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 Row(Method.lineageSessionsOn, params: LineageSessionsOnRequest.self, result: LineageSessionsOn.self,
                     kind: .controlRequest),
-                Row(Method.reportsPolicy, params: Empty.self, result: ReportPolicy.self, kind: .controlRequest),
-                Row(Method.reportsSetPolicy, params: ReportPolicy.self, result: ReportPolicy.self, kind: .controlRequest),
-                Row(Method.reportsCostCentres, params: Empty.self, result: JSONValue.self, kind: .controlRequest),
-                Row(Method.reportsOutput, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row(Method.reportsSetCostCentres, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                // The month's statement for finance (#5526): web only.
-                Row(Method.reportsStatement, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 // Saved views of Reports (#2019).
                 Row(Method.reportsViews, params: Empty.self, result: ReportViews.self, kind: .controlRequest),
                 Row(Method.reportsSaveView, params: ReportView.self, result: ReportViews.self, kind: .controlRequest),
@@ -734,10 +726,6 @@ public extension DaemonAPI {
                 Row("governance/decide", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 Row("governance/revoke", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 Row("governance/usage", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                // The read API's tokens and the OTLP exporter (#2019): the Console's only.
-                Row("readApi/list", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("readApi/make", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("readApi/revoke", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 Row("scim/set", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 Row("scim/tokens/list", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 Row("scim/tokens/make", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
@@ -757,11 +745,6 @@ public extension DaemonAPI {
                 Row(Method.policyGet, params: Empty.self, result: PolicyKept.self, kind: .controlRequest),
                 Row(Method.policySet, params: PolicySet.self, result: PolicyKept.self, kind: .controlRequest),
                 Row(Method.policyStopAll, params: PolicyStopAllRequest.self, result: PolicyKept.self, kind: .controlRequest),
-                Row(Method.policyRaise, params: PolicyRaiseRequest.self, result: PolicyKept.self, kind: .controlRequest),
-                // Ask for More (#3262): the person's ask on the Stopped by a policy card, Console ▸ Requests.
-                Row(Method.policyAskForMore, params: PolicyAskForMore.self, result: BudgetRequest.self, kind: .controlRequest),
-                Row(Method.policyRequests, params: Empty.self, result: BudgetRequestList.self, kind: .controlRequest),
-                Row(Method.policyRefuseMore, params: PolicyRefuseMore.self, result: BudgetRequest.self, kind: .controlRequest),
                 // The organisation's ways to the model (#999): Console ▸ Model Access, and Settings ▸ Policy.
                 Row(Method.orgRoutesMine, params: Empty.self, result: OrgRoutesMine.self, kind: .controlRequest),
                 Row(Method.orgRoutesList, params: Empty.self, result: OrgRouteList.self, kind: .controlRequest),
@@ -975,8 +958,6 @@ public extension DaemonAPI {
                 Row(Notification.controlPlaneMoveReported, params: PlaneMove.Report.self, result: Empty.self,
                     kind: .controlNotification),
                 Row(Notification.controlGovernanceRequested, params: CatalogRequest.self, result: Empty.self,
-                    kind: .controlNotification),
-                Row(Notification.controlBudgetRequested, params: BudgetRequest.self, result: Empty.self,
                     kind: .controlNotification),
                 Row(Notification.controlCapacityChanged, params: ControlCapacityCopy.self, result: Empty.self,
                     kind: .controlNotification),

@@ -1099,31 +1099,6 @@
       }
     },
     {
-      "name": "agents/setCeiling",
-      "x-capability": "agents/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/SetCeilingRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/sessions.schema.json#/definitions/Agent"
-        }
-      }
-    },
-    {
       "name": "agents/setClientPermission",
       "x-capability": "auto/1",
       "tags": [
@@ -1896,26 +1871,6 @@
           }
         }
       ]
-    },
-    {
-      "name": "cost/setLimits",
-      "x-capability": "cost/1",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/SetLimitsRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/reports.schema.json#/definitions/CostState"
-        }
-      }
     },
     {
       "name": "cost/state",

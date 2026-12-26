@@ -30,14 +30,6 @@ struct RuntimesOverview: View {
     @State private var expanded: Set<String> = []
     @State private var showsOthers = false
     @State private var refreshing = false
-    /// Each project's spend over the last day (#8774), for the daily limit's card.
-    @State private var byProject: [DaemonAPI.SpendTotal] = []
-
-    /// The daily limit for all projects (#8774), nil with none set.
-    private var daily: DailyLimitWords? {
-        DailyLimitWords(model.costState, byProject: byProject) { model.projectNames.name(of: $0) }
-    }
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -54,8 +46,6 @@ struct RuntimesOverview: View {
                     .foregroundStyle(.secondary)
                     .help("An allowance that is spent is not a fault: a chat on it still takes a message, "
                           + "and the runtime says no until its plan comes back.")
-                // The daily limit for all projects is the first card (#8774).
-                if let daily { DailyLimitCard(daily: daily) }
                 if !inUse.isEmpty { runtimeList(inUse) }
                 if !others.isEmpty {
                     DisclosureGroup("Other runtimes (\(others.count))", isExpanded: $showsOthers) {
@@ -169,7 +159,6 @@ struct RuntimesOverview: View {
         await model.refreshRuntimes()
         await model.refreshRuntimeAllowances()
         await model.refreshAccountProfiles()
-        byProject = await model.usageSpend(.day).flatMap(\.byProject)
         for host in model.hosts.servers where !model.hosts.isOffline(host) {
             await model.refreshServerRuntimes(host)
         }

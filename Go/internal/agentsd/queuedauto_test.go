@@ -34,9 +34,9 @@ func TestAQueuedAutoSessionPicksItsRuntimeWhenItStarts(t *testing.T) {
 		t.Fatal(text)
 	}
 	second := helperID(text)
-	// The day rolls over (drainHeld) and anything else kicks its turns: it stays queued,
+	// A policy change (kickQueued) and anything else kicks its turns: it stays queued,
 	// with nothing said, where before it stopped with "The runtime reported an error".
-	d.drainHeld()
+	d.kickQueued()
 	d.live(second).run()
 	if a := d.Store.Agent(second); a.State != wire.AgentStateQueued || len(notices(d, second)) > 0 {
 		t.Fatalf("%s %+v %q", a.State, a.EndedReason, notices(d, second))

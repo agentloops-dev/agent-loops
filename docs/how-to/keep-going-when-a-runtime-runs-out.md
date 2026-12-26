@@ -151,7 +151,7 @@ plan runs out on either side, the other knows while the Dragon Rider window is o
 
 ## See also
 
-- [Limit what agents spend](limit-spending.md)
+- [See usage, cost and time](see-usage-cost-and-time.md)
 - [Sign a runtime in](sign-a-runtime-in.md)
 - [Statuses and groups](../reference/statuses.md)
 - [Tools the app gives agents](../reference/agent-tools.md)

@@ -47,16 +47,6 @@ func TestCostIsBankedAndLimitsKept(t *testing.T) {
 	if day.Cost["USD"] != 0.75 || day.InputTokens != 1000 || day.Turns != 1 || h.Now == "" || !sameZone(h.TimeZone) {
 		t.Fatalf("%+v", h)
 	}
-	// Limits: set, a key left alone when absent, taken away with null.
-	mustUnmarshal(t, c.call(t, 3, "cost/setLimits", map[string]any{"daily": map[string]any{"amount": 5, "currency": "USD"}, "perAgentTokens": 100000}), &st)
-	if st.Limits.Daily == nil || st.Limits.Daily.Amount != 5 || *st.Limits.PerAgentTokens != 100000 {
-		t.Fatalf("%+v", st.Limits)
-	}
-	st = wire.CostState{}
-	mustUnmarshal(t, c.call(t, 4, "cost/setLimits", map[string]any{"daily": nil}), &st)
-	if st.Limits.Daily != nil || st.Limits.PerAgentTokens == nil {
-		t.Fatalf("%+v", st.Limits)
-	}
 	var m wire.Achievements
 	mustUnmarshal(t, c.call(t, 5, "achievements/state", nil), &m)
 	var th wire.TimeHistory

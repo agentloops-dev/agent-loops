@@ -351,7 +351,7 @@ func TestTheLargestDeliveryFitsAMachinesLink(t *testing.T) {
 	box := newRecipient(t, "m:box")
 	long := func(n int) string { return strings.Repeat("<", n) }
 	for _, part := range []wire.UserSettingsPartName{wire.UserSettingsPartNameMcpServers, wire.UserSettingsPartNameAgentConfig,
-		wire.UserSettingsPartNameRuntimes, wire.UserSettingsPartNameCostLimits} {
+		wire.UserSettingsPartNameRuntimes} {
 		value := json.RawMessage(`{"x":"` + long(MaxPart-8) + `"}`)
 		if _, err := b.SetPart(ctx, "sam", part, value); err != nil {
 			t.Fatal(err)
