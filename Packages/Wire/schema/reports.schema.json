@@ -4435,10 +4435,6 @@
         },
         "cost": {
           "$ref": "#/definitions/Cost"
-        },
-        "route": {
-          "type": "string",
-          "description": "The org route the turn went through (#999)."
         }
       },
       "required": [
@@ -4763,10 +4759,6 @@
         "limitTokens": {
           "type": "integer",
           "description": "The row's tokens as the machine counts them for a limit (#998, FR-017): fresh input and output, no cache reads and no thoughts. Absent from an older machine, whose rows count as inputTokens + outputTokens."
-        },
-        "route": {
-          "type": "string",
-          "description": "The org route of this row's turns (#999, FR-021); absent for the person's own sign-in and accounts."
         },
         "folder": {
           "type": "string",
