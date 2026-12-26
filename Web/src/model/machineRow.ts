@@ -62,7 +62,10 @@ export interface MachineActions {
 
 /** What a row offers, in its menu and its swipes. */
 export function machineActions(host: ControlMachine, macID: string): MachineActions {
-  if (host.id === macID) return { start: false, stop: false, delete: false, remove: false };
+  // This Mac, and a machine that only runs the control plane (#10619), offer nothing.
+  if (host.id === macID || (host.roles?.includes("control") === true && !host.roles.includes("agents"))) {
+    return { start: false, stop: false, delete: false, remove: false };
+  }
   const ws = host.workspace;
   const changing = host.state === "starting" || host.state === "stopping";
   return {

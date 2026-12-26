@@ -2,7 +2,8 @@ import AgentsKitCore
 import SwiftUI
 
 /// Machines across the projects in the new main window, in the Mail layout (#10402): a list of
-/// machines beside the picked machine's page.
+/// machines beside the picked machine's page. It lists every machine, whatever the toolbar's
+/// project filter (#10619).
 struct MainWindowMachines: View {
     /// Whether a machine needs the person: set-up failed, or a need card (an ask to join, a sign-in, a low disk).
     static func needsYou(_ model: AppModel, _ host: MachineRef) -> Bool {
@@ -10,14 +11,12 @@ struct MainWindowMachines: View {
     }
 
     @Environment(AppModel.self) private var model
-    /// The toolbar's project filter (#10009): nil shows every machine.
-    let filter: ProjectWindowKey?
     @Binding var find: String
     @Binding var machine: MachineRef?
     @State private var addControl: ControlSettingsModel?
 
     var body: some View {
-        MainWindowMachineList(filter: filter, find: $find, machine: $machine)
+        MainWindowMachineList(find: $find, machine: $machine)
             .toolbar {
                 ToolbarItem {
                     TextField("Find machines", text: $find).mailFindField()
@@ -51,8 +50,6 @@ struct MainWindowMachines: View {
 
 private struct MainWindowMachineList: View {
     @Environment(AppModel.self) private var model
-    /// The active project filter: nil shows every machine.
-    let filter: ProjectWindowKey?
     @Binding var find: String
     @Binding var machine: MachineRef?
 
@@ -67,19 +64,18 @@ private struct MainWindowMachineList: View {
         let knownIDs = Set(known.map(\.id))
         let hasMore = (model.controlPlaneMachineTotal ?? 0) > known.count
         let groups = model.allProjectGroups
-        let filterName = filter.flatMap { model.projectWindowName($0) }
         let query = find.trimmingCharacters(in: .whitespacesAndNewlines)
-        let listed = ControlPlaneMachine.listed(known + (hasMore ? otherMachines.filter { !knownIDs.contains($0.id) } : []))
-        let shown = rows(listed, filter: filter, groups: groups, query: query)
+        let listed = MachineListChoice.machinesPage(known + (hasMore ? otherMachines.filter { !knownIDs.contains($0.id) } : []))
+        let shown = rows(listed, groups: groups, query: query)
         MailListPage(rows: shown,
                      problem: problem.map { "Could not read machines. \($0)" },
                      isReading: model.controlPlaneHosts == nil,
-                     emptyTitle: query.isEmpty ? (filterName.map { "No machines in \($0)" } ?? "No machines") : "No machines match",
+                     emptyTitle: query.isEmpty ? "No machines" : "No machines match",
                      emptyLine: query.isEmpty ? "Add a machine with +." : "Clear the search.",
                      selection: $machine) { host in
             MachineDestination(host: host)
         }
-        // A machine that the find or the filter leaves out is let go.
+        // A machine that the find leaves out is let go. The project filter leaves none out (#10619).
         .onChange(of: shown.map(\.id)) { _, ids in
             if let picked = machine, !ids.contains(picked) { machine = nil }
         }
@@ -125,7 +121,7 @@ private struct MainWindowMachineList: View {
         }
     }
 
-    private func rows(_ machines: [DaemonAPI.ControlMachine], filter: ProjectWindowKey?,
+    private func rows(_ machines: [DaemonAPI.ControlMachine],
                       groups: [SidebarProjects.Group], query: String) -> [MailListRow<MachineRef>] {
         var projects: [MachineRef: Set<String>] = [:]
         for group in groups {
@@ -134,11 +130,12 @@ private struct MainWindowMachineList: View {
                 projects[folder.key.host, default: []].insert(name)
             }
         }
-        return MachineListChoice.newestFirst(machines.filter { AllProjectsFilter.includes($0.id, filter: filter, in: groups) }).compactMap { machine in
+        return machines.compactMap { machine in
             let host = machine.id
             let status = model.machineShownStatus(host)
             let needsYou = MainWindowMachines.needsYou(model, host)
-            let name = host == .mac ? "This Mac" : machine.name
+            let controlOnly = ControlPlaneMachine.controlOnly(machine)
+            let name = host == .mac ? "This Mac" : controlOnly ? ControlPlaneMachine.title(machine, among: machines) : machine.name
             let os = MachineListChoice.osTitle(machine.os ?? "unknown")
             let place = [os, machine.arch, machine.provider.map(MachineListChoice.providerTitle) ?? machine.workspace?.providerName]
                 .compactMap { $0 }.joined(separator: " · ")
@@ -146,9 +143,10 @@ private struct MainWindowMachineList: View {
             let count = (projects[host] ?? []).count
             let usual = "\(counts.working) working · \(count) \(count == 1 ? "project" : "projects")"
             let problem = status.kind == .failed || status.kind == .stuck ? status.text : nil
+            let preview = controlOnly ? ControlPlaneMachine.rowLine : problem ?? usual
             guard query.isEmpty || [name, place].contains(where: { $0.localizedStandardContains(query) }) else { return nil }
             return MailListRow(id: host, dot: needsYou ? .warning : nil, name: name,
-                               trailing: MachineListChoice.stateWords(machine), line2: place, preview: problem ?? usual)
+                               trailing: MachineListChoice.stateWords(machine), line2: place, preview: preview)
         }
     }
 }
