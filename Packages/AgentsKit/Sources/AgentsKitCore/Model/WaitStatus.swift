@@ -16,11 +16,15 @@ public struct WaitStatus: Codable, Hashable, Sendable {
     /// Whether the person can cancel it from the Mac. A block is not: it goes when the
     /// person prompts, as it always has.
     public var cancellable: Bool
+    /// What it waits for, in a few words, with no "Waiting" before it: "“Fix login” to
+    /// finish", "until 15:30". The one-line card says "Waiting for <what>" (#10516).
+    public var what: String
 
-    public init(line: String, mark: String, cancellable: Bool) {
+    public init(line: String, mark: String, cancellable: Bool, what: String = "") {
         self.line = line
         self.mark = mark
         self.cancellable = cancellable
+        self.what = what
     }
 
     public static let symbol = LeaseStatus.waitingSymbol
@@ -35,18 +39,19 @@ public struct WaitStatus: Codable, Hashable, Sendable {
             let what = place.map { "\($0.displayName) · \($0.reason) · \(LeaseWords.ordinal($0.place)) in line" }
                 ?? "your turn with \(resource)"
             let short = place.map { "\($0.shortName) · \(LeaseWords.ordinal($0.place)) in line" } ?? resource.key
-            return WaitStatus(line: "\(symbol) Waiting for \(what)", mark: "\(symbol) Waiting for \(short)", cancellable: true)
+            return WaitStatus(line: "\(symbol) Waiting for \(what)", mark: "\(symbol) Waiting for \(short)", cancellable: true, what: short)
         }
         if let wait = agent.eventWait, wait.isOpen {
             let what = described(wait, names: names)
             var line = "\(symbol) Waiting for \(what) · since \(LeaseWords.clock(wait.since))"
             if let deadline = wait.deadline { line += " · until \(LeaseWords.clock(deadline))" }
-            return WaitStatus(line: line, mark: "\(symbol) Waiting for \(what)", cancellable: true)
+            return WaitStatus(line: line, mark: "\(symbol) Waiting for \(what)", cancellable: true,
+                              what: WaitKind.thing(of: wait) ?? what)
         }
         if let block = agent.report?.block, agent.report?.isOpenBlock == true, !block.waits.isEmpty {
             let what = finishing(block.waits.map { names($0.agentID) ?? $0.nameAtReport })
             return WaitStatus(line: "\(symbol) Waiting for \(what)", mark: "\(symbol) Waiting for \(what)",
-                              cancellable: false)
+                              cancellable: false, what: what)
         }
         return nil
     }
@@ -102,6 +107,22 @@ public struct WaitStatus: Codable, Hashable, Sendable {
     public static func cardTime(elapsed: Int, total: Int?) -> String {
         guard max(elapsed, total ?? 0) >= 60 else { return total.map { "\(elapsed) / \($0) min" } ?? "\(elapsed) min" }
         return total.map { "\(minutes(elapsed)) / \(minutes($0))" } ?? minutes(elapsed)
+    }
+
+    /// The one-line wait card (#10516): "Waiting for “Fix login” to finish", and "until 15:30"
+    /// for a time, which says the time itself. The web page's is `waitLine`.
+    public static func oneLine(what: String) -> String {
+        what.hasPrefix("until ") ? "Waiting \(what)" : "Waiting for \(what)"
+    }
+
+    /// How long is left, as the one-line card says it: "1h30m", "2h", "20m", "under 1m".
+    /// Nil with no deadline.
+    public static func timeLeft(_ seconds: TimeInterval?) -> String? {
+        guard let seconds else { return nil }
+        let minutes = Int(ceil(max(0, seconds) / 60))
+        if minutes < 1 { return "under 1m" }
+        if minutes < 60 { return "\(minutes)m" }
+        return minutes % 60 == 0 ? "\(minutes / 60)h" : "\(minutes / 60)h\(minutes % 60)m"
     }
 
     /// "45 min", "2 h", "1 h 5 min".

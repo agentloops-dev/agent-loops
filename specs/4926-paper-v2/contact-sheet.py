@@ -135,8 +135,7 @@ def chat_cards():
 
     ring = '<span class="ring"></span>'
     beacon = '<span class="beacon"></span>'
-    bar = '<div class="nbar"><i style="width:22%"></i></div>'
-
+    
     def rl(headw="", detail="", action="", tone="", chev=False, lead=""):
         h = f'<b class="{tone}">{headw}</b>' if headw else ""
         d = f' <span class="d">{"· " if headw else ""}{detail}</span>' if detail else ""
@@ -171,29 +170,19 @@ def chat_cards():
 
     # 1. Now family
     now = [
-        tile("Working (today)", "Shared/UI/Chat/NowCard.swift · Now.tsx",
-             f'<div class="card nowc">{head(ring, "Working", "Running tests", "1:12")}</div>',
-             "A card: border, the working ring, the tool's words, a running time."),
-        tile("Working (proposed)", "mock: design/wait-working-cards",
+        tile("Working", "Shared/UI/Chat/NowCard.swift · Now.tsx",
              f'<div class="pline">{ring}<b>Running tests</b></div>',
-             "A plain line. No border, no bar, no time. Else “Working”, else “Writing a reply”.", bare=True),
-        tile("Waiting (today)", "Shared/UI/Chat/WaitCard.swift · Chat.tsx WaitCard",
-             f'<div class="card nowc">{head(beacon, "Waiting for “Fix login” to finish", "", "20m of 1h50m")}{bar}'
-             f'<div class="ev">Agents · agent ended (<a class="act">Fix login</a>)</div>'
-             f'<div class="afoot"><span></span><span class="row" style="gap:8px"><span class="btn danger">End Wait</span><span class="btn prom">Carry On</span></span></div></div>',
-             "A card: border, bar to the deadline, event lines, End Wait and Carry On."),
-        tile("Waiting (proposed)", "mock: design/wait-working-cards",
-             f'<div class="pline">{beacon}<span><b>Waiting for a session</b> <span class="d">for 1h30m</span></span></div>',
-             "“Waiting for a session for 1h30m”. No border, bar, time or buttons. A message ends the wait.", bare=True),
+             "One line: the working ring and what works. No border, bar or time. Else “Working”, else “Writing a reply” (#10516).", bare=True),
+        tile("Waiting", "Shared/UI/Chat/WaitCard.swift · Chat.tsx WaitCard",
+             f'<div class="pline">{beacon}<span><b>Waiting for “Fix login” to finish</b> <span class="d">for 1h30m</span></span></div>',
+             "One line: what it waits for and how long is left. No border, bar, event lines or buttons. A message ends the wait (#10516).", bare=True),
         tile("Wait on sessions (Block wait)", "Shared/UI/Chat/WaitCard.swift BlockWaitCard · Chat.tsx",
-             f'<div class="card nowc">{head(beacon, "Waiting for any of 2 sessions", "", "5m of 40m")}{bar}'
-             f'<div class="ev">“Fix login” · “Docs: dark mode”</div>'
-             f'<div class="afoot"><span></span><span class="row"><span class="btn prom">Carry On</span></span></div></div>',
-             "The wait_for_event on agent.ended card: one line a session, Carry On."),
+             f'<div class="pline">{beacon}<span><b>Waiting for “Fix login” and “Docs: dark mode” to finish</b> <span class="d">for 35m</span></span></div>',
+             "The wait_for_event on agent.ended card, as one line. A message ends the wait.", bare=True),
         tile("Wait only you can settle", "Shared/UI/Chat/WaitCard.swift personAsk · Ask.tsx",
              ask("circle-help", "Review requested: alexec/Agents#123", "20m of 1h50m",
                  '<div class="ev">GitHub · review requested</div>', "End Wait", ("Carry On", "Open")),
-             "An Ask under Needs you. Stays as it is."),
+             "An Ask under Needs you: it asks, so it keeps its border and its buttons."),
         tile("Waiting for you", "Shared/UI/Chat/NowCard.swift · Now.tsx",
              f'<div class="card nowc">{head(I("hand", 16), "Waiting for you", "", "", True)}</div>',
              "The one yellow in the chat: icon and words, no edge."),
@@ -441,6 +430,8 @@ pre {{ font: 13px/1.6 var(--mono); background: var(--well); border-radius: 10px;
 .tool {{ display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--secondary); padding: 6px 0; }}
 .tool code {{ background: none; padding: 0; color: var(--ink); }}
 .card {{ background: var(--raised); border-radius: 10px; padding: 14px 16px; box-shadow: var(--shadow-raised), 0 0 0 1px var(--rule); }}
+/* Only a card that asks the person something has a border (#10516). */
+.card.nowc, .card.objc, .strip {{ box-shadow: none; }}
 .card .by {{ font-size: 12px; color: var(--tertiary); margin-bottom: 4px; }}
 .card .q {{ font-weight: 650; margin-bottom: 10px; }}
 .opt {{ display: block; width: 100%; text-align: left; padding: 9px 12px; border-radius: 8px; margin-top: 6px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--edge); font-size: 14px; }}
@@ -614,7 +605,7 @@ pre {{ font: 13px/1.6 var(--mono); background: var(--well); border-radius: 10px;
 </div>
 
 <h2>Chat cards</h2>
-<p>Every card the chat draws today, one tile each, with its name and the file that draws it (Swift in Shared/UI/Chat, App and Remote; the web page's view beside it). Drawn as they are now, from the real views. Beside Waiting and Working is the proposed line from the mock: no border, bar, time or buttons (#10513).</p>
+<p>Every card the chat draws today, one tile each, with its name and the file that draws it (Swift in Shared/UI/Chat, App and Remote; the web page's view beside it). Drawn as they are now, from the real views. Only a card that asks you something has a border; Waiting and Working are one line each (#10516).</p>
 {chat_cards()}
 </div>
 <script>document.querySelector(".mode-name").textContent = document.documentElement.classList.contains("dark") ? "dark" : "light";</script>

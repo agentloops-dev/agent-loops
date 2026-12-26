@@ -47,9 +47,6 @@ struct NowHead<Mark: View>: View {
     var meta: String?
     /// A meta that its detail says again, so it shows only while the card is closed.
     var closedMeta: String?
-    /// The meta as the time since this, "1:12", which the system keeps up to date without
-    /// drawing the card again (#8742).
-    var since: Date?
     var stacksAtAccessibilitySizes = false
     @ViewBuilder let mark: () -> Mark
 
@@ -107,14 +104,7 @@ struct NowHead<Mark: View>: View {
                 }
             }
             if !stacked { Spacer(minLength: 8) }
-            if let since {
-                Text(timerInterval: since...Date.distantFuture, countsDown: false)
-                    .appText(.fine)
-                    .foregroundStyle(Paper.tertiary)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .fixedSize()
-            } else if let meta = meta ?? (isOpen == true ? nil : closedMeta) {
+            if let meta = meta ?? (isOpen == true ? nil : closedMeta) {
                 Text(meta)
                     .appText(.fine)
                     .foregroundStyle(sharpened ? AnyShapeStyle(Paper.tertiary) : AnyShapeStyle(.secondary))
@@ -156,8 +146,9 @@ struct NowBar: View {
     }
 }
 
-/// The Now card's ground and rule, the same at the top and the foot (#6818). On the approved
-/// design, 8 × 12 inside, the Strip's shape (#8582).
+/// The Now card's ground, the same at the top and the foot (#6818). On the approved
+/// design, 8 × 12 inside, the Strip's shape (#8582). No rule round it: only a card that asks the
+/// person something has a border (#10516).
 private struct NowWell: ViewModifier {
     @Environment(\.chatSharpened) private var sharpened
 
@@ -167,7 +158,6 @@ private struct NowWell: ViewModifier {
             .padding(.vertical, sharpened ? Paper.Space.s : 10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Paper.ground, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.rule, lineWidth: 1))
     }
 }
 
@@ -229,8 +219,6 @@ struct NowCard: View {
     var openLease: ((ResourceName) -> Void)?
     /// The approved design (#8742): the live turn's last words are the reply, still coming.
     var writesReply = false
-    /// When the live turn started, for the time at the right (#8742).
-    var since: Date?
     /// An Ask is drawn over the card, under its own "Waiting for you".
     var hasAsks = false
     var showsTaskCount = false
@@ -292,10 +280,10 @@ struct NowCard: View {
                 Image(icon: "hand.raised").foregroundStyle(StateTint.attention.style(or: Paper.ink))
             }
         } else if sharpened, isWorking {
-            // One line: the mark, the state in bold, what it does, the time (#8582).
+            // One line: the mark and what works, no time (#10516).
             let tool = writesReply ? nil : RunningToolWords.tool(agent)
-            let title = agent.state == .starting ? AgentState.startingLabel
-                : writesReply ? NowWords.writing : NowWords.working
+            let title = tool ?? (agent.state == .starting ? AgentState.startingLabel
+                : writesReply ? NowWords.writing : NowWords.working)
             let count = showsTaskCount ? agent.planInForce?.taskCount : nil
             if let count, let openTasks {
                 ViewThatFits(in: .horizontal) {
@@ -309,7 +297,7 @@ struct NowCard: View {
                     }
                 }
             } else {
-                workingHead(title: title, tool: tool, count: count, since: count == nil ? since : nil)
+                workingHead(title: title, tool: tool, count: count)
             }
         } else if isQueued, capacityStart == nil {
             NowHead(title: HelperLimit.queuedLabel(position: nil), closedMeta: summary) {
@@ -317,8 +305,8 @@ struct NowCard: View {
             }
         } else if isWorking {
             let tool = RunningToolWords.tool(agent)
-            NowHead(title: agent.state == .starting ? AgentState.startingLabel : NowWords.working,
-                    detail: tool, closedMeta: summary) {
+            NowHead(title: tool ?? (agent.state == .starting ? AgentState.startingLabel : NowWords.working),
+                    closedMeta: summary) {
                 // The one working mark on the page, in step with the sidebar row (#2044, #2831).
                 WorkingRing(size: 16, doing: tool != nil)
             }
@@ -338,8 +326,8 @@ struct NowCard: View {
         }
     }
 
-    private func workingHead(title: String, tool: String?, count: String? = nil, since: Date? = nil) -> some View {
-        NowHead(title: title, detail: tool, meta: count, since: since,
+    private func workingHead(title: String, tool: String?, count: String? = nil) -> some View {
+        NowHead(title: title, meta: count,
                 stacksAtAccessibilitySizes: showsTaskCount) {
             WorkingRing(size: 16, doing: tool != nil)
         }
@@ -377,7 +365,7 @@ extension NowCard {
     /// The foot card as a chat draws it (#5033), and the summary under its Asks (#7322):
     /// the cards that are not Asks are its parts, and the rest comes from the chat's actions.
     init(agent: Agent, isComingBack: Bool, cards: [WaitingCard], actions: ChatActions,
-         writesReply: Bool = false, since: Date? = nil, showsTaskCount: Bool = false) {
+         writesReply: Bool = false, showsTaskCount: Bool = false) {
         let agentID = agent.id
         var background = BackgroundActions(output: actions.backgroundOutput)
         if let stop = actions.stopBackground {
@@ -393,7 +381,6 @@ extension NowCard {
                   background: background,
                   openLease: actions.openLease,
                   writesReply: writesReply,
-                  since: since,
                   hasAsks: cards.contains(where: \.asks),
                   showsTaskCount: showsTaskCount,
                   openTasks: actions.openTasks)

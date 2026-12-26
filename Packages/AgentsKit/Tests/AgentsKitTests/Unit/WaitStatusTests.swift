@@ -33,6 +33,17 @@ struct WaitStatusTests {
         #expect(WaitStatus.cardTime(elapsed: 125, total: nil) == "2 h 5 min")
     }
 
+    @Test func theOneLineCardSaysWhatAndHowLongIsLeft() {
+        #expect(WaitStatus.timeLeft(nil) == nil)
+        #expect(WaitStatus.timeLeft(90 * 60) == "1h30m")
+        #expect(WaitStatus.timeLeft(120 * 60) == "2h")
+        #expect(WaitStatus.timeLeft(20 * 60) == "20m")
+        #expect(WaitStatus.timeLeft(10) == "1m")
+        #expect(WaitStatus.timeLeft(0) == "under 1m")
+        #expect(WaitStatus.oneLine(what: "“Fix login” to finish") == "Waiting for “Fix login” to finish")
+        #expect(WaitStatus.oneLine(what: "until 15:30") == "Waiting until 15:30")
+    }
+
     @Test func withoutADeadlineThereIsNoUntil() {
         var waiting = agent()
         waiting.eventWait = EventWait(patterns: [EventPattern("mac.wake")], from: 0, since: since)

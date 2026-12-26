@@ -90,6 +90,17 @@ test("the event wait card says hours and minutes past an hour", () => {
   assert.equal(lines.eventWaitTime(125), "2 h 5 min");
 });
 
+test("the one-line wait card says what and how long is left (#10516)", () => {
+  assert.equal(lines.waitTimeLeft(undefined), undefined);
+  assert.equal(lines.waitTimeLeft(90 * 60_000), "1h30m");
+  assert.equal(lines.waitTimeLeft(120 * 60_000), "2h");
+  assert.equal(lines.waitTimeLeft(20 * 60_000), "20m");
+  assert.equal(lines.waitTimeLeft(10_000), "1m");
+  assert.equal(lines.waitTimeLeft(0), "under 1m");
+  assert.equal(lines.waitOneLine("“Fix login” to finish"), "Waiting for “Fix login” to finish");
+  assert.equal(lines.waitOneLine("until 3:30 PM"), "Waiting until 3:30 PM");
+});
+
 test("the event wait card groups events with the same source and filters", () => {
   const wait = { id: "w", from: 0, since: 0, patterns: [
     { name: "checks.failed", filters: {} },
