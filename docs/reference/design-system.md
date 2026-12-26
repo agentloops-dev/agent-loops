@@ -376,7 +376,7 @@ draws these and none its own. Tokens only (`Paper.Space`, `Paper.Size`, `Paper.R
   puts the inspector where `PadColumns` says, and a list's row opens its page in the chat's
   column (`PlaceLink`).
 - **Project badges (#9242):** Sessions and Machines use the cached counts for the project
-  in view. The number is in a Paper attention ring (`SectionRailBadge`), with the count in
+  in view. The number is in a Paper attention ring, with the count in
   the VoiceOver label. A failed read adds no badge. The app-wide Status dot is for All
   Projects, as on the Mac's Welcome rail.
 - **Compact widths on iPad** (Slide Over, a third, half of an 11-inch, a narrow Stage
@@ -814,7 +814,6 @@ Mac window and the iPhone and iPad app hold the same value.
 |---|---|---|---|---|---|
 | ground | `--paper-ground` | `Paper.ground` | `#fcfbf9` | `#1a1a19` | The page every column sits on: near-white paper. |
 | sidebar | `--paper-sidebar` | `Paper.sidebar` | `#f8f7f4` | `#171716` | The folders column, one small step from the page; a rule sets it apart. |
-| rail | `--paper-rail` | `Paper.rail` | `#f3f2ee` | `#141413` | The section rail: one step darker than the sidebar, with a rule between them. Every text colour clears 4.5:1 on it. |
 | raised | `--paper-raised` | `Paper.raised` | `#ffffff` | `#212120` | Cards, the prompt bar, menus, sheets. Set apart by a rule, not a shadow. |
 | well | `--paper-well` | `Paper.well` | `#f6f5f2` | `#262625` | What is set into the page: code, your own message, a filled field. |
 | wash | `--paper-wash` | `Paper.wash` | `#f1f0ec` | `#2e2e2c` | Hover; a pressed quiet button. |
@@ -851,7 +850,6 @@ Mac window and the iPhone and iPad app hold the same value.
 | forge.draft | `--forge-draft` | `Paper.forgeDraft` | `#6e7781` | `#8b949e` | A draft, an issue not planned. |
 | forge.waiting | `--forge-waiting` | `Paper.forgeWaiting` | `#9a6700` | `#d29922` | A check still running; an agent that waits on the person. |
 | forge.waiting-wash | `--forge-waiting-wash` | `Paper.forgeWaitingWash` | `#fff8c5` | `#2f2a1a` | Under a notice in the forge's amber. |
-| forge.waiting-rule | `--forge-waiting-rule` | `Paper.forgeWaitingRule` | `#d4a72c` | `#6b5a1e` | The edge of a notice in the forge's amber. |
 | forge.mark | `--forge-mark` | `Paper.forgeMark` | `#212121` | `#212121` | The near-black disc under a connector's letters (GH, GL) in its set-up sheet. |
 | forge.fill.open | `--forge-fill-open` | `Paper.forgeFillOpen` | `#1f883d` | `#238636` | An open badge; the merge button. |
 | forge.fill.done | `--forge-fill-done` | `Paper.forgeFillDone` | `#8250df` | `#8957e5` | A merged or closed badge. |
@@ -966,17 +964,10 @@ The sizes of the window's parts (#8719): Swift `Paper.Size`, CSS `var(--size-…
 | row.height-two-line | `--size-row-height-two-line` | `Paper.Size.rowHeightTwoLine` | `46px` | A row with a second line: a request, a machine. |
 | row.height-touch | `--size-row-height-touch` | `Paper.Size.rowHeightTouch` | `44px` | A one-line row on iPhone and iPad (#9123). |
 | row.height-two-line-touch | `--size-row-height-two-line-touch` | `Paper.Size.rowHeightTwoLineTouch` | `60px` | A two-line row on iPhone and iPad: a session (#8914), a request, a machine (#9123). |
-| rail.width | `--size-rail-width` | `Paper.Size.railWidth` | `56px` | The section rail. |
-| rail.item-width | `--size-rail-item-width` | `Paper.Size.railItemWidth` | `40px` | A rail button: icon 20, the label under it in fine. |
-| rail.item-height | `--size-rail-item-height` | `Paper.Size.railItemHeight` | `44px` | A rail button's height. |
-| rail.width-touch | `--size-rail-width-touch` | `Paper.Size.railWidthTouch` | `72px` | The section rail on iPad (#9126). |
-| rail.item-width-touch | `--size-rail-item-width-touch` | `Paper.Size.railItemWidthTouch` | `60px` | A rail button on iPad: icon 20, the label under it in fine (#9126). |
-| rail.item-height-touch | `--size-rail-item-height-touch` | `Paper.Size.railItemHeightTouch` | `56px` | A rail button's height on iPad (#9126). |
 | sidebar.width | `--size-sidebar-width` | `Paper.Size.sidebarWidth` | `290px` | The sidebar column. |
 | sidebar.width-min | `--size-sidebar-width-min` | `Paper.Size.sidebarWidthMin` | `240px` | The narrowest the sidebar column gets. |
 | sidebar.width-max | `--size-sidebar-width-max` | `Paper.Size.sidebarWidthMax` | `360px` | The widest the sidebar column gets. |
 | reading.width | `--size-reading-width` | `Paper.Size.readingWidth` | `760px` | The widest a transcript, a doc or a page's column gets. |
-| toolbar.label-width-max | `--size-toolbar-label-width-max` | `Paper.Size.toolbarLabelWidthMax` | `160px` | The widest a toolbar button's words get, as Back's place name; longer words are cut in the middle (#9475). |
 | hit | `--size-hit` | `Paper.Size.hit` | `44px` | The least hit area of a control on iPhone and iPad, both ways: Apple's 44 pt (#9123). A smaller control keeps this area round it. |
 | button.touch | `--size-button-touch` | `Paper.Size.buttonTouch` | `44px` | A card's or a sheet's button on iPhone and iPad (#9123). |
 | button.touch-small | `--size-button-touch-small` | `Paper.Size.buttonTouchSmall` | `32px` | A small button on iPhone and iPad; its hit area stays size.hit (#9123). |
@@ -1213,7 +1204,7 @@ The client stories (#4600) move each pattern to its kind. Inline error text in a
 | `ContinueWhenBackStrip`, `RemoteContinueWhenBackStrip` | Mac, Remote | Banner | Neutral |
 | `CostLimitBanner` | Mac, Remote | Banner | Failure |
 | `OrgPolicyStrip`, `.policy-banner` | All | Banner | Neutral |
-| `WorkErrorStrip` (amber, the `forge.waiting` wash), `ErrorStrip` in `.work-problem` | All | Banner | Failure |
+| `ErrorStrip` in `.work-problem` | Web | Banner | Failure |
 | `ArchiveUndoStrip` (a card at the foot of the list) | Mac, Remote | Toast with Undo | Success |
 | `.archive-undo` foot line (`Sidebar.tsx`) | Web | Toast with Undo | Success |
 | A turn's Undo These Changes result ("↩︎ undone", its failure) | All | Sheet note in the card (no change) | Success, failure |

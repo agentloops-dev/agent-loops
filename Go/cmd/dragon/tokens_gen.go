@@ -9,8 +9,6 @@ var paletteTokens = []paletteToken{
 	{"ground", "#fcfbf9", "#1a1a19"},
 	// The folders column, one small step from the page; a rule sets it apart.
 	{"sidebar", "#f8f7f4", "#171716"},
-	// The section rail: one step darker than the sidebar, with a rule between them. Every text colour clears 4.5:1 on it.
-	{"rail", "#f3f2ee", "#141413"},
 	// Cards, the prompt bar, menus, sheets. Set apart by a rule, not a shadow.
 	{"raised", "#ffffff", "#212120"},
 	// What is set into the page: code, your own message, a filled field.
@@ -83,8 +81,6 @@ var paletteTokens = []paletteToken{
 	{"forge.waiting", "#9a6700", "#d29922"},
 	// Under a notice in the forge's amber.
 	{"forge.waiting-wash", "#fff8c5", "#2f2a1a"},
-	// The edge of a notice in the forge's amber.
-	{"forge.waiting-rule", "#d4a72c", "#6b5a1e"},
 	// The near-black disc under a connector's letters (GH, GL) in its set-up sheet.
 	{"forge.mark", "#212121", "#212121"},
 	// An open badge; the merge button.
