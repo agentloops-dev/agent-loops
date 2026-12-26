@@ -185,6 +185,7 @@ public enum ConnectorToolWords {
         case "no-grant": "No grant covered the call."
         case "no-leader": "The project had no leader machine."
         case "leader-offline": "The leader machine was offline."
+        case "no-credential": "No credential on the leader."
         default: "The call was old, sent twice, or not from a chat session."
         }
     }

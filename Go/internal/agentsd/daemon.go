@@ -150,6 +150,8 @@ type Daemon struct {
 	userSuspendState
 	hostedPool
 	userCalls userCallState
+	// platformReads is the leader's side of projects/leaderPlatformRead (#10628).
+	platformReads platformReadState
 	// ownerPinMu guards the owner lock pins file (#10307).
 	ownerPinMu sync.Mutex
 	eventWaitState
