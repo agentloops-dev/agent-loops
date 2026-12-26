@@ -1,8 +1,8 @@
 // Steps 2 and 3 of the guided Coder set-up on the web (#7805; W3, W4, W5 of #7791), as the window's
-// CoderNewMachine.swift (#7801): Choose a machine lists the person's workspaces first, then the
-// templates Coder lets them use, from the cached page at once while it reads again. Use or Make
-// Workspace sends providers/create with one operation ID that a Re-run sends again, so a retry
-// never makes a second workspace (#9830). Set up then follows the machine set-up the control
+// CoderNewMachine.swift (#7801): Choose a machine shows two ways at the top (#10565), the person's
+// workspaces or the templates Coder lets them use, from the cached page at once while it reads
+// again. Use or Make Workspace sends providers/create with one operation ID that a Re-run sends
+// again, so a retry never makes a second workspace (#9830). Set up then follows the machine set-up the control
 // plane runs over coder ssh (#9831): Create machine, Install Agents with its SSH check first, Join.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type {
@@ -25,6 +25,10 @@ import { ProjectChoices } from "./NewMachineSheet";
 import { ask } from "./MessageKinds";
 
 type Pick = { kind: "workspace"; id: string } | { kind: "template"; id: string };
+/** The two ways at the top of Choose a machine (#10565). */
+type Way = Pick["kind"];
+/** Your Workspaces first, unless there is none and the person may make one. */
+const firstWay = (list: CoderWorkspace[], canMake: boolean | undefined): Way => (list.length || !canMake ? "workspace" : "template");
 const same = (a: Pick | undefined, b: Pick) => a?.kind === b.kind && a.id === b.id;
 
 function Header({ provider, step }: { provider: ProviderSummary | undefined; step: number }) {
@@ -51,6 +55,10 @@ export function CoderNewMachine({ store, provider: id, close, reconnect }: {
   const [reading, setReading] = useState(false);
   const [readFailure, setReadFailure] = useState<{ words: string; reason?: string | undefined }>();
   const [pick, setPick] = useState<Pick>();
+  /** Undefined until the first page shows: then firstWay, until the person picks one. */
+  const [way, setWay] = useState<Way>();
+  const wayNow = useRef<Way>();
+  const pickWay = (next: Way | undefined) => { wayNow.current = next; setWay(next); };
   const [inputs, setInputs] = useState<CoderTemplateInputs>();
   const [readingInputs, setReadingInputs] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -71,9 +79,11 @@ export function CoderNewMachine({ store, provider: id, close, reconnect }: {
     setOptions(fresh);
     const list = fresh.coder?.workspaces ?? [];
     setWorkspaces(list);
+    const now: Way = wayNow.current ?? firstWay(list, fresh.coder?.create.allowed);
+    pickWay(now);
     let chosen = current;
     if (chosen?.kind === "workspace" && !list.some((w) => w.id === chosen!.id)) chosen = undefined;
-    if (!chosen && list[0]) chosen = { kind: "workspace", id: list[0].id };
+    if (!chosen && now === "workspace" && list[0]) chosen = { kind: "workspace", id: list[0].id };
     setPick(chosen);
     // A set-up of this provider that has not ended: Set up shows it again.
     const open = fresh.coder?.operations?.find((o) => runs(o));
@@ -124,6 +134,13 @@ export function CoderNewMachine({ store, provider: id, close, reconnect }: {
       setInputs(answer.coder?.template);
       setValues({});
     }
+  };
+
+  /** A change of way keeps the pick of that way: the first workspace, or no template yet. */
+  const switchWay = (next: Way) => {
+    pickWay(next);
+    if (pick?.kind === next) return;
+    setPick(next === "workspace" && workspaces[0] ? { kind: "workspace", id: workspaces[0].id } : undefined);
   };
 
   const choose = (each: Pick) => {
@@ -183,6 +200,7 @@ export function CoderNewMachine({ store, provider: id, close, reconnect }: {
   const again = () => {
     operation.current = newOperation();
     setPick(undefined);
+    pickWay(undefined);
     setInputs(undefined);
     setName("");
     setSendFailure(undefined);
@@ -213,6 +231,7 @@ export function CoderNewMachine({ store, provider: id, close, reconnect }: {
   const why = found ? noCreate(found.create) : undefined;
   const chosenWorkspace = pick?.kind === "workspace" ? workspaces.find((w) => w.id === pick.id) : undefined;
   const box = found ? quota(found.create) : undefined;
+  const shownWay: Way = way ?? firstWay(workspaces, found?.create.allowed);
 
   return (
     <>
@@ -230,7 +249,13 @@ export function CoderNewMachine({ store, provider: id, close, reconnect }: {
       {!found && !readFailure && <p><span class="spinner" aria-hidden="true" /> {words.reading(deployment)}</p>}
       {found && (
         <>
-          <section aria-labelledby="coder-workspaces">
+          <div class="tabs" role="tablist" aria-label="Choose">
+            {(["workspace", "template"] as const).map((w) => (
+              <button key={w} type="button" role="tab" aria-selected={shownWay === w} class={shownWay === w ? "on" : ""}
+                onClick={() => switchWay(w)}>{w === "workspace" ? words.wayWorkspace : words.wayTemplate}</button>
+            ))}
+          </div>
+          {shownWay === "workspace" && <section aria-labelledby="coder-workspaces">
             <h4 class="section-head" id="coder-workspaces">{words.yourWorkspaces} {reading && <span class="spinner" aria-hidden="true" />}</h4>
             {workspaces.length === 0 && found.create.allowed && <p class="small quiet">{words.noWorkspaces}</p>}
             {workspaces.length === 0 && !found.create.allowed && (
@@ -256,8 +281,8 @@ export function CoderNewMachine({ store, provider: id, close, reconnect }: {
               })}
             </ul>
             {found.nextCursor && <button type="button" class="link small" disabled={reading} onClick={() => void more()}>{words.more}</button>}
-          </section>
-          <section aria-labelledby="coder-templates">
+          </section>}
+          {shownWay === "template" && <section aria-labelledby="coder-templates">
             <h4 class="section-head" id="coder-templates">{words.fromTemplate}</h4>
             {why ? (
               <>
@@ -307,7 +332,7 @@ export function CoderNewMachine({ store, provider: id, close, reconnect }: {
                   )))}
               </>
             )}
-          </section>
+          </section>}
           <fieldset class="pool-projects">
             <legend>Projects to pull</legend>
             {projectsProblem ? <p class="small failure" role="alert">{projectsProblem}</p>

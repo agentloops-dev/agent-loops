@@ -2,8 +2,8 @@ import AgentsKitCore
 import SwiftUI
 
 /// Steps 2 and 3 of the guided Coder set-up (#7801, epic #7791 W3, W4, W5): Choose a machine
-/// lists the person's workspaces first, then the templates Coder lets them use (only when its
-/// authcheck says so), from the cached page at once while it reads again. Use or Make Workspace
+/// shows two ways at the top (#10565), the person's workspaces or the templates Coder lets them
+/// use (only when its authcheck says so), from the cached page at once while it reads again. Use or Make Workspace
 /// sends providers/create with one operation ID that a Re-run sends again, so a retry never
 /// makes a second workspace (#9830). Set up then follows the machine set-up the control plane
 /// runs over coder ssh (#9831): Create machine, Install Agents with its SSH check first, Join.
@@ -22,6 +22,12 @@ struct CoderNewMachine: View {
         case template(String)
     }
 
+    /// The two ways at the top of Choose a machine (#10565).
+    enum Way: Hashable {
+        case workspace
+        case template
+    }
+
     enum Phase: Equatable {
         case choose
         case setUp(DaemonAPI.CoderOperation)
@@ -34,6 +40,8 @@ struct CoderNewMachine: View {
     /// The carrier's reason for the failed read: a refused key offers Reconnect (W6).
     @State private var readReason: String?
     @State private var pick: Pick?
+    /// Nil until the first page shows: then firstWay, until the person picks one.
+    @State private var way: Way?
     @State private var inputs: DaemonAPI.CoderTemplateInputs?
     @State private var readingInputs = false
     @State private var values: [String: String] = [:]
@@ -103,8 +111,14 @@ struct CoderNewMachine: View {
                     }
                 }
                 if let found {
-                    workspaceSection(found)
-                    templateSection(found)
+                    Section {
+                        Picker("Choose", selection: wayBinding) {
+                            Text(Words.wayWorkspace).tag(Way.workspace)
+                            Text(Words.wayTemplate).tag(Way.template)
+                        }
+                        .pickerStyle(.segmented).labelsHidden()
+                    }
+                    if shownWay == .workspace { workspaceSection(found) } else { templateSection(found) }
                     MachineProjectsSection(
                         list: projectList, selection: $selectedProjects, reading: readingProjects,
                         note: "The machine pulls the selected projects after Your set-up. Git uses the settings from setup.sh.",
@@ -129,6 +143,25 @@ struct CoderNewMachine: View {
         }
         .task { await read() }
         .task { await readProjects() }
+    }
+
+    private var shownWay: Way { way ?? Self.firstWay(workspaces, canMake: found?.create.allowed ?? false) }
+
+    /// Your Workspaces first, unless there is none and the person may make one.
+    private static func firstWay(_ list: [DaemonAPI.CoderWorkspace], canMake: Bool) -> Way {
+        list.isEmpty && canMake ? .template : .workspace
+    }
+
+    /// A change of way keeps the pick of that way: the first workspace, or no template yet.
+    private var wayBinding: Binding<Way> {
+        Binding(get: { shownWay }, set: { next in
+            way = next
+            switch (next, pick) {
+            case (.workspace, .workspace?), (.template, .template?): break
+            case (.workspace, _): pick = workspaces.first.map { .workspace($0.id) }
+            case (.template, _): pick = nil
+            }
+        })
     }
 
     private func readProjects() async {
@@ -460,7 +493,8 @@ struct CoderNewMachine: View {
         options = fresh
         workspaces = fresh.coder?.workspaces ?? []
         if case .workspace(let id)? = pick, !workspaces.contains(where: { $0.id == id }) { pick = nil }
-        if pick == nil, let first = workspaces.first { pick = .workspace(first.id) }
+        if way == nil { way = Self.firstWay(workspaces, canMake: fresh.coder?.create.allowed ?? false) }
+        if pick == nil, way == .workspace, let first = workspaces.first { pick = .workspace(first.id) }
         // A set-up of this provider that has not ended: Set up shows it again.
         if case .choose = phase, let open = fresh.coder?.operations?.first(where: { Self.runs($0) }) {
             operation = open.id
@@ -554,6 +588,7 @@ struct CoderNewMachine: View {
     private func again() {
         operation = Words.newOperation()
         pick = nil
+        way = nil
         inputs = nil
         name = ""
         sendFailure = nil
