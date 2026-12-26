@@ -3,7 +3,7 @@
 // change sent to the control plane. Secrets pass through in a request and are not kept here.
 import { signal } from "@preact/signals";
 import type { CoderCancel, CoderOperation, ControlMachine, Group, MachineRef, ProviderAdd, ProviderCreate, ProviderCreated, ProviderDiscover,
-  ProviderDiscovered, ProviderID, ProviderOAuthFinish, ProviderOAuthStart, ProviderOAuthStarted, ProviderOptions, ProviderRequest, ProviderStage,
+  ProviderDiscovered, ProviderID, ProviderOAuthFinish, ProviderOAuthStart, ProviderOAuthStarted, ProviderOptions, ProviderRequest, ProviderStage, ProviderStaged,
   ProviderSummary, WarmPool, WarmPoolClaim, WarmPoolClaimed, WarmPoolSet } from "../protocol/generated";
 import { Failure } from "../protocol/generated";
 import type { Caller } from "../protocol/methods";
@@ -136,7 +136,7 @@ export class Providers {
    * the token and keeps it; this page holds it no longer than this call. Answers the provider's ID.
    */
   async coderConnect(request: ProviderStage, name: string): Promise<{ id: string | undefined } | OAuthRefusal> {
-    let staged;
+    let staged: ProviderStaged;
     try {
       staged = await this.caller.call("providers/stage", request);
     } catch (error) {
