@@ -82,7 +82,7 @@ Mac only, Web only and Remote only stay what only that client can do (hover, Fin
 
 `scripts/parity-counts.py` fails on a row whose tier is not one its role gives. A row that is not yet right has its Role cell end in **(tier moves)**: a child of epic #5288 changes a client (Mac, Remote or Web), then takes the mark off. A mark on a row that agrees fails too. `scripts/parity-counts.py --mismatches` lists the marked rows by the client to change.
 
-**Reports start on the web and may stay there; status pages of what runs the workbelong on the client (Alex, 2026-12-02, #8212, epic #8210).** A Lead page that shows the state of what runs the workis a status page, so it is a client feature (Mac and web, the Remote when its port lands), not a Web + Mac link.
+**Reports start on the web and may stay there; status pages of what runs the work belong on the client (Alex, 2026-12-02, #8212, epic #8210).** A Lead page that shows the state of what runs the work is a status page, so it is a client feature (Mac and web, the Remote when its port lands), not a Web + Mac link.
 ## Maturity (#6052, #6580)
 
 Each row has a **Maturity** cell after its Role: how ready the feature is (`docs/explanation/versions.md`, "Maturity"). The levels are in `Packages/Wire/maturity.json`, and a capability that it does not list is GA.
