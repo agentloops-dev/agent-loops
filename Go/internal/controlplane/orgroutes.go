@@ -229,10 +229,8 @@ func (m *Methods) orgRoutesRecipients(params json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, group := range request.Groups {
-		if m.s.records.Group(group) == nil {
-			return nil, fail(invalidParams, "There is no group %q.", group)
-		}
+	if len(request.Groups) > 0 {
+		return nil, fail(invalidParams, "There are no groups (#10655).")
 	}
 	return wire.SealRecipients{Recipients: m.s.routeRecipients(request.Groups)}, nil
 }
@@ -734,10 +732,8 @@ func (s *Service) boundOrgRoute(r *wire.OrgRoute, fields []string) error {
 	if err := boundRouteRuntimes(r); err != nil {
 		return err
 	}
-	for _, group := range r.Groups {
-		if s.records.Group(group) == nil {
-			return fail(invalidParams, "There is no group %q.", group)
-		}
+	if len(r.Groups) > 0 {
+		return fail(invalidParams, "There are no groups (#10655): a route is for everyone.")
 	}
 	if len(r.Models) > mostRouteModels {
 		return fail(invalidParams, "Map at most %d models.", mostRouteModels)
@@ -945,8 +941,7 @@ func (s *Service) readRouteSecrets(ctx context.Context, id string) (orgSecretRec
 
 // MARK: Who gets which
 
-// mayUseRoute says a person (or bot) may use a route: it names no group, or one of theirs
-// (spec D6). A removed or suspended person may use none (D13).
+// mayUseRoute says a person may use a route: it names no group (spec D6). A removed or suspended person may use none (D13).
 func (s *Service) mayUseRoute(user string, r *wire.OrgRoute) bool {
 	return s.mayUseGroups(user, r.Groups)
 }
@@ -955,15 +950,8 @@ func (s *Service) mayUseGroups(user string, groups []string) bool {
 	if p := s.records.Person(user); (p != nil && p.IsRemoved()) || s.suspended(user) {
 		return false
 	}
-	if len(groups) == 0 {
-		return true
-	}
-	for _, g := range groups {
-		if s.inGroup(user, g) {
-			return true
-		}
-	}
-	return false
+	// Groups are gone (#10655): a route that still names one is nobody's.
+	return len(groups) == 0
 }
 
 // takesOrgRoutes says a machine keeps org routes.

@@ -467,11 +467,11 @@ func sweepTombstone(ctx context.Context, s store.Store, key string, now time.Tim
 }
 
 // tombstoneBefore is the time before which a tombstone at key was forgotten goes, or false
-// when the record is kept. A removed project (#2711), group or person (#3126) is forgotten
+// when the record is kept. A removed project (#2711) or person (#3126) is forgotten
 // when it was removed; removing one always gives it removedAt.
 func tombstoneBefore(key string, mark *tombstoneMark, now time.Time) (time.Time, bool) {
 	before := now.Add(-tombstonesKept)
-	if !strings.HasPrefix(key, records.ProjectsPrefix) && !strings.HasPrefix(key, records.GroupsPrefix) &&
+	if !strings.HasPrefix(key, records.ProjectsPrefix) &&
 		!strings.HasPrefix(key, records.PeoplePrefix) {
 		return before, true
 	}
@@ -806,10 +806,8 @@ func orgProvidersNamed(ctx context.Context, rs *records.Records) (names map[stri
 // sweepRequests reads each request store, so the ended requests go within the hour
 // (#3649), not only when someone next lists them: each list deletes what is past its
 // own bound on the way (joins, lock joins and sign-ins an hour after they end, link
-// requests a day after, budget requests the next day, decided governance requests after
-// 30 days, and a removed person's or machine's at once), the channel links not used for
-// linkUnusedKept (#6763), the governance approvals of a person or group that is gone
-// (#3748), the policy versions replaced policyVersionAge ago (#6765), and the SCIM and read
+// requests a day after, budget requests the next day, and a removed person's or machine's
+// at once), the channel links not used for linkUnusedKept (#6763), the policy versions replaced policyVersionAge ago (#6765), and the SCIM and read
 // tokens that stopped working deadTokenKept ago (#6766, #6767). Last, the capacity samples of copies that
 // crashed (#7251).
 func (s *Service) sweepRequests(ctx context.Context, now time.Time) {
@@ -830,11 +828,6 @@ func (s *Service) sweepRequests(ctx context.Context, now time.Time) {
 	failed("channel links", s.links.expire(ctx, now, mostPerSweep))
 	_, err = s.budgetRequests(ctx, now)
 	failed("budget requests", err)
-	_, err = s.governanceUsage(ctx)
-	failed("governance reports", err)
-	_, err = s.governanceRequests(ctx, now)
-	failed("governance requests", err)
-	failed("governance approvals", s.sweepApprovals(ctx))
 	failed("policy versions", s.sweepPolicyVersions(ctx, now))
 	failed("SCIM tokens", s.scimTokens.sweep(ctx, now))
 	failed("read API tokens", s.readAPI.sweep(ctx, now))

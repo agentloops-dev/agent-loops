@@ -47,7 +47,7 @@ import (
 
 // Config is ControlService.Configuration.
 type Config struct {
-	Store             store.Store
+	Store         store.Store
 	ProjectEvents bool
 	// The control plane's P-256 private key: raw, 32 bytes. Never in the store.
 	PrivateKey []byte
@@ -163,9 +163,6 @@ type Config struct {
 	ActivityEvery time.Duration
 	// activityClock replaces the clock of that interval in a test (#8253).
 	activityClock *activityClock
-	// runsRead is the most claims console/teamWorkflows reads; 0 is mostRunsRead. A test
-	// sets a few, so it proves the bound with tens of claims, not thousands (#7061).
-	runsRead int
 	// Posts this copy's own Web Push to a browser (#1486). Nil, with no VAPID key on the
 	// machine, sends none.
 	WebPush WebPusher
@@ -225,7 +222,7 @@ type Service struct {
 	localRuntimes      func(person string) []string
 	localAccounts      func(person string) []string
 	setupRuntimesCache setupRuntimeCache
-	// auditChain links the audit entries this copy writes, and auditSinks sends them (#1001).
+	// auditChain links the audit entries this copy writes (#1001).
 	auditChain *audit.Chain
 	// auditWriter keeps the entries, one goroutine for all (#2433).
 	auditWriter *audit.Writer
@@ -233,7 +230,6 @@ type Service struct {
 	// hour (#6755).
 	auditEntries *store.DayLog
 	sweepSoon    chan struct{}
-	auditSinks   *auditSinkState
 	// Servers' backups (#1815).
 	backups *backupStore
 	methods *Methods
@@ -324,8 +320,6 @@ type Service struct {
 	orgRoutes orgRouteBook
 	// sealingWants is who is told control/sealingWanted next (#3397).
 	sealingWants sealingWants
-	// A bot's machine started for its triggers (#2011, FR-034).
-	starts botStarts
 	// The project waits, poll standby leases and wanted polls of the machines held here
 	// (#10378): on the project connector routes, not the old bus.
 	polls projectPolls
@@ -384,7 +378,7 @@ func New(cfg Config) (*Service, error) { //nolint:gocritic // hugeParam: it chan
 		records: records.New(cfg.Store), started: time.Now(), desk: notices.NewDesk(), phase: &phaseBox{phase: phaseServing}, sockets: map[*Conn]bool{}, stop: make(chan struct{}),
 		reads: readGate{every: readAgainEvery}, metrics: metrics}
 	s.sources = newSources(cfg.TrustedProxies, s.log)
-	s.auditChain, s.auditSinks = audit.NewChain(s.copyID), newAuditSinkState(cfg.Name, s.copyID)
+	s.auditChain = audit.NewChain(s.copyID)
 	s.sweepSoon = make(chan struct{}, 1)
 	s.auditEntries, err = audit.Open(cfg.Store, s.askSweep)
 	if err != nil {
@@ -1098,17 +1092,6 @@ func (s *Service) keepMayNotify(client string, may bool) {
 func (s *Service) heard(host string, params json.RawMessage) {
 	var need notices.AttentionNeed
 	if json.Unmarshal(params, &need) != nil {
-		return
-	}
-	// A bot has no devices: its machines' needs go to the admins (#1761, FR-032).
-	if owner := s.ownerOf(host); s.isBot(owner) {
-		people := s.records.People()
-		for i := range people {
-			p := &people[i]
-			if p.IsAdmin() {
-				s.deliver(need, p.ID, host)
-			}
-		}
 		return
 	}
 	s.deliver(need, s.ownerOf(host), host)

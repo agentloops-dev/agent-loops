@@ -18,7 +18,7 @@ draws); **Agents** (**Policy**, **Spending** and **Resources**: what agents may 
 spend and what they take, #2957); **Machines** (**Machines**, **Agent Runtimes**, **Browser** and **Agent Configuration**:
 the machines that run your agents); and **Control
 plane** (**Account** and **Sign-ins** first, shown also with no control plane; then
-**People**, **Bots**, **Groups**, **Channels**, **Sign-In**, **Organisation Policy**, **Machine Providers**, **Clients** and
+**People**, **Channels**, **Sign-In**, **Organisation Policy**, **Machine Providers**, **Clients** and
 **Overview**). On the web page, **You** is the first group of Settings' list of pages, and Settings' own page is
 still the one it opens on; it calls **This app** **This browser**, and its **Agents** group has **Policy** only.
 The Connectors row shows a warning sign when one of your connectors does not answer or a connection ended.

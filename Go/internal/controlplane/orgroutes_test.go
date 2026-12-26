@@ -351,8 +351,8 @@ func TestAnAdminKeepsARouteAndNoValueComesBack(t *testing.T) {
 }
 
 // FR-005, SC-002, #3397: two copies, three machines of two people across them, and a route
-// for a group: only the group's machines get it, within 5 seconds, each copy opens with
-// that machine's key only, and not as another route, machine, field, version or address.
+// for everyone (#10655: there are no groups): each machine gets it, within 5 seconds, each copy
+// opens with that machine's key only, and not as another route, machine, field, version or address.
 // A machine that joins later waits, and an admin's client seals it for that machine.
 func TestARouteReachesOnlyTheMachinesAllowed(t *testing.T) {
 	// Not parallel (#2512): it holds a wall-clock limit, which other tests running beside it would make flaky.
@@ -370,17 +370,15 @@ func TestARouteReachesOnlyTheMachinesAllowed(t *testing.T) {
 	for _, m := range []*fakeHost{alexBox, samAtA, samAtB} {
 		a.waitFor(func() bool { _, ok := told.last(m.member.Host); return ok }, "each machine told at its join")
 	}
-	var platform wire.Group
-	must(t, json.Unmarshal(call(t, window, "", "groups/set", wire.GroupSet{Name: "Platform", Members: []string{sam.id}}), &platform))
-
-	// The admin's client is told whom to seal to: Sam's two machines and its own self.
+	// The admin's client is told whom to seal to: the three machines and its own self.
 	var recipients wire.SealRecipients
-	must(t, json.Unmarshal(call(t, window, "", "orgRoutes/recipients", wire.OrgRouteRecipientsRequest{Groups: []string{platform.ID}}), &recipients))
+	must(t, json.Unmarshal(call(t, window, "", "orgRoutes/recipients", wire.OrgRouteRecipientsRequest{}), &recipients))
 	ids := make([]string, 0, len(recipients.Recipients))
 	for _, r := range recipients.Recipients {
 		ids = append(ids, r.ID)
 	}
-	want := []string{controllink.ClientRecipient(member.Client), controllink.MachineRecipient(samAtA.member.Host), controllink.MachineRecipient(samAtB.member.Host)}
+	want := []string{controllink.ClientRecipient(member.Client), controllink.MachineRecipient(alexBox.member.Host),
+		controllink.MachineRecipient(samAtA.member.Host), controllink.MachineRecipient(samAtB.member.Host)}
 	slices.Sort(want)
 	if !slices.Equal(ids, want) {
 		t.Fatalf("%v, not %v", ids, want)
@@ -389,17 +387,13 @@ func TestARouteReachesOnlyTheMachinesAllowed(t *testing.T) {
 	const key = "sk-proj-org-key-for-platform"
 	saved := time.Now()
 	route := wire.OrgRoute{ID: "platform-openai", Name: "Platform OpenAI", Kind: wire.OrgRouteKindKey,
-		Vendor: vendor(wire.OrgRouteVendorOpenai), Runtimes: []string{"codex"}, Groups: []string{platform.ID}}
+		Vendor: vendor(wire.OrgRouteVendorOpenai), Runtimes: []string{"codex"}}
 	setRoute(t, window, &route, map[string]string{"apiKey": key}, nil, 0)
-	for _, m := range []*fakeHost{samAtA, samAtB} {
-		a.waitFor(func() bool { return told.sealed(m.member.Host, "platform-openai") != nil }, "Sam's machines told the route")
+	for _, m := range []*fakeHost{alexBox, samAtA, samAtB} {
+		a.waitFor(func() bool { return told.sealed(m.member.Host, "platform-openai") != nil }, "each machine told the route")
 	}
 	if took := time.Since(saved); took > 5*time.Second {
 		t.Fatalf("took %v", took)
-	}
-	time.Sleep(300 * time.Millisecond)
-	if r := told.route(alexBox.member.Host, "platform-openai"); r != nil {
-		t.Fatal("a machine of a person outside the group was told the route")
 	}
 	r := told.route(samAtB.member.Host, "platform-openai")
 	if r.Version != 1 || r.SealVersion != 1 || r.Name != "Platform OpenAI" || !slices.Equal(r.SecretFields, []string{"apiKey"}) || len(r.Sealed) != 1 {
@@ -445,7 +439,7 @@ func TestARouteReachesOnlyTheMachinesAllowed(t *testing.T) {
 	}
 
 	// Each machine says it keeps it; the list counts them, and none waits.
-	for _, m := range []*fakeHost{samAtA, samAtB} {
+	for _, m := range []*fakeHost{alexBox, samAtA, samAtB} {
 		if _, err := m.uplink.Ask(t.Context(), wire.CallMachineOrgRoutesApplied.Name,
 			wire.OrgRoutesApplied{Routes: []wire.OrgRouteVersion{{ID: "platform-openai", Version: 1}}}); err != nil {
 			t.Fatal(err)
@@ -453,8 +447,8 @@ func TestARouteReachesOnlyTheMachinesAllowed(t *testing.T) {
 	}
 	a.waitFor(func() bool {
 		list := listRoutes(t, window)
-		return len(list.Routes) == 1 && deref(list.Routes[0].Route.Machines) == 2 && deref(list.Routes[0].Route.Waiting) == 0
-	}, "two machines hold the route")
+		return len(list.Routes) == 1 && deref(list.Routes[0].Route.Machines) == 3 && deref(list.Routes[0].Route.Waiting) == 0
+	}, "three machines hold the route")
 
 	// A machine that joins later waits: no copy is sealed to it. The list says so, and so
 	// does Sam's orgRoutes/mine. The admin's clients are asked to seal it.
@@ -529,8 +523,8 @@ func sealForMissing(t *testing.T, s *controllink.Session, member *controllink.Cl
 	return len(work.Items)
 }
 
-// FR-004, US4: a replaced key reaches the machines as a new seal; a person taken out of
-// the group and a removed route give an empty list; the audit says "key replaced" and holds
+// FR-004, US4: a replaced key reaches the machines as a new seal; a removed route gives an
+// empty list; the audit says "key replaced" and holds
 // no value; a removed machine's person and the admins hear which routes it held.
 func TestReplaceAndRemoveARoute(t *testing.T) {
 	t.Parallel()
@@ -541,12 +535,10 @@ func TestReplaceAndRemoveARoute(t *testing.T) {
 	sam := p.invite(window, "Sam", wire.UserRoleMember)
 	box := p.machineSaying(sam, routesHello("MACHINE-2"))
 	spare := p.machineSaying(sam, routesHello("MACHINE-3"))
-	var platform wire.Group
-	must(t, json.Unmarshal(call(t, window, "", "groups/set", wire.GroupSet{Name: "Platform", Members: []string{sam.id}}), &platform))
 
 	const oldKey, newKey = "sk-ant-old-key-111111", "sk-ant-new-key-222222"
 	route := wire.OrgRoute{Name: "Acme", Kind: wire.OrgRouteKindKey, Vendor: vendor(wire.OrgRouteVendorAnthropic),
-		Runtimes: []string{"claude"}, Groups: []string{platform.ID}}
+		Runtimes: []string{"claude"}}
 	kept := setRoute(t, window, &route, map[string]string{"apiKey": oldKey}, nil, 0)
 	p.waitFor(func() bool { return told.sealed(box.member.Host, "acme") != nil }, "the machine told the route")
 
@@ -600,13 +592,6 @@ func TestReplaceAndRemoveARoute(t *testing.T) {
 			t.Fatalf("%+v", left)
 		}
 	}
-
-	// Sam leaves the group: their machine's list is empty. Back in it, the copy sealed
-	// before is still there.
-	call(t, window, "", "groups/set", wire.GroupSet{ID: &platform.ID, Name: "Platform", Members: []string{}})
-	p.waitFor(func() bool { d, _ := told.last(box.member.Host); return len(d.Routes) == 0 }, "the route gone from Sam's machine")
-	call(t, window, "", "groups/set", wire.GroupSet{ID: &platform.ID, Name: "Platform", Members: []string{sam.id}})
-	p.waitFor(func() bool { return told.sealed(box.member.Host, "acme") != nil }, "the route back on Sam's machine")
 
 	// The route is removed: both records go, and the machine's list is empty.
 	if e := callError(t, window, "", "orgRoutes/remove", wire.OrgRouteRequest{ID: "acme", Rev: &kept.Rev}); !strings.Contains(e, "-32093") {

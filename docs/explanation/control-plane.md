@@ -59,7 +59,7 @@ each reason why it cannot. It changes nothing. A machine is refused when one of 
   the store and 2 GB more, or a capacity level of near or full. A machine that does not say
   its memory and disk is refused too.
 - **It would have both roles outside the single-user shape.** An agent there could read the
-  control key. A control plane with more than one person (bots count) is not single-user.
+  control key. A control plane with more than one person is not single-user.
 - **It runs an older version** than the control plane.
 
 With the reasons, the answer says what the screen shows of the machine (#7313): `address`,

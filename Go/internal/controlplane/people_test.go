@@ -317,7 +317,7 @@ func TestEveryClientMethodChecksTheOwner(t *testing.T) {
 		"machines/cancelSetup": true, "machines/detect": true, "machines/sshHosts": true, "clients/list": true,
 		"clients/startPairing": true, "clients/stopPairing": true, "clients/setGrant": true, "clients/forget": true,
 		"clients/connections": true, "clients/forgetSelf": true, "clients/setPushToken": true, "clients/setActivityToken": true, "clients/setWebPush": true, "clients/webPushKey": true, "devices/list": true,
-		"devices/startPairing": true, "devices/stopPairing": true, "devices/forget": true, "audit/list": true, "audit/sinks": true, "audit/setSinks": true,
+		"devices/startPairing": true, "devices/stopPairing": true, "devices/forget": true, "audit/list": true,
 		"audit/export": true, "control/setAuditDays": true, "people/list": true, "people/invite": true,
 		"people/setRole": true, "people/remove": true, "people/removePreview": true, "people/forViews": true,
 		"people/setForgeLogins": true, "machines/joinRequests": true, "machines/approveJoin": true,
@@ -329,8 +329,8 @@ func TestEveryClientMethodChecksTheOwner(t *testing.T) {
 		"providers/remove": true, "providers/options": true, "providers/create": true, "providers/deleteWorkspace": true, "providers/makeDefault": true, "providers/oauthStart": true, "providers/oauthFinish": true, "providers/discover": true, "providers/stage": true, "providers/cancelCreate": true, "providers/awsConnectStart": true, "providers/awsConnectCheck": true, "providers/awsConnectCancel": true, "providers/awsInstances": true, "machines/listKept": true,
 		"machines/retryKept": true, "machines/dropKept": true, "reports/usage": true, "reports/export": true, "reports/value": true, "reports/nodes": true, "reports/changes": true, "reports/output": true, "reports/statement": true, "reports/storeSizes": true, "reports/sendStoreSizes": true, "lineage/walkAll": true, "lineage/sessionsOn": true, "builds/historyAll": true, "builds/runAll": true, "deploys/deliveryAll": true, "bus/log": true, "events/log": true,
 		"user/settings": true, "user/setSettings": true, "user/setAgentConfigFile": true, "user/setSecret": true, "user/removeSecret": true,
-		"user/secretNames": true, "groups/list": true, "groups/set": true, "groups/remove": true,
-		"providers/setGroup": true, "bots/make": true, "bots/setCaps": true,
+		"user/secretNames": true,
+
 		"links/list": true, "links/requests": true, "links/approve": true, "links/deny": true, "links/remove": true,
 		"signIn/providers": true, "signIn/pair": true, "signIn/addToMe": true, "signIn/removeFromMe": true,
 		"signIn/configure": true, "signIn/requests": true, "signIn/approve": true, "signIn/deny": true,
@@ -353,20 +353,17 @@ func TestEveryClientMethodChecksTheOwner(t *testing.T) {
 		"lock/get": true, "lock/add": true, "lock/join": true, "lock/joinRequests": true, "lock/joinAnswer": true,
 		"lock/joinReveal": true, "lock/joinDeny": true, "lock/reset": true,
 		"scim/set": true, "scim/tokens/list": true, "scim/tokens/make": true, "scim/tokens/revoke": true,
-		"groups/setRole": true, "people/removeRequests": true,
-		"projects/list": true, "projects/set": true, "projects/remove": true, "projects/setSlot": true, "projects/setBoards": true, "projects/setRepository": true, "projects/sessions": true, "sessions/previewStart": true, "docs/listAll": true, "messages/conversationsAll": true,
+		"people/removeRequests": true,
+		"projects/list":         true, "projects/set": true, "projects/remove": true, "projects/setSlot": true, "projects/setBoards": true, "projects/setRepository": true, "projects/sessions": true, "sessions/previewStart": true, "docs/listAll": true, "messages/conversationsAll": true,
 		"forge/listAll": true, "forge/boardsAll": true, "lineage/forecastAll": true, "reports/featuresAll": true, "events/listAll": true, "connections/listAll": true,
 		// These methods name a project. The control plane checks access before choosing a machine.
 		"forge/projectChecks": true, "forge/projectComment": true, "forge/projectIssue": true, "forge/projectIssues": true,
 		"forge/projectList": true, "forge/projectPull": true, "forge/projectPulls": true,
 		"projects/actionGrants": true, "projects/connectors": true, "projects/setActionGrant": true, "projects/setConnector": true, "projects/decideUserCall": true, "projects/setUserGrant": true, "projects/userGrants": true,
-		"governance/usage": true, "governance/request": true, "governance/requests": true, "governance/decide": true,
-		"governance/approvals": true, "governance/revoke": true,
+
 		"readApi/list": true, "readApi/make": true, "readApi/revoke": true,
 		"artifacts/get": true, "artifacts/getPolicy": true, "artifacts/list": true, "artifacts/put": true, "artifacts/restore": true, "artifacts/search": true, "artifacts/setPolicy": true, "artifacts/verify": true, "artifacts/versions": true,
 		"control/restart": true, "control/retryWeb": true, "control/setWeb": true,
-		// It names a bot's machine, an admin's to stop, and checks that itself (#1761).
-		"bots/stopRun": true,
 	}
 	namesHost := hostNamingMethods
 	all := map[string]bool{}

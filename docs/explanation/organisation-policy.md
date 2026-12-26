@@ -77,9 +77,8 @@ starts again by itself. Each person sends their next prompt.
 
 The machine counts the person's spend today as it counts their own limits: the cost that
 the runtimes report, in US dollars, and the tokens that a limit counts (fresh input and
-output). At a budget, the machine refuses new turns at once. The control plane adds the
-spend of all the person's machines, and tells each machine when the person is at a budget
-(`capReachedUntil`). The control plane's count wins.
+output). At a budget, the machine refuses new turns at once. Each machine counts its own
+spend only (#10655).
 
 Budgets of the organisation, a project or a cost centre, a day or a month, are in Console ▸ Report
 Policy (#5522). A **Stop** one, once reached, travels the same road (`machine/user`

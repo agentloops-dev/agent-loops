@@ -133,7 +133,7 @@ title to open its page in the same view.
 
 The list is in sections: **Needs you** (you are a reviewer who has not voted, or your own pull
 request has failed checks, a conflict, or a reviewer who rejected it or waits for you),
-**Yours**, **Team** and **Others**. With a control plane, **Team** is its people and bots, by
+**Yours**, **Team** and **Others**. With a control plane, **Team** is its people, by
 their Azure DevOps login (see
 [Your Azure DevOps login](use-azure-boards.md#your-azure-devops-login)), and a row shows the
 name the control plane knows; the rest are **Others**. Without one,

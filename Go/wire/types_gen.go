@@ -1643,46 +1643,6 @@ type AuditSCIM struct {
 	Token string `json:"token"`
 }
 
-// One audit sink (#1001). `address` is tcp://host:port or tls://host:port for syslog, an https:// URL for HTTP. `token`, for HTTP, is sent as a bearer token; it is only ever sent to the control plane, which answers `hasToken` instead.
-type AuditSink struct {
-	Kind AuditSinkKind `json:"kind"`
-
-	Address string `json:"address"`
-
-	Token *string `json:"token,omitzero"`
-
-	HasToken *bool `json:"hasToken,omitzero"`
-}
-
-// Where an audit sink sends (#1001): syslog (RFC 5424 over TCP or TLS) or HTTP (a POST of JSON lines).
-type AuditSinkKind string
-
-const AuditSinkKindSyslog AuditSinkKind = "syslog"
-const AuditSinkKindHttp AuditSinkKind = "http"
-
-// A sink and how this copy of the control plane is sending to it (#1001): entries waiting (at most 10,000), dropped since it started because the queue was full, the last sent, and the last failure.
-type AuditSinkStatus struct {
-	Sink AuditSink `json:"sink"`
-
-	Queued int64 `json:"queued"`
-
-	Dropped int64 `json:"dropped"`
-
-	SentAt *Date `json:"sentAt,omitzero"`
-
-	LastError *string `json:"lastError,omitzero"`
-}
-
-// audit/sinks and audit/setSinks (#1001): the sinks, at most 4. In audit/setSinks, a sink with no `token` keeps the token it had at the same address.
-type AuditSinks struct {
-	Sinks []AuditSink `json:"sinks"`
-}
-
-// What audit/sinks and audit/setSinks answer (#1001): each sink and how it is sending.
-type AuditSinksState struct {
-	Sinks []AuditSinkStatus `json:"sinks"`
-}
-
 type AuthStatus struct {
 	Kind string `json:"kind"`
 
@@ -2291,36 +2251,6 @@ type BlockWakeOn string
 
 const BlockWakeOnAny BlockWakeOn = "any"
 const BlockWakeOnAll BlockWakeOn = "all"
-
-// bots/setCaps (#1761): the bot's caps, and optionally its group.
-type BotCaps struct {
-	User string `json:"user"`
-
-	Caps SpendCaps `json:"caps"`
-
-	Group *string `json:"group,omitzero"`
-}
-
-// bots/make's answer: the bot's user id.
-type BotMade struct {
-	User string `json:"user"`
-}
-
-// bots/make (#1761, FR-030): a bot, in a group, with caps. It has no clients and no sign-in; admins approve its machines.
-type BotMake struct {
-	Name string `json:"name"`
-
-	Group string `json:"group"`
-
-	Caps *SpendCaps `json:"caps,omitzero"`
-}
-
-// bots/stopRun (#1761, FR-031): an admin stops an agent on a bot's machine, the one way a client acts there.
-type BotStopRun struct {
-	Host MachineRef `json:"host"`
-
-	Agent UUID `json:"agent"`
-}
 
 // agents/branchFrom (#1658): a new session that goes on from just before the person's prompt `entryID` in `agentID`.
 type BranchFromRequest struct {
@@ -3160,21 +3090,6 @@ type CancelWaitRequest struct {
 	AgentID UUID `json:"agentID"`
 }
 
-// control/capReached (#1761, FR-033): to admins, a bot stopped starting work at its own or its group's cap.
-type CapReached struct {
-	User string `json:"user"`
-
-	Name string `json:"name"`
-
-	Group *string `json:"group,omitzero"`
-
-	SpentUSD float64 `json:"spentUSD"`
-
-	CapUSD float64 `json:"capUSD"`
-
-	Until Date `json:"until"`
-}
-
 // A machine's capacity (#4578): ok; near (load per core above 1.5, or memory pressure warn); or full (load per core above 2.5, memory pressure critical, or swap more than half used). It rises at once, and falls only after two looks under its line.
 type CapacityLevel string
 
@@ -3209,52 +3124,6 @@ type CapacityState struct {
 
 	// Every reason the machine is near or at capacity now (#8191), the one in reason first; a machine's row names them all. Absent at ok, and from a daemon before #8191 (read reason then).
 	Reasons []CapacityReason `json:"reasons,omitzero"`
-}
-
-// An approval of an MCP server or skill (#2019, M5): for a group, or for one person.
-type CatalogApproval struct {
-	Kind CatalogKind `json:"kind"`
-
-	Name string `json:"name"`
-
-	Source *string `json:"source,omitzero"`
-
-	Group *string `json:"group,omitzero"`
-
-	GroupName *string `json:"groupName,omitzero"`
-
-	User *string `json:"user,omitzero"`
-
-	UserName *string `json:"userName,omitzero"`
-
-	By string `json:"by"`
-
-	At Date `json:"at"`
-}
-
-// governance/approvals (#2019, M5), an admin's: every approval, by item.
-type CatalogApprovalList struct {
-	Approvals []CatalogApproval `json:"approvals"`
-}
-
-// governance/request (#2019, M5): a person asks for an MCP server or skill, with why.
-type CatalogAsk struct {
-	Kind CatalogKind `json:"kind"`
-
-	Name string `json:"name"`
-
-	Source *string `json:"source,omitzero"`
-
-	Why *string `json:"why,omitzero"`
-}
-
-// governance/decide (#2019, M5), an admin's: approve or refuse a request. Approved with a group, the approval holds for each of its members; with none, for the person who asked.
-type CatalogDecide struct {
-	Request string `json:"request"`
-
-	Approve bool `json:"approve"`
-
-	Group *string `json:"group,omitzero"`
 }
 
 type CatalogError struct {
@@ -3313,30 +3182,10 @@ type CatalogErrorFailed struct {
 	Value string `json:"_0"`
 }
 
-// One MCP server or skill a machine has from a catalogue (#2019, M5): its name, the registry name or catalogue it came from, and its version (a server's version, a skill's commit).
-type CatalogItem struct {
-	Kind CatalogKind `json:"kind"`
-
-	Name string `json:"name"`
-
-	Source *string `json:"source,omitzero"`
-
-	Version *string `json:"version,omitzero"`
-
-	ByHand *bool `json:"byHand,omitzero"`
-}
-
 type CatalogKind string
 
 const CatalogKindSkills CatalogKind = "skills"
 const CatalogKindMCP CatalogKind = "mcp"
-
-// A person in the catalogue's rows: their id and name.
-type CatalogPerson struct {
-	ID string `json:"id"`
-
-	Name string `json:"name"`
-}
 
 type CatalogPreviewAnswer struct {
 	Preview *SkillPreview `json:"preview,omitzero"`
@@ -3352,46 +3201,6 @@ type CatalogPreviewRequest struct {
 
 	Destination SkillDestination `json:"destination"`
 }
-
-// A request for an MCP server or skill (#2019, M5). Approved for a group, it is approved at once for every member who asks again.
-type CatalogRequest struct {
-	ID string `json:"id"`
-
-	Kind CatalogKind `json:"kind"`
-
-	Name string `json:"name"`
-
-	Source *string `json:"source,omitzero"`
-
-	Why *string `json:"why,omitzero"`
-
-	User string `json:"user"`
-
-	UserName string `json:"userName"`
-
-	At Date `json:"at"`
-
-	State CatalogRequestState `json:"state"`
-
-	Group *string `json:"group,omitzero"`
-
-	GroupName *string `json:"groupName,omitzero"`
-
-	DecidedBy *string `json:"decidedBy,omitzero"`
-
-	DecidedAt *Date `json:"decidedAt,omitzero"`
-}
-
-// governance/requests (#2019, M5): every request waiting to an admin, and to anyone their own of the last 30 days, oldest first.
-type CatalogRequestList struct {
-	Requests []CatalogRequest `json:"requests"`
-}
-
-type CatalogRequestState string
-
-const CatalogRequestStateWaiting CatalogRequestState = "waiting"
-const CatalogRequestStateApproved CatalogRequestState = "approved"
-const CatalogRequestStateRefused CatalogRequestState = "refused"
 
 type CatalogResult struct {
 	ID string `json:"id"`
@@ -3413,17 +3222,6 @@ type CatalogResult struct {
 	SkillPath *string `json:"skillPath,omitzero"`
 }
 
-// governance/revoke (#2019, M5), an admin's: take back one approval, for a group or for a person.
-type CatalogRevoke struct {
-	Kind CatalogKind `json:"kind"`
-
-	Name string `json:"name"`
-
-	Group *string `json:"group,omitzero"`
-
-	User *string `json:"user,omitzero"`
-}
-
 type CatalogSearchAnswer struct {
 	Results []CatalogResult `json:"results"`
 
@@ -3441,29 +3239,6 @@ type CatalogSearchRequest struct {
 	Marketplace *string `json:"marketplace,omitzero"`
 
 	Destination *SkillDestination `json:"destination,omitzero"`
-}
-
-// governance/usage (#2019, M5), an admin's: who uses each MCP server and skill, at each version, from what each machine last reported.
-type CatalogUsage struct {
-	Rows []CatalogUseRow `json:"rows"`
-
-	// How many machines have reported.
-	Machines int64 `json:"machines"`
-}
-
-// One item at one version in governance/usage: on how many machines, and whose (at most 50 people named).
-type CatalogUseRow struct {
-	Kind CatalogKind `json:"kind"`
-
-	Name string `json:"name"`
-
-	Source *string `json:"source,omitzero"`
-
-	Version string `json:"version"`
-
-	Machines int64 `json:"machines"`
-
-	People []CatalogPerson `json:"people"`
 }
 
 type CatchUpLeases struct {
@@ -5329,8 +5104,6 @@ type ControlNotice struct {
 	Words string `json:"words"`
 
 	User *string `json:"user,omitzero"`
-
-	Group *string `json:"group,omitzero"`
 }
 
 // The control plane's proof back: {"ok":…} (ControlAuth.OK).
@@ -7417,11 +7190,8 @@ type FleetBoard struct {
 type FleetMachine struct {
 	Host ControlMachine `json:"host"`
 
-	// Its person's or bot's name; empty when nobody owns it.
+	// Its person's name; empty when nobody owns it.
 	OwnerName string `json:"ownerName"`
-
-	// Whether its owner is a bot (#1761).
-	Bot bool `json:"bot"`
 
 	// Its agents running when it last listed them; absent when it never has.
 	Running *int64 `json:"running,omitzero"`
@@ -8803,71 +8573,6 @@ const GoalStatusBlocked GoalStatus = "blocked"
 const GoalStatusLimited GoalStatus = "limited"
 const GoalStatusComplete GoalStatus = "complete"
 
-// A group (#1761, spec 736 FR-027): everyone, or named users. It owns machine providers: only its users see them and start machines from them (FR-028).
-type Group struct {
-	ID string `json:"id"`
-
-	Name string `json:"name"`
-
-	Everyone bool `json:"everyone"`
-
-	Members []string `json:"members"`
-
-	Caps *SpendCaps `json:"caps,omitzero"`
-
-	// A SCIM group's provider (#1002). Absent for a group an admin made.
-	Source *GroupSource `json:"source,omitzero"`
-
-	// Gives the admin role (#1002, FR-020): its members are admins.
-	Role *string `json:"role,omitzero"`
-}
-
-// groups/list (#1761): every group for an admin; for a member, the groups they are in.
-type GroupList struct {
-	Groups []Group `json:"groups"`
-}
-
-// groups/remove (#1761): the group. Refused while a machine provider or a bot has it.
-type GroupRequest struct {
-	ID string `json:"id"`
-}
-
-// groups/setRole (#1002, FR-020): mark a SCIM group as giving the admin role, or not (no role).
-type GroupRoleSet struct {
-	Group string `json:"group"`
-
-	Role *string `json:"role,omitzero"`
-}
-
-// groups/set (#1761): makes a group, or with id changes one. One user is a list of one.
-type GroupSet struct {
-	ID *string `json:"id,omitzero"`
-
-	Name string `json:"name"`
-
-	Everyone *bool `json:"everyone,omitzero"`
-
-	Members []string `json:"members,omitzero"`
-
-	Caps *SpendCaps `json:"caps,omitzero"`
-}
-
-// Where a group comes from (#1002, FR-019): an org provider's SCIM. Only SCIM changes its members.
-type GroupSource struct {
-	Scim string `json:"scim"`
-
-	ExternalId *string `json:"externalId,omitzero"`
-
-	DisplayName string `json:"displayName"`
-}
-
-// control/groupsChanged (#1761): a group was made, changed or removed.
-type GroupsChanged struct {
-	ID *string `json:"id,omitzero"`
-
-	Removed *bool `json:"removed,omitzero"`
-}
-
 type GuardedChange struct {
 	Path string `json:"path"`
 
@@ -10046,9 +9751,6 @@ type LiveAgent struct {
 	Owner string `json:"owner"`
 
 	OwnerName string `json:"ownerName"`
-
-	// Whether the machine is a bot's.
-	Bot bool `json:"bot"`
 
 	Agent UUID `json:"agent"`
 
@@ -11232,11 +10934,6 @@ type MachineCancelSetup struct {
 	Aws MachineAWSSetupRequest `json:"aws"`
 }
 
-// governance/report (#2019, M5): the MCP servers and skills a machine has from a catalogue, personal and in its folders, at most 500. Sent at start and each hour; each replaces the last.
-type MachineCatalog struct {
-	Items []CatalogItem `json:"items"`
-}
-
 // A paired window a host may let in on its local socket (#1118), with the key it proves itself with.
 type MachineClient struct {
 	ID UUID `json:"id"`
@@ -11326,8 +11023,6 @@ type MachineDocsSource struct {
 
 // machines/startEnroll (#1761): with as, a bot's machine code, an admin's only. Without, the caller's own, as before.
 type MachineEnroll struct {
-	As *string `json:"as,omitzero"`
-
 	// Keep a pending setup for a pasted install command, so Retry can give that setup a new code.
 	PendingSetup *bool `json:"pendingSetup,omitzero"`
 }
@@ -12469,16 +12164,11 @@ type MachineUser struct {
 
 	Labels []string `json:"labels"`
 
-	CapReachedUntil *Date `json:"capReachedUntil,omitzero"`
-
 	// The Stop budgets that are reached (#5522): this machine starts no new turn of what each covers until its until.
 	BudgetStops []BudgetStop `json:"budgetStops,omitzero"`
 
 	// The budgets at a warning or reached that cover a project this person works on, or every turn (#5523).
 	BudgetNotices []BudgetNotice `json:"budgetNotices,omitzero"`
-
-	// For a person: the names of the bots in their groups (#2027). A runs-on: workflow that names one is heard here, once approved here, and its matches are sent to the control plane, never run here.
-	Bots []string `json:"bots,omitzero"`
 }
 
 // machine/userSettings (#1760, FR-024, FR-025): to a machine, on its channel 0, when it joins and when its user's settings or secrets change. Sent only on the links of that user's own machines. secrets is every secret the user has that is sealed to this machine (#3397): a name missing from it was removed, or waits for the person's client to seal it.
@@ -14261,15 +13951,6 @@ type PersonRow struct {
 	Clients []PersonClient `json:"clients"`
 
 	Machines []PersonMachine `json:"machines"`
-
-	// A bot's group (#1761).
-	Group *string `json:"group,omitzero"`
-
-	// A bot's caps (#1761).
-	Caps *SpendCaps `json:"caps,omitzero"`
-
-	// A bot's spend today, UTC, as its machines reported it (#1761).
-	SpentTodayUSD *float64 `json:"spentTodayUSD,omitzero"`
 
 	// What SCIM says of the person, for one SCIM made (#1002). Shown as Managed by <provider>.
 	Scim *PersonSCIM `json:"scim,omitzero"`
@@ -16460,13 +16141,6 @@ type ProviderGoogleProject struct {
 	Number *string `json:"number,omitzero"`
 }
 
-// providers/setGroup (#1761): the group whose users may use the provider. No group is the admins' alone.
-type ProviderGroup struct {
-	Provider ProviderID `json:"provider"`
-
-	Group *string `json:"group,omitzero"`
-}
-
 type ProviderGroupHistoryPage struct {
 	History []MachineGroupHistoryEvent `json:"history"`
 
@@ -16798,9 +16472,6 @@ type ProviderSummary struct {
 	Current bool `json:"current"`
 
 	Problem *string `json:"problem,omitzero"`
-
-	// The group whose users may use it (#1761); none is the admins' alone.
-	Group *string `json:"group,omitzero"`
 
 	// The caller may start machines from it (#1761): they are in its group. Absent from an older control plane, which lets everyone.
 	MayUse *bool `json:"mayUse,omitzero"`
@@ -20370,11 +20041,6 @@ type SpendBreakdown struct {
 	ByCostCentre []SpendTotal `json:"byCostCentre,omitzero"`
 }
 
-// Spend caps (#1761, spec 736 FR-033): a bot or a group stops starting work once its spend today (UTC) reaches one. None is no cap.
-type SpendCaps struct {
-	DailyUSD *float64 `json:"dailyUSD,omitzero"`
-}
-
 type SpendRequest struct {
 	Range ReportRange `json:"range"`
 
@@ -20616,46 +20282,6 @@ type SurfaceIdentification struct {
 	Kind DeviceKind `json:"kind"`
 }
 
-// A bot on Console ▸ Team Workflows (#1804, M6): its group, caps and spend today, its machines, the workflows it ran and what runs now.
-type TeamBot struct {
-	User string `json:"user"`
-
-	Name string `json:"name"`
-
-	Group *string `json:"group,omitzero"`
-
-	GroupName *string `json:"groupName,omitzero"`
-
-	Caps *SpendCaps `json:"caps,omitzero"`
-
-	SpentTodayUSD float64 `json:"spentTodayUSD"`
-
-	// It is at its own or its group's cap until midnight UTC.
-	Capped bool `json:"capped"`
-
-	Machines int64 `json:"machines"`
-
-	Online int64 `json:"online"`
-
-	Workflows []TeamWorkflowRuns `json:"workflows"`
-
-	Live []TeamBotRun `json:"live"`
-}
-
-// An agent running on a bot's machine (#1804, M6), as the machine last listed it, for bots/stopRun. No title, nothing it said.
-type TeamBotRun struct {
-	Host MachineRef `json:"host"`
-
-	HostName string `json:"hostName"`
-
-	Agent UUID `json:"agent"`
-
-	// The workflow that started it.
-	Workflow *string `json:"workflow,omitzero"`
-
-	Since *Date `json:"since,omitzero"`
-}
-
 // people/forViews (#2951): one person or bot on this control plane, as the github, gitlab, linear and jira servers' feeding tools are fed it in their call's _meta, so a row can name them and Team can be told from Others.
 type TeamPerson struct {
 	ID string `json:"id"`
@@ -20683,49 +20309,6 @@ type TeamPerson struct {
 	AzureDevOpsLogin *string `json:"azureDevOpsLogin,omitzero"`
 
 	You *bool `json:"you,omitzero"`
-}
-
-// workflows/trigger and workflows/fire (#2011, spec 736 FR-035): a folder or control-plane event (a server's, such as github or a channel's) or a schedule that a runs-on: workflow's trigger matched. A machine sends it to the control plane, which sends it once to one of the bot's machines. workflow is the folder's name and the workflow's id; trigger, the same words on every machine that heard it; event, the event (none for a schedule); dueAt, a schedule's due time.
-type TeamTrigger struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Workflow string `json:"workflow"`
-
-	Trigger string `json:"trigger"`
-
-	RunsOn []string `json:"runsOn"`
-
-	Event *Event `json:"event,omitzero"`
-
-	DueAt *Date `json:"dueAt,omitzero"`
-
-	// The control plane's offer of this occurrence to one host.
-	Dispatch *string `json:"dispatch,omitzero"`
-}
-
-// workflows/fire's answer: ran is true when the machine took the trigger (it runs it, or records why not, as for any trigger); false when it cannot take it here (no such workflow, or runs-on: does not match this machine), and the control plane tries another.
-type TeamTriggerFired struct {
-	Ran bool `json:"ran"`
-}
-
-// workflows/trigger's answer: taken is true when runs-on: names a bot, and the control plane sends the trigger once to one of its machines; false when it names none, and the machine goes on as before.
-type TeamTriggerSent struct {
-	Taken bool `json:"taken"`
-}
-
-// One workflow a bot ran in the last 7 days (#1804, M6): how many times, and when last.
-type TeamWorkflowRuns struct {
-	Workflow string `json:"workflow"`
-
-	Runs int64 `json:"runs"`
-
-	LastRunAt *Date `json:"lastRunAt,omitzero"`
-}
-
-// console/teamWorkflows' answer (#1804, M6): every bot, for an admin.
-type TeamWorkflows struct {
-	Bots []TeamBot `json:"bots"`
 }
 
 // clients/pairTerminal's answer: the code, once a person approved it; else the open request it waits on, and the words to say while it waits.
@@ -23004,9 +22587,6 @@ type WorkflowSummary struct {
 	CausingEventName *string `json:"causingEventName,omitzero"`
 
 	IsRunning bool `json:"isRunning"`
-
-	// A bot's workflow that does not run here (#2027): the bot's name. This machine hears its server triggers with its own servers, once approved here, and sends each match to the control plane, which runs it on one of the bot's machines. Nothing of it runs here.
-	HearsFor *string `json:"hearsFor,omitzero"`
 
 	AwaitingApproval *WorkflowApproval `json:"awaitingApproval,omitzero"`
 

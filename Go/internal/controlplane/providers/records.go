@@ -44,9 +44,6 @@ type ProviderRecord struct {
 	Forgotten    *bool
 	// When it was removed, so the sweep deletes its tombstone a week on (#3748).
 	ForgottenAt *records.Stamp
-	// The group whose users may see it and start machines from it (#1761, FR-028); nil
-	// for the admins' alone, as every provider made before groups is.
-	Group *string
 	// The machine that carries it (#3398): runs its server and keeps its secrets. Nil for
 	// one made before, which is added again on a machine.
 	Machine *string
@@ -80,7 +77,6 @@ type providerJSON struct {
 	Rev          int            `json:"rev"`
 	Forgotten    *bool          `json:"forgotten,omitempty"`
 	ForgottenAt  *records.Stamp `json:"forgottenAt,omitempty"`
-	Group        *string        `json:"group,omitempty"`
 	Machine      *string        `json:"machine,omitempty"`
 	AddedAt      *records.Stamp `json:"addedAt,omitempty"`
 	// oauth is what a build before #9932 wrote and reads: written beside credential for an
@@ -128,7 +124,7 @@ func (c *Credential) oauth() *OAuthConnection {
 
 func (p ProviderRecord) MarshalJSON() ([]byte, error) { //nolint:gocritic // a value receiver, so that a value encodes as a pointer does
 	j := providerJSON{p.ID, p.Name, p.Kind, p.Commands, p.SecretNames, p.Capabilities, p.Contract, p.Rev, p.Forgotten,
-		p.ForgottenAt, p.Group, p.Machine, p.AddedAt, p.Credential.oauth(), p.Coder, p.AWS, p.Credential}
+		p.ForgottenAt, p.Machine, p.AddedAt, p.Credential.oauth(), p.Coder, p.AWS, p.Credential}
 	if j.SecretNames == nil {
 		j.SecretNames = []string{}
 	}
@@ -150,7 +146,7 @@ func (p *ProviderRecord) UnmarshalJSON(data []byte) error {
 		credential = &Credential{Method: CredentialOAuth, Account: j.OAuth.Account, Team: j.OAuth.Team}
 	}
 	*p = ProviderRecord{j.ID, j.Name, j.Kind, j.Commands, j.SecretNames, j.Capabilities, j.Contract, j.Rev, j.Forgotten,
-		j.ForgottenAt, j.Group, j.Machine, j.AddedAt, credential, j.Coder, j.AWS, extra}
+		j.ForgottenAt, j.Machine, j.AddedAt, credential, j.Coder, j.AWS, extra}
 	return nil
 }
 

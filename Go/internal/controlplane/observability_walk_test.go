@@ -1,22 +1,17 @@
 package controlplane
 
 // The observability walk (#3417): a scratch control plane sends to real tools that
-// Go/internal/controlplane/walk/observability starts in containers. The audit goes to
-// Graylog by syslog over TLS and by HTTP, the report figures to an OpenTelemetry
+// Go/internal/controlplane/walk/observability starts in containers. The report figures go to an OpenTelemetry
 // Collector with Prometheus behind it, and the read API is left up for Grafana's
 // Infinity source to read. It runs only when walk.sh sets AGENTS_WALK_OBSERVABILITY to
-// its folder; the checks of what arrived are walk.sh's. The SIEM's certificate is the
-// walk's own CA's, as a company's SIEM often is, trusted by SSL_CERT_FILE as on a Linux
-// control plane.
+// its folder; the checks of what arrived are walk.sh's.
 
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -24,9 +19,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
-
-// walkBurst is three full batches of the 500 lines a send carries.
-const walkBurst = 1500
 
 func TestWalkObservability(t *testing.T) {
 	folder := os.Getenv("AGENTS_WALK_OBSERVABILITY")
@@ -49,44 +41,6 @@ func TestWalkObservability(t *testing.T) {
 	})
 	_, admin := p.client("Walk window")
 	host := p.host("WALK-MAC")
-
-	token := env("WALK_HTTP_TOKEN", "walk-3417-token")
-	var state wire.AuditSinksState
-	must(t, json.Unmarshal(call(t, admin, "", "audit/setSinks", wire.AuditSinks{Sinks: []wire.AuditSink{
-		{Kind: wire.AuditSinkKindSyslog, Address: env("WALK_SYSLOG", "tls://graylog:6514")},
-		{Kind: wire.AuditSinkKindHttp, Address: env("WALK_HTTP", "https://graylog:8090/raw"), Token: &token},
-	}}), &state))
-	for days := int64(30); days <= 32; days++ {
-		call(t, admin, "", "control/setAuditDays", wire.AuditDays{Days: days})
-	}
-	// Once a second: a device that asks faster is told to wait.
-	sent := func() bool {
-		must(t, json.Unmarshal(call(t, admin, "", "audit/sinks", wire.Empty{}), &state))
-		for _, s := range state.Sinks {
-			if s.Queued > 0 || s.SentAt == nil {
-				return false
-			}
-		}
-		return len(state.Sinks) == 2
-	}
-	for deadline := time.Now().Add(time.Minute); !sent(); time.Sleep(time.Second) {
-		if time.Now().After(deadline) {
-			t.Fatalf("the sinks did not send: %s", mustMarshal(state))
-		}
-	}
-	// A burst, as after a SIEM was down: full batches of sinkBatch lines, each line the size
-	// of a real entry.
-	pad := strings.Repeat("x", 300)
-	for n := range walkBurst {
-		p.s.auditSinks.Add(fmt.Sprintf("v1/events/walk-burst/%d.json", n),
-			[]byte(fmt.Sprintf(`{"method":"walk/burst","n":%d,"pad":%q}`, n, pad)))
-	}
-	for deadline := time.Now().Add(time.Minute); !sent(); time.Sleep(time.Second) {
-		if time.Now().After(deadline) {
-			t.Fatalf("the burst was not sent: %s", mustMarshal(state))
-		}
-	}
-	t.Logf("sinks: %s", mustMarshal(state))
 
 	sendUsage(t, p, host.member.Host,
 		wire.UsageRollupRow{Folder: "walk", Runtime: "claude", Cost: map[string]float64{"USD": 2.5}, InputTokens: 1200,

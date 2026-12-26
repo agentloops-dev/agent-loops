@@ -110,7 +110,7 @@ pull requests on Forgejo".
 
 Each list is in sections: **Needs you** (asked to review it, assigned to you, or your own pull
 request with failed checks, a conflict or changes requested), **Yours**, **Team** and
-**Others**. With a control plane, **Team** is its people and bots, by their Forgejo login
+**Others**. With a control plane, **Team** is its people, by their Forgejo login
 (see [Your Forgejo login](#your-forgejo-login)), and a row shows the name the control plane
 knows them by. With no control plane, **Team** is the repository's collaborators with write
 access or more, and bots. Your own rows say **An agent is on it** when a session on this

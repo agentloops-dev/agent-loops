@@ -34,6 +34,9 @@ const (
 	// store-bounds: kind=document; count=1000; size=8KiB a record; age=32d; applied=on write, refused past the count, the reason and names cut to size, on read and hourly
 	policyRequestsPrefix = "v1/policy/requests/"
 	policyRequestsMost   = 1000
+	// The most a request keeps of a name and of its reason.
+	askNameMost = 200
+	askWhyMost  = 500
 )
 
 // budgetRequestID is the one request a person may have on a day.
@@ -45,8 +48,8 @@ func budgetRequestID(day, user string) string {
 // boundedBudgetRequest is a request's record, within its largest size (#7249): the names are
 // cut, and then the reason until the rest fits, so a request can always be answered.
 func boundedBudgetRequest(r *wire.BudgetRequest) ([]byte, error) {
-	r.UserName, r.DecidedBy = cut(r.UserName, governanceNameMost), cutOptional(r.DecidedBy, governanceNameMost)
-	for most := governanceWhyMost; ; most /= 2 {
+	r.UserName, r.DecidedBy = cut(r.UserName, askNameMost), cutOptional(r.DecidedBy, askNameMost)
+	for most := askWhyMost; ; most /= 2 {
 		r.Why = cutOptional(r.Why, most)
 		data, err := json.Marshal(r)
 		if err != nil {
@@ -134,7 +137,7 @@ func (s *Service) askForMore(ctx context.Context, actor wire.AuditActor, ask wir
 		return wire.BudgetRequest{}, fail(invalidParams, "Too many requests wait for an admin. Try again later.")
 	}
 	r := wire.BudgetRequest{ID: id, User: actor.User, UserName: s.shownPerson(actor.User), Day: day, At: dateOf(now),
-		Why: cutOptional(ask.Why, governanceWhyMost), State: wire.BudgetRequestStateWaiting}
+		Why: cutOptional(ask.Why, askWhyMost), State: wire.BudgetRequestStateWaiting}
 	data, err := boundedBudgetRequest(&r)
 	if err != nil {
 		return wire.BudgetRequest{}, err
@@ -189,8 +192,8 @@ func (s *Service) askForMoreOf(ctx context.Context, actor wire.AuditActor, ask w
 	_, until := budgetPeriod(&b, now)
 	untilDate := wire.DateOf(until)
 	r := wire.BudgetRequest{ID: id, User: actor.User, UserName: s.shownPerson(actor.User), Day: day, At: dateOf(now),
-		Why: cutOptional(ask.Why, governanceWhyMost), State: wire.BudgetRequestStateWaiting,
-		Budget: optional(b.ID), BudgetName: optional(cut(s.budgetName(&b, centres), governanceNameMost)), Currency: optional(b.Currency),
+		Why: cutOptional(ask.Why, askWhyMost), State: wire.BudgetRequestStateWaiting,
+		Budget: optional(b.ID), BudgetName: optional(cut(s.budgetName(&b, centres), askNameMost)), Currency: optional(b.Currency),
 		Amount: optional(amount), Until: &untilDate}
 	data, err := boundedBudgetRequest(&r)
 	if err != nil {

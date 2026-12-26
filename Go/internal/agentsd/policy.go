@@ -1186,25 +1186,11 @@ func endOfUTCDay(t time.Time) time.Time {
 	return time.Date(y, m, dd+1, 0, 0, 0, 0, time.UTC)
 }
 
-// personCapped is the control plane saying this machine's person is at a budget, across
-// their machines (FR-017), until when.
-func (d *Daemon) personCapped(at time.Time) (time.Time, bool) {
-	u := d.user()
-	if u == nil || u.Kind == kindBot || u.CapReachedUntil == nil {
-		return time.Time{}, false
-	}
-	until := u.CapReachedUntil.Time()
-	return until, at.Before(until)
-}
-
 // dayBudgetRefusal is why no new turn starts today for the organisation's budget, or nil.
 func (d *Daemon) dayBudgetRefusal() error {
 	p := d.orgPolicy()
 	if p == nil || p.Budgets == nil {
 		return nil
-	}
-	if until, capped := d.personCapped(nowFunc()); capped {
-		return policyRefusal("budget", "budgets", "You have used today's budget, set by your organisation, on your machines. It starts again at 00:00 UTC.", &until, orgLayerRef(p))
 	}
 	b := d.orgBudgets(p)
 	if b == nil {

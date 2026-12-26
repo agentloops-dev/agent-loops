@@ -269,10 +269,6 @@ func TestGlobsCouldHoldOnlyTheFoldersTheyReach(t *testing.T) {
 func TestAFileEventStaysOnItsMachine(t *testing.T) {
 	t.Parallel()
 
-	e := wire.Event{Name: "file.added"}
-	if scopeOf(&fireRequest{event: &e}) != scopeMachine {
-		t.Fatal("file.added left its machine")
-	}
 	if g, ok := eventGroup("file.removed"); !ok || g != wire.EventGroupDropbox {
 		t.Fatal(g)
 	}

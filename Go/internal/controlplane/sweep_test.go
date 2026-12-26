@@ -173,9 +173,8 @@ func TestTheSweepRemovesRemovedProjects(t *testing.T) {
 	}
 }
 
-// #3126: a removed group goes a week on, as a project does; a removed person goes once
-// every code they made has run out, or 90 days on when a sign-in of theirs is refused (#6756).
-func TestTheSweepRemovesRemovedGroupsAndPeople(t *testing.T) {
+// #3126: a removed person goes once every code they made has run out, or 90 days on when a sign-in of theirs is refused (#6756).
+func TestTheSweepRemovesRemovedPeople(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	s := store.NewMemory()
@@ -184,20 +183,6 @@ func TestTheSweepRemovesRemovedGroupsAndPeople(t *testing.T) {
 		t.Fatal(err)
 	}
 	yes, now := true, records.Now()
-	for _, id := range []string{"g-live", "g-gone"} {
-		if _, err := rs.ChangeGroup(ctx, id, func(*records.Group) (*records.Group, error) {
-			return &records.Group{ID: id, Name: id}, nil
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := rs.ChangeGroup(ctx, "g-gone", func(g *records.Group) (*records.Group, error) {
-		next := *g
-		next.Removed, next.RemovedAt = &yes, &now
-		return &next, nil
-	}); err != nil {
-		t.Fatal(err)
-	}
 	must(t, rs.ChangePeople(ctx, func(map[string]records.Person) ([]records.Person, error) {
 		return []records.Person{
 			{ID: "u-live", Name: "Live"},
@@ -210,12 +195,9 @@ func TestTheSweepRemovesRemovedGroupsAndPeople(t *testing.T) {
 	if report, err := sweep(ctx, rs, at, mostPerSweep, nil); err != nil || report.tombstones != 0 {
 		t.Fatalf("%+v %v", report, err)
 	}
-	// A week on, the group goes; the person's invite could still be spent.
-	if report, err := sweep(ctx, rs, at.Add(8*24*time.Hour), mostPerSweep, nil); err != nil || report.tombstones != 1 {
+	// A week on, the person's invite could still be spent.
+	if report, err := sweep(ctx, rs, at.Add(8*24*time.Hour), mostPerSweep, nil); err != nil || report.tombstones != 0 {
 		t.Fatalf("%+v %v", report, err)
-	}
-	if o, _ := s.Get(ctx, records.GroupKey("g-gone")); o != nil {
-		t.Fatal("the removed group stayed")
 	}
 	if report, err := sweep(ctx, rs, at.Add(15*24*time.Hour), mostPerSweep, nil); err != nil || report.tombstones != 1 {
 		t.Fatalf("%+v %v", report, err)
@@ -239,7 +221,7 @@ func TestTheSweepRemovesRemovedGroupsAndPeople(t *testing.T) {
 	if o, _ := s.Get(ctx, joinCutoffKey("google")); o == nil {
 		t.Fatal("no cutoff was kept")
 	}
-	if rs.Group("g-live") == nil || rs.Person("u-live") == nil {
+	if rs.Person("u-live") == nil {
 		t.Fatal("the live ones went")
 	}
 }

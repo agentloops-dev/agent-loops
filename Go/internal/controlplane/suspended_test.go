@@ -47,7 +47,6 @@ func TestASuspendedPersonsMachineGetsNoRouteAndStartsNothing(t *testing.T) {
 	}
 
 	said := map[string]any{
-		"workflows/trigger":  wire.TeamTrigger{Workflow: "app/review", Trigger: "schedule:x", RunsOn: []string{"linux"}},
 		"links/check":        wire.ChannelSender{},
 		"backups/upload":     map[string]any{},
 		"backups/commit":     map[string]any{},
@@ -69,8 +68,4 @@ func TestASuspendedPersonsMachineGetsNoRouteAndStartsNothing(t *testing.T) {
 	// The suspension ends: the route comes back.
 	p.s.unsuspend(ctx, sam.id, "acme-okta", wire.AuditActor{User: "scim:acme-okta"})
 	p.waitFor(func() bool { return told.route(host, "org-openai") != nil }, "Sam's machine told the route again")
-	raw, _ := json.Marshal(wire.TeamTrigger{Workflow: "app/lint", Trigger: "schedule:y", RunsOn: []string{"linux"}})
-	if _, err := p.s.methods.HostSaid(host, "workflows/trigger", raw); err != nil {
-		t.Fatal(err)
-	}
 }

@@ -33,7 +33,7 @@ func TestConsoleFleetIsEveryMachineForAnAdmin(t *testing.T) {
 	owners := map[wire.MachineRef]string{}
 	for _, m := range board.Machines {
 		owners[m.Host.ID] = m.OwnerName
-		if m.Bot || m.Host.State == "" {
+		if m.Host.State == "" {
 			t.Fatalf("%+v", m)
 		}
 	}
@@ -207,54 +207,7 @@ func TestConsoleMethodsAreAdminsOnly(t *testing.T) {
 	}
 }
 
-// Console ▸ Team Workflows (#1804, M6): each bot with its group, its machines, the
-// workflows it ran this week and the agents running on its machines, by id only.
-func TestConsoleTeamWorkflowsIsEachBotsRuns(t *testing.T) {
-	t.Parallel()
-	p := startPlaneWith(t, store.NewMemory(), controllink.NewPrivateKey(), func(c *Config) { c.ProviderHome = t.TempDir() })
-	_, admin := p.client("Alex's Mac")
-	sam := p.invite(admin, "Sam", wire.UserRoleMember)
-	var platform wire.Group
-	must(t, json.Unmarshal(call(t, admin, "", "groups/set", wire.GroupSet{Name: "Platform", Members: []string{sam.id}}), &platform))
-	var made wire.BotMade
-	must(t, json.Unmarshal(call(t, admin, "", "bots/make", wire.BotMake{Name: "review-bot", Group: platform.ID}), &made))
-	box := p.botMachine(admin, made.User, "MACHINE-B1")
-	host := box.member.Host
-
-	now := time.Now()
-	for _, trigger := range []string{"pr.opened 1", "pr.opened 2"} {
-		if _, err := p.s.claimRun(context.Background(), host, wire.WorkflowClaim{Workflow: "review", Trigger: trigger}, now); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := p.s.claimRun(context.Background(), host, wire.WorkflowClaim{Workflow: "deps", Trigger: "schedule"}, now); err != nil {
-		t.Fatal(err)
-	}
-	p.s.copies.take(host, "agents/list", `{"result":[{"id":"A1","state":"running","title":"secret words","startedByWorkflow":"review","createdAt":800000000},{"id":"A2","state":"finished"}]}`)
-
-	var board wire.TeamWorkflows
-	raw := call(t, admin, "", "console/teamWorkflows", map[string]any{})
-	must(t, json.Unmarshal(raw, &board))
-	if len(board.Bots) != 1 {
-		t.Fatalf("%s", raw)
-	}
-	bot := board.Bots[0]
-	if bot.Name != "review-bot" || deref(bot.GroupName) != "Platform" || bot.Machines != 1 || bot.Capped {
-		t.Fatalf("%+v", bot)
-	}
-	if len(bot.Workflows) != 2 || bot.Workflows[0].Workflow != "review" || bot.Workflows[0].Runs != 2 || bot.Workflows[1].Runs != 1 {
-		t.Fatalf("%+v", bot.Workflows)
-	}
-	if len(bot.Live) != 1 || bot.Live[0].Agent != "A1" || deref(bot.Live[0].Workflow) != "review" || !strings.HasSuffix(bot.Live[0].HostName, "MACHINE-B1") {
-		t.Fatalf("%+v", bot.Live)
-	}
-	if strings.Contains(string(raw), "secret words") {
-		t.Fatal("a title left the machine's list")
-	}
-}
-
-// Console ▸ Live Now (#2019, M9): every agent running now on every machine, a person's and a
-// bot's, with its owner, runtime, state and cost so far, the most costly first; no title.
+// Console ▸ Live Now (#2019, M9): every agent running now on every machine, with its owner, runtime, state and cost so far, the most costly first; no title.
 // console/stopAgent reaches any machine for an admin, and no member.
 func TestConsoleLiveIsEveryRunningAgent(t *testing.T) {
 	t.Parallel()
@@ -277,7 +230,7 @@ func TestConsoleLiveIsEveryRunningAgent(t *testing.T) {
 		t.Fatalf("%s", raw)
 	}
 	b1, a1, b2 := board.Agents[0], board.Agents[1], board.Agents[2]
-	if b1.OwnerName != "Bea" || b1.State != "waitingOnUser" || b1.Runtime != "codex" || b1.HeardAt == nil || b1.Bot {
+	if b1.OwnerName != "Bea" || b1.State != "waitingOnUser" || b1.Runtime != "codex" || b1.HeardAt == nil {
 		t.Fatalf("%+v", b1)
 	}
 	if a1.OwnerName != "Local owner" || a1.CostToDate["USD"] != 0.5 || a1.Since == nil {

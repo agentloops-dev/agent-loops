@@ -163,10 +163,6 @@ type Hooks struct {
 	TestedImage func(person, provider, region, chosen string) (image, catalog, reason string)
 	// IsAdmin says a user is an admin (#1761). Nil: everyone is.
 	IsAdmin func(user string) bool
-	// InGroup says a user is in a group (#1761). Nil: everyone is.
-	InGroup func(user, group string) bool
-	// GroupName is a group's name, for a refusal; "" for none.
-	GroupName func(group string) string
 	// Suspended says a person's org provider suspended them (#1002, D13): their machines
 	// are not started, by hand, for use or for a schedule. Nil: nobody is.
 	Suspended func(person string) bool
@@ -1211,7 +1207,7 @@ func (p *Providers) summary(r *ProviderRecord, l *listed, workspaces []MachineIn
 	}
 	s := ProviderSummary{ID: wire.ProviderID(r.ID), Name: r.Name, Kind: r.Kind, Secrets: secrets, Capabilities: caps,
 		Contract: int64(r.Contract), Preset: optional(r.preset()), Workspaces: workspaces,
-		Current: l.current, Problem: optional(l.problem), Group: r.Group, Oauth: summaryOAuth(r, l),
+		Current: l.current, Problem: optional(l.problem), Oauth: summaryOAuth(r, l),
 		Coder: p.summaryCoder(r, l), Aws: p.summaryAWS(r, l), Credential: summaryCredential(r, l)}
 	if machine := deref(r.Machine); machine != "" {
 		s.Machine = optional(wire.MachineRef(machine))
@@ -1325,7 +1321,6 @@ func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Cal
 	record.Rev = 1
 	if heldBefore != nil {
 		record.Rev = heldBefore.Rev + 1
-		record.Group = heldBefore.Group
 		record.AddedAt = heldBefore.AddedAt
 	} else {
 		record.AddedAt = new(records.Now())

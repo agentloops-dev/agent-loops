@@ -48,7 +48,7 @@ built:
   archived, on another machine (see [Data and retention](data-and-retention.md#export-and-import)).
 
 - **A tamper-evident audit:** a hash chain on the audit's entries, a seal for each day,
-  `agents-control audit verify`, and syslog and HTTP sinks (see
+  and `agents-control audit verify` (see
   [Security overview](security-overview.md#who-did-what)).
 
 The organisation policy (T5, #998) and org keys and model gateways (T6, #999) are built

@@ -146,7 +146,7 @@ func (d *Daemon) brief(a *wire.Agent) string {
 	parts := []string{d.namingBrief(a), leasesWithDeclared(d.declaredResources()), eventsBriefFor(a.RuntimeID),
 		endingBrief(a.RuntimeID), liveDocumentBrief, escalationBrief(a.RuntimeID),
 		workflowsBrief(a.RuntimeID), helpersBrief, sessionsBrief, memoryBriefFor(a),
-		toolsBrief(d.offersBrowser(), d.offersDriveScreen(), d.isBot(), d.hasGitHub())}
+		toolsBrief(d.offersBrowser(), d.offersDriveScreen(), d.hasGitHub())}
 	if isLead(a) {
 		parts = append(parts, "Lead this epic. Follow the project's lead skill when it is available.")
 	}
@@ -336,9 +336,8 @@ func memoryBriefFor(a *wire.Agent) string {
 // toolsBrief names the rest of the app's tools, each with when to use it (#3608). Claude
 // defers MCP tools, so a tool no paragraph names is one it does not know it has; and a
 // folder's AGENTS.md and skills reach only that folder. The browser and drive_screen are
-// named only where this host lists them, as tools/list does; hand_to_person not on a bot's
-// machine, where nobody answers it. The CI tools (#3706) and make_public_repository (#4921) apply only where GitHub is connected.
-func toolsBrief(browser, screen, bot, github bool) string {
+// named only where this host lists them, as tools/list does. The CI tools (#3706) and make_public_repository (#4921) apply only where GitHub is connected.
+func toolsBrief(browser, screen, github bool) string {
 	lines := []string{
 		"- notify: tell me that something happened, when you have no question for me.",
 		"- set_session_refs: add or remove work refs for this session. Use each item's full forge identity.",
@@ -371,9 +370,7 @@ func toolsBrief(browser, screen, bot, github bool) string {
 			"- capture_secret: save a value the page shows once (an app password, an API token) as one of my secrets. Never read it with browser_snapshot first.",
 			"- browser_passkey: a software passkey, kept as one of my secrets, for a site that takes only a passkey or asks for one to confirm access. "+
 				"Call it before you open the page. Use a password and TOTP where the site takes them.")
-		if !bot {
-			lines = append(lines, "- "+handToPersonName+": give me one step on the page that only I can do, such as a CAPTCHA or a sign-in.")
-		}
+		lines = append(lines, "- "+handToPersonName+": give me one step on the page that only I can do, such as a CAPTCHA or a sign-in.")
 	}
 	if screen {
 		lines = append(lines, "- drive_screen: use an app on this Mac that no other tool reaches. It takes the screen lease itself.")
@@ -423,7 +420,7 @@ func grokRules() string {
 	var cards []string
 	// Written once, for every host (#3004): never claims drive_screen, since whether this
 	// one host has agents-drive beside it is not known here.
-	for _, raw := range offeredTools(runtimeCanMove("grok"), false, false) {
+	for _, raw := range offeredTools(runtimeCanMove("grok"), false) {
 		var t map[string]any
 		if json.Unmarshal(raw, &t) != nil {
 			continue

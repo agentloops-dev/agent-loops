@@ -113,7 +113,7 @@ Use this in an incident, for example a leaked key or a runaway cost.
 3. Confirm.
 
 Every online machine stops each running turn, refuses new agents and prompts, and pauses
-every workflow. Machines of bots stop too. Agents and their conversations are kept. Every
+every workflow. Agents and their conversations are kept. Every
 client shows a red strip at the top: "Your organisation has stopped all agent work.", with
 who stopped it. The prompt field says why it cannot send.
 

@@ -118,13 +118,13 @@ func (c *clientRates) allow(client string, n int, method string) bool {
 // costly is a method that reads much of the store, or starts work outside it.
 func costly(method string) bool {
 	if strings.HasPrefix(method, "reports/") || strings.HasPrefix(method, "audit/") || strings.HasPrefix(method, "console/") ||
-		strings.HasPrefix(method, "governance/") || strings.HasPrefix(method, "readApi/") {
+		strings.HasPrefix(method, "readApi/") {
 		return true
 	}
 	switch method {
 	case "usage/rollup", "projects/joined", "projects/list", "projects/sessions", "docs/listAll", "messages/conversationsAll",
 		"forge/listAll", "forge/boardsAll", "lineage/forecastAll", "events/listAll", "connections/listAll", "machines/install", "machines/detect", "machines/sshHosts", "machines/update", "machines/startEnroll",
-		"clients/startPairing", "devices/startPairing", "bots/make", "control/eligible", "control/move", "control/rotate", "links/check":
+		"clients/startPairing", "devices/startPairing", "control/eligible", "control/move", "control/rotate", "links/check":
 		return true
 	}
 	return false

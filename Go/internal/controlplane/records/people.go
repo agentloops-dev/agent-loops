@@ -53,9 +53,6 @@ type Person struct {
 	Kind    string
 	Role    string
 	SignIns []SignIn
-	// A bot's group and spend caps (#1761); none for a person.
-	Group string
-	Caps  *Caps
 	// What an org provider's SCIM says of the person (#1002, FR-015); nil for one SCIM did
 	// not make. Provisioned until their first sign-in links a SignIn.
 	SCIM        *PersonSCIM
@@ -140,19 +137,12 @@ type LastName struct {
 	Until    Stamp  `json:"until"`
 }
 
-// Caps are a bot's or a group's spend caps (#1761, FR-033): none is no cap.
-type Caps struct {
-	DailyUSD *float64 `json:"dailyUSD,omitempty"`
-}
-
 type personJSON struct {
 	ID               string      `json:"id"`
 	Name             string      `json:"name"`
 	Kind             string      `json:"kind,omitempty"`
 	Role             string      `json:"role,omitempty"`
 	SignIns          []SignIn    `json:"signIns,omitempty"`
-	Group            string      `json:"group,omitempty"`
-	Caps             *Caps       `json:"caps,omitempty"`
 	SCIM             *PersonSCIM `json:"scim,omitempty"`
 	Provisioned      bool        `json:"provisioned,omitempty"`
 	Suspended        *Suspension `json:"suspended,omitempty"`
@@ -172,7 +162,7 @@ type personJSON struct {
 }
 
 func (p Person) MarshalJSON() ([]byte, error) { //nolint:gocritic // hugeParam: a value receiver marshals values too
-	return encodeKeeping(personJSON{p.ID, p.Name, p.Kind, p.Role, p.SignIns, p.Group, p.Caps, p.SCIM, p.Provisioned, p.Suspended,
+	return encodeKeeping(personJSON{p.ID, p.Name, p.Kind, p.Role, p.SignIns, p.SCIM, p.Provisioned, p.Suspended,
 		p.RoleFrom, p.RoleByHand, p.LastNames, p.Rev, p.Removed, p.RemovedAt, p.GitHubLogin, p.GitLabLogin, p.LinearLogin,
 		p.JiraLogin, p.ForgejoLogin, p.BitbucketLogin, p.AzureDevOpsLogin}, p.Extra)
 }
@@ -183,7 +173,7 @@ func (p *Person) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
-	*p = Person{j.ID, j.Name, j.Kind, j.Role, j.SignIns, j.Group, j.Caps, j.SCIM, j.Provisioned, j.Suspended, j.RoleFrom,
+	*p = Person{j.ID, j.Name, j.Kind, j.Role, j.SignIns, j.SCIM, j.Provisioned, j.Suspended, j.RoleFrom,
 		j.RoleByHand, j.LastNames, j.Rev, j.Removed, j.RemovedAt, j.GitHubLogin, j.GitLabLogin, j.LinearLogin,
 		j.JiraLogin, j.ForgejoLogin, j.BitbucketLogin, j.AzureDevOpsLogin, extra}
 	return nil

@@ -1,7 +1,7 @@
 package controlplane
 
 // #3748: what the store kept for ever goes, and what had no count has one: expired clients
-// and machines, providers' tombstones, approvals of people and groups that are gone,
+// and machines, providers' tombstones,
 // probes and move marks, codes and started sign-ins.
 
 import (
@@ -155,46 +155,6 @@ func TestTheSweepRemovesStrayProbesAndMarks(t *testing.T) {
 	}
 	if len(events.strays) != 1 {
 		t.Fatalf("the sweep remembers more than what is there: %v", events.strays)
-	}
-}
-
-// An approval of a removed person or group, or of one with no record, goes; one of a
-// live person or group, and the local owner's, stays.
-func TestTheSweepRemovesApprovalsOfPeopleAndGroupsThatAreGone(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	rs := p.s.records
-	yes, now := true, records.Now()
-	if _, err := rs.ChangeGroup(ctx, "g-live", func(*records.Group) (*records.Group, error) { return &records.Group{ID: "g-live", Name: "Live"}, nil }); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := rs.ChangeGroup(ctx, "g-gone", func(*records.Group) (*records.Group, error) {
-		return &records.Group{ID: "g-gone", Name: "Gone", Removed: &yes, RemovedAt: &now}, nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	must(t, rs.ChangePeople(ctx, func(map[string]records.Person) ([]records.Person, error) {
-		return []records.Person{{ID: "u-live", Name: "Live"}, {ID: "u-gone", Name: "Gone", Removed: &yes, RemovedAt: &now}}, nil
-	}))
-	approve := func(group, user string) string {
-		a := wire.CatalogApproval{Kind: wire.CatalogKindMCP, Name: "server", Group: optional(group), User: optional(user), By: "admin"}
-		if err := p.s.keepApproval(ctx, &a); err != nil {
-			t.Fatal(err)
-		}
-		return governanceApprovalKey(a.Kind, a.Name, group, user)
-	}
-	want := map[string]bool{
-		approve("g-live", ""): true, approve("", "u-live"): true, approve("", p.s.localOwner()): true,
-		approve("g-gone", ""): false, approve("", "u-gone"): false, approve("g-never", ""): false, approve("", "u-never"): false,
-	}
-	if err := p.s.sweepApprovals(ctx); err != nil {
-		t.Fatal(err)
-	}
-	for key, kept := range want {
-		if o, _ := p.s.cfg.Store.Get(ctx, key); (o != nil) != kept {
-			t.Errorf("%s: kept %v, want %v", key, o != nil, kept)
-		}
 	}
 }
 

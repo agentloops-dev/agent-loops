@@ -188,8 +188,7 @@ func TestOktaAndEntraRequestSetsPlay(t *testing.T) {
 	if storeHolds(t, p.store, "never-kept-1") || storeHolds(t, p.store, "never-kept-2") {
 		t.Fatal("the store holds a SCIM password")
 	}
-	// The steps from Okta's reference that the walk did not send, on a plane of their own:
-	// they count the groups.
+	// The steps from Okta's reference that the walk did not send, on a plane of their own.
 	docs, _, _, docsToken, docsBase := scimPlane(t, wire.OrgProviderJoinScim)
 	play(t, docsBase, docsToken, "scim/testdata/okta-docs.json")
 	if storeHolds(t, docs.store, "never-kept-1") {
@@ -505,59 +504,16 @@ func TestSCIMSuspensionOnTwoCopies(t *testing.T) {
 	call(t, owner, "", "control/status", nil)
 }
 
-// T018, FR-019 to FR-021: groups with members, PATCH add and remove, another provider's
-// member refused, Gives the admin role, managedByProvider, the last admin kept.
-func TestSCIMGroupsGiveRoles(t *testing.T) {
+// #10655: there are no groups. A provider that reads them is told none, and one that pushes
+// one is told this control plane keeps none.
+func TestSCIMKeepsNoGroups(t *testing.T) {
 	t.Parallel()
-	p, owner, _, token, base := scimPlane(t, wire.OrgProviderJoinScim)
-	_, raj := scimDo(t, base, token, "POST", "/Users", newUser("raj@acme.test", "00u-raj"))
-	rajID := raj["id"].(string)
-	status, g := scimDo(t, base, token, "POST", "/Groups", map[string]any{"displayName": "Agents Admins", "members": []any{}})
-	if status != 201 {
-		t.Fatal(status, g)
-	}
-	gid := g["id"].(string)
-	if status, _ := scimDo(t, base, token, "POST", "/Groups", map[string]any{"displayName": "agents admins"}); status != 409 {
-		t.Fatal(status)
-	}
-	// Bots and the owner are not this provider's users.
-	if status, out := scimDo(t, base, token, "PATCH", "/Groups/"+gid, patchOp(map[string]any{"op": "add", "path": "members",
-		"value": []any{map[string]any{"value": p.s.localOwner()}}})); status != 400 || out["scimType"] != "invalidValue" {
+	_, _, _, token, base := scimPlane(t, wire.OrgProviderJoinScim)
+	if status, out := scimDo(t, base, token, "GET", "/Groups?startIndex=1&count=100", nil); status != 200 || toFloat(out["totalResults"]) != 0 {
 		t.Fatal(status, out)
 	}
-	// An admin cannot change a SCIM group's members, or remove it.
-	var groups wire.GroupList
-	must(t, json.Unmarshal(call(t, owner, "", "groups/list", nil), &groups))
-	if len(groups.Groups) != 1 || groups.Groups[0].Source == nil || groups.Groups[0].Source.Scim != "acme-okta" {
-		t.Fatalf("%+v", groups)
-	}
-	if e := callError(t, owner, "", "groups/set", wire.GroupSet{ID: &gid, Name: "Agents Admins", Members: []string{p.s.localOwner()}}); !strings.Contains(e, "provider") {
-		t.Fatal(e)
-	}
-	if e := callError(t, owner, "", "groups/remove", wire.GroupRequest{ID: gid}); !strings.Contains(e, "provider") {
-		t.Fatal(e)
-	}
-	call(t, owner, "", "groups/setRole", wire.GroupRoleSet{Group: gid, Role: new("admin")})
-	scimDo(t, base, token, "PATCH", "/Groups/"+gid, patchOp(map[string]any{"op": "add", "path": "members", "value": []any{map[string]any{"value": rajID}}}))
-	p.waitFor(func() bool { q := p.s.records.Person(rajID); return q.IsAdmin() && len(q.RoleFrom) == 1 }, "Raj an admin by the group")
-	if e := callError(t, owner, "", "people/setRole", wire.PersonRoleRequest{User: rajID, Role: wire.UserRoleMember}); !strings.Contains(e, "organisation's groups") {
-		t.Fatal(e)
-	}
-	// Out of the group: a member again.
-	scimDo(t, base, token, "PATCH", "/Groups/"+gid, patchOp(map[string]any{"op": "remove", "path": "members[value eq \"" + rajID + "\"]"}))
-	p.waitFor(func() bool { q := p.s.records.Person(rajID); return !q.IsAdmin() && len(q.RoleFrom) == 0 }, "Raj a member again")
-	// Raj is the only admin: the owner made a member. Taking Raj out keeps him an admin.
-	scimDo(t, base, token, "PATCH", "/Groups/"+gid, patchOp(map[string]any{"op": "add", "path": "members", "value": []any{map[string]any{"value": rajID}}}))
-	p.waitFor(func() bool { return p.s.records.Person(rajID).IsAdmin() }, "Raj an admin again")
-	call(t, owner, "", "people/setRole", wire.PersonRoleRequest{User: p.s.localOwner(), Role: wire.UserRoleMember})
-	if status, _ := scimDo(t, base, token, "PATCH", "/Groups/"+gid, patchOp(map[string]any{"op": "replace", "path": "members", "value": []any{}})); status != 200 {
-		t.Fatal(status)
-	}
-	if q := p.s.records.Person(rajID); !q.IsAdmin() {
-		t.Fatal("the last admin was taken away")
-	}
-	if g := p.s.records.Group(gid); len(g.Members) != 0 {
-		t.Fatal("the group did not change")
+	if status, out := scimDo(t, base, token, "POST", "/Groups", map[string]any{"displayName": "Agents Admins", "members": []any{}}); status != 501 {
+		t.Fatal(status, out)
 	}
 }
 
@@ -618,28 +574,27 @@ func (failing) RoundTrip(*http.Request) (*http.Response, error) { return nil, io
 //
 // A time measured under -race on a shared runner measures the runner (#5911). So each
 // run holds what does not change with load: the store work of 200 requests (the calls,
-// the records read and written, and their bytes) is no more at 1,000 users and 500 groups
-// than at 100 users and 10 groups. The 200 ms is held only in a perf run
+// the records read and written, and their bytes) is no more at 1,000 users than at 100. The 200 ms is held only in a perf run
 // (AGENTS_RUN_PERF=1, no -race), as scripts/perf-tests.sh runs it.
 func TestSCIMAtSize(t *testing.T) {
 	// Not parallel (#2512): a perf run holds a wall-clock limit, which other tests running beside it would make flaky.
 	if testing.Short() {
 		t.Skip("1,000 users")
 	}
-	small, smallKeys, _ := scimRequestCosts(t, 100, 10)
-	large, largeKeys, took := scimRequestCosts(t, 1000, 500)
-	t.Logf("store work of 200 requests: %+v at 100 users and 10 groups, %+v at 1,000 and 500", small, large)
+	small, smallKeys, _ := scimRequestCosts(t, 100)
+	large, largeKeys, took := scimRequestCosts(t, 1000)
+	t.Logf("store work of 200 requests: %+v at 100 users, %+v at 1,000", small, large)
 	// The same records, read and written: only their stamps can differ by a byte or two.
 	slack := func(n int64) int64 { return n + n/50 + 256 }
 	if large.Calls > small.Calls || large.Reads > small.Reads || large.Writes > small.Writes ||
 		large.ReadBytes > slack(small.ReadBytes) || large.WriteBytes > slack(small.WriteBytes) {
-		t.Errorf("the store work grows with the directory: %+v at 100 users and 10 groups, %+v at 1,000 and 500", small, large)
+		t.Errorf("the store work grows with the directory: %+v at 100 users, %+v at 1,000", small, large)
 		// Which writes: by the folder of their key, as the record's ids differ (#7347).
-		t.Errorf("writes by folder: %v at 100 users and 10 groups, %v at 1,000 and 500", smallKeys, largeKeys)
+		t.Errorf("writes by folder: %v at 100 users, %v at 1,000", smallKeys, largeKeys)
 	}
 	sort.Slice(took, func(i, j int) bool { return took[i] < took[j] })
 	p95 := took[len(took)*95/100]
-	t.Logf("p95 %v at 1,000 users and 500 groups (budget 200ms, held only with AGENTS_RUN_PERF=1 and no -race)", p95)
+	t.Logf("p95 %v at 1,000 users (budget 200ms, held only with AGENTS_RUN_PERF=1 and no -race)", p95)
 	if os.Getenv("AGENTS_RUN_PERF") == "1" && !raceEnabled && p95 > 200*time.Millisecond {
 		t.Fatalf("p95 %v is over 200ms", p95)
 	}
@@ -740,12 +695,12 @@ func (c storeCost) minus(o storeCost) storeCost {
 // scimRequestCosts seeds users and groups (ten members each), makes 200 SCIM requests of
 // four kinds, and returns their store work, once the work they leave to goroutines (the
 // audit entries, the token's last use) is done, and the time each request took.
-func scimRequestCosts(t *testing.T, users, groups int) (storeCost, map[string]int, []time.Duration) {
+func scimRequestCosts(t *testing.T, users int) (storeCost, map[string]int, []time.Duration) {
 	t.Helper()
 	st := &costStore{Store: store.NewMemory()}
 	prov := signintest.NewProvider(t, "RS256", "")
-	// No backstop read in the window (the records and the tunnels every 15 s, the audit sinks
-	// every 30 s, the SCIM token after 10 s): their calls are the clock's, not the requests',
+	// No backstop read in the window (the records and the tunnels every 15 s, the SCIM token
+	// after 10 s): their calls are the clock's, not the requests',
 	// and a slower run would make more of them (#6004).
 	p, _, owner, _ := orgPlaneWith(t, st, prov, nil, func(c *Config) { c.BackstopEvery = time.Hour })
 	addOrg(t, owner, prov, wire.OrgProviderJoinScim)
@@ -768,16 +723,6 @@ func scimRequestCosts(t *testing.T, users, groups int) (storeCost, map[string]in
 			t.Fatal(err)
 		}
 		ids = append(ids, id)
-	}
-	for i := range groups {
-		id := records.NewPersonID()
-		members := ids[i*10%users : i*10%users+10]
-		if _, err := p.s.records.ChangeGroup(ctx, id, func(*records.Group) (*records.Group, error) {
-			return &records.Group{ID: id, Name: "Group " + strconv.Itoa(i), Members: members,
-				Source: &records.GroupSource{SCIM: "acme-okta", DisplayName: "Group " + strconv.Itoa(i)}}, nil
-		}); err != nil {
-			t.Fatal(err)
-		}
 	}
 	settle(t, st, st.now().Events)
 	// The first SCIM request writes the token's last use in the background. Complete that
@@ -804,7 +749,7 @@ func scimRequestCosts(t *testing.T, users, groups int) (storeCost, map[string]in
 		case 1:
 			status, _ = scimDo(t, base, token, "GET", "/Users?startIndex="+strconv.Itoa(i*20%users+1)+"&count=100", nil)
 		case 2:
-			status, _ = scimDo(t, base, token, "GET", "/Groups?excludedAttributes=members&filter="+urlEscape(`displayName eq "Group `+strconv.Itoa(i%groups)+`"`), nil)
+			status, _ = scimDo(t, base, token, "GET", "/Users?filter="+urlEscape(`externalId eq "00u-`+strconv.Itoa(i*20%users)+`"`), nil)
 		case 3:
 			// The same 50 people at each size, so the records written are the same.
 			status, _ = scimDo(t, base, token, "PATCH", "/Users/"+ids[i%100], patchOp(map[string]any{"op": "replace", "path": "displayName", "value": "Renamed " + strconv.Itoa(i)}))
@@ -839,7 +784,7 @@ func settle(t *testing.T, st *costStore, events int64) {
 	t.Fatalf("the store did not settle in 30s: %+v, want %d audit entries", last, events)
 }
 
-// #2424: a sync sends every user and group again, mostly as they were. A write that
+// #2424: a sync sends every user again, mostly as they were. A write that
 // changes nothing keeps nothing and tells nobody; one that changes something tells once.
 func TestSCIMNoOpWritesTellNobody(t *testing.T) {
 	t.Parallel()
@@ -847,9 +792,6 @@ func TestSCIMNoOpWritesTellNobody(t *testing.T) {
 	raj := newUser("raj@acme.test", "00u-raj")
 	_, made := scimDo(t, base, token, "POST", "/Users", raj)
 	rajID := made["id"].(string)
-	group := map[string]any{"displayName": "Engineers", "members": []any{map[string]any{"value": rajID}}}
-	_, g := scimDo(t, base, token, "POST", "/Groups", group)
-	gid := g["id"].(string)
 	told := func(method string) int {
 		n := 0
 		settle := time.After(500 * time.Millisecond)
@@ -865,17 +807,14 @@ func TestSCIMNoOpWritesTellNobody(t *testing.T) {
 		}
 	}
 	told("")
-	personRev, groupRev := p.s.records.Person(rajID).Rev, p.s.records.Group(gid).Rev
+	personRev := p.s.records.Person(rajID).Rev
 	if status, out := scimDo(t, base, token, "PUT", "/Users/"+rajID, raj); status != 200 || out["id"] != rajID {
 		t.Fatal(status, out)
 	}
-	if status, out := scimDo(t, base, token, "PUT", "/Groups/"+gid, group); status != 200 || out["id"] != gid {
-		t.Fatal(status, out)
-	}
-	if n := told("control/peopleChanged") + told("control/groupsChanged"); n != 0 {
+	if n := told("control/peopleChanged"); n != 0 {
 		t.Fatalf("a write that changed nothing told %d times", n)
 	}
-	if p.s.records.Person(rajID).Rev != personRev || p.s.records.Group(gid).Rev != groupRev {
+	if p.s.records.Person(rajID).Rev != personRev {
 		t.Fatal("a write that changed nothing was kept")
 	}
 	raj["displayName"] = "Raj K"
@@ -884,13 +823,6 @@ func TestSCIMNoOpWritesTellNobody(t *testing.T) {
 	}
 	if n := told("control/peopleChanged"); n != 1 {
 		t.Fatalf("a changed user told %d times", n)
-	}
-	group["displayName"] = "Engineering"
-	if status, _ := scimDo(t, base, token, "PUT", "/Groups/"+gid, group); status != 200 {
-		t.Fatal(status)
-	}
-	if n := told("control/groupsChanged"); n != 1 {
-		t.Fatalf("a changed group told %d times", n)
 	}
 }
 

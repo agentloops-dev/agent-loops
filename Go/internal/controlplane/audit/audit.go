@@ -26,7 +26,7 @@ import (
 const (
 	// DefaultDays is how long entries are kept when control.json says nothing (FR-040).
 	DefaultDays = 90
-	// MostDays bounds what an admin may set (#6677). A longer copy is a sink's.
+	// MostDays bounds what an admin may set (#6677).
 	MostDays = 90
 	// MostEntries is the most entries kept, whatever their age (Alex, #6755).
 	MostEntries = 1_000_000
@@ -121,36 +121,35 @@ var hostActions = map[string]string{
 
 // controlActions are the control plane's own methods that the audit keeps.
 var controlActions = map[string]string{
-	"clients/forget":             "Forgot a client",
-	"clients/forgetSelf":         "Forgot a client",
-	"devices/forget":             "Forgot a client",
-	"machines/remove":            "Removed a machine",
-	"clients/startPairing":       "Made a pairing code",
-	"devices/startPairing":       "Made a pairing code",
-	"machines/startEnroll":       "Made a machine code",
-	"machines/install":           "Installed a machine over ssh",
-	"machines/update":            "Updated a machine",
-	"machines/detect":            "Added the machines it found",
-	"control/setAuditDays":       "Changed how long the audit is kept",
-	"audit/setSinks":             "Changed where the audit is sent",
-	"control/rotate":             "Rotated the control key",
-	"policy/set":                 "Changed the organisation's policy",
-	"policy/stopAll":             "Turned the kill switch on or off",
-	"policy/raise":               "Raised a person's budget for today",
-	"orgRoutes/set":              "Added or changed an org route",
-	"orgRoutes/replaceKey":       "Replaced an org route's key",
-	"orgRoutes/check":            "Checked an org route",
-	"orgRoutes/remove":           "Removed an org route",
-	"providers/add":              "Added a machine provider",
-	"providers/create":           "Made a machine",
-	"providers/deleteWorkspace":  "Deleted a machine that never joined",
-	"providers/update":           "Changed a machine provider",
-	"providers/remove":           "Removed a machine provider",
-	"machines/start":             "Started a workspace",
-	"machines/stop":              "Stopped a workspace",
-	"machines/deleteMachine":     "Deleted a workspace",
-	"machines/link":              "Linked a machine to a workspace",
-	"machines/unlink":            "Unlinked a machine from its workspace",
+	"clients/forget":            "Forgot a client",
+	"clients/forgetSelf":        "Forgot a client",
+	"devices/forget":            "Forgot a client",
+	"machines/remove":           "Removed a machine",
+	"clients/startPairing":      "Made a pairing code",
+	"devices/startPairing":      "Made a pairing code",
+	"machines/startEnroll":      "Made a machine code",
+	"machines/install":          "Installed a machine over ssh",
+	"machines/update":           "Updated a machine",
+	"machines/detect":           "Added the machines it found",
+	"control/setAuditDays":      "Changed how long the audit is kept",
+	"control/rotate":            "Rotated the control key",
+	"policy/set":                "Changed the organisation's policy",
+	"policy/stopAll":            "Turned the kill switch on or off",
+	"policy/raise":              "Raised a person's budget for today",
+	"orgRoutes/set":             "Added or changed an org route",
+	"orgRoutes/replaceKey":      "Replaced an org route's key",
+	"orgRoutes/check":           "Checked an org route",
+	"orgRoutes/remove":          "Removed an org route",
+	"providers/add":             "Added a machine provider",
+	"providers/create":          "Made a machine",
+	"providers/deleteWorkspace": "Deleted a machine that never joined",
+	"providers/update":          "Changed a machine provider",
+	"providers/remove":          "Removed a machine provider",
+	"machines/start":            "Started a workspace",
+	"machines/stop":             "Stopped a workspace",
+	"machines/deleteMachine":    "Deleted a workspace",
+	"machines/link":             "Linked a machine to a workspace",
+	"machines/unlink":           "Unlinked a machine from its workspace",
 
 	// Org sign-in (#1002, FR-025): each writes its own entry, with what changed and no secret.
 	"signIn/orgProviders/set":    "Added or changed an org sign-in provider",
@@ -299,8 +298,6 @@ type Log struct {
 	Now     func() time.Time
 	// Chain links what this copy writes (#1001); nil writes entries in no chain.
 	Chain *Chain
-	// Out hears each entry kept, for the sinks (#1001); nil sends nowhere.
-	Out func(key string, data []byte)
 }
 
 func (l *Log) now() time.Time {
@@ -360,15 +357,13 @@ func partition(user string) string {
 func (l *Log) Write(ctx context.Context, actor wire.AuditActor, method, action string, host string, target *string) error {
 	at := l.now()
 	e, key := entry(actor, method, action, host, target, at)
-	var data []byte
-	var err error
 	if l.Chain != nil {
-		data, err = l.Chain.write(ctx, l, &e, key, at)
-	} else if data, err = records.Encode(e); err == nil {
-		err = l.keep(ctx, key, at, data)
+		_, err := l.Chain.write(ctx, l, &e, key, at)
+		return err
 	}
-	if err == nil && l.Out != nil {
-		l.Out(key, data)
+	data, err := records.Encode(e)
+	if err == nil {
+		err = l.keep(ctx, key, at, data)
 	}
 	return err
 }

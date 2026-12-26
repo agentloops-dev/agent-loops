@@ -45,9 +45,9 @@ type driveApprovalState struct {
 	driveDenied  map[string]bool
 }
 
-// agentsOnly is whether only agents use this machine: a bot's, or a GitHub Codespace.
+// agentsOnly is whether only agents use this machine: a GitHub Codespace.
 func (d *Daemon) agentsOnly() bool {
-	return d.isBot() || os.Getenv("CODESPACES") == "true"
+	return os.Getenv("CODESPACES") == "true"
 }
 
 // driveDefault is a setting's mode when the person never set it.
@@ -245,7 +245,9 @@ func (d *Daemon) forgetDriveLease(holder wire.UUID, resource wire.ResourceName) 
 }
 
 // forgetDriveDenial drops a Deny at the turn's end: the next turn may ask again.
-func (d *Daemon) forgetDriveDenial(agent wire.UUID, use wire.SecretUse) { d.forgetDrive(agent, use, true) }
+func (d *Daemon) forgetDriveDenial(agent wire.UUID, use wire.SecretUse) {
+	d.forgetDrive(agent, use, true)
+}
 
 func (d *Daemon) forgetDrive(agent wire.UUID, use wire.SecretUse, denial bool) {
 	prefix := string(sessionKey(agent)) + "|"
@@ -319,7 +321,9 @@ func (d *Daemon) saveBrowserControl(m wire.DriveApproval) (wire.BrowserControlSe
 
 // personsClient is whether c is one of the person's own clients: never an agent, an MCP tool or
 // a workflow, which reach a host method only over the agent socket role.
-func personsClient(c *Client) bool { return c != nil && (c.Role == RoleControl || c.Role == RoleDevice) }
+func personsClient(c *Client) bool {
+	return c != nil && (c.Role == RoleControl || c.Role == RoleDevice)
+}
 
 func (d *Daemon) registerBrowserControl() {
 	On(d, wire.CallBrowserControlState, func(_ context.Context, _ *Client, _ wire.Empty) (wire.BrowserControlSettings, error) {

@@ -394,12 +394,8 @@ func (m *Methods) machinesByPerson() map[string][]wire.PersonMachine {
 func (m *Methods) personRow(p *records.Person, user string, clients []wire.PersonClient, machines []wire.PersonMachine) wire.PersonRow {
 	row := wire.PersonRow{ID: p.ID, Name: p.Name, Kind: kindOf(p), Role: wire.UserRole(p.RoleOrAdmin()),
 		SignIns: []wire.SignIn{}, Clients: clients, Machines: machines}
-	// A bot's group, caps and spend today (#1761).
 	if p.IsBot() {
 		row.Role = wire.UserRoleMember
-		row.Group = optional(p.Group)
-		row.Caps = capsOnWire(p.Caps)
-		row.SpentTodayUSD = new(m.s.spentToday(context.Background(), p.ID, time.Now()))
 	}
 	if row.Clients == nil {
 		row.Clients = []wire.PersonClient{}
@@ -685,9 +681,6 @@ func (s *Service) peopleChanged(user string, removed bool) {
 		// A role or a removal changes which providers each person is shown (#1761).
 		s.providers.Republish()
 	}
-	// A bot made, renamed or removed changes which bots' workflows each person's machine
-	// hears (#2027).
-	s.tellPeoplesMachines()
 	// A person removed may use no org route (#999).
 	s.resendOrgRoutes()
 	s.announce("peopleChanged", user, "")
@@ -737,4 +730,11 @@ func withMadeMachine(ctx context.Context, host string) context.Context {
 func madeMachine(ctx context.Context) string {
 	host, _ := ctx.Value(madeMachineKey{}).(string)
 	return host
+}
+
+// isBot says the user's record is a bot's (#1761): bots are gone (#10655), and a bot
+// record left in an older store signs in, links and acts as nobody.
+func (s *Service) isBot(user string) bool {
+	p := s.records.Person(user)
+	return p != nil && !p.IsRemoved() && p.IsBot()
 }

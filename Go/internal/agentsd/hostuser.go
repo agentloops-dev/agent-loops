@@ -19,17 +19,11 @@ import (
 )
 
 // The user this machine belongs to (#1761, spec 736 US6): machine/user, which the control
-// plane sends on channel 0 at each join and when the user changes. It says whether the
-// user is a person or a bot, and the labels runs-on: matches (FR-034). On a bot's machine
-// nobody answers: an agent has no ask tools, a permission is answered by its policy alone,
-// and at the bot's spend cap no workflow starts (FR-032, FR-033).
-
-// kindBot is machine/user's kind for a bot.
-const kindBot = "bot"
+// plane sends on channel 0 at each join and when the user changes. It says who the user is,
+// and the labels runs-on: matches (FR-034).
 
 // hostUserFile keeps the last machine/user, so a machine started with its control plane away
-// is still a bot's. It stays in the data folder (Alex, 2026-11-24, #6753): a copy synced from a
-// bot's machine would make this one a bot's.
+// still knows its labels. It stays in the data folder (Alex, 2026-11-24, #6753).
 const hostUserFile = "host-user.json"
 
 // hostUserMostBytes bounds the kept machine/user.
@@ -75,8 +69,7 @@ func (d *Daemon) toldHostUser(params json.RawMessage) {
 	d.hostUserMu.Lock()
 	d.hostUser = &u
 	d.hostUserMu.Unlock()
-	if was == nil || was.Kind != u.Kind || strings.Join(was.Labels, ",") != strings.Join(u.Labels, ",") ||
-		strings.Join(was.Bots, ",") != strings.Join(u.Bots, ",") {
+	if was == nil || was.Kind != u.Kind || strings.Join(was.Labels, ",") != strings.Join(u.Labels, ",") {
 		log.Printf("machine/user: %s %s, labels %s", u.Kind, u.Name, strings.Join(u.Labels, ", "))
 		// Which workflows run here may have changed.
 		d.tellEveryWorkflow()
@@ -85,15 +78,11 @@ func (d *Daemon) toldHostUser(params json.RawMessage) {
 	d.noteBudgetNotices()
 }
 
-// keepHostUser writes host-user.json. The bots' names and the labels are the parts that grow: one
-// too long is kept without the first, then without both, so whose machine this is stays known.
-// With fewer labels, fewer workflows run here. One that is too long without them is refused.
+// keepHostUser writes host-user.json. The labels are the part that grows: one too long is kept
+// without them, so whose machine this is stays known. With fewer labels, fewer workflows run
+// here. One that is too long without them is refused.
 func (d *Daemon) keepHostUser(u wire.MachineUser) error { //nolint:gocritic // hugeParam: the body changes its own copy
 	b, err := json.Marshal(u)
-	if err == nil && tooLarge(hostUserFile, b, hostUserMostBytes) != nil {
-		u.Bots = nil
-		b, err = json.Marshal(u)
-	}
 	if err == nil && tooLarge(hostUserFile, b, hostUserMostBytes) != nil {
 		u.Labels = []string{}
 		b, err = json.Marshal(u)
@@ -104,24 +93,8 @@ func (d *Daemon) keepHostUser(u wire.MachineUser) error { //nolint:gocritic // h
 	if err != nil {
 		return err
 	}
-	// store-bounds: kind=key-value; count=1; size=256KiB; age=until-deleted; applied=on write (its bots and labels are left out, then refused)
+	// store-bounds: kind=key-value; count=1; size=256KiB; age=until-deleted; applied=on write (its labels are left out, then refused)
 	return store.WriteAtomically(d.hostUserPath(), b, 0o600)
-}
-
-// isBot says this machine is a bot's: nobody answers here.
-func (d *Daemon) isBot() bool {
-	u := d.user()
-	return u != nil && u.Kind == kindBot
-}
-
-// capped says a bot's machine is at its spend cap now, and until when.
-func (d *Daemon) capped(at time.Time) (time.Time, bool) {
-	u := d.user()
-	if u == nil || u.Kind != kindBot || u.CapReachedUntil == nil {
-		return time.Time{}, false
-	}
-	until := u.CapReachedUntil.Time()
-	return until, at.Before(until)
 }
 
 // osLabel is the os label: macos or linux. darwin is a label too (machineLabels, #8195).
@@ -133,7 +106,7 @@ func osLabel() string {
 }
 
 // machineLabels are what runs-on: matches here, in lower case: the machine's id, its os,
-// and what the control plane said (its provider, its user's or bot's name).
+// and what the control plane said (its provider, its user's name).
 func (d *Daemon) machineLabels() map[string]bool {
 	labels := map[string]bool{strings.ToLower(d.machineID()): true, osLabel(): true}
 	// The machine's os and arch fields as the control plane labels them (#8195): os=darwin,
@@ -160,8 +133,8 @@ func (d *Daemon) machineLabels() map[string]bool {
 }
 
 // runsOnHere says this machine matches a runs-on: list (#2064). Its machine ids are a
-// choice: one of them is this machine's. Every other label (an os, a provider, a user's or
-// bot's name) this machine has. A machine has one id, so two ids that all had to match
+// choice: one of them is this machine's. Every other label (an os, a provider, a user's
+// name) this machine has. A machine has one id, so two ids that all had to match
 // would run nowhere, and the clients' Runs on, one switch per machine, names several.
 func (d *Daemon) runsOnHere(runsOn []string) bool {
 	labels := d.machineLabels()
@@ -186,45 +159,6 @@ func (d *Daemon) runsOnHere(runsOn []string) bool {
 func isMachineID(label string) bool { return machineIDPattern.MatchString(label) }
 
 var machineIDPattern = regexp.MustCompile(`^(?i:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})$`)
-
-// hearsFor is the bot a person's machine hears a workflow for (#2027): a runs-on: workflow
-// that does not run here, names a bot of the person's groups, and has a server trigger.
-// Once approved here, its server triggers are heard with this machine's servers, and each
-// match goes to the control plane (workflows/trigger), which runs it on one of the bot's
-// machines. Nothing of it runs here; "" for any other.
-func (d *Daemon) hearsFor(w *wire.Workflow) string {
-	u := d.user()
-	if u == nil || u.Kind == kindBot || len(u.Bots) == 0 || len(w.RunsOn) == 0 || d.runsHere(w) {
-		return ""
-	}
-	hasServer := false
-	for _, t := range w.Triggers {
-		if _, ok := serverTrigger(t); ok {
-			hasServer = true
-			break
-		}
-	}
-	if !hasServer {
-		return ""
-	}
-	for _, l := range w.RunsOn {
-		l = strings.ToLower(strings.TrimSpace(l))
-		for _, b := range u.Bots {
-			if strings.EqualFold(b, l) {
-				return b
-			}
-		}
-	}
-	return ""
-}
-
-// listedHere says a workflow is this machine's to show and approve: it runs here, or it is
-// heard here for a bot.
-func (d *Daemon) listedHere(w *wire.Workflow) bool { return d.runsHere(w) || d.hearsFor(w) != "" }
-
-// claimsRuns says a run of this workflow is claimed first: a bot's machine, with runs-on:,
-// runs a trigger once across all of that bot's machines (FR-034).
-func (d *Daemon) claimsRuns(w *wire.Workflow) bool { return len(w.RunsOn) > 0 && d.isBot() }
 
 // triggerID is the same words for the same trigger on every machine that heard it: a
 // schedule's due time, or the event's name and details. Run now has none.
@@ -321,10 +255,6 @@ func (d *Daemon) senderLinked(sender wire.ChannelSender) (wire.ChannelLinkChecke
 	}
 	return checked, true
 }
-
-// noOneAnswersWords is said in an agent's transcript on a bot's machine, where a question
-// or a permission has no one to answer it.
-const noOneAnswersWords = "No one answers on a bot's machine: the bot's policy refused it, and the agent carries on."
 
 // budgetStopRefusal is why a new turn in folder does not start (#5522): a Stop budget that the
 // control plane says is reached covers its project, or every turn. A turn already running

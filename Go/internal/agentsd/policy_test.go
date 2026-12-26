@@ -738,12 +738,6 @@ func TestMachineBudgets(t *testing.T) {
 		stop[0].Rule == nil || *stop[0].Rule != "budgets.daily" || !strings.HasPrefix(stop[0].Words, "What you sent is waiting. ") {
 		t.Fatalf("policy stops = %+v, want one for the organisation's budgets.daily", stop)
 	}
-	// The control plane's count across machines wins (capReachedUntil).
-	d.Told(wire.NotifyMachinePolicy.Name, k.signed(t, 3, map[string]any{"budgets": map[string]any{"daily": 100, "allowUnmetered": []string{}, "raises": []any{}}}))
-	c.call(t, 5, "agents/start", startParams(dir, "claude", nil))
-	until := wire.DateOf(endOfUTCDay(time.Now()))
-	d.toldHostUser(mustJSON(wire.MachineUser{User: "sam", Kind: "person", Name: "Sam", Labels: []string{}, CapReachedUntil: &until}))
-	refused(t, c.callError(t, 6, "agents/start", startParams(dir, "claude", nil)), "budget", "budgets")
 }
 
 // T018: a capability the policy requires that this machine lacks refuses every start.

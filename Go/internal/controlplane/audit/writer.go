@@ -185,9 +185,6 @@ func (w *Writer) keep(batch []Pending) {
 			}
 			continue
 		}
-		if l.Out != nil {
-			l.Out(one.Key, one.Data)
-		}
 	}
 	if l.Chain != nil && len(linked) > 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), PutPatience)
