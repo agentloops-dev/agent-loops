@@ -201,9 +201,7 @@ struct GoogleConnect: View {
     private func wayRow<Detail: View>(_ each: Words.Way, @ViewBuilder detail: () -> Detail) -> some View {
         Button { choose(each) } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(icon: way == each ? "largecircle.fill.circle" : "circle")
-                    .foregroundStyle(way == each ? Color.accentColor : .secondary)
-                    .accessibilityHidden(true)
+                Image(icon: way == each ? "largecircle.fill.circle" : "circle").accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(each.title)
                     detail()
