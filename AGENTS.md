@@ -3,7 +3,7 @@
 ## Context routing
 
 - Purpose and setup: `README.md`. Architecture, terminology, decisions: `docs/`.
-- Hosting, sign-in, trust, customer data: follow `docs/explanation/direction.md` (#3403); a spec, plan or issue agrees with it or says which principle it leaves out and why.
+- Hosting, sign-in, trust, customer data: follow `docs/explanation/direction.md` (#3403, #10649); a spec, plan or issue agrees with it or says which principle it leaves out and why.
 - A task a skill covers: `.agents/skills/`. A specialist perspective: `.agents/personas/`.
 
 ## Naming an issue to Alex
@@ -16,19 +16,18 @@
 - Before writing a parser, protocol, client, format or algorithm, look for a library: MIT/Apache-2.0/BSD/ISC (no GPL/AGPL in apps), updated in the last 12 months, has users, pinned version Dependabot watches. Prefer platform library, then official SDK, then a widely used one. Own code only when none fits; say why in the PR. A PR adding a library states purpose, licence, size.
 - Store data in the project, else in `~/.agents`; not in an agent's memory.
 
-## Keeping the three clients in step
+## Keeping the clients in step
 
-- Three clients draw the same product: Mac (`App/`), Remote on iPhone/iPad (`Remote/`), web (`Web/`); `Shared/UI` is drawn by Mac and Remote.
+- Two clients draw the product: Mac (`App/`) and Remote on iPhone/iPad (`Remote/`); `Shared/UI` is drawn by both. There is no web client (#10649, Alex 2026-12-26). One small **sign-up page** (`Web/`) stays, for signing up and signing in to a hosted account; it is not a client and gets no feature.
 - **Tier (#2796)** is the Tier cell of a feature's row in the parity table; tiers trim only the Remote.
-  - **Core:** all three. **Mac + web:** no Remote parity issue (#2798 removes it from the Remote).
-  - **Web + Mac link (#4937):** the web has it; the Mac shows one link, drawn nowhere else. For rare, costly features (Reports, Console admin pages; #4936). Status pages of what runs the work (Autopilot, Work ▸ Next) are client features, never a link (#8212). The link shows only when the web page is served and this Mac can open it, opens the right place (`#/reports/…`), and signs in as **Open in Browser** does; it carries no code or token.
-  - **Mac only, Web only, Remote only (#4759):** one client by design. Web only = reports, figures about others, Console admin pages, the web's frame (#3224).
-  - A new report, team or admin feature is Web only unless Alex chooses Web + Mac link; any other new feature not in the parity lists is Mac + web.
-- **A UI change** (`App/Sources`, `Remote/Sources`, `Shared/UI`, `Web/src`) says in its commit what each of the other two clients does, one line each: `remote: same`, `web: #NNN` (parity issue), `mac: by design (no swipe on Mac)`, `remote: tier mac+web`, `remote: tier web+link`, `mac: tier web only`, `web: tier mac only`, `mac: tier web+link`. Docs only: `mac: docs only, remote: docs only, web: docs only`.
+  - **Core:** Mac and Remote. **Mac only (#4759):** one client by design (hover, keyboard, Finder, the menu bar, the Mac's own host). **Remote only:** one client by design.
+  - A report people use is a Mac feature. Teams, organisations as teams, groups, bots, single sign-on, SCIM, policy, achievements and forge releases and deploys are removed; do not build them.
+  - A new feature not in the parity lists is Mac only unless Alex says Core.
+- **A UI change** (`App/Sources`, `Remote/Sources`, `Shared/UI`) says in its commit what the other client does, one line: `remote: same`, `remote: #NNN` (parity issue), `mac: by design (no swipe on Mac)`, `remote: tier mac only`. Docs only: `mac: docs only, remote: docs only`. A change to the sign-up page needs no parity line.
 
 ## Generated files
 
-- `Web/dist` is not checked in (#473); `scripts/web.sh dist` makes it; `scripts/web.sh build` (under the "build" lease) checks a web change.
+- `Web/dist` (the sign-up page) is not checked in (#473); `scripts/web.sh dist` makes it; `scripts/web.sh build` (under the "build" lease) checks a change to it.
 - **Wire types come from `Packages/Wire` (#1135):** change the schema or openrpc file first, run `scripts/wire.sh gen`, commit what it makes. `WireSchemaTests` says what to change in Swift by hand. Settle generated-file conflicts by rerunning gen, never by hand.
 - **Design tokens come from `design/tokens.json` (#4602):** change it first, run `scripts/design.sh gen`, commit the output. `DesignTokensTests` says what to change by hand. A colour outside a token file fails lint (#4609): use `var(--…)` or `design/colour-allowlist.txt`.
 
@@ -63,7 +62,7 @@ Alex decides, by a form: anything hard to undo (deleting data, rewriting history
 - **Milestones are themes, not versions (#3760):** named by theme; the due date only orders milestones; only `1.0 Public release` has a version. A filed issue gets a milestone only when it serves the milestone's theme (#1340). A milestone is not a gate (#3465), is done when its last item closes, and never closes with open issues (#2455). Bugs, `polish` and `competitor` issues have no milestone (#3212), unless a bug blocks the milestone's theme or a competitor gap serves it.
 - **Order is `forge/next` (#5689, #5692):** on hold last, then priority (`high`, `medium`, none, `low`), size (`XS`…`XL`, none last), age, number. An issue with an open blocker is not ready, and a blocker takes the priority of the work it blocks. Work ▸ Next shows the same. Nobody works out another order from prose.
 - **Autopilot (#10152; `docs/explanation/autopilot.md`)** starts a lane for each ready issue in that order, at or above its minimum priority, and, when its label filter is set, only for an issue with one of those labels. An issue with no priority is under the lowest; Autopilot never starts it (#10209).
-- **`on hold`** means do not start; only Alex adds it. **Role first (#5290):** Engineer (agent work) = Core; Engineer (set-up) = Mac + web; Report reader = Web + Desk link; Admin = Web only or Web + link.
+- **`on hold`** means do not start; only Alex adds it. **Role first (#5290):** Engineer (agent work) = Core; Engineer (set-up) = Mac only; Report reader = Mac only (#10649).
 - **Releases (#3760, #3212, #2462):** every release is a minor from `main`, at most one tag per day (America/Los_Angeles); no patch milestones; only 1.0.0 waits on `1.0 Public release`. Reviews are paused until 1.0 (#3215); a release still runs the runtime check, competitor check and feature matrix, and files a `priority:high` bug per critical or high Dependabot alert.
 
 ## Issues (#3265, #10151)
@@ -74,7 +73,7 @@ Alex decides, by a form: anything hard to undo (deleting data, rewriting history
 - **Size on filing (#4532):** one `size:XS`–`size:XL` label from the rubric in `.agents/personas/product-owner.md`; never change it after filing.
 - **Priority on filing (#5692):** `priority:high` = blocker (main broken, release blocker, critical/high Dependabot alert) or Alex says so; `priority:medium` = a UI change or core usability; none = the rest; `priority:low` = nice to have. A forge with its own priority field uses it (#5747). UI changes go early (#2337).
 - **Operating system (#8597):** Add one of `os:macos`, `os:linux` or `os:windows` when the issue requires that OS. Pass the OS to `start_session` when starting its lane. Wait if no matching machine can start it. With no OS label, any OS is permitted. `linux-ok` (#5810) means prefer Linux when it is available.
-- **A new feature (#7037, #10029)** follows the `feature-lifecycle` skill: thin slices with no feature flag and no design gate; the data model and wireframes in the issues, the build on one client (usually the Mac), a performance and usability review, then the port to the web and Remote per tier. Each step is issues "blocked by" the step before.
+- **A new feature (#7037, #10029)** follows the `feature-lifecycle` skill: thin slices with no feature flag and no design gate; the data model and wireframes in the issues, the build on one client (usually the Mac), a performance and usability review, then the port to the Remote per tier. Each step is issues "blocked by" the step before.
 
 ## Landing a change
 
