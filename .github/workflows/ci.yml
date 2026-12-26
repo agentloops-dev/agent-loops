@@ -142,7 +142,7 @@ jobs:
         uses: actions/setup-node@v5
         continue-on-error: true
         with:
-          node-version-file: Web/.node-version
+          node-version-file: .node-version
           package-manager-cache: false
       - name: Wait for the runner's network (#10498)
         if: steps.node.outcome == 'failure'
@@ -150,7 +150,7 @@ jobs:
       - uses: actions/setup-node@v5
         if: steps.node.outcome == 'failure'
         with:
-          node-version-file: Web/.node-version
+          node-version-file: .node-version
           package-manager-cache: false
       # The pinned pnpm (package.json's packageManager, its hash checked) and only what the
       # lockfile says, with no install script (rule 1 of #5627).
@@ -205,12 +205,12 @@ jobs:
             if ! has remote || no_tasks build,test '*,!remote'; then
               remote=skip
             fi
-            if [[ "$go" == skip ]] || no_tasks gen,build,vet,test 'web,tag:xcode'; then
+            if [[ "$go" == skip ]] || no_tasks gen,build,vet,test 'tag:xcode'; then
               gomac=skip
             fi
             changed=$(git diff --name-only "$BASE" HEAD)
             # The marks (#4615): a mark, its source or this file.
-            grep -qE '^(design/logo/blob/final/|scripts/design\.sh$|App/Resources/Assets\.xcassets/|Remote/Resources/Assets\.xcassets/AppIcon|Web/assets/|docs/assets/|docs/favicon\.ico$|www/assets/|\.github/workflows/ci\.yml$)' <<<"$changed" || marks=skip
+            grep -qE '^(design/logo/blob/final/|scripts/design\.sh$|App/Resources/Assets\.xcassets/|Remote/Resources/Assets\.xcassets/AppIcon|docs/assets/|docs/favicon\.ico$|www/assets/|\.github/workflows/ci\.yml$)' <<<"$changed" || marks=skip
             # SwiftLint (swift-lint:lint, a step of `test-swift`): any Swift file, its rules and
             # baseline, the Xcode (its SourceKit), lint.sh, or this file. swift-lint is affected by
             # every change, so its own files say when.
@@ -222,9 +222,7 @@ jobs:
 
   # The Linux jobs (#5645), on every change, beside `apps` and `test` (#5677): Nx over the Go
   # module, the web app, the Wire code generation and the design tokens (#5628, epic #5627).
-  # `go-tasks`: go:build, go:vet, web:build, web:lint (tsc, the lint that keeps
-  # agent output inert, the licence list, Biome), web:test (which holds the build to its
-  # MANIFEST), wire:gen, design:gen and repo-lint:lint (shellcheck, zsh -n, our text checks,
+  # `go-tasks`: go:build, go:vet, wire:gen, design:gen and repo-lint:lint (shellcheck, zsh -n, our text checks,
   # jscpd; #5672), each linter failing on a finding. Then the Wire compat check and the
   # mixed-versions test (#1767). A second runner handles go:test (-race) when Go is affected.
   # A wire change can use the whole Nx budget when the race tests and other tasks share a
@@ -286,7 +284,7 @@ jobs:
         uses: actions/setup-node@v5
         continue-on-error: true
         with:
-          node-version-file: Web/.node-version
+          node-version-file: .node-version
           package-manager-cache: false
       - name: Wait for the runner's network (#10498)
         if: steps.node.outcome == 'failure'
@@ -294,7 +292,7 @@ jobs:
       - uses: actions/setup-node@v5
         if: steps.node.outcome == 'failure'
         with:
-          node-version-file: Web/.node-version
+          node-version-file: .node-version
           package-manager-cache: false
       # The build cache is our own below, not setup-go's (#2512): keyed on go.mod alone, it held
       # whatever the first run after a go.mod change compiled.
@@ -362,7 +360,7 @@ jobs:
           scripts/pnpm.sh install --frozen-lockfile --prefer-offline
           scripts/ci-pnpm-signatures.sh
       # The pinned linters (scripts/lint.sh --tools), on the PATH for the lint targets in Nx
-      # (#5672): web:lint (Biome) and repo-lint:lint (shellcheck, zsh -n, our text checks, jscpd).
+      # (#5672): repo-lint:lint (shellcheck, zsh -n, our text checks, jscpd).
       # Each fails on a finding. The binaries are cached. The list is `go-lint`'s too, so either
       # job's save of this key holds every tool the other needs.
       - uses: actions/cache@v5
@@ -373,7 +371,7 @@ jobs:
       - name: Lint tools
         if: matrix.task == 'checks'
         run: |
-          scripts/lint.sh --tools ~/.cache/lint-tools shellcheck golangci-lint govulncheck deadcode biome jscpd
+          scripts/lint.sh --tools ~/.cache/lint-tools shellcheck golangci-lint govulncheck deadcode jscpd
           echo "$HOME/.cache/lint-tools" >> "$GITHUB_PATH"
       # Reserve time for the checks after Nx and for cache and artifact uploads.
       - name: Time left for Nx
@@ -414,14 +412,6 @@ jobs:
           nx test 'tag:xcode,go' || failed=1
           nx lint 'tag:xcode,go' || failed=1
           exit "$failed"
-      - name: Upload changed web gallery pictures
-        if: ${{ failure() && matrix.task == 'checks' && hashFiles('Web/node_modules/.cache/gallery-actual/**/*.png') != '' }}
-        uses: actions/upload-artifact@v5
-        with:
-          name: web-gallery-actual
-          path: Web/node_modules/.cache/gallery-actual/
-          include-hidden-files: true
-          retention-days: 7
       # Nx can cut a task's output before its end (#6008): how each go:test shard ended, from
       # outside Nx, and the shard logs as an artifact.
       - name: Go test summary
@@ -562,7 +552,7 @@ jobs:
         uses: actions/setup-node@v5
         continue-on-error: true
         with:
-          node-version-file: Web/.node-version
+          node-version-file: .node-version
           package-manager-cache: false
       - name: Wait for the runner's network (#10498)
         if: steps.node.outcome == 'failure'
@@ -570,7 +560,7 @@ jobs:
       - uses: actions/setup-node@v5
         if: steps.node.outcome == 'failure'
         with:
-          node-version-file: Web/.node-version
+          node-version-file: .node-version
           package-manager-cache: false
       - uses: actions/setup-go@v6
         with:
@@ -641,7 +631,7 @@ jobs:
           restore-keys: golangci-lint-
       - name: Lint tools
         run: |
-          scripts/lint.sh --tools ~/.cache/lint-tools shellcheck golangci-lint govulncheck deadcode biome jscpd
+          scripts/lint.sh --tools ~/.cache/lint-tools shellcheck golangci-lint govulncheck deadcode jscpd
           echo "$HOME/.cache/lint-tools" >> "$GITHUB_PATH"
       - name: Time left for go:lint
         id: budget
@@ -863,8 +853,7 @@ jobs:
       - name: Time the login shell
         if: env.SWIFT != 'skip'
         run: time zsh -lc 'printf %s "$PATH"' > /dev/null
-      # agentskit-repo:test depends on web:build, as WebDistManifestTests reads Web/dist, which
-      # needs Node and the packages; Go as before the Go tests moved to test-go (#5755);
+      # Nx needs Node and the packages; Go as before the Go tests moved to test-go (#5755);
       # SwiftLint, a task of Nx, Node and the packages.
       # A second try when the runner lost its network (#10498; see the first setup-node).
       - id: node
@@ -872,7 +861,7 @@ jobs:
         if: env.SWIFT != 'skip' || env.SWIFTLINT != 'skip'
         continue-on-error: true
         with:
-          node-version-file: Web/.node-version
+          node-version-file: .node-version
           package-manager-cache: false
       - name: Wait for the runner's network (#10498)
         if: steps.node.outcome == 'failure'
@@ -880,7 +869,7 @@ jobs:
       - uses: actions/setup-node@v5
         if: steps.node.outcome == 'failure'
         with:
-          node-version-file: Web/.node-version
+          node-version-file: .node-version
           package-manager-cache: false
       - uses: actions/setup-go@v6
         if: env.SWIFT != 'skip'
@@ -1091,7 +1080,7 @@ jobs:
         if: env.GO != 'skip'
         continue-on-error: true
         with:
-          node-version-file: Web/.node-version
+          node-version-file: .node-version
           package-manager-cache: false
       - name: Wait for the runner's network (#10498)
         if: steps.node.outcome == 'failure'
@@ -1099,7 +1088,7 @@ jobs:
       - uses: actions/setup-node@v5
         if: steps.node.outcome == 'failure'
         with:
-          node-version-file: Web/.node-version
+          node-version-file: .node-version
           package-manager-cache: false
       - uses: actions/setup-go@v6
         if: env.GO != 'skip'
@@ -1211,9 +1200,9 @@ jobs:
           # No lint: go:lint and repo-lint:lint are the Linux job's, which reads Go as Linux.
           targets=gen,build,vet,test
           if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            scripts/nx.sh affected -t "$targets" --exclude='web,tag:xcode' --base="$BASE" --head=HEAD --parallel=1 --output-style=stream
+            scripts/nx.sh affected -t "$targets" --exclude='tag:xcode' --base="$BASE" --head=HEAD --parallel=1 --output-style=stream
           else
-            scripts/nx.sh run-many -t "$targets" --exclude='web,tag:xcode' --parallel=1 --output-style=stream
+            scripts/nx.sh run-many -t "$targets" --exclude='tag:xcode' --parallel=1 --output-style=stream
           fi
       # Nx can cut a task's output before its end (#6008): how each go:test shard ended, from
       # outside Nx, and the shard logs as an artifact.

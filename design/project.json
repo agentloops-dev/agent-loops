@@ -8,7 +8,6 @@
       "options": { "command": "python3 scripts/design.py gen", "cwd": "{workspaceRoot}" },
       "inputs": ["sharedGlobals", "design-source", "{workspaceRoot}/docs/reference/design-system.md"],
       "outputs": [
-        "{workspaceRoot}/Web/src/theme/tokens.css",
         "{workspaceRoot}/www/tokens.css",
         "{workspaceRoot}/docs/stylesheets/tokens.css",
         "{workspaceRoot}/Go/internal/forgepages/tokens.css",

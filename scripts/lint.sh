@@ -7,23 +7,23 @@
 #   scripts/lint.sh --fix [linter…]   run each linter's fix mode first, then lint
 #   scripts/lint.sh --baseline        refresh the go, swift, dupes and design token baselines
 #   scripts/lint.sh --tools DIR TOOL…  put the pinned binaries in DIR (CI): shellcheck,
-#                                     golangci-lint, govulncheck and deadcode (need Go), biome,
+#                                     golangci-lint, govulncheck and deadcode (need Go),
 #                                     swiftlint, jscpd;
 #                                     Linux x86_64 on Linux, macOS arm64 on a Mac
 #
-# Linters: shell (shellcheck), zsh (zsh -n), go (golangci-lint), govulncheck, deadcode, web (biome lint), knip (dead web code),
+# Linters: shell (shellcheck), zsh (zsh -n), go (golangci-lint), govulncheck, deadcode,
 # swift (SwiftLint), dupes (jscpd), design-tokens and checks (our own text checks). Their rules are in
-# .shellcheckrc, Go/.golangci.yml, Web/biome.json, Web/knip.config.js and .swiftlint.yml. There is no Python
+# .shellcheckrc, Go/.golangci.yml and .swiftlint.yml. There is no Python
 # linter (#5645).
 #
 # On a Mac (not CI) with no linter named, only the linters for the files the branch changes
 # since its merge base with origin/main, committed or not, run (#4710): go, govulncheck and deadcode for
-# Go/ or Packages/Wire/, swift for *.swift or .swiftlint.yml, web and knip for Web/, shell and zsh for
+# Go/ or Packages/Wire/, swift for *.swift or .swiftlint.yml, shell and zsh for
 # a shell file or .shellcheckrc; checks, design-tokens and dupes always. A change to this script runs every
 # one. It says which it skipped.
 #
 # Nx runs the linters, one target per language (#5672), as `scripts/nx.sh affected -t lint`
-# does and CI does: go:lint (go, govulncheck, deadcode), web:lint (web and knip, beside tsc and its own checks),
+# does and CI does: go:lint (go, govulncheck, deadcode),
 # repo-lint:lint (shell, zsh, checks, design-tokens, dupes; lint/project.json) and swift-lint:lint (swift, in
 # CI's macOS `test-swift` job). Each is cached by its inputs, so a lint that passed at the same
 # files is not run again.
@@ -44,10 +44,8 @@
 # loaded once. govulncheck fails on a vulnerability that the code calls (its default mode) and
 # that Go/.govulncheck-excluded.txt does not name with its reason, deadcode on any function
 # that no main package or test reaches (#6334; below, run_deadcode) and that
-# Go/.deadcode-allowed.txt does not name with its reason (an allowlist, never a baseline),
-# web (Biome) on any finding of the rules in Web/biome.json,
-# and knip on any unused file, export, type or dependency of the web app (#6337; below, run_knip) that
-# Web/knip.config.js does not allow with its reason (an allowlist too).
+# Go/.deadcode-allowed.txt does not name with its reason (an allowlist, never a baseline).
+# The web client's Biome and knip linters went with it (#10653).
 #
 # Every linter runs on the host, never in a container (#4709). On Linux a linter on the PATH
 # is run as it is (CI, after --tools). On a Mac each one is the pinned macOS binary in
@@ -65,13 +63,12 @@ SHELLCHECK=0.11.0
 GOLANGCI=2.15.0
 GOVULNCHECK=1.9.0
 DEADCODE=0.53.0 # golang.org/x/tools/cmd/deadcode
-BIOME=2.5.15
 SWIFTLINT=0.65.1
 JSCPD=5.4.2
 ZSH=5.9
 CACHE=${AGENTS_BUILD_CACHE:-$HOME/Library/Caches/Agents-build}
 
-ALL="shell zsh go govulncheck deadcode web knip swift dupes checks design-tokens"
+ALL="shell zsh go govulncheck deadcode swift dupes checks design-tokens"
 GO_BASELINE=Go/.golangci-baseline.txt
 SWIFT_BASELINE=.swiftlint-baseline.json
 DUPES_BASELINE=.jscpd-baseline.txt
@@ -99,9 +96,6 @@ if [ "${1:-}" = --tools ]; then
 				tar -xz --strip-components=1 "golangci-lint-$GOLANGCI-$a/golangci-lint" ;;
 		govulncheck) GOBIN=$PWD "$root/Go/scripts/go.sh" install "golang.org/x/vuln/cmd/govulncheck@v$GOVULNCHECK" ;;
 		deadcode) GOBIN=$PWD "$root/Go/scripts/go.sh" install "golang.org/x/tools/cmd/deadcode@v$DEADCODE" ;;
-		biome)
-			a=linux-x64; [ $mac = 1 ] && a=darwin-arm64
-			curl -sSfLo biome "$gh/biomejs/biome/releases/download/@biomejs/biome@$BIOME/biome-$a" && chmod +x biome ;;
 		swiftlint)
 			if [ $mac = 1 ]; then
 				curl -sSfLo swiftlint.zip "$gh/realm/SwiftLint/releases/download/$SWIFTLINT/portable_swiftlint.zip"
@@ -146,7 +140,6 @@ changed_linters() {
 		esac
 		case $f in
 		*.swift | .swiftlint.yml) want="$want swift " ;;
-		Web/*) want="$want web knip " ;;
 		*.sh | *.bash | *.zsh | .shellcheckrc) want="$want shell zsh " ;;
 		*)
 			# An executable script with no extension: its first line says sh or zsh.
@@ -181,7 +174,7 @@ fi
 tool() {
 	case $1 in
 	shell) echo shellcheck ;; go) echo golangci-lint ;;
-	web) echo biome ;; swift) echo swiftlint ;; dupes) echo jscpd ;; govulncheck) echo govulncheck ;;
+	swift) echo swiftlint ;; dupes) echo jscpd ;; govulncheck) echo govulncheck ;;
 	deadcode) echo deadcode ;;
 	*) ;;
 	esac
@@ -191,7 +184,7 @@ tool() {
 version() {
 	case $1 in
 	shellcheck) echo "$SHELLCHECK" ;; golangci-lint) echo "$GOLANGCI" ;;
-	govulncheck) echo "$GOVULNCHECK" ;; deadcode) echo "$DEADCODE" ;; biome) echo "$BIOME" ;; swiftlint) echo "$SWIFTLINT" ;;
+	govulncheck) echo "$GOVULNCHECK" ;; deadcode) echo "$DEADCODE" ;; swiftlint) echo "$SWIFTLINT" ;;
 	jscpd) echo "$JSCPD" ;;
 	esac
 }
@@ -369,36 +362,6 @@ run_deadcode() {
 	done < <(LC_ALL=C comm -12 <(LC_ALL=C sort "$onlinux") <(LC_ALL=C sort "$ondarwin"))
 	rm -f "$onlinux" "$ondarwin"
 	[ "$status" = 0 ] || echo "lint.sh: remove each function above, or name it in $DEADCODE_ALLOWED with why it stays"
-	return "$status"
-}
-
-# Biome's github reporter, turned into path:line:col: lines with the path from the root.
-run_web() {
-	local args=(lint --max-diagnostics=none --error-on-warnings --reporter=github)
-	[ "$fix" = 1 ] && args=("${args[@]}" --write)
-	cd Web || return 1
-	biome "${args[@]}" . 2>&1 | sed -nE 's#^::(error|warning) title=([^,]*),file=([^,]*),line=([0-9]+)[^:]*,col=([0-9]+)[^:]*::(.*)#Web/\3:\4:\5: \1: \6 (\2)#p' |
-		sed -E 's#^Web/(/repo/Web/|'"$root"'/Web/|\./)?#Web/#'
-	local status=${PIPESTATUS[0]}
-	cd "$root" || return 1
-	return "$status"
-}
-
-# knip (#6337): every file, export, type and dependency of the web app that no bundle of
-# Web/build.mjs, test or walk reaches, from Knip at the version Web/package.json pins (it is
-# in the workspace's packages: scripts/pnpm.sh install --frozen-lockfile, as scripts/nx.sh
-# does). Web/knip.config.js names the entry points, reads a test's load("src/…") as an import,
-# and allows each finding kept on purpose, with why; there is no baseline. Its GitHub reporter,
-# turned into path:line:col: lines with the path from the root.
-run_knip() {
-	local knip=Web/node_modules/.bin/knip
-	[ -x "$knip" ] || { echo "lint.sh: no $knip: run scripts/pnpm.sh install --frozen-lockfile first"; return 1; }
-	cd Web || return 1
-	./node_modules/.bin/knip --no-progress --no-config-hints --reporter github-actions 2>&1 |
-		sed -E 's#^::(error|warning) file=([^,]*),line=([0-9]+),[^:]*,col=([0-9]+),[^:]*,title=[^:]*/ ([^:]*)::(.*)#Web/\2:\3:\4: \1: \6 (\5)#'
-	local status=${PIPESTATUS[0]}
-	cd "$root" || return 1
-	[ "$status" = 0 ] || echo "lint.sh: remove each one above, or allow it in Web/knip.config.js with why it stays"
 	return "$status"
 }
 

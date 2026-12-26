@@ -63,14 +63,14 @@ The schemes:
 
 The web page lives in `Web/`: Preact and TypeScript, bundled by esbuild. Its build,
 `Web/dist`, is not checked in: the `AgentsHost` build makes it with the Node in
-`Web/.node-version`, writes a `MANIFEST` of hashes, and carries it. Without that Node, the
+`.node-version`, writes a `MANIFEST` of hashes, and carries it. Without that Node, the
 Mac app still builds, with a warning, and serves no web page. Its protocol types,
 `Web/src/protocol/generated.ts`, are generated from `Packages/Wire` and checked in.
 `scripts/web.sh` does all of it:
 
 ```sh
 scripts/wire.sh gen    # regenerate the Go and TypeScript types after changing Packages/Wire
-scripts/web.sh build   # build Web/dist (needs the Node in Web/.node-version); the `AgentsHost` build runs it
+scripts/web.sh build   # build Web/dist (needs the Node in .node-version); the `AgentsHost` build runs it
 scripts/web.sh check   # what CI checks: types fresh, dist matching its manifest, and with Node, the tests
 ```
 

@@ -105,7 +105,7 @@
 # macOS lets only a shell with Full Disk Access read that container (#7450); with no access
 # it keeps them, says so and exits 0. devicectl has no command that clears them.
 #
-# chromes: a walk's Chrome (Web/test/walk/cdp.mjs) is headless, with a throwaway profile
+# chromes: a walk's Chrome (scripts/walk/cdp.mjs) is headless, with a throwaway profile
 # under /tmp. One that a walk left keeps running, and a running Chrome keeps the APFS
 # clone of the app that macOS made for it (up to 3 GB each) until a restart. This ends
 # only a Chrome that is all of these:

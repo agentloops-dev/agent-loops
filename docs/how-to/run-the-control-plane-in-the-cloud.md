@@ -65,7 +65,7 @@ Each takes `--dry-run`, which prints every command and runs none.
    [Get what it runs](#get-what-it-runs). Its name gives the Key ID.
 5. On your Mac: `gcloud` (`brew install --cask gcloud-cli`). To deploy a commit that no
    release has (`up.sh --build`), also Go (`brew install go`) and the Node in
-   `Web/.node-version`: the binaries and the web page are built on your Mac, and the VM's
+   `.node-version`: the binaries and the web page are built on your Mac, and the VM's
    own Docker builds the image from them. Your Mac needs no Docker.
 
 ### Run the scripts

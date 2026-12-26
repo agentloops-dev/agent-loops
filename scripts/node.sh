@@ -1,5 +1,5 @@
 # shellcheck shell=sh
-# The pinned Node (Web/.node-version), for scripts/web.sh, scripts/pnpm.sh and scripts/nx.sh
+# The pinned Node (.node-version), for scripts/pnpm.sh and scripts/nx.sh
 # (#5628). Source it with $root set to the repository; it defines functions and runs nothing.
 : "${root:?node.sh needs root, the repository}"
 #
@@ -15,12 +15,12 @@ have_node() {
 }
 
 need_node() {
-	have_pinned_node || { echo "$(basename -- "$0"): $1 needs Node $(cat "$root/Web/.node-version")" >&2; exit 1; }
+	have_pinned_node || { echo "$(basename -- "$0"): $1 needs Node $(cat "$root/.node-version")" >&2; exit 1; }
 }
 
-# The pinned Node, not just any: build.mjs refuses another, as its bytes would differ.
+# The pinned Node, not just any: Nx and pnpm run on the one CI runs.
 have_pinned_node() {
-	have_node && [ "$(node --version)" = "v$(cat "$root/Web/.node-version")" ]
+	have_node && [ "$(node --version)" = "v$(cat "$root/.node-version")" ]
 }
 
 # A host with nvm and another Node (a codespace's image has Node 24; #4987): put the pinned
@@ -31,7 +31,7 @@ use_nvm_node() {
 	have_pinned_node && return 0
 	nvm_sh="${NVM_DIR:-$HOME/.nvm}/nvm.sh"
 	[ -s "$nvm_sh" ] && command -v bash >/dev/null 2>&1 || return 0
-	version=$(cat "$root/Web/.node-version")
+	version=$(cat "$root/.node-version")
 	if [ "${1:-}" = install ]; then
 		node_bin=$(NVM_SH="$nvm_sh" V="$version" bash -c '. "$NVM_SH" >/dev/null 2>&1 &&
 			nvm install "$V" >&2 && nvm which "$V"') || return 0
@@ -50,7 +50,7 @@ use_nvm_node() {
 # to another version.
 use_installed_node() {
 	have_pinned_node && return 0
-	version=$(cat "$root/Web/.node-version")
+	version=$(cat "$root/.node-version")
 	for dir in /opt/homebrew/Cellar/node/"$version"/bin /usr/local/Cellar/node/"$version"/bin \
 		/opt/homebrew/bin /usr/local/bin; do
 		[ -x "$dir/node" ] || continue
