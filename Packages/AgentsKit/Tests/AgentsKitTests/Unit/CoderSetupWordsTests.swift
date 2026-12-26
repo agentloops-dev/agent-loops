@@ -129,4 +129,10 @@ struct CoderSetupWordsTests {
         #expect(options.operations?.first?.setupId == "h1")
         #expect(Words.noCreate(options.create) != nil)
     }
+
+    @Test("a disabled Use says it waits for a project (#10561)")
+    func chooseProject() {
+        #expect(Words.chooseProject(anyPullable: true) == "Choose a project to pull")
+        #expect(Words.chooseProject(anyPullable: false) == "Add a project with a Git address")
+    }
 }
