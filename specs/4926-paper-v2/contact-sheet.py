@@ -171,7 +171,7 @@ def chat_cards():
     # 1. Now family
     now = [
         tile("Working", "Shared/UI/Chat/NowCard.swift · Now.tsx",
-             f'<div class="pline">{ring}<b>Running tests</b></div>',
+             f'<div class="pline">{ring}<b>Running tests</b><span class="d"> · 2 background tasks</span></div>',
              "One line: the working ring and what works. No border, bar or time. Else “Working”, else “Writing a reply” (#10516).", bare=True),
         tile("Waiting", "Shared/UI/Chat/WaitCard.swift · Chat.tsx WaitCard",
              f'<div class="pline">{beacon}<span><b>Waiting for “Fix login” to finish</b> <span class="d">for 1h30m</span></span></div>',
@@ -194,7 +194,7 @@ def chat_cards():
              f'<div>{I("clock", 14)} Waiting for Screen <span class="d">· held by “Fix login” until 14:12 · 2nd</span> {I("chevron-right", 12)}</div></div>',
              "Untinted lines at the foot of the chat."),
         tile("Background foot", "Shared/UI/Chat/NowCard.swift · Now.tsx NowFoot",
-             f'<div class="card nowc">{head(I("layers", 16), "In the background · 2", "", "1 shell, 1 subagent")}</div>',
+             f'<div class="card nowc">{head(I("layers", 16), "2 background tasks", "", "1 shell, 1 subagent")}</div>',
              "Shown when only background work is left."),
         tile("Top card: goal and plan", "Shared/UI/Chat/NowCard.swift NowTopCard · Now.tsx NowTop",
              f'<div class="card nowc"><div class="nh"><span class="mk">{I("target", 16)}</span><b>Ship the sidebar</b>'

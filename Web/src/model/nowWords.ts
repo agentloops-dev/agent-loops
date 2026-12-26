@@ -6,9 +6,9 @@ export const nowWorking = "Working";
 export const nowShowMore = "Show more";
 export const nowShowLess = "Show less";
 
-/** "In the background · 2", the foot's line when only background work is left. */
+/** "1 background task", "2 background tasks" (#10518): the working line's quiet detail, and the foot's line when only background work is left. */
 export function nowBackground(count: number): string {
-  return `In the background · ${count}`;
+  return count === 1 ? "1 background task" : `${count} background tasks`;
 }
 
 /** The plan's one line in the transcript: "Plan · 5 steps", or "Plan, dropped · 5 steps". */

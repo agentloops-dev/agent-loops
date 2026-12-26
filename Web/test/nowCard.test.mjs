@@ -16,8 +16,9 @@ test("the Now card says what the window's and the Remote's say", () => {
     ...["screen", "browser", "simulator"].map(w.nowDriving)]) {
     assert.ok(swift.includes(`"${word}"`), word);
   }
-  assert.equal(w.nowBackground(2), "In the background · 2");
-  assert.ok(swift.includes('"In the background · \\(count)"'));
+  assert.equal(w.nowBackground(1), "1 background task");
+  assert.equal(w.nowBackground(2), "2 background tasks");
+  assert.ok(swift.includes('"1 background task"') && swift.includes('"\\(count) background tasks"'));
 });
 
 test("a plan in the transcript is one line with its count", () => {

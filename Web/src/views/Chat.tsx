@@ -589,7 +589,8 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
   const nowHead = !agent ? null
     : comingBack ? <NowHead mark={<Icon name="rotate-cw" />} title={comingBackDescription} closedMeta={nowSummary} />
     : working ? <NowHead mark={<WorkingMark tool={runningTool(agent)} />}
-      title={runningTool(agent) ?? (agent.state === "starting" ? startingLabel : nowWorking)} closedMeta={nowSummary} />
+      title={runningTool(agent) ?? (agent.state === "starting" ? startingLabel : nowWorking)}
+      detail={background.length ? nowBackground(background.length) : null} closedMeta={leases?.lines[0]} />
     : start ? <NowHead mark={<Icon name="clock" />} title={start} closedMeta={nowSummary} />
     : leases && !background.length ? <NowHead mark={<Icon name="lock" />} title={leases.lines[0] ?? leases.full} />
     : background.length ? <NowHead mark={<Icon name="layers" />} title={nowBackground(background.length)} closedMeta={leases?.lines[0]} />
