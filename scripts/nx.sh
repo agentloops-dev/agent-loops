@@ -13,8 +13,12 @@
 # repo-lint:lint, swift-lint:lint (the linters, docs/reference/linters.md; #5672), wire:gen,
 # design:gen, mac:build (AgentsHost), remote:build (the Remote), agentskit:test (test-unit,
 # test-control, test-integration), agentskit-repo:test and codetext:test (each project's
-# project.json; #5631). The Swift ones run through scripts/build-cache.sh, one at a time. A
-# project tagged inputs-only has no tasks: it is a folder that other projects' tasks read.
+# project.json; #5631). The Swift ones run through scripts/build-cache.sh. mac:build and
+# remote:build run at the same time (#10488): workspace:xcodeproj makes Agents.xcodeproj once
+# before both, and the Remote has its own build/DerivedData-remote, so they share no build
+# database; the SwiftPM tests and mac:test (which runs xcodegen again) still run one at a
+# time. A project tagged inputs-only has no tasks: it is a folder that other projects' tasks
+# read.
 # It installs the pinned packages first (scripts/pnpm.sh install --frozen-lockfile; under a
 # second when nothing changed).
 # Lease "build" first.

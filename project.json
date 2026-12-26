@@ -2,6 +2,15 @@
   "name": "workspace",
   "$schema": "./node_modules/nx/schemas/project-schema.json",
   "root": ".",
-  "tags": ["inputs-only"],
-  "targets": {}
+  "tags": [],
+  "targets": {
+    "xcodeproj": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "xcodegen generate --quiet",
+        "cwd": "{workspaceRoot}"
+      }
+    }
+  }
 }
