@@ -117,3 +117,4 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [No epics, no leads](no-epics-no-leads.md) — Alex 2026-12-21: Autopilot starts a lane per issue in forge/next order, label filter; #10151–#10155
 - [10355-no-kafka-disk-event-transport](10355-no-kafka-disk-event-transport.md) — Alex 2026-12-23: no real Kafka; project events use a disk log in the control plane store
 - [Agents sign up, never ask for credentials](agents-sign-up-never-ask-for-credentials.md) — Alex 2026-12-23: own accounts via agentloops@fastmail.com; only SMS, passkey, root MFA go to Alex (#10356)
+- [Platform connector tests: two parts](platform-connector-tests-two-parts.md) — Alex 2026-12-25 (#10531): local first (scratch app + plane, tunnel, test App and repo), then production on control.agentloops.dev; results per part on the issue
