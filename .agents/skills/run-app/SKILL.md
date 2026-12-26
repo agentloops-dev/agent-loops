@@ -155,7 +155,6 @@ works only through the loopback listener, and any other only over TLS), where `H
    record carries a real runtime session, worktree and folder: a scratch host that resumed
    copies of live agents once had them merge, archive and start agents in the real repo.
    Seed synthetic agents under the scratch root instead:
-   `.agents/reviews/robustness-performance/tools/rp-seed.py /tmp/run-<slug> …`, or
    `scripts/seed-archived.swift --root /tmp/run-<slug> …`, then `launch.sh --seeded`.
    `launch.sh` refuses a root holding records copied from the real one, and the host
    itself shows any record stamped with another root as *imported*, stopped, and never
