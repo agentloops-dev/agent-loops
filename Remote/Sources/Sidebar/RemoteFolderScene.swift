@@ -256,27 +256,6 @@ private struct ElsewhereRow: View {
     }
 }
 
-/// The folder alone (#1089), from its heading's menu: a scene of its own where the
-/// device has more than one, the screen on an iPhone.
-struct OpenFolderButton: View {
-    @Environment(RemoteModel.self) private var model
-    @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
-    @Environment(\.openWindow) private var openWindow
-    let key: FolderKey
-
-    var body: some View {
-        if supportsMultipleWindows {
-            Button("Open in New Window", icon: "macwindow.badge.plus") {
-                openWindow(id: RemoteFolderState.sceneID, value: key)
-            }
-        } else {
-            Button("Open Folder Alone", icon: "rectangle.portrait") {
-                model.phoneFolder = key
-            }
-        }
-    }
-}
-
 extension EnvironmentValues {
     /// The folder shown on its own here (#1089); nil in the sidebar of every folder.
     @Entry var sceneFolder: FolderKey? = nil

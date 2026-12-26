@@ -199,7 +199,7 @@ private struct RemoteSessionListRow: View {
     var body: some View {
         if let agent = model.work.agent(id) {
             SidebarSessionRow(agent: agent, place: places[FolderKey(host: agent.host, folder: agent.folderPath)],
-                              tree: tree, folds: folds, paper: true)
+                              tree: tree, folds: folds)
                 .listRowInsets(.init())
                 .listRowSeparator(.hidden)
                 #if DEBUG && targetEnvironment(simulator)
