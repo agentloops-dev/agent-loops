@@ -177,7 +177,7 @@ public extension DaemonAPI {
     /// Whether the account may make a workspace, and the quota (#9830).
     struct CoderCreateAccess: Codable, Sendable, Hashable {
         public var allowed: Bool
-        /// no_permission, quota, no_organization or too_many_templates.
+        /// no_permission, quota, no_organization, too_many_templates or templates_unread.
         public var reason: String?
         public var quotaConsumed: Int?
         public var quotaBudget: Int?
