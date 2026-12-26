@@ -62,8 +62,7 @@ func (s *Service) reportPolicy(ctx context.Context) (wire.ReportPolicy, error) {
 }
 
 // setReportPolicy keeps an admin's policy: the budgets (#5522) and the seat prices (#5524). A
-// group's budget or lead from before #5278 is dropped. A client before #5522 sends only
-// budgetsUSD: its "org" is the organisation's monthly budget, and the other budgets stay.
+// client before #5522 sends only budgetsUSD: its "org" is the organisation's monthly budget, and the other budgets stay.
 func (s *Service) setReportPolicy(ctx context.Context, p wire.ReportPolicy) (wire.ReportPolicy, error) {
 	out := wire.ReportPolicy{BudgetsUSD: map[string]float64{}}
 	budgets := p.Budgets

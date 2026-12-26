@@ -47,10 +47,9 @@ var forgeRequestLabels = []forgeRequestLabel{
 	{reviewRequested, true, wire.RequestKindApprove},
 }
 
-// of says a request is of this source. Every pull request's request is of the requested review,
-// also one opened before #5803 by the needs-approval label, so it ends by the review too.
+// of says a request is of this source.
 func (l forgeRequestLabel) of(f *wire.RequestForge) bool {
-	return f != nil && (f.Label == l.label || l.pr && f.Item == lineage.KindPR)
+	return f != nil && f.Label == l.label
 }
 
 var (

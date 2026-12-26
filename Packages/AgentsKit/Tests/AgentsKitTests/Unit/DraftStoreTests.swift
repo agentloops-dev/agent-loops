@@ -375,18 +375,6 @@ struct DraftStoreTests {
         #expect(store.draft(for: .newSession(in: loose.key, folders: folders)) == nil)
     }
 
-    /// A draft typed before #5376, under its folder, moves to the project's once.
-    @Test func aFoldersOldDraftMovesToItsProject() {
-        let here = summary("/src/Agents", on: .mac, project: "p1")
-        let key = DraftKey.newSession(in: here.key, folders: [here])
-        let (store, _) = store()
-        store.save(draft("From before"), for: .newAgent(folder: here.key.folder))
-
-        #expect(store.draft(for: key)?.text == "From before")
-        #expect(store.draft(for: .newAgent(folder: here.key.folder)) == nil)
-        #expect(store.draft(for: key)?.text == "From before")
-    }
-
     /// The thirty-day sweep takes a project's draft as it takes a folder's.
     @Test func theSweepTakesAnOldProjectDraft() {
         let here = summary("/src/Agents", on: .mac, project: "p1")

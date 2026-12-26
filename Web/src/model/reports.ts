@@ -248,14 +248,6 @@ export function dimensionsFor(lens: ReportScope | undefined, all: readonly Repor
   return centres && lens?.kind === "org" ? ["costCentre", ...ways] : ways;
 }
 
-/** A saved view of a group lens, from before #5278, opens as Me, and says so. */
-export const groupViewNote = "This view was of a group. Reports has no group lens now, so it shows Me.";
-
-/** Whether a saved view is of a group lens, which Reports no longer has (#5278). */
-export function isGroupView(view: Pick<ReportView, "scope">): boolean {
-  return (view.scope.kind as string) === "group";
-}
-
 /** This month's spend at today's pace, to its last day (UTC). */
 export function forecastUSD(spent: number, now: Date = new Date()): number {
   const days = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();

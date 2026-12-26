@@ -142,19 +142,6 @@ test("New Session's draft is the project's, so another machine's folder of it ha
   assert.notEqual(newSessionDraftKey("mac", "file:///a/", undefined), newSessionDraftKey("box", "file:///a/", undefined));
 });
 
-test("a folder's old draft moves to its project's, never over one there (#5376)", () => {
-  const storage = new Memory();
-  const drafts = new Drafts(storage);
-  drafts.set("new|mac|a", { text: "from before", attachments: [] });
-  drafts.move("new|mac|a", "new|project:p1");
-  assert.deepEqual(drafts.get("new|project:p1"), { text: "from before", attachments: [] });
-  assert.equal(drafts.get("new|mac|a"), undefined);
-  drafts.set("new|box|a", { text: "older", attachments: [] });
-  drafts.move("new|box|a", "new|project:p1");
-  assert.equal(drafts.get("new|project:p1").text, "from before");
-  assert.equal(new Drafts(storage).get("new|project:p1").text, "from before");
-});
-
 class Quota extends Memory {
   room = 5 * 1024 * 1024;
   setItem(key, value) {

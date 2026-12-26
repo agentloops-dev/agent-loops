@@ -10,8 +10,7 @@ public enum DraftKey: Hashable, Sendable {
     case newAgent(folder: URL?)
     /// New Session's draft in a folder of a project (#5376): the project's, so On ▾ moves
     /// the form to the project's folder on another machine and the words stay. The folder
-    /// is only where a draft kept before #5376 is looked for (`formerKey`): two folders of
-    /// one project are one draft.
+    /// is not in its name: two folders of one project are one draft.
     case newSession(project: String, folder: URL)
 
     /// Its name within a store. Stable, and one of two shapes, so a store can sweep its
@@ -35,13 +34,6 @@ public enum DraftKey: Hashable, Sendable {
         let project = folders.first(where: { $0.key == key })?.project
         guard let project, !project.isEmpty else { return .newAgent(folder: key.folder) }
         return .newSession(project: project, folder: key.folder)
-    }
-
-    /// Where this draft was kept before #5376: under its folder. A draft there moves here
-    /// the first time it is read (`DraftStore.draft(for:)`).
-    var formerKey: DraftKey? {
-        if case .newSession(_, let folder) = self { return .newAgent(folder: folder) }
-        return nil
     }
 
     static let agentPrefix = "agent."

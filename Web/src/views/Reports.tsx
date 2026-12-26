@@ -12,7 +12,7 @@ import type { Store } from "../model/store";
 import type { BudgetStatus, CostCentre, FeatureUsage, LineageForecast, ReportDelivery, LineageForecastAssumes, LineageForecastWhatIfEffect, MachineRef, ReportFormat, ReportPage, ReportRange, ReportRow, ReportScope, ReportScopeOption, ReportValue, ReportValueRow, ReportView,
   UsageReport } from "../protocol/generated";
 import { CallFailed } from "../wire/link";
-import { adoption, adoptionLine, rangeAsked, barCaption, adoptionNote, budgetStatusWords, budgetWords, dimensionTitle, empty, exportName, groupViewNote, isGroupView, line, meNote,
+import { adoption, adoptionLine, rangeAsked, barCaption, adoptionNote, budgetStatusWords, budgetWords, dimensionTitle, empty, exportName, line, meNote,
   basisNote, memberNote, noOutcomes, noWorkflows, outcomeLine, outcomeTotals, outcomesNote, rangeSpan, ranges, reportTotals, runtimeLine,
   runtimesNote, sameScope, spendBarCaption, tokensBarCaption, scopeKey, lensAsked, lensQuery, dimensionsFor, spendDimensions, scopeNote, share, timeLine, timeNote, utcNote, waitingShare, weekTitle, workflowLine,
   workflowRows, workflowsNote, deleteViewWords, digestText, noCopy, noViews, noViewsHere, viewBy, viewWords, viewsNote } from "../model/reports";
@@ -276,13 +276,13 @@ function SavedPage({ store, scopes }: { store: Store; scopes: readonly ReportSco
   useEffect(() => {
     store.link.call("reports/views", {}).then((r) => { views.value = r.views; }, (e: unknown) => { views.value = []; failed(e); });
   }, []);
-  const scopeName = (v: ReportView) => isGroupView(v) ? "Me" : scopes.find((o) => scopeKey(o.scope) === scopeKey(v.scope))?.name ?? "A scope you no longer see";
+  const scopeName = (v: ReportView) => scopes.find((o) => scopeKey(o.scope) === scopeKey(v.scope))?.name ?? "A scope you no longer see";
   const open = (v: ReportView) => {
     opened.value = v;
     go({ nav: "reports", section: viewSection(v.page) });
   };
   const digest = async (v: ReportView) => {
-    const text = store.link.call("reports/usage", { range: v.range, scope: isGroupView(v) ? { kind: "me" } : v.scope }).then((r) => digestText(v, scopeName(v), r));
+    const text = store.link.call("reports/usage", { range: v.range, scope: v.scope }).then((r) => digestText(v, scopeName(v), r));
     try {
       // Safari refuses a write that comes after an await (#2263): give the clipboard the promise of the text at once.
       if (typeof ClipboardItem !== "undefined" && navigator.clipboard.write) {
@@ -841,7 +841,7 @@ export function ReportsPage({ store, section, down }: { store: Store; section: S
   // A saved view opens its page on its scope, range and way (#2019); the next page opens as before.
   const view = opened.value && viewSection(opened.value.page) === section.id ? opened.value : null;
   useEffect(() => {
-    if (view) setLens(isGroupView(view) ? { kind: "me" } : view.scope);
+    if (view) setLens(view.scope);
     else if (opened.value && viewSection(opened.value.page) !== section.id) opened.value = null;
   }, [view?.id, section.id]);
   // The lens stays when the person goes to another page: an address with none takes the last one chosen (#5279).
@@ -872,7 +872,6 @@ export function ReportsPage({ store, section, down }: { store: Store; section: S
           ))}
         </div>
       )}
-      {view && isGroupView(view) && <p class="quiet small" role="status">{groupViewNote}</p>}
       {section.id === "features" ? <FeaturesPane store={store} />
         : section.id === storesID ? <StoreSizesPage store={store} down={down} />
         : scopes.value !== null && (section.id === "saved" ? <SavedPage store={store} scopes={list} />

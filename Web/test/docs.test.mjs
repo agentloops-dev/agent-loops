@@ -143,7 +143,7 @@ test("Build this names the doc in its prompt", () => {
 
 test("An item's body names docs by ref, by address and by a specs/ or docs/ path of its repo", () => {
   const body = `Spec: \`specs/3319-docs/spec.md\`, "A doc's page". See also docs/explanation/leases.md.
-The page: #/docs/github%3Aalexec%2Fagents%2Fdoc%2FREADME.md and agents://docs/confluence:acme.atlassian.net/123.
+The page: #/work/docs/github%3Aalexec%2Fagents%2Fdoc%2FREADME.md and agents://docs/confluence:acme.atlassian.net/123.
 Raw: github:alexec/agents/doc/specs/3265-work-plans/spec.md, notion:1f2e.
 Not these: https://github.com/alexec/Agents/blob/main/specs/0001/spec.md, src/docs/x.md, specs/3319-docs/spec.md again.`;
   assert.deepEqual(d.linkedRefs(body, "github:alexec/agents#3322"), [
