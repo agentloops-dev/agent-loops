@@ -65,7 +65,7 @@ func (m *Methods) projectConnectorEventSources(ctx context.Context, project *rec
 			}
 			m.pollingEventSourceStatus(&source, state.Lease, route.Active)
 		} else if route.Active && m.s.cfg.ProjectEvents {
-			m.platformEventSourceStatus(ctx, &source, route, reference)
+			m.platformEventSourceStatus(ctx, &source, route, reference, state.Lease)
 		}
 		sources = append(sources, source)
 	}
@@ -86,7 +86,7 @@ func (m *Methods) pollingEventSourceStatus(source *wire.ProjectConnectorEventSou
 	}
 }
 
-func (m *Methods) platformEventSourceStatus(ctx context.Context, source *wire.ProjectConnectorEventSource, route records.ProjectEventRoute, reference string) {
+func (m *Methods) platformEventSourceStatus(ctx context.Context, source *wire.ProjectConnectorEventSource, route records.ProjectEventRoute, reference string, lease *records.ProjectEventLease) {
 	if source.Provider != "whatsapp" {
 		if active, err := m.s.platformEventSourceActive(ctx, route); err == nil && active {
 			source.State = "available"
@@ -97,8 +97,14 @@ func (m *Methods) platformEventSourceStatus(ctx context.Context, source *wire.Pr
 	if err != nil || endpoint == nil || endpoint.PhoneNumber != route.Source {
 		return
 	}
-	source.Machine = new(m.hostName(endpoint.Receiver))
-	if m.s.router.Reaches(endpoint.Receiver) {
+	// The leader keeps the history (#10629); with no leader among the receivers, nothing is kept.
+	leader := m.s.whatsAppLeader(lease, endpoint)
+	if leader == "" {
+		source.State = "waitingForLeader"
+		return
+	}
+	source.Machine = new(m.hostName(leader))
+	if m.s.router.Reaches(leader) {
 		source.State = "available"
 	}
 }

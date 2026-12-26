@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -514,6 +515,7 @@ func TestWhatsAppWebhookRequiresCustomerHistoryBeforeCommittingReference(t *test
 	if err != nil || route.TopicId == "" {
 		t.Fatalf("register the inbox: %+v, %v", route, err)
 	}
+	takeProjectLease(t, p, host, "whatsapp-project", "file:///whatsapp", route.TopicId, false)
 	checkWhatsAppProjectGrants(t, p.s, host)
 	user := p.s.ownerOf(host)
 	link := linkRecord{Channel: "whatsapp", Identity: "15550001234", User: user, ApprovedBy: user, ApprovedAt: records.Now()}
@@ -669,5 +671,140 @@ func checkWhatsAppHistoryPeer(t *testing.T, p *plane, host, topic string, stored
 	delivery.PhoneNumber = "48124"
 	if _, ok := peer(t.Context(), p.s, host, json.RawMessage(mustMarshal(delivery))); ok || len(stored) != 0 {
 		t.Fatal("the peer forwarded a message for a different inbox")
+	}
+}
+
+// takeProjectLease makes host the project's leader, or with release, gives the lease up.
+func takeProjectLease(t *testing.T, p *plane, host, project, folder, topic string, release bool) {
+	t.Helper()
+	scope := wire.ProjectDeliveryScope{OrganisationId: wire.VerifiedEventTopicId(topic).Organisation(), ProjectId: project}
+	var generation *wire.ProjectEventLeaseGeneration
+	if release {
+		if lease := p.s.records.Project(project).Events.Lease; lease != nil {
+			generation = new(wire.ProjectEventLeaseGeneration(lease.Generation))
+		}
+	}
+	got, err := p.s.projectEventLease(t.Context(), host, wire.ProjectEventLeaseRequest{
+		Scope: scope, FolderId: folder, Generation: generation, Release: &release,
+	})
+	if err != nil || !release && !got.Granted {
+		t.Fatalf("lease for %s: %+v, %v", host, got, err)
+	}
+}
+
+// The history follows the leader (#10629): two machines verify the inbox, the leader keeps each
+// message, a handover moves where new messages go, and with no leader (or a leader that did not
+// verify) the webhook is not acknowledged and nothing is kept.
+func TestWhatsAppHistoryFollowsTheProjectLeader(t *testing.T) {
+	t.Parallel()
+
+	keeper, err := kms.LocalKeeper(filepath.Join(t.TempDir(), "keeper"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := store.NewMemory()
+	p := startPlaneWith(t, st, controllink.NewPrivateKey(), func(cfg *Config) { cfg.SecretKeeper = keeper })
+	p.s.cfg.ProjectEvents = true
+	var mu sync.Mutex
+	kept := map[string][]string{}
+	p.asked = func(host, method string, params json.RawMessage) (any, bool) {
+		if method != wire.CallConnectorsWhatsAppProjectMessage.Name {
+			return nil, false
+		}
+		var message wire.WhatsAppProjectMessage
+		if json.Unmarshal(params, &message) != nil {
+			return controllink.AskFailure{Code: invalidParams, Message: "invalid message"}, true
+		}
+		mu.Lock()
+		kept[host] = append(kept[host], message.MessageId)
+		mu.Unlock()
+		return wire.Empty{}, true
+	}
+	const project = "whatsapp-leader"
+	machines := map[string]string{}
+	for _, name := range []string{"WA-LEADER-A", "WA-LEADER-B", "WA-LEADER-C"} {
+		host := p.host(name).member.Host
+		machines[name] = host
+		busSay[wire.MachineProjects](t, p, host, wire.CallProjectsJoined.Name, wire.ProjectsJoined{
+			Folders: []wire.JoinedFolder{{Project: project, Name: "WhatsApp", Folder: wire.URL("file:///" + name)}},
+		})
+	}
+	a, b, c := machines["WA-LEADER-A"], machines["WA-LEADER-B"], machines["WA-LEADER-C"]
+	hook, secret, challenge := records.NewUUID(), records.NewUUID(), records.NewUUID()
+	register := func(host string, secret string) (wire.PlatformWebhookRoute, error) {
+		return p.s.registerWhatsAppPlatform(t.Context(), host, &wire.WhatsAppPlatformRegister{
+			ProjectId: project, Hook: hook, BusinessAccount: "719123", PhoneNumber: "48123",
+			WebhookSecret: secret, VerifyToken: challenge, AccessTokenSecret: new("WHATSAPP_TOKEN"),
+		})
+	}
+	route, err := register(a, secret)
+	if err != nil || route.TopicId == "" {
+		t.Fatalf("register on the first machine: %+v, %v", route, err)
+	}
+	if _, err := register(b, "another-secret"); err == nil {
+		t.Fatal("a machine with other verification settings joined the inbox")
+	}
+	if _, err := register(b, secret); err != nil {
+		t.Fatalf("a second machine with the same secrets joined: %v", err)
+	}
+	if _, err := register(b, secret); err != nil {
+		t.Fatalf("joining twice: %v", err)
+	}
+	endpoint, err := p.s.readWhatsAppPlatform(t.Context(), hook)
+	if err != nil || endpoint == nil || !slices.Equal(endpoint.Receivers, []string{a, b}) {
+		t.Fatalf("receivers: %+v, %v", endpoint, err)
+	}
+	user := p.s.ownerOf(a)
+	link, err := records.Encode(linkRecord{Channel: "whatsapp", Identity: "15550001234", User: user, ApprovedBy: user, ApprovedAt: records.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Put(t.Context(), linkKey("whatsapp", "15550001234"), link, store.Absent); err != nil {
+		t.Fatal(err)
+	}
+	var count atomic.Int64
+	post := func() int {
+		t.Helper()
+		body := fmt.Sprintf(`{"object":"whatsapp_business_account","entry":[{"id":"719123","changes":[{"field":"messages","value":{
+			"metadata":{"phone_number_id":"48123"},"messages":[{"from":"15550001234","id":"wamid.m%d","timestamp":"1797907200","type":"text","text":{"body":"hello"}}]}}]}]}`, count.Add(1))
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, whatsAppIngressPath+hook, strings.NewReader(body))
+		mac := hmac.New(sha256.New, []byte(secret))
+		_, _ = mac.Write([]byte(body))
+		r.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+		w := httptest.NewRecorder()
+		p.s.serveHTTP(w, r)
+		return w.Code
+	}
+	keptBy := func(host string) []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(kept[host])
+	}
+	if got := post(); got != http.StatusServiceUnavailable || len(keptBy(a))+len(keptBy(b)) != 0 {
+		t.Fatalf("no leader: status %d, kept %v %v", got, keptBy(a), keptBy(b))
+	}
+	if found, _ := st.List(t.Context(), projectEventSegmentPrefix); len(found) != 0 {
+		t.Fatal("an event was published with no leader to keep the text")
+	}
+	takeProjectLease(t, p, c, project, "file:///WA-LEADER-C", route.TopicId, false)
+	if got := post(); got != http.StatusServiceUnavailable || len(keptBy(c)) != 0 {
+		t.Fatalf("a leader that did not verify the inbox: status %d, kept %v", got, keptBy(c))
+	}
+	takeProjectLease(t, p, c, project, "file:///WA-LEADER-C", route.TopicId, true)
+	takeProjectLease(t, p, a, project, "file:///WA-LEADER-A", route.TopicId, false)
+	if got := post(); got != http.StatusOK || len(keptBy(a)) != 1 || len(keptBy(b)) != 0 {
+		t.Fatalf("leader A: status %d, kept %v %v", got, keptBy(a), keptBy(b))
+	}
+	takeProjectLease(t, p, a, project, "file:///WA-LEADER-A", route.TopicId, true)
+	takeProjectLease(t, p, b, project, "file:///WA-LEADER-B", route.TopicId, false)
+	if got := post(); got != http.StatusOK || len(keptBy(a)) != 1 || len(keptBy(b)) != 1 {
+		t.Fatalf("after the handover: status %d, kept %v %v", got, keptBy(a), keptBy(b))
+	}
+	access := wire.WhatsAppPlatformAccess{ProjectId: project, TopicId: route.TopicId, PhoneNumber: "48123"}
+	if err := p.s.whatsAppPlatformAccess(t.Context(), b, access); err != nil {
+		t.Fatalf("the leader's access to the history: %v", err)
+	}
+	if err := p.s.whatsAppPlatformAccess(t.Context(), a, access); err == nil {
+		t.Fatal("the former leader kept access to the history")
 	}
 }

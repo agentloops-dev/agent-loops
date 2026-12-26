@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -27,13 +28,33 @@ const (
 	whatsAppPlatformPrefix = "v1/platform/whatsapp/"
 	whatsAppPlatformMost   = 128
 	whatsAppPlatformBytes  = 8 << 10
+	// whatsAppReceiversMost is the most machines that may verify one inbox.
+	whatsAppReceiversMost = 16
 )
 
 type whatsAppPlatformEndpoint struct {
-	BusinessAccount string      `json:"businessAccount"`
-	PhoneNumber     string      `json:"phoneNumber"`
-	Receiver        string      `json:"receiver"`
-	Verification    *kms.Sealed `json:"verification"`
+	BusinessAccount string `json:"businessAccount"`
+	PhoneNumber     string `json:"phoneNumber"`
+	// Receivers are the machines that verified the inbox (#10629): each holds the same secrets.
+	// Only the project's current leader among them keeps a message.
+	Receivers []string `json:"receivers"`
+	// Receiver is the one machine of a record from before Receivers; readWhatsAppPlatform folds it in.
+	Receiver     string      `json:"receiver,omitempty"`
+	Verification *kms.Sealed `json:"verification"`
+	etag         string
+}
+
+func (e *whatsAppPlatformEndpoint) hasReceiver(host string) bool {
+	return host != "" && slices.Contains(e.Receivers, host)
+}
+
+// whatsAppLeader is the machine that keeps the project's WhatsApp history: the project's current
+// leader, when it is one of the inbox's receivers. Otherwise "" and the message is not kept.
+func (s *Service) whatsAppLeader(lease *records.ProjectEventLease, endpoint *whatsAppPlatformEndpoint) string {
+	if lease == nil || lease.Machine == "" || !s.now().Before(lease.ExpiresAt) || !endpoint.hasReceiver(lease.Machine) {
+		return ""
+	}
+	return lease.Machine
 }
 
 type whatsAppVerification struct {
@@ -111,8 +132,8 @@ func (s *Service) keepWhatsAppRegistration(ctx context.Context, key, host string
 		return err
 	}
 	if endpoint != nil {
-		if endpoint.BusinessAccount != request.BusinessAccount || endpoint.PhoneNumber != request.PhoneNumber || endpoint.Receiver != host {
-			return fail(notPermitted, "This address belongs to another WhatsApp account, number or receiver.")
+		if endpoint.BusinessAccount != request.BusinessAccount || endpoint.PhoneNumber != request.PhoneNumber {
+			return fail(notPermitted, "This address belongs to another WhatsApp account or number.")
 		}
 		kept, err := s.users.OpenFor(ctx, endpoint.Verification, []byte(key))
 		if err != nil {
@@ -121,7 +142,15 @@ func (s *Service) keepWhatsAppRegistration(ctx context.Context, key, host string
 		if subtle.ConstantTimeCompare(kept, raw) != 1 {
 			return fail(invalidParams, "The verification settings changed. Prepare a new WhatsApp webhook address.")
 		}
-		return nil
+		if endpoint.hasReceiver(host) {
+			return nil
+		}
+		// Another machine that holds the same secrets joins the receivers; the leader among them keeps the history.
+		if len(endpoint.Receivers) >= whatsAppReceiversMost {
+			return fail(invalidParams, "This WhatsApp inbox has too many verified machines.")
+		}
+		endpoint.Receivers = append(slices.Clone(endpoint.Receivers), host)
+		return s.putWhatsAppPlatform(ctx, key, endpoint, store.Matching(endpoint.etag))
 	}
 	list, err := s.cfg.Store.List(ctx, whatsAppPlatformPrefix)
 	if err != nil {
@@ -134,15 +163,20 @@ func (s *Service) keepWhatsAppRegistration(ctx context.Context, key, host string
 	if err != nil {
 		return err
 	}
-	record, err := json.Marshal(whatsAppPlatformEndpoint{BusinessAccount: request.BusinessAccount,
-		PhoneNumber: request.PhoneNumber, Receiver: host, Verification: verification})
+	return s.putWhatsAppPlatform(ctx, key, &whatsAppPlatformEndpoint{BusinessAccount: request.BusinessAccount,
+		PhoneNumber: request.PhoneNumber, Receivers: []string{host}, Verification: verification}, store.Absent)
+}
+
+func (s *Service) putWhatsAppPlatform(ctx context.Context, key string, endpoint *whatsAppPlatformEndpoint, when store.Condition) error {
+	endpoint.Receiver = ""
+	record, err := json.Marshal(endpoint)
 	if err != nil {
 		return err
 	}
 	if len(record) > whatsAppPlatformBytes {
 		return fail(invalidParams, "The WhatsApp connection record is too large.")
 	}
-	_, err = s.cfg.Store.Put(ctx, key, record, store.Absent)
+	_, err = s.cfg.Store.Put(ctx, key, record, when)
 	return err
 }
 
@@ -158,6 +192,10 @@ func (s *Service) readWhatsAppPlatform(ctx context.Context, hook string) (*whats
 	if len(object.Data) > whatsAppPlatformBytes || json.Unmarshal(object.Data, &endpoint) != nil || endpoint.Verification == nil {
 		return nil, errors.New("invalid WhatsApp platform endpoint")
 	}
+	if len(endpoint.Receivers) == 0 && endpoint.Receiver != "" {
+		endpoint.Receivers = []string{endpoint.Receiver}
+	}
+	endpoint.etag = object.ETag
 	return &endpoint, nil
 }
 
@@ -259,41 +297,50 @@ func (s *Service) whatsAppPlatformAccess(ctx context.Context, host string, reque
 	if err != nil {
 		return err
 	}
-	if endpoint == nil || endpoint.Receiver != host || endpoint.PhoneNumber != request.PhoneNumber {
+	if endpoint == nil || !endpoint.hasReceiver(host) || endpoint.PhoneNumber != request.PhoneNumber {
 		return fail(notPermitted, "This machine does not carry the project's WhatsApp inbox.")
+	}
+	if s.whatsAppLeader(project.Events.Lease, endpoint) != host {
+		return fail(notPermitted, "This machine is not the project's leader, so it keeps no WhatsApp history.")
 	}
 	return nil
 }
 
 func (s *Service) keepWhatsAppProjectHistory(ctx context.Context, endpoint *whatsAppPlatformEndpoint,
 	project *records.Project, topic wire.VerifiedEventTopicId, message *whatsappmcp.Stored) error {
-	if !s.canHearProjectEvents(endpoint.Receiver, project, topic.Organisation()) {
+	// The project's current leader keeps the history. With no leader, or a leader that did not verify the
+	// inbox, nothing is kept and the webhook is not acknowledged, so WhatsApp sends the message again.
+	leader := s.whatsAppLeader(project.Events.Lease, endpoint)
+	if leader == "" {
+		return fail(storeUnavailable, "The project has no leader that verified the WhatsApp inbox, so the message is not kept yet.")
+	}
+	if !s.canHearProjectEvents(leader, project, topic.Organisation()) {
 		return fail(notPermitted, "No authorised receiver can keep the project's WhatsApp message.")
 	}
-	joined, err := s.eventFoldersOnHost(ctx, endpoint.Receiver)
+	joined, err := s.eventFoldersOnHost(ctx, leader)
 	if err != nil {
 		return err
 	}
 	if !joined[project.ID] {
-		return fail(notPermitted, "The WhatsApp receiver has no registered folder in the project.")
+		return fail(notPermitted, "The project leader has no registered folder in the project.")
 	}
 	delivery := wire.WhatsAppProjectMessage{
 		ProjectId: project.ID, TopicId: string(topic), PhoneNumber: endpoint.PhoneNumber,
 		MessageId: message.ID, Person: message.Person, Text: message.Text,
 		ReceivedAt: message.At.UTC().Format(time.RFC3339Nano), ReplyTo: message.ReplyTo,
 	}
-	if s.router.Holds(endpoint.Receiver) {
-		if s.askWhatsAppHistory(endpoint.Receiver, &delivery) {
+	if s.router.Holds(leader) {
+		if s.askWhatsAppHistory(leader, &delivery) {
 			return nil
 		}
 	} else if s.mesh != nil {
 		work, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
-		if _, ok := s.mesh.askHolder(work, endpoint.Receiver, wire.CallConnectorsWhatsAppProjectMessage.Name, delivery); ok {
+		if _, ok := s.mesh.askHolder(work, leader, wire.CallConnectorsWhatsAppProjectMessage.Name, delivery); ok {
 			return nil
 		}
 	}
-	return fail(storeUnavailable, "The WhatsApp receiver did not confirm the message in local history.")
+	return fail(storeUnavailable, "The project leader did not confirm the message in local history.")
 }
 
 func (s *Service) askWhatsAppHistory(host string, delivery *wire.WhatsAppProjectMessage) bool {

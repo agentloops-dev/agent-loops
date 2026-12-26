@@ -235,3 +235,26 @@ func checkTheMessagePages(t *testing.T, c toolClient) {
 		t.Fatalf("a conversation that is not a number: %q", said)
 	}
 }
+
+// The store notes when its history starts (#10629): the first message it kept, which stays when
+// the bounds drop older ones, so a read before it can say where the history starts.
+func TestStoreSaysWhereItsHistoryStarts(t *testing.T) {
+	t.Parallel()
+
+	first := time.Now().Add(-48 * time.Hour).Truncate(time.Second)
+	for name, store := range map[string]*Store{"memory": {}, "disk": {Dir: t.TempDir()}} {
+		if _, ok, err := store.Since("48123"); err != nil || ok {
+			t.Fatalf("%s: an empty store has a start: %v, %v", name, ok, err)
+		}
+		if err := store.Add("48123", Stored{ID: "wamid.b", Person: "1", At: first.Add(time.Hour), Text: "b"}, Stored{ID: "wamid.a", Person: "1", At: first, Text: "a"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Add("48123", Stored{ID: "wamid.c", Person: "1", At: first.Add(-time.Hour), Text: "older"}); err != nil {
+			t.Fatal(err)
+		}
+		since, ok, err := store.Since("48123")
+		if err != nil || !ok || !since.Equal(first) {
+			t.Fatalf("%s: history starts %v (%v, %v), want %v", name, since, ok, err, first)
+		}
+	}
+}
