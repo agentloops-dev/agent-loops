@@ -1,6 +1,6 @@
 ---
 name: usability-check
-description: Look at the UI changes on main since the last release tag on the Mac window, the Remote and the web page for usability, consistency, parity and iOS design. Write the findings under .agents/reviews/usability/, keep the parity table true, and file at most five issues. Use when the Usability check workflow runs in a release (#1462), or when Alex asks for a usability check.
+description: Look at the UI changes on main since the last release tag on the Mac window and the Remote for usability, consistency, parity and iOS design. Write the findings under .agents/reviews/usability/, keep the parity table true, and file at most five issues. Use when the Usability check workflow runs in a release (#1462), or when Alex asks for a usability check.
 ---
 
 Paused until 1.0 (#3215).
@@ -20,7 +20,7 @@ at the keyboard, that is true only of a run of the workflow.
   call the live app's `daemon.sock`. Walk only a scratch set-up of your own (the
   `run-app` skill); never the real window, the real control plane or Alex's devices.
 - **Never** create, boot or install onto an iOS simulator, and never use Alex's own
-  browser. The web page is walked in headless Chrome with a throwaway profile.
+  browser.
 - **Never delete a worktree or a branch.** Alex reads them.
 - **Never turn workflows on or off**, this one included.
 - **Write only under `.agents/reviews/usability/`**, plus
@@ -62,8 +62,8 @@ at the keyboard, that is true only of a run of the workflow.
    open issues about parity and usability, so nothing is reported twice.
 4. **Scope** is:
    - the UI changes on `main` since the last release tag, `git describe --tags --abbrev=0 origin/main`
-     (#1462): `git log --stat <last tag>..main -- App/Sources Remote/Sources Shared/UI Web/src`.
-     Check each commit's parity lines (`mac:`, `remote:`, `web:`) against what the code
+     (#1462): `git log --stat <last tag>..main -- App/Sources Remote/Sources Shared/UI`.
+     Check each commit's parity lines (`mac:`, `remote:`; the `web:` line is gone, #10649) against what the code
      now does, and each parity row they should have changed.
    Nothing older is in scope: a screen these changes do not touch is not looked at.
 
@@ -71,13 +71,10 @@ at the keyboard, that is true only of a run of the workflow.
 
 For each screen the release's changes touched:
 
-1. **Read the code** of all three clients side by side, from the parity table's paths.
+1. **Read the code** of both clients side by side, from the parity table's paths.
 2. **See it where you can.** Launch a scratch set-up with the `run-app` skill (under the
    build lease), seeded enough to show the screen (folders, sessions in each state,
    a question card, a long chat; its seed scripts and `scripts/seed-*.py` help).
-   - **Web:** walk it in headless Chrome with `Web/test/walk/cdp.mjs` and the scenes of
-     `Web/test/walk/parity.mjs`, at desktop width and at phone width (390×844). This
-     works on a locked Mac.
    - **Mac:** screenshot the scratch window by id and move through it by AX presses, as
      the skill says. If the Mac is locked, finish everything else, then call
      `wait_for_event` on `person.back` with `until_minutes: 480` once, and take the Mac shots
@@ -97,15 +94,13 @@ For each screen the release's changes touched:
    - **Consistency within a client:** the same thing named, iconed, ordered and placed
      the same way on every screen; the same words as `docs/` uses.
    - **Parity between clients:** the same feature, states and words on every client its
-     tier names (the row's Tier cell, #2796): all three for Core, the Mac window and the
-     web page for Mac + web. A Mac + web feature that the Remote lacks is not a finding,
-     and nor is one that the Remote still has before #2798 removes it. A difference is
+     tier names (the row's Tier cell, #2796): the Mac window and the Remote for Core. A Mac only feature that the Remote lacks is not a finding (there is no web client, #10649). A difference is
      also not a finding when the parity table says "by design" with a reason that still holds.
    - **iOS design on the Remote:** Apple's Human Interface Guidelines and the system's
      own controls — navigation stacks and split views, toolbars, swipe actions, context
      menus, sheets and their detents, `List` styles, SF Symbols, Dynamic Type, Dark
      Mode, safe areas, 44 pt targets, the iPad's sidebar and pointer — rather than
-     Mac-shaped or web-shaped controls drawn by hand.
+     Mac-shaped controls drawn by hand.
 
 For each finding give **severity** (high: a person cannot do something, or is misled
 about state, in normal use; medium: a daily annoyance, a parity delta without a reason,
