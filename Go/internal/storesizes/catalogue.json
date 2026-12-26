@@ -51,6 +51,7 @@
   {"id": "client.web-picked-project", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 1, "atLimit": "write", "sources": ["Web/src/model/projectPick.ts"]},
   {"id": "client.web-pinned-machines", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 100, "atLimit": "write", "sources": ["Web/src/model/machinePicker.ts"]},
   {"id": "client.web-recent-machines", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 5, "atLimit": "write", "sources": ["Web/src/model/machinePicker.ts"]},
+  {"id": "client.web-report-range", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 1, "atLimit": "write", "sources": ["Web/src/model/reportRange.ts"]},
   {"id": "client.web-start-form", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 100, "atLimit": "write", "sources": ["Web/src/model/startForm.ts"]},
   {"id": "client.web-table-sort", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 100, "atLimit": "write", "sources": ["Web/src/model/sort.ts"]},
   {"id": "client.web-session-group-folds", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 1000, "atLimit": "write", "sources": ["Web/src/model/sessionGrouping.ts"]},

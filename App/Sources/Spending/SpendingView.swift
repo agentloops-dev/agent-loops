@@ -24,13 +24,18 @@ import SwiftUI
 struct SpendingView: View {
     @Environment(AppModel.self) private var model
 
-    @State private var range: UsageChart.Range = .week
+    /// The range every report keeps (#10522).
+    @AppStorage(ReportRangeChoice.key, store: WindowDefaults.store) private var kept = ReportRangeChoice.standard
     /// Its own link to the control plane, while the page is open; nil with none.
     @State private var control: ControlSettingsModel?
     @State private var reportsProblem: String?
     @State private var exportProblem: String?
 
     private var spending: Spending { Spending(model.folders) }
+    private var range: UsageChart.Range { UsageChart.Range(kept) }
+    private var shownRange: Binding<UsageChart.Range> {
+        Binding(get: { UsageChart.Range(kept) }, set: { kept = $0.reportRange })
+    }
 
     /// Whether this Mac can open the web page now.
     private var reportsShown: Bool {
@@ -90,7 +95,7 @@ struct SpendingView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 // Over time, as Health draws it (#823).
-                UsageChartsSection(metric: .cost, load: { await model.usageHistory() }, refresh: model.costState, shown: $range,
+                UsageChartsSection(metric: .cost, load: { await model.usageHistory() }, refresh: model.costState, shown: shownRange,
                                    alsoRead: model.work.costStateReadAt, showsEmptyRange: !spending.isEmpty,
                                    loadSpend: { await model.usageSpend($0) },
                                    projectName: { model.projectNames.name(of: $0) ?? $0 })
