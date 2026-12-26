@@ -57,9 +57,9 @@ extension AppModel {
                 since: request.askedAt), source: .elicitation(request), agent: request.agentID))
         }
         for request in work.requests where !elicited.contains(request.id) && !permitted.contains(request.id) {
-            let agent = request.askedBy.flatMap { work.agent($0) }
-            if let agent, !folders.contains(FolderKey(host: agent.host, folder: agent.folderPath)) { continue }
             guard MainWindowNeedsYou.lists(request, in: work) else { continue }
+            let agent = work.agent(request.askedBy)
+            if let agent, !folders.contains(FolderKey(host: agent.host, folder: agent.folderPath)) { continue }
             asks.append(NeedsYouAsk(row: .init(
                 id: "request:\(request.id)", kind: request.secretUse != nil || request.kind == .secret ? .secrets : .agentQuestions,
                 title: request.title(asker: nil), line2: agent.map(place(of:)) ?? request.kindWord,

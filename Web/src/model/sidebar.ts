@@ -151,12 +151,14 @@ export function withKept(agents: readonly Agent[], kept: Agent | undefined): Age
  * search matches the title, the kind and the grey line.
  */
 export function smartApprovals<P>(folders: readonly { folder: P; approvals?: readonly Approval[] | undefined }[],
-  query = "", archived: ReadonlySet<string> = new Set()): { folder: P; approval: Approval }[] {
+  query = "", live?: ReadonlySet<string>): { folder: P; approval: Approval }[] {
   const words = query.trim().toLowerCase();
   return folders.flatMap(({ folder, approvals }) => (approvals ?? [])
     .filter((a) => !isSessionApproval(a)
-      // An archived session needs nothing (#10512), as SidebarSmartRow.ownApprovals.
-      && !(a.agentID !== undefined && archived.has(a.agentID))
+      // An archived session needs nothing (#10512), nor one this page does not hold, which is
+      // archived or gone (#10621), as SidebarSmartRow.ownApprovals. `live` is the sessions held
+      // and not archived; with none given, nothing is hidden.
+      && !(a.agentID !== undefined && live !== undefined && !live.has(a.agentID))
       && (!words || `${a.title} ${kindWords[a.kind]} ${a.line}`.toLowerCase().includes(words)))
     .map((approval) => ({ folder, approval })))
     .sort((a, b) => sinceOf(a.approval) - sinceOf(b.approval));
