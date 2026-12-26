@@ -535,8 +535,8 @@ struct AgentsCommands: Commands {
         Task { await work(agent) }
     }
 
-    /// Session ▸ Rename…: the title's field in the key window's toolbar, and only that
-    /// window's (#1452): a session's own, a main window's or a project window's.
+    /// Session ▸ Rename…: the title's field in a sheet over the key window's chat (#1452,
+    /// #10623): a session's own, a main window's or a project window's.
     private func rename() {
         guard let agent = sessionAgent, agent.state != .archived else { return }
         model.renaming = Renaming(id: agent.id, place: .ownWindow)

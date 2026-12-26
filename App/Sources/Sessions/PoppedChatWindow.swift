@@ -43,6 +43,7 @@ struct PoppedChatWindow: View {
         // Its content cannot make it taller than the screen (#5739).
         .windowFloor(width: 420, height: 360)
         .toolbar { toolbar }
+        .modifier(RenameSheet(agent: agent))
         .navigationTitle(AppCheckout.windowTitle(agent?.title))
         .navigationSubtitle(agent.flatMap { model.work.folder(FolderKey(host: $0.host, folder: $0.folderPath))?.name } ?? "")
         .focusedSceneValue(\.poppedChat, chat)
@@ -78,16 +79,10 @@ struct PoppedChatWindow: View {
         }
     }
 
-    /// Pin, Rename and Archive; a project window's toolbar draws the same Archive (#9230).
+    /// The pane button only: Pin, Rename and Archive are in the Session menu and the row (#10623).
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        if let agent, chat != nil {
-            ToolbarItemGroup {
-                PinButton(agent: agent)
-                RenameButton(agent: agent, place: .ownWindow)
-                ArchiveButton(agent: agent)
-            }
-            .paperToolbarBackground()
+        if agent != nil, chat != nil {
             ToolbarItem { SidebarToggle() }
                 .visibilityPriority(.high)
                 .paperToolbarBackground()
