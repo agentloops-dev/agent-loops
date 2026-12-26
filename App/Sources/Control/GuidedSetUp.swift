@@ -4,6 +4,7 @@ import SwiftUI
 /// What the guided New Machine sheets share (Google Compute Engine #7800, GitHub Codespaces
 /// #7789): the header with its step, the Set up step's progress and buttons, and the provider's
 /// row for the machine being made, read again every 3 s until it is ready.
+@MainActor
 struct GuidedSetUpTracker {
     let control: ControlSettingsModel
     let provider: ProviderID
@@ -39,7 +40,7 @@ struct GuidedSetUpTracker {
     }
 
     /// While Set up shows `name`: the machines and the providers every 3 s, until it is ready.
-    func follow(_ name: String, showing: () -> Bool) async {
+    func follow(_ name: String, showing: @MainActor () -> Bool) async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(3))
             guard showing(), !Task.isCancelled else { return }
