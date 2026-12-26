@@ -807,13 +807,6 @@ struct SidebarModelTests {
         #expect(SidebarProjects.machineMark(of: there, in: local) { _ in "devbox" } == nil)
     }
 
-    @Test func theFoldersListSaysEachFoldersMachineAndState() {
-        #expect(SidebarProjects.state(offline: false, workspaceState: nil) == .online)
-        #expect(SidebarProjects.state(offline: true, workspaceState: nil) == .offline)
-        #expect(SidebarProjects.state(offline: true, workspaceState: "stopped") == .stopped)
-        #expect(SidebarProjects.folderLine(summary(api), machine: "devbox", state: .online) == "api — devbox, online")
-    }
-
     // MARK: The project's Connectors row (#3407)
 
     @Test func theProjectsConnectorsAreThisMachinesFolderElseTheFirstOnline() {

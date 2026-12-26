@@ -48,9 +48,6 @@ final class RemoteModel {
     /// When what the phone holds was last live with the Mac (#1163): the moment touch was
     /// lost. Nil before the first connection since launch, when the phone holds nothing.
     var liveUntil: Date?
-    /// When the Needs you count was last true, for the "Last update" line beside it: nil
-    /// while live, when it is true now (#1163, #5141).
-    var needsYouUpdatedAt: Date? { isConnected ? nil : lastReadAt }
     var lastHeardFrom: Date?
     enum SessionsSnapshot { case waiting, loading, ready, failed }
     var sessionsSnapshot = SessionsSnapshot.waiting

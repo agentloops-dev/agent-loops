@@ -108,27 +108,6 @@ public enum SidebarProjects {
         return hostLabel(agent.host)
     }
 
-    /// A folder's machine, as the group's Folders list says it.
-    public enum MachineState: String, Sendable {
-        case online, offline, stopped
-    }
-
-    /// Stopped when its workspace is (#691), offline when it does not answer, else online.
-    public static func state(offline: Bool, workspaceState: String?) -> MachineState {
-        if workspaceState == "stopped" { return .stopped }
-        return offline ? .offline : .online
-    }
-
-    /// The group's menu item that lists the project's folders (#3278).
-    public static let foldersMenu = "Folders"
-    public static let openFolder = "Open Folder"
-    public static let folderSettings = "Folder Settings…"
-
-    /// One folder in the Folders list: "Agents — devbox, online".
-    public static func folderLine(_ summary: DaemonAPI.FolderSummary, machine: String, state: MachineState) -> String {
-        "\(summary.name) — \(machine), \(state.rawValue)"
-    }
-
     /// The project ids that more than one folder shares: the names the sidebar needs.
     public static func sharedProjects(_ groups: [Group]) -> Set<String> {
         Set(groups.filter { !$0.others.isEmpty }.compactMap(\.main.project))

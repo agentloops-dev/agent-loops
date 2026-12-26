@@ -319,3 +319,12 @@ Added 2026-12-25 (#10527, the Mac batch of the housekeeping Swift audit):
 - `AppModel.permissionsForSelection` and `elicitationForSelection` (#9915) were removed:
   the Needs you count reads `work.permissions` and `work.elicitations` itself
   (`needsYouAsks` in `App/Sources/Folders/MainWindowNeedsYouPage.swift`).
+
+Added 2026-12-25 (#10529, Remote orphans):
+
+- `Shared/UI/SectionRailBadge.swift` `SectionRailBadge`: its last caller,
+  `RemoteTabLabel`, went in #10529. It is Shared/UI, so #10528 removes it, not the Remote
+  lane. Not a false positive: kept only to stay out of that lane's files.
+- `RemoteFolderState` (`Remote/Sources/Sidebar/RemoteFolderScene.swift`) and `RemoteModel.phoneFolder`: `OpenFolderButton`,
+  their last menu entry, went in #10529, but the scene is restored by iPadOS and
+  `TakeOverView` still reads `phoneFolder`. Live; check before you remove them.
