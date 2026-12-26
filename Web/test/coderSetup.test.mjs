@@ -113,3 +113,8 @@ test("a refused call answers the words and the reason; the first page of choices
   await p.coderOptions({ id: "c1", cursor: "next" });
   assert.equal(p.coderOptionsCache.size, 0);
 });
+
+test("a disabled Use says it waits for a project (#10561)", () => {
+  assert.equal(w.coderWords.chooseProject(true), "Choose a project to pull");
+  assert.equal(w.coderWords.chooseProject(false), "Add a project with a Git address");
+});

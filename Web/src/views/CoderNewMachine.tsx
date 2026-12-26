@@ -101,6 +101,14 @@ export function CoderNewMachine({ store, provider: id, close, reconnect }: {
       (e: unknown) => setProjectsProblem(describe(e)));
   }, []);
   const toPull = pullableProjectIds(projects ?? [], picked);
+  // Use or Make Workspace waits only for a project: say so beside it, and go to the list (#10561).
+  const projectsRef = useRef<HTMLFieldSetElement>(null);
+  const needsProject = !!pick && !sending && projects !== null && toPull.length === 0;
+  const showProjects = () => {
+    const box = projectsRef.current;
+    box?.scrollIntoView({ behavior: "smooth", block: "start" });
+    box?.querySelector<HTMLElement>("input, a")?.focus({ preventScroll: true });
+  };
 
   const more = async () => {
     if (!found?.nextCursor) return;
@@ -308,7 +316,7 @@ export function CoderNewMachine({ store, provider: id, close, reconnect }: {
               </>
             )}
           </section>
-          <fieldset class="pool-projects">
+          <fieldset class="pool-projects" ref={projectsRef}>
             <legend>Projects to pull</legend>
             {projectsProblem ? <p class="small failure" role="alert">{projectsProblem}</p>
               : projects === null ? <p class="small quiet">Reading projects…</p>
@@ -321,6 +329,9 @@ export function CoderNewMachine({ store, provider: id, close, reconnect }: {
       )}
       {sendFailure && <p class="small failure" role="alert">{sendFailure}</p>}
       <div class="sheet-actions">
+        {needsProject && <button type="button" class="leading link small" onClick={showProjects}>
+          {words.chooseProject((projects ?? []).some(canPull))}
+        </button>}
         <button type="button" onClick={close}>Cancel</button>
         {pick?.kind === "workspace" ? (
           <button type="button" class="prominent" disabled={sending || toPull.length === 0}

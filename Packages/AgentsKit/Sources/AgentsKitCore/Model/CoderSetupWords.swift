@@ -160,6 +160,11 @@ public enum CoderSetupWords {
 
     public static func use(_ name: String?) -> String { name.map { "Use \($0)" } ?? "Use Workspace" }
     public static let makeWorkspace = "Make Workspace"
+    /// Beside a disabled Use or Make Workspace (#10561): no project is selected, and pressing it
+    /// goes to Projects to pull.
+    public static func chooseProject(anyPullable: Bool) -> String {
+        anyPullable ? "Choose a project to pull" : "Add a project with a Git address"
+    }
     public static let back = "Back"
     public static let tryAgain = "Try Again"
     public static let openCoder = "Open Coder"

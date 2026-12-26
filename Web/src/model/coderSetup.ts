@@ -95,6 +95,8 @@ export const coderWords = {
   more: "Show More",
   use: (name?: string) => (name ? `Use ${name}` : "Use Workspace"),
   makeWorkspace: "Make Workspace",
+  /** Beside a disabled Use or Make Workspace (#10561): no project is selected; it goes to Projects to pull. */
+  chooseProject: (anyPullable: boolean) => (anyPullable ? "Choose a project to pull" : "Add a project with a Git address"),
   back: "Back",
   tryAgain: "Try Again",
   openCoder: "Open Coder",
