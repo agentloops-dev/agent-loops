@@ -134,7 +134,10 @@ public enum CoderSetupWords {
 
     public static let yourWorkspaces = "Your workspaces"
     public static let fromTemplate = "Make a workspace from a template"
-    public static let noWorkspaces = "You have no workspaces here yet. Make one from a template below."
+    public static let noWorkspaces = "You have no workspaces here yet. Choose From a Template to make one."
+    /// The two ways at the top of Choose a machine (#10565): a long workspace list never hides the template.
+    public static let wayWorkspace = "Your Workspaces"
+    public static let wayTemplate = "From a Template"
     public static func reading(_ deployment: String) -> String { "Reading \(host(deployment))…" }
     public static let more = "Show More"
 

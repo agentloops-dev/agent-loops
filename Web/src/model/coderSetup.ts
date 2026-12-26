@@ -90,7 +90,10 @@ export const coderWords = {
   newMachine: "New machine",
   yourWorkspaces: "Your workspaces",
   fromTemplate: "Make a workspace from a template",
-  noWorkspaces: "You have no workspaces here yet. Make one from a template below.",
+  noWorkspaces: "You have no workspaces here yet. Choose From a Template to make one.",
+  // The two ways at the top of Choose a machine (#10565): a long workspace list never hides the template.
+  wayWorkspace: "Your Workspaces",
+  wayTemplate: "From a Template",
   reading: (deployment: string) => `Reading ${coderHost(deployment)}…`,
   more: "Show More",
   use: (name?: string) => (name ? `Use ${name}` : "Use Workspace"),
