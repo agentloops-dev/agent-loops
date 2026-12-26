@@ -280,7 +280,12 @@ func TestCreateMachineSaysItWaitsForTheAgentOnceBuilt(t *testing.T) {
 	_, err := h.coderCreate(id, "op-setup-10560", coderTemplate)
 	must(t, err)
 	h.waitSteps("h-made-1 create running", "h-made-1 create done")
+	// coder_install begins just after Create machine is done: wait for it.
 	calls, asks := f.setupCalls()
+	for deadline := time.Now().Add(5 * time.Second); len(calls) < 3 && time.Now().Before(deadline); {
+		time.Sleep(5 * time.Millisecond)
+		calls, asks = f.setupCalls()
+	}
 	if len(calls) < 3 || !slices.Equal(calls[:3], []string{"coder_ready", "coder_ready", "coder_install"}) {
 		t.Fatalf("calls: %q", calls)
 	}
