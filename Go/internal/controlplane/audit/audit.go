@@ -106,8 +106,6 @@ var hostActions = map[string]string{
 	"mcp/set-secret":              "Set an MCP server's secret",
 	"skills/add":                  "Added a skill",
 	"skills/remove":               "Removed a skill",
-	"personas/add":                "Added a persona",
-	"personas/remove":             "Removed a persona",
 	"marketplaces/add":            "Added a marketplace",
 	"marketplaces/remove":         "Removed a marketplace",
 	"marketplaces/set-enabled":    "Turned a marketplace on or off",

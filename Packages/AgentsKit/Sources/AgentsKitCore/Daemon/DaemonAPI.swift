@@ -330,12 +330,6 @@ public enum DaemonAPI {
 
         // Workflows: the prompts a folder keeps that run themselves.
         public static let workflowsList = "workflows/list"
-        /// The personas a start in a folder can pick (#760), as `[Persona]`.
-        public static let personasList = "personas/list"
-        /// Persona Markdown files in one storage scope, without folder shadowing.
-        public static let personasFiles = "personas/files"
-        /// Save or delete one persona Markdown file.
-        public static let personasSave = "personas/save"
         public static let workflowsEndBroadcast = "workflows/endBroadcast"
         public static let workflowsRun = "workflows/run"
         /// Put one away, or bring it back. The user's one way of overruling a workflow

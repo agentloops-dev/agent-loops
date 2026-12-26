@@ -12240,21 +12240,6 @@ export interface ManagedMCPServer {
   byHand?: boolean;
 }
 
-/**
- * A persona added from a marketplace (#3665): its file in .agents/personas, where it came from, and
- * whether it has an update.
- */
-export interface ManagedPersona {
-  destination: SkillDestination;
-  id: string;
-  source: string;
-  path: string;
-  commit?: string;
-  /** The file no longer has the blob SHA it was added with. */
-  edited: boolean;
-  update: UpdateState;
-}
-
 export interface ManagedSkill {
   destination: SkillDestination;
   name: string;
@@ -13947,107 +13932,6 @@ export interface PersonSuspended {
   provider: string;
   at: WireDate;
   why?: string;
-}
-
-export interface Persona {
-  id: string;
-  name: string;
-  description?: string;
-  origin: PersonaOrigin;
-  settings: WorkflowSettings;
-  /**
-   * The front matter's `keywords:` (#4559): the words in a first prompt that make Auto pick this
-   * persona. Left out when the file names none; then its name and description are the words.
-   */
-  keywords?: string[];
-  problem?: string;
-}
-
-export interface PersonaAddAnswer {
-  persona: ManagedPersona;
-}
-
-export interface PersonaFile {
-  id: string;
-  origin: PersonaOrigin;
-  content: string;
-}
-
-export interface PersonaFileSaveRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
-   * the field.
-   */
-  project?: string;
-  folder?: URLString;
-  origin: PersonaOrigin;
-  id: string;
-  content: string;
-  delete?: boolean;
-}
-
-export type PersonaFilesAnswer = PersonaFile[];
-
-export type PersonaOrigin =
-  | "folder"
-  | "personal";
-
-/** A persona file fetched at one commit, shown whole before it is added (#3665). */
-export interface PersonaPreview {
-  previewID: UUID;
-  result: CatalogResult;
-  path: string;
-  commit: string;
-  blobSHA: string;
-  committedAt?: WireDate;
-  markdown: string;
-  persona: Persona;
-  destinationState: DestinationState;
-}
-
-export interface PersonaPreviewAnswer {
-  preview?: PersonaPreview;
-  error?: CatalogError;
-}
-
-/** A setting an update changes that the person is warned about: runtime or permission-mode. */
-export interface PersonaSettingChange {
-  key: string;
-  old?: string;
-  new?: string;
-}
-
-export interface PersonaUpdatePreviewAnswer {
-  preview: PersonaPreview;
-  /** The file as it is now, for the diff. */
-  installed: string;
-  edited: boolean;
-  changes: PersonaSettingChange[];
-}
-
-export interface PersonasFilesRequest {
-  /**
-   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
-   * only that project's records. Optional for now; a server without it ignores the field.
-   */
-  project?: string;
-  folder?: URLString;
-  origin: PersonaOrigin;
-}
-
-export interface PersonasListRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
-   * the field.
-   */
-  project?: string;
-  folder: URLString;
-}
-
-export interface PersonasManagedAnswer {
-  personas: ManagedPersona[];
 }
 
 export interface PinArrangeRequest {
@@ -22878,16 +22762,6 @@ export interface Methods {
   "people/setRole": { params: PersonRoleRequest; result: Empty };
   "permissions/answer": { params: AnswerRequest; result: Empty };
   "permissions/pending": { params: ProjectScope; result: PermissionRequest[] };
-  "personas/add": { params: SkillAddRequest; result: PersonaAddAnswer };
-  "personas/check-updates": { params: SkillsListRequest; result: SkillUpdatesAnswer };
-  "personas/files": { params: PersonasFilesRequest; result: PersonaFilesAnswer };
-  "personas/list": { params: PersonasListRequest; result: Persona[] };
-  "personas/managed": { params: SkillsListRequest; result: PersonasManagedAnswer };
-  "personas/preview": { params: CatalogPreviewRequest; result: PersonaPreviewAnswer };
-  "personas/remove": { params: SkillNameRequest; result: SkillRemoveAnswer };
-  "personas/save": { params: PersonaFileSaveRequest; result: Empty };
-  "personas/search": { params: CatalogSearchRequest; result: CatalogSearchAnswer };
-  "personas/update-preview": { params: SkillNameRequest; result: PersonaUpdatePreviewAnswer };
   "pins/arrange": { params: PinArrangeRequest; result: Empty };
   "pins/arrangeSessions": { params: PinArrangeSessionsRequest; result: Empty };
   "pins/arrangeWorkflows": { params: PinArrangeWorkflowsRequest; result: Empty };
@@ -23299,16 +23173,6 @@ export const HostMethods = new Set<keyof Methods>([
   "options/remembered",
   "permissions/answer",
   "permissions/pending",
-  "personas/add",
-  "personas/check-updates",
-  "personas/files",
-  "personas/list",
-  "personas/managed",
-  "personas/preview",
-  "personas/remove",
-  "personas/save",
-  "personas/search",
-  "personas/update-preview",
   "pins/arrange",
   "pins/arrangeSessions",
   "pins/arrangeWorkflows",
@@ -24319,7 +24183,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineWorkspace: { required: ["provider", "providerName", "workspace", "workspaceName", "workspaceState", "canStart", "canStop", "startWhenUsed", "current"], optional: ["hostState", "phase", "since", "problem", "stoppedBy", "stopWhenIdleMinutes", "cost", "idleTimeoutMinutes", "startForSchedules", "tellsSchedule", "nextWorkflow", "nextWorkflowAt", "wakeAt"] },
   MachineWorkspaceCall: { required: ["agent", "method", "params"], optional: ["deliver"] },
   ManagedMCPServer: { required: ["name", "registryName", "version", "run", "addedAt", "destination"], optional: ["byHand"] },
-  ManagedPersona: { required: ["destination", "id", "source", "path", "edited", "update"], optional: ["commit"] },
   ManagedSkill: { required: ["destination", "name", "source", "edited", "update"], optional: ["skillPath", "recordedHash", "commit", "committedAt", "catalogue"] },
   MarkRuntimeAvailable: { required: ["credentialKey"], optional: [] },
   Marketplace: { required: ["id", "name", "format", "url", "tokenMissing", "origin", "enabled"], optional: ["token", "about"] },
@@ -24441,17 +24304,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   PersonSCIM: { required: ["provider", "userName", "active"], optional: ["externalId", "name", "displayName", "emails"] },
   PersonSettings: { required: [], optional: ["name", "pronouns"] },
   PersonSuspended: { required: ["by", "provider", "at"], optional: ["why"] },
-  Persona: { required: ["id", "name", "origin", "settings"], optional: ["description", "keywords", "problem"] },
-  PersonaAddAnswer: { required: ["persona"], optional: [] },
-  PersonaFile: { required: ["id", "origin", "content"], optional: [] },
-  PersonaFileSaveRequest: { required: ["origin", "id", "content"], optional: ["project", "folder", "delete"] },
-  PersonaPreview: { required: ["previewID", "result", "path", "commit", "blobSHA", "markdown", "persona", "destinationState"], optional: ["committedAt"] },
-  PersonaPreviewAnswer: { required: [], optional: ["preview", "error"] },
-  PersonaSettingChange: { required: ["key"], optional: ["old", "new"] },
-  PersonaUpdatePreviewAnswer: { required: ["preview", "installed", "edited", "changes"], optional: [] },
-  PersonasFilesRequest: { required: ["origin"], optional: ["project", "folder"] },
-  PersonasListRequest: { required: ["folder"], optional: ["project"] },
-  PersonasManagedAnswer: { required: ["personas"], optional: [] },
   PinArrangeRequest: { required: ["folder", "paths"], optional: ["project"] },
   PinArrangeSessionsRequest: { required: ["folder", "agentIDs"], optional: ["project"] },
   PinArrangeWorkflowsRequest: { required: ["folder", "workflowIDs"], optional: ["project"] },
