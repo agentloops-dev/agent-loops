@@ -63,13 +63,23 @@ public enum MainWindowNeedsYou {
         return true
     }
 
-    /// Whether the session that asked can still take an answer: one that ended or was archived
-    /// cannot, so its ask is not shown (#10478).
+    /// Whether the session that asked can still take an answer: one that was stopped or archived
+    /// cannot, so its ask is not shown (#10478). One that ended its turn to wait for the answer
+    /// can (#10624): the daemon keeps its request, and the answer starts it again.
     public static func canAnswer(askerState: AgentState?) -> Bool {
         switch askerState {
-        case .starting, .running, .waitingOnUser: true
+        case .starting, .running, .waitingOnUser, .finished: true
         default: false
         }
+    }
+
+    /// Whether a request the daemon holds (a secret's use, a question) is on the list: one with no
+    /// session that this client knows is; one from a session is while that session can take the
+    /// answer (#10624).
+    @MainActor
+    public static func lists(_ request: NeedRequest, in work: AgentsModel) -> Bool {
+        guard let agent = request.askedBy.flatMap({ work.agent($0) }) else { return true }
+        return canAnswer(askerState: agent.state)
     }
 
     /// Oldest first, so the one that has waited longest is on top; an ask with no time goes last.
