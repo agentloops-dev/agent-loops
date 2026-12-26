@@ -254,7 +254,6 @@ func (d *Daemon) startMachine(agent wire.UUID, args map[string]json.RawMessage) 
 	if json.Unmarshal(out, &row) == nil && row.State == "online" {
 		return host + " is running already.", nil
 	}
-	d.earnNow(firstCloudHost)
 	d.raisePowerByAgent(agent, machineStarted, machine, row.PowerChange, d.agentWho(agent)+" started the machine "+machine+".",
 		map[string]string{"host": host})
 	return "Starting " + host + ". It is up when it connects: wait for the server.online event " +

@@ -3,7 +3,6 @@
 package wire
 
 // What a host answers (daemon.openrpc.json).
-var CallAchievementsState = Method[Empty, Achievements]{"achievements/state"}
 var CallAgentConfigEditorFiles = Method[AgentConfigEditorRequest, AgentConfigEditorFiles]{"agentConfig/editorFiles"}
 var CallAgentConfigEditorSave = Method[AgentConfigEditorSaveRequest, Empty]{"agentConfig/editorSave"}
 var CallAgentsAnswerSandbox = Method[AnswerSandboxRequest, Agent]{"agents/answerSandbox"}
@@ -439,7 +438,6 @@ var CallWorktreesCheck = Method[WorktreeRemovalRequest, RemovalCheck]{"worktrees
 var CallWorktreesList = Method[WorktreesListRequest, WorktreesListResponse]{"worktrees/list"}
 var CallWorktreesRemove = Method[WorktreeRemovalRequest, WorktreeRemoved]{"worktrees/remove"}
 var CallWorktreesRemoveBuildOutput = Method[WorktreeRemovalRequest, BuildOutputRemoved]{"worktrees/removeBuildOutput"}
-var NotifyAchievementsChanged = Notification[Achievements]{"achievements/changed"}
 var NotifyAgentArtifactPublished = Notification[ArtifactPublishedNotification]{"agent/artifactPublished"}
 var NotifyAgentChanged = Notification[Agent]{"agent/changed"}
 var NotifyAgentElicitation = Notification[ElicitationNotification]{"agent/elicitation"}

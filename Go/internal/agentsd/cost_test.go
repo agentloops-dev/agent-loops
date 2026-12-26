@@ -57,12 +57,10 @@ func TestCostIsBankedAndLimitsKept(t *testing.T) {
 	if st.Limits.Daily != nil || st.Limits.PerAgentTokens == nil {
 		t.Fatalf("%+v", st.Limits)
 	}
-	var m wire.Achievements
-	mustUnmarshal(t, c.call(t, 5, "achievements/state", nil), &m)
 	var th wire.TimeHistory
 	mustUnmarshal(t, c.call(t, 6, "time/history", nil), &th)
-	if m.Earned == nil || th.Hours == nil || th.Now == "" || !sameZone(th.TimeZone) {
-		t.Fatalf("%+v %+v", m, th)
+	if th.Hours == nil || th.Now == "" || !sameZone(th.TimeZone) {
+		t.Fatalf("%+v", th)
 	}
 }
 

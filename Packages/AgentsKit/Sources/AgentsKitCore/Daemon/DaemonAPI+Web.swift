@@ -159,8 +159,6 @@ public extension DaemonAPI {
                 // How large each declared store is (#6906): Reports ▸ Store sizes.
                 Row(Method.storesList, params: StoreSizesQuery.self, result: StoreSizes.self, kind: .hostRequest),
                 Row(Method.reportsProblem, params: ProblemReportRequest.self, result: ProblemReport.self, kind: .hostRequest),
-                // The Time page's achievements (#984).
-                Row(Method.achievementsState, params: Empty.self, result: Achievements.self, kind: .hostRequest),
                 Row(Method.multiplierState, params: Empty.self, result: Multiplier.self, kind: .hostRequest),
                 Row(Method.eventsList, params: EventsListRequest.self, result: EventsPage.self, kind: .hostRequest),
                 Row(Method.resourcesSnapshot, params: Empty.self, result: LeaseSnapshot.self, kind: .hostRequest),
@@ -909,7 +907,6 @@ public extension DaemonAPI {
                 Row(Notification.capacityChanged, params: CapacityState.self, result: Empty.self, kind: .hostNotification),
                 Row(Notification.backupsChanged, params: BackupState.self, result: Empty.self, kind: .hostNotification),
                 Row(Notification.worktreesSized, params: WorktreesSized.self, result: Empty.self, kind: .hostNotification),
-                Row(Notification.achievementsChanged, params: Achievements.self, result: Empty.self, kind: .hostNotification),
                 Row(Notification.multiplierChanged, params: Multiplier.self, result: Empty.self, kind: .hostNotification),
                 Row(Notification.storeNotesChanged, params: StoreNotes.self, result: Empty.self,
                     kind: .hostNotification),
