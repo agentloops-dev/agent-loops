@@ -330,6 +330,23 @@ public extension DaemonAPI {
         }
     }
 
+    /// A warm pool's hold on a machine it made and has not given to anyone yet (#10625):
+    /// `MachineWarmPool` on the wire.
+    struct MachineWarmPool: Codable, Sendable, Hashable {
+        /// The pool's id.
+        public var pool: String
+        /// The pool's name.
+        public var name: String
+        /// `making`, `setting-up`, `ready` or `failed`.
+        public var state: String
+
+        public init(pool: String, name: String, state: String) {
+            self.pool = pool
+            self.name = name
+            self.state = state
+        }
+    }
+
     /// One row of `machines/list`.
     struct ControlMachine: Codable, Sendable, Hashable, Identifiable {
         public var id: MachineRef
@@ -372,6 +389,12 @@ public extension DaemonAPI {
         public var updateTo: String?
         /// How its set-up stands: the eight steps (#5357); nil for a machine that was never set up by Agents.
         public var setup: MachineSetup?
+        /// The warm pool that holds it until a claim (#10625); nil for a machine no pool holds. Its
+        /// row says the pool, not the claim's set-up steps (#7110), and pickers leave it out.
+        public var warmPool: MachineWarmPool?
+        /// Whether a picker (Run on, Move to, New session) may offer it: a pool's machine is
+        /// given only by a claim.
+        public var pickable: Bool { warmPool == nil }
         /// Its labels (#5284): key or key=value, the provider's (`os=`, `arch=`, `provider=`) and a person's.
         public var labels: [String]?
         /// The labels its provider sets itself; a person cannot change them.

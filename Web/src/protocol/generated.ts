@@ -4977,6 +4977,12 @@ export interface ControlMachine {
    */
   setup?: MachineSetup;
   /**
+   * The warm pool that holds this machine until a claim gives it to the person (#10625): its row
+   * says the pool and how the machine stands in it, never the claim's set-up steps (#7110). Absent
+   * for a machine no pool holds.
+   */
+  warmPool?: MachineWarmPool;
+  /**
    * What it does (#6609): agents, control or both. Absent from an older control plane, which means
    * agents.
    */
@@ -12158,6 +12164,19 @@ export interface MachineVersions {
   seen?: WireDate;
   previous?: string;
   deploys: Deploy[];
+}
+
+/** A warm pool's hold on a machine it made and has not given to anyone yet (#10625). */
+export interface MachineWarmPool {
+  /** The pool's id. */
+  pool: string;
+  /** The pool's name. */
+  name: string;
+  /**
+   * making: the provider makes it; setting-up: it sets itself up for the pool; ready: a claim can
+   * take it; failed: its set-up failed.
+   */
+  state: "making" | "setting-up" | "ready" | "failed";
 }
 
 /**
@@ -23779,7 +23798,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ControlEndpoint: { required: ["url"], optional: ["pin"] },
   ControlHello: { required: ["v", "name", "control", "nonce", "copy"], optional: ["previous"] },
   ControlInstallProgress: { required: ["name", "step"], optional: [] },
-  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["group", "environment", "os", "arch", "provider", "machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "updateTo", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels", "seq", "seqFrom", "lastSeen", "powerChange"] },
+  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["group", "environment", "os", "arch", "provider", "machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "updateTo", "capacity", "loadPerCore5", "capacityAt", "setup", "warmPool", "roles", "labels", "autoLabels", "seq", "seqFrom", "lastSeen", "powerChange"] },
   ControlMove: { required: ["id", "from", "to", "toName", "phase", "startedAt", "updatedAt", "by"], optional: ["failedPhase", "address", "copied", "total", "forwardingUntil", "error"] },
   ControlMoveRequest: { required: ["machine"], optional: [] },
   ControlMoveResult: { required: ["move"], optional: [] },
@@ -24297,6 +24316,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineUser: { required: ["user", "kind", "name", "labels"], optional: ["capReachedUntil", "budgetStops", "budgetNotices", "bots"] },
   MachineUserSettings: { required: ["user", "settings", "secrets"], optional: ["waiting", "offersWaiting"] },
   MachineVersions: { required: ["host", "version", "deploys"], optional: ["firstSeen", "seen", "previous"] },
+  MachineWarmPool: { required: ["pool", "name", "state"], optional: [] },
   MachineWatch: { required: [], optional: ["keep", "release"] },
   MachineWatching: { required: ["holder", "mine", "until"], optional: ["kept"] },
   MachineWorkspace: { required: ["provider", "providerName", "workspace", "workspaceName", "workspaceState", "canStart", "canStop", "startWhenUsed", "current"], optional: ["hostState", "phase", "since", "problem", "stoppedBy", "stopWhenIdleMinutes", "cost", "idleTimeoutMinutes", "startForSchedules", "tellsSchedule", "nextWorkflow", "nextWorkflowAt", "wakeAt"] },

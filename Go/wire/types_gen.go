@@ -5213,6 +5213,9 @@ type ControlMachine struct {
 	// How its set-up stands, while it sets itself up and after (#5355). Absent for a machine that was not set up by the control plane.
 	Setup *MachineSetup `json:"setup,omitzero"`
 
+	// The warm pool that holds this machine until a claim gives it to the person (#10625): its row says the pool and how the machine stands in it, never the claim's set-up steps (#7110). Absent for a machine no pool holds.
+	WarmPool *MachineWarmPool `json:"warmPool,omitzero"`
+
 	// What it does (#6609): agents, control or both. Absent from an older control plane, which means agents.
 	Roles []string `json:"roles,omitzero"`
 
@@ -12506,6 +12509,18 @@ type MachineVersions struct {
 	Previous *string `json:"previous,omitzero"`
 
 	Deploys []Deploy `json:"deploys"`
+}
+
+// A warm pool's hold on a machine it made and has not given to anyone yet (#10625).
+type MachineWarmPool struct {
+	// The pool's id.
+	Pool string `json:"pool"`
+
+	// The pool's name.
+	Name string `json:"name"`
+
+	// making: the provider makes it; setting-up: it sets itself up for the pool; ready: a claim can take it; failed: its set-up failed.
+	State string `json:"state"`
 }
 
 // machines/watch (#10451): the machine lifecycle watcher's turn, once per look. It takes the person's watch, or renews it, and may keep the watcher's last look with it, at most 16 KiB. The control plane gives the watch to one machine of the person at a time, for 5 minutes from its last renewal. A machine that takes it over reads the last look. A release lets it go at once, as the daemon stops.

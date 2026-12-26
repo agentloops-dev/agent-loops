@@ -27,7 +27,7 @@ export function shownStatusDot(status: MachineShownStatus, online: MachineDot): 
     case "offline": case "failed": return "offline";
     case "stuck": return "attention";
     case "settingUp": return "busy";
-    case "online": return online;
+    case "online": case "pooled": return online;
   }
 }
 
@@ -62,8 +62,9 @@ export interface MachineActions {
 
 /** What a row offers, in its menu and its swipes. */
 export function machineActions(host: ControlMachine, macID: string): MachineActions {
-  // This Mac, and a machine that only runs the control plane (#10619), offer nothing.
-  if (host.id === macID || (host.roles?.includes("control") === true && !host.roles.includes("agents"))) {
+  // This Mac, and a machine that only runs the control plane (#10619), offer nothing. The pool owns its unclaimed
+  // machine: its card starts, stops and deletes (#10625).
+  if (host.id === macID || host.warmPool || (host.roles?.includes("control") === true && !host.roles.includes("agents"))) {
     return { start: false, stop: false, delete: false, remove: false };
   }
   const ws = host.workspace;

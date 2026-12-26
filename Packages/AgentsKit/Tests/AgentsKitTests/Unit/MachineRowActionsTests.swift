@@ -35,6 +35,23 @@ struct MachineRowActionsTests {
         #expect(MachineRowActions.of(row("online", canStop: false), isThisMac: false) == MachineRowActions(delete: true))
     }
 
+    /// An unclaimed warm pool machine is the pool's (#10625): its row offers nothing, its picker leaves it out,
+    /// and it says its pool, never the claim's steps (#7110).
+    @Test func aWarmPoolMachineIsThePools() {
+        var held = row("online")
+        held.warmPool = DaemonAPI.MachineWarmPool(pool: "pool1", name: "dev", state: "ready")
+        held.setup = nil
+        #expect(MachineRowActions.of(held, isThisMac: false) == MachineRowActions())
+        #expect(!held.pickable)
+        #expect(MachinePickerChoice.sections([held, row("online")], pinned: [], recent: []).flatMap(\.machines).count == 1)
+        let ready = MachineSetupWords.status(nil, online: true, warmPool: held.warmPool)
+        #expect(ready == MachineSetupWords.Status(text: "Ready in warm pool dev", kind: .pooled))
+        held.warmPool?.state = "setting-up"
+        #expect(MachineSetupWords.status(nil, online: true, warmPool: held.warmPool).text == "Setting up in warm pool dev")
+        held.warmPool?.state = "making"
+        #expect(MachineSetupWords.status(nil, online: false, warmPool: held.warmPool).text == "Being made for warm pool dev")
+    }
+
     private func provider(_ id: String, _ workspaces: [DaemonAPI.MachineInfo],
                           capabilities: [String] = ["create", "delete"]) -> DaemonAPI.ProviderSummary {
         DaemonAPI.ProviderSummary(id: ProviderID(rawValue: id), name: id.capitalized, kind: "command",

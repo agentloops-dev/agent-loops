@@ -4921,6 +4921,36 @@
       ],
       "additionalProperties": false
     },
+    "MachineWarmPool": {
+      "type": "object",
+      "description": "A warm pool's hold on a machine it made and has not given to anyone yet (#10625).",
+      "properties": {
+        "pool": {
+          "type": "string",
+          "description": "The pool's id."
+        },
+        "name": {
+          "type": "string",
+          "description": "The pool's name."
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "making",
+            "setting-up",
+            "ready",
+            "failed"
+          ],
+          "description": "making: the provider makes it; setting-up: it sets itself up for the pool; ready: a claim can take it; failed: its set-up failed."
+        }
+      },
+      "required": [
+        "pool",
+        "name",
+        "state"
+      ],
+      "additionalProperties": false
+    },
     "MachineWatch": {
       "type": "object",
       "description": "machines/watch (#10451): the machine lifecycle watcher's turn, once per look. It takes the person's watch, or renews it, and may keep the watcher's last look with it, at most 16 KiB. The control plane gives the watch to one machine of the person at a time, for 5 minutes from its last renewal. A machine that takes it over reads the last look. A release lets it go at once, as the daemon stops.",

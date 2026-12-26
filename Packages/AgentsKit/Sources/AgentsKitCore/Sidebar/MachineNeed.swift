@@ -28,6 +28,8 @@ public enum MachineNeed: Equatable, Sendable {
     public static func most(row: DaemonAPI.ControlMachine?, offline: Bool, runtimes: [RuntimeStatus],
                             disks: [DiskAlarm] = [], capacity: DaemonAPI.CapacityLevel? = nil,
                             capacityReasons: [DaemonAPI.CapacityReason] = []) -> MachineNeed? {
+        // A warm pool's machine needs nothing of the person: the pool's card has it (#10625).
+        if row?.warmPool != nil { return nil }
         if let setup = row?.setup, MachineSetupWords.isSettingUp(setup) { return .settingUp(setup) }
         if offline {
             if let row, let workspace = row.workspace,

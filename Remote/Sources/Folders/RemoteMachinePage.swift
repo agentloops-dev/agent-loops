@@ -96,7 +96,7 @@ struct RemoteMachinePage: View {
 
     private var statusHeader: some View {
         Section {
-            let status = MachineSetupWords.status(row?.setup, online: !offline)
+            let status = MachineSetupWords.status(row?.setup, online: !offline, warmPool: row?.warmPool)
             Text(MachinePageWords.headLine(status: status.text, version: row?.version))
                 .foregroundStyle(Paper.secondary)
             if ControlPlaneMachine.controlOnly(row) {
@@ -127,7 +127,7 @@ struct RemoteMachinePage: View {
 
     @ViewBuilder
     private var setupSection: some View {
-        if let row, let setup = row.setup, MachineSetupWords.isSettingUp(setup) {
+        if let row, row.warmPool == nil, let setup = row.setup, MachineSetupWords.isSettingUp(setup) {
             MachineSetupSection(row: row, setup: setup,
                                 sessions: model.work.agents.count { $0.host == host },
                                 onRetry: { Task { await model.retrySetup(host) } },

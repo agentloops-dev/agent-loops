@@ -1274,6 +1274,10 @@
           "$ref": "machines.schema.json#/definitions/MachineSetup",
           "description": "How its set-up stands, while it sets itself up and after (#5355). Absent for a machine that was not set up by the control plane."
         },
+        "warmPool": {
+          "$ref": "machines.schema.json#/definitions/MachineWarmPool",
+          "description": "The warm pool that holds this machine until a claim gives it to the person (#10625): its row says the pool and how the machine stands in it, never the claim's set-up steps (#7110). Absent for a machine no pool holds."
+        },
         "roles": {
           "type": "array",
           "description": "What it does (#6609): agents, control or both. Absent from an older control plane, which means agents.",
