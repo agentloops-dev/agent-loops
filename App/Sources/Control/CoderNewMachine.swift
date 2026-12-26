@@ -348,7 +348,7 @@ struct CoderNewMachine: View {
                         ForEach(steps.steps) { step in
                             // A stopped set-up runs no step: a step the workspace still says runs shows as waiting (#9893).
                             let shown = stopped != nil && step.state == .running ? Self.halted(step) : step
-                            TimelineView(.periodic(from: .now, by: 1)) { context in stepRow(shown, now: context.date) }
+                            TimelineView(.periodic(from: .now, by: 1)) { context in SetupStepRow(step: shown, now: context.date) }
                         }
                     }
                 }
@@ -408,28 +408,6 @@ struct CoderNewMachine: View {
         var step = step
         step.state = .waiting
         return step
-    }
-
-    private func stepRow(_ step: DaemonAPI.MachineSetupStep, now: Date) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            let warned = MachineSetupWords.isWarned(step)
-            Image(icon: warned ? MachineSetupSection<EmptyView>.warningSymbol : MachineSetupSection<EmptyView>.symbol(step.state))
-                .foregroundStyle((warned ? StateTint.warning : MachineSetupSection<EmptyView>.tint(step.state)).style(or: .secondary))
-                .frame(width: 18)
-                .accessibilityLabel(MachineSetupSection<EmptyView>.stateWords(step.state))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(MachineSetupWords.name(step))
-                Text(MachineSetupWords.line(step, now: now))
-                    .appText(.fine)
-                    .foregroundStyle(step.state == .failed ? StateTint.failure.style(or: .primary) : AnyShapeStyle(.secondary))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 8)
-            if let time = MachineSetupWords.time(step, now: now) {
-                Text(time).monospacedDigit().foregroundStyle(.secondary)
-            }
-        }
-        .accessibilityElement(children: .combine)
     }
 
     // MARK: Calls
