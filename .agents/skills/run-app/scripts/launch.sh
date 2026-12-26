@@ -82,7 +82,7 @@ fi
 
 # Never a copy of the real root's agents (#228): a scratch host resumes any record that
 # looks live, with its real runtime session, in its real folder. Seed synthetic ones
-# (.agents/reviews/robustness-performance/tools/rp-seed.py, scripts/seed-archived.swift).
+# (scripts/seed-archived.swift).
 REAL_ROOT="$HOME/Library/Application Support/Agents"
 if [ -d "$ROOT/agents" ]; then
   # By id: a record whose folder name is one of the real root's agents.
@@ -96,7 +96,7 @@ if [ -d "$ROOT/agents" ]; then
   fi
   if [ -n "$copied" ]; then
     echo "refusing: $ROOT/agents holds records copied from the real root ($REAL_ROOT), e.g. $(echo $copied)." >&2
-    echo "Seed synthetic agents instead (.agents/reviews/robustness-performance/tools/rp-seed.py); never copy real records." >&2
+    echo "Seed synthetic agents instead (scripts/seed-archived.swift); never copy real records." >&2
     exit 1
   fi
 fi

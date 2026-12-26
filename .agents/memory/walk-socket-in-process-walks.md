@@ -6,7 +6,7 @@ metadata:
 ---
 
 The run-app `walk.py` drives `App/Sources/Walk/*` (Debug + `--walk` only). Traps found in the
-2026-10-16 spike (`.agents/reviews/walk-socket-1172/spike.md`):
+2026-10-16 spike (its notes left the repo in #10541; `git log -- .agents/reviews/walk-socket-1172` finds them):
 
 - SwiftUI builds AX elements only after `AXEnhancedUserInterface` is set on NSApp.
 - Children via legacy `accessibilityAttributeValue:` (table rows); labels via modern selectors
