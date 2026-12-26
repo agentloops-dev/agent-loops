@@ -27,6 +27,8 @@ import { coderAccountLine, coderChip, coderMakers, coderNote, coderRemoveNote, c
 import { CoderSetupSheet, CoderSetupSteps, type CoderStart } from "./CoderSetup";
 import { awsAccountLine, awsChip, awsMakers, awsNote, awsRemoveNote, awsWords, isGuidedAWS, isManualAWS, settingUpLine } from "../model/awsSetup";
 import { AWSSetupSheet, AWSSetupSteps, type AWSStart } from "./AWSSetup";
+import { googleAccountLine, googleChip, googleNote, googleRemoveNote, googleWords, isGuidedGoogle, vmsSettingUp } from "../model/googleSetup";
+import { GoogleSetupSheet, GoogleSetupSteps, type GoogleStart } from "./GoogleSetup";
 
 
 const time = (at: Date) => at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -96,16 +98,21 @@ function ProviderCard({ store, provider, say, edit, openGroup }: {
   const coder = isGuidedCoder(provider) ? provider.coder : undefined;
   // W6 (#7804): a guided AWS EC2 connection says its state, the account, region, tag and role, and a set-up after Close.
   const aws = isGuidedAWS(provider) ? provider.aws : undefined;
-  const guided = !!coder || !!aws;
+  // W6 (#7803): a guided Google Compute Engine connection says its state, the account and the way, and a set-up after Close.
+  const google = store.planeHas(Capability.providersGoogle3) && isGuidedGoogle(provider) ? provider.credential : undefined;
+  const guided = !!coder || !!aws || !!google;
   const offline = provider.machineOffline === true;
   const line = [oauth?.state === "disconnected" ? doWords.disconnected : undefined, oauth ? accountLine(oauth) : undefined,
     coder ? coderNote(coder, provider.machineName, offline) : undefined, coder ? coderAccountLine(coder) : undefined,
     aws ? awsNote(aws, provider.machineName, offline) : undefined, aws ? awsAccountLine(aws) : undefined, aws ? settingUpLine(provider) : undefined,
+    google ? googleNote(google, provider.machineName, offline) : undefined, google ? googleAccountLine(google) : undefined,
+    google ? vmsSettingUp(provider) : undefined,
     oauth?.state === "disconnected" ? undefined : providerLine(provider, time), groupLine(provider, groups),
     carrierLine(provider, admin && !guided && !!kindOfPreset(provider.preset))].filter(Boolean).join(" · ");
   const [reconnecting, setReconnecting] = useState(false);
   const [coderSetup, setCoderSetup] = useState<CoderStart>();
   const [awsSetup, setAWSSetup] = useState<AWSStart>();
+  const [googleSetup, setGoogleSetup] = useState<GoogleStart>();
   const makesCoder = coderMakers([provider]).length > 0;
   const makesAWS = awsMakers([provider]).length > 0;
   // W2c (#7804): a manual aws-ec2-api provider converts in place, its links kept.
@@ -113,6 +120,7 @@ function ProviderCard({ store, provider, say, edit, openGroup }: {
   const setGroup = async (group: string) => say(await store.providers.setGroup(provider.id, group || null));
   const remove = async () => {
     const note = coder ? coderRemoveNote(coder, provider.machineName) : aws ? awsRemoveNote(aws, provider.machineName)
+      : google ? googleRemoveNote(google, provider.machineName)
       : oauth ? doWords.removeNote : words.removeNote;
     if (!await ask(`${words.removeTitle(provider.name)} ${note}`)) return;
     say(await store.providers.remove(provider.id));
@@ -121,13 +129,17 @@ function ProviderCard({ store, provider, say, edit, openGroup }: {
     <ul class="setup-card list provider-card" aria-label={provider.name}>
       <li class="connection">
         <div class="grow">
-          <p class="strong">{provider.name} <span class="chip">{coder ? coderChip(coder, offline) : aws ? awsChip(aws, offline) : oauth ? (oauth.state === "disconnected" ? doWords.disconnectedChip : doWords.connectedChip) : kindChip(provider)}</span>
+          <p class="strong">{provider.name} <span class="chip">{coder ? coderChip(coder, offline) : aws ? awsChip(aws, offline) : google ? googleChip(google, offline) : oauth ? (oauth.state === "disconnected" ? doWords.disconnectedChip : doWords.connectedChip) : kindChip(provider)}</span>
             {provider.default && <span class="chip default-chip" title="New Machine makes your machines here">Default</span>}</p>
           {line && <p class="small quiet">{line}</p>}
         </div>
         {/* The same form as Add a Machine…, at this provider. */}
-        {makers([provider]).length > 0 && (
+        {makers([provider]).length > 0 && !google && (
           <button type="button" onClick={() => store.newMachine(provider.id)}>New Machine…</button>
+        )}
+        {/* A guided Google Compute Engine provider (#7803): Choose a machine, then Set up. */}
+        {makers([provider]).length > 0 && google && (
+          <button type="button" disabled={offline} onClick={() => setGoogleSetup({ kind: "choose", provider: provider.id })}>New Machine…</button>
         )}
         {/* A guided Coder provider (#7805): Choose a machine, then Set up. */}
         {makesCoder && <button type="button" onClick={() => setCoderSetup({ kind: "choose", provider: provider.id })}>New Machine…</button>}
@@ -149,6 +161,7 @@ function ProviderCard({ store, provider, say, edit, openGroup }: {
         {admin && oauth && <button type="button" onClick={() => setReconnecting(true)}>{doWords.reconnect}</button>}
         {admin && coder && <button type="button" onClick={() => setCoderSetup({ kind: "connect", reconnecting: provider })}>{coderWords.reconnect}</button>}
         {admin && aws && <button type="button" onClick={() => setAWSSetup({ kind: "connect", reconnecting: provider })}>{awsWords.reconnect}</button>}
+        {admin && google && <button type="button" onClick={() => setGoogleSetup({ kind: "connect", reconnecting: provider })}>{googleWords.reconnect}</button>}
         {usesRole && <button type="button" title={awsWords.useRoleNote} onClick={() => setAWSSetup({ kind: "connect", reconnecting: provider })}>{awsWords.useRole}</button>}
         {admin && !guided && kindOfPreset(provider.preset) && <button type="button" onClick={edit}>Edit…</button>}
         {admin && <button type="button" class="destructive" onClick={() => void remove()}>Remove…</button>}
@@ -156,6 +169,7 @@ function ProviderCard({ store, provider, say, edit, openGroup }: {
       {openGroup && <MachineGroupRows store={store} provider={provider} open={openGroup} />}
       {coderSetup && <CoderSetupSheet store={store} start={coderSetup} close={() => setCoderSetup(undefined)} />}
       {awsSetup && <AWSSetupSheet store={store} start={awsSetup} close={() => setAWSSetup(undefined)} />}
+      {googleSetup && <GoogleSetupSheet store={store} start={googleSetup} close={() => setGoogleSetup(undefined)} />}
       {reconnecting && (
         <Modal label={`${doWords.reconnect.replace("…", "")} ${provider.name}`} close={() => setReconnecting(false)}>
           <div class="sheet-body connect-sheet provider-sheet">
@@ -243,7 +257,10 @@ export function AddProviderDialog({ store, editing, close, added }: {
   const guidedCoder = store.planeHas(Capability.providersCoder1);
   // AWS EC2 Instances is guided on a control plane that can connect with a role and set instances up (#7804), as the window's supportsGuidedAWS.
   const guidedAWS = store.planeHas(Capability.providersAws2) && store.planeHas(Capability.machinesAwsSetup1);
-  const guided = (kind === "digitalOcean" || (kind === "coder" && guidedCoder) || (kind === "aws" && guidedAWS && !manualAWS)) && !editing;
+  // Google Compute Engine VMs is guided on a control plane that reads a provider's projects and check (#7803), as the window's supportsGuidedGoogle.
+  const guidedGoogle = store.planeHas(Capability.providersGoogle3);
+  const guided = (kind === "digitalOcean" || (kind === "coder" && guidedCoder) || (kind === "aws" && guidedAWS && !manualAWS)
+    || (kind === "compute" && guidedGoogle)) && !editing;
   const access = fields.filter((f) => f.secret);
   const machines = fields.filter((f) => !f.secret);
   return (
@@ -253,6 +270,7 @@ export function AddProviderDialog({ store, editing, close, added }: {
         {guided ? (
           // Guided (#6074): Connect with OAuth, or a token behind a disclosure.
           kind === "coder" ? <CoderSetupSteps store={store} start={{ kind: "connect" }} back={back} close={close} />
+            : kind === "compute" ? <GoogleSetupSteps store={store} start={{ kind: "connect" }} back={back} close={close} />
             : kind === "aws" ? <AWSSetupSteps store={store} start={{ kind: "connect" }} back={back} manual={() => setManualAWS(true)} close={close} />
             : <DigitalOceanConnect store={store} back={back} cancel={close} done={(id) => (added ? added(id) : close())} />
         ) : !kind ? (
@@ -271,10 +289,10 @@ export function AddProviderDialog({ store, editing, close, added }: {
                           <Icon name={choiceIcons[choice]} class="provider-icon" />
                           <span class="grow">
                             <span class="strong">{choiceTitle(choice)}</span>
-                            <span class="small quiet">{choice === "coder" && guidedCoder ? coderWords.rowSummary : choice === "aws" && guidedAWS ? awsWords.rowSummary : choiceDescription(choice)}</span>
+                            <span class="small quiet">{choice === "coder" && guidedCoder ? coderWords.rowSummary : choice === "aws" && guidedAWS ? awsWords.rowSummary : choice === "compute" && guidedGoogle ? googleWords.rowSummary : choiceDescription(choice)}</span>
                           </span>
                           {/* W1 (#6074): the guided kind says so. */}
-                          {(choice === "digitalOcean" || (choice === "coder" && guidedCoder) || (choice === "aws" && guidedAWS)) && <span class="chip">{doWords.guidedChip}</span>}
+                          {(choice === "digitalOcean" || (choice === "coder" && guidedCoder) || (choice === "aws" && guidedAWS) || (choice === "compute" && guidedGoogle)) && <span class="chip">{doWords.guidedChip}</span>}
                           {opens ? <Icon name="chevron-right" class="quiet" /> : <span class="chip">{words.inTheMacApp(store.hasMac.value)}</span>}
                         </button>
                       </li>

@@ -7,6 +7,7 @@ import type {
 } from "../protocol/generated";
 import { fromWireDate } from "../protocol/dates";
 import { coderMakers } from "./coderSetup";
+import { googleMakers } from "./googleSetup";
 
 /** The preset a guided connection uses (#9950): the same as the manual one. */
 export const awsPreset = "aws-ec2-api";
@@ -413,15 +414,19 @@ export function awsMakers(providers: readonly ProviderSummary[]): ProviderSummar
 }
 
 /**
- * The guided provider a New Machine ask opens at Choose a machine (#7805, #7804), or undefined for
- * the plain New Machine sheet: the asked provider, else the default of the providers that make
- * machines, the guided Coder and AWS ones among them.
+ * The guided provider a New Machine ask opens at Choose a machine (#7805, #7804, #7803), or undefined
+ * for the plain New Machine sheet: the asked provider, else the default of the providers that make
+ * machines, the guided Coder and AWS ones among them. A guided Google provider makes machines as a
+ * plain one does, and opens its own Choose a machine when the control plane has providers.google/3
+ * (`google`).
  */
-export function guidedAsk(providers: readonly ProviderSummary[], asked: string | undefined): { kind: "coder" | "aws"; provider: string } | undefined {
+export function guidedAsk(providers: readonly ProviderSummary[], asked: string | undefined, google = false):
+  { kind: "coder" | "aws" | "google"; provider: string } | undefined {
   const coder = coderMakers(providers);
   const aws = awsMakers(providers);
-  const guided = [...coder, ...aws];
-  const kind = (p: ProviderSummary) => ({ kind: aws.includes(p) ? "aws" as const : "coder" as const, provider: p.id });
+  const gce = google ? googleMakers(providers) : [];
+  const guided = [...coder, ...aws, ...gce];
+  const kind = (p: ProviderSummary) => ({ kind: aws.includes(p) ? "aws" as const : gce.includes(p) ? "google" as const : "coder" as const, provider: p.id });
   if (asked) {
     const found = guided.find((p) => p.id === asked);
     return found ? kind(found) : undefined;
