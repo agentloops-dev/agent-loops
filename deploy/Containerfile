@@ -105,7 +105,6 @@ COPY deploy/prebuilt/ /
 
 FROM out-${BINARIES} AS out
 
-# Named base: deploy/demo builds its codes job from it.
 FROM alpine:3.24 AS base
 RUN apk add --no-cache ca-certificates openssh-client github-cli tini && adduser -D -u 10001 control \
  && mkdir /data && chown control /data
