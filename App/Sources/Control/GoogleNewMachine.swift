@@ -53,10 +53,10 @@ struct GoogleNewMachine: View {
     @State private var sending = false
     @State private var sendFailure: String?
 
-    private var summary: DaemonAPI.ProviderSummary? { control.providers.first { $0.id == provider } }
+    private var tracker: GuidedSetUpTracker { GuidedSetUpTracker(control: control, provider: provider) }
+    private var summary: DaemonAPI.ProviderSummary? { tracker.summary }
     private var credential: DaemonAPI.ProviderCredential? { summary?.credential }
-    private var fields: [String: JSONValue] { options?.schema["properties"]?.objectValue ?? [:] }
-    private func field(_ key: String) -> [String: JSONValue]? { fields[key]?.objectValue }
+    private func field(_ key: String) -> [String: JSONValue]? { options?.field(key) }
     private func choices(_ key: String) -> [String] { field(key)?["enum"]?.arrayValue?.compactMap(\.stringValue) ?? [] }
 
     var body: some View {
@@ -70,20 +70,8 @@ struct GoogleNewMachine: View {
     }
 
     private func header(_ step: Int) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            // Decorative: the kind's name is beside it.
-            Image(icon: AddProviderSheet.Kind.compute.symbol).glyph(size: 17).foregroundStyle(.secondary)
-                .frame(width: 24).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(summary?.name ?? AddProviderSheet.Kind.compute.title).fontWeight(.semibold)
-                Text(Words.connectedAs(credential)).appText(.supporting).foregroundStyle(.secondary)
-                Text(step > 2 ? "Done" : "Step \(step + 1) of 3 · \(Words.steps[step])").appText(.fine).foregroundStyle(.secondary)
-            }
-            Spacer()
-            if let summary, control.isAdmin {
-                Button(Words.reconnect) { reconnect(summary) }.paperLink()
-            }
-        }
+        GuidedSetUpHeader(kind: .compute, title: summary?.name, connected: Words.connectedAs(credential), step: step,
+                          steps: Words.steps, reconnect: summary.flatMap { found in control.isAdmin ? { reconnect(found) } : nil })
     }
 
     // MARK: W-G2 Choose a project and a machine
@@ -260,85 +248,39 @@ struct GoogleNewMachine: View {
 
     // MARK: W-G4 Set up
 
-    /// The provider's row for the VM: the set-up shows on it while it joins.
-    private func workspace(_ made: Made) -> DaemonAPI.MachineInfo? {
-        summary?.workspaces.first { $0.id == made.name || $0.name == made.name }
-    }
-
-    private func joined(_ made: Made) -> DaemonAPI.ControlMachine? {
-        guard let row = workspace(made) else { return nil }
-        if let host = row.host { return control.hosts.first { $0.id == host } }
-        return row.setupId.flatMap { id in control.hosts.first { $0.id.rawValue == id } }
-    }
-
-    private func setup(_ made: Made) -> DaemonAPI.MachineSetup? {
-        joined(made)?.setup ?? workspace(made)?.setup
-    }
-
-    @ViewBuilder
     private func setUpSheet(_ made: Made) -> some View {
-        let steps = setup(made)
-        let ready = steps.map(MachineSetupWords.isReady) ?? false
-        let failed = steps.flatMap(MachineSetupWords.failedStep) != nil || workspace(made)?.state == "failed"
-        let firewall = steps?.steps.lazy.compactMap { Words.firewallCommand(MachineSetupWords.line($0)) }.first
-        PaperSheet(title: "New machine", note: .failure(ifAny: sendFailure), busy: sending) {
-            header(ready ? 3 : 2)
-            if ready {
-                SheetNote(tone: .success, text: Words.ready(made.name), reservesSpace: false)
-                Text(Words.readyLine).appText(.supporting).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            } else if let reason = workspace(made)?.reason, failed {
-                SheetNote(tone: .failure, text: reason, reservesSpace: false)
-            }
-            if let steps, !ready {
-                Form {
-                    Section("Set-up") {
-                        ForEach(steps.steps) { step in
-                            TimelineView(.periodic(from: .now, by: 1)) { context in SetupStepRow(step: step, now: context.date) }
+        let state = tracker.state(made.name)
+        let firewall = state.steps?.steps.lazy.compactMap { Words.firewallCommand(MachineSetupWords.line($0)) }.first
+        return PaperSheet(title: "New machine", note: .failure(ifAny: sendFailure), busy: sending) {
+            header(state.ready ? 3 : 2)
+            GuidedSetUpProgress(state: state, readyTitle: Words.ready(made.name), readyLine: Words.readyLine,
+                                note: state.failed ? Words.failedNote(made.name) : Words.closeNote, starting: Words.starting) {
+                if let firewall {
+                    Section {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(verbatim: firewall).appText(.code).textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 4)
+                            Button(Words.copy) { copy(firewall) }.buttonStyle(.paper)
                         }
                     }
-                    if let firewall {
-                        Section {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(verbatim: firewall).appText(.code).textSelection(.enabled)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                Spacer(minLength: 4)
-                                Button(Words.copy) { copy(firewall) }.buttonStyle(.paper)
-                            }
-                        }
-                    }
-                }
-                .formStyle(.grouped)
-                .frame(minHeight: 260)
-                Text(failed ? Words.failedNote(made.name) : Words.closeNote)
-                    .appText(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            } else if steps == nil, !failed {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(Words.starting).foregroundStyle(.secondary)
                 }
             }
         } actions: {
-            if ready {
-                Button(Words.done) { close() }.buttonStyle(.paper)
-                if let host = joined(made)?.id {
-                    Button(Words.showMachine) { show(host) }.buttonStyle(.paperProminent).keyboardShortcut(.defaultAction)
-                }
-            } else if failed {
-                Button(Words.close) { close() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
-                Button(Words.rerun) { send(made) }
-                    .buttonStyle(.paperProminent).keyboardShortcut(.defaultAction)
-                    .disabled(sending).paperBusy(sending, verb: Words.starting)
-            } else {
-                Button(Words.close) { close() }.buttonStyle(.paperProminent).keyboardShortcut(.defaultAction)
-            }
+            GuidedSetUpActions(state: state, sending: sending, starting: Words.starting, close: close, show: show) { send(made) }
         } link: {
-            if ready {
+            if state.ready {
                 Button(Words.addAnother) { again() }.buttonStyle(.paper)
             } else if let project = check?.project, let page = Words.vmPage(project: project, zone: made.zone, name: made.name) {
                 Link(Words.openVM, destination: page)
             }
         }
-        .task(id: made.name) { await follow(made) }
+        .task(id: made.name) {
+            await tracker.follow(made.name) {
+                if case .setUp(let now) = phase { return now.name == made.name }
+                return false
+            }
+        }
     }
 
     // MARK: Calls
@@ -364,8 +306,7 @@ struct GoogleNewMachine: View {
 
     /// A set-up of this provider that has not ended: Set up shows it again (after Close).
     private func resume() {
-        guard case .choose = phase,
-              let open = summary?.workspaces.first(where: { $0.joining == true && $0.setup != nil }) else { return }
+        guard case .choose = phase, let open = tracker.open else { return }
         phase = .setUp(Made(name: open.name, zone: "", options: [:]))
     }
 
@@ -490,15 +431,5 @@ struct GoogleNewMachine: View {
         name = ""
         phase = .choose
         if let options { take(options) }
-    }
-
-    /// While Set up shows: the machines and the providers every 3 s, until it is ready.
-    private func follow(_ made: Made) async {
-        while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(3))
-            guard case .setUp(let now) = phase, now.name == made.name, !Task.isCancelled else { return }
-            await control.refresh()
-            if let steps = setup(made), MachineSetupWords.isReady(steps) { return }
-        }
     }
 }

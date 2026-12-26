@@ -12,11 +12,16 @@ public extension DaemonAPI {
         public var account: String?
         /// oauth: the team chosen on DigitalOcean's consent page.
         public var team: String?
-        /// `connected`, `disconnected`, `scope_missing`, `api_disabled`, `permission_denied` or
-        /// `billing_disabled`.
+        /// `connected`, `disconnected`, `scope_missing`, `api_disabled`, `permission_denied`,
+        /// `billing_disabled` or (codespaces-api, #9739) `not_installed`.
         public var state: String
         public var checkedAt: Date?
-        public init(method: String, account: String? = nil, team: String? = nil, state: String, checkedAt: Date? = nil) {
+        /// scope_missing (#9739, codespaces-api): the GitHub App permissions a call needs, such as
+        /// codespaces=write, which the installation's owner must approve.
+        public var permissionsMissing: [String]?
+        public init(method: String, account: String? = nil, team: String? = nil, state: String, checkedAt: Date? = nil,
+                    permissionsMissing: [String]? = nil) {
+            self.permissionsMissing = permissionsMissing
             self.method = method
             self.account = account
             self.team = team
@@ -25,6 +30,21 @@ public extension DaemonAPI {
         }
     }
 
+}
+
+public extension DaemonAPI.ProviderCredential {
+    /// The card's chip (W6; #7800, #7789): Offline, Connected, Disconnected, else Needs you.
+    func chip(machineOffline: Bool) -> String {
+        if machineOffline { return "Offline" }
+        switch state {
+        case "connected": return "Connected"
+        case "disconnected": return "Disconnected"
+        default: return "Needs you"
+        }
+    }
+}
+
+public extension DaemonAPI {
     /// One Google Cloud project the connection can see (#10602).
     struct ProviderGoogleProject: Codable, Sendable, Hashable, Identifiable {
         public var id: String
