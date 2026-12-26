@@ -36,7 +36,7 @@ Also: `Web/src/app.css` names about 30 raw hex colours (GitHub's `#8250df`, `#1a
 | OAuth hand-back (oauth.agentloops.dev) | static `deploy/site/www/oauth/*.html`, `callback.css` | `#1d1d1f #f4f1ea #2b4f86`, dark `#f2f2f2 #1c1c1e #8fb1ea`; warm paper, unlike all others | system sans; CSP `default-src 'none'` | none |
 | Connector sign-in loopback | Go string, `Go/internal/agentsd/mcpsignin.go:566-569` | `#222` | inline `-apple-system` | none |
 | Org OIDC fallback | Go string, `Go/internal/controlplane/identity_oidc_http.go:56-61` | none | browser default | none |
-| App Store / TestFlight listing | text, `promo/app-store/listing.md`; screenshots `promo/app-store/screenshots/` | none of its own | n/a | the app's own icon and UI; out of scope |
+| App Store / TestFlight listing | text and screenshots in App Store Connect (`promo/` removed, #10538) | none of its own | n/a | the app's own icon and UI; out of scope |
 | GitHub social preview, README | GitHub settings; `README.md` has no images | none in the repo | n/a | out of scope |
 
 ### Material variables a token must set (for #4605)
@@ -71,7 +71,7 @@ differs; CI's `marks` job runs it on the macOS 27 image (#4615). The inventory i
 | `www/assets/icon.svg` | SVG | 1024 viewBox | `marks` (a copy of `tile.svg`) | tile |
 | `www/assets/favicon.png`, `www/assets/favicon.ico`, `www/assets/apple-touch-icon.png` | PNG RGBA, ICO | 64; 16, 32, 48; 180 | `marks`, the same bytes as the web page's | tile; full-bleed touch icon |
 | `design/logo/blob/final/tile-1024.png`, `tile-asleep-1024.png`, `tile-quizzical-1024.png` | PNG RGBA | 1024 | `marks` | the tiles at full size, for reference |
-| `www/index.html` `og:image` → `www/assets/shots/mac.png` | PNG | 1440×900 | screenshot (`promo/shots/`) | the app, not a mark; out of scope |
+| `www/index.html` `og:image` → `www/assets/shots/mac.png` | PNG | 1440×900 | screenshot (`promo/shots/` removed, #10538) | the app, not a mark; out of scope |
 | `design/logo/colour/*`, `design/logo/blob/{blob,three-blobs,crowd,faces}` | SVG, PNG | various | `make.py` | archive: the old violet Blob, not shipped |
 | `alexec/iphone-app-starter`: `App/…/AppIcon.png` | PNG | 1024 | template (#3707, #4561) | a starter app's placeholder, out of scope |
 
