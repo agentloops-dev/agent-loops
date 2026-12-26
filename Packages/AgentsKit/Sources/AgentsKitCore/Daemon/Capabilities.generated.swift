@@ -162,7 +162,6 @@ public enum Capability {
     public static let hostUserSettings2 = "host.user-settings/2"
     public static let hostUserSettings3 = "host.user-settings/3"
     public static let hostUserSettings4 = "host.user-settings/4"
-    public static let hostWebPairing1 = "host.web-pairing/1"
     public static let hostWire1 = "host.wire/1"
     public static let hostsJoin1 = "hosts.join/1"
     public static let imageHosts1 = "image-hosts/1"
@@ -984,7 +983,6 @@ public enum Capability {
         "machine/orgRouteCheck": "host.org-routes/2",
         "machine/orgRoutesAgain": "host.org-routes/2",
         "machine/orgRoutesApplied": "host.org-routes/2",
-        "machine/pairWebPage": "host.web-pairing/1",
         "machine/policyApplied": "host.policy/1",
         "machine/secretClients": "machine.agent-secrets/1",
         "machine/secretKey": "host.secret-release/1",

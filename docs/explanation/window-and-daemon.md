@@ -61,8 +61,7 @@ them again when you log in. They show under **Login Items** in System Settings a
 When the control plane runs somewhere else, only this Mac's host runs here.
 
 Dragon Rider also has a menu bar item. It shows how many agents work and how many need you, and
-has **Open Dragon Rider**, **Pair a Phone or iPad…**, **Open in Browser**, **Settings…** and
-**Quit Dragon Rider**. Quitting Dragon Rider closes the window and the menu bar item. It stops neither
+has **Open Dragon Rider**, **Pair a Phone or iPad…**, **Settings…** and **Quit Dragon Rider**. Quitting Dragon Rider closes the window and the menu bar item. It stops neither
 launch agent: your agents keep running. At login, macOS starts the launch agents and the
 menu bar item, but not the window.
 

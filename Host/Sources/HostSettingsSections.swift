@@ -252,33 +252,6 @@ struct HostControlPlaneCards: View {
     }
 }
 
-/// Serve Dragon Rider to browsers on this Mac (071 FR-002), under the browser card in Settings ▸
-/// Control plane ▸ Overview (#4227): on unless turned off, and only ever on loopback. With
-/// the control plane elsewhere, this Mac's host serves it (#1952). Its line says what the
-/// control plane says: never the address of a page it isn't serving (071 R3).
-struct HostServeCard: View {
-    let host: HostModel
-
-    var body: some View {
-        if host.settings.role != .none {
-            ControlCard {
-                ControlRow(dot: host.webRemoteFailed ? .attention : .none,
-                           title: "Serve Dragon Rider to browsers on this Mac", detail: host.webRemoteLine) {
-                    if host.webRemoteFailed {
-                        Button("Retry") { Task { await host.retryWebRemote() } }.buttonStyle(.paper)
-                    }
-                    Toggle("Serve Dragon Rider to browsers on this Mac",
-                           isOn: Binding(get: { host.servesWebRemote },
-                                         set: { on in Task { await host.setServeWebRemote(on) } }))
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                }
-            }
-            .disabled(host.busy != nil)
-        }
-    }
-}
-
 /// What a step of the host's came to: a step under way, what went wrong, or what Repair or
 /// Copy Diagnostics did.
 private struct HostOutcome: View {

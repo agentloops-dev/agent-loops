@@ -43,8 +43,7 @@ Usage and Multiplier are no longer pages: in the Me lens, Spend, Time and Outcom
 your machines**, the charts of the pane each repeats (Spend on Spend, Tokens on Tokens, Time on Time, the
 Multiplier and Velocity on Outcomes). Features is Status ▸ Features: it is about the product and
 the machines, not about work. An old `#/reports/usage`, `#/reports/multiplier` or
-`#/reports/features` opens its new place. The Mac's Cost ▸ Open Reports opens Spend in the Me lens,
-as before.
+`#/reports/features` opens its new place.
 
 ## Reports ▸ Store sizes, on the web page
 

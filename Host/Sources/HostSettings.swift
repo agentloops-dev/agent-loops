@@ -25,10 +25,6 @@ struct HostSettings: Codable, Sendable, Equatable {
     var receiving: Bool?
     var returnedFrom: String?
     var returnForwardingUntil: Date?
-    /// Serve Agents to browsers on this Mac (071 FR-002). Off by default (#4923): absent,
-    /// as in settings saved before it, is off.
-    var serveWebRemote: Bool?
-    var servesWebRemote: Bool { serveWebRemote ?? false }
 
     /// The control plane serves here, beside this Mac's host (#6613): it goes first.
     var runsControlPlane: Bool { role == .runHere && movedTo == nil && receiving != true }

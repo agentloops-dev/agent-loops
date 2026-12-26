@@ -373,9 +373,7 @@ func toolsBrief(browser, screen, bot, github bool) string {
 			"- generate_secret: make a new account's password, save it as one of my secrets and type it into the field. Never make a password yourself.",
 			"- capture_secret: save a value the page shows once (an app password, an API token) as one of my secrets. Never read it with browser_snapshot first.",
 			"- browser_passkey: a software passkey, kept as one of my secrets, for a site that takes only a passkey or asks for one to confirm access. "+
-				"Call it before you open the page. Use a password and TOTP where the site takes them.",
-			"- pair_web_page: open the app's web page in the browser, paired as me, for a step only the web page does (Connectors, Settings). Never ask me for a pairing code. "+
-				"Never approve a connector or turn on a workflow there for me: manage_connectors and manage_workflows ask me.")
+				"Call it before you open the page. Use a password and TOTP where the site takes them.")
 		if !bot {
 			lines = append(lines, "- "+handToPersonName+": give me one step on the page that only I can do, such as a CAPTCHA or a sign-in.")
 		}

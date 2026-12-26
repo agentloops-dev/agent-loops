@@ -219,12 +219,11 @@ struct LocalServices {
             guard let program = Bundle.main.executableURL?.path else { return .failed("no program to launch") }
             arguments = [program, ControlLauncher.argument]
             variables = [StoreLocations.rootVariable: environment[StoreLocations.rootVariable] ?? "", "PATH": path]
-            for name in ["AGENTS_HOST_PORT", "AGENTS_HOST_WEB_PORT", "AGENTS_HOST_BONJOUR"] { variables[name] = environment[name] }
+            for name in ["AGENTS_HOST_PORT", "AGENTS_HOST_BONJOUR"] { variables[name] = environment[name] }
         case .daemon:
             // Named here (#1138): a scratch job's launcher would take the host's root for the
             // set-up's.
             arguments = [paths.agentsd.path, "--control-network"]
-                + DaemonLauncher.pageArguments(HostSettings.load(paths), paths: paths)
                 + DaemonLauncher.pinArguments()
             variables = [StoreLocations.rootVariable: paths.hostRoot.path, "PATH": path]
             if HostSettings.load(paths).runsControlPlane { variables[DaemonLauncher.controlHereVariable] = "1" }

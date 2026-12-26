@@ -78,20 +78,6 @@ private struct HostMenu: View {
                 app.pairDeviceAsked = true
                 showSettings()
             }
-            // The page in a browser on this Mac, paired the first time (#109); why not, in
-            // an alert.
-            Button("Open in Browser") {
-                Task {
-                    await host.refresh()
-                    await host.openInBrowser()
-                    guard let why = host.problem else { return }
-                    NSApp.activate()
-                    let alert = NSAlert()
-                    alert.messageText = "Dragon Rider can’t open in a browser"
-                    alert.informativeText = why
-                    alert.runModal()
-                }
-            }
         }
         Divider()
         Button("Settings…") { showSettings() }

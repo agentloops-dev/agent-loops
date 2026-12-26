@@ -3,22 +3,20 @@ import SwiftUI
 
 /// Settings ▸ Clients ▸ Pair a Client… (#7270): one sheet for each kind of client, each a one-use
 /// code from `clients/startPairing`. An iPhone or iPad scans a QR code (058, US5); a Mac pastes
-/// the code as text, as a browser does, but a browser's code is its own kind and says where to
-/// paste it (071, frame E; #1459).
+/// the code as text.
 ///
 /// The sheet asks for a fresh code when it opens and each time the kind changes, and lets it go
 /// when it closes, so a code works only while somebody looks at it. It names the client that
 /// arrives since the code was made.
 struct PairClientSheet: View {
     enum Kind: CaseIterable, Identifiable {
-        case device, mac, browser
+        case device, mac
         var id: Self { self }
 
         var label: String {
             switch self {
             case .device: "iPhone or iPad"
             case .mac: "Mac"
-            case .browser: "Browser"
             }
         }
     }
@@ -81,7 +79,7 @@ struct PairClientSheet: View {
             await control.stopCodes()
             guard !Task.isCancelled else { return }
             before = Set(control.clients.map(\.id))
-            let code = await control.startCode(forHost: false, browser: kind == .browser)
+            let code = await control.startCode(forHost: false)
             guard !Task.isCancelled else { return }
             shown = code
             if code == nil { problem = control.problem ?? "Could not make a pairing code." }
@@ -111,7 +109,7 @@ struct PairClientSheet: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// A Mac or a browser: the code as text, since a Mac has no camera.
+    /// A Mac: the code as text, since a Mac has no camera.
     private func text(_ shown: DaemonAPI.ControlCodeShown) -> some View {
         PastedCode(shown: shown) { instructions(until: shown.expires, now: $0) }
     }
@@ -125,28 +123,12 @@ struct PairClientSheet: View {
     private func instructions(until expires: Date, now: Date) -> String {
         let left = max(0, Int(expires.timeIntervalSince(now)))
         let time = left == 0 ? "It has run out; close this and ask again." : "It works once, for \(left / 60):\(String(format: "%02d", left % 60))."
-        if kind == .browser { return "\(browserWhere) That browser can then do all this window can. \(time)" }
         return "On the other Mac, open Dragon Rider, choose Connect to a control plane and paste this. That Mac can then do all this window can. \(time)"
-    }
-
-    /// Where to paste a browser's code: the page on the control plane's own domain, for a
-    /// browser anywhere (#1459), and the page on this Mac while it is served, else why it
-    /// isn't, as the Overview's row says (071 R3).
-    private var browserWhere: String {
-        let anywhere = control.status?.publicWeb
-        guard let web = control.status?.web else {
-            if let anywhere { return "In any browser, open \(anywhere) and paste it in." }
-            return "Turn on Serve Dragon Rider to browsers on this Mac in Settings ▸ Control plane first."
-        }
-        let here = web.served ? "On this Mac, open \(web.address) and paste it in."
-            : "\(web.summary) Press Retry beside Serve Dragon Rider to browsers on this Mac in Settings ▸ Control plane, then open \(web.address) on this Mac and paste it in."
-        guard let anywhere else { return here }
-        return "In any browser, open \(anywhere) and paste it in. \(here)"
     }
 }
 
-/// A code as text to paste, with what to do with it and Copy: a Mac's or a browser's (Pair a
-/// Client…), or a host's (Add by Code…).
+/// A code as text to paste, with what to do with it and Copy: a Mac's (Pair a Client…), or a
+/// host's (Add by Code…).
 struct PastedCode: View {
     let shown: DaemonAPI.ControlCodeShown
     /// What to do with the code, at a time, for its countdown.
