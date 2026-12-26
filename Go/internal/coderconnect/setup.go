@@ -20,7 +20,8 @@ import (
 
 // Set up a guided Coder provider's workspace from the carrier (#9831, epic #7791, "Set up"):
 // coder_ready starts the operation's workspace when it is stopped and waits for its build and
-// a connected agent; coder_install checks, just before the tunnel, that the workspace's name
+// a connected agent (with UntilBuilt, for its build only, so that the step can say it waits
+// for the agent; #10560); coder_install checks, just before the tunnel, that the workspace's name
 // still names its UUID, then runs `coder ssh` twice: an SSH check, then the control plane's
 // install line, sent on stdin and left running in the workspace; coder_install_watch then waits,
 // over one more coder ssh, for that line to end, and says its exit status and the last line of
@@ -57,19 +58,23 @@ const (
 )
 
 // SetupAsk is coder_ready's and coder_install's arguments: the operation's bound workspace.
-// Command (coder_install only) is the control plane's install line with its host code: sent
-// on stdin, never in argv, never logged.
+// UntilBuilt (coder_ready only) returns once the build runs, before its agent connects; an
+// older carrier ignores it and waits for the agent (#10560). Command (coder_install only) is
+// the control plane's install line with its host code: sent on stdin, never in argv, never
+// logged.
 type SetupAsk struct {
-	Operation string `json:"operation"`
-	Workspace string `json:"workspace"`
-	Name      string `json:"name"`
-	Owner     string `json:"owner,omitempty"`
-	Agent     string `json:"agent,omitempty"`
-	Command   string `json:"command,omitempty"`
+	Operation  string `json:"operation"`
+	Workspace  string `json:"workspace"`
+	Name       string `json:"name"`
+	Owner      string `json:"owner,omitempty"`
+	Agent      string `json:"agent,omitempty"`
+	UntilBuilt bool   `json:"untilBuilt,omitempty"`
+	Command    string `json:"command,omitempty"`
 }
 
 // SetupResult is what coder_ready and coder_install found. Started says coder_ready asked
-// Coder to start a stopped workspace. Checked says the SSH check passed; Installing, that
+// Coder to start a stopped workspace. Built says its build runs (coder_ready with UntilBuilt
+// only), with Agent empty while no agent is connected yet. Checked says the SSH check passed; Installing, that
 // the install line began in the workspace. Ended (coder_install_watch only) says the install
 // line ended, with its exit status in Exit; a failed one has the last line of its log in Reason.
 type SetupResult struct {
@@ -80,6 +85,7 @@ type SetupResult struct {
 	Build      int    `json:"build,omitempty"`
 	Template   string `json:"template,omitempty"`
 	Started    bool   `json:"started,omitempty"`
+	Built      bool   `json:"built,omitempty"`
 	Checked    bool   `json:"checked,omitempty"`
 	Installing bool   `json:"installing,omitempty"`
 	Ended      bool   `json:"ended,omitempty"`
@@ -185,20 +191,37 @@ func (c *Carrier) bound(ctx context.Context, client *Client, cred *Credential, a
 	return w, nil
 }
 
+// NoAgentWords is a running build whose template makes no Coder agent (#10560).
+const NoAgentWords = "The template makes no Coder agent, so Dragon Rider cannot reach the workspace."
+
 // readyNext is what a workspace's latest build says Ready does next: return with its
-// connected agent, fail, start it, or (all empty) wait.
+// connected agent, fail, start it, or wait (built when the build runs).
 type readyNext struct {
 	agent string
 	err   error
 	start bool
+	built bool
+}
+
+func agentCount(b *buildInfo) int {
+	n := 0
+	for _, r := range b.Resources {
+		n += len(r.Agents)
+	}
+	return n
 }
 
 func readyStep(b *buildInfo, agentName string, started bool) readyNext {
 	switch {
 	case b.Transition == "start" && b.Status == "running":
-		if a := agentOf(b, agentName); a != nil && a.Status == "connected" {
-			return readyNext{agent: a.Name}
+		if agentCount(b) == 0 {
+			// No agent will ever connect: say so now, not after ReadyWait.
+			return readyNext{err: failure(NoAgent, NoAgentWords)}
 		}
+		if a := agentOf(b, agentName); a != nil && a.Status == "connected" {
+			return readyNext{agent: a.Name, built: true}
+		}
+		return readyNext{built: true}
 	case b.Transition == "start" && (b.Status == "failed" || b.Status == "canceled"):
 		words := strings.TrimSpace(b.Job.Error)
 		if words == "" {
@@ -219,7 +242,7 @@ func readyStep(b *buildInfo, agentName string, started bool) readyNext {
 
 // Ready starts the operation's workspace when it is stopped (with no second build while one
 // runs) and waits, with a bounded backoff and at most ReadyWait, until its build runs and an
-// agent is connected.
+// agent is connected; with ask.UntilBuilt, only until its build runs.
 func (c *Carrier) Ready(ctx context.Context, provider string, ask *SetupAsk) SetupResult {
 	ctx, cancel := context.WithTimeout(ctx, ReadyWait)
 	defer cancel()
@@ -241,7 +264,10 @@ func (c *Carrier) Ready(ctx context.Context, provider string, ask *SetupAsk) Set
 		out.Name, out.BuildID, out.Build, out.Template = w.Name, b.ID, b.BuildNumber, w.TemplateName
 		switch next := readyStep(b, ask.Agent, out.Started); {
 		case next.agent != "":
-			out.Agent = next.agent
+			out.Agent, out.Built = next.agent, ask.UntilBuilt
+			return out
+		case next.built && ask.UntilBuilt:
+			out.Built = true
 			return out
 		case next.err != nil:
 			return setupFailed(&out, next.err)

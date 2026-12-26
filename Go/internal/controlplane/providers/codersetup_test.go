@@ -268,6 +268,39 @@ func TestAFailedBuildFailsCreateMachine(t *testing.T) {
 	}
 }
 
+// Once Coder's build runs, Create machine says it waits for the workspace's agent, not that
+// Coder builds, and the second coder_ready waits for the agent only (#10560).
+func TestCreateMachineSaysItWaitsForTheAgentOnceBuilt(t *testing.T) {
+	h := newHarness(t)
+	id, f := addGuidedCoder(t, h)
+	numberedHosts(h)
+	f.create = coderMade("w-new", "build-box")
+	f.ready, f.install = coderReady(), coderInstalled()
+	f.built = &coderconnect.SetupResult{Name: "build-box", Built: true, Build: 1, Template: "docker"}
+	_, err := h.coderCreate(id, "op-setup-10560", coderTemplate)
+	must(t, err)
+	h.waitSteps("h-made-1 create running", "h-made-1 create done")
+	calls, asks := f.setupCalls()
+	if len(calls) < 3 || !slices.Equal(calls[:3], []string{"coder_ready", "coder_ready", "coder_install"}) {
+		t.Fatalf("calls: %q", calls)
+	}
+	if !asks[0].UntilBuilt || asks[1].UntilBuilt || asks[2].UntilBuilt {
+		t.Fatalf("asks: %+v", asks[:3])
+	}
+	h.setupMu.Lock()
+	waited := false
+	for _, s := range h.setupSteps {
+		if s.host == "h-made-1" && s.report.Step == wire.MachineSetupStepIDCreate &&
+			deref(s.report.Detail) == "Waiting for the agent in build-box to connect" {
+			waited = true
+		}
+	}
+	h.setupMu.Unlock()
+	if !waited {
+		t.Fatal("Create machine never said it waits for the agent")
+	}
+}
+
 // Stop and Keep while Coder builds: the set-up stops before Install Agents, and the
 // workspace is kept.
 func TestCancelDuringTheBuildStopsBeforeTheInstall(t *testing.T) {

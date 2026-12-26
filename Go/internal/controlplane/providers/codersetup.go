@@ -184,18 +184,31 @@ func (p *Providers) runCoderSetup(person, id string, r *ProviderRecord, host, na
 	} else {
 		p.setupStep(host, wire.MachineSetupStepIDCreate, wire.MachineSetupStateRunning, "Uses your workspace "+workspace+": checking it runs", "")
 	}
+	// First until the build runs, then, when no agent is connected yet, for the agent, so
+	// Create machine never says "building" while Coder has built (#10560).
 	var ready coderconnect.SetupResult
-	if err := p.askCoderSetup(r, "coder_ready", &ask, &ready, coderReadyPatience); err != nil {
-		fail(wire.MachineSetupStepIDCreate, errorWords(err))
-		return
+	ask.UntilBuilt = true
+	for {
+		ready = coderconnect.SetupResult{}
+		if err := p.askCoderSetup(r, "coder_ready", &ask, &ready, coderReadyPatience); err != nil {
+			fail(wire.MachineSetupStepIDCreate, errorWords(err))
+			return
+		}
+		if ready.Reason != "" {
+			fail(wire.MachineSetupStepIDCreate, ready.Reason)
+			return
+		}
+		if ready.Name != "" {
+			workspace, ask.Name = ready.Name, ready.Name
+		}
+		if ready.Agent != "" || !ask.UntilBuilt || !ready.Built {
+			break
+		}
+		ask.UntilBuilt = false
+		p.setupStep(host, wire.MachineSetupStepIDCreate, wire.MachineSetupStateRunning,
+			"Waiting for the agent in "+workspace+" to connect", "")
 	}
-	if ready.Reason != "" {
-		fail(wire.MachineSetupStepIDCreate, ready.Reason)
-		return
-	}
-	if ready.Name != "" {
-		workspace, ask.Name = ready.Name, ready.Name
-	}
+	ask.UntilBuilt = false
 	ask.Agent = ready.Agent
 	p.setupStep(host, wire.MachineSetupStepIDCreate, wire.MachineSetupStateDone, readyWords(op, &ready, workspace), "")
 
