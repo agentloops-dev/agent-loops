@@ -69,6 +69,10 @@ struct AddMachineSheet: View {
         } else if let summary = control.providers.first(where: { $0.id == provider }), AWSSetupWords.isGuided(summary) {
             // A guided AWS EC2 provider (#7802): Choose an instance, then Set up.
             AWSSetupSheet(control: control, step: .choose(provider), close: { dismiss() })
+        } else if control.supportsGuidedGoogle, let summary = control.providers.first(where: { $0.id == provider }),
+                  GoogleSetupWords.isGuided(summary) {
+            // A guided Google Compute Engine provider (#7800): Choose a machine, then Set up.
+            GoogleSetupSheet(control: control, step: .choose(provider), close: { dismiss() })
         } else {
             plainForm(provider)
         }
