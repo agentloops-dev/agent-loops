@@ -21,28 +21,3 @@ struct VelocityView: View {
         .navigationTitle("Velocity")
     }
 }
-
-/// Velocity's row in Usage: the title alone (#587), the last 7 days' PRs in the tooltip, as
-/// the Multiplier counts them.
-struct VelocityRow: View {
-    @Environment(AppModel.self) private var model
-    /// In a project's window, the project's own line (#9496); `.app` reads the app's Multiplier.
-    var source: RailFigures = .app
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text("Velocity").foregroundStyle(.primary)
-            Spacer()
-        }
-        .help(figure.map { "\($0). The pull requests that landed, over time. Opens Velocity." }
-            ?? "The pull requests that landed, over time")
-        .accessibilityValue(figure ?? "")
-    }
-
-    private var figure: String? {
-        if case .project(let words) = source { return words }
-        guard let multiplier = model.work.multiplier else { return nil }
-        return multiplier.prsMerged == 1 ? "1 PR in the last 7 days"
-            : "\(multiplier.prsMerged.formatted()) PRs in the last 7 days"
-    }
-}

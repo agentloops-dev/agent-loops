@@ -201,7 +201,6 @@ const CapMachinesSetupStepRetry1 = "machines.setup-step-retry/1"
 const CapMachinesWatch1 = "machines.watch/1"
 const CapMachines1 = "machines/1"
 const CapMachines2 = "machines/2"
-const CapMailbox1 = "mailbox/1"
 const CapMarketplaces1 = "marketplaces/1"
 const CapMaturity1 = "maturity/1"
 const CapMcpToolLevels1 = "mcp.tool-levels/1"
@@ -221,9 +220,6 @@ const CapPeople1 = "people/1"
 const CapPermissions1 = "permissions/1"
 const CapPerson1 = "person/1"
 const CapPersonal1 = "personal/1"
-const CapPersonasCatalog1 = "personas.catalog/1"
-const CapPersonas1 = "personas/1"
-const CapPersonas2 = "personas/2"
 const CapPins1 = "pins/1"
 const CapPlugins1 = "plugins/1"
 const CapPolicyAsk1 = "policy.ask/1"
@@ -417,7 +413,6 @@ var HostCapabilities = pairs([][2]string{
 	{"builds/history", "builds.trends/2"},
 	{"builds/run", "builds.trends/2"},
 	{"capacity/state", "capacity/1"},
-	{"catalog/destination-state", "catalog/1"},
 	{"catalog/preview", "catalog/1"},
 	{"catalog/search", "catalog/1"},
 	{"changes/file", "changes/1"},
@@ -581,7 +576,6 @@ var HostCapabilities = pairs([][2]string{
 	{"mac/reveal", "mac/1"},
 	{"mac/terminal", "mac/1"},
 	{"machine/usage", "machine.usage/1"},
-	{"mailbox/carry", "mailbox/1"},
 	{"marketplaces/add", "marketplaces/1"},
 	{"marketplaces/list", "marketplaces/1"},
 	{"marketplaces/remove", "marketplaces/1"},
@@ -618,16 +612,6 @@ var HostCapabilities = pairs([][2]string{
 	{"person/set", "person/1"},
 	{"person/state", "person/1"},
 	{"personal/shared", "personal/1"},
-	{"personas/add", "personas.catalog/1"},
-	{"personas/check-updates", "personas.catalog/1"},
-	{"personas/files", "personas/2"},
-	{"personas/list", "personas/1"},
-	{"personas/managed", "personas.catalog/1"},
-	{"personas/preview", "personas.catalog/1"},
-	{"personas/remove", "personas.catalog/1"},
-	{"personas/save", "personas/2"},
-	{"personas/search", "personas.catalog/1"},
-	{"personas/update-preview", "personas.catalog/1"},
 	{"pins/arrange", "pins/1"},
 	{"pins/arrangeSessions", "pins/1"},
 	{"pins/arrangeWorkflows", "pins/1"},

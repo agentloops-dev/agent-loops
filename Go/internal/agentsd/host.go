@@ -100,10 +100,6 @@ func (d *Daemon) registerHost() {
 	On(d, wire.CallConnectionBindDevice, func(ctx context.Context, c *Client, b wire.DeviceBinding) (wire.Empty, error) {
 		return wire.Empty{}, d.bindDevice(c, b)
 	})
-	// A connection that will carry the person's mail; this host posts none yet.
-	On(d, wire.CallMailboxCarry, func(ctx context.Context, c *Client, _ wire.Empty) (wire.Empty, error) {
-		return wire.Empty{}, nil
-	})
 	On(d, wire.CallArtifactWrite, func(ctx context.Context, c *Client, r wire.ArtifactWriteRequest) (wire.Empty, error) {
 		author := "unknown"
 		if actor := c.actor(); actor != nil && actor.User != "" {

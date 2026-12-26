@@ -12,7 +12,6 @@ final class HostSet {
     private(set) var states: [MachineRef: ServerConnection.State] = [:]
     private(set) var nextTry: [MachineRef: Date] = [:]
     private(set) var goneFolders: [MachineRef: [String]] = [:]
-    var rebuiltAsk: MachineRef?
     private(set) var claude: [MachineRef: ServerConnection.Claude] = [:]
     private(set) var toolsets: [MachineRef: [String: ServerConnection.Claude]] = [:]
     @ObservationIgnored var toolsetWanted: (MachineRef, String) -> Bool = { _, _ in false }
@@ -105,7 +104,6 @@ final class HostSet {
     func start() {}
     func retryNow() {}
     func noteFolders() {}
-    func forgetGoneFolder() {}
 }
 
 /// The states the window's own ssh connection to a server could be in, before 058. The
