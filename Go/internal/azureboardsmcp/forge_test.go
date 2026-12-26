@@ -363,9 +363,8 @@ func TestForgeWrites(t *testing.T) {
 	}
 }
 
-// #3815: a plan is a work item's children, each blocked by its predecessors (open or not); a
-// new child is of its level's type, and a child that is there changes its parent.
-func TestForgePlanAndItsWrites(t *testing.T) {
+// #3815: a plan is a work item's children, each blocked by its predecessors (open or not).
+func TestForgePlan(t *testing.T) {
 	f, b := forgeFake(t)
 	ctx := context.Background()
 	f.item(4, "Write the export", "User Story", "Active", dev, 4, nil)
@@ -382,45 +381,6 @@ func TestForgePlanAndItsWrites(t *testing.T) {
 	}
 	if want := []Ref{{"acme/web app", 3, true}, {"acme/web app", 2, false}}; !slices.Equal(p.Children[1].BlockedBy, want) {
 		t.Fatalf("blockers: %+v", p.Children[1].BlockedBy)
-	}
-
-	id, url, err := b.AddChild(ctx, "acme/web app", 1, "Send the export", []string{"story", "feature:work"}, "story")
-	if err != nil || url != f.server.URL+"/acme/web%20app/_workitems/edit/"+itoa(id) {
-		t.Fatalf("child: %v %d %q", err, id, url)
-	}
-	if f.field(id, fieldType) != "User Story" || f.field(id, fieldTitle) != "Send the export" || f.field(id, fieldTags) != "story; feature:work" {
-		t.Fatalf("child's fields: %v", f.items[id].fields)
-	}
-	if rel := f.items[id].relations; len(rel) != 1 || rel[0]["rel"] != relParent || !strings.HasSuffix(rel[0]["url"].(string), "/acme/_apis/wit/workItems/1") {
-		t.Fatalf("child's parent: %v", rel)
-	}
-	if _, _, err := b.AddChild(ctx, "acme/web app", 1, "Send it", nil, "task"); err == nil {
-		t.Fatal("a Task in a process with none")
-	}
-
-	f.item(5, "Another epic", "User Story", "New", dev, 5, nil)
-	f.link(3, relParent, 1)
-	if err := b.SetParent(ctx, "acme/web app", 3, 5); err != nil {
-		t.Fatal(err)
-	}
-	if rel := f.items[3].relations; len(rel) != 1 || !strings.HasSuffix(rel[0]["url"].(string), "/workItems/5") {
-		t.Fatalf("3's parent: %v", rel)
-	}
-	if err := b.SetBlockedBy(ctx, "acme/web app", 4, 2, false); err != nil {
-		t.Fatal(err)
-	}
-	if err := b.SetBlockedBy(ctx, "acme/web app", 4, 5, true); err != nil {
-		t.Fatal(err)
-	}
-	if err := b.SetBlockedBy(ctx, "acme/web app", 4, 5, true); err != nil {
-		t.Fatal(err)
-	}
-	blockers := make([]string, 0, len(f.items[4].relations))
-	for _, r := range f.items[4].relations {
-		blockers = append(blockers, r["url"].(string)[strings.LastIndex(r["url"].(string), "/")+1:])
-	}
-	if !slices.Equal(blockers, []string{"3", "5"}) {
-		t.Fatalf("4's predecessors: %v", blockers)
 	}
 }
 

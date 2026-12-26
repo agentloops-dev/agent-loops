@@ -158,16 +158,12 @@ logins of all its people to the servers that draw a Team section. A Forgejo logi
 Forgejo. A machine that has Forgejo connected fills in your
 login from the connection, so you give it only when that machine is not connected.
 
-### An epic's plan and features
+### Blockers and features
 
-Forgejo has no sub-issues, so an epic's children are the issues it **depends on** (Forgejo's
-issue dependencies, *This issue depends on*), and a child waits for the issues it depends on
-in turn. An issue labelled `epic` has a **Plan** on its page, its children step by step, as on
-GitHub. **Add child** makes the epic depend on a new issue (with its level and the epic's
-`feature:<name>` label) or on one that is there (`#12`, `owner/repo#12` or its address on the
-connected Forgejo); **Blocked by** makes a child depend on another child, or no longer.
-Forgejo keeps an issue with open dependencies from being closed, so an epic closes after its
-children.
+Forgejo has no sub-issues. An issue's blockers are the issues it **depends on** (Forgejo's
+issue dependencies, *This issue depends on*): Work ▸ Next shows an issue with an open blocker
+as not ready (#10151). A `feature:<name>` label is the issue's feature. Forgejo keeps an issue
+with open dependencies from being closed.
 
 ## The tools
 

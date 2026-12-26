@@ -7336,9 +7336,9 @@ export interface FollowOnSample {
  * A write or a read that an item's page offers (#4329, #4361): forge/comment, forge/label,
  * forge/close (a close, a reopen or a transition; closeNotPlanned is a close with reason
  * not_planned, where the forge has it, #4404), forge/merge (now, or with auto), forge/approve,
- * forge/request-changes (#5857), forge/rerun, forge/log, forge/diff, forge/add-child,
- * forge/blocked-by, forge/assign (#4403), forge/cancel-auto-merge and forge/ready (#4410), and on
- * an issue forge/priority and forge/hold (#6091, #6092).
+ * forge/request-changes (#5857), forge/rerun, forge/log, forge/diff, forge/assign (#4403),
+ * forge/cancel-auto-merge and forge/ready (#4410), and on an issue forge/priority and forge/hold
+ * (#6091, #6092).
  */
 export type ForgeAction =
   | "comment"
@@ -7354,31 +7354,11 @@ export type ForgeAction =
   | "rerun"
   | "log"
   | "diff"
-  | "addChild"
-  | "blockedBy"
   | "assign"
   | "cancelAutoMerge"
   | "ready"
   | "priority"
   | "hold";
-
-/**
- * forge/add-child (#3271): add a child to an epic's plan: a new issue (title, with level story,
- * task, spike or bug) or one that is there (issue: #12, owner/repo#12, its URL, or a Linear key
- * such as ENG-4). A new child gets the level's label and the epic's feature: label. GitHub and
- * Linear.
- */
-export interface ForgeAddChildRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * record belongs to it. Optional for now; a server without it ignores the field.
-   */
-  project?: string;
-  node: LineageNode;
-  title?: string;
-  level?: string;
-  issue?: string;
-}
 
 /**
  * forge/approve (#3130): approve a pull request at sha, the head commit its page shows (refused
@@ -7407,21 +7387,6 @@ export interface ForgeAssignRequest {
   node: LineageNode;
   add?: string[];
   remove?: string[];
-}
-
-/**
- * forge/blocked-by (#3271): the issues that block a child of a plan, to add and to take off, by
- * node. GitHub and Linear.
- */
-export interface ForgeBlockedByRequest {
-  /**
-   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
-   * record belongs to it. Optional for now; a server without it ignores the field.
-   */
-  project?: string;
-  node: LineageNode;
-  add?: LineageNode[];
-  remove?: LineageNode[];
 }
 
 /**
@@ -7690,8 +7655,8 @@ export interface ForgeDiffHunk {
  * What a forge write did (#3130): url is the comment or the item on the forge; auto says a merge
  * waits for the checks; reran is how many runs or pipelines were run again. item is the item the
  * write was on, as the forge has it after the write, with its updatedAt (#6351, epic #6348): a
- * client cache replaces its optimistic value with it. On forge/add-child it is the epic. Absent
- * when the read after the write failed (the write still happened), and from an earlier daemon.
+ * client cache replaces its optimistic value with it. Absent when the read after the write failed
+ * (the write still happened), and from an earlier daemon.
  */
 export interface ForgeDone {
   url?: string;
@@ -22757,10 +22722,8 @@ export interface Methods {
   "folders/unarchive": { params: FolderRequest; result: FolderSummary };
   "folders/undoGuardedChange": { params: GuardedChangeRequest; result: FolderSummary };
   "followon/history": { params: ProjectScope; result: FollowOnHistory };
-  "forge/add-child": { params: ForgeAddChildRequest; result: ForgeDone };
   "forge/approve": { params: ForgeApproveRequest; result: ForgeDone };
   "forge/assign": { params: ForgeAssignRequest; result: ForgeDone };
-  "forge/blocked-by": { params: ForgeBlockedByRequest; result: ForgeDone };
   "forge/boards": { params: ForgeBoardsRequest; result: ForgeBoards };
   "forge/boardsAll": { params: ProjectScope; result: ForgeBoardsAll };
   "forge/cancel-auto-merge": { params: ForgeNodeRequest; result: ForgeDone };
@@ -22780,12 +22743,9 @@ export interface Methods {
   "forge/log": { params: ForgeLogRequest; result: ForgeLog };
   "forge/merge": { params: ForgeMergeRequest; result: ForgeDone };
   "forge/next": { params: ForgeNextRequest; result: ForgeNext };
-  "forge/plan": { params: ForgePlanRequest; result: ForgePlan };
   "forge/priority": { params: ForgePriorityRequest; result: ForgeDone };
-  "forge/projectAddChild": { params: ForgeAddChildRequest; result: ForgeDone };
   "forge/projectApprove": { params: ForgeApproveRequest; result: ForgeDone };
   "forge/projectAssign": { params: ForgeAssignRequest; result: ForgeDone };
-  "forge/projectBlockedBy": { params: ForgeBlockedByRequest; result: ForgeDone };
   "forge/projectCancelAutoMerge": { params: ForgeNodeRequest; result: ForgeDone };
   "forge/projectChecks": { params: ForgeChecksRequest; result: ForgeChecks };
   "forge/projectClose": { params: ForgeCloseRequest; result: ForgeDone };
@@ -22800,7 +22760,6 @@ export interface Methods {
   "forge/projectList": { params: ForgeListAllRequest; result: ForgeListAll };
   "forge/projectLog": { params: ForgeLogRequest; result: ForgeLog };
   "forge/projectMerge": { params: ForgeMergeRequest; result: ForgeDone };
-  "forge/projectPlan": { params: ForgePlanRequest; result: ForgePlan };
   "forge/projectPriority": { params: ForgePriorityRequest; result: ForgeDone };
   "forge/projectPull": { params: ForgeItemRequest; result: ForgeItemDetail };
   "forge/projectPulls": { params: ForgeListRequest; result: ForgeList };
@@ -23290,10 +23249,8 @@ export const HostMethods = new Set<keyof Methods>([
   "folders/unarchive",
   "folders/undoGuardedChange",
   "followon/history",
-  "forge/add-child",
   "forge/approve",
   "forge/assign",
-  "forge/blocked-by",
   "forge/boards",
   "forge/cancel-auto-merge",
   "forge/changes",
@@ -23311,7 +23268,6 @@ export const HostMethods = new Set<keyof Methods>([
   "forge/log",
   "forge/merge",
   "forge/next",
-  "forge/plan",
   "forge/priority",
   "forge/pull",
   "forge/pulls",
@@ -24023,10 +23979,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   FollowOnBucket: { required: ["samples"], optional: [] },
   FollowOnHistory: { required: ["hours", "days", "now"], optional: ["timeZone"] },
   FollowOnSample: { required: ["commits", "repo"], optional: [] },
-  ForgeAddChildRequest: { required: ["node"], optional: ["project", "title", "level", "issue"] },
   ForgeApproveRequest: { required: ["node", "sha"], optional: ["project"] },
   ForgeAssignRequest: { required: ["node"], optional: ["project", "add", "remove"] },
-  ForgeBlockedByRequest: { required: ["node"], optional: ["project", "add", "remove"] },
   ForgeBoards: { required: ["boards"], optional: [] },
   ForgeBoardsAll: { required: ["boards", "unreached", "notAsked"], optional: [] },
   ForgeBoardsRequest: { required: [], optional: ["project", "folder"] },

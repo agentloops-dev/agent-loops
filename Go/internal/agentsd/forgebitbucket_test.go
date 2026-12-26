@@ -355,13 +355,13 @@ func TestForgeFeatureOfABitbucketComponent(t *testing.T) {
 	}
 }
 
-// #3880: a Bitbucket issue has no plan, and forge/plan says why.
+// #3880: a Bitbucket issue has no plan, and the plan read says why.
 func TestForgePlanRefusesABitbucketIssue(t *testing.T) {
 	t.Parallel()
 
-	_, c, _, _ := bitbucketDaemon(t)
-	e := c.callError(t, 1, "forge/plan", wire.ForgePlanRequest{Node: wire.LineageNode{Kind: "issue", Ref: "bitbucket:issue:walkalex/app#7"}})
-	if e == nil || !strings.Contains(e.Message, bitbucketNoPlan) {
-		t.Fatalf("forge/plan: %+v", e)
+	d, _, _, _ := bitbucketDaemon(t)
+	_, err := d.forgePlan(t.Context(), wire.ForgePlanRequest{Node: wire.LineageNode{Kind: "issue", Ref: "bitbucket:issue:walkalex/app#7"}})
+	if err == nil || !strings.Contains(err.Error(), bitbucketNoPlan) {
+		t.Fatalf("plan: %v", err)
 	}
 }

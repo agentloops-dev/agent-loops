@@ -71,8 +71,6 @@ type Forge interface {
 	// RequestChanges asks for changes at sha, with body as the review text (#5857).
 	RequestChanges(ctx context.Context, r forgeRef, sha, body string) (wire.ForgeDone, error)
 	Rerun(ctx context.Context, r forgeRef) (wire.ForgeDone, error)
-	AddChild(ctx context.Context, epic forgeRef, child forgeChild) (wire.ForgeDone, error)
-	SetBlockedBy(ctx context.Context, r, blocker forgeRef, blocked bool) error
 	// SetPriority sets an issue's priority (high, medium, low, or "" for none) and SetHold puts
 	// it on hold or takes it off (#6091): in the forge's own field where it has one, else by the
 	// labels (forgeprioritywrite.go).
@@ -101,8 +99,9 @@ type forgeCaps struct {
 	// Total: a list's first page says how many items the whole list has (forgePage.total, #4396).
 	// A forge without it has a total only when its list ends on its first page.
 	Total bool
-	// Plans: sub-issues, blocked-by, a new child.
-	Plan, BlockedBy, AddChild bool
+	// Plan: an epic's sub-issues, read. BlockedBy: the forge has "blocked by" links, which the
+	// lineage poll reads for the blocked-by rule (#10533 removed the write, not the read).
+	Plan, BlockedBy bool
 	// Releases: forge/releases and forge/release read its releases (#4426).
 	Releases bool
 	// Priority and Hold: forge/priority and forge/hold set an issue's priority and on hold
@@ -145,8 +144,6 @@ const (
 	actionLog             = "log"
 	actionDiff            = "diff"
 	actionPlan            = "plan"
-	actionAddChild        = "addChild"
-	actionBlockedBy       = "blockedBy"
 	actionReleases        = "releases"
 )
 
@@ -214,8 +211,6 @@ func (c forgeCaps) itemActions(d wire.ForgeItemDetail) []wire.ForgeAction { //no
 		{wire.ForgeActionDiff, a.Diff},
 		{wire.ForgeActionCancelAutoMerge, a.CancelAutoMerge && open && i.AutoMerge != nil && *i.AutoMerge},
 		{wire.ForgeActionReady, a.Ready && open && i.Draft != nil && *i.Draft},
-		{wire.ForgeActionAddChild, c.AddChild && issue},
-		{wire.ForgeActionBlockedBy, c.BlockedBy && issue},
 		// An issue's priority and on hold, where the forge sets them (#6091); the page's menu and toggle (#6092).
 		{wire.ForgeActionPriority, c.Priority && issue},
 		{wire.ForgeActionHold, c.Hold && issue},
@@ -338,12 +333,6 @@ func (forgeNone) RequestChanges(context.Context, forgeRef, string, string) (wire
 func (forgeNone) Rerun(context.Context, forgeRef) (wire.ForgeDone, error) {
 	return wire.ForgeDone{}, cannot(actionRerun)
 }
-func (forgeNone) AddChild(context.Context, forgeRef, forgeChild) (wire.ForgeDone, error) {
-	return wire.ForgeDone{}, cannot(actionAddChild)
-}
-func (forgeNone) SetBlockedBy(context.Context, forgeRef, forgeRef, bool) error {
-	return cannot(actionBlockedBy)
-}
 func (forgeNone) SetPriority(context.Context, forgeRef, string) error {
 	return cannot(actionPriority)
 }
@@ -409,15 +398,6 @@ func (f *forgeFilter) sinceMinutes() int {
 		return 0
 	}
 	return int(nowFunc().Sub(f.UpdatedSince).Minutes()) + 2
-}
-
-// forgeChild is a plan's new child (its title, labels and level), or an issue that is there to
-// add (Issue, as a person wrote it: #12, owner/repo#12, ENG-4 or a URL).
-type forgeChild struct {
-	Title  string
-	Labels []string
-	Level  string
-	Issue  string
 }
 
 // forges is the registry: every forge that has moved onto Forge, in a fixed order.

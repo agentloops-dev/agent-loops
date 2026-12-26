@@ -228,14 +228,14 @@ are plain to `cat`. `$ROOT/control/control.log` is the control plane's side.
 (`npx` is Claude) and starts the host with `AGENTS_TEST_RUNTIMES` set to it (printed as
 `RUNTIMES=`). The host then starts runtimes from that folder only: never its own copy of Claude
 in `$ROOT/cache/tools`, never one on the PATH, and nothing installs at its first use. So
-Autopilot, a lead or any `agents/start` on a scratch root costs nothing. A turn does what
+Autopilot or any `agents/start` on a scratch root costs nothing. A turn does what
 `$ROOT/fake-runtimes/<name>.behaviour` says (`ok`, `spent`, `stream`, `tool`, … in the fake's
 header). `--env AGENTS_TEST_RUNTIMES=<dir>` names another folder of fakes.
 
 `launch.sh --real-runtimes` lets the host start real runtimes, as the app does: only for a walk
 that needs one (a runtime install, 048; a real conversation). An agent started then is real: it
 costs money and it edits files. Point it at `$ROOT/work`, keep the prompt small, do not turn
-Autopilot on (it starts a lead per ready epic of the real forge), and stop every session the
+Autopilot on (it starts a lane per ready issue of the real forge), and stop every session the
 walk started.
 
 ## Looking at it

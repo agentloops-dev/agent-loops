@@ -41,9 +41,6 @@ type forgeAzureBoards interface {
 	Plan(ctx context.Context, project string, id int) (azureboardsmcp.Plan, error)
 	// Blockers are the predecessors of a standing epic's children (#4242).
 	Blockers(ctx context.Context, project string, ids []int) (map[int][]azureboardsmcp.Ref, error)
-	AddChild(ctx context.Context, project string, parent int, title string, labels []string, level string) (int, string, error)
-	SetParent(ctx context.Context, project string, id, parent int) error
-	SetBlockedBy(ctx context.Context, project string, id, blocker int, blocked bool) error
 	TeamAreas(ctx context.Context, project, team string) ([]azureboardsmcp.Area, error)
 	// SetPriority writes the Priority field; has is false where the type has none (#6091).
 	SetPriority(ctx context.Context, project string, id int, priority string) (has bool, err error)
@@ -57,8 +54,6 @@ var (
 	abLabel = regexp.MustCompile(`^AB#([0-9]{1,9})$`)
 	// abInText is AB#12 in a PR's title or branch, not inside a longer word.
 	abInText = regexp.MustCompile(`(?i)\bAB#([0-9]{1,9})\b`)
-	// boardsItemRef is 12, #12, AB#12 or a work item's page, …/_workitems/edit/12.
-	boardsItemRef = regexp.MustCompile(`^(?:(?i:AB)?#)?([0-9]{1,9})$|/_workitems/edit/([0-9]{1,9})/?$`)
 )
 
 // boardsNode is the work item project#id.
@@ -204,7 +199,7 @@ func (azureBoardsForge) Caps() forgeCaps {
 		StateReason: true,
 		CreatedAt:   true, ClosedAt: true, Children: true,
 		CommentCount: "exact",
-		Plan:         true, BlockedBy: true, AddChild: true,
+		Plan:         true, BlockedBy: true,
 		Reasons: map[string]string{
 			actionAssign:     "the app does not set an Azure Boards work item's assignee yet",
 			actionReleases:   "Azure Boards has no releases: it is a tracker, with no repositories",
@@ -446,39 +441,9 @@ func (a azureBoardsForge) SetState(ctx context.Context, r forgeRef, closed bool,
 	return ab.SetState(ctx, cmp.Or(a.project, r.Repo), r.Number, closed)
 }
 
-// AddChild makes a new work item under the epic, whose type is its level as the project's process
-// names it; or moves the work item that child.Issue names (12, AB#12 or its page) under it.
-func (a azureBoardsForge) AddChild(ctx context.Context, epic forgeRef, child forgeChild) (wire.ForgeDone, error) {
-	const method = "forge/add-child"
-	ab, err := a.d.forgeAzureBoards()
-	if err != nil {
-		return wire.ForgeDone{}, err
-	}
-	if child.Issue == "" {
-		_, link, err := ab.AddChild(ctx, epic.Repo, epic.Number, child.Title, child.Labels, child.Level)
-		return wire.ForgeDone{URL: optional(link)}, err
-	}
-	id, ok := boardsItemID(child.Issue)
-	if !ok {
-		return wire.ForgeDone{}, Invalid("%s: %q is not a work item: give its id, such as 12 or AB#12, or its page", method, child.Issue)
-	}
-	if id == epic.Number {
-		return wire.ForgeDone{}, Invalid("%s: an epic is not its own child", method)
-	}
-	return wire.ForgeDone{}, ab.SetParent(ctx, epic.Repo, id, epic.Number)
-}
-
 // Links says a predecessor link is within an organization.
 func (azureBoardsForge) Links(r, blocker forgeRef) bool {
 	return boardsOrg(r.Repo) == boardsOrg(blocker.Repo)
-}
-
-func (a azureBoardsForge) SetBlockedBy(ctx context.Context, r, blocker forgeRef, blocked bool) error {
-	ab, err := a.d.forgeAzureBoards()
-	if err != nil {
-		return err
-	}
-	return ab.SetBlockedBy(ctx, r.Repo, r.Number, blocker.Number, blocked)
 }
 
 // boardsLabelNode is the work item a session's label AB#12 names: in the folder's first project.
@@ -517,17 +482,6 @@ func boardsOfURL(path string) (string, int, bool) {
 		return "", 0, false
 	}
 	return project, id, true
-}
-
-// boardsItemID is the id of the work item a person names to add as a child: 12, #12, AB#12 or
-// its page.
-func boardsItemID(ref string) (int, bool) {
-	m := boardsItemRef.FindStringSubmatch(strings.TrimSpace(ref))
-	if m == nil {
-		return 0, false
-	}
-	n, _ := strconv.Atoi(m[1] + m[2])
-	return n, n > 0
 }
 
 // boardsStart is the new-agent form for an Azure Boards work item, labelled AB#<id>, the mention

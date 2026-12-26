@@ -264,9 +264,8 @@ func TestJiraKeysInLabelsTitlesAndBranches(t *testing.T) {
 func TestForgePlanReadsAJiraParent(t *testing.T) {
 	t.Parallel()
 
-	_, c, _, _ := jiraDaemon(t)
-	var plan wire.ForgePlan
-	mustUnmarshal(t, c.call(t, 1, "forge/plan", wire.ForgePlanRequest{Node: wire.LineageNode{Kind: "issue", Ref: "jira:issue:proj#PROJ-7"}}), &plan)
+	d, _, _, _ := jiraDaemon(t)
+	plan := mustPlan(t, d, wire.ForgePlanRequest{Node: wire.LineageNode{Kind: "issue", Ref: "jira:issue:proj#PROJ-7"}})
 	if plan.Item.Node.Ref != "jira:issue:proj#PROJ-7" || len(plan.Children) != 2 || plan.Children[1].Item.Node.Ref != "jira:issue:proj#PROJ-9" || plan.Children[1].Step != 2 {
 		t.Fatalf("plan: %+v", plan)
 	}

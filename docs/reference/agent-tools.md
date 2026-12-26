@@ -114,8 +114,8 @@ project, not only its folder's: the other folders of the project on this Mac, an
 the control plane, the project's folders on your other machines. The control plane asks
 only your own machines, and only for a machine with a folder of the project. Permissions do
 not change: an agent still stops and archives only the sessions it started, and a session
-another session started still takes messages only from that session. A lead (#3265) uses
-them to see, read and wait on the lanes of its epic on every machine of its project.
+another session started still takes messages only from that session. An agent uses them to
+see, read and wait on the sessions it started on every machine of its project.
 
 The five machine tools are given to every agent. The control plane does what they ask as
 it would for you, and its log names the agent that asked. Agents reach providers only

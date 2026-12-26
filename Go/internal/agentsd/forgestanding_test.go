@@ -97,7 +97,7 @@ func TestStandingMatchesAndOrder(t *testing.T) {
 func TestForgePlanOfAStandingEpic(t *testing.T) {
 	t.Parallel()
 
-	_, c, gh, _ := forgeDaemon(t)
+	d, _, gh, _ := forgeDaemon(t)
 	gh.plan = githubmcp.Plan{Epic: planIssue(3659, "open", "epic", "Standing")}
 	gh.plan.Epic.SubTotal, gh.plan.Epic.SubDone = 3, 1
 	gh.bodies = map[int]string{3659: "The bug lane.\n\n```standing\nlabels: bug\nmilestone: none\n```\n"}
@@ -108,8 +108,7 @@ func TestForgePlanOfAStandingEpic(t *testing.T) {
 	gh.blockers = map[int][]githubmcp.Ref{10: {{Repo: "alexec/Agents", Number: 11, Open: true}, {Repo: "alexec/web", Number: 2, Open: false}},
 		9: {{Repo: "alexec/web", Number: 3, Open: true}}}
 	epic := wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#3659"}
-	var plan wire.ForgePlan
-	mustUnmarshal(t, c.call(t, 1, "forge/plan", wire.ForgePlanRequest{Node: epic}), &plan)
+	plan := mustPlan(t, d, wire.ForgePlanRequest{Node: epic})
 	got := make([]string, 0, len(plan.Children))
 	for _, ch := range plan.Children {
 		got = append(got, strings.TrimPrefix(ch.Item.Node.Ref, "github:issue:alexec/agents#"))
@@ -145,7 +144,7 @@ func TestForgePlanOfAStandingEpic(t *testing.T) {
 	if searches, _ := gh.asked(); len(searches) != 1 || !strings.Contains(searches[0], `label:"bug"`) || !strings.Contains(searches[0], "is:open") {
 		t.Fatalf("searches: %q", searches)
 	}
-	mustUnmarshal(t, c.call(t, 2, "forge/plan", wire.ForgePlanRequest{Node: epic}), &plan)
+	plan = mustPlan(t, d, wire.ForgePlanRequest{Node: epic})
 	if searches, _ := gh.asked(); gh.plans != 1 || len(searches) != 1 || len(gh.blocked) != 1 || plan.Standing == nil || len(plan.Children) != 3 {
 		t.Fatalf("again: %d plans, %q, %+v", gh.plans, searches, plan)
 	}
@@ -154,7 +153,7 @@ func TestForgePlanOfAStandingEpic(t *testing.T) {
 	gh.plan.Epic.Number = 3700
 	gh.bodies[3700] = "No block."
 	plan = wire.ForgePlan{}
-	mustUnmarshal(t, c.call(t, 3, "forge/plan", wire.ForgePlanRequest{Node: wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#3700"}}), &plan)
+	plan = mustPlan(t, d, wire.ForgePlanRequest{Node: wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#3700"}})
 	if plan.Standing == nil || plan.Standing.Error == nil || len(plan.Children) != 0 || plan.Children == nil || len(plan.Steps) != 0 {
 		t.Fatalf("no block: %+v", plan)
 	}
@@ -232,14 +231,13 @@ func TestStandingBlockersOnEveryForge(t *testing.T) {
 func TestForgePlanOfAStandingEpicWithNoParent(t *testing.T) {
 	t.Parallel()
 
-	_, c, gh, _ := forgeDaemon(t)
+	d, _, gh, _ := forgeDaemon(t)
 	gh.plan = githubmcp.Plan{Epic: planIssue(4208, "open", "epic", "Standing")}
 	gh.bodies = map[int]string{4208: "```standing\nlabels: enhancement\nmilestone: none\nparent: none\n```\n"}
 	child := planIssue(12, "open", "enhancement")
 	child.ParentRepo, child.ParentNumber = "alexec/Agents", 3265
 	gh.labeled = map[string][]githubmcp.Item{"enhancement": {planIssue(10, "open", "enhancement"), child, planIssue(14, "open", "enhancement")}}
-	var plan wire.ForgePlan
-	mustUnmarshal(t, c.call(t, 1, "forge/plan", wire.ForgePlanRequest{Node: wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#4208"}}), &plan)
+	plan := mustPlan(t, d, wire.ForgePlanRequest{Node: wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#4208"}})
 	got := make([]string, 0, len(plan.Children))
 	for _, ch := range plan.Children {
 		got = append(got, strings.TrimPrefix(ch.Item.Node.Ref, "github:issue:alexec/agents#"))

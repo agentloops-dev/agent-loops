@@ -378,7 +378,7 @@ public extension DaemonAPI {
     /// the default first (#3130); an issue's `start` is its new-agent form, and `transitions` the
     /// moves its workflow allows (Jira, #3260), in place of Close and Reopen. `actions` are what
     /// the page offers now, by name (comment, label, close, reopen, transition, merge, autoMerge,
-    /// approve, requestChanges, rerun, log, diff, addChild, blockedBy, assign, cancelAutoMerge, ready; #4361, #5857; an issue's priority and hold, #6092), as
+    /// approve, requestChanges, rerun, log, diff, assign, cancelAutoMerge, ready; #4361, #5857; an issue's priority and hold, #6092), as
     /// strings so a later daemon's new one does not break this decoder; nil from an earlier daemon. On an issue's read, where the
     /// forge says them (#4373): `children` are its sub-issues, `linkedPulls` the pull requests that
     /// close it, and `events` its timeline, oldest first; nil where the forge gives none. On a pull
@@ -516,35 +516,6 @@ public extension DaemonAPI {
         public var remove: [String]?
 
         public init(node: LineageNode, add: [String]? = nil, remove: [String]? = nil) {
-            self.node = node
-            self.add = add
-            self.remove = remove
-        }
-    }
-
-    /// `forge/add-child` (#3271): a new child (`title`, with its `level`) or one that is there
-    /// (`issue`: #12, owner/repo#12, its URL, or a key such as ENG-4), added to the epic `node`.
-    struct ForgeAddChildRequest: Codable, Sendable, Hashable {
-        public var node: LineageNode
-        public var title: String?
-        public var level: String?
-        public var issue: String?
-
-        public init(node: LineageNode, title: String? = nil, level: String? = nil, issue: String? = nil) {
-            self.node = node
-            self.title = title
-            self.level = level
-            self.issue = issue
-        }
-    }
-
-    /// `forge/blocked-by` (#3271): issues that block the child `node`, to add and to take off.
-    struct ForgeBlockedByRequest: Codable, Sendable, Hashable {
-        public var node: LineageNode
-        public var add: [LineageNode]?
-        public var remove: [LineageNode]?
-
-        public init(node: LineageNode, add: [LineageNode]? = nil, remove: [LineageNode]? = nil) {
             self.node = node
             self.add = add
             self.remove = remove
@@ -1162,8 +1133,6 @@ public extension DaemonAPI.Method {
     static let forgeAssign = "forge/assign"
     static let forgeLog = "forge/log"
     static let forgeDiff = "forge/diff"
-    /// `ForgePlanRequest` → `ForgePlan` (#3267).
-    static let forgePlan = "forge/plan"
     /// `ForgeNextRequest` → `ForgeNext` (#5689).
     static let forgeNext = "forge/next"
     /// `ForgeBoardsRequest` → `ForgeBoards` (#3282).
@@ -1177,7 +1146,4 @@ public extension DaemonAPI.Method {
     /// `ForgeReleasesRequest` → `ForgeReleases`, `ForgeReleaseRequest` → `ForgeReleaseDetail` (#4426).
     static let forgeReleases = "forge/releases"
     static let forgeRelease = "forge/release"
-    /// The plan's writes (#3271): `ForgeAddChildRequest` and `ForgeBlockedByRequest` → `ForgeDone`.
-    static let forgeAddChild = "forge/add-child"
-    static let forgeBlockedBy = "forge/blocked-by"
 }
