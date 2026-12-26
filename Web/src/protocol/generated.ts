@@ -5806,15 +5806,6 @@ export type DestinationState =
   | { unmanaged: { path: string } }
   | { unavailable: { _0: CatalogError } };
 
-export interface DestinationStateAnswer {
-  destinationState: DestinationState;
-}
-
-export interface DestinationStateRequest {
-  previewID: UUID;
-  destination: SkillDestination;
-}
-
 /** One host in the ssh config, and what machines/detect did with it (#429). */
 export interface DetectedServer {
   alias: string;
@@ -23862,8 +23853,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   DesktopControlLiveFrame: { required: ["agentID", "capturedAt"], optional: ["project", "image", "locked", "narration"] },
   DesktopControlPause: { required: ["app", "pausedAt"], optional: [] },
   DesktopControlSettings: { required: ["enabled"], optional: ["mode"] },
-  DestinationStateAnswer: { required: ["destinationState"], optional: [] },
-  DestinationStateRequest: { required: ["previewID", "destination"], optional: [] },
   DetectedServer: { required: ["alias", "resolved", "outcome"], optional: ["detail"] },
   Device: { required: ["id", "publicKey", "name", "kind", "announcedAt"], optional: ["lastSeenAt", "mayNotify"] },
   DeviceAnnouncement: { required: ["id", "publicKey", "name", "kind"], optional: [] },

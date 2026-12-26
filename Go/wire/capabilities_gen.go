@@ -201,7 +201,6 @@ const CapMachinesSetupStepRetry1 = "machines.setup-step-retry/1"
 const CapMachinesWatch1 = "machines.watch/1"
 const CapMachines1 = "machines/1"
 const CapMachines2 = "machines/2"
-const CapMailbox1 = "mailbox/1"
 const CapMarketplaces1 = "marketplaces/1"
 const CapMaturity1 = "maturity/1"
 const CapMcpToolLevels1 = "mcp.tool-levels/1"
@@ -417,7 +416,6 @@ var HostCapabilities = pairs([][2]string{
 	{"builds/history", "builds.trends/2"},
 	{"builds/run", "builds.trends/2"},
 	{"capacity/state", "capacity/1"},
-	{"catalog/destination-state", "catalog/1"},
 	{"catalog/preview", "catalog/1"},
 	{"catalog/search", "catalog/1"},
 	{"changes/file", "changes/1"},
@@ -581,7 +579,6 @@ var HostCapabilities = pairs([][2]string{
 	{"mac/reveal", "mac/1"},
 	{"mac/terminal", "mac/1"},
 	{"machine/usage", "machine.usage/1"},
-	{"mailbox/carry", "mailbox/1"},
 	{"marketplaces/add", "marketplaces/1"},
 	{"marketplaces/list", "marketplaces/1"},
 	{"marketplaces/remove", "marketplaces/1"},

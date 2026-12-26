@@ -6008,16 +6008,6 @@ type DestinationStateUnavailable struct {
 	Value CatalogError `json:"_0"`
 }
 
-type DestinationStateAnswer struct {
-	DestinationState DestinationState `json:"destinationState"`
-}
-
-type DestinationStateRequest struct {
-	PreviewID UUID `json:"previewID"`
-
-	Destination SkillDestination `json:"destination"`
-}
-
 // One host in the ssh config, and what machines/detect did with it (#429).
 type DetectedServer struct {
 	Alias string `json:"alias"`

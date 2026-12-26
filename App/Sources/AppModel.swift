@@ -52,9 +52,6 @@ final class AppModel {
     }
     /// Whether the host has listed its accounts yet: until then no session is told its account is gone.
     private(set) var accountProfilesRead = false
-    /// What the terminals the daemon is running for an agent have printed so far. The
-    /// kit's, so a phone shows the same (033).
-    var terminalOutput: [String: String] { work.terminalOutput }
     var isConnected = false
     /// Whether the daemon's list of folders has arrived at least once. Until it has,
     /// an empty sidebar means "not yet", not "none".
@@ -3569,13 +3566,6 @@ final class AppModel {
             if accounts[account.runtimeID] != account { accounts[account.runtimeID] = account }
             if account.state == .ready { signInsPutAway.remove(account.runtimeID) }
 
-        case DaemonAPI.Notification.signInNeeded:
-            // A turn, a queued prompt or a pick-up refused with nobody waiting on the
-            // call, so this is the only place the window hears it.
-            guard let needed = try? params?.decode(DaemonAPI.SignInNeeded.self),
-                  !signInsPutAway.contains(needed.runtimeID), signInRuntimeID == nil else { return }
-            signInRuntimeID = needed.runtimeID
-
         case DaemonAPI.Notification.cloneChanged:
             guard let change = try? params?.decode(DaemonAPI.CloneNotification.self) else { return }
             clones.removeAll { $0.id == change.clone.id }
@@ -4039,7 +4029,7 @@ final class AppModel {
         DaemonAPI.Notification.achievementsChanged, DaemonAPI.Notification.preferencesChanged,
         DaemonAPI.Notification.multiplierChanged,
         DaemonAPI.Notification.runtimeChanged, DaemonAPI.Notification.runtimeAccountChanged,
-        DaemonAPI.Notification.signInNeeded, DaemonAPI.Notification.clientPermissionsChanged,
+        DaemonAPI.Notification.clientPermissionsChanged,
         DaemonAPI.Notification.personChanged, DaemonAPI.Notification.sandboxChanged, DaemonAPI.Notification.autoChanged,
         DaemonAPI.Notification.backupsChanged, DaemonAPI.Notification.runtimesAccountProfilesChanged,
         DaemonAPI.Notification.daemonPolicyStateChanged,

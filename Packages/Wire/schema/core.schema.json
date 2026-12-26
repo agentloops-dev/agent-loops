@@ -812,22 +812,6 @@
         }
       ]
     },
-    "DestinationStateRequest": {
-      "type": "object",
-      "properties": {
-        "previewID": {
-          "$ref": "#/definitions/UUID"
-        },
-        "destination": {
-          "$ref": "mcp.schema.json#/definitions/SkillDestination"
-        }
-      },
-      "required": [
-        "previewID",
-        "destination"
-      ],
-      "additionalProperties": false
-    },
     "Empty": {
       "type": "object",
       "additionalProperties": false

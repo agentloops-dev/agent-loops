@@ -99,8 +99,7 @@ public enum DaemonAPI {
         /// key is refused `notSupported` — a key never changes under an identity.
         public static let devicesAnnounce = "devices/announce"
         /// The bridge handing the daemon the public half of the Mac's relay key, so a device
-        /// announcing on the direct link is given it (046, R4). Said once per connection,
-        /// right after `mailbox/carry`.
+        /// announcing on the direct link is given it (046, R4). Said once per connection.
         public static let agentsStart = "agents/start"
         public static let agentsSetRefs = "agents/setRefs"
         public static let agentsSetPriority = "agents/setPriority"
@@ -565,13 +564,7 @@ public enum DaemonAPI {
         /// Carries the `RuntimeStatus`; a window may just ask `runtimes/list` again.
         public static let runtimeChanged = "runtime/changed"
         public static let runtimeAccountChanged = "runtime/account"
-        /// An agent's runtime refused it for want of a sign-in, somewhere the window did
-        /// not ask: a turn, a queued prompt, a pick-up after a restart. `SignInNeeded`.
-        /// The window answers it with the sign-in sheet rather than an error.
-        public static let signInNeeded = "runtime/signInNeeded"
-        public static let agentUsage = "agent/usage"
         public static let agentElicitation = "agent/elicitation"
-        public static let agentTerminalOutput = "agent/terminalOutput"
         /// An agent has asked that a file be shown. Unlike a suggested prompt, which
         /// goes on the agent's record, this is an event: a window that is not there to
         /// hear it has missed nothing, because the moment it was about has passed.
@@ -624,8 +617,7 @@ public enum DaemonAPI {
         /// A folder's plugins, sent whole, when one is found waiting or is approved.
         public static let pluginsChanged = "plugins/changed"
         public static let workflowRemoved = "workflow/removed"
-        /// The user's shell printed something. Raw bytes, base64. Not the agent's
-        /// terminal, which is `agentTerminalOutput` above.
+        /// The user's shell printed something. Raw bytes, base64.
         public static let shellOutput = "shell/output"
         public static let shellStateChanged = "shell/stateChanged"
         /// Folders changed under something a connection is watching (034). Sent only to
@@ -2521,24 +2513,6 @@ public enum DaemonAPI {
         }
     }
 
-    /// `agent/terminalOutput`: sent only to the connections showing the agent (#203).
-    public struct TerminalOutputNotification: Codable, Sendable {
-        public var agentID: UUID
-        public var terminalID: String
-        public var chunk: String
-        /// `chunk` is everything the terminal still holds, not the next piece of it: sent to
-        /// a connection that has just started showing the agent, in place of what it was not
-        /// sent while it showed something else (#203).
-        public var whole: Bool?
-
-        public init(agentID: UUID, terminalID: String, chunk: String, whole: Bool? = nil) {
-            self.agentID = agentID
-            self.terminalID = terminalID
-            self.chunk = chunk
-            self.whole = whole
-        }
-    }
-
     public struct AnswerElicitationRequest: Codable, Sendable {
         public var requestID: UUID
         public var action: Action
@@ -2571,15 +2545,6 @@ public enum DaemonAPI {
             content = try c.decodeIfPresent([String: JSONValue].self, forKey: .content) ?? [:]
             sendID = try c.decodeIfPresent(UUID.self, forKey: .sendID)
             reason = try c.decodeIfPresent(String.self, forKey: .reason)
-        }
-    }
-
-    public struct UsageNotification: Codable, Sendable {
-        public var agentID: UUID
-        public var usage: Usage
-        public init(agentID: UUID, usage: Usage) {
-            self.agentID = agentID
-            self.usage = usage
         }
     }
 
@@ -3711,19 +3676,6 @@ public extension DaemonAPI {
     /// when everything read.
     struct StoreNotes: Codable, Hashable, Sendable {
         public var notes: [String]
-    }
-}
-
-public extension DaemonAPI {
-    /// `runtime/signInNeeded`: which runtime wants signing in, and the agent it stopped.
-    struct SignInNeeded: Codable, Hashable, Sendable {
-        public var runtimeID: String
-        public var agentID: UUID?
-
-        public init(runtimeID: String, agentID: UUID?) {
-            self.runtimeID = runtimeID
-            self.agentID = agentID
-        }
     }
 }
 
