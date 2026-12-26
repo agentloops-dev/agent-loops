@@ -13,6 +13,9 @@ public extension DaemonAPI.Method {
     static let hostsRemove = "machines/remove"
     /// Try Again on a machine's set-up (#5357).
     static let hostsRetrySetup = "machines/retrySetup"
+    /// `MachineCancelSetup` → `MachineSetupRetryResult` (#9952): stop a guided EC2 set-up; the
+    /// instance stays in the state it is in.
+    static let hostsCancelSetup = "machines/cancelSetup"
     /// `Empty` → `SetupRootCommand`, on the machine whose scripts they are (#7159): the line that
     /// runs its approved root.sh as root on another machine, by hand.
     static let setupRootCommand = "setup/rootCommand"
@@ -316,8 +319,11 @@ public extension DaemonAPI {
         public var steps: [MachineSetupStep]
         public var startedAt: Date
         public var readyAt: Date?
+        /// A guided EC2 set-up (#9952): its operation, instance, Start and the key to verify.
+        public var aws: MachineAWSSetup?
 
-        public init(steps: [MachineSetupStep], startedAt: Date, readyAt: Date? = nil) {
+        public init(steps: [MachineSetupStep], startedAt: Date, readyAt: Date? = nil, aws: MachineAWSSetup? = nil) {
+            self.aws = aws
             self.steps = steps
             self.startedAt = startedAt
             self.readyAt = readyAt
@@ -671,6 +677,9 @@ public extension DaemonAPI {
         public var host: MachineRef?
         public var setupId: String?
         public var step: MachineSetupStep.ID?
+        /// A guided EC2 set-up (#9952): its instance, and the SSH host key the person verified.
+        public var aws: MachineAWSSetupRequest?
+        public var trust: String?
 
         public init(host: MachineRef, step: MachineSetupStep.ID) {
             self.host = host
@@ -681,9 +690,19 @@ public extension DaemonAPI {
             self.setupId = setupId
             self.step = "join"
         }
+
+        /// Re-run of a guided EC2 set-up (#9952): the same operation, from its failed step.
+        public init(setupId: String, aws: MachineAWSSetupRequest, trust: String? = nil) {
+            self.setupId = setupId
+            self.aws = aws
+            self.trust = trust
+        }
     }
 
     struct MachineSetupRetryResult: Codable, Sendable, Hashable {
+        /// A guided EC2 set-up (#9952): the machine it makes, and how its set-up stands.
+        public var setup: MachineSetup?
+        public var host: MachineRef?
         public var state: MachineSetupStep.State?
         public var attempt: Int64?
         public var code: ControlCodeShown?

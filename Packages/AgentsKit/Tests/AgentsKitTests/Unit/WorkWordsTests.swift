@@ -57,7 +57,6 @@ struct WorkWordsTests {
         #expect(WorkWords.labels(item.labels, onHold: true).map(\.name) == ["bug"])
         #expect(WorkList.Row(item, on: .mac).onHold)
         #expect(WorkWords.onHoldWords == "On hold")
-        #expect(WorkWords.onHoldHelp == "On hold: not picked up next")
     }
 
     /// #9473: a row with a priority chip does not draw its `priority:<p>` label again; other labels stay.

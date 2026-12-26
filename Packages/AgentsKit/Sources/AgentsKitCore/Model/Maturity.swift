@@ -73,36 +73,3 @@ public struct EarlyFeature: Sendable, Hashable, Identifiable {
     /// Whether this client shows it at all: during a pilot, only the clients it names.
     public func isOn(_ client: MaturityClient) -> Bool { clients?.contains(client) ?? true }
 }
-
-/// How a client reads the maturity of a capability, and whether it shows the feature (#6052).
-public enum EarlyFeatures {
-    /// The level of `capability`, from the list this client was built with; GA when it is not listed.
-    public static func level(of capability: String, in list: [EarlyFeature] = EarlyFeature.all) -> Maturity {
-        list.first { $0.capability == capability }?.level ?? .ga
-    }
-
-    /// The level of `capability` as a part said it (#6579): `said` is the `maturity` of a host's
-    /// `machine/hello` (its row in `machines/list`) or of `control/status`. A part that says
-    /// none is older than that, so this client's own list stands in; a level this client does
-    /// not know, too. A capability the part does not name is GA there.
-    public static func level(of capability: String, said: [String: String]?,
-                             in list: [EarlyFeature] = EarlyFeature.all) -> Maturity {
-        guard let said else { return level(of: capability, in: list) }
-        guard let raw = said[capability] else { return .ga }
-        return Maturity(rawValue: raw) ?? level(of: capability, in: list)
-    }
-
-    /// The level of `capability` where no one part runs it, such as Settings: the lowest that
-    /// the parts say (the control plane's and each host's), so a person is told the least ready
-    /// one. With no part, this client's own list.
-    public static func lowest(of capability: String, said parts: [[String: String]?],
-                              in list: [EarlyFeature] = EarlyFeature.all) -> Maturity {
-        parts.map { level(of: capability, said: $0, in: list) }.min() ?? level(of: capability, in: list)
-    }
-
-    /// Whether the capability is available on this client during a pilot.
-    public static func shows(_ capability: String, on client: MaturityClient,
-                             list: [EarlyFeature] = EarlyFeature.all) -> Bool {
-        list.first { $0.capability == capability }?.isOn(client) ?? true
-    }
-}

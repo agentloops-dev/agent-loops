@@ -198,7 +198,7 @@ host's level:
   for that part. A capability that a part's map does not name is GA there. A level the client
   does not know is read from the client's own list too.
 - When the two differ, the client shows the part's level. A feature that runs on one host shows
-  that host's level (`EarlyFeatures.level(of:said:)`, `saidMaturity`). Where no one part runs it,
+  that host's level (`saidMaturity` on the web; the Swift reader went in #10526, with no caller). Where no one part runs it,
   the client can show the lowest level that the control plane and its hosts say.
 
 ## Version numbers

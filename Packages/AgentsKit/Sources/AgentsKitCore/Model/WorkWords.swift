@@ -43,9 +43,8 @@ public enum WorkWords {
         return [size, priorityWords(priority, name: name)].compactMap { $0 }.joined(separator: " · ")
     }
 
-    /// The On hold chip's words and its tooltip (#6090), the same on every client.
+    /// The On hold chip's words (#6090), the same on every client.
     public static let onHoldWords = "On hold"
-    public static let onHoldHelp = "On hold: not picked up next"
 
     /// Whether an item is on hold (#5747): `ForgeItem.onHold`, which the label `on hold` also sets.
     public static func onHold(_ item: DaemonAPI.ForgeItem) -> Bool { item.onHold == true }
