@@ -4137,34 +4137,6 @@ type Connection struct {
 	Newest *ConnectorProof `json:"newest,omitzero"`
 }
 
-// The person's agents' bot on this machine (#3858). Never its key.
-type ConnectionBot struct {
-	Made bool `json:"made"`
-
-	// The bot's GitHub name: <slug>[bot].
-	Name *string `json:"name,omitzero"`
-
-	Slug *string `json:"slug,omitzero"`
-
-	// The account the App is on.
-	Owner *string `json:"owner,omitzero"`
-
-	// Where the person installs the App on repositories.
-	InstallURL *string `json:"installURL,omitzero"`
-
-	// The App's page on GitHub, where the person deletes it.
-	AppURL *string `json:"appURL,omitzero"`
-
-	// Absent when GitHub could not be asked.
-	Installations []ConnectionBotInstallation `json:"installations,omitzero"`
-
-	// The person's machines in their lock and whether each holds the bot's key, as this machine knows (#3950). Absent with no lock: then the key is on this machine only.
-	KeyOn []ConnectionBotMachine `json:"keyOn,omitzero"`
-
-	// What failed, in words.
-	Message *string `json:"message,omitzero"`
-}
-
 // What the hand-back page gave the client after GitHub made the App: the code and the state, or GitHub's error. The host checks the state and turns the code into the App's key at once; the key stays on this machine.
 type ConnectionBotCompleteRequest struct {
 	State string `json:"state"`
@@ -4172,43 +4144,6 @@ type ConnectionBotCompleteRequest struct {
 	Code *string `json:"code,omitzero"`
 
 	Error *string `json:"error,omitzero"`
-}
-
-// The bot's key, sealed by one of the person's machines to another (#3950): HPKE to the receiving machine's sealing key from the person's lock, under com.alexecollins.agents.githubbot.v1, with the associated data githubbot.v1|<person>|m:<machine>|<appId>|<version>. Delivered as connections/bot/take, signed by the giving machine. No client and not the control plane can open it.
-type ConnectionBotCopy struct {
-	AppId int64 `json:"appId"`
-
-	// When the bot was made, in Unix milliseconds: a machine keeps the newest bot.
-	Version int64 `json:"version"`
-
-	Sealed SealedEnvelope `json:"sealed"`
-}
-
-// Forget the Bot on one machine, sent to the others (#3950): each deletes its copy of that App's key, and takes no copy of it again.
-type ConnectionBotDrop struct {
-	AppId int64 `json:"appId"`
-}
-
-// An account the bot is installed on.
-type ConnectionBotInstallation struct {
-	Account string `json:"account"`
-
-	// True when it reaches every repository of the account, false for the ones chosen.
-	All bool `json:"all"`
-
-	// Where the installation's repositories are chosen on GitHub.
-	SettingsURL *string `json:"settingsURL,omitzero"`
-}
-
-// One of the person's machines, and whether it holds the bot's key (#3950).
-type ConnectionBotMachine struct {
-	Name string `json:"name"`
-
-	// The machine that answered.
-	Here *bool `json:"here,omitzero"`
-
-	// False while it waits: it gets the key when it and a machine with the key are both online.
-	Has bool `json:"has"`
 }
 
 // What the client posts to GitHub (#3858): an HTML form to action, method POST, with one field, manifest. GitHub sends the code and the state to the hand-back page.
@@ -4222,15 +4157,6 @@ type ConnectionBotStart struct {
 	State string `json:"state"`
 
 	ExpiresAt Date `json:"expiresAt"`
-}
-
-// Make the person's agents' bot (#3858): the host makes the GitHub App manifest for its GitHub connection's account.
-type ConnectionBotStartRequest struct {
-	// The web page's origin, as connections/sign-in takes it; left out on the Mac.
-	Origin *string `json:"origin,omitzero"`
-
-	// True when an organisation must install the bot: GitHub lets only the owning account install a private App (spec 3856 §4).
-	Public *bool `json:"public,omitzero"`
 }
 
 type ConnectionDisconnectAnswer struct {
@@ -11059,16 +10985,6 @@ type MachineArch string
 
 const MachineArchArm64 MachineArch = "arm64"
 const MachineArchAmd64 MachineArch = "amd64"
-
-// machines/botKey through machine/machines (#3950): one of the person's machines gives the bot's key, sealed, to another of theirs (copy), or tells it to forget it (drop). Exactly one of them.
-type MachineBotKey struct {
-	// The machine's id, as the person's lock names it.
-	Host string `json:"host"`
-
-	Copy *ConnectionBotCopy `json:"copy,omitzero"`
-
-	Drop *ConnectionBotDrop `json:"drop,omitzero"`
-}
 
 type MachineCancelSetup struct {
 	SetupId string `json:"setupId"`

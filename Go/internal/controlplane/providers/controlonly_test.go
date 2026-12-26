@@ -39,7 +39,7 @@ func TestAControlOnlyMachineIsRefusedEveryProviderAction(t *testing.T) {
 		refused(method, err)
 	}
 	for _, method := range []string{MethodHostsStart, MethodHostsStop, MethodHostsDelete, MethodSessionOnMachine,
-		MethodSessionCall, MethodSendFolder, MethodBotKey, MethodProjectFolders, MethodProjectSessions} {
+		MethodSessionCall, MethodSendFolder, MethodProjectFolders, MethodProjectSessions} {
 		_, err := h.providers.AgentCall(devbox, "claude", method, rawOf(map[string]any{"host": control}), nil)
 		refused("an agent's "+method, err)
 	}

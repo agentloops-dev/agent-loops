@@ -1067,6 +1067,7 @@ func (d *Daemon) StartConnections() {
 }
 
 func (d *Daemon) connectionClock() {
+	d.forgetGitHubBot()
 	d.renewConnections()
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
@@ -1074,9 +1075,8 @@ func (d *Daemon) connectionClock() {
 		select {
 		case <-d.ctx.Done():
 			return
-		case now := <-t.C:
+		case <-t.C:
 			d.renewConnections()
-			d.shareBotKeyDue(now)
 		}
 	}
 }

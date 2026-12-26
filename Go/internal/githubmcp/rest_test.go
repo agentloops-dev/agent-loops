@@ -502,7 +502,7 @@ func TestClosingRefs(t *testing.T) {
 // never a pending, dismissed or empty review, or one before since. A bot's is not trusted.
 func TestPRReviewsKeepsPostedReviewsAndJudgesTheReviewer(t *testing.T) {
 	api := newFakeAPI(t, map[string]string{"graphql": `{"data": {"repository": {"pullRequests": {"nodes": [
-		{"number": 70, "title": "New control", "body": "Fixes #69", "headRefName": "agents/70", "url": "u70", "author": {"login": "alexec-agents"},
+		{"number": 70, "title": "New control", "body": "Fixes #69", "headRefName": "agents/70", "url": "u70", "author": {"login": "alexec"},
 		 "reviews": {"nodes": [
 			{"author": {"login": "alexec", "__typename": "User"}, "authorAssociation": "OWNER", "state": "APPROVED", "body": "", "url": "r1", "databaseId": 1, "submittedAt": "2026-11-07T10:05:00Z", "commit": {"oid": "h70"}},
 			{"author": {"login": "alexec", "__typename": "User"}, "authorAssociation": "OWNER", "state": "CHANGES_REQUESTED", "body": "Move it left", "url": "r2", "databaseId": 2, "submittedAt": "2026-11-07T10:06:00Z", "commit": {"oid": "h70"}},
@@ -534,17 +534,6 @@ func TestPRReviewsKeepsPostedReviewsAndJudgesTheReviewer(t *testing.T) {
 		t.Fatal(err)
 	}
 	equal(t, len(all), 4, "every open PR's")
-}
-
-// #3860: the person's agents' bot opens the repo's own PRs; another bot does not.
-func TestTheAgentsBotsPRIsTheReposOwn(t *testing.T) {
-	equal(t, isOwnAuthor("CONTRIBUTOR", "alexec-agents[bot]", "Bot"), true, "REST's bot")
-	equal(t, isOwnAuthor("NONE", "alexec-agents", "Bot"), true, "GraphQL's bot")
-	equal(t, isOwnAuthor("NONE", "dependabot[bot]", "Bot"), false, "another bot")
-	equal(t, isOwnAuthor("NONE", "some-agents", "User"), false, "a person named so")
-	equal(t, isOwnAuthor("OWNER", "alexec", "User"), true, "the person")
-	equal(t, isTrusted("CONTRIBUTOR", "alexec-agents[bot]", "Bot"), false, "the bot's comments are still the agents' own")
-	equal(t, isTrustedActor("alexec-agents[bot]", "Bot", false, "", false), true, "the bot's labels")
 }
 
 // A refusal keeps what GitHub said (#6639), so the person learns why, as the gate-2 wireframe shows.
