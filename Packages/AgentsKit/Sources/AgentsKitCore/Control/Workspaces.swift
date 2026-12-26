@@ -275,6 +275,9 @@ public extension DaemonAPI {
         /// A guided AWS EC2 connection (#9950): the account, role, region, tag and state. Nil for
         /// any other provider, and for an aws-ec2-api provider added by hand.
         public var aws: ProviderAWS?
+        /// How it is connected (#9932): a Google Compute Engine provider's method, account and
+        /// state. Nil from an older control plane, and for a provider with no such record.
+        public var credential: ProviderCredential?
 
         public init(id: ProviderID, name: String, kind: String, secrets: [String: Bool] = [:],
                     capabilities: [String] = [], contract: Int = 1, preset: String? = nil,

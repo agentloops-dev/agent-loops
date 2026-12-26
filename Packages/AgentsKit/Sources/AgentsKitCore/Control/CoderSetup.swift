@@ -43,25 +43,42 @@ public extension DaemonAPI {
         public var canCreate: Bool { capabilities?.contains("create") == true }
     }
 
-    /// `providers/discover` (#9829): the carrier reads a deployment's ways to connect.
+    /// `providers/discover` (#9829): the carrier reads a deployment's ways to connect, or
+    /// (gcp-compute-api, #9932) whether it has an attached Google identity; with `provider` and
+    /// `read` (#10602), a Google provider's projects or its project check.
     struct ProviderDiscover: Codable, Sendable, Hashable {
         public var preset: String
-        public var deployment: String
+        /// coder-api's deployment; gcp-compute-api takes none.
+        public var deployment: String?
         public var create: Bool?
         public var machine: MachineRef?
-        public init(preset: String = "coder-api", deployment: String, create: Bool? = nil, machine: MachineRef? = nil) {
+        public var provider: ProviderID?
+        /// With `provider`: `projects` or `check`.
+        public var read: String?
+        /// With read `projects`: the next page, as `nextCursor` gave it.
+        public var cursor: String?
+        public init(preset: String = "coder-api", deployment: String?, create: Bool? = nil, machine: MachineRef? = nil,
+                    provider: ProviderID? = nil, read: String? = nil, cursor: String? = nil) {
             self.preset = preset
             self.deployment = deployment
             self.create = create
             self.machine = machine
+            self.provider = provider
+            self.read = read
+            self.cursor = cursor
         }
     }
 
     /// One way to connect a deployment, as discovery found it.
     struct ProviderConnectMethod: Codable, Sendable, Hashable {
-        /// `oauth`, `token`, `session` or `cli`.
+        /// `oauth`, `token`, `session` or `cli`; gcp-compute-api's `attached`, `oauth`,
+        /// `federation` and `serviceAccountKey` (#9932, #9935).
         public var method: String
         public var available: Bool
+        /// attached: the email of the service account attached to the carrier.
+        public var account: String?
+        /// attached: the carrier's own Google Cloud project, to suggest.
+        public var project: String?
         /// Why not, or what an admin does first, in words for the person.
         public var reason: String?
         public var scopes: [String]?
@@ -72,7 +89,10 @@ public extension DaemonAPI {
         /// oauth: the callback an admin registers.
         public var callback: String?
         public init(method: String, available: Bool, reason: String? = nil, scopes: [String]? = nil,
-                    page: String? = nil, command: String? = nil, callback: String? = nil) {
+                    page: String? = nil, command: String? = nil, callback: String? = nil,
+                    account: String? = nil, project: String? = nil) {
+            self.account = account
+            self.project = project
             self.method = method
             self.available = available
             self.reason = reason
@@ -90,8 +110,22 @@ public extension DaemonAPI {
         public var methods: [ProviderConnectMethod]
         public var machine: MachineRef?
         public var machineName: String?
+        /// A provider's read (#10602): that provider, one page of its projects, and its check.
+        public var provider: ProviderID?
+        public var projects: [ProviderGoogleProject]?
+        public var nextCursor: String?
+        /// Google has more than the 200 projects listed: type the project's ID.
+        public var more: Bool?
+        public var check: ProviderGoogleCheck?
         public init(deployment: String, version: String? = nil, methods: [ProviderConnectMethod],
-                    machine: MachineRef? = nil, machineName: String? = nil) {
+                    machine: MachineRef? = nil, machineName: String? = nil, provider: ProviderID? = nil,
+                    projects: [ProviderGoogleProject]? = nil, nextCursor: String? = nil, more: Bool? = nil,
+                    check: ProviderGoogleCheck? = nil) {
+            self.provider = provider
+            self.projects = projects
+            self.nextCursor = nextCursor
+            self.more = more
+            self.check = check
             self.deployment = deployment
             self.version = version
             self.methods = methods

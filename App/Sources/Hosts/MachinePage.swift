@@ -65,6 +65,9 @@ struct MachinePage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             head
+            if ControlPlaneMachine.controlOnly(row) {
+                statusNotice("\(ControlPlaneMachine.rowLine): it has no sessions, start or stop.")
+            }
             if needsProject {
                 statusNotice("Project setup pending. Add an existing folder to a project or pull a project on this machine.")
             }

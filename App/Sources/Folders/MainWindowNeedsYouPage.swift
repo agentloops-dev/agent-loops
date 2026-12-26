@@ -57,9 +57,8 @@ extension AppModel {
                 since: request.askedAt), source: .elicitation(request), agent: request.agentID))
         }
         for request in work.requests where !elicited.contains(request.id) && !permitted.contains(request.id) {
-            // A request of a session this window does not hold is of one archived or gone (#10621).
+            guard MainWindowNeedsYou.lists(request, in: work) else { continue }
             let agent = work.agent(request.askedBy)
-            guard MainWindowNeedsYou.showsRequest(asker: request.askedBy, held: agent) else { continue }
             if let agent, !folders.contains(FolderKey(host: agent.host, folder: agent.folderPath)) { continue }
             asks.append(NeedsYouAsk(row: .init(
                 id: "request:\(request.id)", kind: request.secretUse != nil || request.kind == .secret ? .secrets : .agentQuestions,

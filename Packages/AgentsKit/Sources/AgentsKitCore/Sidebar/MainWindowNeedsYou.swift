@@ -63,22 +63,25 @@ public enum MainWindowNeedsYou {
         return true
     }
 
-    /// Whether the session that asked can still take an answer: one that ended or was archived
-    /// cannot, so its ask is not shown (#10478).
+    /// Whether the session that asked can still take an answer: one that was stopped or archived
+    /// cannot, so its ask is not shown (#10478). One that ended its turn to wait for the answer
+    /// can (#10624): the daemon keeps its request, and the answer starts it again.
     public static func canAnswer(askerState: AgentState?) -> Bool {
         switch askerState {
-        case .starting, .running, .waitingOnUser: true
+        case .starting, .running, .waitingOnUser, .finished: true
         default: false
         }
     }
 
-    /// Whether a request is still an ask (#10621): one of no session (a forge item, a terminal's
-    /// `agents-secret`) is; one of a session is only while that session is held and can take an
-    /// answer. A session the client does not hold is archived or gone: the live ones are all held.
-    public static func showsRequest(asker: UUID?, held: Agent?) -> Bool {
-        guard asker != nil else { return true }
-        guard let held else { return false }
-        return canAnswer(askerState: held.state)
+    /// Whether a request the daemon holds (a secret's use, a question) is on the list: one of no
+    /// session (a forge item, a terminal's `agents-secret`) is; one from a session is while that
+    /// session can take the answer (#10624). A session this client does not hold is archived or
+    /// gone, as the live ones are all held, so its request is not listed (#10621).
+    @MainActor
+    public static func lists(_ request: NeedRequest, in work: AgentsModel) -> Bool {
+        guard let asker = request.askedBy else { return true }
+        guard let agent = work.agent(asker) else { return false }
+        return canAnswer(askerState: agent.state)
     }
 
     /// Oldest first, so the one that has waited longest is on top; an ask with no time goes last.

@@ -501,9 +501,8 @@ struct SidebarModelTests {
         #expect(SidebarSmartRow.waiting(in: model, key).map(\.key) == ["ci"])
         #expect(SidebarSmartRow.ownApprovals(in: model, key).map(\.key) == ["ci"])
         #expect(model.requests(in: key).isEmpty)
-        #expect(!MainWindowNeedsYou.showsRequest(asker: asked.askedBy, held: model.agent(asked.askedBy)))
-        #expect(MainWindowNeedsYou.showsRequest(asker: forge.askedBy, held: model.agent(forge.askedBy)))
-        #expect(MainWindowNeedsYou.showsRequest(asker: live.id, held: model.agent(live.id)))
+        #expect(!MainWindowNeedsYou.lists(asked, in: model))
+        #expect(MainWindowNeedsYou.lists(forge, in: model))
     }
 
     /// A failed workflow is a row of Needs You (#989), and its run's agent is that row, not a

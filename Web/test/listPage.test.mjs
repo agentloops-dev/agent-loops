@@ -46,12 +46,13 @@ test("a workflow's kind is what fires it, each once, and its state is On or Off"
   assert.equal(wf.workflowState({}), "On");
 });
 
-test("Machines lists the project's machines and none that only runs the control plane", () => {
+test("Machines lists every machine: one with no folder in the shown project, and one that only runs the control plane (#10619)", () => {
   const host = (id, extra = {}) => ({ id, name: id, platform: "Linux", version: "1", state: "online", reach: "local", ...extra });
-  const rows = ml.projectMachineRows(
+  const rows = ml.machinePageRows(
     [host("mac", { platform: "macOS" }), host("box", { workspace: { providerName: "DigitalOcean" } }), host("plane", { roles: ["control"] }), host("other")],
-    (h) => h !== "other", "mac", (h) => h.state);
-  assert.deepEqual(rows.map((r) => [r.name, r.kind]), [["box", "Linux · DigitalOcean"], ["This Mac", "macOS"]]);
+    "mac", (h) => h.state);
+  assert.deepEqual(rows.map((r) => [r.name, r.kind]),
+    [["box", "Linux · DigitalOcean"], ["This Mac", "macOS"], ["other", "Linux"], ["plane", "Linux · Runs the control plane, no agents"]]);
 });
 
 test("Artifacts list by name, with competing versions said, and a deleted one left out", () => {

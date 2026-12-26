@@ -203,6 +203,10 @@ type Config struct {
 	// google is the gcp-compute-api preset's set-up calls (#9933): its projects and its
 	// project check, the gcp_projects and gcp_check tools.
 	google *gce
+	// codespaces is the codespaces-api preset's set-up calls (#9740): its repositories, and
+	// one repository's payer and machine types, the codespaces_repositories and
+	// codespaces_repository tools.
+	codespaces *codespacesSetup
 }
 
 func newConfig(workspaces []Entry, listing *Listing, states map[string]State, making *Making) Config {
