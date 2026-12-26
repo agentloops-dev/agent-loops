@@ -55,10 +55,8 @@ test("an export is named by its range and day", () => {
   assert.equal(r.exportName("threeMonths", "jsonl", new Date(2026, 0, 2)), "report-threeMonths-2026-01-02.jsonl");
 });
 
-test("scopes (#1804): the ways to add up, a budget's words, a group view (#5278)", () => {
+test("scopes (#1804): the ways to add up, a budget's words", () => {
   assert.equal(r.scopeKey({ kind: "org" }), "org");
-  assert.equal(r.isGroupView({ scope: { kind: "group", group: "g1" } }), true);
-  assert.equal(r.isGroupView({ scope: { kind: "me" } }), false);
   const rows = [row({ cost: { USD: 2 } }), row({ person: "al", personName: "Al", cost: { USD: 1 } })];
   const t = r.reportTotals(rows, "person");
   assert.equal(t.total.cost.USD, 3, "the total counts each row once");

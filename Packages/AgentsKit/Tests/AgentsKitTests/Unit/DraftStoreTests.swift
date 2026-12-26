@@ -242,7 +242,7 @@ struct DraftStoreTests {
         #expect(store.draft(for: key)?.text == "short again")
     }
 
-    /// The start form and another root's drafts take no place; a move takes none either.
+    /// The start form and another root's drafts take no place.
     @Test func onlyThisRootsDraftsCount() {
         let defaults = MemoryDefaults()
         let store = DraftStore(defaults: defaults)
@@ -253,8 +253,6 @@ struct DraftStoreTests {
         store.save(draft("From before"), for: .newAgent(folder: folder))
         let keys = (1..<DraftStore.draftsKept).map { _ in DraftKey.agent(UUID()) }
         #expect(held.save(Dictionary(uniqueKeysWithValues: keys.map { ($0, draft()) })) == nil)
-        let project = DraftKey.newSession(project: "p1", folder: folder)
-        #expect(held.draft(for: project)?.text == "From before")
         #expect(held.save([.agent(UUID()): draft()]) == HeldDrafts.full)
     }
 
@@ -373,18 +371,6 @@ struct DraftStoreTests {
         #expect(store.draft(for: .newSession(in: there.key, folders: folders))?.text == "Fix the sidebar")
         #expect(DraftKey.newSession(in: loose.key, folders: folders) == .newAgent(folder: loose.key.folder))
         #expect(store.draft(for: .newSession(in: loose.key, folders: folders)) == nil)
-    }
-
-    /// A draft typed before #5376, under its folder, moves to the project's once.
-    @Test func aFoldersOldDraftMovesToItsProject() {
-        let here = summary("/src/Agents", on: .mac, project: "p1")
-        let key = DraftKey.newSession(in: here.key, folders: [here])
-        let (store, _) = store()
-        store.save(draft("From before"), for: .newAgent(folder: here.key.folder))
-
-        #expect(store.draft(for: key)?.text == "From before")
-        #expect(store.draft(for: .newAgent(folder: here.key.folder)) == nil)
-        #expect(store.draft(for: key)?.text == "From before")
     }
 
     /// The thirty-day sweep takes a project's draft as it takes a folder's.

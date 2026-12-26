@@ -79,14 +79,13 @@ test("a draft goes 30 days after its last edit: at the start, on write and in th
   assert.deepEqual(keys(), ["mac|edited", "mac|b"], "a write");
 });
 
-test("the sweep keeps what another tab saved; a move is not an edit (#6793)", () => {
+test("the sweep keeps what another tab saved (#6793)", () => {
   const storage = new Memory();
   let now = 1_000_000;
   const open = () => new Drafts(storage, undefined, () => now);
   const one = open();
   one.set("mac|a", { text: "a", attachments: [] });
   const two = open();
-  two.move("mac|a", "mac|moved");
   now += draftAge - 1;
   two.set("mac|b", { text: "b", attachments: [] });
   now += 1;
@@ -142,19 +141,6 @@ test("New Session's draft is the project's, so another machine's folder of it ha
   assert.notEqual(newSessionDraftKey("mac", "file:///a/", undefined), newSessionDraftKey("box", "file:///a/", undefined));
 });
 
-test("a folder's old draft moves to its project's, never over one there (#5376)", () => {
-  const storage = new Memory();
-  const drafts = new Drafts(storage);
-  drafts.set("new|mac|a", { text: "from before", attachments: [] });
-  drafts.move("new|mac|a", "new|project:p1");
-  assert.deepEqual(drafts.get("new|project:p1"), { text: "from before", attachments: [] });
-  assert.equal(drafts.get("new|mac|a"), undefined);
-  drafts.set("new|box|a", { text: "older", attachments: [] });
-  drafts.move("new|box|a", "new|project:p1");
-  assert.equal(drafts.get("new|project:p1").text, "from before");
-  assert.equal(new Drafts(storage).get("new|project:p1").text, "from before");
-});
-
 class Quota extends Memory {
   room = 5 * 1024 * 1024;
   setItem(key, value) {
@@ -205,16 +191,6 @@ test("a draft the browser has no room for is refused, the others are saved, and 
   drafts.set("mac|a", { text: "a", attachments: [] });
   assert.equal(new Drafts(storage).get("mac|b").text.length, 1500, "a shorter draft made room");
   assert.deepEqual(said, [draftNoRoom]);
-});
-
-test("a move never drops a kept draft, also one kept from before the limit (#7199)", () => {
-  const storage = new Quota();
-  const text = "x".repeat(2 * draftBytes);
-  storage.setItem("agents.drafts", JSON.stringify([["old", { text, attachments: [], editedAt: Date.now() }]]));
-  const drafts = new Drafts(storage);
-  drafts.move("old", "new");
-  assert.equal(new Drafts(storage).get("new").text.length, text.length);
-  assert.equal(new Drafts(storage).get("old"), undefined);
 });
 
 test("attachments let go are said once, and counted in bytes (#7199)", () => {

@@ -59,12 +59,10 @@ const (
 	// KindDeploy is one try to put a version into an environment (#5241, spec 5239-deploy-model):
 	// github:deploy:<owner>/<repo>#<deployment id>, from the deploy.* events. Its artifact, state,
 	// start and end are details, not links. KindEnvironment is where it went:
-	// github:environment:<owner>/<repo>#<name>. Before #5241 a deploy node was an artifact
-	// (testflight:<bundle id>/<build>, appstore:<bundle id>/<version>, #3584, #3657), part-of a
-	// KindTarget, target:testflight:<bundle id>; those are still read until they age out.
+	// github:environment:<owner>/<repo>#<name>. The deploy nodes from before #5241 (an artifact
+	// part-of a target) are no longer read (#6023).
 	KindDeploy      = "deploy"
 	KindEnvironment = "environment"
-	KindTarget      = "target"
 
 	RelWorksOn = "works-on"
 	RelOpens   = "opens"
@@ -98,9 +96,6 @@ const (
 	// Promoter's active and proposed (#5246). Computed for a walk's answer, never stored.
 	RelLive = "live"
 	RelNext = "next"
-	// RelDeployedAs is the old link of a release to a deploy (#3584), and of a TestFlight build to
-	// its App Store version (#3657). Nothing makes it since #5241; it is read until it ages out.
-	RelDeployedAs = "deployed-as"
 	// RelReports is an issue filed for a health signal, or commented on for it (#3586).
 	RelReports = "reports"
 

@@ -87,7 +87,7 @@ func TestMachineVersionsAgeOut(t *testing.T) {
 	old := func(age time.Duration) wire.Deploy {
 		return observedDeploy("BOX", fmt.Sprintf("0.%d.0", int(age/ageDay)), time.Time{}, now.Add(-age))
 	}
-	keepJSON(t, st, machineVersionsKey("BOX"), storedMachineVersions{Version: "9.0.0", FirstSeen: now.Add(-89 * ageDay),
+	keepJSON(t, st, machineVersionsKey("BOX"), storedMachineVersions{Version: "9.0.0", Previous: "0.91.0", FirstSeen: now.Add(-89 * ageDay),
 		Seen: now, Deploys: []wire.Deploy{old(89 * ageDay), old(91 * ageDay)}})
 	keepJSON(t, st, machineVersionsKey("gone"), storedMachineVersions{Version: "1.0.0", Seen: now.Add(-25 * time.Hour)})
 	keepJSON(t, st, machineVersionsKey("new"), storedMachineVersions{Version: "1.0.0", Seen: now})
