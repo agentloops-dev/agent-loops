@@ -2,7 +2,7 @@ import Foundation
 
 /// The guided Coder set-up (#7801, wireframes W1–W6 of epic #7791, gate 2): the words of the
 /// Mac's Connect, Choose a machine and Set up steps, and of the provider's card. The web port
-/// (#7805) says the same. Behind the `coder-setup` flag (#6254).
+/// (#7805, `Web/src/model/coderSetup.ts`) says the same.
 public enum CoderSetupWords {
     /// The preset a guided connection makes (#9829).
     public static let preset = "coder-api"

@@ -8,6 +8,7 @@ import { Capability } from "../protocol/capabilities.generated";
 import type { Store } from "../model/store";
 import { describe } from "../model/errors";
 import { makers } from "../model/machineFromRepository";
+import { coderMakers } from "../model/coderSetup";
 import { addMachineWays, addMachineWords as words, type AddMachineWay } from "../model/addMachine";
 import { AddProviderDialog } from "./Providers";
 import { Modal } from "./Modal";
@@ -22,7 +23,8 @@ export function AddMachineDialog({ store, close, start = { kind: "choose" } }: {
   useEffect(() => { if (providers === null) void store.providers.load(); }, []);
   const off = store.providers.off.value;
   const admin = store.person.value?.role !== "member";
-  const choices = makers(providers ?? []);
+  // A guided Coder provider makes machines from its workspaces and templates (#7805).
+  const choices = [...makers(providers ?? []), ...coderMakers(providers ?? [])];
 
   if (step.kind === "addProvider") {
     return <AddProviderDialog store={store} close={close} added={(id) => { setPicked(id); setStep({ kind: "choose" }); }} />;

@@ -33,6 +33,8 @@ import { sectionOf } from "../route";
 import { OrgPolicyStrip } from "./OrgPolicyLine";
 import { ControlMoveStrip } from "./ControlMove";
 import { Icon } from "./Icon";
+import { CoderSetupSheet } from "./CoderSetup";
+import { guidedCoderAsk } from "../model/coderSetup";
 import { RuntimeSignInPanel } from "./RuntimeSignInDialog";
 
 export function Columns({ session, store }: { session: Session; store: Store }) {
@@ -102,7 +104,11 @@ export function Columns({ session, store }: { session: Session; store: Store }) 
       {/* The control plane moving to another machine, or just moved, for an admin (#6614). */}
       <ControlMoveStrip store={store} />
       {/* A copy of the control plane near or at capacity, for an admin (#6592). */}
-      {store.newMachineAsk.value && <NewMachineSheet key={JSON.stringify(store.newMachineAsk.value)} store={store} ask={store.newMachineAsk.value} />}
+      {/* New Machine on a guided Coder provider is its Choose a machine, then Set up (#7805). */}
+      {store.newMachineAsk.value && (guidedCoderAsk(store.providers.list.value ?? [], store.newMachineAsk.value.provider)
+        ? <CoderSetupSheet store={store} start={{ kind: "choose", provider: guidedCoderAsk(store.providers.list.value ?? [], store.newMachineAsk.value.provider)! }}
+            close={() => { store.newMachineAsk.value = null; }} />
+        : <NewMachineSheet key={JSON.stringify(store.newMachineAsk.value)} store={store} ask={store.newMachineAsk.value} />)}
       <div class="section-workspace">
         <div class="columns with-sidebar" aria-busy={down}>
           <Sidebar session={session} store={store} linkDown={down} />
