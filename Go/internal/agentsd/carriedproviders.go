@@ -277,6 +277,9 @@ func (c *carriedProviders) connectOAuth(request wire.ProviderOAuthCarry) wire.Pr
 	if request.Preset == providers.GooglePreset && request.Op == "discover" {
 		return c.connectGoogle()
 	}
+	if request.Preset == provideroauth.CodespacesPreset {
+		return c.connectGitHub(&request)
+	}
 	switch request.Op {
 	case "start":
 		address, state, err := c.oauth.Start(request.Preset, deref(request.Origin))
@@ -307,6 +310,76 @@ func (c *carriedProviders) connectOAuth(request wire.ProviderOAuthCarry) wire.Pr
 			Team: optionalString(connected.Team), Scope: optionalString(connected.Scope), SecretNames: names}, nil)
 	}
 	return carriedError("No OAuth step is called " + string(request.Op) + ".")
+}
+
+// githubWaitMost is the longest a device flow's finish waits for the person here: under
+// the control plane's own wait for the answer.
+const githubWaitMost = 2 * time.Minute
+
+// connectGitHub is providers/oauth for codespaces-api (#9739): the GitHub App's device flow.
+// start asks GitHub for a code and keeps the device code here; finish waits for the person
+// and keeps the token pair; check reads whether the App is installed for them.
+func (c *carriedProviders) connectGitHub(request *wire.ProviderOAuthCarry) wire.ProviderCarried {
+	provider := ""
+	if request.Provider != nil {
+		provider = string(*request.Provider)
+	}
+	switch request.Op {
+	case "start":
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		started, err := c.oauth.StartDevice(ctx, request.Preset)
+		if err != nil {
+			return carriedFailure(err)
+		}
+		log.Printf("providers: started a GitHub device flow for %s", request.Preset)
+		expires := wire.DateOf(started.ExpiresAt)
+		interval := int64(started.Interval / time.Second)
+		return carriedResult(wire.ProviderOAuthCarried{URL: &started.URL, State: &started.State,
+			UserCode: &started.UserCode, ExpiresAt: &expires, Interval: &interval}, nil)
+	case "finish":
+		if provider == "" {
+			return carriedError("The control plane named no provider to keep the connection for.")
+		}
+		wait := githubWaitMost
+		if request.Wait != nil && *request.Wait > 0 && time.Duration(*request.Wait)*time.Second < wait {
+			wait = time.Duration(*request.Wait) * time.Second
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), wait+time.Minute)
+		defer cancel()
+		connected, err := c.oauth.FinishDevice(ctx, provider, deref(request.State), wait)
+		if err != nil {
+			if failureCodeOf(err) != provideroauth.Pending {
+				log.Printf("providers: the GitHub connection for %s did not finish: %v", provider, err)
+			}
+			return carriedFailure(err)
+		}
+		c.end(provider)
+		log.Printf("providers: connected %s with GitHub (installed %t)", provider, connected.Installed)
+		return carriedResult(wire.ProviderOAuthCarried{Account: optionalString(connected.Account),
+			SecretNames: connected.SecretNames, Installed: &connected.Installed}, nil)
+	case "check":
+		if provider == "" {
+			return carriedError("The control plane named no provider to check.")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		installed, err := c.oauth.Installed(ctx, provider)
+		if err != nil {
+			return carriedFailure(err)
+		}
+		return carriedResult(wire.ProviderOAuthCarried{Installed: &installed}, nil)
+	}
+	return carriedError("No GitHub step is called " + request.Op + ".")
+}
+
+// failureCodeOf is err's provideroauth code, or "".
+func failureCodeOf(err error) string {
+	var f *provideroauth.Failure
+	if errors.As(err, &f) {
+		return f.Code
+	}
+	return ""
 }
 
 // logCarried logs a call that failed, with its reason, and a create's outcome, here on the
@@ -552,8 +625,20 @@ func (c *carriedProviders) ssh(request *wire.ProviderSSH, progress func(name, st
 	if request.Op == "installMember" {
 		return c.installMember(request, progress)
 	}
-	token := c.store.Values(string(request.Provider))[workspacecommands.GitHubSecret]
 	codespace := deref(request.Codespace)
+	if request.Op != "letSleep" {
+		// A GitHub App user token lasts 8 hours (#9739): refreshed first, so gh gets a fresh one.
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		refreshed, err := c.oauth.Fresh(ctx, string(request.Provider))
+		cancel()
+		if err != nil {
+			return redacted(providers.NewRedaction(c.store.Values(string(request.Provider))), carriedFailure(err))
+		}
+		if refreshed {
+			c.end(string(request.Provider))
+		}
+	}
+	token := c.store.Values(string(request.Provider))[workspacecommands.GitHubSecret]
 	if request.Op == "letSleep" && codespace != "" {
 		// Its token can have gone, with the provider: the session ends all the same.
 		c.awake.letSleep(codespace)

@@ -167,6 +167,11 @@
       "description": "The host accepts providers/oauth's start and finish for gcp-compute-api (#9935): a Google sign-in whose refresh token it keeps, refreshes and revokes, and discover gives the oauth and federation methods. It runs a gcp-compute-api provider whose commands say credential oauth (GOOGLE_OAUTH_ACCESS_TOKEN) or federation (GOOGLE_CREDENTIAL_CONFIG, an external_account file: short tokens from Google's STS)."
     },
     {
+      "name": "providers.carry/16",
+      "by": "host",
+      "description": "The host accepts providers/oauth's start and finish for codespaces-api (#9739): the Agent Loops Dev GitHub App's device flow. It keeps the device code, waits for the token on finish (up to wait seconds, then pending), keeps the user token and its refresh token as GITHUB_TOKEN and GITHUB_OAUTH_*, refreshes it before a call and before gh (providers/ssh), and says whether the App is installed for the person."
+    },
+    {
       "name": "providers.carry/15",
       "by": "host",
       "description": "The host accepts providers/carry's gcp_projects and gcp_check (#10602) for a gcp-compute-api provider: one page of the active projects its connection can see (50 a page, at most 200), its cursor in options, and whether the provider's project can be used, with what an admin must do when it cannot."
