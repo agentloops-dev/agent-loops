@@ -85,33 +85,6 @@ struct MachineListChoiceTests {
         #expect(MachineListChoice.counts(of: all).provider == ["DigitalOcean": 3])
     }
 
-    @Test func anActionReachesOnlyTheSelectedMachinesItFits() {
-        var registered = made("r", "online")
-        registered.workspace = nil
-        var mac = made("mac", "stopped")
-        mac.id = .mac
-        let actions = MachineBulkActions([made("a", "online"), made("b", "stopped"), registered, mac])
-        #expect(actions.start.map(\.name) == ["b"])
-        #expect(actions.stop.map(\.name) == ["a"])
-        #expect(actions.delete.map(\.name) == ["a", "b"])
-        #expect(MachineBulkActions.label("Stop", reached: 1, selected: 3) == "Stop 1")
-        #expect(MachineBulkActions.label("Stop", reached: 3, selected: 3) == "Stop")
-        #expect(MachineBulkActions.label("Stop", reached: 0, selected: 3) == "Stop")
-        #expect(MachineBulkActions.selectedWords(2) == "2 selected")
-    }
-
-    @Test func deleteAsksNamesTheMachinesAndListsTheWorkNotPushed() {
-        #expect(MachineBulkActions.deleteQuestion(["a"], unpushed: []).hasPrefix("Delete a?"))
-        let question = MachineBulkActions.deleteQuestion(["a", "b", "c", "d", "e", "f", "g"], unpushed: ["a: w"])
-        #expect(question.contains("7 machines (a, b, c, d, e and 2 more)"))
-        #expect(question.hasSuffix("Work not pushed on it: a: w."))
-        let previews: [(name: String, preview: DaemonAPI.StartedMachinePreview?)] = [
-            ("a", DaemonAPI.StartedMachinePreview(host: MachineRef(rawValue: "a"), name: "a", state: "online", unknown: "It did not answer.")),
-            ("b", nil),
-        ]
-        #expect(MachineBulkActions.unpushed(previews) == ["a: It did not answer."])
-    }
-
     @Test func theFootSaysHowManyAreShown() {
         #expect(MachineListChoice.countWords(shown: 50, total: 120) == "50 of 120 machines")
         #expect(MachineListChoice.countWords(shown: 1, total: 1) == "1 machine")

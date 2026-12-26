@@ -625,18 +625,6 @@
       ],
       "additionalProperties": false
     },
-    "DestinationStateAnswer": {
-      "type": "object",
-      "properties": {
-        "destinationState": {
-          "$ref": "core.schema.json#/definitions/DestinationState"
-        }
-      },
-      "required": [
-        "destinationState"
-      ],
-      "additionalProperties": false
-    },
     "DiscardDraftRequest": {
       "type": "object",
       "properties": {

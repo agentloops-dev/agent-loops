@@ -70,26 +70,3 @@ struct CloneSheet: View {
         Task { await model.cloneFolder(remote.url, on: host) }
     }
 }
-
-/// A clone under way, where the folder it becomes will be.
-struct CloningRow: View {
-    let clone: DaemonAPI.CloneSummary
-
-    var body: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(clone.folder.lastPathComponent)
-                    .lineLimit(1)
-                    .foregroundStyle(.secondary)
-                Text("Cloning…")
-                    .appText(.fine)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 4)
-            ProgressView().controlSize(.small)
-        }
-        .help(clone.url)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Cloning \(clone.folder.lastPathComponent) from \(clone.url)")
-    }
-}

@@ -63,10 +63,6 @@ final class WindowRequests {
     /// menu and Project Settings' Folders, taken down by the sheet's Done.
     var folderSettings: FolderSettingsAsk?
 
-    /// The folder whose Drop Box sheet is up (#231), or nil. Set by the folder's
-    /// context menu, taken down by the sheet's Done.
-    var dropboxFolder: FolderKey?
-
     /// The folder and host of the Bring back from ‹host›… sheet that is up (#1473), or nil.
     var bringBackFromHost: BringBackFromHostRequest?
 
@@ -74,7 +70,6 @@ final class WindowRequests {
     var machinePicker: MachinePickerAsk?
 
     func focusPrompt() { wantsPromptFocus = true }
-    func focusSessionSearch() { wantsSessionSearchFocus = true }
 }
 
 /// The menu bar: every action the window offers on a button or a context menu, in

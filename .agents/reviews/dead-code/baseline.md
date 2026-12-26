@@ -306,16 +306,27 @@ Added 2026-12-15 (`2026-12-15.md`).
   (`DaemonAPI+Web.swift`) still use. #10524 removed the Swift control plane around them,
   and kept them (added 2026-12-25).
 
-Added 2026-12-25 (#10526, AgentsKitCore types that only tests use):
+Added 2026-12-25 (#10527, the Mac batch of the housekeeping Swift audit):
+
+- `App/Sources/Hosts/BringBackSheet.swift` (`BringBackSheet`, `BringingBackRow`,
+  `View.bringBackSheet`, `AppModel.bringBackSources`), `WindowRequests.bringBackFromHost` and
+  `MachinePickerWords.bringBackMenu`: no opener since #10240, but this is a lost feature, not
+  dead code. Kept until #10545 restores or deletes Bring Back.
+- `App/Sources/PageBackForward.swift` (`View.pageBackForward`, `PageBackForward`) and
+  `View.swipeBackForward` in `App/Sources/Chat/SwipeToShowPane.swift`: no caller since
+  #10240; a lost feature (mouse and swipe Back and Forward, #5784). Kept until #10546.
+- `App/Sources/WindowToast.swift`: no caller since #10240; #10523 restores it.
+- `AppModel.permissionsForSelection` and `elicitationForSelection` (#9915) were removed:
+  the Needs you count reads `work.permissions` and `work.elicitations` itself
+  (`needsYouAsks` in `App/Sources/Folders/MainWindowNeedsYouPage.swift`).
+
+Added 2026-12-25 (#10526, AgentsKitCore types that only tests use; `MachineBulkActions` went
+with it once #10527 removed `MachinesListPage`):
 
 - `Packages/AgentsKit/Sources/AgentsKitCore/Model/EventCatalogue.swift` `EventList`: only
   `EventCatalogueTests` names it, but those tests read the Go hosts' sources through it to
   hold the Swift catalogue and the Go list in step. Uncertain, so kept until a run shows
   the Go list is checked some other way.
-- `Packages/AgentsKit/Sources/AgentsKitCore/Sidebar/MachineListChoice.swift`
-  `MachineBulkActions`: its only caller is `App/Sources/Hosts/MachinesListPage.swift`, which
-  is dead itself and is removed by #10527. Remove `MachineBulkActions` and its tests in
-  `MachineListChoiceTests` after that lands, not before: the Mac app does not build without it.
 - `Packages/AgentsKit/Sources/AgentsKitCore/Model/Maturity.swift` `EarlyFeatures`: its only
   caller is `Shared/UI/EarlyFeaturesSection.swift` (`MaturityBadge`), which #10528 removes.
   Remove `EarlyFeatures` and its tests in `MaturityTests` after that lands.

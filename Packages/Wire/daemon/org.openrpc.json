@@ -53,26 +53,6 @@
       }
     },
     {
-      "name": "mailbox/carry",
-      "x-capability": "mailbox/1",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
       "name": "person/changed",
       "x-capability": "person/1",
       "x-notification": true,

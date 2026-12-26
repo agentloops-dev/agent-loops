@@ -98,13 +98,6 @@ func (d *Daemon) registerCatalog() {
 	On(d, wire.CallCatalogPreview, func(ctx context.Context, c *Client, r wire.CatalogPreviewRequest) (wire.CatalogPreviewAnswer, error) {
 		return d.catalogPreview(ctx, &r), nil
 	})
-	On(d, wire.CallCatalogDestinationState, func(ctx context.Context, c *Client, r wire.DestinationStateRequest) (wire.DestinationStateAnswer, error) {
-		st, ok := d.catalog().staging.Get(r.PreviewID)
-		if !ok {
-			return wire.DestinationStateAnswer{}, catalogRefusal(skillcatalog.PreviewExpired())
-		}
-		return wire.DestinationStateAnswer{DestinationState: d.destinationState(&st.Preview, r.Destination)}, nil
-	})
 	On(d, wire.CallSkillsAdd, func(ctx context.Context, c *Client, r wire.SkillAddRequest) (wire.SkillAddAnswer, error) {
 		return d.skillsAdd(r)
 	})

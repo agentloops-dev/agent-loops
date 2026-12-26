@@ -4,9 +4,9 @@
   rpc.py ROOT call METHOD ['{"json":"params"}']   one request, prints the reply
   rpc.py ROOT watch [SECONDS] [METHOD ...] [--showing AGENT]
                                                   print notifications as they arrive;
-                                                  an agent's agent/entry and
-                                                  agent/terminalOutput come only to a
-                                                  connection showing it (#203)
+                                                  an agent's agent/entry comes
+                                                  only to a connection showing
+                                                  it (#203)
   rpc.py ROOT start RUNTIME CWD PROMPT [SECONDS] [--ask]
                                                   start an agent, answer its
                                                   permissions yes, follow it to

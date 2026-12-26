@@ -238,7 +238,6 @@ struct ChatView: View {
         ChatActions(
             // The editor the Mac opens that file with, which is the one the user chose.
             open: { [model, agent] location in model.open(URL(filePath: location.path), on: agent?.host ?? .mac) },
-            terminalOutput: { [model, popped] id in (popped?.work.terminalOutput ?? model.terminalOutput)[id] ?? "" },
             // A result well's Open in Terminal (#8743): the inspector's Terminal pane.
             openTerminal: openTerminal,
             unqueue: { [model] prompt, agentID in await model.unqueue(prompt, from: agentID) },

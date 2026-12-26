@@ -40,11 +40,10 @@ extension RemoteModel {
         presence?.popped(Set(popouts.keys), inFront: popoutInFront)
     }
 
-    /// Where an entry or terminal output for a session in a scene of its own goes too.
+    /// Where an entry for a session in a scene of its own goes too.
     func applyToPopouts(_ update: AgentsModel.Update) {
         switch update {
         case .entry(let note): popouts[note.agentID]?.work.apply(update)
-        case .terminalOutput(let note): popouts[note.agentID]?.work.apply(update)
         case .liveFrame(let frame): popouts[frame.agentID]?.work.apply(update)
         case .artifactPublished(let note): popouts[note.agentID]?.work.apply(update)
         default: break

@@ -21,7 +21,6 @@ enum InspectorWords {
     static let noPage = "No page open"
     static let nothingExchanged = "Nothing exchanged yet"
     static let nothingInBackground = "Nothing runs in the background"
-    static let noSimulator = "No simulator running"
     static let noPlan = "No plan"
     static let noPlanDetail = "When the agent makes a plan, its steps are listed here."
 

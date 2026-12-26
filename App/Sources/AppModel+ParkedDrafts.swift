@@ -21,25 +21,6 @@ struct ParkedDraft {
 /// back the parked form of the one in front: no call to the host (#8888). Before, each
 /// switch asked again for the options and worktrees.
 extension AppModel {
-    /// Point the draft at the folder of the window in front (`window` nil for the main
-    /// window). `again`: the window came to the front, not a new folder in it.
-    func adoptDraft(folder: URL?, window: FolderKey?, again: Bool) {
-        let before = draftFolderKey
-        let oldWindow = composingWindow
-        if draftCwd != folder { draftMachineOS = nil }
-        composingWindow = window
-        // The draft is this window's again, not New Session in Background's (#5798).
-        composingInBackground = false
-        guard let folder, draftCwd != folder || (again && oldWindow != window) else { return }
-        let key = FolderKey(host: draftHost, folder: folder)
-        // The same folder on the same machine: the form is this window's already.
-        if key == before, draftFormIsSettled { return }
-        if let before, before != key { park(under: before) }
-        if takeParked(key) { return }
-        if draftCwd == folder, before?.host != draftHost { reloadDraftFolderChoices() }
-        draftCwd = folder
-        Task { await loadDraftOptions() }
-    }
 
     /// Whether the form has every answer it asked for, so it can be parked and taken
     /// back as it is.
