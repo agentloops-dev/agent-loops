@@ -402,6 +402,64 @@ final class ControlSettingsModel {
         return answer
     }
 
+    // MARK: The guided Google Compute Engine set-up (#7800)
+
+    /// The control plane can read a Google provider's projects and check (#10602), on top of
+    /// its ways to connect (#9932, #9935) and its VM options and set-up (#9933, #9934).
+    var supportsGuidedGoogle: Bool {
+        status?.capabilities?.contains(Capability.providersGoogle3) == true
+    }
+
+    /// providers/discover for gcp-compute-api (#9932): the carrier's ways to connect Google.
+    func googleDiscover(_ machine: MachineRef?) async -> Result<DaemonAPI.ProviderDiscovered, OAuthRefusal> {
+        await awsCall(DaemonAPI.Method.providersDiscover,
+                      DaemonAPI.ProviderDiscover(preset: GoogleSetupWords.preset, deployment: nil, machine: machine),
+                      returning: DaemonAPI.ProviderDiscovered.self)
+    }
+
+    /// providers/discover with a provider and a read (#10602): one page of its projects, or its
+    /// project check, read on its carrier. The control plane keeps neither.
+    func googleRead(_ provider: ProviderID, read: String, cursor: String? = nil) async -> Result<DaemonAPI.ProviderDiscovered, OAuthRefusal> {
+        await awsCall(DaemonAPI.Method.providersDiscover,
+                      DaemonAPI.ProviderDiscover(preset: GoogleSetupWords.preset, deployment: nil, provider: provider,
+                                                 read: read, cursor: cursor),
+                      returning: DaemonAPI.ProviderDiscovered.self)
+    }
+
+    /// providers/add or providers/update for a Google provider: the key or the file goes once to
+    /// the carrier. The provider's ID, or the refusal with its reason (`exists`, spec §6).
+    func googleSave(_ request: DaemonAPI.ProviderAdd) async -> Result<ProviderID?, OAuthRefusal> {
+        let before = Set(providers.map(\.id))
+        let method = request.id == nil ? DaemonAPI.Method.providersAdd : DaemonAPI.Method.providersUpdate
+        do {
+            _ = try await client.call(method, request)
+        } catch {
+            return .failure(Self.oauthRefusal(error))
+        }
+        await refresh()
+        return .success(request.id ?? providers.first { !before.contains($0.id) }?.id)
+    }
+
+    /// The last New Machine options of each guided Google provider: Choose a machine shows them
+    /// at once while it reads again.
+    private(set) var googleOptionsCache: [ProviderID: DaemonAPI.ProviderOptions] = [:]
+
+    /// providers/options for a guided Google provider (#9933): the zones and machine types.
+    func googleOptions(_ provider: ProviderID) async -> Result<DaemonAPI.ProviderOptions, OAuthRefusal> {
+        let answer = await awsCall(DaemonAPI.Method.providersOptions, DaemonAPI.ProviderRequest(id: provider),
+                                   returning: DaemonAPI.ProviderOptions.self)
+        if case .success(let options) = answer { googleOptionsCache[provider] = options }
+        return answer
+    }
+
+    /// providers/create for a guided Google provider (#9933): the same name and zone again is
+    /// Re-run on the same VM (#9934), never a second VM.
+    func googleCreate(_ request: DaemonAPI.ProviderCreate) async -> Result<DaemonAPI.ProviderCreated, OAuthRefusal> {
+        let answer = await awsCall(DaemonAPI.Method.providersCreate, request, returning: DaemonAPI.ProviderCreated.self)
+        await refresh()
+        return answer
+    }
+
     /// Gives a provider to a group, or with nil to the admins alone (#1761).
     func setGroup(_ provider: ProviderID, _ group: String?) async {
         await perform(DaemonAPI.Method.providersSetGroup, DaemonAPI.ProviderGroup(provider: provider, group: group))
