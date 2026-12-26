@@ -120,6 +120,196 @@ def icon_grid():
     return "\n".join(out)
 
 
+# Chat cards (#10513): every card the chat draws today, drawn from the real views.
+def chat_cards():
+    def tile(name, files, body, note="", bare=False):
+        n = f'<div class="ct-note">{note}</div>' if note else ""
+        return (f'<div class="ct"><div class="ct-cap"><b>{name}</b><span>{files}</span></div>'
+                f'<div class="ct-body{" bare" if bare else ""}">{body}</div>{n}</div>')
+
+    def head(mark, title, detail="", meta="", warn=False):
+        d = f'<span class="d"> · {detail}</span>' if detail else ""
+        m = f'<span class="meta">{meta}</span>' if meta else ""
+        t = f'<b class="{"attn" if warn else ""}">{title}</b>'
+        return f'<div class="nh"><span class="mk">{mark}</span>{t}{d}{m}</div>'
+
+    ring = '<span class="ring"></span>'
+    beacon = '<span class="beacon"></span>'
+    bar = '<div class="nbar"><i style="width:22%"></i></div>'
+
+    def rl(headw="", detail="", action="", tone="", chev=False, lead=""):
+        h = f'<b class="{tone}">{headw}</b>' if headw else ""
+        d = f' <span class="d">{"· " if headw else ""}{detail}</span>' if detail else ""
+        a = f'<a class="act">{action}</a>' if action else ""
+        c = I("chevron-right", 12) if chev else ""
+        ld = f'<span class="d">{lead} </span>' if lead else ""
+        return f'<div class="rl">{ld}{h}{d}{a}{c}</div>'
+
+    def ask(icon_name, title, asker="", body="", decline="", buttons=(), prom=-1):
+        a = f'<span class="by2">{asker}</span>' if asker else ""
+        btns = "".join(
+            f'<span class="btn {"prom" if i == (prom if prom >= 0 else len(buttons) - 1) else ""}">{b}</span>'
+            for i, b in enumerate(buttons))
+        dec = f'<span class="decl">{decline}</span>' if decline else "<span></span>"
+        foot = f'<div class="afoot">{dec}<span class="row" style="gap:8px">{btns}</span></div>' if (decline or buttons) else ""
+        bd = f'<div class="abody">{body}</div>' if body else ""
+        return (f'<div class="card ask"><div class="ahead"><span class="aic">{I(icon_name, 16)}</span>'
+                f'<b>{title}</b>{a}</div>{bd}{foot}</div>')
+
+    def obj(icon_name, title, detail, more=True, chev=True, preview=""):
+        pv = f'<div class="opv">{preview}</div>' if preview else ""
+        return (f'<div class="card objc">{pv}<div class="orow"><span class="aic">{I(icon_name, 16)}</span>'
+                f'<b>{title}</b><span class="d">{detail}</span><span class="sp"></span>'
+                f'{I("ellipsis", 16) if more else ""}{I("chevron-right", 14) if chev else ""}</div></div>')
+
+    def strip(icon_name, text, buttons=()):
+        b = "".join(f'<span class="btn">{x}</span>' for x in buttons)
+        return (f'<div class="strip"><span class="aic">{I(icon_name, 16)}</span><span class="stx">{text}</span>'
+                f'<span class="row" style="gap:6px">{b}</span></div>')
+
+    groups = []
+
+    # 1. Now family
+    now = [
+        tile("Working (today)", "Shared/UI/Chat/NowCard.swift · Now.tsx",
+             f'<div class="card nowc">{head(ring, "Working", "Running tests", "1:12")}</div>',
+             "A card: border, the working ring, the tool's words, a running time."),
+        tile("Working (proposed)", "mock: design/wait-working-cards",
+             f'<div class="pline">{ring}<b>Running tests</b></div>',
+             "A plain line. No border, no bar, no time. Else “Working”, else “Writing a reply”.", bare=True),
+        tile("Waiting (today)", "Shared/UI/Chat/WaitCard.swift · Chat.tsx WaitCard",
+             f'<div class="card nowc">{head(beacon, "Waiting for “Fix login” to finish", "", "20m of 1h50m")}{bar}'
+             f'<div class="ev">Agents · agent ended (<a class="act">Fix login</a>)</div>'
+             f'<div class="afoot"><span></span><span class="row" style="gap:8px"><span class="btn danger">End Wait</span><span class="btn prom">Carry On</span></span></div></div>',
+             "A card: border, bar to the deadline, event lines, End Wait and Carry On."),
+        tile("Waiting (proposed)", "mock: design/wait-working-cards",
+             f'<div class="pline">{beacon}<span><b>Waiting for a session</b> <span class="d">for 1h30m</span></span></div>',
+             "“Waiting for a session for 1h30m”. No border, bar, time or buttons. A message ends the wait.", bare=True),
+        tile("Wait on sessions (Block wait)", "Shared/UI/Chat/WaitCard.swift BlockWaitCard · Chat.tsx",
+             f'<div class="card nowc">{head(beacon, "Waiting for any of 2 sessions", "", "5m of 40m")}{bar}'
+             f'<div class="ev">“Fix login” · “Docs: dark mode”</div>'
+             f'<div class="afoot"><span></span><span class="row"><span class="btn prom">Carry On</span></span></div></div>',
+             "The wait_for_event on agent.ended card: one line a session, Carry On."),
+        tile("Wait only you can settle", "Shared/UI/Chat/WaitCard.swift personAsk · Ask.tsx",
+             ask("circle-help", "Review requested: alexec/Agents#123", "20m of 1h50m",
+                 '<div class="ev">GitHub · review requested</div>', "End Wait", ("Carry On", "Open")),
+             "An Ask under Needs you. Stays as it is."),
+        tile("Waiting for you", "Shared/UI/Chat/NowCard.swift · Now.tsx",
+             f'<div class="card nowc">{head(I("hand", 16), "Waiting for you", "", "", True)}</div>',
+             "The one yellow in the chat: icon and words, no edge."),
+        tile("Queued / capacity start / coming back", "Shared/UI/Chat/NowCard.swift · Now.tsx",
+             f'<div class="card nowc">{head(I("clock", 16), "Waiting for a free place · 2nd in line")}</div>',
+             "The card's own line when nothing else says more."),
+        tile("Lease held / waited on", "Shared/UI/Chat/LeaseLine.swift · Chat.tsx LeaseLine",
+             f'<div class="llines"><div>{I("lock", 14)} Screen <span class="d">· 18 min</span> {I("chevron-right", 12)}</div>'
+             f'<div>{I("clock", 14)} Waiting for Screen <span class="d">· held by “Fix login” until 14:12 · 2nd</span> {I("chevron-right", 12)}</div></div>',
+             "Untinted lines at the foot of the chat."),
+        tile("Background foot", "Shared/UI/Chat/NowCard.swift · Now.tsx NowFoot",
+             f'<div class="card nowc">{head(I("layers", 16), "In the background · 2", "", "1 shell, 1 subagent")}</div>',
+             "Shown when only background work is left."),
+        tile("Top card: goal and plan", "Shared/UI/Chat/NowCard.swift NowTopCard · Now.tsx NowTop",
+             f'<div class="card nowc"><div class="nh"><span class="mk">{I("target", 16)}</span><b>Ship the sidebar</b>'
+             f'<span class="meta">Active</span></div><hr class="hr">'
+             f'<div class="nh"><span class="mk">{I("square-check", 16)}</span><b>Write the tests</b><span class="d"> · 2 of 5 done</span>'
+             f'<span class="meta">Tasks 2 of 5</span></div></div>',
+             "The goal row, a rule, the plan row. A tap opens each."),
+        tile("Live tile", "Shared/UI/Chat/LiveTile.swift · LiveTile.tsx",
+             f'<div class="card nowc">{head(I("monitor", 16), "Driving Screen", "Opening Settings")}'
+             f'<div class="livepic">picture of the screen</div></div>',
+             "What the agent drives, with its narration; locked and waiting forms are placeholders."),
+    ]
+    groups.append(("Now: what the agent does or waits on", now))
+
+    asks = [
+        tile("Ask (question, approval, permission)", "Shared/UI/Chat/AskCard.swift · Ask.tsx · Approval.tsx",
+             ask("circle-help", "Which callback URL do you use in production?", "Fix the login redirect",
+                 '<span class="opt pick">/auth/callback</span><span class="opt">/oauth/return</span>',
+                 "No thanks", ("Send",)),
+             "One fixed head, one body, one foot: no-links on the left, at most two buttons, primary last."),
+        tile("Ask settled line", "Shared/UI/Chat/AskCard.swift AskSettledLine",
+             rl("You chose", "/auth/callback"), "What the card leaves after it is answered."),
+        tile("Archive request", "Shared/UI/Chat/ArchiveRequestCard.swift · ArchiveCard.tsx",
+             ask("archive", "The agent asks to archive this session", "",
+                 "PR #12 merged.", "", ("Keep Session", "Approve")), ""),
+        tile("Secret use", "Shared/UI/Chat/SecretUseCard.swift · SecretUseCard.tsx",
+             ask("key", "Use GITHUB_TOKEN in a command?", "", "The value goes to the command; the agent never sees it.",
+                 "", ("Deny", "Approve")), "The buttons are the request's answers; ⋯ holds more."),
+        tile("Budget ask (Ask for More)", "Shared/UI/Chat/PolicyStopCard.swift BudgetAskForm · BudgetAsks.tsx",
+             ask("coins", "Stopped by a policy", "Budget", "Ask an admin to raise today's budget.", "Cancel", ("Ask for More",)), ""),
+        tile("Guarded change", "Shared/UI/Chat/GuardedChangeCard.swift · GuardedChange.tsx",
+             ask("file-text", "A file in .agents changed outside the app", "+12 −3", "", "Review…", ("Undo", "Keep")),
+             "Keep or Undo; a policy change asks Show Change, Keep old value, Approve."),
+        tile("Desktop control paused", "Shared/UI/Chat/DesktopControlPauseCard.swift · DesktopControlPauseCard.tsx",
+             ask("hand", "Paused driving Safari: you used the mouse or keyboard", "",
+                 "The agent stopped so it does not fight you for the screen.", "", ("Take Over", "Resume")), ""),
+        tile("Sandbox failure (answers)", "Shared/UI/Chat/SandboxFailureCard.swift SandboxAsk",
+             ask("triangle-alert", "Codex’s sandbox could not start", "", "Show error details", "", ("Run without it", "Try again")),
+             "While the agent waits on an answer."),
+    ]
+    groups.append(("Asks: a question to you", asks))
+
+    stops = [
+        tile("Policy stop (record)", "Shared/UI/Chat/PolicyStopCard.swift · chat/PolicyStopCard.tsx",
+             rl("Stopped by a policy", "Budget", "Open Cost", chev=True), "A Line; opens to the layer, its value and why."),
+        tile("Sandbox failure (record)", "Shared/UI/Chat/SandboxFailureCard.swift",
+             rl("Codex’s sandbox could not start", "the error, a click away", tone="fail", chev=True), "A failed Line: red on the words only."),
+        tile("Cost limit strip", "Shared/UI/Chat/PromptPieces.swift CostLimitStrip",
+             strip("coins", "The day’s spending limit has been reached. Anything you send waits until you allow more.",
+                   ("Let this one go on", "Raise the limit")), ""),
+        tile("Block card / Carry on", "Shared/UI/Chat/OffersCarryOn.swift",
+             '<div class="prompt" style="padding:10px 14px"><div class="ph" style="min-height:0">Carry on</div></div>',
+             "Not a card: when a chat stops on an error, the empty prompt bar holds “Carry on”."),
+        tile("Client permission capsule", "Shared/UI/Chat/ClientPermissionCapsule.swift",
+             '<span class="chip">Request cards ' + I("chevron-down", 12) + '</span>',
+             "A pill in the prompt bar: Request cards or Always Approve (asks once more)."),
+        tile("Sandbox capsule", "Shared/UI/Chat/SandboxCapsule.swift",
+             '<span class="chip">Sandbox on ' + I("chevron-down", 12) + '</span>', "A pill beside the mode."),
+    ]
+    groups.append(("Stops and limits", stops))
+
+    recs = [
+        tile("Turn changes", "Shared/UI/Chat/TurnChangesCard.swift · chat/TurnChangesCard.tsx",
+             obj("square-pen", "Changed 3 files", "a.txt, new.txt and 1 more"), "An Object card; Undo These Changes is in ⋯."),
+        tile("File (show_file)", "Shared/UI/Chat/FileCard.swift · chat/FileCard.tsx",
+             obj("file-text", "contact-sheet.html", "HTML · specs/4926-paper-v2"), "One row; a chart, diagram or picture has its preview above."),
+        tile("File with a preview", "Shared/UI/Chat/ObjectCard.swift · chat/ObjectCard.tsx",
+             obj("file-text", "layout.png", "Picture · docs", preview="preview"), ""),
+        tile("App view frame", "Shared/UI/Chat/ObjectCard.swift · chat/AppView.tsx",
+             obj("layout-grid", "Build status", "App view · Console", more=False), "Drawn with the Object card."),
+        tile("Plan line", "Shared/UI/Chat/NowCard.swift PlanLine · chat/RecordLine.tsx",
+             rl("Plan", "5 steps", chev=True), ""),
+        tile("Notified", "Shared/UI/Chat/NotifiedLine.swift · chat/RecordLine.tsx",
+             rl("Build finished", "all 214 tests passed · 14:02 · delivered"), "The agent's notify, as a Line."),
+        tile("Record line (tool, thought, report)", "Shared/UI/Chat/RecordLine.swift · chat/RecordLine.tsx",
+             rl("", "Read src/auth/callback.ts") + rl("Ran", "swift test · 12s", chev=True)
+             + rl("Server request", "refused: needs sign-in", tone="fail"), "A bold head, a quiet detail, at most one action link."),
+        tile("Background rows", "Shared/UI/Chat/BackgroundRows.swift",
+             rl("Subagent “Count files”", "finished", "Steps") + rl("Shell", "npm test · 2m", "Output"),
+             "Item rows list what runs: Output, Steps, Stop."),
+        tile("Sending / kept prompt rows", "Shared/UI/Chat/SendingPromptRow.swift · KeptPromptRow.swift",
+             rl("Sending", "After sign-in the page goes back…") + rl("Not sent", "Run the tests", "Try Again"),
+             "Your own words while they are not yet sent."),
+    ]
+    groups.append(("Records: what happened", recs))
+
+    strips = [
+        tile("Host offline strip", "App/Sources/Chat/OfflineStrip.swift · Remote/…/HostOfflineStrip.swift · OfflineStrip.tsx",
+             strip("laptop", "This Mac’s host is not running.", ("Start", "Try now")), ""),
+        tile("Folder is missing strip", "App/Sources/Chat/MissingFolderStrip.swift · RemoteMissingFolderStrip.swift",
+             strip("folder", "Folder is missing. It may have been moved or deleted.", ("Continue in the folder", "Archive")), ""),
+        tile("Account moved strip", "App/Sources/Chat/AccountMoveStrip.swift · RemoteAccountMoveStrip.swift · AccountMove.tsx",
+             strip("user", "This session’s account has moved.", ("Continue in new session",)), ""),
+        tile("Continue when back strip", "App/Sources/Chat/ContinueWhenBackStrip.swift · RemoteContinueWhenBackStrip.swift · ContinueStrip.tsx",
+             strip("clock", "Sends “continue” when the allowance is back.", ("Continue in new session", "Cancel")), ""),
+    ]
+    groups.append(("Strips over the prompt", strips))
+
+    out = []
+    for title, tiles in groups:
+        out.append(f'<h3>{title}</h3><div class="ctgrid">{"".join(tiles)}</div>')
+    return "\n".join(out)
+
+
 I = icon
 page = f'''<!doctype html>
 <!-- Written by contact-sheet.py (#4926). Icons: Lucide 1.72.0, ISC. Not product code. -->
@@ -278,6 +468,30 @@ pre {{ font: 13px/1.6 var(--mono); background: var(--well); border-radius: 10px;
 .dark .sheetdemo {{ background: color-mix(in srgb, #000 40%, var(--ground)); }}
 .sheetdemo .l3 {{ height: auto; padding: 18px 20px; color: var(--ink); }}
 .label {{ font-size: 12px; color: var(--tertiary); margin: 0 0 6px; }}
+/* Chat cards (#10513) */
+.ctgrid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 18px 28px; align-items: start; }}
+.ct-cap {{ display: flex; flex-direction: column; margin-bottom: 6px; }} .ct-cap b {{ font-size: 13px; font-weight: 650; }} .ct-cap span {{ font: 11px var(--mono); color: var(--tertiary); overflow-wrap: anywhere; }}
+.ct-body {{ background: var(--ground); box-shadow: inset 0 0 0 1px var(--rule); border-radius: 10px; padding: 14px 16px; font-size: 14px; }}
+.ct-body.bare {{ background: none; box-shadow: none; padding: 14px 0; }}
+.ct-note {{ font-size: 12px; color: var(--tertiary); margin-top: 6px; }}
+.nowc {{ padding: 8px 12px; }} .nh {{ display: flex; align-items: center; gap: 8px; }} .nh .mk {{ display: inline-flex; width: 18px; justify-content: center; color: var(--secondary); }}
+.nh b, .pline b {{ font-weight: 600; }} .nh b.attn {{ color: var(--attention); }} .nh .mk:has(.i[class*="hand"]) {{ color: var(--attention); }} .d {{ color: var(--secondary); }}
+.nh .meta {{ margin-left: auto; font-size: 11.5px; color: var(--tertiary); font-variant-numeric: tabular-nums; }}
+.ring {{ width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--rule); border-top-color: var(--accent); box-sizing: border-box; flex: none; display: inline-block; }}
+.beacon {{ width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--secondary); box-sizing: border-box; flex: none; display: inline-block; }}
+.pline {{ display: flex; align-items: center; gap: 8px; padding: 2px 0; }}
+.nbar {{ height: 4px; border-radius: 2px; background: var(--rule); margin: 9px 0; position: relative; }} .nbar i {{ position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 2px; }}
+.ev {{ font-size: 12px; color: var(--secondary); margin: 4px 0; }} .act {{ color: var(--accent); text-decoration: underline; margin-left: 6px; }} .ev .act {{ margin: 0; }}
+.hr {{ border: 0; border-top: 1px solid var(--rule); margin: 8px 0; }}
+.llines > div {{ display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--ink); padding: 2px 0; }}
+.livepic {{ margin-top: 8px; height: 70px; border-radius: 8px; background: var(--well); box-shadow: inset 0 0 0 1px var(--rule); display: grid; place-items: center; color: var(--tertiary); font-size: 12px; }}
+.ask .ahead {{ display: flex; align-items: center; gap: 8px; }} .ask .aic {{ color: var(--attention); display: inline-flex; }} .ask .ahead b {{ font-weight: 650; }}
+.by2 {{ margin-left: auto; font-size: 12px; color: var(--tertiary); }} .abody {{ margin: 8px 0 0 24px; font-size: 13.5px; color: var(--secondary); }} .abody .opt {{ color: var(--ink); }} .abody .opt.pick {{ color: var(--accent); }}
+.afoot {{ display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }} .decl {{ font-size: 13px; color: var(--secondary); text-decoration: underline; }}
+.objc {{ padding: 8px 12px; }} .orow {{ display: flex; align-items: center; gap: 8px; color: var(--secondary); }} .orow b {{ color: var(--ink); font-weight: 600; }} .orow .d {{ font-size: 12.5px; }} .orow .aic, .strip .aic {{ color: var(--secondary); display: inline-flex; }} .sp {{ flex: 1; }}
+.opv {{ height: 60px; margin-bottom: 8px; border-radius: 6px; background: var(--well); display: grid; place-items: center; font-size: 12px; color: var(--tertiary); }}
+.rl {{ font-size: 13.5px; padding: 2px 0; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }} .rl b {{ font-weight: 600; }} .rl b.fail {{ color: var(--failure); }} .rl .d {{ font-size: 13px; }}
+.strip {{ display: flex; align-items: center; gap: 10px; background: var(--raised); box-shadow: 0 0 0 1px var(--rule); border-radius: 10px; padding: 8px 12px; }} .strip .stx {{ flex: 1; font-size: 13px; }} .strip .btn {{ font-size: 12.5px; padding: 5px 10px; }}
 </style>
 </head>
 <body>
@@ -398,6 +612,10 @@ pre {{ font: 13px/1.6 var(--mono); background: var(--well); border-radius: 10px;
   <div class="panel empty">{I("message-circle",28)}<b>No sessions yet</b>Start one with {I("square-pen",15)} or ⌘N.</div>
 </div>
 </div>
+
+<h2>Chat cards</h2>
+<p>Every card the chat draws today, one tile each, with its name and the file that draws it (Swift in Shared/UI/Chat, App and Remote; the web page's view beside it). Drawn as they are now, from the real views. Beside Waiting and Working is the proposed line from the mock: no border, bar, time or buttons (#10513).</p>
+{chat_cards()}
 </div>
 <script>document.querySelector(".mode-name").textContent = document.documentElement.classList.contains("dark") ? "dark" : "light";</script>
 </body>
