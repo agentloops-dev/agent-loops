@@ -139,6 +139,12 @@ type Making struct {
 	Settle func(p *Provider, answer []byte, values map[string]string) error
 	// Forget is told a make is over, made or not (#9933): what the make kept for a retry goes.
 	Forget func(values map[string]string)
+	// Reuse is a make of a name an Adopt finds (#9934), after its choices are in values: what it
+	// did with the workspace, in words, such as giving it a new first boot (Re-run on the same
+	// VM). Without it, the make adopts the workspace as it is.
+	Reuse func(p *Provider, w *Workspace, values map[string]string) ([]string, error)
+	// Deleted is told a workspace was deleted (#9934), with its listing's values.
+	Deleted func(values map[string]string)
 }
 
 // Form is the New Machine form (workspace_options): the account's choices, else Options.

@@ -246,6 +246,7 @@ const CapProvidersCarry10 = "providers.carry/10"
 const CapProvidersCarry11 = "providers.carry/11"
 const CapProvidersCarry12 = "providers.carry/12"
 const CapProvidersCarry13 = "providers.carry/13"
+const CapProvidersCarry14 = "providers.carry/14"
 const CapProvidersCarry2 = "providers.carry/2"
 const CapProvidersCarry3 = "providers.carry/3"
 const CapProvidersCarry4 = "providers.carry/4"
@@ -640,7 +641,7 @@ var HostCapabilities = pairs([][2]string{
 	{"processes/list", "processes/1"},
 	{"projects/leaderUserCall", "projects.user-connector-calls/1"},
 	{"providers/aws", "providers.carry/11"},
-	{"providers/carry", "providers.carry/13"},
+	{"providers/carry", "providers.carry/14"},
 	{"providers/forget", "providers.carry/1"},
 	{"providers/keepSecrets", "providers.carry/1"},
 	{"providers/oauth", "providers.carry/8"},
@@ -1430,6 +1431,7 @@ var DeclaredCapabilities = map[string][]string{
 		"providers.carry/3",
 		"providers.carry/12",
 		"providers.carry/13",
+		"providers.carry/14",
 		"providers.carry/4",
 		"providers.carry/2",
 		"project.scope/1",

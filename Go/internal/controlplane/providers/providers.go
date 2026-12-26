@@ -2551,7 +2551,7 @@ func (p *Providers) linkJoined(host, provider, workspace, trust string, keyed bo
 // linkWhenJoined waits until the machine joins or its stored deadline passes.
 func (p *Providers) linkWhenJoined(name string) {
 	var last *joining
-	started := false
+	started, portSaid := false, false
 	for {
 		p.mu.Lock()
 		wanted := p.joining[name]
@@ -2565,6 +2565,10 @@ func (p *Providers) linkWhenJoined(name string) {
 			started = true
 			p.setupStep(wanted.host, wire.MachineSetupStepIDJoin, wire.MachineSetupStateRunning,
 				"Started "+name+"; installing Dragon Rider on it, then it joins", "")
+		}
+		if started && !portSaid {
+			// A Compute Engine VM's port 22 check from its carrier (#9934).
+			portSaid = p.gcePortSaid(name, wanted)
 		}
 		hs := p.records.Hosts()
 		for i := range hs {

@@ -307,6 +307,18 @@ func (c *Connection) JoinMarker(id, marker string, remove bool) error {
 	return err
 }
 
+// GCPSetup is the gcp_setup tool (#9934): a Compute Engine VM's set-up now and its port 22
+// check, as the provider's server says them.
+func (c *Connection) GCPSetup(name, zone string) (map[string]any, error) {
+	content, err := c.call(Call{Tool: "gcp_setup", Arguments: map[string]any{"name": "{name}", "zone": "{zone}"}},
+		map[string]any{"name": name, "zone": zone}, c.timing.Quick)
+	if err != nil {
+		return nil, err
+	}
+	out, _ := content.(map[string]any)
+	return out, nil
+}
+
 func (c *Connection) act(call Call, id string) (*MachineInfo, error) {
 	content, err := c.call(call, map[string]any{"id": id}, c.timing.Long)
 	if err != nil {

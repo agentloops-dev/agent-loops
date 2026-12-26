@@ -167,6 +167,11 @@
       "description": "The host accepts providers/oauth's start and finish for gcp-compute-api (#9935): a Google sign-in whose refresh token it keeps, refreshes and revokes, and discover gives the oauth and federation methods. It runs a gcp-compute-api provider whose commands say credential oauth (GOOGLE_OAUTH_ACCESS_TOKEN) or federation (GOOGLE_CREDENTIAL_CONFIG, an external_account file: short tokens from Google's STS)."
     },
     {
+      "name": "providers.carry/14",
+      "by": "host",
+      "description": "The host accepts providers/carry's gcp_setup (#9934) for a gcp-compute-api provider: a VM's set-up now (asked, starting, running or gone) and the port 22 check from the host, its arguments (name, zone) in options. Its gcp-compute-api make of a name whose labelled VM exists, with a new first boot, sets that VM up again (Re-run on the same VM)."
+    },
+    {
       "name": "providers.carry/4",
       "by": "host",
       "description": "The host accepts the original providers/carry calls, including joinMarker. Group reads require providers.carry/5."
