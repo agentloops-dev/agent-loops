@@ -58,7 +58,6 @@ public enum WorkNext {
         }
     }
 
-    public static let onHoldTitle = "On hold"
     public static let openLead = "Open lead"
     public static let leadHelp = "Open the epic's lead session"
     /// A running row's link to its lane (#10154).
@@ -531,11 +530,7 @@ public enum WorkNext {
         }
 
         public static let cancel = "Cancel"
-        public static let raiseAndResume = "Raise and resume"
         public static let raise = "Raise"
-        public static let dollarsLabel = "New estimate in US dollars"
-        public static let hoursLabel = "Hours of work"
-        public static let notPaused = "Autopilot does not pause this epic for its spend now."
     }
 
     /// "$48.10"; whole dollars as "$40".

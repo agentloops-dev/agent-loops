@@ -299,3 +299,17 @@ Added 2026-12-15 (`2026-12-15.md`).
   (`coderconnect/workspaces.go`), and `incompatible` and `retired` images
   (`controlplane/machineimages.go`, `providers/images.go`): these are words from outside
   APIs and the product, not code for old builds (added 2026-12-19).
+
+Added 2026-12-25 (#10526, AgentsKitCore types that only tests use):
+
+- `Packages/AgentsKit/Sources/AgentsKitCore/Model/EventCatalogue.swift` `EventList`: only
+  `EventCatalogueTests` names it, but those tests read the Go hosts' sources through it to
+  hold the Swift catalogue and the Go list in step. Uncertain, so kept until a run shows
+  the Go list is checked some other way.
+- `Packages/AgentsKit/Sources/AgentsKitCore/Sidebar/MachineListChoice.swift`
+  `MachineBulkActions`: its only caller is `App/Sources/Hosts/MachinesListPage.swift`, which
+  is dead itself and is removed by #10527. Remove `MachineBulkActions` and its tests in
+  `MachineListChoiceTests` after that lands, not before: the Mac app does not build without it.
+- `Packages/AgentsKit/Sources/AgentsKitCore/Model/Maturity.swift` `EarlyFeatures`: its only
+  caller is `Shared/UI/EarlyFeaturesSection.swift` (`MaturityBadge`), which #10528 removes.
+  Remove `EarlyFeatures` and its tests in `MaturityTests` after that lands.

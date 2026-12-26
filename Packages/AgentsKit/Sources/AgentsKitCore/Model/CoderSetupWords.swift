@@ -43,8 +43,6 @@ public enum CoderSetupWords {
         "\(machine) is checking \(host(deployment)): version, sign-in methods, scopes…"
     }
 
-    public static let checkingFoot = "The ways to sign in show when the check ends."
-
     // W2b: waiting, and the refusals.
     public static func waiting(_ deployment: String) -> String { "Waiting for \(host(deployment))…" }
     public static let waitingHelp = "Sign in on Coder (your company’s sign-in, GitHub or a password), then choose Allow. Come back here when you are done. This ends in 10 min."
@@ -154,10 +152,6 @@ public enum CoderSetupWords {
         template.displayName.flatMap { $0.isEmpty ? nil : $0 } ?? template.name
     }
 
-    public static func installNote(_ name: String) -> String {
-        "Dragon Rider installs itself on \(name) and adds it to your machines. Nothing else on \(name) changes."
-    }
-
     public static func use(_ name: String?) -> String { name.map { "Use \($0)" } ?? "Use Workspace" }
     public static let makeWorkspace = "Make Workspace"
     public static let back = "Back"
@@ -188,7 +182,6 @@ public enum CoderSetupWords {
 
     // W3: a new workspace from a template.
     public static let template = "Template"
-    public static let templateHelp = "Only templates that your organization lets you use. Coder checks again when you choose Make Workspace."
     public static let name = "Name"
     public static let nameHelp = "Reserved for this set-up, so a retry never makes a second workspace."
     public static let required = "Required"
@@ -222,7 +215,6 @@ public enum CoderSetupWords {
 
     public static func openInCoder(_ name: String) -> String { "Open \(name) in Coder" }
     public static let comesBack = "Your new workspace shows under “Your workspaces” when Coder lists it."
-    public static let makeOff = "Make Workspace is off for this template."
 
     // W4: Set up.
     public static let closeNote = "You can close this. The machine shows in Machines when it joins."

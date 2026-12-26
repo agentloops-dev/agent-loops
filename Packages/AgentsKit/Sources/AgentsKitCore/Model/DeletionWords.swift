@@ -42,16 +42,6 @@ public enum DeletionWords {
         return confirmMessage + " " + PoolWords.runtimeName(agent.runtimeID) + " keeps its own copy of this conversation."
     }
 
-    // MARK: Delete a folder (#677)
-
-    /// "Delete “Agents”?": the folder's name as its row shows it, host and all.
-    public static func folderConfirmTitle(_ label: String) -> String {
-        "Delete \u{201C}\(label)\u{201D}?"
-    }
-
-    public static let folderConfirmMessage = "Every session in it is deleted, with its conversation and record, "
-        + "and the folder leaves the list. Its folder and files are not touched. This cannot be undone."
-
     // MARK: Settings
 
     public static func settingsSummary(archivedCount: Int, archivedBytes: Int,

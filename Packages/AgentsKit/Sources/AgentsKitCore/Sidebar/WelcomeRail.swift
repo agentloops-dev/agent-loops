@@ -100,40 +100,6 @@ public enum WelcomeRail {
     public static let allMachines = "All machines"
     // MARK: Status
 
-    /// The heading of the App-wide pages: the same in every window.
-    public static let appWide = "App-wide"
     /// The row that opens Settings ▸ Connectors: the person's own connectors.
     public static let yourConnectors = "Your connectors"
-}
-
-extension AgentsModel {
-    /// How many sessions of `folders` work and wait, and their newest activity: a project's
-    /// row in Welcome (#9092) and in the Remote's view with no project (#9241).
-    public func projectActivity(in folders: [FolderKey]) -> (working: Int, waiting: Int, last: Date?) {
-        var working = 0, waiting = 0
-        var last: Date?
-        for folder in folders {
-            for kind in AgentGroup.allCases where kind != .archived {
-                let agents = agents(in: folder, group: kind)
-                switch kind {
-                case .running: working += agents.count
-                case .needsAttention, .blocked, .waiting: waiting += agents.count
-                default: break
-                }
-                if let newest = agents.map(\.lastActivityAt).max(), newest > last ?? .distantPast { last = newest }
-            }
-        }
-        return (working, waiting, last)
-    }
-
-    /// A project's dot on Welcome (#9836): its most urgent session. Needs you counts only the
-    /// sessions that ask (a question, a permission, a block), not those waiting on a PR.
-    public func projectDot(in folders: [FolderKey], isOffline: Bool) -> RowDot {
-        var working = 0, needsYou = 0
-        for folder in folders {
-            working += agents(in: folder, group: .running).count
-            needsYou += agents(in: folder, group: .needsAttention).count + agents(in: folder, group: .blocked).count
-        }
-        return RowDot.project(working: working, needsYou: needsYou, isOffline: isOffline)
-    }
 }
