@@ -212,9 +212,9 @@ Added 2026-12-08:
   `ReportPolicy.outputBaselines` and `ChargeWork.adjustment` are
   Codable fields with entries in the reports wire schema.
 - `Shared/UI/Paper.swift` `Paper.Space.xxl`, `xxxl`,
-  `Paper.Size.railWidth`, `railItemWidth`, `railItemHeight`,
   `sidebarWidthMin` and `sidebarWidthMax` are named in
-  `design/tokens.json` for the design-token contract.
+  `design/tokens.json` for the design-token contract. The rail
+  tokens went in #10528.
 - `Go/internal/controlplane/fanall.go` `forge/boardsAll` ("took no params
   before #8954"). The current Mac sends `Empty` and the web sends `{}`. Both
   decode as no project. The path is live (added 2026-12-10).
@@ -305,3 +305,14 @@ Added 2026-12-15 (`2026-12-15.md`).
   `hostsLastHeard*`): wire types that the Mac, the Remote and the web method catalogue
   (`DaemonAPI+Web.swift`) still use. #10524 removed the Swift control plane around them,
   and kept them (added 2026-12-25).
+
+Added 2026-12-25 (#10528, Shared/UI orphans).
+
+- `Shared/UI/Paper.swift` `Paper.forgeWaitingWash` has no Swift reader, but its token
+  `--forge-waiting-wash` is live on the web (`Web/src/styles/work-item.css`). Keep it.
+- Kept for the other lanes of the 2026-12-25 audit, not proven dead by #10528:
+  `Maturity.swift` `EarlyFeatures` (AgentsKitCore batch; MaturityTests still read it),
+  `AppModel+Achievements.swift` `achievementCard`, `dismissAchievement` and
+  `restoreAchievement` (Mac batch), and the words only the removed Work views read
+  (`WorkWords.onHoldWords`, `onHoldHelp`, `WorkLook.fromDevice`), which
+  the core-words batch checks.

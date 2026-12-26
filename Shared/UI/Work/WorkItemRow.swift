@@ -119,27 +119,6 @@ struct WorkItemRow: View {
     }
 }
 
-/// A pull request's checks as a glyph: a tick, a cross or a dot, in the state's colour.
-struct WorkChecksGlyph: View {
-    let checks: WorkLook.Checks
-
-    var body: some View {
-        Group {
-            switch checks {
-            case .passing: Image(icon: "checkmark").foregroundStyle(WorkLook.Tone.green.color)
-            case .failing: Image(icon: "xmark").foregroundStyle(WorkLook.Tone.red.color)
-            // The working ring (#8584): yellow is only for what waits for you.
-            case .running: Image(icon: "circle.dashed").foregroundStyle(Paper.secondary)
-            }
-        }
-        .appText(.fine)
-        .fontWeight(.semibold)
-        .help(checks.accessibilityLabel)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(checks.accessibilityLabel)
-    }
-}
-
 /// The same commands are available by swipe, menu and VoiceOver.
 struct WorkIssueActions: ViewModifier {
     var start: (() -> Void)?
