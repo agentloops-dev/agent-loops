@@ -36,14 +36,6 @@ struct RemotePadSidebar: View {
     var body: some View {
         let every = folders
         List(selection: selection) {
-            if isPhone {
-                // The first screen's one large title, in the content so it never shrinks (#10358, problem 2).
-                RemoteLargeTitle("Dragon Rider")
-                    .listRowInsets(EdgeInsets())
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                    .selectionDisabled()
-            }
             // Search (#10502), as the Mac's (#10463): opens the command finder, in place of a field.
             Button { model.commandMenu = "" } label: {
                 RemotePlaceRow(AllProjectsSidebar.search, icon: "magnifyingglass", showsChevron: false)
@@ -75,7 +67,7 @@ struct RemotePadSidebar: View {
         .scrollContentBackground(.hidden)
         .background(Paper.sidebar)
         .toolbarBackground(Paper.sidebar, for: .navigationBar)
-        .remotePageTitle(isPhone ? "" : "Dragon Rider")
+        .remotePageTitle("")
         .toolbar {
             if !model.needsPairing {
                 ToolbarItem(placement: .topBarLeading) {
@@ -97,8 +89,6 @@ struct RemotePadSidebar: View {
         }
         .refreshable { await model.catchUp() }
     }
-
-    private var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 
     /// Places, with a count where a count means something (#10358, problem 4). It folds (#10502); folded,
     /// a page that needs you shows on the header.
