@@ -8,7 +8,13 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-func rawKey(k *ecdsa.PrivateKey) []byte { return k.D.FillBytes(make([]byte, 32)) }
+func rawKey(k *ecdsa.PrivateKey) []byte {
+	b, err := k.Bytes()
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
 
 func memberOf(t *testing.T, state *machinelock.State, id string) machinelock.Member {
 	t.Helper()
