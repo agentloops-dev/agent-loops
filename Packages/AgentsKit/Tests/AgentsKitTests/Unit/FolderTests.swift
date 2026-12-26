@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-@testable import AgentsKit
 @testable import AgentsKitCore
 
 /// A folder is its folder, so everything here is about one folder being one folder

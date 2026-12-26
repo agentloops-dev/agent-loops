@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-@testable import AgentsKit
 @testable import AgentsKitCore
 
 /// What an agent started in a worktree carries on its record, and which folder it

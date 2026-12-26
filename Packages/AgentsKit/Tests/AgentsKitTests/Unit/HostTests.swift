@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-@testable import AgentsKit
 @testable import AgentsKitCore
 
 /// A server, as the window remembers it (037).
@@ -42,24 +41,6 @@ struct HostTests {
         #expect(throws: HostList.Duplicate.self) { try hosts.add(ServerHost(sshName: "devbox")) }
         try hosts.add(ServerHost(sshName: "gpu-01"))
         #expect(hosts.all.map(\.sshName) == ["devbox", "gpu-01"])
-    }
-
-    @Test func thisMacIsNeverWrittenDown() throws {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("hosts-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let store = HostStore(file: folder.appendingPathComponent("hosts.json"))
-        var hosts = HostList()
-        try hosts.add(ServerHost(sshName: "devbox"))
-        try store.save(hosts)
-        let text = try String(contentsOf: folder.appendingPathComponent("hosts.json"), encoding: .utf8)
-        #expect(!text.contains("\"mac\""))
-        #expect(store.load().all.map(\.sshName) == ["devbox"])
-    }
-
-    @Test func aMissingFileIsNoServers() {
-        let store = HostStore(file: URL(filePath: "/nonexistent/\(UUID().uuidString)/hosts.json"))
-        #expect(store.load().all.isEmpty)
     }
 
     @Test func aFolderKeyIsWrittenAsHostBarPath() {

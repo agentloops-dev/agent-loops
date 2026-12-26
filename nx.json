@@ -90,7 +90,6 @@
       "xcode-toolchain",
       "agentskit-source",
       "generator-sources",
-      "{workspaceRoot}/Packages/AgentsKit/Tests/AcceptProbe/**/*",
       "{workspaceRoot}/Packages/AgentsKit/Tests/AgentsKitTests/Support/**/*",
       "{workspaceRoot}/Packages/AgentsKit/Tests/AgentsKitTests/Fixtures/**/*",
       "{workspaceRoot}/Packages/AgentsKit/project.json"

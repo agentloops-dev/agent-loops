@@ -1,4 +1,4 @@
-import AgentsKit
+import AgentsKitCore
 import AgentsKitCore
 import AppKit
 import Observation

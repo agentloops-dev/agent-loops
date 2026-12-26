@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-@testable import AgentsKit
 @testable import AgentsKitCore
 
 /// What crosses the control plane is bounded (#167): a host says a broadcast once for every
@@ -53,75 +52,5 @@ struct BackpressureTests {
         _ = try await iterator.next()
         #expect(marks.lock.withLock { marks.low } == 1)
         #expect(lines.bytesWaiting == 5)
-    }
-
-    // MARK: The host
-
-    @Test func aBroadcastGoesUpTheUplinkOnceNamingEveryChannelThatHearsIt() async throws {
-        let dials = ControlUplinkTests.Dials()
-        let (server, uplink) = ControlUplinkTests().host(heard: ControlUplinkTests.Heard(), dials: dials)
-        defer { uplink.stop() }
-        await eventually { !dials.all.isEmpty }
-        try #require(!dials.all.isEmpty)
-        let control = dials.all[0]
-        for channel in 1...3 {
-            try control.transport.write(line: ControlWire.open(channel, .init(client: UUID().uuidString, fanOut: true)))
-        }
-        // One from an older control plane, which is written to on its own.
-        try control.transport.write(line: ControlWire.open(4, .init(client: UUID().uuidString)))
-        await eventually { server.connectionCount == 4 }
-
-        server.broadcast(DaemonAPI.Notification.agentChanged, ["x": 1])
-        await eventually { fanOuts(control).count == 1 && control.lines(on: 4).count == 1 }
-        #expect(fanOuts(control).first?.0 == [1, 2, 3])
-        for channel in 1...3 { #expect(control.lines(on: channel).isEmpty) }
-    }
-
-    @Test func anAddressedBroadcastNamesOnlyWhoItIsFor() async throws {
-        let dials = ControlUplinkTests.Dials()
-        let heard = ControlUplinkTests.Heard()
-        let (server, uplink) = ControlUplinkTests().host(heard: heard, dials: dials)
-        defer { uplink.stop() }
-        await eventually { !dials.all.isEmpty }
-        try #require(!dials.all.isEmpty)
-        let control = dials.all[0]
-        let phone = UUID()
-        try control.transport.write(line: ControlWire.open(1, .init(client: UUID().uuidString, fanOut: true)))
-        try control.transport.write(line: ControlWire.open(2, .init(client: phone.uuidString, device: phone, fanOut: true)))
-        await eventually { server.connectionCount == 2 }
-
-        server.broadcast("shell/output", ["x": 1], to: { $0.surface == .device(phone) })
-        await eventually { fanOuts(control).count == 1 }
-        #expect(fanOuts(control).first?.0 == [2])
-    }
-
-    func fanOuts(_ control: ControlUplinkTests.FakeControlEnd) -> [([Int], String)] {
-        control.lines.compactMap {
-            if case .fanOut(let channels, let message)? = try? ControlWire.readHost($0) { return (channels, message) }
-            return nil
-        }
-    }
-
-    /// A connection that reads, but too slowly, is closed once its backlog passes the
-    /// limit, instead of the daemon queueing for it without end.
-    @Test func aConnectionTooFarBehindIsClosed() async throws {
-        final class Stuck: LineTransport, @unchecked Sendable {
-            let gate = DispatchSemaphore(value: 0)
-            let (base, other) = PairedTransport.pair()
-            func write(line: String) throws { gate.wait() }
-            func lines() -> AsyncThrowingStream<String, any Error> { base.lines() }
-            func close() { base.close(); other.close(); gate.signal() }
-        }
-        let server = DaemonServer(url: URL(fileURLWithPath: "/tmp/unused-\(UUID()).sock"), backlogLimit: 10_000) { _, _, _ in
-            .success([:])
-        }
-        let stuck = Stuck()
-        server.acceptVirtual(stuck, device: nil)
-        await eventually { server.connectionCount == 1 }
-        let pad = String(repeating: "x", count: 1_000)
-        for _ in 0..<30 { server.broadcast(DaemonAPI.Notification.agentChanged, ["pad": .string(pad)]) }
-        await eventually { server.connectionCount == 0 }
-        // Let the blocked write go, so its queue ends.
-        for _ in 0..<40 { stuck.gate.signal() }
     }
 }

@@ -549,7 +549,7 @@ targets:
         basedOnDependencyAnalysis: false
     sources:
       - path: Host/Sources
-      # The window (#4225): one app with the host, so it links all of AgentsKit. "The
+      # The window (#4225): one app with the host, so it links AgentsKitCore. "The
       # window starts no agent program" stays a rule in its code (the daemon owns agents),
       # but no sandbox enforces it now.
       - path: App/Sources
@@ -602,8 +602,6 @@ targets:
         type: folder
         optional: true
     dependencies:
-      - package: AgentsKit
-        product: AgentsKit
       - package: AgentsKit
         product: AgentsKitCore
       - package: SwiftTerm
