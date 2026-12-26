@@ -299,3 +299,9 @@ Added 2026-12-15 (`2026-12-15.md`).
   (`coderconnect/workspaces.go`), and `incompatible` and `retired` images
   (`controlplane/machineimages.go`, `providers/images.go`): these are words from outside
   APIs and the product, not code for old builds (added 2026-12-19).
+- `Packages/AgentsKit/Sources/AgentsKitCore/Control/KeptWire.swift` (the `machines/keep`
+  method words, `KeptRequest`, `KeepRequest`, `KeptList`, `MachineStatus`, `KeptDelivered`)
+  and `Control/MachineLastHeard.swift` (`MachineLastHeard`, `MachineLastHeardAll`,
+  `hostsLastHeard*`): wire types that the Mac, the Remote and the web method catalogue
+  (`DaemonAPI+Web.swift`) still use. #10524 removed the Swift control plane around them,
+  and kept them (added 2026-12-25).
