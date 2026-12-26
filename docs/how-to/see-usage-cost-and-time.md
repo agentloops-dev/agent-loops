@@ -124,7 +124,6 @@ at the foot of the **Cost** page.
 ## See also
 
 - [Limit what agents spend](limit-spending.md)
-- [Show what agents cost to finance](show-what-agents-cost-to-finance.md)
 - [Keep going when a runtime runs out](keep-going-when-a-runtime-runs-out.md)
 - [Reports](../reference/reports.md)
 - [Runtimes](../reference/runtimes.md)

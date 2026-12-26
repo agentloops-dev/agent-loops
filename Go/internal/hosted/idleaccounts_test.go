@@ -371,7 +371,7 @@ func TestTheAccountPageSaysPausedAndWelcomeBack(t *testing.T) {
 		t.Fatalf("after Keep My Account: %+v", got)
 	}
 	if _, page := b.get("https://" + domain + "/account?back=2027-03-01"); !strings.Contains(page, "Welcome back.") ||
-		!strings.Contains(page, "paused on 1 Mar 2027") || !strings.Contains(page, "Open in This Browser") {
+		!strings.Contains(page, "paused on 1 Mar 2027") || !strings.Contains(page, "open Dragon Rider on your Mac") {
 		t.Fatal(page)
 	}
 	if _, page := b.get("https://" + domain + "/account?back=<b>"); strings.Contains(page, "Welcome back.") {

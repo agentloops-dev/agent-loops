@@ -22,10 +22,9 @@ import (
 //	/signin?with=<provider>  to Apple, Google or GitHub (none is GitHub, as links before);
 //	                   with Turnstile on (#3388), a POST from the page's form, after the check
 //	/signin/callback   back from the provider (Apple's by a POST): a new account gets its control plane, whose
-//	                   first person signs in with the same provider, and this browser is
-//	                   sent to it to pair, with nothing to type
-//	/account           the control plane's address, Open in This Browser, Sign Out, Delete
-//	/account/open      a new code for this browser, then to the control plane
+//	                   first person signs in with the same provider; this browser goes to
+//	                   /account, and the Mac app signs in at /app/connect (#10653)
+//	/account           the control plane's address, Sign Out, Delete
 //	/app/connect       the Mac app's sign-in (#4228, app.go): a code for the app, on agents://hosted
 //	/account/keep      Keep My Account: a paused account runs again (#7626)
 //	/account/delete    the account and its store, once its name is typed
@@ -50,12 +49,6 @@ func (s *Service) pages(w http.ResponseWriter, r *http.Request) {
 		s.callback(w, r)
 	case r.URL.Path == "/account" && r.Method == http.MethodGet:
 		s.accountPage(w, r, account, "")
-	case r.URL.Path == "/account/open" && r.Method == http.MethodPost:
-		if account == "" || !s.sessions.formOK(r, account) {
-			http.Redirect(w, r, "/", http.StatusSeeOther)
-			return
-		}
-		s.openIn(w, r, account)
 	case r.URL.Path == "/app/connect" && r.Method == http.MethodGet:
 		s.appConnect(w, r, account)
 	case r.URL.Path == "/account/keep" && r.Method == http.MethodPost:
@@ -312,18 +305,18 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	s.metrics.signedUp("account")
 	s.log("signed up: " + acc.ID + " with " + title)
-	// Its first person signs in with the same provider, from any client (#3386). A
-	// failure here leaves the code below, which pairs this browser all the same.
+	// Its first person signs in with the same provider, from any client (#3386).
 	if err := s.ownerSignsIn(ctx, acc); err != nil {
 		s.log(acc.ID + ": the first person's sign-in: " + err.Error())
 	}
-	// The app that signed up is the first client (#4228), or else this browser: to its
-	// control plane, to pair.
+	// The app that signed up is the first client (#4228). A browser goes to the account
+	// page, which gives the control plane's address: the control plane has no web page
+	// (#10653).
 	if app {
 		s.toApp(w, r, acc.ID)
 		return
 	}
-	s.openIn(w, r, acc.ID)
+	http.Redirect(w, r, accountAfter(""), http.StatusSeeOther)
 }
 
 // ownerSignsIn gives an account's control plane's first person the sign-in it was made
@@ -335,28 +328,6 @@ func (s *Service) ownerSignsIn(ctx context.Context, acc *Account) error {
 	}
 	defer s.done(c)
 	return c.service.AddOwnerSignIn(ctx, acc.SignIn.Provider, acc.SignIn.Subject, acc.SignIn.Login)
-}
-
-// openIn sends this browser to its control plane with a code it pairs itself with.
-func (s *Service) openIn(w http.ResponseWriter, r *http.Request, account string) {
-	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
-	defer cancel()
-	if acc, err := s.accounts.get(ctx, account); err == nil && acc != nil && acc.Suspended != nil {
-		s.accountPage(w, r, account, "")
-		return
-	}
-	link, err := s.firstCode(ctx, account)
-	if errors.Is(err, errFull) {
-		s.metrics.refused("full")
-		s.accountPage(w, r, account, "The service is full just now. Try Open in This Browser again in a few minutes.")
-		return
-	}
-	if err != nil {
-		s.log(account + ": no code: " + err.Error())
-		s.accountPage(w, r, account, "Your control plane could not start just now. Try Open in This Browser again in a moment.")
-		return
-	}
-	http.Redirect(w, r, link, http.StatusSeeOther)
 }
 
 // accountAfter is the account page's address after a sign-in or Keep My Account; with the
@@ -561,7 +532,7 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
 {{else if .Welcome}}
 <div class="product-mark" aria-hidden="true">` + paperpage.Mark + `</div>
 <h1>Dragon Rider SEP</h1>
-<p>Run many coding agents at once, and watch and answer them from a browser, a Mac or a phone.</p>
+<p>Run many coding agents at once, and watch and answer them from a Mac or a phone.</p>
 <p>Sign up and you get a control plane of your own. You type no command and hold no key.</p>
 {{if .Problem}}<p class="problem" role="alert">{{.Problem}}</p>{{end}}
 {{if .Invite}}<p>You have an invite.</p>{{end}}
@@ -609,8 +580,7 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
 {{if .Problem}}<p class="problem" role="alert">{{.Problem}}</p>{{end}}
 {{if .Back}}<p class="back" role="status"><strong>Welcome back.</strong> Your account was paused on {{.Back}} because nobody used it for 90 days. It runs again, with all its records. Your clients and machines connect on their own in a minute.</p>{{end}}
 <section>
-<p>Your control plane is at <a href="{{.Address}}">{{.Address}}</a>. Each browser, Mac and phone you use pairs with it once.</p>
-<form method="post" action="/account/open"><input type="hidden" name="token" value="{{.Token}}"><button class="prominent">Open in This Browser</button></form>
+<p>Your control plane is at <a href="{{.Address}}">{{.Address}}</a>. To use it, open Dragon Rider on your Mac and sign in with this account. Your phone pairs from the Mac.</p>
 <form method="post" action="/signout"><button>Sign Out</button></form>
 </section>
 {{with .Use}}<section>

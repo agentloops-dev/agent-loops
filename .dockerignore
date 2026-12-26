@@ -1,15 +1,6 @@
-# What a build from the repository's root is sent (#1381): Go/ and Web/ only, so a
+# What a build from the repository's root is sent (#1381): Go/ only, so a
 # checkout's builds, worktrees and node_modules never go to the builder. The same as
 # deploy/Containerfile.dockerignore, for a builder that reads only this one (the legacy one).
 *
 !Go/
-!Web/
-!package.json
-!pnpm-workspace.yaml
-!pnpm-lock.yaml
-!scripts/node.sh
-!scripts/pnpm.sh
 Go/out/
-Web/node_modules/
-node_modules/
-Web/dist/

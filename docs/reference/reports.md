@@ -64,7 +64,7 @@ once, and says **Last update**. It has no lens.
 ## Reports ▸ Spend, on the web page
 
 Reports is one of the control plane's three apps on the web page, beside Workspace and the
-[Console](console.md) (#1804). Its page **Spend** is the Reports pane with a scope:
+Console (#1804). Its page **Spend** is the Reports pane with a scope:
 
 - **Me:** your own machines, as the Cost page's Reports pane on all three clients.
 - **The organisation:** everyone, for an admin only.
@@ -136,7 +136,7 @@ total. Unassigned spend is never spread.
 On the web page, Spend's Organisation lens adds up **By ▸ Cost centre** (#5521): each
 centre's Direct, Shared and Total, with No cost centre last. A holder who reads no
 centres sees their ids. An admin makes the centres and rules in Settings ▸ Cost Centres
-([the Console](console.md#cost-centres)).
+(the Console).
 
 A holder who is not an admin has the organisation's scope in `reports/scopes`
 (`holderOf` names the centres). In `reports/usage`, `reports/export` and the Read
@@ -551,7 +551,5 @@ exporter sends and how its last send went. For the control plane's own health, u
 Prometheus metrics (`AGENTS_CONTROL_METRICS`, #2176).
 
 ## See also
-
-- [The Console](console.md): Report Policy and the organisation's budget.
 
 - [Events](events.md): the audit, which says who did what.

@@ -64,7 +64,7 @@ If nothing changes in steps 1 and 2, say so and call `archive_session` (no id).
    whose cell is now ●, and change a line whose reason changed.
 4. Change the date in "Agent Loops' row was last brought up to date on …" to today.
 5. Commit with a message that lists each changed cell (app, feature, old → new mark,
-   source) and ends with `mac: docs only, remote: docs only, web: docs only`.
+   source) and ends with `mac: docs only, remote: docs only`.
 6. Push and open a pull request with auto-merge (squash), as every agent here does:
    `gh pr create --fill` then `gh pr merge --auto --squash`. The body holds the list of
    changed cells and anything for Alex to decide.

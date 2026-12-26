@@ -18,8 +18,8 @@ view shows where each component keeps its data.
 Read the wireframe from the top (what you see) to the bottom (what does the work). The
 numbers are the blue pins.
 
-- **1 · Screens show; they run nothing.** The Mac window, the Remote on iPhone and iPad, and
-   the web page draw the same product. Windows and Android come soon. Each one asks a
+- **1 · Screens show; they run nothing.** The Mac window and the Remote on iPhone and iPad
+   draw the same product. Windows and Android come soon. Each one asks a
    machine for everything and passes on what you type and click.
 - **2 · The control plane is the switchboard.** It pairs each screen and each machine, and
    sends each request to the machine it is for. It runs in the cloud: at agentloops.dev for
@@ -65,7 +65,6 @@ plane sends notifications to phones itself, through **APNs**.
 | --- | --- | --- | --- |
 | Mac window | `App/`, `Shared/UI` | The window of the macOS app Dragon Rider, SwiftUI | A client. Starts no agent; asks a host for everything. |
 | Remote | `Remote/`, `Shared/UI` | iOS and iPadOS app, SwiftUI, with a widget | A client, on the phone and the iPad. |
-| Web page | `Web/` | TypeScript single-page app | A client, served by the control plane on `localhost:8792`. |
 | Dragon Rider (the Mac app) | `Host/`, `App/` | macOS app with a menu bar item, a Developer ID download | Carries the daemon and the control plane, registers them with launchd, and pairs its own window. One app with the Mac window. |
 | Control plane | `Go/cmd/agents-control`, `Go/internal/controlplane` | Go server, `agents-control` | Pairs clients, routes each request to its host, sends updates to clients. `:8791` wss, `:8792` loopback http. |
 | Control plane store | `Go/internal/controlplane/store` | A folder (on a Mac, always a folder on that Mac), or an S3 bucket in the cloud | Who is paired, which hosts there are, codes, settings, sign-in and policy; lineage, usage and reports; sealed host backups. No transcript in clear. |
@@ -163,10 +162,8 @@ bottom (the host daemon). The colour of each label gives the medium.
 - **Clients keep a copy, a key and preferences.** Each client keeps a local copy of what
   it showed last, so a page draws at once, also when its machine does not answer. The Mac
   window and the Remote keep the copy in their Caches folder, and their client key in the
-  Keychain. The web page keeps both in IndexedDB, and the key cannot be read out of the
-  browser. Work's cache is a SQLite file on the Mac window and the Remote, and IndexedDB on the web page.
-  Preferences and drafts are in UserDefaults on the Mac and the Remote, and in
-  `localStorage` on the web page.
+  Keychain. Work's cache is a SQLite file on the Mac window and the Remote.
+  Preferences and drafts are in UserDefaults on the Mac and the Remote.
 
 | Component | Medium | What | Where |
 | --- | --- | --- | --- |
@@ -184,8 +181,6 @@ bottom (the host daemon). The colour of each label gives the medium.
 | Mac window | Files, SQLite | Pairing; local copy; Work cache | `control-client.json`; `Caches/…/copy/`; `Caches/…/work-cache.sqlite` |
 | Remote | Keychain, UserDefaults | Device key, lock signing key; preferences, drafts, lock pins | shared group `…agents.shared`; `UserDefaults.standard` |
 | Remote | Files | Pairing; local copy and device log; widget snapshot and share inbox | `control-client.json`; `Caches/`; the app group |
-| Web page | IndexedDB | Client key and lock key; local copy; Work cache; an org sign-in in progress | `agents` › `key`, `copy`, `work`; `agents-signin` |
-| Web page | `localStorage`, `sessionStorage` | Drafts, folds, pinned machines; filters and sort for each tab | `agents.*` |
 
 The runtimes keep their own data, such as `~/.claude`. The daemon reads their sign-ins
 and never writes them.

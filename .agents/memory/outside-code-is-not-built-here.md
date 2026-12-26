@@ -9,4 +9,4 @@ Lane #4976 tried to build SwiftDraw (Zlib) from its tag and to run picosvg with 
 
 **Why:** running unvetted outside code on Alex's Mac is a supply-chain risk.
 
-**How to apply:** for a build-time conversion, first look for the platform library (CoreGraphics, Foundation's XMLParser, AppKit) and keep our own part small; say in the PR why the outside tool was not used. A pinned dependency the project already builds (SwiftPM, npm in Web/) is a different case.
+**How to apply:** for a build-time conversion, first look for the platform library (CoreGraphics, Foundation's XMLParser, AppKit) and keep our own part small; say in the PR why the outside tool was not used. A pinned dependency the project already builds (SwiftPM, the root pnpm workspace) is a different case.

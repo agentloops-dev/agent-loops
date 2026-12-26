@@ -1,6 +1,6 @@
 ---
 name: dead-code-review
-description: Search the code changed since its last run in Go, Swift and the web app for compatibility code from old builds (unreachable Go and web code is gated at PR time, by deadcode in go:lint, #6334, and Knip in web:lint, #6337; Swift has no gate since #6526), record false positives, and remove only code proven dead. Use when the Dead code review workflow runs on its schedule (#2161, #3715), or when Alex asks for a dead-code review.
+description: Search the code changed since its last run in Go and Swift for compatibility code from old builds (unreachable Go code is gated at PR time, by deadcode in go:lint, #6334; Swift has no gate since #6526), record false positives, and remove only code proven dead. Use when the Dead code review workflow runs on its schedule (#2161, #3715), or when Alex asks for a dead-code review.
 ---
 
 # Dead-code review
@@ -25,10 +25,6 @@ the keyboard, that is true only of a workflow run.
   (`scripts/lint.sh deadcode`, #6334), so `main` has none. The compatibility search in
   step 1.3 still reads Go, because deadcode cannot see a live function that only an old
   peer's wire message reaches (#6312).
-- Do not run Knip: the web app's unused files, exports, types and dependencies fail
-  `web:lint` on every PR (`scripts/lint.sh knip`, #6337), so `main` has none. One kept on
-  purpose is an entry in `Web/knip.config.js`, with its reason, on a PR. The compatibility
-  search in step 1.3 still reads the web app, as it reads Go and Swift.
 - Nobody is at the keyboard during a workflow run. Do not ask questions. Record any
   choice that needs Alex as `needs a decision`, with the options and evidence.
 
@@ -42,7 +38,7 @@ the keyboard, that is true only of a workflow run.
 2. Read every file in `.agents/reviews/dead-code/`. The newest run file has
    `reviewed-through:` with the last reviewed `main` commit. If no run file exists,
    start at the last release tag.
-3. Review `git diff <previous reviewed-through>..main` for the compatibility search: Go, Swift and web code. On the
+3. Review `git diff <previous reviewed-through>..main` for the compatibility search: Go and Swift code. On the
    first run, use `git diff <last release tag>..main`. Also search current source for
    compatibility code using `before 0NN`, `older build`, `legacy` and `no longer`.
    Review only matches that are still in source; ignore docs, release notes, tests that
@@ -59,8 +55,7 @@ Generated code is excluded unless a handwritten reference is dead.
 
 For every false positive, add a durable baseline entry with the exact declaration or
 path and the reason it is live. A Go function kept on purpose is a line in
-`Go/.deadcode-allowed.txt`, and a web file, export or dependency an entry in
-`Web/knip.config.js`, with its reason, on a PR, not in `baseline.md`. A Swift declaration,
+`Go/.deadcode-allowed.txt`, with its reason, on a PR, not in `baseline.md`. A Swift declaration,
 which no linter checks (#6526), is a line in `baseline.md`.
 Include the baseline update in the report branch.
 
@@ -88,7 +83,7 @@ on `agents/reviews-dead-code`.
 ## 4. Remove code that is surely dead
 
 Group `sure` findings by client or language: Mac/Host, Remote, each independent Swift
-package, Go and Web (compatibility code only, in each). Start no more than one helper for a group at a time, and stay within
+package and Go (compatibility code only, in each). Start no more than one helper for a group at a time, and stay within
 the folder's session limits. Give each helper a new worktree off `main` and one group.
 The helper removes only that group's code, updates any necessary tests, runs the unit
 tests for touched paths, and opens one pull request with `Fixes #<finding issue>`.

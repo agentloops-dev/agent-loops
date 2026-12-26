@@ -15,7 +15,6 @@
         "!{workspaceRoot}/**/node_modules/**/*",
         "!{workspaceRoot}/**/.build/**/*",
         "!{workspaceRoot}/build/**/*",
-        "!{workspaceRoot}/Web/dist/**/*",
         "!{workspaceRoot}/Go/out/**/*",
         "!{workspaceRoot}/.agents/worktrees/**/*",
         { "runtime": "uname -s" }

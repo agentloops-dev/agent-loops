@@ -11,7 +11,7 @@ permission-mode: approve-for-me
 
 A machine stopped, and no agent's tool call stopped it (#8712, epic #8709). It can be a spot
 reclaim or a crash at its provider, and then the work on it stopped in the middle. It can
-also be a stop that a person or Dragon Rider asked for: from the window, the web page, or
+also be a stop that a person or Dragon Rider asked for: from the window, the Remote, or
 after the machine was idle. You find out which. When its provider stopped it alone, you start
 it again once, wait until it is back, and make sure the sessions that ran there carry on.
 When it does not come back, you ask the person for help with `need_user_help` and end. You

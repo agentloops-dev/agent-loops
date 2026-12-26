@@ -12,7 +12,7 @@ has the same time in every checkout, and a change has a new one. Go writes the t
 nanosecond, so the time carries about 58 bits of the hash (28 bits of seconds after 2000-01-01,
 then the nanoseconds): a pass is kept for changed content only when the size is the same and 58
 bits of two SHA-1 hashes are the same. Every time is years old, so Go's 2-second rule for new
-files never applies. A file that git does not track (Web/dist, node_modules) keeps its own time.
+files never applies. A file that git does not track (build output, node_modules) keeps its own time.
 
     python3 scripts/ci-mtimes.py   # from the repo's root, after the checkout
     python3 scripts/ci-mtimes.py Packages/AgentsKit   # only this package

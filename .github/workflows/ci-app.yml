@@ -191,12 +191,12 @@ jobs:
           # The runner's Xcode comes without it, and the app's build compiles Metal.
           xcodebuild -downloadComponent MetalToolchain
           wait "$xcodegen_pid"
-      # Agents Host's build makes Web/dist (#473) and carries agentsd, agents-control and the MCP
+      # Agents Host's build runs Nx and carries agentsd, agents-control and the MCP
       # servers, all Go (#1314).
       - uses: actions/setup-node@v5
         if: env.APPS != 'skip'
         with:
-          node-version-file: Web/.node-version
+          node-version-file: .node-version
           package-manager-cache: false
       # Not setup-go's cache (#2512): keyed on go.mod alone, it held none of this job's
       # darwin/arm64 and darwin/amd64 `-trimpath` builds. The Remote needs Go too: its build

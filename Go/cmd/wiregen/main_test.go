@@ -114,9 +114,6 @@ func TestReadMaturityRefusesABadList(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a good list: %v", err)
 	}
-	if got := tsMaturity(list); !strings.Contains(got, `{ capability: "b.two/1", level: "pilot", title: "T", issue: 1, clients: ["mac", "web"] },`) {
-		t.Errorf("the page's list:\n%s", got)
-	}
 	if got := swiftMaturity(list); !strings.Contains(got, `EarlyFeature(capability: "a.one/1", level: .beta, title: "T", issue: 1, clients: nil),`) ||
 		!strings.Contains(got, `clients: [.mac, .web]),`) {
 		t.Errorf("the Swift list:\n%s", got)

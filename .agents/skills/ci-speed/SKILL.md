@@ -22,8 +22,8 @@ keyboard, that is true only of a run of the workflow.
 - Never weaken the checks to make them fast: no skipping or deleting tests, no dropping
   a scheme, platform or job, no `continue-on-error`, no lowering what `main`'s branch
   protection requires (`test`, `packages`, `check`). Tests marked flaky stay as they are.
-- **The build lease.** Before any xcodebuild, swift build, swift test, scripts/web.sh
-  build or ship.sh, lease the resource "build" with lease_resource (minutes sized to the
+- **The build lease.** Before any xcodebuild, swift build, swift test
+  or ship.sh, lease the resource "build" with lease_resource (minutes sized to the
   job, at most 60), and release it with release_resource the moment the command ends.
   Never hold it while reading, editing or waiting. If you are told you are in line, keep
   editing or end your turn; you will be started when it is yours.
@@ -101,7 +101,7 @@ of them is now the cause, say so and propose rather than change.
    and, if you changed a script, run it locally where it can run without building.
 4. Commit with a message that gives the measured numbers (median before, the slow steps,
    the cause) and the expected saving, and end it with
-   `mac: docs only, remote: docs only, web: docs only` (CI only, no client changes).
+   `mac: docs only, remote: docs only` (CI only, no client changes).
 5. Push and open a pull request with auto-merge (squash), as every agent here does:
    `gh pr create --fill` then `gh pr merge --auto --squash`. The body holds the table
    from step 1 and the reasoning from step 2.

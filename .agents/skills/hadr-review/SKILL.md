@@ -31,7 +31,7 @@ is a release check, so that the bugs are found before GA, not by a full disk or 
 - **Never turn workflows on or off**, this one included.
 - **Write only under `.agents/reviews/hadr/`.** Never change another review's folder.
 - **The build lease.** Before any xcodebuild, swift build, swift test, go build, a scratch
-  app or control plane, scripts/web.sh build or ship.sh, lease the resource "build" with
+  app or control plane or ship.sh, lease the resource "build" with
   lease_resource (minutes sized to the job, at most 60), and release it with
   release_resource the moment the command or the drill ends. Never hold it while reading,
   editing or waiting on the screen. If you're told you're in line, keep reading or end
@@ -197,8 +197,8 @@ Release run files the medium ones.
   > 4. Leave the branch unmerged for Alex. Never merge, push, ship, file issues or
   >    delete a worktree or branch. Never call the live app's daemon.sock, never touch the
   >    live control plane, never copy real agent records.
-  > Before any xcodebuild, swift build, swift test, go build, a scratch app,
-  > scripts/web.sh build or ship.sh, lease the resource "build" with lease_resource
+  > Before any xcodebuild, swift build, swift test, go build, a scratch app
+  > or ship.sh, lease the resource "build" with lease_resource
   > (minutes sized to the job, at most 60), and release it with release_resource the
   > moment the command ends. Never hold it while reading, editing or waiting on the
   > screen. If you're told you're in line, keep editing or end your turn; you'll be

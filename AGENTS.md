@@ -18,7 +18,7 @@
 
 ## Keeping the clients in step
 
-- Two clients draw the product: Mac (`App/`) and Remote on iPhone/iPad (`Remote/`); `Shared/UI` is drawn by both. There is no web client (#10649, Alex 2026-12-26). One small **sign-up page** (`Web/`) stays, for signing up and signing in to a hosted account; it is not a client and gets no feature.
+- Two clients draw the product: Mac (`App/`) and Remote on iPhone/iPad (`Remote/`); `Shared/UI` is drawn by both. There is no web client (#10649, Alex 2026-12-26). One small **sign-up page** stays, for signing up and signing in to a hosted account: the Go page `Go/internal/hosted/pages.go` that `agents-hosted` serves (#10653). It is not a client and gets no feature.
 - **Tier (#2796)** is the Tier cell of a feature's row in the parity table; tiers trim only the Remote.
   - **Core:** Mac and Remote. **Mac only (#4759):** one client by design (hover, keyboard, Finder, the menu bar, the Mac's own host). **Remote only:** one client by design.
   - A report people use is a Mac feature. Teams, organisations as teams, groups, bots, single sign-on, SCIM, policy, achievements and forge releases and deploys are removed; do not build them.
@@ -27,7 +27,6 @@
 
 ## Generated files
 
-- `Web/dist` (the sign-up page) is not checked in (#473); `scripts/web.sh dist` makes it; `scripts/web.sh build` (under the "build" lease) checks a change to it.
 - **Wire types come from `Packages/Wire` (#1135):** change the schema or openrpc file first, run `scripts/wire.sh gen`, commit what it makes. `WireSchemaTests` says what to change in Swift by hand. Settle generated-file conflicts by rerunning gen, never by hand.
 - **Design tokens come from `design/tokens.json` (#4602):** change it first, run `scripts/design.sh gen`, commit the output. `DesignTokensTests` says what to change by hand. A colour outside a token file fails lint (#4609): use `var(--…)` or `design/colour-allowlist.txt`.
 
@@ -35,7 +34,7 @@
 
 - **Verify only what you touched, with Nx (#5628):** `scripts/nx.sh affected -t gen build vet lint test` under the "build" lease. `--exclude='tag:xcode'` skips Swift; `scripts/nx.sh run <project>:<task>` runs one. Never connect Nx Cloud, add an Nx plugin or install without `--frozen-lockfile`.
 - **CI is the only gate (#6438).** Run only what shows your change works, then push; do not rerun the whole suite. CI's `go`, `apps` and `test` jobs run every affected task.
-- **Before any xcodebuild, swift build/test, `scripts/web.sh build` or ship.sh, lease "build"** (at most 60 min) and release it the moment the command ends. Never hold it while reading, editing or waiting. A background command has ended only when its end notice comes; the call that returns its ID only started it (#10117).
+- **Before any xcodebuild, swift build/test or ship.sh, lease "build"** (at most 60 min) and release it the moment the command ends. Never hold it while reading, editing or waiting. A background command has ended only when its end notice comes; the call that returns its ID only started it (#10117).
 - **Close every scratch app you ran** (run-app, walk simulator, headless Chrome) per the run-app skill's "When you are done" before you commit or end. A walk does not hold a place: commit, hand the walk on, end.
 
 ## Questions that already have an answer (#601)
