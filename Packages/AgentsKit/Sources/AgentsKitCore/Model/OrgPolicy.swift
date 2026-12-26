@@ -331,7 +331,7 @@ public extension DaemonAPI {
 
     /// The data of a `policyRefused` error (FR-010): why, the rule, and the words.
     struct PolicyRefusal: Codable, Sendable, Hashable {
-        /// `policy`, `budget`, `stopAll`, `noPolicy`, `mustJoin` or `update`.
+        /// `policy`, `budget`, `stopAll`, `noPolicy` or `update`.
         public var reason: String
         public var rule: String?
         public var words: String
@@ -362,9 +362,9 @@ public extension DaemonAPI {
 
         /// The title over the words: **Set by your organisation**, or **Set by you** or **Set by
         /// this folder** for those layers' refusals (#3150), except where the words say what to do
-        /// (`noPolicy`, `mustJoin`).
+        /// (`noPolicy`).
         public var title: String? {
-            ["noPolicy", "mustJoin"].contains(reason) ? nil : OrgPolicyWords.layerTitle(layer?.kind)
+            reason == "noPolicy" ? nil : OrgPolicyWords.layerTitle(layer?.kind)
         }
 
         /// The layer's symbol beside the title.

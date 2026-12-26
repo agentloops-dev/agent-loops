@@ -11,8 +11,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// The sealing vectors (#3397): what Go seals, the web page (Web/test/sealing.test.mjs) and
-// AgentsKit (SealingTests) open with the same key and the same associated data, made by each
+// The sealing vectors (#3397): what Go seals, AgentsKit (SealingTests) opens with the same key and the same associated data, made by each
 // language from the same inputs. go test -run TestTheSealingVectorsOpen -args -write-sealing-vectors
 // seals them afresh.
 const sealingVectors = "../../../Packages/AgentsKit/Tests/AgentsKitTests/Fixtures/sealing/vectors.json"
@@ -26,9 +25,6 @@ type sealingVector struct {
 	Recipient string                 `json:"recipient"`
 	Field     string                 `json:"field"`
 	Version   int64                  `json:"version"`
-	Kind      wire.OrgRouteKind      `json:"kind,omitempty"`
-	Vendor    *wire.OrgRouteVendor   `json:"vendor,omitempty"`
-	Settings  *wire.OrgRouteSettings `json:"settings,omitempty"`
 	AD        string                 `json:"ad"`
 	Value     string                 `json:"value"`
 	Sealed    wire.SealedEnvelope    `json:"sealed"`
@@ -42,29 +38,13 @@ type sealingVectorFile struct {
 }
 
 func (v *sealingVector) ad() []byte {
-	if v.Item == "userSecret" {
-		return UserSecretAD(v.User, v.Recipient, v.Field, v.Version)
-	}
-	return OrgRouteAD(v.ID, v.Recipient, v.Field, v.Version, v.Kind, v.Vendor, v.Settings)
+	return UserSecretAD(v.User, v.Recipient, v.Field, v.Version)
 }
 
-func (v *sealingVector) info() string {
-	if v.Item == "userSecret" {
-		return UserSecretPurpose
-	}
-	return OrgRoutePurpose
-}
+func (*sealingVector) info() string { return UserSecretPurpose }
 
 func TestTheSealingVectorsOpen(t *testing.T) {
-	anthropic := wire.OrgRouteVendorAnthropic
 	vectors := []sealingVector{
-		{Item: "orgRoute", ID: "acme", Recipient: MachineRecipient("host-1"), Field: "apiKey", Version: 2, Kind: wire.OrgRouteKindBaseURL,
-			Vendor: &anthropic, Settings: &wire.OrgRouteSettings{Address: new("https://llm.acme.example"), Header: new("X-Key")},
-			AD:    "orgroute.v3|acme|m:host-1|apiKey|2|baseURL|anthropic|944e36afb363daaf3ed4e5d5f15f09b6239d46a11edbfa500cb1c1eea8583220",
-			Value: "sk-ant-fixture-0123"},
-		{Item: "orgRoute", ID: "vertex", Recipient: ClientRecipient("5b0c9a2e-1111-4c2d-9e8f-0a1b2c3d4e5f"), Field: "serviceAccount", Version: 1,
-			Kind: wire.OrgRouteKindVertex, Settings: &wire.OrgRouteSettings{Project: new("acme-ai"), Location: new("us-east5")},
-			Value: `{"client_email":"a@b"}`},
 		{Item: "userSecret", User: "sam", Recipient: MachineRecipient("host-1"), Field: "GITHUB_TOKEN", Version: 1762300000000,
 			AD: "usersecret.v1|sam|m:host-1|GITHUB_TOKEN|1762300000000", Value: "ghp_fixture"},
 	}

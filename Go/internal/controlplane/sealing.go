@@ -3,7 +3,6 @@ package controlplane
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"maps"
 	"slices"
 	"sort"
@@ -17,9 +16,8 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// Sealing again (#3397, specs/3397-client-sealing). An org route's secrets are sealed to
-// each machine that may use it and to each admin's client; a person's own secrets to their
-// machines and their clients. The control plane opens none of them. When a machine or a
+// Sealing again (#3397, specs/3397-client-sealing). A person's own secrets are sealed to
+// their machines and their clients. The control plane opens none of them. When a machine or a
 // client that may hold one has no copy (it joined, or was paired, after the value was
 // sealed), the control plane says control/sealingWanted to the clients that can seal again;
 // one that is online calls sealing/work, opens its own copy, seals it to each recipient
@@ -32,7 +30,6 @@ const sealingDebounce = 2 * time.Second
 type sealingWants struct {
 	mu      sync.Mutex
 	people  map[string]bool
-	admins  bool
 	pending bool
 	// asked is each copy already asked for, by item, version and recipient, so a copy that
 	// no online client can make is asked for once, not at each sealing/work.
@@ -85,16 +82,6 @@ func sortedRecipients(list []wire.SealRecipient) []wire.SealRecipient {
 	return list
 }
 
-// routeRecipients are what a route for these groups is sealed to: each machine that keeps
-// org routes and whose person may use it, and every admin's client.
-func (s *Service) routeRecipients(groups []string) []wire.SealRecipient {
-	out := s.machineRecipients(func(host string) bool {
-		return s.takesOrgRoutes(host) && s.mayUseGroups(s.ownerOf(host), groups)
-	})
-	out = append(out, s.clientRecipients(s.isAdmin)...)
-	return sortedRecipients(out)
-}
-
 // userRecipients are what a person's secret is sealed to: their machines that take
 // secrets, and their clients.
 func (s *Service) userRecipients(user string) []wire.SealRecipient {
@@ -122,26 +109,19 @@ func (m *Methods) sealingMethod(ctx context.Context, method string, params json.
 	return nil, notFound(method)
 }
 
-// sealingAdd is sealing/add: it keeps the copies a client sealed of the organisation's
-// routes and of the person's own secrets, then tells who must know.
+// sealingAdd is sealing/add: it keeps the copies a client sealed of the person's own
+// secrets, then tells who must know.
 func (m *Methods) sealingAdd(ctx context.Context, user string, params json.RawMessage, from Caller) (any, error) {
 	request, err := require[wire.SealingAdd](params, "SealingAdd")
 	if err != nil {
 		return nil, err
 	}
-	if len(request.Items) > mostOrgRoutes+usersettings.MaxSecrets {
+	if len(request.Items) > usersettings.MaxSecrets {
 		return nil, fail(invalidParams, "Too many items.")
 	}
-	routes := false
 	secrets := false
 	for _, item := range request.Items {
 		switch item.Item {
-		case wire.SealingItemKindOrgRoute:
-			added, err := m.sealOrgRoute(ctx, user, item)
-			if err != nil {
-				return nil, err
-			}
-			routes = routes || added
 		case wire.SealingItemKindUserSecret:
 			added, err := m.sealUserSecret(ctx, user, item)
 			if err != nil {
@@ -152,30 +132,10 @@ func (m *Methods) sealingAdd(ctx context.Context, user string, params json.RawMe
 			return nil, fail(invalidParams, "%q is not something to seal.", item.Item)
 		}
 	}
-	if routes {
-		m.s.orgRoutesChangedHere()
-	}
 	if secrets {
 		m.s.userChanged(user, nil, true, from.Client)
 	}
 	return wire.Empty{}, nil
-}
-
-// sealOrgRoute keeps an admin's copies of one organisation route, and says whether it
-// added any.
-func (m *Methods) sealOrgRoute(ctx context.Context, user string, item wire.SealingAddItem) (bool, error) {
-	if !m.s.isAdmin(user) {
-		return false, fail(notPermitted, "Only an admin can seal the organisation's routes.")
-	}
-	added, err := m.s.addRouteCopies(ctx, item)
-	if err != nil {
-		return false, err
-	}
-	if added {
-		m.s.log(fmt.Sprintf("org route %s sealed again for %d more", item.ID, len(item.Values)))
-		m.s.announce("orgRoutesChanged", item.ID, user)
-	}
-	return added, nil
 }
 
 // sealUserSecret keeps the copies of one of the person's secrets, and says whether it
@@ -200,119 +160,13 @@ func (m *Methods) sealUserSecret(ctx context.Context, user string, item wire.Sea
 func (s *Service) sealingWork(ctx context.Context, user, client string) (wire.SealingWork, error) {
 	out := wire.SealingWork{Items: []wire.SealingItem{}}
 	me := controllink.ClientRecipient(client)
-	var lacking []string
-	if s.isAdmin(user) {
-		routes, err := s.readOrgRoutes(ctx)
-		if err != nil {
-			return out, err
-		}
-		for i := range routes {
-			kept := &routes[i]
-			r := kept.route
-			if len(r.SecretFields) == 0 {
-				continue
-			}
-			record, _, err := s.readRouteSecrets(ctx, r.ID)
-			if err != nil {
-				return out, err
-			}
-			current := record.SealVersion == deref(r.SealVersion)
-			mine := record.Sealed[me]
-			if !current || !hasFields(mine, r.SecretFields) {
-				lacking = append(lacking, routeAsk(&r, me))
-				continue
-			}
-			missing := []wire.SealRecipient{}
-			for _, recipient := range s.routeRecipients(r.Groups) {
-				if !hasFields(record.Sealed[recipient.ID], r.SecretFields) {
-					missing = append(missing, recipient)
-				}
-			}
-			if len(missing) > 0 {
-				out.Items = append(out.Items, routeItem(&r, mine, missing))
-			}
-		}
-	}
 	items, lacks, err := s.users.Work(ctx, user, me, s.userRecipients(user))
 	if err != nil {
 		return out, userFailure(err)
 	}
 	out.Items = append(out.Items, items...)
-	s.wantSealingByAdmins(lacking...)
 	s.wantSealingBy(user, lacks...)
 	return out, nil
-}
-
-// addRouteCopies keeps the copies a client sealed for a route's recipients that had none,
-// at its current seal version. Copies for what is no longer a recipient go.
-func (s *Service) addRouteCopies(ctx context.Context, item wire.SealingAddItem) (bool, error) {
-	for try := 0; ; try++ {
-		kept, err := s.readOrgRoute(ctx, item.ID)
-		if err != nil || kept == nil {
-			return false, err
-		}
-		r := kept.route
-		record, tag, err := s.readRouteSecrets(ctx, r.ID)
-		if err != nil {
-			return false, err
-		}
-		if tag == "" || item.Version != record.SealVersion || item.Version != deref(r.SealVersion) {
-			return false, nil
-		}
-		next, added, err := s.routeCopiesWith(&r, record, item)
-		if err != nil || !added {
-			return false, err
-		}
-		if len(next.Sealed) > mostRecipients {
-			return false, fail(invalidParams, "A key is sealed to at most %d machines and apps.", mostRecipients)
-		}
-		if _, err := s.writeRouteSecrets(ctx, next, tag); err != nil {
-			if store.IsConflict(err) && try < orgRouteRetries {
-				continue
-			}
-			return false, routeKeyFailure(err)
-		}
-		return true, nil
-	}
-}
-
-// routeCopiesWith is the route's record with only the copies of its recipients, and the
-// copies the item adds for recipients that had none. It says whether the item added any.
-func (s *Service) routeCopiesWith(r *wire.OrgRoute, record orgSecretRecord, item wire.SealingAddItem) (orgSecretRecord, bool, error) {
-	allowed := recipientIDs(s.routeRecipients(r.Groups))
-	next := orgSecretRecord{ID: r.ID, SealVersion: record.SealVersion, Sealed: map[string]map[string]wire.SealedEnvelope{}}
-	for recipient, byField := range record.Sealed {
-		if allowed[recipient] {
-			next.Sealed[recipient] = byField
-		}
-	}
-	added := false
-	for recipient, byField := range item.Values {
-		if !allowed[recipient] || hasFields(next.Sealed[recipient], r.SecretFields) || !hasFields(byField, r.SecretFields) {
-			continue
-		}
-		if err := checkRouteCopy(byField); err != nil {
-			return next, false, err
-		}
-		next.Sealed[recipient] = maps.Clone(byField)
-		added = true
-	}
-	return next, added, nil
-}
-
-// checkRouteCopy fails when a sealed copy is not the size of a route's secret.
-func checkRouteCopy(byField map[string]wire.SealedEnvelope) error {
-	for _, e := range byField {
-		if len(e.Encapsulated) != 65 || len(e.Ciphertext) > mostRouteSecret+16 || len(e.Ciphertext) < 17 {
-			return fail(invalidParams, "A secret is at most %d KiB.", mostRouteSecret>>10)
-		}
-	}
-	return nil
-}
-
-// routeAsk is the key of one recipient's copy of a route at its seal version.
-func routeAsk(r *wire.OrgRoute, recipient string) string {
-	return fmt.Sprintf("route|%s|%d|%s", r.ID, deref(r.SealVersion), recipient)
 }
 
 // newAsksLocked keeps the asks not made before, and says whether there were any.
@@ -328,18 +182,6 @@ func (s *Service) newAsksLocked(asks []string) bool {
 		}
 	}
 	return fresh
-}
-
-// wantSealingByAdmins asks every admin's clients to seal the copies asks names, the first
-// time each is asked for.
-func (s *Service) wantSealingByAdmins(asks ...string) {
-	s.sealingWants.mu.Lock()
-	if !s.newAsksLocked(asks) {
-		s.sealingWants.mu.Unlock()
-		return
-	}
-	s.sealingWants.admins = true
-	s.sealingWantsLocked()
 }
 
 // wantSealingBy asks a person's clients to seal the copies of theirs asks names.
@@ -365,34 +207,13 @@ func (s *Service) sealingWantsLocked() {
 	s.sealingWants.pending = true
 	time.AfterFunc(sealingDebounce, func() {
 		s.sealingWants.mu.Lock()
-		people, admins := s.sealingWants.people, s.sealingWants.admins
-		s.sealingWants.people, s.sealingWants.admins, s.sealingWants.pending = nil, false, false
+		people := s.sealingWants.people
+		s.sealingWants.people, s.sealingWants.pending = nil, false
 		s.sealingWants.mu.Unlock()
-		if admins {
-			if s.isAdmin(s.localOwner()) {
-				people = orNew(people)
-				people[s.localOwner()] = true
-			}
-			peopleList := s.records.People()
-			for i := range peopleList {
-				p := &peopleList[i]
-				if s.isAdmin(p.ID) {
-					people = orNew(people)
-					people[p.ID] = true
-				}
-			}
-		}
 		for _, person := range slices.Sorted(maps.Keys(people)) {
 			s.router.TellPerson(person, wire.NotifyControlSealingWanted.Name, wire.Empty{})
 		}
 	})
-}
-
-func orNew(m map[string]bool) map[string]bool {
-	if m == nil {
-		return map[string]bool{}
-	}
-	return m
 }
 
 // takesUserSecrets says a machine opens the secrets its person's clients seal to it.
@@ -408,4 +229,12 @@ func machineOfRecipient(recipient string) string {
 		return ""
 	}
 	return host
+}
+
+// cmpOr is a, or b when a is empty.
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }

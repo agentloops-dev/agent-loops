@@ -10,9 +10,6 @@ import UniformTypeIdentifiers
 @Observable
 final class HostModel {
     let paths = HostPaths.current
-    /// The control plane the organisation pins this Mac to, from its configuration profile
-    /// (#998, US7); read once, as agentsd reads it at each start.
-    let pin = MachinePin.managed()
     private(set) var settings: HostSettings
     private var services: LocalServices { LocalServices(paths: paths) }
 
@@ -463,14 +460,6 @@ final class HostModel {
     }
 
     static let ownHostCodeMinutes = 24 * 60
-
-    /// "Your organisation requires this Mac to join …" while its pin says must join and it
-    /// has not joined the pinned control plane (#998, US7); agentsd runs nothing until then.
-    var mustJoinNote: String? {
-        guard let pin, pin.mustJoin else { return nil }
-        if let member = ControlMembership.load(paths.hostLocations.controlHostMembership), pin.admits(member) { return nil }
-        return pin.mustJoinWords
-    }
 
     /// This Mac's host couldn't join or reach its control plane, and is trying again.
     var hostJoinFailed: Bool { daemonRunning && hostJoin?.failed == true }

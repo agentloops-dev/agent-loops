@@ -231,5 +231,5 @@ runtime, each mode and model value of an agent's options and of `agents/options`
 `helperLimitsSetBy` on a folder. Each roll-up row of `usage/rollup` has `limitTokens`.
 
 A refusal is the error `policyRefused` (-32076). Its data is a `PolicyRefusal`: the reason
-(`policy`, `budget`, `stopAll`, `noPolicy`, `mustJoin` or `update`), the rule, and the
+(`policy`, `budget`, `stopAll`, `noPolicy` or `update`), the rule, and the
 words for the client.

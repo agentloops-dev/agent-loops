@@ -148,7 +148,6 @@ type Daemon struct {
 	browserTabState
 	hostUserState
 	userSuspendState
-	machinePinState
 	hostedPool
 	userCalls userCallState
 	// ownerPinMu guards the owner lock pins file (#10307).
@@ -218,7 +217,8 @@ type Daemon struct {
 	setupBook
 	forgeBook
 	orgPolicyState
-	orgRouteState
+	accountState
+	memberState
 	teamPeopleCache
 	// pageEdits is what the person changed on live pages since each agent's last turn.
 	pageEdits pageEdits

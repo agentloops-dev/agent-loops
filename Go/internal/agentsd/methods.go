@@ -76,7 +76,6 @@ func (d *Daemon) register() {
 	d.registerDevices()
 	d.registerAllowances()
 	d.registerAccounts()
-	d.sweepOrgAccountFolders()
 	d.registerContinueWhenBack()
 	d.registerContinueOnAccount()
 	d.registerMCP()

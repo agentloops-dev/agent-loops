@@ -402,23 +402,6 @@ func TestAnMCPAnswerOverItsLimitsIsRefused(t *testing.T) {
 	}
 }
 
-func TestAnOrgRouteOverItsLimitLeavesTheOneHeld(t *testing.T) {
-	t.Parallel()
-	d, _ := start(t, t.TempDir())
-	defer d.Shutdown()
-	route := wire.DeliveredRoute{ID: "r", Name: "r", Version: 1}
-	base := len(mustJSON(route))
-	route.Name += strings.Repeat("n", orgRouteMostBytes-base)
-	must(t, d.keepOrgRoute(&route))
-	file := filepath.Join(d.orgRoutesDir(), "r.json")
-	was := readText(t, file)
-	route.Name += "n"
-	overLimit(t, d.keepOrgRoute(&route))
-	if readText(t, file) != was {
-		t.Error("the refusal changed the file")
-	}
-}
-
 func TestYourPolicyOverItsLimitLeavesTheOneInForce(t *testing.T) {
 	t.Parallel()
 	d, _ := start(t, t.TempDir())

@@ -234,7 +234,7 @@ extension AppModel {
     }
 
     /// Seals what waits for a copy this window can make (#3397): a machine that joined, or a
-    /// client paired, after an org route or one of the person's secrets was sealed.
+    /// client paired, after one of the person's secrets was sealed.
     static func sealWaiting(on control: DaemonClient, lock: LockState?) async {
         // Only to the machines the lock names (#3491, D8).
         guard let lock else { return }

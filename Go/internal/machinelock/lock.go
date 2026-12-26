@@ -422,7 +422,7 @@ func InviteKey(raw []byte) (*ecdsa.PrivateKey, error) {
 
 // AddMachine is a machine's own addMachine, signed with the invite key from its join code
 // (#3491, D3), following the state's head. The machine's key is also its sealing key: the
-// key org routes and secrets are sealed to (D8).
+// key secrets are sealed to (D8).
 func AddMachine(invite *ecdsa.PrivateKey, s *State, machineKey []byte, id, name string, at time.Time) (wire.LockEntry, error) {
 	head := s.Head()
 	body := wire.LockBody{Kind: wire.LockEntryKindAddMachine, Person: s.Person, Previous: head[:], At: wire.DateOf(at),

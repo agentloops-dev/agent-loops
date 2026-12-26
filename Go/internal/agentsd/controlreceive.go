@@ -34,9 +34,9 @@ func (d *Daemon) controlReceive(params json.RawMessage) any {
 	if err := json.Unmarshal(params, &request); err != nil || request.Move == "" || request.URL == "" {
 		return controllink.AskFailure{Code: CodeInvalidParams, Message: "Say the move, the address and the key."}
 	}
-	d.orgRouteMu.Lock()
+	d.accountStateMu.Lock()
 	id := d.identityLocked()
-	d.orgRouteMu.Unlock()
+	d.accountStateMu.Unlock()
 	if id == nil {
 		return controllink.AskFailure{Code: CodeNotPermitted, Message: "This machine has not joined a control plane."}
 	}
