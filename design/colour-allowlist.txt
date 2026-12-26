@@ -1,14 +1,9 @@
 // The colours that stay outside a token file (#4609; scripts/check-colour-tokens.py).
 // One per line: the path, the colour as found (or * for the whole file), and why.
 // A line that matches nothing fails the check, so remove it when its colour goes.
-Web/src/styles/work-lists.css hsl( an engineer's avatar: a hue of its own from --hue, set per person
-Web/src/model/work.ts #1f2328 labelInk: the text on a forge label's own colour, which no token can know
-Web/src/model/work.ts #ffffff labelInk: the text on a forge label's own colour, which no token can know
 www/assets/icon.svg * the approved Dragon Rider mark, copied by scripts/design.sh marks
 www/illustration.css * the hero's picture and the redacted file: the Earth and the Blob in a space suit, the same in light and dark and scraps of paper (#6830, #6859)
 www/brands.css * the integrations' brand colours, from Simple Icons (CC0): a brand's own colour is not ours to theme (#6830)
-Web/src/model/commitTrailers.ts #6334 not a colour: an issue number, the Fixes trailer's example value (#6533)
-Web/src/model/commitTrailers.ts #5627 not a colour: an issue number, the Epic trailer's example value (#6533)
 Go/internal/paperpage/dragon-rider.svg #262522 fixed colour in approved Dragon Rider artwork (#7867)
 Go/internal/paperpage/dragon-rider.svg #f4f2ed fixed colour in approved Dragon Rider artwork (#7867)
 deploy/site/www/oauth/dragon-rider.svg #262522 fixed colour in approved Dragon Rider artwork (#7867)

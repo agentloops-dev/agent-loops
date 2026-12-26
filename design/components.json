@@ -1,360 +1,316 @@
 {
-  "$description": "The standard components of each client (#8627). scripts/design.sh gen writes the Components table of docs/reference/design-system.md from this file, and scripts/design.sh check fails when the table or a file below differs. apple is what the Mac window and the Remote draw (Shared/UI unless the path says otherwise); web is what Web/src draws. symbol is a name that the file declares; a platform control has no file. tier is the parity tier (#2796): core, mac+web, web+link, mac, web or remote.",
+  "$description": "The standard components of each client (#8627). scripts/design.sh gen writes the Components table of docs/reference/design-system.md from this file, and scripts/design.sh check fails when the table or a file below differs. apple is what the Mac window and the Remote draw (Shared/UI unless the path says otherwise); the web column went with the web client (#10653). symbol is a name that the file declares; a platform control has no file. tier is the parity tier (#2796): core, mac+web, web+link, mac, web or remote.",
   "components": [
     {
       "name": "Button",
       "need": "An action.",
       "states": ["normal", "hover", "pressed", "disabled", "focused"],
       "tier": "core",
-      "apple": {"symbol": "paper", "file": "Shared/UI/PaperControls.swift", "note": "SwiftUI `Button` with `.buttonStyle(.paper)`. On the Mac (#8720): 24 high, `radius.control` 7, a 1 pt `rule`; small 20 in a row, large 28 only for an empty state's one way forward; `.paperBusy(isOn, verb: \"Adding…\")` while it works."},
-      "web": {"symbol": "button", "file": "Web/src/styles/base.css", "note": "Native `<button>` with the shared button styles. See `Ask.tsx` and `Cards.tsx`."}
+      "apple": {"symbol": "paper", "file": "Shared/UI/PaperControls.swift", "note": "SwiftUI `Button` with `.buttonStyle(.paper)`. On the Mac (#8720): 24 high, `radius.control` 7, a 1 pt `rule`; small 20 in a row, large 28 only for an empty state's one way forward; `.paperBusy(isOn, verb: \"Adding…\")` while it works."}
     },
     {
       "name": "Primary button",
       "need": "The primary action: at most one in a place, and it is last.",
       "states": ["normal", "hover", "pressed", "disabled", "focused"],
       "tier": "core",
-      "apple": {"symbol": "paperProminent", "file": "Shared/UI/PaperControls.swift", "note": "`.buttonStyle(.paperProminent)`. On the Mac (#8720): the `accent` fill with `on-accent` words, semibold."},
-      "web": {"symbol": "button.prominent", "file": "Web/src/styles/base.css", "note": "`<button class=\"prominent\">`."}
+      "apple": {"symbol": "paperProminent", "file": "Shared/UI/PaperControls.swift", "note": "`.buttonStyle(.paperProminent)`. On the Mac (#8720): the `accent` fill with `on-accent` words, semibold."}
     },
     {
       "name": "Destructive button",
       "need": "An action that removes or deletes: Remove, Delete, Start a New Lock.",
       "states": ["normal", "disabled"],
       "tier": "mac",
-      "apple": {"symbol": "paper", "file": "Shared/UI/PaperControls.swift", "note": "`Button(role: .destructive)` with `.buttonStyle(.paper)`. On the Mac (#8720): `tint.failure` words, an icon only when it helps (`trash-2`), never a red fill."},
-      "web": {"note": "Not yet: the port epic of #8718."}
+      "apple": {"symbol": "paper", "file": "Shared/UI/PaperControls.swift", "note": "`Button(role: .destructive)` with `.buttonStyle(.paper)`. On the Mac (#8720): `tint.failure` words, an icon only when it helps (`trash-2`), never a red fill."}
     },
     {
       "name": "Link",
       "need": "The ways to say no or not now, help, navigation, or showing more in a line of text. It never starts work.",
       "states": ["normal", "disabled", "focused"],
       "tier": "core",
-      "apple": {"symbol": "AskDecline", "file": "Shared/UI/Chat/AskCard.swift", "note": "`AskDecline(title, action:)` for a way to say no or not now on a card or a sheet's foot: `accent` words, no edge, underline on hover (#8720). A SwiftUI `Link` for a URL, or `.paperLink()` (`PaperControls.swift`) on a `Button` with a local action in a line of text. On iOS it is a borderless button in the tint."},
-      "web": {"symbol": "button.link", "file": "Web/src/styles/status-marks.css", "note": "An anchor for a URL, or `<button class=\"link\">` for a local action."}
+      "apple": {"symbol": "AskDecline", "file": "Shared/UI/Chat/AskCard.swift", "note": "`AskDecline(title, action:)` for a way to say no or not now on a card or a sheet's foot: `accent` words, no edge, underline on hover (#8720). A SwiftUI `Link` for a URL, or `.paperLink()` (`PaperControls.swift`) on a `Button` with a local action in a line of text. On iOS it is a borderless button in the tint."}
     },
     {
       "name": "Icon button",
       "need": "A compact action with an icon and an accessible name.",
       "states": ["normal", "hover", "pressed", "disabled", "focused"],
       "tier": "core",
-      "apple": {"symbol": "PaperIconButton", "file": "Shared/UI/PaperControls.swift", "note": "`PaperIconButton(title, icon:, shortcut:, isOn:)`: a label and a help tag with its key. `.paperIconButton()` on an icon-only button with its own label; `.paperIconButton(.borderless)` for the native borderless treatment; `.paperIconButton(.inField)` for a glyph in a field, chip or tab. On the Mac: icon 16 in 28 × 28 (24 small), `wash` on hover, `selection` pressed or on (#8721)."},
-      "web": {"symbol": "button.icon", "file": "Web/src/styles/status-marks.css", "note": "`<button class=\"icon\">` with an `Icon` and an `aria-label`."}
+      "apple": {"symbol": "PaperIconButton", "file": "Shared/UI/PaperControls.swift", "note": "`PaperIconButton(title, icon:, shortcut:, isOn:)`: a label and a help tag with its key. `.paperIconButton()` on an icon-only button with its own label; `.paperIconButton(.borderless)` for the native borderless treatment; `.paperIconButton(.inField)` for a glyph in a field, chip or tab. On the Mac: icon 16 in 28 × 28 (24 small), `wash` on hover, `selection` pressed or on (#8721)."}
     },
     {
       "name": "Menu and split button",
       "need": "A choice of actions under one button (Later ▾), or the primary action with its other forms (Approve ▸ Approve for This Session).",
       "states": ["menu", "split"],
       "tier": "mac",
-      "apple": {"symbol": "PaperSplitButton", "file": "Shared/UI/PaperControls.swift", "note": "`Menu { … } label: { PaperMenuLabel(\"Later\") }.paperMenu()` for a menu button: the words and a `chevron-down` of 12. `PaperSplitButton(title, menuLabel:, action:) { … }` for a split button: one accent fill with a rule between the parts (#8720)."},
-      "web": {"note": "Not yet: the port epic of #8718."}
+      "apple": {"symbol": "PaperSplitButton", "file": "Shared/UI/PaperControls.swift", "note": "`Menu { … } label: { PaperMenuLabel(\"Later\") }.paperMenu()` for a menu button: the words and a `chevron-down` of 12. `PaperSplitButton(title, menuLabel:, action:) { … }` for a split button: one accent fill with a rule between the parts (#8720)."}
     },
     {
       "name": "List page",
       "need": "Find, open or add an item in a collection.",
       "states": ["rows", "empty", "no matches"],
       "tier": "mac+web",
-      "apple": {"symbol": "PaperListPage", "file": "Shared/UI/PaperListPage.swift", "note": "Toolbar with Find and one add button. The table has Name, Kind, State and Project columns. Each row opens its item."},
-      "web": {"symbol": "ListPage", "file": "Web/src/views/ListPage.tsx", "note": "A Find field and one `+` icon button above a table of Name, Kind and State. The project filter names the one project, so there is no Project column. Each row opens its item (#10252)."}
+      "apple": {"symbol": "PaperListPage", "file": "Shared/UI/PaperListPage.swift", "note": "Toolbar with Find and one add button. The table has Name, Kind, State and Project columns. Each row opens its item."}
     },
     {
       "name": "Mail list page",
       "need": "Pick one item of a collection and read it beside the list, in the Mac main window (#10397).",
       "states": ["rows"],
       "tier": "mac",
-      "apple": {"symbol": "MailListPage", "file": "Shared/UI/MailListPage.swift", "note": "The Mail layout: a list column and a detail column. A row is a dot, the name with the time or state word on the right, a second line and a two-line preview."},
-      "web": {"note": "Not yet: the web port issue of #10397."}
+      "apple": {"symbol": "MailListPage", "file": "Shared/UI/MailListPage.swift", "note": "The Mail layout: a list column and a detail column. A row is a dot, the name with the time or state word on the right, a second line and a two-line preview."}
     },
     {
       "name": "Card button",
       "need": "A button whose label wraps.",
       "states": ["normal", "hover", "pressed", "disabled", "focused"],
       "tier": "core",
-      "apple": {"symbol": "paperCard", "file": "Shared/UI/PaperControls.swift", "note": "`.buttonStyle(.paperCard)`, or `.paperProminentCard` for the primary action."},
-      "web": {"symbol": "button", "file": "Web/src/styles/base.css", "note": "The same `<button>`: its label wraps."}
+      "apple": {"symbol": "paperCard", "file": "Shared/UI/PaperControls.swift", "note": "`.buttonStyle(.paperCard)`, or `.paperProminentCard` for the primary action."}
     },
     {
       "name": "Row",
       "need": "One item in a list (#8583): a session, folder, request, page, machine, work item or inspector row, in the sidebars and the settings rails too. It takes the place of `.paperRow()` and `PaperSelectionRow`.",
       "states": ["normal", "hover", "selected", "selected, window behind", "unread", "place and marks", "needs you", "indented", "drop target", "machine offline", "folder missing", "search match", "reading size"],
       "tier": "mac+web",
-      "apple": {"symbol": "PaperRow", "file": "Shared/UI/PaperRow.swift", "note": "`PaperRow(title, icon:, tint:, time:)`, or `lead:` and `trailing:` views of its own. `dot:` and `.paperRowDots()` (a quiet row: the title on the left and the 8 pt `PaperRowDot` on the right, with `pullRequest:` one pull request icon between them, #9943; the rest in the help tag; `PaperRowSkeleton` while it loads; `QuietNeedRow` for a Needs-you row; #9832; the Remote too, #9838, with the help tag's words above the long-press menu), `.paperRowSelected()`, `.paperRowDropTarget()`, `.paperRowMatch(words)` (a search, #8739) and `.paperRowTree(depth:isOpen:)` (a tree: 16 a level and a chevron, the inspector's Files and Changes, #8748) from the list; `size: .reading` for a page's list (#8722). The Remote keeps `.paperRow()` and `PaperSelectionRow` (`Paper.swift`, `PaperControls.swift`) until the port epic of #8718."},
-      "web": {"symbol": "SessionRow", "file": "Web/src/views/SessionRow.tsx", "note": "Reuse `SessionRow` for sessions (`chosen` marks the chosen row) and `RequestRow` (`RequestRow.tsx`) for requests, until the port epic of #8718. On the web (#9839): `QuietRow` (`Web/src/views/QuietRow.tsx`), the title on the left and `RowDotMark` (8 px, `.row-dot`) on the right, with `pull:` one `PullMark` between them, or `icon:` a grey icon and the title; the rest in its `title`. `QuietSessionRow`, and `quiet` on `RequestRow`, `ApprovalRow`, `FailedWorkflowRow`, `WorkflowRow` and `MachineRow`, draw it; the dot is `Web/src/model/rowDot.ts`."}
+      "apple": {"symbol": "PaperRow", "file": "Shared/UI/PaperRow.swift", "note": "`PaperRow(title, icon:, tint:, time:)`, or `lead:` and `trailing:` views of its own. `dot:` and `.paperRowDots()` (a quiet row: the title on the left and the 8 pt `PaperRowDot` on the right, with `pullRequest:` one pull request icon between them, #9943; the rest in the help tag; `PaperRowSkeleton` while it loads; `QuietNeedRow` for a Needs-you row; #9832; the Remote too, #9838, with the help tag's words above the long-press menu), `.paperRowSelected()`, `.paperRowDropTarget()`, `.paperRowMatch(words)` (a search, #8739) and `.paperRowTree(depth:isOpen:)` (a tree: 16 a level and a chevron, the inspector's Files and Changes, #8748) from the list; `size: .reading` for a page's list (#8722). The Remote keeps `.paperRow()` and `PaperSelectionRow` (`Paper.swift`, `PaperControls.swift`) until the port epic of #8718."}
     },
     {
       "name": "Group header",
       "need": "The header of a group of rows in a list (#8722): a project, a folder, a smart group, Needs you.",
       "states": ["project", "folder", "smart group", "needs you", "folded", "folded, needs you", "hover", "pinned", "machine offline", "folder missing", "drop target", "focused"],
       "tier": "mac",
-      "apple": {"symbol": "PaperGroupHeader", "file": "Shared/UI/PaperRow.swift", "note": "`PaperGroupHeader(title, kind:, isExpanded:, count:)`; `PaperGroupHeader.gap` between groups."},
-      "web": {"note": "Not yet: the port epic of #8718."}
+      "apple": {"symbol": "PaperGroupHeader", "file": "Shared/UI/PaperRow.swift", "note": "`PaperGroupHeader(title, kind:, isExpanded:, count:)`; `PaperGroupHeader.gap` between groups."}
     },
     {
       "name": "Request card",
       "need": "A question or an approval.",
       "states": ["waiting", "answered", "inert"],
       "tier": "core",
-      "apple": {"symbol": "AskCard", "file": "Shared/UI/Chat/AskCard.swift", "note": "`size: .sidebar` at the top of the sidebar (#8611). In Mac project Sessions, Needs you uses a `PaperRow` with the title and a yellow dot on the right. The row opens the card, and its context menu has the actions. Ways to say no are `AskDecline` links on the left; the primary button is last. On the Mac (#8723): `askKind(.notice(_:))` for a Notice, `askAnswer(_:)` for answering, a failed answer and answered elsewhere, `askVoiceOverActions(_:)`, and `AskCode` for a code to compare."},
-      "web": {"symbol": "Ask", "file": "Web/src/views/Ask.tsx", "note": "See the question and approval cards in `Cards.tsx`."}
+      "apple": {"symbol": "AskCard", "file": "Shared/UI/Chat/AskCard.swift", "note": "`size: .sidebar` at the top of the sidebar (#8611). In Mac project Sessions, Needs you uses a `PaperRow` with the title and a yellow dot on the right. The row opens the card, and its context menu has the actions. Ways to say no are `AskDecline` links on the left; the primary button is last. On the Mac (#8723): `askKind(.notice(_:))` for a Notice, `askAnswer(_:)` for answering, a failed answer and answered elsewhere, `askVoiceOverActions(_:)`, and `AskCode` for a code to compare."}
     },
     {
       "name": "Section",
       "need": "A group of fields or rows with a heading.",
       "states": ["normal"],
       "tier": "core",
-      "apple": {"symbol": "Section", "note": "SwiftUI `Section` in a `Form` or `List`. See `SignIn/SignInsSection.swift`."},
-      "web": {"symbol": ".section-head", "file": "Web/src/styles/status-marks.css", "note": "A labelled `<section>` with a `.section-head` heading. See `MachineSetup.tsx`."}
+      "apple": {"symbol": "Section", "note": "SwiftUI `Section` in a `Form` or `List`. See `SignIn/SignInsSection.swift`."}
     },
     {
       "name": "Switch",
       "need": "One setting that is on or off.",
       "states": ["on", "off", "disabled"],
       "tier": "core",
-      "apple": {"symbol": "Toggle", "note": "SwiftUI `Toggle` with `.toggleStyle(.switch)` and its label shown (on the Remote, the default style): one setting that applies at once. `.toggleStyle(.checkbox)` to pick items in a list. On a settings page, `PaperSettingsRow` (below). See `App/Sources/Commands/ReportProblemSheet.swift`."},
-      "web": {"symbol": ".switch-row", "file": "Web/src/styles/sheets.css", "note": "`<label class=\"switch-row\"><input type=\"checkbox\" role=\"switch\">` and the label's words, drawn as a track and a knob, the accent when it is on (#8020). See `WorkNext.tsx`."}
+      "apple": {"symbol": "Toggle", "note": "SwiftUI `Toggle` with `.toggleStyle(.switch)` and its label shown (on the Remote, the default style): one setting that applies at once. `.toggleStyle(.checkbox)` to pick items in a list. On a settings page, `PaperSettingsRow` (below). See `App/Sources/Commands/ReportProblemSheet.swift`."}
     },
     {
       "name": "Picker",
       "need": "One choice from a set: a menu, a radio group or a segmented control.",
       "states": ["normal", "disabled"],
       "tier": "core",
-      "apple": {"symbol": "ProjectPicker", "file": "Shared/UI/ProjectPicker.swift", "note": "SwiftUI `Picker` for a set of choices; `.pickerStyle(.radioGroup)` for 2–5 choices that need words; `.pickerStyle(.segmented)`, at most one in a toolbar. `ProjectPicker` only in Folder Settings ▸ Move…. At a prompt, use `SelectCapsule` with `SelectChoice` rows, or `SelectCapsuleLabel` for a picker with its own popover or sheet."},
-      "web": {"symbol": "MachinePicker", "file": "Web/src/views/MachinePicker.tsx", "note": "A labelled `<select>` for a set of choices. Reuse `MachinePicker` for machines and `ProjectModal` for projects (`ProjectPicker.tsx`). At a prompt, use `label.pill.select` for a native select or `MachinePicker` with its `pill` option."}
+      "apple": {"symbol": "ProjectPicker", "file": "Shared/UI/ProjectPicker.swift", "note": "SwiftUI `Picker` for a set of choices; `.pickerStyle(.radioGroup)` for 2–5 choices that need words; `.pickerStyle(.segmented)`, at most one in a toolbar. `ProjectPicker` only in Folder Settings ▸ Move…. At a prompt, use `SelectCapsule` with `SelectChoice` rows, or `SelectCapsuleLabel` for a picker with its own popover or sheet."}
     },
     {
       "name": "Field",
       "need": "Words or a value that the person types, or a search.",
       "states": ["normal", "focused", "disabled", "failure"],
       "tier": "core",
-      "apple": {"symbol": "TextField", "note": "A labelled SwiftUI `TextField`, `SecureField` or `TextEditor`: 26 high, the label always shown, checked on blur or on the primary. `.searchable` for a search field."},
-      "web": {"symbol": "class=\"field\"", "file": "Web/src/views/Cards.tsx", "note": "A labelled native `<input>` or `<textarea>` in a `<label class=\"field\">`; `base.css` draws it."}
+      "apple": {"symbol": "TextField", "note": "A labelled SwiftUI `TextField`, `SecureField` or `TextEditor`: 26 high, the label always shown, checked on blur or on the primary. `.searchable` for a search field."}
     },
     {
       "name": "Popover",
       "need": "More about one thing, next to it: a machine chip, a meter.",
       "states": ["open"],
       "tier": "mac",
-      "apple": {"symbol": "paperPopover", "file": "Shared/UI/PopoverAndHelpTag.swift", "note": "`.paperPopover(isPresented:) { … }` in place of a bare `.popover` (#8724): `raised`, `space.l` padding; at most one primary, never a form of more than 2 fields (then it is a sheet)."},
-      "web": {"note": "Not yet: the port epic of #8718."}
+      "apple": {"symbol": "paperPopover", "file": "Shared/UI/PopoverAndHelpTag.swift", "note": "`.paperPopover(isPresented:) { … }` in place of a bare `.popover` (#8724): `raised`, `space.l` padding; at most one primary, never a form of more than 2 fields (then it is a sheet)."}
     },
     {
       "name": "Help tag",
       "need": "The name, the key and why it is off, for every icon-only control and every off control.",
       "states": ["normal"],
       "tier": "mac",
-      "apple": {"symbol": "helpTag", "file": "Shared/UI/PopoverAndHelpTag.swift", "note": "`.helpTag(name, key:, off:)`, the system's tool tip: \"Archive (⌘⌫)\", with the reason on a second line (#8724)."},
-      "web": {"note": "Not yet: the port epic of #8718."}
+      "apple": {"symbol": "helpTag", "file": "Shared/UI/PopoverAndHelpTag.swift", "note": "`.helpTag(name, key:, off:)`, the system's tool tip: \"Archive (⌘⌫)\", with the reason on a second line (#8724)."}
     },
     {
       "name": "Sheet",
       "need": "A form or a choice over the window.",
       "states": ["open", "busy", "failed", "warning"],
       "tier": "core",
-      "apple": {"symbol": "PaperSheet", "file": "Shared/UI/PaperControls.swift", "note": "On the Mac, a sentence-case title (action + object), content, a sheet note when there is one (`note:`), and one footer: a link on the left (`link:`), Cancel, then the primary. Return is the primary, Esc and ⌘. Cancel. Busy (`busy:` and `.paperBusy` on the primary), failed (a failure note, the choices stay, the primary says Try Again) and warning (a warning note, the primary says what will happen). `Paper.SheetWidth` for the width: `narrow` 420, `regular` 520, `wide` 640, and `settings` 820 for a sheet with a rail. On iPhone and iPad (#9234), the platform's sheet: an inline title, Cancel top left and the primary top right (`primary:` with `PaperSheetPrimary`), the note and the link at the foot, and `size:` (`PaperSheetSize`): `question` opens at the medium detent, `form` and `wide` at the large one, a form sheet of 520 or 640 on iPad. A Remote sheet with a bar of its own takes `.paperSheet(_:)` for the same detents and widths."},
-      "web": {"symbol": "dialog", "file": "Web/src/styles/sheets.css", "note": "The shared web dialog styles."}
+      "apple": {"symbol": "PaperSheet", "file": "Shared/UI/PaperControls.swift", "note": "On the Mac, a sentence-case title (action + object), content, a sheet note when there is one (`note:`), and one footer: a link on the left (`link:`), Cancel, then the primary. Return is the primary, Esc and ⌘. Cancel. Busy (`busy:` and `.paperBusy` on the primary), failed (a failure note, the choices stay, the primary says Try Again) and warning (a warning note, the primary says what will happen). `Paper.SheetWidth` for the width: `narrow` 420, `regular` 520, `wide` 640, and `settings` 820 for a sheet with a rail. On iPhone and iPad (#9234), the platform's sheet: an inline title, Cancel top left and the primary top right (`primary:` with `PaperSheetPrimary`), the note and the link at the foot, and `size:` (`PaperSheetSize`): `question` opens at the medium detent, `form` and `wide` at the large one, a form sheet of 520 or 640 on iPad. A Remote sheet with a bar of its own takes `.paperSheet(_:)` for the same detents and widths."}
     },
     {
       "name": "Alert",
       "need": "A message that stops the person until they answer.",
       "states": ["open"],
       "tier": "core",
-      "apple": {"symbol": "heldAlert", "file": "Shared/UI/HeldAlert.swift", "note": "`.heldAlert`, which uses SwiftUI's native alert."},
-      "web": {"symbol": "Alerts", "file": "Web/src/views/MessageKinds.tsx", "note": "`Alerts` and `ask`, which use a native `<dialog>`."}
+      "apple": {"symbol": "heldAlert", "file": "Shared/UI/HeldAlert.swift", "note": "`.heldAlert`, which uses SwiftUI's native alert."}
     },
     {
       "name": "Banner",
       "need": "A message about a whole pane.",
       "states": ["info", "success", "warning", "failure", "busy"],
       "tier": "core",
-      "apple": {"symbol": "PaneBanner", "file": "Shared/UI/Messages.swift", "note": "On the Mac (#8724; flat since #10465): no rule and no state edge, the tone on the icon; one of the tones (failure, warning, needs you as the only yellow, info, success) or busy; only info has a ×."},
-      "web": {"symbol": "MessageBanner", "file": "Web/src/views/MessageKinds.tsx"}
+      "apple": {"symbol": "PaneBanner", "file": "Shared/UI/Messages.swift", "note": "On the Mac (#8724; #10465, #10616): the plain rule round it and no state edge, the tone on the icon; one of the tones (failure, warning, needs you as the only yellow, info, success) or busy; only info has a ×."}
     },
     {
       "name": "Field note",
       "need": "A message about one field.",
       "states": ["info", "warning", "failure"],
       "tier": "core",
-      "apple": {"symbol": "FieldNote", "file": "Shared/UI/Messages.swift"},
-      "web": {"symbol": "FieldNote", "file": "Web/src/views/MessageKinds.tsx", "note": "Give the note an ID and use the [screen reader rules](#screen-readers) below."}
+      "apple": {"symbol": "FieldNote", "file": "Shared/UI/Messages.swift"}
     },
     {
       "name": "Sheet note",
       "need": "A message about a sheet's or a card's action.",
       "states": ["info", "warning", "failure"],
       "tier": "core",
-      "apple": {"symbol": "SheetNote", "file": "Shared/UI/Messages.swift"},
-      "web": {"symbol": ".sheet-note", "file": "Web/src/styles/sheets.css", "note": "`.sheet-note` in the sheet. See `AddMachineDialog.tsx`."}
+      "apple": {"symbol": "SheetNote", "file": "Shared/UI/Messages.swift"}
     },
     {
       "name": "Toast",
       "need": "A short message that goes away by itself.",
       "states": ["info", "success", "failure"],
       "tier": "core",
-      "apple": {"symbol": "Toast", "file": "Shared/UI/Messages.swift", "note": "A success goes after 4 seconds, a toast with Undo (`undo: true`) after 8, and a failure stays until it is closed."},
-      "web": {"symbol": "Toasts", "file": "Web/src/views/MessageKinds.tsx"}
+      "apple": {"symbol": "Toast", "file": "Shared/UI/Messages.swift", "note": "A success goes after 4 seconds, a toast with Undo (`undo: true`) after 8, and a failure stays until it is closed."}
     },
     {
       "name": "Empty state",
       "need": "A pane or a list with nothing in it.",
       "states": ["empty"],
       "tier": "core",
-      "apple": {"symbol": "ContentUnavailableView", "file": "Shared/UI/PaperIcon.swift", "note": "`ContentUnavailableView` with the shared `icon:` initializer."},
-      "web": {"symbol": ".chat.empty", "file": "Web/src/styles/chat.css", "note": "The `.chat.empty` pattern for an empty pane (see `Review.tsx`). Reuse `EmptyFolders` for the folder list (`NewFolder.tsx`)."}
+      "apple": {"symbol": "ContentUnavailableView", "file": "Shared/UI/PaperIcon.swift", "note": "`ContentUnavailableView` with the shared `icon:` initializer."}
     },
     {
       "name": "Loading",
       "need": "Data that is not here yet. See [Loading and failed reads](#loading-and-failed-reads).",
       "states": ["first load", "refresh"],
       "tier": "core",
-      "apple": {"symbol": "WorkPlaceholderRows", "file": "Shared/UI/Work/WorkListStates.swift", "note": "`WorkPlaceholderRows` for a list's first load; a centered `ProgressView` with \"Loading…\" for a whole page; `SyncedSpinner` (`SyncedSpinner.swift`) for a working mark."},
-      "web": {"symbol": ".spinner", "file": "Web/src/theme/paper.css", "note": "`<span class=\"spinner\">` beside the words."}
+      "apple": {"symbol": "WorkPlaceholderRows", "file": "Shared/UI/Work/WorkListStates.swift", "note": "`WorkPlaceholderRows` for a list's first load; a centered `ProgressView` with \"Loading…\" for a whole page; `SyncedSpinner` (`SyncedSpinner.swift`) for a working mark."}
     },
     {
       "name": "Last update",
       "need": "How fresh a page's data is. See [How fresh the data is](#how-fresh-the-data-is).",
       "states": ["just now", "minutes", "hours", "days"],
       "tier": "core",
-      "apple": {"symbol": "LastUpdateText", "file": "Shared/UI/LastUpdateText.swift"},
-      "web": {"symbol": "LastUpdate", "file": "Web/src/views/LastUpdate.tsx", "note": "`HeadWithUpdate` for a page's heading."}
+      "apple": {"symbol": "LastUpdateText", "file": "Shared/UI/LastUpdateText.swift"}
     },
     {
       "name": "Chip",
       "need": "A short tag on a row: a label, a state or a count.",
       "states": ["normal", "attention"],
       "tier": "core",
-      "apple": {"symbol": "PageChip", "file": "Shared/UI/UserScope/PageParts.swift", "note": "A filter chip with its count."},
-      "web": {"symbol": ".chip", "file": "Web/src/styles/columns.css", "note": "`<span class=\"chip\">`."}
+      "apple": {"symbol": "PageChip", "file": "Shared/UI/UserScope/PageParts.swift", "note": "A filter chip with its count."}
     },
     {
       "name": "Machine project choices",
       "need": "The projects a machine gets.",
       "states": ["normal", "filtered"],
       "tier": "mac+web",
-      "apple": {"symbol": "MachineProjectsSection", "file": "Shared/UI/MachineProjectsSection.swift", "note": "In the New machine and Warm pool forms, with native checkboxes and `LastUpdateText`. New Machine also has a name filter and shows up to eight project rows at a time. Press Return in the filter to select or clear a single available match."},
-      "web": {"symbol": "ProjectChoices", "file": "Web/src/views/NewMachineSheet.tsx", "note": "In the New Machine sheet (#7625): a name filter, pages of eight, and Return selects or clears the one available match."}
+      "apple": {"symbol": "MachineProjectsSection", "file": "Shared/UI/MachineProjectsSection.swift", "note": "In the New machine and Warm pool forms, with native checkboxes and `LastUpdateText`. New Machine also has a name filter and shows up to eight project rows at a time. Press Return in the filter to select or clear a single available match."}
     },
     {
       "name": "Stored file preview",
       "need": "A file that the project keeps.",
       "states": ["document", "image", "PDF", "text", "other"],
       "tier": "core",
-      "apple": {"symbol": "StoredArtifactPreview", "file": "Shared/UI/Page/StoredArtifactPreview.swift", "note": "On Mac and Remote, the document and image views, system PDF view, and selectable text. For other formats, it shows a message that tells the user to save the file."},
-      "web": {"note": "The web preview is #8790."}
+      "apple": {"symbol": "StoredArtifactPreview", "file": "Shared/UI/Page/StoredArtifactPreview.swift", "note": "On Mac and Remote, the document and image views, system PDF view, and selectable text. For other formats, it shows a message that tells the user to save the file."}
     },
     {
       "name": "Settings section",
       "need": "A group of settings with a heading, on a settings page.",
       "states": ["normal"],
       "tier": "mac",
-      "apple": {"symbol": "PaperSettingsSection", "file": "Shared/UI/PaperSettings.swift", "note": "In place of `Form` + `Section` on a settings page (#8725): a sentence-case header, the rows on one raised card with a rule between them, and a note under it. The Remote draws it too (#9235): inset groups in a large-detent sheet, rows at the touch height. The tier stays Mac until the web has one (the port epic of #8718)."},
-      "web": {"note": "Not yet: the port epic of #8718."}
+      "apple": {"symbol": "PaperSettingsSection", "file": "Shared/UI/PaperSettings.swift", "note": "In place of `Form` + `Section` on a settings page (#8725): a sentence-case header, the rows on one raised card with a rule between them, and a note under it. The Remote draws it too (#9235): inset groups in a large-detent sheet, rows at the touch height. The tier stays Mac until the web has one (the port epic of #8718)."}
     },
     {
       "name": "Settings row",
       "need": "One setting: the label on the left, a help line under it, the control on the right.",
       "states": ["off", "on", "focused", "locked", "saving", "failed", "checkbox", "radio group", "segmented"],
       "tier": "mac",
-      "apple": {"symbol": "PaperSettingsRow", "file": "Shared/UI/PaperSettings.swift", "note": "A switch (`isOn:`), a checkbox before the words (`checked:`), a radio group or a segmented control (`selection:` and `style:`), or a control of your own. `PaperSettingState`: locked (a lock and who set it), saving (a spinner after the control), failed (the caller puts the value back, and a field note says why). `PaperSettingsLink(label, icon:, help:, value:, state:)` for a row that opens a page: the words, a short value and a chevron (#9235). On iPhone and iPad (#9235), the row is 44 high, a checkbox is a ticked `square` and a radio group is a menu. The tier stays Mac until the web has one (the port epic of #8718)."},
-      "web": {"note": "Not yet: the port epic of #8718."}
+      "apple": {"symbol": "PaperSettingsRow", "file": "Shared/UI/PaperSettings.swift", "note": "A switch (`isOn:`), a checkbox before the words (`checked:`), a radio group or a segmented control (`selection:` and `style:`), or a control of your own. `PaperSettingState`: locked (a lock and who set it), saving (a spinner after the control), failed (the caller puts the value back, and a field note says why). `PaperSettingsLink(label, icon:, help:, value:, state:)` for a row that opens a page: the words, a short value and a chevron (#9235). On iPhone and iPad (#9235), the row is 44 high, a checkbox is a ticked `square` and a radio group is a menu. The tier stays Mac until the web has one (the port epic of #8718)."}
     },
     {
       "name": "Toolbar",
       "need": "The window's actions, as icon buttons in the unified toolbar.",
       "states": ["normal", "on"],
       "tier": "mac",
-      "apple": {"symbol": "paperToolbarButton", "file": "Shared/UI/PaperControls.swift", "note": "`.paperToolbarButton(isOn:)` on each icon button and `.paperToolbarBackground()` on its `ToolbarItem` (#8866). Keep `Image(toolbarIcon:)` for the icon. A split menu, a picker, the sidebar button and a button with words keep the system's look."},
-      "web": {"note": "Not yet: the port epic of #8718."}
+      "apple": {"symbol": "paperToolbarButton", "file": "Shared/UI/PaperControls.swift", "note": "`.paperToolbarButton(isOn:)` on each icon button and `.paperToolbarBackground()` on its `ToolbarItem` (#8866). Keep `Image(toolbarIcon:)` for the icon. A split menu, a picker, the sidebar button and a button with words keep the system's look."}
     },
     {
       "name": "Notice or transcript row",
       "need": "One entry in a chat.",
       "states": ["normal", "working", "failure"],
       "tier": "core",
-      "apple": {"symbol": "TranscriptRow", "file": "Shared/UI/Chat/TranscriptRows.swift", "note": "`TranscriptRow` and `TurnView`."},
-      "web": {"symbol": "EntryRow", "file": "Web/src/views/chat/Rows.tsx", "note": "`EntryRow` and `TurnView`."}
+      "apple": {"symbol": "TranscriptRow", "file": "Shared/UI/Chat/TranscriptRows.swift", "note": "`TranscriptRow` and `TurnView`."}
     },
     {
       "name": "Start in picker",
       "need": "Where a new session in a project's window starts (#8746): the folder pill, and its list of the project's folders and the machines that have them.",
       "states": ["one place", "pill", "narrow", "open"],
       "tier": "mac",
-      "apple": {"symbol": "StartInList", "file": "Shared/UI/Chat/StartInPicker.swift", "note": "`StartInPillLabel` in the prompt bar's tools, `StartInList` in its popover (⌃⌘P). The App's `StartInPill` gives them the window's project; `StartIn` (AgentsKitCore) groups the folders and says the words."},
-      "web": {"note": "Not yet: the port epic of #8741."}
+      "apple": {"symbol": "StartInList", "file": "Shared/UI/Chat/StartInPicker.swift", "note": "`StartInPillLabel` in the prompt bar's tools, `StartInList` in its popover (⌃⌘P). The App's `StartInPill` gives them the window's project; `StartIn` (AgentsKitCore) groups the folders and says the words."}
     },
     {
       "name": "Chat line",
       "need": "A tool call, its result, a diff or a plan in the chat, on the approved design (#8582).",
       "states": ["tool run", "failed call", "result well", "diff", "plan"],
       "tier": "mac",
-      "apple": {"symbol": "ResultWell", "file": "Shared/UI/Chat/ChatLineViews.swift", "note": "On the Mac (#8743): a run's counts by kind and \"Failed:\" with the exit code (`TranscriptRow`), the `ResultWell` of 260, the `ChatDiff` box folded at 40 lines and the plan's `PlanSteps`."},
-      "web": {"note": "Not yet: the port epic of #8741."}
+      "apple": {"symbol": "ResultWell", "file": "Shared/UI/Chat/ChatLineViews.swift", "note": "On the Mac (#8743): a run's counts by kind and \"Failed:\" with the exit code (`TranscriptRow`), the `ResultWell` of 260, the `ChatDiff` box folded at 40 lines and the plan's `PlanSteps`."}
     },
     {
       "name": "Stat tile",
       "need": "One figure on a page (#8770): Reports, a machine page, Status. A key, the value and a detail.",
       "states": ["one line", "two across"],
       "tier": "mac",
-      "apple": {"symbol": "StatTile", "file": "Shared/UI/PageFigures.swift", "note": "`StatTile(key:value:detail:)`: the value 22, semibold, tabular figures; VoiceOver reads it as one sentence (`StatTileWords`, AgentsKitCore). Put tiles in a `StatTileGrid`: one line, 2 across under 860 pt. On Remote, Reports use one column at accessibility sizes."},
-      "web": {"note": "Not yet: the port epic of #8769."}
+      "apple": {"symbol": "StatTile", "file": "Shared/UI/PageFigures.swift", "note": "`StatTile(key:value:detail:)`: the value 22, semibold, tabular figures; VoiceOver reads it as one sentence (`StatTileWords`, AgentsKitCore). Put tiles in a `StatTileGrid`: one line, 2 across under 860 pt. On Remote, Reports use one column at accessibility sizes."}
     },
     {
       "name": "Bar chart",
       "need": "The one bar chart shape on a page (#8770): one series over days, weeks or items.",
       "states": ["average", "P85", "tip", "table", "picked"],
       "tier": "mac",
-      "apple": {"symbol": "BarChart", "file": "Shared/UI/PageFigures.swift", "note": "`BarChart(BarSeries, format:)`: `chart.1` bars, a 2 pt gap, `radius.bar`, a dashed average or P85 rule with its value, a tip on hover, ← → between bars, and Show as Table (⌥⌘T while it has focus). One VoiceOver element with a summary; each bar a child. With `selection:` a click picks a bar, drawn with an accent outline, so the page's tiles can show it (#8773); a second click puts it down. On Remote, tap a bar to select it and show its tip. Show as Table is a button."},
-      "web": {"note": "Not yet: the port epic of #8769."}
+      "apple": {"symbol": "BarChart", "file": "Shared/UI/PageFigures.swift", "note": "`BarChart(BarSeries, format:)`: `chart.1` bars, a 2 pt gap, `radius.bar`, a dashed average or P85 rule with its value, a tip on hover, ← → between bars, and Show as Table (⌥⌘T while it has focus). One VoiceOver element with a summary; each bar a child. With `selection:` a click picks a bar, drawn with an accent outline, so the page's tiles can show it (#8773); a second click puts it down. On Remote, tap a bar to select it and show its tip. Show as Table is a button."}
     },
     {
       "name": "Report project chip",
       "need": "The window's project, locked, first in a report's filter bar (#8588, #8773): the report counts only that project.",
       "states": ["locked"],
       "tier": "mac",
-      "apple": {"symbol": "ReportProjectChip", "file": "Shared/UI/ReportParts.swift", "note": "`ReportProjectChip(name:)`: a pill with the folder icon, the name and a lock; its help tag says another project's reports are in its own window. `ReportHead(title:scope:)` is a report's title and scope line. On Remote, choose another project from the project menu."},
-      "web": {"note": "Not yet: the port epic of #8769."}
+      "apple": {"symbol": "ReportProjectChip", "file": "Shared/UI/ReportParts.swift", "note": "`ReportProjectChip(name:)`: a pill with the folder icon, the name and a lock; its help tag says another project's reports are in its own window. `ReportHead(title:scope:)` is a report's title and scope line. On Remote, choose another project from the project menu."}
     },
     {
       "name": "Project achievement card",
       "need": "One achievement in a project report (#8773, #9264).",
       "states": ["earned", "unearned"],
       "tier": "mac",
-      "apple": {"symbol": "ProjectAchievementCard", "file": "Shared/UI/Achievements/ProjectAchievementCard.swift", "note": "Shows the earned date or how to earn the achievement. Remote uses one column on iPhone and at accessibility sizes."},
-      "web": {"note": "Not yet: the web port of #8769."}
+      "apple": {"symbol": "ProjectAchievementCard", "file": "Shared/UI/Achievements/ProjectAchievementCard.swift", "note": "Shows the earned date or how to earn the achievement. Remote uses one column on iPhone and at accessibility sizes."}
     },
     {
       "name": "Stacked bar chart",
       "need": "A total made of up to 3 parts over days or hours (#8772): the Tokens chart of Reports ▸ Cost (Input, Output, Cache writes).",
       "states": ["legend", "tip", "table"],
       "tier": "mac",
-      "apple": {"symbol": "StackedBarChart", "file": "Shared/UI/PageFigures.swift", "note": "`StackedBarChart(StackedBarSeries)`: `chart.1`–`chart.3` stacked, a 2 pt gap, `radius.bar`, a legend above (`chart.3` is under 3:1 on light paper), a tip with each part, ← → between bars, and Show as Table (⌥⌘T while it has focus). No rule. One VoiceOver element with a summary; each part a child."},
-      "web": {"note": "Not yet: the port epic of #8769."}
+      "apple": {"symbol": "StackedBarChart", "file": "Shared/UI/PageFigures.swift", "note": "`StackedBarChart(StackedBarSeries)`: `chart.1`–`chart.3` stacked, a 2 pt gap, `radius.bar`, a legend above (`chart.3` is under 3:1 on light paper), a tip with each part, ← → between bars, and Show as Table (⌥⌘T while it has focus). No rule. One VoiceOver element with a summary; each part a child."}
     },
     {
       "name": "Allowance meter",
       "need": "How much of an allowance is used and what is left (#8770): a plan window, a daily limit.",
       "states": ["normal", "nearly out", "out", "beside"],
       "tier": "mac",
-      "apple": {"symbol": "AllowanceMeter", "file": "Shared/UI/PageFigures.swift", "note": "`AllowanceMeter(AllowanceMeterWords)`: it fills with what is used, and the words say what is left. The accent, `tint.warning` from 80 %, `tint.failure` when out, always with an icon and words. The name is above its meter, or beside it when the window says it is 860 pt or wider (`windowIsNarrow`, #8775)."},
-      "web": {"note": "Not yet: the port epic of #8769."}
+      "apple": {"symbol": "AllowanceMeter", "file": "Shared/UI/PageFigures.swift", "note": "`AllowanceMeter(AllowanceMeterWords)`: it fills with what is used, and the words say what is left. The accent, `tint.warning` from 80 %, `tint.failure` when out, always with an icon and words. The name is above its meter, or beside it when the window says it is 860 pt or wider (`windowIsNarrow`, #8775)."}
     },
     {
       "name": "Page states",
       "need": "The states of every page (#8775): Machines, Reports and Status. The first load, a refresh, an offline machine, empty.",
       "states": ["first load rows", "first load tiles", "first load bars", "updating", "offline machine", "empty"],
       "tier": "mac",
-      "apple": {"symbol": "PageFirstLoad", "file": "Shared/UI/PageStates.swift", "note": "`PageFirstLoad(.rows | .tiles(n) | .bars, reading:)`: the shape of what comes, with \"Reading 7 of 12 machines…\". `PageUpdating(machines:)`: the rows or bars stay, \"Updating…\". A failed update is `ChartReadFailureBanner` (Try Again, the last values with their age, no rail badge). `MissingMachinesStrip`: a warning strip, \"Without gpu-01: it is offline. The chart has 3 of 4 machines.\" `PageEmpty`: an icon of 28, a title, one line, at most one action. Words in `PageStateWords` (AgentsKitCore). Remote Reports use the first-load shapes, updating, Try Again, empty and offline states."},
-      "web": {"note": "Not yet: the port epic of #8769."}
+      "apple": {"symbol": "PageFirstLoad", "file": "Shared/UI/PageStates.swift", "note": "`PageFirstLoad(.rows | .tiles(n) | .bars, reading:)`: the shape of what comes, with \"Reading 7 of 12 machines…\". `PageUpdating(machines:)`: the rows or bars stay, \"Updating…\". A failed update is `ChartReadFailureBanner` (Try Again, the last values with their age, no rail badge). `MissingMachinesStrip`: a warning strip, \"Without gpu-01: it is offline. The chart has 3 of 4 machines.\" `PageEmpty`: an icon of 28, a title, one line, at most one action. Words in `PageStateWords` (AgentsKitCore). Remote Reports use the first-load shapes, updating, Try Again, empty and offline states."}
     }
   ],
   "lint": {
     "$description": "What scripts/check-design-tokens.py allows outside the files above (#8628). Each rule finds a use that is not the standard component; allow lists the values that are. files are more files that draw a standard component, so no rule checks them. design/lint-baseline.json holds the uses that main had, as a count per file and rule, and that count only goes down (#8607).",
-    "files": ["Web/src/views/Modal.tsx"],
+    "files": [],
     "rules": {
       "button-style": {"component": "Button", "use": "`.buttonStyle(.paper)`, `.paperProminent`, `.paperCard` or `.paperProminentCard`", "allow": ["paper", "paperProminent", "paperCard", "paperProminentCard"]},
       "toggle-style": {"component": "Switch", "use": "`Toggle` with `.toggleStyle(.switch)`", "allow": ["switch"]},
       "confirmation-dialog": {"component": "Alert", "use": "`.heldAlert`"},
-      "colour-opacity": {"component": "Colour", "use": "a colour token from `Paper` or `StateTint`, not a literal `.opacity(` on a colour"},
-      "dialog": {"component": "Sheet", "use": "`Modal` (`Web/src/views/Modal.tsx`) or `Alerts`, not a raw `<dialog>`"}
+      "colour-opacity": {"component": "Colour", "use": "a colour token from `Paper` or `StateTint`, not a literal `.opacity(` on a colour"}
     }
   }
 }

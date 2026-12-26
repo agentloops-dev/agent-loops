@@ -34,7 +34,7 @@
       }
     ],
     "node-toolchain": [
-      "{workspaceRoot}/Web/.node-version"
+      "{workspaceRoot}/.node-version"
     ],
     "xcode-toolchain": [
       "{workspaceRoot}/.xcode-version",

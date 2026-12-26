@@ -52,7 +52,7 @@ struct RemoteMachineRow: View {
     var body: some View {
         let name = model.machineName(host)
         let row = model.machineRow(host)
-        let status = MachineSetupWords.status(row?.setup, online: !model.machineOffline(host))
+        let status = MachineSetupWords.status(row?.setup, online: !model.machineOffline(host), warmPool: row?.warmPool)
         let words = status.kind == .online
             ? model.need(of: host).map { MachineNeedWords.line($0, name: name, row: row) }
             : status.text
@@ -64,7 +64,8 @@ struct RemoteMachineRow: View {
             if dotRows {
                 // The icon says its kind, the word at the right says its state (#10371, redesign #10358).
                 let sessions = model.work.agents.filter { $0.host == host }.count
-                let line = status.kind == .online
+                let line = ControlPlaneMachine.controlOnly(row) ? ControlPlaneMachine.rowLine
+                    : status.kind == .online
                     ? (words ?? (sessions == 0 ? "No sessions" : sessions == 1 ? "1 session" : "\(sessions) sessions"))
                     : nil
                 RemoteItemRow(name, icon: host == .mac ? "desktopcomputer" : "server.rack", detail: line,
@@ -147,13 +148,14 @@ struct RemoteMachineRow: View {
         case .failed: (status.text, .failure)
         case .stuck: (status.text, .attention)
         case .settingUp: (status.text, .working)
+        case .pooled: (status.text, .ok)
         }
     }
 
     /// The row without quiet rows: the icon says its kind and state, the name, the line under it.
     private func fullRow(name: String, words: String?, offline: (icon: String, words: String)?, dot: MachineDot,
                          row: DaemonAPI.ControlMachine?) -> some View {
-        let status = MachineSetupWords.status(row?.setup, online: !model.machineOffline(host))
+        let status = MachineSetupWords.status(row?.setup, online: !model.machineOffline(host), warmPool: row?.warmPool)
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             if let offline {
                 Image(icon: offline.icon)

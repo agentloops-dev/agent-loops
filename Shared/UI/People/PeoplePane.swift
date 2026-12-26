@@ -33,11 +33,6 @@ struct PeoplePane: View {
     /// Make a Bot… (nil bot) and Group and Cap… (#1761).
     @State private var botSheet: BotSheetItem?
     @State private var machineFor: DaemonAPI.PersonRow?
-    /// Console ▸ People on the web page, for an admin's Edit in Console (#1002, D17).
-    @State private var console: URL?
-    /// Console ▸ Sign-In on the web page, for the providers' Edit in Console (#1002, D17).
-    @State private var signInConsole: URL?
-    @Environment(\.openURL) private var openURL
 
     struct BotSheetItem: Identifiable {
         var bot: DaemonAPI.PersonRow?
@@ -81,7 +76,6 @@ struct PeoplePane: View {
                 }
                 ForEach(shown) { person in
                     PersonSection(person: person, admin: list.admin, groups: groups, providerName: people.providerName,
-                                  console: console,
                                   setRole: { role in Task { await setRole(person, role) } },
                                   remove: { removing = person },
                                   setCap: { botSheet = BotSheetItem(bot: person) },
@@ -107,9 +101,6 @@ struct PeoplePane: View {
                     Section {
                         ForEach(people.orgProviders) { provider in
                             Text(provider.name).appText(.reading)
-                        }
-                        if list.admin, let signInConsole {
-                            Button(PeopleWords.editInConsole) { openURL(signInConsole) }
                         }
                     } header: {
                         Text(PeopleWords.orgProvidersTitle)
@@ -144,11 +135,6 @@ struct PeoplePane: View {
             // connection to it is up. Once loaded, the model keeps the list true.
             while people.list == nil, !(await load()), !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(3))
-            }
-            if let control, people.list?.admin == true {
-                let status = try? await control.call(DaemonAPI.Method.controlStatus, returning: DaemonAPI.ControlStatus.self)
-                console = PeopleWords.consoleURL(status)
-                signInConsole = PeopleWords.signInConsoleURL(status)
             }
         }
         .refreshable { await load() }
@@ -222,14 +208,11 @@ private struct PersonSection: View {
     let admin: Bool
     let groups: [DaemonAPI.Group]
     let providerName: (String) -> String
-    /// Edit in Console, for an admin when the web page is served (#1002, D17).
-    let console: URL?
     let setRole: (DaemonAPI.UserRole) -> Void
     let remove: () -> Void
     let setCap: () -> Void
     let addMachine: () -> Void
 
-    @Environment(\.openURL) private var openURL
 
     var body: some View {
         Section {
@@ -256,9 +239,6 @@ private struct PersonSection: View {
                 if let provider = person.roleSetBy {
                     // The provider's group gives the role: read only (FR-020).
                     ListLine(title: "Role", words: "\(person.role.title) · \(PeopleWords.setBy(providerName(provider)))")
-                    if admin, let console {
-                        Button(PeopleWords.editInConsole) { openURL(console) }
-                    }
                 } else if admin {
                     Picker("Role", selection: Binding(get: { person.role }, set: setRole)) {
                         ForEach(DaemonAPI.UserRole.allCases) { Text($0.title).tag($0) }

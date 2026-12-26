@@ -18,10 +18,10 @@ on the machine that carries the provider.
 | Cloud | Through its API | Through its CLI | Its machines |
 | --- | --- | --- | --- |
 | AWS EC2 Instances | an IAM user's access key | no | instances with a tag, in one region |
-| Google Compute Engine VMs | a service account's JSON key | no | VMs with a label, in one zone |
+| Google Compute Engine VMs | a Google sign-in, the VM's own identity, a credential configuration file or a service account's JSON key | no | VMs with a label, in one project |
 | Google Cloud Workstations | no | `gcloud` | one cluster and configuration's workstations |
 | DigitalOcean Droplets | an API token | `doctl` | droplets with a tag |
-| GitHub Codespaces | a GitHub token | `gh` | your codespaces, or one repository's |
+| GitHub Codespaces | a GitHub sign-in (the Agent Loops Dev App) or a GitHub token | `gh` | your codespaces, or one repository's |
 | Coder Machines | a session token | `coder` | your Coder machines |
 
 ## Where to add one
@@ -134,7 +134,42 @@ makes and deletes no instances.
 
 ## Google Compute Engine VMs
 
-You need a service account's JSON key. Give the service account the smallest role:
+Google Compute Engine is guided on the Mac (#7800) when the control plane can do it: the row
+in **Add a Provider** says **Guided**. One of your machines keeps the Google credential and
+calls Compute Engine. The control plane keeps none. Dragon Rider turns on no API, and
+changes no role, firewall or service account. When one of these is missing, the sheet says
+what an administrator must do.
+
+1. In **Add a Provider**, choose **Google Compute Engine VMs**.
+2. In **Keeps the connection**, choose the machine that keeps the credential.
+3. Give the **Project** ID and the **Zone** for new VMs. You can change both later.
+4. Choose one way to connect:
+   - **Use This Machine's Identity**: shows only when the machine is a Compute Engine VM.
+     It uses the VM's own service account, with no key. The VM's access scopes must include
+     Compute Engine.
+   - **Connect Google…**: your browser opens Google. Choose the account and **Allow**. Google
+     shows a warning, because Dragon Rider is not verified yet.
+   - Under **Use another way**: a **Credential configuration file** (an `external_account`
+     file from workload identity federation), or a **Service account key** (a JSON key).
+5. Choose **Connect**. The sheet goes to **Choose a machine**.
+6. Choose the **Project** from the projects the connection can see, or type its ID. The
+   sheet checks the project. When Compute Engine is off, the account has no role, or the
+   project has no billing account, it shows the fix: **Turn It On in Google Cloud**,
+   **Copy Message for Admin** or **Open Billing**, then **Check Again**.
+7. Choose the **Zone**, the **Machine** (with its cost, about $N a month, from a table in the
+   build) and the **Name**. Under **More options**, change the image and the disk size.
+8. Choose **Make VM**. **Set up** shows each step: the VM, the port 22 check, the install
+   and the join. When port 22 is closed, copy the `gcloud compute firewall-rules create`
+   command for an administrator. **Re-run** sets up the same VM again: a retry never makes
+   a second VM.
+
+The account needs Compute Instance Admin (v1) on the project. Google bills the exact amount
+for each VM while it runs, and for its disk while it exists. To stop paying, delete the VM.
+
+### With a service account key (manual)
+
+On a control plane that can't guide it, and on the Remote and the web page until #7803, you
+need a service account's JSON key. Give the service account the smallest role:
 
 - To list, start and stop: `compute.instances.list`, `compute.instances.start` and
   `compute.instances.stop`.
@@ -244,6 +279,34 @@ A `doctl` provider that you added before #6074 still works: `doctl` must be sign
 machine that carries it.
 
 ## GitHub Codespaces
+
+GitHub Codespaces is guided on the Mac (#7789) when the control plane can do it: the row in
+**Add a Provider** says **Guided**. It connects with GitHub's device flow for the Agent Loops
+Dev GitHub App. One of your machines keeps the GitHub token, and runs `gh` for the
+codespaces with it. The control plane keeps no token.
+
+1. In **Add a Provider**, choose **GitHub Codespaces**.
+2. In **Keeps the connection**, choose the machine that keeps the token.
+3. Choose **Connect GitHub…**. The sheet shows a code. Choose **Copy Code and Open GitHub**,
+   paste the code on GitHub's page, and choose **Authorize**. The sheet waits until you do,
+   or until the code ends (about 15 min).
+4. When Agent Loops Dev is not installed on your account or an organization yet, the sheet
+   says so. Choose **Install on GitHub**, install it on the repositories for your agents,
+   then choose **Check Again**. For an organization, send its owner the link
+   (**Copy Link**).
+5. In **Choose a machine**, choose the **Repository** (the repositories where the App is
+   installed), the **Machine type** (the types the repository's policy permits, with
+   GitHub's list price) and the **Name**. The sheet says who pays (GitHub's billable owner).
+   Under **More options**, change when GitHub stops it when idle. For a repository after the
+   first, GitHub chooses the machine type.
+6. Choose **Make Codespace**. **Set up** shows each step: the codespace, the install over
+   `gh codespace ssh`, and the join. A failed step has **Re-run**, which uses the same
+   codespace. You can close the sheet: the set-up goes on.
+
+The App gives Dragon Rider Codespaces permissions only: no code and no keys. **Reconnect…**
+on the card connects again. **Remove** forgets the token; it ends by itself in 8 hours, or
+revoke Agent Loops Dev on GitHub (Settings ▸ Applications). An organization that allows no
+GitHub Apps uses **Use a Token or the GitHub CLI…**, the manual form below.
 
 Through its API, you need a GitHub token: a fine-grained one with Codespaces lifecycle
 admin (read and write), or a classic one with the `codespace` scope.

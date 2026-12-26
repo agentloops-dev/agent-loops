@@ -30,7 +30,7 @@ when any has changed, land them on one small pull request. Nothing else.
 3. Land it as the Software Engineer does (`.agents/personas/software-engineer.md`, steps 3, 6
    and 7), with no issue of its own: move into a worktree of your own with `move_worktree`,
    commit `agentloops.dev: the figures on <date> (#6830)`, ending with the line
-   `mac: by design (agentloops.dev is not a client), remote: by design (agentloops.dev is not a client), web: by design (agentloops.dev is not a client)`,
+   `mac: by design (agentloops.dev is not a client), remote: by design (agentloops.dev is not a client)`,
    lease `ci`, push, release it, and open the pull request.
    Turn on squash auto-merge with `commit_trailers` and `scripts/automerge.sh`, request no
    review, and wait for it to merge. On a conflict, `git merge origin/main` and push again.

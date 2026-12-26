@@ -35,9 +35,10 @@ struct FollowOnChartTests {
         #expect(chart.bars.dropLast().last?.value == 1)
         #expect(chart.count == 4)
         #expect(chart.mean == 2.5)
-        #expect(chart.p50 == 1)
-        #expect(chart.p85 == 6)
-        #expect(chart.p95 == 6)
+        // 0, 1, 3 and 6, linear between ranks as the web's percentile is (#10650).
+        #expect(chart.p50 == 2)
+        #expect(abs(chart.p85 - 4.65) < 0.000_001)
+        #expect(abs(chart.p95 - 5.55) < 0.000_001)
         #expect(chart.split.map(\.count) == [1, 1, 0, 1, 1])
         #expect(chart.split.map(\.name) == ["No follow-on commits", "1 follow-on commit", "2 follow-on commits",
                                             "3 follow-on commits", "4 or more"])
@@ -61,5 +62,16 @@ struct FollowOnChartTests {
         #expect(chart.meanWords == "—")
         #expect(chart.percentilesWords == nil)
         #expect(ProjectReports.followOnTiles(chart, picked: nil).map(\.value) == ["—", "—", "—", "—"])
+    }
+
+    @Test("A host in another zone moves into the viewer's days, as the web's followOnHere does (#10650)")
+    func merged() {
+        let bucket = FollowOnBucket(samples: [FollowOnSample(commits: 2, repo: agents)])
+        let utc = FollowOnHistory(hours: ["2026-11-10T02": bucket], days: ["2026-11-10": bucket],
+                                  now: "2026-11-10T04", timeZone: "UTC")
+        let here = FollowOnHistory.merged([utc], calendar: pacific)
+        #expect(here.days["2026-11-09"]?.samples.map(\.commits) == [2])
+        #expect(here.days["2026-11-10"] == nil)
+        #expect(here.hours["2026-11-09T18"]?.samples.count == 1)
     }
 }

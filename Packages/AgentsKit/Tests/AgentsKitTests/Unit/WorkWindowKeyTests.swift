@@ -21,7 +21,7 @@ struct WorkWindowKeyTests {
     @Test func aRemovedListOfAnOlderBuildOpensIssues() throws {
         // Work ▸ Timeline (#10003), Goals and Lanes (#10059) were removed: a window or a place kept by an
         // older build opens Issues.
-        for word in ["timeline", "goals", "lanes"] {
+        for word in ["timeline", "goals", "lanes", "next"] {
             let saved = Data(#"{"kind":"\#(word)","ref":""}"#.utf8)
             #expect(try JSONDecoder().decode(WorkWindowKey.self, from: saved).place == WorkPlace(kind: .issue))
             #expect(try JSONDecoder().decode(WorkList.Kind.self, from: Data(#""\#(word)""#.utf8)) == .issue)

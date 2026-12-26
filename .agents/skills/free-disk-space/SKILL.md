@@ -150,7 +150,7 @@ sends the whole app. macOS lets only a shell with Full Disk Access read CoreDevi
 (#7450); with no access, `coredevice` keeps the deltas, says so and exits 0.
 
 A walk's headless Chrome that was left running keeps an APFS clone of the Chrome app (up
-to 3 GB) until it ends. Walks end theirs now (`Web/test/walk/cdp.mjs`), but one stopped
+to 3 GB) until it ends. Walks end theirs now (`scripts/walk/cdp.mjs`), but one stopped
 with `kill -9` still leaks. Xcode keeps a DeviceSupport folder (about 6.5 GB) for every
 OS build a device has run; only the newest per device model is kept, and Xcode makes it
 again when a device needs it.

@@ -30,6 +30,8 @@ type machineFacts struct {
 	automatic []string
 	version   string
 	lastSeen  time.Time
+	// pool is the warm pool that holds it until a claim (#10625).
+	pool *wire.MachineWarmPool
 }
 
 func (m *Methods) machineFactsOf(h *records.MachineRecord, groupName string) machineFacts {
@@ -178,7 +180,13 @@ func (m *Methods) listMachines(facts []machineFacts, q *wire.MachineListQuery) (
 	rows := make([]wire.ControlMachine, 0, len(page))
 	for i := range page {
 		f := &page[i]
-		rows = append(rows, m.hostRowWithLabels(&f.record, f.labels, f.automatic))
+		row := m.hostRowWithLabels(&f.record, f.labels, f.automatic)
+		if f.pool != nil {
+			// Its set-up's steps are the claim's, not yet run: the row says the pool's
+			// state instead (#7110).
+			row.WarmPool, row.Setup = f.pool, nil
+		}
+		rows = append(rows, row)
 	}
 	if plain {
 		return rows, nil

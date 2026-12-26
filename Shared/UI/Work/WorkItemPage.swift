@@ -22,8 +22,6 @@ struct WorkItemPage: View {
     #endif
     @Environment(\.openURL) private var openURL
     @Environment(\.openWorkWindow) private var openWorkWindow
-    /// Opens a place on the web page; the Mac window sets it while it can open the page (#5180).
-    @Environment(\.openWebPlace) private var openWebPlace
     let place: WorkPlace
 
     /// The page's images: what was shown once stays until the page closes (#7139).
@@ -58,7 +56,6 @@ struct WorkItemPage: View {
     @State private var estimate: DaemonAPI.LineageEstimate?
     @State private var estimateRange = false
     @State private var pipeline: [Pipeline.Step] = []
-    @State private var trendsProblem: String?
     @State private var lineage: (cost: DaemonAPI.LineageCostRollup?, sessions: [UUID])?
     @State private var said: (words: String, failed: Bool)?
     @State private var writing = false
@@ -778,9 +775,7 @@ struct WorkItemPage: View {
     }
 
 
-    /// "Release v1.2.0 · CI run · TestFlight 42 · Sentry issue 4321", each a link out (#3588), then
-    /// **Build trends ↗** on the web page when the line has a CI run and this Mac can open the page
-    /// (#5180): a Web + Mac link (#4937), so the Remote, which sets no `openWebPlace`, has none.
+    /// "Release v1.2.0 · CI run · TestFlight 42 · Sentry issue 4321", each a link out (#3588).
     private var pipelineLine: some View {
         var line = AttributedString()
         for (i, step) in pipeline.enumerated() {
@@ -789,38 +784,7 @@ struct WorkItemPage: View {
             words.link = step.url
             line += words
         }
-        let text = Text(line).appText(.fine).foregroundStyle(.secondary).monospacedDigit()
-        let trends = openWebPlace.flatMap { open in
-            BuildTrendsLink.run(in: pipeline.compactMap(\.node)).flatMap(BuildTrendsLink.place(run:)).map { (open, $0) }
-        }
-        // Live in ↗ on a merged pull request (#5243): where its change is live, on the web page's same page.
-        let deploys = item?.state == "merged" ? openWebPlace.flatMap { open in
-            DeploysLink.place(kind: node.kind, ref: node.ref).map { (open, $0) }
-        } : nil
-        return HStack(alignment: .firstTextBaseline, spacing: 0) {
-            text
-            if let trends {
-                Text(" · ").appText(.fine).foregroundStyle(.secondary)
-                Button("\(BuildTrendsLink.title) ↗") {
-                    Task { trendsProblem = await trends.0.run(trends.1) }
-                }
-                .linkStyle()
-                .appText(.fine)
-                .help(BuildTrendsLink.help(kind: node.kind))
-                .fixedSize()
-            }
-            if let deploys {
-                Text(" · ").appText(.fine).foregroundStyle(.secondary)
-                Button("\(DeploysLink.title(kind: node.kind)) ↗") {
-                    Task { trendsProblem = await deploys.0.run(deploys.1) }
-                }
-                .linkStyle()
-                .appText(.fine)
-                .help(DeploysLink.help(kind: node.kind))
-                .fixedSize()
-            }
-        }
-        .heldProblem(BuildTrendsLink.cannotOpen, problem: { trendsProblem }, dismiss: { trendsProblem = nil })
+        return Text(line).appText(.fine).foregroundStyle(.secondary).monospacedDigit()
     }
 
     // MARK: Writing

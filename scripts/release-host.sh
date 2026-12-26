@@ -137,9 +137,8 @@ for old zip in "Agent Loops" Agent-Loops Agents Agents "Agents Host" Agents-Host
 done
 
 for arch in x86_64 aarch64; do
-    # The MCP servers and the web page go beside it: a Linux host puts the servers in its bin/,
-    # and one with the control role serves the page (#7288), which the archive above built.
-    $root/scripts/release-linux-tarball.sh $servers $root/Web/dist $arch $out/agentsd-linux-$arch-$version.tar.gz
+    # The MCP servers go beside it: a Linux host puts them in its bin/. No web page (#10653).
+    $root/scripts/release-linux-tarball.sh $servers - $arch $out/agentsd-linux-$arch-$version.tar.gz
 done
 # dragon, the command-line client (#6448), on its own for macOS and Linux: a person who has no
 # Dragon Rider.app, or a Linux machine, downloads it from here.

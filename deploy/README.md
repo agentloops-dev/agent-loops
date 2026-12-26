@@ -9,7 +9,7 @@ it out:
 
 | File | What it is |
 |---|---|
-| `Containerfile` | Static `agents-control` and `workspace-commands`, built in the image from `Go/` (with the web remote from `Web/`, served at the domain by `compose.public.yaml`, #1459), on Alpine, a user of their own. Built from the repository's root. It carries the Linux host for servers that join (`/servers`), the runtimes' toolsets and the deploy files too. Each release publishes it as `ghcr.io/agentloops-dev/agents-control:<version>` (#2140), for amd64 and arm64, signed with cosign, with an SBOM and provenance. |
+| `Containerfile` | Static `agents-control` and `workspace-commands`, built in the image from `Go/`, on Alpine, a user of their own. Built from the repository's root. It carries the Linux host for servers that join (`/servers`), the runtimes' toolsets and the deploy files too. Each release publishes it as `ghcr.io/agentloops-dev/agents-control:<version>` (#2140), for amd64 and arm64, signed with cosign, with an SBOM and provenance. |
 | `compose.yaml` | MinIO (the bucket), three copies, and Caddy in front of them. |
 | `Caddyfile` | TLS, round robin, and `/readyz` health checks, so a copy that can't reach the store gets no new connections. |
 | `make-secrets.sh` | The control plane's key, shared by every copy, plus Caddy's certificate and its pin. With `--public`, no key file: the Cloud KMS key's name and the service account file. |
@@ -25,7 +25,7 @@ it out:
 
 ```sh
 deploy/make-secrets.sh
-docker compose -f deploy/compose.yaml up -d --build   # builds the image from Go/ and Web/
+docker compose -f deploy/compose.yaml up -d --build   # builds the image from Go/
 ```
 
 The control plane is at `https://127.0.0.1:8443`, pinned by `deploy/secrets/pin`. A code comes

@@ -129,7 +129,6 @@ final class HostModel {
     /// the host's counts over the kept socket.
     private func glance() async {
         hostJoin = daemonPID.flatMap { HostJoinFile.read(paths.hostLocations.controlJoinStatus, pid: $0) }
-        webRemote = controlPID.flatMap { WebRemoteFile.read(in: paths.controlHome, pid: $0) }
         await countWork()
     }
 
@@ -159,7 +158,6 @@ final class HostModel {
         if let control, control != controlPID { runningSince = Self.started(control) }
         if control == nil { runningSince = nil }
         controlPID = control
-        webRemote = control.flatMap { WebRemoteFile.read(in: paths.controlHome, pid: $0) }
         if controlRunning, settings.role == .runHere {
             let listed = await ControlTool.run(["clients"], paths: paths, key: false)
             clients = listed.ok ? listed.output.split(separator: "\n").count : nil
@@ -683,98 +681,6 @@ final class HostModel {
         settings.returnForwardingUntil = nil
         saveSettings()
         returnForwarding = nil
-    }
-
-    // MARK: The web remote (071)
-
-    /// Serve Agents to browsers on this Mac, or stop (071 FR-002): the control plane starts
-    /// again with or without its loopback listener; with the control plane elsewhere, this
-    /// Mac's host does, which serves the page then (#1952).
-    func setServeWebRemote(_ on: Bool) async {
-        guard servesWebRemote != on else { return }
-        settings.serveWebRemote = on
-        saveSettings()
-        // The page's switch keeps off in the control plane's web-off (#4252).
-        if on { try? FileManager.default.removeItem(at: webOffFile) }
-        if settings.role == .joinElsewhere {
-            _ = await services.restart(.daemon)
-        } else {
-            await restartControl()
-        }
-    }
-
-    /// Whether the switch is on: this Mac's setting, and with the control plane here, its
-    /// own `web-off`, which the page's switch keeps (control/setWeb, #4252).
-    var servesWebRemote: Bool {
-        guard settings.servesWebRemote else { return false }
-        guard settings.role != .joinElsewhere else { return true }
-        if controlRunning, let webRemote { return !webRemote.isOff }
-        return !FileManager.default.fileExists(atPath: webOffFile.path)
-    }
-
-    private var webOffFile: URL { paths.controlHome.appendingPathComponent("web-off") }
-
-    /// Where the web remote is, while it is served.
-    var webRemoteAddress: String { "http://localhost:\(paths.webPort)" }
-
-    /// Whether the running control plane serves the page, and why not (071 R3), as it wrote
-    /// it to `web.json`; nil until it has, or while it isn't running.
-    private(set) var webRemote: DaemonAPI.WebRemoteStatus?
-
-    /// The toggle's line: what the control plane says, else the address it was asked for;
-    /// and while it's off, that it's off, never an address as if the page were there (R3).
-    var webRemoteLine: String {
-        guard servesWebRemote else {
-            return "Off. Turn it on to use Dragon Rider at \(webRemoteAddress), in a browser on this Mac only."
-        }
-        guard controlRunning, let webRemote else {
-            return "At \(webRemoteAddress), for a browser on this Mac only."
-        }
-        return webRemote.summary
-    }
-
-    /// The person turned it on and the control plane couldn't serve it.
-    var webRemoteFailed: Bool { servesWebRemote && controlRunning && webRemote?.served == false }
-
-    /// Asks the running control plane to bind the page's port again, keeping every
-    /// connection it has: SIGUSR1 to `agents-control serve` (071 R3).
-    func retryWebRemote() async {
-        guard busy == nil, let controlPID else { return }
-        busy = "Trying again…"
-        defer { busy = nil }
-        kill(controlPID, SIGUSR1)
-        try? await Task.sleep(for: .seconds(1))
-        await refresh()
-    }
-
-    /// **Open in Browser** (#109): the page in the default browser, pairing it in the same
-    /// step with a browser code in the fragment if no browser of its kind is paired yet
-    /// (`BrowserOpening`). Why not goes to `problem`.
-    func openInBrowser() async {
-        problem = nil
-        let listed = await ControlTool.run(["clients"], paths: paths, key: false)
-        // `<id>\t<name>\t<kind>` a line.
-        let browsers = listed.output.split(separator: "\n").map { $0.split(separator: "\t").map(String.init) }
-            .filter { $0.count >= 3 && $0[2] == ClientRecord.Kind.browser.rawValue }.map { $0[1] }
-        let app = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "http://localhost")!)
-        let family = BrowserOpening.family(bundleID: app.flatMap { Bundle(url: $0)?.bundleIdentifier })
-        let web = servesWebRemote && controlRunning ? webRemote : nil
-        switch BrowserOpening.step(web: web, browsers: browsers, family: family) {
-        case .notServed(let why):
-            problem = why
-        case .open(let url):
-            NSWorkspace.shared.open(url)
-        case .pair:
-            // A browser's code is good only through the page's own listener (071 R2).
-            let made = await ControlTool.run(["code", "--client", "--browser", "--home", paths.controlHome.path],
-                                             paths: paths)
-            guard made.ok, let web, let text = made.output.split(separator: "\n").last.map(String.init),
-                  let url = BrowserOpening.pairingURL(web, code: text) else {
-                problem = made.problem.isEmpty ? "No code could be made." : made.problem
-                return
-            }
-            NSWorkspace.shared.open(url)
-        }
     }
 
     func restartControl() async {

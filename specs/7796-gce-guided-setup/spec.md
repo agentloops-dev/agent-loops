@@ -147,6 +147,7 @@ No new control-plane method. Reused, with `gcp-compute-api` added to `oauthFlows
 | `providers/oauth` (control → carrier, `providers.oauth/1`) | `op: "start" \| "finish" \| "revoke"` as now; Google adds `ProviderOAuthCarried.account` = email |
 | `providers/add` / `providers/update` | `credential` in the summary; `commands.project/zone/label` as today |
 | `providers/create` + `workspace_options` | the options schema has `zone` and `machineType` enums with `x-costs`; the project is not in it (it is on the provider, chosen in step 2 and saved by `providers/update`) |
+| `providers/discover` (#10602, providers.google/3) | with `provider` and `read`: `projects` (one page of 50, at most 200, `nextCursor` bound to the person and the provider for 10 minutes, `more` past 200) or `check` (`ProviderGoogleCheck`: state, action, page, message), read on the carrier as `providers/carry` `gcp_projects` and `gcp_check` (providers.carry/15) |
 | `providers/carry` capability | `providers.oauth/1` hosts only; others show "update Dragon Rider on it first" (as DigitalOcean) |
 
 Decided: **the project is on the provider, not in the New Machine options**, because the zone list depends on it and contract 1 has no dependent enums; a person with several projects adds a second provider. Alex can overrule.

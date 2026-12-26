@@ -36,6 +36,32 @@ struct ControlProvidersPage: View {
 
     private func guidedAWS(_ provider: DaemonAPI.ProviderSummary) -> Bool { AWSSetupWords.isGuided(provider) }
 
+    /// The guided Google Compute Engine set-up (#7800), at Connect (Reconnect…) or Choose a machine.
+    @State private var googleSetup: GoogleSetupAsk?
+
+    struct GoogleSetupAsk: Identifiable {
+        let id = UUID()
+        let start: GoogleSetupSheet.Start
+    }
+
+    /// A guided Google provider, on a control plane that reads its projects and check.
+    private func guidedGoogle(_ provider: DaemonAPI.ProviderSummary) -> Bool {
+        control.supportsGuidedGoogle && GoogleSetupWords.isGuided(provider)
+    }
+
+    /// The guided GitHub Codespaces set-up (#7789), at Connect (Reconnect…) or Choose a machine.
+    @State private var codespacesSetup: CodespacesSetupAsk?
+
+    struct CodespacesSetupAsk: Identifiable {
+        let id = UUID()
+        let start: CodespacesSetupSheet.Start
+    }
+
+    /// A guided Codespaces provider, on a control plane that connects it with the device flow.
+    private func guidedCodespaces(_ provider: DaemonAPI.ProviderSummary) -> Bool {
+        control.supportsGuidedCodespaces && CodespacesSetupWords.isGuided(provider)
+    }
+
     private func guided(_ provider: DaemonAPI.ProviderSummary) -> Bool { CoderSetupWords.isGuided(provider) }
     /// Whether this page draws machine groups: the control plane has them.
     private var showsGroups: Bool { control.machineGroups.here }
@@ -77,6 +103,12 @@ struct ControlProvidersPage: View {
         .sheet(item: $awsSetup) { ask in
             AWSSetupSheet(control: control, step: ask.start, close: { awsSetup = nil }).paperSheet()
         }
+        .sheet(item: $googleSetup) { ask in
+            GoogleSetupSheet(control: control, step: ask.start, close: { googleSetup = nil }).paperSheet()
+        }
+        .sheet(item: $codespacesSetup) { ask in
+            CodespacesSetupSheet(control: control, step: ask.start, close: { codespacesSetup = nil }).paperSheet()
+        }
         // The same form as Machines ▸ New Machine…, at this provider.
         .sheet(item: $making) { provider in
             AddMachineSheet(control: control, start: .provider(provider.id)).paperSheet()
@@ -91,6 +123,10 @@ struct ControlProvidersPage: View {
                 Text(CoderSetupWords.removeNote(coder, machine: provider.machineName))
             } else if let aws = provider.aws, guidedAWS(provider) {
                 Text(AWSSetupWords.removeNote(aws, machine: provider.machineName))
+            } else if let credential = provider.credential, guidedGoogle(provider) {
+                Text(GoogleSetupWords.removeNote(credential, machine: provider.machineName))
+            } else if guidedCodespaces(provider) {
+                Text(CodespacesSetupWords.removeNote(machine: provider.machineName))
             } else {
                 Text(DigitalOceanConnectWords.isOAuth(provider) ? DigitalOceanConnectWords.removeNote
                      : "Its machines stay as they are, unlinked: nothing here can start or stop them any more.")
@@ -117,6 +153,24 @@ struct ControlProvidersPage: View {
                     if control.isAdmin {
                         Button(AWSSetupWords.reconnect) { awsSetup = AWSSetupAsk(start: .connect(reconnecting: provider)) }
                             .buttonStyle(.paper)
+                    }
+                } else if guidedGoogle(provider) {
+                    // W-G2 (#7800): New Machine… opens Choose a machine; Reconnect… opens Connect.
+                    Button("New Machine…") { googleSetup = GoogleSetupAsk(start: .choose(provider.id)) }.buttonStyle(.paper)
+                        .disabled(!provider.usable)
+                    if control.isAdmin {
+                        Button(GoogleSetupWords.reconnect) { googleSetup = GoogleSetupAsk(start: .connect(reconnecting: provider)) }
+                            .buttonStyle(.paper)
+                    }
+                } else if guidedCodespaces(provider) {
+                    // W6 (#7789): New Machine… opens Choose a machine; Reconnect… opens Connect.
+                    Button("New Machine…") { codespacesSetup = CodespacesSetupAsk(start: .choose(provider.id)) }.buttonStyle(.paper)
+                        .disabled(!provider.usable)
+                    if control.isAdmin {
+                        Button(CodespacesSetupWords.reconnect) {
+                            codespacesSetup = CodespacesSetupAsk(start: .connect(reconnecting: provider))
+                        }
+                        .buttonStyle(.paper)
                     }
                 } else if provider.capabilities.contains("create") {
                     Button("New Machine…") { making = provider }.buttonStyle(.paper)
@@ -183,6 +237,14 @@ struct ControlProvidersPage: View {
             let words = AWSSetupWords.chip(aws, machineOffline: provider.machineOffline == true)
             return provider.default == true ? "default · " + words : words
         }
+        if let credential = provider.credential, guidedGoogle(provider) {
+            let words = GoogleSetupWords.chip(credential, machineOffline: provider.machineOffline == true)
+            return provider.default == true ? "default · " + words : words
+        }
+        if let credential = provider.credential, guidedCodespaces(provider) {
+            let words = CodespacesSetupWords.chip(credential, machineOffline: provider.machineOffline == true)
+            return provider.default == true ? "default · " + words : words
+        }
         // W6 (#6074): an OAuth connection says whether it still works.
         if let oauth = provider.oauth, DigitalOceanConnectWords.isOAuth(provider) {
             let words = oauth.disconnected ? DigitalOceanConnectWords.disconnectedChip : DigitalOceanConnectWords.connectedChip
@@ -221,6 +283,27 @@ struct ControlProvidersPage: View {
             // A set-up in progress shows here after Close (W6).
             let making = provider.workspaces.filter { $0.setupId != nil && $0.joining == true }.count
             if making > 0 { parts.append(making == 1 ? "1 instance setting up" : "\(making) instances setting up") }
+        }
+        // W6 (#7800): the account and the way; then what a state that needs the person asks for.
+        if let credential = provider.credential, guidedGoogle(provider) {
+            if let note = GoogleSetupWords.note(credential, machine: provider.machineName, machineOffline: provider.machineOffline == true) {
+                parts.append(note)
+                noted = true
+            }
+            parts.append(GoogleSetupWords.accountLine(credential))
+            let making = provider.workspaces.filter { $0.joining == true }.count
+            if making > 0 { parts.append(making == 1 ? "1 VM setting up" : "\(making) VMs setting up") }
+        }
+        // W6 (#7789): the GitHub login; then what a state that needs the person asks for.
+        if let credential = provider.credential, guidedCodespaces(provider) {
+            if let note = CodespacesSetupWords.note(credential, machine: provider.machineName,
+                                                    machineOffline: provider.machineOffline == true) {
+                parts.append(note)
+                noted = true
+            }
+            parts.append(CodespacesSetupWords.accountLine(credential))
+            let making = provider.workspaces.filter { $0.joining == true }.count
+            if making > 0 { parts.append(making == 1 ? "1 codespace setting up" : "\(making) codespaces setting up") }
         }
         if let oauth = provider.oauth, DigitalOceanConnectWords.isOAuth(provider) {
             if oauth.disconnected { parts.append(DigitalOceanConnectWords.disconnected) }
@@ -392,6 +475,8 @@ struct AddProviderSheet: View {
     @State private var kind: Kind?
     /// Use an Access Key… on the guided AWS Connect (#7802): the manual form, as before.
     @State private var manualAWS = false
+    /// Use a Token or the GitHub CLI… (#7789): the manual Codespaces form.
+    @State private var manualCodespaces = false
     @State private var name = ""
     // Presets
     @State private var containers = ""
@@ -442,6 +527,11 @@ struct AddProviderSheet: View {
         Group {
             if kind == .coder, supportsGuidedCoder {
                 CoderSetupSheet(control: control, step: .connect(reconnecting: nil), back: { kind = nil }, close: { dismiss() })
+            } else if kind == .compute, control.supportsGuidedGoogle {
+                GoogleSetupSheet(control: control, step: .connect(reconnecting: nil), back: { kind = nil }, close: { dismiss() })
+            } else if kind == .codespaces, control.supportsGuidedCodespaces, !manualCodespaces {
+                CodespacesSetupSheet(control: control, step: .connect(reconnecting: nil), back: { kind = nil },
+                                     manual: { manualCodespaces = true }, close: { dismiss() })
             } else if kind == .aws, control.supportsGuidedAWS, !manualAWS {
                 AWSSetupSheet(control: control, step: .connect(reconnecting: nil), back: { kind = nil },
                               manual: { manualAWS = true }, close: { dismiss() })
@@ -464,7 +554,7 @@ struct AddProviderSheet: View {
         .frame(width: Paper.SheetWidth.regular)
         .task { carrier = ProviderCarrier.start(nil, choices: control.carriers) }
         // Back from the manual AWS form: AWS EC2 Instances is guided again.
-        .onChange(of: kind) { _, now in if now == nil { manualAWS = false } }
+        .onChange(of: kind) { _, now in if now == nil { manualAWS = false; manualCodespaces = false } }
     }
 
     private var supportsGuidedCoder: Bool {
@@ -475,6 +565,8 @@ struct AddProviderSheet: View {
     private func summary(_ each: Kind) -> String {
         if each == .coder, supportsGuidedCoder { return CoderSetupWords.rowSummary }
         if each == .aws, control.supportsGuidedAWS { return AWSSetupWords.rowSummary }
+        if each == .compute, control.supportsGuidedGoogle { return GoogleSetupWords.rowSummary }
+        if each == .codespaces, control.supportsGuidedCodespaces { return CodespacesSetupWords.rowSummary }
         return each.summary
     }
 
@@ -518,7 +610,8 @@ struct AddProviderSheet: View {
             }
             Spacer()
             // W1 (#6074): the guided kind says so.
-            if each == .digitalOcean || (each == .coder && supportsGuidedCoder) || (each == .aws && control.supportsGuidedAWS) {
+            if each == .digitalOcean || (each == .coder && supportsGuidedCoder) || (each == .aws && control.supportsGuidedAWS)
+                || (each == .compute && control.supportsGuidedGoogle) || (each == .codespaces && control.supportsGuidedCodespaces) {
                 Text(DigitalOceanConnectWords.guidedChip).appText(.fine).foregroundStyle(.secondary)
                     .padding(.horizontal, 6).padding(.vertical, 1)
                     .overlay(Capsule().strokeBorder(Paper.rule))

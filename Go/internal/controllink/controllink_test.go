@@ -43,19 +43,6 @@ func readVectors(t *testing.T) vectors {
 
 func unhex(s string) []byte { b, _ := hex.DecodeString(s); return b }
 
-// testdata/vectors.json is Web/test/vectors.json, which ControlAgreementVectorTests.swift
-// writes. Where the repository is there (CI), the copy must be the same file.
-func TestTheVectorsAreSwifts(t *testing.T) {
-	theirs, err := os.ReadFile("../../../Web/test/vectors.json")
-	if err != nil {
-		t.Skip("Web/ is not here (the Go module alone, in a container)")
-	}
-	ours, _ := os.ReadFile("testdata/vectors.json")
-	if !bytes.Equal(theirs, ours) {
-		t.Fatal("testdata/vectors.json differs from Web/test/vectors.json: copy it again")
-	}
-}
-
 // The Go derivations give the same bytes as Swift's.
 func TestTheSwiftVectors(t *testing.T) {
 	v := readVectors(t)

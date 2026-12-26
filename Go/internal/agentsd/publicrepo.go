@@ -9,8 +9,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/githubmcp"
@@ -26,6 +28,29 @@ import (
 //
 // The files are read before the card is shown and kept in memory: a yes pushes the files the
 // card counted, not what is in the folder later.
+
+// githubToolTimeout bounds one call to GitHub.
+const githubToolTimeout = 60 * time.Second
+
+// githubRepoRef is owner/repo.
+var githubRepoRef = regexp.MustCompile(`^[\w.-]+/[\w.-]+$`)
+
+// githubWords is a GitHub failure as the agent reads it.
+func githubWords(err error, what, repo string) error {
+	var ge *githubmcp.GitHubError
+	if errors.As(err, &ge) {
+		switch {
+		case ge.Kind == githubmcp.NotSignedIn:
+			return Invalid("Nothing was %s: the GitHub connection has expired. Ask me to connect GitHub again in Settings ▸ Connectors.", what)
+		case ge.Kind == githubmcp.RateLimited:
+			return Invalid("Nothing was %s: GitHub's rate limit. Try again in a minute.", what)
+		case ge.Refused:
+			return Invalid("Nothing was %s: GitHub refused it (%s). The GitHub connection may not reach %s, or may not change its settings.", what, ge.Message, repo)
+		}
+		return Invalid("Nothing was %s: %s", what, ge.Message)
+	}
+	return Invalid("Nothing was %s: %v", what, err)
+}
 
 // publicRepoLimits bound what one call reads and pushes.
 const (
@@ -49,11 +74,11 @@ type publicFiles struct {
 func (d *Daemon) makePublicRepository(caller wire.UUID, args map[string]json.RawMessage) (string, error) {
 	since := nowFunc()
 	name := strings.TrimSpace(argString(args, "name"))
-	if !ciRepoRef.MatchString("o/"+name) || name == "." || name == ".." {
+	if !githubRepoRef.MatchString("o/"+name) || name == "." || name == ".." {
 		return "", Invalid("Nothing was made: name is the repository's name: letters, digits, '.', '-' and '_', e.g. app-starter.")
 	}
 	owner := strings.TrimPrefix(strings.TrimSpace(argString(args, "owner")), "@")
-	if owner != "" && !ciRepoRef.MatchString(owner+"/r") {
+	if owner != "" && !githubRepoRef.MatchString(owner+"/r") {
 		return "", Invalid("Nothing was made: owner is a GitHub login or organisation, or leave it out for the person's own.")
 	}
 	about := strings.TrimSpace(argString(args, "about"))
@@ -92,11 +117,11 @@ func (d *Daemon) makePublicRepository(caller wire.UUID, args map[string]json.Raw
 func (d *Daemon) publishRepository(gh forgeGitHub, owner, name, about string, template bool, dir string, got publicFiles) (string, error) {
 	const what = "made"
 	c, _ := d.githubConnection()
-	ctx, cancel := context.WithTimeout(d.ctx, ciToolTimeout)
+	ctx, cancel := context.WithTimeout(d.ctx, githubToolTimeout)
 	repo, made, err := gh.MakePublicRepository(ctx, owner, name, about, template)
 	cancel()
 	if err != nil {
-		return "", ciWords(err, what, ownerOr(owner)+"/"+name)
+		return "", githubWords(err, what, ownerOr(owner)+"/"+name)
 	}
 	if !made && repo.Private {
 		return "", Invalid("Nothing was pushed: %s is on GitHub already, and private. Its visibility was left as it is.", repo.FullName)

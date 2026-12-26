@@ -402,6 +402,94 @@ final class ControlSettingsModel {
         return answer
     }
 
+    // MARK: The guided Google Compute Engine set-up (#7800)
+
+    /// The control plane can read a Google provider's projects and check (#10602), on top of
+    /// its ways to connect (#9932, #9935) and its VM options and set-up (#9933, #9934).
+    var supportsGuidedGoogle: Bool {
+        status?.capabilities?.contains(Capability.providersGoogle3) == true
+    }
+
+    /// providers/discover for gcp-compute-api (#9932): the carrier's ways to connect Google.
+    func googleDiscover(_ machine: MachineRef?) async -> Result<DaemonAPI.ProviderDiscovered, OAuthRefusal> {
+        await awsCall(DaemonAPI.Method.providersDiscover,
+                      DaemonAPI.ProviderDiscover(preset: GoogleSetupWords.preset, deployment: nil, machine: machine),
+                      returning: DaemonAPI.ProviderDiscovered.self)
+    }
+
+    /// providers/discover with a provider and a read (#10602): one page of its projects, or its
+    /// project check, read on its carrier. The control plane keeps neither.
+    func googleRead(_ provider: ProviderID, read: String, cursor: String? = nil) async -> Result<DaemonAPI.ProviderDiscovered, OAuthRefusal> {
+        await awsCall(DaemonAPI.Method.providersDiscover,
+                      DaemonAPI.ProviderDiscover(preset: GoogleSetupWords.preset, deployment: nil, provider: provider,
+                                                 read: read, cursor: cursor),
+                      returning: DaemonAPI.ProviderDiscovered.self)
+    }
+
+    /// providers/add or providers/update for a Google provider: the key or the file goes once to
+    /// the carrier. The provider's ID, or the refusal with its reason (`exists`, spec §6).
+    func googleSave(_ request: DaemonAPI.ProviderAdd) async -> Result<ProviderID?, OAuthRefusal> {
+        let before = Set(providers.map(\.id))
+        let method = request.id == nil ? DaemonAPI.Method.providersAdd : DaemonAPI.Method.providersUpdate
+        do {
+            _ = try await client.call(method, request)
+        } catch {
+            return .failure(Self.oauthRefusal(error))
+        }
+        await refresh()
+        return .success(request.id ?? providers.first { !before.contains($0.id) }?.id)
+    }
+
+    /// The last New Machine options of each guided Google provider: Choose a machine shows them
+    /// at once while it reads again.
+    private(set) var googleOptionsCache: [ProviderID: DaemonAPI.ProviderOptions] = [:]
+
+    /// providers/options for a guided Google provider (#9933): the zones and machine types.
+    func googleOptions(_ provider: ProviderID) async -> Result<DaemonAPI.ProviderOptions, OAuthRefusal> {
+        let answer = await awsCall(DaemonAPI.Method.providersOptions, DaemonAPI.ProviderRequest(id: provider),
+                                   returning: DaemonAPI.ProviderOptions.self)
+        if case .success(let options) = answer { googleOptionsCache[provider] = options }
+        return answer
+    }
+
+    /// providers/create for a guided Google provider (#9933): the same name and zone again is
+    /// Re-run on the same VM (#9934), never a second VM.
+    func googleCreate(_ request: DaemonAPI.ProviderCreate) async -> Result<DaemonAPI.ProviderCreated, OAuthRefusal> {
+        let answer = await awsCall(DaemonAPI.Method.providersCreate, request, returning: DaemonAPI.ProviderCreated.self)
+        await refresh()
+        return answer
+    }
+
+    // MARK: The guided GitHub Codespaces set-up (#7789)
+
+    /// The control plane connects codespaces-api with the Agent Loops Dev App's device flow
+    /// (#9739), on top of the repository and machine options and the make without duplicates (#9740).
+    var supportsGuidedCodespaces: Bool {
+        status?.capabilities?.contains(Capability.providersCodespaces1) == true
+    }
+
+    /// The last New Machine options of each guided Codespaces provider: Choose a machine shows
+    /// them at once while it reads again.
+    private(set) var codespacesOptionsCache: [ProviderID: DaemonAPI.ProviderOptions] = [:]
+
+    /// providers/options for a guided Codespaces provider (#9740): the first page of
+    /// repositories, and the first one's machine types and payer. A good read also tells the
+    /// control plane's next list that the App is installed now.
+    func codespacesOptions(_ provider: ProviderID) async -> Result<DaemonAPI.ProviderOptions, OAuthRefusal> {
+        let answer = await awsCall(DaemonAPI.Method.providersOptions, DaemonAPI.ProviderRequest(id: provider),
+                                   returning: DaemonAPI.ProviderOptions.self)
+        if case .success(let options) = answer { codespacesOptionsCache[provider] = options }
+        return answer
+    }
+
+    /// providers/create for a guided Codespaces provider (#9740): the same name again is the
+    /// same codespace, which the carrier finds by its display name before each try.
+    func codespacesCreate(_ request: DaemonAPI.ProviderCreate) async -> Result<DaemonAPI.ProviderCreated, OAuthRefusal> {
+        let answer = await awsCall(DaemonAPI.Method.providersCreate, request, returning: DaemonAPI.ProviderCreated.self)
+        await refresh()
+        return answer
+    }
+
     /// Gives a provider to a group, or with nil to the admins alone (#1761).
     func setGroup(_ provider: ProviderID, _ group: String?) async {
         await perform(DaemonAPI.Method.providersSetGroup, DaemonAPI.ProviderGroup(provider: provider, group: group))
@@ -584,9 +672,8 @@ final class ControlSettingsModel {
                                        returning: [DaemonAPI.SSHHost].self)) ?? []
     }
 
-    /// A code for a new client, or for a new host (frame G, Add by Code). A browser's is
-    /// good only through the page's own listener (071 R2).
-    func startCode(forHost: Bool, browser: Bool = false, pendingSetup: Bool = false) async -> DaemonAPI.ControlCodeShown? {
+    /// A code for a new client, or for a new host (frame G, Add by Code).
+    func startCode(forHost: Bool, pendingSetup: Bool = false) async -> DaemonAPI.ControlCodeShown? {
         do {
             let shown: DaemonAPI.ControlCodeShown = if forHost {
                 // With an invite on the lock in the code, so the machine adds itself (#3491, D3).
@@ -596,8 +683,7 @@ final class ControlSettingsModel {
                                            on: client, pins: LockPins(defaults: WindowDefaults.store, name: ControlConfig.lockPinName),
                                            account: ControlConfig.lockAccount)
             } else {
-                try await client.call(DaemonAPI.Method.clientsStartPairing,
-                                      JSONValue.object(browser ? ["kind": .string(ClientRecord.Kind.browser.rawValue)] : [:]),
+                try await client.call(DaemonAPI.Method.clientsStartPairing, JSONValue.object([:]),
                                       returning: DaemonAPI.ControlCodeShown.self)
             }
             problem = nil
@@ -629,58 +715,6 @@ final class ControlSettingsModel {
             problem = "The control plane cannot be reached."
         }
         return nil
-    }
-
-    /// **Open in Browser** (#109): the page in the default browser, pairing it in the same
-    /// step if no browser of its kind is paired yet (`BrowserOpening`). Nil once opened, else
-    /// why not, in words to show.
-    ///
-    /// With a `place` (a link of the Web + Mac link tier, #4937, such as Cost's Open Reports), the
-    /// page opens there, also after it pairs. With the control plane on another machine, it opens
-    /// the page on the control plane's own domain, whose sign-in keeps the address (#4937).
-    func openInBrowser(place: String? = nil) async -> String? {
-        await refresh()
-        guard isReachable, let status else { return "The control plane cannot be reached." }
-        guard isOnThisMac else {
-            if place != nil, let page = BrowserOpening.linkPage(status, onThisMac: false),
-               let url = BrowserOpening.pageURL(page, place: place) {
-                Self.open(url)
-                return nil
-            }
-            return "The page is served only to a browser on the Mac that runs the control plane."
-        }
-        let browsers = clients.filter { $0.kind == .browser }.map(\.name)
-        switch BrowserOpening.step(web: status.web, browsers: browsers, family: Self.defaultBrowserFamily) {
-        case .notServed(let why):
-            return why
-        case .open(let url):
-            Self.open(place.flatMap { BrowserOpening.pageURL(url.absoluteString, place: $0) } ?? url)
-            return nil
-        case .pair:
-            guard let web = status.web, let code = await startCode(forHost: false, browser: true) else {
-                return problem ?? "No code could be made."
-            }
-            guard let url = BrowserOpening.pairingURL(web, code: code.text, place: place) else { return "No code could be made." }
-            Self.open(url)
-            return nil
-        }
-    }
-
-    /// A walk drives a headless Chrome of its own, never the person's browser.
-    private static var defaultBrowserFamily: String? {
-        if ControlConfig.walk != nil { return "Chrome" }
-        let app = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "http://localhost")!)
-        return BrowserOpening.family(bundleID: app.flatMap { Bundle(url: $0)?.bundleIdentifier })
-    }
-
-    /// The default browser, or for a walk the file its headless browser is pointed at by.
-    private static func open(_ url: URL) {
-        if let file = ControlConfig.walkOpenedURL {
-            // store-bounds: not a store: a walk's hand-off file, that the walk's own browser reads once
-            try? Data(url.absoluteString.utf8).write(to: file, options: .atomic)
-            return
-        }
-        NSWorkspace.shared.open(url)
     }
 
     func stopCodes() async {

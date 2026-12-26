@@ -41,9 +41,11 @@ struct VoiceModeButton: View {
                 voice.turnOn(in: agentID, vocabulary: vocabulary(), send: send)
             } label: {
                 // On, the blue waveform, moving while it listens or speaks (Alex, 2026-10-29).
+                // Off, Dictate's grey (#10622): `.primary` is the button's own foreground,
+                // which a borderless button makes the tint, so it showed blue.
                 Image(icon: isOnHere ? "waveform" : "waveform.circle")
                     .appText(.reading).fontWeight(.semibold)
-                    .foregroundStyle(isOnHere ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                    .foregroundStyle(isOnHere ? AnyShapeStyle(.tint) : AnyShapeStyle(Paper.secondary))
                     .frame(width: 22, height: 22)
                     .symbolEffect(.variableColor.iterative,
                                   isActive: isOnHere && (voice.phase == .listening || voice.phase == .speaking))

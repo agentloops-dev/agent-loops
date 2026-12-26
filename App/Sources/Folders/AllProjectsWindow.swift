@@ -97,7 +97,7 @@ struct AllProjectsWindow: View {
     /// A workflow's page, opened from a row of Workflows (#10015).
     @State private var workflow: MainWindowWorkflowsPage.Opened?
     /// Work's tab (#10012), kept with the window and across filters.
-    @SceneStorage("allProjectsWindow.workTab") private var workTab = WorkList.Kind.next
+    @SceneStorage("allProjectsWindow.workTab") private var workTab = WorkList.Kind.issue
     /// Reports' tab (#10016), kept with the window and across filters.
     @SceneStorage("allProjectsWindow.reportsTab") private var reportsTab = MainWindowReports.Tab.cost
     /// The picked session's own page of its transcript, as a session's own window has.
@@ -199,6 +199,7 @@ struct AllProjectsWindow: View {
         // Its content cannot make it taller than the screen (#5739).
         .windowFloor(width: 640, height: 420)
         .toolbar { toolbar }
+        .modifier(RenameSheet(agent: agent))
         .navigationTitle(AppCheckout.windowTitle(windowTitle))
         .navigationSubtitle(agent.flatMap { projectName(of: $0) } ?? "")
         .focusedSceneValue(\.poppedChat, chat)
@@ -234,7 +235,6 @@ struct AllProjectsWindow: View {
         }
         .onChange(of: projectFilter) { _, filter in storedFilter = filter?.stored ?? "" }
         .onChange(of: activeFilter) {
-            restoreMachineIfFilteredOut()
             connectorFolder = nil
             workflow = nil
         }
@@ -285,8 +285,6 @@ struct AllProjectsWindow: View {
             projectFilter = filter
         }
         model.openWindowState(windowState)
-        // Another project's link, while it was closed (#8763).
-        if let locked, let asked = model.projectWindowWork.removeValue(forKey: locked) { windowState.showWork(asked) }
         model.keepWindowOpeners(openWindow)
         settleFilter()
         // Opened with no other window, it is what connects (#8733).
@@ -298,13 +296,6 @@ struct AllProjectsWindow: View {
     private func settleFilter() {
         guard locked == nil, model.firstListDrawn, let active = activeFilter, projectFilter != active else { return }
         projectFilter = active
-    }
-
-    /// A machine that the new filter leaves out goes back to the list.
-    private func restoreMachineIfFilteredOut() {
-        if let machine, !AllProjectsFilter.includes(machine, filter: activeFilter, in: model.allProjectGroups) {
-            self.machine = nil
-        }
     }
 
     private var windowTitle: String {
@@ -365,7 +356,7 @@ struct AllProjectsWindow: View {
         } else if pick == .allWorkflows {
             MainWindowWorkflowsPage(filter: activeFilter, find: $workflowFind, opened: $workflow) { pick = .session($0) }
         } else if pick == .allMachines {
-            MainWindowMachines(filter: activeFilter, find: $machineFind, machine: $machine)
+            MainWindowMachines(find: $machineFind, machine: $machine)
         } else if pick == .spending {
             MainWindowReportsPage(filter: activeFilter, tab: reportsTab)
         } else if pick == .allArtifacts {
@@ -482,13 +473,7 @@ struct AllProjectsWindow: View {
             }
             .paperToolbarBackground()
         }
-        if let agent, chat != nil {
-            ToolbarItemGroup {
-                PinButton(agent: agent)
-                RenameButton(agent: agent, place: .ownWindow)
-                ArchiveButton(agent: agent)
-            }
-            .paperToolbarBackground()
+        if agent != nil, chat != nil {
             ToolbarItem { SidebarToggle() }
                 .visibilityPriority(.high)
                 .paperToolbarBackground()
@@ -672,7 +657,7 @@ private struct AllProjectsSidebarList: View {
             // Work's lists are its sub-entries (#10012, #10399); a click on Work folds it (#10521).
             pageRow(MainWindowWork.title, icon: "list.number", tag: nil,
                     subEntries: MainWindowWork.tabs.map { SidebarSubEntry(id: $0.rawValue, title: MainWindowWork.tabTitle($0)) },
-                    shown: { pick == .work(WorkList.Kind(rawValue: $0.id) ?? .next) }) { entry in
+                    shown: { pick == .work(WorkList.Kind(rawValue: $0.id) ?? .issue) }) { entry in
                 if let kind = WorkList.Kind(rawValue: entry.id) { pick = .work(kind) }
             }
             // Every project's connectors on the list page pattern (#10014); no sub-entries (#10400).

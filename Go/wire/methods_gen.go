@@ -736,7 +736,6 @@ var CallMachineOfferSecret = Method[AgentSecretOffer, Empty]{"machine/offerSecre
 var CallMachineOrgRouteCheck = Method[OrgRouteRequest, OrgRouteCheck]{"machine/orgRouteCheck"}
 var CallMachineOrgRoutesAgain = Method[Empty, Empty]{"machine/orgRoutesAgain"}
 var CallMachineOrgRoutesApplied = Method[OrgRoutesApplied, Empty]{"machine/orgRoutesApplied"}
-var CallMachinePairWebPage = Method[Empty, WebPagePairing]{"machine/pairWebPage"}
 var CallMachinePolicyApplied = Method[PolicyApplied, Empty]{"machine/policyApplied"}
 var CallMachineSecretClients = Method[Empty, SealRecipients]{"machine/secretClients"}
 var CallMachineSecretKey = Method[Empty, SecretReleaseKey]{"machine/secretKey"}

@@ -134,3 +134,107 @@ func reason(err error) string {
 	}
 	return ""
 }
+
+// A codespaces-api provider connects with the GitHub App's device flow (#9739): the start
+// gives the code to type, a finish before it is typed answers pending and keeps the state,
+// and the provider is added with the login and not_installed until a list finds the App
+// installed.
+func TestACodespacesDeviceFlowWaitsForItsCode(t *testing.T) {
+	h := newHarness(t)
+	h.carry()
+	finishes, installed := 0, false
+	var asked []wire.ProviderOAuthCarry
+	h.router.asking = func(host, method string, params json.RawMessage) json.RawMessage {
+		if method != wire.CallProvidersOauth.Name {
+			return rawOf(wire.ProviderCarried{})
+		}
+		var ask wire.ProviderOAuthCarry
+		must(t, json.Unmarshal(params, &ask))
+		asked = append(asked, ask)
+		switch ask.Op {
+		case "start":
+			address, state, userCode, interval := "https://github.com/login/device", "d1", "WDJB-MJHT", int64(5)
+			return rawOf(wire.ProviderCarried{Result: rawOf(wire.ProviderOAuthCarried{URL: &address, State: &state,
+				UserCode: &userCode, Interval: &interval})})
+		case "finish":
+			finishes++
+			if finishes == 1 {
+				words, code := "Type the code on GitHub, then come back.", "pending"
+				return rawOf(wire.ProviderCarried{Error: &words, Code: &code})
+			}
+			login, no := "agentloops-dev-agent", false
+			return rawOf(wire.ProviderCarried{Result: rawOf(wire.ProviderOAuthCarried{Account: &login, Installed: &no,
+				SecretNames: []string{"GITHUB_TOKEN", "GITHUB_OAUTH_REFRESH_TOKEN"}})})
+		case "check":
+			return rawOf(wire.ProviderCarried{Result: rawOf(wire.ProviderOAuthCarried{Installed: &installed})})
+		}
+		return rawOf(wire.ProviderCarried{})
+	}
+	out := h.must(MethodProvidersOAuthStart, map[string]any{"preset": "codespaces-api", "flow": "device"})
+	started := out.(wire.ProviderOAuthStarted)
+	if started.State != "d1" || started.URL != "https://github.com/login/device" || deref(started.UserCode) != "WDJB-MJHT" ||
+		started.ExpiresAt == nil || started.Interval == nil || *started.Interval != 5 {
+		t.Fatalf("%+v", started)
+	}
+	if _, err := h.call(MethodProvidersOAuthFinish, map[string]any{"state": "d1"}); reason(err) != "pending" {
+		t.Fatalf("first finish: %v", err)
+	}
+	if len(h.providers.Summaries()) != 0 {
+		t.Fatal("a pending finish added a provider")
+	}
+	out = h.must(MethodProvidersOAuthFinish, map[string]any{"state": "d1"})
+	summary := out.(ProviderSummary)
+	if summary.Name != "GitHub" || deref(summary.Preset) != "codespaces-api" || summary.Credential == nil ||
+		summary.Credential.Method != CredentialOAuth || deref(summary.Credential.Account) != "agentloops-dev-agent" ||
+		summary.Credential.State != StateNotInstalled || !summary.Secrets["GITHUB_OAUTH_REFRESH_TOKEN"] {
+		t.Fatalf("%+v %+v", summary, summary.Credential)
+	}
+	for _, a := range asked {
+		if a.Op == "finish" && (a.Wait == nil || *a.Wait <= 0 || a.Code != nil) {
+			t.Fatalf("the finish asked %+v", a)
+		}
+	}
+	// A list checks the installation again while there is none.
+	h.providers.Refresh(string(summary.ID))
+	if c := summaryOf(t, h, string(summary.ID)).Credential; c == nil || c.State != StateNotInstalled {
+		t.Fatalf("before the install: %+v", c)
+	}
+	installed = true
+	h.providers.Refresh(string(summary.ID))
+	if c := summaryOf(t, h, string(summary.ID)).Credential; c == nil || c.State != StateConnected {
+		t.Fatalf("after the install: %+v", c)
+	}
+	checks := 0
+	for _, a := range asked {
+		if a.Op == "check" {
+			checks++
+		}
+	}
+	h.providers.Refresh(string(summary.ID))
+	for _, a := range asked {
+		if a.Op == "check" {
+			checks--
+		}
+	}
+	if checks != 0 {
+		t.Fatal("a connected provider's list checked the installation")
+	}
+}
+
+// A carrier too old for the device flow is said before any code is asked for (#9739).
+func TestACodespacesDeviceFlowNeedsANewCarrier(t *testing.T) {
+	h := newHarness(t)
+	h.carry()
+	if h.router.lacks == nil {
+		h.router.lacks = map[string]bool{}
+	}
+	h.router.lacks[carrier+" "+wire.CapProvidersCarry16] = true
+	if _, err := h.call(MethodProvidersOAuthStart, map[string]any{"preset": "codespaces-api"}); err == nil ||
+		!strings.Contains(err.Error(), "update Dragon Rider") {
+		t.Fatalf("%v", err)
+	}
+	if _, err := h.call(MethodProvidersOAuthStart, map[string]any{"preset": "digitalocean-api", "flow": "device"}); err == nil {
+		t.Fatal("DigitalOcean started a device flow")
+	}
+}
+

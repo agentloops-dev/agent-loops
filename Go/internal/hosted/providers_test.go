@@ -197,7 +197,7 @@ func signUpOnAnInvite(t *testing.T, u *signUps, st store.Store, admin Admin, pro
 	default:
 		res = b.signInWith("good", invite)
 	}
-	if !strings.Contains(res.Header.Get("Location"), "/#code=") {
+	if res.Header.Get("Location") != "/account" {
 		t.Fatalf("%s: %d %s %s", provider, res.StatusCode, res.Header.Get("Location"), b.last)
 	}
 	acc, _ := u.s.accounts.bySignIn(context.Background(), &SignIn{Provider: provider, Subject: subject})
@@ -236,7 +236,7 @@ func signInToTheCopyWith(t *testing.T, u *signUps, provider, subject string, acc
 			return provider, u.gitHubApp.Token(42, "ana"), nil
 		}, func(wire.SignInWaiting) {
 			// A GitHub sign-in is known, and waits for Approve on another of the person's
-			// clients (#995 R3): this browser's, once it pairs.
+			// clients (#995 R3): the Mac, once it signs in.
 			waited = true
 			cancel()
 		})
@@ -305,11 +305,11 @@ func TestOpenSignUpNeedsAVerifiedEmail(t *testing.T) {
 	u.google.SignInAs(signintest.Claims{"sub": "333444", "email": "Sam@Example.com", "email_verified": true})
 	for _, provider := range []string{signin.Apple, signin.Google} {
 		b := u.newBrowser()
-		if res := u.signUpWith(t, b, provider, ""); !strings.Contains(res.Header.Get("Location"), "/#code=") {
+		if res := u.signUpWith(t, b, provider, ""); res.Header.Get("Location") != "/account" {
 			t.Fatalf("%s: %s %s", provider, res.Header.Get("Location"), b.last)
 		}
 	}
-	if res := u.newBrowser().signIn("u.10.lee.400"); !strings.Contains(res.Header.Get("Location"), "/#code=") {
+	if res := u.newBrowser().signIn("u.10.lee.400"); res.Header.Get("Location") != "/account" {
 		t.Fatal(res.Header.Get("Location"))
 	}
 	// Nowhere in the store is an address: only its mark.
@@ -326,7 +326,7 @@ func TestOpenSignUpNeedsAVerifiedEmail(t *testing.T) {
 	link, _ := admin.Invite(ctx, 0)
 	u.apple.SignInAs(signintest.Claims{"sub": "000999.bbb.111"})
 	b := u.newBrowser()
-	if res := u.signUpWith(t, b, signin.Apple, strings.TrimPrefix(link, "https://"+domain+"/?invite=")); !strings.Contains(res.Header.Get("Location"), "/#code=") {
+	if res := u.signUpWith(t, b, signin.Apple, strings.TrimPrefix(link, "https://"+domain+"/?invite=")); res.Header.Get("Location") != "/account" {
 		t.Fatal(res.Header.Get("Location"), b.last)
 	}
 }
@@ -338,7 +338,7 @@ func TestOneAccountPerEmail(t *testing.T) {
 	ctx := context.Background()
 	u := startSignUps(t, st, SignUpOpen)
 	u.google.SignInAs(signintest.Claims{"sub": "333444", "email": "Sam@Example.com", "email_verified": true})
-	if res := u.signUpWith(t, u.newBrowser(), signin.Google, ""); !strings.Contains(res.Header.Get("Location"), "/#code=") {
+	if res := u.signUpWith(t, u.newBrowser(), signin.Google, ""); res.Header.Get("Location") != "/account" {
 		t.Fatal(res.Header.Get("Location"))
 	}
 	b := u.newBrowser()
@@ -366,8 +366,11 @@ func TestOneAccountPerEmail(t *testing.T) {
 	if o, _ := st.Get(ctx, emailKey(acc.EmailMark)); o != nil {
 		t.Fatal("the email's link is kept")
 	}
-	if res := u.newBrowser().signIn("u.50.sam.400.sam@example.com"); !strings.Contains(res.Header.Get("Location"), "/#code=") {
+	if res := u.newBrowser().signIn("u.50.sam.400.sam@example.com"); res.Header.Get("Location") != "/account" {
 		t.Fatal(res.Header.Get("Location"))
+	}
+	if n, _ := u.s.accounts.count(ctx); n != 1 {
+		t.Fatalf("the email did not sign up again: %d accounts", n)
 	}
 }
 
@@ -378,7 +381,7 @@ func TestBlocksByEmail(t *testing.T) {
 	ctx := context.Background()
 	u := startSignUps(t, st, SignUpOpen)
 	u.google.SignInAs(signintest.Claims{"sub": "333444", "email": "spam@example.com", "email_verified": true})
-	if res := u.signUpWith(t, u.newBrowser(), signin.Google, ""); !strings.Contains(res.Header.Get("Location"), "/#code=") {
+	if res := u.signUpWith(t, u.newBrowser(), signin.Google, ""); res.Header.Get("Location") != "/account" {
 		t.Fatal(res.Header.Get("Location"))
 	}
 	admin := Admin{Store: st, Domain: domain, Keeper: testKeeper}
@@ -412,7 +415,7 @@ func TestBlocksByEmail(t *testing.T) {
 	if err := admin.Unblock(ctx, "other@example.com"); err != nil {
 		t.Fatal(err)
 	}
-	if res := u.signUpWith(t, u.newBrowser(), signin.Apple, ""); !strings.Contains(res.Header.Get("Location"), "/#code=") {
+	if res := u.signUpWith(t, u.newBrowser(), signin.Apple, ""); res.Header.Get("Location") != "/account" {
 		t.Fatal(res.Header.Get("Location"))
 	}
 }
@@ -524,7 +527,7 @@ func TestTurnstileOnTheSignUpPage(t *testing.T) {
 		t.Fatal(res.StatusCode, res.Header.Get("Location"))
 	}
 	back, _ := b.get("https://" + domain + "/signin/callback?" + url.Values{"code": {"good"}, "state": {to.Query().Get("state")}}.Encode())
-	if !strings.Contains(back.Header.Get("Location"), "/#code=") {
+	if back.Header.Get("Location") != "/account" {
 		t.Fatal(back.Header.Get("Location"), b.last)
 	}
 

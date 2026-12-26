@@ -33,7 +33,7 @@ The repository's `deploy/` folder runs a bucket (MinIO), three copies and Caddy 
 them, on one machine with Docker.
 
 1. Nothing to build first: `docker compose … --build` below builds the control plane's
-   image from `Go/` and `Web/`.
+   image from `Go/`.
 
 2. Make the secrets: the control plane's key, and a certificate for Caddy with its pin.
 

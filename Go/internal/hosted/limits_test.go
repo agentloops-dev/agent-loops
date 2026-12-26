@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -324,8 +323,8 @@ func TestARunningCopyHoldsToItsPlan(t *testing.T) {
 func TestConnectionsHoldToThePlan(t *testing.T) {
 	s, browserFor := startWith(t, Config{Store: store.NewMemory(), SignUp: SignUpOpen})
 	b := browserFor()
-	to, _ := url.Parse(b.signIn("good").Header.Get("Location"))
-	id := strings.TrimSuffix(to.Host, "."+domain)
+	id := signedUp(t, b)
+	host := id + "." + domain
 	s.mu.Lock()
 	c := s.copies[id]
 	s.mu.Unlock()
@@ -334,7 +333,7 @@ func TestConnectionsHoldToThePlan(t *testing.T) {
 	c.limits.setPlan(&p)
 	connect := func() *http.Response {
 		t.Helper()
-		req, _ := http.NewRequest(http.MethodGet, "https://"+to.Host+"/v1/connect", nil)
+		req, _ := http.NewRequest(http.MethodGet, "https://"+host+"/v1/connect", nil)
 		for k, v := range map[string]string{"Connection": "Upgrade", "Upgrade": "websocket", "Sec-WebSocket-Version": "13",
 			"Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ=="} {
 			req.Header.Set(k, v)
@@ -361,7 +360,7 @@ func TestConnectionsHoldToThePlan(t *testing.T) {
 		t.Fatal(res.StatusCode, res.Header.Get("Agents-Refusal"), buf.String())
 	}
 	// The clients read the refusal's words back from /readyz (#3146).
-	ready, err := b.client.Get("https://" + to.Host + "/readyz")
+	ready, err := b.client.Get("https://" + host + "/readyz")
 	if err != nil {
 		t.Fatal(err)
 	}

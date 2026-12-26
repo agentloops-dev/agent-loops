@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BASELINE = "design/usage-baseline.txt"
 COMPONENTS = "design/components.json"
 COMPONENT_BASELINE = "design/lint-baseline.json"
-PLACES = ("App/Sources", "Remote/Sources", "Shared/UI", "Web/src")
+PLACES = ("App/Sources", "Remote/Sources", "Shared/UI")
 NUMBER = r"[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)"
 SWIFT = {
     "radius": rf"(?:\bcornerRadius\s*:|\.cornerRadius\s*\()\s*{NUMBER}",

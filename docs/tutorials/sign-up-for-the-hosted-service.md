@@ -1,21 +1,22 @@
 ---
 diataxis: tutorial
-devices: [web]
-description: Sign up for the hosted service with GitHub, get a control plane of your own, open it in a second browser, and delete the account.
+devices: [web, mac]
+description: Sign up for the hosted service with GitHub, get a control plane of your own, connect the Mac app to it, and delete the account.
 ---
 
 # Sign up for the hosted service
 
 In this tutorial you sign up for the hosted service with your GitHub account. You get a
-control plane of your own, and the browser you signed up in connects to it. Then you use
-the account page to open the same control plane in a second browser. At the end you learn
-how to delete the account. It takes about five minutes.
+control plane of your own, and the account page shows its address. Then you sign in from
+Dragon Rider on your Mac with the same account. At the end you learn how to delete the
+account. It takes about five minutes.
 
-The hosted service is the shortest way in. You need only a browser: you type no command
-and you hold no key. See [Direction](../explanation/direction.md) for why it exists.
+The hosted service is the shortest way in. You need only a browser and the Mac app: you
+type no command and you hold no key. See [Direction](../explanation/direction.md) for why
+it exists.
 
 **What you'll have at the end:** an account on the hosted service, a control plane at an
-address of its own, and two browsers paired with it.
+address of its own, and the Mac app connected to it.
 
 ## Before you start
 
@@ -25,7 +26,7 @@ address of its own, and two browsers paired with it.
 - The address of the hosted service, such as `agentloops.dev`. Whoever runs the service
   gives it to you. To run one yourself, see
   [Run the hosted service](../how-to/run-the-hosted-service.md).
-- Two browsers, for step 4. A second browser on the same computer is enough.
+- Dragon Rider on your Mac, for step 3.
 
 ## 1. Sign up with GitHub
 
@@ -42,59 +43,40 @@ address of its own, and two browsers paired with it.
    The service reads only your GitHub id and login, once. Then it forgets the GitHub token.
    See [Privacy](../privacy.md#the-hosted-service) for what it keeps.
 
-## 2. See your control plane connect
+## 2. See your account page
 
 The first time you sign in, the service makes your account and starts your control plane.
-Then it sends this browser to the control plane, at an address of its own, such as
-`k3v9x0qa7b.cp.agentloops.dev`. The first part, ten letters and digits, is your account's
-name. It is random, so it says nothing about who you are.
+Then it sends this browser to **Your account**. A sign-in lasts 30 days in this browser.
 
-The address carries a pairing code, and the page pairs itself with it. You type nothing.
-The page removes the code from the address before anything else reads it, so Back and the
-browser's history do not keep it.
+Read what the page shows:
 
-The code works once, for five minutes. If the page asks you to **Connect this browser to
-your agents**, the code was used or too old: go to step 3 and click **Open in This
-Browser**.
+- **Signed in with GitHub as** your GitHub login.
+- **Your control plane is at** its address, such as `k3v9x0qa7b.cp.agentloops.dev`. The
+  first part, ten letters and digits, is your account's name. It is random, so it says
+  nothing about who you are.
+- **Sign Out**.
+- **Delete Account**, at the bottom.
 
-## 3. Open the account page
-
-1. Open the address of the hosted service again, in the same browser.
-
-   You are still signed in, so you go straight to **Your account**. A sign-in lasts 30
-   days in this browser.
-2. Read what the page shows:
-   - **Signed in with GitHub as** your GitHub login.
-   - **Your control plane is at** its address. Each browser, Mac and phone you use pairs
-     with it once.
-   - **Open in This Browser** and **Sign Out**.
-   - **Delete Account**, at the bottom.
+The control plane has no web page of its own. You use it from the Mac app, and from a phone
+that pairs from the Mac.
 
 Your control plane stops when nothing has used it for 15 minutes, and starts again at the
-next request. This keeps the service small. A machine or a browser that stays connected
-keeps it running. So the first page after a quiet time can take a moment longer.
+next request. This keeps the service small. A machine or a client that stays connected
+keeps it running. So the first request after a quiet time can take a moment longer.
 
-## 4. Open your control plane in a second browser
+## 3. Connect the Mac app
 
-A browser pairs only once, and only with a code. The account page gives a new code to each
-browser that signs in, so you do not copy a code from one browser to the other.
+1. Open Dragon Rider on your Mac.
+2. Choose **Settings ▸ Control plane ▸ Connect to Another…**.
+3. Click **Sign In to agentloops.dev**, and sign in with the same GitHub account.
 
-1. In the second browser, open the address of the hosted service.
-2. Click **Sign Up with GitHub**. You signed up before, so the same button signs you in:
-   "Signed up before? The same button signs you in." You go to **Your account**.
-3. Click **Open in This Browser**.
+   The service sends a code back to the app. You type nothing. The app pairs with your control plane, and this Mac joins it
+   as a machine.
 
-   The service makes a new pairing code and sends this browser to your control plane with
-   it. The page pairs itself, as in step 2.
+To use your agents from a phone, pair the phone from the Mac. See
+[Connect a window or phone](../how-to/connect-a-window-or-phone.md).
 
-If the account page says **Your control plane could not start just now. Try Open in This
-Browser again in a moment.**, wait a moment and click **Open in This Browser** again.
-
-Each browser keeps a key of its own, which can't be copied out of it. If you clear the
-site's data, or close a private window, the browser loses its key. Click **Open in This
-Browser** again to pair it again.
-
-## 5. Delete the account
+## 4. Delete the account
 
 Do this step only when you want to stop using the service. You cannot undo it.
 
@@ -109,7 +91,7 @@ that one wrong click deletes nothing.
 3. Click **Delete Account**.
 
    The page says **Your account and its control plane are deleted.** You are signed out.
-   Every paired browser loses its control plane: the address no longer answers.
+   Every paired client loses its control plane: the address no longer answers.
 
 If you type a different name, the page tells you to type the account's name, and shows the
 name. It deletes nothing. If the page says **Not everything could be deleted. Delete the
@@ -120,17 +102,16 @@ new address.
 
 ## What you learned
 
-- **Sign Up with GitHub** makes the account and its control plane, and pairs the first
-  browser with nothing to type.
+- **Sign Up with GitHub** makes the account and its control plane.
 - The same button signs you in again, and **Your account** shows where your control plane
   is.
-- **Open in This Browser** pairs another browser, after it signs in.
+- The Mac app signs in with the same account and connects with nothing to type.
 - **Delete Account** deletes the control plane and all it keeps, but not your machines.
 
 ## Where next
 
-- [Use Dragon Rider in a browser](../how-to/use-agents-in-a-browser.md): what the web page can
-  do.
+- [Connect a window or phone](../how-to/connect-a-window-or-phone.md): pair another
+  client.
 - [The control plane](../explanation/control-plane.md): what your control plane does, and
   why every client is trusted alike.
 - [Run the hosted service](../how-to/run-the-hosted-service.md): for whoever runs the

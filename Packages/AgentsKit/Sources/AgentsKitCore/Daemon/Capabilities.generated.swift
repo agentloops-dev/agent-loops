@@ -160,7 +160,6 @@ public enum Capability {
     public static let hostUserSettings2 = "host.user-settings/2"
     public static let hostUserSettings3 = "host.user-settings/3"
     public static let hostUserSettings4 = "host.user-settings/4"
-    public static let hostWebPairing1 = "host.web-pairing/1"
     public static let hostWire1 = "host.wire/1"
     public static let hostsJoin1 = "hosts.join/1"
     public static let imageHosts1 = "image-hosts/1"
@@ -246,6 +245,8 @@ public enum Capability {
     public static let providersCarry12 = "providers.carry/12"
     public static let providersCarry13 = "providers.carry/13"
     public static let providersCarry14 = "providers.carry/14"
+    public static let providersCarry15 = "providers.carry/15"
+    public static let providersCarry16 = "providers.carry/16"
     public static let providersCarry2 = "providers.carry/2"
     public static let providersCarry3 = "providers.carry/3"
     public static let providersCarry4 = "providers.carry/4"
@@ -256,8 +257,10 @@ public enum Capability {
     public static let providersCarry9 = "providers.carry/9"
     public static let providersCoder1 = "providers.coder/1"
     public static let providersCoder2 = "providers.coder/2"
+    public static let providersCodespaces1 = "providers.codespaces/1"
     public static let providersGoogle1 = "providers.google/1"
     public static let providersGoogle2 = "providers.google/2"
+    public static let providersGoogle3 = "providers.google/3"
     public static let providersOauth1 = "providers.oauth/1"
     public static let providersOauth2 = "providers.oauth/2"
     public static let providersProjects1 = "providers.projects/1"
@@ -634,7 +637,7 @@ public enum Capability {
         "processes/list": "processes/1",
         "projects/leaderUserCall": "projects.user-connector-calls/1",
         "providers/aws": "providers.carry/11",
-        "providers/carry": "providers.carry/14",
+        "providers/carry": "providers.carry/15",
         "providers/forget": "providers.carry/1",
         "providers/keepSecrets": "providers.carry/1",
         "providers/oauth": "providers.carry/8",
@@ -972,7 +975,6 @@ public enum Capability {
         "machine/orgRouteCheck": "host.org-routes/2",
         "machine/orgRoutesAgain": "host.org-routes/2",
         "machine/orgRoutesApplied": "host.org-routes/2",
-        "machine/pairWebPage": "host.web-pairing/1",
         "machine/policyApplied": "host.policy/1",
         "machine/secretClients": "machine.agent-secrets/1",
         "machine/secretKey": "host.secret-release/1",
@@ -1551,6 +1553,8 @@ public enum Capability {
             "machines.setup-step-retry/1",
             "machine-images/1",
             "providers.projects/1",
+            "providers.codespaces/1",
+            "providers.google/3",
             "providers.google/2",
             "providers.google/1",
             "machine.setup-attempt/1",
@@ -1595,6 +1599,8 @@ public enum Capability {
             "providers.carry/3",
             "providers.carry/12",
             "providers.carry/13",
+            "providers.carry/16",
+            "providers.carry/15",
             "providers.carry/14",
             "providers.carry/4",
             "providers.carry/2",

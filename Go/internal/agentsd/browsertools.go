@@ -120,9 +120,6 @@ var browserTools = sync.OnceValues(func() ([]json.RawMessage, map[string]bool) {
 	// The app's own software passkey (#4085), the same.
 	names[passkeyName] = true
 	out = append(out, passkeyTool)
-	// The web page, paired (#4214), the same.
-	names[pairWebPageName] = true
-	out = append(out, pairWebPageTool)
 	// The hand-off to the person (#3529), the same.
 	names[handToPersonName] = true
 	out = append(out, handToPersonTool)
@@ -455,9 +452,6 @@ func (d *Daemon) browserCallTool(ctx context.Context, agent wire.UUID, name stri
 		return content, isError, said, true
 	case captureSecretName:
 		content, isError, said := d.captureSecret(ctx, drive, args)
-		return content, isError, said, true
-	case pairWebPageName:
-		content, isError, said := d.pairWebPage(ctx, drive)
 		return content, isError, said, true
 	case passkeyName:
 		return text(d.usePasskey(agent, args))

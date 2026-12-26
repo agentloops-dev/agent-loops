@@ -390,7 +390,8 @@ extension RemoteModel {
     /// session, or is not answering.
     func moveTargets(for agent: Agent) -> [MachineRef]? {
         guard agent.state != .archived, !isStale(agent), host(agent.host, has: Capability.sessionsMove1) else { return nil }
-        return machines.filter { $0 != agent.host && !machineOffline($0) }
+        // A warm pool's machine is given only by a claim (#10625).
+        return machines.filter { $0 != agent.host && !machineOffline($0) && machineRow($0)?.warmPool == nil }
     }
 
     /// Moves `agent` to `machine`, into `folder` there, or the folder of its project there when

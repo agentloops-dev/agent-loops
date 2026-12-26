@@ -26,6 +26,9 @@ const (
 	StateAPIDisabled     = "api_disabled"
 	StatePermission      = "permission_denied"
 	StateBillingDisabled = "billing_disabled"
+	// StateNotInstalled is codespaces-api's (#9739): the GitHub App is authorized but not
+	// installed for the person. It is kept on the record, and a list checks it again.
+	StateNotInstalled = "not_installed"
 )
 
 // credentialStates are the states a list's failure code sets.
@@ -41,6 +44,12 @@ func (p *Providers) answerDiscover(params json.RawMessage, caller Caller) (any, 
 	var request wire.ProviderDiscover
 	if err := requireParams(params, &request, "ProviderDiscover", "preset"); err != nil {
 		return nil, err
+	}
+	if request.Provider != nil {
+		if request.Preset != GooglePreset {
+			return nil, invalid("Only a gcp-compute-api provider's projects and check can be read.")
+		}
+		return p.googleRead(&request, caller)
 	}
 	if request.Preset == GooglePreset {
 		return p.googleDiscover(&request, caller)
@@ -322,6 +331,9 @@ func summaryCredential(r *ProviderRecord, l *listed) *wire.ProviderCredential {
 	out := &wire.ProviderCredential{Method: c.Method, Account: optional(c.Account), State: StateConnected}
 	if c.Team != "" {
 		out.Team = &c.Team
+	}
+	if c.State == StateNotInstalled {
+		out.State = StateNotInstalled
 	}
 	if slices.Contains(credentialStates, l.code) {
 		out.State = l.code

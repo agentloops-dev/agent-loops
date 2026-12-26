@@ -115,4 +115,3 @@ then remove them.
 ## See also
 
 - [Sign in with Google, Apple or GitHub](sign-in-with-google-apple-or-github.md)
-- [Console](../reference/console.md)

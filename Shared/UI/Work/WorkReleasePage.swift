@@ -20,9 +20,6 @@ struct WorkReleasePage: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.openWorkWindow) private var openWorkWindow
     /// Opens a place on the web page; the Mac window sets it while it can open the page (#5180).
-    @Environment(\.openWebPlace) private var openWebPlace
-    @State private var trendsProblem: String?
-    @State private var deploysProblem: String?
 
     @State private var graph: DaemonAPI.LineageGraph?
     @State private var rollup: DaemonAPI.LineageCostRollup?
@@ -354,42 +351,9 @@ struct WorkReleasePage: View {
                         }
                     }
                 }
-                trendsLink
             }
         }
-        deployedSection
         lineageSection
-    }
-
-    /// **Build trends ↗** under the stages (#5180): the web page's Builds at the release's CI run,
-    /// when this Mac can open the page. A Web + Mac link (#4937): the Remote sets no `openWebPlace`.
-    @ViewBuilder
-    private var trendsLink: some View {
-        let runs = graph?.links.filter { $0.rel == "builds" && $0.to == node && $0.from.kind == "ci-run" }.map(\.from) ?? []
-        if let openWebPlace, let run = BuildTrendsLink.run(in: runs), let place = BuildTrendsLink.place(run: run) {
-            Button("\(BuildTrendsLink.title) ↗") {
-                Task { trendsProblem = await openWebPlace.run(place) }
-            }
-            .linkStyle()
-            .help(BuildTrendsLink.help(kind: "release"))
-            .heldProblem(BuildTrendsLink.cannotOpen, problem: { trendsProblem }, dismiss: { trendsProblem = nil })
-        }
-    }
-
-    /// **Deployed ↗** (#5243): where the release is live, on the web page's same page. A Web + Mac link
-    /// (#4937, Lead role, #5290): the Remote sets no `openWebPlace`, so it has no section.
-    @ViewBuilder
-    private var deployedSection: some View {
-        if let openWebPlace, let place = DeploysLink.place(kind: "release", ref: node.ref) {
-            WorkSideSection(title: DeploysLink.title(kind: "release")) {
-                Button("\(DeploysLink.title(kind: "release")) ↗") {
-                    Task { deploysProblem = await openWebPlace.run(place) }
-                }
-                .linkStyle()
-                .help(DeploysLink.help(kind: "release"))
-                .heldProblem(DeploysLink.cannotOpen, problem: { deploysProblem }, dismiss: { deploysProblem = nil })
-            }
-        }
     }
 
     /// The cost, the sessions and how many run, the lead time (`lineage/figures`, #4427), the

@@ -275,6 +275,9 @@ public extension DaemonAPI {
         /// A guided AWS EC2 connection (#9950): the account, role, region, tag and state. Nil for
         /// any other provider, and for an aws-ec2-api provider added by hand.
         public var aws: ProviderAWS?
+        /// How it is connected (#9932): a Google Compute Engine provider's method, account and
+        /// state. Nil from an older control plane, and for a provider with no such record.
+        public var credential: ProviderCredential?
 
         public init(id: ProviderID, name: String, kind: String, secrets: [String: Bool] = [:],
                     capabilities: [String] = [], contract: Int = 1, preset: String? = nil,
@@ -440,10 +443,13 @@ public extension DaemonAPI {
         public var create: Bool?
         /// gcp-compute-api (#9935): the new provider's project and zone.
         public var commands: JSONValue?
+        /// `device` (#9739): the device flow, with no hand-back page; codespaces-api's only flow.
+        public var flow: String?
         public init(preset: String, machine: MachineRef? = nil, id: ProviderID? = nil, origin: String? = nil,
                     deployment: String? = nil, clientId: String? = nil, clientSecret: String? = nil, create: Bool? = nil,
-                    commands: JSONValue? = nil) {
+                    commands: JSONValue? = nil, flow: String? = nil) {
             self.commands = commands
+            self.flow = flow
             self.deployment = deployment
             self.clientId = clientId
             self.clientSecret = clientSecret
@@ -461,7 +467,16 @@ public extension DaemonAPI {
         public var state: String
         public var machine: MachineRef
         public var machineName: String?
-        public init(url: String, state: String, machine: MachineRef, machineName: String? = nil) {
+        /// A device flow (#9739): the code the person types at `url`, until `expiresAt`, and
+        /// the seconds between providers/oauthFinish calls that answer pending.
+        public var userCode: String?
+        public var expiresAt: Date?
+        public var interval: Int?
+        public init(url: String, state: String, machine: MachineRef, machineName: String? = nil,
+                    userCode: String? = nil, expiresAt: Date? = nil, interval: Int? = nil) {
+            self.userCode = userCode
+            self.expiresAt = expiresAt
+            self.interval = interval
             self.url = url
             self.state = state
             self.machine = machine

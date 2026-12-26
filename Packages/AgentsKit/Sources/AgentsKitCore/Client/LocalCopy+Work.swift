@@ -14,7 +14,8 @@ extension LocalCopy {
         case item
         /// An epic's plan (`forge/plan`).
         case plan
-        /// Work ▸ Next (`forge/next`, #8211). The web page keeps it as the group `"next"`.
+        /// Work ▸ Next (`forge/next`, #8211), which went with Autopilot (#10647): no page keeps it now; kept so an
+        /// older build's entries stay capped and are cleared with the rest.
         case next
         /// Work ▸ Deploys (`deploys/targets`, the Mac's).
         case deploys

@@ -2,13 +2,13 @@
 
 The daemon (`agentsd`) and the control plane (`agents-control`), moved from Swift to Go
 (#1134; the Swift ones went in #1314). One module, so the two share the wire types and the
-control exchange. The Mac window, the Remote, `Shared/UI`, the web page and Agents Host
+control exchange. The Mac window, the Remote, `Shared/UI` and Agents Host
 stay as they are.
 
 | Path | What | Area |
 |---|---|---|
 | `wire/` | The wire types: `*_gen.go` made from `Packages/Wire/` by `scripts/wire.sh gen`, the meaning-types by hand | build |
-| `cmd/wiregen/` | Makes `wire/*_gen.go` and `Web/src/protocol/generated.ts` from `Packages/Wire/` | build |
+| `cmd/wiregen/` | Makes `wire/*_gen.go` and the Swift capability files from `Packages/Wire/` | build |
 | `internal/buildinfo/` | The version and the implementation (`go`) | build |
 | `cmd/agentsd/`, `internal/agentsd/` | The host daemon (#1136): `store/` is the root as the Swift host laid it out, `diskjson/` its encoding | hosts |
 | `cmd/agentsctl/` | A client of a control plane for walks without the screen; not shipped | hosts |

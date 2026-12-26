@@ -40,7 +40,6 @@ struct HostDiagnostics {
         lines.append("Scratch set-up: \(paths.scratch ? "yes" : "no")")
         section("Settings")
         lines.append("Role: \(settings.role)")
-        lines.append("Web remote: \(settings.servesWebRemote ? "on" : "off")")
         if let moved = settings.movedTo { lines.append("Moved to: \(moved)") }
         if let from = settings.returnedFrom { lines.append("Returned from: \(from)") }
         lines.append("Machine joined: \(services.hostJoined ? "yes" : "no")")
@@ -61,7 +60,7 @@ struct HostDiagnostics {
         }
 
         section("Listening")
-        for port in [paths.port, paths.webPort] {
+        for port in [paths.port] {
             lines.append("\(port): \(await Self.listening(port) ?? "nothing")")
         }
 

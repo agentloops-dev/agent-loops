@@ -5139,6 +5139,9 @@ type ControlMachine struct {
 	// How its set-up stands, while it sets itself up and after (#5355). Absent for a machine that was not set up by the control plane.
 	Setup *MachineSetup `json:"setup,omitzero"`
 
+	// The warm pool that holds this machine until a claim gives it to the person (#10625): its row says the pool and how the machine stands in it, never the claim's set-up steps (#7110). Absent for a machine no pool holds.
+	WarmPool *MachineWarmPool `json:"warmPool,omitzero"`
+
 	// What it does (#6609): agents, control or both. Absent from an older control plane, which means agents.
 	Roles []string `json:"roles,omitzero"`
 
@@ -12424,6 +12427,18 @@ type MachineVersions struct {
 	Deploys []Deploy `json:"deploys"`
 }
 
+// A warm pool's hold on a machine it made and has not given to anyone yet (#10625).
+type MachineWarmPool struct {
+	// The pool's id.
+	Pool string `json:"pool"`
+
+	// The pool's name.
+	Name string `json:"name"`
+
+	// making: the provider makes it; setting-up: it sets itself up for the pool; ready: a claim can take it; failed: its set-up failed.
+	State string `json:"state"`
+}
+
 // machines/watch (#10451): the machine lifecycle watcher's turn, once per look. It takes the person's watch, or renews it, and may keep the watcher's last look with it, at most 16 KiB. The control plane gives the watch to one machine of the person at a time, for 5 minutes from its last renewal. A machine that takes it over reads the last look. A release lets it go at once, as the daemon stops.
 type MachineWatch struct {
 	// The last look to keep, at most 16 KiB. Written only when this machine holds the watch; absent leaves what was kept.
@@ -16105,7 +16120,7 @@ type ProviderCarried struct {
 
 	Error *string `json:"error,omitzero"`
 
-	// Why it failed, for a client to say (#6072, W2b): denied (the person chose Deny), disconnected (the provider no longer takes the connection: it was removed there, or its refresh was refused), scope_missing (the person gave less than Agent Loops needs), account_inactive (the account can't make machines yet, such as no payment method), expired (the sign-in was not finished in time; start again), setup_script_changed (#7157: the person's root.sh is not the text a client of their lock approved for new machines, so the make stopped), needs_permission (#9829: Coder refused what a feature needs, or an admin must turn on OAuth or registration first), unreachable (#9829: the Coder deployment did not answer, or is not a Coder deployment), api_disabled (#9932: the Compute Engine API is off in the project), permission_denied (#9932: Google refused a call for the account's IAM roles), billing_disabled (#9932: the project has no billing account). For gcp-compute-api, disconnected is a refused credential and scope_missing is a token without the compute scope.
+	// Why it failed, for a client to say (#6072, W2b): denied (the person chose Deny), disconnected (the provider no longer takes the connection: it was removed there, or its refresh was refused), scope_missing (the person gave less than Agent Loops needs), account_inactive (the account can't make machines yet, such as no payment method), expired (the sign-in was not finished in time; start again), setup_script_changed (#7157: the person's root.sh is not the text a client of their lock approved for new machines, so the make stopped), needs_permission (#9829: Coder refused what a feature needs, or an admin must turn on OAuth or registration first), unreachable (#9829: the Coder deployment did not answer, or is not a Coder deployment), api_disabled (#9932: the Compute Engine API is off in the project), permission_denied (#9932: Google refused a call for the account's IAM roles), billing_disabled (#9932: the project has no billing account). For gcp-compute-api, disconnected is a refused credential and scope_missing is a token without the compute scope. pending (#9739): a device flow's code is not typed yet; ask again with the same state. not_installed (#9739): the person has not installed the Agent Loops Dev GitHub App on their account or an organization, so GitHub refuses repository calls.
 	Code *string `json:"code,omitzero"`
 }
 
@@ -16115,7 +16130,7 @@ type ProviderCarry struct {
 
 	Record JSONValue `json:"record"`
 
-	// The three group calls require providers.carry/5. image (#9619) requires providers.carry/7: one step of a tested machine image, its arguments in `options`. coder_options, coder_create and coder_lookup (#9830) require providers.carry/9: a guided Coder provider's choices, its one create, and its exact lookup, their arguments in `options`. coder_ready and coder_install (#9831) require providers.carry/10: start the workspace when it is stopped and wait for its agent, then check SSH and install over coder ssh. aws_instances, aws_status and aws_power (#9951) require providers.carry/12: a guided AWS EC2 provider's page of tagged instances, its linked instances read by their IDs, and one Start or Stop after a read and a dry run, their arguments in `options`. gcp_setup (#9934) requires providers.carry/14: a gcp-compute-api VM's set-up and its port 22 check, `options` {name, zone}.
+	// The three group calls require providers.carry/5. image (#9619) requires providers.carry/7: one step of a tested machine image, its arguments in `options`. coder_options, coder_create and coder_lookup (#9830) require providers.carry/9: a guided Coder provider's choices, its one create, and its exact lookup, their arguments in `options`. coder_ready and coder_install (#9831) require providers.carry/10: start the workspace when it is stopped and wait for its agent, then check SSH and install over coder ssh. aws_instances, aws_status and aws_power (#9951) require providers.carry/12: a guided AWS EC2 provider's page of tagged instances, its linked instances read by their IDs, and one Start or Stop after a read and a dry run, their arguments in `options`. gcp_setup (#9934) requires providers.carry/14: a gcp-compute-api VM's set-up and its port 22 check, `options` {name, zone}. gcp_projects and gcp_check (#10602) require providers.carry/15: a gcp-compute-api provider's page of projects, `options` {cursor}, and its project check.
 	Call string `json:"call"`
 
 	// The provider group ID for group_members and group_history.
@@ -16245,17 +16260,20 @@ type ProviderCreated struct {
 
 // How a provider is connected (#9932, specs/7796-gce-guided-setup §3.1): the method, whose account, and whether the connection still works. Never a secret: the machine that carries the provider keeps it, or (attached) there is none.
 type ProviderCredential struct {
-	// oauth: a sign-in at the provider (DigitalOcean's too). attached: the identity of the Compute Engine VM that carries it. federation: a workload identity federation credential configuration. serviceAccountKey: a service account's JSON key.
+	// oauth: a sign-in at the provider (DigitalOcean's too). attached: the identity of the Compute Engine VM that carries it. federation: a workload identity federation credential configuration. serviceAccountKey: a service account's JSON key. For codespaces-api (#9739), oauth is the Agent Loops Dev GitHub App's device flow; a pasted token and the gh CLI preset have no credential.
 	Method string `json:"method"`
 
-	// oauth: the account's email. attached and serviceAccountKey: the service account's email. Absent when it is not known, as for a key given before #9932.
+	// oauth: the account's email. attached and serviceAccountKey: the service account's email. Absent when it is not known, as for a key given before #9932. codespaces-api: the GitHub login.
 	Account *string `json:"account,omitzero"`
 
 	// oauth: the team the person chose on DigitalOcean's consent page.
 	Team *string `json:"team,omitzero"`
 
-	// From its last call. disconnected: the provider refused the credential (revoked, expired or deleted): connect again. scope_missing: the token can't use the API (for attached, the VM's access scopes leave out compute). api_disabled: the Compute Engine API is off in the project. permission_denied: the account's roles refuse the call. billing_disabled: the project has no billing account. Check Again after an admin's fix.
+	// From its last call. disconnected: the provider refused the credential (revoked, expired or deleted): connect again. scope_missing: the token can't use the API (for attached, the VM's access scopes leave out compute). api_disabled: the Compute Engine API is off in the project. permission_denied: the account's roles refuse the call. billing_disabled: the project has no billing account. Check Again after an admin's fix. not_installed (#9739, codespaces-api): the person authorized the GitHub App but has not installed it on their account or an organization: install it from the App's page on GitHub, then Check Again.
 	State string `json:"state"`
+
+	// scope_missing (#9739, codespaces-api): the GitHub App permissions GitHub said a call needs (X-Accepted-GitHub-Permissions), such as codespaces=write, which the installation's owner must approve.
+	PermissionsMissing []string `json:"permissionsMissing,omitzero"`
 
 	// When its state was last known: its last list, or when it was connected.
 	CheckedAt *Date `json:"checkedAt,omitzero"`
@@ -16272,6 +16290,15 @@ type ProviderDiscover struct {
 	Create *bool `json:"create,omitzero"`
 
 	Machine *MachineRef `json:"machine,omitzero"`
+
+	// gcp-compute-api with providers.google/3 (#10602): read this provider's Google Cloud projects or its project check on the machine that carries it, with `read`. machine and create are not used.
+	Provider *ProviderID `json:"provider,omitzero"`
+
+	// With provider (#10602): projects is one page of the active projects the connection can see (50 a page, at most 200); check is whether the provider's project can be used and, when it cannot, what an admin must do. Required with provider.
+	Read *string `json:"read,omitzero"`
+
+	// With read projects: the next page, as nextCursor gave it (at most 4 KiB); none for the first. It is bound to the person and the provider, and lasts 10 minutes.
+	Cursor *string `json:"cursor,omitzero"`
 }
 
 // providers/discover's result (#9829): the deployment's normalized address and version, and each way to connect it, in the order to offer them. For gcp-compute-api (#9932), deployment is the Compute Engine API's address.
@@ -16285,11 +16312,68 @@ type ProviderDiscovered struct {
 	Machine *MachineRef `json:"machine,omitzero"`
 
 	MachineName *string `json:"machineName,omitzero"`
+
+	// With a provider's read (#10602): that provider. methods is empty.
+	Provider *ProviderID `json:"provider,omitzero"`
+
+	// read projects: one page. An empty page is normal (a connection that sees none): the picker also takes a typed project ID.
+	Projects []ProviderGoogleProject `json:"projects,omitzero"`
+
+	// read projects: the next page's cursor; none on the last page, or past 200 projects.
+	NextCursor *string `json:"nextCursor,omitzero"`
+
+	// read projects: Google has more than the 200 projects listed; type the project's ID.
+	More *bool `json:"more,omitzero"`
+
+	// read check: the provider's project check.
+	Check *ProviderGoogleCheck `json:"check,omitzero"`
 }
 
 // providers/forget (#3398): the provider was removed; its machine ends its server and deletes its secrets.
 type ProviderForget struct {
 	Provider ProviderID `json:"provider"`
+}
+
+// A gcp-compute-api provider's project check (#9933, #10602; specs/7796-gce-guided-setup W-G3): two read calls on the carrier. Making a VM is proved at the first make (createProven false).
+type ProviderGoogleCheck struct {
+	Project string `json:"project"`
+
+	State string `json:"state"`
+
+	CreateProven bool `json:"createProven"`
+
+	// The Compute Engine API is on in the project.
+	ComputeOn *bool `json:"computeOn,omitzero"`
+
+	// The connection can list the project's VMs.
+	CanList *bool `json:"canList,omitzero"`
+
+	// The state in words for the person.
+	Reason *string `json:"reason,omitzero"`
+
+	// What the person or an admin does next.
+	Action *string `json:"action,omitzero"`
+
+	// The Google Cloud console page to open for the action.
+	Page *string `json:"page,omitzero"`
+
+	// A message for the person to copy to an admin.
+	Message *string `json:"message,omitzero"`
+
+	// permission_denied: the permission Google said is missing.
+	Permission *string `json:"permission,omitzero"`
+
+	// What Google said.
+	Said *string `json:"said,omitzero"`
+}
+
+// One Google Cloud project the connection can see (#10602): its ID, its name and its number.
+type ProviderGoogleProject struct {
+	ID string `json:"id"`
+
+	Name *string `json:"name,omitzero"`
+
+	Number *string `json:"number,omitzero"`
 }
 
 // providers/setGroup (#1761): the group whose users may use the provider. No group is the admins' alone.
@@ -16376,11 +16460,23 @@ type ProviderOAuthCarried struct {
 
 	// stage (#9829): the opaque ID of the credential kept for 10 minutes.
 	Staged *string `json:"staged,omitzero"`
+
+	// start of a device flow (#9739): the code the person types; url is where.
+	UserCode *string `json:"userCode,omitzero"`
+
+	// start of a device flow: when the code ends.
+	ExpiresAt *Date `json:"expiresAt,omitzero"`
+
+	// start of a device flow: GitHub's seconds between polls.
+	Interval *int64 `json:"interval,omitzero"`
+
+	// finish of codespaces-api (#9739): false when GET /user/installations has no installation of the App for this person, so no repository can have a codespace yet (not_installed).
+	Installed *bool `json:"installed,omitzero"`
 }
 
-// providers/oauth (#6072): the control plane asks the machine that will carry a provider to start an OAuth connection (make and keep the PKCE verifier, about 10 minutes, and give the address to open) or to finish it (spend the code with the verifier, and keep the tokens for `provider` in ~/.agents-secrets). The verifier and the tokens never leave that machine.
+// providers/oauth (#6072): the control plane asks the machine that will carry a provider to start an OAuth connection (make and keep the PKCE verifier, about 10 minutes, and give the address to open) or to finish it (spend the code with the verifier, and keep the tokens for `provider` in ~/.agents-secrets). The verifier and the tokens never leave that machine. For codespaces-api (#9739, providers.carry/16): start asks GitHub for a device code and keeps it here; finish waits up to `wait` seconds for the token, keeps it with its refresh token, then reads GET /user/installations.
 type ProviderOAuthCarry struct {
-	// discover and stage (#9829, providers.carry/8): read a Coder deployment's sign-in methods, or check a Coder token and keep it for 10 minutes under an opaque ID.
+	// discover and stage (#9829, providers.carry/8): read a Coder deployment's sign-in methods, or check a Coder token and keep it for 10 minutes under an opaque ID. check (#9739, providers.carry/16): for codespaces-api, whether the GitHub App is installed for the connected person now (installed in the result).
 	Op string `json:"op"`
 
 	// coder-api (#9829): the Coder deployment's address.
@@ -16411,9 +16507,12 @@ type ProviderOAuthCarry struct {
 
 	// finish: the provider's error from the callback, such as access_denied.
 	Error *string `json:"error,omitzero"`
+
+	// finish of a device flow: the most seconds to wait for the person before the answer is the code pending, with the device code kept.
+	Wait *int64 `json:"wait,omitzero"`
 }
 
-// providers/oauthFinish (#6072): what the hand-back page gave the client (the code and the state, or the provider's error). The machine that started it spends the code; the control plane then adds the provider (or, with the `id` of one it started for, connects it again) with no secret of its own.
+// providers/oauthFinish (#6072): what the hand-back page gave the client (the code and the state, or the provider's error). The machine that started it spends the code; the control plane then adds the provider (or, with the `id` of one it started for, connects it again) with no secret of its own. For a device flow (#9739) the client gives the state alone (and the name): the call waits up to about a minute for the person to type the code on GitHub, then fails with data.reason pending, and the client calls again with the same state until the code's expiresAt; denied and expired end it.
 type ProviderOAuthFinish struct {
 	State *string `json:"state,omitzero"`
 
@@ -16425,9 +16524,12 @@ type ProviderOAuthFinish struct {
 	Name *string `json:"name,omitzero"`
 }
 
-// providers/oauthStart (#6072): connect a provider with OAuth instead of a pasted token. `machine` carries it (the caller's first online one when none); `id` connects an existing provider again; `origin` is the web page's. coder-api (#9829) also needs `deployment`. With `clientId`, the OAuth app its admin registered (confidential: `clientSecret` goes on to that machine, which keeps it with the tokens; the control plane keeps none). With none, that machine registers a public client by the deployment's dynamic registration (PKCE only), which an admin must have turned on.
+// providers/oauthStart (#6072): connect a provider with OAuth instead of a pasted token. `machine` carries it (the caller's first online one when none); `id` connects an existing provider again; `origin` is the web page's. coder-api (#9829) also needs `deployment`. With `clientId`, the OAuth app its admin registered (confidential: `clientSecret` goes on to that machine, which keeps it with the tokens; the control plane keeps none). With none, that machine registers a public client by the deployment's dynamic registration (PKCE only), which an admin must have turned on. codespaces-api (#9739) connects with the Agent Loops Dev GitHub App's device flow (`flow` device, the only flow it has): the carrier asks GitHub for a code and keeps the device code; the client shows the code and opens GitHub.
 type ProviderOAuthStart struct {
 	Preset string `json:"preset"`
+
+	// device (#9739): the device flow (RFC 8628), with no hand-back page: the result has `userCode` and `url` is the page where the person types it. codespaces-api takes only device, and none means device for it.
+	Flow *string `json:"flow,omitzero"`
 
 	// gcp-compute-api (#9935): the new provider's preset config (project, zone, and label when not the default). The provider's own when id is given.
 	Commands JSONValue `json:"commands,omitzero"`
@@ -16451,7 +16553,7 @@ type ProviderOAuthStart struct {
 	Origin *string `json:"origin,omitzero"`
 }
 
-// providers/oauthStart's result: the provider's consent page to open (in ASWebAuthenticationSession, or a new window on the web), its state, and the machine that will keep the connection.
+// providers/oauthStart's result: the provider's consent page to open (in ASWebAuthenticationSession, or a new window on the web), its state, and the machine that will keep the connection. For a device flow (#9739): `url` is the page where the person types `userCode`, which the code is good for until `expiresAt`; the client then calls providers/oauthFinish with the state alone, again each time it answers pending.
 type ProviderOAuthStarted struct {
 	URL string `json:"url"`
 
@@ -16460,6 +16562,15 @@ type ProviderOAuthStarted struct {
 	Machine MachineRef `json:"machine"`
 
 	MachineName *string `json:"machineName,omitzero"`
+
+	// device: the code the person types on GitHub, such as WDJB-MJHT.
+	UserCode *string `json:"userCode,omitzero"`
+
+	// device: when the code ends; start again after it.
+	ExpiresAt *Date `json:"expiresAt,omitzero"`
+
+	// device: the seconds to wait between providers/oauthFinish calls that answer pending.
+	Interval *int64 `json:"interval,omitzero"`
 }
 
 // providers/options: the New Machine form, a JSON Schema, with what New Machine would make (#4634). With no `id`, the person's default provider.
@@ -18504,11 +18615,10 @@ type SecretOperation struct {
 	ID *string `json:"id,omitzero"`
 }
 
-// How a secret was read (#4156): fill (fill_secret), ci (set_ci_secret), mcp (an HTTP MCP server's header or url, through agentsd, #4120), env (given to a session at its start: its own secrets as variables, or an MCP server's ${NAME} from secrets.env) or command (agents-secret NAME, printed for a session's own command, #4178, or for a call with no session's grant that a person allowed, with the place terminal, #4179).
+// How a secret was read (#4156): fill (fill_secret), mcp (an HTTP MCP server's header or url, through agentsd, #4120), env (given to a session at its start: its own secrets as variables, or an MCP server's ${NAME} from secrets.env) or command (agents-secret NAME, printed for a session's own command, #4178, or for a call with no session's grant that a person allowed, with the place terminal, #4179).
 type SecretOperationUse string
 
 const SecretOperationUseFill SecretOperationUse = "fill"
-const SecretOperationUseCi SecretOperationUse = "ci"
 const SecretOperationUseMCP SecretOperationUse = "mcp"
 const SecretOperationUseEnv SecretOperationUse = "env"
 const SecretOperationUseCommand SecretOperationUse = "command"
@@ -18586,11 +18696,10 @@ type SecretTerminalValue struct {
 	Words *string `json:"words,omitzero"`
 }
 
-// What agentsd does with a secret with Ask before use (#4015): fill types it into a page (fill_secret), ci sends it to GitHub (set_ci_secret), mcp adds it to an HTTP MCP server's header or URL on each request agentsd sends the server for a session (#4120). terminal (#4179) prints a secret that does not ask to `agents-secret NAME` run with no session's grant, such as from a terminal: agentsd cannot tell that caller from an agent that dropped its grant. account (#4163) is not a secret's use: manage_accounts reads an account with Ask before use; the request names the account, and Always Approve turns its Ask before use off. browser and screen (#4264) are not a secret's use either: an agent's lease of the browser or the screen on a machine whose Browser or Desktop control is ask; name is the browser or the screen, place the machine, app the app drive_screen names, and Always Approve sets the setting to always. workflow and connector (#4538) are not a secret's use either: an agent asks to turn on a workflow of its folder that is the person's to turn on (manage_workflows enable), or to approve a server waiting in its folder's .agents/mcp.json (manage_connectors approve); name is the workflow's id or the server's name, place the folder's name, digest the server's entry as the agent saw it. Their answers are once (Approve: agentsd makes the change as the person) and deny. pairing (#6875) is not a secret's use either: loops with no pairing asks this Mac's agentsd for one (clients/pairTerminal); name is the terminal's name, place the command that asked, client and key the client id and lock key it will pair with. Its answers are once (Approve, only from Agent Loops on this Mac, with pairingCode) and deny.
+// What agentsd does with a secret with Ask before use (#4015): fill types it into a page (fill_secret), mcp adds it to an HTTP MCP server's header or URL on each request agentsd sends the server for a session (#4120). terminal (#4179) prints a secret that does not ask to `agents-secret NAME` run with no session's grant, such as from a terminal: agentsd cannot tell that caller from an agent that dropped its grant. account (#4163) is not a secret's use: manage_accounts reads an account with Ask before use; the request names the account, and Always Approve turns its Ask before use off. browser and screen (#4264) are not a secret's use either: an agent's lease of the browser or the screen on a machine whose Browser or Desktop control is ask; name is the browser or the screen, place the machine, app the app drive_screen names, and Always Approve sets the setting to always. workflow and connector (#4538) are not a secret's use either: an agent asks to turn on a workflow of its folder that is the person's to turn on (manage_workflows enable), or to approve a server waiting in its folder's .agents/mcp.json (manage_connectors approve); name is the workflow's id or the server's name, place the folder's name, digest the server's entry as the agent saw it. Their answers are once (Approve: agentsd makes the change as the person) and deny. pairing (#6875) is not a secret's use either: loops with no pairing asks this Mac's agentsd for one (clients/pairTerminal); name is the terminal's name, place the command that asked, client and key the client id and lock key it will pair with. Its answers are once (Approve, only from Agent Loops on this Mac, with pairingCode) and deny.
 type SecretUse string
 
 const SecretUseFill SecretUse = "fill"
-const SecretUseCi SecretUse = "ci"
 const SecretUseMCP SecretUse = "mcp"
 const SecretUseTerminal SecretUse = "terminal"
 const SecretUseAccount SecretUse = "account"
@@ -22214,11 +22323,6 @@ const WarmPoolStateEmpty WarmPoolState = "empty"
 
 type WarmPools struct {
 	Pools []WarmPool `json:"pools"`
-}
-
-// machine/pairWebPage (#4214): the web page's address with a one-time browser code after #code=, for the agent browser to open.
-type WebPagePairing struct {
-	URL string `json:"url"`
 }
 
 // clients/webPushKey (#1486): the control plane's VAPID public key, X9.63, base64url without padding, as pushManager.subscribe takes it. None when this control plane sends no Web Push.

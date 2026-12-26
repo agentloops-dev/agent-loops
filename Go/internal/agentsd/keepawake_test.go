@@ -161,3 +161,42 @@ func TestARenewalBetweenTheFireAndItsCallbackKeepsTheSession(t *testing.T) {
 		t.Fatal("the session still runs after its lease")
 	}
 }
+
+// A session made again after one ends takes the newest token the asks gave: a GitHub App
+// user token is refreshed every 8 hours (#9739).
+func TestAKeptAwakeSessionTakesTheRefreshedToken(t *testing.T) {
+	was, wasLease, wasRetry := keepAwakeSession, keepAwakeLease, keepAwakeRetry
+	t.Cleanup(func() { keepAwakeSession, keepAwakeLease, keepAwakeRetry = was, wasLease, wasRetry })
+	keepAwakeLease, keepAwakeRetry = time.Hour, time.Millisecond
+	var mu sync.Mutex
+	var tokens []string
+	ended := make(chan struct{})
+	keepAwakeSession = func(ctx context.Context, _, token string) error {
+		mu.Lock()
+		tokens = append(tokens, token)
+		first := len(tokens) == 1
+		mu.Unlock()
+		if first {
+			<-ended
+			return context.Canceled
+		}
+		<-ctx.Done()
+		return nil
+	}
+	a := &awake{}
+	a.keepAwake("cs", "agents-1", "ghu_old")
+	if !waitUntil(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(tokens) == 1 }) {
+		t.Fatal("no session")
+	}
+	a.keepAwake("cs", "agents-1", "ghu_new")
+	close(ended)
+	if !waitUntil(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(tokens) >= 2 }) {
+		t.Fatal("the session was not made again")
+	}
+	a.letSleep("agents-1")
+	mu.Lock()
+	defer mu.Unlock()
+	if !reflect.DeepEqual(tokens[:2], []string{"ghu_old", "ghu_new"}) {
+		t.Fatalf("tokens = %v", tokens)
+	}
+}

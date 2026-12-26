@@ -400,16 +400,11 @@ targets:
   AgentsHost:
     type: application
     supportedDestinations: [macOS]
-    # The web remote (071, #473) is not checked in: built here, before it is copied in.
-    # With no Node it is left empty and Agents Host builds without its web page.
     preBuildScripts:
       # Every window preference in WindowDefaults (#1029): a scratch copy shares the
       # bundle id, so a key in the standard domain lands in the person's window.
       - name: Check window defaults
         script: python3 "$SRCROOT/scripts/check-window-defaults.py"
-        basedOnDependencyAnalysis: false
-      - name: Build the web remote
-        script: sh "$SRCROOT/scripts/web.sh" dist
         basedOnDependencyAnalysis: false
       # The control plane (#1137) and this Mac's host (#1138), in Go: with no Docker or Go
       # the build fails, as Agents Host would carry neither (#1314).
@@ -596,11 +591,6 @@ targets:
       - path: design/fonts
         type: folder
         buildPhase: resources
-      # The web remote (071), as the script above left it. agents-control serves only what
-      # its MANIFEST lists, and nothing when there is none.
-      - path: Web/dist
-        type: folder
-        optional: true
     dependencies:
       - package: AgentsKit
         product: AgentsKitCore
@@ -671,8 +661,8 @@ targets:
         ENABLE_PREVIEWS: YES
         GENERATE_INFOPLIST_FILE: NO
         ENABLE_HARDENED_RUNTIME: YES
-        # The web remote's build reads Web/ and writes Web/dist, and the defaults check reads
-        # the sources, which a sandboxed script phase may not.
+        # The defaults check and the Go builds read the sources, which a sandboxed script
+        # phase may not.
         ENABLE_USER_SCRIPT_SANDBOXING: NO
       # The GitHub release (#669): Release signs it with Developer ID, outside the App Store.
       configs:

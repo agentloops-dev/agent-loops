@@ -21,7 +21,7 @@ public enum SettingsSearch {
     /// The other places with settings, which App Settings does not hold: one window has one
     /// project, so a project's and a folder's settings are on its window (#8585, section 7).
     public static let elsewhere = [
-        "Project Settings (⌥⌘,) on a project's window: its tools, sessions, Autopilot and policy.",
+        "Project Settings (⌥⌘,) on a project's window: its tools, sessions and policy.",
         "Folder Settings (⌃⌥⌘,), from a folder's ⋯ menu: its disk space, changes not committed and Move….",
     ]
 
