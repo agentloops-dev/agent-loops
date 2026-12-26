@@ -12,19 +12,10 @@ extension AppModel {
 
     var archivedFolders: [DaemonAPI.FolderSummary] { work.archivedFolders }
 
-    var selectedFolderSummary: DaemonAPI.FolderSummary? { work.folder(selectedFolderKey) }
-
     /// `key`'s project's folders, the one on this Mac first, in the sidebar's order (#8883). A
     /// view that reads it draws again only for a change in that project, not in every folder.
     func projectGroup(_ key: ProjectWindowKey) -> SidebarProjects.Group? {
         projectGroups.cell(key).group
-    }
-
-    /// `key`'s project's group as a window frames itself with it (#9062): set again only when
-    /// its folders, names or machines change, not for each line or start of a session, which
-    /// changes its folders' summaries. The views that draw those values read them themselves.
-    func projectShape(_ key: ProjectWindowKey) -> SidebarProjects.Group? {
-        projectGroups.shapeCell(key).group
     }
 
     /// Every live project's group, in the sidebar's order, grouped once for each change of the
@@ -77,20 +68,6 @@ extension AppModel {
         work.agents(in: key, group: group)
     }
 
-    /// A folder's newest `limit` archived sessions, for its Archived page when it opens
-    /// (#164): the window holds the live agents, and a page of archived ones per open
-    /// Archived page. Answers whether the host
-    /// did, so the page can tell an empty archive from a silent host (#664).
-    @discardableResult
-    func loadArchived(in key: FolderKey, limit: Int = archivedShown) async -> Bool {
-        let request = DaemonAPI.ListRequest(archivedOnly: true, folder: key.folder,
-                                            limit: limit, lean: true)
-        guard let listed = try? await client(for: key.host).call(DaemonAPI.Method.agentsList, request,
-                                                                  returning: [Agent].self) else { return false }
-        work.takeListed(listed.map { var agent = $0; agent.host = key.host; return agent })
-        return true
-    }
-
     /// The archived sessions of a folder that hold `words`, for the Archived Sessions page's
     /// filter (#4448), so one older than the page held is found too. Let go with the rest
     /// when the page closes.
@@ -103,13 +80,6 @@ extension AppModel {
                                                                   returning: [Agent].self) else { return false }
         work.takeListed(listed.map { var agent = $0; agent.host = key.host; return agent })
         return true
-    }
-
-    /// Let go of a folder's archived sessions when its Archived fold closes (#165),
-    /// keeping the one being read and any with a window of its own (#2744).
-    func letGoOfArchived(in key: FolderKey) {
-        let held = work.agents(in: key, group: .archived).map(\.id).filter { !isBeingRead($0) }
-        work.forget(held)
     }
 
     /// Whether a session is open, in the main window or a window of its own: a let-go
@@ -146,12 +116,6 @@ extension AppModel {
                                          has: { self.host($0, has: $1) },
                                          client: { self.client(for: $0) },
                                          page: { await self.search(request, on: $0, in: window) })
-    }
-
-    /// The window's search ends with it: its finds and the archived sessions it brought in go,
-    /// unless another window's search has them.
-    func endSessionSearch(in window: UUID) {
-        letGoOfSearched(sessionSearches.end(window, in: work))
     }
 
     private func letGoOfSearched(_ brought: Set<UUID>) {
