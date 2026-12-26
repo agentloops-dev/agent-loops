@@ -40,7 +40,8 @@ button.plain:hover { opacity: 1; }
 .strip-more-menu .ask-more-menu { top: calc(100% + 4px); bottom: auto; }
 .strip button.prominent { background: var(--paper-raised); color: var(--accent); border-color: var(--accent); font-weight: 650; box-shadow: var(--shadow-prominent-edge); }
 @media (max-width: 480px) { .strip { flex-wrap: wrap; } .strip-words { white-space: normal; } .strip-actions { width: 100%; justify-content: flex-end; } }
-.now-card { background: var(--paper-ground); border: 1px solid var(--paper-rule); border-radius: var(--radius-card); padding: 10px 14px;
+/* No rule round it: only a card that asks the person something has a border (#10516). */
+.now-card { background: var(--paper-ground); border-radius: var(--radius-card); padding: 10px 14px;
   display: flex; flex-direction: column; gap: 10px; font-size: var(--type-supporting); }
 .now-top { padding: 6px 16px; }
 .now-top .now-card { gap: 0; }

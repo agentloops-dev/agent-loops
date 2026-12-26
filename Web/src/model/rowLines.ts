@@ -125,8 +125,28 @@ export function leaseMark(agentID: string, snapshot: LeaseSnapshot | undefined,
     waitingNames: waiting.map((w) => w.short), waitingFull };
 }
 
+/**
+ * WaitStatus.timeLeft (#10516): how long is left on a wait, "1h30m", "2h", "20m", "under 1m";
+ * undefined with no deadline.
+ */
+export function waitTimeLeft(ms: number | undefined): string | undefined {
+  if (ms === undefined) return undefined;
+  const minutes = Math.ceil(Math.max(0, ms) / 60_000);
+  if (minutes < 1) return "under 1m";
+  if (minutes < 60) return `${minutes}m`;
+  return minutes % 60 === 0 ? `${minutes / 60}h` : `${Math.trunc(minutes / 60)}h${minutes % 60}m`;
+}
+
+/**
+ * WaitStatus.oneLine (#10516): the one-line wait card's words, "Waiting for “Fix login” to finish",
+ * and "Waiting until 15:30" for a time, which says the time itself.
+ */
+export function waitOneLine(what: string): string {
+  return what.startsWith("until ") ? `Waiting ${what}` : `Waiting for ${what}`;
+}
+
 /** WaitStatus.finishing: "“A” to finish", "“A” and “B” to finish". */
-function finishing(names: string[]): string {
+export function finishing(names: string[]): string {
   const quoted = names.map((n) => `“${n}”`);
   if (quoted.length === 1) return `${quoted[0]} to finish`;
   if (quoted.length === 2) return `${quoted[0]} and ${quoted[1]} to finish`;

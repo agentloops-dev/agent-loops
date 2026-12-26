@@ -132,9 +132,11 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
         .lineLimit(nil)
         .padding(size == .sidebar ? Paper.Space.m : 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // Flat: raised paper, no rule and no state edge; the tint is on the icon (#10465).
+        // Raised paper, no state edge; the tint is on the icon (#10465). A card that asks has a
+        // rule round it, and no other chat card has one (#10516).
         .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.floating))
         .clipShape(RoundedRectangle(cornerRadius: Paper.Radius.floating))
+        .overlay(asksInChat ? RoundedRectangle(cornerRadius: Paper.Radius.floating).strokeBorder(Paper.rule, lineWidth: 1) : nil)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
     }
@@ -167,6 +169,10 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
 
     private var compact: Bool { size == .sidebar }
 
+    /// Whether the card asks the person something they answer in it (#10516): an Ask, or any
+    /// card with buttons to press. In the chat only; the sidebar's cards are rows.
+    private var asksInChat: Bool { size != .sidebar && (kind == .ask || hasFoot) }
+
     /// The card on the sharpened look: `radius.card`, `raised`, no rule, no shadow and
     /// no edge (#10465). Compact in the sidebar (`space.m` inside, `supporting`
     /// title), full in the chat (`space.l`, `reading` title, at most `reading.width`).
@@ -195,9 +201,11 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
         .lineLimit(nil)
         .padding(inside)
         .frame(maxWidth: compact ? .infinity : Paper.Size.readingWidth, alignment: .leading)
-        // Flat (#10465): raised paper, no rule and no state edge; the kind's tint is on the icon.
+        // Raised paper, no state edge; the kind's tint is on the icon (#10465). A card that asks
+        // has a rule round it, and no other chat card has one (#10516).
         .background(Paper.raised, in: shape)
         .clipShape(shape)
+        .overlay(asksInChat ? shape.strokeBorder(Paper.rule, lineWidth: 1) : nil)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(voiceOverLabel)
         .accessibilityActions {

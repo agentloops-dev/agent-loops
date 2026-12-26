@@ -98,49 +98,15 @@ struct WaitCard: View {
         }
     }
 
-    /// The agent's own wait, as a part of the Now card (#5033): its head (the waiting mark of
-    /// #5022, what, how long), the bar to its deadline, its events (always, #6065),
-    /// and Carry On and End Wait. The Now card draws the well.
+    /// The agent's own wait, as a part of the Now card (#5033), on one line (#10516): the
+    /// waiting mark, what it waits for and how long is left. No bar, no events, no buttons: a
+    /// message ends the wait, as it does everywhere else.
     private var waitBody: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let eventWait, eventWait.isOpen, !isLineWait {
-                TimelineView(.periodic(from: .now, by: 20)) { context in
-                    eventContent(eventWait, now: context.date)
-                }
-            } else {
-                NowHead(title: status.line) {
-                    Image(icon: "clock").foregroundStyle(.secondary)
-                }
-            }
-            HStack(spacing: 10) {
-                Spacer()
-                if status.cancellable {
-                    Button(Self.endWait, role: .destructive) {
-                        #if os(iOS)
-                        confirmingEnd = true
-                        #else
-                        end()
-                        #endif
-                    }
-                    .buttonStyle(.paper)
-                    .help(Self.endWaitHelp)
-                    .disabled(busy || isDisabled)
-                    Button(lineResource.map(EventWait.lineCarryOnLabel) ?? Self.carryOn, action: carryOn)
-                        .buttonStyle(.paperProminent)
-                        .help(lineResource.map { "Leave the line for \($0.key) and carry on now, without it." }
-                            ?? Self.carryOnHelp)
-                        .disabled(busy || isDisabled)
-                }
-            }
-        }
-        .heldAlert("End this wait?", isPresented: $confirmingEnd) {
-            Button(Self.endWait, role: .destructive) { end() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Nothing will start the agent again for it. Carry On starts it now instead.")
+        TimelineView(.periodic(from: .now, by: 20)) { context in
+            WaitLine(what: status.what, left: eventWait?.deadline.map { $0.timeIntervalSince(context.date) },
+                     kind: eventWait.map { WaitKind.of($0) })
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .contain)
     }
 
     /// What a wait for the person asks of them (`EventWait.personLine`, #3147).
@@ -167,30 +133,6 @@ struct WaitCard: View {
         }
     }
 
-    @ViewBuilder
-    private func eventContent(_ wait: EventWait, now: Date) -> some View {
-        let total = wait.deadline.map { max(1, Int(ceil($0.timeIntervalSince(wait.since) / 60))) }
-        let elapsed = max(0, Int(now.timeIntervalSince(wait.since) / 60))
-        VStack(alignment: .leading, spacing: 9) {
-            // The waiting mark's beacon, breathing as it does everywhere else (#2657, #5022).
-            NowHead(title: wait.cardTitle, meta: WaitStatus.cardTime(elapsed: elapsed, total: total)) {
-                WaitingBeacon(size: 14, kind: WaitKind.of(wait))
-            }
-            if let deadline = wait.deadline {
-                NowBar(fraction: now.timeIntervalSince(wait.since) / deadline.timeIntervalSince(wait.since))
-            }
-            // Always, also when the Now card is closed: what it waits for is the card's point (#6065).
-            ForEach(lines) { line in
-                eventLine(line)
-                    .appText(.fine)
-                    .fixedSize(horizontal: false, vertical: true)
-                    // The events' own names, for whoever writes a wait or a workflow.
-                    .help(line.events.joined(separator: ", "))
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
     /// One of the card's event lines (#2747): "GitHub · PR merged (repo alexec/Agents)",
     /// the parenthesised arguments a link to the PR or issue they name, when they name
     /// one (#3077).
@@ -212,68 +154,43 @@ struct WaitCard: View {
     }
 }
 
-/// A wait on sessions (`wait_for_event` on `agent.ended`), drawn as the wait on
-/// events is (#2750): the same card at the foot of the chat, with what it waits on, its
-/// deadline, and one way to stop it. It was a strip under the chat's
-/// head with Carry on. Carry On carries the agent on now, as Carry On does on the wait on
-/// events (#3152). The web page's is `BlockWaitCard` in `Chat.tsx`.
+/// One line for a wait (#10516): the waiting mark, "Waiting for “Fix login” to finish" in bold
+/// and "for 1h30m" quiet. No border, bar, events or buttons; a message ends the wait.
+struct WaitLine: View {
+    let what: String
+    /// Seconds to the deadline; nil with none.
+    var left: TimeInterval?
+    var kind: WaitKind?
+
+    var body: some View {
+        let time = what.hasPrefix("until ") ? nil : WaitStatus.timeLeft(left)
+        HStack(alignment: .center, spacing: 8) {
+            WaitingBeacon(size: 14, kind: kind ?? .agents)
+                .frame(width: 18)
+                .accessibilityHidden(true)
+            Text("\(Text(WaitStatus.oneLine(what: what)).fontWeight(.semibold).foregroundStyle(Paper.ink))\(Text(time.map { " for \($0)" } ?? "").foregroundStyle(.secondary))")
+                .appText(.supporting)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A wait on sessions (`wait_for_event` on `agent.ended`): the same one line (#10516). The web
+/// page's is `BlockWaitCard` in `Chat.tsx`.
 struct BlockWaitCard: View {
     let block: Block
     /// When it began to wait: its report's time.
     let since: Date
-    /// `AgentsModel.blockLines`: any of or all of, one line a session, and its deadline.
-    let lines: [String]
-    let stop: () async -> Void
-    var help = "Stop waiting and carry on now"
-    var isDisabled = false
-
-    @State private var busy = false
-
-    @Environment(\.nowOpen) private var nowOpen
+    /// What it waits for, "“Fix login” to finish".
+    let what: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            TimelineView(.periodic(from: .now, by: 20)) { context in
-                content(now: context.date)
-            }
-            HStack(spacing: 10) {
-                Spacer()
-                Button(WaitCard.carryOn) {
-                    busy = true
-                    Task {
-                        await stop()
-                        busy = false
-                    }
-                }
-                .buttonStyle(.paperProminent)
-                .help(help)
-                .disabled(busy || isDisabled)
-            }
+        TimelineView(.periodic(from: .now, by: 20)) { context in
+            WaitLine(what: what, left: block.deadline.map { $0.timeIntervalSince(context.date) }, kind: .agents)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .contain)
-    }
-
-    @ViewBuilder
-    private func content(now: Date) -> some View {
-        let deadline = block.deadline
-        let total = deadline.map { max(1, Int(ceil($0.timeIntervalSince(since) / 60))) }
-        let elapsed = max(0, Int(now.timeIntervalSince(since) / 60))
-        VStack(alignment: .leading, spacing: 9) {
-            NowHead(title: block.cardTitle(), meta: WaitStatus.cardTime(elapsed: elapsed, total: total)) {
-                WaitingBeacon(size: 14, kind: .agents)
-            }
-            if let deadline, deadline > since {
-                NowBar(fraction: now.timeIntervalSince(since) / deadline.timeIntervalSince(since))
-            }
-            if nowOpen?.wrappedValue ?? true {
-                ForEach(lines, id: \.self) { line in
-                    Text(line)
-                        .appText(.fine)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
     }
 }

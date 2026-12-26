@@ -529,10 +529,8 @@ struct RemoteChatView: View {
         // lines under the chat's head, with Carry on in the toolbar.
         if let (report, block) = model.work.openBlock(agent) {
             cards.append(WaitingCard(id: "block:" + agent.id.uuidString, asks: false) {
-                BlockWaitCard(block: block, since: report.at, lines: model.blockLines(agent),
-                              stop: { await model.carryOn(agent.id) },
-                              help: AgentsModel.carryOnHelp(),
-                              isDisabled: model.isStale(agent))
+                BlockWaitCard(block: block, since: report.at,
+                              what: model.work.waitStatus(of: agent)?.what ?? "a session")
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             })
         }

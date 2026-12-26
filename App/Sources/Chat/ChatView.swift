@@ -581,10 +581,8 @@ struct ChatView: View {
         // a strip under the chat's head with Carry on.
         if let (report, block) = model.work.openBlock(agent) {
             cards.append(WaitingCard(id: "block:" + agent.id.uuidString, asks: false) {
-                BlockWaitCard(block: block, since: report.at, lines: model.blockLines(agent),
-                              stop: { await model.carryOn(agent.id) },
-                              help: AgentsModel.carryOnHelp(),
-                              isDisabled: selectedHostOffline)
+                BlockWaitCard(block: block, since: report.at,
+                              what: model.work.waitStatus(of: agent)?.what ?? "a session")
                     .help(selectedHostOffline ? offlineHelp : "")
             })
         }

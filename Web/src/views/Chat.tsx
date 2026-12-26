@@ -21,7 +21,7 @@ import { accountMoveReason, AccountMoveStrip } from "./AccountMove";
 import { continueStripApplies, ContinueStrip } from "./ContinueStrip";
 import { allowanceOutLine, continueButton, offersContinue, resetsAt, turnHoldsAllowance } from "../model/continueWhenBack";
 import { Strips } from "./Strip";
-import { NowBar, NowFoot, NowHead, NowTop, useNowOpen } from "./Now";
+import { NowFoot, NowHead, NowTop } from "./Now";
 import { nowBackground, nowWorking } from "../model/nowWords";
 import { freshFrames } from "../model/liveTile";
 import { Telling } from "./Telling";
@@ -32,7 +32,7 @@ import { branchFromPrompt, RenameInput, SessionButtons, SessionMenu } from "./Se
 import { Beacon } from "./SessionRow";
 import { drawable } from "../model/options";
 import { lastActivity, quietLine } from "../model/activity";
-import { cardTitle, carryOnHelp, carryOnPrompt, openBlock } from "../model/block";
+import { blockWaitNames, openBlock } from "../model/block";
 import { sentPrompts } from "../model/promptHistory";
 import { sessionPrompts } from "../model/sessionPrompts";
 import { PromptList } from "./chat/PromptList";
@@ -58,7 +58,7 @@ import { LiveTile } from "./LiveTile";
 import { showsThoughts, shownItems } from "../model/thoughts";
 import { hasTurnInFlight, promptPlaceholder, willQueue } from "../model/promptWords";
 import { carryOnStop } from "../model/carryOn";
-import { eventCarryOnPrompt, eventWaitCardTitle, eventWaitKind, eventWaitLine, eventWaitMinutes, eventWaitSummaryLines, eventWaitTime, leaseMark, lineCarryOnPrompt, lineResource, triggerURL } from "../model/rowLines";
+import { eventCarryOnPrompt, eventWaitCardTitle, eventWaitKind, eventWaitLine, eventWaitMark, eventWaitMinutes, eventWaitSummaryLines, eventWaitTime, finishing, isTimeWait, leaseMark, lineCarryOnPrompt, lineResource, triggerURL, waitOneLine, waitTimeLeft } from "../model/rowLines";
 import { continueChoices, sessionRuntimeName } from "../model/runtimes";
 import { GuardedChangeCard } from "./GuardedChange";
 import { Capability } from "../protocol/capabilities.generated";
@@ -579,7 +579,7 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
       if (source === "screen") return;
       openTakeOver(host, route.peek().folder ?? agent.worktree?.folder ?? agent.cwd, agent.id, source);
     }} />] : []),
-    ...(openBlock(agent) ? [<BlockWaitCard key="block" store={store} host={host} agent={agent} disabled={down} />] : []),
+    ...(openBlock(agent) ? [<BlockWaitCard key="block" store={store} host={host} agent={agent} />] : []),
     ...(waitCard && !personWait ? [<Fragment key="wait">{waitCard}</Fragment>] : []),
   ] : [];
   const leases = agent ? leaseMark(agent.id, store.leases.value[host], (id) => store.agent(host, id)?.title, lineResource(agent)) : null;
@@ -588,8 +588,8 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
   const nowSummary = leases?.lines[0] ?? (background.length ? nowBackground(background.length) : null);
   const nowHead = !agent ? null
     : comingBack ? <NowHead mark={<Icon name="rotate-cw" />} title={comingBackDescription} closedMeta={nowSummary} />
-    : working ? <NowHead mark={<WorkingMark tool={runningTool(agent)} />} title={agent.state === "starting" ? startingLabel : nowWorking}
-      detail={runningTool(agent)} closedMeta={nowSummary} />
+    : working ? <NowHead mark={<WorkingMark tool={runningTool(agent)} />}
+      title={runningTool(agent) ?? (agent.state === "starting" ? startingLabel : nowWorking)} closedMeta={nowSummary} />
     : start ? <NowHead mark={<Icon name="clock" />} title={start} closedMeta={nowSummary} />
     : leases && !background.length ? <NowHead mark={<Icon name="lock" />} title={leases.lines[0] ?? leases.full} />
     : background.length ? <NowHead mark={<Icon name="layers" />} title={nowBackground(background.length)} closedMeta={leases?.lines[0]} />
@@ -1058,7 +1058,7 @@ function WaitCard({ agent, title, disabled, continueNow, stop }: { agent: Agent;
   const wait = agent.eventWait;
   const line = eventWaitLine(agent, title);
   if (!wait || wait.ending !== undefined || (!line && wait.patterns.length === 0)) return null;
-  const { elapsed, total, percent } = eventWaitMinutes(wait, new Date(now.value));
+  const { elapsed, total } = eventWaitMinutes(wait, new Date(now.value));
   const resource = lineResource(agent);
   const isLine = resource !== undefined;
   const asks = isLine ? null : personLine(agent);
@@ -1092,58 +1092,40 @@ function WaitCard({ agent, title, disabled, continueNow, stop }: { agent: Agent;
       </Ask>
     );
   }
-  // Any other wait is a part of the Now card (#5033): the waiting mark of #5022, what, how long,
-  // the bar to its deadline, its events (always, #6065), and End Wait and Carry On, the primary last.
+  // Any other wait is a part of the Now card (#5033), on one line (#10516): the waiting mark, what it
+  // waits for and how long is left. No bar, events or buttons: a message ends the wait.
+  const what = (eventWaitMark(agent, title) ?? "").replace(/^◷ Waiting for /, "");
+  const words = isTimeWait(wait) ? eventWaitCardTitle(wait) : waitOneLine(what);
+  const left = isTimeWait(wait) || isLine || wait.deadline === undefined ? undefined
+    : waitTimeLeft(fromWireDate(wait.deadline).getTime() - now.value);
   return (
     <div class="now-part wait-card">
-      {isLine ? <NowHead mark={<Icon name="clock" />} title={line ?? ""} /> : <>
-        <NowHead mark={<span class="wait-card-broadcast waiting-beacon"><Beacon kind={eventWaitKind(agent)} /></span>}
-          title={eventWaitCardTitle(wait)} meta={eventWaitTime(elapsed, total)} />
-        {percent !== undefined && <NowBar fraction={percent / 100} label="Event wait time" />}
-        {summary}
-      </>}
-      <p class="now-answers">
-        <button disabled={disabled || busy.value} title={waitWords.endWaitHelp} onClick={endWait}>{waitWords.endWait}</button>
-        <button class="prominent" disabled={disabled || busy.value}
-          title={resource === undefined ? waitWords.carryOnHelp : `Leave the line for ${resource} and carry on now, without it.`}
-          onClick={carryOn}>
-          {resource === undefined ? waitWords.carryOn : `Carry on without ${resource}`}</button>
-      </p>
+      <NowHead mark={<span class="wait-card-broadcast waiting-beacon"><Beacon kind={eventWaitKind(agent)} /></span>}
+        title={words} quiet={left ? `for ${left}` : undefined} />
     </div>
   );
 }
 
 /**
- * A wait on sessions (BlockWaitCard in WaitCard.swift, #2750), drawn as WaitCard is:
- * what it waits on, since when, its deadline, and Carry On, which carries it on now (#3152).
+ * A wait on sessions (BlockWaitCard in WaitCard.swift, #2750), on one line as WaitCard is (#10516):
+ * what it waits on and how long is left.
  */
-function BlockWaitCard({ store, host, agent, disabled }: { store: Store; host: string; agent: Agent; disabled: boolean }) {
-  const busy = useSignal(false);
+function BlockWaitCard({ store, host, agent }: { store: Store; host: string; agent: Agent }) {
   const now = useSignal(Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => { now.value = Date.now(); }, 20_000);
     return () => window.clearInterval(timer);
   }, []);
-  const open = useNowOpen();
   const block = openBlock(agent);
   if (!block || !agent.report) return null;
-  const since = fromWireDate(agent.report.at).getTime();
   const deadline = block.deadline === undefined ? undefined : fromWireDate(block.deadline).getTime();
-  const total = deadline === undefined ? undefined : Math.max(1, Math.ceil((deadline - since) / 60_000));
-  const elapsed = Math.max(0, Math.floor((now.value - since) / 60_000));
-  const share = deadline === undefined || deadline <= since ? undefined : Math.min(100, Math.max(0, (now.value - since) / (deadline - since) * 100));
+  const left = waitTimeLeft(deadline === undefined ? undefined : deadline - now.value);
+  const names = blockWaitNames(agent, store.agents.value[host] ?? []);
   return (
     <div class="now-part wait-card block-wait-card">
       <NowHead mark={<span class="wait-card-broadcast waiting-beacon"><Beacon kind="agents" /></span>}
-        title={cardTitle(block)} meta={eventWaitTime(elapsed, total)} />
-      {share !== undefined && <NowBar fraction={share / 100} label="Wait time" />}
-      {open && <div class="wait-card-events">
-        {store.waitsOf(host, agent).map((line) => <p class="wait-card-event" key={line}>{line}</p>)}
-      </div>}
-      <p class="now-answers">
-        <button class="prominent" disabled={disabled || busy.value} title={carryOnHelp(agent)}
-          onClick={() => { busy.value = true; void store.prompt(host, agent.id, carryOnPrompt, []).finally(() => (busy.value = false)); }}>{waitWords.carryOn}</button>
-      </p>
+        title={waitOneLine(names.length > 0 ? finishing(names.map((n) => n.replace(/^“|”$/g, ""))) : "a session")}
+        quiet={left ? `for ${left}` : undefined} />
     </div>
   );
 }

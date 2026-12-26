@@ -560,11 +560,9 @@ struct ChatTranscript: View {
                            showsTaskCount: showsTaskCount)
         }
         // The approved design (#8742): "Writing a reply" while the live turn's last words are
-        // the reply, and the time since the person asked.
-        var since: Date?
-        if case .entry(let ask)? = live.ask { since = ask.at }
+        // the reply. No time (#10516).
         return NowCard(agent: agent, isComingBack: isComingBack, cards: cards, actions: actions,
-                       writesReply: live.items.last?.isAgentMessage == true, since: since,
+                       writesReply: live.items.last?.isAgentMessage == true,
                        showsTaskCount: showsTaskCount)
     }
 

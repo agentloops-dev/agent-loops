@@ -60,12 +60,12 @@ test("one Now card at the foot, after Waiting for you, and nothing of it over th
   }
 });
 
-test("the Now card is on the ground with a rule round it (#6818), with its bar in the accent and no state colour but Waiting for you's yellow (#8742)", () => {
+test("the Now card is on the ground with no rule round it (#6818, #10516), with its bar in the accent and no state colour but Waiting for you's yellow (#8742)", () => {
   const css = appCss();
   const card = css.match(/^\.now-card \{([^}]*)\}/m);
   assert.ok(card, "a .now-card rule");
   assert.match(card[1], /background: var\(--paper-ground\)/);
-  assert.match(card[1], /border: 1px solid var\(--paper-rule\)/);
+  assert.doesNotMatch(card[1], /border:/);
   assert.match(css, /\.now-bar > span \{[^}]*background: var\(--accent\)/);
   // The approved design (#8582): "Waiting for you" is the one yellow in the chat, so the
   // attention tint is the only state colour the Mac's card may use.
