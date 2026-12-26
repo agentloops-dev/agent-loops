@@ -311,9 +311,6 @@ type Agent struct {
 	// Historical persona identifier. New starts ignore it.
 	Persona *string `json:"persona,omitzero"`
 
-	// Marks a lane started by Autopilot for project limits.
-	AutopilotLane *bool `json:"autopilotLane,omitzero"`
-
 	RestartPickUps *int64 `json:"restartPickUps,omitzero"`
 
 	Report *WorkReport `json:"report,omitzero"`
@@ -520,7 +517,7 @@ type AgentMachinesHost struct {
 	// When the control plane last heard its capacity. A figure older than 2 minutes is no figure (Auto's rule).
 	CapacityAt *Date `json:"capacityAt,omitzero"`
 
-	// The machine's platform as it announced it (macOS 15, Linux), so Autopilot (#5900) sends a linux-ok issue to a Linux machine. Absent when it did not say.
+	// The machine's platform as it announced it (macOS 15, Linux), so a linux-ok issue can go to a Linux machine. Absent when it did not say.
 	Platform *string `json:"platform,omitzero"`
 }
 
@@ -1906,144 +1903,6 @@ type AutoSkip struct {
 	RuntimeID string `json:"runtimeID"`
 
 	Reason string `json:"reason"`
-}
-
-// An epic's spend against its kept estimate, in one currency (#8278). Autopilot pauses the epic at pauseAt times its estimate, and resumes it below that.
-type AutopilotBudget struct {
-	// USD when the estimate has dollars.
-	Currency string `json:"currency"`
-
-	// What the epic and its children cost so far.
-	Spent float64 `json:"spent"`
-
-	// The kept estimate.
-	Estimate float64 `json:"estimate"`
-
-	// The agents' time at work so far.
-	SpentSeconds *float64 `json:"spentSeconds,omitzero"`
-
-	// The kept estimate's time at work.
-	EstimateSeconds *float64 `json:"estimateSeconds,omitzero"`
-
-	// The multiple of the estimate that Autopilot pauses the epic at (2).
-	PauseAt float64 `json:"pauseAt"`
-}
-
-// What Autopilot starts in a folder (#8977). Off starts nothing. A priority starts ready work at that priority or higher, using the effective forge/next priority. Absent is off. The daemon reads legacy on as lowest.
-type AutopilotMode string
-
-const AutopilotModeOff AutopilotMode = "off"
-const AutopilotModeUrgent AutopilotMode = "urgent"
-const AutopilotModeHigh AutopilotMode = "high"
-const AutopilotModeMedium AutopilotMode = "medium"
-const AutopilotModeNone AutopilotMode = "none"
-const AutopilotModeLow AutopilotMode = "low"
-const AutopilotModeLowest AutopilotMode = "lowest"
-
-type AutopilotRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Folder URL `json:"folder"`
-}
-
-type AutopilotResumeRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Folder URL `json:"folder"`
-
-	// The paused issue or epic, as autopilot/status names it.
-	Ref string `json:"ref"`
-}
-
-// What the folder and the machine allow Autopilot now (#8278), as its run looks at them.
-type AutopilotRoom struct {
-	// Sessions started by sessions or by Autopilot that run now, with the ones still starting.
-	Working int64 `json:"working"`
-
-	// Legacy working limit for older clients.
-	MostWorking int64 `json:"mostWorking"`
-
-	// Project session places in use; absent when the count could not be read.
-	Total *int64 `json:"total,omitzero"`
-
-	// Project limit on sessions not archived; absent when the count could not be read.
-	MostTotal *int64 `json:"mostTotal,omitzero"`
-
-	// The running sessions that use the places, the oldest first.
-	Places []UUID `json:"places"`
-
-	// The repo's open pull requests that are not drafts; absent when the forge could not be read.
-	OpenPRs *int64 `json:"openPRs,omitzero"`
-
-	// The open-PR limit: the folder's most sessions not archived.
-	MostOpenPRs int64 `json:"mostOpenPRs"`
-
-	Capacity CapacityLevel `json:"capacity"`
-}
-
-type AutopilotRow struct {
-	// The issue, as the forge names it (#123), or main for the folder's main-red pause.
-	Ref string `json:"ref"`
-
-	Kind AutopilotRowKind `json:"kind"`
-
-	State AutopilotRowState `json:"state"`
-
-	// Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `on hold`, `main red`, `no priority`, `mode <minimum priority>`, `one lane a run`, `start failed: …`; for main, how long it has been red. Empty when it started.
-	Reason string `json:"reason"`
-
-	// The session Autopilot started for it; absent until it started one. For main, the open Fix main session (#8278).
-	Session *UUID `json:"session,omitzero"`
-
-	Since Date `json:"since"`
-
-	// Unused since #10152 (no epics); older daemons set it for an epic paused over budget (#8278).
-	Budget *AutopilotBudget `json:"budget,omitzero"`
-
-	// For main red: the newest failed run of main on the forge (#8278).
-	URL *string `json:"url,omitzero"`
-}
-
-// A lane is for an issue, and the main pause. Since #10152 Autopilot starts no lead: lead is only in rows of older daemons.
-type AutopilotRowKind string
-
-const AutopilotRowKindLead AutopilotRowKind = "lead"
-const AutopilotRowKindLane AutopilotRowKind = "lane"
-
-type AutopilotRowState string
-
-const AutopilotRowStateStarted AutopilotRowState = "started"
-const AutopilotRowStateWaiting AutopilotRowState = "waiting"
-const AutopilotRowStatePaused AutopilotRowState = "paused"
-
-type AutopilotSetRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Folder URL `json:"folder"`
-
-	Mode AutopilotMode `json:"mode"`
-
-	// The label filter (#10152), any one of them; empty means every issue. Absent keeps the folder's current list.
-	Labels []string `json:"labels,omitzero"`
-}
-
-type AutopilotStatus struct {
-	Mode AutopilotMode `json:"mode"`
-
-	// When Autopilot last looked at the folder's work; absent when it never has.
-	LastRunAt *Date `json:"lastRunAt,omitzero"`
-
-	// The newest 100 rows, the newest first.
-	Rows []AutopilotRow `json:"rows"`
-
-	// What the folder and the machine allow now (#8278): places working, open PRs and capacity. Absent when Autopilot is off.
-	Room *AutopilotRoom `json:"room,omitzero"`
-
-	// The folder's label filter (#10152), any one of them; absent or empty means every issue.
-	Labels []string `json:"labels,omitzero"`
 }
 
 type BackgroundItem struct {
@@ -4072,34 +3931,6 @@ type Connection struct {
 	Newest *ConnectorProof `json:"newest,omitzero"`
 }
 
-// The person's agents' bot on this machine (#3858). Never its key.
-type ConnectionBot struct {
-	Made bool `json:"made"`
-
-	// The bot's GitHub name: <slug>[bot].
-	Name *string `json:"name,omitzero"`
-
-	Slug *string `json:"slug,omitzero"`
-
-	// The account the App is on.
-	Owner *string `json:"owner,omitzero"`
-
-	// Where the person installs the App on repositories.
-	InstallURL *string `json:"installURL,omitzero"`
-
-	// The App's page on GitHub, where the person deletes it.
-	AppURL *string `json:"appURL,omitzero"`
-
-	// Absent when GitHub could not be asked.
-	Installations []ConnectionBotInstallation `json:"installations,omitzero"`
-
-	// The person's machines in their lock and whether each holds the bot's key, as this machine knows (#3950). Absent with no lock: then the key is on this machine only.
-	KeyOn []ConnectionBotMachine `json:"keyOn,omitzero"`
-
-	// What failed, in words.
-	Message *string `json:"message,omitzero"`
-}
-
 // What the hand-back page gave the client after GitHub made the App: the code and the state, or GitHub's error. The host checks the state and turns the code into the App's key at once; the key stays on this machine.
 type ConnectionBotCompleteRequest struct {
 	State string `json:"state"`
@@ -4107,43 +3938,6 @@ type ConnectionBotCompleteRequest struct {
 	Code *string `json:"code,omitzero"`
 
 	Error *string `json:"error,omitzero"`
-}
-
-// The bot's key, sealed by one of the person's machines to another (#3950): HPKE to the receiving machine's sealing key from the person's lock, under com.alexecollins.agents.githubbot.v1, with the associated data githubbot.v1|<person>|m:<machine>|<appId>|<version>. Delivered as connections/bot/take, signed by the giving machine. No client and not the control plane can open it.
-type ConnectionBotCopy struct {
-	AppId int64 `json:"appId"`
-
-	// When the bot was made, in Unix milliseconds: a machine keeps the newest bot.
-	Version int64 `json:"version"`
-
-	Sealed SealedEnvelope `json:"sealed"`
-}
-
-// Forget the Bot on one machine, sent to the others (#3950): each deletes its copy of that App's key, and takes no copy of it again.
-type ConnectionBotDrop struct {
-	AppId int64 `json:"appId"`
-}
-
-// An account the bot is installed on.
-type ConnectionBotInstallation struct {
-	Account string `json:"account"`
-
-	// True when it reaches every repository of the account, false for the ones chosen.
-	All bool `json:"all"`
-
-	// Where the installation's repositories are chosen on GitHub.
-	SettingsURL *string `json:"settingsURL,omitzero"`
-}
-
-// One of the person's machines, and whether it holds the bot's key (#3950).
-type ConnectionBotMachine struct {
-	Name string `json:"name"`
-
-	// The machine that answered.
-	Here *bool `json:"here,omitzero"`
-
-	// False while it waits: it gets the key when it and a machine with the key are both online.
-	Has bool `json:"has"`
 }
 
 // What the client posts to GitHub (#3858): an HTML form to action, method POST, with one field, manifest. GitHub sends the code and the state to the hand-back page.
@@ -4157,15 +3951,6 @@ type ConnectionBotStart struct {
 	State string `json:"state"`
 
 	ExpiresAt Date `json:"expiresAt"`
-}
-
-// Make the person's agents' bot (#3858): the host makes the GitHub App manifest for its GitHub connection's account.
-type ConnectionBotStartRequest struct {
-	// The web page's origin, as connections/sign-in takes it; left out on the Mac.
-	Origin *string `json:"origin,omitzero"`
-
-	// True when an organisation must install the bot: GitHub lets only the owning account install a private App (spec 3856 §4).
-	Public *bool `json:"public,omitzero"`
 }
 
 type ConnectionDisconnectAnswer struct {
@@ -7169,9 +6954,6 @@ type Folder struct {
 
 	HelperLimits *HelperLimits `json:"helperLimits,omitzero"`
 
-	// What Autopilot may start in this folder (#5898). Absent is off.
-	Autopilot *FolderAutopilot `json:"autopilot,omitzero"`
-
 	DiskSpace *DiskThresholds `json:"diskSpace,omitzero"`
 
 	Pinned *bool `json:"pinned,omitzero"`
@@ -7181,18 +6963,6 @@ type Folder struct {
 
 	// The project's working hours (#4821), for a workflow's hours: working and hours: not-working, from .agents/folder.json. Absent is 09:00-17:00, Mon-Fri. Never named.
 	WorkingHours *WorkflowHours `json:"workingHours,omitzero"`
-}
-
-type FolderAutopilot struct {
-	Mode AutopilotMode `json:"mode"`
-
-	// Who chose the mode: a person's name, or the name of what set it.
-	SetBy string `json:"setBy"`
-
-	SetAt Date `json:"setAt"`
-
-	// The label filter (#10152): Autopilot starts a lane only for an issue that has any one of these labels. Absent or empty means every issue.
-	Labels []string `json:"labels,omitzero"`
 }
 
 type FolderHunk struct {
@@ -10946,16 +10716,6 @@ type MachineArch string
 const MachineArchArm64 MachineArch = "arm64"
 const MachineArchAmd64 MachineArch = "amd64"
 
-// machines/botKey through machine/machines (#3950): one of the person's machines gives the bot's key, sealed, to another of theirs (copy), or tells it to forget it (drop). Exactly one of them.
-type MachineBotKey struct {
-	// The machine's id, as the person's lock names it.
-	Host string `json:"host"`
-
-	Copy *ConnectionBotCopy `json:"copy,omitzero"`
-
-	Drop *ConnectionBotDrop `json:"drop,omitzero"`
-}
-
 type MachineCancelSetup struct {
 	SetupId string `json:"setupId"`
 
@@ -14297,6 +14057,13 @@ type PlaneMoveRow struct {
 
 	// Asked before the action, as Stop forwarding?'s message.
 	Confirm *string `json:"confirm,omitzero"`
+}
+
+// projects/leaderRead (#10628): a sealed read of a platform connector (WhatsApp history, Slack, GitHub), signed by the calling machine for the project leader machine. deliver.params is the text of one UserConnectorCall with no grant, as signed; its sealed body holds the tool and its arguments. check is the project connector action the caller read under: the control plane checks the caller's level for it (Allow only) and that it names the call's project and connector. It cannot open the call and cannot change it.
+type PlatformReadRelay struct {
+	Deliver LockDelivery `json:"deliver"`
+
+	Check ConnectorActionCheck `json:"check"`
 }
 
 type PlatformWebhookRoute struct {
@@ -19818,9 +19585,6 @@ type StartRequest struct {
 	// Historical persona identifier. New starts ignore it.
 	Persona *string `json:"persona,omitzero"`
 
-	// Marks a lane started by Autopilot for project limits.
-	AutopilotLane *bool `json:"autopilotLane,omitzero"`
-
 	// The values in the shared words (#2658). With runtimeID auto, the daemon picks the runtime (FR-006).
 	Levels *Levels `json:"levels,omitzero"`
 
@@ -21049,7 +20813,7 @@ type UserConnectorRefusal struct {
 	Reason UserConnectorRefusalReason `json:"reason"`
 }
 
-// ended: the grant ended. wrong-leader: this machine is not the leader, or the call is for another leader generation. not-allowed: the grant does not cover the caller or the tool. no-grant: no grant covers the call. other: the call was old, replayed or not from an interactive session. no-leader: the relay found no current leader machine for the project (#10310). leader-offline: the leader machine was offline, so the relay did not send the call (#10310).
+// ended: the grant ended. wrong-leader: this machine is not the leader, or the call is for another leader generation. not-allowed: the grant does not cover the caller or the tool. no-grant: no grant covers the call. other: the call was old, replayed or not from an interactive session. no-leader: the relay found no current leader machine for the project (#10310). leader-offline: the leader machine was offline, so the relay did not send the call (#10310). no-credential: the leader has no credential or history for a platform connector read (#10628).
 type UserConnectorRefusalReason string
 
 const UserConnectorRefusalReasonEnded UserConnectorRefusalReason = "ended"
@@ -21059,6 +20823,7 @@ const UserConnectorRefusalReasonNoGrant UserConnectorRefusalReason = "no-grant"
 const UserConnectorRefusalReasonOther UserConnectorRefusalReason = "other"
 const UserConnectorRefusalReasonNoLeader UserConnectorRefusalReason = "no-leader"
 const UserConnectorRefusalReasonLeaderOffline UserConnectorRefusalReason = "leader-offline"
+const UserConnectorRefusalReasonNoCredential UserConnectorRefusalReason = "no-credential"
 
 // From the leader machine: record a refused call (#10276).
 type UserConnectorRefusalSet struct {

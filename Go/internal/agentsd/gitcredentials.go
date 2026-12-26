@@ -32,8 +32,7 @@ import (
 //     when ours has no answer: the App cannot push to the repository's owner (#4077), or the
 //     host does not know the grant.
 //
-// The token is the bot's installation token when the person's bot is installed on the
-// repository's owner (#3858), else the person's user token of agent-loops-dev. It is never in
+// The token is the person's user token of agent-loops-dev. It is never in
 // the agent's environment and never in a file: the environment holds only a grant, made
 // when the runtime starts and taken back when it ends, that can ask this endpoint and
 // nothing else. A session of any length gets a token that is good now, as the host renews
@@ -66,8 +65,6 @@ type gitCredentialState struct {
 	pushTold map[string]bool
 	// pushBriefs is the brief's line for an agent whose App may not push (#4079), by agent.
 	pushBriefs map[wire.UUID]string
-	botOnce    sync.Once
-	bots       *connections.BotTokens
 	// credentialSelf is the agentsd that git and gh run; a test gives a stand-in.
 	credentialSelf string
 }
@@ -79,27 +76,14 @@ type reachRead struct {
 	at      time.Time
 }
 
-func (d *Daemon) botTokens() *connections.BotTokens {
-	d.botOnce.Do(func() {
-		d.bots = connections.NewBotTokens(d.connectionLocator())
-		d.bots.Client = d.botClient()
-	})
-	return d.bots
-}
-
-// githubTokenFor is the token an agent's gh and git use for owner's repositories: the bot's
-// when it is installed on owner, else the person's user token; bot says which.
-func (d *Daemon) githubTokenFor(ctx context.Context, owner string) (token string, bot bool) {
-	if owner != "" {
-		if t, _ := d.botTokens().For(ctx, owner); t != "" {
-			return t, true
-		}
-	}
+// githubTokenFor is the token an agent's gh and git use for owner's repositories: the person's
+// user token (#10643: the bot's installation token is gone).
+func (d *Daemon) githubTokenFor(_ context.Context, _ string) string {
 	c, ok := d.githubConnection()
 	if !ok || !c.Usable(time.Now()) {
-		return "", false
+		return ""
 	}
-	return c.Access, false
+	return c.Access
 }
 
 // appReaches is whether agent-loops-dev is installed on repo for the person, kept a while: a
@@ -182,13 +166,11 @@ func (d *Daemon) withGitHubCredential(env []string, agent wire.UUID, dir string)
 		return env
 	}
 	owner, _, _ := strings.Cut(repo, "/")
-	token, bot := d.githubTokenFor(ctx, owner)
-	if token == "" || !bot && !d.appReaches(ctx, repo, token) {
+	token := d.githubTokenFor(ctx, owner)
+	if token == "" || !d.appReaches(ctx, repo, token) {
 		return env
 	}
-	if !bot {
-		d.checkAppPush(ctx, agent, owner, token)
-	}
+	d.checkAppPush(ctx, agent, owner, token)
 	self := d.credentialSelf
 	if self == "" {
 		var err error
@@ -281,10 +263,10 @@ func (d *Daemon) serveGitHubCredential(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	token, bot := d.githubTokenFor(r.Context(), owner)
+	token := d.githubTokenFor(r.Context(), owner)
 	// git's ask (use=git) gets no token the App cannot push with, so git asks the person's own
-	// gh next (#4077). The bot always has Contents write (connections.BotPermissions).
-	if token == "" || r.URL.Query().Get("use") == "git" && !bot && owner != "" && !d.appPushes(r.Context(), owner, token) {
+	// gh next (#4077).
+	if token == "" || r.URL.Query().Get("use") == "git" && owner != "" && !d.appPushes(r.Context(), owner, token) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

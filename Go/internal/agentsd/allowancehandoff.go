@@ -159,9 +159,6 @@ func (d *Daemon) allowanceReplacementRequest(a *wire.Agent) (wire.StartRequest, 
 		r.Sandbox = &on
 	}
 	r.AdditionalDirectories, r.McpServers = a.AdditionalDirectories, a.McpServers
-	if isAutopilotLane(a) {
-		r.AutopilotLane = new(true)
-	}
 	return r, nil
 }
 

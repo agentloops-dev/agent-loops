@@ -212,7 +212,6 @@ nav:
       - explanation/direction.md
       - explanation/money-model.md
       - explanation/planning.md
-      - explanation/autopilot.md
       - explanation/tested-images-digitalocean-proof.md
       - explanation/deploys.md
       - explanation/why-agents.md

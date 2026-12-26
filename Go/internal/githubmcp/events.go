@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/apicalls"
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -49,7 +48,7 @@ var (
 )
 
 // ownPRs is what every PR event says of whose PRs it raises.
-const ownPRs = " Only PRs from a branch of the repo itself, not a fork, by the repo's owner, members and collaborators or their agents' bot (<login>-agents), never another bot, unless anyone is true."
+const ownPRs = " Only PRs from a branch of the repo itself, not a fork, by the repo's owner, members and collaborators never a bot, unless anyone is true."
 
 func branchProperty(description string) property {
 	return property{Name: "branch", Kind: "string", Description: description}
@@ -315,9 +314,7 @@ var polls = mcpevents.Poller{NextPollMs: nextPollMs, Normalize: mcpevents.Normal
 // Events answers events/list and events/poll over a GitHub.
 type Events struct {
 	GitHub GitHub
-	// InstallationGitHub supplies an installation client for repository-scoped polls.
-	InstallationGitHub func(context.Context, string) GitHub
-	Now                func() time.Time
+	Now    func() time.Time
 }
 
 func (s *Events) now() time.Time {
@@ -347,22 +344,6 @@ func (s *Events) Poll(ctx context.Context, raw json.RawMessage) (map[string]any,
 			return nil, bad
 		}
 		a.repo = repo
-	}
-	if s.InstallationGitHub != nil && !a.mine {
-		switch e.Name {
-		case "pr.blocked", "pr.conflicted", "pr.reviewed", "checks.passed", "checks.failed":
-			if gh := s.InstallationGitHub(ctx, a.repo); gh != nil {
-				bot := *s
-				bot.GitHub = gh
-				botCtx := apicalls.WithCaller(ctx, apicalls.Caller(ctx)+" (installation)")
-				answer, err := bot.pollRepo(botCtx, &e, &a, p)
-				// Installations can be restricted to selected repos or lack a permission.
-				// Keep the installation cooldown instead of shifting that load to the person.
-				if err == nil || err.Code == -32013 {
-					return answer, err
-				}
-			}
-		}
 	}
 	return s.pollRepo(ctx, &e, &a, p)
 }

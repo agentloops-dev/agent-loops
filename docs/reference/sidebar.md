@@ -24,7 +24,7 @@ sidebar holds, in order:
 | **Search** | Finds sessions by their words. |
 | **Needs you** | Every ask that waits on you, in one flat list, oldest first, with an orange count. The row is hidden while nothing waits. See [Needs you](#needs-you). |
 | **Messages** | The messages of your connectors. |
-| **Work** | The tabs **Next** (with the Autopilot card), **Issues**, **Pull requests**, **Releases** and **Deploys**. |
+| **Work** | The tabs **Issues**, **Pull requests**, **Releases** and **Deploys**. |
 | **Connectors**, **Workflows**, **Machines** | A list page each: a project filter, **Find**, a table and one **+** button. |
 | **Reports** | The tabs **Cost**, **Velocity**, **Cycle time** and **Achievements**. |
 | **Artifacts** | The project's artifacts, with its docs. |

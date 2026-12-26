@@ -50,9 +50,6 @@ App/Sources/Hosts/MoveToMachineSheet.swift <-> Remote/Sources/Folders/RemoteMove
 App/Sources/Hosts/RemoteFolderSheet.swift <-> Remote/Sources/Sidebar/NewFolderSheet.swift
 App/Sources/Hosts/ServerRuntimeSignInSheet.swift <-> Remote/Sources/Folders/RuntimeSignInSheet.swift
 App/Sources/Hosts/ServerRuntimeSignInSheet.swift <-> Remote/Sources/Folders/RuntimeSignInSheet.swift
-App/Sources/MCPServers/AgentsBotRow.swift <-> App/Sources/MCPServers/ConnectJiraSheet.swift
-App/Sources/MCPServers/AgentsBotRow.swift <-> App/Sources/MCPServers/ConnectJiraSheet.swift
-App/Sources/MCPServers/AgentsBotRow.swift <-> App/Sources/MCPServers/ConnectLinearSheet.swift
 App/Sources/MCPServers/ConnectAzureDevOpsSheet.swift <-> App/Sources/MCPServers/ConnectGitHubSheet.swift
 App/Sources/MCPServers/ConnectAzureDevOpsSheet.swift <-> App/Sources/MCPServers/ConnectGitHubSheet.swift
 App/Sources/MCPServers/ConnectAzureDevOpsSheet.swift <-> App/Sources/MCPServers/ConnectGitHubSheet.swift

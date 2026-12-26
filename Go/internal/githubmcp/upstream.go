@@ -8,7 +8,6 @@ import (
 	"net/http"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/apicalls"
-	"github.com/agentloops-dev/agent-loops/Go/internal/connections"
 	"github.com/github/github-mcp-server/v2/pkg/github"
 	"github.com/github/github-mcp-server/v2/pkg/http/transport"
 	"github.com/github/github-mcp-server/v2/pkg/observability"
@@ -48,9 +47,6 @@ type UpstreamConfig struct {
 	Toolsets []string
 	ReadOnly bool
 	Logger   *slog.Logger
-	// Bot is the person's bot when Token sends its token (#3858): each write then names the
-	// person (SignTransport). nil when the toolsets post as the person only.
-	Bot func() (connections.Bot, bool)
 	// Meter, when set, counts each call to GitHub (#6164).
 	Meter *apicalls.Meter
 }
@@ -99,9 +95,6 @@ func newUpstream(ctx context.Context, cfg *UpstreamConfig, issueReader *IssueRea
 	}
 	var restTransport http.RoundTripper = &transport.UserAgentTransport{
 		Transport: &transport.ETagTransport{Transport: base}, Agent: agent}
-	if cfg.Bot != nil {
-		restTransport = &SignTransport{Next: restTransport, Bot: cfg.Bot}
-	}
 	rest, err := gogithub.NewClient(
 		gogithub.WithHTTPClient(&http.Client{Transport: auth(restTransport)}),
 		gogithub.WithEnterpriseURLs(restURL.String(), uploadURL.String()))

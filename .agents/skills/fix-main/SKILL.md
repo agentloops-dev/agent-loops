@@ -150,8 +150,8 @@ that stops at the first failure.
    the bug is for the fix), the failing run and step 2.5's reason. Turn on squash
    auto-merge at once. Add the quarantine PR's ref with `set_session_refs`.
 7. **Hand off the root-cause work.** Add the quarantine PR link and the probable cause
-   to the bug. Leave the bug open. Autopilot (or a person) starts the lane that fixes the
-   cause and removes the quarantine, in `forge/next` order.
+   to the bug. Leave the bug open. A person starts the lane that fixes the
+   cause and removes the quarantine.
 8. Go to step 6.
 
 ## 4. File a break

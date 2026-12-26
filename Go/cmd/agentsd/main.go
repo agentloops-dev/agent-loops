@@ -563,15 +563,10 @@ func keepUplink(ctx context.Context, cl *commandLine, d *agentsd.Daemon, member 
 		writeJoinStatus(loc.Root, connected, problem)
 		d.ControlAnswered(connected, false)
 		safe.Go("attention uplink", func() { d.ControlUplinkChanged(connected) })
-		if connected {
-			d.ShareBotKey()
-		}
 	}
-	// A machine the person removed keeps no key of their bot's (#3950).
 	up.OnRefused = func(reason string) {
 		if reason == controllink.Forgotten {
 			d.ControlAnswered(false, true)
-			d.BotMachineRemoved()
 		}
 	}
 	up.Told = d.Told

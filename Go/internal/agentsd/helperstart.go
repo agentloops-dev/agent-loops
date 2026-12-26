@@ -971,45 +971,19 @@ func upperFirst(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
-// startWithinLimits is startFor for a start with no starting agent (Autopilot's lanes and leads):
-// it checks the folder's helper limits and reserves the place under queueMu in one step, as
-// startSession does, so a start_session landing between the check and the start cannot take the
-// place (#8112). It returns the refusal as an error when the folder has no place.
-func (d *Daemon) startWithinLimits(folder string, r wire.StartRequest) (wire.UUID, error) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
-	return d.startWithinLimitsBy(folder, &r, startedBy{owner: wire.SessionLabelOwnerAgent})
-}
-
-// startWithinLimitsBy is startWithinLimits for the start by (a lead's start through its target
-// carries its reserved ID and target, #8108).
-func (d *Daemon) startWithinLimitsBy(folder string, r *wire.StartRequest, by startedBy) (wire.UUID, error) {
-	// Autopilot starts nothing near or at capacity, nor at the total (#8555), also under
-	// project admission, which would keep the start pending until the machine has room.
-	if why := d.autopilotCapacityRefusal(); why != "" {
-		return "", &Error{Code: wire.FailureBusy, Message: why}
+// admissionTotalRefusal is why the project's ledger has no place, as Reserve refuses one at the
+// total (#8542); "" when it has one, or is not active yet (its Reserve decides then). A ledger
+// that cannot be read gives no place.
+func (d *Daemon) admissionTotalRefusal(folder string) string {
+	answer, ok, err := d.admissionSnapshot(folder)
+	switch {
+	case err != nil:
+		return "the project's places could not be read (" + sessionadmission.Why(err) + ")"
+	case !ok:
+		return ""
+	case answer.Total >= answer.Limits.Total:
+		return fmt.Sprintf("%s already has %d of %d sessions not yet archived (helpers.mostNotArchived)",
+			scopeWords(folder), answer.Total, answer.Limits.Total)
 	}
-	admitted := d.hasProjectAdmission(folder)
-	if admitted {
-		if why := d.admissionTotalRefusal(folder); why != "" {
-			return "", Invalid("%s", why)
-		}
-	}
-	scope := limitScope(folder)
-	d.queueMu.Lock()
-	if !admitted {
-		if why := d.helperLimitRefusalLocked(folder, ""); why != "" {
-			d.queueMu.Unlock()
-			return "", Invalid("%s", why)
-		}
-	}
-	if d.reservedHelpers == nil {
-		d.reservedHelpers = map[string]int{}
-	}
-	d.reservedHelpers[scope]++
-	d.queueMu.Unlock()
-	defer func() {
-		d.queueMu.Lock()
-		d.reservedHelpers[scope]--
-		d.queueMu.Unlock()
-	}()
-	return d.startFor(*r, by)
+	return ""
 }

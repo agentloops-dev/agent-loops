@@ -32,7 +32,6 @@ public enum Capability {
     public static let autoContinuation1 = "auto.continuation/1"
     public static let autoWeights1 = "auto.weights/1"
     public static let auto1 = "auto/1"
-    public static let autopilot2 = "autopilot/2"
     public static let backupsStore1 = "backups.store/1"
     public static let backups1 = "backups/1"
     public static let bots1 = "bots/1"
@@ -57,8 +56,6 @@ public enum Capability {
     public static let clients1 = "clients/1"
     public static let clone1 = "clone/1"
     public static let connection1 = "connection/1"
-    public static let connectionsBot1 = "connections.bot/1"
-    public static let connectionsBotkey1 = "connections.botkey/1"
     public static let connectionsEmail1 = "connections.email/1"
     public static let connections1 = "connections/1"
     public static let connectorsGithubPlatform1 = "connectors.github-platform/1"
@@ -232,6 +229,7 @@ public enum Capability {
     public static let projectsChatQuestions1 = "projects.chat-questions/1"
     public static let projectsConnectorActions1 = "projects.connector-actions/1"
     public static let projectsConnectors1 = "projects.connectors/1"
+    public static let projectsLeaderReads1 = "projects.leader-reads/1"
     public static let projectsRepository1 = "projects.repository/1"
     public static let projectsSessions1 = "projects.sessions/1"
     public static let projectsUserConnectorApprovals1 = "projects.user-connector-approvals/1"
@@ -392,9 +390,6 @@ public enum Capability {
         "auto/preview": "auto/1",
         "auto/set": "auto/1",
         "auto/state": "auto/1",
-        "autopilot/resume": "autopilot/2",
-        "autopilot/set": "autopilot/2",
-        "autopilot/status": "autopilot/2",
         "backups/configure": "backups/1",
         "backups/make": "backups/1",
         "backups/restore": "backups/1",
@@ -421,12 +416,6 @@ public enum Capability {
         "clientPermissions/state": "client-permissions/1",
         "clients/pairTerminal": "host.terminal-pairing/1",
         "connection/bindDevice": "connection/1",
-        "connections/bot": "connections.bot/1",
-        "connections/bot/complete": "connections.bot/1",
-        "connections/bot/drop": "connections.botkey/1",
-        "connections/bot/remove": "connections.bot/1",
-        "connections/bot/start": "connections.bot/1",
-        "connections/bot/take": "connections.botkey/1",
         "connections/disconnect": "connections/1",
         "connections/githubPlatformComplete": "connectors.github-platform/1",
         "connections/githubPlatformInstall": "connectors.github-platform/1",
@@ -635,6 +624,7 @@ public enum Capability {
         "preferences/set": "preferences/1",
         "presence/report": "presence/1",
         "processes/list": "processes/1",
+        "projects/leaderPlatformRead": "projects.leader-reads/1",
         "projects/leaderUserCall": "projects.user-connector-calls/1",
         "providers/aws": "providers.carry/11",
         "providers/carry": "providers.carry/15",
@@ -1004,7 +994,6 @@ public enum Capability {
         "machines/agentsChanges": "machines/1",
         "machines/announce": "machines/1",
         "machines/approveJoin": "hosts.join/1",
-        "machines/botKey": "connections.botkey/1",
         "machines/cancelSetup": "machines.aws-setup/1",
         "machines/checkAgain": "machines/1",
         "machines/deleteMachine": "machines/1",
@@ -1077,6 +1066,7 @@ public enum Capability {
         "projects/decideUserCall": "projects.user-connector-approvals/1",
         "projects/joined": "projects/1",
         "projects/leaderCall": "projects.user-connector-calls/1",
+        "projects/leaderRead": "projects.leader-reads/1",
         "projects/list": "projects/1",
         "projects/memberLock": "projects.user-connectors/1",
         "projects/ownerLock": "projects.user-connectors/1",
@@ -1296,9 +1286,6 @@ public enum Capability {
         "artifacts/versions",
         "attention/pending",
         "auto/preview",
-        "autopilot/resume",
-        "autopilot/set",
-        "autopilot/status",
         "backups/configure",
         "builds/history",
         "builds/historyAll",

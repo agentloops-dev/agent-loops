@@ -240,7 +240,7 @@ func (s *Service) recordUserConnectorRefusal(ctx context.Context, host string, r
 	switch request.Reason {
 	case wire.UserConnectorRefusalReasonEnded, wire.UserConnectorRefusalReasonWrongLeader, wire.UserConnectorRefusalReasonNotAllowed,
 		wire.UserConnectorRefusalReasonNoGrant, wire.UserConnectorRefusalReasonOther,
-		wire.UserConnectorRefusalReasonNoLeader, wire.UserConnectorRefusalReasonLeaderOffline:
+		wire.UserConnectorRefusalReasonNoLeader, wire.UserConnectorRefusalReasonLeaderOffline, wire.UserConnectorRefusalReasonNoCredential:
 	default:
 		return fail(invalidParams, "Name the project, the connector and the reason.")
 	}

@@ -195,7 +195,7 @@ func (d *Daemon) githubFullName(ctx context.Context, repo string) (string, error
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	owner, _, _ := strings.Cut(repo, "/")
-	token, _ := d.githubTokenFor(ctx, owner)
+	token := d.githubTokenFor(ctx, owner)
 	full, status, err := getFullName(ctx, base, repo, token)
 	if err == nil && token != "" && (status == http.StatusNotFound || status == http.StatusUnauthorized || status == http.StatusForbidden) {
 		// A bot token for the old owner may not reach the new one; a public repo answers anyone.

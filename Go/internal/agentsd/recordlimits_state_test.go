@@ -282,25 +282,6 @@ func TestADeclaredResourceOverItsLimitIsRefused(t *testing.T) {
 	must(t, declare("a", 0, &a))
 }
 
-func TestBotCopiesOverTheirLimitAreRefused(t *testing.T) {
-	t.Parallel()
-	d, _ := start(t, t.TempDir())
-	defer d.Shutdown()
-	d.botMu.Lock()
-	defer d.botMu.Unlock()
-	sized := func(n int) botCopies {
-		b, err := json.Marshal(botCopies{Machines: map[string]string{"": botHas}})
-		must(t, err)
-		return botCopies{Machines: map[string]string{strings.Repeat("m", n-len(b)): botHas}}
-	}
-	must(t, d.saveBotCopiesLocked(sized(botCopiesMostBytes)))
-	was := readText(t, d.botCopiesPath())
-	overLimit(t, d.saveBotCopiesLocked(sized(botCopiesMostBytes+1)))
-	if readText(t, d.botCopiesPath()) != was {
-		t.Error("the refusal changed the file")
-	}
-}
-
 // Over a limit the windows kept before stay, a new one is left out, and a forgotten one goes.
 func TestLocalClientsOverTheirLimitsAreLeftOut(t *testing.T) {
 	t.Parallel()

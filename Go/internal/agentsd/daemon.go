@@ -50,7 +50,6 @@ type Daemon struct {
 	runsFile *store.JSONFile[workflowRun]
 	// removedConnectors is the copies of the personal connectors removed (#2195).
 	removedConnectors *store.JSONFile[removedConnector]
-	autopilotKick     chan struct{}
 	repoAliases       *store.JSONFile[repoalias.Alias]
 	erased            *store.JSONFile[wire.Date]
 	storeSizes        *store.JSONFile[storesizes.Measure]
@@ -151,6 +150,8 @@ type Daemon struct {
 	machinePinState
 	hostedPool
 	userCalls userCallState
+	// platformReads is the leader's side of projects/leaderPlatformRead (#10628).
+	platformReads platformReadState
 	// ownerPinMu guards the owner lock pins file (#10307).
 	ownerPinMu sync.Mutex
 	eventWaitState
@@ -214,7 +215,7 @@ type Daemon struct {
 	deviceBook
 	localBook
 	connectionBook
-	botBook
+	appBook
 	setupBook
 	forgeBook
 	orgPolicyState
@@ -331,19 +332,15 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 		PersonKey: controllink.PersonKeyFile{Root: st.Loc.Root}}
 	d.applySetup(opts.setup)
 	d.setupWake = make(chan struct{}, 1)
-	// Made before any goroutine runs: a resumed session's event can kick it before
-	// startAutopilot, which only reads it (#8858).
-	d.autopilotKick = make(chan struct{}, 1)
 	d.removedConnectors = d.openRemovedConnectors()
 	d.repoAliases = d.openRepoAliases()
 	d.optionCache = d.openOptionCache()
 	d.erased = d.openErased()
 	d.deployStore = d.openDeploys()
-	d.autopilotFile = d.openAutopilot()
-	// Remove the retired activity store at startup. Once removed, there is nothing to do.
-	for _, name := range []string{"autopilot-log", "autopilot-log.json"} {
+	// Remove the stores of the removed Autopilot (#10645) at startup. Once removed, there is nothing to do.
+	for _, name := range []string{"autopilot-log", "autopilot-log.json", "autopilot-status.json"} {
 		if err := os.RemoveAll(filepath.Join(st.Loc.Root, name)); err != nil {
-			log.Printf("autopilot: remove retired store %s: %v", name, err)
+			log.Printf("remove retired store %s: %v", name, err)
 		}
 	}
 	d.broadcastFile = d.openBroadcasts()
@@ -421,8 +418,6 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.watchCapacity()
 	// The person's machines made, ready, started, stopped and deleted elsewhere (#8710).
 	d.watchMachines()
-	// Autopilot starts a lead for the top epic with no lead (#5899).
-	d.startAutopilot()
 	// The counts on the servers' list view rows (#2033).
 	d.startViewCounts()
 	// The pull requests waiting for the person, in For Review (#3330).

@@ -9,7 +9,7 @@ Planning is the product theme (`feature:planning`, Alex, 2026-11-10) that answer
 
 ## The three questions
 
-- **What do we do next?** The plan is in the forge: a feature label groups issues, and "blocked by" links order them (#10151; before it, epics and leads, #3265). The Product Owner sets each issue's priority and size, Autopilot starts a lane for each ready issue in `forge/next` order, and Work ▸ Next shows the same order.
+- **What do we do next?** The plan is in the forge: a feature label groups issues, and "blocked by" links order them (#10151; before it, epics and leads, #3265). The Product Owner sets each issue's priority and size, and a person starts the lanes (Autopilot was removed, #10645).
 - **What will it cost, and when does it land?** An **estimate** sizes one issue from closed issues like it (#3557). A **forecast** says when a milestone lands and what the coming weeks cost, from the daily throughput and the burn rate, with no per-issue size (#4533). Estimates and forecasts per epic are gone with the epics (#10156).
 - **What did it deliver?** Reports ▸ Delivery (Planning until #5280, Value before #4528) says what the work cost, the PRs merged, the waste, and the lead and cycle times (#2351). It is the record the first two questions are checked against.
 
