@@ -65,7 +65,7 @@ func TestAgentsSecretReadsASecretThatDoesNotAsk(t *testing.T) {
 		t.Fatalf("SESSION_KEY: %d %q", code, out)
 	}
 	if code, out, said := ask("FLAGGED_KEY", fromSession); code != 1 || out != "" || strings.Contains(said, flagged) ||
-		!strings.Contains(said, "Ask before use") || !strings.Contains(said, "fill_secret") || !strings.Contains(said, "set_ci_secret") {
+		!strings.Contains(said, "Ask before use") || !strings.Contains(said, "fill_secret") {
 		t.Fatalf("FLAGGED_KEY: %d %q %q", code, out, said)
 	}
 	if code, out, said := ask("MISSING_KEY", fromSession); code != 1 || out != "" || !strings.Contains(said, "not set") {

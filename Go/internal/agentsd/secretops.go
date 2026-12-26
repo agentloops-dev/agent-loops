@@ -27,8 +27,7 @@ import (
 // removed secret's goes with it. None of them has the value or its hint: only the name, the
 // use and the place.
 //
-// The reads are agentsd's own: fill_secret (fill, the field's domain), set_ci_secret (ci,
-// owner/repo), an HTTP MCP server's ${NAME} that agentsd fills on each request (mcp, the
+// The reads are agentsd's own: fill_secret (fill, the field's domain), an HTTP MCP server's ${NAME} that agentsd fills on each request (mcp, the
 // server's name, #4120), and what a session is given at its start (env: its own secrets as
 // variables, place session, and each server's ${NAME}, place the server's name). secrets.env
 // is a plain file that a runtime can read at any time: agentsd sees only what it gives.

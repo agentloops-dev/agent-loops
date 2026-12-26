@@ -14,7 +14,7 @@ import (
 func TestApprovalRepliesGiveValidWaitArguments(t *testing.T) {
 	const id wire.UUID = "2216414a-4904-4883-a7fd-3c2beef1158a"
 	for _, use := range []wire.SecretUse{
-		wire.SecretUseFill, wire.SecretUseCi, wire.SecretUseAccount, wire.SecretUseMCP,
+		wire.SecretUseFill, wire.SecretUseAccount, wire.SecretUseMCP,
 		wire.SecretUseWorkflow, wire.SecretUseConnector, wire.SecretUseBrowser, wire.SecretUseScreen,
 	} {
 		t.Run(string(use), func(t *testing.T) {
@@ -223,47 +223,6 @@ func grantAs(d *Daemon, method, name, use, place string) {
 	d.dispatch(c, message{JSONRPC: "2.0", Method: method, ID: json.RawMessage(`1`), Params: params})
 }
 
-// #4015: set_ci_secret of a flagged secret waits on a person, for the repository.
-func TestAFlaggedCISecretWaitsOnAPerson(t *testing.T) {
-	answered, left := formHolds(t)
-	left() // the first call must outlast its hold
-	d, _, gh, _ := forgeDaemon(t)
-	a := seeded(t, d, gitFolder(t, "git@github.com:alexec/newapp.git"), func(a *wire.Agent) { a.State, a.EndedReason = wire.AgentStateRunning, nil })
-	const value = "sntrys_4015-not-real"
-	if err := d.saveSecret("SENTRY_TOKEN", value, true); err != nil {
-		t.Fatal(err)
-	}
-	args := ciArgs("name", "SENTRY_AUTH_TOKEN", "secret", "SENTRY_TOKEN")
-	got, err := d.setCISecret(a.ID, args)
-	r := openSecretUse(t, d)
-	if err != nil || !strings.Contains(got, `"where": {"request": "`+string(r.ID)+`"}`) || r.Title != "Set SENTRY_TOKEN as a CI secret in alexec/newapp" {
-		t.Fatalf("%q %v %+v", got, err, r)
-	}
-	gh.mu.Lock()
-	wrote := len(gh.wrote)
-	gh.mu.Unlock()
-	if wrote != 0 {
-		t.Fatal("set before a person approved it")
-	}
-	answerUse(t, d, r, secretUseOnce)
-	if got, err := d.setCISecret(a.ID, args); err != nil || !strings.Contains(got, "is set as a CI secret in alexec/newapp") {
-		t.Fatalf("%q %v", got, err)
-	}
-	// Held, and denied.
-	answered()
-	done := make(chan error, 1)
-	go func() { _, err := d.setCISecret(a.ID, args); done <- err }()
-	answerUse(t, d, openSecretUse(t, d), secretUseDeny)
-	if err := <-done; err == nil || !strings.Contains(err.Error(), "A person denied the use of SENTRY_TOKEN at alexec/newapp") {
-		t.Fatal(err)
-	}
-	gh.mu.Lock()
-	defer gh.mu.Unlock()
-	if fmt.Sprint(gh.wrote) != "[secret alexec/newapp SENTRY_AUTH_TOKEN="+value+"]" {
-		t.Fatalf("%v", gh.wrote)
-	}
-}
-
 // #4015: only a person's own clients answer a secret's use and change its grants.
 func TestOnlyAPersonApprovesASecretsUse(t *testing.T) {
 	t.Parallel()
@@ -353,7 +312,7 @@ func TestASessionSecretsBannerHasNoAllowAlways(t *testing.T) {
 	t.Parallel()
 
 	yes := true
-	answers := secretUseAnswers(&wire.RequestSecretUse{Name: "X", Use: wire.SecretUseCi, Place: "o/r", SessionOnly: &yes})
+	answers := secretUseAnswers(&wire.RequestSecretUse{Name: "X", Use: wire.SecretUseFill, Place: "example.com", SessionOnly: &yes})
 	ids := make([]string, 0, len(answers))
 	for _, a := range answers {
 		ids = append(ids, a.ID)
@@ -361,7 +320,7 @@ func TestASessionSecretsBannerHasNoAllowAlways(t *testing.T) {
 	if strings.Join(ids, ",") != "once,session,deny" {
 		t.Fatal(ids)
 	}
-	if got := secretUseWanted(&wire.RequestSecretUse{Name: "X", Use: wire.SecretUseCi, Place: "o/r"}); got != "Wants to use X as a CI secret in o/r" {
+	if got := secretUseWanted(&wire.RequestSecretUse{Name: "X", Use: wire.SecretUseFill, Place: "example.com"}); got != "Wants to use X on example.com" {
 		t.Fatal(got)
 	}
 }
