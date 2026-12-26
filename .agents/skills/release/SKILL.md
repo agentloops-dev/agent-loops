@@ -172,12 +172,11 @@ priority and a `size:` from the rubric in `.agents/personas/product-owner.md`, a
 "blocked by" for what it waits for. Never add `on hold`.
 
 **The high issues get lanes at once** (#1908; in v0.7.0 the highs sat 40 minutes with no
-owner). Autopilot starts `priority:high` work first, but it may be off, or its label filter
-may leave an issue out. For each high issue, in priority order (security, runtimes, the
+owner). Nothing starts work by itself. For each high issue, in priority order (security, runtimes, the
 rest), look for a session that works on it (`list_sessions`). With none, call
 `start_session` with the Software Engineer persona, `works_on` the issue, and a prompt that
 names the issue, says the release waits for it, and asks it to land a PR that closes it.
-Medium issues get no lane from the release: Autopilot or a person starts them after the
+Medium issues get no lane from the release: A person starts them after the
 release. With no high issue and no draft advisory, start none, and say so in the report.
 
 ### Security findings

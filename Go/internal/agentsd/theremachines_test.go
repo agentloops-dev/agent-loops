@@ -3,7 +3,6 @@ package agentsd
 import (
 	"context"
 	"encoding/json"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -99,7 +98,7 @@ func TestSessionsOnADownOrDeletedMachineHoldNoRunningPlace(t *testing.T) {
 }
 
 // #8477: a session started on a machine that is on, and archived there while this machine
-// did not hear it, stayed in Autopilot's places and held its place. The room asks it again.
+// did not hear it, stayed in the project's places and held its place. The count asks it again.
 func TestASessionArchivedOnAnotherMachineLeavesThePlaces(t *testing.T) {
 	t.Parallel()
 
@@ -128,10 +127,10 @@ func TestASessionArchivedOnAnotherMachineLeavesThePlaces(t *testing.T) {
 	})
 	d.noteStartedThere(startedThere{Machine: "pc", Session: there, Starter: a.ID, Folder: dir, There: "/home/me/app", Title: "on pc", At: now()})
 
-	room := d.autopilotRoomOf(dir)
+	d.countProject(dir)
 	// The starter's own session counts too (#8784).
-	if room.Working != 2 || !slices.Contains(room.Places, there) {
-		t.Fatalf("before: %+v", room)
+	if p := d.helperPlaces(dir); p != "2 running, 2 of 5 not archived" {
+		t.Fatalf("before: %s", p)
 	}
 
 	// Archived on pc; this machine was not told.
@@ -141,10 +140,7 @@ func TestASessionArchivedOnAnotherMachineLeavesThePlaces(t *testing.T) {
 	d.thereMachines.mu.Lock()
 	d.thereMachines.at = d.thereMachines.at.Add(-projectCountFresh) // the last check is old
 	d.thereMachines.mu.Unlock()
-	room = d.autopilotRoomOf(dir)
-	if room.Working != 1 || slices.Contains(room.Places, there) {
-		t.Fatalf("after: %+v", room)
-	}
+	d.countProject(dir)
 	if p := d.helperPlaces(dir); p != "1 running, 1 of 5 not archived" {
 		t.Fatal(p)
 	}

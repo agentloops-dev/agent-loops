@@ -121,9 +121,6 @@ func TestPeoplesSessionsFillTheTotalForAnAgent(t *testing.T) {
 	if !isErr || !strings.Contains(text, "3 of 3 sessions not yet archived (helpers.mostNotArchived)") {
 		t.Fatal(text)
 	}
-	if why := d.autopilotLimitRefusal(dir); !strings.Contains(why, "3 of 3 sessions not yet archived") {
-		t.Fatalf("Autopilot's refusal %q", why)
-	}
 	// A person's start still goes ahead.
 	mine := startAgent(t, c, 4, dir, "mine")
 	waitFor(t, "the person's start", func() bool { a := d.Store.Agent(mine); return a != nil && a.State != wire.AgentStateQueued })

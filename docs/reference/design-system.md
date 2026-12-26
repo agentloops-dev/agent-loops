@@ -234,7 +234,7 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
     Auto machine picks for it). The badge counts only this project's machines' needs. + opens
     app Settings ▸ Machines. Every other machine, and All Machines, are on Welcome ▸ Machines.
   - **Reports:** Cost, Velocity, Cycle time, Achievements.
-  - **Status:** the project's group, under its name (Autopilot, Connectors, Events; #8774),
+  - **Status:** the project's group, under its name (Connectors, Events; #8774),
     with no badge. Events has only the project's folders and what its sessions wait for. The
     **App-wide** group (Runtimes and allowances, Secrets, Accounts, Environment, Your
     connectors) is on Welcome ▸ Status. Its rail dot is red when no runtime can start
@@ -464,7 +464,7 @@ draws these and none its own. Tokens only (`Paper.Space`, `Paper.Size`, `Paper.R
 The Mac's approved pages (#8587, #8588) at touch sizes. Each shows only the project in view:
 no Project filter, no "All projects", no total over projects, no Dashboard (#8894).
 
-- **Work:** Next with the Autopilot card, the Timeline as a list of cards in one hue with
+- **Work:** the Timeline as a list of cards in one hue with
   Show as Table, Deploys by environment with a
   failure card (Open Job, Try Again), Messages and Docs for the project's connectors and
   folders. On a phone, Label and Assignee fold into More.
@@ -477,7 +477,7 @@ no Project filter, no "All projects", no total over projects, no Dashboard (#889
   phone a chart shows 14 days, a press (not a hover) shows the tip in words, and Feature and
   Epic fold into More. Velocity reads a Repo filter with the project's repos (no "All
   repositories").
-- **Status:** the project group (Autopilot, Connectors, Events) and the App-wide group,
+- **Status:** the project group (Connectors, Events) and the App-wide group,
   marked "Same in every project". The daily limit for all projects is the first card of
   Runtimes and allowances.
 
@@ -778,8 +778,6 @@ The five families stay: **Strip, Line, Object, Ask, Now**.
   each need; a project window's machine page has the card, the tiles CPU, Memory, Disk (with
   its meter) and Working, "Folders of shop on this machine" with the `ProjectOnlyChip`, and
   Runtimes with "Same in every window". Other projects' folders are not counted there.
-- **Autopilot card:** On · High only · Off, and Paused. **Next** rows: place, title,
-  detail, the state with its reason, at most one fix.
 - **States on every page:** refreshing (the rows or bars stay, "Updating…", "Reading 7 of
   12 machines…"); first load (the shape of 6 rows, tiles or bars); a failed update (a
   banner with Try Again, the last values stay with their age, no rail badge); an offline
