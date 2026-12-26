@@ -1,8 +1,8 @@
 import AgentsKitCore
 import SwiftUI
 
-/// A session's title being edited (#751), and where: its sidebar row, or the toolbar of
-/// the window it is open in (#1452). A session can be open in more than one window at
+/// A session's title being edited (#751), and where: its sidebar row, or a sheet over
+/// the window it is open in (#1452, #10623). A session can be open in more than one window at
 /// once, and only the one the field is for shows it.
 struct Renaming: Equatable {
     var id: UUID
@@ -16,7 +16,7 @@ struct Renaming: Equatable {
         case mainWindow
         /// A folder's own window's toolbar (#1089).
         case folderWindow(FolderKey)
-        /// The session's own window's toolbar (#826).
+        /// The rename sheet over the chat of the window in front (#826, #10623).
         case ownWindow
     }
 }
@@ -55,77 +55,34 @@ struct RenameField: View {
     }
 }
 
-/// A toolbar's Pin button (#586): the session in Pinned, at the top of the sidebar, or out of it.
-/// The main window's and a session's own window's; on when the session is pinned (#8866).
-struct PinButton: View {
+/// Session ▸ Rename…'s field in a small sheet over the chat (#10623): the main window's, a
+/// project window's and a session's own window's. The toolbar's Rename button, which the
+/// field's popover hung from (#751, #1452), is gone; Return keeps the title, Escape cancels.
+struct RenameSheet: ViewModifier {
     @Environment(AppModel.self) private var model
-    let agent: Agent
+    let agent: Agent?
 
-    var body: some View {
-        let pinned = model.isPinned(agent)
-        Button {
-            Task { await model.setPinned(agent, !pinned) }
-        } label: {
-            Label(pinned ? "Unpin" : "Pin", toolbarIcon: pinned ? "pin.slash" : "pin")
-        }
-        .disabled(agent.state == .archived)
-        .help(pinned ? "Take this session out of Pinned in the sidebar"
-                     : "Keep this session in Pinned, at the top of the sidebar")
-        .paperToolbarButton(isOn: pinned)
-    }
-}
+    private var renaming: Renaming? { agent.map { Renaming(id: $0.id, place: .ownWindow) } }
 
-/// A chat toolbar's Archive or Unarchive button (#9230): a project window's and a session's
-/// own window's, the same action and Undo archive as Session ▸ Archive. Archived, the chat
-/// stays open, saying so: the window is closed by the person, not from under them.
-struct ArchiveButton: View {
-    @Environment(AppModel.self) private var model
-    let agent: Agent
-
-    var body: some View {
-        let action = ArchiveToolbarAction(state: agent.state)
-        Button {
-            Task {
-                switch action {
-                case .archive: await model.archive(agent.id, andLeave: true)
-                case .unarchive: await model.unarchive(agent.id)
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: Binding(
+            get: { renaming != nil && model.renaming == renaming },
+            set: { if !$0, model.renaming == renaming { model.renaming = nil } })) {
+            if let agent {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Rename Session").appText(.title)
+                    RenameField(agent: agent)
+                        .appText(.reading)
+                        .padding(6)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: Paper.Radius.code))
+                    Text("Return renames it; an empty title gives the runtime's back. Escape cancels.")
+                        .appText(.supporting)
+                        .foregroundStyle(.secondary)
                 }
+                .frame(width: 360)
+                .padding(16)
+                .paperSheet()
             }
-        } label: {
-            Label(action.title, toolbarIcon: action.icon)
-        }
-        .help(action.help)
-        .paperToolbarButton()
-    }
-}
-
-/// A toolbar's Rename button, with the title's field in a popover under it (#751): the
-/// main window's, a folder's own window's and a session's own window's, each with its
-/// own place, so Session ▸ Rename… opens it in the window in front (#1452).
-struct RenameButton: View {
-    @Environment(AppModel.self) private var model
-    let agent: Agent
-    let place: Renaming.Place
-
-    private var renaming: Renaming { Renaming(id: agent.id, place: place) }
-
-    var body: some View {
-        Button {
-            model.renaming = renaming
-        } label: {
-            Label("Rename", toolbarIcon: "pencil")
-        }
-        .disabled(agent.state == .archived)
-        .help("Give this session a title of your own, which the runtime's no longer replaces")
-        .paperToolbarButton()
-        .popover(isPresented: Binding(
-            get: { model.renaming == renaming },
-            set: { if !$0, model.renaming == renaming { model.renaming = nil } }),
-                 arrowEdge: .bottom) {
-            RenameField(agent: agent)
-                .appText(.reading)
-                .frame(width: 320)
-                .padding(10)
         }
     }
 }

@@ -199,6 +199,7 @@ struct AllProjectsWindow: View {
         // Its content cannot make it taller than the screen (#5739).
         .windowFloor(width: 640, height: 420)
         .toolbar { toolbar }
+        .modifier(RenameSheet(agent: agent))
         .navigationTitle(AppCheckout.windowTitle(windowTitle))
         .navigationSubtitle(agent.flatMap { projectName(of: $0) } ?? "")
         .focusedSceneValue(\.poppedChat, chat)
@@ -474,13 +475,7 @@ struct AllProjectsWindow: View {
             }
             .paperToolbarBackground()
         }
-        if let agent, chat != nil {
-            ToolbarItemGroup {
-                PinButton(agent: agent)
-                RenameButton(agent: agent, place: .ownWindow)
-                ArchiveButton(agent: agent)
-            }
-            .paperToolbarBackground()
+        if agent != nil, chat != nil {
             ToolbarItem { SidebarToggle() }
                 .visibilityPriority(.high)
                 .paperToolbarBackground()
