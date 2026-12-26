@@ -15793,9 +15793,11 @@ export interface ProviderCarry {
    * (#9951) require providers.carry/12: a guided AWS EC2 provider's page of tagged instances, its
    * linked instances read by their IDs, and one Start or Stop after a read and a dry run, their
    * arguments in `options`. gcp_setup (#9934) requires providers.carry/14: a gcp-compute-api VM's
-   * set-up and its port 22 check, `options` {name, zone}.
+   * set-up and its port 22 check, `options` {name, zone}. gcp_projects and gcp_check (#10602)
+   * require providers.carry/15: a gcp-compute-api provider's page of projects, `options` {cursor},
+   * and its project check.
    */
-  call: "check" | "list" | "start" | "stop" | "options" | "create" | "delete" | "joinMarker" | "groups_list" | "group_members" | "group_history" | "image" | "coder_options" | "coder_create" | "coder_lookup" | "coder_ready" | "coder_install" | "aws_instances" | "aws_status" | "aws_power" | "gcp_setup";
+  call: "check" | "list" | "start" | "stop" | "options" | "create" | "delete" | "joinMarker" | "groups_list" | "group_members" | "group_history" | "image" | "coder_options" | "coder_create" | "coder_lookup" | "coder_ready" | "coder_install" | "aws_instances" | "aws_status" | "aws_power" | "gcp_setup" | "gcp_projects" | "gcp_check";
   /** The provider group ID for group_members and group_history. */
   workspace?: string;
   name?: string;
@@ -15969,6 +15971,22 @@ export interface ProviderDiscover {
   /** Give the scope set that makes workspaces from templates too. */
   create?: boolean;
   machine?: MachineRef;
+  /**
+   * gcp-compute-api with providers.google/3 (#10602): read this provider's Google Cloud projects or
+   * its project check on the machine that carries it, with `read`. machine and create are not used.
+   */
+  provider?: ProviderID;
+  /**
+   * With provider (#10602): projects is one page of the active projects the connection can see (50
+   * a page, at most 200); check is whether the provider's project can be used and, when it cannot,
+   * what an admin must do. Required with provider.
+   */
+  read?: "projects" | "check";
+  /**
+   * With read projects: the next page, as nextCursor gave it (at most 4 KiB); none for the first.
+   * It is bound to the person and the provider, and lasts 10 minutes.
+   */
+  cursor?: string;
 }
 
 /**
@@ -15982,6 +16000,19 @@ export interface ProviderDiscovered {
   methods: ProviderConnectMethod[];
   machine?: MachineRef;
   machineName?: string;
+  /** With a provider's read (#10602): that provider. methods is empty. */
+  provider?: ProviderID;
+  /**
+   * read projects: one page. An empty page is normal (a connection that sees none): the picker also
+   * takes a typed project ID.
+   */
+  projects?: ProviderGoogleProject[];
+  /** read projects: the next page's cursor; none on the last page, or past 200 projects. */
+  nextCursor?: string;
+  /** read projects: Google has more than the 200 projects listed; type the project's ID. */
+  more?: boolean;
+  /** read check: the provider's project check. */
+  check?: ProviderGoogleCheck;
 }
 
 /**
@@ -15990,6 +16021,39 @@ export interface ProviderDiscovered {
  */
 export interface ProviderForget {
   provider: ProviderID;
+}
+
+/**
+ * A gcp-compute-api provider's project check (#9933, #10602; specs/7796-gce-guided-setup W-G3): two
+ * read calls on the carrier. Making a VM is proved at the first make (createProven false).
+ */
+export interface ProviderGoogleCheck {
+  project: string;
+  state: "connected" | "not_found" | "api_disabled" | "permission_denied" | "billing_disabled" | "scope_missing" | "disconnected";
+  createProven: boolean;
+  /** The Compute Engine API is on in the project. */
+  computeOn?: boolean;
+  /** The connection can list the project's VMs. */
+  canList?: boolean;
+  /** The state in words for the person. */
+  reason?: string;
+  /** What the person or an admin does next. */
+  action?: string;
+  /** The Google Cloud console page to open for the action. */
+  page?: string;
+  /** A message for the person to copy to an admin. */
+  message?: string;
+  /** permission_denied: the permission Google said is missing. */
+  permission?: string;
+  /** What Google said. */
+  said?: string;
+}
+
+/** One Google Cloud project the connection can see (#10602): its ID, its name and its number. */
+export interface ProviderGoogleProject {
+  id: string;
+  name?: string;
+  number?: string;
 }
 
 /**
@@ -24454,9 +24518,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProviderCreate: { required: [], optional: ["id", "name", "options", "projects", "clones", "repository", "imagePreference", "imageId", "operation", "coder"] },
   ProviderCreated: { required: ["workspace", "joining"], optional: ["imageUsedId", "fallbackReason", "operation"] },
   ProviderCredential: { required: ["method", "state"], optional: ["account", "team", "checkedAt"] },
-  ProviderDiscover: { required: ["preset"], optional: ["deployment", "create", "machine"] },
-  ProviderDiscovered: { required: ["deployment", "methods"], optional: ["version", "machine", "machineName"] },
+  ProviderDiscover: { required: ["preset"], optional: ["deployment", "create", "machine", "provider", "read", "cursor"] },
+  ProviderDiscovered: { required: ["deployment", "methods"], optional: ["version", "machine", "machineName", "provider", "projects", "nextCursor", "more", "check"] },
   ProviderForget: { required: ["provider"], optional: [] },
+  ProviderGoogleCheck: { required: ["project", "state", "createProven"], optional: ["computeOn", "canList", "reason", "action", "page", "message", "permission", "said"] },
+  ProviderGoogleProject: { required: ["id"], optional: ["name", "number"] },
   ProviderGroup: { required: ["provider"], optional: ["group"] },
   ProviderGroupHistoryPage: { required: ["history"], optional: ["next"] },
   ProviderGroupMembersPage: { required: ["members"], optional: ["next"] },

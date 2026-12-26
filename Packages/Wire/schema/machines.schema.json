@@ -6507,9 +6507,11 @@
             "aws_instances",
             "aws_status",
             "aws_power",
-            "gcp_setup"
+            "gcp_setup",
+            "gcp_projects",
+            "gcp_check"
           ],
-          "description": "The three group calls require providers.carry/5. image (#9619) requires providers.carry/7: one step of a tested machine image, its arguments in `options`. coder_options, coder_create and coder_lookup (#9830) require providers.carry/9: a guided Coder provider's choices, its one create, and its exact lookup, their arguments in `options`. coder_ready and coder_install (#9831) require providers.carry/10: start the workspace when it is stopped and wait for its agent, then check SSH and install over coder ssh. aws_instances, aws_status and aws_power (#9951) require providers.carry/12: a guided AWS EC2 provider's page of tagged instances, its linked instances read by their IDs, and one Start or Stop after a read and a dry run, their arguments in `options`. gcp_setup (#9934) requires providers.carry/14: a gcp-compute-api VM's set-up and its port 22 check, `options` {name, zone}."
+          "description": "The three group calls require providers.carry/5. image (#9619) requires providers.carry/7: one step of a tested machine image, its arguments in `options`. coder_options, coder_create and coder_lookup (#9830) require providers.carry/9: a guided Coder provider's choices, its one create, and its exact lookup, their arguments in `options`. coder_ready and coder_install (#9831) require providers.carry/10: start the workspace when it is stopped and wait for its agent, then check SSH and install over coder ssh. aws_instances, aws_status and aws_power (#9951) require providers.carry/12: a guided AWS EC2 provider's page of tagged instances, its linked instances read by their IDs, and one Start or Stop after a read and a dry run, their arguments in `options`. gcp_setup (#9934) requires providers.carry/14: a gcp-compute-api VM's set-up and its port 22 check, `options` {name, zone}. gcp_projects and gcp_check (#10602) require providers.carry/15: a gcp-compute-api provider's page of projects, `options` {cursor}, and its project check."
         },
         "workspace": {
           "type": "string",
@@ -6843,6 +6845,22 @@
         },
         "machine": {
           "$ref": "#/definitions/MachineRef"
+        },
+        "provider": {
+          "$ref": "core.schema.json#/definitions/ProviderID",
+          "description": "gcp-compute-api with providers.google/3 (#10602): read this provider's Google Cloud projects or its project check on the machine that carries it, with `read`. machine and create are not used."
+        },
+        "read": {
+          "type": "string",
+          "enum": [
+            "projects",
+            "check"
+          ],
+          "description": "With provider (#10602): projects is one page of the active projects the connection can see (50 a page, at most 200); check is whether the provider's project can be used and, when it cannot, what an admin must do. Required with provider."
+        },
+        "cursor": {
+          "type": "string",
+          "description": "With read projects: the next page, as nextCursor gave it (at most 4 KiB); none for the first. It is bound to the person and the provider, and lasts 10 minutes."
         }
       },
       "required": [
@@ -6871,11 +6889,116 @@
         },
         "machineName": {
           "type": "string"
+        },
+        "provider": {
+          "$ref": "core.schema.json#/definitions/ProviderID",
+          "description": "With a provider's read (#10602): that provider. methods is empty."
+        },
+        "projects": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/definitions/ProviderGoogleProject"
+          },
+          "description": "read projects: one page. An empty page is normal (a connection that sees none): the picker also takes a typed project ID."
+        },
+        "nextCursor": {
+          "type": "string",
+          "description": "read projects: the next page's cursor; none on the last page, or past 200 projects."
+        },
+        "more": {
+          "type": "boolean",
+          "description": "read projects: Google has more than the 200 projects listed; type the project's ID."
+        },
+        "check": {
+          "$ref": "#/definitions/ProviderGoogleCheck",
+          "description": "read check: the provider's project check."
         }
       },
       "required": [
         "deployment",
         "methods"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderGoogleCheck": {
+      "type": "object",
+      "description": "A gcp-compute-api provider's project check (#9933, #10602; specs/7796-gce-guided-setup W-G3): two read calls on the carrier. Making a VM is proved at the first make (createProven false).",
+      "properties": {
+        "project": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "connected",
+            "not_found",
+            "api_disabled",
+            "permission_denied",
+            "billing_disabled",
+            "scope_missing",
+            "disconnected"
+          ]
+        },
+        "createProven": {
+          "type": "boolean"
+        },
+        "computeOn": {
+          "type": "boolean",
+          "description": "The Compute Engine API is on in the project."
+        },
+        "canList": {
+          "type": "boolean",
+          "description": "The connection can list the project's VMs."
+        },
+        "reason": {
+          "type": "string",
+          "description": "The state in words for the person."
+        },
+        "action": {
+          "type": "string",
+          "description": "What the person or an admin does next."
+        },
+        "page": {
+          "type": "string",
+          "description": "The Google Cloud console page to open for the action."
+        },
+        "message": {
+          "type": "string",
+          "description": "A message for the person to copy to an admin."
+        },
+        "permission": {
+          "type": "string",
+          "description": "permission_denied: the permission Google said is missing."
+        },
+        "said": {
+          "type": "string",
+          "description": "What Google said."
+        }
+      },
+      "required": [
+        "project",
+        "state",
+        "createProven"
+      ],
+      "additionalProperties": false
+    },
+    "ProviderGoogleProject": {
+      "type": "object",
+      "description": "One Google Cloud project the connection can see (#10602): its ID, its name and its number.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "number": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
       ],
       "additionalProperties": false
     },
