@@ -345,10 +345,20 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
     }
 
     /// One folder's approvals drawn as rows of their own: every kind but a session's
-    /// archive request, which is the session's row (`home`).
+    /// archive request, which is the session's row (`home`). What an archived session asked
+    /// waits on no one: an archived session needs nothing (#10512).
     @MainActor
     public static func ownApprovals(in work: AgentsModel, _ key: FolderKey) -> [Approval] {
-        (work.folder(key)?.approvals ?? []).filter { !$0.isSession }
+        waiting(in: work, key).filter { !$0.isSession }
+    }
+
+    /// One folder's approvals that someone can still answer (#10512): not what an archived
+    /// session asked (a file it changed, a workflow run of it that failed), which waits on no one.
+    @MainActor
+    public static func waiting(in work: AgentsModel, _ key: FolderKey) -> [Approval] {
+        (work.folder(key)?.approvals ?? []).filter { approval in
+            approval.agentID.flatMap { work.agent($0) }?.state != .archived
+        }
     }
 
     /// The agents of one folder's failed workflow runs (#989): Needs You lists each as its

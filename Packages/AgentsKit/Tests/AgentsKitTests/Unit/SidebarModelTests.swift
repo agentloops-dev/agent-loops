@@ -451,6 +451,32 @@ struct SidebarModelTests {
         #expect(SidebarSmartRow.unread.agents(in: model, folders: folders).isEmpty)
     }
 
+    /// An archived session needs nothing (#10512): what it asked, a file it changed or a workflow
+    /// run of it that failed, is not listed, not counted and not shown on any client.
+    @Test func anArchivedSessionNeedsNothing() {
+        let model = AgentsModel()
+        let live = started(api, .waitingOnUser, "live", at: 1)
+        let old = started(api, .archived, "old", at: 2)
+        model.replaceAgents([live, old])
+        var api = summary(self.api)
+        api.approvals = [
+            Approval(kind: .file, key: ".agents/pins.json", title: "pins", digest: "d1", line: "Changed by old",
+                     since: t0, actions: [.approve, .deny], agentID: old.id),
+            Approval(kind: .workflowFailed, key: "nightly", title: "Nightly", digest: "ran:x", line: "Run failed",
+                     since: t0, actions: [.dismiss], agentID: old.id),
+            Approval(kind: .mcpServer, key: "ci", title: "ci", digest: "d2", line: "New MCP server",
+                     since: t0, actions: [.approve, .deny]),
+        ]
+        model.replaceFolders([api])
+        let folders = [key]
+
+        #expect(SidebarSmartRow.needsYou.approvals(in: model, folders: folders).map(\.approval.key) == ["ci"])
+        #expect(SidebarSmartRow.waiting(in: model, key).map(\.key) == ["ci"])
+        #expect(SidebarSmartRow.needsYou.count(in: model, folders: folders) == 2)
+        let on = SidebarSmartRow.all.subtracting([.working])
+        #expect(SidebarSmartRow.needsYou.count(in: model, folders: folders, on: on) == 2)
+    }
+
     /// A failed workflow is a row of Needs You (#989), and its run's agent is that row, not a
     /// session row as well: listed once, and counted once.
     @Test func aFailedWorkflowStandsForItsRunsAgent() {

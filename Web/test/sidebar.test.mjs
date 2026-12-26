@@ -151,6 +151,17 @@ test("Needs You lists every folder's approvals, oldest first, but a session's ar
   assert.equal(smartApprovals([{ folder: "c" }]).length, 0);
 });
 
+test("an archived session needs nothing: what it asked is not listed (#10512)", async () => {
+  const { smartApprovals } = await load("src/model/sidebar.ts");
+  const folders = [{ folder: "a", approvals: [
+    approval("file", ".agents/pins.json", { agentID: "old" }),
+    approval("workflowFailed", "nightly", { agentID: "live" }),
+    approval("mcpServer", "github"),
+  ] }];
+  assert.deepEqual(smartApprovals(folders, "", new Set(["old"])).map(({ approval }) => approval.key), ["nightly", "github"]);
+  assert.equal(smartApprovals(folders).length, 3, "no archived ids, nothing hidden");
+});
+
 test("For Review lists every folder's pull requests waiting for approval, newest first, and a search matches them (#3330)", async () => {
   const { smartPulls } = await load("src/model/sidebar.ts");
   const pull = (number, title, updatedAt) => ({ url: `https://github.com/alexec/agents/pull/${number}`, number, title,
