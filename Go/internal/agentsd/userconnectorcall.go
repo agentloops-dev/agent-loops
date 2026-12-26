@@ -613,13 +613,21 @@ func (d *Daemon) registerUserConnectorCall() {
 // answer that nothing started. No answer, or one that does not read, is an error: the caller
 // then reports the outcome unknown and never sends the call again.
 func (d *Daemon) relayUserCall(ctx context.Context, call *wire.UserConnectorCall) (wire.UserConnectorReply, error) {
+	return d.relaySealed(ctx, call, wire.CallProjectsLeaderUserCall.Name, wire.CallProjectsLeaderCall.Name, wire.CapProjectsUserConnectorCalls1,
+		func(deliver wire.LockDelivery) any { return wire.UserConnectorRelay{Deliver: deliver} })
+}
+
+// relaySealed signs call for the leader as method, and sends it through the control plane's
+// relayMethod when it has the capability. A refusal before it goes out, or from the control plane,
+// is an answer that nothing started; no answer, or one that does not read, is an error.
+func (d *Daemon) relaySealed(ctx context.Context, call *wire.UserConnectorCall, method, relayMethod, capability string, envelope func(wire.LockDelivery) any) (wire.UserConnectorReply, error) {
 	var reply wire.UserConnectorReply
 	ask := d.askControl.Load()
 	if ask == nil {
 		return unavailable(call, "This machine isn’t on a control plane."), nil
 	}
-	if !d.controlHas(wire.CapProjectsUserConnectorCalls1) {
-		return unavailable(call, "This control plane does not relay user connector calls."), nil
+	if !d.controlHas(capability) {
+		return unavailable(call, "This control plane does not relay this call."), nil
 	}
 	signer, err := d.machineSigner()
 	if err != nil {
@@ -629,12 +637,11 @@ func (d *Daemon) relayUserCall(ctx context.Context, call *wire.UserConnectorCall
 	if err != nil {
 		return reply, err
 	}
-	sig, err := machinelock.SignRequest(signer, call.Leader, wire.CallProjectsLeaderUserCall.Name, text, time.Now())
+	sig, err := machinelock.SignRequest(signer, call.Leader, method, text, time.Now())
 	if err != nil {
 		return unavailable(call, "The call could not be signed: "+err.Error()), nil //nolint:nilerr // a refusal before the call goes out is an answer: nothing started
 	}
-	relay := wire.UserConnectorRelay{Deliver: wire.LockDelivery{Method: wire.CallProjectsLeaderUserCall.Name, Params: string(text), Lock: sig}}
-	raw, err := (*ask)(ctx, wire.CallProjectsLeaderCall.Name, relay)
+	raw, err := (*ask)(ctx, relayMethod, envelope(wire.LockDelivery{Method: method, Params: string(text), Lock: sig}))
 	var refused *controllink.AskError
 	if errors.As(err, &refused) {
 		return unavailable(call, refused.Message), nil
