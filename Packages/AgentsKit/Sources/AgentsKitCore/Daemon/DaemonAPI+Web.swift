@@ -581,6 +581,9 @@ public extension DaemonAPI {
                 // Delete… and New Machine's Start from (#5354).
                 Row(Method.hostsRetrySetup, params: MachineSetupRetryRequest.self, result: MachineSetupRetryResult.self,
                     kind: .controlRequest),
+                // Cancel Set-up on a guided EC2 set-up (#7804).
+                Row(Method.hostsCancelSetup, params: MachineCancelSetup.self, result: MachineSetupRetryResult.self,
+                    kind: .controlRequest),
                 Row(Method.poolList, params: Empty.self, result: WarmPools.self, kind: .controlRequest),
                 Row(Method.poolSet, params: WarmPoolSet.self, result: WarmPool.self, kind: .controlRequest),
                 Row(Method.poolDelete, params: WarmPoolRequest.self, result: Empty.self, kind: .controlRequest),

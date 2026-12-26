@@ -5,6 +5,7 @@ import type { CapacityLevel, ControlMachine, ProviderSummary, StartedMachinePrev
 import { addMachineWords } from "./addMachine";
 import { makers } from "./machineFromRepository";
 import { coderMakers } from "./coderSetup";
+import { awsMakers } from "./awsSetup";
 import { unpushedWords } from "./people";
 import { isPoolMachine } from "./warmPools";
 import type { MachineShownStatus } from "./machineSetup";
@@ -101,7 +102,7 @@ export function deleteQuestion(host: ControlMachine, sessions: number, preview: 
 /** The Machines header's New Machine items (#3979): with two or more providers, New Machine names the default
  * and each other one has New Machine on ‹name›. `undefined` is the default provider. */
 export function newMachineItems(providers: readonly ProviderSummary[]): { label: string; provider?: string }[] {
-  const can = [...makers(providers), ...coderMakers(providers)];
+  const can = [...makers(providers), ...coderMakers(providers), ...awsMakers(providers)];
   if (can.length < 2) return [{ label: "New Machine…" }];
   const chosen = can.find((p) => p.default) ?? can[0]!;
   return [{ label: `New Machine (${chosen.name})…` },

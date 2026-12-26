@@ -46,6 +46,8 @@ const verbs: Record<string, { label: string; destructive: boolean }> = {
   disconnect: { label: "Disconnect", destructive: true },
   unlink: { label: "Unlink", destructive: true },
   stop: { label: "Stop", destructive: true },
+  // Cancel Set-up on a guided EC2 set-up (#7804), as the window's alert.
+  cancel: { label: "Cancel Set-up", destructive: true },
   shut: { label: "Shut Down", destructive: true },
   replace: { label: "Replace", destructive: true },
   archive: { label: "Archive", destructive: false },

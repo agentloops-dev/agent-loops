@@ -34,7 +34,8 @@ import { OrgPolicyStrip } from "./OrgPolicyLine";
 import { ControlMoveStrip } from "./ControlMove";
 import { Icon } from "./Icon";
 import { CoderSetupSheet } from "./CoderSetup";
-import { guidedCoderAsk } from "../model/coderSetup";
+import { guidedAsk } from "../model/awsSetup";
+import { AWSSetupSheet } from "./AWSSetup";
 import { RuntimeSignInPanel } from "./RuntimeSignInDialog";
 
 export function Columns({ session, store }: { session: Session; store: Store }) {
@@ -104,11 +105,8 @@ export function Columns({ session, store }: { session: Session; store: Store }) 
       {/* The control plane moving to another machine, or just moved, for an admin (#6614). */}
       <ControlMoveStrip store={store} />
       {/* A copy of the control plane near or at capacity, for an admin (#6592). */}
-      {/* New Machine on a guided Coder provider is its Choose a machine, then Set up (#7805). */}
-      {store.newMachineAsk.value && (guidedCoderAsk(store.providers.list.value ?? [], store.newMachineAsk.value.provider)
-        ? <CoderSetupSheet store={store} start={{ kind: "choose", provider: guidedCoderAsk(store.providers.list.value ?? [], store.newMachineAsk.value.provider)! }}
-            close={() => { store.newMachineAsk.value = null; }} />
-        : <NewMachineSheet key={JSON.stringify(store.newMachineAsk.value)} store={store} ask={store.newMachineAsk.value} />)}
+      {/* New Machine on a guided Coder (#7805) or AWS EC2 (#7804) provider is its Choose a machine, then Set up. */}
+      {store.newMachineAsk.value && <NewMachineAsk store={store} ask={store.newMachineAsk.value} />}
       <div class="section-workspace">
         <div class="columns with-sidebar" aria-busy={down}>
           <Sidebar session={session} store={store} linkDown={down} />
@@ -187,4 +185,13 @@ function MissingSession({ store, looked }: { store: Store; looked: boolean }) {
       <p>There is nothing left of it to show. Pick another session on the left.</p>
     </section>
   );
+}
+
+/** A New Machine ask: a guided provider's Choose a machine, or the plain New Machine sheet. */
+function NewMachineAsk({ store, ask }: { store: Store; ask: NonNullable<Store["newMachineAsk"]["value"]> }) {
+  const guided = guidedAsk(store.providers.list.value ?? [], ask.provider);
+  const close = () => { store.newMachineAsk.value = null; };
+  if (guided?.kind === "coder") return <CoderSetupSheet store={store} start={{ kind: "choose", provider: guided.provider }} close={close} />;
+  if (guided?.kind === "aws") return <AWSSetupSheet store={store} start={{ kind: "choose", provider: guided.provider }} close={close} />;
+  return <NewMachineSheet key={JSON.stringify(ask)} store={store} ask={ask} />;
 }

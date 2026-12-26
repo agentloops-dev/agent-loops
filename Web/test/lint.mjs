@@ -53,6 +53,13 @@ const allowedURLs = new Set([
   // Text for the person, never fetched.
   "https://coder.example.com",
   "https://oauth.agentloops.dev/oauth/callback",
+  // The guided AWS EC2 set-up (#7804), as the window's AWSSetupWords: AWS's on-demand price page,
+  // and the EC2 Console's pages for the provider's region and one instance. Links the person opens
+  // in a new tab, never fetched.
+  "https://aws.amazon.com/ec2/pricing/on-demand/",
+  // The two Console pages are template literals in awsSetup.ts; "$" + "{" keeps biome from taking them for a template here.
+  "https://$" + "{region}.console.aws.amazon.com/ec2/home?region=$" + "{region}#InstanceDetails:instanceId=$" + "{instance}",
+  "https://$" + "{region}.console.aws.amazon.com/ec2/home?region=$" + "{region}#Instances:",
   "https://cloud.digitalocean.com/account/api/tokens",
   "https://cloud.digitalocean.com/account/billing",
   // Repositories on github.com (#1685): where the person changes which repositories the GitHub

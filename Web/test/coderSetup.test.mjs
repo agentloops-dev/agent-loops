@@ -70,15 +70,9 @@ const guided = { id: "c1", name: "Coder", capabilities: ["list", "start", "stop"
   coder: { deployment: "https://c.dev", userId: "u", method: "oauth", state: "connected" } };
 const droplets = { id: "do", name: "DO", capabilities: ["list", "create"], preset: "digitalocean-api", workspaces: [], current: true, secrets: {}, kind: "commands", contract: 1 };
 
-test("New Machine opens a guided Coder provider at Choose a machine (#7805)", () => {
+test("New Machine sets up from a guided Coder provider (#7805)", () => {
   assert.deepEqual(w.coderMakers([guided, droplets]).map((p) => p.id), ["c1"]);
   assert.deepEqual(w.coderMakers([{ ...guided, machineOffline: true }]), []);
-  assert.equal(w.guidedCoderAsk([guided, droplets], "c1"), "c1");
-  assert.equal(w.guidedCoderAsk([guided, droplets], "do"), undefined);
-  // With none asked: the default, else a plain maker first, else the guided one.
-  assert.equal(w.guidedCoderAsk([guided, droplets], undefined), undefined);
-  assert.equal(w.guidedCoderAsk([{ ...guided, default: true }, droplets], undefined), "c1");
-  assert.equal(w.guidedCoderAsk([guided], undefined), "c1");
 });
 
 test("Connect with Token stages the token on the carrier, then adds the provider naming it (#9829)", async () => {
