@@ -33,6 +33,7 @@ func (d *Daemon) register() {
 	d.registerBackups()
 	d.registerLockHello()
 	d.registerUserConnectorCall()
+	d.registerPlatformRead()
 	d.registerSetupScripts()
 	d.registerUserSetup()
 	d.registerRootSetup()
