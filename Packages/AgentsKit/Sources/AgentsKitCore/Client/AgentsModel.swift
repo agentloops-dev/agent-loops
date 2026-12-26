@@ -335,12 +335,6 @@ public final class AgentsModel {
             if let oldValue { dropAnsweredSends(of: oldValue) }
             // A chat opens at its end, whatever the last one was left at.
             isFollowingEnd = true
-            // Output is kept for the chat on screen only (#203). The host sends what a
-            // terminal still holds to whoever opens its agent, so none of it is lost.
-            terminalOutput = [:]
-            terminalAgents = [:]
-            terminalsByWrite = []
-            terminalOutputBytes = 0
             liveFrames = [:]
         }
     }
@@ -522,25 +516,6 @@ public final class AgentsModel {
     /// when their project's count moves.
     public private(set) var merges = MergeCount()
 
-    /// What each command the agent on screen ran has printed (033, #203).
-    ///
-    /// Here rather than in the Mac's own model so a phone shows the same output in a
-    /// call's detail. The output is streamed, not kept in the transcript; a host sends
-    /// what a terminal still holds when its agent is opened, and only the open agent's
-    /// output after that.
-    ///
-    /// Bounded as a whole as well as per terminal, as when every agent's output reached
-    /// every window. The terminals written to least recently go first.
-    public private(set) var terminalOutput: [String: String] = [:]
-    public static let terminalOutputLimit = 200_000
-    /// Bytes of output kept across all terminals, and how many terminals.
-    public static let terminalOutputBudget = 4_000_000
-    public static let terminalsKept = 256
-    /// Whose each kept terminal is, and the order they were last written to, oldest first.
-    @ObservationIgnored private var terminalAgents: [String: UUID] = [:]
-    @ObservationIgnored private var terminalsByWrite: [String] = []
-    @ObservationIgnored private var terminalOutputBytes = 0
-
     /// A choice made on a control that the daemon has not yet confirmed (033).
     ///
     /// The sequence is which write this was. A call that completes clears the entry
@@ -637,7 +612,6 @@ public final class AgentsModel {
         case permission(DaemonAPI.PermissionNotification)
         case elicitation(DaemonAPI.ElicitationNotification)
         case attention(DaemonAPI.AttentionNotification)
-        case usage(DaemonAPI.UsageNotification)
         case workflowChanged(WorkflowSummary)
         case workflowRemoved(DaemonAPI.WorkflowRemovedNotification)
         case pinsChanged(DaemonAPI.PinsChangedNotification)
@@ -667,7 +641,6 @@ public final class AgentsModel {
         case artifactPublished(DaemonAPI.ArtifactPublishedNotification)
         case showFile(DaemonAPI.ShowFileNotification)
         case resuming(DaemonAPI.ResumingNotification)
-        case terminalOutput(DaemonAPI.TerminalOutputNotification)
         case liveFrame(LiveFrame)
         /// Ours, and unreadable. Claimed, so nobody else guesses at it, and skipped.
         case unreadable
@@ -679,7 +652,7 @@ public final class AgentsModel {
     /// a client with notifications of its own — the Mac has shells and terminals —
     /// can go on and handle them.
     ///
-    /// With `showing`, an entry or terminal output for any other agent is `.skipped` on its
+    /// With `showing`, an entry for any other agent is `.skipped` on its
     /// agentID alone, before the rest of it is decoded (#203). A host sends them only to
     /// the client showing that agent; this is for the moment the chat changes, and for a
     /// host from before.
@@ -688,7 +661,7 @@ public final class AgentsModel {
         func decode<T: Decodable>(_ type: T.Type, _ wrap: (T) -> Update) -> Update {
             (try? params?.decode(type)).map(wrap) ?? .unreadable
         }
-        if let showing, method == DaemonAPI.Notification.agentEntry || method == DaemonAPI.Notification.agentTerminalOutput
+        if let showing, method == DaemonAPI.Notification.agentEntry
             || method == DaemonAPI.Notification.desktopControlLiveFrame || method == DaemonAPI.Notification.liveFrame
             || method == DaemonAPI.Notification.agentArtifactPublished {
             let agentID = params?["agentID"]?.stringValue.flatMap(UUID.init(uuidString:))
@@ -703,7 +676,6 @@ public final class AgentsModel {
         case DaemonAPI.Notification.agentPermission: return decode(DaemonAPI.PermissionNotification.self, Update.permission)
         case DaemonAPI.Notification.agentElicitation: return decode(DaemonAPI.ElicitationNotification.self, Update.elicitation)
         case DaemonAPI.Notification.attentionChanged: return decode(DaemonAPI.AttentionNotification.self, Update.attention)
-        case DaemonAPI.Notification.agentUsage: return decode(DaemonAPI.UsageNotification.self, Update.usage)
         case DaemonAPI.Notification.workflowChanged: return decode(WorkflowSummary.self, Update.workflowChanged)
         case DaemonAPI.Notification.workflowRemoved: return decode(DaemonAPI.WorkflowRemovedNotification.self, Update.workflowRemoved)
         case DaemonAPI.Notification.pinsChanged: return decode(DaemonAPI.PinsChangedNotification.self, Update.pinsChanged)
@@ -736,7 +708,6 @@ public final class AgentsModel {
             return decode(DaemonAPI.ArtifactPublishedNotification.self, Update.artifactPublished)
         case DaemonAPI.Notification.agentShowFile: return decode(DaemonAPI.ShowFileNotification.self, Update.showFile)
         case DaemonAPI.Notification.agentResuming: return decode(DaemonAPI.ResumingNotification.self, Update.resuming)
-        case DaemonAPI.Notification.agentTerminalOutput: return decode(DaemonAPI.TerminalOutputNotification.self, Update.terminalOutput)
         case DaemonAPI.Notification.liveFrame: return decode(LiveFrame.self, Update.liveFrame)
         // A host from before live/frame: its screen frames.
         case DaemonAPI.Notification.desktopControlLiveFrame:
@@ -864,13 +835,6 @@ public final class AgentsModel {
                 deliveries.removeValue(forKey: notification.needID)
             }
 
-        case .usage(let notification):
-            if var agent = byID[notification.agentID] {
-                agent.usage = notification.usage
-                hostRecords[agent.id]?.usage = notification.usage
-                fileShown(agent)
-            }
-
         case .workflowChanged(let summary):
             upsert(summary)
 
@@ -991,23 +955,6 @@ public final class AgentsModel {
             } else {
                 resuming.remove(notification.agentID)
             }
-
-        case .terminalOutput(let notification):
-            guard notification.agentID == watching else { return }
-            let id = notification.terminalID
-            let before = terminalOutput[id]?.utf8.count ?? 0
-            var text = notification.whole == true ? notification.chunk : terminalOutput[id, default: ""] + notification.chunk
-            // The tail, because a build that prints for ten minutes is read from the end.
-            // Bytes first: they are counted already, and characters are counted by walking.
-            if text.utf8.count > Self.terminalOutputLimit, text.count > Self.terminalOutputLimit {
-                text = String(text.suffix(Self.terminalOutputLimit))
-            }
-            terminalOutput[id] = text
-            terminalOutputBytes += text.utf8.count - before
-            terminalAgents[id] = notification.agentID
-            if let at = terminalsByWrite.lastIndex(of: id) { terminalsByWrite.remove(at: at) }
-            terminalsByWrite.append(id)
-            dropOldTerminalOutput()
 
         case .unreadable, .skipped:
             break
@@ -1396,18 +1343,6 @@ public final class AgentsModel {
         listPoints[host] = changes.point
         drawnFromCopy.remove(host)
         onListed?(host)
-    }
-
-    /// Down to the budget, never taking the terminal just written to.
-    private func dropOldTerminalOutput() {
-        while terminalsByWrite.count > 1,
-              terminalOutputBytes > Self.terminalOutputBudget || terminalsByWrite.count > Self.terminalsKept {
-            let older = terminalsByWrite.dropLast()
-            let at = older.firstIndex { terminalAgents[$0] != watching } ?? older.startIndex
-            let id = terminalsByWrite.remove(at: at)
-            terminalOutputBytes -= terminalOutput.removeValue(forKey: id)?.utf8.count ?? 0
-            terminalAgents[id] = nil
-        }
     }
 
     public func replaceCostState(_ state: DaemonAPI.CostState, at read: Date = Date()) {

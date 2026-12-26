@@ -12,12 +12,6 @@ extension AppModel {
         return PagePlace(item: item, work: showsWork ? workPlace : nil)
     }
 
-    /// The detail column came to a place.
-    func notePagePlace() {
-        guard let place = pagePlace else { return }
-        pageHistory.note(place)
-    }
-
     var canGoBack: Bool { pageHistory.canGoBack(isThere: { isThere($0) }) }
     var canGoForward: Bool { pageHistory.canGoForward(isThere: { isThere($0) }) }
 

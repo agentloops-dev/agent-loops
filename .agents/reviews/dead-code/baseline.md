@@ -306,6 +306,20 @@ Added 2026-12-15 (`2026-12-15.md`).
   (`DaemonAPI+Web.swift`) still use. #10524 removed the Swift control plane around them,
   and kept them (added 2026-12-25).
 
+Added 2026-12-25 (#10527, the Mac batch of the housekeeping Swift audit):
+
+- `App/Sources/Hosts/BringBackSheet.swift` (`BringBackSheet`, `BringingBackRow`,
+  `View.bringBackSheet`, `AppModel.bringBackSources`), `WindowRequests.bringBackFromHost` and
+  `MachinePickerWords.bringBackMenu`: no opener since #10240, but this is a lost feature, not
+  dead code. Kept until #10545 restores or deletes Bring Back.
+- `App/Sources/PageBackForward.swift` (`View.pageBackForward`, `PageBackForward`) and
+  `View.swipeBackForward` in `App/Sources/Chat/SwipeToShowPane.swift`: no caller since
+  #10240; a lost feature (mouse and swipe Back and Forward, #5784). Kept until #10546.
+- `App/Sources/WindowToast.swift`: no caller since #10240; #10523 restores it.
+- `AppModel.permissionsForSelection` and `elicitationForSelection` (#9915) were removed:
+  the Needs you count reads `work.permissions` and `work.elicitations` itself
+  (`needsYouAsks` in `App/Sources/Folders/MainWindowNeedsYouPage.swift`).
+
 Added 2026-12-25 (#10528, Shared/UI orphans).
 
 - `Shared/UI/Paper.swift` `Paper.forgeWaitingWash` has no Swift reader, but its token

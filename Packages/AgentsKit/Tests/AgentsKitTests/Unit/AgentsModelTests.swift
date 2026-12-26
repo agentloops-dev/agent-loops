@@ -341,16 +341,6 @@ struct AgentsModelTests {
         #expect(model.agents(in: root, group: .running).isEmpty)
     }
 
-    @Test func usageLandsOnTheAgentItIsAbout() throws {
-        let model = AgentsModel()
-        let id = UUID()
-        model.apply(DaemonAPI.Notification.agentChanged, try notification(agent(id)))
-        model.apply(DaemonAPI.Notification.agentUsage,
-                    try notification(DaemonAPI.UsageNotification(
-                        agentID: id, usage: Usage(used: 100, size: 1_000))))
-        #expect(model.agent(id)?.usage?.used == 100)
-    }
-
     /// FR-020: the number on the row is the number of rows under the heading, for
     /// every heading. A file an agent shows does not move it to another (#1057).
     @Test func theCountsAreTheListUnderEveryHeading() throws {
@@ -864,60 +854,7 @@ struct AgentsModelTests {
         TurnSummary(id: UUID(), start: start, end: start + 1, ask: nil)
     }
 
-    @Test func aCommandsOutputIsKeptPerTerminalAndByItsTail() throws {
-        let model = AgentsModel()
-        let id = UUID()
-        model.watching = id
-        model.apply(DaemonAPI.Notification.agentTerminalOutput,
-                    try notification(DaemonAPI.TerminalOutputNotification(agentID: id, terminalID: "t1", chunk: "one ")))
-        model.apply(DaemonAPI.Notification.agentTerminalOutput,
-                    try notification(DaemonAPI.TerminalOutputNotification(agentID: id, terminalID: "t2", chunk: "other")))
-        model.apply(DaemonAPI.Notification.agentTerminalOutput,
-                    try notification(DaemonAPI.TerminalOutputNotification(agentID: id, terminalID: "t1", chunk: "two")))
-        #expect(model.terminalOutput["t1"] == "one two")
-        #expect(model.terminalOutput["t2"] == "other")
-
-        let long = String(repeating: "a", count: AgentsModel.terminalOutputLimit) + "END"
-        model.apply(DaemonAPI.Notification.agentTerminalOutput,
-                    try notification(DaemonAPI.TerminalOutputNotification(agentID: id, terminalID: "t1", chunk: long)))
-        #expect(model.terminalOutput["t1"]?.count == AgentsModel.terminalOutputLimit)
-        #expect(model.terminalOutput["t1"]?.hasSuffix("END") == true)
-    }
-
-    /// Output is kept for the chat on screen only (#203), bounded as a whole, the least
-    /// recently written terminal going first.
-    @Test func outputIsKeptForTheChatOnScreenAndBoundedOldestFirst() throws {
-        let model = AgentsModel()
-        let watched = UUID(), other = UUID()
-        model.watching = watched
-        func say(_ agent: UUID, _ terminal: String, _ chunk: String, whole: Bool? = nil) throws {
-            model.apply(DaemonAPI.Notification.agentTerminalOutput,
-                        try notification(DaemonAPI.TerminalOutputNotification(agentID: agent, terminalID: terminal,
-                                                                             chunk: chunk, whole: whole)))
-        }
-        try say(other, "theirs", "not on screen")
-        #expect(model.terminalOutput["theirs"] == nil)
-
-        // Each terminal is kept to its limit, so this many full ones fill the budget.
-        let full = String(repeating: "b", count: AgentsModel.terminalOutputLimit)
-        let fit = AgentsModel.terminalOutputBudget / AgentsModel.terminalOutputLimit
-        for index in 0 ..< fit { try say(watched, "t\(index)", full) }
-        #expect(model.terminalOutput.count == fit)
-        try say(watched, "last", full)
-        #expect(model.terminalOutput["t0"] == nil)
-        #expect(model.terminalOutput["t1"] != nil)
-        #expect(model.terminalOutput.values.reduce(0) { $0 + $1.utf8.count } <= AgentsModel.terminalOutputBudget)
-
-        // What a host sends a chat opening is the terminal whole, in place of what was held.
-        try say(watched, "last", "everything so far", whole: true)
-        #expect(model.terminalOutput["last"] == "everything so far")
-
-        // Another chat opened: the last one's output goes with it.
-        model.watching = other
-        #expect(model.terminalOutput.isEmpty)
-    }
-
-    /// An entry or terminal output for another chat is not read past its agentID (#203).
+    /// An entry for another chat is not read past its agentID (#203).
     @Test func anEntryForAnotherChatIsSkippedBeforeItIsDecoded() throws {
         let shown = UUID(), other = UUID()
         let entry = try notification(DaemonAPI.EntryNotification(

@@ -202,7 +202,6 @@ public enum Capability {
     public static let machinesWatch1 = "machines.watch/1"
     public static let machines1 = "machines/1"
     public static let machines2 = "machines/2"
-    public static let mailbox1 = "mailbox/1"
     public static let marketplaces1 = "marketplaces/1"
     public static let maturity1 = "maturity/1"
     public static let mcpToolLevels1 = "mcp.tool-levels/1"
@@ -222,9 +221,6 @@ public enum Capability {
     public static let permissions1 = "permissions/1"
     public static let person1 = "person/1"
     public static let personal1 = "personal/1"
-    public static let personasCatalog1 = "personas.catalog/1"
-    public static let personas1 = "personas/1"
-    public static let personas2 = "personas/2"
     public static let pins1 = "pins/1"
     public static let plugins1 = "plugins/1"
     public static let policyAsk1 = "policy.ask/1"
@@ -418,7 +414,6 @@ public enum Capability {
         "builds/history": "builds.trends/2",
         "builds/run": "builds.trends/2",
         "capacity/state": "capacity/1",
-        "catalog/destination-state": "catalog/1",
         "catalog/preview": "catalog/1",
         "catalog/search": "catalog/1",
         "changes/file": "changes/1",
@@ -582,7 +577,6 @@ public enum Capability {
         "mac/reveal": "mac/1",
         "mac/terminal": "mac/1",
         "machine/usage": "machine.usage/1",
-        "mailbox/carry": "mailbox/1",
         "marketplaces/add": "marketplaces/1",
         "marketplaces/list": "marketplaces/1",
         "marketplaces/remove": "marketplaces/1",
@@ -619,16 +613,6 @@ public enum Capability {
         "person/set": "person/1",
         "person/state": "person/1",
         "personal/shared": "personal/1",
-        "personas/add": "personas.catalog/1",
-        "personas/check-updates": "personas.catalog/1",
-        "personas/files": "personas/2",
-        "personas/list": "personas/1",
-        "personas/managed": "personas.catalog/1",
-        "personas/preview": "personas.catalog/1",
-        "personas/remove": "personas.catalog/1",
-        "personas/save": "personas/2",
-        "personas/search": "personas.catalog/1",
-        "personas/update-preview": "personas.catalog/1",
         "pins/arrange": "pins/1",
         "pins/arrangeSessions": "pins/1",
         "pins/arrangeWorkflows": "pins/1",
@@ -1489,16 +1473,6 @@ public enum Capability {
         "permissions/answer",
         "permissions/pending",
         "personal/shared",
-        "personas/add",
-        "personas/check-updates",
-        "personas/files",
-        "personas/list",
-        "personas/managed",
-        "personas/preview",
-        "personas/remove",
-        "personas/save",
-        "personas/search",
-        "personas/update-preview",
         "pins/arrange",
         "pins/arrangeSessions",
         "pins/arrangeWorkflows",

@@ -52,9 +52,6 @@ final class AppModel {
     }
     /// Whether the host has listed its accounts yet: until then no session is told its account is gone.
     private(set) var accountProfilesRead = false
-    /// What the terminals the daemon is running for an agent have printed so far. The
-    /// kit's, so a phone shows the same (033).
-    var terminalOutput: [String: String] { work.terminalOutput }
     var isConnected = false
     /// Whether the daemon's list of folders has arrived at least once. Until it has,
     /// an empty sidebar means "not yet", not "none".
@@ -1507,11 +1504,6 @@ final class AppModel {
     /// The control plane was reached and then was not, or the first try failed (frame H).
     var controlPlaneAway: Bool { controlLink != nil && controlPlaneMissed && !controlPlaneReachable }
 
-    /// The window reaches the control plane, for the control plane row's dot (#9093): this Mac's
-    /// own daemon when the control plane runs here, else not away. Before the first answer it
-    /// is not yet away, so the row does not say offline at launch.
-    var controlPlaneReached: Bool { controlLink == nil ? isConnected : !controlPlaneAway }
-
     /// The time of the last read that what the window shows comes from, for the away strip's
     /// "Last update" line (#5141): the control plane's, or this device's copy before it answered.
     var controlPlaneAwayReadAt: Date? { controlPlaneReadAt ?? work.copyReadAt }
@@ -1621,8 +1613,6 @@ final class AppModel {
     /// adding them up would be an all-time figure wearing the word "session". Taking
     /// away what was spent before we were watching leaves what this sitting cost.
     var selectedAgent: Agent? { work.agent(selection) }
-
-    var permissionsForSelection: [PermissionRequest] { work.permissions(for: selection) }
 
     /// What a new agent can be started with, on the machine it would start on: the
     /// selected folder's (037). A server's runtimes are the ones installed there.
@@ -2817,14 +2807,6 @@ final class AppModel {
     /// Each server's disk alarms, kept beside the Mac's own (#263), for its page and row (#3626).
     private(set) var serverDisks: [MachineRef: DiskState] = [:]
 
-    /// What the servers have spent today, together, per currency. Empty when nothing.
-    /// This Mac's host by an id of its own is this Mac's spending, not a server's (#1496).
-    var serversToday: [String: Decimal] {
-        serverCosts.filter { $0.key != macHostElsewhere }.values.reduce(into: [:]) { sum, state in
-            for (currency, amount) in state.today { sum[currency, default: 0] += amount }
-        }
-    }
-
     /// Let one agent that has reached the per-agent limit carry on.
     ///
     /// Raises that agent's own ceiling by the app-wide limit again — a concrete,
@@ -2975,30 +2957,6 @@ final class AppModel {
 
     func archiveFolder(_ key: FolderKey) async {
         await callFolder(DaemonAPI.Method.foldersArchive, key)
-    }
-
-    func unarchiveFolder(_ key: FolderKey) async {
-        await callFolder(DaemonAPI.Method.foldersUnarchive, key) { [weak self] summary in
-            self?.select(summary.key)
-        }
-    }
-
-    /// Delete an archived folder (#677): every session in it and its record; its folder
-    /// stays. Out of the list at once, as `folder/removed` would take it; a refusal says
-    /// which sessions hold it.
-    func deleteFolder(_ key: FolderKey) async -> Result<Void, JSONRPCError> {
-        do {
-            _ = try await client(for: key.host).call(DaemonAPI.Method.foldersDelete,
-                                                     DaemonAPI.FolderRequest(folder: key.folder),
-                                                     returning: DaemonAPI.Empty.self)
-            work.removeFolder(key)
-            settleFolderSelection()
-            return .success(())
-        } catch let error as JSONRPCError {
-            return .failure(error)
-        } catch {
-            return .failure(JSONRPCError(code: -1, message: error.localizedDescription))
-        }
     }
 
     /// The person's helper limits for a folder (#64). Through the window only: the
@@ -3569,13 +3527,6 @@ final class AppModel {
             if accounts[account.runtimeID] != account { accounts[account.runtimeID] = account }
             if account.state == .ready { signInsPutAway.remove(account.runtimeID) }
 
-        case DaemonAPI.Notification.signInNeeded:
-            // A turn, a queued prompt or a pick-up refused with nobody waiting on the
-            // call, so this is the only place the window hears it.
-            guard let needed = try? params?.decode(DaemonAPI.SignInNeeded.self),
-                  !signInsPutAway.contains(needed.runtimeID), signInRuntimeID == nil else { return }
-            signInRuntimeID = needed.runtimeID
-
         case DaemonAPI.Notification.cloneChanged:
             guard let change = try? params?.decode(DaemonAPI.CloneNotification.self) else { return }
             clones.removeAll { $0.id == change.clone.id }
@@ -4039,7 +3990,7 @@ final class AppModel {
         DaemonAPI.Notification.achievementsChanged, DaemonAPI.Notification.preferencesChanged,
         DaemonAPI.Notification.multiplierChanged,
         DaemonAPI.Notification.runtimeChanged, DaemonAPI.Notification.runtimeAccountChanged,
-        DaemonAPI.Notification.signInNeeded, DaemonAPI.Notification.clientPermissionsChanged,
+        DaemonAPI.Notification.clientPermissionsChanged,
         DaemonAPI.Notification.personChanged, DaemonAPI.Notification.sandboxChanged, DaemonAPI.Notification.autoChanged,
         DaemonAPI.Notification.backupsChanged, DaemonAPI.Notification.runtimesAccountProfilesChanged,
         DaemonAPI.Notification.daemonPolicyStateChanged,
@@ -4164,10 +4115,6 @@ final class AppModel {
     private var permissionsOnServers: [PermissionRequest] {
         work.permissions.filter { work.agent($0.agentID).map { $0.host != .mac } ?? false }
     }
-
-    /// The form waiting for this agent, if there is one. Held by the daemon, so it is
-    /// here whether or not this window was open when it was asked.
-    var elicitationForSelection: ElicitationRequest? { work.elicitation(for: selection) }
 
     func refreshAgents() async {
         guard hasMacHost else { return }

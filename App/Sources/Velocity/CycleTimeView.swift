@@ -13,13 +13,3 @@ struct CycleTimeView: View {
         .navigationTitle("Cycle time")
     }
 }
-
-struct CycleTimeRow: View {
-    var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text("Cycle time").foregroundStyle(.primary)
-            Spacer()
-        }
-        .help("How long the person's work took to land, over time. Opens Cycle time.")
-    }
-}

@@ -37,12 +37,6 @@ final class MessagesListState {
     /// The lookup of the conversations that windows opened again at launch show (#7075), one for all of them.
     @ObservationIgnored let lookup = ConversationLookup()
 
-    func openInWindow(_ row: MessagesList.Row, _ window: OpenWorkWindow) {
-        windowRow = row
-        windowAsks += 1
-        window(WorkWindowKey(conversation: row.id))
-    }
-
     /// The conversation `key` as this window knows it now.
     func known(_ key: String) -> MessagesList.Row? {
         if let windowRow, windowRow.id == key { return windowRow }
@@ -557,89 +551,5 @@ private struct MessageRow: View {
             MarkdownText(markdown: message.text).textSelection(.enabled)
         }
         .padding(.vertical, 4)
-    }
-}
-
-/// The sidebar's Messages row (#4934): the title, and under it in grey the unread count and what the newest
-/// `message.received` woke, as the Summary and Events rows have a line ("12 unread · woke Fix login bug 4 min ago").
-/// The count asks every messaging connector over MCP, so it is read on a timer, and left out while it fails;
-/// the events are each machine's newest page. No machine that reads messages: no line.
-struct MessagesRow: View {
-    @Environment(AppModel.self) private var model
-    @State private var unread: Int?
-    @State private var last: MessagesList.LastConsequence?
-
-    /// How often the line is read again.
-    static let every: Duration = .seconds(60)
-
-    /// What starts the reads again: the machines, a mark as read (#5137), and whether the sessions have been listed.
-    private struct Key: Equatable {
-        let machines: [String]
-        let marked: Int
-        let listed: Bool
-    }
-
-    var body: some View {
-        let machines = model.messagesMachines
-        // The time ago moves on between reads.
-        TimelineView(.periodic(from: .now, by: 60)) { context in
-            let line = machines.isEmpty ? nil : MessagesList.statusLine(unread: unread, last: last, now: context.date)
-            VStack(alignment: .leading, spacing: 1) {
-                HStack { Text(MessagesList.title).foregroundStyle(.primary); Spacer() }
-                if let line {
-                    Text(line).appText(.fine).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
-            .accessibilityValue(line ?? "")
-        }
-        // Not before the sessions' first list (#5173): the line is no reason to keep the list waiting
-        // at launch, and the night's run holds the Mac to 2 calls before it (#4891).
-        .task(id: Key(machines: machines.map(\.id.rawValue), marked: model.messagesList.marked,
-                      listed: model.hasLoadedAgents || !model.hasMacHost)) {
-            guard model.hasLoadedAgents || !model.hasMacHost else { return }
-            while !Task.isCancelled {
-                await read(machines)
-                try? await Task.sleep(for: Self.every)
-            }
-        }
-    }
-
-    private func read(_ machines: [(id: MachineRef, name: String)]) async {
-        guard !machines.isEmpty else { unread = nil; last = nil; return }
-        let model = model
-        // One call for every machine's count (#5571); a failed one leaves the count out. This Mac first, so its copy
-        // of a conversation is the one counted, as the page keeps it.
-        async let all = try? model.messagesAll(DaemonAPI.MessagesConversationsAllRequest(unread: true, limit: 50))
-        async let events = Self.newestEvents(machines, model: model)
-        let lists = await all.map { MessagesList.hostConversations($0, thisMac: model.thisMacHostID) }
-        unread = lists.map { $0.isEmpty ? 0 : MessagesList.unreadTotal($0) ?? 0 }
-        last = MessagesList.lastConsequence(await events)
-    }
-
-    /// Each machine's newest page of events: every machine's in one call to the control plane (`events/listAll`, #5592);
-    /// with none, a call to each. A machine that did not answer gives none. The plane gives at most 100 a machine.
-    private static func newestEvents(_ machines: [(id: MachineRef, name: String)], model: AppModel) async -> [Event] {
-        let asked = Set(machines.map(\.id))
-        do {
-            if let all = try await model.controlAll(DaemonAPI.Method.eventsListAll, DaemonAPI.EventsListAllRequest(limit: 100),
-                                                    returning: DaemonAPI.EventsListAll.self) {
-                return all.pages.filter { asked.contains($0.machine) }.flatMap(\.page.events)
-            }
-        } catch {
-            return []
-        }
-        var events: [Event] = []
-        await withTaskGroup(of: [Event].self) { group in
-            for machine in machines {
-                group.addTask {
-                    let page = try? await model.client(for: machine.id).call(DaemonAPI.Method.eventsList,
-                                                                             DaemonAPI.EventsListRequest(),
-                                                                             returning: DaemonAPI.EventsPage.self)
-                    return page?.events ?? []
-                }
-            }
-            for await page in group { events += page }
-        }
-        return events
     }
 }

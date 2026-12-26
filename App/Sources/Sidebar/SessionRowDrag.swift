@@ -61,24 +61,3 @@ private struct SessionDragGhost: View {
         .paperRaised(in: .rect(cornerRadius: Paper.Radius.card))
     }
 }
-
-/// The label of the drop under the pointer, at the foot of the sidebar while a row is
-/// dragged: what the drop does (#8583).
-struct SessionDropTipView: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        if let tip = model.dropTip {
-            Text(tip)
-                .fixedSize(horizontal: false, vertical: true)
-                .appText(.fine)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .paperRaised(in: .rect(cornerRadius: Paper.Radius.card))
-                .padding(8)
-                .allowsHitTesting(false)
-                .transition(.opacity)
-        }
-    }
-}

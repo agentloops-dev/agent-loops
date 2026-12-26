@@ -42,13 +42,6 @@ enum AgentsPlace: Hashable {
             "In .agents/mcp.json, committed with the folder. Secrets are not: it names them, and each person sets their own."
         }
     }
-
-    var skillsNote: String {
-        switch self {
-        case .you: "In ~/.agents/skills. Every agent you start has these."
-        case .folder: "In .agents/skills, committed with the folder. Everyone who clones it gets these."
-        }
-    }
 }
 
 /// One setup section in Settings, where the page is already chosen in the rail.
