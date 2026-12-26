@@ -268,6 +268,10 @@ func TestDiscoverOffersEachMethod(t *testing.T) {
 	if token.Page != nil || !strings.Contains(*token.Command, "--scope workspace:ssh") {
 		t.Fatalf("the scoped token is made with the CLI, not the token page (#9828): %+v", token)
 	}
+	// Coder lets an owner make a token of at most 168h by default (#10557).
+	if !strings.Contains(*token.Command, "coder tokens create --name dragon-rider --lifetime 168h ") {
+		t.Fatalf("the token asks for more than a default deployment allows: %s", *token.Command)
+	}
 	// With no OAuth server, OAuth is not offered and says what an admin does.
 	f.oauth = false
 	found, _ = Discover(context.Background(), nil, f.url(), false)

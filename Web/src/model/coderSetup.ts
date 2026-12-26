@@ -67,7 +67,7 @@ export const coderWords = {
   useToken: "Use a Scoped Token",
   oauthApps: "OAuth apps in Coder",
   // W2d
-  tokenLead: "Make a token with the Coder CLI, with these scopes and a life of 30 days or less. Coder’s token page makes tokens with all of your rights, so do not use it for this.",
+  tokenLead: "Make a token with the Coder CLI, with these scopes and a life of 7 days. Coder lets an owner make tokens of at most 7 days unless an admin changes it. Coder’s token page makes tokens with all of your rights, so do not use it for this.",
   tokenRun: "Run this in a terminal:",
   tokenField: "Token",
   tokenHelp: (machine: string) => `Dragon Rider checks the token on ${machine} and does not show it again.`,
@@ -177,7 +177,7 @@ export function adminSteps(m: ProviderConnectMethod | undefined, deployment: str
 export function tokenCommand(m: ProviderConnectMethod | undefined, deployment: string, create: boolean): string {
   if (m?.command) return m.command;
   const scopes = (create ? createScopes : operateScopes).map((s) => `--scope ${s}`).join(" ");
-  return `coder login ${deployment} && coder tokens create --name agent-loops --lifetime 720h ${scopes}`;
+  return `coder login ${deployment} && coder tokens create --name dragon-rider --lifetime 168h ${scopes}`;
 }
 
 /** "✓ Connected to coder.acme.dev as alex (Alex C)". */
