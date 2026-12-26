@@ -1028,7 +1028,6 @@ export const ControlCapabilities: Readonly<Record<string, Capability>> = {
   "machineGroups/stopInstall": Capability.machineGroups1,
   "machineImages/list": Capability.machineImages1,
   "machineImages/refresh": Capability.machineImages1,
-  "machineImages/retire": Capability.machineImages1,
   "machines/agents": Capability.machines1,
   "machines/agentsChanges": Capability.machines1,
   "machines/announce": Capability.machines1,

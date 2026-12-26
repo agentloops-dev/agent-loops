@@ -11849,17 +11849,6 @@ type MachineImagePolicy struct {
 	RefreshQueued *bool `json:"refreshQueued,omitzero"`
 }
 
-// machineImages/retire: stop using an image and delete its snapshot.
-type MachineImageRetire struct {
-	Provider ProviderID `json:"provider"`
-
-	Region string `json:"region"`
-
-	ID string `json:"id"`
-
-	ExpectedVersion *int64 `json:"expectedVersion,omitzero"`
-}
-
 // A tested image's state (#9619): building (the builder runs), verifying (a separate machine boots it), ready (it passed and may be used), failed (it failed; its snapshot is deleted), retiring (replaced or retired; its snapshot is being deleted).
 type MachineImageState string
 

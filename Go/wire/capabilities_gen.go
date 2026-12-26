@@ -1088,7 +1088,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"machineGroups/stopInstall", "machineGroups/1"},
 	{"machineImages/list", "machine-images/1"},
 	{"machineImages/refresh", "machine-images/1"},
-	{"machineImages/retire", "machine-images/1"},
 	{"machines/agents", "machines/1"},
 	{"machines/agentsChanges", "machines/1"},
 	{"machines/announce", "machines/1"},

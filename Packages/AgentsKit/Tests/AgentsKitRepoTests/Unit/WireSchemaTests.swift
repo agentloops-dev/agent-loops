@@ -301,7 +301,6 @@ struct WireSchemaTests {
             "MachineImages": Self.through(DaemonAPI.MachineImages.self),
             "MachineImagesList": Self.through(DaemonAPI.MachineImagesList.self),
             "MachineImagesRefresh": Self.through(DaemonAPI.MachineImagesRefresh.self),
-            "MachineImageRetire": Self.through(DaemonAPI.MachineImageRetire.self),
             "MachineImageState": Self.through(DaemonAPI.MachineImageState.self),
             "MachineWorkspaceCall": Self.through(DaemonAPI.MachineWorkspaceCall.self),
             "AgentMachines": Self.through(DaemonAPI.AgentMachines.self),
