@@ -7,8 +7,8 @@ import { createContext, type ComponentChildren } from "preact";
 import { useContext } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import type { Agent } from "../protocol/generated";
-import { goalBudgetFraction, goalIsStopped, goalProgress, goalStatusWord, goalSummary } from "../model/goal";
 import { nowShowLess, nowShowMore } from "../model/nowWords";
+import { goalBudgetFraction, goalIsStopped, goalProgress, goalStatusWord, goalSummary } from "../model/goal";
 import { Icon } from "./Icon";
 
 /** Whether the Now card around a part is open, and the way to open it. Null outside one. */
@@ -28,19 +28,26 @@ export function NowHead({ mark, title, detail, quiet, meta, closedMeta }: {
   closedMeta?: string | null | undefined;
 }) {
   const card = useContext(NowOpen);
+  // One line that opens to all its words (#10536): in a card with more, the card's own opening;
+  // else the line's own. Hovering shows all of it.
+  const full = useSignal(false);
+  const opens = card?.hasMore === true;
+  const open = opens ? card!.open : full.value;
   const shownMeta = meta ?? (card?.open ? null : closedMeta);
+  const words = [title, detail ? `· ${detail}` : null, quiet].filter(Boolean).join(" ");
   const row = (
     <>
       <span class="now-mark" aria-hidden="true">{mark}</span>
       <span class="now-what"><strong>{title}</strong>{detail && <span class="now-detail"> · {detail}</span>}{quiet && <span class="now-detail"> {quiet}</span>}</span>
       {shownMeta && <span class="now-meta">{shownMeta}</span>}
-      {card?.hasMore && <Icon name={card.open ? "chevron-down" : "chevron-right"} class="chevron" />}
+      {opens && <Icon name={card!.open ? "chevron-down" : "chevron-right"} class="chevron" />}
     </>
   );
-  return card?.hasMore
-    ? <button type="button" class="now-head" aria-expanded={card.open} title={card.open ? nowShowLess : nowShowMore}
-      onClick={card.toggle}>{row}</button>
-    : <div class="now-head">{row}</div>;
+  return (
+    <button type="button" class={`now-head${open ? " open" : ""}`} aria-expanded={open}
+      aria-description={open ? nowShowLess : nowShowMore} aria-label={`${words}${shownMeta ? `, ${shownMeta}` : ""}`} title={words}
+      onClick={() => (opens ? card!.toggle() : (full.value = !full.value))}>{row}</button>
+  );
 }
 
 /** How far along, a thin bar in the accent. */

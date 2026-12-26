@@ -162,19 +162,28 @@ struct WaitLine: View {
     var left: TimeInterval?
     var kind: WaitKind?
 
+    @Environment(\.chatSharpened) private var sharpened
+
     var body: some View {
         let time = what.hasPrefix("until ") ? nil : WaitStatus.timeLeft(left)
-        HStack(alignment: .center, spacing: 8) {
-            WaitingBeacon(size: 14, kind: kind ?? .agents)
-                .frame(width: 18)
-                .accessibilityHidden(true)
-            Text("\(Text(WaitStatus.oneLine(what: what)).fontWeight(.semibold).foregroundStyle(Paper.ink))\(Text(time.map { " for \($0)" } ?? "").foregroundStyle(.secondary))")
-                .appText(.supporting)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Spacer(minLength: 0)
+        let words = WaitStatus.oneLine(what: what)
+        // One line that opens to all of it on a click (#10536), at the size of the messages.
+        NowOpening(help: words + (time.map { " for \($0)" } ?? "")) { isOpen in
+            HStack(alignment: isOpen ? .top : .center, spacing: 8) {
+                WaitingBeacon(size: 14, kind: kind ?? .agents)
+                    .frame(width: 18)
+                    .padding(.top, isOpen ? 3 : 0)
+                    .accessibilityHidden(true)
+                Text("\(Text(words).fontWeight(.semibold).foregroundStyle(Paper.ink))\(Text(time.map { " for \($0)" } ?? "").foregroundStyle(.secondary))")
+                    .appText(sharpened ? .reading : .supporting)
+                    .lineLimit(isOpen ? nil : 1)
+                    .truncationMode(.tail)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: isOpen)
+                Spacer(minLength: 0)
+            }
+            .accessibilityElement(children: .combine)
         }
-        .accessibilityElement(children: .combine)
     }
 }
 

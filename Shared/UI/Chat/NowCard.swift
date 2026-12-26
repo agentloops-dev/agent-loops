@@ -60,54 +60,52 @@ struct NowHead<Mark: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        if let open, hasMore {
+        if sharpened {
+            // One line that opens to its full text (#10536): the card's own opening when it has
+            // more, else the line's own. Hovering shows all of it.
+            NowOpening(help: [title, detail, meta ?? closedMeta].compactMap { $0 }.joined(separator: " · ")) { isOpen in
+                row(chevron: open != nil && hasMore ? isOpen : nil, isOpen: isOpen)
+            }
+        } else if let open, hasMore {
             Button {
-                // Nothing in the transcript moves on the approved design (#5189, #8582).
-                if sharpened {
-                    open.wrappedValue.toggle()
-                } else {
-                    withAnimation(ResponseMotion.response) { open.wrappedValue.toggle() }
-                }
+                withAnimation(ResponseMotion.response) { open.wrappedValue.toggle() }
             } label: {
-                row(chevron: open.wrappedValue)
+                row(chevron: open.wrappedValue, isOpen: false)
                     .contentShape(.rect)
             }
             .paperRowButton()
             .accessibilityHint(open.wrappedValue ? NowWords.showLess : NowWords.showMore)
         } else {
-            row(chevron: nil)
+            row(chevron: nil, isOpen: false)
         }
     }
 
-    private func row(chevron isOpen: Bool?) -> some View {
+    /// `isOpen`: the words wrap to show all of them (#10536).
+    private func row(chevron: Bool?, isOpen: Bool) -> some View {
         let stacked = stacksAtAccessibilitySizes && dynamicTypeSize.isAccessibilitySize
         let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: isOpen ? .top : .center, spacing: 8))
+        let titleStyle = waits ? StateTint.attention.style(or: Paper.ink) : AnyShapeStyle(Paper.ink)
         return layout {
-            HStack(alignment: .center, spacing: 8) {
+            HStack(alignment: isOpen ? .top : .center, spacing: 8) {
                 mark()
                     .frame(width: 18)
+                    .padding(.top, isOpen ? 2 : 0)
                     .accessibilityHidden(true)
-                HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    Text(title)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(waits ? StateTint.attention.style(or: Paper.ink) : AnyShapeStyle(Paper.ink))
-                        .layoutPriority(1)
-                    if let detail {
-                        Text(" · " + detail)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .appText(.supporting)
-                .lineLimit(stacked ? nil : 1)
-                .truncationMode(.tail)
-                if stacked, let isOpen {
+                // The size of the session's messages (#10536); the words after "·" quiet.
+                Text("\(Text(title).fontWeight(.semibold).foregroundStyle(titleStyle))\(Text(detail.map { " · " + $0 } ?? "").foregroundStyle(.secondary))")
+                    .appText(sharpened ? .reading : .supporting)
+                    .lineLimit(stacked || isOpen ? nil : 1)
+                    .truncationMode(.tail)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: isOpen)
+                if stacked, let chevron {
                     Spacer(minLength: 8)
-                    disclosure(isOpen)
+                    disclosure(chevron)
                 }
             }
             if !stacked { Spacer(minLength: 8) }
-            if let meta = meta ?? (isOpen == true ? nil : closedMeta) {
+            if let meta = meta ?? (chevron == true ? nil : closedMeta) {
                 Text(meta)
                     .appText(.fine)
                     .foregroundStyle(sharpened ? AnyShapeStyle(Paper.tertiary) : AnyShapeStyle(.secondary))
@@ -115,7 +113,7 @@ struct NowHead<Mark: View>: View {
                     .lineLimit(stacked ? nil : 1)
                     .layoutPriority(stacksAtAccessibilitySizes ? 1 : 0)
             }
-            if !stacked, let isOpen { disclosure(isOpen) }
+            if !stacked, let chevron { disclosure(chevron) }
         }
         .accessibilityElement(children: .combine)
     }
@@ -126,6 +124,37 @@ struct NowHead<Mark: View>: View {
             .foregroundStyle(.secondary)
             .rotationEffect(.degrees(isOpen ? 90 : 0))
             .accessibilityHidden(true)
+    }
+}
+
+/// A line of the Now card that shows one line and opens to all its words (#10536): a click (a
+/// tap on the Remote) opens it, wrapped, and a second closes it; hovering shows all of it. In a
+/// card with more to show, the card's own opening is the line's, so one click opens both.
+struct NowOpening<Label: View>: View {
+    let help: String
+    @ViewBuilder let label: (Bool) -> Label
+
+    @Environment(\.nowOpen) private var open
+    @Environment(\.nowHasMore) private var hasMore
+    @State private var full = false
+
+    private var isOpen: Bool {
+        if let open, hasMore { return open.wrappedValue }
+        return full
+    }
+
+    var body: some View {
+        Button {
+            // Nothing in the transcript moves on the approved design (#5189, #8582).
+            if let open, hasMore { open.wrappedValue.toggle() } else { full.toggle() }
+        } label: {
+            label(isOpen)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+        }
+        .paperRowButton()
+        .help(help)
+        .accessibilityHint(isOpen ? NowWords.showLess : NowWords.showMore)
     }
 }
 
@@ -153,9 +182,21 @@ struct NowBar: View {
 /// design, 8 × 12 inside, the Strip's shape (#8582). No rule round it: only a card that asks the
 /// person something has a border (#10516).
 private struct NowWell: ViewModifier {
+    /// The foot on the approved design: no well at all, so its line sits in the transcript as a
+    /// line of the agent's text, with the gap between two messages round it (#10536).
+    var bare = false
     @Environment(\.chatSharpened) private var sharpened
 
+    @ViewBuilder
     func body(content: Content) -> some View {
+        if bare, sharpened {
+            content.frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            well(content)
+        }
+    }
+
+    private func well(_ content: Content) -> some View {
         content
             .padding(.horizontal, sharpened ? Paper.Space.m : 14)
             .padding(.vertical, sharpened ? Paper.Space.s : 10)
@@ -246,7 +287,7 @@ struct NowCard: View {
     var body: some View {
         if isShown {
             let isOpen = chosen ?? parts.contains { $0.id.hasPrefix("live:") }
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: sharpened ? Paper.Space.s : 10) {
                 if parts.isEmpty {
                     head
                 } else {
@@ -263,7 +304,7 @@ struct NowCard: View {
                     }
                 }
             }
-            .modifier(NowWell())
+            .modifier(NowWell(bare: true))
             .environment(\.nowWaits, waitsForYou && parts.isEmpty)
             .environment(\.nowOpen, Binding(get: { isOpen }, set: { chosen = $0 }))
             .environment(\.nowHasMore, hasDetail || !parts.isEmpty)
