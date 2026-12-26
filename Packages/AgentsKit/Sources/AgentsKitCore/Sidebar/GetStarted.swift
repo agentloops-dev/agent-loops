@@ -6,6 +6,12 @@ import Foundation
 ///
 /// Pure, so the rules are tested here.
 public enum GetStarted {
+    /// Whether an agent has run a turn to its end: any time after its creation, and no
+    /// turn in flight now.
+    public static func hasRunATurn(_ agent: Agent) -> Bool {
+        agent.lastActivityAt > agent.createdAt && !agent.state.hasTurnInFlight && agent.state != .queued
+    }
+
     public enum Step: String, CaseIterable, Hashable, Sendable, Identifiable {
         case host, runtime, folder, firstAgent, device
 
