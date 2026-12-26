@@ -1102,7 +1102,7 @@ function WaitCard({ agent, title, disabled, continueNow, stop }: { agent: Agent;
   return (
     <div class="now-part wait-card">
       <NowHead mark={<span class="wait-card-broadcast waiting-beacon"><Beacon kind={eventWaitKind(agent)} /></span>}
-        title={words} quiet={left ? `for ${left}` : undefined} />
+        title={words} quiet={left ? `for up to ${left}` : undefined} />
     </div>
   );
 }
@@ -1126,7 +1126,7 @@ function BlockWaitCard({ store, host, agent }: { store: Store; host: string; age
     <div class="now-part wait-card block-wait-card">
       <NowHead mark={<span class="wait-card-broadcast waiting-beacon"><Beacon kind="agents" /></span>}
         title={waitOneLine(names.length > 0 ? finishing(names.map((n) => n.replace(/^“|”$/g, ""))) : "a session")}
-        quiet={left ? `for ${left}` : undefined} />
+        quiet={left ? `for up to ${left}` : undefined} />
     </div>
   );
 }
