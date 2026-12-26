@@ -402,6 +402,16 @@ func (c *carriedProviders) call(request *wire.ProviderCarry) wire.ProviderCarrie
 			return carriedError("The set-up read's arguments are not valid.")
 		}
 		return carriedResult(connection.GCPSetup(args.Name, args.Zone))
+	case "gcp_projects":
+		// A page of the Google Cloud projects the connection can see (#10602).
+		var args struct{ Cursor string }
+		if len(request.Options) > 0 && json.Unmarshal(request.Options, &args) != nil {
+			return carriedError("The project page's arguments are not valid.")
+		}
+		return carriedResult(connection.GCPProjects(args.Cursor))
+	case "gcp_check":
+		// Whether the provider's project can be used (#10602).
+		return carriedResult(connection.GCPCheck())
 	case "create":
 		return c.carriedCreate(connection, request)
 	case "delete":

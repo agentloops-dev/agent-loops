@@ -16199,7 +16199,7 @@ type ProviderCarry struct {
 
 	Record JSONValue `json:"record"`
 
-	// The three group calls require providers.carry/5. image (#9619) requires providers.carry/7: one step of a tested machine image, its arguments in `options`. coder_options, coder_create and coder_lookup (#9830) require providers.carry/9: a guided Coder provider's choices, its one create, and its exact lookup, their arguments in `options`. coder_ready and coder_install (#9831) require providers.carry/10: start the workspace when it is stopped and wait for its agent, then check SSH and install over coder ssh. aws_instances, aws_status and aws_power (#9951) require providers.carry/12: a guided AWS EC2 provider's page of tagged instances, its linked instances read by their IDs, and one Start or Stop after a read and a dry run, their arguments in `options`. gcp_setup (#9934) requires providers.carry/14: a gcp-compute-api VM's set-up and its port 22 check, `options` {name, zone}.
+	// The three group calls require providers.carry/5. image (#9619) requires providers.carry/7: one step of a tested machine image, its arguments in `options`. coder_options, coder_create and coder_lookup (#9830) require providers.carry/9: a guided Coder provider's choices, its one create, and its exact lookup, their arguments in `options`. coder_ready and coder_install (#9831) require providers.carry/10: start the workspace when it is stopped and wait for its agent, then check SSH and install over coder ssh. aws_instances, aws_status and aws_power (#9951) require providers.carry/12: a guided AWS EC2 provider's page of tagged instances, its linked instances read by their IDs, and one Start or Stop after a read and a dry run, their arguments in `options`. gcp_setup (#9934) requires providers.carry/14: a gcp-compute-api VM's set-up and its port 22 check, `options` {name, zone}. gcp_projects and gcp_check (#10602) require providers.carry/15: a gcp-compute-api provider's page of projects, `options` {cursor}, and its project check.
 	Call string `json:"call"`
 
 	// The provider group ID for group_members and group_history.
@@ -16356,6 +16356,15 @@ type ProviderDiscover struct {
 	Create *bool `json:"create,omitzero"`
 
 	Machine *MachineRef `json:"machine,omitzero"`
+
+	// gcp-compute-api with providers.google/3 (#10602): read this provider's Google Cloud projects or its project check on the machine that carries it, with `read`. machine and create are not used.
+	Provider *ProviderID `json:"provider,omitzero"`
+
+	// With provider (#10602): projects is one page of the active projects the connection can see (50 a page, at most 200); check is whether the provider's project can be used and, when it cannot, what an admin must do. Required with provider.
+	Read *string `json:"read,omitzero"`
+
+	// With read projects: the next page, as nextCursor gave it (at most 4 KiB); none for the first. It is bound to the person and the provider, and lasts 10 minutes.
+	Cursor *string `json:"cursor,omitzero"`
 }
 
 // providers/discover's result (#9829): the deployment's normalized address and version, and each way to connect it, in the order to offer them. For gcp-compute-api (#9932), deployment is the Compute Engine API's address.
@@ -16369,11 +16378,68 @@ type ProviderDiscovered struct {
 	Machine *MachineRef `json:"machine,omitzero"`
 
 	MachineName *string `json:"machineName,omitzero"`
+
+	// With a provider's read (#10602): that provider. methods is empty.
+	Provider *ProviderID `json:"provider,omitzero"`
+
+	// read projects: one page. An empty page is normal (a connection that sees none): the picker also takes a typed project ID.
+	Projects []ProviderGoogleProject `json:"projects,omitzero"`
+
+	// read projects: the next page's cursor; none on the last page, or past 200 projects.
+	NextCursor *string `json:"nextCursor,omitzero"`
+
+	// read projects: Google has more than the 200 projects listed; type the project's ID.
+	More *bool `json:"more,omitzero"`
+
+	// read check: the provider's project check.
+	Check *ProviderGoogleCheck `json:"check,omitzero"`
 }
 
 // providers/forget (#3398): the provider was removed; its machine ends its server and deletes its secrets.
 type ProviderForget struct {
 	Provider ProviderID `json:"provider"`
+}
+
+// A gcp-compute-api provider's project check (#9933, #10602; specs/7796-gce-guided-setup W-G3): two read calls on the carrier. Making a VM is proved at the first make (createProven false).
+type ProviderGoogleCheck struct {
+	Project string `json:"project"`
+
+	State string `json:"state"`
+
+	CreateProven bool `json:"createProven"`
+
+	// The Compute Engine API is on in the project.
+	ComputeOn *bool `json:"computeOn,omitzero"`
+
+	// The connection can list the project's VMs.
+	CanList *bool `json:"canList,omitzero"`
+
+	// The state in words for the person.
+	Reason *string `json:"reason,omitzero"`
+
+	// What the person or an admin does next.
+	Action *string `json:"action,omitzero"`
+
+	// The Google Cloud console page to open for the action.
+	Page *string `json:"page,omitzero"`
+
+	// A message for the person to copy to an admin.
+	Message *string `json:"message,omitzero"`
+
+	// permission_denied: the permission Google said is missing.
+	Permission *string `json:"permission,omitzero"`
+
+	// What Google said.
+	Said *string `json:"said,omitzero"`
+}
+
+// One Google Cloud project the connection can see (#10602): its ID, its name and its number.
+type ProviderGoogleProject struct {
+	ID string `json:"id"`
+
+	Name *string `json:"name,omitzero"`
+
+	Number *string `json:"number,omitzero"`
 }
 
 // providers/setGroup (#1761): the group whose users may use the provider. No group is the admins' alone.

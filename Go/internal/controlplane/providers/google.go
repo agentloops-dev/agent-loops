@@ -42,6 +42,12 @@ func (p *Providers) answerDiscover(params json.RawMessage, caller Caller) (any, 
 	if err := requireParams(params, &request, "ProviderDiscover", "preset"); err != nil {
 		return nil, err
 	}
+	if request.Provider != nil {
+		if request.Preset != GooglePreset {
+			return nil, invalid("Only a gcp-compute-api provider's projects and check can be read.")
+		}
+		return p.googleRead(&request, caller)
+	}
 	if request.Preset == GooglePreset {
 		return p.googleDiscover(&request, caller)
 	}

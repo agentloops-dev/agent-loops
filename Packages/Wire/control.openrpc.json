@@ -27,6 +27,11 @@
       "description": "The control plane accepts project ids in providers/create and keeps them for the new host to pull after Your set-up."
     },
     {
+      "name": "providers.google/3",
+      "by": "control",
+      "description": "The control plane accepts provider and read in providers/discover for a gcp-compute-api provider (#10602): read projects is one page of the Google Cloud projects its connection can see, with a cursor bound to the person and the provider; read check is the provider's project check. Both are read on its carrier, which needs providers.carry/15 there."
+    },
+    {
       "name": "providers.google/2",
       "by": "control",
       "description": "The control plane accepts gcp-compute-api in providers/oauthStart with commands (#9935): a Google sign-in, kept on the carrier, which needs providers.carry/13 there; and commands credential federation with the secret GOOGLE_CREDENTIAL_CONFIG in providers/add and providers/update."
@@ -7435,7 +7440,7 @@
           "name": "web"
         }
       ],
-      "description": "An admin's (#9829): the machine that will carry a Coder provider reads the deployment's sign-in methods (OAuth, a scoped token, a session token, the Coder CLI), the scopes to give and the pages to open. No credential. With providers.google/1 (#9932), gcp-compute-api: the machine that will carry the provider says whether it has an attached Google identity (the account and the project from its metadata server), then the service account key. It needs providers.carry/12 on that machine.",
+      "description": "An admin's (#9829): the machine that will carry a Coder provider reads the deployment's sign-in methods (OAuth, a scoped token, a session token, the Coder CLI), the scopes to give and the pages to open. No credential. With providers.google/1 (#9932), gcp-compute-api: the machine that will carry the provider says whether it has an attached Google identity (the account and the project from its metadata server), then the service account key. It needs providers.carry/12 on that machine. With providers.google/3 (#10602), provider and read: a gcp-compute-api provider's page of Google Cloud projects (read projects, with cursor) or its project check (read check), read on its carrier, which needs providers.carry/15.",
       "paramStructure": "by-name",
       "params": [
         {
