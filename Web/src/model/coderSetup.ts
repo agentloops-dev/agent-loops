@@ -15,7 +15,7 @@ export const coderPreset = "coder-api";
 export function coderHost(deployment: string): string {
   const trimmed = deployment.trim();
   try {
-    const u = new URL(trimmed.includes("://") ? trimmed : `https://${trimmed}`);
+    const u = new URL(trimmed.includes("://") ? trimmed : "https://" + trimmed);
     return u.host || trimmed;
   } catch {
     return trimmed;
