@@ -120,24 +120,30 @@ struct RemotePadSidebar: View {
 
     @ViewBuilder private func placeRow(_ page: PadSidebar.Page) -> some View {
         let lit = page == chosenPage && !(page == .work && workOpen)
-        HStack(spacing: 0) {
-            Button { openPadPage(page, in: model) } label: {
-                RemotePlaceRow(page.title, icon: page.icon, count: count(of: page), words: words(of: page),
-                               isSelected: false, showsChevron: page != .work)
-            }
-            .paperRowButton()
+        Group {
             if page == .work {
-                // Work folds (#10502): its own button, so the row still opens the page.
+                // A tap on Work folds or unfolds it (#10521); its lists open the page.
                 Button { withAnimation(Paper.Motion.standard) { workOpen.toggle() } } label: {
-                    Image(icon: "chevron.right")
-                        .glyph(size: 12)
-                        .foregroundStyle(Paper.tertiary)
-                        .rotationEffect(.degrees(workOpen ? 90 : 0))
-                        .frame(width: Paper.Size.rowHeightTouch, height: Paper.Size.rowHeightTouch)
-                        .contentShape(Rectangle())
+                    HStack(spacing: 0) {
+                        RemotePlaceRow(page.title, icon: page.icon, count: count(of: page), words: words(of: page),
+                                       isSelected: false, showsChevron: false)
+                        Image(icon: "chevron.right")
+                            .glyph(size: 12)
+                            .foregroundStyle(Paper.tertiary)
+                            .rotationEffect(.degrees(workOpen ? 90 : 0))
+                            .frame(width: Paper.Size.rowHeightTouch, height: Paper.Size.rowHeightTouch)
+                            .accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain) // design-token-ignore button-style: a bare chevron with no chrome, as a disclosure draws it
-                .accessibilityLabel(workOpen ? "Fold Work" : "Unfold Work")
+                .paperRowButton()
+                .accessibilityHint(workOpen ? "Folds Work" : "Unfolds Work")
+            } else {
+                Button { openPadPage(page, in: model) } label: {
+                    RemotePlaceRow(page.title, icon: page.icon, count: count(of: page), words: words(of: page),
+                                   isSelected: false, showsChevron: true)
+                }
+                .paperRowButton()
             }
         }
         .listRowInsets(rowInsets)

@@ -197,13 +197,13 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
           {placesOpen.value && <>
           {entry("messages-square", "Messages", workPage("messages"), () => go({ nav: "work", section: "messages" }))}
           <FoldEntry id="work" icon="square-check" title="Work" on={here === "work" && !workPage("messages") && !workPage("docs") && !workPage("artifacts")}
-            open={() => go({ nav: "work" })} current={r.section ?? "next"}
+            current={r.section ?? "next"}
             subs={workTabPages().map((p) => ({ id: p.id, title: p.title, go: () => go(pageRoute("work", p)) }))} />
           {entry("plug", "Connectors", !!r.mcp, connectors && !linkDown
             ? () => go({ host: connectors.host.id, folder: connectors.folder.folder.folder, mcp: true }) : undefined)}
           {entry("workflow", "Workflows", here === "workflows", () => go({ nav: "workflows" }))}
           {entry("server", "Machines", here === "machines", () => go({ nav: "machines" }))}
-          <FoldEntry id="reports" icon="chart-column" title="Reports" on={here === "reports"} open={() => go({ nav: "reports" })}
+          <FoldEntry id="reports" icon="chart-column" title="Reports" on={here === "reports"}
             current={reportTabOf(r.section ?? "spend")}
             subs={reportTabs.map(([id, title]) => ({ id, title, go: () => go({ nav: "reports", section: id }) }))} />
           {/* The web has Docs where the Mac has Artifacts: its page today (#10250); a later slice changes it. */}
