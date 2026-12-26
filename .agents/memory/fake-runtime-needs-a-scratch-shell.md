@@ -9,7 +9,7 @@ metadata:
 The Go agentsd (since #1314) ignores `AGENTS_TEST_SEARCH_PATHS`. On 2026-10-22 a scratch run with
 it started the person's real Grok CLI until stopped with `agents/stop`. A scratch `SHELL` with the
 fake first on its PATH fixed Grok, but not Claude, which a Mac host takes from its own copy in
-`<root>/cache/tools` first ([[autopilot-walk-starts-real-claude]]).
+`<root>/cache/tools` first.
 
 Since #8289 the host reads `AGENTS_TEST_RUNTIMES=<dir>` and starts runtimes from `<dir>` only, by
 executable name (`npx` is Claude). run-app's `launch.sh` sets it to `$ROOT/fake-runtimes` by default;

@@ -48,12 +48,6 @@ type projectCounts struct {
 	last   map[string]projectCount
 }
 
-// isAutopilotLane includes lanes saved with the old persona marker.
-func isAutopilotLane(a *wire.Agent) bool {
-	return a.StartedByAgent == nil && a.StartedByWorkflow == nil && a.StartedByRun == nil &&
-		((a.AutopilotLane != nil && *a.AutopilotLane) || deref(a.Persona) == autopilotLanePersona)
-}
-
 // isLead says a is a lead (#3265): it has the Lead persona (#9857). No new lead starts (#10153);
 // an old one counts in the total as every session does (#8784).
 func isLead(a *wire.Agent) bool {

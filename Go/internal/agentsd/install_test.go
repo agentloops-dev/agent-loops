@@ -753,7 +753,7 @@ func TestUnzipStaysInItsFolder(t *testing.T) {
 
 // A scratch host started with AGENTS_TEST_RUNTIMES (run-app's launch.sh) starts runtimes from
 // that folder only (#8289): never the app's own Claude in <cache>/tools nor the person's npx on
-// the PATH, and nothing installs at its first use, so Autopilot on a scratch root costs nothing.
+// the PATH, and nothing installs at its first use, so a start on a scratch root costs nothing.
 func TestAScratchHostStartsOnlyItsFakeRuntimes(t *testing.T) {
 	executable := func(path string) {
 		must(t, os.MkdirAll(filepath.Dir(path), 0o755))           //nolint:gosec // G301: a test folder

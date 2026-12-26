@@ -150,9 +150,6 @@ func (d *Daemon) brief(a *wire.Agent) string {
 	if isLead(a) {
 		parts = append(parts, "Lead this epic. Follow the project's lead skill when it is available.")
 	}
-	if isAutopilotLane(a) {
-		parts = append(parts, "Work on the assigned issue through pull request and merge.")
-	}
 	if appToolServed("move_worktree") && runtimeCanMove(a.RuntimeID) {
 		parts = append(parts, worktreesBrief)
 	}

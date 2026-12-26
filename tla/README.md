@@ -373,8 +373,7 @@ signers. TLC starts a container for each config, which is most of the run.
 
 CI also runs the `validate-trace.sh` scripts under `specs/*/model` (#8915):
 `036-resource-leases` (leases and the lease queue), `042-events-and-waiting` (event waits),
-`058-control-plane` (session moves and store handovers), `5897-autopilot` (Autopilot) and
-`8229-session-status` (a session's status over time). Each script checks the expected
+`058-control-plane` (session moves and store handovers), and `8229-session-status` (a session's status over time). Each script checks the expected
 TLC exit codes and messages for its configs. It also checks the traces from Go tests.
 When you add a config to a spec, add its expected result to that spec's script.
 

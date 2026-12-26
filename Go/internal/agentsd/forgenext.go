@@ -18,7 +18,7 @@ import (
 )
 
 // forge/next (#5689): the work that is ready, in one order, with the reason for each place, so
-// Autopilot and Work take the same next item (#10152). The order is one for every folder (Alex,
+// Work shows the next item (#10152). The order is one for every folder (Alex,
 // 2026-11-15): on hold last, then priority, then size (Alex, 2026-11-24, #7034), then the oldest.
 // A milestone's due date gives no place (#7033). Lane membership and update
 // order refine these keys for issues (#7712).
@@ -125,7 +125,7 @@ func (d *Daemon) forgeNext(ctx context.Context, r wire.ForgeNextRequest) (wire.F
 	return d.forgeNextWithRanks(ctx, r, nil)
 }
 
-// forgeNextWithRanks optionally gives Autopilot the effective priority of each ready row.
+// forgeNextWithRanks optionally gives effective priority of each ready row.
 func (d *Daemon) forgeNextWithRanks(ctx context.Context, r wire.ForgeNextRequest, ranks map[wire.LineageNode]int) (wire.ForgeNext, error) {
 	const method = "forge/next"
 	if strings.TrimSpace(r.Folder) == "" {

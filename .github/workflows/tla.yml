@@ -29,8 +29,7 @@ on:
       - "Go/internal/controlplane/handover.go"
       - "Go/internal/controlplane/providers/sessionon.go"
       - "Go/internal/controlplane/service.go"
-      # Autopilot and session status
-      - "Go/internal/agentsd/autopilot*.go"
+      # Session status
       - "Go/internal/agentsd/helperstart.go"
       - "Go/internal/agentsd/blocks.go"
       - "Go/internal/agentsd/continuewhenback.go"
@@ -79,8 +78,7 @@ on:
       - "Go/internal/controlplane/handover.go"
       - "Go/internal/controlplane/providers/sessionon.go"
       - "Go/internal/controlplane/service.go"
-      # Autopilot and session status
-      - "Go/internal/agentsd/autopilot*.go"
+      # Session status
       - "Go/internal/agentsd/helperstart.go"
       - "Go/internal/agentsd/blocks.go"
       - "Go/internal/agentsd/continuewhenback.go"

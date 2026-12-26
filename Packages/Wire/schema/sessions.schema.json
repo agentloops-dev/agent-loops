@@ -228,10 +228,6 @@
           "type": "string",
           "description": "Historical persona identifier. New starts ignore it."
         },
-        "autopilotLane": {
-          "type": "boolean",
-          "description": "Marks a lane started by Autopilot for project limits."
-        },
         "restartPickUps": {
           "type": "integer"
         },
@@ -1924,10 +1920,6 @@
         "persona": {
           "type": "string",
           "description": "Historical persona identifier. New starts ignore it."
-        },
-        "autopilotLane": {
-          "type": "boolean",
-          "description": "Marks a lane started by Autopilot for project limits."
         },
         "levels": {
           "$ref": "core.schema.json#/definitions/Levels",

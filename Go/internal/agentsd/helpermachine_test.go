@@ -346,28 +346,9 @@ func TestStartSessionOnAutoWithOS(t *testing.T) {
 	pick = wire.AutoMachinePick{None: &noOS, Text: &noOSText}
 	mu.Unlock()
 
-	issue := wire.ForgeItem{Title: "Requires Windows", Labels: []wire.ForgeLabel{{Name: "os:windows"}, {Name: "linux-ok"}}}
-	if id, _, err := d.autopilotStartLane(t.Context(), dir, issue); id != nil || err == nil || !strings.Contains(err.Error(), noOSText) {
-		t.Fatalf("required OS unavailable: id %v, error %v", id, err)
-	}
-
-	mu.Lock()
-	pick = picked(new(wire.MachineOS(wire.OSWindows)))
-	pick.Machine = new(wire.MachineRef("h-pc"))
-	pick.MachineName = new("Windows PC")
-	mu.Unlock()
-	if id, machine, err := d.autopilotStartLane(t.Context(), dir, issue); id == nil || machine != "Windows PC" || err != nil {
-		t.Fatalf("required OS available: id %v, machine %q, error %v", id, machine, err)
-	}
-
 	mu.Lock()
 	defer mu.Unlock()
-	for _, request := range asked[5:] {
-		if request.Os == nil || *request.Os != wire.OSWindows {
-			t.Fatalf("Autopilot picked without requiring Windows: %+v", request)
-		}
-	}
-	if len(asked) != 7 || starts != 4 {
+	if len(asked) != 5 || starts != 3 {
 		t.Fatalf("asked %d times and started %d times", len(asked), starts)
 	}
 }
