@@ -37,7 +37,8 @@ func (r *userCallRig) read(t *testing.T, request string, mutate func(*wire.UserC
 	if err := userconnector.SealCall(r.peer, memberOf(t, r.state, "h-1").SealingKey, &call, &body); err != nil {
 		t.Fatal(err)
 	}
-	return call, r.d.leaderPlatformRead(t.Context(), &call)
+	reply := r.d.leaderPlatformRead(t.Context(), &call)
+	return call, reply
 }
 
 func newPlatformReadRig(t *testing.T) (*userCallRig, *[]wire.UserConnectorRefusalReason) {

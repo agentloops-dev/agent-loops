@@ -12,7 +12,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/machinelock"
 	"github.com/agentloops-dev/agent-loops/Go/internal/userconnector"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -305,42 +304,8 @@ func leaderMember(state *machinelock.State, machine string) *machinelock.Member 
 // control plane's projects/leaderRead. A refusal from the control plane is an answer that nothing
 // started; no answer is an error, and the caller reports the outcome unknown.
 func (d *Daemon) relayPlatformRead(ctx context.Context, call *wire.UserConnectorCall, check *wire.ConnectorActionCheck) (wire.UserConnectorReply, error) {
-	var reply wire.UserConnectorReply
-	ask := d.askControl.Load()
-	if ask == nil {
-		return unavailable(call, "This machine isn’t on a control plane."), nil
-	}
-	if !d.controlHas(wire.CapProjectsLeaderReads1) {
-		return unavailable(call, "This control plane does not relay reads to the project leader."), nil
-	}
-	signer, err := d.machineSigner()
-	if err != nil {
-		return unavailable(call, "This machine has no key to sign the read with."), nil //nolint:nilerr // a refusal before the read goes out is an answer: nothing started
-	}
-	text, err := json.Marshal(call)
-	if err != nil {
-		return reply, err
-	}
-	sig, err := machinelock.SignRequest(signer, call.Leader, wire.CallProjectsLeaderPlatformRead.Name, text, time.Now())
-	if err != nil {
-		return unavailable(call, "The read could not be signed: "+err.Error()), nil //nolint:nilerr // a refusal before the read goes out is an answer: nothing started
-	}
-	relay := wire.PlatformReadRelay{Deliver: wire.LockDelivery{Method: wire.CallProjectsLeaderPlatformRead.Name, Params: string(text), Lock: sig}, Check: *check}
-	raw, err := (*ask)(ctx, wire.CallProjectsLeaderRead.Name, relay)
-	var refused *controllink.AskError
-	if errors.As(err, &refused) {
-		return unavailable(call, refused.Message), nil
-	}
-	if err != nil {
-		return reply, err
-	}
-	if err := json.Unmarshal(raw, &reply); err != nil {
-		return reply, err
-	}
-	if reply.Request != call.Request {
-		return reply, errors.New("the reply is for another read")
-	}
-	return reply, nil
+	return d.relaySealed(ctx, call, wire.CallProjectsLeaderPlatformRead.Name, wire.CallProjectsLeaderRead.Name, wire.CapProjectsLeaderReads1,
+		func(deliver wire.LockDelivery) any { return wire.PlatformReadRelay{Deliver: deliver, Check: *check} })
 }
 
 // platformReadHere answers a read on the leader itself: the level is checked, and the reader runs.
