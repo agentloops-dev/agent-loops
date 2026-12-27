@@ -178,11 +178,11 @@ func TestTheLeaderReadsAProjectsSlackChannelAndOthersReportNoCredential(t *testi
 	must(t, os.WriteFile(secrets, []byte("SLACK_LEADER_BOT=xoxb-leader\n"), 0o600))
 	c.call(t, 1, "folders/add", map[string]any{"folder": store.FolderURL(t.TempDir()), "project": "p-slack"})
 	d.SetControlCapabilities(func() []string { return []string{wire.CapProjectsConnectors1} })
-	secret := "SLACK_LEADER_BOT"
+	botName := "SLACK_LEADER_BOT"
 	d.SetControlAsk(func(_ context.Context, method string, _ any) (json.RawMessage, error) {
 		if method == wire.CallProjectsConnectors.Name {
 			return mustRaw(wire.ProjectConnectors{Connectors: []wire.ProjectConnector{{
-				Name: "team-chat", Definition: wire.ProjectConnectorDefinition{Kind: slackmcp.Provider, Endpoint: "T1/C1/A1/B1", UserSecret: secret},
+				Name: "team-chat", Definition: wire.ProjectConnectorDefinition{Kind: slackmcp.Provider, Endpoint: "T1/C1/A1/B1", UserSecret: botName},
 			}}}), nil
 		}
 		return mustRaw(wire.Empty{}), nil
