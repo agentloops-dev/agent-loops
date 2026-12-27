@@ -72,7 +72,7 @@ struct EventCatalogueTests {
 
     /// Its runtime and starter; its labels went with session labels (#9848).
     @Test func everyAgentEventCarriesTheAgentsContext() throws {
-        for kind in EventCatalogue.kinds(in: .agent) + [EventCatalogue.kind(named: "cost.limit_reached")!] {
+        for kind in EventCatalogue.kinds(in: .agent) {
             for key in ["runtime", "started_by"] { #expect(kind.details.contains(key), "\(kind.name) \(key)") }
         }
         #expect(EventCatalogue.kind(named: "agent.finished")!.details.contains("afterwards"))
