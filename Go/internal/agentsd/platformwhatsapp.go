@@ -216,7 +216,7 @@ func (d *Daemon) whatsAppLeaderRead(ctx context.Context, operation string, argum
 	}
 	history, err := d.whatsAppProjectHistory(scope.project, string(*entries[index].TopicId), number)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrNoPlatformCredential, err)
+		return nil, fmt.Errorf("%w: %w", ErrNoPlatformCredential, err)
 	}
 	return whatsappmcp.ReadProjectMessages(history, number, arguments)
 }
@@ -230,8 +230,8 @@ func (d *Daemon) whatsAppProjectRead(r *http.Request, server *hostedServer, call
 		return nil, nil, false
 	}
 	var tool projectToolCall
-	if json.Unmarshal(call.Params, &tool) != nil || tool.Name != "read_messages" {
-		return nil, nil, false
+	if err := json.Unmarshal(call.Params, &tool); err != nil || tool.Name != "read_messages" {
+		return nil, nil, false //nolint:nilerr // not a read_messages call: it takes its usual path
 	}
 	var check wire.ConnectorActionCheck
 	level, err := d.authorizeProjectTool(r.Context(), bearer(r.Header.Get("Authorization")), server.project, call, &check)
