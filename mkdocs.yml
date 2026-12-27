@@ -94,7 +94,6 @@ nav:
       - how-to/set-up-on-this-mac.md
       - how-to/connect-a-window-or-phone.md
       - how-to/sign-in-with-google-apple-or-github.md
-      - how-to/sign-in-with-your-organisation.md
       - how-to/set-up-sign-in-for-your-own-build.md
       - how-to/add-a-machine.md
       - how-to/invite-someone.md
@@ -192,7 +191,6 @@ nav:
       - reference/reports.md
       - reference/machine-providers.md
       - reference/integrations.md
-      - reference/sign-in.md
       - reference/ssh-options.md
       - reference/charts-and-diagrams.md
       - reference/design-system.md
@@ -211,7 +209,6 @@ nav:
       - explanation/why-agents.md
       - explanation/data-stores.md
       - explanation/control-plane.md
-      - explanation/org-identity.md
       - explanation/people-and-machines.md
       - Compliance pack:
           - explanation/compliance/index.md
