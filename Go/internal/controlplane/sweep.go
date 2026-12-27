@@ -228,11 +228,11 @@ func (r *round) recordSteps() []func() error {
 // orphanSteps are what outlived what it belonged to (#2293): the lease of a host that has
 // no record, once it has run out (an expired lease fences no copy), a host's folder list
 // once its record is gone from the store too (#3125), and what is kept of machines that are
-// gone (#6968, #6969) and of old failed makes (#6971).
+// gone (#6968, #6969) and of old failed makes (#6971), and what clients sent of their stores before #10666.
 func (r *round) orphanSteps() []func() error {
 	sweeps := []func(context.Context, *records.Records, time.Time, int) (int, bool, error){
 		sweepOrphanLeases, sweepOrphanFolderLists, sweepMachineNames, sweepScimNames, sweepRemovedOrgProviders, sweepUserRecords,
-		sweepMachineSetups, sweepMachineVersions, sweepApprovalsOfGone, providers.SweepFailedMakes,
+		sweepMachineSetups, sweepMachineVersions, sweepApprovalsOfGone, providers.SweepFailedMakes, sweepClientStoreSizes,
 	}
 	steps := make([]func() error, 0, len(sweeps))
 	for i, step := range sweeps {

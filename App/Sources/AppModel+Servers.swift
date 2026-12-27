@@ -97,20 +97,6 @@ extension AppModel {
                     // A notice the window missed, read again while connected (#6625).
                     let lockWatch = Task { [lock = self?.lock] in await lock?.watch(control) }
                     defer { lockWatch.cancel() }
-                    // This Mac's own store sizes, for Reports ▸ Store sizes (#7204): its caches, then its small
-                    // stores in defaults and its files (#8377).
-                    let caches: [(id: String, cache: (any CacheStore)?)] = [
-                        ("client.local-copy", self?.localCopy?.copy), ("client.work-cache", self?.workCache),
-                    ]
-                    let small = Self.smallStores(), files = Self.storeFiles()
-                    let sizesWatch = Task {
-                        await ClientStoreReport.keepSending(on: control) {
-                            await ClientStoreReport.measure(caches: caches)
-                                + ClientStoreReport.measure(defaults: WindowDefaults.store, stores: small)
-                                + files.map { ClientStoreReport.files($0.id, at: $0.urls) } + [ClientStoreReport.artifactDownload]
-                        }
-                    }
-                    defer { sizesWatch.cancel() }
                     // Status ▸ Secrets and Accounts' rows say when the newest operation was (#4161).
                     // Read before the machines are reached: what the control plane keeps, a
                     // machine has from it, and gets no call of its own from here (#5573).
@@ -654,25 +640,5 @@ extension AppModel {
         if let refused = await people.answerLink(request, approve: approve, to: person, on: controlRequests) {
             problem = refused
         }
-    }
-}
-
-extension AppModel {
-    /// This window's small stores in its defaults, each by the keys it owns (#8377).
-    static func smallStores() -> [ClientStoreReport.DefaultsStore] {
-        ClientStoreReport.sharedDefaultsStores(newSessionFolders: [newSessionFolderDefault, selectedFolderDefault],
-                                               newSessionProjects: newSessionProjectFoldersDefault) + [
-            .keys("client.browser-sites", [BrowserPaneStore.sitesKey], records: .items),
-            .init("client.folder-windows") { $0.hasPrefix("sidebar.") && ($0.hasSuffix(".width") || $0.hasSuffix(".pane")) },
-            .keys("client.get-started-card", [GetStartedStore.cardKey]),
-            .keys("client.get-started-ran-agent", [GetStartedStore.ranAgentKey]),
-            .keys("client.install-offers", [InstallOffer.defaultsKey], records: .items),
-            .keys("client.this-mac-host", [KeptThisMacHost.defaultsKey]),
-        ]
-    }
-
-    /// This window's stores kept as files (#8377): the hangs it wrote, and its pairing with the control plane.
-    static func storeFiles() -> [(id: String, urls: [URL])] {
-        [("client.hangs", [HangWatchdog.defaultFolder]), ("client.control-membership", [ControlConfig.membershipFile])]
     }
 }

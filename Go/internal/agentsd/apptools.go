@@ -114,7 +114,6 @@ func appToolCalls() []appTool {
 		{"docs_read", (*Daemon).docsReadTool},
 		{"estimate_issue", (*Daemon).estimateIssueTool},
 		{"conflict_risk_analysis", (*Daemon).conflictRiskTool},
-		{"list_stores", (*Daemon).listStoresTool},
 		{"publish_artifact", (*Daemon).publishArtifact},
 		{"read_artifacts", (*Daemon).readArtifacts},
 		{"commit_trailers", (*Daemon).commitTrailersTool},

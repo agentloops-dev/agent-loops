@@ -23,7 +23,6 @@ func (d *Daemon) register() {
 	d.registerRequests()
 	d.registerFiles()
 	d.registerFeatures()
-	d.registerStoreSizes()
 	d.registerMac()
 	d.registerAgents()
 	d.registerAdmission()
