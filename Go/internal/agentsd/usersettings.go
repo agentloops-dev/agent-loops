@@ -556,9 +556,9 @@ func (d *Daemon) applyYoursFromControlPlane(raw wire.JSONValue) error {
 // keep as they are in the file, those whose version here is newer than the one sent. One
 // that does not open is left out: a flag the control plane changed does not open.
 func (d *Daemon) openUserSecrets(u *wire.MachineUserSettings, before *userSettingsSyncState) (plain, flagged []wire.UserSecret, versions map[string]int64, kept []string, hints map[string]secretHintRecord) {
-	d.orgRouteMu.Lock()
+	d.accountStateMu.Lock()
 	id := d.identityLocked()
-	d.orgRouteMu.Unlock()
+	d.accountStateMu.Unlock()
 	versions = map[string]int64{}
 	hints = map[string]secretHintRecord{}
 	for _, s := range u.Secrets {

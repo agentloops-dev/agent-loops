@@ -2113,43 +2113,6 @@
       ]
     },
     {
-      "name": "control/orgRoutesChanged",
-      "x-capability": "org-routes/2",
-      "description": "To every person's clients when an org route is added, changed or removed (#999).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "x-notification": true,
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ]
-    },
-    {
-      "name": "control/orgRoutesLeft",
-      "x-capability": "org-routes/2",
-      "description": "To a removed machine's person and to every admin: the org routes it held (#999).",
-      "x-notification": true,
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/OrgRoutesLeft"
-          }
-        }
-      ]
-    },
-    {
       "name": "control/peopleChanged",
       "x-capability": "people/1",
       "tags": [
@@ -2416,7 +2379,7 @@
     {
       "name": "control/sealingWanted",
       "x-capability": "sealing/1",
-      "description": "To an admin's clients when a machine or a client that may hold an org route has no copy of it, and to a person's clients when one of theirs has no copy of a secret (#3397): call sealing/work.",
+      "description": "To a person's clients when one of theirs has no copy of a secret (#3397): call sealing/work.",
       "tags": [
         {
           "name": "web"
@@ -3726,7 +3689,7 @@
           "name": "web"
         }
       ],
-      "description": "A client's: the caller's machine lock, or with person another person's (an admin's client, to seal an org route to that person's machines, #3491), with no entries when there is none yet (#3399).",
+      "description": "A client's: the caller's machine lock, or with person another person's (an admin's client, #3491), with no entries when there is none yet (#3399).",
       "paramStructure": "by-name",
       "params": [
         {
@@ -4162,85 +4125,6 @@
           "required": true,
           "schema": {
             "$ref": "schema/org.schema.json#/definitions/AgentSecretOffer"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
-      "name": "machine/orgRouteCheck",
-      "x-capability": "host.org-routes/2",
-      "description": "To a machine that holds the route, on its channel 0: orgRoutes/check with the machine's own copy (#3397).",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/OrgRouteRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/OrgRouteCheck"
-        }
-      }
-    },
-    {
-      "name": "machine/orgRoutes",
-      "x-capability": "host.org-routes/2",
-      "description": "To a machine that says host.org-routes/2, on its channel 0, at each join and within 5 seconds of a change to what it may use (#999, FR-005, #3397): every route its person may use, each secret as an admin's client sealed it to the machine's key, or waiting when none has yet. A machine without it is sent nothing.",
-      "x-notification": true,
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/OrgRouteDelivery"
-          }
-        }
-      ]
-    },
-    {
-      "name": "machine/orgRoutesAgain",
-      "x-capability": "host.org-routes/2",
-      "description": "A machine, on its channel 0: a sealed route did not open; send its delivery again (#999).",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
-      "name": "machine/orgRoutesApplied",
-      "x-capability": "host.org-routes/2",
-      "description": "A machine, on its channel 0, after it keeps a delivery of org routes (#999).",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/OrgRoutesApplied"
           }
         }
       ],
@@ -6041,214 +5925,6 @@
         "name": "result",
         "schema": {
           "$ref": "schema/connections.schema.json#/definitions/NoticeTaken"
-        }
-      }
-    },
-    {
-      "name": "orgRoutes/check",
-      "x-capability": "org-routes/2",
-      "description": "An admin's: one small request with the route's credential, from an online machine that holds the route's version (#999, #3397).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/OrgRouteRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/OrgRouteCheck"
-        }
-      }
-    },
-    {
-      "name": "orgRoutes/list",
-      "x-capability": "org-routes/2",
-      "description": "An admin's: every org route with its rev and how many machines hold it; no secret value (#999).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/OrgRouteList"
-        }
-      }
-    },
-    {
-      "name": "orgRoutes/mine",
-      "x-capability": "org-routes/2",
-      "description": "Any person's: the org routes they may use (#999).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/OrgRoutesMine"
-        }
-      }
-    },
-    {
-      "name": "orgRoutes/recipients",
-      "x-capability": "org-routes/2",
-      "description": "An admin's: the machines that may use a route for these groups, and every admin's clients, with each one's key, to seal its secrets to (#3397).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/OrgRouteRecipientsRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/SealRecipients"
-        }
-      }
-    },
-    {
-      "name": "orgRoutes/remove",
-      "x-capability": "org-routes/2",
-      "description": "An admin's: delete a route and its secrets, conditional on its rev; every machine that held it is sent its routes without it (#999).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/OrgRouteRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
-      "name": "orgRoutes/replaceKey",
-      "x-capability": "org-routes/2",
-      "description": "An admin's: new values for every one of a route's secret fields, sealed by the client, one version higher (#999, #3397).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/OrgRouteReplaceKey"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/OrgRouteKept"
-        }
-      }
-    },
-    {
-      "name": "orgRoutes/sealed",
-      "x-capability": "org-routes/2",
-      "description": "An admin's: this client's own copy of a route's secrets, to open before a change; missing is empty (#3397).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/OrgRouteRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/SealingItem"
-        }
-      }
-    },
-    {
-      "name": "orgRoutes/set",
-      "x-capability": "org-routes/2",
-      "description": "An admin's: add or change an org route, conditional on its rev; its secrets sealed by the client to each recipient of orgRoutes/recipients, never opened here; audited and sent to the machines that may use it (#999, #3397).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/OrgRouteSet"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/OrgRouteKept"
         }
       }
     },

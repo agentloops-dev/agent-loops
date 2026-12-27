@@ -146,7 +146,6 @@ type Daemon struct {
 	browserTabState
 	hostUserState
 	userSuspendState
-	machinePinState
 	hostedPool
 	userCalls userCallState
 	// platformReads is the leader's side of projects/leaderPlatformRead (#10628).
@@ -215,7 +214,8 @@ type Daemon struct {
 	setupBook
 	forgeBook
 	orgPolicyState
-	orgRouteState
+	accountState
+	memberState
 	teamPeopleCache
 	// pageEdits is what the person changed on live pages since each agent's last turn.
 	pageEdits pageEdits

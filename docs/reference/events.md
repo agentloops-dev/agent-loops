@@ -838,7 +838,7 @@ web page (#1001). Up to 4 sinks:
   message id `audit`), framed by its length as RFC 6587 says.
 - **HTTP:** an `https://` address (`http://` only on the same machine). Each POST carries up
   to 500 entries as JSON lines (`application/x-ndjson`), with an optional bearer token.
-  The control plane keeps the token sealed, as it keeps an org route's key, and never shows
+  The control plane keeps the token sealed, and never shows
   it again: leave it empty to keep it.
 
 Each line is `{"key": …, "hash": …, "entry": …}`: the entry, its key in the store, and the

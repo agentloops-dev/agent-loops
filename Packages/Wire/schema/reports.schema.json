@@ -3722,10 +3722,6 @@
         "accountName": {
           "description": "That account's name.",
           "type": "string"
-        },
-        "tokensToday": {
-          "description": "An org account's tokens today on this host, as reported by the runtime. Only on an org account's row.",
-          "type": "integer"
         }
       },
       "required": [

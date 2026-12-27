@@ -423,12 +423,7 @@ func (d *Daemon) launchOn(ctx context.Context, r *runtimeDef, dir string, accoun
 	if err != nil {
 		return acp.Launch{}, err
 	}
-	if isOrgAccount(account) {
-		var err error
-		if env, err = d.withOrgAccount(env, r.ID, account, agent); err != nil {
-			return acp.Launch{}, err
-		}
-	} else if account != nil {
+	if account != nil {
 		d.linkShared(*account)
 		env = withAccount(env, account)
 	}

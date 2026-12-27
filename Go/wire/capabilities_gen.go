@@ -128,7 +128,6 @@ const CapHostLock4 = "host.lock/4"
 const CapHostMachineSetup1 = "host.machine-setup/1"
 const CapHostMachineSetup2 = "host.machine-setup/2"
 const CapHostOrgRoutes1 = "host.org-routes/1"
-const CapHostOrgRoutes2 = "host.org-routes/2"
 const CapHostPolicyLayers1 = "host.policy-layers/1"
 const CapHostPolicy1 = "host.policy/1"
 const CapHostSecretApproval1 = "host.secret-approval/1"
@@ -202,7 +201,6 @@ const CapMultiplier1 = "multiplier/1"
 const CapNotices1 = "notices/1"
 const CapOptions1 = "options/1"
 const CapOrgIdentity1 = "org-identity/1"
-const CapOrgRoutes2 = "org-routes/2"
 const CapPages1 = "pages/1"
 const CapPeople1 = "people/1"
 const CapPermissions1 = "permissions/1"
@@ -1010,9 +1008,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"machine/lockJoinReveal", "host.lock/2"},
 	{"machine/machines", "machine/1"},
 	{"machine/offerSecret", "machine.agent-secrets/1"},
-	{"machine/orgRouteCheck", "host.org-routes/2"},
-	{"machine/orgRoutesAgain", "host.org-routes/2"},
-	{"machine/orgRoutesApplied", "host.org-routes/2"},
 	{"machine/policyApplied", "host.policy/1"},
 	{"machine/secretClients", "machine.agent-secrets/1"},
 	{"machine/secretKey", "host.secret-release/1"},
@@ -1083,14 +1078,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"messages/conversationsAll", "messages.all/1"},
 	{"multiplier/count", "multiplier/1"},
 	{"notices/take", "notices/1"},
-	{"orgRoutes/check", "org-routes/2"},
-	{"orgRoutes/list", "org-routes/2"},
-	{"orgRoutes/mine", "org-routes/2"},
-	{"orgRoutes/recipients", "org-routes/2"},
-	{"orgRoutes/remove", "org-routes/2"},
-	{"orgRoutes/replaceKey", "org-routes/2"},
-	{"orgRoutes/sealed", "org-routes/2"},
-	{"orgRoutes/set", "org-routes/2"},
 	{"people/forViews", "people/1"},
 	{"people/invite", "people/1"},
 	{"people/list", "people/1"},
@@ -1247,8 +1234,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"control/moveChanged", "control.move/1"},
 	{"control/moved", "control/1"},
 	{"control/notice", "org-identity/1"},
-	{"control/orgRoutesChanged", "org-routes/2"},
-	{"control/orgRoutesLeft", "org-routes/2"},
 	{"control/peopleChanged", "people/1"},
 	{"control/planeMoveReported", "control.plane-move/1"},
 	{"control/planeMoveWanted", "control.plane-move/1"},
@@ -1270,7 +1255,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"machine/installProgress", "machine/1"},
 	{"machine/lock", "host.lock/1"},
 	{"machine/lockJoinChanged", "host.lock/2"},
-	{"machine/orgRoutes", "host.org-routes/2"},
 	{"machine/policy", "host.policy/1"},
 	{"machine/projectAdmissionChanged", "sessions.admission/1"},
 	{"machine/projects", "projects/1"},
@@ -1311,8 +1295,6 @@ var ControlNotifications = set([]string{
 	"control/moveChanged",
 	"control/moved",
 	"control/notice",
-	"control/orgRoutesChanged",
-	"control/orgRoutesLeft",
 	"control/peopleChanged",
 	"control/planeMoveReported",
 	"control/planeMoveWanted",
@@ -1334,7 +1316,6 @@ var ControlNotifications = set([]string{
 	"machine/installProgress",
 	"machine/lock",
 	"machine/lockJoinChanged",
-	"machine/orgRoutes",
 	"machine/policy",
 	"machine/projectAdmissionChanged",
 	"machine/projects",
@@ -1385,7 +1366,6 @@ var DeclaredCapabilities = map[string][]string{
 		"host.session-secrets/1",
 		"host.desktop-control/1",
 		"host.drive-approval/1",
-		"host.org-routes/2",
 		"host.user-settings/1",
 		"host.user-settings/2",
 		"host.setup-script-pull/1",

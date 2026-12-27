@@ -3,8 +3,7 @@ import SwiftUI
 
 /// The accounts added to a runtime (#840), in its sign-in sheet: each one's state, a way
 /// to sign it in, and Remove; and Add Account, for a runtime whose sign-in is a folder
-/// (Claude, Codex). Then the organisation's accounts (#999), which only it can remove, and
-/// **Reaches the Model By**: the account new sessions use (spec FR-024).
+/// (Claude, Codex). Then **Reaches the Model By**: the account new sessions use (spec FR-024).
 struct RuntimeAccountsSection: View {
     @Environment(AppModel.self) private var model
     let runtimeID: String
@@ -22,7 +21,6 @@ struct RuntimeAccountsSection: View {
     @State private var defaultProblem: String?
 
     private var added: [AccountProfile] { model.accountProfiles.added(to: runtimeID) }
-    private var organisation: [AccountProfile] { model.accountProfiles.organisation(runtimeID) }
     private var choices: AccountChoices {
         AccountChoices(runtimeID: runtimeID, profiles: model.accountProfiles, policy: model.policyState?.policy)
     }
@@ -51,13 +49,6 @@ struct RuntimeAccountsSection: View {
                         .buttonStyle(.paper)
                         .appText(.fine)
                         .foregroundStyle(.secondary)
-                }
-            }
-            // The organisation's (#999): its name and where it is from, never a key or an address.
-            ForEach(organisation) { account in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(account.name)
-                    Text(account.state).appText(.fine).foregroundStyle(.secondary)
                 }
             }
             if takesMore { adding }
@@ -103,7 +94,7 @@ struct RuntimeAccountsSection: View {
             SelectChoice(title: AccountProfile.defaultName, description: nil, isChosen: current == nil,
                          setBy: choices.ownSetBy) { setDefault(nil) }
             ForEach(choices.accounts) { account in
-                SelectChoice(title: account.name, description: account.isOrganisation ? account.state : nil,
+                SelectChoice(title: account.name, description: nil,
                              isChosen: current?.id == account.id, setBy: account.setBy) { setDefault(account.id) }
             }
             if let defaultProblem {

@@ -5,8 +5,7 @@ import Foundation
 /// session; nothing switches to another by itself.
 ///
 /// An account is a sign-in kept in a folder of its own (Claude's `CLAUDE_CONFIG_DIR`, Codex's
-/// `CODEX_HOME`), or (#999) an organisation's route: an org key or a gateway, which the
-/// machine's model relay reaches the model by. `reach` says which.
+/// `CODEX_HOME`). `reach` says so.
 public struct AccountProfile: Codable, Hashable, Sendable, Identifiable {
     /// The host's own name for it. An agent keeps it as `accountID`.
     public var id: String
@@ -22,9 +21,6 @@ public struct AccountProfile: Codable, Hashable, Sendable, Identifiable {
     /// The command that signs it in, in a terminal on the host, for a runtime the app
     /// cannot sign in itself (Claude). Nil for one that signs in with `runtimes/authenticate`.
     public var signInCommand: String?
-    /// Who gave it (#999): nil or `person` for one the person added, `organisation` for an org
-    /// route, which only the organisation can remove.
-    public var source: String?
     /// The runtime's account for new sessions, **Reaches the Model By** (#999). When no account
     /// says so, the runtime's own sign-in is.
     public var isDefault: Bool?
@@ -33,7 +29,7 @@ public struct AccountProfile: Codable, Hashable, Sendable, Identifiable {
 
     public init(id: String, runtimeID: String, name: String, reach: AccountReach, addedAt: Date = Date(),
                 signedIn: Bool = false, signedInAs: String? = nil, signInCommand: String? = nil,
-                source: String? = nil, isDefault: Bool? = nil, setBy: DaemonAPI.PolicySetBy? = nil) {
+                isDefault: Bool? = nil, setBy: DaemonAPI.PolicySetBy? = nil) {
         self.id = id
         self.runtimeID = runtimeID
         self.name = name
@@ -42,24 +38,12 @@ public struct AccountProfile: Codable, Hashable, Sendable, Identifiable {
         self.signedIn = signedIn
         self.signedInAs = signedInAs
         self.signInCommand = signInCommand
-        self.source = source
         self.isDefault = isDefault
         self.setBy = setBy
     }
 
-    /// An organisation's route (#999), not an account the person added.
-    public var isOrganisation: Bool {
-        if source == "organisation" { return true }
-        switch reach {
-        case .orgKey, .gateway: return true
-        case .signIn, .other: return false
-        }
-    }
-
-    /// The words under its name: **From your organisation** for an org account (spec FR-023),
-    /// else who it is, or that it still needs signing in.
+    /// The words under its name: who it is, or that it still needs signing in.
     public var state: String {
-        if isOrganisation { return OrgAccountWords.fromOrganisation }
         guard signedIn else { return "Not signed in" }
         return signedInAs.map { "Signed in as \($0)" } ?? "Signed in"
     }
@@ -68,21 +52,16 @@ public struct AccountProfile: Codable, Hashable, Sendable, Identifiable {
     public static let defaultName = OrgAccountWords.ownSignIn
 }
 
-/// How an account reaches the model (#840): a sign-in in a folder of its own, or (#999) an
-/// organisation's route: an org key of the runtime's own vendor, or a gateway. Any way a newer
-/// host names is kept whole as `other`, so the account list still decodes.
+/// How an account reaches the model (#840): a sign-in in a folder of its own. Any way a newer
+/// host names (or an org route an older one kept, #10658) is kept whole as `other`, so the
+/// account list still decodes.
 public enum AccountReach: Codable, Hashable, Sendable {
     case signIn(folder: String)
-    /// An org key: the route's id.
-    case orgKey(route: String)
-    /// A gateway: the route's id and its kind (`bedrock`, `vertex`, `azure`, `baseURL`).
-    case gateway(route: String, kind: String)
     /// A way this build does not know, as the host sent it.
     case other(JSONValue)
 
-    private enum Key: String, CodingKey { case signIn, orgKey, gateway }
+    private enum Key: String, CodingKey { case signIn }
     private struct Folder: Codable { var folder: String }
-    private struct Route: Codable { var route: String; var kind: String? }
 
     public init(from decoder: Decoder) throws {
         let value = try JSONValue(from: decoder)
@@ -92,11 +71,6 @@ public enum AccountReach: Codable, Hashable, Sendable {
         }
         if let signIn = object[Key.signIn.rawValue], let folder = try? signIn.decode(Folder.self) {
             self = .signIn(folder: folder.folder)
-        } else if let key = object[Key.orgKey.rawValue], let route = try? key.decode(Route.self) {
-            self = .orgKey(route: route.route)
-        } else if let gateway = object[Key.gateway.rawValue], let route = try? gateway.decode(Route.self),
-                  let kind = route.kind {
-            self = .gateway(route: route.route, kind: kind)
         } else {
             self = .other(value)
         }
@@ -111,20 +85,8 @@ public enum AccountReach: Codable, Hashable, Sendable {
         switch self {
         case .signIn(let folder):
             try container.encode(Folder(folder: folder), forKey: .signIn)
-        case .orgKey(let route):
-            try container.encode(Route(route: route), forKey: .orgKey)
-        case .gateway(let route, let kind):
-            try container.encode(Route(route: route, kind: kind), forKey: .gateway)
         case .other:
             break
-        }
-    }
-
-    /// The org route's id, for an org key or a gateway.
-    public var route: String? {
-        switch self {
-        case .orgKey(let route), .gateway(let route, _): route
-        case .signIn, .other: nil
         }
     }
 }
@@ -238,14 +200,9 @@ public extension Array where Element == AccountProfile {
         return first { $0.id == accountID && $0.runtimeID == runtimeID }?.name
     }
 
-    /// The ones the person added to one runtime (#840): not the organisation's.
+    /// The ones the person added to one runtime (#840).
     func added(to runtimeID: String) -> [AccountProfile] {
-        filter { $0.runtimeID == runtimeID && !$0.isOrganisation }
-    }
-
-    /// The organisation's accounts of one runtime (#999).
-    func organisation(_ runtimeID: String) -> [AccountProfile] {
-        filter { $0.runtimeID == runtimeID && $0.isOrganisation }
+        filter { $0.runtimeID == runtimeID }
     }
 
     /// The runtime's account for new sessions, **Reaches the Model By** (#999): nil for its

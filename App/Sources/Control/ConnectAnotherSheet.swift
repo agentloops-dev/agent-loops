@@ -144,7 +144,7 @@ struct ConnectAnotherSheet: View {
                 try await ControlPlaneMove.connect(with: code, host: host, model: model) { step = .working($0) }
                 dismiss()
             } catch {
-                problem = (error as? ControlPlaneMove.Failure)?.description ?? (error as? MachinePin.Refused)?.words
+                problem = (error as? ControlPlaneMove.Failure)?.description
                     ?? PairingAttempt.sentence(for: error, device: "this Mac")
                 step = .choose
             }
@@ -166,8 +166,7 @@ struct ControlPlaneMoveButton: View {
     @State private var goingBack = false
 
     var body: some View {
-        if let host = HostScenes.model, let firstOpen = HostScenes.firstOpen, host.pin?.namesAControlPlane != true,
-           host.settings.movedTo == nil {
+        if let host = HostScenes.model, let firstOpen = HostScenes.firstOpen, host.settings.movedTo == nil {
             if host.settings.role == .runHere, control.isOnThisMac {
                 Button(Words.connect) { connecting = true }
                     .buttonStyle(.paper)
@@ -256,8 +255,7 @@ enum ControlPlaneMove {
         }
         switch firstOpen.step {
         case .failed(let line, _): throw Failure(description: line)
-        // The organisation pins a control plane elsewhere (FR-027).
-        case .elsewhere: throw Failure(description: host.pin?.refusal ?? host.problem ?? ConnectAnother.Words.noMachineCode)
+        case .elsewhere: throw Failure(description: host.problem ?? ConnectAnother.Words.noMachineCode)
         case .working: return
         }
     }

@@ -34,7 +34,7 @@ func (d *Daemon) bankCharge(a *wire.Agent, runtime string, at time.Time, cost wi
 	} else if a != nil {
 		base.Node = new(d.sessionNode(a.ID))
 	}
-	folder, route, hour := reportFolder(a), reportRoute(a), utcHour(at)
+	folder, route, hour := reportFolder(a), "", utcHour(at)
 	d.bankWorkWithReport(a, cost, func(work []wire.LineageNode, shares []wire.LineageCost) {
 		lines := d.chargeShares(&base, work, shares, cost.Cost)
 		d.reportMu.Lock()

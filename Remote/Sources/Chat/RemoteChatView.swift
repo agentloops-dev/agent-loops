@@ -983,8 +983,8 @@ struct ContextMeter: View {
         guard let spent = Cost.total(of: agent.costToDate) ?? latest.map({ $0.amount.money(in: $0.currency) })
         else { return nil }
         // On an org account the figure is the runtime's list price, and says so (#999).
-        guard let ceiling = agent.ceiling(under: model.costLimits) else { return agent.priced(spent) }
-        return agent.priced("\(spent) of \(ceiling.amount.formatted(.currency(code: ceiling.currency)))")
+        guard let ceiling = agent.ceiling(under: model.costLimits) else { return spent }
+        return "\(spent) of \(ceiling.amount.formatted(.currency(code: ceiling.currency)))"
     }
 
     /// The app's existing threshold for a nearly full context, not a second number.

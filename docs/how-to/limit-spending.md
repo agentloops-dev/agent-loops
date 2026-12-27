@@ -86,9 +86,8 @@ refused, unless your organisation allows it. See
 The model relay no longer supplies provider-side token counts. A direct provider or
 customer-managed gateway account uses the runtime's reported usage for token limits and
 reports. If the runtime reports no usage, the account is unmetered; use provider-side
-budget controls until the runtime supplies an authoritative count. Existing organisation
-routes cannot start a session. See
-[organisation routes after removal](../reference/runtimes.md#organisation-routes-after-the-model-relay-removal).
+budget controls until the runtime supplies an authoritative count. Organisation routes are
+removed; see [organisation routes are removed](../reference/runtimes.md#organisation-routes-are-removed).
 
 ## If it doesn't work
 

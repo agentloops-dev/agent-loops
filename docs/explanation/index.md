@@ -18,9 +18,6 @@ Nothing here needs doing; it is for understanding.
   kinds of store, where each limit is enforced, and how the limits are kept true.
 - [The control plane](control-plane.md): hosts, clients, copies and the store, where to
   run it, and what happens when it is down.
-- [Org keys and gateways](org-keys-and-gateways.md): where an organisation's keys and
-  gateways are kept, how each machine gets them sealed to its own key, and what that does
-  not protect against.
 - [Org identity](org-identity.md): how an organisation's own sign-in provider, its
   tickets and its claimed domains work, and what they do not protect against.
 - [People and machines](people-and-machines.md): why each client is a person's and each

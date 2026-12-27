@@ -50,7 +50,7 @@ var straysPrefixes = []string{"probe/", "handover/mark-"}
 // sweepReport is StoreSweep.Report.
 type sweepReport struct {
 	events, codes, tombstones, leftovers, dated, usage, releaseKeys int
-	// Leases of hosts that were removed, and org routes' tombstones (#2293).
+	// Leases of hosts that were removed (#2293).
 	orphans int
 	// Removed people cut to their tombstone (#3647).
 	cut int
@@ -227,12 +227,11 @@ func (r *round) recordSteps() []func() error {
 
 // orphanSteps are what outlived what it belonged to (#2293): the lease of a host that has
 // no record, once it has run out (an expired lease fences no copy), a host's folder list
-// once its record is gone from the store too (#3125), and an org route's tombstone, with
-// its secret, that its removal could not delete, and what is kept of machines that are
+// once its record is gone from the store too (#3125), and what is kept of machines that are
 // gone (#6968, #6969) and of old failed makes (#6971).
 func (r *round) orphanSteps() []func() error {
 	sweeps := []func(context.Context, *records.Records, time.Time, int) (int, bool, error){
-		sweepOrphanLeases, sweepOrphanFolderLists, sweepRemovedOrgRoutes, sweepMachineNames, sweepScimNames, sweepRemovedOrgProviders, sweepUserRecords,
+		sweepOrphanLeases, sweepOrphanFolderLists, sweepMachineNames, sweepScimNames, sweepRemovedOrgProviders, sweepUserRecords,
 		sweepMachineSetups, sweepMachineVersions, sweepApprovalsOfGone, providers.SweepFailedMakes,
 	}
 	steps := make([]func() error, 0, len(sweeps))
@@ -633,43 +632,6 @@ func sweepOrphanFolderLists(ctx context.Context, rs *records.Records, _ time.Tim
 			return deleted, false, err
 		} else if record != nil {
 			continue
-		}
-		if err := s.Delete(ctx, k.Key); err != nil {
-			return deleted, false, err
-		}
-		deleted++
-	}
-	return deleted, false, nil
-}
-
-// sweepRemovedOrgRoutes deletes, at most most, the org routes' tombstones with their
-// secrets, which their removal could not delete. full says it stopped at most.
-func sweepRemovedOrgRoutes(ctx context.Context, rs *records.Records, _ time.Time, most int) (deleted int, full bool, err error) {
-	s := rs.Store
-	routes, err := s.List(ctx, orgRoutesPrefix)
-	if err != nil {
-		return 0, false, err
-	}
-	for _, k := range routes {
-		if deleted >= most-1 {
-			return deleted, true, nil
-		}
-		id, ok := strings.CutSuffix(strings.TrimPrefix(k.Key, orgRoutesPrefix), ".json")
-		if !ok || strings.HasSuffix(k.Key, orgSecretSuffix) {
-			continue
-		}
-		object, err := s.Get(ctx, k.Key)
-		if err != nil {
-			return deleted, false, err
-		}
-		var mark struct {
-			Removed bool `json:"removed"`
-		}
-		if object == nil || json.Unmarshal(object.Data, &mark) != nil || !mark.Removed {
-			continue
-		}
-		if err := s.Delete(ctx, orgSecretKey(id)); err != nil {
-			return deleted, false, err
 		}
 		if err := s.Delete(ctx, k.Key); err != nil {
 			return deleted, false, err

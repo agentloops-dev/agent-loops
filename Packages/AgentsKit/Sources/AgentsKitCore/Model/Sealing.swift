@@ -3,9 +3,8 @@ import CryptoKit
 #endif
 import Foundation
 
-/// Client sealing (#3397, `specs/3397-client-sealing`): a client seals an org route's secrets,
-/// and a person's own secrets, with HPKE straight to each machine (and each client) that may hold
-/// them. The control plane keeps and sends the envelopes and never opens one. The window and the
+/// Client sealing (#3397, `specs/3397-client-sealing`): a client seals a person's own secrets
+/// with HPKE straight to each machine (and each client) that may hold them. The control plane keeps and sends the envelopes and never opens one. The window and the
 /// Remote seal again for a machine that joined, or a client paired, after a value was sealed:
 /// `ClientSealing.sealWaiting`, at each connection and on `control/sealingWanted`.
 /// The types are hand-written against `Packages/Wire/schema` (`WireSchemaTests`).
@@ -27,7 +26,7 @@ public extension DaemonAPI {
         }
     }
 
-    /// `orgRoutes/recipients` and `user/secretRecipients`; `user` is the person a secret is for.
+    /// `user/secretRecipients`; `user` is the person a secret is for.
     struct SealRecipients: Codable, Sendable, Hashable {
         public var recipients: [SealRecipient]
         public var user: String?
@@ -35,20 +34,16 @@ public extension DaemonAPI {
 
     /// What a sealing item is.
     enum SealingItemKind: String, Codable, Sendable, Hashable {
-        case orgRoute, userSecret
+        case userSecret
     }
 
-    /// `sealing/work` and `orgRoutes/sealed`: a value this client has a copy of (`mine`, by
-    /// field; a person's secret has the one field `value`), what makes its associated data, and
-    /// the recipients that have none.
+    /// `sealing/work`: a value this client has a copy of (`mine`, by field; a person's secret has
+    /// the one field `value`), and the recipients that have none.
     struct SealingItem: Codable, Sendable, Hashable {
         public var item: SealingItemKind
         public var id: String
         public var user: String?
         public var version: Int
-        public var kind: String?
-        public var vendor: String?
-        public var settings: OrgRouteSettings?
         /// Ask before use (#4014), for a person's secret: every copy's associated data ends `|ask`.
         public var needsApproval: Bool?
         public var mine: [String: Envelope]
@@ -96,29 +91,12 @@ public extension DaemonAPI.Notification {
 }
 
 #if canImport(CryptoKit)
-/// The associated data and the seal of #3397, byte for byte Go's `controllink.OrgRouteAD` and
-/// `UserSecretAD`, and the web page's `Web/src/wire/sealing.ts`.
+/// The associated data and the seal of #3397, byte for byte Go's `controllink.UserSecretAD`.
 public enum ClientSealing {
-    public static let orgRoutePurpose = "com.alexecollins.agents.orgroute.v3"
     public static let userSecretPurpose = "com.alexecollins.agents.usersecret.v1"
 
     /// A client as a recipient: its id in upper case.
     public static func clientRecipient(_ client: UUID) -> String { "c:" + client.uuidString.uppercased() }
-
-    /// The hex SHA-256 of a route's settings, one `name=value` line each, in this order.
-    public static func binding(_ settings: DaemonAPI.OrgRouteSettings?) -> String {
-        let s = settings ?? DaemonAPI.OrgRouteSettings()
-        let lines: [(String, String?)] = [("address", s.address), ("apiVersion", s.apiVersion), ("clientID", s.clientID),
-                                          ("header", s.header), ("location", s.location), ("project", s.project),
-                                          ("region", s.region), ("resource", s.resource), ("tenant", s.tenant)]
-        let text = lines.compactMap { name, value in value.map { "\(name)=\($0)\n" } }.joined()
-        return SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
-    }
-
-    public static func orgRouteAD(route: String, recipient: String, field: String, sealVersion: Int, kind: String,
-                                  vendor: String?, settings: DaemonAPI.OrgRouteSettings?) -> Data {
-        Data("orgroute.v3|\(route)|\(recipient)|\(field)|\(sealVersion)|\(kind)|\(vendor ?? "")|\(binding(settings))".utf8)
-    }
 
     /// Ask before use (#4014) adds `|ask`, as Go's `UserSecretADAsk`, so a flag the control plane
     /// changed does not open.
@@ -147,10 +125,6 @@ public enum ClientSealing {
                 out[field] = try key.open(sealed, info: userSecretPurpose,
                                           authenticating: userSecretAD(user: item.user ?? "", recipient: me, name: item.id, version: item.version,
                                                                        ask: item.needsApproval == true))
-            case .orgRoute:
-                out[field] = try key.open(sealed, info: orgRoutePurpose,
-                                          authenticating: orgRouteAD(route: item.id, recipient: me, field: field, sealVersion: item.version,
-                                                                     kind: item.kind ?? "", vendor: item.vendor, settings: item.settings))
             }
         }
         return out
@@ -166,7 +140,7 @@ public enum ClientSealing {
     }
 
     /// What `sealing/work` asks, sealed for each recipient missing. An item whose copy does not
-    /// open here (its route's address changed since an admin sealed it) is left out.
+    /// open here is left out.
     public static func seal(_ work: DaemonAPI.SealingWork, with key: DeviceKey, client: UUID) -> [DaemonAPI.SealingAddItem] {
         work.items.compactMap { item in
             guard let values = try? open(item, with: key, client: client) else { return nil }
@@ -180,10 +154,6 @@ public enum ClientSealing {
                         info = userSecretPurpose
                         ad = userSecretAD(user: item.user ?? "", recipient: r.id, name: item.id, version: item.version,
                                           ask: item.needsApproval == true)
-                    case .orgRoute:
-                        info = orgRoutePurpose
-                        ad = orgRouteAD(route: item.id, recipient: r.id, field: field, sealVersion: item.version,
-                                        kind: item.kind ?? "", vendor: item.vendor, settings: item.settings)
                     }
                     guard let e = try? Envelope.seal(value, to: r.publicKey, info: info, authenticating: ad) else { return nil }
                     sealed[r.id, default: [:]][field] = e

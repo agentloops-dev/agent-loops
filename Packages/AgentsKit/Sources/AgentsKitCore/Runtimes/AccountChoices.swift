@@ -52,20 +52,19 @@ public struct AccountChoices: Sendable {
     /// (`runtimes.<id>.reach` without `signIn`, spec FR-024).
     public var ownSetBy: DaemonAPI.PolicySetBy? {
         guard let reach = policy?.runtimes?[runtimeID]?.reach, !reach.contains("signIn") else { return nil }
-        let route = (defaultAccount ?? accounts.first { $0.isOrganisation && $0.setBy == nil })?.name
-        let words = route.map { OrgAccountWords.requires(runtime: runtimeID, route: $0) } ?? OrgAccountWords.routeMissing
-        return DaemonAPI.PolicySetBy(rule: "runtimes.\(runtimeID).reach", words: words)
+        return DaemonAPI.PolicySetBy(rule: "runtimes.\(runtimeID).reach", words: OrgAccountWords.signInRefused(runtime: runtimeID))
     }
 
     /// Why a session on `accountID` (nil: the runtime's own sign-in) can no longer reach the
-    /// model, for the strip over its chat with **Continue in New** (#999): the organisation
-    /// removed its account, or its policy refuses it now. Nil when it can, or when the
+    /// model, for the strip over its chat with **Continue in New** (#999): its account is gone,
+    /// or the organisation's policy refuses it now. Nil when it can, or when the
     /// accounts have not been read yet (`loaded`), so nothing is said on a guess.
     public func moveReason(accountID: String?, loaded: Bool) -> String? {
         guard loaded else { return nil }
         guard let accountID else { return ownSetBy?.words }
         if let account = accounts.first(where: { $0.id == accountID }) { return account.setBy?.words }
-        return accountID.hasPrefix("org:") ? OrgAccountWords.routeRemoved("this way to the model") : nil
+        // An org route's account (#10658) is gone for good.
+        return accountID.hasPrefix("org:") ? OrgAccountWords.routeRemoved : nil
     }
 
     /// The other accounts a chat whose allowance ran out can continue on (#7459), in the
@@ -87,7 +86,7 @@ public struct AccountChoices: Sendable {
                                       title: AccountWords.continueTitle(runtimeID, account: AccountProfile.defaultName)))
         }
         for account in accounts where account.id != current && account.setBy == nil
-            && (account.signedIn || account.isOrganisation) && usable(allowances.row(runtimeID, account: account.id)) {
+            && account.signedIn && usable(allowances.row(runtimeID, account: account.id)) {
             out.append(ContinueChoice(accountID: account.id, title: AccountWords.continueTitle(runtimeID, account: account.name)))
         }
         return out
