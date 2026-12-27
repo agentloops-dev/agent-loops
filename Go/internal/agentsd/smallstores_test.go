@@ -257,3 +257,16 @@ func TestCatalogItemsGoAfterTheirItem(t *testing.T) {
 		t.Fatalf("%v %v", skills, servers)
 	}
 }
+
+func writeMCPJSON(t *testing.T, path string, names ...string) {
+	t.Helper()
+	servers := map[string]any{}
+	for _, n := range names {
+		servers[n] = map[string]any{"url": "https://example.com/" + n}
+	}
+	b, _ := json.Marshal(map[string]any{"mcpServers": servers})
+	must(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}

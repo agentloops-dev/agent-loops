@@ -11,17 +11,12 @@ import UIKit
 /// a member sees only themselves, read only. With one person it shows them as
 /// "You · Local owner · Admin", with Invite a Person….
 ///
-/// With `kind: .bot` it is Settings ▸ Bots (#2132), a pane of its own: each bot's group, cap
-/// and machines, Make a Bot…, and the bots stopped at a cap.
-///
 /// The Mac Settings pane. The web page uses `Web/src/views/People.tsx`.
 struct PeoplePane: View {
     /// The control plane, or nil while it cannot be reached.
     let control: DaemonClient?
-    /// The people and groups this client keeps, loaded once per change (#2055).
+    /// The people this client keeps, loaded once per change (#2055).
     let people: PeopleState
-    /// People, or bots (#2132).
-    var kind: DaemonAPI.PersonRow.Kind = .person
 
     @State private var problem: String?
     @State private var isInviting = false
@@ -30,20 +25,9 @@ struct PeoplePane: View {
     @State private var isRotating = false
     /// Said once the control key was rotated (#997).
     @State private var rotated = false
-    /// Make a Bot… (nil bot) and Group and Cap… (#1761).
-    @State private var botSheet: BotSheetItem?
-    @State private var machineFor: DaemonAPI.PersonRow?
-
-    struct BotSheetItem: Identifiable {
-        var bot: DaemonAPI.PersonRow?
-        var id: String { bot?.id ?? "new" }
-    }
 
     private var list: DaemonAPI.PeopleList? { people.list }
-    /// The rows of this pane's kind.
-    private var shown: [DaemonAPI.PersonRow] { list?.people.filter { $0.kind == kind } ?? [] }
-    /// The groups a bot may be in (#1761).
-    private var groups: [DaemonAPI.Group] { people.groups }
+    private var shown: [DaemonAPI.PersonRow] { list?.people ?? [] }
 
     var body: some View {
         Form {
@@ -58,46 +42,28 @@ struct PeoplePane: View {
                 }
                 .paperListRow()
             }
-            // Each bot stopped at a cap, for an admin (#1761, #2073).
-            if kind == .bot, list?.admin == true, !people.capped.isEmpty {
-                Section {
-                    ForEach(people.capped, id: \.user) { reached in
-                        Text(BotWords.capReached(reached)).appText(.supporting).tinted(.warning)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .paperListRow()
-            }
             if let list {
                 if shown.isEmpty {
-                    ContentUnavailableView(kind == .bot ? BotWords.empty : "No people yet.",
-                                           icon: kind == .bot ? "gearshape.2" : "person.2")
+                    ContentUnavailableView("No people yet.", icon: "person.2")
                         .paperListRow()
                 }
                 ForEach(shown) { person in
-                    PersonSection(person: person, admin: list.admin, groups: groups, providerName: people.providerName,
+                    PersonSection(person: person, admin: list.admin, providerName: people.providerName,
                                   setRole: { role in Task { await setRole(person, role) } },
-                                  remove: { removing = person },
-                                  setCap: { botSheet = BotSheetItem(bot: person) },
-                                  addMachine: { machineFor = person })
+                                  remove: { removing = person })
                 }
                 Section {
                     if list.admin {
-                        if kind == .bot {
-                            // A bot runs the team's workflows (#1761).
-                            Button(BotWords.make) { botSheet = BotSheetItem(bot: nil) }
-                        } else {
-                            Button("Invite a Person…") { isInviting = true }
-                        }
+                        Button("Invite a Person…") { isInviting = true }
                     }
                 } footer: {
-                    Text(kind == .bot ? BotWords.foot : PeopleWords.foot(admin: list.admin))
+                    Text(PeopleWords.foot(admin: list.admin))
                         .appText(.fine)
                         .foregroundStyle(.secondary)
                 }
                 .paperListRow()
                 // The organisation's providers, read only: the Console is web only (#1002, D17).
-                if kind == .person, !people.orgProviders.isEmpty {
+                if !people.orgProviders.isEmpty {
                     Section {
                         ForEach(people.orgProviders) { provider in
                             Text(provider.name).appText(.reading)
@@ -111,7 +77,7 @@ struct PeoplePane: View {
                     }
                     .paperListRow()
                 }
-                if list.admin, kind == .person {
+                if list.admin {
                     Section {
                         Button("Rotate Control Key…") { isRotating = true }
                         if rotated {
@@ -141,14 +107,6 @@ struct PeoplePane: View {
         .sheet(isPresented: $isInviting) {
             InvitePersonSheet(control: control)
                 .paperSheet()
-        }
-        .sheet(item: $botSheet) { item in
-            // A bot made or changed is told as control/peopleChanged: the list loads then.
-            BotSheet(control: control, bot: item.bot, groups: groups) {}
-                .paperSheet()
-        }
-        .sheet(item: $machineFor) { bot in
-            BotMachineSheet(control: control, bot: bot).paperSheet()
         }
         .sheet(item: $removing) { person in
             RemovePersonSheet(control: control, person: person)
@@ -206,13 +164,9 @@ struct PeoplePane: View {
 private struct PersonSection: View {
     let person: DaemonAPI.PersonRow
     let admin: Bool
-    let groups: [DaemonAPI.Group]
     let providerName: (String) -> String
     let setRole: (DaemonAPI.UserRole) -> Void
     let remove: () -> Void
-    let setCap: () -> Void
-    let addMachine: () -> Void
-
 
     var body: some View {
         Section {
@@ -227,27 +181,17 @@ private struct PersonSection: View {
                 }
             }
             .accessibilityElement(children: .combine)
-            if person.kind == .bot {
-                // A bot has no role, clients or sign-in: its group, cap and spend (#1761).
-                ListLine(title: "Group and cap", words: BotWords.line(person, groups: groups))
-                ListLine(title: "Machines", words: PeopleWords.machines(person) ?? "None")
-                if admin {
-                    Button(BotWords.setCap, action: setCap)
-                    Button(BotWords.addMachine, action: addMachine)
+            if let provider = person.roleSetBy {
+                // The provider's group gives the role: read only (FR-020).
+                ListLine(title: "Role", words: "\(person.role.title) · \(PeopleWords.setBy(providerName(provider)))")
+            } else if admin {
+                Picker("Role", selection: Binding(get: { person.role }, set: setRole)) {
+                    ForEach(DaemonAPI.UserRole.allCases) { Text($0.title).tag($0) }
                 }
-            } else {
-                if let provider = person.roleSetBy {
-                    // The provider's group gives the role: read only (FR-020).
-                    ListLine(title: "Role", words: "\(person.role.title) · \(PeopleWords.setBy(providerName(provider)))")
-                } else if admin {
-                    Picker("Role", selection: Binding(get: { person.role }, set: setRole)) {
-                        ForEach(DaemonAPI.UserRole.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.menu)
-                }
-                ListLine(title: "Machines", words: PeopleWords.machines(person) ?? "None")
-                ListLine(title: "Clients", words: PeopleWords.clients(person) ?? "None")
+                .pickerStyle(.menu)
             }
+            ListLine(title: "Machines", words: PeopleWords.machines(person) ?? "None")
+            ListLine(title: "Clients", words: PeopleWords.clients(person) ?? "None")
             if admin, PeopleWords.canRemove(person) {
                 Button("Remove…", role: .destructive, action: remove)
             }

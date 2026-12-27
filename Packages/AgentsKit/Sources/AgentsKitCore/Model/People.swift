@@ -84,7 +84,7 @@ public extension DaemonAPI {
     /// One user in `people/list`, with their clients and machines.
     struct PersonRow: Codable, Sendable, Hashable, Identifiable {
         public enum Kind: String, Codable, Sendable, Hashable {
-            case person, bot
+            case person
 
             /// A kind a later build added reads as `person`.
             public init(from decoder: any Decoder) throws {
@@ -101,10 +101,6 @@ public extension DaemonAPI {
         public var signIns: [SignIn]
         public var clients: [PersonClient]
         public var machines: [PersonMachine]
-        /// A bot's group, caps and spend today, UTC (#1761).
-        public var group: String?
-        public var caps: SpendCaps?
-        public var spentTodayUSD: Double?
         /// What SCIM says of the person, for one SCIM made (#1002): Managed by <provider>.
         public var scim: PersonSCIM?
         /// Made by SCIM and not signed in yet: Waiting for first sign-in.
@@ -116,16 +112,12 @@ public extension DaemonAPI {
 
         public init(id: String, name: String, kind: Kind = .person, role: UserRole, localOwner: Bool? = nil,
                     you: Bool? = nil, signIns: [SignIn] = [], clients: [PersonClient] = [],
-                    machines: [PersonMachine] = [], group: String? = nil, caps: SpendCaps? = nil,
-                    spentTodayUSD: Double? = nil, scim: PersonSCIM? = nil, provisioned: Bool? = nil,
+                    machines: [PersonMachine] = [], scim: PersonSCIM? = nil, provisioned: Bool? = nil,
                     suspended: PersonSuspended? = nil, roleFrom: [String]? = nil) {
             self.scim = scim
             self.provisioned = provisioned
             self.suspended = suspended
             self.roleFrom = roleFrom
-            self.group = group
-            self.caps = caps
-            self.spentTodayUSD = spentTodayUSD
             self.id = id
             self.name = name
             self.kind = kind
@@ -413,7 +405,6 @@ public enum PeopleWords {
         var parts: [String] = []
         if person.isYou { parts.append("You") }
         if person.isLocalOwner { parts.append("Local owner") }
-        if person.kind == .bot { parts.append("Bot") }
         parts.append(person.role.title)
         return parts.joined(separator: " · ")
     }

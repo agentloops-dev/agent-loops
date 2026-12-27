@@ -130,17 +130,6 @@ func setUp(t *testing.T, p *Provider, text string) func(method, path string, bod
 	}
 	samID = user("sam@acme.test", "00u-sam")
 	user("lee@acme.test", "00u-lee")
-	group := scim("POST", "/Groups", map[string]any{"schemas": []string{"urn:ietf:params:scim:schemas:core:2.0:Group"},
-		"displayName": "Acme Admins", "members": []map[string]any{{"value": samID}}})
-	groupID, _ := group["id"].(string)
-	var groups wire.GroupList
-	must(t, json.Unmarshal(call("groups/list", map[string]any{}), &groups))
-	for _, g := range groups.Groups {
-		if g.Source != nil && g.Source.DisplayName == "Acme Admins" {
-			admin := wire.UserRoleAdmin
-			call("groups/setRole", map[string]any{"group": g.ID, "role": admin})
-		}
-	}
-	fmt.Println("set up: acme-okta, SCIM, sam", samID, "lee, group", groupID)
+	fmt.Println("set up: acme-okta, SCIM, sam", samID, "lee")
 	return scim
 }

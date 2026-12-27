@@ -26,7 +26,6 @@ const CapArtifactsSearch1 = "artifacts.search/1"
 const CapArtifacts1 = "artifacts/1"
 const CapAttention1 = "attention/1"
 const CapAttention2 = "attention/2"
-const CapAuditSinks1 = "audit.sinks/1"
 const CapAutoMachine1 = "auto-machine/1"
 const CapAutoContinuation1 = "auto.continuation/1"
 const CapAutoWeights1 = "auto.weights/1"
@@ -84,7 +83,6 @@ const CapEnv1 = "env/1"
 const CapEventsAudit1 = "events.audit/1"
 const CapEventsBus1 = "events.bus/1"
 const CapEventsProject1 = "events.project/1"
-const CapEventsTeam1 = "events.team/1"
 const CapEvents1 = "events/1"
 const CapFeatures1 = "features/1"
 const CapFilesComplete1 = "files.complete/1"
@@ -112,8 +110,6 @@ const CapForgeProjectConfigured1 = "forge.project-configured/1"
 const CapForgeProject1 = "forge.project/1"
 const CapForgeReady1 = "forge.ready/1"
 const CapForge1 = "forge/1"
-const CapGovernance1 = "governance/1"
-const CapGroups1 = "groups/1"
 const CapHandover1 = "handover/1"
 const CapHostBrowserSettings1 = "host.browser-settings/1"
 const CapHostCommitTrailers1 = "host.commit-trailers/1"
@@ -862,15 +858,10 @@ var ControlCapabilities = pairs([][2]string{
 	{"attention/turn", "liveactivity/1"},
 	{"audit/export", "events.audit/1"},
 	{"audit/list", "events.audit/1"},
-	{"audit/setSinks", "audit.sinks/1"},
-	{"audit/sinks", "audit.sinks/1"},
 	{"backups/commit", "backups.store/1"},
 	{"backups/download", "backups.store/1"},
 	{"backups/stored", "backups.store/1"},
 	{"backups/upload", "backups.store/1"},
-	{"bots/make", "bots/1"},
-	{"bots/setCaps", "bots/1"},
-	{"bots/stopRun", "bots/1"},
 	{"builds/historyAll", "builds.read/2"},
 	{"builds/runAll", "builds.read/2"},
 	{"builds/sync", "builds.copy/1"},
@@ -902,7 +893,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"console/fleet", "console/1"},
 	{"console/live", "console/1"},
 	{"console/stopAgent", "console/1"},
-	{"console/teamWorkflows", "console/1"},
 	{"control/capacity", "console/1"},
 	{"control/connectAnother", "control.connect-another/1"},
 	{"control/connectReport", "control.connect-another/1"},
@@ -944,17 +934,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"forge/projectReady", "forge.project/1"},
 	{"forge/projectRequestChanges", "forge.project/1"},
 	{"forge/projectRerun", "forge.project/1"},
-	{"governance/approvals", "governance/1"},
-	{"governance/decide", "governance/1"},
-	{"governance/report", "governance/1"},
-	{"governance/request", "governance/1"},
-	{"governance/requests", "governance/1"},
-	{"governance/revoke", "governance/1"},
-	{"governance/usage", "governance/1"},
-	{"groups/list", "groups/1"},
-	{"groups/remove", "groups/1"},
-	{"groups/set", "groups/1"},
-	{"groups/setRole", "org-identity/1"},
 	{"handover/status", "handover/1"},
 	{"lineage/forecastAll", "machines.all/1"},
 	{"lineage/sessionsOn", "lineage.read/2"},
@@ -1103,7 +1082,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"providers/options", "providers/1"},
 	{"providers/refresh", "providers/1"},
 	{"providers/remove", "providers/1"},
-	{"providers/setGroup", "groups/1"},
 	{"providers/stage", "providers.coder/1"},
 	{"providers/update", "providers/1"},
 	{"reports/changes", "reports.changes/1"},
@@ -1157,19 +1135,14 @@ var ControlCapabilities = pairs([][2]string{
 	{"user/setSettings", "user/7"},
 	{"user/settings", "user/1"},
 	{"workflows/claimRun", "bots/1"},
-	{"workflows/fire", "events.team/1"},
 	{"workflows/startProjectRun", "events.project/1"},
 	{"workflows/syncProjectEvents", "events.project/1"},
-	{"workflows/trigger", "events.team/1"},
 	{"bus/projectDeliver", "events.project/1"},
-	{"control/capReached", "bots/1"},
 	{"control/capacityChanged", "console/1"},
 	{"control/clientChanged", "control/1"},
 	{"control/connectReported", "control.connect-another/1"},
 	{"control/connectWanted", "control.connect-another/1"},
 	{"control/cutOff", "org-identity/1"},
-	{"control/governanceRequested", "governance/1"},
-	{"control/groupsChanged", "groups/1"},
 	{"control/hostChanged", "control/1"},
 	{"control/installProgress", "control/1"},
 	{"control/joinDecided", "hosts.join/1"},
@@ -1218,14 +1191,11 @@ var ControlCapabilities = pairs([][2]string{
 // ControlNotifications is each notification in control.openrpc.json: what its server sends, not serves.
 var ControlNotifications = set([]string{
 	"bus/projectDeliver",
-	"control/capReached",
 	"control/capacityChanged",
 	"control/clientChanged",
 	"control/connectReported",
 	"control/connectWanted",
 	"control/cutOff",
-	"control/governanceRequested",
-	"control/groupsChanged",
 	"control/hostChanged",
 	"control/installProgress",
 	"control/joinDecided",

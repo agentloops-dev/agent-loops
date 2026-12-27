@@ -97,10 +97,6 @@ extension AppModel {
             .init(id: item.id, kind: .machines, title: "Machine \u{201C}\(request.name)\u{201D} wants to join",
                   line2: "Machines \u{00B7} \(request.platform)", preview: "Code \(request.code). It lasts 10 minutes.",
                   since: request.expires.addingTimeInterval(-600), ends: request.expires)
-        case .capReached(let reached):
-            .init(id: item.id, kind: .approvals, title: "\(reached.name) reached the daily cap",
-                  line2: "Accounts \u{00B7} \(reached.group ?? "People")",
-                  preview: String(format: "Spent $%.2f of $%.2f.", reached.spentUSD, reached.capUSD), since: nil)
         case .channelLink(let request):
             .init(id: item.id, kind: .signIns, title: "\(request.name ?? request.identity) asks to act as you",
                   line2: "Sign-ins \u{00B7} \(request.channel)", preview: "Choose who it is, then approve or deny.",

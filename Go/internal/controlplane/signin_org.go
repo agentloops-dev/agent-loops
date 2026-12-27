@@ -1091,7 +1091,7 @@ func (si *signIns) ticketAdd(ctx context.Context, r wire.SignInTicket, from Call
 // a secret, so the router does not write one from their params (FR-025).
 var orgSelfAudited = methodSet("signIn/domains/check", "signIn/domains/claim", "signIn/domains/remove", "signIn/domains/set",
 	"signIn/orgProviders/check", "signIn/orgProviders/remove", "signIn/orgProviders/set", "signIn/ticket",
-	"groups/setRole", "scim/set", "scim/tokens/make", "scim/tokens/revoke")
+	"scim/set", "scim/tokens/make", "scim/tokens/revoke")
 
 func (si *signIns) auditOrg(actor wire.AuditActor, method, id, what string) {
 	action, ok := audit.Action(method, false)

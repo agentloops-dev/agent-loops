@@ -792,7 +792,7 @@ It is read only.
   them on the person's own rows (`user/secretNames`: `hint`, `lastOp`, `created`,
   `backedUp`). The store never has a hint.
 - **How long**: 90 days by default. An admin picks 30, 60 or 90 days in the pane
-  (`control/setAuditDays`, 1 to 90; for a longer copy, use a [sink](#sinks)); the menu marks the time set now. The control
+  (`control/setAuditDays`, 1 to 90; for a longer copy, export it with `audit/export`); the menu marks the time set now. The control
   plane's hourly sweep deletes older entries, by day. It also keeps at most 1,000,000 entries,
   and deletes the oldest over that, even when they are newer than the days set (#6755). A shorter time asks first, with how
   many days (and, when every entry is loaded, how many entries) it deletes, and the sweep
@@ -825,30 +825,8 @@ sweep deleted is not a removal, nor are the first entries of the oldest day, whi
 the store is over its count (#6755). Entries written before the chain are counted, not checked.
 
 The chain shows a change. It does not stop one: a person who can write the store can also
-write a new chain. To keep a copy out of their reach, send the entries to a sink.
-
-### Sinks
-
-An admin sends each entry to a **sink** as it is written, in Console ▸ Audit ▸ Sinks on the
-web page (#1001). Up to 4 sinks:
-
-- **Syslog:** `tcp://host:port` or `tls://host:port`. Each entry is an RFC 5424 message
-  (facility 13, log audit; severity 6; app `agents-control`; the copy's id as its process;
-  message id `audit`), framed by its length as RFC 6587 says.
-- **HTTP:** an `https://` address (`http://` only on the same machine). Each POST carries up
-  to 500 entries as JSON lines (`application/x-ndjson`), with an optional bearer token.
-  The control plane keeps the token sealed, and never shows
-  it again: leave it empty to keep it.
-
-Each line is `{"key": …, "hash": …, "entry": …}`: the entry, its key in the store, and the
-hash it has in its chain, so the SIEM can follow each chain by itself. Each copy of the
-control plane sends the entries it writes. Each sink has a queue of 10,000 entries: when a
-sink is down, entries wait there and go when it is back. When the queue is full, the oldest
-go, and the next line says how many (`"dropped": N`). The pane shows, for each sink, when it
-last sent, how many wait, how many were dropped and the last failure.
-
-The methods are `audit/sinks` and `audit/setSinks`, an admin's only. The sinks are kept in
-the store under `v1/audit-sinks.json`.
+write a new chain. To keep a copy out of their reach, export the entries (`audit/export`) and keep
+the file elsewhere.
 
 ## See also
 

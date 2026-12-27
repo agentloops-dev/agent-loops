@@ -18,9 +18,6 @@ final class ControlSettingsModel {
     /// or no folder for their secrets, #3113); nil when it runs them.
     private(set) var providersOff: String?
     var providersHere: Bool { providersOff == nil }
-    /// The groups providers are given to (#1761): every one for an admin, a member's own.
-    /// Empty from a control plane before groups.
-    private(set) var groups: [DaemonAPI.Group] = []
     /// Whether this window's person is an admin, who adds and changes providers (#1761).
     var isAdmin: Bool { status?.person?.isAdmin ?? true }
     /// Servers added from a provider's workspace (Add as Host…), by name: linked to it once
@@ -160,10 +157,6 @@ final class ControlSettingsModel {
                 connections = Dictionary(links.map { ($0.client, $0) }, uniquingKeysWith: { $1 })
             }
             if parts.contains(.providers) { await refreshProviderList() }
-            if parts.contains(.groups) {
-                groups = (try? await client.call(DaemonAPI.Method.groupsList, DaemonAPI.Empty(),
-                                                 returning: DaemonAPI.GroupList.self))?.groups ?? []
-            }
             if parts.contains(.hosts) { await linkJoined() }
             isReachable = true
         } catch {
@@ -488,11 +481,6 @@ final class ControlSettingsModel {
         let answer = await awsCall(DaemonAPI.Method.providersCreate, request, returning: DaemonAPI.ProviderCreated.self)
         await refresh()
         return answer
-    }
-
-    /// Gives a provider to a group, or with nil to the admins alone (#1761).
-    func setGroup(_ provider: ProviderID, _ group: String?) async {
-        await perform(DaemonAPI.Method.providersSetGroup, DaemonAPI.ProviderGroup(provider: provider, group: group))
     }
 
     func removeProvider(_ id: ProviderID) async {

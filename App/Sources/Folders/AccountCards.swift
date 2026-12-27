@@ -1,14 +1,13 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The machine and account cards (join, cap reached, channel link, secret offer, sign-in,
+/// The machine and account cards (join, channel link, secret offer, sign-in,
 /// machine lock and recovery key): what the person answers for their machines and account,
 /// not for one project. The Needs you page of the main window lists them (#10430).
 
 /// One machine or account card (#8566): Needs you lists them one by one, at most 3 at a time.
 enum AccountCardItem: Identifiable {
     case join(DaemonAPI.JoinRequest)
-    case capReached(DaemonAPI.CapReached)
     case channelLink(DaemonAPI.ChannelLinkRequest)
     case secretOffer(DaemonAPI.SecretOffer)
     case signIn(DaemonAPI.SignInRequest)
@@ -19,7 +18,6 @@ enum AccountCardItem: Identifiable {
     var id: String {
         switch self {
         case .join(let request): "join:\(request.request)"
-        case .capReached(let reached): "cap:\(reached.user)"
         case .channelLink(let request): "link:\(request.request)"
         case .secretOffer(let offer): "offer:\(offer.offer)"
         case .signIn(let request): "signin:\(request.request)"
@@ -32,7 +30,6 @@ enum AccountCardItem: Identifiable {
     var kind: AccountCardKind {
         switch self {
         case .join: .join
-        case .capReached: .capReached
         case .channelLink: .channelLink
         case .secretOffer: .secretOffer
         case .signIn: .signIn
@@ -60,10 +57,6 @@ struct AccountCardView: View {
             JoinRequestCard(request: request, you: model.people.you?.id,
                             isAnswering: model.people.answering.contains(request.request),
                             answer: { approve in Task { await model.answerJoin(request, approve: approve) } })
-        case .capReached(let reached):
-            // A bot stopped at its cap (#2073), for an admin, beside the machines.
-            CapReachedCard(reached: reached, control: model.controlRequests, people: model.people,
-                           dismiss: nil, pressed: false, pressHandled: {})
         case .channelLink(let request):
             // A channel identity asking to act as this person (#1762), beside the machines.
             ChannelLinkCard(request: request, people: model.people.linkPeople,
@@ -102,7 +95,7 @@ struct AccountCardView: View {
 
 /// The kinds of machine and account card, in the order the sidebar lists them.
 enum AccountCardKind: CaseIterable {
-    case join, capReached, channelLink, secretOffer, signIn, lock
+    case join, channelLink, secretOffer, signIn, lock
 }
 
 extension AppModel {
@@ -110,7 +103,6 @@ extension AppModel {
     func accountCardItems(_ kind: AccountCardKind, showsOffer: (DaemonAPI.SecretOffer) -> Bool) -> [AccountCardItem] {
         switch kind {
         case .join: people.open().map(AccountCardItem.join)
-        case .capReached: people.list?.admin == true ? people.capped.map(AccountCardItem.capReached) : []
         case .channelLink: people.openLinks().map(AccountCardItem.channelLink)
         case .secretOffer: userScope.offers.filter(showsOffer).map(AccountCardItem.secretOffer)
         case .signIn: signIn.open().map(AccountCardItem.signIn)

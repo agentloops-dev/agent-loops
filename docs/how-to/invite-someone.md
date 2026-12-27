@@ -83,9 +83,6 @@ The audit says it once an hour at most. Remove a person who is not needed, then 
 In **Settings ▸ People**, choose **Admin** or **Member** beside the person. A control plane
 always keeps one admin at least: the last admin can't be made a member.
 
-A SCIM group can **Give the admin role** (`groups/setRole`). Its members' roles are then
-set by the provider: change them in the provider's group, not here.
-
 ## Approve a machine that asks to join
 
 When a machine asks to join, it shows a short code. On each of your clients, a card says **‹name› wants to join as you**, with the code.

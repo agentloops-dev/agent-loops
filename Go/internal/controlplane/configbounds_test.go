@@ -2,7 +2,6 @@ package controlplane
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -43,30 +42,11 @@ func TestConfigurationOverItsLargestIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	sink := func(n int) wire.AuditSink {
-		return wire.AuditSink{Kind: wire.AuditSinkKindHttp, Address: "https://siem.example.com/" + strings.Repeat("x", n)}
-	}
-	base, _ := json.Marshal(auditSinksRecord{Sinks: []wire.AuditSink{sink(0)}})
-	if err := s.setAuditSinks(ctx, []wire.AuditSink{sink(auditSinksMostBytes - len(base))}); err != nil {
-		t.Fatal(err)
-	}
-	tooLarge(t, s.setAuditSinks(ctx, []wire.AuditSink{sink(auditSinksMostBytes - len(base) + 1)}))
-	five := make([]wire.AuditSink, 0, 5)
-	for n := range 5 {
-		five = append(five, sink(n))
-	}
-	if err := s.setAuditSinks(ctx, five[:4]); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.setAuditSinks(ctx, five); err == nil {
-		t.Fatal("five sinks")
-	}
-
 	long := func(n int) wire.ReportViews {
 		project := strings.Repeat("x", n)
 		return wire.ReportViews{Views: []wire.ReportView{{ID: "v", Scope: wire.ReportScope{Kind: wire.ReportScopeKindMe, Project: &project}}}}
 	}
-	base, _ = records.Encode(long(0))
+	base, _ := records.Encode(long(0))
 	if _, err := s.keepReportViews(ctx, owner, long(mostViewsBytes-len(base))); err != nil {
 		t.Fatal(err)
 	}

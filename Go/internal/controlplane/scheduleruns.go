@@ -137,40 +137,9 @@ func (s *Service) reserveNextSchedule(ctx context.Context, owner, host, workflow
 	return new(true)
 }
 
-// updateScheduleDispatch creates, binds or clears an offer. An unanswered offer
-// stays bound to its host. A different offer can never replace a reservation.
-func (s *Service) updateScheduleDispatch(ctx context.Context, owner, host string, t *wire.TeamTrigger, begin bool, now time.Time) (bool, error) {
-	key := scheduledRunKey(owner, t.Workflow, t.DueAt.Time())
-	run, when, err := s.readScheduledRun(ctx, key)
-	if err != nil || run.Reserved || run.ClaimedAt != nil {
-		return false, err
-	}
-	token := *t.Dispatch
-	if begin {
-		if run.Dispatch != "" {
-			return false, nil
-		}
-		if when.IsAbsent() {
-			claim := wire.WorkflowClaim{Workflow: t.Workflow, Trigger: t.Trigger}
-			if claimed, err := s.hasEarlierScheduleClaim(ctx, owner, claim, t.DueAt.Time(), now); err != nil || claimed {
-				return false, err
-			}
-		}
-		run = scheduledRun{Workflow: t.Workflow, Trigger: t.Trigger, Dispatch: token}
-	} else {
-		if run.Dispatch != token {
-			return false, nil
-		}
-		run.Machine = host
-		if host == "" {
-			run.Dispatch = ""
-		}
-	}
-	if err := s.writeScheduledRun(ctx, key, &run, when); err != nil {
-		if store.IsConflict(err) {
-			return false, nil
-		}
-		return false, err
-	}
-	return true, nil
-}
+// A shared schedule is due at most scheduleAhead from now, and at most scheduleBehind ago
+// (a machine started for it, a missed one run late).
+const (
+	scheduleAhead  = 5 * time.Minute
+	scheduleBehind = 24 * time.Hour
+)

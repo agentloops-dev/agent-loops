@@ -79,12 +79,11 @@ paired client, for itself; *admin* is an admin's client.
 | `scim/tokens/list` | admin | `{provider}` → its tokens, newest first, with no value: `id`, `name`, `made`, `ends`, `lastUse` (at most once a minute, with the address), `revoked`. |
 | `scim/tokens/make` | admin | `{provider, name, ends?}` → `{token, value, url}`. The value (`agscim_…`) is shown this once. Refused while two are live. |
 | `scim/tokens/revoke` | admin | `{id}`: refused at once, at every copy. |
-| `groups/setRole` | admin | `{group, role?: "admin"}`: a SCIM group gives the admin role, or none. |
 | `people/removeRequests` | admin | The people SCIM deleted, suspended and waiting for `people/remove`. |
 | `people/list` | any | Each person gains `scim` (what SCIM says of them), `provisioned`, `suspended` (`by`, `provider`, `at`, `why`) and `roleFrom` (the groups that give the role). |
 
-`people/setRole` refuses a role a group gives, and `groups/set` and `groups/remove` refuse a
-SCIM group's name and members, with `managedByProvider`.
+There are no groups (#10655): the SCIM `/Groups` endpoint lists none and refuses to make one
+(501), and `roleFrom` is always empty.
 
 ## Failures
 

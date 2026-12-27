@@ -9,8 +9,6 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/audit"
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -20,7 +18,7 @@ import (
 
 // consoleMethods are the Console's: an admin's each, naming no machine, so another
 // person's machine is never named by one (#994).
-var consoleMethods = map[string]bool{"console/fleet": true, "console/live": true, "console/stopAgent": true, "console/teamWorkflows": true, "control/capacity": true}
+var consoleMethods = map[string]bool{"console/fleet": true, "console/live": true, "console/stopAgent": true, "control/capacity": true}
 
 // consoleMethod answers the Console's own calls. Each is an admin's.
 func (m *Methods) consoleMethod(ctx context.Context, method string, params json.RawMessage, from Caller) (any, error) {
@@ -32,8 +30,6 @@ func (m *Methods) consoleMethod(ctx context.Context, method string, params json.
 		return m.controlCapacity(ctx)
 	case "console/fleet":
 		return m.fleet(ctx), nil
-	case "console/teamWorkflows":
-		return m.teamWorkflows(ctx, time.Now())
 	case "console/live":
 		m.refreshLive(ctx, from)
 		return m.live(ctx), nil
@@ -136,7 +132,7 @@ func (m *Methods) fleet(ctx context.Context) wire.FleetBoard {
 	for k := range hosts {
 		h := &hosts[k]
 		owner := m.s.ownerOf(h.ID)
-		machine := wire.FleetMachine{Host: m.hostRow(h), OwnerName: m.s.personName(owner), Bot: m.s.isBot(owner)}
+		machine := wire.FleetMachine{Host: m.hostRow(h), OwnerName: m.s.personName(owner)}
 		// As the audit names them (actorFor).
 		if owner == m.s.localOwner() {
 			machine.OwnerName = audit.LocalOwnerName
@@ -272,7 +268,7 @@ func (m *Methods) live(ctx context.Context) wire.LiveBoard {
 				continue
 			}
 			row := wire.LiveAgent{Host: wire.MachineRef(h.ID), HostName: h.Name, Owner: owner, OwnerName: ownerName,
-				Bot: m.s.isBot(owner), Agent: wire.UUID(a.ID), Runtime: a.RuntimeID, State: wire.AgentState(a.State),
+				Agent: wire.UUID(a.ID), Runtime: a.RuntimeID, State: wire.AgentState(a.State),
 				Since: a.CreatedAt, CostToDate: a.CostToDate, HeardAt: &heard}
 			if a.StartedByWorkflow != "" {
 				workflow := a.StartedByWorkflow
@@ -310,149 +306,19 @@ func firstCost(cost map[string]float64) float64 {
 	return cost[names[0]]
 }
 
-// mostRunsRead bounds the claims console/teamWorkflows reads: a week of triggers, the
-// newest first. A claim is written once, so each is read from the store once (readCache).
-const mostRunsRead = 5000
-
-// teamWorkflows is console/teamWorkflows (M6): each bot, its group, caps and spend today,
-// its machines, the workflows it ran in the last 7 days (from the claims of
-// workflows/claimRun) and the agents running on its machines, by id, for bots/stopRun.
-func (m *Methods) teamWorkflows(ctx context.Context, now time.Time) (wire.TeamWorkflows, error) {
-	bots := map[string]*wire.TeamBot{}
-	order := []string{}
-	people := m.records.People()
-	for n := range people {
-		p := &people[n]
-		if !p.IsBot() || p.IsRemoved() {
-			continue
-		}
-		bot := &wire.TeamBot{User: p.ID, Name: p.Name, Caps: capsOnWire(p.Caps), SpentTodayUSD: m.s.spentToday(ctx, p.ID, now),
-			Workflows: []wire.TeamWorkflowRuns{}, Live: []wire.TeamBotRun{}}
-		if p.Group != "" {
-			group, name := p.Group, m.s.groupName(p.Group)
-			bot.Group, bot.GroupName = &group, &name
-		}
-		_, bot.Capped = m.s.caps.until(p.ID)
-		bots[p.ID] = bot
-		order = append(order, p.ID)
+// stopAgentOn stops one agent by the machine's own agents/stop, kept for it for 10 seconds.
+func (m *Methods) stopAgentOn(host string, agent wire.UUID, from Caller) error {
+	answer := m.router.DeliverKept(wire.CallAgentsStop.Name, wire.AgentStopRequest{AgentID: agent, ByAdmin: new(true)}, from.Client, from.Kind, host,
+		10*time.Second)
+	if answer == nil {
+		return fail(hostOffline, "%s is not online.", m.records.Host(host).Name)
 	}
-	hosts := m.records.Hosts()
-	for k := range hosts {
-		h := &hosts[k]
-		bot := bots[m.s.ownerOf(h.ID)]
-		if bot == nil {
-			continue
+	if len(answer.Error) > 0 {
+		var refused RPCError
+		if json.Unmarshal(answer.Error, &refused) == nil && refused.Message != "" {
+			return &refused
 		}
-		bot.Machines++
-		if state, _ := m.router.Described(h.ID)["state"].(string); state == "online" || state == "needsUpdate" {
-			bot.Online++
-		}
-		copy := m.s.copies.current(ctx, h.ID)
-		if copy == nil || copy.Agents == nil {
-			continue
-		}
-		var agents []struct {
-			ID                string     `json:"id"`
-			State             string     `json:"state"`
-			StartedByWorkflow string     `json:"startedByWorkflow"`
-			CreatedAt         *wire.Date `json:"createdAt"`
-		}
-		if json.Unmarshal(copy.Agents, &agents) != nil {
-			continue
-		}
-		for _, a := range agents {
-			if !liveStates[a.State] {
-				continue
-			}
-			run := wire.TeamBotRun{Host: wire.MachineRef(h.ID), HostName: h.Name, Agent: wire.UUID(a.ID), Since: a.CreatedAt}
-			if a.StartedByWorkflow != "" {
-				workflow := a.StartedByWorkflow
-				run.Workflow = &workflow
-			}
-			bot.Live = append(bot.Live, run)
-		}
-	}
-	if len(bots) > 0 {
-		if err := m.botRuns(ctx, bots, now); err != nil {
-			return wire.TeamWorkflows{}, err
-		}
-	}
-	out := wire.TeamWorkflows{Bots: []wire.TeamBot{}}
-	for _, id := range order {
-		out.Bots = append(out.Bots, *bots[id])
-	}
-	sort.SliceStable(out.Bots, func(i, j int) bool { return strings.ToLower(out.Bots[i].Name) < strings.ToLower(out.Bots[j].Name) })
-	return out, nil
-}
-
-// botRuns adds up the last 7 days' claims by bot and workflow, most runs first.
-func (m *Methods) botRuns(ctx context.Context, bots map[string]*wire.TeamBot, now time.Time) error {
-	keys, err := m.s.cfg.Store.List(ctx, runsPrefix)
-	if err != nil {
-		return fail(storeUnavailable, "The runs could not be read: %v", err)
-	}
-	oldest := now.Add(-runsKept).UTC().Format(usageDayLayout)
-	type tally struct {
-		runs int64
-		last time.Time
-	}
-	counts := map[string]map[string]*tally{}
-	// The keys sort by day, oldest first: the newest mostRunsRead of the week.
-	most := m.s.cfg.runsRead
-	if most <= 0 {
-		most = mostRunsRead
-	}
-	var read []store.Key
-	for i := len(keys) - 1; i >= 0 && len(read) < most; i-- {
-		day, _, _ := strings.Cut(strings.TrimPrefix(keys[i].Key, runsPrefix), "/")
-		if day < oldest {
-			break
-		}
-		read = append(read, keys[i])
-	}
-	objects, err := m.s.storeReads.read(ctx, m.s.cfg.Store, runsPrefix, keys, read)
-	if err != nil {
-		return fail(storeUnavailable, "The runs could not be read: %v", err)
-	}
-	for _, data := range objects {
-		if data == nil {
-			continue
-		}
-		var claim struct {
-			Machine   string        `json:"machine"`
-			Workflow  string        `json:"workflow"`
-			ClaimedAt records.Stamp `json:"claimedAt"`
-		}
-		if json.Unmarshal(data, &claim) != nil || claim.ClaimedAt.IsZero() {
-			continue
-		}
-		owner := m.s.ownerOf(claim.Machine)
-		if bots[owner] == nil {
-			continue
-		}
-		if counts[owner] == nil {
-			counts[owner] = map[string]*tally{}
-		}
-		t := counts[owner][claim.Workflow]
-		if t == nil {
-			t = &tally{}
-			counts[owner][claim.Workflow] = t
-		}
-		t.runs++
-		if claim.ClaimedAt.Time.After(t.last) {
-			t.last = claim.ClaimedAt.Time
-		}
-	}
-	for owner, workflows := range counts {
-		bot := bots[owner]
-		for name, t := range workflows {
-			last := dateOf(t.last)
-			bot.Workflows = append(bot.Workflows, wire.TeamWorkflowRuns{Workflow: name, Runs: t.runs, LastRunAt: &last})
-		}
-		sort.Slice(bot.Workflows, func(i, j int) bool {
-			a, b := bot.Workflows[i], bot.Workflows[j]
-			return a.Runs > b.Runs || a.Runs == b.Runs && a.Workflow < b.Workflow
-		})
+		return fail(invalidParams, "%s did not stop it.", m.records.Host(host).Name)
 	}
 	return nil
 }

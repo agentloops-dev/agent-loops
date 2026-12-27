@@ -578,96 +578,6 @@
       ],
       "additionalProperties": false
     },
-    "AuditSink": {
-      "type": "object",
-      "description": "One audit sink (#1001). `address` is tcp://host:port or tls://host:port for syslog, an https:// URL for HTTP. `token`, for HTTP, is sent as a bearer token; it is only ever sent to the control plane, which answers `hasToken` instead.",
-      "properties": {
-        "kind": {
-          "$ref": "#/definitions/AuditSinkKind"
-        },
-        "address": {
-          "type": "string"
-        },
-        "token": {
-          "type": "string"
-        },
-        "hasToken": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "kind",
-        "address"
-      ],
-      "additionalProperties": false
-    },
-    "AuditSinkKind": {
-      "type": "string",
-      "description": "Where an audit sink sends (#1001): syslog (RFC 5424 over TCP or TLS) or HTTP (a POST of JSON lines).",
-      "enum": [
-        "syslog",
-        "http"
-      ]
-    },
-    "AuditSinkStatus": {
-      "type": "object",
-      "description": "A sink and how this copy of the control plane is sending to it (#1001): entries waiting (at most 10,000), dropped since it started because the queue was full, the last sent, and the last failure.",
-      "properties": {
-        "sink": {
-          "$ref": "#/definitions/AuditSink"
-        },
-        "queued": {
-          "type": "integer"
-        },
-        "dropped": {
-          "type": "integer"
-        },
-        "sentAt": {
-          "$ref": "core.schema.json#/definitions/WireDate"
-        },
-        "lastError": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "sink",
-        "queued",
-        "dropped"
-      ],
-      "additionalProperties": false
-    },
-    "AuditSinks": {
-      "type": "object",
-      "description": "audit/sinks and audit/setSinks (#1001): the sinks, at most 4. In audit/setSinks, a sink with no `token` keeps the token it had at the same address.",
-      "properties": {
-        "sinks": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/AuditSink"
-          }
-        }
-      },
-      "required": [
-        "sinks"
-      ],
-      "additionalProperties": false
-    },
-    "AuditSinksState": {
-      "type": "object",
-      "description": "What audit/sinks and audit/setSinks answer (#1001): each sink and how it is sending.",
-      "properties": {
-        "sinks": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/AuditSinkStatus"
-          }
-        }
-      },
-      "required": [
-        "sinks"
-      ],
-      "additionalProperties": false
-    },
     "AuthStatus": {
       "type": "object",
       "properties": {
@@ -1994,157 +1904,6 @@
       ],
       "description": "GitView (Model/AgentChanges.swift): `{ shared: { since } }`, `{ unavailable: … }` and so on."
     },
-    "Group": {
-      "type": "object",
-      "description": "A group (#1761, spec 736 FR-027): everyone, or named users. It owns machine providers: only its users see them and start machines from them (FR-028).",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "everyone": {
-          "type": "boolean"
-        },
-        "members": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "caps": {
-          "$ref": "reports.schema.json#/definitions/SpendCaps"
-        },
-        "source": {
-          "$ref": "#/definitions/GroupSource",
-          "description": "A SCIM group's provider (#1002). Absent for a group an admin made."
-        },
-        "role": {
-          "type": "string",
-          "enum": [
-            "admin"
-          ],
-          "description": "Gives the admin role (#1002, FR-020): its members are admins."
-        }
-      },
-      "required": [
-        "id",
-        "name",
-        "everyone",
-        "members"
-      ],
-      "additionalProperties": false
-    },
-    "GroupList": {
-      "type": "object",
-      "description": "groups/list (#1761): every group for an admin; for a member, the groups they are in.",
-      "properties": {
-        "groups": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/Group"
-          }
-        }
-      },
-      "required": [
-        "groups"
-      ],
-      "additionalProperties": false
-    },
-    "GroupRequest": {
-      "type": "object",
-      "description": "groups/remove (#1761): the group. Refused while a machine provider or a bot has it.",
-      "properties": {
-        "id": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "id"
-      ],
-      "additionalProperties": false
-    },
-    "GroupRoleSet": {
-      "type": "object",
-      "description": "groups/setRole (#1002, FR-020): mark a SCIM group as giving the admin role, or not (no role).",
-      "properties": {
-        "group": {
-          "type": "string"
-        },
-        "role": {
-          "type": "string",
-          "enum": [
-            "admin"
-          ]
-        }
-      },
-      "required": [
-        "group"
-      ],
-      "additionalProperties": false
-    },
-    "GroupSet": {
-      "type": "object",
-      "description": "groups/set (#1761): makes a group, or with id changes one. One user is a list of one.",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "everyone": {
-          "type": "boolean"
-        },
-        "members": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "caps": {
-          "$ref": "reports.schema.json#/definitions/SpendCaps"
-        }
-      },
-      "required": [
-        "name"
-      ],
-      "additionalProperties": false
-    },
-    "GroupSource": {
-      "type": "object",
-      "description": "Where a group comes from (#1002, FR-019): an org provider's SCIM. Only SCIM changes its members.",
-      "properties": {
-        "scim": {
-          "type": "string"
-        },
-        "externalId": {
-          "type": "string"
-        },
-        "displayName": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "scim",
-        "displayName"
-      ],
-      "additionalProperties": false
-    },
-    "GroupsChanged": {
-      "type": "object",
-      "description": "control/groupsChanged (#1761): a group was made, changed or removed.",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "removed": {
-          "type": "boolean"
-        }
-      },
-      "additionalProperties": false
-    },
     "GuardedChange": {
       "type": "object",
       "properties": {
@@ -3331,8 +3090,7 @@
         "kind": {
           "type": "string",
           "enum": [
-            "person",
-            "bot"
+            "person"
           ]
         },
         "name": {
@@ -3340,16 +3098,6 @@
         },
         "labels": {
           "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "capReachedUntil": {
-          "$ref": "core.schema.json#/definitions/WireDate"
-        },
-        "bots": {
-          "type": "array",
-          "description": "For a person: the names of the bots in their groups (#2027). A runs-on: workflow that names one is heard here, once approved here, and its matches are sent to the control plane, never run here.",
           "items": {
             "type": "string"
           }
@@ -4088,8 +3836,7 @@
         "kind": {
           "type": "string",
           "enum": [
-            "person",
-            "bot"
+            "person"
           ]
         },
         "role": {
@@ -4118,18 +3865,6 @@
           "items": {
             "$ref": "#/definitions/PersonMachine"
           }
-        },
-        "group": {
-          "type": "string",
-          "description": "A bot's group (#1761)."
-        },
-        "caps": {
-          "$ref": "reports.schema.json#/definitions/SpendCaps",
-          "description": "A bot's caps (#1761)."
-        },
-        "spentTodayUSD": {
-          "type": "number",
-          "description": "A bot's spend today, UTC, as its machines reported it (#1761)."
         },
         "scim": {
           "$ref": "#/definitions/PersonSCIM",
@@ -4307,22 +4042,6 @@
       },
       "required": [
         "folders"
-      ],
-      "additionalProperties": false
-    },
-    "ProviderGroup": {
-      "type": "object",
-      "description": "providers/setGroup (#1761): the group whose users may use the provider. No group is the admins' alone.",
-      "properties": {
-        "provider": {
-          "$ref": "core.schema.json#/definitions/ProviderID"
-        },
-        "group": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "provider"
       ],
       "additionalProperties": false
     },
@@ -6293,8 +6012,7 @@
         "kind": {
           "type": "string",
           "enum": [
-            "person",
-            "bot"
+            "person"
           ]
         },
         "githubLogin": {
