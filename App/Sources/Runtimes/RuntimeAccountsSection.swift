@@ -22,7 +22,7 @@ struct RuntimeAccountsSection: View {
 
     private var added: [AccountProfile] { model.accountProfiles.added(to: runtimeID) }
     private var choices: AccountChoices {
-        AccountChoices(runtimeID: runtimeID, profiles: model.accountProfiles, policy: model.policyState?.policy)
+        AccountChoices(runtimeID: runtimeID, profiles: model.accountProfiles)
     }
 
     var body: some View {
@@ -86,16 +86,14 @@ struct RuntimeAccountsSection: View {
     }
 
     /// The account new sessions use: the runtime's own sign-in, or one of its accounts.
-    /// A choice the organisation's policy refuses is dimmed, with its line.
     private var reachesTheModelBy: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(OrgAccountWords.reachesTheModelBy).appText(.reading).padding(.top, 8)
             let current = choices.defaultAccount
-            SelectChoice(title: AccountProfile.defaultName, description: nil, isChosen: current == nil,
-                         setBy: choices.ownSetBy) { setDefault(nil) }
+            SelectChoice(title: AccountProfile.defaultName, description: nil, isChosen: current == nil) { setDefault(nil) }
             ForEach(choices.accounts) { account in
                 SelectChoice(title: account.name, description: nil,
-                             isChosen: current?.id == account.id, setBy: account.setBy) { setDefault(account.id) }
+                             isChosen: current?.id == account.id) { setDefault(account.id) }
             }
             if let defaultProblem {
                 SheetNote(text: defaultProblem, reservesSpace: false)

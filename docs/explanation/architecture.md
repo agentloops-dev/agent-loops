@@ -67,7 +67,7 @@ plane sends notifications to phones itself, through **APNs**.
 | Remote | `Remote/`, `Shared/UI` | iOS and iPadOS app, SwiftUI, with a widget | A client, on the phone and the iPad. |
 | Dragon Rider (the Mac app) | `Host/`, `App/` | macOS app with a menu bar item, a Developer ID download | Carries the daemon and the control plane, registers them with launchd, and pairs its own window. One app with the Mac window. |
 | Control plane | `Go/cmd/agents-control`, `Go/internal/controlplane` | Go server, `agents-control` | Pairs clients, routes each request to its host, sends updates to clients. `:8791` wss, `:8792` loopback http. |
-| Control plane store | `Go/internal/controlplane/store` | A folder (on a Mac, always a folder on that Mac), or an S3 bucket in the cloud | Who is paired, which hosts there are, codes, settings, sign-in and policy; lineage, usage and reports; sealed host backups. No transcript in clear. |
+| Control plane store | `Go/internal/controlplane/store` | A folder (on a Mac, always a folder on that Mac), or an S3 bucket in the cloud | Who is paired, which hosts there are, codes, settings and sign-in; lineage, usage and reports; sealed host backups. No transcript in clear. |
 | Host daemon | `Go/cmd/agentsd`, `Go/internal/agentsd` | Go daemon, `agentsd`, macOS and Linux | Owns agents, terminals, files, git and workflows on its host. Serves the agents MCP tools. |
 | Host data | | Files on the host, and the Keychain on a Mac | Agent records and transcripts in `~/Library/Application Support/Agents` (Linux: `~/.local/share/Agents`); the person's settings in `~/.agents/settings`, and shared skills and instructions in `~/.agents` ([the `~/.agents` folder](../reference/agents-folder.md)); sealed secrets in `~/.agents-secrets`; a folder's own `.agents/`. See [Where the data is kept](#where-the-data-is-kept). |
 
@@ -156,7 +156,7 @@ bottom (the host daemon). The colour of each label gives the medium.
 - **A folder's rules go with its code.** `.agents/` in each folder (rules, workflows,
   skills and connectors) is in git.
 - **The control plane keeps one JSON object per record** in its store: a folder, or an S3
-  bucket in the cloud. It keeps who is paired, codes, settings, sign-in, policy, lineage,
+  bucket in the cloud. It keeps who is paired, codes, settings, sign-in, lineage,
   usage and reports. A machine's backup goes there too, sealed. Its routing table,
   sessions and read cache are in memory only, and it makes them again when it starts.
 - **Clients keep a copy, a key and preferences.** Each client keeps a local copy of what
@@ -174,7 +174,7 @@ bottom (the host daemon). The colour of each label gives the medium.
 | Host daemon | Keychain (Linux: `0600` files) | Machine key, person key, forge tokens | `agents.machine-key.*`, `agents.person-key.*`, `agents.connection.*` |
 | Host daemon | Git | A folder's rules, workflows, skills, connectors | `<folder>/.agents/` |
 | Host daemon | Memory | Every agent record (a copy of its file), shell scrollback (4 MiB a shell), open secret values | |
-| Control plane | Folder or S3 bucket | Clients, machines, people, codes, settings, sign-in, policy, lineage, usage, reports, runs, deploys, leases, audit events, sealed host backups | `v1/…` in `--store` (`file:///…` or `s3://bucket/prefix`) |
+| Control plane | Folder or S3 bucket | Clients, machines, people, codes, settings, sign-in, lineage, usage, reports, runs, deploys, leases, audit events, sealed host backups | `v1/…` in `--store` (`file:///…` or `s3://bucket/prefix`) |
 | Control plane | Keychain (hosted: the store, sealed) | The control key | `control-key`, `v1/keys/control.sealed` |
 | Control plane | Memory | Routing table, sessions, presence, read cache | |
 | Mac window | UserDefaults, Keychain | Preferences, drafts, flags; the client key | `WindowDefaults.store`; `com.alexecollins.agents.device` |

@@ -171,7 +171,7 @@ func (d *Daemon) options(r wire.OptionsRequest) (wire.OptionsResponse, error) {
 	if shown, ok := d.remembered(key); ok {
 		// Shown at once; the runtime is asked after, and a change is said (settleDraft).
 		d.goJob("draft options", func() { d.settleDraft(draft, key, rt, path, shown) })
-		return wire.OptionsResponse{DraftID: draft, Options: d.markOptions(r.RuntimeID, shown.Options), Commands: shown.Commands}, nil
+		return wire.OptionsResponse{DraftID: draft, Options: shown.Options, Commands: shown.Commands}, nil
 	}
 	e, listen, err := d.offersNow(rt, path)
 	if err != nil {
@@ -180,7 +180,7 @@ func (d *Daemon) options(r wire.OptionsRequest) (wire.OptionsResponse, error) {
 	}
 	d.remember(key, e)
 	d.listenLate(listen, draft, key, rt, e)
-	return wire.OptionsResponse{DraftID: draft, Options: d.markOptions(r.RuntimeID, e.Options), Commands: e.Commands}, nil
+	return wire.OptionsResponse{DraftID: draft, Options: e.Options, Commands: e.Commands}, nil
 }
 
 func (d *Daemon) settleDraft(draft wire.UUID, key string, rt *runtimeDef, path string, shown optionEntry) {
@@ -205,7 +205,7 @@ func (d *Daemon) settleDraft(draft wire.UUID, key string, rt *runtimeDef, path s
 	if !d.draftOpen(draft) || (sameJSON(e.Options, shown.Options) && sameJSON(e.Commands, shown.Commands)) {
 		return
 	}
-	Broadcast(d, wire.NotifyAgentsDraftOptions, wire.DraftOptionsNotification{DraftID: draft, Options: d.markOptions(rt.ID, e.Options), Commands: e.Commands})
+	Broadcast(d, wire.NotifyAgentsDraftOptions, wire.DraftOptionsNotification{DraftID: draft, Options: e.Options, Commands: e.Commands})
 }
 
 // listenLate hears the commands of a runtime that said them after commandsWait (#8685): they
@@ -222,7 +222,7 @@ func (d *Daemon) listenLate(listen func(func([]wire.SlashCommand)), draft wire.U
 			e.Commands = cmds
 			d.remember(key, e)
 			if d.draftOpen(draft) {
-				Broadcast(d, wire.NotifyAgentsDraftOptions, wire.DraftOptionsNotification{DraftID: draft, Options: d.markOptions(rt.ID, e.Options), Commands: e.Commands})
+				Broadcast(d, wire.NotifyAgentsDraftOptions, wire.DraftOptionsNotification{DraftID: draft, Options: e.Options, Commands: e.Commands})
 			}
 		})
 	})

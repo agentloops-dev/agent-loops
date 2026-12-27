@@ -54,7 +54,7 @@ accounts, so the data goes to that cloud and not to Anthropic directly.
 | Docker, AWS, Google Cloud, DigitalOcean, GitHub Codespaces, Coder | Machine providers | The calls that start, stop and make machines, with the credentials you give | Yes. A control plane with no provider calls none. |
 | Google, Apple, GitHub | Sign-in of a person to the control plane | An ID token or a device-flow token, once per sign-in | Yes. The local owner signs in with codes and needs no outside account. |
 | nodejs.org, npm, GitHub releases, Google, each runtime's maker | Downloads of runtimes | The download requests | Partly. A machine downloads only the runtimes you install. |
-| skills.sh, the MCP registries, GitHub | Marketplaces and catalogues | Search and download requests | Partly. An organisation's policy will allow only some marketplaces (T5, #998). |
+| skills.sh, the MCP registries, GitHub | Marketplaces and catalogues | Search and download requests | Partly. A person chooses the marketplaces to use. |
 
 ## A control plane that the makers of Dragon Rider run
 

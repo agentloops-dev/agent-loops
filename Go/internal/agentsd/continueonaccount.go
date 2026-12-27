@@ -69,9 +69,6 @@ func (d *Daemon) continueOnAccount(r wire.ContinueOnAccountRequest) (wire.UUID, 
 	if account != nil {
 		name = runtimeName(a.RuntimeID) + " · " + account.Name
 	}
-	if err := d.accountRefusal(a.RuntimeID, account); err != nil {
-		return "", err
-	}
 	if d.allowanceOut(accountKey(a.RuntimeID, target)) {
 		return "", &Error{Code: CodeInvalidParams, Message: name + "’s allowance is out too."}
 	}

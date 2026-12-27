@@ -132,10 +132,6 @@
         "isDefault": {
           "description": "The runtime's default account for new sessions (Reaches the Model By, #999). When no account says so, the runtime's own sign-in is the default.",
           "type": "boolean"
-        },
-        "setBy": {
-          "$ref": "#/definitions/PolicySetBy",
-          "description": "The organisation's policy refuses this account (#999, runtimes.<id>.reach)."
         }
       },
       "required": [
@@ -259,6 +255,68 @@
         "name",
         "savedAt",
         "sealed"
+      ],
+      "additionalProperties": false
+    },
+    "AgentSettings": {
+      "type": "object",
+      "description": "The person's or a folder's settings for agents (#10659), kept plainly: yours in agent-settings.json on this machine, a folder's in its .agents/folder.json. A folder's value comes before yours, and yours before the default. Every field is optional: absent leaves the next one.",
+      "properties": {
+        "commitTrailers": {
+          "$ref": "#/definitions/CommitTrailers"
+        },
+        "connectorTools": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "connections.schema.json#/definitions/ConnectorToolRule"
+          },
+          "description": "The level of each connector's tools, by the connector's name (#4099). A tool nothing names is ask when it writes and allow when it only reads."
+        },
+        "noticeLimits": {
+          "$ref": "connections.schema.json#/definitions/NoticeLimitSettings"
+        },
+        "helpers": {
+          "$ref": "#/definitions/HelperSettings"
+        }
+      },
+      "additionalProperties": false
+    },
+    "AgentSettingsChanged": {
+      "type": "object",
+      "description": "agentSettings/changed (#10659): your settings changed, or, with folder, that folder's.",
+      "properties": {
+        "folder": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "AgentSettingsRequest": {
+      "type": "object",
+      "description": "agentSettings/get (#10659): yours, and a folder's when folder is given.",
+      "properties": {
+        "folder": {
+          "$ref": "core.schema.json#/definitions/URLString"
+        }
+      },
+      "additionalProperties": false
+    },
+    "AgentSettingsState": {
+      "type": "object",
+      "description": "agentSettings/get's result (#10659): your settings, and the folder's as last approved, with a waiting change of its .agents/folder.json when one is pending.",
+      "properties": {
+        "yours": {
+          "$ref": "#/definitions/AgentSettings"
+        },
+        "folder": {
+          "$ref": "#/definitions/AgentSettings"
+        },
+        "pending": {
+          "$ref": "#/definitions/GuardedChange"
+        }
+      },
+      "required": [
+        "yours"
       ],
       "additionalProperties": false
     },
@@ -569,10 +627,6 @@
         },
         "opencode": {
           "$ref": "#/definitions/ClientPermissionMode"
-        },
-        "setBy": {
-          "$ref": "#/definitions/PolicySetBy",
-          "description": "Set when the organisation's mode ceiling is below approving every request: Always Approve is refused, and no agent's requests are answered for the person."
         }
       },
       "required": [
@@ -581,6 +635,23 @@
         "opencode"
       ],
       "additionalProperties": false
+    },
+    "CommitTrailerKey": {
+      "type": "string",
+      "enum": [
+        "Managed-by",
+        "Runtime",
+        "Model",
+        "Cost",
+        "Tokens",
+        "Duration",
+        "Session",
+        "Fixes",
+        "Epic",
+        "Requested-by",
+        "Approved-by"
+      ],
+      "description": "A key of commitTrailers (#6365, #10659), in the order of a commit's block. scripts/automerge.sh reads this list."
     },
     "CommitTrailerValue": {
       "type": "string",
@@ -595,7 +666,7 @@
       "additionalProperties": {
         "$ref": "#/definitions/CommitTrailerValue"
       },
-      "description": "The trailers of an agent's commits, each on or off, by the trailer's key (#6365, #7174): Managed-by, Runtime, Model, Cost, Tokens, Duration, Session, Fixes, Epic, Requested-by, Approved-by. Fixes also writes Refs. Co-authored-by is not a key: it is the runtime's own line, and the app never adds, changes or removes it. A key the machine does not know (also the old Made-by and Co-authored-by) is kept and has no effect; a key no layer sets has its default (every key on, Cost off). Record trailers (Managed-by, Runtime, Model, Session, Fixes, Epic, Requested-by, Approved-by): on is tighter. Spend trailers (Cost, Tokens, Duration): off is tighter. Its rules in policy/effective are commitTrailers.<key>."
+      "description": "The trailers of an agent's commits, each on or off, by the trailer's key (#6365, #7174, #10659): the keys of CommitTrailerKey. Fixes also writes Refs. Co-authored-by is not a key: it is the runtime's own line, and the app never adds, changes or removes it. A key the machine does not know (also the old Made-by and Co-authored-by) is kept and has no effect. The folder's value comes before yours, and yours before the default (every key on, Cost off)."
     },
     "ConfigChoiceGroup": {
       "type": "object",
@@ -1296,109 +1367,6 @@
       ],
       "additionalProperties": false
     },
-    "EffectiveLayerValue": {
-      "type": "object",
-      "description": "One layer's value of a rule, from the top down (#2957, data-model.md \"EffectiveLayerValue\"). kept is true when the layer sets a value but a layer above it caps the effect: the value stays, and applies again when the cap goes (FR-006).",
-      "properties": {
-        "layer": {
-          "$ref": "#/definitions/PolicyLayerRef"
-        },
-        "value": {
-          "$ref": "core.schema.json#/definitions/JSONValue"
-        },
-        "words": {
-          "type": "string",
-          "description": "The value in the clients' words, or \"Not set\" when the layer does not set this rule."
-        },
-        "kept": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "layer",
-        "words",
-        "kept"
-      ],
-      "additionalProperties": false
-    },
-    "EffectivePolicy": {
-      "type": "object",
-      "description": "What a folder's agents may do, after every layer (#2957, data-model.md \"EffectivePolicy\"). Made by policylayers.Resolve; never stored.",
-      "properties": {
-        "folder": {
-          "type": "string"
-        },
-        "rules": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/EffectiveRule"
-          }
-        },
-        "organisation": {
-          "type": "string"
-        },
-        "foldersWithRules": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/PolicyFolderWithRules"
-          }
-        },
-        "behind": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/PolicyBehindMachine"
-          },
-          "description": "The person's machines that do not say host.policy-layers/1 (Edge Cases, \"A machine of an older version\")."
-        }
-      },
-      "required": [
-        "rules",
-        "foldersWithRules",
-        "behind"
-      ],
-      "additionalProperties": false
-    },
-    "EffectiveRule": {
-      "type": "object",
-      "description": "The effective value of one rule, with every layer that sets it (#2957, data-model.md \"EffectiveRule\").",
-      "properties": {
-        "rule": {
-          "$ref": "#/definitions/PolicyRuleName"
-        },
-        "value": {
-          "$ref": "core.schema.json#/definitions/JSONValue"
-        },
-        "words": {
-          "type": "string"
-        },
-        "decides": {
-          "$ref": "#/definitions/PolicyLayerRef",
-          "description": "Absent when no layer sets this rule: today's default applies."
-        },
-        "layers": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/EffectiveLayerValue"
-          },
-          "description": "Every layer from the top down, for Where this comes from."
-        },
-        "cap": {
-          "$ref": "core.schema.json#/definitions/JSONValue",
-          "description": "The tightest value of the layers above the one being edited; a menu dims what is looser."
-        },
-        "capLine": {
-          "type": "string",
-          "description": "For example \"Acme: at most Approve for me\"."
-        }
-      },
-      "required": [
-        "rule",
-        "value",
-        "words",
-        "layers"
-      ],
-      "additionalProperties": false
-    },
     "EffectiveSandbox": {
       "type": "object",
       "properties": {
@@ -1670,10 +1638,9 @@
       "enum": [
         "given",
         "refused",
-        "secretLooking",
-        "policyBlocked"
+        "secretLooking"
       ],
-      "description": "What a session gets of a variable (#5259): given; refused, a name Agents or the system own, or that a repo's file may not set; secretLooking, given, but its value looks like a secret, so the page shows it in Needs you (revoke it when it is in a repo's file, move it when it is in yours); policyBlocked, the organisation's environment rule does not allow it."
+      "description": "What a session gets of a variable (#5259): given; refused, a name Agents or the system own, or that a repo's file may not set; secretLooking, given, but its value looks like a secret, so the page shows it in Needs you (revoke it when it is in a repo's file, move it when it is in yours)."
     },
     "EnvWriteRequest": {
       "type": "object",
@@ -1855,10 +1822,6 @@
         },
         "askedIn": {
           "$ref": "core.schema.json#/definitions/UUID"
-        },
-        "policy": {
-          "$ref": "#/definitions/GuardedChangePolicy",
-          "description": "Set when the guarded file is a folder's .agents/policy.json (#2957, frame D): the rules the change makes looser, and the words for the card."
         }
       },
       "required": [
@@ -1867,30 +1830,6 @@
         "changedByIDs",
         "byGit",
         "since"
-      ],
-      "additionalProperties": false
-    },
-    "GuardedChangePolicy": {
-      "type": "object",
-      "description": "What a waiting change to a folder's .agents/policy.json does (#2957, contracts/policy-layers-api.md): the rules it makes looser, and one line that says so, such as \"Permission mode: Ask → Bypass Permissions\".",
-      "properties": {
-        "looser": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/PolicyRuleName"
-          }
-        },
-        "words": {
-          "type": "string"
-        },
-        "was": {
-          "type": "string",
-          "description": "The approved value's words when the change loosens one rule, for the card's Keep <was> (frame D): \"Ask\"."
-        }
-      },
-      "required": [
-        "looser",
-        "words"
       ],
       "additionalProperties": false
     },
@@ -2047,6 +1986,17 @@
         "endpoints",
         "members"
       ],
+      "additionalProperties": false
+    },
+    "HelperSettings": {
+      "type": "object",
+      "description": "The total limit for starts by agents and automation (#8543), yours or a folder's.",
+      "properties": {
+        "mostNotArchived": {
+          "type": "integer",
+          "description": "The total number of sessions that may be open before a start by an agent or automation is refused. It accepts 1 to 1000."
+        }
+      },
       "additionalProperties": false
     },
     "JoinApproved": {
@@ -2966,22 +2916,6 @@
       },
       "additionalProperties": false
     },
-    "MachinePolicy": {
-      "type": "object",
-      "description": "machine/policy (#998, FR-006): to a machine that says host.policy/1, on its channel 0, at each join and within 5 seconds of each change. A signed policy, or none when no policy was ever set.",
-      "properties": {
-        "policy": {
-          "$ref": "#/definitions/OrgPolicy"
-        },
-        "signature": {
-          "$ref": "#/definitions/PolicySignature"
-        },
-        "none": {
-          "type": "boolean"
-        }
-      },
-      "additionalProperties": false
-    },
     "MachineSecretHeld": {
       "type": "object",
       "description": "One of the person's secrets that a machine holds a copy of (#4158), as it sends it with machine/secretOps: its version, its hint and its last operation there. Never the value.",
@@ -3141,99 +3075,6 @@
         "completed",
         "eligible",
         "backgroundRefresh"
-      ],
-      "additionalProperties": false
-    },
-    "OrgPolicy": {
-      "type": "object",
-      "description": "The organisation's policy (#998, spec 998 FR-001, FR-002): one document, kept by the control plane at v1/policy.json, signed by its control key and sent to every machine that says host.policy/1. Each rule is optional; an absent rule sets no ceiling. Only an admin changes it. The control plane sets version, issued, changedBy and requires; stopAll changes only by policy/stopAll.",
-      "properties": {
-        "sessionEnvironments": {"type": "array", "items": {"$ref": "machines.schema.json#/definitions/MachineEnvironment"}},
-        "version": {
-          "type": "integer",
-          "description": "One more at each change. A machine refuses a lower one (FR-008)."
-        },
-        "issued": {
-          "$ref": "core.schema.json#/definitions/WireDate"
-        },
-        "changedBy": {
-          "$ref": "#/definitions/AuditActor"
-        },
-        "requires": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "The capabilities a machine needs to follow this policy: host.policy/1, and one for each later rule (FR-014). A machine that lacks one starts no agent."
-        },
-        "permissionMode": {
-          "$ref": "#/definitions/PermissionLevel",
-          "description": "#2957: the loosest permission level, on Auto's four levels (research R5). The control plane reads modeCeiling into this once and drops modeCeiling."
-        },
-        "permissionRequests": {
-          "$ref": "#/definitions/ClientPermissionMode",
-          "description": "#2957: alwaysApprove or default (Ask me), the loosest answer to a permission request."
-        },
-        "sandbox": {
-          "type": "string",
-          "enum": [
-            "required",
-            "runtime"
-          ],
-          "description": "Required refuses the choice off and the states none and runtimeControlled. runtime (#2957) refuses only off. Absent is the person's choice."
-        },
-        "runtimes": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/definitions/PolicyRuntimeRule"
-          },
-          "description": "The runtimes allowed, by runtime id. Absent allows every runtime."
-        },
-        "marketplaces": {
-          "$ref": "mcp.schema.json#/definitions/PolicyMarketplaces"
-        },
-        "helpers": {
-          "$ref": "#/definitions/PolicyHelpers"
-        },
-        "environment": {
-          "$ref": "#/definitions/PolicyEnvironment"
-        },
-        "workflows": {
-          "$ref": "#/definitions/PolicyWorkflows",
-          "description": "#2957: the most workflows on at once, in each folder."
-        },
-        "noticeLimits": {
-          "$ref": "connections.schema.json#/definitions/PolicyNoticeLimits",
-          "description": "#2957: how many notices a burst allows, and how long to wait after one."
-        },
-        "archiveMyChats": {
-          "type": "boolean",
-          "description": "#2957: whether agents may archive the person's finished chats. false is tighter."
-        },
-        "stopAll": {
-          "$ref": "#/definitions/PolicyStopAll"
-        },
-        "requireFollowing": {
-          "type": "boolean",
-          "description": "The control plane refuses agent starts and prompts on a machine that has not applied this version."
-        },
-        "groups": {
-          "$ref": "core.schema.json#/definitions/Empty",
-          "description": "Empty. A place for later layers that only make a rule tighter."
-        },
-        "notices": {
-          "$ref": "connections.schema.json#/definitions/PolicyNotices"
-        },
-        "commitTrailers": {
-          "$ref": "#/definitions/CommitTrailers",
-          "description": "#6365: which trailers an agent's commits carry, each on or off. On is tighter for a record trailer, off for a spend trailer (Cost, Tokens, Duration)."
-        }
-      },
-      "required": [
-        "version",
-        "issued",
-        "changedBy",
-        "requires"
       ],
       "additionalProperties": false
     },
@@ -3742,434 +3583,6 @@
       ],
       "additionalProperties": false
     },
-    "PolicyApplied": {
-      "type": "object",
-      "description": "machine/policyApplied (#998): a machine kept this version of the policy.",
-      "properties": {
-        "version": {
-          "type": "integer"
-        }
-      },
-      "required": [
-        "version"
-      ],
-      "additionalProperties": false
-    },
-    "PolicyApplyYoursResult": {
-      "type": "object",
-      "description": "policy/applyYours's result (#2957): the revision now applied here.",
-      "properties": {
-        "revision": {
-          "type": "integer"
-        }
-      },
-      "required": [
-        "revision"
-      ],
-      "additionalProperties": false
-    },
-    "PolicyBehindMachine": {
-      "type": "object",
-      "description": "A machine of the person's that does not say host.policy-layers/1 (#2957, EffectivePolicy.behind, Edge Cases \"A machine of an older version\").",
-      "properties": {
-        "host": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "host",
-        "name"
-      ],
-      "additionalProperties": false
-    },
-    "PolicyEffectiveRequest": {
-      "type": "object",
-      "description": "policy/effective (#2957): the rules for an agent in folder, or, with no folder, outside any folder layer.",
-      "properties": {
-        "project": {
-          "type": "string",
-          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
-        },
-        "folder": {
-          "$ref": "core.schema.json#/definitions/URLString"
-        }
-      },
-      "additionalProperties": false
-    },
-    "PolicyEnvironment": {
-      "type": "object",
-      "description": "The variable names a person's own pass-through list may name (#998, FR-011a), * at the end allowed. runtimes names ones for one runtime only (#2957, moved here from runtime-environment.json's own runtimes map).",
-      "properties": {
-        "passThrough": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "runtimes": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        }
-      },
-      "required": [
-        "passThrough"
-      ],
-      "additionalProperties": false
-    },
-    "PolicyFolderRequest": {
-      "type": "object",
-      "description": "policy/folder (#2957): the folder's own layer, from .agents/policy.json.",
-      "properties": {
-        "project": {
-          "type": "string",
-          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
-        },
-        "folder": {
-          "$ref": "core.schema.json#/definitions/URLString"
-        }
-      },
-      "required": [
-        "folder"
-      ],
-      "additionalProperties": false
-    },
-    "PolicyFolderState": {
-      "type": "object",
-      "description": "policy/folder's result (#2957, data-model.md \"A folder's layer\"): the approved copy, and a waiting change when one is pending.",
-      "properties": {
-        "rules": {
-          "$ref": "#/definitions/PolicyRules"
-        },
-        "pending": {
-          "$ref": "#/definitions/GuardedChange"
-        },
-        "invalid": {
-          "type": "string",
-          "description": "Why the file on disk cannot be read as a layer (not JSON, or a value out of range), when that is why a change is pending."
-        }
-      },
-      "required": [
-        "rules"
-      ],
-      "additionalProperties": false
-    },
-    "PolicyFolderWithRules": {
-      "type": "object",
-      "description": "One folder that sets its own rules, for the Agents ▸ Policy banner (#2957, EffectivePolicy.foldersWithRules).",
-      "properties": {
-        "folder": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "count": {
-          "type": "integer"
-        }
-      },
-      "required": [
-        "folder",
-        "name",
-        "count"
-      ],
-      "additionalProperties": false
-    },
-    "PolicyHelpers": {
-      "type": "object",
-      "description": "The total limit for starts by agents and automation (#8543).",
-      "properties": {
-        "mostNotArchived": {
-          "type": "integer",
-          "description": "The total number of sessions that may be open before a start by an agent or automation is refused. Organisation policy accepts 0 to 1000. Zero refuses every such start. Personal and folder policy accept 1 to 1000."
-        }
-      },
-      "additionalProperties": false
-    },
-    "PolicyKeeper": {
-      "type": "object",
-      "description": "Which machine signs your layer (#2957, research R4): the Mac's host, or the first machine of yours that saved one, when you have no Mac.",
-      "properties": {
-        "host": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "host",
-        "name"
-      ],
-      "additionalProperties": false
-    },
-    "PolicyKept": {
-      "type": "object",
-      "description": "policy/get and policy/set (#998): the whole policy with its store tag, for an admin. No policy and no rev when none was ever set. machines is each machine's applied version, by host id.",
-      "properties": {
-        "policy": {
-          "$ref": "#/definitions/OrgPolicy"
-        },
-        "rev": {
-          "type": "string"
-        },
-        "machines": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "integer"
-          }
-        }
-      },
-      "additionalProperties": false
-    },
-    "PolicyLayerRef": {
-      "type": "object",
-      "description": "Which layer sets or decides a rule (#2957, data-model.md \"PolicyLayerRef\"): the organisation, the person (\"You\"), or a folder.",
-      "properties": {
-        "kind": {
-          "type": "string",
-          "enum": [
-            "organisation",
-            "you",
-            "folder"
-          ]
-        },
-        "name": {
-          "type": "string",
-          "description": "The organisation's name, \"You\", or the folder's name."
-        },
-        "folder": {
-          "type": "string",
-          "description": "The folder's path, when kind is folder."
-        }
-      },
-      "required": [
-        "kind",
-        "name"
-      ],
-      "additionalProperties": false
-    },
-    "PolicyReach": {
-      "type": "string",
-      "enum": [
-        "signIn",
-        "orgKey",
-        "gateway"
-      ],
-      "description": "A way a runtime reaches the model (#999): the person's own sign-in, an org key, or a gateway."
-    },
-    "PolicyRefusal": {
-      "type": "object",
-      "description": "The data of a policyRefused error (#998, FR-010): why, the rule, and the words for the client. layer and value name which layer decided and what it allows (#2957, R8): \"Acme: at most Approve for me\".",
-      "properties": {
-        "reason": {
-          "type": "string",
-          "enum": [
-            "policy",
-            "stopAll",
-            "noPolicy",
-            "update"
-          ]
-        },
-        "rule": {
-          "type": "string"
-        },
-        "words": {
-          "type": "string"
-        },
-        "until": {
-          "$ref": "core.schema.json#/definitions/WireDate"
-        },
-        "layer": {
-          "$ref": "#/definitions/PolicyLayerRef"
-        },
-        "value": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "reason",
-        "words"
-      ],
-      "additionalProperties": false
-    },
-    "PolicyRuleLine": {
-      "type": "object",
-      "description": "One rule a layer sets, in the Policy pane's words (#3230): for example Per day: $40.00 a day.",
-      "properties": {
-        "rule": {
-          "$ref": "#/definitions/PolicyRuleName"
-        },
-        "title": {
-          "type": "string"
-        },
-        "words": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "rule",
-        "title",
-        "words"
-      ],
-      "additionalProperties": false
-    },
-    "PolicyRuleName": {
-      "type": "string",
-      "enum": [
-        "permissionMode",
-        "permissionRequests",
-        "sandbox",
-        "helpers.mostNotArchived",
-        "workflows.mostOn",
-        "noticeLimits.burst",
-        "noticeLimits.waitMinutes",
-        "archiveMyChats",
-        "runtimes",
-        "marketplaces.allowed",
-        "marketplaces.customServers",
-        "environment",
-        "sessionEnvironments",
-        "connectorTools",
-        "commitTrailers.Managed-by",
-        "commitTrailers.Runtime",
-        "commitTrailers.Model",
-        "commitTrailers.Cost",
-        "commitTrailers.Tokens",
-        "commitTrailers.Duration",
-        "commitTrailers.Session",
-        "commitTrailers.Fixes",
-        "commitTrailers.Epic",
-        "commitTrailers.Requested-by",
-        "commitTrailers.Approved-by"
-      ],
-      "description": "One rule a policy layer can set (#2957, data-model.md \"EffectiveRule\")."
-    },
-    "PolicyRules": {
-      "type": "object",
-      "description": "The rules a layer sets (#2957, data-model.md \"PolicyRules\"): the same shape on the organisation, your and a folder's layer (FR-002). Every field is optional: absent sets nothing.",
-      "properties": {
-        "sessionEnvironments": {"type": "array", "items": {"$ref": "machines.schema.json#/definitions/MachineEnvironment"}},
-        "permissionMode": {
-          "$ref": "#/definitions/PermissionLevel"
-        },
-        "permissionRequests": {
-          "$ref": "#/definitions/ClientPermissionMode"
-        },
-        "sandbox": {
-          "$ref": "#/definitions/SandboxChoice"
-        },
-        "helpers": {
-          "$ref": "#/definitions/PolicyHelpers"
-        },
-        "workflows": {
-          "$ref": "#/definitions/PolicyWorkflows"
-        },
-        "noticeLimits": {
-          "$ref": "connections.schema.json#/definitions/PolicyNoticeLimits"
-        },
-        "archiveMyChats": {
-          "type": "boolean"
-        },
-        "runtimes": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/definitions/PolicyRuntimeRule"
-          },
-          "description": "A runtime not named is not allowed. Absent allows every runtime and model."
-        },
-        "marketplaces": {
-          "$ref": "mcp.schema.json#/definitions/PolicyMarketplaces"
-        },
-        "environment": {
-          "$ref": "#/definitions/PolicyEnvironment"
-        },
-        "connectorTools": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "connections.schema.json#/definitions/PolicyConnectorRule"
-          },
-          "description": "The level of each connector's tools, by the connector's name (#4099). A tool no layer names is ask when it writes and allow when it only reads."
-        },
-        "commitTrailers": {
-          "$ref": "#/definitions/CommitTrailers"
-        }
-      },
-      "additionalProperties": false
-    },
-    "PolicyRuntimeRule": {
-      "type": "object",
-      "description": "One allowed runtime in a policy (#998).",
-      "properties": {
-        "models": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "The model ids allowed, with * at the end allowed (claude-sonnet-*). Absent allows every model."
-        },
-        "reach": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/PolicyReach"
-          },
-          "description": "The ways this runtime may reach the model (#999). Absent: every way. [orgKey, gateway] is the org path only."
-        }
-      },
-      "additionalProperties": false
-    },
-    "PolicySet": {
-      "type": "object",
-      "description": "policy/set (#998): the rules, and the rev the admin read. No rev when there was no policy. Refused changedElsewhere when another admin saved first.",
-      "properties": {
-        "policy": {
-          "$ref": "#/definitions/OrgPolicy"
-        },
-        "rev": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "policy"
-      ],
-      "additionalProperties": false
-    },
-    "PolicySetBy": {
-      "type": "object",
-      "description": "The mark on a choice a policy refuses or caps (#998, FR-010). layer names which layer decided (#2957, R8).",
-      "properties": {
-        "by": {
-          "type": "string",
-          "enum": [
-            "organisation",
-            "you",
-            "folder"
-          ]
-        },
-        "rule": {
-          "type": "string"
-        },
-        "words": {
-          "type": "string"
-        },
-        "layer": {
-          "$ref": "#/definitions/PolicyLayerRef"
-        }
-      },
-      "required": [
-        "by",
-        "rule",
-        "words"
-      ],
-      "additionalProperties": false
-    },
     "PolicySignature": {
       "type": "object",
       "description": "The control key's signature of a policy (#998, FR-004), kept at v1/policy.sig: ECDSA P-256 with SHA-256 (es256), over the policy's canonical JSON (keys sorted, no spaces). sig is the 64 bytes r then s.",
@@ -4197,103 +3610,6 @@
         "alg",
         "sig"
       ],
-      "additionalProperties": false
-    },
-    "PolicyState": {
-      "type": "object",
-      "description": "daemon/policyState and daemon/policyStateChanged (#998, T027): the organisation's policy as this machine follows it, so a client on the direct path draws the strip and the Policy pane. No version when this machine has no policy.",
-      "properties": {
-        "version": {
-          "type": "integer"
-        },
-        "policy": {
-          "$ref": "#/definitions/OrgPolicy",
-          "description": "The rules in force here."
-        },
-        "stopAll": {
-          "type": "boolean",
-          "description": "The kill switch is on: this machine stops its turns and starts no work."
-        },
-        "noPolicy": {
-          "type": "boolean",
-          "description": "This machine had a policy from its organisation and has none it can trust now (missing, or it fails the signature check). It starts no work until it gets one."
-        },
-        "update": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "The capabilities the policy requires that this machine lacks (FR-014). It starts no work."
-        },
-        "refusal": {
-          "$ref": "#/definitions/PolicyRefusal",
-          "description": "Why this machine starts no work now, when it starts none."
-        }
-      },
-      "required": [
-        "stopAll",
-        "noPolicy"
-      ],
-      "additionalProperties": false
-    },
-    "PolicyStopAll": {
-      "type": "object",
-      "description": "The kill switch (#998, FR-015): while on, every machine stops its turns and starts no work.",
-      "properties": {
-        "on": {
-          "type": "boolean"
-        },
-        "by": {
-          "$ref": "#/definitions/AuditActor"
-        },
-        "at": {
-          "$ref": "core.schema.json#/definitions/WireDate"
-        },
-        "note": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "on",
-        "by",
-        "at"
-      ],
-      "additionalProperties": false
-    },
-    "PolicyStopAllRequest": {
-      "type": "object",
-      "description": "policy/stopAll (#998): the kill switch on or off, with an optional note.",
-      "properties": {
-        "on": {
-          "type": "boolean"
-        },
-        "note": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "on"
-      ],
-      "additionalProperties": false
-    },
-    "PolicyView": {
-      "type": "object",
-      "description": "policy/mine and control/policyChanged (#998): the policy in force, for any person. No policy when none was ever set.",
-      "properties": {
-        "policy": {
-          "$ref": "#/definitions/OrgPolicy"
-        }
-      },
-      "additionalProperties": false
-    },
-    "PolicyWorkflows": {
-      "type": "object",
-      "description": "How many workflows a layer allows turned on at once, in each folder (#2957). Unset means 20.",
-      "properties": {
-        "mostOn": {
-          "type": "integer"
-        }
-      },
       "additionalProperties": false
     },
     "ProjectsJoined": {
@@ -4675,10 +3991,6 @@
           "additionalProperties": {
             "$ref": "#/definitions/SandboxChoice"
           }
-        },
-        "setBy": {
-          "$ref": "#/definitions/PolicySetBy",
-          "description": "Set when the organisation's policy requires the command sandbox (#998): off is refused, and a runtime that cannot be put in a sandbox does not start."
         }
       },
       "required": [
@@ -5444,6 +4756,19 @@
       ],
       "additionalProperties": false
     },
+    "SetAgentSettingsRequest": {
+      "type": "object",
+      "description": "agentSettings/setYours (#10659): your settings, all of them. Refused forbidden from the agent socket role, an MCP tool or a workflow, and invalid when a value is out of range.",
+      "properties": {
+        "settings": {
+          "$ref": "#/definitions/AgentSettings"
+        }
+      },
+      "required": [
+        "settings"
+      ],
+      "additionalProperties": false
+    },
     "SetClientPermissionRequest": {
       "type": "object",
       "description": "An agent's own answer to permission requests (#2658, FR-019); no mode follows Settings.",
@@ -5464,24 +4789,24 @@
       ],
       "additionalProperties": false
     },
-    "SetFolderPolicyRequest": {
+    "SetFolderAgentSettingsRequest": {
       "type": "object",
-      "description": "policy/setFolder (#2957): writes .agents/policy.json in a stable order and approves it. A value looser than the person's own effective value is kept, and the result shows it capped.",
+      "description": "agentSettings/setFolder (#10659): a folder's settings, all of them, written into its .agents/folder.json and approved. Refused as setYours is.",
       "properties": {
         "project": {
           "type": "string",
-          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it."
         },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
-        "rules": {
-          "$ref": "#/definitions/PolicyRules"
+        "settings": {
+          "$ref": "#/definitions/AgentSettings"
         }
       },
       "required": [
         "folder",
-        "rules"
+        "settings"
       ],
       "additionalProperties": false
     },
@@ -5521,44 +4846,6 @@
       },
       "required": [
         "agentID"
-      ],
-      "additionalProperties": false
-    },
-    "SetYourPolicyRequest": {
-      "type": "object",
-      "description": "policy/setYours (#2957): the rules to save as your layer, at the revision this client last read. Refused conflict when revision is not the current one, notKeeper on a machine that is not the keeper, forbidden from the agent socket role, an MCP tool or a workflow (FR-010), and invalid when the rules fail policylayers.Validate.",
-      "properties": {
-        "rules": {
-          "$ref": "#/definitions/PolicyRules"
-        },
-        "revision": {
-          "type": "integer"
-        }
-      },
-      "required": [
-        "rules",
-        "revision"
-      ],
-      "additionalProperties": false
-    },
-    "SettleUntrustedYourPolicyRequest": {
-      "type": "object",
-      "description": "policy/settleUntrustedYours (#3230): what the person chose for the untrusted copy in file, read at revision of your layer. sign true signs its rules with this machine's person key as the next revision of your layer; false sets the copy aside and changes nothing. Either way it is not shown again. Refused conflict when file or revision is not the current one, notKeeper on a machine that is not the keeper, forbidden from the agent socket role, an MCP tool or a workflow (FR-010), and invalid when the rules fail policylayers.Validate.",
-      "properties": {
-        "file": {
-          "type": "string"
-        },
-        "revision": {
-          "type": "integer"
-        },
-        "sign": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "file",
-        "revision",
-        "sign"
       ],
       "additionalProperties": false
     },
@@ -5852,49 +5139,6 @@
       ],
       "additionalProperties": false
     },
-    "SignedPolicy": {
-      "type": "object",
-      "description": "A policy and its signature (#998): what a machine receives and keeps in <root>/policy.json.",
-      "properties": {
-        "policy": {
-          "$ref": "#/definitions/OrgPolicy"
-        },
-        "signature": {
-          "$ref": "#/definitions/PolicySignature"
-        }
-      },
-      "required": [
-        "policy",
-        "signature"
-      ],
-      "additionalProperties": false
-    },
-    "SignedYourPolicy": {
-      "type": "object",
-      "description": "Your layer, signed by the person key (#2957, data-model.md \"SignedYourPolicy\"): what the control plane stores and forwards, and what a non-keeper machine verifies before it applies a copy.",
-      "properties": {
-        "policy": {
-          "type": "string",
-          "description": "The exact CanonicalJSON bytes of YourPolicy, base64."
-        },
-        "signature": {
-          "$ref": "#/definitions/PolicySignature"
-        },
-        "rotation": {
-          "$ref": "#/definitions/PersonKeyRotation",
-          "description": "Present only on the first copy after a new person key."
-        },
-        "key": {
-          "$ref": "core.schema.json#/definitions/Base64",
-          "description": "#2957, research R3: the person key's public half (X9.63), so a machine that has not pinned one yet can check the signature and pin it (trust on first use) or match it against a join code's key. Sent every time; cheap, and no secret."
-        }
-      },
-      "required": [
-        "policy",
-        "signature"
-      ],
-      "additionalProperties": false
-    },
     "TeamPerson": {
       "type": "object",
       "description": "people/forViews (#2951): one person or bot on this control plane, as the github, gitlab, linear and jira servers' feeding tools are fed it in their call's _meta, so a row can name them and Team can be told from Others.",
@@ -5989,50 +5233,6 @@
         "name",
         "client",
         "key"
-      ],
-      "additionalProperties": false
-    },
-    "UntrustedYourPolicy": {
-      "type": "object",
-      "description": "A copy of your layer on disk that fails the signature check (#3230): signed with a person key this machine does not have, such as on another Mac before the root moved here. Shown, never applied, until the person signs it again here (policy/settleUntrustedYours).",
-      "properties": {
-        "file": {
-          "type": "string",
-          "description": "The kept file's name in the settings folder: policy-yours.json, or policy-yours.json.untrusted-<time> once a change here kept it aside (#3122)."
-        },
-        "rules": {
-          "$ref": "#/definitions/PolicyRules"
-        },
-        "revision": {
-          "type": "integer"
-        },
-        "changed": {
-          "$ref": "core.schema.json#/definitions/WireDate"
-        },
-        "keeper": {
-          "type": "string",
-          "description": "The host id of the machine that signed it."
-        },
-        "keyID": {
-          "type": "string",
-          "description": "The id of the person key it was signed with."
-        },
-        "lines": {
-          "type": "array",
-          "description": "Each rule the copy sets, in the Policy pane's words and order.",
-          "items": {
-            "$ref": "#/definitions/PolicyRuleLine"
-          }
-        }
-      },
-      "required": [
-        "file",
-        "rules",
-        "revision",
-        "changed",
-        "keeper",
-        "keyID",
-        "lines"
       ],
       "additionalProperties": false
     },
@@ -6453,10 +5653,6 @@
           "$ref": "core.schema.json#/definitions/JSONValue",
           "description": "How long archived agents are kept (051, #5573), as a RetentionSettings: each machine applies it as a confirmed retention/set. The person confirmed it on their Mac."
         },
-        "policy": {
-          "$ref": "core.schema.json#/definitions/JSONValue",
-          "description": "#2957, research R11: your layer, as a SignedYourPolicy. Only the keeper sets it (user/setPolicy); a client cannot (user/setSettings refuses this part)."
-        },
         "artifactFeatures": {
           "$ref": "core.schema.json#/definitions/JSONValue",
           "description": "The person's artifact feature flag on the control plane. The object has an artifacts boolean, off when absent."
@@ -6520,13 +5716,12 @@
         "accounts",
         "timeZone",
         "environment",
-        "policy",
         "person",
         "auto",
         "retention",
         "artifactFeatures"
       ],
-      "description": "A part of a person's user settings (#1760, #2410). Each part has one fixed scope: MCP servers, agent configuration, runtimes, cost limits, notices (#2859), outside accounts (#3967) the time zone (#4818), the environment (#5259), and what agents call the person, Auto's settings and retention (#5573) follow the person. Resources belong to each machine. policy (#2957) is set only by the keeper, through user/setPolicy; user/setSettings refuses it."
+      "description": "A part of a person's user settings (#1760, #2410). Each part has one fixed scope: MCP servers, agent configuration, runtimes, cost limits, notices (#2859), outside accounts (#3967) the time zone (#4818), the environment (#5259), and what agents call the person, Auto's settings and retention (#5573) follow the person. Resources belong to each machine."
     },
     "UserSettingsPartSaved": {
       "type": "object",
@@ -6565,88 +5760,6 @@
       "required": [
         "name",
         "offer"
-      ],
-      "additionalProperties": false
-    },
-    "YourPolicy": {
-      "type": "object",
-      "description": "Your layer (#2957, data-model.md \"YourPolicy\"): the rules, kept on the keeper and sent, signed, to your other machines. No agent, MCP tool or workflow can change it (FR-010).",
-      "properties": {
-        "rules": {
-          "$ref": "#/definitions/PolicyRules"
-        },
-        "revision": {
-          "type": "integer",
-          "description": "One higher at each save. A machine refuses a lower one (FR-011)."
-        },
-        "changed": {
-          "$ref": "core.schema.json#/definitions/WireDate"
-        },
-        "changedFrom": {
-          "type": "object",
-          "description": "Which client saved it.",
-          "properties": {
-            "client": {
-              "type": "string"
-            },
-            "kind": {
-              "type": "string",
-              "enum": [
-                "mac",
-                "remote",
-                "web"
-              ]
-            }
-          },
-          "required": [
-            "client",
-            "kind"
-          ],
-          "additionalProperties": false
-        },
-        "person": {
-          "type": "string",
-          "description": "The person's id (the user scope's user, or local for a person with no control plane)."
-        },
-        "keeper": {
-          "type": "string",
-          "description": "The host id of the keeper (research R4)."
-        }
-      },
-      "required": [
-        "rules",
-        "revision",
-        "changed",
-        "person",
-        "keeper"
-      ],
-      "additionalProperties": false
-    },
-    "YourPolicyState": {
-      "type": "object",
-      "description": "policy/yours (#2957): your layer, which machine is the keeper, and the person key this machine has pinned.",
-      "properties": {
-        "policy": {
-          "$ref": "#/definitions/YourPolicy"
-        },
-        "keeper": {
-          "$ref": "#/definitions/PolicyKeeper"
-        },
-        "pinnedKeyID": {
-          "type": "string"
-        },
-        "signed": {
-          "$ref": "#/definitions/SignedYourPolicy",
-          "description": "The signed copy, when this machine keeps one (#2957): the Mac window passes it to a server over its direct link with policy/applyYours (research R3, path 2)."
-        },
-        "untrusted": {
-          "$ref": "#/definitions/UntrustedYourPolicy",
-          "description": "Your rules from a copy of your layer this machine cannot trust (#3230): the newest such copy. Its rules do not apply until the person signs them again here."
-        }
-      },
-      "required": [
-        "policy",
-        "keeper"
       ],
       "additionalProperties": false
     }

@@ -17,8 +17,8 @@ func TestStartNowGoesPastTheHoldButNotTheTotal(t *testing.T) {
 	defer d.Shutdown()
 	d.SettingsDir = t.TempDir()
 	dir := folder(t, c, 1)
-	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/",
-		"rules": map[string]any{"helpers": map[string]any{"mostNotArchived": 3}}})
+	c.call(t, 2, "agentSettings/setFolder", map[string]any{"folder": "file://" + dir + "/",
+		"settings": map[string]any{"helpers": map[string]any{"mostNotArchived": 3}}})
 	title := "Lead"
 	level := wire.PermissionLevelApproveForMe
 	lead := seeded(t, d, dir, func(a *wire.Agent) { a.Title = &title; a.Levels = &wire.Levels{Permission: &level} })

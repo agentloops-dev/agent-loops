@@ -53,9 +53,8 @@ func (d *Daemon) markProjectLimits(s *wire.FolderSummary) {
 
 // sendHelperRulesToProject changes the project's limits to the folder's new helper rules,
 // when the project's admission is on and they differ: a nil rule keeps the project's own.
-// The organisation's and your layer's caps apply, as they do to the folder's rules. It is
-// called before the folder's file is written, so a refusal changes nothing.
-func (d *Daemon) sendHelperRulesToProject(folder string, was, now *wire.PolicyHelpers) error {
+// It is called before the folder's file is written, so a refusal changes nothing.
+func (d *Daemon) sendHelperRulesToProject(folder string, was, now *wire.HelperSettings) error {
 	if helperRulesEqual(was, now) || !d.hasProjectAdmission(folder) {
 		return nil
 	}
@@ -67,7 +66,7 @@ func (d *Daemon) sendHelperRulesToProject(folder string, was, now *wire.PolicyHe
 		// Still preparing: the limits are taken from the folders' rules when it starts.
 		return nil
 	}
-	var h wire.PolicyHelpers
+	var h wire.HelperSettings
 	if now != nil {
 		h = *now
 	}
@@ -75,7 +74,6 @@ func (d *Daemon) sendHelperRulesToProject(folder string, was, now *wire.PolicyHe
 	if h.MostNotArchived != nil {
 		total = *h.MostNotArchived
 	}
-	total, _ = d.helperCap(total)
 	limits := answer.Limits
 	limits.Total = int(total)
 	if limits == answer.Limits {
@@ -95,8 +93,8 @@ func projectLimitsRefusal(err error) error {
 		"The project's session limits were not changed, so nothing was saved: %v", err)}
 }
 
-func helperRulesEqual(a, b *wire.PolicyHelpers) bool {
-	var x, y wire.PolicyHelpers
+func helperRulesEqual(a, b *wire.HelperSettings) bool {
+	var x, y wire.HelperSettings
 	if a != nil {
 		x = *a
 	}

@@ -2,7 +2,6 @@ package controlplane
 
 import (
 	"encoding/json"
-	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -34,32 +33,6 @@ func keptKeys(t *testing.T, st store.Store, want map[string]bool) {
 }
 
 const ageDay = 24 * time.Hour
-
-// #6765: a version goes 90 days after the next one replaced it; the one in force stays,
-// however old, and the count holds.
-func TestPolicyVersionsAgeOut(t *testing.T) {
-	t.Parallel()
-	st := store.NewMemory()
-	p := startPlane(t, st, controllink.NewPrivateKey())
-	now := time.Now()
-	key := func(v int64) string { return fmt.Sprintf("%s%010d.json", policyVersionsKey, v) }
-	put := func(v int64, age time.Duration) {
-		keepJSON(t, st, key(v), wire.OrgPolicy{Version: v, Issued: wire.DateOf(now.Add(-age)), Requires: []string{}})
-	}
-	put(1, 300*ageDay)
-	put(2, 200*ageDay) // in force for 120 days, replaced 80 days ago
-	put(3, 80*ageDay)
-	must(t, p.s.sweepPolicyVersions(t.Context(), now))
-	keptKeys(t, st, map[string]bool{key(1): false, key(2): true, key(3): true})
-	must(t, p.s.sweepPolicyVersions(t.Context(), now.Add(400*ageDay)))
-	keptKeys(t, st, map[string]bool{key(2): false, key(3): true})
-
-	for v := int64(4); v <= policyVersionsKept+5; v++ {
-		put(v, 0)
-	}
-	must(t, p.s.sweepPolicyVersions(t.Context(), now))
-	keptKeys(t, st, map[string]bool{key(5): false, key(6): true, key(policyVersionsKept + 5): true})
-}
 
 // #6768: a machine that sends no more loses its nodes at 90 days, in the sweep; a node over
 // its largest size is not kept, and the rest of its send is.

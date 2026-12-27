@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -177,13 +176,9 @@ func (d *Daemon) carriedLevels(a *wire.Agent) *wire.Levels {
 	}
 	if a.Auto != nil {
 		if prior := a.Auto.Levels.Permission; prior != nil && (levels.Permission == nil ||
-			policylayers.PermissionModeOrder(*prior) > policylayers.PermissionModeOrder(*levels.Permission)) {
+			permissionTightness(*prior) > permissionTightness(*levels.Permission)) {
 			levels.Permission = prior
 		}
-	}
-	if cap, _, ok := d.effectivePermissionMode(); ok && levels.Permission != nil &&
-		policylayers.PermissionModeOrder(cap) > policylayers.PermissionModeOrder(*levels.Permission) {
-		levels.Permission = &cap
 	}
 	if a.ClientPermission != nil && *a.ClientPermission != wire.ClientPermissionModeAlwaysApprove {
 		levels.PermissionRequests = requestCards
@@ -431,4 +426,20 @@ func (d *Daemon) allowanceSuccessor(a *wire.Agent) *wire.Agent {
 
 func replacementNotice(old, next wire.UUID, runtimeID string) string {
 	return fmt.Sprintf("Session %s continued as %s on %s.", old, next, runtimeName(runtimeID))
+}
+
+// permissionTightness ranks a permission level, tightest highest: Bypass Permissions, Approve
+// for me, Ask, Plan. An unknown level is the loosest.
+func permissionTightness(v wire.PermissionLevel) int {
+	switch v {
+	case wire.PermissionLevelBypassPermissions:
+		return 0
+	case wire.PermissionLevelApproveForMe:
+		return 1
+	case wire.PermissionLevelAsk:
+		return 2
+	case wire.PermissionLevelPlan:
+		return 3
+	}
+	return 0
 }

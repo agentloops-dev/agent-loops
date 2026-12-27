@@ -85,13 +85,13 @@ func TestGitTrailersWritesTheBlockByTheRule(t *testing.T) {
 		t.Fatalf("the forge was asked for %v, not only the PR (the epic is lineage's)", asked)
 	}
 
-	// The folder turns Cost on and Model off, and has an old layer's Co-authored-by, which has
-	// no effect; the person turns Tokens off, which is tighter for a spend trailer, so it wins
-	// over the default.
-	c.call(t, 3, "policy/setFolder", map[string]any{"folder": store.FolderURL(dir),
-		"rules": map[string]any{"commitTrailers": map[string]string{"Cost": "on", "Model": "off", "Co-authored-by": "off"}}})
-	c.call(t, 4, "policy/setYours", wire.SetYourPolicyRequest{Rules: wire.PolicyRules{
-		CommitTrailers: wire.CommitTrailers{"Tokens": wire.CommitTrailerValueOff}}, Revision: 1})
+	// The folder turns Cost on and Model off, and has an old Co-authored-by, which has no
+	// effect; the person turns Tokens off, which the folder does not set, so it wins over the
+	// default.
+	c.call(t, 3, "agentSettings/setFolder", map[string]any{"folder": store.FolderURL(dir),
+		"settings": map[string]any{"commitTrailers": map[string]string{"Cost": "on", "Model": "off", "Co-authored-by": "off"}}})
+	c.call(t, 4, "agentSettings/setYours", wire.SetAgentSettingsRequest{Settings: wire.AgentSettings{
+		CommitTrailers: wire.CommitTrailers{"Tokens": wire.CommitTrailerValueOff}}})
 	got = lines(5, map[string]any{"session": a.ID, "pr": 10})
 	want = []string{
 		"Managed-by: Agent Loops <noreply@agentloops.dev>",

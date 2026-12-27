@@ -518,7 +518,7 @@ extension RemoteModel {
                                        attachments: attachments)
             return error.message
         } catch {
-            return DaemonAPI.PolicyRefusal(error: error)?.line ?? "Could not reach \(recipient(on: host))."
+            return "Could not reach \(recipient(on: host))."
         }
     }
 

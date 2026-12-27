@@ -140,8 +140,6 @@ func (s *Service) rotate(ctx context.Context, from Caller) error {
 	if err := s.backups.keepDataKey(ctx); err != nil {
 		s.log("the backups' key could not be sealed with the new control key, and is at the next start: " + err.Error())
 	}
-	// The policy, signed with the new key, which each member is given as it connects again.
-	s.resignPolicy(ctx)
 	// Each member connects again, with the previous key, and is given the new one. After
 	// a moment, so the admin's own answer goes first.
 	go func() {

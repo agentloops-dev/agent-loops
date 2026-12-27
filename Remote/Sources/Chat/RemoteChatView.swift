@@ -203,7 +203,6 @@ struct RemoteChatView: View {
             }
         }
         .environment(\.chatActions, actions)
-        .environment(\.orgSandboxSetBy, model.sandboxSettings.setBy)
         // A file a message links to is on the Mac: it opens in Files, as a file a tool
         // call touched does (#548), a bare absolute path too, as on the Mac (#2754).
         // Links to the web are the system's, but one to a server on the session's machine
@@ -469,7 +468,7 @@ struct RemoteChatView: View {
         // Mac (#5031).
         if let record = waitingSandbox, let keepStopped = sandboxAnswer(carryOn: false) {
             cards.append(WaitingCard(id: "sandbox:" + agent.id.uuidString) {
-                SandboxAsk(record: record, setBy: model.sandboxSettings.setBy,
+                SandboxAsk(record: record,
                            keepStopped: keepStopped, continueWithout: sandboxAnswer(carryOn: true))
                     .chatColumn()
                     .transition(.move(edge: .bottom).combined(with: .opacity))

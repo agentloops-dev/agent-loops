@@ -239,7 +239,6 @@ struct CatalogProblemView: View {
         switch error {
         case .unreachable(let host): "Cannot reach \(host)"
         case .rateLimited: "GitHub is limiting requests"
-        case _ where error.policyWords != nil: "Your organisation does not allow this skill"
         default: "This skill cannot be shown"
         }
     }
@@ -259,8 +258,6 @@ struct CatalogProblemView: View {
 /// A catalogue refusal in the window's words.
 enum CatalogErrorWords {
     static func sentence(_ error: DaemonAPI.CatalogError) -> String {
-        // The organisation's policy says its own words, whole (#2355).
-        if let words = error.policyWords { return words }
         return switch error {
         case .unreachable(let host): "Cannot reach \(host)."
         case .rateLimited: "GitHub is limiting requests. Try again in a few minutes."

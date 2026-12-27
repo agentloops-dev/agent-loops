@@ -633,7 +633,6 @@ func (s *Service) sweepRequests(ctx context.Context, now time.Time) {
 	_, err = s.links.all(ctx)
 	failed("link requests", err)
 	failed("channel links", s.links.expire(ctx, now, mostPerSweep))
-	failed("policy versions", s.sweepPolicyVersions(ctx, now))
 	failed("capacity samples", sweepControlCapacity(ctx, s.cfg.Store, now))
 }
 

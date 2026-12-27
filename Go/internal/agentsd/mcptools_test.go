@@ -109,14 +109,14 @@ func TestSetToolLevelWritesYourLayer(t *testing.T) {
 	if r := rowsByName(a)["delete_repo"]; r.Level != wire.ConnectorToolLevelOff {
 		t.Fatalf("a tool's own level comes before the switch: %+v", r)
 	}
-	rules := d.yourPolicyRules().ConnectorTools["github"]
+	rules := d.yourSettings().ConnectorTools["github"]
 	if rules.Writes == nil || rules.Tools["delete_repo"] != wire.ConnectorToolLevelOff {
-		t.Fatalf("your layer: %+v", rules)
+		t.Fatalf("your settings: %+v", rules)
 	}
-	// Cleared, it is the default again, and nothing is left in your layer.
+	// Cleared, it is the default again, and nothing is left in your settings.
 	must(t, errOnly(d.mcpSetToolLevel(mac, wire.MCPSetToolLevelRequest{Destination: personal, Name: "github", Tool: &tool})))
 	must(t, errOnly(d.mcpSetToolLevel(mac, wire.MCPSetToolLevelRequest{Destination: personal, Name: "github"})))
-	if got := d.yourPolicyRules().ConnectorTools; got != nil {
+	if got := d.yourSettings().ConnectorTools; got != nil {
 		t.Fatalf("left: %+v", got)
 	}
 	// An agent cannot change its own tools.
@@ -125,7 +125,7 @@ func TestSetToolLevelWritesYourLayer(t *testing.T) {
 	}
 }
 
-func TestAFoldersLayerOnlyMakesAToolTighter(t *testing.T) {
+func TestAFoldersSettingComesBeforeYours(t *testing.T) {
 	t.Parallel()
 
 	d := withGitHubConnector(t)
@@ -143,10 +143,10 @@ func TestAFoldersLayerOnlyMakesAToolTighter(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := rowsByName(a)["get_issue"]
-	if r.Level != wire.ConnectorToolLevelAsk || r.Cap == nil || *r.Cap != wire.ConnectorToolLevelAsk || r.CapLine == nil || *r.CapLine != "Your policy: at most Ask" {
+	if r.Level != wire.ConnectorToolLevelAllow {
 		t.Fatalf("%+v", r)
 	}
-	if b, _ := os.ReadFile(filepath.Join(folder, folderPolicyFile)); !strings.Contains(string(b), `"get_issue": "allow"`) {
+	if b, _ := os.ReadFile(filepath.Join(folder, ".agents", "folder.json")); !strings.Contains(string(b), `"get_issue" : "allow"`) {
 		t.Fatalf("%s", b)
 	}
 }
@@ -173,18 +173,17 @@ func TestAToolsLevelAnswersItsPermissionRequest(t *testing.T) {
 		t.Fatalf("an Off tool is refused: %q", got)
 	}
 	entries, _, _ := d.Store.Transcript(a.ID, 0)
-	var stop *wire.PolicyRefusal
+	said := false
 	for _, e := range entries {
 		if e.Kind.PermissionAsked != nil {
 			t.Fatalf("a card was asked: %+v", e)
 		}
-		if e.Kind.PolicyStopped != nil {
-			stop = &e.Kind.PolicyStopped.Value
+		if e.Kind.RuntimeNote != nil && strings.Contains(e.Kind.RuntimeNote.Value, "delete_repo of github is Off") {
+			said = true
 		}
 	}
-	if stop == nil || stop.Rule == nil || *stop.Rule != "connectorTools" || stop.Layer == nil || stop.Layer.Kind != "you" ||
-		!strings.Contains(stop.Words, "delete_repo of github is Off") {
-		t.Fatalf("the chat names the rule: %+v", stop)
+	if !said {
+		t.Fatal("the chat does not say the tool is Off")
 	}
 }
 

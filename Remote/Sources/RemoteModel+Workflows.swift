@@ -127,18 +127,6 @@ extension RemoteModel {
         work.replaceRememberedModes(modes)
     }
 
-    /// The Runtimes page's pass-through names; none from a Mac too old to say.
-    func refreshPassThrough() async {
-        passThrough = (try? await client.call(DaemonAPI.Method.settingsPassThrough, DaemonAPI.Empty(),
-                                              returning: DaemonAPI.PassThroughState.self)) ?? DaemonAPI.PassThroughState()
-    }
-
-    /// A Mac too old to know the method has no policy to follow.
-    func refreshPolicyState() async {
-        policyState = try? await client.call(DaemonAPI.Method.daemonPolicyState, DaemonAPI.Empty(),
-                                             returning: DaemonAPI.PolicyState.self)
-    }
-
     /// A Mac too old to know the method leaves every runtime as configured, which is
     /// what it does.
     func refreshSandboxSettings() async {

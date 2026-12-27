@@ -121,9 +121,6 @@ func TestAddingAnAccountAsksBeforeReplacing(t *testing.T) {
 	writes := 0
 	d.SetControlCapabilities(func() []string { return []string{wire.CapMachineAccounts1} })
 	d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
-		if method == wire.CallUserSetPolicy.Name {
-			return json.RawMessage(`{}`), nil
-		}
 		call := params.(wire.MachineAccountsCall)
 		mu.Lock()
 		defer mu.Unlock()
@@ -203,9 +200,6 @@ func TestALateReplaceStillReplacesTheAccount(t *testing.T) {
 	accounts := []wire.OutsideAccount{{Service: "cloudflare.com", Address: new("a@example.com"), Description: new("Scratch"), Plan: new("Free")}}
 	d.SetControlCapabilities(func() []string { return []string{wire.CapMachineAccounts1} })
 	d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
-		if method == wire.CallUserSetPolicy.Name {
-			return json.RawMessage(`{}`), nil
-		}
 		call := params.(wire.MachineAccountsCall)
 		mu.Lock()
 		defer mu.Unlock()
@@ -630,9 +624,6 @@ func TestRemovingAnAccountAsksForThePersons(t *testing.T) {
 	caps := []string{wire.CapMachineAccounts1}
 	d.SetControlCapabilities(func() []string { mu.Lock(); defer mu.Unlock(); return caps })
 	d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
-		if method == wire.CallUserSetPolicy.Name {
-			return json.RawMessage(`{}`), nil
-		}
 		call := params.(wire.MachineAccountsCall)
 		mu.Lock()
 		defer mu.Unlock()

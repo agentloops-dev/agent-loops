@@ -26,7 +26,7 @@ func TestHelperLimitsCountAcrossTheProject(t *testing.T) {
 	mine, clone, other := projectFolder(t, "p-agents"), projectFolder(t, "p-agents"), projectFolder(t, "p-other")
 	// Every session counts in the total (#8784): leave room for the ones this test makes.
 	nine := int64(9)
-	c.call(t, 1, "policy/setYours", wire.SetYourPolicyRequest{Rules: wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostNotArchived: &nine}}, Revision: 1})
+	c.call(t, 1, "agentSettings/setYours", wire.SetAgentSettingsRequest{Settings: wire.AgentSettings{Helpers: &wire.HelperSettings{MostNotArchived: &nine}}})
 	me := seeded(t, d, mine, func(a *wire.Agent) {
 		a.State, a.EndedReason, a.Title, a.Persona = wire.AgentStateRunning, nil, new("Plans lead"), new(leadPersona)
 	})

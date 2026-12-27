@@ -32,19 +32,6 @@ func (d *Daemon) agentsMayArchive(folder string) bool {
 	return true
 }
 
-// agentsMayArchiveMyChatsKey is the old key in the display preferences (#1802), read once
-// into your layer on the first start (FR-012) and not read again.
-const agentsMayArchiveMyChatsKey = "agentsMayArchiveMyChats"
-
-// agentsMayArchiveMyChats is your layer's archiveMyChats rule (#2957, FR-002's new rule):
-// true unless your layer says not.
-func (d *Daemon) agentsMayArchiveMyChats() bool {
-	if on := d.yourPolicyRules().ArchiveMyChats; on != nil {
-		return *on
-	}
-	return true
-}
-
 // startedByThePerson is a chat the person started: not a helper, and not a workflow's run.
 func startedByThePerson(a *wire.Agent) bool {
 	return a.StartedByAgent == nil && a.StartedByWorkflow == nil && a.StartedByRun == nil
@@ -76,7 +63,7 @@ func (d *Daemon) settleArchiveRequest(a *wire.Agent, next wire.AgentState, why w
 		a.ArchiveRequest = nil
 	case asked:
 		done := endedAsAsked && a.Report != nil && goesWithArchive(a.Report.Outcome)
-		mine := startedByThePerson(a) && d.agentsMayArchiveMyChats()
+		mine := startedByThePerson(a)
 		switch {
 		case done && mine && showedFile:
 			// It has something for the person (#1802): unread under Done, with its file's
@@ -153,8 +140,8 @@ func (d *Daemon) archiveSession(caller wire.UUID, args map[string]json.RawMessag
 	d.change(caller, func(a *wire.Agent) { a.AfterTurn, a.ArchiveWhy = &after, why })
 	note := "Once this turn ends, this conversation waits for the person to approve archiving it."
 	switch {
-	case startedByThePerson(a) && d.agentsMayArchiveMyChats():
-		note = "Once this turn ends, this conversation will be archived if it ended done or with nothing to do, as the person lets agents archive the chats they start; " +
+	case startedByThePerson(a):
+		note = "Once this turn ends, this conversation will be archived if it ended done or with nothing to do, as agents may archive the chats the person starts; " +
 			"not if this turn showed a file, which stays for the person to see. Otherwise it waits for the person to approve archiving it."
 	case a.StartedByAgent != nil && d.agentsMayArchive(folderPath(a)):
 		note = "Once this turn ends, this conversation will be archived if it ended done or with nothing to do, as nobody needs to approve it; " +

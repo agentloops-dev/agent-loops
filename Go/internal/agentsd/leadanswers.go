@@ -144,15 +144,9 @@ func optionOfKind(options []wire.PermissionOption, kinds ...wire.PermissionOptio
 	return ""
 }
 
-// leadMayNotAllow is why the lead may not allow this tool call, or "": the policy asks the
-// person for each request, the lead's mode is not known, or its mode would ask for it too.
+// leadMayNotAllow is why the lead may not allow this tool call, or "": the lead's mode is
+// not known, or its mode would ask for it too.
 func (d *Daemon) leadMayNotAllow(lead, helper *wire.Agent, call *wire.ToolCall) string {
-	if yr := d.yourPolicyRules().PermissionRequests; yr != nil && *yr == wire.ClientPermissionModeDefault {
-		return "your policy says Ask me for every permission request (Policy ▸ Permission requests)"
-	}
-	if _, _, capped := d.alwaysApproveCeiling(); capped {
-		return "the organisation's policy caps the permission mode, so each request goes to the person"
-	}
 	mode := inheritedMode(lead, lead.RuntimeID)
 	if mode == nil {
 		return "your runtime does not say its permission mode, so the app cannot tell whether it allows this"

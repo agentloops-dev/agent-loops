@@ -11,8 +11,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsettings"
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
-	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -363,7 +363,7 @@ func (f *configuredForgeTools) recheck(ctx context.Context, tool string, request
 		return errors.New("the project forge caller changed")
 	}
 	level, err := f.daemon.projectToolLevel(ctx, folder, tool, request)
-	if err != nil || policylayers.ConnectorToolLevelOrder(level) > policylayers.ConnectorToolLevelOrder(previous) {
+	if err != nil || agentsettings.ConnectorToolLevelOrder(level) > agentsettings.ConnectorToolLevelOrder(previous) {
 		return errors.New("the project forge grant changed before execution")
 	}
 	return nil

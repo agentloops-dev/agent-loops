@@ -7,14 +7,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsettings"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
-	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // git/trailers (#6365, #6371): the trailer block of a commit by a session's agent, or of its
-// pull request's squash message, by the effective commitTrailers rule of the session's folder
-// (policylayers.TrailersOn). The worktree's commit-msg hook and the agents' tool
+// pull request's squash message, by the commitTrailers setting of the session's folder, else
+// yours (agentsettings.TrailersOn). The worktree's commit-msg hook and the agents' tool
 // commit_trailers ask it; an agent types no trailer by hand.
 //
 //   - Managed-by is Dragon Rider, the app that ran the work (#7174). It does not say that the
@@ -78,8 +78,7 @@ func (d *Daemon) gitTrailers(ctx context.Context, r wire.GitTrailersRequest) (wi
 		return wire.GitTrailers{}, Invalid("git/trailers: pr %d is not a pull request's number", *r.Pr)
 	}
 	folder := folderPath(a)
-	eff := d.effective(folder)
-	on := policylayers.TrailersOn(&eff)
+	on := agentsettings.TrailersOn(d.settingsPair(folder))
 	values := d.trailerValues(ctx, a, folder, r.Pr, on)
 	lines := []string{}
 	for _, key := range trailerBlockOrder {

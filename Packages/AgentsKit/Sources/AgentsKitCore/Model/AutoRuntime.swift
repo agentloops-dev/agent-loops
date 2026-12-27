@@ -175,13 +175,11 @@ public struct AutoSettings: Codable, Sendable, Hashable {
     public var weights: [String: Int]?
     public var allowanceContinuation: AllowanceContinuation?
     public var selectionRevision: Int?
-    public var setBy: DaemonAPI.PolicySetBy?
 
-    public init(order: [String] = [], excluded: [String] = [], overrides: [AutoOverride] = [], setBy: DaemonAPI.PolicySetBy? = nil) {
+    public init(order: [String] = [], excluded: [String] = [], overrides: [AutoOverride] = []) {
         self.order = order
         self.excluded = excluded
         self.overrides = overrides
-        self.setBy = setBy
     }
 
     public init(from decoder: any Decoder) throws {
@@ -193,10 +191,9 @@ public struct AutoSettings: Codable, Sendable, Hashable {
         weights = try c.decodeIfPresent([String: Int].self, forKey: .weights)
         allowanceContinuation = try c.decodeIfPresent(AllowanceContinuation.self, forKey: .allowanceContinuation)
         selectionRevision = try c.decodeIfPresent(Int.self, forKey: .selectionRevision)
-        setBy = try c.decodeIfPresent(DaemonAPI.PolicySetBy.self, forKey: .setBy)
     }
 
-    private enum CodingKeys: String, CodingKey { case order, excluded, overrides, selectionMode, weights, allowanceContinuation, selectionRevision, setBy }
+    private enum CodingKeys: String, CodingKey { case order, excluded, overrides, selectionMode, weights, allowanceContinuation, selectionRevision }
 
     /// These settings with a cell set to the person's own value, or back to the shipped one
     /// when `native` is nil.

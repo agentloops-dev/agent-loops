@@ -164,7 +164,7 @@ struct AddMCPSheet: View {
     private func previewProblem(_ error: DaemonAPI.MCPCatalogError) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(MCPCatalogWords.sentence(error)).appText(.fine)
-                .foregroundStyle(error.policyWords == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer()
         }

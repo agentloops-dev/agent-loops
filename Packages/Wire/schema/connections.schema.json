@@ -1172,6 +1172,24 @@
       ],
       "description": "What agents may do with one tool of a connector (#4099): allow (use it without asking), ask (ask the person first) or off (never use it). A layer can only move a tool towards off."
     },
+    "ConnectorToolRule": {
+      "type": "object",
+      "description": "The levels for one connector's tools (#4099). A tool's own level comes before the writes switch.",
+      "properties": {
+        "writes": {
+          "$ref": "#/definitions/ConnectorToolLevel",
+          "description": "The level of every tool that writes and that tools does not name."
+        },
+        "tools": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/ConnectorToolLevel"
+          },
+          "description": "A level for each tool, by its name."
+        }
+      },
+      "additionalProperties": false
+    },
     "ConnectorWorkflow": {
       "type": "object",
       "properties": {
@@ -2075,6 +2093,19 @@
       ],
       "description": "Where a notice went (#2860): the computer (the Mac window or the web page, the \"mac\" surface), an iPhone, an iPad, or a device of a kind the control plane does not know."
     },
+    "NoticeLimitSettings": {
+      "type": "object",
+      "description": "How many notices a burst allows, and how long to wait after one, before an agent may send another (#2957). Unset means 3 and 10 minutes.",
+      "properties": {
+        "burst": {
+          "type": "integer"
+        },
+        "waitMinutes": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    },
     "NoticeLimits": {
       "type": "object",
       "description": "The person's attention (#2805, #2859): how many notices agents may send at once (burst, 1–20), and the minutes until one comes back (cooldownMinutes, 1–1440). The notifications part of the user settings, user/setNoticeLimits, and notices/take, which a host asks on its channel 0 before it posts a notice.",
@@ -2148,53 +2179,6 @@
         "webhookUrl": { "type": "string" }
       },
       "required": ["hook", "webhookUrl"],
-      "additionalProperties": false
-    },
-    "PolicyConnectorRule": {
-      "type": "object",
-      "description": "The levels a layer sets for one connector's tools (#4099). A tool's own level comes before the layer's writes switch.",
-      "properties": {
-        "writes": {
-          "$ref": "#/definitions/ConnectorToolLevel",
-          "description": "The level of every tool that writes and that tools does not name."
-        },
-        "tools": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/definitions/ConnectorToolLevel"
-          },
-          "description": "A level for each tool, by its name."
-        }
-      },
-      "additionalProperties": false
-    },
-    "PolicyNoticeLimits": {
-      "type": "object",
-      "description": "How many notices a burst allows, and how long to wait after one, before an agent may send another (#2957). Unset means 3 and 10 minutes. Not notices: OrgPolicy.notices already means the Antigravity terms (spec 998).",
-      "properties": {
-        "burst": {
-          "type": "integer"
-        },
-        "waitMinutes": {
-          "type": "integer"
-        }
-      },
-      "additionalProperties": false
-    },
-    "PolicyNotices": {
-      "type": "object",
-      "description": "The notices a policy decides for every member (#999, FR-008).",
-      "properties": {
-        "antigravityTerms": {
-          "type": "string",
-          "enum": [
-            "show",
-            "accepted",
-            "refuse"
-          ],
-          "description": "Google's terms notice for Antigravity: show (as absent), accepted (the organisation reviewed them; no notice), refuse (Antigravity is refused)."
-        }
-      },
       "additionalProperties": false
     },
     "PushEnvironment": {

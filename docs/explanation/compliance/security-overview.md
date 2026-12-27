@@ -117,7 +117,7 @@ What the control plane can and cannot do:
 | route, or refuse to route, any request | add a client or a machine to a lock |
 | read requests and answers (they are signed, not encrypted) | send a request that a machine takes as a client's |
 | keep the chain, and keep it back from a machine | change or remove an entry, or put one in a different order |
-| sign the org policy, which can only make a machine do less | give a client a machine key of its own to seal to |
+| — | give a client a machine key of its own to seal to |
 | ask a machine for its sessions and worktrees, a backup, or a clone | start an agent, run a command or read a file on a machine |
 | fire a workflow that the person set up on a machine | change what a machine answers, or show a card it did not raise |
 | serve a changed web page | sign with a Mac's or a phone's key |
@@ -161,8 +161,6 @@ Dragon Rider has no operating-system sandbox of its own. It turns on each runtim
 Each machine sets a default for each runtime, and each agent can change it. The default is
 the runtime's own setting. A helper that an agent with a sandbox starts cannot turn its
 sandbox off. If a sandbox fails to start, the agent stops and asks you what to do.
-
-An organisation will be able to require a sandbox by policy (T5, below).
 
 ## Access on the machine
 
@@ -243,25 +241,6 @@ long base64 and hex strings.
 The page that a control plane serves is checked against a list of its files' hashes. It
 sends a content security policy, `frame-ancestors 'none'`, no referrer, and HSTS for a year
 on a public address. It sets no cookies, and draws nothing that an agent wrote as HTML.
-
-## Organisation policy (coming in 0.11)
-
-Policy from the control plane is roadmap step T5 (#998). Its spec is
-`specs/998-org-policy/` (pull request #2164). It is not built yet. It gives an admin one
-signed policy, sent to every machine, as a ceiling above each person's settings:
-
-- the loosest mode allowed;
-- a required sandbox;
-- the runtimes and models allowed;
-- the marketplaces allowed;
-- caps on helpers;
-- the environment variables that may be passed to runtimes;
-- a kill switch that stops every turn and pauses every workflow.
-
-A machine that cannot reach the control plane keeps the last policy it had.
-
-Policy stops mistakes and ordinary use. It is not a boundary against a machine's own user:
-the machine runs as that user, who can change the program.
 
 ## Report a vulnerability
 

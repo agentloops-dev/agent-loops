@@ -44,18 +44,11 @@ struct AddMCPByHandPane: View {
     /// The server asked for a sign-in: Verify waits on it, then asks again (#306).
     @State private var signingIn: DaemonAPI.MCPSignInTarget?
 
-    private var refusedBy: DaemonAPI.PolicySetBy? { OrgPolicyWords.customServersMark(model.policyState?.policy) }
-
     /// One project's Catalog (#8759, the #8589 wireframes, section 11): the form, Add to, a
     /// failed Verify as the sheet note, and one primary: Verify, Verify Again after a failure,
     /// then Add.
     var body: some View {
         PaperSheet(title: "Add a connector by hand", note: sheetNote, busy: verifying || adding) {
-            // Refused by the organisation's policy (#998): the form stays, Add does not, and the
-            // person can ask an admin for it by the name typed (#2355).
-            if let mark = refusedBy {
-                OrgPolicyLine(mark: mark)
-            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     form
@@ -71,7 +64,6 @@ struct AddMCPByHandPane: View {
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.paperProminent)
                     .paperBusy(adding, verb: CatalogAddToWords.adding)
-                    .disabled(refusedBy != nil)
             } else {
                 Button(failedVerify ? CatalogAddToWords.verifyAgain : "Verify") { Task { await verify() } }
                     .keyboardShortcut(.defaultAction)

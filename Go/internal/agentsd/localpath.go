@@ -250,10 +250,6 @@ func (d *Daemon) Told(method string, params json.RawMessage) {
 		}
 		return
 	}
-	if method == wire.NotifyMachinePolicy.Name {
-		d.toldPolicy(params)
-		return
-	}
 	if method == wire.NotifyMachineRelease.Name {
 		d.toldRelease(params)
 		return

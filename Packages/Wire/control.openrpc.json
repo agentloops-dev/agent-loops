@@ -1937,27 +1937,6 @@
       ]
     },
     {
-      "name": "control/policyChanged",
-      "x-capability": "policy/1",
-      "description": "To every person's clients when the policy changes (#998).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "x-notification": true,
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/PolicyView"
-          }
-        }
-      ]
-    },
-    {
       "name": "control/projectsChanged",
       "x-capability": "projects/1",
       "tags": [
@@ -2197,27 +2176,6 @@
           "$ref": "schema/org.schema.json#/definitions/ControlStatus"
         }
       }
-    },
-    {
-      "name": "control/stopAll",
-      "x-capability": "policy/1",
-      "description": "To every person's clients when the kill switch is turned on or off (#998), so a client draws the strip at once.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "x-notification": true,
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/PolicyView"
-          }
-        }
-      ]
     },
     {
       "name": "control/thisMacHostChanged",
@@ -3479,43 +3437,6 @@
           "required": true,
           "schema": {
             "$ref": "schema/org.schema.json#/definitions/AgentSecretOffer"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
-      "name": "machine/policy",
-      "x-capability": "host.policy/1",
-      "description": "To a machine that says host.policy/1, on its channel 0, at each join and within 5 seconds of each change (#998, FR-006). A machine says host.policy/1 only once it keeps and follows the policy; one without it is sent nothing.",
-      "x-notification": true,
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/MachinePolicy"
-          }
-        }
-      ]
-    },
-    {
-      "name": "machine/policyApplied",
-      "x-capability": "host.policy/1",
-      "description": "A machine, on its channel 0, after it keeps a policy (#998).",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/PolicyApplied"
           }
         }
       ],
@@ -5460,110 +5381,6 @@
       }
     },
     {
-      "name": "policy/get",
-      "x-capability": "policy/1",
-      "description": "An admin's: the whole policy, its rev, and each machine's applied version (#998).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/PolicyKept"
-        }
-      }
-    },
-    {
-      "name": "policy/mine",
-      "x-capability": "policy/1",
-      "description": "Any person's: the policy in force (#998).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/PolicyView"
-        }
-      }
-    },
-    {
-      "name": "policy/set",
-      "x-capability": "policy/1",
-      "description": "An admin's: keep the rules, one version higher, signed, audited and sent to every machine (#998).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/PolicySet"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/PolicyKept"
-        }
-      }
-    },
-    {
-      "name": "policy/stopAll",
-      "x-capability": "policy/1",
-      "description": "An admin's: the kill switch on or off (#998, FR-015).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/PolicyStopAllRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/PolicyKept"
-        }
-      }
-    },
-    {
       "name": "pool/claim",
       "x-capability": "pools/1",
       "tags": [
@@ -7216,27 +7033,6 @@
           "required": true,
           "schema": {
             "$ref": "schema/files.schema.json#/definitions/AgentConfigFileRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
-      "name": "user/setPolicy",
-      "x-capability": "host.policy-layers/1",
-      "description": "The keeper, on its channel 0 (#2957, research R11): your layer changed, so the part policy of your user settings takes it. The control plane checks the revision goes up, stores it unchanged, and pushes it (machine/userSettings) to the person's machines that say host.policy-layers/1. Refused notKeeper when host is not the layer's own keeper.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/SignedYourPolicy"
           }
         }
       ],

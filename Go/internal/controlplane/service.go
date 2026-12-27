@@ -270,8 +270,6 @@ type Service struct {
 	lockJoins *lockJoins
 	// One machine/user notice at a time for each machine.
 	userTelling keyLocks
-	// The organisation's policy as this copy knows it, and what each machine was sent (#998).
-	policies policyBook
 	// sealingWants is who is told control/sealingWanted next (#3397).
 	sealingWants sealingWants
 	// The project waits, poll standby leases and wanted polls of the machines held here
@@ -348,7 +346,6 @@ func New(cfg Config) (*Service, error) { //nolint:gocritic // hugeParam: it chan
 	s.methods = newMethods(s)
 	s.router.handler = s.methods
 	s.router.SetOwnership(s)
-	s.router.SetPolicyGate(s.policyGate)
 	s.router.SetAgentsRunningGate(s.agentsRunningGate)
 	s.router.SetTeam(false, cfg.Version)
 	s.joins = newJoins(s)
@@ -565,7 +562,7 @@ func (s *Service) startReceiving(ctx context.Context) error {
 }
 
 // takeUpStore takes up the store's records, goes on forwarding when a handover marked
-// it, and notes the team and the policy.
+// it, and notes the team.
 func (s *Service) takeUpStore(ctx context.Context) error {
 	if err := s.takeUp(ctx); err != nil {
 		return err
@@ -577,9 +574,6 @@ func (s *Service) takeUpStore(ctx context.Context) error {
 		return err
 	}
 	s.noteTeam()
-	if kept, err := s.readPolicy(ctx); err == nil {
-		s.notePolicy(kept)
-	}
 	return nil
 }
 

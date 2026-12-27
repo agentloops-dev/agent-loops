@@ -40,10 +40,10 @@ struct ProjectSettingsAsk: ViewModifier {
 }
 
 /// A project's settings on the iPhone and iPad: the parts a person changes while agents run
-/// (Work at Once, Sessions, and the folder's own Policy), and the folder's General read-only.
+/// (Work at Once, Sessions, and the folder's own Agent Settings), and the folder's General read-only.
 /// The rest of the window's sheet (`ProjectSettingsSheet`, `FolderSettingsSheet`) is set-up
 /// and stays on the Mac and the web page (#2798). The controls and words are the window's
-/// (`Shared/UI/HelperLimitControls.swift`, `Shared/UI/FolderPolicyPane.swift`).
+/// (`Shared/UI/HelperLimitControls.swift`, `Shared/UI/AgentSettingsPane.swift`).
 struct RemoteProjectSettings: View {
     @Environment(RemoteModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -117,12 +117,12 @@ struct RemoteProjectSettings: View {
             }
             Section {
                 NavigationLink {
-                    FolderPolicyPane(summary: summary, host: model.hostClient(summary.host),
-                                     revision: model.policyRevision, offline: offline)
-                        .navigationTitle(PolicyLayersWords.title)
+                    AgentSettingsPane(host: model.hostClient(summary.host), revision: model.agentSettingsRevision,
+                                      summary: summary, offline: offline)
+                        .navigationTitle(AgentSettingsWords.title)
                         .navigationBarTitleDisplayMode(.inline)
                 } label: {
-                    Label(PolicyLayersWords.title, icon: PolicyLayersWords.symbol)
+                    Label(AgentSettingsWords.title, icon: AgentSettingsWords.symbol)
                 }
             } footer: {
                 Text(RemoteProjectSettingsWords.writtenIn(summary.folder.folder.path, on: model.machineName(summary.host))

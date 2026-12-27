@@ -23,16 +23,6 @@ struct RuntimeAccountView: View {
         model.runtimes.first { $0.runtime.id == runtimeID }?.runtime.accountFolderVariable != nil
     }
     private var notice: RuntimeLaunch.SignInNotice? { launch.signInNotice }
-    /// The organisation's word on the vendor's notice (#999, FR-017): under `accepted` it has
-    /// reviewed the terms, so the line takes the notice's place; under `refuse` it says why.
-    private var noticeTerms: String? {
-        guard notice != nil else { return nil }
-        switch model.policyState?.policy?.notices?.antigravityTerms {
-        case "accepted": return OrgAccountWords.antigravityAccepted
-        case "refuse": return OrgAccountWords.antigravityRefused
-        default: return nil
-        }
-    }
     /// Whether the sheet lists accounts: the runtime can take more (#840).
     private var listsAccounts: Bool { takesMoreAccounts }
 
@@ -73,14 +63,9 @@ struct RuntimeAccountView: View {
                     // of choosing (049: Antigravity's terms on third-party tools). Once, under
                     // the choices, when any of them is one it is about.
                     if let notice, account.orderedAuthMethods.contains(where: { notice.methods.contains($0.id) }) {
-                        if let noticeTerms {
-                            Text(noticeTerms).appText(.fine).foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        } else {
-                            Text(notice.text).appText(.fine).foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Link(notice.linkTitle, destination: notice.link).appText(.fine)
-                        }
+                        Text(notice.text).appText(.fine).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Link(notice.linkTitle, destination: notice.link).appText(.fine)
                     }
                     if let providerSignOut {
                         Text("To sign a provider out, run \(providerSignOut) in a terminal.")

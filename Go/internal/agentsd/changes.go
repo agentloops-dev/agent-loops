@@ -868,7 +868,7 @@ func (d *Daemon) fork(ctx context.Context, id wire.UUID) (wire.UUID, error) {
 	if err := d.refuseToRun(a); err != nil {
 		return "", err
 	}
-	if err := d.promptRefusal(a); err != nil {
+	if err := d.workRefusal(folderPath(a)); err != nil {
 		return "", err
 	}
 	if a.RuntimeSessionID == nil {
@@ -950,7 +950,7 @@ func (d *Daemon) branchFrom(r wire.BranchFromRequest) (wire.UUID, error) {
 	if err := d.refuseToRun(a); err != nil {
 		return "", err
 	}
-	if err := d.promptRefusal(a); err != nil {
+	if err := d.workRefusal(folderPath(a)); err != nil {
 		return "", err
 	}
 	entries, _, err := d.Store.Transcript(a.ID, 0)

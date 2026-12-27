@@ -1,6 +1,12 @@
 {
+  "commitTrailers" : {
+    "Cost" : "on"
+  },
   "helperLimits" : {
     "agentsMayStartOnMachines" : true
+  },
+  "helpers" : {
+    "mostNotArchived" : 40
   },
   "prCostComment" : "cost",
   "project" : "p-6xaexpfudsyp"
