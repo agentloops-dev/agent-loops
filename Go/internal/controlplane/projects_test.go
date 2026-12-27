@@ -119,47 +119,9 @@ func TestMakeRenameAndRemoveAProject(t *testing.T) {
 	}
 }
 
-// US3 AS3 (#2317, #1117): a member makes and joins projects; only the owner or an admin
-// renames or removes one; a member sees the folders on their own machines only.
-func TestOnlyTheOwnerOrAnAdminChangesAProject(t *testing.T) {
-	t.Parallel()
-	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	_, owner := p.client("Alex's Mac")
-	sam := p.invite(owner, "Sam", wire.UserRoleMember)
-	kim := p.invite(owner, "Kim", wire.UserRoleMember)
-	samsBox := p.machine(sam, "Sam's box")
-
-	var mine wire.Project
-	must(t, json.Unmarshal(call(t, sam.window, "", "projects/set", wire.ProjectSet{Name: "Sam's"}), &mine))
-	if mine.Owner != sam.id || !mine.MayChange {
-		t.Fatalf("%+v", mine)
-	}
-	joinFolders(t, p, samsBox.member.Host, wire.JoinedFolder{Folder: "file:///home/sam/app/", Name: "app", Project: mine.ID})
-
-	name := "Kim's now"
-	if e := callError(t, kim.window, "", "projects/set", wire.ProjectSet{ID: &mine.ID, Name: name}); !strings.Contains(e, "owner or an admin") {
-		t.Fatal(e)
-	}
-	if e := callError(t, kim.window, "", "projects/remove", wire.ProjectRequest{ID: mine.ID}); !strings.Contains(e, "owner or an admin") {
-		t.Fatal(e)
-	}
-	// Kim sees the project, not Sam's machine's folder in it, and may not change it.
-	if got := listedProjects(t, kim.window); len(got) != 1 || got[0].MayChange || len(got[0].Folders) != 0 {
-		t.Fatalf("%+v", got)
-	}
-	if got := listedProjects(t, sam.window); len(got) != 1 || len(got[0].Folders) != 1 {
-		t.Fatalf("%+v", got)
-	}
-	// The admin may.
-	call(t, owner, "", "projects/set", wire.ProjectSet{ID: &mine.ID, Name: "Renamed by admin"})
-	if got := listedProjects(t, owner); len(got) != 1 || !got[0].MayChange || len(got[0].Folders) != 1 || got[0].Name != "Renamed by admin" {
-		t.Fatalf("%+v", got)
-	}
-}
-
-// US4 (#2669): the owner or an admin sets a project's Tasks, Code review and CI; a machine
-// gets its folders' projects' slots in projects/joined's answer and again in machine/projects
-// when one changes; a member who is neither may not set them.
+// US4 (#2669): the person sets a project's Tasks, Code review and CI; a machine gets its
+// folders' projects' slots in projects/joined's answer and again in machine/projects when one
+// changes.
 func TestAProjectsSlotsGoToItsMachines(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
@@ -176,7 +138,6 @@ func TestAProjectsSlotsGoToItsMachines(t *testing.T) {
 		mu.Unlock()
 	}
 	_, owner := p.client("Alex's Mac")
-	sam := p.invite(owner, "Sam", wire.UserRoleMember)
 	mac := p.host("MAC")
 	other := p.host("OTHER")
 
@@ -196,9 +157,6 @@ func TestAProjectsSlotsGoToItsMachines(t *testing.T) {
 
 	forge, repo := wire.ConnectionProviderGithub, " alexec/Agents/ "
 	set := wire.ProjectSlotSet{ID: made.ID, Slot: wire.ConnectorSlotKindCodeReview, Value: &wire.ProjectSlot{Slot: wire.ConnectorSlotKindCodeReview, Forge: &forge, Repository: &repo}}
-	if e := callError(t, sam.window, "", "projects/setSlot", set); !strings.Contains(e, "owner or an admin") {
-		t.Fatal(e)
-	}
 	var got wire.Project
 	must(t, json.Unmarshal(call(t, owner, "", "projects/setSlot", set), &got))
 	if len(got.Slots) != 1 || *got.Slots[0].Repository != "alexec/Agents" || *got.Slots[0].Site != "github.com" {
@@ -491,7 +449,6 @@ func TestProjectRepository(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	_, owner := p.client("Owner")
-	member := p.invite(owner, "Member", wire.UserRoleMember)
 	mac := p.host("MAC")
 	box := p.host("BOX")
 	var made wire.Project
@@ -518,9 +475,6 @@ func TestProjectRepository(t *testing.T) {
 	method := wire.CallProjectsSetRepository.Name
 	replacement := wire.ProjectRepository{URL: "ssh://example.org/team/repo.git", Branch: "trunk"}
 	request := wire.ProjectRepositorySet{ID: made.ID, Repository: &replacement}
-	if e := callError(t, member.window, "", method, request); !strings.Contains(e, "owner or an admin") {
-		t.Fatal(e)
-	}
 	for _, bad := range []wire.ProjectRepository{
 		{URL: "ssh://git@example.org/team/repo.git"},
 		{URL: "git@example.org:team/repo.git"},

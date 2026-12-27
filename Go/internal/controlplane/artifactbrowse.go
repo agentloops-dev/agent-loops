@@ -3,7 +3,6 @@ package controlplane
 import (
 	"context"
 	"encoding/json"
-	"slices"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/artifacts"
@@ -12,25 +11,10 @@ import (
 )
 
 func (m *Methods) artifactBrowseAccess(ctx context.Context, topic, person string) error {
-	project := m.records.Project(topic)
-	if project == nil {
+	if m.records.Project(topic) == nil {
 		return fail(notPermitted, "This project is unavailable.")
 	}
-	if m.s.isAdmin(person) || project.Owner == person {
-		return nil
-	}
-	joined, err := m.s.joinedFolders(ctx)
-	if err != nil {
-		return err
-	}
-	for host, folders := range joined {
-		if m.s.ownerOf(host) == person && slices.ContainsFunc(folders, func(folder wire.JoinedFolder) bool {
-			return folder.Project == topic
-		}) {
-			return nil
-		}
-	}
-	return fail(notPermitted, "You do not have access to this project's artifacts.")
+	return nil
 }
 
 // artifactReadRef authorizes a project before the caller can look up its record or bytes.

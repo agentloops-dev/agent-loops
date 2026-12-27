@@ -27,14 +27,10 @@ func TestConfigurationOverItsLargestIsRefused(t *testing.T) {
 	st := store.NewMemory()
 	p := startPlane(t, st, controllink.NewPrivateKey())
 	s, owner := p.s, p.s.localOwner()
-	// The most a person may allow fits: 50 domains and 50 organisations.
-	domains, orgs := make([]string, 0, 50), make([]string, 0, 50)
+	// The most a person may allow fits: 50 organisations.
+	orgs := make([]string, 0, 50)
 	for n := range 50 {
-		domains = append(domains, fmt.Sprintf("%02d.%s", n, strings.Repeat("a", 250)))
 		orgs = append(orgs, fmt.Sprintf("%02d%s", n, strings.Repeat("b", 37)))
-	}
-	if _, err := s.signIns.configure(ctx, wire.SignInConfigure{Provider: "google", Domains: domains}, owner); err != nil {
-		t.Fatal(err)
 	}
 	if _, err := s.signIns.configure(ctx, wire.SignInConfigure{Provider: "github", Organisations: orgs}, owner); err != nil {
 		t.Fatal(err)

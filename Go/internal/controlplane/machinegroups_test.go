@@ -36,18 +36,10 @@ func TestMachineGroupReadsAndCapability(t *testing.T) {
 			t.Fatalf("list for %q: %+v", person, list)
 		}
 	}
-	list, err := m.listMachineGroups(ctx, wire.MachineGroupListQuery{}, "stranger")
-	must(t, err)
-	if len(list) != 0 {
-		t.Fatal("a stranger can list the group")
-	}
-	list, err = m.listMachineGroups(ctx, wire.MachineGroupListQuery{Provider: new(wire.ProviderID("other"))}, "owner")
+	list, err := m.listMachineGroups(ctx, wire.MachineGroupListQuery{Provider: new(wire.ProviderID("other"))}, "owner")
 	must(t, err)
 	if len(list) != 0 {
 		t.Fatal("provider filter matched a different provider")
-	}
-	if _, err := m.machineGroupFor(ctx, group.ID, "stranger"); err == nil {
-		t.Fatal("a stranger can read the group")
 	}
 	detail, err := m.machineGroupFor(ctx, group.ID, "owner")
 	must(t, err)

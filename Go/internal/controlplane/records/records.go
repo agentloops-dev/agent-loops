@@ -513,15 +513,15 @@ func (r *Records) ChangeSettings(ctx context.Context, change func(*Settings)) (*
 }
 
 // localOwner is the first person, as made with new settings or by the migration
-// (FR-002, FR-003): the admin, who signs in with the control plane's key.
+// (FR-002, FR-003): the one person, who signs in with the control plane's key.
 func (r *Records) localOwner(s *Settings) Person {
 	now := Now()
-	return Person{ID: *s.Owner, Name: s.Name, Kind: KindPerson, Role: RoleAdmin,
+	return Person{ID: *s.Owner, Name: s.Name, Kind: KindPerson,
 		SignIns: []SignIn{{Provider: ProviderLocal, Account: ControlKeyID(s.ControlKey), Added: &now}}}
 }
 
 // Migrate is the first start with people (#994, FR-003): the existing person becomes the
-// local owner and the admin, and every client and host without an owner gets that
+// local owner, and every client and host without an owner gets that
 // person. Only fields are added; no key changes. It is safe to run on every start.
 func (r *Records) Migrate(ctx context.Context) error {
 	s := r.Settings()
@@ -535,13 +535,10 @@ func (r *Records) Migrate(ctx context.Context) error {
 	var err error
 	if !known {
 		err = r.savePerson(ctx, r.localOwner(s))
-	} else if p := h.record; p.Kind == "" || p.Role == "" || !p.HasSignIn(ProviderLocal, ControlKeyID(s.ControlKey)) {
+	} else if p := h.record; p.Kind == "" || !p.HasSignIn(ProviderLocal, ControlKeyID(s.ControlKey)) {
 		owner := r.localOwner(s)
 		if p.Kind == "" {
 			p.Kind = KindPerson
-		}
-		if p.Role == "" {
-			p.Role = RoleAdmin
 		}
 		if !p.HasSignIn(ProviderLocal, ControlKeyID(s.ControlKey)) {
 			p.SignIns = append(p.SignIns, owner.SignIns[0])

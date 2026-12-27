@@ -1164,26 +1164,6 @@
       },
       "additionalProperties": false
     },
-    "PeopleList": {
-      "type": "object",
-      "description": "people/list (#994): every user for an admin; for a member, only themselves.",
-      "properties": {
-        "people": {
-          "type": "array",
-          "items": {
-            "$ref": "org.schema.json#/definitions/PersonRow"
-          }
-        },
-        "admin": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "people",
-        "admin"
-      ],
-      "additionalProperties": false
-    },
     "PlanEntry": {
       "type": "object",
       "properties": {

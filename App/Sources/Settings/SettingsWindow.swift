@@ -193,9 +193,7 @@ struct SettingsWindow: View {
         switch each {
         // A person's own sign-ins (#995), a pane of its own as on the Remote (#2197).
         // People with no control plane would say it can't be reached: it lists Account only (#2258).
-        case .controlPlane, .clients, .people, .channels, .signIns, .providers, .warmPools: control != nil
-        // An admin's: which providers people sign in with (#995).
-        case .signIn: control != nil && model.people.you?.isAdmin == true
+        case .controlPlane, .clients, .channels, .signIns, .signIn, .providers, .warmPools: control != nil
         // A machine's list (#7139): the machines are the control plane's.
         case .imageHosts: control != nil
         // The person's root.sh and setup.sh (#7512), on a Mac whose host reads them.
@@ -283,15 +281,11 @@ struct SettingsWindow: View {
             if let control { WarmPoolsPane(control: control) }
         case .clients:
             if let control { ControlSettingsView(control: control, page: .clients) }
-        case .people:
-            // Through the window's own connection to the control plane, which hears when
-            // people change (#994).
-            FormColumn { PeoplePane(control: model.controlRequests, people: model.people) }
         case .channels:
             // Through the window's own connection, which hears links change (#1762).
             FormColumn { ChannelsPane(control: model.controlRequests, people: model.people) }
         case .signIn:
-            FormColumn { SignInPane(control: model.controlRequests, revision: model.people.revision) }
+            FormColumn { SignInPane(control: model.controlRequests) }
         }
     }
 
@@ -318,7 +312,7 @@ extension SettingsScope {
         // pools (from each provider's card) and Runtimes, then the rest under More (#8752).
         case .machines: [.machines, .autoMachine, .providers, .warmPools, .runtimes] + SettingsPane.moreMachines
         // Overview first (#7267), as on the web page.
-        case .controlPlane: [.controlPlane, .people, .channels, .signIn, .clients]
+        case .controlPlane: [.controlPlane, .channels, .signIn, .clients]
         }
     }
 }
@@ -347,8 +341,6 @@ enum SettingsPane: String, Hashable, CaseIterable {
     /// The control plane's machine providers (#691) and its clients, pages of Control plane
     /// before #1759.
     case providers, clients
-    /// Who uses the control plane, and the machines and clients that belong to them (#994).
-    case people
     /// Channel identities linked to people (#1762).
     case channels
     /// Which providers people sign in with (#995).
@@ -375,7 +367,7 @@ enum SettingsPane: String, Hashable, CaseIterable {
     /// A pane drawn only with a control plane to show: a window left on one moves away when
     /// the Mac is forgotten (#2258).
     var needsControlPlane: Bool {
-        [.controlPlane, .providers, .warmPools, .clients, .signIns, .people, .channels, .signIn]
+        [.controlPlane, .providers, .warmPools, .clients, .signIns, .channels, .signIn]
             .contains(self)
     }
 
@@ -397,7 +389,6 @@ enum SettingsPane: String, Hashable, CaseIterable {
         case .controlPlane: "Overview"
         case .providers: "Machine Providers"
         case .clients: "Clients"
-        case .people: "People"
         case .channels: ChannelLinkWords.title
         case .signIn: SignInWords.paneTitle
         case .signIns: SignInWords.signInsTitle
@@ -428,7 +419,6 @@ enum SettingsPane: String, Hashable, CaseIterable {
         case .controlPlane: "point.3.connected.trianglepath.dotted"
         case .providers: "cloud"
         case .clients: "iphone"
-        case .people: "person.2"
         case .channels: "bubble.left.and.bubble.right"
         case .signIn: SignInWords.paneSymbol
         case .signIns: "person.badge.key"

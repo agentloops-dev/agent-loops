@@ -1,41 +1,20 @@
 import Foundation
 
-/// People and the machines that belong to them (#994, spec 736 Team T1).
+/// The control plane's one person (#994, #10657) and the machines that ask to join as theirs.
 ///
-/// Each client belongs to a person, and each machine to one user. The person who set up
-/// the control plane is the local owner, and an admin. With one person, nothing changes:
-/// Settings ▸ People shows them as "You · Local owner · Admin".
+/// One person owns the control plane and every client and machine that joins it: the local
+/// owner, or the hosted account's person. People, roles and invites are removed (#10657).
 public extension DaemonAPI {
-    /// A user's role: an admin manages people; a member sees only their own.
-    enum UserRole: String, Codable, Sendable, Hashable, CaseIterable, Identifiable {
-        case admin, member
-
-        public var id: Self { self }
-
-        /// A role a later build added reads as `member`, which can do the least.
-        public init(from decoder: any Decoder) throws {
-            self = UserRole(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .member
-        }
-
-        public var title: String {
-            switch self {
-            case .admin: "Admin"
-            case .member: "Member"
-            }
-        }
-    }
-
     /// Who a client belongs to, in `control/status`.
     struct ControlPerson: Codable, Sendable, Hashable {
         public var id: String
         public var name: String
-        public var role: UserRole
         public var localOwner: Bool?
-
-        public var isAdmin: Bool { role == .admin }
+        /// How this person signs in (#995); nil from an older control plane.
+        public var signIns: [SignIn]?
     }
 
-    /// One way a person signs in: `local` for the local owner, `code` for an invite code.
+    /// One way a person signs in: `local` for the local owner, or an outside provider.
     struct SignIn: Codable, Sendable, Hashable {
         public var provider: String
         public var account: String?
@@ -53,122 +32,7 @@ public extension DaemonAPI {
         }
     }
 
-    /// A client in People: its name and kind.
-    struct PersonClient: Codable, Sendable, Hashable, Identifiable {
-        public var id: UUID
-        public var name: String
-        public var kind: ClientRecord.Kind
-
-        public init(id: UUID, name: String, kind: ClientRecord.Kind) {
-            self.id = id
-            self.name = name
-            self.kind = kind
-        }
-    }
-
-    /// A machine in People: its name, its state and nothing inside it (FR-019).
-    struct PersonMachine: Codable, Sendable, Hashable, Identifiable {
-        public var id: MachineRef
-        public var name: String
-        public var state: String
-        public var platform: String?
-
-        public init(id: MachineRef, name: String, state: String, platform: String? = nil) {
-            self.id = id
-            self.name = name
-            self.state = state
-            self.platform = platform
-        }
-    }
-
-    /// One user in `people/list`, with their clients and machines.
-    struct PersonRow: Codable, Sendable, Hashable, Identifiable {
-        public enum Kind: String, Codable, Sendable, Hashable {
-            case person
-
-            /// A kind a later build added reads as `person`.
-            public init(from decoder: any Decoder) throws {
-                self = Kind(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .person
-            }
-        }
-
-        public var id: String
-        public var name: String
-        public var kind: Kind
-        public var role: UserRole
-        public var localOwner: Bool?
-        public var you: Bool?
-        public var signIns: [SignIn]
-        public var clients: [PersonClient]
-        public var machines: [PersonMachine]
-
-        public init(id: String, name: String, kind: Kind = .person, role: UserRole, localOwner: Bool? = nil,
-                    you: Bool? = nil, signIns: [SignIn] = [], clients: [PersonClient] = [],
-                    machines: [PersonMachine] = []) {
-            self.id = id
-            self.name = name
-            self.kind = kind
-            self.role = role
-            self.localOwner = localOwner
-            self.you = you
-            self.signIns = signIns
-            self.clients = clients
-            self.machines = machines
-        }
-
-        public var isYou: Bool { you == true }
-        public var isLocalOwner: Bool { localOwner == true }
-    }
-
-    /// `people/list`: every user for an admin; for a member, only themselves.
-    struct PeopleList: Codable, Sendable, Hashable {
-        public var people: [PersonRow]
-        public var admin: Bool
-    }
-
-    /// `people/invite`: the new person's name and role.
-    struct PersonInvite: Codable, Sendable, Hashable {
-        public var name: String
-        public var role: UserRole
-
-        public init(name: String, role: UserRole) {
-            self.name = name
-            self.role = role
-        }
-    }
-
-    /// `people/invite`'s answer: the code to send, for one use within 7 days. Its first
-    /// client pairs as the new person.
-    struct PersonInvited: Codable, Sendable, Hashable {
-        public var text: String
-        public var expires: Date
-        public var name: String
-        public var role: UserRole
-
-        public init(text: String, expires: Date, name: String, role: UserRole) {
-            self.text = text
-            self.expires = expires
-            self.name = name
-            self.role = role
-        }
-    }
-
-    /// `people/remove`: the user.
-    struct PersonRequest: Codable, Sendable, Hashable {
-        public var user: String
-
-        public init(user: String) { self.user = user }
-    }
-
-    /// `people/removePreview` (FR-029, #1763): what Remove would take, for the admin to
-    /// confirm. Started machines are stopped and deleted through their providers, each with
-    /// the work on it that is not pushed; registered machines leave the control plane.
-    struct PersonRemovePreview: Codable, Sendable, Hashable {
-        public var startedMachines: [StartedMachinePreview]
-        public var registeredMachines: [PersonMachine]
-    }
-
-    /// A started machine in `people/removePreview`. `unknown` says why it could not be asked.
+    /// A started machine in `machines/deletePreview` (#3979). `unknown` says why it could not be asked.
     struct StartedMachinePreview: Codable, Sendable, Hashable {
         public var host: MachineRef
         public var name: String
@@ -203,28 +67,6 @@ public extension DaemonAPI {
             self.ahead = ahead
             self.unmerged = unmerged
             self.uncommitted = uncommitted
-        }
-    }
-
-    /// `people/setRole`. Refused when it would leave no admin.
-    struct PersonRoleRequest: Codable, Sendable, Hashable {
-        public var user: String
-        public var role: UserRole
-
-        public init(user: String, role: UserRole) {
-            self.user = user
-            self.role = role
-        }
-    }
-
-    /// `control/peopleChanged`: a person was added, changed or removed.
-    struct PeopleChanged: Codable, Sendable, Hashable {
-        public var user: String?
-        public var removed: Bool?
-
-        public init(user: String? = nil, removed: Bool? = nil) {
-            self.user = user
-            self.removed = removed
         }
     }
 
@@ -300,20 +142,8 @@ public extension DaemonAPI {
 }
 
 public extension DaemonAPI.Method {
-    /// `Empty` → `PeopleList` (#994).
-    static let peopleList = "people/list"
-    /// `PersonInvite` → `PersonInvited`, an admin's only (#994).
-    static let peopleInvite = "people/invite"
-    /// `PersonRoleRequest` → `{}`, an admin's only (#994).
-    static let peopleSetRole = "people/setRole"
-    /// `PersonRequest` → `{}`, an admin's only: their clients are forgotten and their
-    /// machines leave the control plane (#994).
-    static let peopleRemove = "people/remove"
-    /// `PersonRequest` → `PersonRemovePreview`, an admin's only: the person's started
-    /// machines with their work that is not pushed, and their registered machines (#1763).
-    static let peopleRemovePreview = "people/removePreview"
-    /// `Empty` → `[JoinRequest]`: the machines waiting for this person's approval; for an
-    /// admin, also those that name no person (#994).
+    /// `Empty` → `[JoinRequest]`: the machines waiting for this person's approval, with those
+    /// that name no person (#994).
     static let hostsJoinRequests = "machines/joinRequests"
     /// `JoinRequestDecide` → `JoinApproved` (#994).
     static let hostsApproveJoin = "machines/approveJoin"
@@ -326,8 +156,6 @@ public extension DaemonAPI.Notification {
     static let controlJoinRequested = "control/joinRequested"
     /// `JoinDecided`: a request ended (#994).
     static let controlJoinDecided = "control/joinDecided"
-    /// `PeopleChanged`: load People again (#994).
-    static let controlPeopleChanged = "control/peopleChanged"
 }
 
 /// The machines waiting for approval, as a client keeps them: one card each, newest
@@ -365,103 +193,9 @@ public struct JoinRequestQueue: Sendable, Hashable {
     }
 }
 
-/// The words Settings ▸ People and the approval card are shown in, the same on the Mac and
-/// the Remote (the web page's are in `Web/src/model/people.ts`).
+/// The words the approval card and the control plane's refusals are shown in, the same on
+/// the Mac and the Remote.
 public enum PeopleWords {
-    /// "You · Local owner · Admin": who the person is to this client, then their role.
-    public static func badges(_ person: DaemonAPI.PersonRow) -> String {
-        var parts: [String] = []
-        if person.isYou { parts.append("You") }
-        if person.isLocalOwner { parts.append("Local owner") }
-        parts.append(person.role.title)
-        return parts.joined(separator: " · ")
-    }
-
-    /// "box-1 (online), studio (offline)", or nil with none.
-    public static func machines(_ person: DaemonAPI.PersonRow) -> String? {
-        guard !person.machines.isEmpty else { return nil }
-        return MachineNames.words(person.machines.map { "\($0.name) (\(state($0.state)))" })
-    }
-
-    /// "MacBook Pro, iPhone", or nil with none.
-    public static func clients(_ person: DaemonAPI.PersonRow) -> String? {
-        guard !person.clients.isEmpty else { return nil }
-        return person.clients.map(\.name).joined(separator: ", ")
-    }
-
-    /// A machine's state in words.
-    public static func state(_ state: String) -> String {
-        switch state {
-        case "online": "online"
-        case "offline": "offline"
-        case "connecting": "connecting"
-        case "needsUpdate": "needs an update"
-        case "failed": "failed"
-        case "stopped": "stopped"
-        case "starting": "starting"
-        case "stopping": "stopping"
-        default: state
-        }
-    }
-
-    /// Whether an admin may remove this person from here: not themselves, not the local
-    /// owner. The control plane refuses those too, and says why.
-    public static func canRemove(_ person: DaemonAPI.PersonRow) -> Bool {
-        !person.isYou && !person.isLocalOwner
-    }
-
-    /// Said while Remove asks the person's machines what work on them is not pushed.
-    public static func asking(_ person: DaemonAPI.PersonRow) -> String {
-        "Asking \(person.name)’s machines what work on them is not pushed…"
-    }
-
-    /// Remove…'s check failed (#2193): `why` is a sentence. Remove stays off until it works.
-    public static func checkFailed(_ person: DaemonAPI.PersonRow, why: String) -> String {
-        "Could not check what \(person.name)’s machines would lose. \(why) Removing \(person.name) stops and deletes "
-            + "the machines \(person.name) started, with any work on them not pushed, so Remove stays off until the check works."
-    }
-
-    public static func removeTitle(_ person: DaemonAPI.PersonRow) -> String {
-        "Remove \(person.name)"
-    }
-
-    /// What goes with them: their clients are forgotten, their started machines are deleted
-    /// with the work on them that is not pushed, and their other machines leave. Without a
-    /// preview (a control plane from before #1763), every machine only leaves.
-    public static func removeMessage(_ person: DaemonAPI.PersonRow, preview: DaemonAPI.PersonRemovePreview? = nil) -> String {
-        removeLines(person, preview: preview).joined(separator: " ")
-    }
-
-    /// The same, a line each (#2077): for Remove…'s sheet, a machine to a line.
-    public static func removeLines(_ person: DaemonAPI.PersonRow, preview: DaemonAPI.PersonRemovePreview? = nil) -> [String] {
-        var lines = ["\(person.name) can no longer reach the control plane."]
-        if let clients = clients(person) {
-            lines.append("These clients are forgotten: \(clients).")
-        }
-        if let preview {
-            if !preview.startedMachines.isEmpty {
-                lines.append("These machines are stopped and deleted: \(MachineNames.words(preview.startedMachines.map(\.name))).")
-            }
-            for machine in preview.startedMachines {
-                if let unknown = machine.unknown {
-                    lines.append(unknown)
-                } else if !machine.unpushed.isEmpty {
-                    let work = machine.unpushed.map(unpushedWords).joined(separator: "; ")
-                    lines.append("On \(machine.name), this work is not pushed and is lost: \(work).")
-                }
-            }
-            if !preview.registeredMachines.isEmpty {
-                lines.append("These machines leave the control plane: \(MachineNames.words(preview.registeredMachines.map(\.name))).")
-            }
-        } else if !person.machines.isEmpty {
-            lines.append("These machines leave the control plane: \(MachineNames.words(person.machines.map(\.name))).")
-        }
-        if person.clients.isEmpty, person.machines.isEmpty {
-            lines.append("They have no clients and no machines.")
-        }
-        return lines
-    }
-
     /// "agents/fix (2 commits not pushed, changes not committed)": a worktree by its branch,
     /// or its folder's name when it has none.
     public static func unpushedWords(_ work: DaemonAPI.UnpushedWork) -> String {
@@ -476,17 +210,6 @@ public enum PeopleWords {
             what.append("changes not committed")
         }
         return what.isEmpty ? name : "\(name) (\(what.joined(separator: ", ")))"
-    }
-
-    /// Under the invite code: when it stops working, and what to do with it.
-    public static func inviteFoot(_ invited: DaemonAPI.PersonInvited, calendar: Calendar = .current,
-                                  locale: Locale = .current) -> String {
-        var style = Date.FormatStyle(date: .abbreviated, time: .shortened)
-        style.calendar = calendar
-        style.locale = locale
-        style.timeZone = calendar.timeZone
-        let until = invited.expires.formatted(style)
-        return "Works once, until \(until). Send it to \(invited.name); they paste it where a code is asked for."
     }
 
     /// The card's first line: "studio wants to join as you", "… as Sam", or "… It names
@@ -520,26 +243,19 @@ public enum PeopleWords {
     }
 
     /// A refusal from the control plane, in its own words; an older control plane that
-    /// does not know people says so.
+    /// does not know the method says so.
     public static func refusal(_ error: any Error) -> String {
         if let error = error as? JSONRPCError {
             return error.code == JSONRPCError.methodNotFound
-                ? "This control plane does not know people yet. Update it to add people."
+                ? "This control plane does not know this yet. Update it."
                 : error.message
         }
         return "The control plane can’t be reached."
     }
 
-    /// Rotate Control Key… (#997, spec 736 FR-043): an admin's, with a confirmation.
+    /// Rotate Control Key… (#997, spec 736 FR-043), with a confirmation.
     public static let rotateTitle = "Rotate the control key?"
     public static let rotateMessage = "Every client and machine connects again and takes the new key, with no new pairing. One that does not connect in the next 30 days has to pair again."
     public static let rotateFoot = "Rotate the control plane’s key if you think someone copied it."
     public static let rotated = "The control key was rotated. Each client and machine takes the new key when it connects again."
-
-    /// The pane's foot: who sees what.
-    public static func foot(admin: Bool) -> String {
-        admin
-            ? "Each client and each machine belongs to one person. An admin adds and removes people; a member sees only their own clients and machines."
-            : "You see your own clients and machines. An admin adds and removes people."
-    }
 }

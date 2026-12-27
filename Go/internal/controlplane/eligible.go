@@ -35,7 +35,6 @@ const (
 // eligibleFacts is what control/eligible knows of a machine.
 type eligibleFacts struct {
 	record     records.MachineRecord
-	singleUser bool
 	allowSleep bool
 	// unreachable is why the control plane cannot reach it, "" when it can.
 	unreachable string
@@ -62,21 +61,14 @@ func eligibleReasons(f *eligibleFacts) []wire.ControlEligibleReason {
 	if f.unreachable != "" {
 		add(wire.ControlIneligibilityNotReachable, "%s", f.unreachable)
 	}
-	if strings.HasPrefix(strings.ToLower(f.record.Platform), "macos") && (!f.singleUser || !f.allowSleep) {
-		words := "It is a Mac, and a Mac can sleep."
-		if f.singleUser {
-			words = "It is a Mac, and a Mac can sleep. Nothing reaches your agents while it does."
-		}
-		add(wire.ControlIneligibilityMacSleeps, "%s", words)
+	if strings.HasPrefix(strings.ToLower(f.record.Platform), "macos") && !f.allowSleep {
+		add(wire.ControlIneligibilityMacSleeps, "%s", "It is a Mac, and a Mac can sleep. Nothing reaches your agents while it does.")
 	}
 	if f.idleMinutes > 0 {
 		add(wire.ControlIneligibilityStopsWhenIdle, "It stops when it is idle (after %d min).", f.idleMinutes)
 	}
 	for _, words := range belowFloor(f) {
 		add(wire.ControlIneligibilityBelowFloor, "%s", words)
-	}
-	if !f.singleUser && f.record.HasRole(records.RoleAgents) {
-		add(wire.ControlIneligibilityBothRoles, "It runs agents. With more than one person, the control plane needs a machine that runs no agents: an agent there could read the control key.")
 	}
 	if olderThan(f.record.Version, f.planeVersion) {
 		add(wire.ControlIneligibilityOlderVersion, "It runs version %s, older than this control plane (%s). Update it first.", releaseVersion(f.record.Version), releaseVersion(f.planeVersion))
@@ -156,9 +148,6 @@ func (m *Methods) controlEligible(ctx context.Context, params json.RawMessage, f
 	request, err := require[wire.ControlEligibleRequest](params, "ControlEligibleRequest")
 	if err != nil {
 		return nil, err
-	}
-	if !m.s.isAdmin(m.callerPerson(from)) {
-		return nil, fail(notPermitted, "Only an admin can move the control plane.")
 	}
 	if m.s.cfg.Hosted {
 		return nil, fail(notPermitted, "A machine of yours can’t run a hosted control plane.")
@@ -244,7 +233,7 @@ func eligibleAnswer(f *eligibleFacts, reasons []wire.ControlEligibleReason) wire
 
 // eligibleFacts reads what control/eligible judges h by.
 func (s *Service) eligibleFacts(ctx context.Context, h records.MachineRecord, allowSleep bool) eligibleFacts { //nolint:gocritic // hugeParam: a closure or goroutine keeps its copy
-	f := eligibleFacts{record: h, singleUser: !s.isTeam(), allowSleep: allowSleep, planeVersion: s.cfg.Version}
+	f := eligibleFacts{record: h, allowSleep: allowSleep, planeVersion: s.cfg.Version}
 	f.storeRecords, f.storeBytes = s.metrics.storeSize()
 	if n, ok := s.capacityOf(h.ID); ok {
 		f.level = n.level

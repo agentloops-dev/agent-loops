@@ -179,11 +179,8 @@ type Service struct {
 	// said (control/eligible, #7313).
 	lookupMachine func(ctx context.Context, host string) ([]netip.Addr, error)
 	records       *records.Records
-	// When the audit last said that the people are at their limit (#7019).
-	peopleFullMu   sync.Mutex
-	peopleFullSaid time.Time
-	codes          *Codes
-	router         *Router
+	codes         *Codes
+	router        *Router
 	// localRuntimes and localAccounts are set by tests (#8247, #7952). Nil asks the
 	// person's online machines.
 	localRuntimes      func(person string) []string
@@ -258,7 +255,7 @@ type Service struct {
 	joins *joins
 	links *links
 	// Sign-in with Google, Apple and GitHub (#995), and the GitHub sign-ins waiting.
-	signIns *signIns
+	signIns         *signIns
 	signInApprovals *signInApprovals
 	// Each person's settings and secrets (#1760), and what each machine here was sent.
 	users     *usersettings.Book
@@ -347,7 +344,7 @@ func New(cfg Config) (*Service, error) { //nolint:gocritic // hugeParam: it chan
 	s.router.handler = s.methods
 	s.router.SetOwnership(s)
 	s.router.SetAgentsRunningGate(s.agentsRunningGate)
-	s.router.SetTeam(false, cfg.Version)
+	s.router.SetVersion(cfg.Version)
 	s.joins = newJoins(s)
 	s.links = newLinks(s)
 	s.signIns = newSignIns(s, cfg.SignIn)
@@ -573,7 +570,6 @@ func (s *Service) takeUpStore(ctx context.Context) error {
 	if err := s.resumeHandingIfMarked(ctx); err != nil {
 		return err
 	}
-	s.noteTeam()
 	return nil
 }
 
@@ -673,7 +669,6 @@ func (s *Service) takeUp(ctx context.Context) error {
 	if err := s.ensureControlMachine(ctx); err != nil {
 		s.log("the control plane's own machine record: " + err.Error())
 	}
-	s.warnBothRoles()
 	hosts := s.records.Hosts()
 	for i := range hosts {
 		h := &hosts[i]
@@ -787,7 +782,6 @@ func (s *Service) refresh() {
 	}
 	s.reconcile()
 	s.router.HoldToOwners()
-	s.noteTeam()
 	s.tellHostClients()
 }
 
@@ -842,13 +836,6 @@ func (s *Service) watchJoinFile() {
 			last = now
 		}
 	}
-}
-
-// hostClients is machine/clients: every paired window of the host's owner and its key,
-// which a host checks its local socket against (#1118). Only a Mac's window is on the
-// same machine as a host, and only its own person's reaches it there (FR-020).
-func (s *Service) hostClients(host string) wire.MachineClients {
-	return s.hostClientsFrom(host, s.macWindows())
 }
 
 // hostClientsFrom is hostClients from the windows macWindows read once for every host
@@ -1522,6 +1509,10 @@ func (s *Service) attachClient(conn *Conn, client *records.ClientRecord, auth *c
 		conn.CloseWith(ForgottenCloseCode, "forgotten")
 		return
 	}
+	if s.anotherPerson(s.PersonOf(client.ID)) {
+		conn.CloseWith(ForgottenCloseCode, "another person")
+		return
+	}
 	session := s.router.AttachClient(client, conn, auth.Capabilities)
 	// Forgotten while it joined (#1229): the forget's sweep of sessions may have come
 	// before this one was attached. It is closed as any forgotten client is. Its calls are
@@ -1811,6 +1802,11 @@ func (s *Service) hostArrived(host string, conn *Conn) {
 		conn.Close()
 		return
 	}
+	if s.anotherPerson(s.ownerOf(host)) {
+		s.log("host " + host + " is another person's, from before one person per control plane (#10657); closing it")
+		conn.Close()
+		return
+	}
 	s.router.AttachHost(host, conn)
 	s.renewHost(context.Background(), host)
 	// This copy holds the host now (T063): every peer reaches it through here.
@@ -1907,11 +1903,9 @@ func (s *Service) spendClientCode(ctx context.Context, id string, stored *stored
 	if err := s.records.ClientRoom(ctx, a.ID); err != nil {
 		return nil, err
 	}
-	if stored.Invite != nil && s.records.Person(personIDFor(id)) == nil {
-		if err := s.records.PersonRoom(); err != nil {
-			s.notePeopleFull(err, wire.AuditActor{User: "invite"}, "the invite of "+stored.Invite.Name)
-			return nil, err
-		}
+	// An older build's invite was for a second person (#10657): it pairs nobody.
+	if len(stored.Invite) > 0 {
+		return nil, fail(notPermitted, "Invites are gone: this control plane has one person. Pair with a code from one of your own clients.")
 	}
 	spender := a.ID
 	sp, err := s.codes.Spend(ctx, id, spent{PublicKey: a.PublicKey, Client: &spender})
@@ -1930,14 +1924,6 @@ func (s *Service) spendClientCode(ctx context.Context, id string, stored *stored
 	}
 	record := records.ClientRecord{ID: client, Name: name, Kind: a.Kind, PublicKey: a.PublicKey, Paired: records.Now(),
 		Owner: stored.Owner, Expires: s.newExpiry()}
-	// An invite's first client is a new person's (#994).
-	if stored.Invite != nil {
-		person, err := s.redeemInvite(ctx, id, *stored.Invite)
-		if err != nil {
-			return nil, err
-		}
-		record.Owner = &person
-	}
 	if err := s.methods.Admit(ctx, &record); err != nil {
 		return nil, err
 	}
@@ -1966,8 +1952,6 @@ func (s *Service) spendHostCode(ctx context.Context, id string, stored *storedCo
 		if err := s.refuseControlOnlyJoin(a.MachineID, a.PublicKey); err != nil {
 			return nil, err
 		}
-	} else if err := s.refuseBothRoles(a.MachineID, a.PublicKey); err != nil {
-		return nil, err
 	}
 	if stored.PendingSetup != "" {
 		if err := s.claimPendingJoin(ctx, stored.PendingSetup, id, a.PublicKey); err != nil {

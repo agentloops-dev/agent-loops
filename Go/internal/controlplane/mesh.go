@@ -815,9 +815,6 @@ func (s *Service) apply(e controlEvent) {
 		if json.Unmarshal([]byte(e.Subject), &c) == nil {
 			s.capacityChangedAdminsHere(&c)
 		}
-	case "peopleChanged":
-		// Another copy's invite or removal makes this one a team, or not (#1763).
-		s.noteTeam()
 	case "machineGroupEnvironmentChanged":
 		s.updateMachineGroupEnvironment(context.Background(), e.Subject)
 	case "clientPaired", "hostEnrolled", "hostMoved":

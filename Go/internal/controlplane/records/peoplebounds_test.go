@@ -3,76 +3,15 @@ package records
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 )
 
-// #7019: a new person over the people's limit is refused, and so is a longer name. A person
-// who is here changes role and is removed all the same, and a removal makes room.
-func TestPeopleRefuseAtTheirLimit(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	s := store.NewMemory()
-	r := New(s)
-	var full *PersonLimitError
-	n := 0
-	for ; n < 200; n++ {
-		p := Person{ID: fmt.Sprintf("p%03d", n), Name: strings.Repeat("n", 15<<10)}
-		if err := r.SavePerson(ctx, p); errors.As(err, &full) {
-			break
-		} else if err != nil {
-			t.Fatal(err)
-		}
-	}
-	if n == 200 || !full.Full {
-		t.Fatalf("no limit: %d %+v", n, full)
-	}
-	// Fill to the limit with an object nobody can read, which counts too.
-	if _, err := s.Put(ctx, PersonKey("filler"), make([]byte, PersonMostBytes), store.Absent); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.Load(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.PersonRoom(); !errors.As(err, &full) {
-		t.Fatalf("room for one more: %v", err)
-	}
-	change := func(id string, f func(*Person)) error {
-		return r.ChangePeople(ctx, func(all map[string]Person) ([]Person, error) {
-			p := all[id]
-			f(&p)
-			return []Person{p}, nil
-		})
-	}
-	longer := func(p *Person) { p.Name += "n" }
-	if err := change("p000", longer); !errors.As(err, &full) {
-		t.Fatalf("a longer name: %v", err)
-	}
-	for what, f := range map[string]func(*Person){
-		"a role": func(p *Person) { p.Role = RoleAdmin },
-	} {
-		if err := change("p000", f); err != nil {
-			t.Fatalf("%s: %v", what, err)
-		}
-	}
-	for _, id := range []string{"p001", "p002"} {
-		if err := change(id, func(p *Person) { *p = p.Tombstone(Now()) }); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := change("p000", longer); err != nil {
-		t.Fatalf("a removal made no room: %v", err)
-	}
-	if err := r.SavePerson(ctx, Person{ID: "new"}); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// A record over its largest is refused; one that is larger already, from before the limit,
-// opens, and its person's role still changes.
+// #7019: a record over its largest is refused; one that is larger already, from before the
+// limit, opens, and what the control plane notes on it still changes. It refuses only a
+// change that says more of the person.
 func TestAPersonRecordHasALargestSize(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -80,7 +19,7 @@ func TestAPersonRecordHasALargestSize(t *testing.T) {
 	r := New(s)
 	p := Person{ID: "big", Name: strings.Repeat("n", PersonMostBytes)}
 	var limit *PersonLimitError
-	if err := r.SavePerson(ctx, p); !errors.As(err, &limit) || limit.Full {
+	if err := r.SavePerson(ctx, p); !errors.As(err, &limit) {
 		t.Fatalf("a record over the largest: %v", err)
 	}
 	data, err := Encode(p)
@@ -93,9 +32,9 @@ func TestAPersonRecordHasALargestSize(t *testing.T) {
 	if err := r.Load(ctx); err != nil {
 		t.Fatal(err)
 	}
-	p.Role = RoleMember
+	p.Kind = KindPerson
 	if err := r.SavePerson(ctx, p); err != nil {
-		t.Fatalf("a role: %v", err)
+		t.Fatalf("a kind: %v", err)
 	}
 	p.SignIns = append(p.SignIns, SignIn{Provider: "google", Account: "b"})
 	if err := r.SavePerson(ctx, p); !errors.As(err, &limit) {

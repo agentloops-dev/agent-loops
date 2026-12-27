@@ -127,13 +127,11 @@ struct ProjectSettingsSheet: View {
     /// A Skills or Workflows file has edits not saved: the rail and Done ask first (#2745).
     @State private var unsaved = false
     @State private var leaving: UnsavedLeave?
-    /// The project, from the control plane: its name, owner and folders. Nil with none.
+    /// The project, from the control plane: its name and folders. Nil with none.
     @State private var project: DaemonAPI.Project?
     /// Whether the last `projects/list` answered (#9177): General says why the name is the
     /// folder's own when it did not.
     @State private var projectsRead = false
-    /// The owner's name, from `people/list`; nil when it could not be read.
-    @State private var owner: String?
     /// Why the last write in a pane failed (#9170), shown above the foot.
     @State private var writes = SettingsWriteNote()
 
@@ -249,9 +247,6 @@ struct ProjectSettingsSheet: View {
         await model.projectNames.load([id], from: control, force: force)
         projectsRead = model.projectNames.ids != nil
         project = model.projectNames.project(id)
-        let people = try? await control.call(DaemonAPI.Method.peopleList, DaemonAPI.Empty(),
-                                             returning: DaemonAPI.PeopleList.self).people
-        owner = project.flatMap { project in people?.first { $0.id == project.owner }?.name }
     }
 
     private func waiting(_ each: ProjectSettingsPane) -> Bool {
@@ -289,7 +284,7 @@ struct ProjectSettingsSheet: View {
                     switch chosen {
                     case .workAtOnce: ProjectWorkAtOncePane(summary: summary)
                     case .sessions: ProjectSessionsPane(summary: summary)
-                    default: ProjectGeneralPane(summary: summary, project: project, owner: owner,
+                    default: ProjectGeneralPane(summary: summary, project: project,
                                                 nameNote: FolderSettingsWords.nameNote(
                                                     named: project != nil, reachable: projectsRead),
                                                 reload: { await loadProject(force: true) })
@@ -378,7 +373,7 @@ private func writtenIn(_ summary: DaemonAPI.FolderSummary, model: AppModel) -> S
                                    on: model.hosts.label(summary.host))
 }
 
-/// The project itself: its name and owner, its folders on each machine, and what its merged
+/// The project itself: its name, its folders on each machine, and what its merged
 /// pull requests say (#2352).
 private struct ProjectGeneralPane: View {
     @Environment(AppModel.self) private var model
@@ -387,7 +382,6 @@ private struct ProjectGeneralPane: View {
     @Environment(\.dismiss) private var dismiss
     let summary: DaemonAPI.FolderSummary
     let project: DaemonAPI.Project?
-    let owner: String?
     /// Why the name is the folder's own (#9177); nil when the control plane named the project.
     let nameNote: String?
     /// Reads the project again, once a folder has left it.
@@ -448,9 +442,6 @@ private struct ProjectGeneralPane: View {
                             Text(nameNote).appText(.fine).foregroundStyle(.secondary)
                         }
                     }
-                }
-                if let owner {
-                    settingsRow("Owner") { Text(owner).textSelection(.enabled) }
                 }
                 settingsRow("Folders") { folders(makeLines()) }
                 // What a merged pull request says it cost (#2352); an older host has no such setting.

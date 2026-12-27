@@ -24,10 +24,6 @@ func (m *Methods) artifactPolicyMethod(ctx context.Context, method string, param
 		view, err := m.artifacts.Policy(ctx, request.Topic, deref(request.ID), int(deref(request.Number)))
 		return artifactPolicyWire(view, ""), artifactFailure(err)
 	case "artifacts/setPolicy":
-		if !m.s.isAdmin(person) {
-			m.s.auditTo(m.s.personActor(person), method, "Refused an artifact policy change", "artifacts")
-			return nil, fail(notPermitted, "Only an admin can change artifact policy.")
-		}
 		request, err := require[wire.ArtifactPolicySet](params, "ArtifactPolicySet")
 		if err != nil {
 			return nil, err
@@ -54,15 +50,10 @@ func (m *Methods) artifactPolicyMethod(ctx context.Context, method string, param
 }
 
 func (m *Methods) artifactPolicyAccess(topic, id, person string) error {
-	project := m.records.Project(topic)
-	if m.s.isAdmin(person) {
-		if id != "" || project != nil {
-			return nil
-		}
-	} else if project != nil && project.Owner == person {
+	if id != "" || m.records.Project(topic) != nil {
 		return nil
 	}
-	return fail(notPermitted, "Artifact policy is available to the project owner and admins.")
+	return fail(notPermitted, "This project is unavailable.")
 }
 
 func (m *Methods) setArtifactPolicy(ctx context.Context, request *wire.ArtifactPolicySet, person string) (any, error) {

@@ -198,8 +198,6 @@ func TestGitHubProjectForgeUsesRegisteredExecutorAcrossCopies(t *testing.T) {
 	}
 	grant.Target.Item = new("pr:12")
 	approve := wire.ConnectorActionGrantSet{Project: "project", ID: grant.ID, Grant: &grant}
-	_, err = front.s.setProjectActionGrant(t.Context(), "other", &approve)
-	checkCode("grant from another person", err, notInProject)
 	saved, err := front.s.setProjectActionGrant(t.Context(), admin, &approve)
 	if err != nil || saved.Revision != 1 || len(saved.Grants) != 1 {
 		t.Fatalf("save grant: %+v, %v", saved, err)

@@ -145,8 +145,13 @@ control/status
   "person": {
     "id": "<uuid>",
     "name": "Local owner",
-    "role": "admin",
-    "localOwner": true
+    "localOwner": true,
+    "signIns": [
+      {
+        "provider": "local",
+        "added": <date>
+      }
+    ]
   }
 }
 
@@ -446,8 +451,13 @@ control/status
   "person": {
     "id": "<uuid>",
     "name": "Local owner",
-    "role": "admin",
-    "localOwner": true
+    "localOwner": true,
+    "signIns": [
+      {
+        "provider": "local",
+        "added": <date>
+      }
+    ]
   }
 }
 

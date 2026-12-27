@@ -3,9 +3,9 @@ import AppKit
 import AuthenticationServices
 import SwiftUI
 
-/// Which of the three platform connectors a project's admin can set up here (#10483), as the web's
-/// Connectors page decides (`ConnectorSetup.tsx`): an admin, a folder in a project, a host and a
-/// control plane that both know the connector, and for GitHub a repository on GitHub.
+/// Which of the three platform connectors the person can set up here (#10483): a folder in a
+/// project, a host and a control plane that both know the connector, and for GitHub a
+/// repository on GitHub.
 struct PlatformConnectorsShown: Equatable {
     var github = false
     var slack = false
@@ -13,9 +13,9 @@ struct PlatformConnectorsShown: Equatable {
 
     var any: Bool { github || slack || whatsApp }
 
-    init(isAdmin: Bool, project: String?, repository: String?, forge: DaemonAPI.ConnectionProvider?,
+    init(project: String?, repository: String?, forge: DaemonAPI.ConnectionProvider?,
          hostHas: (String) -> Bool, planeHas: (String) -> Bool) {
-        guard isAdmin, project != nil else { return }
+        guard project != nil else { return }
         func both(_ capability: String) -> Bool { hostHas(capability) && planeHas(capability) }
         github = repository != nil && (forge == nil || forge == .github) && both(Capability.connectorsGithubPlatform1)
         slack = both(Capability.connectorsSlackPlatform1)

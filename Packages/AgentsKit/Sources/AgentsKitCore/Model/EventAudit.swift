@@ -72,7 +72,6 @@ public extension DaemonAPI {
         public var entries: [AuditEntry]
         public var days: Int
         public var more: Bool
-        public var admin: Bool
     }
 
     /// `audit/export`'s answer: JSON lines, oldest first.

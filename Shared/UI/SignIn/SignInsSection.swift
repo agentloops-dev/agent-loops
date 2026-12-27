@@ -12,7 +12,7 @@ struct SignInsSection: View {
     let control: DaemonClient?
     /// The control key this client trusts, which the nonce is bound to; nil when not paired.
     let controlKey: Data?
-    /// The people this client keeps, loaded once per change (#2055): this person's sign-ins.
+    /// Who this client belongs to, with their sign-ins, as `control/status` said (#10657).
     let people: PeopleState
 
     @State private var problem: String?
@@ -26,11 +26,11 @@ struct SignInsSection: View {
         var id: String { nonce }
     }
 
-    private var signIns: [DaemonAPI.SignIn]? { people.list?.people.first(where: \.isYou)?.signIns }
+    private var signIns: [DaemonAPI.SignIn]? { people.you?.signIns }
 
     var body: some View {
         Section {
-            if let problem = problem ?? people.listProblem {
+            if let problem {
                 Text(problem).appText(.supporting).tinted(.failure).fixedSize(horizontal: false, vertical: true)
             }
             ForEach(signIns ?? [], id: \.self) { signIn in
@@ -51,7 +51,6 @@ struct SignInsSection: View {
         } footer: {
             Text(SignInWords.signInsFoot).appText(.fine).foregroundStyle(.secondary)
         }
-        .task(id: control != nil) { await load() }
         .sheet(item: $adding) { adding in
             AddSignInSheet(adding: adding, add: { answer in await add(answer) })
         }
@@ -63,11 +62,6 @@ struct SignInsSection: View {
         } message: { _ in
             Text(SignInWords.removeMessage)
         }
-    }
-
-    private func load() async {
-        guard let control, people.list == nil else { return }
-        await people.loadList(control)
     }
 
     /// Asks for the providers and a fresh challenge, and makes the nonce from the control key
@@ -95,11 +89,11 @@ struct SignInsSection: View {
     private func add(_ answer: ControlSignIn.Answer) async -> String? {
         guard let control else { return "The control plane cannot be reached." }
         do {
-            // Told as control/peopleChanged: the list loads then.
             switch answer {
             case .token(let provider, let token):
                 _ = try await control.call(DaemonAPI.Method.signInAddToMe, DaemonAPI.SignInAdd(provider: provider, token: token))
             }
+            await people.loadYou(control)
             return nil
         } catch {
             return PeopleWords.refusal(error)
@@ -111,6 +105,7 @@ struct SignInsSection: View {
         do {
             _ = try await control.call(DaemonAPI.Method.signInRemoveFromMe,
                                        DaemonAPI.SignInRemove(provider: signIn.provider, account: account))
+            await people.loadYou(control)
             problem = nil
         } catch {
             problem = PeopleWords.refusal(error)

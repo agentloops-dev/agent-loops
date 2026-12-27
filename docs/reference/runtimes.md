@@ -169,7 +169,7 @@ customer-managed gateway that speaks a supported API. The old route cannot be re
 Customer AI credentials stay outside the control plane. A control plane that kept routes
 before #10658 still has their sealed records under `v1/org/routes/`; nothing reads them, and
 nothing on it can open them. Direct credentials are managed by the runtime or the
-customer gateway, under the member's account. Ordinary runtime sign-ins use their normal
+customer gateway, under the person's account. Ordinary runtime sign-ins use their normal
 trust store and require no relay certificate.
 
 Reports and token limits now use usage reported by the runtime. The provider-side

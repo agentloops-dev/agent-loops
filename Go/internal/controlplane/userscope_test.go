@@ -118,18 +118,18 @@ func notTakingHello(name string) controllink.MachineHello {
 	return hello
 }
 
-// #3397: a person's client seals each secret to their machines; the control plane, with no
+// #3397: the person's client seals each secret to their machines; the control plane, with no
 // keeper, keeps and sends the envelopes; a machine that joins later waits, and the
 // person's client seals it for that machine.
-func TestSettingsAndSecretsGoOnlyToTheirPersonsMachines(t *testing.T) {
+func TestSettingsAndSecretsGoToThePersonsMachines(t *testing.T) {
 	t.Parallel()
 	st := store.NewMemory()
 	p := startPlane(t, st, controllink.NewPrivateKey())
 	told := &deliveries{got: map[string][]wire.MachineUserSettings{}}
 	p.told = told.heard
-	_, alexWindow := p.client("Alex's Mac")
-	alex := &person{id: p.s.localOwner(), window: alexWindow}
-	sam := p.invite(alexWindow, "Sam", wire.UserRoleMember)
+	alexMember, alexWindow := p.client("Alex's Mac")
+	alex := &person{id: p.s.localOwner(), member: alexMember, window: alexWindow}
+	sam := alex
 	alexBox := p.machineSaying(alex, takingHello("MACHINE-20"))
 	samBox := p.machineSaying(sam, takingHello("MACHINE-21"))
 	older := p.machineSaying(sam, notTakingHello("MACHINE-22"))
@@ -145,17 +145,13 @@ func TestSettingsAndSecretsGoOnlyToTheirPersonsMachines(t *testing.T) {
 		return secretsOf(samBox, &u)["GITHUB_TOKEN"] == "ghp_sams-own-token" && u.Settings.McpServers != nil
 	}, "Sam's machine has the server and the token")
 
-	// Nobody else's machine gets them, nor one that does not take them.
-	if u, _ := told.last(alexBox.member.Host); len(u.Secrets) != 0 || u.Settings.McpServers != nil {
-		t.Fatalf("Alex's machine was told %+v", u)
-	}
+	// Each of the person's machines gets them, but not one that does not take them.
+	p.waitFor(func() bool {
+		u, _ := told.last(alexBox.member.Host)
+		return secretsOf(alexBox, &u)["GITHUB_TOKEN"] == "ghp_sams-own-token" && u.Settings.McpServers != nil
+	}, "the other machine has the server and the token")
 	if _, ok := told.last(older.member.Host); ok {
 		t.Fatal("a machine that does not take user settings was told them")
-	}
-	var alexSettings wire.UserSettings
-	must(t, json.Unmarshal(call(t, alexWindow, "", "user/settings", nil), &alexSettings))
-	if alexSettings.McpServers != nil {
-		t.Fatalf("%+v", alexSettings)
 	}
 
 	// A machine Sam starts the next day waits for the token, and Sam's client is asked to
@@ -184,8 +180,8 @@ func TestSettingsAndSecretsGoOnlyToTheirPersonsMachines(t *testing.T) {
 			t.Fatalf("a value went back to a client: %s", raw)
 		}
 		must(t, json.Unmarshal(raw, &names))
-		return len(names.Secrets) == 1 && len(names.Secrets[0].Machines) == 2 && len(names.Secrets[0].Waiting) == 0
-	}, "both of Sam's machines noted")
+		return len(names.Secrets) == 1 && len(names.Secrets[0].Machines) == 3 && len(names.Secrets[0].Waiting) == 0
+	}, "the three machines noted")
 
 	// SC-007: the store holds no readable secret.
 	listed, _ := st.List(t.Context(), "")
@@ -215,7 +211,7 @@ func TestSettingsAndSecretsGoOnlyToTheirPersonsMachines(t *testing.T) {
 		t.Fatalf("%+v", left)
 	}
 	must(t, json.Unmarshal(call(t, sam.window, "", "user/secretNames", nil), &names))
-	if row := names.Secrets[0]; len(row.Machines) != 1 || len(row.LeftOn) != 1 || string(row.LeftOn[0].Host) != next.member.Host {
+	if row := names.Secrets[0]; len(row.Machines) != 2 || len(row.LeftOn) != 1 || string(row.LeftOn[0].Host) != next.member.Host {
 		t.Fatalf("%+v", row)
 	}
 	count := func() int { told.mu.Lock(); defer told.mu.Unlock(); return len(told.got[next.member.Host]) }

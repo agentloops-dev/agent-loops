@@ -18,8 +18,6 @@ final class ControlSettingsModel {
     /// or no folder for their secrets, #3113); nil when it runs them.
     private(set) var providersOff: String?
     var providersHere: Bool { providersOff == nil }
-    /// Whether this window's person is an admin, who adds and changes providers (#1761).
-    var isAdmin: Bool { status?.person?.isAdmin ?? true }
     /// Servers added from a provider's workspace (Add as Host…), by name: linked to it once
     /// they join.
     private var linkOnJoin: [String: (provider: ProviderID, workspace: String, trust: String?)] = [:]

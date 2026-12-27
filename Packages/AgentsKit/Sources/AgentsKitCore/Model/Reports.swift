@@ -56,14 +56,12 @@ public extension DaemonAPI {
         }
     }
 
-    /// `reports/scopes`' answer (#1804): Me, and the organisation for an admin.
+    /// `reports/scopes`' answer (#1804): Me, every project and the organisation.
     struct ReportScopes: Codable, Sendable, Hashable {
         public var scopes: [ReportScopeOption]
-        public var admin: Bool
 
-        public init(scopes: [ReportScopeOption], admin: Bool) {
+        public init(scopes: [ReportScopeOption]) {
             self.scopes = scopes
-            self.admin = admin
         }
     }
 
@@ -375,17 +373,14 @@ public extension DaemonAPI {
     struct UsageReport: Codable, Sendable, Hashable {
         public var range: ReportRange
         public var rows: [ReportRow]
-        /// Whether the caller sees every person's machines.
-        public var admin: Bool
         /// The scope the rows are of (#1804).
         public var scope: ReportScope?
         public var spend: SpendBreakdown?
 
-        public init(range: ReportRange, rows: [ReportRow], admin: Bool, scope: ReportScope? = nil,
+        public init(range: ReportRange, rows: [ReportRow], scope: ReportScope? = nil,
                     spend: SpendBreakdown? = nil) {
             self.range = range
             self.rows = rows
-            self.admin = admin
             self.scope = scope
             self.spend = spend
         }

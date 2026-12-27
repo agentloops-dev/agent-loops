@@ -161,8 +161,6 @@ type Hooks struct {
 	// provider's image ID and the catalog's, or why there is none (no_image, incompatible,
 	// image_unavailable, not_supported). chosen is the catalog ID the person chose, or "".
 	TestedImage func(person, provider, region, chosen string) (image, catalog, reason string)
-	// IsAdmin says a user is an admin (#1761). Nil: everyone is.
-	IsAdmin func(user string) bool
 	// ProjectFolders is the absolute paths of each machine's folders in a project, by
 	// machine id, as the machines joined them (#3277). Nil: no machine has any.
 	ProjectFolders func(project string) map[string][]string
@@ -995,9 +993,6 @@ func (p *Providers) answerLink(params json.RawMessage, caller Caller) (any, erro
 		// A guided AWS EC2 instance (#9951): reserved for one machine, and read again first.
 		return p.awsLinkMachine(request, &r, caller)
 	}
-	if !p.mayLink(caller.Person, string(request.Provider), request.Workspace) {
-		return nil, invalid("There is no such workspace.")
-	}
 	return p.link(request)
 }
 
@@ -1770,36 +1765,6 @@ func (p *Providers) connection(id string) (Provider, error) {
 }
 
 // MARK: Links
-
-// mayLink says the person may link the workspace to a machine: an admin, any; a member,
-// only one they are shown, on none of the machines or on one of their own.
-func (p *Providers) mayLink(person, provider, workspace string) bool {
-	if p.isAdmin(person) || p.hooks.OwnerOf == nil {
-		return true
-	}
-	hs := p.records.Hosts()
-	for i := range hs {
-		h := &hs[i]
-		if link := LinkOf(h); link != nil && link.Provider == provider && link.Workspace == workspace &&
-			p.hooks.OwnerOf(h.ID) != person {
-			return false
-		}
-	}
-	ss := p.SummariesFor(person)
-	for i := range ss {
-		s := &ss[i]
-		if string(s.ID) != provider {
-			continue
-		}
-		for i := range s.Workspaces {
-			w := &s.Workspaces[i]
-			if w.ID == workspace {
-				return true
-			}
-		}
-	}
-	return false
-}
 
 func (p *Providers) link(request MachineLink) (any, error) {
 	return p.linkKeying(request, true)

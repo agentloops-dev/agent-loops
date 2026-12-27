@@ -1,15 +1,23 @@
 import Foundation
 
-/// The control plane's people, open to a member as much as an admin (#2951): for the
-/// servers' Team section, and Settings ▸ Account's GitHub, GitLab, Linear, Jira, Forgejo
+/// The control plane's person (#2951, #10657): for the servers' Team section, and Settings ▸
+/// Account's GitHub, GitLab, Linear, Jira, Forgejo
 /// (#3836), Bitbucket and Azure DevOps (#3853) login fields.
 public extension DaemonAPI {
-    /// One person or bot on this control plane, in `people/forViews`: narrower than
-    /// `PersonRow`, with no role, clients or machines.
+    /// One person on this control plane, in `people/forViews`, with their forge logins.
     struct TeamPerson: Codable, Sendable, Hashable, Identifiable {
+        public enum Kind: String, Codable, Sendable, Hashable {
+            case person
+
+            /// A kind a later build added, or a bot an older store kept, reads as `person`.
+            public init(from decoder: any Decoder) throws {
+                self = Kind(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .person
+            }
+        }
+
         public var id: String
         public var name: String
-        public var kind: PersonRow.Kind
+        public var kind: Kind
         public var githubLogin: String?
         public var gitlabLogin: String?
         public var linearLogin: String?
@@ -23,7 +31,7 @@ public extension DaemonAPI {
         public var azureDevOpsLogin: String?
         public var you: Bool?
 
-        public init(id: String, name: String, kind: PersonRow.Kind = .person, githubLogin: String? = nil,
+        public init(id: String, name: String, kind: Kind = .person, githubLogin: String? = nil,
                     gitlabLogin: String? = nil, linearLogin: String? = nil, jiraLogin: String? = nil,
                     forgejoLogin: String? = nil, bitbucketLogin: String? = nil, azureDevOpsLogin: String? = nil,
                     you: Bool? = nil) {

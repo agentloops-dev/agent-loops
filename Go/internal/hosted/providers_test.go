@@ -248,7 +248,7 @@ func signInToTheCopyWith(t *testing.T, u *signUps, provider, subject string, acc
 	owner := *c.service.Records().Settings().Owner
 	p := c.service.Records().Person(owner)
 	u.s.done(c)
-	if p == nil || !p.IsAdmin() || !p.HasSignIn(provider, subject) {
+	if p == nil || !p.HasSignIn(provider, subject) {
 		t.Fatalf("%s: the first person is %+v", provider, p)
 	}
 	if provider == signin.GitHub {

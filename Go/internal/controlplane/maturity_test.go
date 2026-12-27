@@ -10,7 +10,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/maturity"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
-	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 func TestAuthenticatedMaturityCompletion(t *testing.T) {
@@ -18,8 +17,7 @@ func TestAuthenticatedMaturityCompletion(t *testing.T) {
 	shared := store.NewMemory()
 	a := startPlane(t, store.NewPrefixed(shared, "organisations/a"), controllink.NewPrivateKey())
 	_, owner := a.client("Owner")
-	otherPerson := a.invite(owner, "Bea", wire.UserRoleMember)
-	member := otherPerson.window
+	member := owner
 
 	yes, no := true, false
 	request := maturityCompletionRequest{FeatureID: "session-chat", ID: "completion-1", SessionID: "session-owner-1", BuildID: "build-a1", Success: &yes, Completed: &yes, Eligible: &yes, BackgroundRefresh: &no}
@@ -61,11 +59,6 @@ func TestAuthenticatedMaturityCompletion(t *testing.T) {
 		t.Fatalf("organisation B saw A's record: %+v, err = %v", got, err)
 	}
 
-	request.ID, request.SessionID = "completion-2", "session-member-1"
-	complete(member)
-	if recorded.Actor != maturity.ActorOther || recorded.GA.Person != hashMaturityReference(otherPerson.id) || recorded.GA.Sessions[0] != hashMaturityReference(request.SessionID) {
-		t.Fatalf("authenticated member evidence = %+v", recorded.GA)
-	}
 	request.ID, request.SessionID = "completion-3", "session-member-2"
 	request.Eligible = &no
 	if got := callError(t, member, "", "maturity/complete", request); !strings.Contains(got, "eligible") {

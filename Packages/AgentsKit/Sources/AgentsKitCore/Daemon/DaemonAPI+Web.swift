@@ -692,13 +692,6 @@ public extension DaemonAPI {
                 Row(Method.userSetSecret, params: UserSecretSet.self, result: Empty.self, kind: .controlRequest),
                 Row(Method.userRemoveSecret, params: UserSecretRequest.self, result: Empty.self, kind: .controlRequest),
                 Row(Method.userSecretNames, params: Empty.self, result: UserSecretNames.self, kind: .controlRequest),
-                // People and the machines that belong to them (#994): Settings ▸ People.
-                Row(Method.peopleList, params: Empty.self, result: PeopleList.self, kind: .controlRequest),
-                Row(Method.peopleInvite, params: PersonInvite.self, result: PersonInvited.self, kind: .controlRequest),
-                Row(Method.peopleSetRole, params: PersonRoleRequest.self, result: Empty.self, kind: .controlRequest),
-                Row(Method.peopleRemove, params: PersonRequest.self, result: Empty.self, kind: .controlRequest),
-                Row(Method.peopleRemovePreview, params: PersonRequest.self, result: PersonRemovePreview.self,
-                    kind: .controlRequest),
                 // The control plane's people (#2951): the github, gitlab and linear servers' Team
                 // section, and Settings ▸ Account's GitHub, GitLab and Linear login fields.
                 Row(Method.peopleForViews, params: Empty.self, result: PeopleForViews.self, kind: .controlRequest),
@@ -837,8 +830,6 @@ public extension DaemonAPI {
                 Row(Notification.controlProjectsChanged, params: ProjectsChanged.self, result: Empty.self,
                     kind: .controlNotification),
                 Row(Notification.controlLineageChanged, params: LineageChanged.self, result: Empty.self,
-                    kind: .controlNotification),
-                Row(Notification.controlPeopleChanged, params: PeopleChanged.self, result: Empty.self,
                     kind: .controlNotification),
                 Row(Notification.controlUserSettingsChanged, params: UserSettingsChanged.self, result: Empty.self,
                     kind: .controlNotification),

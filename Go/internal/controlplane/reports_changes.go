@@ -99,7 +99,7 @@ func (s *Service) changesReport(ctx context.Context, q wire.ReportChangesQuery, 
 		}
 		limit = int(*q.Limit)
 	}
-	scope, keep, err := s.reportScope(ctx, q.Scope, user, s.isAdmin(user))
+	scope, keep, err := s.reportScope(ctx, q.Scope, user)
 	if err != nil {
 		return wire.ReportChanges{}, err
 	}

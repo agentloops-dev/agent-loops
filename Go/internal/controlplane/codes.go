@@ -42,8 +42,10 @@ type storedCode struct {
 	Purpose string `json:"purpose"`
 	// The person whose client or machine uses it (#994); none is the local owner.
 	Owner *string `json:"owner,omitempty"`
-	// An invite (#994): the client that uses it is a new person's first.
-	Invite *invite `json:"invite,omitempty"`
+	// Invite is an invite code an older build made (#994), for a second person: invites are
+	// removed (#10657), so such a code pairs nobody (not as the owner either). An invite
+	// lasted 7 days.
+	Invite json.RawMessage `json:"invite,omitempty"`
 	// The workspace an install made a host code for (#3871): the host that joins with it is
 	// linked to it, whatever name the host joins with.
 	Workspace *codeWorkspace `json:"workspace,omitempty"`
@@ -87,13 +89,6 @@ func codeGroupMemberOf(ctx context.Context) *codeGroupMember {
 		return &m
 	}
 	return nil
-}
-
-// invite is who an invite code makes: their name and role, and the admin who asked.
-type invite struct {
-	Name string `json:"name"`
-	Role string `json:"role"`
-	By   string `json:"by"`
 }
 
 // spent is ControlCodes.Spent: who spent a code, and as what (#212), so the same join
@@ -142,14 +137,6 @@ func (c *Codes) Issue(ctx context.Context, host bool, lifetime time.Duration) (*
 	return shown, err
 }
 
-// Invite makes an invite code (#994): a client code whose first client is a new person's.
-func (c *Codes) Invite(ctx context.Context, in invite, lifetime time.Duration) (*wire.ControlCodeShown, error) {
-	shown, _, err := c.issue(context.WithValue(ctx, inviteKey{}, in), false, lifetime, c.URL)
-	return shown, err
-}
-
-type inviteKey struct{}
-
 // issue makes a code that carries url, and says its id: a server behind a bastion dials
 // its end of a reverse tunnel (#435).
 func (c *Codes) issue(ctx context.Context, host bool, lifetime time.Duration, url string) (*wire.ControlCodeShown, string, error) {
@@ -157,9 +144,6 @@ func (c *Codes) issue(ctx context.Context, host bool, lifetime time.Duration, ur
 	id, secret := controllink.MakeCodeSecret(private)
 	expires := records.At(time.Now().Add(lifetime))
 	stored := storedCode{Purpose: "client", Owner: codeOwnerOf(ctx), Expires: expires}
-	if in, ok := ctx.Value(inviteKey{}).(invite); ok && !host {
-		stored.Invite, stored.Owner = &in, nil
-	}
 	if host {
 		stored.Purpose = "host"
 		stored.Workspace = codeWorkspaceOf(ctx)

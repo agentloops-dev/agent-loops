@@ -21,9 +21,6 @@ func (m *Methods) connectAnotherMethod(method string, params json.RawMessage, fr
 		if err != nil {
 			return nil, err
 		}
-		if !m.s.isAdmin(person) {
-			return nil, fail(notPermitted, "Only an admin can connect this Mac to another control plane.")
-		}
 		// Only a control plane that Agents on a Mac started reads its host's join file.
 		if m.s.cfg.HostJoinFile == "" {
 			return nil, fail(notSupported, "This control plane isn’t run by Dragon Rider on a Mac, so there is nothing here to connect.")

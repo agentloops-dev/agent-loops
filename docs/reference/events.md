@@ -437,8 +437,8 @@ Mac's own control plane.
   and `topic`; `next` is where the next page back starts (`before`). It reads at most 2,000
   envelopes per call, so a narrow filter can answer with few events and a `next`.
 - **`events/log` (#10379)** is what the Events page reads. It merges two logs, newest first by
-  time, in one page: the project event log (`v1/project-events/`; the projects the person owns,
-  or every project for an admin; the connector events, with the connection's provider and the
+  time, in one page: the project event log (`v1/project-events/`; every project of the control plane;
+  the connector events, with the connection's provider and the
   project as the topic) and the old bus log's envelopes that the 90-day sweep has not aged
   out. Each entry from the old bus log is marked `older`, and the web page says "old log" on
   its row. Nothing is dropped: an envelope in `v1/bus/` shows until the sweep deletes it. It
@@ -791,21 +791,16 @@ It is read only.
   (`machine/secretOps`, `held`; #4158). The control plane keeps both in memory only and puts
   them on the person's own rows (`user/secretNames`: `hint`, `lastOp`, `created`,
   `backedUp`). The store never has a hint.
-- **How long**: 90 days by default. An admin picks 30, 60 or 90 days in the pane
+- **How long**: 90 days by default. The person picks 30, 60 or 90 days in the pane
   (`control/setAuditDays`, 1 to 90; for a longer copy, export it with `audit/export`); the menu marks the time set now. The control
   plane's hourly sweep deletes older entries, by day. It also keeps at most 1,000,000 entries,
   and deletes the oldest over that, even when they are newer than the days set (#6755). A shorter time asks first, with how
   many days (and, when every entry is loaded, how many entries) it deletes, and the sweep
   keeps the older days for one more day: choose the longer time again in that day and
   nothing is lost (#2067).
-- **Whose** (an admin only): Everyone, or one person's entries (`audit/list` with `user`).
 - **Export** saves the entries shown as CSV or as JSON lines (`audit/export`, at most
-  50,000). On the Mac and the Remote, **Export…** is a menu with the two; the web page has
-  **Export CSV** and **Export JSON lines**. Console ▸ Audit on the web page is the same pane
-  (#2087).
-- **Who sees what**: an admin sees every entry and a member sees only their own. Until
-  people (#994) are built, a control plane has one person, the local owner. That person is
-  the admin, and every client belongs to them.
+  50,000). On the Mac and the Remote, **Export…** is a menu with the two.
+- **Who sees what**: a control plane has one person (#10657), and they see every entry.
 
 Entries are stored in the control plane's store under `v1/events/<day>/`, one file each of at
 most 16 KiB: a longer text in an entry is cut.

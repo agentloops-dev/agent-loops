@@ -147,16 +147,12 @@ type Router struct {
 	// there is no audit.
 	// Who owns each client and machine (#994); nil lets every client reach every host.
 	owners Ownership
-	// Whether the control plane has more than one person (#1763, R14), the version a build
-	// from before the team tier is told to update to, and the list each host last said:
-	// on a team, a client or host without the team capability is refused.
-	team             bool
-	version          string
-	hostCapabilities map[string][]string
-	actorOf          func(Caller) *wire.AuditActor
-	audited          func(from Caller, host, method string, params json.RawMessage)
-	log              func(string)
-	generation       int64
+	// The version a client too old for this control plane is told to update to (#1748).
+	version    string
+	actorOf    func(Caller) *wire.AuditActor
+	audited    func(from Caller, host, method string, params json.RawMessage)
+	log        func(string)
+	generation int64
 	// Each client key's rates (#2150), and their refusals' log lines.
 	rates    *clientRates
 	refusals *refusalLog
@@ -1699,13 +1695,6 @@ func (r *Router) refusedForHostLocked(s *clientSession, sessionID, host string, 
 		r.writeLocked(sessionID, s.wrap(host, replyError(m.ID, fail(noSuchHost, "No machine is called %s.", host))))
 		r.noteLocked(s.caller, host, m, "refused")
 		return true
-	}
-	// A host from before the team tier, on a team, would act for every person (R14).
-	if list, known := r.hostCapabilities[host]; known {
-		if refusal := hostRefusal(list, r.version, r.team); refusal != nil {
-			r.writeLocked(sessionID, s.wrap(host, replyError(m.ID, refusal)))
-			return true
-		}
 	}
 	// At the plan's limit on agents running at once, starting one more is refused;
 	// nothing running is stopped (#2243).

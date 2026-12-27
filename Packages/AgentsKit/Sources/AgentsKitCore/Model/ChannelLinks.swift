@@ -30,8 +30,8 @@ public extension DaemonAPI {
     }
 
     /// A channel identity waiting to be linked: `links/requests` and
-    /// `control/linkRequested`. `forUser` is the person asked; nil when it goes to the
-    /// admins, who send it on.
+    /// `control/linkRequested`. `forUser` is the person asked; nil when it names nobody, and
+    /// the one person decides it (#10657).
     struct ChannelLinkRequest: Codable, Sendable, Hashable, Identifiable {
         public var request: String
         public var channel: String
@@ -63,24 +63,17 @@ public extension DaemonAPI {
         public var id: String { request }
     }
 
-    /// `links/approve`, `links/deny`. An admin approving a request that names no person
-    /// names one in `forUser`, and the request goes to them.
+    /// `links/approve`, `links/deny`. Approving a request that names nobody links it to the
+    /// one person (#10657).
     struct ChannelLinkDecide: Codable, Sendable, Hashable {
         public var request: String
-        public var forUser: String?
 
-        private enum CodingKeys: String, CodingKey {
-            case request
-            case forUser = "for"
-        }
-
-        public init(request: String, forUser: String? = nil) {
+        public init(request: String) {
             self.request = request
-            self.forUser = forUser
         }
     }
 
-    /// `control/linkDecided`: a request ended, or went to another person, so its card goes.
+    /// `control/linkDecided`: a request ended, so its card goes.
     struct ChannelLinkDecided: Codable, Sendable, Hashable {
         public var request: String
         public var result: String
@@ -180,13 +173,9 @@ public enum ChannelLinkWords {
         return "\(Self.channel(channel)) user \(shown)"
     }
 
-    /// The card's question: "Link Slack user @sam to you?"; for an admin with a request that
-    /// names nobody, "Slack user @sam is not linked to anyone."
+    /// The card's question: "Link Slack user @sam to you?"
     public static func ask(_ request: DaemonAPI.ChannelLinkRequest) -> String {
         let who = who(channel: request.channel, identity: request.identity, name: request.name)
-        guard request.forUser != nil else {
-            return "\(who.prefix(1).uppercased() + who.dropFirst()) is not linked to anyone."
-        }
         return "Link \(who) to you?"
     }
 
@@ -203,9 +192,7 @@ public enum ChannelLinkWords {
 
     /// Under the buttons: what they do.
     public static func explanation(_ request: DaemonAPI.ChannelLinkRequest) -> String {
-        request.forUser == nil
-            ? "Send asks that person to approve it. Only they can link it to themselves."
-            : "Approve lets its messages start work as you. Deny ignores it for a day."
+        "Approve lets its messages start work as you. Deny ignores it for a day."
     }
 
     /// A link's line in Control plane ▸ Channels: "Slack user @sam".

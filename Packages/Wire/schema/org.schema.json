@@ -506,23 +506,18 @@
         },
         "more": {
           "type": "boolean"
-        },
-        "admin": {
-          "type": "boolean",
-          "description": "Whether the caller sees every person's entries."
         }
       },
       "required": [
         "entries",
         "days",
-        "more",
-        "admin"
+        "more"
       ],
       "additionalProperties": false
     },
     "AuditQuery": {
       "type": "object",
-      "description": "audit/list and audit/export (#996): a time range and, for an admin, one person. A member sees only their own entries, whatever `user` says.",
+      "description": "audit/list and audit/export (#996): a time range and, if wanted, one person's entries.",
       "properties": {
         "since": {
           "$ref": "core.schema.json#/definitions/WireDate"
@@ -1166,7 +1161,7 @@
     },
     "ControlPerson": {
       "type": "object",
-      "description": "Who a client belongs to (#994): its person, their role, and whether they are the local owner.",
+      "description": "Who a client belongs to (#994): the control plane's one person (#10657), and whether they are the local owner.",
       "properties": {
         "id": {
           "type": "string"
@@ -1174,17 +1169,20 @@
         "name": {
           "type": "string"
         },
-        "role": {
-          "$ref": "#/definitions/UserRole"
-        },
         "localOwner": {
           "type": "boolean"
+        },
+        "signIns": {
+          "type": "array",
+          "description": "How this person signs in (#995): control/status lists them for Settings ▸ Sign-in (#10657).",
+          "items": {
+            "$ref": "#/definitions/SignIn"
+          }
         }
       },
       "required": [
         "id",
-        "name",
-        "role"
+        "name"
       ],
       "additionalProperties": false
     },
@@ -3294,26 +3292,6 @@
       ],
       "additionalProperties": false
     },
-    "PersonClient": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "$ref": "core.schema.json#/definitions/UUID"
-        },
-        "name": {
-          "type": "string"
-        },
-        "kind": {
-          "$ref": "machines.schema.json#/definitions/ClientKind"
-        }
-      },
-      "required": [
-        "id",
-        "name",
-        "kind"
-      ],
-      "additionalProperties": false
-    },
     "PersonEndRequest": {
       "type": "object",
       "properties": {
@@ -3326,48 +3304,6 @@
       },
       "required": [
         "name"
-      ],
-      "additionalProperties": false
-    },
-    "PersonInvite": {
-      "type": "object",
-      "description": "people/invite (#994): the new person's name and role.",
-      "properties": {
-        "name": {
-          "type": "string"
-        },
-        "role": {
-          "$ref": "#/definitions/UserRole"
-        }
-      },
-      "required": [
-        "name",
-        "role"
-      ],
-      "additionalProperties": false
-    },
-    "PersonInvited": {
-      "type": "object",
-      "description": "people/invite: the invite code to send, for one use within 7 days. Its first client pairs as the new person.",
-      "properties": {
-        "text": {
-          "type": "string"
-        },
-        "expires": {
-          "$ref": "core.schema.json#/definitions/WireDate"
-        },
-        "name": {
-          "type": "string"
-        },
-        "role": {
-          "$ref": "#/definitions/UserRole"
-        }
-      },
-      "required": [
-        "text",
-        "expires",
-        "name",
-        "role"
       ],
       "additionalProperties": false
     },
@@ -3392,53 +3328,6 @@
       ],
       "additionalProperties": false
     },
-    "PersonMachine": {
-      "type": "object",
-      "description": "A machine in People: its name, its state and nothing inside it (FR-019).",
-      "properties": {
-        "id": {
-          "$ref": "machines.schema.json#/definitions/MachineRef"
-        },
-        "name": {
-          "type": "string"
-        },
-        "state": {
-          "type": "string"
-        },
-        "platform": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "name",
-        "state"
-      ],
-      "additionalProperties": false
-    },
-    "PersonRemovePreview": {
-      "type": "object",
-      "description": "people/removePreview (FR-029, #1763): what Remove would take, for the admin to confirm. Started machines are stopped and deleted through their providers, each with the work on it that is not pushed; registered machines leave the control plane.",
-      "properties": {
-        "startedMachines": {
-          "type": "array",
-          "items": {
-            "$ref": "machines.schema.json#/definitions/StartedMachinePreview"
-          }
-        },
-        "registeredMachines": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/PersonMachine"
-          }
-        }
-      },
-      "required": [
-        "startedMachines",
-        "registeredMachines"
-      ],
-      "additionalProperties": false
-    },
     "PersonRemoveRequest": {
       "type": "object",
       "properties": {
@@ -3452,91 +3341,6 @@
       "required": [
         "name",
         "agentID"
-      ],
-      "additionalProperties": false
-    },
-    "PersonRequest": {
-      "type": "object",
-      "description": "people/remove (#994): the user.",
-      "properties": {
-        "user": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "user"
-      ],
-      "additionalProperties": false
-    },
-    "PersonRoleRequest": {
-      "type": "object",
-      "description": "people/setRole (#994). Refused when it would leave no admin.",
-      "properties": {
-        "user": {
-          "type": "string"
-        },
-        "role": {
-          "$ref": "#/definitions/UserRole"
-        }
-      },
-      "required": [
-        "user",
-        "role"
-      ],
-      "additionalProperties": false
-    },
-    "PersonRow": {
-      "type": "object",
-      "description": "people/list (#994): a user, with their clients and machines.",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "kind": {
-          "type": "string",
-          "enum": [
-            "person"
-          ]
-        },
-        "role": {
-          "$ref": "#/definitions/UserRole"
-        },
-        "localOwner": {
-          "type": "boolean"
-        },
-        "you": {
-          "type": "boolean"
-        },
-        "signIns": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/SignIn"
-          }
-        },
-        "clients": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/PersonClient"
-          }
-        },
-        "machines": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/PersonMachine"
-          }
-        }
-      },
-      "required": [
-        "id",
-        "name",
-        "kind",
-        "role",
-        "signIns",
-        "clients",
-        "machines"
       ],
       "additionalProperties": false
     },
@@ -4927,19 +4731,13 @@
     },
     "SignInConfigure": {
       "type": "object",
-      "description": "signIn/configure (#995, admins): turn a provider on or off, and set Google's allowed Workspace domains or GitHub's allowed organisations. What is left out stays as it was.",
+      "description": "signIn/configure (#995): turn a provider on or off, and set GitHub's allowed organisations. What is left out stays as it was.",
       "properties": {
         "provider": {
           "type": "string"
         },
         "on": {
           "type": "boolean"
-        },
-        "domains": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
         },
         "organisations": {
           "type": "array",
@@ -5040,7 +4838,7 @@
     },
     "SignInProviders": {
       "type": "object",
-      "description": "signIn/providers, signIn/configure (#995): the providers. `challenge` (base64url) is what a client's nonce is made from on this connection: the hello's nonce on an `s:` connection, or a fresh one used once on a paired client's. The client makes the nonce itself, from the control key it trusts and the challenge (R2), so a token cannot be passed on to another control plane (FR-008, FR-011). `domains` (Google Workspace) and `organisations` (GitHub) are for admins only (FR-006).",
+      "description": "signIn/providers, signIn/configure (#995): the providers. `challenge` (base64url) is what a client's nonce is made from on this connection: the hello's nonce on an `s:` connection, or a fresh one used once on a paired client's. The client makes the nonce itself, from the control key it trusts and the challenge (R2), so a token cannot be passed on to another control plane (FR-008, FR-011). `organisations` are GitHub's allowed organisations.",
       "properties": {
         "providers": {
           "type": "array",
@@ -5050,12 +4848,6 @@
         },
         "challenge": {
           "type": "string"
-        },
-        "domains": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
         },
         "organisations": {
           "type": "array",
@@ -5310,14 +5102,6 @@
         "part"
       ],
       "additionalProperties": false
-    },
-    "UserRole": {
-      "type": "string",
-      "description": "A user's role (#994, spec 736 FR-001): an admin manages people; a member sees only their own.",
-      "enum": [
-        "admin",
-        "member"
-      ]
     },
     "UserSealedSecret": {
       "type": "object",

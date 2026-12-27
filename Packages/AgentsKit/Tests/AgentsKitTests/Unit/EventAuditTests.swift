@@ -8,11 +8,11 @@ struct EventAuditTests {
         let line = #"""
         {"entries":[{"id":"2026-10-20/1760961600000-ab12cd34","at":782654400,"action":"Stopped an agent","method":"agents/stop",
         "host":"box12345","target":"A1","actor":{"user":"owner","userName":"Local owner",
-        "client":"0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0","clientName":"MacBook Pro"}}],"days":90,"more":false,"admin":true}
+        "client":"0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0","clientName":"MacBook Pro"}}],"days":90,"more":false}
         """#
         let list = try JSONDecoder().decode(DaemonAPI.AuditList.self, from: Data(line.utf8))
         let entry = try #require(list.entries.first)
-        #expect(list.admin && list.days == 90 && !list.more)
+        #expect(list.days == 90 && !list.more)
         #expect(entry.host == MachineRef(rawValue: "box12345"))
         #expect(AuditWords.who(entry.actor) == "Local owner · MacBook Pro")
         #expect(AuditWords.place(entry) { _ in "box" } == "on box")
@@ -57,7 +57,7 @@ struct EventAuditTests {
         func entry(_ id: String, _ days: Double) -> DaemonAPI.AuditEntry {
             .init(id: id, at: now.addingTimeInterval(-days * 86_400), action: "", method: "m", actor: .init(user: "u"))
         }
-        var list = DaemonAPI.AuditList(entries: [entry("a", 1), entry("b", 40), entry("c", 200)], days: 365, more: false, admin: true)
+        var list = DaemonAPI.AuditList(entries: [entry("a", 1), entry("b", 40), entry("c", 200)], days: 365, more: false)
         #expect(AuditWords.older(list, than: 30, now: now) == 2)
         #expect(AuditWords.older(list, than: 180, now: now) == 1)
         list.more = true

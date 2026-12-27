@@ -38,7 +38,7 @@ page.
 
 The list groups Reports' pages by the question each answers (spec #5276, option A): **Cost**
 (Cost, with the tabs Spend, Tokens and Time, #6884), **Output** (Outcomes, Delivery), **Plan** (Forecast, Estimates), **Use**
-(Adoption, Runtimes, Workflows) and **Saved** (Saved Views); Audit is under Records, for admins.
+(Adoption, Runtimes, Workflows) and **Saved** (Saved Views); Audit is under Records.
 Usage and Multiplier are no longer pages: in the Me lens, Spend, Time and Outcomes end with **On
 your machines**, the charts of the pane each repeats (Spend on Spend, Tokens on Tokens, Time on Time, the
 Multiplier and Velocity on Outcomes). Features is Status ▸ Features: it is about the product and
@@ -51,7 +51,7 @@ Reports is one of the control plane's three apps on the web page, beside Workspa
 Console (#1804). Its page **Spend** is the Reports pane with a scope:
 
 - **Me:** your own machines, as the Cost page's Reports pane on all three clients.
-- **The organisation:** everyone, for an admin only.
+- **The organisation:** every machine of the control plane, also a removed one (#10657).
 
 There is no group lens (#5278): Reports adds up Me and the organisation only. A saved view of a
 group opens as Me and says so.
@@ -240,14 +240,15 @@ machines' copies of one node add up, as each banked its own turns.
 - **The cost on links** (#2350): one file for each machine, `v1/lineage/<host>.json`. A
   node sent replaces that machine's copy of it. It keeps 90 days after a node's last
   change, at most 5,000 nodes. The sweep deletes the file of a removed machine.
-- **The person is the machine's owner** (#994). Each machine belongs to one user. A row of
-  a machine that was removed has no person. Only an admin sees it.
+- **The person is the machine's owner** (#994). Each machine belongs to the control plane's
+  one person (#10657). A row of a machine that was removed has no person. The organisation
+  scope shows it.
 
 ## Who sees what
 
-- **The Cost page's Reports pane** shows your own machines, also for an admin, and says
-  "Your machines" (#2071).
-- **Reports ▸ Spend** on the web page names its scope: your machines or everyone's. Only an admin sees everyone's.
+- **The Cost page's Reports pane** shows your own machines, and says "Your machines" (#2071).
+- **Reports ▸ Spend** names its scope: your machines or the organisation's. Both are yours
+  (#10657).
 
 ## Methods
 
