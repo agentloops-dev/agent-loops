@@ -108,35 +108,6 @@ func TestSCIMTokensAgeOut(t *testing.T) {
 	}
 }
 
-// #6767: a live read token stays, however old; one revoked 90 days ago goes, and the count
-// holds.
-func TestReadTokensAgeOut(t *testing.T) {
-	t.Parallel()
-	st := store.NewMemory()
-	p := startPlane(t, st, controllink.NewPrivateKey())
-	now := time.Now()
-	put := func(hash string, revoked time.Duration) {
-		r := readTokenRecord{ID: hash, SHA256: hash, Made: wire.OrgRouteStamp{At: wire.DateOf(now.Add(-400 * ageDay))}}
-		if revoked > 0 {
-			r.Revoked = &wire.OrgRouteStamp{At: wire.DateOf(now.Add(-revoked))}
-		}
-		keepJSON(t, st, readTokenKey(hash), r)
-	}
-	put("live", 0)
-	put("revoked-now", ageDay)
-	put("revoked-old", 91*ageDay)
-	must(t, p.s.readAPI.sweep(t.Context(), now))
-	keptKeys(t, st, map[string]bool{readTokenKey("live"): true, readTokenKey("revoked-now"): true, readTokenKey("revoked-old"): false})
-	for n := range mostReadTokens + 5 {
-		put(fmt.Sprintf("more-%02d", n), time.Hour)
-	}
-	must(t, p.s.readAPI.sweep(t.Context(), now))
-	if keys, _ := st.List(t.Context(), readTokensPrefix); len(keys) != mostReadTokens {
-		t.Fatalf("%d tokens", len(keys))
-	}
-	keptKeys(t, st, map[string]bool{readTokenKey("live"): true})
-}
-
 // #6764: an approval in force has no age and a record over its largest size is refused; a
 // request nobody answered goes at 90 days.
 func TestGovernanceAgesOutRequestsAndNotApprovals(t *testing.T) {

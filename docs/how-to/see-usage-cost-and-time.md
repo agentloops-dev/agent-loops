@@ -9,7 +9,7 @@ description: Open the Cost report's Spend, Tokens and Time tabs, read their char
 Dragon Rider keeps a record of what your agents cost, the tokens they used, and where their
 time went. The **Cost** report shows it in three tabs: **Spend**, **Tokens** and **Time**. Use them to
 see which days and which runtimes cost the most, and how long agents wait for you.
-They only show figures. To set a limit, see [Limit what agents spend](limit-spending.md).
+They only show figures.
 
 ## Open the report
 
@@ -19,9 +19,7 @@ They only show figures. To set a limit, see [Limit what agents spend](limit-spen
   **On your machines**.
 - **iPhone and iPad:** open **Reports ▸ Cost** for the spend breakdown.
 
-Hover over the **Cost** row on the Mac to see today's cost and tokens, and what is left of
-a daily limit. Near a daily limit, the row's icon turns red. This tells you to look
-before the limit stops new work.
+Hover over the **Cost** row on the Mac to see today's cost and tokens.
 
 ## Read the charts
 
@@ -121,7 +119,6 @@ at the foot of the **Cost** page.
 
 ## See also
 
-- [Limit what agents spend](limit-spending.md)
 - [Keep going when a runtime runs out](keep-going-when-a-runtime-runs-out.md)
 - [Reports](../reference/reports.md)
 - [Runtimes](../reference/runtimes.md)

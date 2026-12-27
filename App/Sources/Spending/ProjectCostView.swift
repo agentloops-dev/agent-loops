@@ -211,7 +211,7 @@ struct ProjectCostView: View {
 
     private func spend(_ cost: ProjectCost) -> some View {
         VStack(alignment: .leading, spacing: Paper.Space.l) {
-            tiles(cost.spendTiles(project: project.name, allProjects: allProjects))
+            tiles(cost.spendTiles(project: project.name))
             card {
                 VStack(alignment: .leading, spacing: Paper.Space.s) {
                     BarChart(cost.spendSeries(narrow: narrow), format: cost.moneyWords)
@@ -226,9 +226,7 @@ struct ProjectCostView: View {
 
     private func tokens(_ cost: ProjectCost) -> some View {
         VStack(alignment: .leading, spacing: Paper.Space.l) {
-            tiles(cost.tokenTiles(project: project.name, allProjects: model.costState.flatMap {
-                ProjectCost.allProjectsTokenWords(tokensToday: $0.tokensToday, dailyTokens: $0.limits.dailyTokens)
-            }))
+            tiles(cost.tokenTiles(project: project.name))
             card {
                 VStack(alignment: .leading, spacing: Paper.Space.s) {
                     StackedBarChart(cost.tokenSeries(narrow: narrow))
@@ -243,12 +241,5 @@ struct ProjectCostView: View {
             tiles(cost.timeTiles())
             card { StackedBarChart(cost.timeSeries(narrow: narrow), colours: TimeKind.allCases.map(\.style)) }
         }
-    }
-
-    /// The daily limit for every project (#8588): words, never a meter here. The Reports page draws
-    /// the limit's card above the page (#10016), so the words point nowhere.
-    private var allProjects: String? {
-        guard let state = model.costState else { return nil }
-        return ProjectCost.allProjectsWords(today: state.today, daily: state.limits.daily, onStatus: false)
     }
 }

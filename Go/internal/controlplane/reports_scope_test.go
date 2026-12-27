@@ -51,24 +51,13 @@ func TestReportScopes(t *testing.T) {
 	if e := callError(t, admin, "", "reports/usage", wire.ReportQuery{Range: wire.ReportRangeWeek, Scope: &wire.ReportScope{Kind: "group"}}); !strings.Contains(e, "me, org or project") {
 		t.Fatal(e)
 	}
-	if e := callError(t, bea.window, "", "reports/setPolicy", wire.ReportPolicy{}); !strings.Contains(e, "Only an admin") {
-		t.Fatal(e)
-	}
-	if r := week(bea.window, nil); len(r.Rows) != 1 || r.Rows[0].PersonName != "Bea" || r.BudgetUSD != nil {
+	if r := week(bea.window, nil); len(r.Rows) != 1 || r.Rows[0].PersonName != "Bea" {
 		t.Fatalf("%+v", r)
 	}
 
-	// The admin sets the organisation's budget; a budget of any other key is left out.
-	var policy wire.ReportPolicy
-	must(t, json.Unmarshal(call(t, admin, "", "reports/setPolicy", wire.ReportPolicy{BudgetsUSD: map[string]float64{"org": 400, "old-group": 5}}), &policy))
-	if policy.BudgetsUSD["org"] != 400 || len(policy.BudgetsUSD) != 1 {
-		t.Fatalf("%+v", policy)
-	}
-
-	// The organisation: everyone, with the budget and the month's spend beside it (#2057).
+	// The organisation: everyone (#2057).
 	r := week(admin, org)
-	if len(r.Rows) != 2 || r.Scope.Kind != wire.ReportScopeKindOrg || r.BudgetUSD == nil || *r.BudgetUSD != 400 ||
-		r.MonthSpentUSD == nil || *r.MonthSpentUSD != 4 {
+	if len(r.Rows) != 2 || r.Scope.Kind != wire.ReportScopeKindOrg {
 		t.Fatalf("%+v", r)
 	}
 	var csv wire.ReportExport

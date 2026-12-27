@@ -1,24 +1,6 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The project in view and its budget notice.
-struct ProjectRows: View {
-    @Environment(RemoteModel.self) private var model
-    let folder: FolderKey
-
-    var body: some View {
-        if let summary = model.work.folder(folder), let budget = model.costState?.budgetNotice(project: summary.project) {
-            Section {
-                Label(budget.line, icon: "dollarsign.circle")
-                    .appText(.supporting)
-                    .tinted(budget.state == "reached" ? .failure : .warning)
-                    .accessibilityHint(budget.words)
-            }
-            .paperListRow()
-        }
-    }
-}
-
 struct RemoteStartProjectPill: View {
     @Environment(RemoteModel.self) private var model
     let folder: FolderKey

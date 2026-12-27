@@ -893,33 +893,6 @@
       ],
       "additionalProperties": false
     },
-    "OTLPExport": {
-      "type": "object",
-      "description": "The OTLP exporter of the report figures (#2019, #1804 decision 4), set on agents-control by OTEL_EXPORTER_OTLP_ENDPOINT, as this copy runs it: where it sends, the last send and the last failure.",
-      "properties": {
-        "endpoint": {
-          "type": "string"
-        },
-        "every": {
-          "type": "integer",
-          "description": "Seconds between sends."
-        },
-        "lastSent": {
-          "$ref": "#/definitions/WireDate"
-        },
-        "lastFailure": {
-          "type": "string"
-        },
-        "failedAt": {
-          "$ref": "#/definitions/WireDate"
-        }
-      },
-      "required": [
-        "endpoint",
-        "every"
-      ],
-      "additionalProperties": false
-    },
     "PassThroughName": {
       "type": "object",
       "description": "One name in the person's own pass-through list (#998, FR-011a), as runtime-environment.json has it.",
@@ -1179,28 +1152,6 @@
       ],
       "additionalProperties": false
     },
-    "SetCeilingRequest": {
-      "type": "object",
-      "properties": {
-        "project": {
-          "type": "string",
-          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
-        },
-        "agentID": {
-          "$ref": "#/definitions/UUID"
-        },
-        "ceiling": {
-          "$ref": "reports.schema.json#/definitions/Cost"
-        },
-        "tokenCeiling": {
-          "type": "integer"
-        }
-      },
-      "required": [
-        "agentID"
-      ],
-      "additionalProperties": false
-    },
     "SetHelperLimitsRequest": {
       "type": "object",
       "properties": {
@@ -1240,44 +1191,6 @@
         "agentID",
         "levels"
       ],
-      "additionalProperties": false
-    },
-    "SetLimitsRequest": {
-      "type": "object",
-      "properties": {
-        "perAgent": {
-          "anyOf": [
-            {
-              "$ref": "reports.schema.json#/definitions/Cost"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "daily": {
-          "anyOf": [
-            {
-              "$ref": "reports.schema.json#/definitions/Cost"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "perAgentTokens": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "dailyTokens": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        }
-      },
       "additionalProperties": false
     },
     "StoreNotes": {

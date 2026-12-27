@@ -51,7 +51,7 @@ public struct GuardedChange: Codable, Hashable, Sendable, Identifiable {
 
     /// A waiting policy change's rules and words, as the machine says them.
     public struct Policy: Codable, Hashable, Sendable {
-        /// The rules the change makes looser, by name (`permissionMode`, `budgets.daily`).
+        /// The rules the change makes looser, by name (`permissionMode`, `sandbox`).
         public var looser: [String]
         /// "Permission mode: Ask → Bypass Permissions", or why the file is not a valid policy.
         public var words: String

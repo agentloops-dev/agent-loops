@@ -85,18 +85,11 @@ struct ProjectCostTests {
         #expect(last.values == [2.4, 0.5, 0.1, 0.5])
     }
 
-    @Test func theTilesSayTheProjectAndPointToStatusForTheLimit() {
-        let words = ProjectCost.allProjectsWords(today: ["USD": 34], daily: Cost(amount: 40, currency: "USD"))
-        #expect(words == "all projects: $34 of the $40 daily limit, on Status")
-        #expect(ProjectCost.allProjectsWords(today: [:], daily: nil) == nil)
-        // Under the limit's card in the main window (#10016), they point nowhere.
-        #expect(ProjectCost.allProjectsWords(today: ["USD": 34], daily: Cost(amount: 40, currency: "USD"), onStatus: false)
-            == "all projects: $34 of the $40 daily limit")
-        let tiles = cost.spendTiles(project: "shop", allProjects: words)
+    @Test func theTilesSayTheProject() {
+        let tiles = cost.spendTiles(project: "shop")
         #expect(tiles.map(\.key) == ["Last 7 days", "Daily average", "Today in shop", "All time"])
         #expect(tiles.map(\.value) == ["$20", "$3", "$20", "$220"])
-        #expect(tiles.map(\.detail).contains(words))
-        let tokens = cost.tokenTiles(project: "shop", allProjects: nil)
+        let tokens = cost.tokenTiles(project: "shop")
         #expect(tokens.map(\.key) == ["Last 7 days", "Daily average", "Cache reads", "Today in shop"])
         #expect(tokens.map(\.detail).contains("not drawn · 69 % of all tokens read"))
         #expect(cost.unpricedWords == "At least this much: 1 turn ran on a runtime that reported no price.")
@@ -104,7 +97,7 @@ struct ProjectCostTests {
 
     @Test func theChartsRuleIsTheTilesAverage() throws {
         // The tile and the rule say one figure (#9500), with all bars or the last 14.
-        let spend = cost.spendTiles(project: "shop", allProjects: nil)
+        let spend = cost.spendTiles(project: "shop")
         try #require(spend.count > 1)
         let tile = spend[1].value
         #expect(cost.spendSeries(narrow: false).ruleWords(cost.moneyWords) == "Average \(tile)")

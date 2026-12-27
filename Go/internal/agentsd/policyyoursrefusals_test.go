@@ -28,9 +28,7 @@ func setYourRules(t testing.TB, d *Daemon, rules wire.PolicyRules) { //nolint:go
 }
 
 // refusedByYou fails the test unless err carries a PolicyRefusal naming rule and layer.kind
-// "you": a policyRefused error for most places, and costlimits.go's own day/agent-limit
-// codes for the turn and day budgets, which carry the same PolicyRefusal shape in Data
-// (research table: the person's own budgets are not routed through policyRefused today).
+// "you": a policyRefused error, with the PolicyRefusal in Data.
 func refusedByYou(t testing.TB, err error, rule string) {
 	t.Helper()
 	e, ok := err.(*Error)
@@ -193,35 +191,6 @@ func TestYourLayerStopsAConnectorAddedByHand(t *testing.T) {
 	d.SettingsDir = t.TempDir()
 	setYourRules(t, d, wire.PolicyRules{Marketplaces: &wire.PolicyMarketplaces{CustomServers: "refuse"}})
 	refusedByYou(t, d.customServerRefusal(), "marketplaces.customServers")
-}
-
-// TestYourLayerStopsTheDayBudget and TestYourLayerStopsTheAgentBudget: your layer's budgets
-// rule (FR-002) refuses a start once the day's, or an agent's, budget is reached (the turn
-// and day budgets).
-func TestYourLayerStopsTheDayBudget(t *testing.T) {
-	t.Parallel()
-
-	fakeRuntimes(t)
-	d, c := start(t, t.TempDir())
-	d.SettingsDir = t.TempDir()
-	dir := t.TempDir()
-	a := seeded(t, d, dir, nil)
-	setYourRules(t, d, wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{Daily: new(wire.Cost{Amount: 1, Currency: "USD"})}})
-	d.bankSessionCost(a.ID, wire.Cost{Amount: 2, Currency: "USD"})
-	e := c.callError(t, 1, "agents/start", startParams(dir, "claude", nil))
-	refusedByYou(t, e, "budgets.daily")
-}
-
-func TestYourLayerStopsTheAgentBudget(t *testing.T) {
-	t.Parallel()
-
-	fakeRuntimes(t)
-	d, c := start(t, t.TempDir())
-	d.SettingsDir = t.TempDir()
-	dir := t.TempDir()
-	setYourRules(t, d, wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{PerAgent: new(wire.Cost{Amount: 0, Currency: "USD"})}})
-	e := c.callError(t, 1, "agents/start", startParams(dir, "claude", nil))
-	refusedByYou(t, e, "budgets.perAgent")
 }
 
 // TestYourLayerSetsTheNoticeLimit: your layer's noticeLimits rule (FR-002, moved from

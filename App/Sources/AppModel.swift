@@ -142,7 +142,6 @@ final class AppModel {
     var costState: DaemonAPI.CostState? { work.costState }
     /// Every resource an agent can lease and who holds it (036).
     var leases: DaemonAPI.LeaseSnapshot? { work.leases }
-    var costLimits: CostLimits { work.costState?.limits ?? CostLimits() }
     /// How long archived agents are kept (051). Nil until the daemon has said.
     var retentionState: DaemonAPI.RetentionState? { work.retentionState }
     var runtimeAllowances: RuntimeAllowances? { work.runtimeAllowances }
@@ -1189,11 +1188,6 @@ final class AppModel {
             if self?.showInMainWindow(.machine(.mac)) == true { return }
             self?.machinePage = .mac
         }
-        notifier.openBudget = { [weak self] target in
-            // Over the main window (#8735).
-            self?.showInMainWindow(nil)
-            PolicyStopAsks.shared.openBudget = target
-        }
         notifier.banner = { [weak self] need, token in self?.projectBanner(for: need, token: token) }
         notifier.answer = { [weak self] token, quick, typed in await self?.answerFromBanner(token, quick, typed: typed) }
         #if DEBUG
@@ -1223,9 +1217,6 @@ final class AppModel {
     @ObservationIgnored private var controlHosts: [MachineRef: DaemonClient] = [:]
     /// The control plane's own connection, as the watch made it: for Start on a strip (#691).
     @ObservationIgnored var controlRequests: DaemonClient?
-    /// The organisation's cost centres, for the Charge to pill (#8970): nil before they are
-    /// read, with no control plane, or for a person who is not an admin.
-    var costCentres: DaemonAPI.CostCentres?
     /// The names of the projects the sidebar groups (#3278).
     let projectNames = ProjectNames()
     /// The connections that ended, which turn the Connectors rows red (#3407).
@@ -2793,24 +2784,6 @@ final class AppModel {
     private(set) var serverCosts: [MachineRef: DaemonAPI.CostState] = [:]
     /// Each server's disk alarms, kept beside the Mac's own (#263), for its page and row (#3626).
     private(set) var serverDisks: [MachineRef: DiskState] = [:]
-
-    /// Let one agent that has reached the per-agent limit carry on.
-    ///
-    /// Raises that agent's own ceiling by the app-wide limit again — a concrete,
-    /// bounded allowance rather than removing the cap, so an agent let go on once is
-    /// still stopped eventually. Applies to that agent alone, and does not resume it.
-    /// Money or tokens, whichever it reached (#838). Does not resume it — continuing
-    /// is the reader's second, deliberate act.
-    func letThisAgentGoOn(_ agent: Agent) async {
-        var changed: Agent?
-        await attempt {
-            changed = try await self.client(forAgent: agent.id).call(
-                DaemonAPI.Method.agentsSetCeiling, agent.goOnRequest(under: self.costLimits),
-                returning: Agent.self)
-        }
-        guard let changed else { return }
-        work.upsert(changed)
-    }
 
     func refreshFolders() async {
         do {

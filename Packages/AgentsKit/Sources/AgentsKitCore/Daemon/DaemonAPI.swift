@@ -224,9 +224,6 @@ public enum DaemonAPI {
         /// Undo These Changes (#3437): a turn's files back as they were before it.
         public static let changesUndoTurn = "changes/undoTurn"
         public static let agentsSetOption = "agents/setOption"
-        /// Letting one agent carry on past the per-agent limit, or giving it a
-        /// tighter ceiling of its own. The reader's call, never an agent's.
-        public static let agentsSetCeiling = "agents/setCeiling"
         /// A window asking the daemon to write what the person typed on a live page
         /// (022). The daemon writes rather than the window, so that it knows the
         /// person did — that is what lets it tell the agent on its next turn.
@@ -1820,12 +1817,9 @@ public enum DaemonAPI {
 
     // MARK: Cost
 
-    /// The whole truth about money, as it stands. Carried by `cost/changed` and
-    /// returned by `cost/state` and `cost/setLimits`, so a caller sees the result
-    /// rather than assuming it.
+    /// What today has cost, as it stands. Carried by `cost/changed` and returned by
+    /// `cost/state`.
     public struct CostState: Codable, Sendable, Hashable {
-        /// What the reader has set.
-        public var limits: CostLimits
         /// What this local day has cost, per currency. Empty until something is
         /// spent, so a view shows nothing rather than a zero.
         public var today: [String: Decimal]
@@ -1833,142 +1827,29 @@ public enum DaemonAPI {
         ///
         /// The only signal a window should use to notice a rollover. A window must
         /// never consult its own clock: it may be in a different time zone from the
-        /// daemon's, and the daemon's is the one the limit uses.
+        /// daemon's.
         public var day: String
         /// The day's ledger could not be read and was set aside in this run (#171), so
-        /// `today` may be short; said beside the limits. Nil when it read.
+        /// `today` may be short. Nil when it read.
         public var note: String?
-        /// The tokens this local day has used, as a token limit counts them (#838).
-        /// Zero from a daemon that predates it.
+        /// The tokens this local day has used (#838). Zero from a daemon that predates it.
         public var tokensToday: Int
-        /// The organisation's budgets for this person today, with any raise (#998, FR-016).
-        /// Each limit in force is the lower of this and `limits`. Nil with no budget.
-        public var organisation: CostLimits?
-        /// Set when the organisation's budgets cap this person's own limits, or this person
-        /// is at a budget today (#998).
-        public var setBy: PolicySetBy?
-        /// The budgets at a warning or reached that cover this person's work (#5523), as the
-        /// control plane last said. Empty with none, or from a host before it.
-        public var budgets: [BudgetNotice]
 
-        public init(limits: CostLimits, today: [String: Decimal], day: String, note: String? = nil,
-                    tokensToday: Int = 0, organisation: CostLimits? = nil, setBy: PolicySetBy? = nil,
-                    budgets: [BudgetNotice] = []) {
-            self.limits = limits
+        public init(today: [String: Decimal], day: String, note: String? = nil, tokensToday: Int = 0) {
             self.today = today
             self.day = day
             self.note = note
             self.tokensToday = tokensToday
-            self.organisation = organisation
-            self.setBy = setBy
-            self.budgets = budgets
         }
 
-        enum CodingKeys: String, CodingKey { case limits, today, day, note, tokensToday, organisation, setBy, budgets }
+        enum CodingKeys: String, CodingKey { case today, day, note, tokensToday }
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
-            limits = try c.decode(CostLimits.self, forKey: .limits)
             today = try c.decode([String: Decimal].self, forKey: .today)
             day = try c.decode(String.self, forKey: .day)
             note = try c.decodeIfPresent(String.self, forKey: .note)
             tokensToday = try c.decodeIfPresent(Int.self, forKey: .tokensToday) ?? 0
-            organisation = try c.decodeIfPresent(CostLimits.self, forKey: .organisation)
-            setBy = try c.decodeIfPresent(PolicySetBy.self, forKey: .setBy)
-            budgets = try c.decodeIfPresent([BudgetNotice].self, forKey: .budgets) ?? []
-        }
-
-        /// The Stop budget that refuses a new turn in a session of `project` (#5523), nil
-        /// when none does. `project` is nil for a folder in no project.
-        public func budgetStopping(project: String?) -> BudgetNotice? {
-            budgets.first { $0.isStopped && $0.covers(project: project) }
-        }
-
-        /// The budget New Session names for `project` (#5523): one that stops it first, then the
-        /// most used. Nil when none covers it.
-        public func budgetNotice(project: String?) -> BudgetNotice? {
-            budgets.filter { $0.covers(project: project) }
-                .max { ($0.isStopped ? 1 : 0, $0.percent) < ($1.isStopped ? 1 : 0, $1.percent) }
-        }
-
-        /// Derived here rather than sent, so there is one place the rule lives.
-        public var dayLimitReached: Bool { limits.isDayLimitReached(spentToday: today, tokensToday: tokensToday) }
-        public var dayHeadroom: Decimal? { limits.dailyHeadroom(against: today) }
-        /// What is left of the day's token limit (#838). `nil` with no token limit.
-        public var dayTokenHeadroom: Int? { limits.dailyTokenHeadroom(against: tokensToday) }
-
-        /// Close enough to be worth saying before it arrives, on the app's existing
-        /// threshold for a nearly full context rather than a second number.
-        public var dayIsCloseToFull: Bool { daySpendIsCloseToFull || dayTokensAreCloseToFull }
-
-        /// Close to the day's money limit: Cost's row warns on this (#956).
-        public var daySpendIsCloseToFull: Bool {
-            guard let daily = limits.daily, daily.amount > 0 else { return false }
-            let spent = today[daily.currency] ?? 0
-            return (spent / daily.amount) >= Decimal(Usage.closeToFull)
-        }
-
-        /// Close to the day's token limit: Tokens' row warns on this (#956).
-        public var dayTokensAreCloseToFull: Bool {
-            guard let dailyTokens = limits.dailyTokens, dailyTokens > 0 else { return false }
-            return Double(tokensToday) / Double(dailyTokens) >= Usage.closeToFull
-        }
-    }
-
-    /// A budget at a warning or reached (#5523): the control plane's words for its notice, the
-    /// short line New Session shows, and what it covers of this person's turns.
-    public struct BudgetNotice: Codable, Sendable, Hashable {
-        public var budget: String
-        /// `warning` or `reached`.
-        public var state: String
-        public var percent: Int
-        public var words: String
-        public var line: String
-        public var until: Date
-        public var stopped: Bool?
-        public var holder: String?
-        public var all: Bool?
-        public var projects: [String]?
-        public var noProject: Bool?
-
-        public init(budget: String, state: String, percent: Int, words: String, line: String, until: Date,
-                    stopped: Bool? = nil, holder: String? = nil, all: Bool? = nil, projects: [String]? = nil,
-                    noProject: Bool? = nil) {
-            self.budget = budget
-            self.state = state
-            self.percent = percent
-            self.words = words
-            self.line = line
-            self.until = until
-            self.stopped = stopped
-            self.holder = holder
-            self.all = all
-            self.projects = projects
-            self.noProject = noProject
-        }
-
-        /// A Stop budget that is reached: no new turn of what it covers starts.
-        public var isStopped: Bool { stopped == true }
-
-        /// Whether it covers a session of `project`; nil is a folder in no project.
-        public func covers(project: String?) -> Bool {
-            if all == true { return true }
-            guard let project, !project.isEmpty else { return noProject == true }
-            return projects?.contains(project) == true
-        }
-    }
-
-    /// One agent's own ceiling. Null means "no ceiling of its own": the app-wide
-    /// per-agent limit applies again.
-    public struct SetCeilingRequest: Codable, Sendable {
-        public var agentID: UUID
-        public var ceiling: Cost?
-        /// Its own token ceiling (#838). Null is none of its own, as `ceiling` is.
-        public var tokenCeiling: Int?
-        public init(agentID: UUID, ceiling: Cost?, tokenCeiling: Int? = nil) {
-            self.agentID = agentID
-            self.ceiling = ceiling
-            self.tokenCeiling = tokenCeiling
         }
     }
 

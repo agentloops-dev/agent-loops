@@ -69,16 +69,6 @@ struct PolicyRuleRow: View {
             countStepper
         case .count(let numbers, _):
             menu(countChoices(numbers)) { PolicyLayersWords.count(row.rule, $0.intValue ?? 0) }
-        case .money:
-            PolicyAmountField(value: yours.flatMap { PolicyLayersWords.amountWords($0) } ?? "", prefix: "$",
-                              editable: editable, empty: yourValue.map(PolicyLayersWords.sameAsYours)) { text in
-                if let value = PolicyLayersWords.moneyValue(text) { set(value) }
-            }
-        case .tokens:
-            PolicyAmountField(value: yours?.intValue.map { "\($0)" } ?? "", prefix: nil, editable: editable,
-                              empty: yourValue.map(PolicyLayersWords.sameAsYours)) { text in
-                if let value = PolicyLayersWords.tokensValue(text) { set(value) }
-            }
         case .toggle where isFolder:
             // A folder's switch can also be left to yours, so it is a menu.
             menu([.bool(true), .bool(false)]) { $0.boolValue == false ? "Off" : "On" }
@@ -185,34 +175,3 @@ struct PolicyRuleRow: View {
     }
 }
 
-/// A money or token limit: typed, set on Return; empty is no limit, which is never a zero.
-private struct PolicyAmountField: View {
-    let value: String
-    let prefix: String?
-    let editable: Bool
-    /// What an empty field says: "No limit", or a folder's "Same as yours".
-    var empty: String? = nil
-    let save: (String) -> Void
-
-    @State private var text = ""
-
-    var body: some View {
-        HStack(spacing: 4) {
-            if let prefix { Text(prefix).foregroundStyle(.secondary) }
-            TextField("Limit", text: $text, prompt: Text(empty ?? "No limit"))
-                .labelsHidden()
-                .multilineTextAlignment(.trailing)
-                .monospacedDigit()
-                .frame(width: empty == nil ? 110 : 180)
-                #if os(iOS)
-                // Digits with a Return key, which sets the limit (#3344).
-                .keyboardType(.numbersAndPunctuation)
-                .submitLabel(.done)
-                #endif
-                .onSubmit { save(text) }
-                .disabled(!editable)
-        }
-        .onAppear { text = value }
-        .onChange(of: value) { text = value }
-    }
-}

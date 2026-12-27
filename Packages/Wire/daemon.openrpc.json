@@ -230,10 +230,6 @@
         "code": -32095,
         "message": "couldNotSave"
       },
-      "dayLimitReached": {
-        "code": -32018,
-        "message": "dayLimitReached"
-      },
       "deleteRefused": {
         "code": -32051,
         "message": "deleteRefused"

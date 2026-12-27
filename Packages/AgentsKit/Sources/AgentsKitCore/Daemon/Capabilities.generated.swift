@@ -209,7 +209,6 @@ public enum Capability {
     public static let personal1 = "personal/1"
     public static let pins1 = "pins/1"
     public static let plugins1 = "plugins/1"
-    public static let policyAsk1 = "policy.ask/1"
     public static let policy1 = "policy/1"
     public static let pools1 = "pools/1"
     public static let preferences1 = "preferences/1"
@@ -256,15 +255,10 @@ public enum Capability {
     public static let providersProjects1 = "providers.projects/1"
     public static let providers1 = "providers/1"
     public static let providers2 = "providers/2"
-    public static let readapi1 = "readapi/1"
     public static let reportsChanges1 = "reports.changes/1"
-    public static let reportsCostCentres1 = "reports.cost-centres/1"
     public static let reportsNodes2 = "reports.nodes/2"
-    public static let reportsOutput1 = "reports.output/1"
     public static let reportsProblem1 = "reports.problem/1"
     public static let reportsScope1 = "reports.scope/1"
-    public static let reportsScope2 = "reports.scope/2"
-    public static let reportsStatement1 = "reports.statement/1"
     public static let reportsValue2 = "reports.value/2"
     public static let reportsViews1 = "reports.views/1"
     public static let reportsViews2 = "reports.views/2"
@@ -360,7 +354,6 @@ public enum Capability {
         "agents/resuming": "agents/1",
         "agents/said": "agents.said/1",
         "agents/sendNow": "agents/1",
-        "agents/setCeiling": "agents/1",
         "agents/setClientPermission": "auto/1",
         "agents/setLevels": "auto/1",
         "agents/setOption": "agents/1",
@@ -432,7 +425,6 @@ public enum Capability {
         "connectors/setup": "connectors.setup/1",
         "connectors/setup/skip": "connectors.setup/1",
         "control/receive": "control.receive/1",
-        "cost/setLimits": "cost/1",
         "cost/state": "cost/1",
         "cycletime/history": "cycletime/1",
         "daemon/lockFingerprint": "host.lock-pins/1",
@@ -1022,12 +1014,8 @@ public enum Capability {
         "people/removeRequests": "org-identity/1",
         "people/setForgeLogins": "people/1",
         "people/setRole": "people/1",
-        "policy/askForMore": "policy.ask/1",
         "policy/get": "policy/1",
         "policy/mine": "policy/1",
-        "policy/raise": "policy/1",
-        "policy/refuseMore": "policy.ask/1",
-        "policy/requests": "policy.ask/1",
         "policy/set": "policy/1",
         "policy/stopAll": "policy/1",
         "pool/claim": "pools/1",
@@ -1076,23 +1064,14 @@ public enum Capability {
         "providers/setGroup": "groups/1",
         "providers/stage": "providers.coder/1",
         "providers/update": "providers/1",
-        "readApi/list": "readapi/1",
-        "readApi/make": "readapi/1",
-        "readApi/revoke": "readapi/1",
         "reports/changes": "reports.changes/1",
-        "reports/costCentres": "reports.cost-centres/1",
         "reports/deleteView": "reports.views/1",
         "reports/export": "reports/2",
         "reports/featuresAll": "machines.all/1",
         "reports/nodes": "reports.nodes/2",
-        "reports/output": "reports.output/1",
-        "reports/policy": "reports.scope/1",
         "reports/saveView": "reports.views/2",
         "reports/scopes": "reports.scope/1",
         "reports/sendStoreSizes": "stores.client-sizes/1",
-        "reports/setCostCentres": "reports.cost-centres/1",
-        "reports/setPolicy": "reports.scope/2",
-        "reports/statement": "reports.statement/1",
         "reports/storeSizes": "stores.sizes/1",
         "reports/usage": "reports/2",
         "reports/value": "reports.value/2",
@@ -1144,7 +1123,6 @@ public enum Capability {
         "workflows/syncProjectEvents": "events.project/1",
         "workflows/trigger": "events.team/1",
         "bus/projectDeliver": "events.project/1",
-        "control/budgetRequested": "policy.ask/1",
         "control/capReached": "bots/1",
         "control/capacityChanged": "console/1",
         "control/clientChanged": "control/1",
@@ -1236,7 +1214,6 @@ public enum Capability {
         "agents/rename",
         "agents/said",
         "agents/sendNow",
-        "agents/setCeiling",
         "agents/setClientPermission",
         "agents/setLevels",
         "agents/setOption",

@@ -44,16 +44,16 @@ func TestAnEventLineAtTheLargestIsKeptWhole(t *testing.T) {
 }
 
 func TestTheEventStateOverTheLargestLosesEntriesNotThePosition(t *testing.T) {
-	s := eventState{NextPosition: 77, DiskLevels: map[string]string{}, CostCrossings: map[string][]string{}}
+	s := eventState{NextPosition: 77, DiskLevels: map[string]string{}}
 	for i := range 4000 {
-		s.CostCrossings[strings.Repeat("k", 100)+strconv.Itoa(i)] = []string{strings.Repeat("v", 100)}
+		s.DiskLevels[strings.Repeat("k", 100)+strconv.Itoa(i)] = strings.Repeat("v", 100)
 	}
 	var got eventState
 	out := logsOf(func() { got = boundEventState(s) })
-	if got.NextPosition != 77 || len(got.CostCrossings) == 0 || len(got.CostCrossings) >= 4000 || !strings.Contains(out, "not kept") {
-		t.Fatalf("%d entries; log %q", len(got.CostCrossings), out)
+	if got.NextPosition != 77 || len(got.DiskLevels) == 0 || len(got.DiskLevels) >= 4000 || !strings.Contains(out, "not kept") {
+		t.Fatalf("%d entries; log %q", len(got.DiskLevels), out)
 	}
-	if len(s.CostCrossings) != 4000 {
+	if len(s.DiskLevels) != 4000 {
 		t.Fatal("the daemon's own state was cut")
 	}
 }

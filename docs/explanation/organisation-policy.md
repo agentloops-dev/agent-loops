@@ -22,14 +22,12 @@ the tightest of the three:
 - A folder's helper limits above the policy's are capped to the policy's numbers.
 - The person's own pass-through names (`runtime-environment.json`) are cut to the names that
   the policy allows.
-- The daily budget and the budget for each agent are the lower of the policy's and the
-  person's own cost limits.
 
 The machine never changes or deletes what the person or the folder wrote. When the
 organisation makes the policy looser, each choice comes back as it was.
 
 A choice that the policy refuses is refused with the error `policyRefused`. Its data says
-why (`policy`, `budget`, `stopAll`, `noPolicy` or `update`), the rule, and the words that
+why (`policy`, `stopAll`, `noPolicy` or `update`), the rule, and the words that
 the clients show under **Set by your organisation**. The lists that the machine sends mark
 each refused choice with `setBy`: the runtimes, the modes and models of an agent, the
 sandbox, the cost state, the helper limits of a folder and the pass-through names. A
@@ -72,33 +70,6 @@ When an admin turns on **Stop All Agent Work**, each machine stops each running 
 **Stop** does. Then it refuses new agents, new prompts, helpers and workflow runs. Agents,
 their conversations and their queued prompts are kept. When the admin turns it off, nothing
 starts again by itself. Each person sends their next prompt.
-
-## Budgets
-
-The machine counts the person's spend today as it counts their own limits: the cost that
-the runtimes report, in US dollars, and the tokens that a limit counts (fresh input and
-output). At a budget, the machine refuses new turns at once. The control plane adds the
-spend of all the person's machines, and tells each machine when the person is at a budget
-(`capReachedUntil`). The control plane's count wins.
-
-Budgets of the organisation, a project or a cost centre, a day or a month, are in Console ▸ Report
-Policy (#5522). A **Stop** one, once reached, travels the same road (`machine/user`
-`budgetStops`): each machine refuses a new turn in a folder of a project it covers until the
-period ends, and lets a running turn finish. The control plane counts at most once a minute, from
-the spend machines send each hour, so a turn can run past a budget by what was spent since.
-
-Every budget at a warning (80% unless it says otherwise) or reached goes the same road too
-(`machine/user` `budgetNotices`, #5523), with what it covers of the person's turns, the words of its
-notice and its holder's name. A machine posts it once a crossing (80%, then 100%) as a notice, as a
-full disk's notice: no chat, not taken from the person's notice bucket, and withdrawn when the
-budget is raised or its period ends. It posts it only when the person works there on what it
-covers: every turn, their turns in no project, or a project one of its folders is in. The clients
-read the same list from `cost/state`: the prompt bar says why a Stop budget refuses the session's
-next turn and who holds the budget, and New Session says the chosen project's budget in one line.
-
-While a budget is set, a runtime that reports neither a cost nor tokens (Cursor,
-Antigravity, Grok) is refused, because the organisation cannot measure its use. An admin
-can allow one by name in `allowUnmetered`.
 
 ## What the policy does not protect against
 

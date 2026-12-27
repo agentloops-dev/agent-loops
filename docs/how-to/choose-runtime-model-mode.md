@@ -75,9 +75,8 @@ ring where the runtime says how big its context is.
 - The ring fills as the conversation fills the model's context. Hover over it for the
   numbers. A nearly full context is the most common reason an agent starts to forget or
   wander; start a new agent, or branch this one, before it fills.
-- The cost is the runtime's own figure, never an estimate. It turns red when the agent is
-  close to a spending limit; hover for how much is left. A runtime that reports no price
-  says so, and no limit applies to it. See [Limit what agents spend](limit-spending.md).
+- The cost is the runtime's own figure, never an estimate. A runtime that reports no price
+  says so.
 
 A workflow sets the same choices in its file, with `runtime:`, `model:`, `effort:`,
 `permission-mode:`, `permission-requests:`, `sandbox:` and `options:`. The values are the

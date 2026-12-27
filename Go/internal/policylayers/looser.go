@@ -21,10 +21,6 @@ func LooserRules(approved, next *wire.PolicyRules) []wire.PolicyRuleName {
 		{wire.PolicyRuleNamePermissionMode, looserScalar(approved.PermissionMode, next.PermissionMode, func(v wire.PermissionLevel) float64 { return float64(PermissionModeOrder(v)) })},
 		{wire.PolicyRuleNamePermissionRequests, looserScalar(approved.PermissionRequests, next.PermissionRequests, func(v wire.ClientPermissionMode) float64 { return float64(PermissionRequestsOrder(v)) })},
 		{wire.PolicyRuleNameSandbox, looserScalar(approved.Sandbox, next.Sandbox, func(v wire.SandboxChoice) float64 { return float64(SandboxOrder(v)) })},
-		{wire.PolicyRuleNameBudgetsPerAgent, looserScalar(budgetPerAgent(approved), budgetPerAgent(next), NumberTighterIsLess)},
-		{wire.PolicyRuleNameBudgetsPerAgentTokens, looserScalar(budgetPerAgentTokens(approved), budgetPerAgentTokens(next), NumberTighterIsLess)},
-		{wire.PolicyRuleNameBudgetsDaily, looserScalar(budgetDaily(approved), budgetDaily(next), NumberTighterIsLess)},
-		{wire.PolicyRuleNameBudgetsDailyTokens, looserScalar(budgetDailyTokens(approved), budgetDailyTokens(next), NumberTighterIsLess)},
 		{wire.PolicyRuleNameHelpersMostNotArchived, looserScalar(helpersMostNotArchived(approved), helpersMostNotArchived(next), NumberTighterIsLess)},
 		{wire.PolicyRuleNameWorkflowsMostOn, looserScalar(workflowsMostOn(approved), workflowsMostOn(next), NumberTighterIsLess)},
 		{wire.PolicyRuleNameNoticeLimitsBurst, looserScalar(noticeBurst(approved), noticeBurst(next), NumberTighterIsLess)},
@@ -62,10 +58,6 @@ var ruleTitles = map[wire.PolicyRuleName]string{
 	wire.PolicyRuleNamePermissionMode:            "Permission mode",
 	wire.PolicyRuleNamePermissionRequests:        "Permission requests",
 	wire.PolicyRuleNameSandbox:                   "Sandbox",
-	wire.PolicyRuleNameBudgetsPerAgent:           "Per agent",
-	wire.PolicyRuleNameBudgetsPerAgentTokens:     "Tokens per agent",
-	wire.PolicyRuleNameBudgetsDaily:              "Per day",
-	wire.PolicyRuleNameBudgetsDailyTokens:        "Tokens per day",
 	wire.PolicyRuleNameHelpersMostNotArchived:    "Helpers in total in each project",
 	wire.PolicyRuleNameWorkflowsMostOn:           "Workflows turned on in each folder",
 	wire.PolicyRuleNameNoticeLimitsBurst:         "Notices in a burst",
@@ -134,38 +126,6 @@ func looserRuntimes(approved, next map[string]wire.PolicyRuntimeRule) bool {
 		}
 	}
 	return false
-}
-
-func budgetPerAgent(r *wire.PolicyRules) *float64 {
-	if r.Budgets == nil || r.Budgets.PerAgent == nil {
-		return nil
-	}
-	v := r.Budgets.PerAgent.Amount
-	return &v
-}
-
-func budgetDaily(r *wire.PolicyRules) *float64 {
-	if r.Budgets == nil || r.Budgets.Daily == nil {
-		return nil
-	}
-	v := r.Budgets.Daily.Amount
-	return &v
-}
-
-func budgetPerAgentTokens(r *wire.PolicyRules) *float64 {
-	if r.Budgets == nil || r.Budgets.PerAgentTokens == nil {
-		return nil
-	}
-	v := float64(*r.Budgets.PerAgentTokens)
-	return &v
-}
-
-func budgetDailyTokens(r *wire.PolicyRules) *float64 {
-	if r.Budgets == nil || r.Budgets.DailyTokens == nil {
-		return nil
-	}
-	v := float64(*r.Budgets.DailyTokens)
-	return &v
 }
 
 func helpersMostNotArchived(r *wire.PolicyRules) *float64 {

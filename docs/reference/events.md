@@ -204,7 +204,6 @@ they are `machine.`.
 | `machine.ok` | — | was, load_per_core, memory_pressure, swap_used_percent | The machine that was near or at capacity is `ok` again: every signal was under its line for two looks in a row, and the load under 1.5 per core, well under the 2.0 where `machine.busy` starts (#6953), so it does not flap. `was` is `near` or `full`. |
 | `person.away` | why | why | You locked the screen or stepped away for 5 minutes. `why` is `locked` or `idle`. Mac only. |
 | `person.back` | why | why | You unlocked the screen or came back. `why` is `locked` or `idle`. Mac only. |
-| `cost.limit_reached` | — | limit, agent | A spending limit was reached. When it is an agent's, it also carries `labels`, `runtime` and `started_by`. See [Settings and the Resources page](settings.md). |
 | `cost.allowance_low` | runtime, account | runtime, account, left, resets_at, reason | Less than 10% remains (`low`), or the weekly pace shows that it will run out before reset (`on_course`). |
 | `cost.allowance_ok` | runtime, account | runtime, account, left, resets_at | A new reading shows at least 20% left. If there is a forecast, it must put exhaustion past the reset by at least 10% of the time left in the window. |
 | `cost.allowance_out` | runtime, account | runtime, account, until, retry_after, reason | A runtime's allowance ran out, its credit was used up, or it failed. `until` is the time the provider gave, when it gave one; `retry_after` is when the app next checks it. See [Keep going when a runtime runs out](../how-to/keep-going-when-a-runtime-runs-out.md). |

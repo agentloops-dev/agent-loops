@@ -1,6 +1,7 @@
 package controlplane
 
 import (
+	"math"
 	"encoding/json"
 	"testing"
 	"time"
@@ -135,3 +136,5 @@ func TestTheControlPlaneBanksAMachinesComputeHourBesideItsAISpend(t *testing.T) 
 		}
 	}
 }
+
+func near(a, b float64) bool { return math.Abs(a-b) < 1e-9 }

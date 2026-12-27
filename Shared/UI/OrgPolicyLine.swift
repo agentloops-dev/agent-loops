@@ -70,22 +70,6 @@ struct OrgPolicyStrip: View {
     }
 }
 
-/// The organisation's budgets beside the person's own limits on Cost (#998, FR-016), read only:
-/// each limit in force is the lower of the two. Nothing with no budget.
-struct OrgBudgetRows: View {
-    let state: DaemonAPI.CostState?
-
-    var body: some View {
-        let rows = OrgPolicyWords.budgetRows(state?.organisation)
-        if !rows.isEmpty {
-            ForEach(rows) { row in
-                LabeledContent(row.title) { Text(row.words).monospacedDigit() }
-            }
-            OrgPolicyLine(mark: state?.setBy ?? DaemonAPI.PolicySetBy(rule: "budgets", words: OrgPolicyWords.budgetFoot))
-        }
-    }
-}
-
 /// The person's own pass-through names for one runtime (#998, FR-011a), read only: each one the
 /// policy does not allow is dimmed, with why, and is not passed. Nothing with none.
 struct PassThroughRows: View {

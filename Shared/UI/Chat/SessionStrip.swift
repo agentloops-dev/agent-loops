@@ -144,7 +144,6 @@ enum SessionStripKind: Hashable, CaseIterable {
     case folder
     case account
     case allowance
-    case limit
 }
 
 /// A session's strips, one at a time: the first of `kinds`, with "+N more" on it, and the others

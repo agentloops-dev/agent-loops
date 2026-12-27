@@ -17,7 +17,6 @@ var knownPolicyRuleFields = map[string]bool{
 	"permissionMode":     true,
 	"permissionRequests": true,
 	"sandbox":            true,
-	"budgets":            true,
 	"helpers":            true,
 	"workflows":          true,
 	"noticeLimits":       true,
@@ -135,16 +134,8 @@ func validateEnums(r *wire.PolicyRules) error {
 	return nil
 }
 
-// validateCounts checks that each budget, helper, workflow and notice limit is in its range.
+// validateCounts checks that each helper, workflow and notice limit is in its range.
 func validateCounts(r *wire.PolicyRules) error {
-	if r.Budgets != nil {
-		if err := atLeastOne("budgets.perAgentTokens", r.Budgets.PerAgentTokens); err != nil {
-			return err
-		}
-		if err := atLeastOne("budgets.dailyTokens", r.Budgets.DailyTokens); err != nil {
-			return err
-		}
-	}
 	if r.Helpers != nil {
 		if err := inRange("helpers.mostNotArchived", r.Helpers.MostNotArchived, 1, sessionadmission.MaxSessions); err != nil {
 			return err
@@ -216,13 +207,6 @@ func isKnownSandbox(v wire.SandboxChoice) bool {
 		return true
 	}
 	return false
-}
-
-func atLeastOne(name string, v *int64) error {
-	if v != nil && *v < 1 {
-		return fmt.Errorf("policylayers: %s is %d, must be at least 1", name, *v)
-	}
-	return nil
 }
 
 func inRange(name string, v *int64, min, max int64) error {

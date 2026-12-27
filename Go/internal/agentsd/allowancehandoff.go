@@ -95,7 +95,6 @@ func prepareAllowanceSuccessor(a, old *wire.Agent, r *wire.StartRequest) {
 	a.StartedByWorkflow, a.StartedByRun, a.ChainDepth = old.StartedByWorkflow, old.StartedByRun, old.ChainDepth
 	a.Parent, a.AdditionalDirectories, a.McpServers = old.Parent, r.AdditionalDirectories, r.McpServers
 	a.PrioritySet = old.PrioritySet
-	a.CostCeiling, a.TokenCeiling = old.CostCeiling, old.TokenCeiling
 	a.QueuedPrompts = []wire.QueuedPrompt{{ID: a.ID, Text: r.Prompt, QueuedAt: a.CreatedAt,
 		Attachments: []wire.Attachment{}, From: wire.PromptOriginApp}}
 	a.WorksOn, a.RefsRevision = slices.Clone(old.WorksOn), old.RefsRevision

@@ -728,9 +728,6 @@ func TestTheSweepDeletesEndedRequests(t *testing.T) {
 	oldLink, liveLink := newJoinID(), newJoinID()
 	put(linkRequestKey(oldLink), linkRequestRecord{ID: oldLink, Expires: old})
 	put(linkRequestKey(liveLink), linkRequestRecord{ID: liveLink, Expires: live})
-	yesterday, today := now.Add(-24*time.Hour).UTC().Format(time.DateOnly), now.UTC().Format(time.DateOnly)
-	put(budgetRequestKey("old"), map[string]string{"id": "old", "user": "U", "day": yesterday})
-	put(budgetRequestKey("live"), map[string]string{"id": "live", "user": "U", "day": today})
 	// Nobody lists any of them: the sweep alone deletes the ended ones.
 	p.s.sweepRequests(ctx, now)
 	for key, want := range map[string]bool{
@@ -738,7 +735,6 @@ func TestTheSweepDeletesEndedRequests(t *testing.T) {
 		lockJoinKey(oldLock): false, lockJoinKey(liveLock): true,
 		signInRequestKey(oldSignIn): false, signInRequestKey(liveSignIn): true,
 		linkRequestKey(oldLink): false, linkRequestKey(liveLink): true,
-		budgetRequestKey("old"): false, budgetRequestKey("live"): true,
 	} {
 		object, err := st.Get(ctx, key)
 		if err != nil {

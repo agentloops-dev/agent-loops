@@ -31,37 +31,6 @@ public extension DaemonAPI {
         }
     }
 
-    /// An admin's raise of one person's budget for one UTC day.
-    struct BudgetRaise: Codable, Sendable, Hashable {
-        public var user: String
-        /// YYYY-MM-DD, UTC.
-        public var day: String
-        public var daily: Double?
-        public var dailyTokens: Int?
-        public var by: AuditActor
-        public var request: String?
-    }
-
-    /// Each person's budgets per UTC day and per agent, in US dollars and tokens.
-    struct PolicyBudgets: Codable, Sendable, Hashable {
-        public var daily: Double?
-        public var dailyTokens: Int?
-        public var perAgent: Double?
-        public var perAgentTokens: Int?
-        public var allowUnmetered: [String]
-        public var raises: [BudgetRaise]
-
-        public init(daily: Double? = nil, dailyTokens: Int? = nil, perAgent: Double? = nil, perAgentTokens: Int? = nil,
-                    allowUnmetered: [String] = [], raises: [BudgetRaise] = []) {
-            self.daily = daily
-            self.dailyTokens = dailyTokens
-            self.perAgent = perAgent
-            self.perAgentTokens = perAgentTokens
-            self.allowUnmetered = allowUnmetered
-            self.raises = raises
-        }
-    }
-
     /// The ceiling over each folder's helper limits (#64).
     struct PolicyHelpers: Codable, Sendable, Hashable {
         public var mostNotArchived: Int?
@@ -110,7 +79,6 @@ public extension DaemonAPI {
         public var sandbox: String?
         public var runtimes: [String: PolicyRuntimeRule]?
         public var marketplaces: PolicyMarketplaces?
-        public var budgets: PolicyBudgets?
         public var helpers: PolicyHelpers?
         public var environment: PolicyEnvironment?
         public var stopAll: PolicyStopAll?
@@ -123,7 +91,7 @@ public extension DaemonAPI {
 
         public init(version: Int, issued: Date, changedBy: AuditActor, requires: [String] = [], permissionMode: PermissionLevel? = nil,
                     sandbox: String? = nil, runtimes: [String: PolicyRuntimeRule]? = nil,
-                    marketplaces: PolicyMarketplaces? = nil, budgets: PolicyBudgets? = nil, helpers: PolicyHelpers? = nil,
+                    marketplaces: PolicyMarketplaces? = nil, helpers: PolicyHelpers? = nil,
                     environment: PolicyEnvironment? = nil, stopAll: PolicyStopAll? = nil, requireFollowing: Bool? = nil,
                     groups: JSONValue? = nil, notices: PolicyNotices? = nil,
                     sessionEnvironments: [MachineEnvironment]? = nil,
@@ -136,7 +104,6 @@ public extension DaemonAPI {
             self.sandbox = sandbox
             self.runtimes = runtimes
             self.marketplaces = marketplaces
-            self.budgets = budgets
             self.helpers = helpers
             self.environment = environment
             self.stopAll = stopAll
@@ -151,8 +118,8 @@ public extension DaemonAPI {
         public var isStopped: Bool { stopAll?.on == true }
     }
 
-    /// `policy/mine` and `control/policyChanged`: the policy in force, with only the caller's
-    /// raises. No policy when none was ever set.
+    /// `policy/mine` and `control/policyChanged`: the policy in force. No policy when none was
+    /// ever set.
     struct PolicyView: Codable, Sendable, Hashable {
         public var policy: OrgPolicy?
 
@@ -167,8 +134,6 @@ public extension DaemonAPI {
         public var policy: OrgPolicy?
         public var rev: String?
         public var machines: [String: Int]?
-        /// `policy/raise` of a budget's Ask for More (#5528): the request as answered.
-        public var request: BudgetRequest?
     }
 
     /// `policy/set`: the rules, and the tag the admin read.
@@ -190,117 +155,6 @@ public extension DaemonAPI {
         public init(on: Bool, note: String? = nil) {
             self.on = on
             self.note = note
-        }
-    }
-
-    /// `policy/raise`: an admin raises a person's budget for today (UTC). With `amount` and a
-    /// budget request (#5528), the budget's holder approves that much more for its period.
-    struct PolicyRaiseRequest: Codable, Sendable, Hashable {
-        public var user: String
-        public var daily: Double?
-        public var dailyTokens: Int?
-        public var request: String?
-        public var amount: Double?
-
-        public init(user: String, daily: Double? = nil, dailyTokens: Int? = nil, request: String? = nil, amount: Double? = nil) {
-            self.user = user
-            self.daily = daily
-            self.dailyTokens = dailyTokens
-            self.request = request
-            self.amount = amount
-        }
-    }
-
-    /// `policy/askForMore`: a person at the organisation's budget asks an admin to raise it
-    /// for today (#3262, FR-019).
-    /// With `budget` (#5528): a person at a Stop budget asks its holder for `amount` more.
-    struct PolicyAskForMore: Codable, Sendable, Hashable {
-        public var why: String?
-        /// The budget's id, as a Stop refusal's rule names it after "budgets.".
-        public var budget: String?
-        /// How much more, in the budget's currency.
-        public var amount: Double?
-
-        public init(why: String? = nil, budget: String? = nil, amount: Double? = nil) {
-            self.why = why
-            self.budget = budget
-            self.amount = amount
-        }
-    }
-
-    /// `policy/refuseMore`: an admin refuses an Ask for More (#3262).
-    struct PolicyRefuseMore: Codable, Sendable, Hashable {
-        public var request: String
-
-        public init(request: String) {
-            self.request = request
-        }
-    }
-
-    /// Where an Ask for More stands.
-    enum BudgetRequestState: String, Codable, Sendable, Hashable {
-        case waiting
-        case raised
-        case refused
-    }
-
-    /// A person's Ask for More (#3262): one a person a UTC day, gone the day after.
-    struct BudgetRequest: Codable, Sendable, Hashable, Identifiable {
-        public var id: String
-        public var user: String
-        public var userName: String
-        /// The UTC day it asks for, YYYY-MM-DD.
-        public var day: String
-        public var at: Date
-        public var why: String?
-        public var state: BudgetRequestState
-        /// What the admin raised it to.
-        public var daily: Double?
-        public var dailyTokens: Int?
-        public var decidedBy: String?
-        public var decidedAt: Date?
-        /// The budget it asks more of (#5528); nil for the person's budget a day.
-        public var budget: String?
-        /// What the budget is of: a project's, a cost centre's or the organisation's name.
-        public var budgetName: String?
-        public var currency: String?
-        /// How much more was asked for.
-        public var amount: Double?
-        /// How much more the holder approved for the period.
-        public var granted: Double?
-        /// When the budget's period ends.
-        public var until: Date?
-
-        public init(id: String, user: String, userName: String, day: String, at: Date, why: String? = nil,
-                    state: BudgetRequestState = .waiting, daily: Double? = nil, dailyTokens: Int? = nil,
-                    decidedBy: String? = nil, decidedAt: Date? = nil, budget: String? = nil, budgetName: String? = nil,
-                    currency: String? = nil, amount: Double? = nil, granted: Double? = nil, until: Date? = nil) {
-            self.id = id
-            self.user = user
-            self.userName = userName
-            self.day = day
-            self.at = at
-            self.why = why
-            self.state = state
-            self.daily = daily
-            self.dailyTokens = dailyTokens
-            self.decidedBy = decidedBy
-            self.decidedAt = decidedAt
-            self.budget = budget
-            self.budgetName = budgetName
-            self.currency = currency
-            self.amount = amount
-            self.granted = granted
-            self.until = until
-        }
-    }
-
-    /// `policy/requests`: to an admin, today's waiting; to anyone, their own of today (#3262).
-    struct BudgetRequestList: Codable, Sendable, Hashable {
-        public var requests: [BudgetRequest]
-
-        public init(requests: [BudgetRequest]) {
-            self.requests = requests
         }
     }
 
@@ -331,7 +185,7 @@ public extension DaemonAPI {
 
     /// The data of a `policyRefused` error (FR-010): why, the rule, and the words.
     struct PolicyRefusal: Codable, Sendable, Hashable {
-        /// `policy`, `budget`, `stopAll`, `noPolicy` or `update`.
+        /// `policy`, `stopAll`, `noPolicy` or `update`.
         public var reason: String
         public var rule: String?
         public var words: String
@@ -457,14 +311,6 @@ public extension DaemonAPI.Method {
     static let policySet = "policy/set"
     /// `PolicyStopAllRequest` → `PolicyKept`: the kill switch, an admin's (#998).
     static let policyStopAll = "policy/stopAll"
-    /// `PolicyRaiseRequest` → `PolicyKept`: an admin's (#998).
-    static let policyRaise = "policy/raise"
-    /// `PolicyAskForMore` → `BudgetRequest`: any person's (#3262).
-    static let policyAskForMore = "policy/askForMore"
-    /// `Empty` → `BudgetRequestList`: an admin's waiting ones, and anyone's own (#3262).
-    static let policyRequests = "policy/requests"
-    /// `PolicyRefuseMore` → `BudgetRequest`: an admin's (#3262).
-    static let policyRefuseMore = "policy/refuseMore"
     /// `Empty` → `PolicyState`: the policy as this machine follows it (#998, T027).
     static let daemonPolicyState = "daemon/policyState"
     /// `Empty` → `PassThroughState`: the person's pass-through names, marked (#998).
@@ -476,8 +322,6 @@ public extension DaemonAPI.Notification {
     static let controlPolicyChanged = "control/policyChanged"
     /// `PolicyView`: the kill switch went on or off (#998).
     static let controlStopAll = "control/stopAll"
-    /// `BudgetRequest`: an Ask for More waits, or was answered (#3262).
-    static let controlBudgetRequested = "control/budgetRequested"
     /// `PolicyState`: the policy this machine follows changed, or the kill switch turned (#998).
     static let daemonPolicyStateChanged = "daemon/policyStateChanged"
 }
@@ -496,8 +340,6 @@ public enum OrgPolicyWords {
     public static let none = "Your organisation sets no policy."
     /// Over the person's pass-through names (`runtime-environment.json`).
     public static let passThroughTitle = "Variables passed to it"
-    /// Under the budgets on Cost, when no budget is reached and none caps a limit of the person's.
-    public static let budgetFoot = "Your organisation’s budget. A lower limit of your own still applies."
     public static let foot = "Your organisation’s admins set these rules in Console ▸ Policy. Every machine follows them, also offline. A rule only caps your own settings: they come back when the rule does."
 
     // The kill switch (spec 998 US5).
@@ -594,13 +436,6 @@ public enum OrgPolicyWords {
             out.append(Rule(name: "marketplaces.customServers", title: "MCP servers added by hand",
                             words: marketplaces.customServers == "refuse" ? "Not allowed" : "Allowed"))
         }
-        if let budgets = policy.budgets, let words = budgetWords(budgets) {
-            out.append(Rule(name: "budgets", title: "Budget", words: words))
-            if !budgets.allowUnmetered.isEmpty {
-                out.append(Rule(name: "budgets.allowUnmetered", title: "Unmetered runtimes",
-                                words: "Allowed: " + budgets.allowUnmetered.map(runtimeName).sorted().joined(separator: ", ")))
-            }
-        }
         if let helpers = policy.helpers, let words = helperWords(helpers) {
             out.append(Rule(name: "helpers", title: "Helper sessions", words: words))
         }
@@ -632,16 +467,6 @@ public enum OrgPolicyWords {
         }.joined(separator: ", ")
     }
 
-    /// "$40 a day, 50,000 tokens a day, $5 an agent"; nil when no number is set.
-    public static func budgetWords(_ b: DaemonAPI.PolicyBudgets) -> String? {
-        var parts: [String] = []
-        if let d = b.daily { parts.append("\(dollars(d)) a day") }
-        if let t = b.dailyTokens { parts.append("\(tokens(t)) a day") }
-        if let d = b.perAgent { parts.append("\(dollars(d)) an agent") }
-        if let t = b.perAgentTokens { parts.append("\(tokens(t)) an agent") }
-        return parts.isEmpty ? nil : parts.joined(separator: ", ")
-    }
-
     /// The total helper limit, when set.
     public static func helperWords(_ h: DaemonAPI.PolicyHelpers) -> String? {
         h.mostNotArchived.map { "At most \($0) in total in a folder" }
@@ -651,24 +476,6 @@ public enum OrgPolicyWords {
     public static func running(_ board: DaemonAPI.FleetBoard?) -> Int? {
         let counts = (board?.machines ?? []).compactMap(\.running)
         return counts.isEmpty ? nil : counts.reduce(0, +)
-    }
-
-    /// The organisation's budgets in force for this person today (`CostState.organisation`, with
-    /// any raise), as rows beside the person's own limits on Cost: "Per day", "$40". Empty with none.
-    public static func budgetRows(_ limits: CostLimits?) -> [Rule] {
-        guard let limits else { return [] }
-        var out: [Rule] = []
-        if let d = limits.daily {
-            out.append(Rule(name: "budgets.daily", title: "Per day", words: d.amount.formatted(.currency(code: d.currency))))
-        }
-        if let t = limits.dailyTokens { out.append(Rule(name: "budgets.dailyTokens", title: "Tokens per day", words: tokens(t))) }
-        if let a = limits.perAgent {
-            out.append(Rule(name: "budgets.perAgent", title: "Per agent", words: a.amount.formatted(.currency(code: a.currency))))
-        }
-        if let t = limits.perAgentTokens {
-            out.append(Rule(name: "budgets.perAgentTokens", title: "Tokens per agent", words: tokens(t)))
-        }
-        return out
     }
 
     /// The mark on **Add by Hand** while the policy refuses MCP servers added by hand, in the

@@ -191,7 +191,6 @@ extension RemoteModel {
     /// not set them; it can only let one agent go on past its own (033).
     var costState: DaemonAPI.CostState? { work.costState }
 
-    var costLimits: CostLimits { work.costState?.limits ?? CostLimits() }
 
     var hasMoreBefore: Bool { work.hasMoreBefore }
 

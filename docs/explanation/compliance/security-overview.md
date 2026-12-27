@@ -259,7 +259,6 @@ signed policy, sent to every machine, as a ceiling above each person's settings:
 - a required sandbox;
 - the runtimes and models allowed;
 - the marketplaces allowed;
-- dollar and token budgets per person per day;
 - caps on helpers;
 - the environment variables that may be passed to runtimes;
 - a kill switch that stops every turn and pauses every workflow.

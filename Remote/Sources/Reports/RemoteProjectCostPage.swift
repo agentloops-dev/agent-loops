@@ -138,12 +138,12 @@ struct RemoteProjectCostPage: View {
     @ViewBuilder private func figures(_ cost: ProjectCost) -> some View {
         switch metric {
         case .spend:
-            tiles(cost.spendTiles(project: name, allProjects: "Daily limit is on Status"))
+            tiles(cost.spendTiles(project: name))
             BarChart(cost.spendSeries(narrow: phone), selection: $picked, format: cost.moneyWords)
             if let words = cost.unpricedWords { note(words) }
             if cost.hasOtherCurrencies { note("The chart shows \(cost.currency). \(name) also spent in other currencies.") }
         case .tokens:
-            tiles(cost.tokenTiles(project: name, allProjects: nil))
+            tiles(cost.tokenTiles(project: name))
             StackedBarChart(cost.tokenSeries(narrow: phone))
         case .time:
             tiles(cost.timeTiles())

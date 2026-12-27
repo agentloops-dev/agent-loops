@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -26,7 +25,7 @@ import (
 
 // The organisation's policy (#998, spec 998, slice 1): one document, kept at
 // v1/policy.json and signed by the control key in v1/policy.sig, so every copy can send it
-// with no key. An admin changes it with policy/set, policy/stopAll and policy/raise; each
+// with no key. An admin changes it with policy/set and policy/stopAll; each
 // change is one version higher, is audited, is kept in v1/policy/versions/ as it was, and
 // goes to every machine that says host.policy/1 on its channel 0, on every copy. A machine
 // enforces it (slice 2a); here it is only kept, signed and sent.
@@ -51,8 +50,6 @@ const (
 	mostPolicyItems    = 200
 	mostPolicyName     = 200
 	mostPolicyNote     = 500
-	mostPolicyDailyUSD = 1_000_000
-	mostPolicyTokens   = 1_000_000_000_000
 	policyVersionsKept = 100
 	// policyVersionAge is how long a version is kept after the next one replaced it (#6765).
 	policyVersionAge    = 90 * 24 * time.Hour
@@ -143,21 +140,6 @@ func (m *Methods) policyMethod(ctx context.Context, method string, params json.R
 		}
 		return policyViewFor(kept.policy, user), nil
 	}
-	if method == "policy/raise" {
-		// A budget's holder approves more of it (#5528); a person's budget a day is an admin's.
-		if request, err := require[wire.PolicyRaiseRequest](params, "PolicyRaiseRequest"); err == nil && request.Amount != nil {
-			actor := m.s.actorFor(from.Client)
-			actor.User = user
-			if request.Request == nil {
-				return nil, fail(invalidParams, "Say which request the amount answers.")
-			}
-			answered, err := m.s.answerBudgetAsk(ctx, actor, *request.Request, request.Amount, time.Now())
-			if err != nil {
-				return nil, err
-			}
-			return wire.PolicyKept{Request: &answered}, nil
-		}
-	}
 	if !m.s.isAdmin(user) {
 		return nil, fail(notPermitted, "Only an admin can see or change the organisation's policy.")
 	}
@@ -173,14 +155,11 @@ func (m *Methods) policyMethod(ctx context.Context, method string, params json.R
 		return m.policySet(ctx, params, actor)
 	case "policy/stopAll":
 		return m.policyStopAll(ctx, params, actor)
-	case "policy/raise":
-		return m.policyRaise(ctx, params, actor)
 	}
 	return nil, notFound(method)
 }
 
-// policySet is policy/set: the admin's document, kept with the kill switch and the
-// raises as they are.
+// policySet is policy/set: the admin's document, kept with the kill switch as it is.
 func (m *Methods) policySet(ctx context.Context, params json.RawMessage, actor wire.AuditActor) (any, error) {
 	request, err := require[wire.PolicySet](params, "PolicySet")
 	if err != nil {
@@ -195,17 +174,10 @@ func (m *Methods) policySet(ctx context.Context, params json.RawMessage, actor w
 	rev := deref(request.Rev)
 	return m.s.changePolicy(ctx, actor, &rev, func(now time.Time, current *wire.OrgPolicy) (wire.OrgPolicy, error) {
 		next := request.Policy
-		// The kill switch and the raises change only by their own methods.
+		// The kill switch changes only by its own method.
 		next.StopAll = nil
-		var raises []wire.BudgetRaise
 		if current != nil {
 			next.StopAll = current.StopAll
-			if current.Budgets != nil {
-				raises = current.Budgets.Raises
-			}
-		}
-		if next.Budgets != nil {
-			next.Budgets.Raises = raises
 		}
 		return next, nil
 	})
@@ -234,65 +206,12 @@ func (m *Methods) policyStopAll(ctx context.Context, params json.RawMessage, act
 	})
 }
 
-// policyRaise is policy/raise: a person's budget raised for today, which answers their Ask
-// for More.
-func (m *Methods) policyRaise(ctx context.Context, params json.RawMessage, actor wire.AuditActor) (any, error) {
-	request, err := require[wire.PolicyRaiseRequest](params, "PolicyRaiseRequest")
-	if err != nil {
-		return nil, err
-	}
-	if p := m.records.Person(request.User); p == nil || p.IsRemoved() {
-		return nil, fail(invalidParams, "There is no such person.")
-	}
-	if request.Daily == nil && request.DailyTokens == nil {
-		return nil, fail(invalidParams, "Say how much to raise the budget to: dollars, tokens or both.")
-	}
-	if err := checkBudget(request.Daily, request.DailyTokens); err != nil {
-		return nil, err
-	}
-	var raised wire.BudgetRaise
-	kept, err := m.s.changePolicy(ctx, actor, nil, func(now time.Time, current *wire.OrgPolicy) (wire.OrgPolicy, error) {
-		if current == nil || current.Budgets == nil {
-			return wire.OrgPolicy{}, fail(invalidParams, "The policy sets no budget to raise.")
-		}
-		next := *current
-		budgets := *current.Budgets
-		day := now.UTC().Format(time.DateOnly)
-		raise := wire.BudgetRaise{User: request.User, Day: day, Daily: request.Daily, DailyTokens: request.DailyTokens,
-			By: actor, Request: request.Request}
-		// One raise a person a day: the newest.
-		budgets.Raises = append(slices.DeleteFunc(slices.Clone(budgets.Raises), func(r wire.BudgetRaise) bool {
-			return r.User == request.User && r.Day == day
-		}), raise)
-		next.Budgets = &budgets
-		raised = raise
-		return next, nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	m.s.auditAs(actor, "policy/raise", "today's budget for "+m.s.shownPerson(request.User))
-	// The person's Ask for More of today, if they asked (#3262), is answered by it.
-	m.s.raisedFor(ctx, actor, &raised, time.Now())
-	return kept, nil
-}
-
-// policyViewFor is the policy as a person sees it: every rule, and only their own raises.
-func policyViewFor(policy *wire.OrgPolicy, user string) wire.PolicyView {
+// policyViewFor is the policy as a person sees it: every rule.
+func policyViewFor(policy *wire.OrgPolicy, _ string) wire.PolicyView {
 	if policy == nil {
 		return wire.PolicyView{}
 	}
 	view := *policy
-	if policy.Budgets != nil {
-		budgets := *policy.Budgets
-		budgets.Raises = []wire.BudgetRaise{}
-		for _, r := range policy.Budgets.Raises {
-			if r.User == user {
-				budgets.Raises = append(budgets.Raises, r)
-			}
-		}
-		view.Budgets = &budgets
-	}
 	return wire.PolicyView{Policy: &view}
 }
 
@@ -362,11 +281,6 @@ func checkPolicy(p *wire.OrgPolicy) error {
 			return fail(invalidParams, "Servers added by hand are allow or refuse.")
 		}
 	}
-	if b := p.Budgets; b != nil {
-		if err := checkPolicyBudgets(b); err != nil {
-			return err
-		}
-	}
 	if h := p.Helpers; h != nil {
 		if total := h.MostNotArchived; total != nil && (*total < 0 || *total > sessionadmission.MaxSessions) {
 			return fail(invalidParams, "A helper limit is from 0 to %d.", sessionadmission.MaxSessions)
@@ -427,18 +341,6 @@ func checkPolicyRuntimes(p *wire.OrgPolicy) error {
 	return nil
 }
 
-// checkPolicyBudgets bounds the budgets: a day's and an agent's, and the unmetered
-// runtimes.
-func checkPolicyBudgets(b *wire.PolicyBudgets) error {
-	if err := checkBudget(b.Daily, b.DailyTokens); err != nil {
-		return err
-	}
-	if err := checkBudget(b.PerAgent, b.PerAgentTokens); err != nil {
-		return err
-	}
-	return checkNames("unmetered runtimes", b.AllowUnmetered, false)
-}
-
 // checkPassThrough bounds the environment variables a machine passes through to agents.
 func checkPassThrough(names []string) error {
 	if len(names) > mostPolicyItems {
@@ -474,16 +376,6 @@ func checkReach(id string, reach []wire.PolicyReach) error {
 			return fail(invalidParams, "%s names %s twice.", id, way)
 		}
 		seen[way] = true
-	}
-	return nil
-}
-
-func checkBudget(usd *float64, tokens *int64) error {
-	if usd != nil && (math.IsNaN(*usd) || *usd < 0 || *usd > mostPolicyDailyUSD) {
-		return fail(invalidParams, "A budget is from $0 to $%d a day.", mostPolicyDailyUSD)
-	}
-	if tokens != nil && (*tokens < 0 || *tokens > mostPolicyTokens) {
-		return fail(invalidParams, "A token budget is from 0 to %d a day.", int64(mostPolicyTokens))
 	}
 	return nil
 }
@@ -631,12 +523,6 @@ func nextPolicy(kept keptPolicy, now time.Time, actor wire.AuditActor,
 	}
 	next.Issued, next.ChangedBy = wire.DateOf(now), actor
 	next.Requires = policyRequires(&next)
-	if next.Budgets != nil {
-		next.Budgets.Raises = currentRaises(next.Budgets.Raises, now)
-		if next.Budgets.AllowUnmetered == nil {
-			next.Budgets.AllowUnmetered = []string{}
-		}
-	}
 	next.Groups = nil
 	raw, err := encodePolicy(&next)
 	if err != nil {
@@ -682,18 +568,6 @@ func policyRequires(p *wire.OrgPolicy) []string {
 	}
 	if p.SessionEnvironments != nil {
 		out = append(out, wire.CapHostSessionEnvironments1)
-	}
-	return out
-}
-
-// currentRaises drops the raises of days before today (UTC): each is for one day.
-func currentRaises(raises []wire.BudgetRaise, now time.Time) []wire.BudgetRaise {
-	today := now.UTC().Format(time.DateOnly)
-	out := []wire.BudgetRaise{}
-	for _, r := range raises {
-		if r.Day >= today {
-			out = append(out, r)
-		}
 	}
 	return out
 }
