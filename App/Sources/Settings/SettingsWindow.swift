@@ -219,8 +219,9 @@ struct SettingsWindow: View {
     /// The part this pane edits, so it can state its fixed scope (#2410).
     private var scopeOnEveryMachine: Bool? {
         return switch pane.wrappedValue {
-        case .agentSettings, .spending, .runtimes: true
-        case .resources, .browser: false
+        case .spending, .runtimes: true
+        // Your agent settings are kept on this machine only (#10659).
+        case .agentSettings, .resources, .browser: false
         case .agentConfiguration: nil
         default: nil
         }
