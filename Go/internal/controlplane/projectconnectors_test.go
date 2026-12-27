@@ -467,3 +467,44 @@ func TestProjectGoogleChatSourceAcceptsOnlyScopedMessageReferences(t *testing.T)
 		t.Fatalf("then the linked sender should admit one workflow, got %d", len(runs))
 	}
 }
+
+// Event sources name the leader and say whether it answers each platform connector's reads (#10633).
+func TestPlatformReadStateNamesWhyTheLeaderCannotRead(t *testing.T) {
+	t.Parallel()
+
+	p := startPlaneWith(t, store.NewMemory(), controllink.NewPrivateKey(), nil)
+	online := p.host("READ-LEADER").member.Host
+	m := p.s.methods
+	soon, past := p.s.now().Add(time.Minute), p.s.now().Add(-time.Minute)
+	project := func(lease *records.ProjectEventLease, refusals ...wire.UserConnectorRefusal) *records.Project {
+		return &records.Project{Events: &records.ProjectEventState{Lease: lease, UserRefusals: refusals}}
+	}
+	refusal := func(connector string, reason wire.UserConnectorRefusalReason) wire.UserConnectorRefusal {
+		return wire.UserConnectorRefusal{Connector: connector, Reason: reason}
+	}
+	for name, test := range map[string]struct {
+		project *records.Project
+		history bool
+		want    string
+	}{
+		"no lease":          {project(nil), true, "noLeader"},
+		"expired lease":     {project(&records.ProjectEventLease{Machine: online, ExpiresAt: past}), true, "noLeader"},
+		"leader offline":    {project(&records.ProjectEventLease{Machine: "GONE", ExpiresAt: soon}), true, "leaderOffline"},
+		"no history":        {project(&records.ProjectEventLease{Machine: online, ExpiresAt: soon}), false, "noHistory"},
+		"ready":             {project(&records.ProjectEventLease{Machine: online, ExpiresAt: soon}), true, "ready"},
+		"no credential":     {project(&records.ProjectEventLease{Machine: online, ExpiresAt: soon}, refusal("Slack", wire.UserConnectorRefusalReasonNoCredential)), true, "noCredential"},
+		"newer other cause": {project(&records.ProjectEventLease{Machine: online, ExpiresAt: soon}, refusal("slack", wire.UserConnectorRefusalReasonNotAllowed), refusal("slack", wire.UserConnectorRefusalReasonNoCredential)), true, "ready"},
+		"another connector": {project(&records.ProjectEventLease{Machine: online, ExpiresAt: soon}, refusal("github", wire.UserConnectorRefusalReasonNoCredential)), true, "ready"},
+	} {
+		if got := m.platformReadState(test.project, "slack", test.history); got != test.want {
+			t.Errorf("%s: read state %q, want %q", name, got, test.want)
+		}
+	}
+	if m.eventLeader(project(nil)) != nil {
+		t.Fatal("a project with no lease has a leader")
+	}
+	leader := m.eventLeader(project(&records.ProjectEventLease{Machine: online, Folder: "file:///leader", ExpiresAt: soon}))
+	if leader == nil || !leader.Online || leader.Machine == "" || deref(leader.Folder) != "file:///leader" {
+		t.Fatalf("leader: %+v", leader)
+	}
+}

@@ -2645,7 +2645,8 @@
         "level": { "type": "string", "enum": ["project", "platform"] },
         "owner": { "type": "string" },
         "machine": { "type": "string", "description": "The polling leader or the registered message receiver, when present." },
-        "state": { "type": "string", "enum": ["available", "waitingForLeader", "unavailable"] }
+        "state": { "type": "string", "enum": ["available", "waitingForLeader", "unavailable"] },
+        "read": { "type": "string", "enum": ["ready", "noLeader", "leaderOffline", "noCredential", "noHistory"], "description": "A platform source only (#10633): whether the project leader machine answers its reads (read_messages and the like). noLeader: the project has no leader. leaderOffline: the leader machine is offline. noCredential: the leader refused a read for want of the connector's credential. noHistory: the leader did not verify the WhatsApp inbox, so it holds no history." }
       },
       "required": ["topicId", "provider", "label", "level", "owner", "state"],
       "additionalProperties": false
@@ -2677,9 +2678,21 @@
       "type": "object",
       "properties": {
         "connectors": { "type": "array", "items": { "$ref": "#/definitions/ProjectConnector" } },
-        "eventSources": { "type": "array", "items": { "$ref": "#/definitions/ProjectConnectorEventSource" } }
+        "eventSources": { "type": "array", "items": { "$ref": "#/definitions/ProjectConnectorEventSource" } },
+        "leader": { "$ref": "#/definitions/ProjectEventLeader" }
       },
       "required": ["connectors"],
+      "additionalProperties": false
+    },
+    "ProjectEventLeader": {
+      "type": "object",
+      "description": "The project leader machine (#10633): the folder and machine that hold the project's event lease. Absent when the project has none now.",
+      "properties": {
+        "machine": { "type": "string", "description": "The leader machine's name." },
+        "folder": { "type": "string", "description": "The leader folder's path." },
+        "online": { "type": "boolean" }
+      },
+      "required": ["machine", "online"],
       "additionalProperties": false
     },
     "ProjectFolder": {

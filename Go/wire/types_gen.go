@@ -13963,6 +13963,9 @@ type ProjectConnectorEventSource struct {
 	Machine *string `json:"machine,omitzero"`
 
 	State string `json:"state"`
+
+	// A platform source only (#10633): whether the project leader machine answers its reads (read_messages and the like). noLeader: the project has no leader. leaderOffline: the leader machine is offline. noCredential: the leader refused a read for want of the connector's credential. noHistory: the leader did not verify the WhatsApp inbox, so it holds no history.
+	Read *string `json:"read,omitzero"`
 }
 
 // A project connector's approval and credential status on one machine.
@@ -13989,6 +13992,8 @@ type ProjectConnectors struct {
 	Connectors []ProjectConnector `json:"connectors"`
 
 	EventSources []ProjectConnectorEventSource `json:"eventSources,omitzero"`
+
+	Leader *ProjectEventLeader `json:"leader,omitzero"`
 }
 
 // The organisation and project authority for the delivery.
@@ -14036,6 +14041,17 @@ type ProjectEventDelivery struct {
 	Occurrence MCPOccurrence `json:"occurrence"`
 
 	WaitIds []string `json:"waitIds"`
+}
+
+// The project leader machine (#10633): the folder and machine that hold the project's event lease. Absent when the project has none now.
+type ProjectEventLeader struct {
+	// The leader machine's name.
+	Machine string `json:"machine"`
+
+	// The leader folder's path.
+	Folder *string `json:"folder,omitzero"`
+
+	Online bool `json:"online"`
 }
 
 // A positive fencing generation that increases on each new grant and fits in a JSON safe integer.
