@@ -51,8 +51,8 @@ func TestTheAppGetsACodeForItsControlPlane(t *testing.T) {
 	}
 	stored, err := copy.service.Codes().Stored(t.Context(), code.ID(), false)
 	s.done(copy)
-	if err != nil || stored.Browser != nil {
-		t.Fatalf("%+v %v: the app's code is a browser's", stored, err)
+	if err != nil || stored.Purpose != "client" {
+		t.Fatalf("%+v %v: the app's code is not a client's", stored, err)
 	}
 
 	// Signed in already: straight back to the app with a new code.

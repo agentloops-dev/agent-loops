@@ -24,7 +24,7 @@ type projectToolCall struct {
 	Arguments json.RawMessage `json:"arguments"`
 }
 
-func (d *Daemon) authorizeProjectTool(ctx context.Context, token string, connector *projectMCPUse, request *message) (wire.ConnectorToolLevel, error) {
+func (d *Daemon) authorizeProjectTool(ctx context.Context, token string, connector *projectMCPUse, request *message, checked ...*wire.ConnectorActionCheck) (wire.ConnectorToolLevel, error) {
 	switch request.Method {
 	case "initialize", "ping", "tools/list":
 		return wire.ConnectorToolLevelAllow, nil
@@ -46,6 +46,9 @@ func (d *Daemon) authorizeProjectTool(ctx context.Context, token string, connect
 	}
 	caller.Operation, caller.Item = check.Action.Operation, check.Action.Item
 	check.Action = caller
+	if len(checked) > 0 {
+		*checked[0] = check
+	}
 	level, err := d.projectToolLevel(ctx, folder, tool.Name, &check)
 	if err != nil || level != wire.ConnectorToolLevelAsk {
 		return level, err

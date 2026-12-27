@@ -76,7 +76,7 @@ func (s *Service) beginPendingJoin(ctx context.Context, owner string, manual, pr
 
 func (s *Service) issueSetupCode(ctx context.Context, owner, setup string, manual bool, lifetime time.Duration) (*wire.ControlCodeShown, string, error) {
 	ctx = context.WithValue(withCodeOwner(ctx, owner), pendingJoinCodeKey{}, pendingJoinCode{setup: setup, provider: !manual})
-	return s.codes.issue(ctx, true, false, lifetime, s.codes.URL)
+	return s.codes.issue(ctx, true, lifetime, s.codes.URL)
 }
 
 // claimPendingJoin reserves admission for one key. Once admitted, the same key can

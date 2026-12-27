@@ -3671,7 +3671,7 @@ func (v *ClientKind) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// clients/startPairing: `browser` for the web remote's code (071); a grant an older window sends is not read.
+// clients/startPairing: a code for a window or a phone. `browser` is refused: no page pairs a browser since #10670. A grant an older window sends is not read.
 type ClientPairingRequest struct {
 	Kind *string `json:"kind,omitzero"`
 
@@ -4746,7 +4746,7 @@ type ContinueWhenBack struct {
 	ResetKnown bool `json:"resetKnown"`
 }
 
-// The peer's answer: {"auth":…} (ControlAuth.Auth). `kind` is mac, iphone, ipad, browser, host, copy or page.
+// The peer's answer: {"auth":…} (ControlAuth.Auth). `kind` is mac, iphone, ipad, browser, host or copy.
 type ControlAuth struct {
 	ID string `json:"id"`
 
@@ -4760,9 +4760,6 @@ type ControlAuth struct {
 
 	// The capabilities this client has (#1748). None from a client older than #1748, or from a host, which says its own in machine/hello.
 	Capabilities []string `json:"capabilities,omitzero"`
-
-	// With a `w:<host>` identity (#1480): the port of that host's loopback listener. The socket then carries a page from the loopback origin on port <page>, whose own exchange follows the ok, bound to that origin.
-	Page *int64 `json:"page,omitzero"`
 
 	// For an `s:<client>` identity, the signing-in client's X9.63 key. For a `j:<setup>-0` identity, the guest key to register for a pending join. The pending guest also proves its first-boot credential.
 	PublicKey Data `json:"publicKey,omitzero"`
@@ -5165,16 +5162,8 @@ type ControlStatus struct {
 
 	You *UUID `json:"you,omitzero"`
 
-	Web *WebRemoteStatus `json:"web,omitzero"`
-
 	// Whatever runs this control plane starts it again after control/restart (#4252): Agents Host's launch agent on a Mac. Absent where nothing would.
 	Restartable *bool `json:"restartable,omitzero"`
-
-	// Where a browser anywhere opens the page, on the control plane's own domain (#1459): its https address, when it serves the page there.
-	PublicWeb *string `json:"publicWeb,omitzero"`
-
-	// The origin of the sandbox proxy that draws MCP Apps views on the page at publicWeb (#1484): a second name in front of the same control plane. None when it draws no views there.
-	PublicViews *string `json:"publicViews,omitzero"`
 
 	ThisMacHost *MachineJoinStatus `json:"thisMacHost,omitzero"`
 
@@ -21441,35 +21430,6 @@ const WarmPoolStateEmpty WarmPoolState = "empty"
 
 type WarmPools struct {
 	Pools []WarmPool `json:"pools"`
-}
-
-// clients/webPushKey (#1486): the control plane's VAPID public key, X9.63, base64url without padding, as pushManager.subscribe takes it. None when this control plane sends no Web Push.
-type WebPushKey struct {
-	PublicKey *string `json:"publicKey,omitzero"`
-}
-
-// clients/setWebPush (#1486): a browser's push endpoint and its two keys, base64url, as PushSubscription.toJSON() gives them. No endpoint takes it away.
-type WebPushSubscription struct {
-	Endpoint *string `json:"endpoint,omitzero"`
-
-	P256dh *string `json:"p256dh,omitzero"`
-
-	Auth *string `json:"auth,omitzero"`
-}
-
-type WebRemoteStatus struct {
-	Port int64 `json:"port"`
-
-	Served bool `json:"served"`
-
-	Reason *string `json:"reason,omitzero"`
-
-	Detail *string `json:"detail,omitzero"`
-}
-
-// control/setWeb (#4252, 071 FR-002): serve Agents to browsers on the control plane's Mac, or stop. Off closes the loopback listener; a page open through it stays connected.
-type WebServe struct {
-	On bool `json:"on"`
 }
 
 type Weekday string

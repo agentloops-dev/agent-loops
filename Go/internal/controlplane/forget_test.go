@@ -210,14 +210,14 @@ func TestCodesHaveACount(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := p.s.codes.Issue(ctx, false, false, controllink.CodeLifetime); err == nil || !strings.Contains(err.Error(), "codes already") {
+	if _, err := p.s.codes.Issue(ctx, false, controllink.CodeLifetime); err == nil || !strings.Contains(err.Error(), "codes already") {
 		t.Fatalf("a code over the count: %v", err)
 	}
 	if keys, _ := st.List(ctx, codesPrefix); countSuffix(keys, ".json") != codesMost {
 		t.Fatalf("%d codes", countSuffix(keys, ".json"))
 	}
 	must(t, st.Delete(ctx, codeKey("filler-0")))
-	if _, err := p.s.codes.Issue(ctx, false, false, controllink.CodeLifetime); err != nil {
+	if _, err := p.s.codes.Issue(ctx, false, controllink.CodeLifetime); err != nil {
 		t.Fatal(err)
 	}
 }

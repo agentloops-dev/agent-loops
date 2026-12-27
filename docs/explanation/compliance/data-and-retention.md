@@ -262,7 +262,7 @@ script again. The target checks the signed approval before it runs the script.
 
 | Records | Kind | What they keep | How long, how large | Applied |
 | --- | --- | --- | --- | --- |
-| Clients | document | Name, kind, public key, when last seen, push tokens (APNs, up to 16 Live Activity tokens of 12 hours each, Web Push) | Until forgotten, then a tombstone for 7 days. A key lives 90 days at most from when it was paired or last renewed in use; a client whose key expired is forgotten (#6757), unless it is connected. 16 KiB a record and 1 MiB in all (hosted: 5 or 50 clients too): a new client, a longer name or a push token over that is refused; a renewal of a client in use never is. Tombstones keep no push tokens, and may come to 1 MiB more | Hourly; sizes on each write |
+| Clients | document | Name, kind, public key, when last seen, push tokens (APNs, and up to 16 Live Activity tokens of 12 hours each) | Until forgotten, then a tombstone for 7 days. A key lives 90 days at most from when it was paired or last renewed in use; a client whose key expired is forgotten (#6757), unless it is connected. 16 KiB a record and 1 MiB in all (hosted: 5 or 50 clients too): a new client, a longer name or a push token over that is refused; a renewal of a client in use never is. Tombstones keep no push tokens, and may come to 1 MiB more | Hourly; sizes on each write |
 | Machines | document | Name, key, platform, version, owner, workspace | The git lends of #1122 (`gitFrom`: the machine whose git access it used, by git server) are not kept: the control plane's first start after #7286 deletes them from each record, and writes no other change. Until removed, then a tombstone for 7 days that keeps no labels, links or capabilities. A key lives 90 days at most from when it was joined or last renewed in use; a machine whose key expired is removed (#6758), unless it is connected, or linked to a provider's workspace, which its person could still start or delete: that one stays until a person removes it. 32 KiB a record and 1 MiB in all (hosted: 2 or 20 machines too): a new machine, a label or a lend over that is refused; a hello of a joined machine is refused only over 32 KiB a record, and a renewal never is. Tombstones may come to 1 MiB more | Hourly; sizes on each write |
 | People | document | Name, role, sign-ins (email, login), SCIM data, old names for 90 days | A removed person goes after 14 days. One with a sign-in goes after 90 days; until then only a tombstone is kept: the ID, kind, role and each sign-in's provider and account (#3647, #6756). The local owner's tombstone, one record, stays while they are the control plane's owner, so that a removed owner is not an admin again. 16 KiB a record and 1 MiB in all, which is 1,000 people or more: a new person, a longer name, one more sign-in or a larger SCIM user over that is refused, and nobody is removed to make room. The first sign-in of a person SCIM made, a role, a suspension and a removal never are. Removed people may come to 1 MiB more (#7019) | Hourly; sizes on write |
 | Join cutoffs | document | A provider's ID and a time: when a removed person's tombstone with a sign-in of that provider first aged out. From then on, an account of it that nobody has needs an invite, so the old sign-in stays refused (#6756) | 1 KiB a record; Google and 5 org providers. Until the provider is removed | On write, and when the provider is removed |
@@ -389,8 +389,6 @@ account's machines. It leaves the operator's backups of it, and Stripe's own rec
 | `Agents Control/store-before-<…>` | blob | A whole old store, set aside when you change the store or move back. Each holds the audit, sealed secrets and server backups. | The newest 2 (#3671), 1 GiB in all, and 90 days (#6769). Over a limit the oldest is deleted, when another is set aside or hourly while the app runs. Count and size never delete the newest, so one folder has no largest size of its own: it is the whole store, moved (#7252); its age does, but only while the control plane runs on this Mac from its own store. While it is moved away, or a move back is not finished, nothing ages out and the store it left here stays. A folder whose name has no time is yours, and is left alone. |
 | Keychain `com.alexecollins.agentshost` | secret | The control key, bucket keys, and `control-key-before-<time>` | One of each; the newest 2 `control-key-before-*` items (32 bytes each). An item is deleted at 90 days, on the next write or hourly while the app runs, but not while a `store-before-*` folder is left: that store needs its key to be put back (#3671, #6770). |
 | `~/Library/Logs/Agents/control.log` | log | What the control plane did | 7 days and 10 MB (#6901): 4 MB, and one older file. A file holds the lines of 83 hours at most, and there are two files, so a line goes after 83 hours to 7 days, with no summary. Checked on write, at start and every 30 seconds. `/data/control.log` in a container is the same. |
-| The Web Push key | secret | The key that signs browser push | One. In `agents-control backup` as `webpush-key.pem` (#3651). |
-| `Agents Control/web-off` | key-value | That the web page is off | One empty file, beside the control plane's store, until the page is turned on. It is this control plane's own configuration, so it is not in a person's `~/.agents` (#6781) |
 
 ## On each client
 
@@ -493,8 +491,7 @@ also deletes what it kept of that control plane (#3670):
 - **The Remote:** its drafts, its machine-lock pins, the widget's file
   (`attention-snapshot.json`, with its headlines) and the badge, the Live Activity and its
   turns, and every banner it showed.
-- **The web page:** its drafts and machine-lock pins in `localStorage`, and its Web Push
-  subscription.
+- **The web page:** its drafts and machine-lock pins in `localStorage`.
 
 Each client keeps its machine-lock pins by control plane (`machineLockPin.<key>` on the Mac
 and the Remote, `agents-lock-pin.<key>` on the web page, #3651), so a pairing with another
@@ -554,8 +551,6 @@ The first HADR review (2026-10-21, #1557) found these. Each one is an open issue
 - **A copy of the store does not restore a control plane on its own** (#2137). A restore
   also needs the control key, the `secrets-key` and the TLS certificate from the old home.
   With all of them, a machine joined again in 26 seconds in the review's drill.
-  `agents-control backup` also holds the Web Push key (#3651), so browser push goes on
-  after a restore.
 - **Machine providers' secrets are on the machine that carries each provider** (#3398), not
   on the control plane. A copy of the store does not carry them, and nor does a machine's
   backup: when that machine is lost, add the provider again on another one.

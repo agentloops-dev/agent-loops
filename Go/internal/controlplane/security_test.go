@@ -360,7 +360,7 @@ func TestNoSecretReachesTheLog(t *testing.T) {
 	st := &countingStore{Store: store.NewMemory()}
 	p := startPlane(t, st, private)
 	secrets := make([]string, 0, 10)
-	shown, err := p.s.Codes().Issue(context.Background(), false, false, testCodeLife)
+	shown, err := p.s.Codes().Issue(context.Background(), false, testCodeLife)
 	if err != nil {
 		t.Fatal(err)
 	}

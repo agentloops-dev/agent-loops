@@ -75,7 +75,7 @@ func (s *Service) appCode(ctx context.Context, id string) (string, error) {
 		return "", err
 	}
 	defer s.done(c)
-	shown, err := c.service.Codes().Issue(ctx, false, false, controllink.CodeLifetime)
+	shown, err := c.service.Codes().Issue(ctx, false, controllink.CodeLifetime)
 	if err != nil {
 		return "", err
 	}

@@ -1118,7 +1118,7 @@
     },
     "ClientPairingRequest": {
       "type": "object",
-      "description": "clients/startPairing: `browser` for the web remote's code (071); a grant an older window sends is not read.",
+      "description": "clients/startPairing: a code for a window or a phone. `browser` is refused: no page pairs a browser since #10670. A grant an older window sends is not read.",
       "properties": {
         "kind": {
           "type": "string"
@@ -9806,41 +9806,6 @@
       },
       "required": [
         "pools"
-      ],
-      "additionalProperties": false
-    },
-    "WebRemoteStatus": {
-      "type": "object",
-      "properties": {
-        "port": {
-          "type": "integer"
-        },
-        "served": {
-          "type": "boolean"
-        },
-        "reason": {
-          "type": "string"
-        },
-        "detail": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "port",
-        "served"
-      ],
-      "additionalProperties": false
-    },
-    "WebServe": {
-      "type": "object",
-      "description": "control/setWeb (#4252, 071 FR-002): serve Agents to browsers on the control plane's Mac, or stop. Off closes the loopback listener; a page open through it stays connected.",
-      "properties": {
-        "on": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "on"
       ],
       "additionalProperties": false
     }
