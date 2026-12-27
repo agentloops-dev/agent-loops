@@ -1464,33 +1464,6 @@
     }
   },
   {
-    "name": "list_stores",
-    "title": "Check data store sizes",
-    "annotations": {
-      "readOnlyHint": true
-    },
-    "description": "How large each of the app's own data stores on this machine is, as last measured (once an hour), and how much of its limits it uses: its id, scope, kind, bytes, records, limits, percent of each limit, average record bytes, the time it was measured, and current, over, stale or unavailable with why. Sizes and counts only: never what is stored, a path or a name. A read measures nothing. Use it when you work on the app's own stores or their limits. Pages by id: cursor in the answer asks for the next.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "description": {
-          "description": "Why you are making this call, in one short sentence for the person.",
-          "type": "string"
-        },
-        "cursor": {
-          "type": "string",
-          "description": "The last page's cursor; left out, the first page."
-        },
-        "limit": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 100,
-          "description": "How many stores, 1 to 100; 50 when not said."
-        }
-      }
-    }
-  },
-  {
     "name": "publish_artifact",
     "title": "Publish an artifact",
     "description": "Keep files you made as a new version of an artifact in the project of the folder you work in: a build output, an image, a package, an archive, a report you will not edit again. Each file is one layer of the version; one version holds at most 64 files and 24 MiB. The first version makes the artifact and needs `kind`; a later one with the same `id` is the next version, after the current one. You are recorded as its author. The answer gives the version's ref (agents:artifact:<project>#sha256:…), which never changes, and the artifact's ref (agents:artifact:<project>#<id>), which always names the newest version.\n\nNot for a document that you were given as a file: edit that file with your usual tools, and each saved edit becomes a version of it. Every file has to be inside the folders this agent was given. It works only when the folder is joined to a project and the person turned on Artifacts.",

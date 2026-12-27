@@ -2,23 +2,20 @@ package controlplane
 
 import (
 	"context"
-	"encoding/json"
 	"testing"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
+	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
-	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// reports/storeSizes (#6906): an admin reads the last measurement of the control plane's stores;
-// a member sees the client stores alone.
+// measureStores (#6906) keeps the last measurement of the control plane's stores, at most once
+// in six hours, whichever copy; its time paces the folder walk for the gauges (#7690).
 func TestStoreSizes(t *testing.T) {
 	t.Parallel()
 	memory := store.NewMemory()
 	p := startPlaneWith(t, memory, controllink.NewPrivateKey(), func(*Config) {})
-	_, admin := p.client("Alex's Mac")
-	member := p.invite(admin, "Sam", wire.UserRoleMember)
 	ctx := context.Background()
 	if _, err := memory.Put(ctx, policyVersionsKey+"1.json", make([]byte, 10), store.Always); err != nil {
 		t.Fatal(err)
@@ -26,60 +23,43 @@ func TestStoreSizes(t *testing.T) {
 	if _, err := memory.Put(ctx, machineSetupTimes, make([]byte, 32<<10+1), store.Always); err != nil {
 		t.Fatal(err)
 	}
-	ask := func(s *controllink.Session) map[string]wire.StoreSize {
+	read := func() storeSizesRecord {
 		t.Helper()
-		return everyStoreSize(t, s)
+		r, _, err := p.s.readStoreSizes(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
 	}
-	if s := ask(admin)["control.policy-versions"]; s.State != wire.StoreSizeStateUnavailable || s.Why == nil {
-		t.Errorf("before a measurement: %+v", s)
+	if r := read(); len(r.Stores) != 0 {
+		t.Errorf("before a measurement: %+v", r)
 	}
 	now := time.Now()
 	if err := p.s.measureStores(ctx, now); err != nil {
 		t.Fatal(err)
 	}
-	got := ask(admin)
-	for id, row := range got {
-		if row.Owner != wire.StoreOwnerClient && row.Owner != wire.StoreOwnerControlPlane {
-			t.Errorf("an organisation admin sees %s: %+v", id, row)
-		}
+	got := read().Stores
+	if m := got["control.policy-versions"]; m.Records == nil || *m.Records != 1 {
+		t.Errorf("policy versions: %+v", m)
 	}
-	if s := got["control.policy-versions"]; s.State != wire.StoreSizeStateCurrent || *s.Records != 1 || *s.PercentRecords != 1 {
-		t.Errorf("under its limit: %+v", s)
-	}
-	if s := got["control.setup-times"]; s.State != wire.StoreSizeStateOver {
-		t.Errorf("over its limit: %+v", s)
-	}
-	if s := got["control.log"]; s.State != wire.StoreSizeStateUnavailable || s.Why == nil {
-		t.Errorf("outside the store: %+v", s)
-	}
-	for id, s := range ask(member.window) {
-		if s.Owner != wire.StoreOwnerClient || s.State != wire.StoreSizeStateUnavailable {
-			t.Errorf("a member sees %s: %+v", id, s)
-		}
-	}
-	if len(ask(member.window)) == 0 {
-		t.Error("a member sees no client store")
-	}
-	n := int64(101)
-	if e := callError(t, admin, "", "reports/storeSizes", wire.StoreSizesQuery{Limit: &n}); e == "" {
-		t.Error("a page of 101")
+	if m := got["control.setup-times"]; m.Bytes == nil || *m.Bytes != 32<<10+1 {
+		t.Errorf("setup times: %+v", m)
 	}
 
-	// At most once in six hours, whichever copy; then again.
 	if err := memory.Delete(ctx, machineSetupTimes); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.s.measureStores(ctx, now.Add(storeSizesEvery-time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if s := ask(admin)["control.setup-times"]; s.State != wire.StoreSizeStateOver {
-		t.Errorf("measured before its time: %+v", s)
+	if m := read().Stores["control.setup-times"]; m.Bytes == nil || *m.Bytes == 0 {
+		t.Errorf("measured before its time: %+v", m)
 	}
 	if err := p.s.measureStores(ctx, now.Add(storeSizesEvery+time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if s := ask(admin)["control.setup-times"]; s.State != wire.StoreSizeStateCurrent || *s.Bytes != 0 {
-		t.Errorf("not measured again: %+v", s)
+	if m := read().Stores["control.setup-times"]; m.Bytes != nil && *m.Bytes != 0 {
+		t.Errorf("not measured again: %+v", m)
 	}
 }
 
@@ -141,106 +121,30 @@ func TestTheHourlySweepCountsTheFolderOnTheStoreSizeCadence(t *testing.T) {
 	}
 }
 
-// everyStoreSize is each page of reports/storeSizes, by id.
-func everyStoreSize(t *testing.T, s *controllink.Session) map[string]wire.StoreSize {
-	t.Helper()
-	out := map[string]wire.StoreSize{}
-	for q := (wire.StoreSizesQuery{}); ; {
-		var page wire.StoreSizes
-		if err := json.Unmarshal(call(t, s, "", "reports/storeSizes", q), &page); err != nil {
-			t.Fatal(err)
-		}
-		for i := range page.Stores {
-			s := &page.Stores[i]
-			out[s.ID] = *s
-		}
-		if q.Cursor = page.Cursor; q.Cursor == nil {
-			return out
-		}
-	}
-}
-
-// reports/sendStoreSizes (#7204): a client's measurement of its own stores is kept for its person
-// alone, and reports/storeSizes answers the client stores with it.
-func TestClientsSendTheirStoreSizes(t *testing.T) {
+// What clients sent of their stores before #10666 goes with the sweep, at most most a time.
+func TestTheSweepDeletesClientStoreSizes(t *testing.T) {
 	t.Parallel()
 	memory := store.NewMemory()
-	p := startPlaneWith(t, memory, controllink.NewPrivateKey(), func(*Config) {})
-	_, admin := p.client("Alex's Mac")
-	member := p.invite(admin, "Sam", wire.UserRoleMember)
-	n := func(v int64) *int64 { return &v }
-	why := "The cache did not open."
-	call(t, member.window, "", "reports/sendStoreSizes", wire.ClientStoreSizes{Stores: []wire.ClientStoreSize{
-		{ID: "client.work-cache", Bytes: n(100 << 20), Records: n(40)},
-		{ID: "client.shared-inbox", Bytes: n(11_000_000), Records: n(3)},
-		{ID: "client.local-copy", Why: &why},
-	}})
-	got := everyStoreSize(t, member.window)
-	if s := got["client.work-cache"]; s.State != wire.StoreSizeStateCurrent || *s.Bytes != 100<<20 || *s.PercentBytes != 50 || s.MeasuredAt == nil {
-		t.Errorf("sent: %+v", s)
-	}
-	if s := got["client.shared-inbox"]; s.State != wire.StoreSizeStateOver {
-		t.Errorf("over its limit: %+v", s)
-	}
-	if s := got["client.local-copy"]; s.State != wire.StoreSizeStateUnavailable || *s.Why != why {
-		t.Errorf("not measured: %+v", s)
-	}
-	if s := got["client.agentsctl-pairing"]; s.State != wire.StoreSizeStateUnavailable || s.Why == nil {
-		t.Errorf("not sent: %+v", s)
-	}
-	// Another person's are not the admin's.
-	if s := everyStoreSize(t, admin)["client.work-cache"]; s.State != wire.StoreSizeStateUnavailable {
-		t.Errorf("another person's: %+v", s)
-	}
-
-	// A later send replaces only the stores it has.
-	call(t, member.window, "", "reports/sendStoreSizes", wire.ClientStoreSizes{Stores: []wire.ClientStoreSize{
-		{ID: "client.local-copy", Bytes: n(1 << 20), Records: n(2)},
-	}})
-	got = everyStoreSize(t, member.window)
-	if s := got["client.local-copy"]; s.State != wire.StoreSizeStateCurrent || *s.Records != 2 {
-		t.Errorf("sent again: %+v", s)
-	}
-	if s := got["client.work-cache"]; s.State != wire.StoreSizeStateCurrent {
-		t.Errorf("kept: %+v", s)
-	}
-
-	for name, sent := range map[string]wire.ClientStoreSizes{
-		"not a client store": {Stores: []wire.ClientStoreSize{{ID: "control.audit", Bytes: n(1)}}},
-		"less than 0":        {Stores: []wire.ClientStoreSize{{ID: "client.work-cache", Bytes: n(-1)}}},
-		"no measure":         {Stores: []wire.ClientStoreSize{{ID: "client.work-cache"}}},
-		"too many":           {Stores: make([]wire.ClientStoreSize, 101)},
-	} {
-		if e := callError(t, member.window, "", "reports/sendStoreSizes", sent); e == "" {
-			t.Errorf("%s: kept", name)
-		}
-	}
-}
-
-// A measurement older than 90 days goes at the next send, and the record goes with its person.
-func TestClientStoreSizesAgeOut(t *testing.T) {
-	t.Parallel()
-	memory := store.NewMemory()
-	p := startPlaneWith(t, memory, controllink.NewPrivateKey(), func(*Config) {})
 	ctx := context.Background()
-	n := int64(1)
-	now := time.Now()
-	send := func(id string, at time.Time) {
-		t.Helper()
-		if err := p.s.sendStoreSizes(ctx, "sam", wire.ClientStoreSizes{Stores: []wire.ClientStoreSize{{ID: id, Bytes: &n}}}, at); err != nil {
+	for _, user := range []string{"sam", "kim", "lee"} {
+		if _, err := memory.Put(ctx, clientStoreSizesPrefix+user+".json", []byte("{}"), store.Always); err != nil {
 			t.Fatal(err)
 		}
 	}
-	send("client.work-cache", now.Add(-91*24*time.Hour))
-	send("client.local-copy", now)
-	kept, _, err := p.s.readClientStoreSizes(ctx, "sam")
-	if err != nil {
+	if _, err := memory.Put(ctx, storeSizesKey, []byte("{}"), store.Always); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := kept["client.work-cache"]; ok || len(kept) != 1 {
-		t.Errorf("kept %v", kept)
+	rs := records.New(memory)
+	if n, full, err := sweepClientStoreSizes(ctx, rs, time.Now(), 2); err != nil || n != 2 || !full {
+		t.Fatalf("first: %d, %v, %v", n, full, err)
 	}
-	if err := p.s.sendStoreSizes(ctx, "", wire.ClientStoreSizes{}, now); err == nil {
-		t.Error("kept for no person")
+	if n, full, err := sweepClientStoreSizes(ctx, rs, time.Now(), 2); err != nil || n != 1 || full {
+		t.Fatalf("second: %d, %v, %v", n, full, err)
+	}
+	if left, _ := memory.List(ctx, clientStoreSizesPrefix); len(left) != 0 {
+		t.Errorf("left %v", left)
+	}
+	if o, _ := memory.Get(ctx, storeSizesKey); o == nil {
+		t.Error("the measurement went too")
 	}
 }

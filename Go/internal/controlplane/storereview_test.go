@@ -85,13 +85,6 @@ func TestStoreReviewAtRealisticCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("store-sizes.json: %d bytes of its %d", len(data), storeSizesMostBytes)
-	limit := int64(storesizes.MostPage)
-	st.reset()
-	t.Logf("reports/storeSizes read: %s; %s", cost(func() {
-		if _, err := storesizes.Page(rows, measured, wire.StoreSizesQuery{Limit: &limit}, time.Now(), 2*storeSizesEvery); err != nil {
-			t.Fatal(err)
-		}
-	}), st)
 }
 
 // seedReview fills folder with the review's realistic counts (#7240).

@@ -290,8 +290,6 @@ const CapSimulators1 = "simulators/1"
 const CapSkills1 = "skills/1"
 const CapStorage1 = "storage/1"
 const CapStore1 = "store/1"
-const CapStoresClientSizes1 = "stores.client-sizes/1"
-const CapStoresSizes1 = "stores.sizes/1"
 const CapSurface1 = "surface/1"
 const CapTime1 = "time/1"
 const CapUsageProject1 = "usage-project/1"
@@ -702,7 +700,6 @@ var HostCapabilities = pairs([][2]string{
 	{"skills/remove", "skills/1"},
 	{"skills/update-preview", "skills/1"},
 	{"store/notes", "store/1"},
-	{"stores/list", "stores.sizes/1"},
 	{"surface/identify", "surface/1"},
 	{"time/history", "time/1"},
 	{"usage/history", "usage/1"},
@@ -1131,8 +1128,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"reports/nodes", "reports.nodes/2"},
 	{"reports/saveView", "reports.views/2"},
 	{"reports/scopes", "reports.scope/1"},
-	{"reports/sendStoreSizes", "stores.client-sizes/1"},
-	{"reports/storeSizes", "stores.sizes/1"},
 	{"reports/usage", "reports/2"},
 	{"reports/value", "reports.value/2"},
 	{"reports/views", "reports.views/1"},
