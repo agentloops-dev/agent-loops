@@ -13,4 +13,4 @@ every step says what you should see. Start with the first; they are in order.
 2. [Follow your agents from your iPhone](follow-from-iphone.md): put Dragon Rider on your phone,
    answer an agent from it, and start another. About ten minutes.
 3. [Sign up for the hosted service](sign-up-for-the-hosted-service.md): sign up with GitHub,
-   get a control plane of your own, open it in a second browser, and delete the account.
+   get a control plane of your own, connect the Mac app to it, and delete the account.

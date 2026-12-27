@@ -1,17 +1,16 @@
 ---
 diataxis: how-to
-description: Connect an organisation GitHub, Slack or WhatsApp app to a project.
+description: Connect a GitHub, Slack or WhatsApp app to a project.
 devices: [mac]
 ---
 
 # Connect a platform app to a project
 
-As an organisation administrator, open **Platform connectors** on the project's
-**Connectors** page, on Mac or in the browser.
+Open **Platform connectors** on the project's **Connectors** page on the Mac.
 
 ## GitHub
 
-1. In **Project GitHub App**, enter the organisation and select **Create GitHub App…**.
+1. In **Project GitHub App**, enter the GitHub organisation or account and select **Create GitHub App…**.
 2. Select **Install on GitHub**. Give the app access to the project's repository.
 3. Return to Dragon Rider and select **Verify Repository**.
 

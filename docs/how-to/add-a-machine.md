@@ -35,8 +35,7 @@ it and no port needs opening. See [Folders, hosts and worktrees](../explanation/
 
 ### Run a command on the server
 
-1. Open **Machines ▸ + ▸ Connect a server…**. On the web, open **Machines ▸ Add a Machine…**
-   and select **Run a command**.
+1. Open **Machines ▸ + ▸ Connect a server…**.
 2. Click **Copy**.
 3. On the server, as the user your agents should run as, paste the command into a shell
    and run it.
@@ -85,7 +84,7 @@ and OpenCode sessions do not require a ChatGPT sign-in.
 3. **Install runtimes** (each runtime that is working on this Mac or that you have an account for, or each `--runtime <id>`) and **send projects**, at the same time. A remote machine installs only those runtimes, and every one of them, including one that is out of allowance or still needs a sign-in. One install serves each runtime, however many accounts it has. Setup then asks you to sign in on the new machine. A named `--runtime` list is installed as given. When you have no online Mac, the default is Claude and Codex, and the remote machine adds each other runtime you have an account for. When a Mac is online but does not answer with its runtimes, this step fails and says why, and installs no default; **Try Again** asks the Macs again. For each `--project <folder>` on the machine, a script `.agents/setup.sh` in the project runs with `bash -e`, as the machine's user, in the folder, with `AGENTS_SETUP=1`, `AGENTS_PROJECT`, `AGENTS_MACHINE` and `AGENTS_FROM_POOL` (`1` with `--from-pool`) and no credentials, for up to 10 minutes. Its exit code is the result, and its last lines are shown when it fails. Write it so that it is safe to run again. Put its own checks (`command -v node`, a version) at its end, so that a check that fails makes the run fail. A failure is for that project only: the machine is still ready for others. One script runs at a time on a machine. See [the project’s set-up script](set-up-machines-with-scripts.md#the-projects-set-up-script) for when it runs after a session transfer.
 4. **Smoke session** (step 8): Auto selects an eligible runtime on this machine at the Fast model level. If the runtime runs out of allowance, Auto starts the same check on another eligible runtime. The step passes when a runtime answers and finishes its turn. It shows the time to the first word and reports the cause of a failure within two minutes. It runs in the first project or, if there is no project, in a scratch project that setup removes at the end. Setup archives each session. `--no-smoke` omits this step.
 
-`--no-runtimes` is for a machine whose environment runs no sessions, such as a machine group's staging or production member (#8086). The machine joins and starts its host, and installs no runtime, toolset or MCP server; it has no sign-in or smoke step. `install.sh` takes it too (`sh -s -- --no-runtimes '<host code>'`). The control plane adds it by itself when it installs on a group member whose environment the organisation's **Session environments** leaves out.
+`--no-runtimes` is for a machine whose environment runs no sessions, such as a machine group's staging or production member (#8086). The machine joins and starts its host, and installs no runtime, toolset or MCP server; it has no sign-in or smoke step. `install.sh` takes it too (`sh -s -- --no-runtimes '<host code>'`).
 
 After the machine joins, select **Try Again** on its page to start from the first failed step.
 The machine runs the remaining steps when it connects to the control plane. A smoke session
@@ -201,12 +200,13 @@ With **Suggest folders on a host** off, nothing is listed and only the folder bo
    The folder appears under the server's heading. Start agents in it the usual way; the
    runtime menu offers the runtimes on the server.
 
-### Sign Claude, Codex or Grok in on the server from the web page
+### Sign Claude, Codex or Grok in on the server
 
-Sign Claude, Codex or Grok in on each server. The web page opens the sign-in page in your
-browser. When an agent on a server needs to sign in, a question card gives you the link and code.
+Sign Claude, Codex or Grok in on each server. The server has no browser, so the Mac or the
+Remote opens the sign-in page here. When an agent on a server needs to sign in, a question card gives you the link and code.
 
-1. On the web page, open **Machines ▸ Runtimes**. Under the server's heading, Claude, Codex
+1. On the Mac, open **Runtimes**. On the iPhone or iPad, open the server's page under
+   **Machines**. Under the server's heading, Claude, Codex
    or Grok says **Not usable: not signed in**. Click **Sign In…**.
 2. Click the link, and sign in to your account on the page it opens. (The copy icon next
    to it copies the link.)

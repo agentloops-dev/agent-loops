@@ -34,7 +34,6 @@ that shows the whole change. A chat that asks to be archived is in **Needs You**
    - On the Mac, click it. The page opens in the main column.
    - On an iPad, tap it. The page opens in the main column.
    - On an iPhone, tap it. The page opens as a screen of its own.
-   - On the web page, click it. The page opens in the chat's place.
 
 You can also open the page from the short card in a chat. When an agent changes a file,
 the card shows above its prompt with who changed it, the lines added and removed
@@ -88,7 +87,6 @@ When you already know the answer, use the row's menu under **Needs You**:
 
 - On the Mac, right-click the row.
 - On iPhone and iPad, touch and hold the row.
-- On the web page, right-click the row, or touch and hold it.
 
 The menu has **Review…** and the answers for that kind. **Request Changes…** opens the page,
 because it needs a note. Each row is answered on its own.

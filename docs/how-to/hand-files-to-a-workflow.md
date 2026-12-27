@@ -54,12 +54,7 @@ into `dropbox/review/`, and leaves every other file alone.
    On the iPhone or iPad, touch and hold the folder in the list, choose **Put Files in
    Drop Box…**, type a folder such as `review` if you want one, then **Choose Files…**.
 
-   On the web page, open the folder's menu (right click, or the menu key) and choose
-   **Put Files in Drop Box…**, type a folder if you want one, choose files and press
-   **Put in Drop Box**. You can also drag files onto a folder's or a session's row, which
-   puts them at the drop box's top.
-
-   From the phone or the web page, a file can be up to 900 KB, the most that crosses the
+   From the phone, a file can be up to 900 KB, the most that crosses the
    link in one go.
 
 3. Once the file has stopped changing for a moment, the workflow starts an agent. Its

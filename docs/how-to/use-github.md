@@ -11,7 +11,7 @@ has the tools of GitHub's official MCP server, events such as `checks.failed`, a
 pages: **Pull requests**, **Issues** and a pull request's page. It does not use `gh`. It
 reads GitHub as you, with one connection that the host keeps.
 
-The Mac window, the Remote on iPhone and iPad, and the web page show the same connection,
+The Mac window and the Remote on iPhone and iPad show the same connection,
 the same set-up and the same pages, because the host keeps the state.
 
 ## Before you start
@@ -29,8 +29,8 @@ GitHub App `agent-loops-dev`. You choose on github.com which repositories it can
    - On a folder's **Connectors** page (the **Connectors** row under the folder in the
      sidebar), choose **Connect GitHub…**.
    - Or open **Connectors** (under Activity in the sidebar; on the Mac also
-     **View ▸ Connectors**). On the Mac, choose **Connect… ▸ GitHub**. On the Remote
-     and the web page, choose **Connect GitHub…**.
+     **View ▸ Connectors**). On the Mac, choose **Connect… ▸ GitHub**. On the Remote,
+     choose **Connect GitHub…**.
 2. The sheet lists what Dragon Rider will be able to do: read and write issues, pull requests
    and reviews, read checks and Actions runs, and read and push code. Choose
    **Continue on github.com**.
@@ -59,7 +59,7 @@ The connection's row on **Connectors ▸ Connections** says which kind of token 
 - **Personal access token** (the fallback): a token that you made on github.com, for an
   organisation that does not let the App in. It has all the rights that you gave it, and a
   post shows no badge. The row says when it ends. To use one, choose **Personal access
-  token** on the **Connect GitHub** sheet, on the Mac or the web page. **Make a Token on
+  token** on the **Connect GitHub** sheet, on the Mac. **Make a Token on
   GitHub** opens github.com's page for a classic token, named Agents, with the `repo` and
   `codespace` scopes. Paste the token (it starts with `ghp` or `github_pat`) and choose **Connect**. The
   host checks the token with github.com and keeps it; the host does not renew it, so make a
@@ -151,8 +151,7 @@ A pull request's page has four tabs: **Conversation**, **Review comments**, **Fi
 **Checks**. An app's comments are marked *bot*, and CodeRabbit's are marked *CodeRabbit*.
 
 - **Files**: choose **Show Diff**, or a file's name, to see the changed lines in the app's
-  own diff. On the Mac, the iPhone and the iPad it opens as a sheet over the view. On the
-  web page it opens over the chat or the pin.
+  own diff. It opens as a sheet over the view.
 - **Checks**: a failed check has **Show Log**, which shows the end of the failed jobs' logs.
   **Rerun Failed Jobs** runs them again.
 

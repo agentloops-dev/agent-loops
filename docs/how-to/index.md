@@ -12,8 +12,8 @@ something particular done.
 
 - [Set up Dragon Rider on this Mac](set-up-on-this-mac.md): install Dragon Rider, which runs your
   agents and the control plane here and pairs its window by itself.
-- [Connect a window or phone](connect-a-window-or-phone.md): pair another Mac, an iPhone,
-  an iPad or a browser, connect this Mac to another control plane, and forget a client.
+- [Connect a window or phone](connect-a-window-or-phone.md): pair another Mac, an iPhone
+  or an iPad, connect this Mac to another control plane, and forget a client.
 - [Sign in with Google, Apple or GitHub](sign-in-with-google-apple-or-github.md): pair a
   client with no code, and turn those sign-ins on for your control plane.
 - [Set up Google, Apple and GitHub sign-in for your own build](set-up-sign-in-for-your-own-build.md):
@@ -102,7 +102,7 @@ something particular done.
 - [Let an agent drive desktop apps](let-an-agent-drive-desktop-apps.md): turn desktop
   control on, and watch the agent use your Mac's apps on a live tile from any client.
 - [Open a session, a folder or a Work page in its own window](open-in-its-own-window.md): a window of
-  its own on the Mac, a scene of its own on an iPad, or a tab of its own on the web page.
+  its own on the Mac, or a scene of its own on an iPad.
 - [Stop and archive agents](archive-and-stop.md): what each does, and what each
   keeps.
 - [Find saved meeting notes](find-saved-meeting-notes.md): where the notes, words and

@@ -2,9 +2,9 @@
 
 A tier says which clients draw a feature. A **role** says who uses it, and the role gives the tier. Alex chose roles on 2026-11-13 (#5206): a new feature gets a role first, and its tier follows from the rule below. Nobody picks a tier by hand.
 
-The roles: **Engineer** directs agents and does the work, on their own machines and folders; **Lead** plans work and sees it done (Work: issues, PRs, epics, Releases, Team Workflows, Estimates, Forecast; Velocity, Cycle time and Features); **Admin** manages the estate (People and Groups, Sign-in, Requests, Policy, Model Access, Catalogue, Read API, Audit and Sinks, Backups, Live Now, the fleet's Machines); **Report reader** reads what the organisation used and did (Spend, Outcomes, Time, Adoption, Runtimes, Workflows, Saved Views). The control plane is not a role: it is headless. A role is of the feature, not a permission, and one person can have several.
+The roles: **Engineer** directs agents and does the work, on their own machines and folders, in two cells: agent work and set-up; **Report reader** reads the reports that people use (Cost, Velocity, Cycle time, Follow-on). The roles **Lead** and **Admin** are gone with teams, organisations and the web page (#10649, #10151): one person runs every control plane. The control plane is not a role: it is headless. A role is of the feature, not a permission.
 
-The surfaces: **Desk** is the Mac window (and the Windows and Linux shells, #4456, #4454); **Hand** is the Remote on iPhone and iPad (and the Android shell, #4466); **Web** is the web page in any browser.
+The surfaces: **Desk** is the Mac window; **Hand** is the Remote on iPhone and iPad. The web page is no longer a surface (#10653).
 
-| Role | Cell | Web | Desk (Mac) | Hand (Remote) | Tier |
-|---|---|---|---|---|---|
+| Role | Cell | Desk (Mac) | Hand (Remote) | Tier |
+|---|---|---|---|---|

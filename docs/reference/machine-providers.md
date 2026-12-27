@@ -13,17 +13,14 @@ provider (#6623). This page is the contract the command provider follows, versio
 control plane recognises it by its tool names and the version its list reports; it needs no
 MCP extension.
 
-The Mac adds every kind in Settings ▸ Machine Providers. The web page adds the API
-presets (`digitalocean-api`, `codespaces-api`, `coder-api`, `aws-ec2-api`,
-`gcp-compute-api`) in Settings ▸ Machine providers, because a person in a browser has no
-shell where the control plane runs to sign a CLI in (#1808).
+The Mac adds every kind in Settings ▸ Machine Providers, the API presets
+(`digitalocean-api`, `codespaces-api`, `coder-api`, `aws-ec2-api`, `gcp-compute-api`) too
+(#1808).
 
 **From a repository (#1809).** `providers/create` takes `repository`, an https address. A
 provider whose New Machine form has a `repository` property makes the machine from it,
 given as owner/name (Codespaces). Any other gets the same request with no repository, and the
-host clones it once it joins, before `clones`. The web page's New Machine sheet (Add a
-Machine… ▸ a provider, or a provider's New Machine…) sends it when a person gives a
-repository. The dedicated "Start a Machine from a Repository…" flow was removed (#7784).
+host clones it once it joins, before `clones`. The dedicated "Start a Machine from a Repository…" flow was removed (#7784).
 
 ## Tools
 

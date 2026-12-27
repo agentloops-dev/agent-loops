@@ -1,7 +1,7 @@
 ---
 diataxis: how-to
 devices: [mac, ipad, iphone]
-description: Open a session, a folder or a Work page in a window of its own on the Mac, in a scene of its own on an iPad, or in a tab of its own on the web page.
+description: Open a session, a folder or a Work page in a window of its own on the Mac, or in a scene of its own on an iPad.
 ---
 
 # Open a session, a folder or a Work page in its own window
@@ -45,11 +45,6 @@ View or Stage Manager.
 
 An iPhone shows one window at a time, so it has no **Open in New Window**.
 
-**Web page**
-
-Open the session row's menu and choose **Open in New Tab**. The tab has that session's own
-address, so you can also keep it as a bookmark.
-
 **What each window keeps**
 
 - There is one window for each session. Opening it again brings that window to the front.
@@ -83,10 +78,6 @@ The project window has the main window's layout. Its filter is locked to the pro
 project window: opening it again brings it to the front. To go back to the main window,
 choose **Window ▸ Main Window** (Shift-Command-1).
 
-**Web**
-
-Open the page in a second tab and pick the project there.
-
 ## A folder in its own window
 
 **Mac**
@@ -105,25 +96,18 @@ Touch and hold the folder's heading and choose **Open Folder Alone**. The screen
 only that folder. Tap **‹ All** to go back to every folder. **✋ N elsewhere** shows when
 a session in another folder needs you.
 
-**Web page**
-
-Open the folder heading's menu and choose **Open in New Tab**. The tab holds that folder
-alone and has its name as its title. Click **‹ All** to see every folder again.
-**✋ N elsewhere** shows when a session in another folder needs you.
-
-On the iPad, the iPhone and the web page, a folder's workflows and archived sessions open
+On the iPad and the iPhone, a folder's workflows and archived sessions open
 from the sidebar of every folder. Only the Mac's folder window shows them in place.
 
 ## A Work page in its own window
 
-An issue, a pull request or a release can open in a window of its own. On the Mac and the
-web page, a doc or a conversation in Messages can too.
+An issue or a pull request can open in a window of its own. On the Mac, a doc or a conversation in Messages can too.
 
 **Mac**
 
 Do one of these:
 
-- In Work ▸ Issues, Pull requests or Releases, right-click the row and choose **Open in New
+- In Work ▸ Issues or Pull requests, right-click the row and choose **Open in New
   Window**. Or hold Command and click the row.
 - In Docs, right-click a doc or a search result and choose **Open in New Window**. Or hold
   Command and click it. A doc on an item's page has it too.
@@ -142,17 +126,12 @@ its page in Messages does. When you open it again, it reads the messages again.
 
 **iPad**
 
-A doc or a conversation has no window here. For an issue, a pull request or a release, touch and hold the row and choose **Open in New Window**, or drag the row out of the list.
+A doc or a conversation has no window here. For an issue or a pull request, touch and hold the row and choose **Open in New Window**, or drag the row out of the list.
 On the item's page, tap **Open in New Window** in the bar.
 
 **iPhone**
 
 An iPhone shows one window at a time, so it has no **Open in New Window**.
-
-**Web page**
-
-A row is a link, also a doc's and a search result's, which keeps its line. Use the browser: Command-click, middle-click, or choose **Open Link in New
-Tab** in its menu.
 
 There is one window for each page. Opening it again brings that window to the front.
 

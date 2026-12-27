@@ -14,16 +14,15 @@ Server. Dragon Rider on the Mac carries it, and every Linux host installs it bes
 It has tools to read pull requests and their builds, to read a failed build's log, and to
 comment, and it has events that start a workflow or a wait. With the Azure DevOps connection
 (#3802), the Work pages list and act on the pull requests (#3803). It also has two pages of
-its own (#4098): **Pull requests** and a pull request's page. The Mac window, the Remote on
-iPhone and iPad, and the web page show the same pages.
+its own (#4098): **Pull requests** and a pull request's page. The Mac window and the Remote on
+iPhone and iPad show the same pages.
 
 Work items (Azure Boards) are not in this connector. They are the tracker's, as Linear's
 and Jira's issues are: see [Use Azure Boards work items](use-azure-boards.md).
 
 ## Connect Azure DevOps
 
-Open **Settings ▸ Connectors ▸ Connect… ▸ Azure DevOps** on the Mac, or **Connect Azure
-DevOps…** on the web page's Connectors. The sheet has two ways in:
+Open **Settings ▸ Connectors ▸ Connect… ▸ Azure DevOps** on the Mac. The sheet has two ways in:
 
 - **Personal access token:** the organization (`dev.azure.com/acme`, or an Azure DevOps
   Server's collection) and a token with Code (read and write), Build (read) and Work Items
@@ -119,11 +118,10 @@ title to open its page in the same view.
 
 The list is in sections: **Needs you** (you are a reviewer who has not voted, or your own pull
 request has failed checks, a conflict, or a reviewer who rejected it or waits for you),
-**Yours**, **Team** and **Others**. With a control plane, **Team** is its people, by
-their Azure DevOps login (see
-[Your Azure DevOps login](use-azure-boards.md#your-azure-devops-login)), and a row shows the
-name the control plane knows; the rest are **Others**. Without one,
-everyone else in the organization is **Team**, as an organization has only its own members.
+**Yours**, **Team** and **Others**. Everyone else in the organization is **Team**, as an
+organization has only its own members. Your Azure DevOps login (see
+[Your Azure DevOps login](use-azure-boards.md#your-azure-devops-login)) tells the server which
+rows are yours.
 
 A folder's own repository is on the Work pages, so its sidebar has no row for this list. To
 keep the page, choose **Pin to Folder** in the view's menu. See

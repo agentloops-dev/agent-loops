@@ -59,7 +59,7 @@ their HTML are not in this repository.
 | #8589 | Settings, Open Project and the other windows | 2026-12-06, comment 7462406633 | Wireframes, #8556 comment 7462046138 |
 
 The "Decided" lines in each spec and wireframe comment stand, as Alex approved them. The
-pictures draw the Mac only. The web follows in the port epic #8560, in the same look. The
+pictures draw the Mac only. The
 iPhone and iPad have their own design epic, #9120: see "iPhone and iPad" below.
 
 ## Principles
@@ -256,7 +256,7 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
 |---|---|
 | ⌘1–⌘8 | Needs you, Messages, Work, Connectors, Workflows, Machines, Reports, Artifacts (#10019, #10430) |
 | ⌥⌘1–⌥⌘8, ⌥⌘0 | Inspector panes; show or hide the inspector |
-| ⌥1–⌥9 | A chat question's options, when it has 3 or more (as on the web; replaces ⌘1–⌘9) |
+| ⌥1–⌥9 | A chat question's options, when it has 3 or more (replaces ⌘1–⌘9) |
 | ⌘J | The next session that needs you |
 | ⌘K | Search everything |
 | ⌃⌘S | Hide or show the sidebar |
@@ -273,8 +273,7 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
 | ⌥⌘S, ⌥⌘R, ⌘0 | Cost, Runtimes (Settings on the Mac), Multiplier (stay) |
 | Return, Esc, ⌘. | In a sheet: the primary; Cancel. In an alert with a destructive button, Return is Cancel |
 
-The web uses **g then s / w / m / r / t** for the sections, because the browser takes
-⌘1–⌘8. An iPad with a keyboard uses the Mac's keys (#9126).
+An iPad with a keyboard uses the Mac's keys (#9126).
 
 ## iPhone and iPad (Approved, #9120)
 
@@ -312,7 +311,7 @@ The "Decided" lines in each wireframe comment stand. The port has no feature fla
 ### Touch sizes
 
 The `-touch` tokens in the Sizes table and `radius.row-touch` in the Shape table are the
-Remote's values. The Mac and the web use the token without `-touch`.
+Remote's values. The Mac uses the token without `-touch`.
 
 | What | Mac | iPhone and iPad | Token |
 |---|---|---|---|
@@ -531,10 +530,10 @@ lets one use through.
 | Link | The ways to say no or not now, help, navigation, or showing more in a line of text. It never starts work. | `AskDecline` (`Chat/AskCard.swift`). `AskDecline(title, action:)` for a way to say no or not now on a card or a sheet's foot: `accent` words, no edge, underline on hover (#8720). A SwiftUI `Link` for a URL, or `.paperLink()` (`PaperControls.swift`) on a `Button` with a local action in a line of text. On iOS it is a borderless button in the tint. | normal, disabled, focused | Core |
 | Icon button | A compact action with an icon and an accessible name. | `PaperIconButton` (`PaperControls.swift`). `PaperIconButton(title, icon:, shortcut:, isOn:)`: a label and a help tag with its key. `.paperIconButton()` on an icon-only button with its own label; `.paperIconButton(.borderless)` for the native borderless treatment; `.paperIconButton(.inField)` for a glyph in a field, chip or tab. On the Mac: icon 16 in 28 × 28 (24 small), `wash` on hover, `selection` pressed or on (#8721). | normal, hover, pressed, disabled, focused | Core |
 | Menu and split button | A choice of actions under one button (Later ▾), or the primary action with its other forms (Approve ▸ Approve for This Session). | `PaperSplitButton` (`PaperControls.swift`). `Menu { … } label: { PaperMenuLabel("Later") }.paperMenu()` for a menu button: the words and a `chevron-down` of 12. `PaperSplitButton(title, menuLabel:, action:) { … }` for a split button: one accent fill with a rule between the parts (#8720). | menu, split | Mac only |
-| List page | Find, open or add an item in a collection. | `PaperListPage` (`PaperListPage.swift`). Toolbar with Find and one add button. The table has Name, Kind, State and Project columns. Each row opens its item. | rows, empty, no matches | Mac + web |
+| List page | Find, open or add an item in a collection. | `PaperListPage` (`PaperListPage.swift`). Toolbar with Find and one add button. The table has Name, Kind, State and Project columns. Each row opens its item. | rows, empty, no matches | Mac only |
 | Mail list page | Pick one item of a collection and read it beside the list, in the Mac main window (#10397). | `MailListPage` (`MailListPage.swift`). The Mail layout: a list column and a detail column. A row is a dot, the name with the time or state word on the right, a second line and a two-line preview. | rows | Mac only |
 | Card button | A button whose label wraps. | `paperCard` (`PaperControls.swift`). `.buttonStyle(.paperCard)`, or `.paperProminentCard` for the primary action. | normal, hover, pressed, disabled, focused | Core |
-| Row | One item in a list (#8583): a session, folder, request, page, machine, work item or inspector row, in the sidebars and the settings rails too. It takes the place of `.paperRow()` and `PaperSelectionRow`. | `PaperRow` (`PaperRow.swift`). `PaperRow(title, icon:, tint:, time:)`, or `lead:` and `trailing:` views of its own. `dot:` and `.paperRowDots()` (a quiet row: the title on the left and the 8 pt `PaperRowDot` on the right, with `pullRequest:` one pull request icon between them, #9943; the rest in the help tag; `PaperRowSkeleton` while it loads; `QuietNeedRow` for a Needs-you row; #9832; the Remote too, #9838, with the help tag's words above the long-press menu), `.paperRowSelected()`, `.paperRowDropTarget()`, `.paperRowMatch(words)` (a search, #8739) and `.paperRowTree(depth:isOpen:)` (a tree: 16 a level and a chevron, the inspector's Files and Changes, #8748) from the list; `size: .reading` for a page's list (#8722). The Remote keeps `.paperRow()` and `PaperSelectionRow` (`Paper.swift`, `PaperControls.swift`) until the port epic of #8718. | normal, hover, selected, selected, window behind, unread, place and marks, needs you, indented, drop target, machine offline, folder missing, search match, reading size | Mac + web |
+| Row | One item in a list (#8583): a session, folder, request, page, machine, work item or inspector row, in the sidebars and the settings rails too. It takes the place of `.paperRow()` and `PaperSelectionRow`. | `PaperRow` (`PaperRow.swift`). `PaperRow(title, icon:, tint:, time:)`, or `lead:` and `trailing:` views of its own. `dot:` and `.paperRowDots()` (a quiet row: the title on the left and the 8 pt `PaperRowDot` on the right, with `pullRequest:` one pull request icon between them, #9943; the rest in the help tag; `PaperRowSkeleton` while it loads; `QuietNeedRow` for a Needs-you row; #9832; the Remote too, #9838, with the help tag's words above the long-press menu), `.paperRowSelected()`, `.paperRowDropTarget()`, `.paperRowMatch(words)` (a search, #8739) and `.paperRowTree(depth:isOpen:)` (a tree: 16 a level and a chevron, the inspector's Files and Changes, #8748) from the list; `size: .reading` for a page's list (#8722). The Remote keeps `.paperRow()` and `PaperSelectionRow` (`Paper.swift`, `PaperControls.swift`) until the port epic of #8718. | normal, hover, selected, selected, window behind, unread, place and marks, needs you, indented, drop target, machine offline, folder missing, search match, reading size | Mac only |
 | Group header | The header of a group of rows in a list (#8722): a project, a folder, a smart group, Needs you. | `PaperGroupHeader` (`PaperRow.swift`). `PaperGroupHeader(title, kind:, isExpanded:, count:)`; `PaperGroupHeader.gap` between groups. | project, folder, smart group, needs you, folded, folded, needs you, hover, pinned, machine offline, folder missing, drop target, focused | Mac only |
 | Request card | A question or an approval. | `AskCard` (`Chat/AskCard.swift`). `size: .sidebar` at the top of the sidebar (#8611). In Mac project Sessions, Needs you uses a `PaperRow` with the title and a yellow dot on the right. The row opens the card, and its context menu has the actions. Ways to say no are `AskDecline` links on the left; the primary button is last. On the Mac (#8723): `askKind(.notice(_:))` for a Notice, `askAnswer(_:)` for answering, a failed answer and answered elsewhere, `askVoiceOverActions(_:)`, and `AskCode` for a code to compare. | waiting, answered, inert | Core |
 | Section | A group of fields or rows with a heading. | SwiftUI `Section` in a `Form` or `List`. See `SignIn/SignInsSection.swift`. | normal | Core |
@@ -553,7 +552,7 @@ lets one use through.
 | Loading | Data that is not here yet. See [Loading and failed reads](#loading-and-failed-reads). | `WorkPlaceholderRows` (`Work/WorkListStates.swift`). `WorkPlaceholderRows` for a list's first load; a centered `ProgressView` with "Loading…" for a whole page; `SyncedSpinner` (`SyncedSpinner.swift`) for a working mark. | first load, refresh | Core |
 | Last update | How fresh a page's data is. See [How fresh the data is](#how-fresh-the-data-is). | `LastUpdateText` (`LastUpdateText.swift`). | just now, minutes, hours, days | Core |
 | Chip | A short tag on a row: a label, a state or a count. | `PageChip` (`UserScope/PageParts.swift`). A filter chip with its count. | normal, attention | Core |
-| Machine project choices | The projects a machine gets. | `MachineProjectsSection` (`MachineProjectsSection.swift`). In the New machine and Warm pool forms, with native checkboxes and `LastUpdateText`. New Machine also has a name filter and shows up to eight project rows at a time. Press Return in the filter to select or clear a single available match. | normal, filtered | Mac + web |
+| Machine project choices | The projects a machine gets. | `MachineProjectsSection` (`MachineProjectsSection.swift`). In the New machine and Warm pool forms, with native checkboxes and `LastUpdateText`. New Machine also has a name filter and shows up to eight project rows at a time. Press Return in the filter to select or clear a single available match. | normal, filtered | Mac only |
 | Stored file preview | A file that the project keeps. | `StoredArtifactPreview` (`Page/StoredArtifactPreview.swift`). On Mac and Remote, the document and image views, system PDF view, and selectable text. For other formats, it shows a message that tells the user to save the file. | document, image, PDF, text, other | Core |
 | Settings section | A group of settings with a heading, on a settings page. | `PaperSettingsSection` (`PaperSettings.swift`). In place of `Form` + `Section` on a settings page (#8725): a sentence-case header, the rows on one raised card with a rule between them, and a note under it. The Remote draws it too (#9235): inset groups in a large-detent sheet, rows at the touch height. The tier stays Mac until the web has one (the port epic of #8718). | normal | Mac only |
 | Settings row | One setting: the label on the left, a help line under it, the control on the right. | `PaperSettingsRow` (`PaperSettings.swift`). A switch (`isOn:`), a checkbox before the words (`checked:`), a radio group or a segmented control (`selection:` and `style:`), or a control of your own. `PaperSettingState`: locked (a lock and who set it), saving (a spinner after the control), failed (the caller puts the value back, and a field note says why). `PaperSettingsLink(label, icon:, help:, value:, state:)` for a row that opens a page: the words, a short value and a chevron (#9235). On iPhone and iPad (#9235), the row is 44 high, a checkbox is a ticked `square` and a radio group is a menu. The tier stays Mac until the web has one (the port epic of #8718). | off, on, focused, locked, saving, failed, checkbox, radio group, segmented | Mac only |
@@ -574,9 +573,9 @@ lets one use through.
 The table above is the approved one (#8726): each row names the Mac component that the
 redesign built (#8720–#8725, #8866). The Mac draws only this look (#8727). Use them so:
 
-- **Mac first.** A row with the tier Mac only, or a Remote or web cell that says "Not yet",
+- **Mac first.** A row with the tier Mac only, or a Remote cell that says "Not yet",
   is the port epic's work (#8560). Until then the Remote keeps `.paperRow()` and
-  `PaperSelectionRow`, and the web keeps what its cell names.
+  `PaperSelectionRow`.
 - **One component for each kind of thing.** A list's item is a `PaperRow`, a group's head a
   `PaperGroupHeader`, every request and notice an `AskCard`, every settings group a
   `PaperSettingsSection`. Do not draw your own in a feature.
@@ -905,7 +904,7 @@ also for every button.
 **Since #10465 the session's cards, banners and toasts have no edge:** the tint is on the
 icon only. Banners and toasts keep the plain `rule` round them (#10616), and so does a card
 that asks (#10516). The rest of this section is for the cards that keep an
-edge (Work ▸ Next).
+edge.
 
 A card or banner that has a tint (the Ask card's yellow of needs you, a notice's tone) shows it
 as a 3px **edge** on its leading side (#5669). The edge is a band of the card's own rounded
@@ -993,9 +992,8 @@ The system draws the chrome for native menus, popovers, alerts, drag previews, a
 Remote toolbar and tab bar controls. Keep that presentation where the system has no
 separate shadow control.
 
-The web uses sharp, zero-blur shadows for focus rings, status bars, and rules that
-follow corners or leave the layout in place. Their tokens are in the `web` group in `design/tokens.json`. The web uses gradient
-tokens to draw the spinner, show context use and hatch the queue wait in build reports.
+The website and the sign-up page use sharp, zero-blur shadows for focus rings and rules that
+follow corners or leave the layout in place. Their tokens are in the `web` group in `design/tokens.json`.
 
 ## Icons (Approved, #8580)
 
@@ -1075,8 +1073,8 @@ spacing, from the British Dyslexia Association's style guide and WCAG 1.4.12.
 ## Type
 
 A step is a place on each platform's own scale, not one size for all. On the Mac and on
-the iPhone and iPad it is a SwiftUI text style, so it follows Dynamic Type. On the web it
-is in `rem`, so it follows the browser's font size and zoom. The `display` steps are for
+the iPhone and iPad it is a SwiftUI text style, so it follows Dynamic Type. On the website and the sign-up
+page it is in `rem`, so it follows the browser's font size and zoom. The `display` steps are for
 the website only.
 
 <!-- design.sh gen: type -->
@@ -1093,7 +1091,7 @@ the website only.
 <!-- /design.sh gen -->
 
 **Approved (#8580):** the `label` step (in the table above, #8719) is semibold on every
-client: `TextStep.label` sets the weight on the Mac and the Remote, and the web sets
+client: `TextStep.label` sets the weight on the Mac and the Remote, and a web page sets
 `font-weight: 600` with `var(--type-label)`. `supporting` is also a row's title and a
 card's body.
 
@@ -1108,10 +1106,10 @@ the content that the person reads or types into (#4737).
 | Kind | Use it for | Where it goes | Reflow | Goes away |
 |---|---|---|---|---|
 | **Field note** | One field: a value that is not correct, a hint for that field. | Under the field, on a line that is kept for it. Show a failure after Submit, not while the person types. | None: the line is always there. | When the value is correct. |
-| **Sheet note** | The action of a sheet or a form: it failed, or it is in progress. | Beside or above the sheet's buttons, in a space that is kept for it (two lines, as the web's `.sheet-note`). | None. | When the action starts again, or the sheet closes. |
+| **Sheet note** | The action of a sheet or a form: it failed, or it is in progress. | Beside or above the sheet's buttons, in a space that is kept for it (two lines). | None. | When the action starts again, or the sheet closes. |
 | **Banner** | A condition of a pane or a page: offline, stale, a read that failed, a limit that is reached, a folder that has gone. | Across the top of the pane that it is about, inset, under the toolbar. Never over the content. At most 2. | Only when the condition starts or ends, with a short animation. | When the condition ends. The person cannot close it. |
-| **Toast** | The result of an action that the person did outside a sheet: copied, archived, sent, or that it failed. | Floats at the bottom centre of the window (the web page: of the viewport), above the prompt bar. One at a time: a new toast replaces the last one. | None: it floats. | A success after 4 seconds; a toast with Undo after 8 seconds. A failure stays until the person closes it. The time stops while the pointer, the focus or VoiceOver is on the toast. |
-| **Alert** | A choice that blocks the work and cannot be undone: the person must decide before the app can continue (Delete? Let it use this sign-in?). | Modal, from the platform (`HeldAlert` on Mac and Remote, `<dialog>` on the web). | None. | When the person chooses. |
+| **Toast** | The result of an action that the person did outside a sheet: copied, archived, sent, or that it failed. | Floats at the bottom centre of the window, above the prompt bar. One at a time: a new toast replaces the last one. | None: it floats. | A success after 4 seconds; a toast with Undo after 8 seconds. A failure stays until the person closes it. The time stops while the pointer, the focus or VoiceOver is on the toast. |
+| **Alert** | A choice that blocks the work and cannot be undone: the person must decide before the app can continue (Delete? Let it use this sign-in?). | Modal, from the platform (`HeldAlert` on Mac and Remote). | None. | When the person chooses. |
 | **Notice or transcript row** | Work that the person did not start now: an agent's `notify`, a turn that failed, background work that failed. | Not on the page: the Notices list, the system notification, or a row in the transcript. | None. | As the notice or the transcript does. |
 
 To choose a kind, ask these questions in this order:
@@ -1143,15 +1141,14 @@ with Undo, and a failure stays until it is closed (`ToastTime`).
 
 | Tone | Means | Tint | Mac and Remote icon (SF Symbol) | Web icon |
 |---|---|---|---|---|
-| **Neutral** | A status: offline, stale, in progress, set by your organisation. | None: `ink` on the `well`. | `info.circle`, or `wifi.slash` when offline | ⓘ |
+| **Neutral** | A status: offline, stale, in progress. | None: `ink` on the `well`. | `info.circle`, or `wifi.slash` when offline | ⓘ |
 | **Attention** (Needs you) | A person is needed: pair, sign in, approve, choose the folder again. | `tint.attention` | `exclamationmark.circle.fill` | ⚠︎ |
 | **Warning** | Not right, and not a request: the session's place (a Strip, specs/session-cards, #5029), a machine that is offline while changes wait (#8585). | `tint.warning` | `exclamationmark.triangle.fill` (#8724) | ⛔ |
 | **Failure** | Something failed: a read, an action, a limit that stopped the work. | `tint.failure` | `xmark.octagon.fill` | ✕ |
 | **Success** | An ending that the app can vouch for: done, sent, archived. | `tint.vouched` | `checkmark.circle.fill` | ✓ |
 
 - **The warning tone is for a Strip and the approved banner's warning kind** (specs/session-cards,
-  Decided; #8585). The web's account move strip has it first (#5029); #5034 moves the other
-  strips, on all three clients. Outside
+  Decided; #8585; #5029, #5034). Outside
   messages, a warning line (a field that would fail, an allowance nearly spent, a disk
   that runs low) draws `tint.warning`, the orange.
 - **Yellow means only that a person is needed** (specs/018 FR-006a; #5016). Orange is a
@@ -1179,7 +1176,7 @@ with Undo, and a failure stays until it is closed (`ToastTime`).
 ### Where each pattern goes
 
 The client stories (#4600) move each pattern to its kind. Inline error text in a form (about
-130 SwiftUI sites and 45 on the web) is a field note or a sheet note, by the questions above.
+130 SwiftUI sites) is a field note or a sheet note, by the questions above.
 
 | Pattern today | Client | Kind | Tone |
 |---|---|---|---|
@@ -1194,7 +1191,6 @@ The client stories (#4600) move each pattern to its kind. Inline error text in a
 | `MissingFolderStrip`, `RemoteMissingFolderStrip`, `.problem.folder-gone` | All | Banner | Attention |
 | `AccountMoveStrip`, `RemoteAccountMoveStrip` | Mac, Remote | Banner | Attention (warning in #5034) |
 | `ContinueWhenBackStrip`, `RemoteContinueWhenBackStrip` | Mac, Remote | Banner | Neutral |
-| `CostLimitBanner` | Mac, Remote | Banner | Failure |
 | `ArchiveUndoStrip` (a card at the foot of the list) | Mac, Remote | Toast with Undo | Success |
 | A turn's Undo These Changes result ("↩︎ undone", its failure) | All | Sheet note in the card (no change) | Success, failure |
 | A button's "Copied" label | All | Its own label (no change) | — |
@@ -1225,7 +1221,7 @@ Use `FieldNote` for a field error and `SheetNote` for a sheet or card action.
 | Website (agentloops.dev) | `www/tokens.css` | Made by `scripts/design.sh gen`. `www/style.css` still has its own values until #4606. |
 | Docs site | `docs/stylesheets/tokens.css`; the dark values follow the theme's `slate` scheme | Made by `scripts/design.sh gen`. The site still uses its theme's own colours and fonts until #4605. |
 | Forge connector pages | `Go/internal/forgepages/tokens.css`, as `light-dark()` pairs | Made by `scripts/design.sh gen`. Each page's `common.css` still has its own values until #4607. In the app, the host gives a page the app's own colours and fonts, which it then uses. |
-| Hosted sign-in pages, connector sign-in loopback page, org OIDC page | `Go/internal/paperpage/tokens.css` and `page.css`, inlined in each page's `<style>` | Made by `scripts/design.sh gen`. `page.css` names colours and fonts only by the tokens; the package's test fails when it names one raw. The OIDC page's policy lets in only the style's hash. |
+| Hosted sign-up page, connector sign-in loopback page | `Go/internal/paperpage/tokens.css` and `page.css`, inlined in each page's `<style>` | Made by `scripts/design.sh gen`. `page.css` names colours and fonts only by the tokens; the package's test fails when it names one raw. |
 | OAuth hand-back pages (oauth.agentloops.dev) | `deploy/site/www/oauth/tokens.css`, which each page links before `callback.css` | Made by `scripts/design.sh gen`. The site's policy is `style-src 'self'`, so the file is served from the same origin. |
 | This page | The tables above | Made by `scripts/design.sh gen`. |
 
@@ -1263,8 +1259,7 @@ Alex, 2026-11-12 (#5139): every page that shows cached data says how old it is, 
   has the same footer bar (#5969); a read of several machines says
   *Reading 1 of 3 machines…*. An item's page and Files changed have it
   too (#5970): an item with its Plan says the older of the two reads; Files changed says no age, because its diff is not kept.
-  The web page has the same bar on every Work page (#5971), Work ▸ Next too, with the same
-  words; it sticks to the bottom of the pane. A doc's page and a conversation's page of Messages have it too
+  A doc's page and a conversation's page of Messages have it too
   (#7076); a folder doc, read every 5 s, has it only after a read fails. The Docs and Messages lists have the bar
   too (#7095); Docs leaves it out while it shows a search's matches.
 - **One line per page (#8616):** draw it with `LastUpdateText`. A page whose parts are read

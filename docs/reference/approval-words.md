@@ -7,7 +7,7 @@ description: The words on every approval a person gives an agent, on every clien
 # Approval words
 
 Every approval that a person gives an agent uses the same words (#4263): on the Mac window,
-the Remote, the web page, in notifications, and in agentsd's replies to the agent.
+the Remote, in notifications, and in agentsd's replies to the agent.
 
 | Answer | Word | Wire option id |
 |---|---|---|
@@ -23,9 +23,8 @@ the Remote, the web page, in notifications, and in agentsd's replies to the agen
   Approve, Approve for This Session, Always Approve and Deny. A terminal's
   `agents-secret NAME` has Approve, Approve for 1 Hour and Deny.
 - **A file write the app asks about for the agent** (the edit card): Approve or Deny.
-- **A deploy** in Review: Approve or Deny.
 - **A workflow that waits for this machine**: Approve or Deny.
-- **Join requests** on the web console: Approve or Deny.
+- **Join requests** in Needs you: Approve or Deny.
 - **The permission requests setting** for Cursor, Grok and OpenCode: **Request cards** or
   **Always Approve**.
 

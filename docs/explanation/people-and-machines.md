@@ -16,8 +16,8 @@ The person on a control plane is the **local owner**. How they are made depends 
 ([Direction](direction.md#three-ways-to-run-it)):
 
 - **Hosted, at agentloops.dev:** the person who signs up with Apple, Google or GitHub is
-  their account's first and only person. The browser that signed up pairs itself. From
-  the Mac app and the phone, they sign in with the same provider, with no code (#3386).
+  their account's first and only person. The sign-up page is not a client. From
+  the Mac app, they sign in with the same provider, and the phone pairs from the Mac, with no code (#3386).
   See [Run the hosted service](../how-to/run-the-hosted-service.md).
 - **A control plane on a Mac or on your own hosting:** the local owner signs in with the
   control plane's own key: the codes Dragon Rider and `agents-control` make are theirs.

@@ -26,7 +26,7 @@ Every figure comes from the cost on the links (#2350): each turn's dollars, toke
 
 ## Where it shows
 
-Estimates show on Work's issue pages on every client, as one line under the title. Reports are on the web page only, where other people's data goes (#3224); the Mac window is for the person's own usage. 
+Estimates show on Work's issue pages on every client, as one line under the title. Reports are on the Mac only (#10650). 
 ## What is not planning
 
 - **The Multiplier** (#3901) compares a person's output with an average engineer's. It is a figure to show, not a plan.

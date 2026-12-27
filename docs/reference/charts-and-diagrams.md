@@ -6,11 +6,10 @@ description: Which charts and Mermaid diagrams the app draws, where it draws the
 
 # Charts and diagrams
 
-The app draws charts and Mermaid diagrams itself, on the Mac, iPhone, iPad and the web
-page. It does not run Vega-Lite or Mermaid code. It reads only a subset of each, so no
+The app draws charts and Mermaid diagrams itself, on the Mac, iPhone and iPad. It does not run Vega-Lite or Mermaid code. It reads only a subset of each, so no
 script in a file can run, and the drawing follows the app's theme. The Mac and the Remote
-draw charts with Swift Charts and diagrams on a canvas. The web page draws both as SVG.
-All three use the same rules and the same layout.
+draw charts with Swift Charts and diagrams on a canvas. Both use the same rules and the
+same layout.
 
 ## Where they are drawn
 
@@ -115,9 +114,7 @@ On the card in the chat, the same line takes the place of the preview. A Markdow
 that cannot be drawn shows the line above its code.
 
 On the Mac and the Remote, a file too big to read whole in the Files pane shows as its
-source, not as a chart or a diagram. On the web page, a chart is drawn from the start
-of such a file, under **Only the start of** and the file's name, and a diagram shows as
-its source.
+source, not as a chart or a diagram.
 
 ## See also
 

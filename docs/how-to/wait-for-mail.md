@@ -36,7 +36,7 @@ Dragon Rider on the Mac carries `email-mcp`, and every Linux host installs it be
 ## Connect Email
 
 On **Connectors**, choose **Connect… ▸ Email** on the Mac (**Connect Email…** on the
-Remote and the web page). Give the IMAP server, the user (usually the address) and the app
+Remote). Give the IMAP server, the user (usually the address) and the app
 password, then **Connect**. The host signs in once to check them, and keeps the password in
 its own store: the Keychain on a Mac, `~/.agents-secrets` on Linux. The password never goes
 back to a client or into a log.

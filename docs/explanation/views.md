@@ -1,6 +1,6 @@
 ---
 diataxis: explanation
-description: How the app draws a tool's ui:// view (MCP Apps) on the Mac, the iPhone and iPad, and the web page, what a view may reach, and what its messages do in Dragon Rider.
+description: How the app draws a tool's ui:// view (MCP Apps) on the Mac, the iPhone and the iPad, what a view may reach, and what its messages do in Dragon Rider.
 ---
 
 # Views in a conversation
@@ -54,7 +54,6 @@ How each client enforces it:
 | Client | How the view is held |
 |---|---|
 | Mac, iPhone, iPad | A web view of its own with nothing kept. The view is in a `sandbox="allow-scripts"` frame inside a page of the app's. The policy is on that page and again at the top of the view. A WebKit content-blocking list blocks every load except the declared origins. The bridge runs in a script world of the app's own, which the view cannot see. |
-| Web page | The spec's sandbox proxy. The page is at `localhost`; the proxy is served only at `127.0.0.1` on the same port, so it has a different origin. The proxy is drawn under the view's own policy (the control plane rebuilds that policy from the domains in its address, using the same rules) and can be framed only by the page. It holds the view in a `sandbox="allow-scripts"` frame of its own. |
 
 ## What its messages do in Dragon Rider
 
@@ -68,7 +67,7 @@ How each client enforces it:
 | `ui/message` | **Asks you first.** Under the view: "The view asks to send this as your message", with **Send** and **Don't Send**. Send sends it as your own prompt, exactly as if you had typed it. A view never speaks for you without you. |
 | `agents/start-agent` | **Our extension (#834).** Opens the new-agent form in the view's folder, filled in with the view's `prompt`, its `labels` and, when it names one, a new `worktree` of that name. You start the agent, or don't: a view never starts one. From a pinned view, it opens the form in the pin's folder. A `branch` instead puts the agent in a new worktree on that branch (#837). |
 | `agents/message-agent` | **Our extension (#837). Asks you first.** Sends the view's `text` to the session whose worktree is on the view's `branch`, in the view's folder (the latest active one not archived). Under the view: "The view asks to send this to "*session*" as your message", with **Send** and **Don't Send**. It works from a pinned view too. With no such session, the answer is error `-32001`, and the view can offer a new agent instead. |
-| `agents/open-diff` | **Our extension (#1341).** Draws the view's `files`, each as its hunks of context, added and removed lines, in the app's own diff (the Review page's, #1472): over the view, as a sheet on the Mac, the iPhone and the iPad, and over the chat or the pin on the web page. Unified, or Side by Side on a wide one. Each file's path and counts, a break between hunks, long unchanged runs folded, and **Open on GitHub** for the view's `url` (**Open on GitLab** and so on when the view's `site` names its forge, as the views of the gitlab, Forgejo, Bitbucket and Azure DevOps servers do; #3837, #4128). At most 3000 files and 20,000 lines. It works from a pinned view too. |
+| `agents/open-diff` | **Our extension (#1341).** Draws the view's `files`, each as its hunks of context, added and removed lines, in the app's own diff (the Review page's, #1472): over the view, as a sheet on the Mac, the iPhone and the iPad. Unified, or Side by Side on a wide one. Each file's path and counts, a break between hunks, long unchanged runs folded, and **Open on GitHub** for the view's `url` (**Open on GitLab** and so on when the view's `site` names its forge, as the views of the gitlab, Forgejo, Bitbucket and Azure DevOps servers do; #3837, #4128). At most 3000 files and 20,000 lines. It works from a pinned view too. |
 | `ui/update-model-context` | Keeps what the view said, and tells the agent with **your next message**: before your words, not in your bubble, in the same way the app tells an agent that a wait ended. Only the last context from each view is kept, and it is used once. A line under the view says what the agent will be told, with **Don't Tell** to take it back. It is kept in memory only, so a daemon restart forgets it. |
 | `ui/request-display-mode` | `inline` or `fullscreen`. Full screen draws the same view in the chat's place, as a pinned page opens, with **Back to the chat**. You can also go full screen from the button beside the view's name. |
 | `ui/notifications/size-changed` | The view's height in the chat, up to 640 points. |
@@ -78,7 +77,7 @@ How each client enforces it:
 ## A server's list views in the sidebar
 
 A connected server's **list views** show under each folder by themselves, with no pin
-(#2032), on the Mac, the Remote and the web page. A list view is one that a read-only tool
+(#2032), on the Mac and the Remote. A list view is one that a read-only tool
 a view may call feeds with no required argument: the `github` server's
 `ui://github/pulls` and `ui://github/issues`, but not `ui://github/pr`, which needs a
 pull request's number. **This is our extension of MCP Apps (SEP-1865)**, as pins are.
@@ -117,8 +116,8 @@ at all: Work lists the Linear issues too, of the whole workspace when no folder 
 
 ## Pinning a view
 
-A view can be pinned under a folder, beside its pinned pages, on the Mac,
-the Remote and the web page. **This is our extension of MCP Apps (SEP-1865).** The spec
+A view can be pinned under a folder, beside its pinned pages, on the Mac
+and the Remote. **This is our extension of MCP Apps (SEP-1865).** The spec
 ties a view to a tool call the model made. A pin is the host making that call itself.
 
 - **What a pin names.** The server, the view's `ui://` address, the tool that feeds it,
@@ -151,7 +150,7 @@ ties a view to a tool call the model made. A pin is the host making that call it
 A tool of one of your own connectors — in a folder's `.agents/mcp.json`, your own
 `~/.agents/mcp.json`, or a plugin — can have a view too (#191). The server is reached over
 http, or is one the app hosts (`"hosted": true`, #1341). The app draws it in the turn
-that called the tool and as a pin, on the Mac, the Remote and the web page, in the same
+that called the tool and as a pin, on the Mac and the Remote, in the same
 sandbox as the app's own views.
 
 - **How the app knows.** The runtime connects to your server, not the app, and no runtime

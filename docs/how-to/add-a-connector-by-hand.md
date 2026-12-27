@@ -7,7 +7,7 @@ description: Add a connector (an MCP server) that is not in the registry, a loca
 # Add a connector by hand
 
 Not every connector is on the [MCP Registry](https://registry.modelcontextprotocol.io). One
-your team runs, or one you are building, can still be added from the app, for yourself or
+you run yourself, or one you are building, can still be added from the app, for yourself or
 to a folder. The app connects to it first. Only a server that answered is written, and
 the sheet shows the tools it listed.
 

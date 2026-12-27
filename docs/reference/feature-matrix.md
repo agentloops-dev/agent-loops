@@ -54,8 +54,6 @@ on it.
 
 Dragon Rider's ◐ cells, and why:
 
-- **Spending limits:** none since #10654. Cost shows what agents spent; nothing stops
-  them at an amount.
 - **Several accounts per runtime:** for Claude and Codex alone (#840). The person picks
   the account at start or when continuing after its allowance runs out. See
   [More than one account](runtimes.md#more-than-one-account).
@@ -68,6 +66,8 @@ An Auto session can switch to an eligible runtime if the person enables continua
 Dragon Rider has none of these features:
 
 - Android app (#810), Windows or Linux desktop (#811).
+- Spending limits: they were removed (#10654). Cost shows what agents spent; nothing stops
+  them at an amount.
 - End-to-end encrypted relay. Remote connects directly to the control plane (#3390).
 - A guided path from an idea to a first deploy (#9606).
 - Open source: the source is visible on GitHub, but all rights are reserved (#2110).
@@ -119,9 +119,9 @@ Dragon Rider has none of these features:
 **Extensions, accounts and cost**
 
 - **MCP or skills catalogue:** A catalogue or marketplace to add connectors (MCP servers) or skills from.
-  Dragon Rider shows project and platform event source status in Connectors on Mac and web.
-  Project polling needs approval on each machine that uses it. Organisation admins set up
-  platform connectors on Mac and web. [Connector settings](settings.md).
+  Dragon Rider shows project and platform event source status in Connectors on the Mac.
+  Project polling needs approval on each machine that uses it. You set up platform
+  connectors on the Mac. [Connector settings](settings.md).
 - **Plugins:** The app has plugins or extensions of its own.
 - **Usage or cost:** Usage, allowance or cost is shown.
 - **Spending limits:** Spending can be capped.
@@ -379,10 +379,10 @@ Dragon Rider has none of these features:
 | Agentastic | ● | ● | ● | ?⃝ | ● | ?⃝ | 80% |
 | Claude Code | ● | ● | ● | ● | ?⃝ | ?⃝ | 80% |
 | CodeAgentSwarm | ● | ?⃝ | ● | ● | ● | ◐ | 80% |
-| **Dragon Rider** | ● | ● | ● | ◐ | ◐ | ◐ | 80% |
 | Grok Build (was Cursor) | ● | ● | ● | ● | ?⃝ | ?⃝ | 80% |
 | OpenAI Codex | ● | ● | ● | ● | ?⃝ | ?⃝ | 80% |
 | Paradev (was Superset) | ● | ● | ● | ?⃝ | ● | ?⃝ | 80% |
+| **Dragon Rider** | ● | ● | ● | ○ | ◐ | ◐ | 70% |
 | Nimbalyst | ● | ● | ● | ◐ | ?⃝ | ?⃝ | 70% |
 | Orca | ◐ | ● | ● | ○ | ● | ◐ | 70% |
 | Warp | ● | ?⃝ | ● | ● | ◐ | ?⃝ | 70% |
@@ -455,7 +455,7 @@ Each app's score in every table, and overall: its points over the 51 scored feat
 
 | Rank | App | Running | Reach | Following | Reviewing | Tools | Tasks | Extensions | Organising | Overall |
 |--:|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| 1 | **Dragon Rider** | 100% | 50% | 100% | 100% | 100% | 90% | 80% | 83% | **88%** |
+| 1 | **Dragon Rider** | 100% | 50% | 100% | 100% | 100% | 90% | 70% | 83% | **87%** |
 | 2 | GitHub Copilot | 92% | 83% | 100% | 100% | 80% | 60% | 100% | 50% | **81%** |
 | 3 | Codeg | 100% | 100% | 81% | 90% | 60% | 70% | 40% | 83% | **78%** |
 | 4 | Paseo | 100% | 100% | 69% | 90% | 60% | 55% | 60% | 100% | **77%** |

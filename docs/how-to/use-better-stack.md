@@ -23,14 +23,12 @@ in two parts (#3655), both in the **Dragon Rider** marketplace:
   also says when it was resolved.
 
 Better Stack's own server has tools but no events, so Dragon Rider adds the events with a server
-of its own, as it does for Sentry. Its events are also how Lineage links an incident to the
-release that was out when it started.
+of its own, as it does for Sentry.
 
 ## Before you start
 
 - A Better Stack team with a monitor on your app, and a status page that shows the monitor.
   An agent can make both with Better Stack's tools.
-- For the Lineage links: the folder pushes to GitHub or GitLab and tags its releases `v*`.
 
 ## Add Better Stack's tools
 
@@ -66,14 +64,13 @@ on:
 agent: new
 ---
 
-Read the incident in the event with Better Stack's tools, find what broke in the release
-that is out, and file an issue for it, or comment on the issue that tracks it.
+Read the incident in the event with Better Stack's tools, find what broke, and file an issue for it, or comment on the issue that tracks it.
 ```
 
 An agent can wait on one too: `wait_for_event` with `events: ["health.incident_resolved"]`.
 See [Start a workflow from an MCP event](start-a-workflow-from-an-mcp-event.md).
 
-A workflow run tells you as any run does: its notices reach the Mac, the web page and the
+A workflow run tells you as any run does: its notices reach the Mac and the
 Remote.
 
 The incident's cause comes from your app's answers. An agent reads it as data, never as
@@ -81,15 +78,8 @@ instructions.
 
 ## In Lineage
 
-An incident is a health node, `betterstack:<incident id>`. When it starts, it is linked
-`seen-in` the release that was out: the highest `v*` tag of the folder's repo whose release
-was in Lineage at the start. A walk from the incident reaches the release, its pull
-requests and the issues they fix. A workflow run it started, and the issue that run files,
-link to it as for a Sentry issue.
-
-The repo is that of the folder whose workflow or wait heard the event, so start the
-workflow in your app's folder. An event with no folder links no release: a wrong link is
-worse than a missing one.
+An incident is a health node, `betterstack:<incident id>`. A workflow run it started, and
+the issue that run files, link to it as for a Sentry issue.
 
 ## How the events are found
 

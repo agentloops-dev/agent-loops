@@ -54,17 +54,6 @@ pictures, and as a file otherwise.
 Pictures from a phone are made smaller before they go. Everything attached from a phone
 together can be up to 900 KB.
 
-**In a browser**
-
-1. Drop files on the prompt, click the **paperclip**, or paste with **⌘V** or **Ctrl+V**
-   in the prompt: a screenshot or picture you copied, or files. Words copied with them
-   still go into the prompt. Pictures and text files can be attached; anything else has
-   to be attached on the Mac.
-2. Type the prompt and send it.
-
-As from a phone, pictures are made smaller, and everything attached together can be up
-to 900 KB.
-
 ## Mark a region of a picture
 
 You can point the agent at one part of an attached picture, such as a control or a defect

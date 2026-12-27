@@ -18,8 +18,8 @@ make Dragon Rider do not see your data and do not sell it.
   folders: conversations, workflows, labels, usage numbers and settings. It keeps tokens and
   passwords in the Mac's Keychain.
 - **Feature counts (#2165):** each machine counts how many times a day each feature (a
-  method of the host or an app tool) is used, and by which client: the Mac, the Remote, the
-  web page, an agent or a workflow. It keeps only the counts, never what a call said, for 90
+  method of the host or an app tool) is used, and by which client: the Mac, the Remote, an
+  agent or a workflow. It keeps only the counts, never what a call said, for 90
   days in `features-history.json`. Status ▸ Features shows them to you. They never leave
   your machines.
 - **Your Linux servers:** a server that you add keeps the records of its own agents on its

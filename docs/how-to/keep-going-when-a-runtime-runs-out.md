@@ -49,8 +49,7 @@ also cancels it. The wait is kept over a restart of the Mac.
 When the chat's runtime has another account on this Mac, for example **Claude · Work** is out
 and **Claude · Personal** is not, there is a button for each other account that can take the
 chat: **Continue on Claude · Personal**. Your runtime's own sign-in is **Claude · Your Own
-Sign-In**. An account shows only when it is signed in, its allowance is not out, and your
-organisation allows it. See [More than one account](../reference/runtimes.md#more-than-one-account).
+Sign-In**. An account shows only when it is signed in, and its allowance is not out. See [More than one account](../reference/runtimes.md#more-than-one-account).
 
 1. Under the line **Its allowance ran out**, choose **Continue on Claude · Personal**.
 2. The chat goes on as the same conversation, on that account. The conversation says

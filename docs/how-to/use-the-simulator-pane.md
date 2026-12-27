@@ -24,8 +24,6 @@ page.
   on the right, or choose **View ▸ Simulator** (Command-7).
 - **iPad**: open the conversation, tap **Panes** at the top, then choose **Simulator**.
 - **iPhone**: open the conversation, open the **Actions** menu and choose **Simulator**.
-- **Web page**: open the conversation and click **Files** in the chat's header (on a narrow
-  page, **Files** in the **···** menu). Then click the **Simulator** tab.
 
 On the iPhone and iPad, the pane is not offered while the Remote cannot reach the Mac.
 
@@ -36,7 +34,7 @@ On the iPhone and iPad, the pane is not offered while the Remote cannot reach th
 2. If it is shut down, the pane says **‹name› is shut down. Boot it to see its screen.**
    Click **Boot**. The pane says **Booting ‹name›…** until it is done.
 3. Its screen shows in the pane. The pane reads it again each second.
-4. Click (on the Mac and the web page) or tap (on the iPhone and iPad) on the screen. That
+4. Click (on the Mac) or tap (on the iPhone and iPad) on the screen. That
    is a tap at that place on the simulator. The pane reads the screen again at once, so
    you see what the tap did.
 5. Click **Home** to press the simulator's Home button.

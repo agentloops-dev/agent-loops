@@ -1,12 +1,12 @@
 ---
 diataxis: explanation
-description: How the Mac window, the Remote, the web page, the hosts and the control plane work together at different versions, and what a version number means.
+description: How the Mac window, the Remote, the hosts and the control plane work together at different versions, and what a version number means.
 devices: [mac, iphone, ipad]
 ---
 
 # Versions and capabilities
 
-The Mac window, the Remote on iPhone and iPad, the web page, each host (`agentsd`) and the
+The Mac window, the Remote on iPhone and iPad, each host (`agentsd`) and the
 control plane can each run a different version. A server's host can update a week after the
 Mac, and the Remote updates when TestFlight sends it. This page explains how the parts know
 what each other can do, and what a version number means (#1748).
@@ -20,7 +20,7 @@ the release notes.
 
 So a client shows only what its host can do, and it says so where something is missing. It
 does not send a call that the host cannot answer and then show an empty pane, which would
-look like a fault. The words are the same on the Mac, the Remote and the web page.
+look like a fault. The words are the same on the Mac and the Remote.
 
 ### A feature the host is too old for
 
@@ -54,7 +54,7 @@ release (`machine/release`, to a host that says `host.update/1`), and the host u
 to it when it is newer, between turns and with no admin password (#2178, #5788). A Linux host
 older than its self-update (#5788) says no `host.update/1`, so **Update…** over ssh is still how it
 gets there. On the Mac this is in **Settings ▸ Control plane**, on the
-host's row. On the Remote and the web page it is in **Settings ▸ Versions**, which also gives
+host's row. On the Remote it is in **Settings ▸ Versions**, which also gives
 the control plane's version and each host's, such as **Dragon Rider 0.9.0 (Go)** for a host written
 in Go.
 
@@ -65,10 +65,7 @@ A client without the control plane's required set is refused, as
 app needs an update to work with this control plane." The client says what to do: "Update
 this app to Dragon Rider 0.9.0 to use this control plane. It does not have …", with the missing
 names. On the Mac this is under the control plane's row
-in **Settings ▸ Control plane**; on the Remote it is in **Settings ▸ Versions**. The web page
-says "Update this page …" in the same place. The control plane serves the web page, so a
-page loaded fresh always has the control plane's version; only a tab left open across an
-update can see this.
+in **Settings ▸ Control plane**; on the Remote it is in **Settings ▸ Versions**.
 
 ### A call that an older part refuses
 
@@ -80,8 +77,7 @@ runs Dragon Rider 0.17.0; this app is 0.18.0.** instead (#4096), and the Mac and
 the part's words in the log. For a host older than the client, each client says **This
 machine needs an update to do this. It runs Dragon Rider ‹theirs›; this app is ‹ours›.** (#4101):
 the Mac and the Remote by the host each call goes to, with that host's version from
-`machines/list`; the web page by the call's route, and it says "this page". The control
-plane serves the page, so on the web it is never older.
+`machines/list`.
 When the part is the same version or newer, the client shows the part's words: then it is
 a fault, not a version.
 
@@ -106,7 +102,7 @@ The schema owns the names. Each method and notification in `Packages/Wire/*.open
 ## Where each part sends its list
 
 - A host sends its list in `machine/hello`, each time it connects.
-- A client (the Mac window, the Remote, the web page) sends its list in the auth line of each
+- A client (the Mac window or the Remote) sends its list in the auth line of each
   connection.
 - The control plane gives its own list and its required sets in `control/status`, and each
   host's list, with what it is missing, in `machines/list`. When a host's list changes,
@@ -168,16 +164,16 @@ Each capability has a **maturity** (#6052): how ready its feature is.
 
 - `Packages/Wire/maturity.json` lists each capability that is not GA, with its level, the title
   of its feature and its issue. A capability that it does not list is GA. `scripts/wire.sh gen`
-  checks each name against the capabilities and writes the list for Swift and TypeScript
-  (`EarlyFeature.all`, `earlyFeatures`).
-- A capability in the list can name its clients (`mac`, `remote`, `web`), for a pilot on some
-  clients only. A client that is not named does not show the feature, with no line in its
+  checks each name against the capabilities and writes the list for Swift
+  (`EarlyFeature.all`).
+- A capability in the list can name its clients (`mac` or `remote`), for a pilot on one
+  client only. A client that is not named does not show the feature, with no line in its
   place. With no clients, the feature's tier in the parity table says which clients have it.
 - Each client shows the badge, with its help line, where a person goes into the feature: the
   sidebar row, the menu item, the Settings section title, the page or sheet title
-  (`MaturityBadge` on the three clients).
+  (`MaturityBadge` on both clients).
 - To change a level, edit the list and run `scripts/wire.sh gen`, and set the **Maturity**
-  cell of the feature's row in the parity table (`specs/071-web-remote/walks/parity/`, #6580)
+  cell of the feature's row in the parity table (`docs-parts/parity/`, #6580)
   to the same level with the capability, as `beta (`chat.branch/1`)`. To make a feature GA,
   take it out, and set the cell to `ga`. `scripts/parity-counts.py` (in `scripts/lint.sh
   checks`) fails when the two do not agree.
@@ -194,15 +190,14 @@ host's level:
   for that part. A capability that a part's map does not name is GA there. A level the client
   does not know is read from the client's own list too.
 - When the two differ, the client shows the part's level. A feature that runs on one host shows
-  that host's level (`saidMaturity` on the web; the Swift reader went in #10526, with no caller). Where no one part runs it,
+  that host's level (`saidMaturity`; the Swift reader went in #10526, with no caller). Where no one part runs it,
   the client can show the lowest level that the control plane and its hosts say.
 
 ## Version numbers
 
 Versions follow [Semantic Versioning 2.0.0](https://semver.org). The tag `vX.Y.Z` gives the
-version of every part: `agentsd`, `agents-control`, the web page, the Mac app and the Remote.
+version of every part: `agentsd`, `agents-control`, the Mac app and the Remote.
 A build that is not on a tag is `X.Y.(Z+1)-dev.N+g<sha>`, which sorts after `X.Y.Z`;
 `scripts/version.sh` prints it, and every build script stamps it. The Mac app and the Remote
-say `X.Y.Z` (Apple takes digits and dots only): the tag's, or `X.Y.(Z+1)` after it. The web page
-has no version of its own: the control plane serves it, so it is the control plane's. Before
+say `X.Y.Z` (Apple takes digits and dots only): the tag's, or `X.Y.(Z+1)` after it. Before
 1.0, a minor release can remove a capability number; a patch release never does.

@@ -119,7 +119,7 @@ is the user's email to approve the link. See [Channels](../reference/channels.md
 
 ## Poll for a project
 
-In the project's **Connectors** on Mac or web, select **Add Google Chat…** under
+In the project's **Connectors** on the Mac, select **Add Google Chat…** under
 **Project polling connectors**. Enter the space name, the full name of a dedicated
 Pub/Sub subscription for this project connector, and the name of the local secret for
 the Chat app's credentials. Give the Chat app access to the space. Use a separate

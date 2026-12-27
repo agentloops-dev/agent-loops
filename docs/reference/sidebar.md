@@ -6,12 +6,11 @@ description: What the sidebar holds, in what order, which groups start on or off
 
 # The sidebar
 
-The sidebar is beside what you open on the Mac and the iPad. On an iPhone, and on a narrow
-web page, it is the first screen, and what you open goes over it.
+The sidebar is beside what you open on the Mac and the iPad. On an iPhone, it is the first
+screen, and what you open goes over it.
 
-The Mac has one sidebar for all projects (#10019, epic #10005). The iPhone, the iPad and the
-web page still have the sidebar that the rest of this page tells about, until they change too
-(#10020).
+The Mac has one sidebar for all projects (#10019, epic #10005). The iPhone and the iPad still
+have the sidebar that the rest of this page tells about, until they change too (#10020).
 
 ## On the Mac
 
@@ -39,7 +38,7 @@ The page has a list and a detail column. A row has an orange dot, the title, the
 
 With nothing picked, the detail column shows how many of each kind wait as big numbers: Machines, Sign-ins, Secrets, Connectors, Approvals and Agent questions, and all. There is no sub-menu.
 
-The kinds are: a machine joining, the machine lock cards, a sign-in, a channel link, a secret offer, a cap reached, every approval (connector, workflow, plugin, guarded file, archive, a failed workflow) and an agent's permission asks and questions. An agent's ask stays in its chat too. The project filter limits the approvals and the agents' asks; the machine and account cards belong to no project. The Dock badge and notifications keep their counts. Messages stays for people's conversations (#10398).
+The kinds are: a machine joining, the machine lock cards, a sign-in, a channel link, a secret offer, every approval (connector, workflow, plugin, guarded file, archive, a failed workflow) and an agent's permission asks and questions. An agent's ask stays in its chat too. The project filter limits the approvals and the agents' asks; the machine and account cards belong to no project. The Dock badge and notifications keep their counts. Messages stays for people's conversations (#10398).
 
 - **The project filter** is one pop-up button in the toolbar, shared by every page. It always
   names one project (#10223): the last one, else the newest session's. It never changes the sidebar.
@@ -53,20 +52,20 @@ The Mac has no section rail, no **Needs You**, **For Review**, **Working** or **
 no folder groups, no **Status** and no **Events**. It has no **Open Project…**, no **Open
 Recent** and no **Welcome to Dragon Rider** window.
 
-## On the iPhone, the iPad and the web page
+## On the iPhone and the iPad
 
 ### What it holds, in order
 
 | Part | What it is |
 | --- | --- |
-| **Work** | **Docs**, **Messages**, then a row for each list: **Issues**, **Pull Requests** and the rest. On the web page, Work is a section of the bar, with the same pages. |
-| **Status** | On the iPhone, the iPad and the web page: what is going on, and no settings: **Runtimes** (each runtime once, with your accounts and a line per machine), **Events**, **Secrets** and **Accounts** (what happened to them last). The Mac has no Status (#10025): **Runtimes** is in **Settings ▸ Runtimes ▸ Overview**, and **Secrets**, **Accounts** and **Environment** are in **Settings ▸ You**. |
+| **Work** | **Docs**, **Messages**, then a row for each list: **Issues**, **Pull Requests** and the rest. |
+| **Status** | On the iPhone and the iPad: what is going on, and no settings: **Runtimes** (each runtime once, with your accounts and a line per machine), **Events**, **Secrets** and **Accounts** (what happened to them last). The Mac has no Status (#10025): **Runtimes** is in **Settings ▸ Runtimes ▸ Overview**, and **Secrets**, **Accounts** and **Environment** are in **Settings ▸ You**. |
 | **Machines** | A page for each machine: its disks, CPU and memory, **Runtimes** installed, **Resources** and **Worktrees**. |
-| **Reports** | Pages about past work: **Multiplier** (the Multiplier, the crowd and your bests), **Cost** (with the tabs **Spend**, **Tokens** and **Time**), **Velocity**, **Cycle time** and **Follow-on commits** (Mac and web: the commits added to a PR after it opened, a mean per bar with P50, P85 and P95, #10090, #10448). On the iPhone and the iPad, Reports has **Multiplier** and **Velocity** only. |
+| **Reports** | Pages about past work: **Multiplier** (the Multiplier, the crowd and your bests), **Cost** (with the tabs **Spend**, **Tokens** and **Time**), **Velocity**, **Cycle time** and **Follow-on commits** (Mac only: the commits added to a PR after it opened, a mean per bar with P50, P85 and P95, #10090, #10448). On the iPhone and the iPad, Reports has **Multiplier** and **Velocity** only. |
 | Smart groups | **Pinned**, **Needs You**, **For Review**, **Working** and **Unread**, each across every folder and host. See [Smart groups](#smart-groups). |
 | One group per project | Each project's sessions on every machine, and its folder's workflows. A project with one folder is that folder's group. See [A folder's group](#a-folders-group) and [A project with folders on several machines](#a-project-with-folders-on-several-machines). |
 | **Archived folders** | Folders you put away. The heading stays folded until you open it. Each has **Unarchive**. |
-| The foot | Lines about this Mac's host and the servers, when there is something to say. On iPhone and iPad, **Settings…**. On the web page, **Settings** and **Help**. |
+| The foot | Lines about this Mac's host and the servers, when there is something to say. On iPhone and iPad, **Settings…**. |
 
 There is no heading for each host. Pinned folders come first, then the rest. In each of
 the two, this Mac's folders come first, then each server's, in the order you added them.
@@ -77,8 +76,8 @@ The folders of one project are one group, in the place of the first of them. See
 [A project with folders on several machines](#a-project-with-folders-on-several-machines).
 
 **Work**, **Machines** and **Reports** each fold. All start open. The Remote also has a **Status** group.
-They are in this order on the Mac, the iPhone and the iPad. On the web page, each is a
-section of the bar. **Status** is the same on all three clients. On the iPhone and the iPad,
+They are in this order on the Mac, the iPhone and the iPad. **Status** is the same on the
+iPhone and the iPad. On the iPhone and the iPad,
 **Resources** is on This Mac's page only, and a chat's lease line opens it there. **Runtimes** shows its icon in red when no runtime
 can start. When one of your connectors does not answer or one of your connections ended
 (for example, a GitLab token that expired), **Settings ▸ You ▸ Connectors** shows a warning
@@ -108,10 +107,9 @@ you without opening each folder.
 - **A row in a smart group shows its folder's name** after its title, in grey.
 - **A session you open from Unread or For Review stays there,** read, until you open
   another one. This keeps the row from moving away under the pointer.
-- **To dismiss a row in For Review,** use **Mark as Read**: right-click on the Mac and the
-  web page, swipe left on iPhone and iPad. Opening the session dismisses it too.
+- **To dismiss a row in For Review,** use **Mark as Read**: right-click on the Mac, swipe left on iPhone and iPad. Opening the session dismisses it too.
 - **A pull request in For Review opens its page** on GitHub, with its screenshots. To take
-  it out, use **Dismiss**: point at the row on the Mac and the web page, or swipe left on
+  it out, use **Dismiss**: point at the row on the Mac, or swipe left on
   iPhone and iPad. A dismissed pull request does not come back. The host reads the list
   each two minutes from the GitHub connection, so a new label can take that long to show.
 
@@ -119,8 +117,7 @@ you without opening each folder.
 ### Turn a smart group on or off
 
 Turn **Pinned**, **Working** and **Unread** on or off under **Smart groups** in **Settings ▸ This app ▸ Sidebar** on the Mac,
-in **Settings…** at the foot of the sidebar on iPhone and iPad (under **This app**), and under
-**Sidebar** in **Settings ▸ This browser** on the web page. The choice is kept on your Mac, so every
+in **Settings…** at the foot of the sidebar on iPhone and iPad (under **This app**). The choice is kept on your Mac, so every
 client shows the same groups. A group that is off is not shown. Its sessions go to the next
 group they fit, if there is one.
 
@@ -135,8 +132,7 @@ the same groups.
 ## The + button
 
 The **+** over the sidebar is always there. On the Mac it is in the toolbar. On the
-iPhone and the iPad it is in the sidebar's top bar. On the web page it is at the head of
-the folders column. It holds:
+iPhone and the iPad it is in the sidebar's top bar. It holds:
 
 - **New Session.** It starts a session in the folder that you last started one in, or in
   the folder that you chose. It puts the cursor in the prompt.
@@ -191,12 +187,12 @@ The folders of one project, on every machine, are **one group**:
   none.
 - **Its sessions** are the sessions of all its folders, newest started first. When the
   folders are on more than one machine, a session on another machine shows that
-  machine's name after its title, such as `devbox`. On the iPhone, the iPad and the web
-  page, "this machine" is the Mac whose folders show by name alone.
+  machine's name after its title, such as `devbox`. On the iPhone and the iPad,
+  "this machine" is the Mac whose folders show by name alone.
 - **Folders,** in the group's menu, lists each folder with its machine and state:
   *Agents — devbox, online*. The state is online, offline or stopped. On the Mac, each
-  folder has **Open Folder** and **Folder Settings…**. On the iPhone, the iPad and the
-  web page, a folder only opens.
+  folder has **Open Folder** and **Folder Settings…**. On the iPhone and the iPad, a folder
+  only opens.
 - **The smart groups** show the project's name after a session's title, where they show
   a folder's name for a folder alone.
 
@@ -235,16 +231,16 @@ it is in its folder, or goes to **Unread** when that group is on.
 - **Opening the session reads it.**
 - **Mark as Unread** leaves a finished session to come back to. **Mark as Read** clears
   the mark without opening it. On the Mac they are in the row's menu. On iPhone and iPad,
-  swipe the row to the left. On the web page, right-click the row or press its menu key.
+  swipe the row to the left.
 
 The counts, the Dock badge and the widget are on [Statuses and groups](statuses.md#unread).
 
 ## Where each client differs
 
-| | Mac | iPhone and iPad | Web page |
-| --- | --- | --- | --- |
-| A row's actions | Right-click for its menu. Command-click to choose several rows, then press Delete to archive them all. | Long press for its menu. Swipe left for **Archive** and **Mark as Read** or **Mark as Unread**; a long swipe archives. Swipe right to pin. | Right-click, the menu key or Shift-F10 for its menu. |
-| Keys | The arrow keys move through every row. Return renames the session you chose. | | Up Arrow and Down Arrow move through every row and open it. Right Arrow unfolds and Left Arrow folds. |
+| | Mac | iPhone and iPad |
+| --- | --- | --- |
+| A row's actions | Right-click for its menu. Command-click to choose several rows, then press Delete to archive them all. | Long press for its menu. Swipe left for **Archive** and **Mark as Read** or **Mark as Unread**; a long swipe archives. Swipe right to pin. |
+| Keys | The arrow keys move through every row. Return renames the session you chose. | |
 
 ## See also
 

@@ -14,8 +14,8 @@ it, and every Linux host installs it beside agentsd. It is for Bitbucket Cloud
 It has tools to read pull requests, their checks and issues, and to comment on them, and
 it has events that start a workflow or a wait. With the Bitbucket connection, the Work pages
 list a Bitbucket repository's issues and pull requests too (#3786). It also has three pages of
-its own (#3866): **Pull requests**, **Issues** and a pull request's page. The Mac window, the
-Remote on iPhone and iPad, and the web page show the same pages.
+its own (#3866): **Pull requests**, **Issues** and a pull request's page. The Mac window and the
+Remote on iPhone and iPad show the same pages.
 
 ## Before you start
 
@@ -36,8 +36,7 @@ Bitbucket has no sign-in page for Dragon Rider, so you connect it with a token (
    - **An access token** of the repository, project or workspace (its **Settings ▸
      Access tokens**), with the same scopes. It acts as its own bot user, so
      `review.requested`, `issue.assigned` and `mine` are that bot's.
-2. In Dragon Rider, open **Settings ▸ You ▸ Connectors** and choose **Connect… ▸ Bitbucket** (on the
-   web page, **Connect Bitbucket…** on Connections). Or, on a folder whose remote is on
+2. In Dragon Rider, open **Settings ▸ You ▸ Connectors** and choose **Connect… ▸ Bitbucket**. Or, on a folder whose remote is on
    bitbucket.org, choose **Connect Bitbucket…** on its Connectors page.
 3. For an API token, give its **Atlassian email**. For an access token, leave it empty.
    **Make an API Token on Atlassian** opens the page where you make one.
@@ -123,11 +122,10 @@ pull requests on Bitbucket".
 
 Each list is in sections: **Needs you** (you are a reviewer who has not approved it, the issue
 is assigned to you, or your own pull request has failed checks, a conflict or changes
-requested), **Yours**, **Team** and **Others**. With a control plane, **Team** is its people
-and bots, by their Bitbucket login (see [Your Bitbucket login](#your-bitbucket-login)), and a
-row shows the name the control plane knows them by. With no control plane, **Team** is the
-people with write access to the repository or more, or the workspace's members for a token
-without admin, and bots.
+requested), **Yours**, **Team** and **Others**. **Team** is the people with write access to
+the repository or more, or the workspace's members for a token without admin, and bots. Your
+Bitbucket login (see [Your Bitbucket login](#your-bitbucket-login)) tells the server which
+rows are yours.
 
 A folder's own repository is on the Work pages, so its sidebar has no row for these lists. A
 project whose Tasks or Code review slot names another Bitbucket repository gets a row for that
@@ -136,10 +134,9 @@ repository. To keep a page, choose **Pin to Folder** in the view's menu. See
 
 ### Your Bitbucket login
 
-With a control plane, **Settings ▸ Account** on the Mac (**Settings ▸ Control plane** on the
-web page) keeps your **Bitbucket login**, beside your GitHub, GitLab, Linear, Jira and Forgejo
+With a control plane, **Settings ▸ Account** on the Mac keeps your **Bitbucket login**, beside your GitHub, GitLab, Linear, Jira and Forgejo
 logins. A Bitbucket login is your Bitbucket nickname (Personal settings ▸ Account settings).
-The control plane gives the logins of all its people to the servers that draw a Team section.
+The control plane gives your login to the servers that draw these lists.
 A machine that has Bitbucket connected fills in your login from the connection, so you give it
 only when that machine is not connected.
 

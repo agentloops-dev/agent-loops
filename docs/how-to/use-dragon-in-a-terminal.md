@@ -8,7 +8,7 @@ description: Start or continue a session in the folder you are in with the drago
 
 `dragon` is Dragon Rider on the command line. It starts a session, or continues one, in the
 folder of the directory it runs in. The session is a normal session. It runs on the folder's
-machine, and the Mac window, the iPhone and iPad app and the web page show it at once. You
+machine, and the Mac window and the iPhone and iPad app show it at once. You
 can start it in a terminal and answer it on your phone.
 
 `dragon` uses noun-verb commands. It has three nouns today: `sessions`, `auth` and `folders`.
@@ -19,7 +19,7 @@ the newest one.
 
 ## Before you start
 
-- A control plane that your other clients use, and a paired window or web page.
+- A control plane that your other clients use, and a paired window.
 - A folder on a machine of that control plane. The directory you run `dragon` in is that
   folder, or a directory in it (a worktree in it is also correct).
 - The `dragon` program on your `PATH`. See [Install dragon](#install-dragon), below.
@@ -89,8 +89,8 @@ You pair a terminal one time, as you pair a window.
    lock, the window also puts the terminal's key in the lock. Then it gives the code to
    `dragon`, and `dragon` says **Paired with**. There are no digits to compare.
 
-Only the Mac window can approve this request, because that Mac makes the code. On the web page
-and the iPhone and iPad app, the request shows only **Deny**. Dragon Rider cannot tell a
+Only the Mac window can approve this request, because that Mac makes the code. On the iPhone and iPad
+app, the request shows only **Deny**. Dragon Rider cannot tell a
 terminal from an agent, so approve only a request that you started. Click **Deny** for a
 request that you did not start. When you click **Deny**, or nobody answers, `dragon` is not
 paired.
@@ -98,9 +98,8 @@ paired.
 **On Linux, or on a Mac without Dragon Rider,** pair the terminal with a code:
 
 1. In a paired window, open **Settings ▸ Control plane**, and click **Show** beside
-   **Clients**. On the web page, open **Settings ▸ Control plane ▸ Clients**.
-2. Click **Pair a Client…**, choose **Mac**, then click **Copy**. On the web page, **Copy Command** copies
-   the whole `dragon auth login` line.
+   **Clients**.
+2. Click **Pair a Client…**, choose **Mac**, then click **Copy**.
 3. In the terminal, type:
 
    ```sh
@@ -110,7 +109,7 @@ paired.
    It says **Paired with** the control plane, as **dragon on** this computer's name.
 4. When you have a machine lock, the terminal must join it too: your machines take
    requests only from your devices. `dragon auth login` asks to join and shows **Digits:**
-   and six digits. On another of your devices (a window, the Remote or the web page), click
+   and six digits. On another of your devices (a window or the Remote), click
    **Compare Digits** on the card, make sure that it shows the same digits, and click
    **Approve**. The terminal says **Approved**. When you have no lock yet, there is no
    step 4.

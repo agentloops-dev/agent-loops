@@ -1,7 +1,7 @@
 ---
 diataxis: how-to
 devices: [mac, iphone, ipad]
-description: Let an agent use the apps on your Mac through its screen, mouse and keyboard, and watch it work from your iPhone, iPad or the web page.
+description: Let an agent use the apps on your Mac through its screen, mouse and keyboard, and watch it work from your iPhone or iPad.
 ---
 
 # Let an agent drive desktop apps
@@ -9,7 +9,7 @@ description: Let an agent use the apps on your Mac through its screen, mouse and
 Some work has no API: an app's own window, a dialog, a setting that is only in a menu.
 With **Desktop control** on, an agent can use any app on your Mac through its screen,
 mouse and keyboard, not only a browser. While it works, every client shows a live tile of
-the Mac's screen, so you can watch from your iPhone, your iPad or the web page.
+the Mac's screen, so you can watch from your iPhone or your iPad.
 
 ## Before you start
 
@@ -20,9 +20,7 @@ the Mac's screen, so you can watch from your iPhone, your iPad or the web page.
 
 ## Turn desktop control on
 
-1. Open the setting:
-   - **Mac**: **Settings ▸ Machines ▸ This Mac**.
-   - **Web page**: **Settings ▸ Machines**.
+1. On the Mac, open **Settings ▸ Machines ▸ This Mac**.
 2. Turn on **Let an agent drive apps on this Mac**, under **Desktop control**.
 3. The first time an agent tries, macOS asks you to grant **Dragon Rider** the
    **Accessibility** permission. Grant it in **System Settings ▸ Privacy & Security ▸
@@ -47,8 +45,7 @@ let go when the turn ends.
 
 ## Watch it work
 
-Open the session on any client: the Mac window, the Remote on an iPhone or iPad, or the
-web page. While the agent holds the screen, the chat ends with a tile:
+Open the session on any client: the Mac window, or the Remote on an iPhone or iPad. While the agent holds the screen, the chat ends with a tile:
 
 - **Driving the Mac's screen**, the latest picture of the Mac's screen;
 - under it, what the agent did last, such as *Clicked Save in TextEdit.*

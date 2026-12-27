@@ -2,7 +2,7 @@
    fonts, light and dark. Every colour, radius, font and type step is a token from tokens.css,
    which scripts/design.sh gen makes from design/tokens.json: this file keeps only rules.
    The page's CSP allows no inline style, so the inline SVGs' rules and keyframes are here too,
-   with a prefix for each animation (ep- for "A feature builds and deploys itself", lp- for the loop, fm- for "Fix main, while
+   with a prefix for each animation (ep- for "A feature builds itself", lp- for the loop, fm- for "Fix main, while
    you sleep", er- for "An error in production goes back into work", ln- for lineage, rp- for reports,
    cu- for the computer, mc- for machines, sl- for Slack, ml- for mail, ot- and dc- for outputs, vm- for voice mode,
    hl- for the human in the loop, sk- for secrets). */
@@ -510,7 +510,7 @@ a.client:hover { border-color: var(--accent); }
 /* The loop plays while it is in view. */
 .js .loop:not(.playing) :is(.lp-comet, .lp-dot, .lp-orbit, .lp-up, .lp-land, .lp-clouds, .lp-astro) { animation-play-state: paused; }
 
-/* A feature builds and deploys itself (ep-). Chips keep a plain fill and text; their border
+/* A feature builds itself (ep-). Chips keep a plain fill and text; their border
    and icon say the state (Alex, PR #6862). Icons after Lucide (ISC). */
 .ep { font-family: var(--font-text); }
 .ep-frame { fill: var(--paper-raised); stroke: var(--paper-rule); stroke-width: 2; }
@@ -698,7 +698,7 @@ a.client:hover { border-color: var(--accent); }
 @keyframes fm-s7 { 0%, 76% { opacity: 0; transform: translateY(6px); } 79%, 94% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 
 /* An error in production goes back into work (er-): the error line draws itself, the pipeline
-   comes in step by step, the phone asks, and the line drops after the deploy. 18 s a loop. */
+   comes in step by step, the phone asks, and the line drops after the fix ships. 18 s a loop. */
 .er-t { font-size: 14px; fill: var(--paper-ink); }
 .er-s { font-size: 12px; fill: var(--paper-tertiary); }
 .er-b { font-weight: 700; }
@@ -1200,7 +1200,7 @@ a.client:hover { border-color: var(--accent); }
 .js .feat > .part.in:nth-child(4n+3) { transition-delay: 0.16s; }
 .js .feat > .part.in:nth-child(4n) { transition-delay: 0.24s; }
 
-/* Less motion: no animation, and each picture drawn as it ends (every pull request merged, the feature deployed and healthy). */
+/* Less motion: no animation, and each picture drawn as it ends (every pull request merged, main green and healthy). */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .ep-a, .ep-spin, .js .anim:not(.playing) .ep-a { animation: none; }
