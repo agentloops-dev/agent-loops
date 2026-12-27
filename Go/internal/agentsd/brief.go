@@ -369,8 +369,8 @@ func toolsBrief(browser, screen, github bool) string {
 			"- generate_secret: make a new account's password, save it as one of my secrets and type it into the field. Never make a password yourself.",
 			"- capture_secret: save a value the page shows once (an app password, an API token) as one of my secrets. Never read it with browser_snapshot first.",
 			"- browser_passkey: a software passkey, kept as one of my secrets, for a site that takes only a passkey or asks for one to confirm access. "+
-				"Call it before you open the page. Use a password and TOTP where the site takes them.")
-		lines = append(lines, "- "+handToPersonName+": give me one step on the page that only I can do, such as a CAPTCHA or a sign-in.")
+				"Call it before you open the page. Use a password and TOTP where the site takes them.",
+			"- "+handToPersonName+": give me one step on the page that only I can do, such as a CAPTCHA or a sign-in.")
 	}
 	if screen {
 		lines = append(lines, "- drive_screen: use an app on this Mac that no other tool reaches. It takes the screen lease itself.")

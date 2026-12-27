@@ -2,16 +2,12 @@ package controlplane
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strconv"
 	"sync/atomic"
 	"testing"
-	"time"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
-	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // getCounting counts the reads of a store.

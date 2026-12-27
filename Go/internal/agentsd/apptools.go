@@ -122,9 +122,6 @@ func appToolCalls() []appTool {
 	}
 }
 
-// askTools put a question to a person: none on a bot's machine (#1761, FR-032).
-var askTools = map[string]bool{"ask_question": true, "ask_secret": true, "need_user_help": true}
-
 // startAppTools listens on loopback, once, for every session's tools.
 func (d *Daemon) startAppTools() (int, error) {
 	d.appMu.Lock()
@@ -557,9 +554,7 @@ func (d *Daemon) appToolsList(g *appGrant) map[string]any {
 	// The machine's browser, driven through Playwright's own tools (#3534).
 	if d.offersBrowser() {
 		list, _ := browserTools()
-		for _, t := range list {
-			tools = append(tools, t)
-		}
+		tools = append(tools, list...)
 	}
 	return map[string]any{"tools": tools}
 }

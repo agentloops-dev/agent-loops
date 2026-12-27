@@ -79,6 +79,6 @@ ProviderRequest full
 ProviderRequest zero
 {}
 ProviderSummary full
-{"id":"ID","name":"NAME","kind":"KIND","secrets":{"KEY":true},"capabilities":["CAPABILITIES"],"contract":7,"preset":"PRESET","workspaces":[{"id":"ID","name":"NAME","state":"STATE","ssh":"SSH","tunnel":true,"hostKeyRenews":true,"cost":"COST","idleTimeoutMinutes":7,"host":"HOST","reason":"REASON","joining":true,"notJoined":"NOTJOINED","setup":{"steps":[{"id":"","state":""}],"startedAt":813922215.25,"readyAt":813922215.25}}],"listedAt":813922215.25,"current":true,"problem":"PROBLEM","group":"GROUP","mayUse":true,"default":true,"machine":"MACHINE","machineName":"MACHINENAME","machineOffline":true,"sshToolMissing":"SSHTOOLMISSING"}
+{"id":"ID","name":"NAME","kind":"KIND","secrets":{"KEY":true},"capabilities":["CAPABILITIES"],"contract":7,"preset":"PRESET","workspaces":[{"id":"ID","name":"NAME","state":"STATE","ssh":"SSH","tunnel":true,"hostKeyRenews":true,"cost":"COST","idleTimeoutMinutes":7,"host":"HOST","reason":"REASON","joining":true,"notJoined":"NOTJOINED","setup":{"steps":[{"id":"","state":""}],"startedAt":813922215.25,"readyAt":813922215.25}}],"listedAt":813922215.25,"current":true,"problem":"PROBLEM","mayUse":true,"default":true,"machine":"MACHINE","machineName":"MACHINENAME","machineOffline":true,"sshToolMissing":"SSHTOOLMISSING"}
 ProviderSummary zero
 {"id":"","name":"","kind":"","secrets":null,"capabilities":null,"contract":0,"workspaces":null,"current":false}

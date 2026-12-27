@@ -50,15 +50,6 @@ func (s *Service) sendHostUser(host string) {
 	s.router.Tell(host, wire.NotifyMachineUser.Name, u)
 }
 
-// tellUsersMachines sends machine/user again to each machine of a user held here.
-func (s *Service) tellUsersMachines(user string) {
-	for _, host := range s.router.HostsHeldHere() {
-		if s.ownerOf(host) == user {
-			s.sendHostUser(host)
-		}
-	}
-}
-
 // MARK: workflows/claimRun
 
 // claimRun is workflows/claimRun (FR-034): the first machine of a user to claim a trigger
@@ -126,18 +117,6 @@ func (s *Service) claimAs(ctx context.Context, owner, host string, claim wire.Wo
 	}
 	s.log(fmt.Sprintf("%s runs %s for %s", host, claim.Workflow, claim.Trigger))
 	return wire.WorkflowClaimed{Won: true}, nil
-}
-
-// unclaimAs takes back a claim claimAs made: a trigger sent to the control plane that no
-// machine took and none waits for. Yesterday's is taken back too, for a claim made either
-// side of midnight.
-func (s *Service) unclaimAs(ctx context.Context, owner string, claim wire.WorkflowClaim, now time.Time) {
-	name := claimName(owner, claim)
-	for _, day := range []time.Time{now, now.Add(-24 * time.Hour)} {
-		if err := s.cfg.Store.Delete(ctx, runsPrefix+day.UTC().Format(usageDayLayout)+"/"+name); err != nil {
-			s.log(fmt.Sprintf("the claim of %s for %s could not be taken back: %v", claim.Workflow, claim.Trigger, err))
-		}
-	}
 }
 
 // claimName is a claim's file: the same for the same owner, workflow and trigger.

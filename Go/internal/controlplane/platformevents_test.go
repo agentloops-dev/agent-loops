@@ -671,3 +671,8 @@ func checkWhatsAppHistoryPeer(t *testing.T, p *plane, host, topic string, stored
 		t.Fatal("the peer forwarded a message for a different inbox")
 	}
 }
+
+func mustMarshal(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}

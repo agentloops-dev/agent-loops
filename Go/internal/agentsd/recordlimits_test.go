@@ -362,8 +362,8 @@ func TestAHostUserTooLargeIsTheSameInMemoryAndOnTheDisk(t *testing.T) {
 	}
 	big := strings.Repeat("x", hostUserMostBytes)
 	tell(wire.MachineUser{User: "p1", Kind: "person", Name: "p", Labels: []string{}})
-	if kept := tell(wire.MachineUser{User: "b1", Kind: "bot", Name: "b", Labels: []string{big}, Bots: []string{big}}); kept.User != "b1" || kept.Kind != "bot" || !d.isBot() {
-		t.Errorf("kept %s, a bot in memory: %v", kept.User, d.isBot())
+	if kept := tell(wire.MachineUser{User: "p3", Kind: "person", Name: "q", Labels: []string{big}}); kept.User != "p3" || len(kept.Labels) != 0 {
+		t.Errorf("kept %s with %d labels", kept.User, len(kept.Labels))
 	}
 	kept := tell(wire.MachineUser{User: "p2", Kind: "person", Name: big, Labels: []string{}})
 	if got := d.user(); got.User != kept.User {
