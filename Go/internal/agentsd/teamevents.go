@@ -84,7 +84,7 @@ func (d *Daemon) sendTrigger(fr fireRequest, w wire.Workflow) (taken, ok bool) {
 }
 
 // Asked answers what the control plane asks on channel 0: workflows/fire, providers/* for
-// a provider carried here (#3398), machine/orgRouteCheck (#3397), runtimes/list for Auto's
+// a provider carried here (#3398), runtimes/list for Auto's
 // machine pick (#5375), machine/usage for control/eligible (#6611), and control/receive for
 // control/move (#6612). providers/* are not registered as window methods.
 func (d *Daemon) Asked(method string, params json.RawMessage) (any, bool) {
@@ -96,8 +96,6 @@ func (d *Daemon) Asked(method string, params json.RawMessage) (any, bool) {
 	case wire.CallMachineUsage.Name:
 		// Its memory and disks: control/eligible checks them (#6611). It only reads.
 		return d.machineUsageState(d.ctx), true
-	case wire.CallMachineOrgRouteCheck.Name:
-		return d.checkOrgRoute(params), true
 	case wire.CallControlReceive.Name:
 		// The control plane moves here (#6612): only a machine with the control role has a
 		// copy to start.

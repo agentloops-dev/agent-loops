@@ -177,7 +177,7 @@ bottom (the host daemon). The colour of each label gives the medium.
 | Control plane | Folder or S3 bucket | Clients, machines, people, codes, settings, sign-in, policy, lineage, usage, reports, runs, deploys, leases, audit events, sealed host backups | `v1/…` in `--store` (`file:///…` or `s3://bucket/prefix`) |
 | Control plane | Keychain (hosted: the store, sealed) | The control key | `control-key`, `v1/keys/control.sealed` |
 | Control plane | Memory | Routing table, sessions, presence, read cache | |
-| Mac window | UserDefaults, Keychain | Preferences, drafts, flags, a pin from MDM; the client key | `WindowDefaults.store`; `com.alexecollins.agents.device` |
+| Mac window | UserDefaults, Keychain | Preferences, drafts, flags; the client key | `WindowDefaults.store`; `com.alexecollins.agents.device` |
 | Mac window | Files, SQLite | Pairing; local copy; Work cache | `control-client.json`; `Caches/…/copy/`; `Caches/…/work-cache.sqlite` |
 | Remote | Keychain, UserDefaults | Device key, lock signing key; preferences, drafts, lock pins | shared group `…agents.shared`; `UserDefaults.standard` |
 | Remote | Files | Pairing; local copy and device log; widget snapshot and share inbox | `control-client.json`; `Caches/`; the app group |

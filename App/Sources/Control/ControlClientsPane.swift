@@ -56,8 +56,6 @@ struct ControlClientsPage: View {
                           detail: clientLine(client, isYou: isYou)) {
             if isYou {
                 Button("Forget This Mac…") { forgettingThisWindow = true }.buttonStyle(.paper)
-                    .disabled(ControlConfig.leaveRefusal != nil)
-                    .help(ControlConfig.leaveRefusal ?? "")
             } else {
                 Button("Forget…") { forgettingClient = client }.buttonStyle(.paper)
             }

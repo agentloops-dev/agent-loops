@@ -9,7 +9,7 @@ import (
 )
 
 // This machine's private key (P-256, 32 raw bytes, made once): what it proves itself with to
-// the control plane, and what org routes are sealed to. On a Mac it is kept in a Keychain
+// the control plane, and what its person's secrets are sealed to. On a Mac it is kept in a Keychain
 // item that only agentsd's code signature reads (hostkey_darwin.go), so another program of
 // the person, an agent's shell included, cannot read it from the root. On Linux there is
 // no such store for one user: it is control-host-key in the root, 0600, and any process of

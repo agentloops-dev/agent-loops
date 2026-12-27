@@ -44,7 +44,7 @@ func (a *personsApp) offered() []wire.AgentSecretOffer {
 // open is what the person's client does with its copy of an offer.
 func (a *personsApp) open(t *testing.T, o *wire.AgentSecretOffer) string {
 	t.Helper()
-	ad := controllink.AgentSecretAD("sam", orgTestHost, a.id, string(o.Name), string(o.Offer), o.NeedsApproval != nil && *o.NeedsApproval)
+	ad := controllink.AgentSecretAD("sam", joinedTestHost, a.id, string(o.Name), string(o.Offer), o.NeedsApproval != nil && *o.NeedsApproval)
 	plain, err := controllink.Open(a.private, controllink.AgentSecretPurpose, ad, o.Sealed[a.id])
 	if err != nil {
 		t.Fatalf("the app's copy does not open: %v", err)

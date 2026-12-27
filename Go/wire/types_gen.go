@@ -92,9 +92,6 @@ type AccountProfile struct {
 	// The command that signs it in, in a terminal on the host, for a runtime the app cannot sign in itself (Claude). Absent for one that signs in with runtimes/authenticate.
 	SignInCommand *string `json:"signInCommand,omitzero"`
 
-	// Who gave the account (#999): absent or person for one the person added, organisation for an org route, which the person cannot remove.
-	Source *string `json:"source,omitzero"`
-
 	// The runtime's default account for new sessions (Reaches the Model By, #999). When no account says so, the runtime's own sign-in is the default.
 	IsDefault *bool `json:"isDefault,omitzero"`
 
@@ -102,30 +99,14 @@ type AccountProfile struct {
 	SetBy *PolicySetBy `json:"setBy,omitzero"`
 }
 
-// How an account reaches the model (#840): a sign-in kept in a folder of its own, or (#999) an organisation's route: an org key or a gateway, previously through the retired model relay; legacy route accounts cannot launch.
+// How an account reaches the model (#840): a sign-in kept in a folder of its own.
 type AccountReach struct {
 	SignIn *AccountReachSignIn `json:"signIn,omitzero"`
-
-	OrgKey *AccountReachOrgKey `json:"orgKey,omitzero"`
-
-	Gateway *AccountReachGateway `json:"gateway,omitzero"`
 }
 
 type AccountReachSignIn struct {
 	// The folder the runtime is given in its account variable (Runtime.accountFolderVariable).
 	Folder string `json:"folder"`
-}
-
-type AccountReachOrgKey struct {
-	// The org route's id.
-	Route string `json:"route"`
-}
-
-type AccountReachGateway struct {
-	// The org route's id.
-	Route string `json:"route"`
-
-	Kind OrgRouteKind `json:"kind"`
 }
 
 type AccountRequest struct {
@@ -5385,36 +5366,6 @@ type DeleteSessionRequest struct {
 	Confirmed *bool `json:"confirmed,omitzero"`
 }
 
-// One org route as a machine gets it (#999, FR-005, #3397): the route without its groups, fingerprint and stamps, and each secret as an admin's client sealed it to this machine (OrgRouteSealed's envelope). A cloud credential comes as it is, and the machine makes its own token. waiting: the machine may use the route but has no copy yet, and sealed is empty.
-type DeliveredRoute struct {
-	ID string `json:"id"`
-
-	Name string `json:"name"`
-
-	Kind OrgRouteKind `json:"kind"`
-
-	Vendor *OrgRouteVendor `json:"vendor,omitzero"`
-
-	Runtimes []string `json:"runtimes"`
-
-	Settings *OrgRouteSettings `json:"settings,omitzero"`
-
-	Models map[string]string `json:"models,omitzero"`
-
-	DefaultFor []string `json:"defaultFor"`
-
-	SecretFields []string `json:"secretFields"`
-
-	Version int64 `json:"version"`
-
-	// Each secret value, by field.
-	Sealed map[string]SealedEnvelope `json:"sealed"`
-
-	SealVersion int64 `json:"sealVersion"`
-
-	Waiting *bool `json:"waiting,omitzero"`
-}
-
 // One try to put a version into a target (#5262, spec 5239): GitHub's Deployment, GitLab's deployment, Argo CD's sync, Kargo's Promotion, Octopus's Deployment. system and id are the system that said it and its id there, as a re-run of the same job is the same deploy; ref is its lineage ref, <system>:deploy:<topic>#<id>, when the source makes one. state is the model's, rawState the system's own word (GitHub's in_progress, Kargo's Errored). started and finished are when it went running and when it ended. rollback is set when the system says it is one (GitOps Promoter's RestoreActiveCommit, helm rollback); otherwise a rollback is computed. share is the per cent of the target's traffic the version takes when it is less than 100 (a canary, a Cloud Run split). observed is true for a deploy made from a change in what the target reports it runs, not from a system's record.
 type Deploy struct {
 	System string `json:"system"`
@@ -9981,7 +9932,7 @@ type LockFingerprint struct {
 	Root string `json:"root"`
 }
 
-// lock/get (#3399): with no person, the caller's own lock. With person, that person's: only an admin may read another's (#3491), to check the machine keys an org route is sealed to (specs/3399-machine-lock D7, D8).
+// lock/get (#3399): with no person, the caller's own lock. With person, that person's: only an admin may read another's (#3491; specs/3399-machine-lock D7, D8).
 type LockGet struct {
 	Person *string `json:"person,omitzero"`
 }
@@ -13301,209 +13252,11 @@ type OrgProviderSet struct {
 	Rev *string `json:"rev,omitzero"`
 }
 
-// An organisation's way to the model for one or more runtimes (#999, spec FR-001): an org key or a gateway. The control plane keeps it at v1/org/routes/<id>.json; its secrets are sealed by an admin's client to each machine and client that may hold them (#3397), in a record beside it, never in this one. The control plane sets version, secretFields, created and changed; the admin's client says fingerprint and sealVersion. machines is how many machines hold its version, and waiting how many may use it and have no copy yet, for an admin.
-type OrgRoute struct {
-	// [a-z0-9-]{1,40}, made from the name when absent at add, never changed.
-	ID string `json:"id"`
-
-	// What members see, such as Acme Bedrock. 1 to 60 characters.
-	Name string `json:"name"`
-
-	Kind OrgRouteKind `json:"kind"`
-
-	Vendor *OrgRouteVendor `json:"vendor,omitzero"`
-
-	// The runtimes it serves: only those whose row of the spec's table allows the kind.
-	Runtimes []string `json:"runtimes"`
-
-	Settings *OrgRouteSettings `json:"settings,omitzero"`
-
-	// The runtime's model ids to the gateway's. Absent: the runtime's ids as they are.
-	Models map[string]string `json:"models,omitzero"`
-
-	// The groups whose people may use it (T1). Empty: everyone.
-	Groups []string `json:"groups,omitzero"`
-
-	// The runtimes whose default account it is.
-	DefaultFor []string `json:"defaultFor,omitzero"`
-
-	// The names of the secret fields that are set (apiKey, awsAccessKeyId, serviceAccount, entraClientSecret, …), never a value.
-	SecretFields []string `json:"secretFields,omitzero"`
-
-	// The first 8 hex of SHA-256 of each secret value (spec D14), by field, as the admin's client worked it out.
-	Fingerprint map[string]string `json:"fingerprint,omitzero"`
-
-	// One more at each change.
-	Version *int64 `json:"version,omitzero"`
-
-	Created *OrgRouteStamp `json:"created,omitzero"`
-
-	Changed *OrgRouteStamp `json:"changed,omitzero"`
-
-	// How many machines said they keep this version (machine/orgRoutesApplied). Only in orgRoutes/list.
-	Machines *int64 `json:"machines,omitzero"`
-
-	// One more each time the secrets, the kind, the vendor or the settings change: what each secret's associated data binds (#3397). 0 with no secret.
-	SealVersion *int64 `json:"sealVersion,omitzero"`
-
-	// How many machines may use the route and have no copy of its secrets yet: they wait for an admin's client to seal it for them (#3397). Only in orgRoutes/list.
-	Waiting *int64 `json:"waiting,omitzero"`
-}
-
-// orgRoutes/check (#999, #3397): what one small request from a machine that holds the route found, in words.
-type OrgRouteCheck struct {
-	Ok bool `json:"ok"`
-
-	Words string `json:"words"`
-}
-
-// machine/orgRoutes (#999): every route the machine's person (or bot) may use. An empty list removes every route.
-type OrgRouteDelivery struct {
-	Routes []DeliveredRoute `json:"routes"`
-
-	At Date `json:"at"`
-}
-
-// An org route with its store tag, for an admin (#999).
-type OrgRouteKept struct {
-	Route OrgRoute `json:"route"`
-
-	Rev string `json:"rev"`
-}
-
-// How an org route reaches the model (#999): an org key of the runtime's own vendor, or a gateway: Amazon Bedrock, Google Vertex AI, Microsoft Azure, or the organisation's own base URL.
-type OrgRouteKind string
-
-const OrgRouteKindKey OrgRouteKind = "key"
-const OrgRouteKindBedrock OrgRouteKind = "bedrock"
-const OrgRouteKindVertex OrgRouteKind = "vertex"
-const OrgRouteKindAzure OrgRouteKind = "azure"
-const OrgRouteKindBaseURL OrgRouteKind = "baseURL"
-
-// orgRoutes/list (#999), an admin's: every route.
-type OrgRouteList struct {
-	Routes []OrgRouteKept `json:"routes"`
-}
-
-// A route the caller may use (#999): no settings, no fingerprint.
-type OrgRouteMine struct {
-	ID string `json:"id"`
-
-	Name string `json:"name"`
-
-	Kind OrgRouteKind `json:"kind"`
-
-	Runtimes []string `json:"runtimes"`
-
-	DefaultFor []string `json:"defaultFor"`
-
-	// One of the caller's machines may use it and waits for an admin's client to seal it (#3397).
-	Waiting *bool `json:"waiting,omitzero"`
-}
-
-// orgRoutes/recipients (#3397): the groups the route is for; none for everyone.
-type OrgRouteRecipientsRequest struct {
-	Groups []string `json:"groups,omitzero"`
-}
-
-// orgRoutes/replaceKey (#999, #3397): new values for every one of a route's secret fields, sealed by the client.
-type OrgRouteReplaceKey struct {
-	ID string `json:"id"`
-
-	Sealed OrgRouteSealed `json:"sealed"`
-
-	Rev string `json:"rev"`
-}
-
-// orgRoutes/check and orgRoutes/remove (#999): a route, and for remove the tag the admin read.
-type OrgRouteRequest struct {
-	ID string `json:"id"`
-
-	Rev *string `json:"rev,omitzero"`
-}
-
-// An org route's secrets as an admin's client sealed them (#3397, specs/3397-client-sealing): every field, to every recipient of orgRoutes/recipients. Each envelope is HPKE to the recipient's key, info com.alexecollins.agents.orgroute.v3, associated data orgroute.v3|<route id>|<recipient>|<field>|<sealVersion>|<kind>|<vendor or empty>|<hex SHA-256 of the settings, one name=value line each>.
-type OrgRouteSealed struct {
-	// The kept sealVersion plus one; 1 for a route with no secret yet.
-	SealVersion int64 `json:"sealVersion"`
-
-	// The first 8 hex of SHA-256 of each value, by field.
-	Fingerprint map[string]string `json:"fingerprint"`
-
-	// By recipient (m:<machine id> or c:<client id>), then by field.
-	Values map[string]map[string]SealedEnvelope `json:"values"`
-}
-
-// orgRoutes/set (#999, #3397): add a route, or change one. sealed carries every secret, sealed by the client; it is needed when the secrets, the kind, the vendor or the settings change, and absent keeps the secrets as they are. rev is the tag the admin read; none to add.
-type OrgRouteSet struct {
-	Route OrgRoute `json:"route"`
-
-	Sealed *OrgRouteSealed `json:"sealed,omitzero"`
-
-	Rev *string `json:"rev,omitzero"`
-}
-
-// An org route's settings that are not secret (#999, data-model.md). bedrock: region. vertex: folder, location. azure: resource or address, apiVersion, and tenant and clientID for an Entra app. baseURL: address, and header, the header the key goes in.
-type OrgRouteSettings struct {
-	Address *string `json:"address,omitzero"`
-
-	ApiVersion *string `json:"apiVersion,omitzero"`
-
-	ClientID *string `json:"clientID,omitzero"`
-
-	Header *string `json:"header,omitzero"`
-
-	Location *string `json:"location,omitzero"`
-
-	Region *string `json:"region,omitzero"`
-
-	Resource *string `json:"resource,omitzero"`
-
-	Tenant *string `json:"tenant,omitzero"`
-
-	Project *string `json:"project,omitzero"`
-}
-
-// Who changed an org route, and when (#999).
+// Who changed a record, and when (#999).
 type OrgRouteStamp struct {
 	By AuditActor `json:"by"`
 
 	At Date `json:"at"`
-}
-
-// An org route's vendor (#999): whose key a key route holds, and the API shape of a base-URL or Azure route.
-type OrgRouteVendor string
-
-const OrgRouteVendorAnthropic OrgRouteVendor = "anthropic"
-const OrgRouteVendorOpenai OrgRouteVendor = "openai"
-const OrgRouteVendorXai OrgRouteVendor = "xai"
-
-// A route a machine keeps, and its version (#999).
-type OrgRouteVersion struct {
-	ID string `json:"id"`
-
-	Version int64 `json:"version"`
-}
-
-// machine/orgRoutesApplied (#999): the routes a machine keeps, after a delivery.
-type OrgRoutesApplied struct {
-	Routes []OrgRouteVersion `json:"routes"`
-}
-
-// control/orgRoutesLeft (#999): a machine was removed with these routes on it. To its person and to every admin.
-type OrgRoutesLeft struct {
-	Host MachineRef `json:"host"`
-
-	Name string `json:"name"`
-
-	User string `json:"user"`
-
-	Routes []string `json:"routes"`
-}
-
-// orgRoutes/mine (#999).
-type OrgRoutesMine struct {
-	Routes []OrgRouteMine `json:"routes"`
 }
 
 type OutputBaseline struct {
@@ -17899,9 +17652,6 @@ type RuntimeAllowancesRow struct {
 
 	// That account's name.
 	AccountName *string `json:"accountName,omitzero"`
-
-	// An org account's tokens today on this host, as reported by the runtime. Only on an org account's row.
-	TokensToday *int64 `json:"tokensToday,omitzero"`
 }
 
 type RuntimeAssessmentCheck struct {
@@ -18263,7 +18013,7 @@ type SealRecipient struct {
 	PublicKey Data `json:"publicKey"`
 }
 
-// orgRoutes/recipients and user/secretRecipients (#3397). user is, for user/secretRecipients, the person whose secret it is, as its associated data names them.
+// user/secretRecipients (#3397). user is the person whose secret it is, as its associated data names them.
 type SealRecipients struct {
 	Recipients []SealRecipient `json:"recipients"`
 
@@ -18310,7 +18060,7 @@ type SealingAddItem struct {
 	Values map[string]map[string]SealedEnvelope `json:"values"`
 }
 
-// sealing/work and orgRoutes/sealed (#3397): a secret the calling client holds a copy of, and the recipients that have none. id is the route's id or the secret's name; user is the person whose secret it is. kind, vendor and settings are the route's, to make the associated data; a copy opens only if they are what the admin sealed. mine is the client's copy by field (a person's secret has the one field value).
+// sealing/work (#3397): a secret the calling client holds a copy of, and the recipients that have none. id is the secret's name; user is the person whose secret it is. mine is the client's copy by field (a person's secret has the one field value).
 type SealingItem struct {
 	Item SealingItemKind `json:"item"`
 
@@ -18320,12 +18070,6 @@ type SealingItem struct {
 
 	Version int64 `json:"version"`
 
-	Kind *OrgRouteKind `json:"kind,omitzero"`
-
-	Vendor *OrgRouteVendor `json:"vendor,omitzero"`
-
-	Settings *OrgRouteSettings `json:"settings,omitzero"`
-
 	// Ask before use (#4014), for a person's secret: the associated data of every copy ends |ask, so the client opens its own copy and seals the missing ones with it (#4016). Left out is off.
 	NeedsApproval *bool `json:"needsApproval,omitzero"`
 
@@ -18334,10 +18078,9 @@ type SealingItem struct {
 	Missing []SealRecipient `json:"missing"`
 }
 
-// What a sealing item is (#3397).
+// What a sealing item is (#3397): a person's own secret.
 type SealingItemKind string
 
-const SealingItemKindOrgRoute SealingItemKind = "orgRoute"
 const SealingItemKindUserSecret SealingItemKind = "userSecret"
 
 // sealing/work (#3397).

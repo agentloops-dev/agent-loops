@@ -76,8 +76,7 @@ struct ConnectSheet: View {
                             usingCode = true
                         }
                     }
-                    return (error as? MachinePin.Refused)?.words ?? words
-                        ?? PairingAttempt.sentence(for: error, device: "this Mac")
+                    return words ?? PairingAttempt.sentence(for: error, device: "this Mac")
                 }, done: { dismiss() })
                 Text("Type the control plane’s address. Sign in with an account added to your person there.")
                     .appText(.supporting).foregroundStyle(.secondary)
@@ -160,7 +159,7 @@ struct ConnectSheet: View {
                 dismiss()
             } catch {
                 guard !Task.isCancelled else { return }
-                answer = (error as? MachinePin.Refused)?.words ?? PairingAttempt.sentence(for: error, device: "this Mac")
+                answer = PairingAttempt.sentence(for: error, device: "this Mac")
             }
             connecting = false
         }

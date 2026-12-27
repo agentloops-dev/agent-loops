@@ -18,11 +18,11 @@ public enum AccountWords {
     /// or that its allowance is out, else who it is. `account` nil is the runtime's own sign-in;
     /// `row` is its allowance row.
     public static func choiceNote(_ account: AccountProfile?, row: RuntimeAllowances.Row?, now: Date) -> String? {
-        if let account, !account.signedIn, !account.isOrganisation { return account.state }
-        let fallback = account?.isOrganisation == true ? account?.state : account?.signedInAs
+        if let account, !account.signedIn { return account.state }
+        let fallback = account?.signedInAs
         guard let row else { return fallback }
         if let unusable = row.unusable { return "Not usable: \(unusable)" }
-        return row.state.isOut ? row.memberLine(now: now) : fallback
+        return row.state.isOut ? row.line(now: now) : fallback
     }
 
     /// An account named with its runtime, as the Runtimes rows name it: "Claude · Personal" (#7459).

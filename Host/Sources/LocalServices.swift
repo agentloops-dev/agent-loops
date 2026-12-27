@@ -224,7 +224,6 @@ struct LocalServices {
             // Named here (#1138): a scratch job's launcher would take the host's root for the
             // set-up's.
             arguments = [paths.agentsd.path, "--control-network"]
-                + DaemonLauncher.pinArguments()
             variables = [StoreLocations.rootVariable: paths.hostRoot.path, "PATH": path]
             if HostSettings.load(paths).runsControlPlane { variables[DaemonLauncher.controlHereVariable] = "1" }
         }
