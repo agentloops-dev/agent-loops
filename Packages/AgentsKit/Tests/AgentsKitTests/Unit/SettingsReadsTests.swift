@@ -37,7 +37,6 @@ struct SettingsReadsTests {
         #expect(SettingsReads.controlParts(for: Note.controlProvidersChanged) == [.providers])
         #expect(SettingsReads.controlParts(for: Note.controlGroupsChanged) == [.groups])
         #expect(SettingsReads.controlParts(for: Note.controlThisMacHostChanged) == [.status, .hosts])
-        #expect(SettingsReads.controlParts(for: "control/webChanged") == [.status])
         // What the page does not show reads nothing (#2055).
         for quiet in [Note.controlJoinRequested, Note.controlUserSettingsChanged, Note.controlKeptChanged,
                       Note.controlProjectsChanged, Note.controlCapacityChanged] {

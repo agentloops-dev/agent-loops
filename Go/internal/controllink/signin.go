@@ -141,25 +141,15 @@ func OpenSignIn(ctx context.Context, base, pin string, controlKey []byte, kind s
 // OpenSignInAs dials as s:<id> with the key private and proves it: as the web page does
 // when it comes back from its org provider with a ticket (#1002, FR-027).
 func OpenSignInAs(ctx context.Context, base, pin string, controlKey []byte, kind, id string, private []byte) (*SignInSession, error) {
-	return openSignIn(ctx, base, pin, "", controlKey, kind, id, private)
+	return openSignIn(ctx, base, pin, controlKey, kind, id, private)
 }
 
-// OpenPageSignIn dials as the page on the control plane's own domain does (#1459): its
-// socket, with the page's Origin, as s:<id> with the key private (#1002, FR-027).
-func OpenPageSignIn(ctx context.Context, base, kind, id string, private []byte) (*SignInSession, error) {
+func openSignIn(ctx context.Context, base, pin string, controlKey []byte, kind, id string, private []byte) (*SignInSession, error) {
 	origin, err := Origin(base)
 	if err != nil {
 		return nil, err
 	}
-	return openSignIn(ctx, base, "", origin, nil, kind, id, private)
-}
-
-func openSignIn(ctx context.Context, base, pin, page string, controlKey []byte, kind, id string, private []byte) (*SignInSession, error) {
-	origin, err := Origin(base)
-	if err != nil {
-		return nil, err
-	}
-	l, err := dial(ctx, base, pin, page)
+	l, err := dial(ctx, base, pin)
 	if err != nil {
 		return nil, err
 	}

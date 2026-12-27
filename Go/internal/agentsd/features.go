@@ -106,9 +106,6 @@ func (d *Daemon) featureClient(c *Client) string {
 	default:
 		return ""
 	}
-	if _, page := c.conn.(*pageChannel); page {
-		return featureWeb
-	}
 	d.devMu.Lock()
 	defer d.devMu.Unlock()
 	b, _ := d.callerDevice(c)

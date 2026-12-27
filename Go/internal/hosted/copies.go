@@ -144,16 +144,12 @@ func (s *Service) startCopy(ctx context.Context, id string) (*copyRunning, error
 // loopback, behind this service.
 func (s *Service) copyConfig(id string, st *limitedStore, key []byte, agents *agentsCap) controlplane.Config {
 	trusted := append(append([]netip.Prefix(nil), loopback...), s.cfg.TrustedProxies...)
-	views := ""
-	if s.cfg.ViewsDomain != "" {
-		views = "https://" + s.cfg.ViewsDomain
-	}
 	return controlplane.Config{Store: st, PrivateKey: key, URL: s.accountURL(id), Bind: "127.0.0.1", Port: 0,
-		Name: "Your control plane", MachineID: "hosted-" + id, PublicWeb: s.cfg.Web, PublicViews: views,
+		Name: "Your control plane", MachineID: "hosted-" + id,
 		TrustedProxies: trusted, Hosted: true, SecretKeeper: s.cfg.Keeper, AgentsRunningGate: agents.gate, SignIn: s.cfg.CopySignIn,
 		ReleaseFolder:  s.cfg.ReleaseFolder,
 		ReleaseVersion: s.cfg.ReleaseVersion,
-		WebPush:        s.cfg.WebPush, Used: s.usedSoon(id), Log: func(line string) { s.log(id + ": " + line) }}
+		Used:           s.usedSoon(id), Log: func(line string) { s.log(id + ": " + line) }}
 }
 
 // clientOf is the address a request comes from: the last X-Forwarded-For entry when the

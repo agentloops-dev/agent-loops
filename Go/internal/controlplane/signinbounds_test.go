@@ -37,10 +37,10 @@ func TestACodeHasALargestSizeAndAnOldOneOverItStillWorks(t *testing.T) {
 	trust := func(n int) wire.MachineInstall {
 		return wire.MachineInstall{Provider: new(wire.ProviderID("codespaces")), Workspace: new("w"), Trust: new(strings.Repeat("k", n))}
 	}
-	if _, _, err := p.s.codes.issue(withInstallWorkspace(t.Context(), trust(codeMostBytes-1<<10)), true, false, time.Hour, p.url); err != nil {
+	if _, _, err := p.s.codes.issue(withInstallWorkspace(t.Context(), trust(codeMostBytes-1<<10)), true, time.Hour, p.url); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := p.s.codes.issue(withInstallWorkspace(t.Context(), trust(codeMostBytes)), true, false, time.Hour, p.url); err == nil || !strings.Contains(err.Error(), "at most 16 KiB") {
+	if _, _, err := p.s.codes.issue(withInstallWorkspace(t.Context(), trust(codeMostBytes)), true, time.Hour, p.url); err == nil || !strings.Contains(err.Error(), "at most 16 KiB") {
 		t.Fatal(err)
 	}
 	old, err := records.Encode(storedCode{Purpose: "host", Workspace: &codeWorkspace{Trust: strings.Repeat("k", 2*codeMostBytes)},

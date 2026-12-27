@@ -32,8 +32,6 @@ var goroutinesNotCounted = map[string]int{
 	"watch_darwin.go (*folderWatch).stop":       1,
 	// They end when a value they alone own closes, and Shutdown closes it (stopFolderWatches,
 	// stopScreenDrives, stopMCPEvents, the socket's and the page's close).
-	"pagerelay.go newPageOut":                 1,
-	"pagerelay.go (*pageChannel).take":        1,
 	"rpc.go newSockConn":                      1,
 	"screencalls.go (*Daemon).screenDriveFor": 1,
 	"watch_darwin.go startFolderWatch":        2,

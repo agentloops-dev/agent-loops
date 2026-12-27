@@ -40,9 +40,6 @@ func (c *Codes) keys() (private, public []byte) {
 // storedCode is ControlCodes.Stored.
 type storedCode struct {
 	Purpose string `json:"purpose"`
-	// Made for a browser (071 R2): good only through a page, the loopback listener's or the
-	// page on the control plane's own domain (#1459).
-	Browser *bool `json:"browser,omitempty"`
 	// The person whose client or machine uses it (#994); none is the local owner.
 	Owner *string `json:"owner,omitempty"`
 	// An invite (#994): the client that uses it is a new person's first.
@@ -140,14 +137,14 @@ func spentKey(id string) string { return "v1/codes/" + id + ".spent" }
 // Issue makes a code and writes it to the store, for clients/startPairing,
 // machines/startEnroll or agents-control code. What uses it is the person's that ctx names
 // (withCodeOwner), else the local owner's.
-func (c *Codes) Issue(ctx context.Context, host, browser bool, lifetime time.Duration) (*wire.ControlCodeShown, error) {
-	shown, _, err := c.issue(ctx, host, browser, lifetime, c.URL)
+func (c *Codes) Issue(ctx context.Context, host bool, lifetime time.Duration) (*wire.ControlCodeShown, error) {
+	shown, _, err := c.issue(ctx, host, lifetime, c.URL)
 	return shown, err
 }
 
 // Invite makes an invite code (#994): a client code whose first client is a new person's.
 func (c *Codes) Invite(ctx context.Context, in invite, lifetime time.Duration) (*wire.ControlCodeShown, error) {
-	shown, _, err := c.issue(context.WithValue(ctx, inviteKey{}, in), false, false, lifetime, c.URL)
+	shown, _, err := c.issue(context.WithValue(ctx, inviteKey{}, in), false, lifetime, c.URL)
 	return shown, err
 }
 
@@ -155,7 +152,7 @@ type inviteKey struct{}
 
 // issue makes a code that carries url, and says its id: a server behind a bastion dials
 // its end of a reverse tunnel (#435).
-func (c *Codes) issue(ctx context.Context, host, browser bool, lifetime time.Duration, url string) (*wire.ControlCodeShown, string, error) {
+func (c *Codes) issue(ctx context.Context, host bool, lifetime time.Duration, url string) (*wire.ControlCodeShown, string, error) {
 	private, public := c.keys()
 	id, secret := controllink.MakeCodeSecret(private)
 	expires := records.At(time.Now().Add(lifetime))
@@ -174,9 +171,6 @@ func (c *Codes) issue(ctx context.Context, host, browser bool, lifetime time.Dur
 			stored.Made = pending.provider
 			stored.PendingSetup = pending.setup
 		}
-	} else if browser {
-		yes := true
-		stored.Browser = &yes
 	}
 	data, err := records.Encode(stored)
 	if err != nil {
@@ -210,7 +204,7 @@ func (c *Codes) HostCode(ctx context.Context, url string) (string, string, error
 	if url == "" {
 		url = c.URL
 	}
-	shown, id, err := c.issue(ctx, true, false, controllink.CodeLifetime, url)
+	shown, id, err := c.issue(ctx, true, controllink.CodeLifetime, url)
 	if err != nil {
 		return "", "", err
 	}

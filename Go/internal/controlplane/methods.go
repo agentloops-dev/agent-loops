@@ -24,8 +24,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/providers"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/web"
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/webpush"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -42,8 +40,6 @@ type Methods struct {
 	artifacts *artifacts.Store
 
 	mu sync.Mutex
-	// The web remote's listener as it stands (071 R3), set as it binds.
-	web *web.Status
 	// Frozen for a handover (R16): records are not to change until it is done.
 	frozen bool
 }
@@ -109,10 +105,8 @@ var own = methodSet(
 	"clients/setActivityToken",
 	"clients/setGrant",
 	"clients/setPushToken",
-	"clients/setWebPush",
 	"clients/startPairing",
 	"clients/stopPairing",
-	"clients/webPushKey",
 	"control/connectAnother",
 	"control/connectReport",
 	"control/eligible",
@@ -121,10 +115,8 @@ var own = methodSet(
 	"control/planeMove",
 	"control/planeMoveReport",
 	"control/restart",
-	"control/retryWeb",
 	"control/rotate",
 	"control/setAuditDays",
-	"control/setWeb",
 	"control/status",
 	"daemon/ping",
 	"devices/forget",
@@ -324,7 +316,6 @@ var writes = methodSet(
 	"clients/forget",
 	"clients/setActivityToken",
 	"clients/setPushToken",
-	"clients/setWebPush",
 	"clients/startPairing",
 	"control/rotate",
 	"control/setAuditDays",
@@ -542,13 +533,16 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.ownConnections(from), nil
 	case "clients/startPairing":
 		// A grant an older window still sends is let go: every client may do everything
-		// (#111).
+		// (#111). A browser's code went with the page (#10670).
 		var p wire.ClientPairingRequest
 		// The params are optional: none, or ones that do not read, are the defaults.
 		_ = json.Unmarshal(params, &p)
-		return m.s.codes.Issue(ctx, false, deref(p.Kind) == records.KindBrowser, controllink.CodeLifetime)
+		if deref(p.Kind) == records.KindBrowser {
+			return nil, fail(notSupported, "No page pairs a browser now: pair the Mac or the Remote.")
+		}
+		return m.s.codes.Issue(ctx, false, controllink.CodeLifetime)
 	case "devices/startPairing":
-		return m.s.codes.Issue(ctx, false, false, controllink.CodeLifetime)
+		return m.s.codes.Issue(ctx, false, controllink.CodeLifetime)
 	case "clients/stopPairing", "devices/stopPairing":
 		return map[string]any{}, nil
 	case "clients/setGrant":
@@ -565,10 +559,6 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return map[string]any{}, nil
 	case "clients/setPushToken":
 		return m.savePushToken(ctx, params, from)
-	case "clients/setWebPush":
-		return m.saveWebPush(ctx, params, from)
-	case "clients/webPushKey":
-		return m.webPushKey(), nil
 	case "clients/setActivityToken":
 		return m.saveActivityToken(ctx, params, from)
 	case "machines/startEnroll":
@@ -613,7 +603,7 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.controlMoveMethod(ctx, method, params, from)
 	case "control/rotate":
 		return wire.Empty{}, m.s.rotate(ctx, from)
-	case "control/restart", "control/retryWeb", "control/setWeb":
+	case "control/restart":
 		return m.localMethod(ctx, method, params, from)
 	case "machines/remove":
 		return m.removeMachine(ctx, params, from)
@@ -786,28 +776,6 @@ func (m *Methods) savePushToken(ctx context.Context, params json.RawMessage, fro
 	return map[string]any{}, nil
 }
 
-// saveWebPush is clients/setWebPush: the calling client's web push subscription.
-func (m *Methods) saveWebPush(ctx context.Context, params json.RawMessage, from Caller) (any, error) {
-	request, err := require[wire.WebPushSubscription](params, "WebPushSubscription")
-	if err != nil {
-		return nil, err
-	}
-	if err := m.setWebPush(ctx, from.Client, request); err != nil {
-		return nil, err
-	}
-	return map[string]any{}, nil
-}
-
-// webPushKey is clients/webPushKey: the public key for web push, when web push is on.
-func (m *Methods) webPushKey() wire.WebPushKey {
-	key := wire.WebPushKey{}
-	if m.s.webPush != nil {
-		public := m.s.webPush.sender.PublicKey()
-		key.PublicKey = &public
-	}
-	return key
-}
-
 // saveActivityToken is clients/setActivityToken: the calling client's Live Activity token.
 func (m *Methods) saveActivityToken(ctx context.Context, params json.RawMessage, from Caller) (any, error) {
 	request, err := require[wire.ActivityToken](params, "ActivityToken")
@@ -845,7 +813,7 @@ func (m *Methods) startEnroll(ctx context.Context, params json.RawMessage, from 
 		}
 		ctx = withCodeOwner(ctx, bot)
 	}
-	return m.s.codes.Issue(ctx, true, false, controllink.CodeLifetime)
+	return m.s.codes.Issue(ctx, true, controllink.CodeLifetime)
 }
 
 // updateMachine is machines/update: the installer updates a known machine.
@@ -1123,17 +1091,8 @@ func (m *Methods) status(from Caller) wire.ControlStatus {
 	status := wire.ControlStatus{Name: settings.Name, Version: m.s.cfg.Version, HomeHost: (*wire.MachineRef)(settings.HomeHost),
 		MachineID: settings.MachineID, StartedAt: new(dateOf(m.s.started)), Port: new(int64(m.s.cfg.Port)),
 		You: optional(wire.UUID(from.Client)), Person: m.me(from)}
-	m.mu.Lock()
-	status.Web = m.web
-	m.mu.Unlock()
 	if m.s.cfg.Restart != nil {
 		status.Restartable = new(true)
-	}
-	if m.s.page != nil {
-		status.PublicWeb = new(m.s.page.Address())
-		if views := m.s.page.ViewsOrigin(); views != "" {
-			status.PublicViews = new(views)
-		}
 	}
 	status.ThisMacHost = m.s.thisMacHost()
 	if m.s.tunnels != nil {
@@ -1146,13 +1105,6 @@ func (m *Methods) status(from Caller) wire.ControlStatus {
 	status.Capabilities, status.Required = capabilities(), &needed
 	status.Maturity = wire.MaturityOf(status.Capabilities)
 	return status
-}
-
-// SetWeb says how the web remote's listener stands, for control/status.
-func (m *Methods) SetWeb(status *web.Status) {
-	m.mu.Lock()
-	m.web = status
-	m.mu.Unlock()
 }
 
 // hostList is the caller's own machines (#994): another's are in People, by name and
@@ -1586,63 +1538,6 @@ func withActivityToken(list []records.ActivityToken, agent string, token *record
 		out = out[len(out)-records.MostActivityTokens:]
 	}
 	return out
-}
-
-// setWebPush is clients/setWebPush (#1486): a browser's own Web Push subscription, kept
-// in its own record, as setPushToken keeps a device's APNs token. Only the browser itself
-// sets it, over its own session.
-func (m *Methods) setWebPush(ctx context.Context, client string, request wire.WebPushSubscription) error {
-	var subscription *records.WebPushSubscription
-	if request.Endpoint != nil && *request.Endpoint != "" {
-		if m.s.webPush == nil {
-			return fail(notSupported, "This control plane sends no Web Push: it has no VAPID key.")
-		}
-		if len(*request.Endpoint) > 2048 || !webpush.KnownService(*request.Endpoint) {
-			return fail(invalidParams, "A push endpoint is an https address at a browser's push service.")
-		}
-		var p256dh, auth []byte
-		if request.P256dh != nil {
-			p256dh, _ = base64.RawURLEncoding.DecodeString(strings.TrimRight(*request.P256dh, "="))
-		}
-		if request.Auth != nil {
-			auth, _ = base64.RawURLEncoding.DecodeString(strings.TrimRight(*request.Auth, "="))
-		}
-		subscription = &records.WebPushSubscription{Endpoint: *request.Endpoint, P256dh: p256dh, Auth: auth}
-		if _, err := webpush.Seal(webPushOf(subscription), nil); err != nil {
-			return fail(invalidParams, "Those are not a browser's push keys.")
-		}
-	}
-	for try := 0; ; try++ {
-		record := m.records.Client(client)
-		if record == nil {
-			return fail(invalidParams, "This client is not paired.")
-		}
-		if record.Kind != records.KindBrowser {
-			return fail(notSupported, "Only a browser gets Web Push.")
-		}
-		if sameWebPush(record.WebPush, subscription) {
-			return nil
-		}
-		err := m.records.ChangeClient(ctx, client, func(c *records.ClientRecord) bool {
-			c.WebPush = subscription
-			return true
-		})
-		var conflict *store.ConflictError
-		if !errors.As(err, &conflict) || try > 0 {
-			return err
-		}
-		// Another copy wrote it first: read it again and try once more.
-		if err := m.records.Load(ctx); err != nil {
-			return err
-		}
-	}
-}
-
-func sameWebPush(a, b *records.WebPushSubscription) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return a.Endpoint == b.Endpoint && bytes.Equal(a.P256dh, b.P256dh) && bytes.Equal(a.Auth, b.Auth)
 }
 
 func samePushToken(a, b *records.PushToken) bool {
@@ -2204,7 +2099,7 @@ func sameHost(a, b *records.MachineRecord) bool {
 // readJoinFile is HostJoinFile.read: how this Mac's host's join stands, from its root's
 // control-join.json, while the process that wrote it lives.
 func readJoinFile(file string) *MachineJoinStatus {
-	data, err := os.ReadFile(file)
+	data, err := os.ReadFile(file) //nolint:gosec // G703: Agents Host's own --host-root, never a caller's path
 	if err != nil {
 		return nil
 	}

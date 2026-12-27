@@ -55,7 +55,7 @@ start_control() {
 	mkdir -p "$dir/store"
 	AGENTS_STORE="file://$dir/store/" AGENTS_CONTROL_KEY_FILE="$dir/key" AGENTS_CONTROL_URL="https://127.0.0.1:$port" \
 		AGENTS_CONTROL_PROVIDER_HOME="$dir" \
-		"$bin/agents-control" serve --port "$port" --self-signed "$dir/tls" --name skew --no-bonjour --no-web \
+		"$bin/agents-control" serve --port "$port" --self-signed "$dir/tls" --name skew --no-bonjour \
 		>"$dir/control.log" 2>&1 &
 	pids="$pids $!"
 	i=0
