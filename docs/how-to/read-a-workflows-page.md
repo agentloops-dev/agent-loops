@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Open a workflow's page, see whether it runs and why not, see what each run did and why it started, and run it now.
 ---
 
@@ -25,7 +25,6 @@ where?". You usually need only one of them at a time, so the page shows one at a
   **Open**.
 - **On iPhone and iPad:** tap the workflow under **Workflows** in its folder in the
   sidebar, or on the folder's page.
-- **On the web page:** click the workflow under **Workflows** in its folder in the sidebar.
 
 A workflow you pinned is also in its folder's **Pinned** group, at the top.
 
@@ -51,11 +50,11 @@ For example:
 A line that needs you is in the attention colour. A problem with the file is in red, and
 the file's text is under it, so you can see the line that is wrong.
 
-Under Status are the runs: **History** on the Mac and the web page, **Recent runs** on
+Under Status are the runs: **History** on the Mac, **Recent runs** on
 iPhone and iPad. Each run is the session it started, newest first. Click or tap one to
 open it. Three show at first. **Show more** shows more.
 
-On the Mac and the web page, a line above the runs says when it last ran and why, such as
+On the Mac, a line above the runs says when it last ran and why, such as
 **Last ran 5 minutes ago, by hand, with Run now.** On iPhone and iPad this line is under
 **Triggers** on **Configuration**.
 
@@ -106,7 +105,6 @@ side do not fit a phone.
 2. Run it:
    - **On the Mac:** click **Run Now** in the window's toolbar.
    - **On iPhone and iPad:** tap **Run now** under the title.
-   - **On the web page:** click **Run Now** under the title.
 
 The button says **Running…** while a run goes, and you cannot press it again until the run
 ends. A run you start this way is not queued.
@@ -117,12 +115,12 @@ Host** are in its place. **Approve** first, and then **Run now** comes back.
 
 ## The other actions
 
-| Action | Mac (toolbar) | iPhone and iPad | Web page |
-| --- | --- | --- | --- |
-| Turn it off or on | **Turn Off** or **Turn On** | The **Enabled** switch | The **Enabled** switch |
-| Pin to the sidebar | **Pin** or **Unpin** | The pin in the bar | **Pin** or **Unpin** |
-| Archive | **Archive** | **Archive** in the bar | **Archive** |
-| Delete the file | **Delete…** | **Delete…** in the bar | **Delete…** |
+| Action | Mac (toolbar) | iPhone and iPad |
+| --- | --- | --- |
+| Turn it off or on | **Turn Off** or **Turn On** | The **Enabled** switch |
+| Pin to the sidebar | **Pin** or **Unpin** | The pin in the bar |
+| Archive | **Archive** | **Archive** in the bar |
+| Delete the file | **Delete…** | **Delete…** in the bar |
 
 **Archive** goes back to the folder. Off and archived are lines in the workflow's own
 file (`enabled: false`, `archived: true`), and the page says so under the title. Commit

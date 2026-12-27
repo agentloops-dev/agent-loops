@@ -8,8 +8,7 @@ description: Every swipe, long press, pull and menu in the iPhone and iPad app, 
 
 This page lists the gestures in the iPhone and iPad app: swipes on rows, long presses,
 pulls, the chat's **···** menu, the edge pull for panes and the Terminal pane. The Mac
-window does most of these with a right-click or a two-finger swipe, and the web page with
-a row's **···** menu.
+window does most of these with a right-click or a two-finger swipe.
 
 A long press on a row opens the same menu that a right-click opens on the Mac, less what
 the phone leaves to the Mac, such as **Show in Finder** and **Folder Settings**.
@@ -55,7 +54,7 @@ A tap on a folder's heading, or on its **Workflows** row, folds or unfolds it.
 
 Pull down on these lists to ask the control plane again: the sidebar (archived folders
 too), a workflow's page, **Runtimes**, the cost and token pages, worktrees, events,
-connectors, reports, **People** and the machine providers. The app also catches up by
+connectors, reports and the machine providers. The app also catches up by
 itself when it connects and each time you go back to it, so a pull is for when you think
 it has missed something.
 

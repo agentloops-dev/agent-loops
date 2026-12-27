@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, web]
+devices: [mac]
 description: Add the azureboards connector with a personal access token, so that agents read and comment on Azure Boards work items, a workflow or a wait starts when one is opened, tagged, commented on, closed or assigned to you, its Work items page lists them with Start Agent, and the Work pages list and change them.
 ---
 
@@ -57,11 +57,10 @@ The connector has a page of its own (#3826), in the jira connector's shape. It i
 the folder's group of the sidebar, **Azure Boards · Work items**, and you can pin it.
 
 - **The project's open work items**, changed last first, at most 50, in sections: **Needs
-  you** (assigned to you), **Yours** (made by you), **Team** and **Others**. With a control
-  plane, **Team** is its people, by their Azure DevOps login (see
-  [Your Azure DevOps login](#your-azure-devops-login)), a row shows the name the control plane
-  knows them by, and the rest is **Others**. With no control plane, **Team** is the rest and
-  there is no **Others**: an organization has only its members and its bots. Each row says its
+  you** (assigned to you), **Yours** (made by you), **Team** and **Others**. **Team** is the rest, and
+  there is no **Others**: an organization has only its members and its bots. Your Azure DevOps
+  login (see [Your Azure DevOps login](#your-azure-devops-login)) tells the server which work
+  items are yours. Each row says its
   type, its state, its assignee, its author, its area, when it changed and its tags. The
   sidebar's count is the work items that need you.
 - **A type, a state category** (Proposed, In progress, Resolved) **and tags** narrow it.
@@ -75,11 +74,9 @@ Boards.
 
 ### Your Azure DevOps login
 
-With a control plane, **Settings ▸ Account** on the Mac (**Settings ▸ Control plane** on the
-web page) keeps your **Azure DevOps login**, beside your GitHub, GitLab, Linear, Jira, Forgejo
+With a control plane, **Settings ▸ Account** on the Mac keeps your **Azure DevOps login**, beside your GitHub, GitLab, Linear, Jira, Forgejo
 and Bitbucket logins. An Azure DevOps login is your sign-in email or your display name in the
-organization. The control plane gives the logins of all its people to the servers that draw a
-Team section. A machine that has Azure DevOps connected fills in your login from the
+organization. The control plane gives your login to the servers that draw these lists. A machine that has Azure DevOps connected fills in your login from the
 connection, so you give it only when that machine is not connected.
 
 ## The events
@@ -127,7 +124,7 @@ not read.
 - **A work item's page** shows its description and its comments as Markdown, Open on Azure
   Boards, Start Agent, Labels (its tags), a comment box, and a state menu in place of Close
   and Reopen: the other states of its type.
-- **Its blockers** are its Predecessor links: Work ▸ Next shows a work item with an open
+- **Its blockers** are its Predecessor links: `forge/next` takes a work item with an open
   predecessor as not ready (#10151).
 - **Epics and features (#3939):** an Epic work item is an epic, with no `epic` tag; a work
   item tagged `epic` is one too. A `feature:<name>` tag is the work item's feature. With a

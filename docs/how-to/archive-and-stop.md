@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Stop an agent mid-turn, or archive a chat when you are done, including one that asks to be archived.
 ---
 
@@ -63,11 +63,10 @@ partly done one stays under **Needs you**. Nothing is hidden until you approve i
 
 1. Open the chat. At the end of the conversation, a card in orange says **The agent asks
    to archive this session**, with why the agent asks. Click **Approve** to archive
-   it, or **Keep Session** to keep it. The card is the same on the Mac, iPhone, iPad and the
-   web page. When you are scrolled up, **↓** takes you back to it at the end.
+   it, or **Keep Session** to keep it. The card is the same on the Mac, iPhone and iPad. When you are scrolled up, **↓** takes you back to it at the end.
 2. Or use **Needs You**, at the top of the sidebar. It shows every chat waiting for
    approval, in every folder and on every host. **Approve** is beside the mark on the
-   Mac's row; on the Remote and the web page it is in the row's menu and its swipe. Each
+   Mac's row; on the Remote it is in the row's menu and its swipe. Each
    row is approved on its own; there is no button that archives them all.
 3. To keep the chat instead, send it a prompt. That drops it. So does a later turn
    that ends wanting you: with a question, stuck, blocked or crashed. Unarchiving an
@@ -79,8 +78,7 @@ approval, if the turn ends **Complete** or **Nothing to do**. A partly done one 
 for it.
 
 For chats you started, this is the setting **Agents may archive the chats I start**, in
-**Settings ▸ This app ▸ Sidebar ▸ Finished chats** on the Mac, iPhone and iPad, and
-**Settings ▸ This browser ▸ Finished chats** on the web page. It is kept on your Mac, so it is the same on every
+**Settings ▸ This app ▸ Sidebar ▸ Finished chats** on the Mac, iPhone and iPad. It is kept on your Mac, so it is the same on every
 client. It is on at first. Turn it off to approve each one, as
 above. Even with it on, a chat whose last turn showed you a file with `show_file` is not
 archived: it stays unread under **Done**, with the file's mark on its row, and asks no
@@ -95,15 +93,13 @@ Each time you archive, the app gives you five seconds to take it back. This lets
 undo an archive by mistake without a search on the **Archived Sessions** page.
 
 1. Archive a chat. A strip shows **Archived** and the chat's title, for example
-   **Archived “Fix the parser”**, with **Undo**. On the Mac and the web page it is at the
+   **Archived “Fix the parser”**, with **Undo**. On the Mac it is at the
    foot of the sidebar. On iPhone and iPad it is at the foot of the screen.
 2. Click **Undo** in the strip within five seconds. Or use the keyboard:
    - On the Mac, choose **Session ▸ Undo Archive**, or press **⌘Z**. The menu item is
      there only while the strip shows. For those five seconds, **⌘Z** undoes the archive
      even in a text field.
    - On an iPad with a keyboard, press **⌘Z** while the strip shows.
-   - On the web page, press **⌘Z** or Ctrl+Z while the strip shows. In a text field,
-     **⌘Z** stays the field's own undo.
 3. The chat comes back where it was. The chats it started, which Archive put away with
    it, come back too.
 
@@ -113,13 +109,12 @@ working, Archive stopped it, and it stays stopped. The strip then says so, for e
 
 On the Mac, when you select more than one session and press Delete, one strip covers
 all of them, for example **Archived 3 sessions** or **Archived 2 sessions and 1
-workflow**. **Undo** brings all of them back. The Remote and the web page archive one
+workflow**. **Undo** brings all of them back. The Remote archives one
 chat at a time.
 
 The five seconds wait while the pointer is on the strip, so you have time to read it. On
 the Mac, iPhone and iPad they also wait while VoiceOver is on, and VoiceOver reads the
-strip when it comes. On the web page they also wait while the strip has the keyboard
-focus, and a screen reader reads the strip when it comes. After the five seconds, use
+strip when it comes. After the five seconds, use
 **Unarchive**, as above.
 
 **What each keeps**
@@ -140,7 +135,7 @@ After that it is **deleted**: its conversation and record are removed, and nothi
 it. An event or a chat that named it just says "another agent".
 
 - To delete one now, right-click its card on the **Archived Sessions** page and choose **Delete…**. On iPhone
-  and iPad, touch and hold its card; on the web page, use its **···** menu. You are asked
+  and iPad, touch and hold its card. You are asked
   first, and it cannot be undone.
 - Only archived chats can be deleted. Archive a chat first to delete it.
 - Nothing is deleted by age on the day it was archived, so an archive by mistake can always be

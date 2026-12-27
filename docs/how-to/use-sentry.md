@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, web]
+devices: [mac]
 description: Connect Sentry, so that agents can read your app's crashes and errors, and a workflow or a wait starts when Sentry sees a new issue or an issue comes back.
 ---
 

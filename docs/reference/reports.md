@@ -1,75 +1,44 @@
 ---
 diataxis: reference
 devices: [mac, iphone, ipad]
-description: Usage, cost and time by person, project, folder, machine and runtime, added up on the control plane from what each machine sends.
+description: The Mac's Reports page (Cost, Velocity, Cycle time, Follow-on commits and Multiplier), and the usage, cost and time that each machine sends to the control plane.
 ---
 
 # Reports
 
-A report shows the usage, cost and time of each person, project, folder, machine and
-runtime (#1811). The control plane adds them up from what each machine sends.
+Reports shows the usage, cost and time of your agents (#1811), and what they shipped. Each
+machine keeps its own figures, and the control plane adds them up from what each machine
+sends.
 
-## The Reports pane
+## The Reports page
 
-The Cost page has two panes, **Cost** and **Reports**, on the Mac, the Remote and the web
-page.
+On the Mac, **Reports** in the sidebar has the tabs **Cost**, **Velocity**, **Cycle time**,
+**Follow-on commits** and **Multiplier**. The project filter limits each tab to one
+project, or shows all projects (#10650).
 
-- **The range:** D (the last 24 hours, by the hour), W, M or 3M (the last 7, 30 or 90
-  days, by the day), as the Cost page's charts.
-- **By:** Person, Project, Folder, Machine or Runtime. The first line is the total. Under it
-  is a line for each person, project, folder, machine or runtime, largest first, with a bar
-  for its share of the largest. Each line says the cost, the tokens, the turns and the
-  working time. A segmented control on the Mac and the web page, and a menu on the Remote.
-- **Project** (#2670) adds up the folders of one [project](../explanation/folders-machines-worktrees.md)
-  on every machine. The control plane finds each row's project from the folders that its
-  machine last reported (`projects/joined`). A row's folder is in **No project** when its
-  machine reported no project for it, or when two of that machine's folders have the same
-  name and are in different projects.
-- **Export** saves the rows of the range as CSV or as JSON lines. Each row has its
-  project's id and name.
-- **Page** (the Mac and the Remote, #2183): Spend, or Outcomes, Time, Runtimes, Adoption or
-  Workflows, which are the web page's Reports pages below at the Me scope. A segmented control
-  on the Mac, and a menu on the Remote. On the web page these pages are in Reports. Planning
-  (#2351, #4528) is on the web page only (#3224), not on the Remote (tier Mac + web, #2796).
-- **A control plane that keeps no reports** (one from before #1811) says so, and says to
-  update it.
+- **Cost** has the tabs **Spend**, **Tokens** and **Time**. See
+  [See usage, cost and time](../how-to/see-usage-cost-and-time.md).
+- **Velocity** and **Cycle time** show the pull requests that agents merged, and how long
+  each took.
+- **Follow-on commits** shows the commits added to a pull request after it opened, as a
+  mean per bar with P50, P85 and P95 (#10090, #10448). It is on the Mac only.
+- **Multiplier** shows the Multiplier, the crowd and your bests.
 
-## Reports' pages, by question (#5280)
+On the iPhone and the iPad, Reports has **Multiplier** and **Velocity** only.
 
-The list groups Reports' pages by the question each answers (spec #5276, option A): **Cost**
-(Cost, with the tabs Spend, Tokens and Time, #6884), **Output** (Outcomes, Delivery), **Plan** (Forecast, Estimates), **Use**
-(Adoption, Runtimes, Workflows) and **Saved** (Saved Views); Audit is under Records.
-Usage and Multiplier are no longer pages: in the Me lens, Spend, Time and Outcomes end with **On
-your machines**, the charts of the pane each repeats (Spend on Spend, Tokens on Tokens, Time on Time, the
-Multiplier and Velocity on Outcomes). Features is Status ▸ Features: it is about the product and
-the machines, not about work. An old `#/reports/usage`, `#/reports/multiplier` or
-`#/reports/features` opens its new place.
+### Spend on a machine
 
-## Reports ▸ Spend, on the web page
-
-Reports is one of the control plane's three apps on the web page, beside Workspace and the
-Console (#1804). Its page **Spend** is the Reports pane with a scope:
-
-- **Me:** your own machines, as the Cost page's Reports pane on all three clients.
-- **The organisation:** every machine of the control plane, also a removed one (#10657).
-
-There is no group lens (#5278): Reports adds up Me and the organisation only. A saved view of a
-group opens as Me and says so.
-
-The Mac and the Remote show the Me scope only, also of the pages below (#2183).
-
-### Spend in the API
-
-`reports/usage` returns spend by project, epic and feature. Each
-breakdown adds up to the spend in its scope, by currency. An empty key means
-**Unassigned**. If a day reaches its row limit, the excess goes to **Other**.
-The CSV and JSON lines exports include the project and initiative on each charge.
+On a machine, call `usage/spend` with a range to read its spend breakdown by project, epic
+and feature. Each breakdown adds up to the spend in its scope, by currency. An empty key
+means **Unassigned**. If a day reaches its row limit, the excess goes to **Other**.
 
 The machine keeps the project and initiative it knew at the time of banking.
 Changes to a folder's project, an issue's parent or a feature label apply to
 future charges. Older report rows have no epic or feature stamp. They count as
-Unassigned in those breakdowns. For project, the control plane uses the
-machine's last reported folder mapping for those older rows.
+Unassigned in those breakdowns.
+
+For a Lineage total, call `lineage/cost` with node kind `epic` and the full issue
+ref, or kind `feature` and the name after `feature:`.
 
 ### Compute spend (#5525)
 
@@ -81,108 +50,11 @@ exists is metered also when it is off, and one billed while it runs only when it
 It then splits the hour over the machine's own usage of that hour, by working time
 (over the whole working time when parallel agents worked more than the hour). Each part
 keeps that work's project, epic and feature. The rest is `idle`. Idle keeps the project
-when all the hour's work was in one; otherwise it has none. The split is done again for the hour before, as a machine sends an
-hour's usage after it ends. A machine's compute lines are rows of its own, with `charge.kind`
-`compute`, no runtime, no tokens and no working time, under the same hours (7 days) and
-days (13 months) as its usage. An hour when the control plane was not running is not
-banked. The web's Spend line
-says **AI** and **Compute** when some of the cost is compute, and By ▸ Runtime names its
-rows **Compute**.
-
-On a machine, call `usage/spend` with the same range to read its spend breakdown.
-For a Lineage total, call `lineage/cost` with node kind `epic` and the full issue
-ref, or kind `feature` and the name after `feature:`.
-
-## Reports ▸ Outcomes and Time, on the web page
-
-Two more pages of Reports (#2019), with the same scopes, ranges and **By** as Spend:
-
-- **Outcomes** (R2): what the agents shipped. Each line says the pull and merge requests
-  merged of those opened, the reverts, the cost of each merged one, the mean time from the
-  agent's start to the merge, and the sessions. The largest number merged comes first.
-- **Time** (R3): where the agents' time goes. Each line says the share of the time the
-  agents waited for a person, the waits and the length of the middle one, and the time
-  working. The most waiting comes first.
-- **A pull or merge request counts** when an agent made it on its own branch (a worktree's
-  branch) and the machine heard of it: a workflow or a wait on `pr.opened` or `pr.merged`
-  from the GitHub or GitLab server. Thus two machines that hear the same repository count it
-  once, and a person's own pull requests do not count. A revert is one whose title starts
-  with "Revert".
-- **A wait** is a question, a form or a permission that waits for its person in a turn. It
-  counts once, in the hour it began, by its whole length: under 1 minute, 1 to 5, 5 to 15,
-  15 to 60, 1 to 4 hours, or longer. The middle wait is the bucket it falls in.
-- **A machine from before #2019** sends no counts, so its rows count as nothing done.
-
-## Reports ▸ Runtimes, Adoption and Workflows, on the web page
-
-Three more pages of Reports (#2019), with the same scopes:
-
-- **Runtimes** (R4): which runtime earns its cost. By Runtime first. Each line says the
-  cost, the pull requests merged, the cost of each merged one, the sessions that failed
-  and their share, and the turns not priced. The largest cost comes first. A session fails
-  when it ends in an error that nobody chose (`agent.failed`).
-- **Adoption** (R5): each week (Monday, UTC), newest first: the active people, the
-  sessions a person, and the runtimes and workflows in use. A person is active in a week
-  when one of their machines, or a bot's, ran a turn.
-- **Workflows** (R6): each workflow's runs (`workflow.ran`), its failed runs (its agent
-  ended in an error), the cost of a run and the time working a run. By Workflow first. The
-  most failed runs come first. By Person shows each bot's runs under its name.
-
-## Reports ▸ Delivery, Forecast and Estimates, on the web page (#2351, #4528, #5280)
-
-Planning until #5280, Value before #4528: three pages from `reports/value` now. **Delivery** (under
-Output) is what the work cost and delivered: the headline, waste, lead time, all in, unlinked and the
-issues, with **Builds** under it. The DORA figures, the releases and **Environments** were removed
-with deployment (#10661). **Forecast**
-(under Plan) is what comes next and What if. **Estimates** (under Plan) is how the estimates and
-forecasts scored. A saved view's page is still `value` on the wire and opens Delivery, and an old
-`#/reports/value`, `#/reports/value/builds` or `#/reports/value/delivery` opens its new place. The cost part: from the cost on the links (#2350). The control
-plane adds up the nodes that the scope's machines send (`v1/lineage/<host>.json`); the
-machines' copies of one node add up, as each banked its own turns.
-
-- **The headline:** the cost of the work on issues and pull requests, the PRs merged, and
-  the cost per merged PR (that cost by the PRs merged, waste included).
-- **Waste:** the PRs closed without a merge and the merged reverts, and the failed CI rounds.
-- **Lead time:** the median of the issues' lead times, each from the first work on the issue
-  or its PRs (`firstAt`) to its last PR merged (`endedAt`).
-- **All in** (#4524): the work and the turns with no issue or PR together, with the overhead
-  ratio of the last 14 days.
-- **Unlinked:** the turns with no issue or PR.
-- **What comes next** (#4528), from `lineage/forecast` (#4526) on the person's own machines,
-  whatever the scope: each weekly allowance's burn (when it runs out at this pace, or that it
-  lasts to the reset; the newest reading from any machine), what a week and a month cost at the
-  window's pace with the loaded figure beside it, and each level's service level (P50 and P85
-  cycle time). Forecasts per epic went with #10156. The spend and service levels are from this
-  Mac when it has landings, else the machine with the most. `specs/4533-forecasting/spec.md` has the method.
-- **What if** (#4531): a lane limit (1 to 10) and each runtime's share of the working hours
-  (0% to 100%, the others share the rest), sent as `whatIf` to every machine's
-  `lineage/forecast`, so every date, spend and burn above is the
-  what-if's. Under them, what the window ran with (`assumes`: the issues in flight in an
-  average hour and at most, and each runtime's share and cost an hour) and what the picks moved
-  (`whatIf`). A lane limit moves the dates and the dollars; a mix moves the dollars only. A
-  what-if is never kept or scored.
-- **How the estimates and forecasts scored** (#3561, #4525, #4528): the estimates' error, how
-  often their P10–P90 range held, and the landing date's error. The epics' landing forecast
-  score went with #10156.
-- **Issues:** each one's cost (its own and its PRs'), how its PRs ended, its
-  waste and lead time, the most costly first, at most 100. Milestones went with #3878. On the Mac a GitHub one is a
-  link.
-- **The range:** a node counts when it last changed in the range, with all of its cost: a
-  node's total is not kept by the day.
-
-## Reports ▸ Saved Views, on the web page
-
-- **Save View…** on each page of Reports keeps its scope, range and **By** under a name
-  (#2019, R8). At most 50 a person.
-- **Saved Views** lists them, each with **Open** (the page, its scope, range and By),
-  **Copy Digest** (its numbers as a few lines of text: what was spent, the pull requests
-  merged and their cost, the workflows with failed runs, the middle wait and the sessions
-  that failed; a browser that refuses the clipboard is told so, #2263) and **Delete…**, which
-  asks first (#2262).
-- **A view is the person's own.** Nobody else sees it. A view of a scope the person no
-  longer sees opens nothing: `reports/usage` checks the scope each time.
-- **The control plane keeps them** in one object a person, `v1/reports/views/<user>.json`.
-- **Not yet:** sending a digest each week by email or to a chat channel.
+when all the hour's work was in one; otherwise it has none. The split is done again for the
+hour before, as a machine sends an hour's usage after it ends. A machine's compute lines are
+rows of its own, with `charge.kind` `compute`, no runtime, no tokens and no working time,
+under the same hours (7 days) and days (13 months) as its usage. An hour when the control
+plane was not running is not banked.
 
 ## What a machine sends
 
@@ -201,8 +73,7 @@ machines' copies of one node add up, as each banked its own turns.
   machine that hears `pr.merged` comments on the PR with the cost of the PR and the issues
   it fixes: cost, tokens, sessions, agent time, wait time and failed CI rounds. It edits
   that one comment when more is banked on them, for 30 days. The person's own `gh` or
-  `glab` posts it. Project Settings ▸ General ▸ Cost on pull requests on the Mac, and the folder's
-  **Cost on Pull Requests…** on the web page, set it.
+  `glab` posts it. Project Settings ▸ General ▸ Cost on pull requests on the Mac sets it.
 - **The machine makes most links itself** (#2349): a session's `#n`, `P#n` or Linear-key
   label, a helper's parent, a workflow's run, the sessions on a pull request's branch and
   the issues its body closes (`Fixes #n`). A merged or closed pull request, a label taken
@@ -240,15 +111,7 @@ machines' copies of one node add up, as each banked its own turns.
 - **The cost on links** (#2350): one file for each machine, `v1/lineage/<host>.json`. A
   node sent replaces that machine's copy of it. It keeps 90 days after a node's last
   change, at most 5,000 nodes. The sweep deletes the file of a removed machine.
-- **The person is the machine's owner** (#994). Each machine belongs to the control plane's
-  one person (#10657). A row of a machine that was removed has no person. The organisation
-  scope shows it.
-
-## Who sees what
-
-- **The Cost page's Reports pane** shows your own machines, and says "Your machines" (#2071).
-- **Reports ▸ Spend** names its scope: your machines or the organisation's. Both are yours
-  (#10657).
+- **Each machine belongs to the control plane's one person** (#10657).
 
 ## Methods
 
@@ -258,10 +121,6 @@ machines' copies of one node add up, as each banked its own turns.
   a cost column for each currency, such as `costUSD`, then `workflow` and the counts
   (`sessions`, `failedSessions`, `prsOpened`, `prsMerged`, `prsReverted`, `mergeSeconds`,
   `waits`, `workflowRuns`, `workflowFailures`; blank from a machine before #2019).
-
-- `reports/value` (#2351) with a range and a scope: Reports ▸ Delivery, Forecast and Estimates (`ReportValue`).
-- `reports/views`, `reports/saveView` (a view with no `id` is new) and `reports/deleteView`
-  (#2019): the caller's saved views.
 
 ## See also
 

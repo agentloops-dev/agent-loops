@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, browser, server]
+devices: [mac, iphone, ipad, server]
 description: Back up a machine's agents and conversations to a folder or the control plane's store on a schedule, keep a fixed number of backups, and restore one on a new machine.
 ---
 
@@ -23,16 +23,14 @@ files if they are deleted everywhere. Keep a separate backup of configuration yo
 
 - **Mac:** Settings ▸ Machines ▸ This Mac ▸ **Backups**.
 - **iPhone and iPad:** Settings ▸ **Backups**.
-- **Browser:** Settings ▸ **Backups**.
 
-All three show the backups of your Mac and change the same settings. Only the Mac can
+Both show the backups of your Mac and change the same settings. Only the Mac can
 choose the folder, because the folder is on the Mac's disk.
 
 A server's backups are on its own page:
 
 - **Mac:** Settings ▸ Machines, the server's **⋯** menu ▸ **Backups…**.
 - **iPhone and iPad:** Settings ▸ **Machines' Backups** ▸ the server.
-- **Browser:** Settings ▸ **Machines' Backups** ▸ **Backups…** beside the server.
 
 A server's page has the same settings, **Back Up Now** and **Restore…**, sent to that
 server. A server is listed while it is online.

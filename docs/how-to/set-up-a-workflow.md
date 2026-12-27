@@ -85,7 +85,7 @@ an agent finishes.
    or one you wrote in another editor, shows a raised hand and **New — waiting for your
    OK**: it does not run until you approve it.
 
-   On iPhone and iPad and on the web page, the same list is on the folder's page, and
+   On iPhone and iPad, the same list is on the folder's page, and
    you can approve a waiting workflow on its page there too.
 3. Click the workflow to open its page. Check what it will do and the settings it will
    start the agent with (**Runtime**, **Permission mode**, **Model**, **Effort**), change
@@ -126,8 +126,6 @@ now** is there.
   or click **Pin** on its page. Drag it among the pinned workflows to order them.
 - On iPhone and iPad, long-press its row for **Pin**, **Move Up** and **Move Down**, swipe
   it right, or tap the pin in its page's bar.
-- On the web page, **Pin**, **Move Up** and **Move Down** are in the row's **···** menu, and
-  **Pin** is on its page.
 
 **Unpin** is in the same places. The pin is kept in the folder's `.agents/pins.json`, so it
 lasts through a restart and every client sees it. Archiving a workflow unpins it, and
@@ -137,7 +135,7 @@ unarchiving it does not pin it again.
 
 - Turn it off for a while: on the Mac, click **Turn Off** on its page, or right-click its
   row and choose **Turn Off**. On iPhone and iPad, switch off **Enabled** on its page, or
-  long-press its row for **Turn Off**. On the web page, switch off **Enabled** on its page. It stays where it is, marked **Off**, none of its triggers run it, and
+  long-press its row for **Turn Off**. It stays where it is, marked **Off**, none of its triggers run it, and
   **Run now** still does. Switch it back on to have it run again.
 - Archive it: on the Mac, swipe the row left with two fingers, right-click it and choose
   **Archive**, or click **Archive** on its page. It stays listed under **Archived workflows** and

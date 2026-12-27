@@ -1,6 +1,6 @@
 ---
 diataxis: reference
-devices: [mac, iphone, ipad, web, server]
+devices: [mac, iphone, ipad, server]
 description: Every third-party service and tool the app talks to, starts, installs or signs in to, with its state and when it was last checked.
 ---
 
@@ -16,7 +16,7 @@ Mermaid) are not on this page.
 
 **Columns:**
 
-- **Clients that show it:** Mac (the window), Remote (iPhone and iPad), web, server (a Linux
+- **Clients that show it:** Mac (the window), Remote (iPhone and iPad), server (a Linux
   host), control plane, or agents (only agents use it).
 - **State:** `planned`, `built`, `walked on scratch`, `tested on a real account`, `broken`,
   `retired` or `removed`.

@@ -79,7 +79,7 @@ An older host does not say which shell it started, so the app does not add it.
 
 On iPhone and iPad, **Run** opens the conversation's **Terminal**, where the Mac can give
 one. A session in a window of its own on the Mac has no **Terminal** pane, so it has no
-**Run**. The web page has no **Run**, because it has no terminal.
+**Run**.
 
 If the shell cannot start, the app says **The session's shell did not start, so the command
 did not run.**

@@ -1,6 +1,6 @@
 ## The command line (`dragon`, epic #6443)
 
-`dragon` is a fourth client, for a terminal and for scripts. It draws a small part of Core, so it gets this list, not a column on every row (Alex, 2026-11-20, #6443). Its role is Engineer (agent work). It gives no row a new verdict, and nobody files a parity issue for it: the Mac window, the Remote and the web page each say `by design` about it. Its commands are in `docs/reference/dragon.md`.
+`dragon` is a fourth client, for a terminal and for scripts. It draws a small part of Core, so it gets this list, not a column on every row (Alex, 2026-11-20, #6443). Its role is Engineer (agent work). It gives no row a new verdict, and nobody files a parity issue for it: the Mac window and the Remote each say `by design` about it. Its commands are in `docs/reference/dragon.md`.
 
 What `dragon` has of Core:
 - **The session list:** of one folder only, the folder of the directory it runs in (`dragon sessions list`, 20 rows, `--all` for every one). No smart groups, unread marks or other folders.
@@ -11,5 +11,5 @@ What `dragon` has of Core:
 - **Pairing:** `dragon auth login` with a Mac code from **Pair a Client…**, `dragon auth logout` and `dragon auth status`.
 - **Add Folder:** `dragon folders add`, for this computer's machine or `--machine`.
 
-What it does not have: approvals and Changes, notices, the Brief, terminals, files, diffs, worktrees, the Simulator pane and the Agent Browser, runtimes' details, workflows, Settings and every Mac + web, Web + Mac link and Web only feature. Its own, by design: print mode for scripts (`-p`, `--json`, `--detach`, `--timeout`) and its exit codes.
+What it does not have: approvals and Changes, notices, the Brief, terminals, files, diffs, worktrees, the Simulator pane and the Agent Browser, runtimes' details, workflows, Settings and every Mac only feature. Its own, by design: print mode for scripts (`-p`, `--json`, `--detach`, `--timeout`) and its exit codes.
 

@@ -24,10 +24,10 @@
 <text class="d" x="540.0" y="294">Remote/ + Shared/UI,</text>
 <text class="d" x="540.0" y="309">widget, notifications</text>
 <rect x="750" y="230" width="260" height="110" rx="8" fill="#438dd5" stroke="#438dd5"/>
-<text class="t" x="880.0" y="256">Web page</text>
-<text class="k" x="880.0" y="273">[Container: TypeScript SPA]</text>
-<text class="d" x="880.0" y="294">Web/ · served by the control plane</text>
-<text class="d" x="880.0" y="309">on localhost:8792</text>
+<text class="t" x="880.0" y="256">Sign-up page</text>
+<text class="k" x="880.0" y="273">[Container: Go page, agents-hosted]</text>
+<text class="d" x="880.0" y="294">sign-up and sign-in to Hosted;</text>
+<text class="d" x="880.0" y="309">not a client, no feature</text>
 <rect x="70" y="420" width="260" height="110" rx="8" fill="#438dd5" stroke="#438dd5"/>
 <text class="t" x="200.0" y="446">Dragon Rider (Mac app)</text>
 <text class="k" x="200.0" y="463">[Container: macOS app, menu bar item]</text>
@@ -94,8 +94,8 @@
 <text class="rl" x="540" y="374"><tspan style="paint-order:stroke;stroke:#fff;stroke-width:4px">Requests, updates</tspan></text>
 <text class="rt" x="540" y="388"><tspan style="paint-order:stroke;stroke:#fff;stroke-width:4px">[wss :8791]</tspan></text>
 <path class="r" d="M880,340 C880,380 660,380 610,420"/>
-<text class="rl" x="780" y="374"><tspan style="paint-order:stroke;stroke:#fff;stroke-width:4px">Requests, updates</tspan></text>
-<text class="rt" x="780" y="388"><tspan style="paint-order:stroke;stroke:#fff;stroke-width:4px">[ws localhost:8792]</tspan></text>
+<text class="rl" x="780" y="374"><tspan style="paint-order:stroke;stroke:#fff;stroke-width:4px">Sign-up, sign-in</tspan></text>
+<text class="rt" x="780" y="388"><tspan style="paint-order:stroke;stroke:#fff;stroke-width:4px">[https, Hosted only]</tspan></text>
 <path class="r" d="M670,475 L750,475"/>
 <text class="rl" x="710" y="460"><tspan style="paint-order:stroke;stroke:#fff;stroke-width:4px">Reads, writes</tspan></text>
 <text class="rt" x="710" y="474"><tspan style="paint-order:stroke;stroke:#fff;stroke-width:4px">[file / S3]</tspan></text>

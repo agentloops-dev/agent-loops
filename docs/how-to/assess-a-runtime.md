@@ -55,8 +55,7 @@ setting.
   and where it ran.
 - **A runtime that can't take an agent** (not installed, not signed in, or out of its
   allowance on the Runtimes page) is not started, and you are told why.
-- **Every client** shows an assessment's conversation like any other: the Mac, the Remote
-  and the web page.
+- **Every client** shows an assessment's conversation like any other: the Mac and the Remote.
 - **Archive it** when you have read it. The helper it started is archived by the agent itself.
 
 ## See also

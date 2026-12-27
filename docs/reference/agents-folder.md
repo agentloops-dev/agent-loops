@@ -58,8 +58,7 @@ daemon's own MCP servers). A process keeps its variables until its agent starts 
   its model, account or sandbox (`AWS_*`, `GOOGLE_*`, `GH_TOKEN` and the like);
 - in a repo's file also: `NODE_OPTIONS`, `LD_*`, `DYLD_*`, `BASH_ENV`, `ENV`, `ZDOTDIR`,
   `PYTHONSTARTUP`, `PYTHONPATH`, `PERL5OPT`, `PERL5LIB`, `RUBYOPT` and `GIT_*`, because a
-  cloned repo is not trusted;
-- a name that the organisation's environment rule (`environment.passThrough`) does not allow.
+  cloned repo is not trusted.
 
 **A value that looks like a secret** (a secret's name, such as `…_TOKEN`, or a token's
 shape) is refused when a client writes it. In a file edited by hand it is still given, and
@@ -140,7 +139,7 @@ not be able to change them:
 - **A folder's project:** `"project": "<id>"` in the folder's `.agents/folder.json`, the
   project the folder is in (#2317). Commit it, and a clone on another machine joins the same
   project. A folder that names none gets a new id when it is added or when its machine next
-  starts. Set it in **Folder Settings ▸ General ▸ Project** on the Mac and the web page (the folder's menu, **Folder Settings…**). The last copy of each project's slots that the control
+  starts. Set it in **Folder Settings ▸ General ▸ Project** on the Mac (the folder's menu, **Folder Settings…**). The last copy of each project's slots that the control
   plane sent is in `<root>/project-tools.json` on each machine (#2669).
 - **Secrets:** `~/.agents-secrets`, a separate folder that only you can read.
 - **The machine's list of folders:** `folders.json`, beside this Mac's data (below). Each entry
@@ -158,7 +157,7 @@ not be able to change them:
   them on a new Mac, see [Back up and restore a control plane](../how-to/back-up-a-control-plane.md).
 - **What the control plane sent this machine, and what the machine trusts** (Alex,
   2026-11-24): `project-tools.json`, `host-user.json` and `lock-pin.json`, in the data folder.
-  A copy synced from another machine could stop the work here or make this a bot's machine.
+  A copy synced from another machine could stop the work here.
 - **Runtime accounts and approvals** (Alex, 2026-11-24, #6748 to #6750): `runtime-accounts.json`,
   `mcp-approvals.json` and `plugin-approvals.json`, in the data folder. A copy from a repo, a
   sync or another machine could approve what nobody saw here, or choose the settings and hooks

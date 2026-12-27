@@ -1,13 +1,13 @@
 ---
 diataxis: explanation
-devices: [mac, iphone, ipad, web, server]
-description: "How Dragon Rider keeps your organisation's machines and data safe: people, keys and sign-in, the audit, sandboxes, where secrets live, logs, the coming policy, and how to report a vulnerability."
+devices: [mac, iphone, ipad, server]
+description: "How Dragon Rider keeps your machines and data safe: the person, keys and sign-in, the audit, sandboxes, where secrets live, logs, the sign-up page, and how to report a vulnerability."
 ---
 
 # Security overview
 
-This page says how Dragon Rider protects your machines and your data today, for an
-organisation's security team. Where something is planned and not built, it says so and
+This page says how Dragon Rider protects your machines and your data today, for a
+security team. Where something is planned and not built, it says so and
 names its issue.
 
 ## The shape
@@ -63,8 +63,6 @@ names its issue.
   key is still accepted for 30 days.
 - **Failed proofs are limited.** After 20 failed proofs in a minute from one address, that
   address is refused for a minute.
-- **The browser** keeps a key that script can use but not read. Its listener is on
-  `localhost` only, and refuses requests for other addresses and other origins.
 
 ## The one grant
 
@@ -83,7 +81,7 @@ signs nothing in it.
 
 - **Each request is checked by the machine.** A client opens a channel to each machine with
   a new P-256 ECDH key, signed with its lock key (ECDSA P-256, in the Secure Enclave where
-  there is one; a key that script cannot read in the browser). The machine answers with its
+  there is one). The machine answers with its
   own, signed with its machine key. HKDF-SHA256 makes a key for each direction, and each
   request and answer carries an HMAC-SHA256 and a count. Requests are signed, not encrypted.
 - **A kept request** for a machine that is away is signed by the client, and taken once, at
@@ -115,10 +113,8 @@ What the control plane can and cannot do:
 | — | give a client a machine key of its own to seal to |
 | ask a machine for its sessions and worktrees, a backup, or a clone | start an agent, run a command or read a file on a machine |
 | fire a workflow that the person set up on a machine | change what a machine answers, or show a card it did not raise |
-| serve a changed web page | sign with a Mac's or a phone's key |
 
-**Limits.** A control plane that serves a changed web page can use that browser's key while
-the page is open; the Mac and the Remote are signed apps and do not have this limit. The person in
+**Limits.** The person in
 a machine's audit is still the control plane's word; the client is the lock's (#3543). The control plane can always refuse
 to route. See [What the control plane can and cannot do](../control-plane.md#what-the-control-plane-can-and-cannot-do).
 
@@ -132,7 +128,7 @@ answering cards and changing settings are recorded. Reads and prompts are not.
 
 - **Where:** Events ▸ Audit on the Mac and the Remote. The person sees every entry. See [Events](../../reference/events.md#audit-who-did-what).
 - **How long:** 90 days by default. The person sets 1 to 90 days. At most 1,000,000 entries are kept: over that,
-  the oldest go first. For a longer copy, use a sink.
+  the oldest go first. For a longer copy, export the entries.
 - **Export:** the person exports the entries as CSV or JSON lines.
 - **Tamper-evident:** each entry carries the hash of the one before it, in a chain for
   each copy of the control plane, and a seal for each day holds each chain's head
@@ -230,11 +226,11 @@ Redaction does not catch:
 values, and the same known token shapes (#1001). Dragon Rider's diagnostics bundle (Help ▸ Diagnostics) masks codes, secrets, tokens, passwords, keys, and
 long base64 and hex strings.
 
-## The web page
+## The sign-up page
 
-The page that a control plane serves is checked against a list of its files' hashes. It
-sends a content security policy, `frame-ancestors 'none'`, no referrer, and HSTS for a year
-on a public address. It sets no cookies, and draws nothing that an agent wrote as HTML.
+The control plane serves no web page. The hosted service's sign-up page sends a content
+security policy with `default-src 'none'` and `frame-ancestors 'none'`, and no referrer. Its
+only cookies are its sign-in session and the sign-in state, both `HttpOnly` and `Secure`.
 
 ## Report a vulnerability
 

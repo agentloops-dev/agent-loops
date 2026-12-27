@@ -1,6 +1,6 @@
 ---
 diataxis: tutorial
-devices: [web, mac]
+devices: [mac]
 description: Sign up for the hosted service with GitHub, get a control plane of your own, connect the Mac app to it, and delete the account.
 ---
 

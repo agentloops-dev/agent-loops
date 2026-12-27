@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Add AWS EC2, Google Compute Engine, Google Cloud Workstations, DigitalOcean, GitHub Codespaces or Coder as a machine provider, with the credentials each one needs and where they go.
 ---
 
@@ -30,14 +30,8 @@ on the machine that carries the provider.
   **Add Provider…**. Choose the cloud from the list (under **Cloud** or **Development
   environments**). For DigitalOcean, Codespaces and Coder, **Connect with** offers **Its API**
   (first) and **Its CLI**. The Mac also adds Docker and your own commands.
-- **On the web page:** the **Machine providers** section of Settings, then
-  **Add Provider…**.
 
 The iPhone and iPad do not add providers (#2798).
-
-The web page shows the same list, but opens only the API presets: DigitalOcean, Codespaces,
-Coder, AWS EC2 and Compute Engine. The other rows say **In the Mac app**. A CLI preset needs a shell where the control plane runs, to install and
-sign in the CLI, and a person in a browser has none there.
 
 The control plane runs providers only when it has a folder for them (#3113): `--home`, or
 `AGENTS_CONTROL_PROVIDER_HOME`. The control plane on your Mac has one.
@@ -48,8 +42,7 @@ stay, and say why.
 Each form fills in its own name, such as "AWS EC2 Instances". Change it in **Name** when
 you add more than one of a kind.
 
-**New Machine…** makes a new machine from a provider's card. On the web page, its sheet also
-takes an optional repository, which the new machine clones.
+**New Machine…** makes a new machine from a provider's card.
 
 ## Where the credentials go
 
@@ -124,8 +117,7 @@ AWS allows `ec2:DescribeInstances` on all instances or none, so it can't be limi
 1. Make the IAM user and its access key in the AWS console.
 2. In the form, give **Access key ID** and **Secret access key**.
 3. Give the **Region**, such as `us-east-1`.
-4. Give the tag key in **Instances tagged** (the Mac) or **Tag** (the Remote and the web
-   page). The default is `agents`. Put that tag on each instance that you want.
+4. Give the tag key in **Instances tagged** (the Mac) or **Tag** (the Remote). The default is `agents`. Put that tag on each instance that you want.
 5. Give the ssh user in **ssh as** or **ssh user**. The default is `ec2-user`.
 
 The control plane signs each request with AWS's Signature Version 4. The secret key is
@@ -168,7 +160,7 @@ for each VM while it runs, and for its disk while it exists. To stop paying, del
 
 ### With a service account key (manual)
 
-On a control plane that can't guide it, and on the Remote and the web page until #7803, you
+On a control plane that can't guide it, and on the Remote until #7803, you
 need a service account's JSON key. Give the service account the smallest role:
 
 - To list, start and stop: `compute.instances.list`, `compute.instances.start` and
@@ -180,7 +172,7 @@ need a service account's JSON key. Give the service account the smallest role:
 
 1. Make the service account and a JSON key for it in the Google Cloud console.
 2. Give the key. On the Mac, choose **Choose Key File…** next to **Service account key**.
-   On the Remote and the web page, paste the key's JSON in **Service account key (JSON)**.
+   On the Remote, paste the key's JSON in **Service account key (JSON)**.
 3. Give the **Folder** and the **Zone**, such as `europe-west2-a`.
 4. Give the label key in **VMs labelled** (the Mac) or **Label**. The default is `agents`.
 5. Give the ssh user. The default is `agents`.
@@ -219,7 +211,7 @@ DigitalOcean is guided (#6074): you connect your account with clicks, and copy n
    stays on that machine, never on the control plane. With one machine, the sheet shows
    its name. With none, add a machine first.
 3. Choose **Connect DigitalOcean…**. Your browser opens DigitalOcean's consent page (on the
-   Mac, in a sign-in window; on the web page, in a new window). Sign in, choose the team,
+   Mac, in a sign-in window). Sign in, choose the team,
    and choose **Authorize**. The sheet says **Waiting for DigitalOcean…** until the browser
    comes back, and **Open the Page Again** opens the page again.
 4. The sheet closes, and the provider's card says **Connected**, with the account and the

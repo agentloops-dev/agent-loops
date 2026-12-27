@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Open the Cost report's Spend, Tokens and Time tabs, read their charts, and see how much of each runtime's allowance is used.
 ---
 
@@ -15,8 +15,6 @@ They only show figures.
 
 - **Mac:** click **Cost** in the sidebar's **Reports** group, or choose **View ▸ Cost**
   (Option-Command-S). Then choose the tab **Spend**, **Tokens** or **Time**.
-- **Web page:** open **Reports ▸ Cost**, then choose a tab. Your own charts are under
-  **On your machines**.
 - **iPhone and iPad:** open **Reports ▸ Cost** for the spend breakdown.
 
 Hover over the **Cost** row on the Mac to see today's cost and tokens.
@@ -42,9 +40,9 @@ the record began shows as **Earlier**.
 ## What Spend shows
 
 On the Mac and Remote, choose **By** on the Cost page to see spend by **Runtime**,
-**Project**, **Feature** or **Epic**. On the web, use **Reports ▸ Cost ▸ Spend**.
+**Project**, **Feature** or **Epic**.
 **Unassigned** shows spend without an assignment in the selected breakdown. The Mac
-and web can export the breakdown as CSV.
+can export the breakdown as CSV.
 
 The chart shows money, in the currency that most was spent in. Under the chart:
 
@@ -56,9 +54,8 @@ The chart shows money, in the currency that most was spent in. Under the chart:
 - **Also spent in** names other currencies. The chart does not draw them, because the app
   does not convert between currencies.
 
-On the iPhone, iPad and web page, the page also shows **Today**, and each host's daily
-limit and limit for each agent, with what is left. You set limits only on the Mac, in
-**Settings ▸ Cost**.
+Dragon Rider shows what was spent. It sets no spending limit and stops no agent for its
+cost.
 
 ## What Tokens shows
 
@@ -66,10 +63,6 @@ The chart shows the fresh tokens of each turn: input, output, thought, and token
 to a cache. Tokens that the model read back from a cache are not in the bars, because
 they are most of every total and would hide the rest. The page gives them as one line:
 **Plus … read from cache, not drawn.**
-
-Under the chart are the tokens used today, the daily token limit and what is left, and
-the token limit for each agent. On the Mac this is under **Today**. On the iPhone, iPad
-and web page, each host has its own lines.
 
 ## What Time shows
 
@@ -104,7 +97,7 @@ shows how much is used:
 - It turns orange when the allowance is nearly spent, or 80% or more is used.
 - It turns red when the allowance is spent.
 
-The bar is the same on the Mac, the iPhone and iPad, and the web page. When a runtime
+The bar is the same on the Mac and on the iPhone and iPad. When a runtime
 gives only a reset time, there is no bar. On the iPhone and iPad, **Runtimes** is also
 at the foot of the **Cost** page.
 

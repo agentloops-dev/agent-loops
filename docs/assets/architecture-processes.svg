@@ -37,24 +37,18 @@
   <text class="small" x="466" y="104">+ widget, notification extension</text>
   <text class="small" x="466" y="122">runs nothing; same views via Shared/UI</text>
 
-  <rect class="box client" x="860" y="60" width="380" height="84"/>
-  <text class="title" x="876" y="84">Browser on this Mac · Web/</text>
-  <text class="small" x="876" y="104">page built into Dragon Rider (Web/dist)</text>
-  <text class="small" x="876" y="122">served by agents-control on localhost:8792</text>
 
   <!-- Control plane -->
   <rect class="box cp" x="330" y="200" width="620" height="96"/>
   <text class="title" x="346" y="224">Control plane · agents-control serve (Go/internal/controlplane)</text>
   <text class="small" x="346" y="244">launchd job com.alexecollins.agentshost.control · Dragon Rider.app/Contents/Helpers</text>
-  <text class="small" x="346" y="262">:8791 wss for windows, phones and hosts · :8792 http loopback for the web page</text>
+  <text class="small" x="346" y="262">:8791 wss for windows, phones and hosts</text>
   <text class="small" x="346" y="280">store: a folder on this Mac (who is paired, which hosts); routes requests, fans out updates</text>
 
   <path class="conn" d="M230,144 L420,200"/>
   <path class="conn" d="M640,144 L640,200"/>
-  <path class="conn" d="M1050,144 L860,200"/>
   <text class="lbl" x="170" y="184">wss, paired by code</text>
   <text class="lbl" x="648" y="178">wss</text>
-  <text class="lbl" x="960" y="178">ws to :8792</text>
 
   <!-- Agents (the app) + launchd -->
   <rect class="box host" x="40" y="330" width="250" height="92"/>

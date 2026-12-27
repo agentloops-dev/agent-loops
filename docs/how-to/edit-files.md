@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Open a file in an agent's folder, type in it, and see what the file's language server finds and suggests.
 ---
 
@@ -36,16 +36,6 @@ To find a file by name, choose **Go ▸ Open File…** (Command-P) and type part
 
 **Open File…** in the **Actions** menu finds a file by name. With a keyboard attached,
 Command-P does the same.
-
-**Web page**
-
-1. Open the session's conversation.
-2. Click **Files** in the chat's header. On a narrow page, choose **Files** in the
-   **···** menu.
-3. Click the file.
-
-**Open File…** in the **···** menu finds a file by name. Command-P or Ctrl+P does the
-same.
 
 Markdown, HTML, charts and Mermaid diagrams open as pages, not in this editor. See
 [Follow a live document](follow-a-live-document.md) and
@@ -88,7 +78,7 @@ wrong with the text as you have it, saved or not. The answer shows under the tex
   the agent's host. See below.
 
 A file of a language with no server shows no list. The list is the same on the Mac,
-iPhone, iPad and the web page.
+iPhone and iPad.
 
 ## Ask for a completion
 
@@ -100,9 +90,6 @@ The language server can also say what to write at the caret.
   keyboard. Tap one to put it in place of the word you are typing. With a keyboard
   attached, Control-Space asks too; the up and down arrows choose a word, Return or Tab
   puts it in, and Escape closes the row.
-- **Web page**: press Ctrl+Space or Alt+Esc. A hint under the text names both keys,
-  because a Mac uses Ctrl+Space to change the input source. A list shows under the text.
-  The up and down arrows choose a word, Enter or Tab puts it in, and Escape closes it.
 
 A completion puts in only the start of a snippet, and a function call only up to its
 **(**, so you type the rest yourself.

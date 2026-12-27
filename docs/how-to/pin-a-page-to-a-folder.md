@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, browser]
+devices: [mac, iphone, ipad]
 description: Keep a document or an HTML page under its folder in the sidebar, open live in one click.
 ---
 
@@ -12,7 +12,7 @@ where a chat would be, live as the file changes, as a page an agent shows you do
 
 ## Pin one
 
-On the Mac or the web page, open the file in the files pane beside a conversation and
+On the Mac, open the file in the files pane beside a conversation and
 click the pin in the pane's bar. Click it again to unpin. Pinning is yours: agents have no
 tool to pin, unpin or move a pin. Pins an agent made before those tools went stay, with
 its name, until you unpin them.
@@ -22,18 +22,18 @@ at most 10 pins; at 10, **Pin to Folder** is greyed until one is unpinned.
 
 ## Read one
 
-- **On the Mac and the web page**, unfold the folder in the sidebar. Its pins are first,
+- **On the Mac**, unfold the folder in the sidebar. Its pins are first,
   under its row and above its sessions. Click one.
 - **On the iPhone or iPad**, open the folder. Its pins are above its sessions.
 
 A Markdown page follows the file and takes your typing, as a live document does (see
 [Follow a live document](follow-a-live-document.md)). An HTML page is drawn with its
 stylesheets and pictures, with scripts and the network off (see
-[Look at an HTML page](look-at-an-html-page.md)); on the web page it shows as its source.
+[Look at an HTML page](look-at-an-html-page.md)).
 
 ## Order and unpin them
 
-- **Drag** a pin among the pins in the sidebar, on the Mac and the web page. On the
+- **Drag** a pin among the pins in the sidebar, on the Mac. On the
   iPhone and iPad, long-press a pin for **Move Up** and **Move Down**.
 - **Unpin** is in a pin's context menu (long press on the phone) and at the top of its
   page. You can unpin any pin.

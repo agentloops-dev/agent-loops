@@ -7,8 +7,8 @@ devices: [mac, iphone, ipad, server]
 # Direction
 
 Dragon Rider is agentic software delivery. Agents do the work of the whole software
-lifecycle, and a person is not necessary for each step. It has three parts: idea to epic,
-epic to merged pull request, and deployment and rollback. Many coding agents work at once on
+lifecycle, and a person is not necessary for each step. It has three parts: idea to issue,
+issue to merged pull request, and the health of what ships. Many coding agents work at once on
 machines in the cloud or on your desk. You watch and answer them from a Mac or a phone. The tools you work with every day, such as the tracker, code review, CI and mail,
 show in the same place.
 
@@ -94,11 +94,11 @@ Dragon Rider takes them all the way to production: it organises the work, ships 
 build on a person's iPhone, an update rolled out, a service behind a status page) and
 watches the system's health. What health finds comes back as new work.
 
-- **The pipeline is in the background.** Idea, issue, pull request, build, release, deploy,
+- **The pipeline is in the background.** Idea, issue, pull request, build,
   health and the next issue are each a node in Lineage. A person asks "where is my
   feature?" or "what did this outage come from?" in Lineage, not on a pipeline screen.
 - **A deploy runs in the customer's own CI**, or on one of their machines, never on the
-  control plane (principles 5 and 6). Dragon Rider watches it and shows the approval step.
+  control plane (principles 5 and 6). Dragon Rider does not model or watch deploys (#10661).
 - **Health comes from an outside service**, as an MCP server, Sentry first.
 
 The spec is `specs/3579-outer-loop/spec.md`.
@@ -240,7 +240,6 @@ A person must see what they used and did, on the Mac:
   plane from what machines send. Today each machine keeps its own figures, and only the
   clients add them up.
 - **Who did what:** every action on a machine carries its person and client (T3, #996).
-- **Policy** layers are removed (#10649): there are no organisation policies or budgets.
 
 ## Money
 

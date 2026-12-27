@@ -1,6 +1,6 @@
 ---
 diataxis: explanation
-devices: [mac, iphone, ipad, web, server]
+devices: [mac, iphone, ipad, server]
 description: "A diagram of every part of Dragon Rider and every outside service, with the data on each line and whether it is encrypted in transit and at rest."
 ---
 
@@ -19,7 +19,6 @@ only when you turn it on or connect that service.
 flowchart LR
     mac["Client: Mac window"]
     remote["Client: Remote on iPhone and iPad"]
-    web["Client: web page in a browser"]
     control["Control plane: agents-control, self-hosted or control.agentloops.dev"]
     store[("Control plane store: a folder or a bucket")]
     agentsd["Machine: agentsd, in Agents on a Mac, or on Linux"]
@@ -34,7 +33,6 @@ flowchart LR
     mac -->|"wss"| control
     mac -->|"local socket"| agentsd
     remote -->|"wss"| control
-    web -->|"http on localhost, or wss"| control
     agentsd -->|"wss"| control
     control --> store
     control -.-> kms
@@ -57,7 +55,6 @@ drawn as C4 diagrams in [Architecture](../architecture.md).
 | --- | --- | --- |
 | Remote, a window or a machine to the control plane | Every request and update: prompts you type, what agents say, files you open, terminals | TLS 1.2 or later. A control plane on a Mac makes a certificate of its own, and each client checks it against the pin in the pairing code. A control plane in the cloud has a Let's Encrypt certificate, ended by Caddy, and the last step to `agents-control` is plain HTTP on the machine's private Docker network. A pairing code names plain `http` only for a loopback address. |
 | The Mac window to this Mac's machine | The same as above, for this Mac's agents | A local socket, so it never leaves the Mac. Only a window of the same macOS user is let in. |
-| A browser to the control plane on the same Mac | The same as above | Plain HTTP and WebSocket on `localhost` only. It never leaves the Mac. |
 | A machine to the runtime | Prompts, tool calls and answers, over ACP | stdio between processes on the same machine. |
 | A runtime to its vendor | Your prompts, the files and command output the runtime reads, and its answers | HTTPS, made by the runtime. Dragon Rider does not keep or copy this traffic. |
 | A runtime to the app's own tools | Calls to `mcp__agents__*` | HTTP on `127.0.0.1` only, with a token for each session. |
@@ -80,9 +77,9 @@ directly to its provider.
 | Host data, on each machine | Agent records, transcripts, turn summaries, the app-tool log, events, usage and time history, workflows | No. Plain files in a folder only its user can read (mode 0700). Use the disk's own encryption, such as FileVault on a Mac. |
 | Secrets on each machine | Connection tokens (GitHub, GitLab, Linear, mail), MCP sign-ins, the person's secrets from the control plane | On a Mac, connection tokens are in the Keychain. MCP sign-ins are a plain file of mode 0600 in `~/.agents-secrets`, on a Mac too. The person's secrets are sealed in `~/.agents-secrets/sealed.json` to the machine's key, and only agentsd opens them. On Linux, connection tokens are files of mode 0600 there too. See [Security overview](security-overview.md#where-secrets-live). |
 | A local backup | A `.tar.gz` of the agents and their history | No. Files of mode 0600 in the folder you choose. |
-| The control plane's store | Clients, machines, people, groups, codes, settings, usage reports, audit events, prompts kept for a stopped workspace | Most records are plain JSON. A folder store keeps them in files of mode 0600. A bucket is as its machine stores it. |
-| | A person's synced secrets | Yes. The web page, Mac window or Remote seals the value to each recipient's key with HPKE (P-256, HKDF-SHA256, AES-256-GCM). The control plane stores the encrypted values and has no key that can open them. |
-| | Organisation sign-in credentials and Linux release keys for Ask before use | Yes. The control plane seals these records with AES-256-GCM and wraps the data keys with the keeper in `AGENTS_CONTROL_KMS` or the local `secrets-key`. |
+| The control plane's store | Clients, machines, the person, codes, settings, usage reports, audit events, prompts kept for a stopped workspace | Most records are plain JSON. A folder store keeps them in files of mode 0600. A bucket is as its machine stores it. |
+| | A person's synced secrets | Yes. The Mac window or the Remote seals the value to each recipient's key with HPKE (P-256, HKDF-SHA256, AES-256-GCM). The control plane stores the encrypted values and has no key that can open them. |
+| | Linux release keys for Ask before use | Yes. The control plane seals these records with AES-256-GCM and wraps the data keys with the keeper in `AGENTS_CONTROL_KMS` or the local `secrets-key`. |
 | | A server's backups | Yes, each part sealed with AES-256-GCM under a key made from the control key. The index beside each backup (machine, date, size, number of agents) is plain. |
 | | The control key, on a control plane in the cloud | Yes, sealed by KMS. On a Mac it is in the Keychain, or in a file of mode 0600. |
 | The hosted service's store | Each account's records | As above, under `accounts/<id>/`, with the account's own control key sealed by Google Cloud KMS. |

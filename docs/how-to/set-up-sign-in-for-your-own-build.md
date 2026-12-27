@@ -75,8 +75,8 @@ does not have the entitlement, even when the App ID has the capability. So the M
 that a release makes (Developer ID) cannot open Apple's sheet, and it shows a line in place
 of the Apple button (#4279). Only a development build of the Mac app has it.
 
-You do not need a **Services ID**. A Services ID is for Sign in with Apple on a web page,
-and the web page pairs from a code shown on a signed-in client.
+You do not need a **Services ID** for the Mac app or the Remote. A Services ID is for Sign in
+with Apple on a web page, and the only web page is the hosted sign-up page.
 
 ### Add the entitlement
 

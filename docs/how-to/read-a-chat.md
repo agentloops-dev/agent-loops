@@ -1,13 +1,13 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Open a chat at its latest message, follow the agent's plan, and show or hide the agent's thoughts.
 ---
 
 # Read a chat
 
 This page tells you where a chat opens, how to follow the agent's plan at the top of the
-chat, and how to see the agent's thoughts. The Mac, iPhone, iPad and the web page work
+chat, and how to see the agent's thoughts. The Mac, iPhone and iPad work
 the same way.
 
 ## Where a chat opens
@@ -19,8 +19,6 @@ did last, so it is the part you usually came to read.
 - **Go back to the end.** When you scroll up, a down arrow shows at the foot of the chat.
   Click or tap it to go to the end.
 - **On the Mac,** choose **View ▸ Jump to Latest** (Command-Down Arrow).
-- **On the web page,** press Command-Down Arrow or End while the prompt does not have
-  the keyboard.
 - **Click or tap the session again** in the sidebar, when it is already open. The chat
   goes to its end.
 
@@ -57,14 +55,13 @@ To see them, choose **Show Thoughts**. Choose **Hide Thoughts** to leave them ou
 
 - **On the Mac:** choose **View ▸ Show Thoughts**.
 - **On iPhone or iPad:** in a chat, tap **···** at the top, then **Show Thoughts**.
-- **On the web page:** in a chat, click **···** at the top, then **Show Thoughts**.
 
 With the thoughts shown, each thought is one line that starts **Thought:**, with its
 first words. Click or tap the line to read the whole thought. With them hidden, the chat, the
 turns you open and the steps of a subagent show no thoughts.
 
-Each device keeps its own choice. Turning it on in one browser does not turn it on for
-the Mac or your iPhone.
+Each device keeps its own choice. Turning it on on the Mac does not turn it on for
+your iPhone.
 
 ## See also
 

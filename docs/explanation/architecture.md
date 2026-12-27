@@ -48,7 +48,7 @@ numbers are the blue pins.
 ![Dragon Rider, the person who uses it, and the systems around it](../assets/architecture-context.svg)
 
 You use Dragon Rider to run coding agents on hosts you own, and follow and answer them from a
-Mac, an iPhone, an iPad or a browser. Dragon Rider does not talk to a model itself. It starts and
+Mac, an iPhone or an iPad. Dragon Rider does not talk to a model itself. It starts and
 drives an **agent runtime** (Claude Code, Codex, Copilot, OpenCode, Cursor or Grok)
 over ACP, and the runtime prompts its own provider. A runtime calls back into Dragon Rider for the
 app's own tools (`mcp__agents__*`) over MCP.
@@ -174,7 +174,7 @@ bottom (the host daemon). The colour of each label gives the medium.
 | Host daemon | Keychain (Linux: `0600` files) | Machine key, person key, forge tokens | `agents.machine-key.*`, `agents.person-key.*`, `agents.connection.*` |
 | Host daemon | Git | A folder's rules, workflows, skills, connectors | `<folder>/.agents/` |
 | Host daemon | Memory | Every agent record (a copy of its file), shell scrollback (4 MiB a shell), open secret values | |
-| Control plane | Folder or S3 bucket | Clients, machines, people, codes, settings, sign-in, lineage, usage, reports, runs, deploys, leases, audit events, sealed host backups | `v1/…` in `--store` (`file:///…` or `s3://bucket/prefix`) |
+| Control plane | Folder or S3 bucket | Clients, machines, the person, codes, settings, sign-in, lineage, usage, reports, runs, leases, audit events, sealed host backups | `v1/…` in `--store` (`file:///…` or `s3://bucket/prefix`) |
 | Control plane | Keychain (hosted: the store, sealed) | The control key | `control-key`, `v1/keys/control.sealed` |
 | Control plane | Memory | Routing table, sessions, presence, read cache | |
 | Mac window | UserDefaults, Keychain | Preferences, drafts, flags; the client key | `WindowDefaults.store`; `com.alexecollins.agents.device` |

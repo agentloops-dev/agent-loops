@@ -1,12 +1,12 @@
 ---
 diataxis: explanation
-devices: [mac, iphone, ipad, web, server]
-description: "The compliance pack for an organisation's IT and security team, to sign off Dragon Rider: where data goes, who gets it, how it is kept safe, and how long it is kept."
+devices: [mac, iphone, ipad, server]
+description: "The compliance pack for an IT and security team, to sign off Dragon Rider: where data goes, who gets it, how it is kept safe, and how long it is kept."
 ---
 
 # Compliance pack
 
-These pages are for an organisation's IT and security team, to decide whether they can
+These pages are for an IT and security team, to decide whether they can
 sign off Dragon Rider. Each page says what Dragon Rider does today. When something is not built yet,
 the page says so and names its issue.
 
@@ -14,7 +14,7 @@ the page says so and names its issue.
   goes on each line between them, and whether it is encrypted in transit and at rest.
 - [Sub-processors](sub-processors.md): each outside company that gets data, what it gets,
   and whether a self-hosted set-up can leave it out.
-- [Security overview](security-overview.md): people, keys and sign-in, the one grant,
+- [Security overview](security-overview.md): the person, keys and sign-in, the one grant,
   sandboxes, where secrets live, logs, and how to report
   a vulnerability.
 - [Data and retention](data-and-retention.md): what each store keeps, how long, how
@@ -24,8 +24,8 @@ the page says so and names its issue.
 
 ## In short
 
-- **Self-hosted first.** Your organisation runs its own control plane, on its own machine
-  or in its own cloud account. The people who make Dragon Rider run no service in the path,
+- **Self-hosted first.** You run your own control plane, on your own machine
+  or in your own cloud account. The people who make Dragon Rider run no service in the path,
   unless you choose the hosted service.
 - **Dragon Rider talks to no model itself.** Each runtime (Claude Code, Codex and the others)
   runs on a machine of yours and sends prompts and files to its own vendor. Dragon Rider does not
@@ -51,8 +51,8 @@ built:
   and `agents-control audit verify` (see
   [Security overview](security-overview.md#who-did-what)).
 
-The organisation policy (T5, #998) is removed (#10659).
-Org keys and model gateways (T6, #999) are removed (#10658).
+What Dragon Rider removed, and the issue of each removal, is in
+[What Dragon Rider is](../what-dragon-rider-is.md).
 
 ## Related
 

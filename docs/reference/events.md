@@ -83,7 +83,7 @@ sessions to wait for (#3799). Each shows:
 - `agent`, the agent's id;
 - `labels`, the agent's labels;
 - `runtime`, its runtime: `claude`, `codex`, `grok` and the others this version knows;
-- `started_by`: `person` (you, on the Mac, the phone or the web page), `workflow` (a workflow
+- `started_by`: `person` (you, on the Mac, the iPhone or the iPad), `workflow` (a workflow
   started it or resumes it), or `agent` (another agent started it as its helper).
 
 These describe the agent as it was when the event happened. A label added later doesn't change
@@ -97,7 +97,7 @@ an event already on the log.
 | `agent.permission_answered` | — | agent, by, by_title, answer, request, tool | The session that started an agent (`by`, titled `by_title`) answered that agent's permission card with `answer_permission` (#5440). `answer` is `allow` (once) or `deny`. |
 | `agent.asked_form` | — | agent | An agent raised a form to fill in. |
 | `agent.waiting` | — | agent, waiting_on | An agent ended its turn waiting on something. When `waiting_on` names agents, the agent resumes by itself when they end or its wait's time limit comes. See [Statuses and groups](statuses.md). |
-| `agent.stopped` | — | agent, by | An agent was stopped before finishing. `by` is `you`, `admin` (an admin in the Console, #2435), `cost_limit` or `unknown`. |
+| `agent.stopped` | — | agent, by | An agent was stopped before finishing. `by` is `you`, `cost_limit` or `unknown`. |
 | `agent.failed` | — | agent, reason | An agent ended in an error. `reason` is `allowance_spent`, `rate_limited`, `process_died`, `sign_in_refused`, `runtime_error`, `sandbox_failed`, `max_tokens`, `max_turn_requests`, `refusal`, `daemon_gone`, `stopped_by_agent` or `unrecognised`. |
 | `agent.ended` | agent | agent, how | An agent ended: it finished its turn, was stopped, or failed. `how` is `done`, `nothing_to_do`, `needs_answer`, `stopped` or `failed`; a turn that ends waiting is not raised. A wait on it names the sessions in `agent`, by id or exact title, or sets `any: true`, and waits on it alone; it reaches every session of the project, on every machine, and wakes when all have ended or, with `wake_on: any`, at the first. One that has already ended answers at once. See [Wait for sessions](../how-to/wait-for-something.md#wait-for-sessions). |
 | `agent.archive_requested` | — | agent, outcome | An agent's turn ended after `archive_session`, and its session waits for you to approve archiving it. `outcome` is its last report's, when it made one. |
@@ -230,7 +230,7 @@ machines can wait for them, and a workflow can trigger on them. Each one has a `
 filter: `where: {"machine": "machine-3"}`. `machine.created`, `machine.started`,
 `machine.stopped` and `machine.deleted` also have a `by` filter (#8712): `by: provider`
 hears changes observed at the provider. For `machine.stopped`, `by: person` hears
-stops requested from the Mac window or web page.
+stops requested from the Mac window or the Remote.
 
 The **Fix machine set-up** workflow (`.agents/workflows/fix-machine-setup.md`, #8711) runs on
 `machine.setup_failed` and `machine.stuck` (#9026): it runs the failed or stuck step again
@@ -243,18 +243,18 @@ when it does not come back, it asks for help.
 
 | Event | Filter by | Details | What it means |
 | --- | --- | --- | --- |
-| `machine.created` | machine, by | machine, id, provider, size, addresses, by, agent, change | A provider made a machine: `make_machine`, a pool, the window or the web page. `id` is the provider's id for it. `size` is the size the make asked for, when its options name one (only from `make_machine`). `addresses` are its public addresses, comma-separated, when the provider has them. A make that failed is no machine and raises nothing. |
+| `machine.created` | machine, by | machine, id, provider, size, addresses, by, agent, change | A provider made a machine: `make_machine`, a pool or the window. `id` is the provider's id for it. `size` is the size the make asked for, when its options name one (only from `make_machine`). `addresses` are its public addresses, comma-separated, when the provider has them. A make that failed is no machine and raises nothing. |
 | `machine.ready` | machine | machine, host, seconds, change | The machine's set-up is done: every step ended and it joined. `seconds` is the time from the start of the set-up to ready. |
 | `machine.setup_failed` | machine | machine, host, step, error, started_at, change | A set-up step failed: its make, its join, an install, a compare, a sign-in or a set-up script. `step` is the step's id (`create`, `join`, `install`, `compare`, `runtimes`, `projects`, `signIn`, `smoke`, `root`, `user`). `error` is the last 1,000 characters of the step's error. `started_at` is when that attempt of the step started: a retry that fails again is a new event. |
 | `machine.stuck` | machine | machine, host, step, state, reason, since, started_at, detail, change | A set-up step does not move. `reason` says why: `silent`, a running step said nothing for 30 minutes while its machine was online (#9034; its installer may hang, or it did not go on after a restart; create, join and sign-in are never silent, they have their own waits); `slower`, a running step is past 3 times its median time ("Slower than usual", #9026); `needs-you`, a step waited for the person for more than 30 minutes, such as a sign-in (#9026); `waiting`, a step did not start 30 minutes after the steps before it were done, with no retry due or queued (#9026). `state` is the step's state, `detail` its words (for `needs-you`, what it waits for). `since` is the step's last report (`silent`), its start (`slower`, `needs-you`) or the end of the steps before it (`waiting`). It is not an end: a later report moves the set-up on (then `machine.ready` or `machine.setup_failed`), and **Try Again** or `retry_machine_setup` runs the step again. Each stall is one event: a new silence, attempt or state is a new one. |
 | `machine.started` | machine, by | machine, host, by, agent, change | The machine was started: `start_machine`, or the provider started it. |
-| `machine.stopped` | machine, by | machine, host, by, agent, change | The machine was stopped by `stop_machine`, from the Mac window or web page, or at the provider. |
+| `machine.stopped` | machine, by | machine, host, by, agent, change | The machine was stopped by `stop_machine`, from the Mac window or the Remote, or at the provider. |
 | `machine.deleted` | machine, by | machine, id, host, by, agent, change | The machine was deleted: `delete_machine`, the provider reported it terminated, or it went from its provider's list (a pool, the window, the provider's console). This is the last event for that machine. Deleting the row of a make that failed raises nothing. |
 | `machine.join_requested` | machine | machine, who, kind, change | A machine asks to join your lock, and waits until you approve it on one of your devices. `who` is the name it asks with; `kind` is the kind of client. |
 
 - **`by`** is `agent` when an agent's tool call made the change, with `agent` naming that
   agent ("Claude (fix-login)"), or `provider` when the watcher saw a change that no call on
-  that machine made. A stop from the window or web page carries `by: person`,
+  that machine made. A stop from the window or the Remote carries `by: person`,
   including after a control-plane restart. To tell a stop
   that a person or Dragon Rider asked for from one the provider made alone, `list_machines`
   says `stopped by <who> through Dragon Rider` on a machine whose last stop went through the
@@ -440,7 +440,7 @@ Mac's own control plane.
   time, in one page: the project event log (`v1/project-events/`; every project of the control plane;
   the connector events, with the connection's provider and the
   project as the topic) and the old bus log's envelopes that the 90-day sweep has not aged
-  out. Each entry from the old bus log is marked `older`, and the web page says "old log" on
+  out. Each entry from the old bus log is marked `older`, and the Remote says "old log" on
   its row. Nothing is dropped: an envelope in `v1/bus/` shows until the sweep deletes it. It
   has the same narrowing, page size and `next` as `bus/log`, and gives no data.
 - **No `bus/subscribe` (#10380).** A machine no longer says its subscriptions, and a call from
@@ -619,7 +619,7 @@ The wait's answer and its line under **Waiting now** say which servers it subscr
 **Waiting for pr.merged on github (repo alexec/Agents)**.
 
 Each workflow page shows a line for each server its event triggers hear, on the Mac, the
-iPhone and iPad and the web page: when it was last asked and when the last event came, or
+iPhone and the iPad: when it was last asked and when the last event came, or
 why not (**Can't reach github**, the server no longer offers the event, refused it, or doesn't
 take the filters).
 
@@ -729,19 +729,16 @@ A server that no event subscription polls has none to show.
 ## The Events page
 
 The Mac has no Events page (#10025): its events still drive waits and workflows, the host
-still records them and the audit history, and the Remote and the web page show them.
+still records them and the audit history, and the Remote shows them.
 
-The web page's Events (Status ▸ Events) shows every event, newest first, grouped by day:
-every host's log, the project event log and the old bus log (`events/log`, #10379), the provider, type and topic menus, the ref under each
-row, and **Copy ref** in a row's sheet.
-
-On the iPhone and iPad, **Events** is a row under the folder list. It shows the same rows
-and details, filtered by one menu. It has no subject capsules, no **Copy as trigger** and
+On the iPhone and iPad, **Events** is a row under the folder list. It shows every event,
+newest first, grouped by day: every host's log, the project event log and the old bus log
+(`events/log`, #10379), filtered by one menu. It has no subject capsules, no **Copy as trigger** and
 no **Waiting now**.
 
 ## Audit: who did what
 
-The Events page has two panes, **Events** and **Audit**, on the Remote and the web page
+The Events page has two panes, **Events** and **Audit**, on the Remote
 (#996; the Mac's went with its Events page, #10025). **Audit** shows what was done through the control plane, newest first by day.
 It is read only.
 
@@ -754,7 +751,7 @@ It is read only.
   checked channel (`lock/hello`), the host takes the client's id and name from its lock entry
   instead, and refuses the channel when the two ids differ (#3543).
 - **The host writes it into `events.jsonl` (#1751).** An event that a person's call
-  raised carries that channel's actor as `actor`, and its detail shows a **By** row on all
+  raised carries that channel's actor as `actor`, and its detail shows a **By** row on both
   three clients: `agent.started` from `agents/start`, `agent.stopped` from `agents/stop`,
   `agent.archived` from `agents/archive`, `agent.deleted` from `agents/delete`,
   `server.offline` and `server.online`, and an event raised by hand. What an agent, a

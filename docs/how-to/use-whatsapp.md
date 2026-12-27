@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Set up a WhatsApp Business number for Dragon Rider, so that a person can start an agent from WhatsApp, see what needs them there, and answer an agent's question with a button.
 ---
 
@@ -46,7 +46,7 @@ question's original message. The wait receives the option ID.
 
 ## Use a project inbox or a local webhook
 
-An organisation administrator can register a WhatsApp number for one project in
+You can register a WhatsApp number for one project in
 [Platform connectors](connect-a-platform.md#whatsapp). Meta sends messages to the
 control-plane callback address. The authorised receiving machine keeps the message
 text and checks text filters there. The event that the control plane keeps has

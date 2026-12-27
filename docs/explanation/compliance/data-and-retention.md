@@ -1,6 +1,6 @@
 ---
 diataxis: explanation
-devices: [mac, iphone, ipad, web, server]
+devices: [mac, iphone, ipad, server]
 description: "What each store of Dragon Rider keeps, how long and how large, when that bound is applied, how it is backed up and restored, and what is not backed up today."
 ---
 
@@ -212,7 +212,7 @@ these have no kind.
 | OpenCode's `opencode.db` | OpenCode's copies, all in one SQLite file | **Not erased**, unless OpenCode can delete a conversation (ACP `session/delete`). When it cannot, the Delete confirmation says so on every client (#3669) |
 | `~/.claude/history.jsonl`, Codex's history and indexes | Each runtime's own history | **Not erased** |
 | Docker images and named volumes | What Docker workspaces pulled and kept | **Delete Machine** removes the workspace's container, its volumes and its image, when no other container uses them (#3728). Docker keeps an image with a second tag or a child image. |
-| DigitalOcean, Codespaces, EC2 and GCP machines | Cloud machines | **No limit in count.** A linked machine stops after **2 hours** idle by default: no turn running, no answer waited on, no terminal open (#3729). Each machine's **Stop when idle** sets the time, or **Never**, on the Mac and the web. A stopped machine keeps its disk; only **Delete Machine** removes one. |
+| DigitalOcean, Codespaces, EC2 and GCP machines | Cloud machines | **No limit in count.** A linked machine stops after **2 hours** idle by default: no turn running, no answer waited on, no terminal open (#3729). Each machine's **Stop when idle** sets the time, or **Never**, on the Mac. A stopped machine keeps its disk; only **Delete Machine** removes one. |
 | `~/.ssh/config` (or `AGENTS_SSH_CONFIG`) | A block for each codespace | A codespace's block goes when **Delete Machine** deletes it (#3746). A codespace deleted outside Dragon Rider keeps its block. The one block that agentsd keeps for all codespaces is written again each time it prepares ssh. |
 | `/tmp/agents-tunnels-<uid>-<pid>` | ssh control sockets | Removed at a clean stop; one whose process is gone goes when a control plane's tunnels start (#3649) |
 | `$TMPDIR/agents-output-*` | Output that the Mac window opened in TextEdit | 1 day: the Mac window removes older copies when it starts (#3747) |
@@ -304,7 +304,7 @@ script again. The target checks the signed approval before it runs the script.
 
 | Records | Kind | What they keep | How long, how large | Applied |
 | --- | --- | --- | --- | --- |
-| Audit events | log | Who did what (see [Security overview](security-overview.md#who-did-what)) | 90 days by default; the person sets 1 to 90 days (hosted: 7 or 90). At most 1,000,000 entries, of at most 16 KiB each: the oldest over that go, even when they are newer than the days set. A longer text in an entry is cut. No roll-up: the long copy is the SIEM sink's (#6755). | Hourly, oldest first; before the hour at 2,000,000 entries |
+| Audit events | log | Who did what (see [Security overview](security-overview.md#who-did-what)) | 90 days by default; the person sets 1 to 90 days (hosted: 7 or 90). At most 1,000,000 entries, of at most 16 KiB each: the oldest over that go, even when they are newer than the days set. A longer text in an entry is cut. No roll-up: export the entries for a longer copy (#6755). | Hourly, oldest first; before the hour at 2,000,000 entries |
 | Change events between copies | log | What changed, when the control plane has several copies | 1 day, in `v1/mesh/events/` (#3648). 4 KiB an event (a long subject or name is cut); 10,000 events, the oldest going first (#7248) | On write; hourly, by day |
 | Audit seals | log | Each day's chain head | With the day, and 100,000 seals of 1 KiB, the oldest deleted first (#7251) | Hourly |
 | Keys | secret | The sealed control key and the previous one; the sealed key for server backups | 2 of 64 KiB, and a larger one is refused before it replaces a key; the previous one 30 days. The key for server backups is one record of 4 KiB, with the seals of the current and the previous control key only, and is never refused (#7251) | On write |
@@ -372,41 +372,35 @@ account's machines. It leaves the operator's backups of it, and Stripe's own rec
 
 | Store | Kind | What it keeps | How long, how large |
 | --- | --- | --- | --- |
-| `~/Library/Application Support/Agents Control/` | document; secret | The control plane's store, TLS certificate, `secrets-key`, push key, web settings | One of each |
+| `~/Library/Application Support/Agents Control/` | document; secret | The control plane's store, TLS certificate, `secrets-key`, push key | One of each |
 | `Agents Control/store-before-<…>` | blob | A whole old store, set aside when you change the store or move back. Each holds the audit, sealed secrets and server backups. | The newest 2 (#3671), 1 GiB in all, and 90 days (#6769). Over a limit the oldest is deleted, when another is set aside or hourly while the app runs. Count and size never delete the newest, so one folder has no largest size of its own: it is the whole store, moved (#7252); its age does, but only while the control plane runs on this Mac from its own store. While it is moved away, or a move back is not finished, nothing ages out and the store it left here stays. A folder whose name has no time is yours, and is left alone. |
 | Keychain `com.alexecollins.agentshost` | secret | The control key, bucket keys, and `control-key-before-<time>` | One of each; the newest 2 `control-key-before-*` items (32 bytes each). An item is deleted at 90 days, on the next write or hourly while the app runs, but not while a `store-before-*` folder is left: that store needs its key to be put back (#3671, #6770). |
 | `~/Library/Logs/Agents/control.log` | log | What the control plane did | 7 days and 10 MB (#6901): 4 MB, and one older file. A file holds the lines of 83 hours at most, and there are two files, so a line goes after 83 hours to 7 days, with no summary. Checked on write, at start and every 30 seconds. `/data/control.log` in a container is the same. |
 
 ## On each client
 
-What the Mac window and the Remote keep in their defaults, and the web page in
-`localStorage`, by folder and by control plane (#3750).
+What the Mac window and the Remote keep in their defaults, by folder and by control plane
+(#3750).
 
 | Store | Kind | What it keeps | How long, how large | Applied |
 | --- | --- | --- | --- | --- |
-| Sidebar folds (`sidebar.folds`, `sidebar.folded`, each scope; `agents.sidebar.folds`, `agents.sidebar.folded` on the web page) | key-value | Which folders and folds are open | The folders that exist. A folder that its machine no longer lists goes; all of a machine's go when the control plane no longer lists the machine. An offline machine's stay. The Remote lists no archived folders, so their folds go there. Each client keeps 1,000 open and 1,000 folded names for each scope, each 2 KiB: a new one past that holds for the visit only, or while the app runs (#7252, #7253). | When a machine lists its folders, and when it leaves |
-| Open sessions (`sidebar.openSessions`; `agents.sidebar.openSessions` on the web page) | key-value | Sessions whose children are shown | 200, the oldest out first; an id is 64 bytes at most | On write |
+| Sidebar folds (`sidebar.folds`, `sidebar.folded`, each scope) | key-value | Which folders and folds are open | The folders that exist. A folder that its machine no longer lists goes; all of a machine's go when the control plane no longer lists the machine. An offline machine's stay. The Remote lists no archived folders, so their folds go there. Each client keeps 1,000 open and 1,000 folded names for each scope, each 2 KiB: a new one past that holds for the visit only, or while the app runs (#7252, #7253). | When a machine lists its folders, and when it leaves |
+| Open sessions (`sidebar.openSessions`) | key-value | Sessions whose children are shown | 200, the oldest out first; an id is 64 bytes at most | On write |
 | `sidebar.folder.<folder>.width`, `.pane` (Mac only) | key-value | A folder window's inspector width and pane | As the folds; 2,000 at most: one past that holds while its window is open (#7252) | As the folds |
-| `newSessionProjectFolders` (`agents.newSession.projectFolders` on the web page) | key-value | New Session's last folder for each project | As the folds. Each client keeps 1,000 projects, each 2 KiB: a new one past that is not kept (#7252, #7253). | As the folds |
-| `machineLockPin.<key>` (`agents-lock-pin.<key>` on the web page) | key-value | The machine-lock pins, the lock and each person's | This control plane's only: another control plane's go once the client is paired (#3750), and all go on **Forget** (#3670). Each client keeps 5,000 pins and recovery marks, each 1 KiB, and the Mac and the Remote 100 whole locks, each 1 MiB: one past that is not kept, and none goes to make room (#7252, #7253). | When the control plane answers |
+| `newSessionProjectFolders` | key-value | New Session's last folder for each project | As the folds. Each client keeps 1,000 projects, each 2 KiB: a new one past that is not kept (#7252, #7253). | As the folds |
+| `machineLockPin.<key>` | key-value | The machine-lock pins, the lock and each person's | This control plane's only: another control plane's go once the client is paired (#3750), and all go on **Forget** (#3670). Each client keeps 5,000 pins and recovery marks, each 1 KiB, and the Mac and the Remote 100 whole locks, each 1 MiB: one past that is not kept, and none goes to make room (#7252, #7253). | When the control plane answers |
 | Drafts (`draft.agent.<uuid>`, `draft.new.<folder>`, and the Mac's `draft.start`) | document | Prompts not sent, with their attachments | 40 drafts, 1 MiB each with at most 512 KiB of attachments: a new one over 40, or one too big, is refused, with a message, and stays only while the app runs (#6794). The start form is one entry of 1 MiB: one over that is refused, with a message, and the earlier one stays (#7252). A draft that an older build kept over the limit is read where it is, and is not moved. Deleted after 30 days without an edit, when its agent is archived, on send, and on **Forget** (#3749). | On write, at start, on archive |
-| Drafts on the web page (`agents.drafts`) | document | Prompts not sent, with their attachments | 40 drafts, 1 MiB each: a new one over 40, one too big, or one the browser has no room for is refused, with a message, and stays only while the page is open; the others are saved (#7199). Attachments only while they are at most 256 KiB: a message says when they are not saved. Deleted after 30 days without an edit, on send, and on **Forget** (#6793). | On write, at start, hourly |
-| `control-client.json` (Mac, Remote), and the Mac's `control-client.here.json`; IndexedDB `agents` (web) | key-value; secret | The pairing, and the web page's key | One of each, until **Forget**. On the Mac and the Remote it is not in backups, and is not in `~/.agents`, on purpose: it identifies one device, and a backup or a dotfile sync would copy it to another (#6800). | On **Forget** |
+| `control-client.json` (Mac, Remote), and the Mac's `control-client.here.json` | key-value; secret | The pairing | One of each, until **Forget**. On the Mac and the Remote it is not in backups, and is not in `~/.agents`, on purpose: it identifies one device, and a backup or a dotfile sync would copy it to another (#6800). | On **Forget** |
 | Keychain `control-client-key`, `lock-signing-key`, `device-key` (Mac, Remote) | secret | The client's own keys | One of each; kept after **Forget** | — |
 | `copy/` in the cache folder (Mac, Remote) | cache | The local copy: machines, folders, records, the ends of 20 chats and Work's pictures | 90 days since it was read from its host. 200 MiB on the Mac, 50 MiB on the Remote, the oldest out first. A record is 16 MiB at most. A machine that the control plane no longer lists goes, with its chats. A larger record that an older build kept is not read, and goes at the next sweep (#7252). | On write, hourly, when the machines are listed, and on **Forget** |
-| IndexedDB `agents` › `copy` (web) | cache | The local copy: machines, folders, records, the ends of 20 chats and Work's pictures | 90 days since it was read from its host. 50 MiB, the oldest out first. A record is 16 MiB at most. A machine that the control plane no longer lists goes, with its chats. A larger record that an older build kept is not read (#7253). | On write, at sign-in, hourly, when the machines are listed, and on **Forget** |
-| `work-cache.sqlite`, in the cache folder (Mac, Remote); IndexedDB `agents` › `work` (web) | cache | Forge items, bodies, comments and Work page answers | 90 days since it was read from the forge. 200 MiB on the Mac, 50 MiB on the Remote and the web page, least recently shown out first. An item is 4 KiB and any other record 4 MiB at most. A larger record that an older build kept is not read, and goes when the cache opens, or at sign-in on the web page (#7252, #7253). | On write, at start, hourly, and on **Forget** |
+| `work-cache.sqlite`, in the cache folder (Mac, Remote) | cache | Forge items, bodies, comments and Work page answers | 90 days since it was read from the forge. 200 MiB on the Mac, 50 MiB on the Remote, least recently shown out first. An item is 4 KiB and any other record 4 MiB at most. A larger record that an older build kept is not read, and goes when the cache opens (#7252, #7253). | On write, at start, hourly, and on **Forget** |
 | `shared-inbox.json` (Remote) | blob | What was shared to Dragon Rider | 100 shares and 10 MB in all: a share over either is refused, with a message in the share sheet, and nothing that waits goes to make room. A share that the Remote did not take in 90 days is deleted, and New session then says so (Alex, 2026-11-24). Deleted when New session takes it, and on **Forget** (#6795). | On write, on take, and hourly while the Remote runs |
 | `attention-snapshot.json` (Remote) | cache | The widget's rows | 12 rows and 64 KiB: the oldest rows that do not fit are left out, and the count stays. Stale after 15 minutes; 90 days (#7252) | On write, and on **Forget** |
 | `remote.startFolders` (Remote) | key-value | The folders you add to a new session on the Remote, each with its machine | 100 folders, each a path of 1,024 bytes and a machine id of 64: one past that is refused, with a message. No age, on purpose: a folder is your choice. It stays until you remove it, until the control plane no longer lists its machine, or until **Forget**. An offline machine's stays (#6798). | On write, when the machines are listed, and on **Forget** |
-| `machinePicker.pinned` (`agents.machinePicker.pinned` on the web page) | key-value | Pinned machines | 100 machine ids of 64 bytes each: one past that is refused, with a message. No age, on purpose: a pin is your choice. It stays until you remove it, or until the control plane no longer lists its machine. An offline machine's stays (#6797). | On write, and when the machines are listed |
+| `machinePicker.pinned` | key-value | Pinned machines | 100 machine ids of 64 bytes each: one past that is refused, with a message. No age, on purpose: a pin is your choice. It stays until you remove it, or until the control plane no longer lists its machine. An offline machine's stays (#6797). | On write, and when the machines are listed |
 | `voiceMode` and `voiceMode.*` (Mac, Remote) | key-value | Voice mode settings | A fixed set: the switch, five choices and one for each sound, each a number or a short name. On each device only, on purpose: the wait is for one microphone and the sounds are the device's. No age (#6802). | On write |
-| `catalog.personas.marketplace`, `reviewDiffLayout` (Mac, Remote) | cache | The mirror of two choices in `~/.agents/settings/display.json` | One short value each. The web page keeps no copy. A value set before the move is sent to the host once, when the host has none (#6803, #6806); a `displayMoved:` mark says it was. | When the host says its choices |
-| `agents.startForm` (web) | key-value | The folders that a new session reaches beyond its own | 100 folders, each a path of 1,024 bytes: one past that is refused, with a message. In the browser only, on purpose: each is a path on one machine. No age: it stays until you remove it, or until **Forget** (#6805). | On write, and on **Forget** |
-| `agents.work.filters.<page>` (web) | key-value | Each Work page's filters, sort and range | 5 pages, 16 KiB each: one over that is not kept (#7253) | On write |
-| `agents.sidebar.newSessionFolder`, `agents.multiplier.shown`, `agents.machinePicker.recent` (web) | key-value | New Session's last folder; the figures shown last; the machines picked last | One of 4 KiB; one of 1 KiB; 5 ids of 64 bytes, the oldest out first (#7253) | On write |
-| `agentsFilterMachine`, `agentsFilterState`, `tableSort.<table>` (web, the tab's own) | key-value | The sidebar's filters; each table's order | 2 of 1 KiB; one of 1 KiB for each table, 100 at most. The browser deletes them with the tab (#7253). | On write |
-| Other choices on this client | key-value | How this client shows things | A fixed set; on the web page (`pageTextZoom`, `showsThoughts`, `agents.newSession.suggestedHidden`) 16 bytes each | — |
+| `catalog.personas.marketplace`, `reviewDiffLayout` (Mac, Remote) | cache | The mirror of two choices in `~/.agents/settings/display.json` | One short value each. A value set before the move is sent to the host once, when the host has none (#6803, #6806); a `displayMoved:` mark says it was. | When the host says its choices |
+| Other choices on this client | key-value | How this client shows things | A fixed set | — |
 | `crashes/`, `hangs/`, in the log folder (Mac); `remote.log` (Remote) | log | Crash and hang notes; the device log | 20 of each; a hang note is 2 MiB at most, cut past that, for 90 days. The device log is 256 KiB and one older file; a line is cut at 64 KiB, and a file holds 45 days, so a line goes by 90 days (#7252) | At start; on write; hang notes hourly |
 | `installOffered` (Mac) | key-value | The runtimes that the start-up sheet offered | 100 names of 64 bytes each (#7252) | On write |
 | `work.filters.<page>` (Mac, Remote) | key-value | Each Work page's filters, sort and range | 5 pages, 16 KiB each: one over that is not kept (#7252) | On write |
@@ -430,8 +424,8 @@ What a process holds while it runs, and goes when it stops. Each has a bound (#3
 | Control plane | Records read for reports and the Console | 40,000 records and 256 MiB |
 | Control plane | Notifications posted to devices | A week, and 10,000 at most |
 | Control plane | Presence reported at another copy | Until no copy links the client |
-| Mac, Remote, web | A chat's history | 600 to 800 entries while it follows the end; paging back stops at 1,600 entries and 200 turns |
-| Mac, Remote, web | Events | 1,000 as new ones come; paging back stops at 5,000 |
+| Mac, Remote | A chat's history | 600 to 800 entries while it follows the end; paging back stops at 1,600 entries and 200 turns |
+| Mac, Remote | Events | 1,000 as new ones come; paging back stops at 5,000 |
 | Mac, Remote | Pictures in a page | 64 MiB |
 
 ## Erasure
@@ -468,7 +462,7 @@ These stay behind:
   restore skips it).
 
 **Forget** removes a client's pairing: **Forget This Mac**, **Forget This iPhone**,
-**Forget This Browser**, or the control plane when it forgets the client. The client then
+or the control plane when it forgets the client. The client then
 also deletes what it kept of that control plane (#3670):
 
 - **The Mac window:** its drafts and the start form, its machine-lock pins, its pairing
@@ -478,14 +472,13 @@ also deletes what it kept of that control plane (#3670):
 - **The Remote:** its drafts, its machine-lock pins, the widget's file
   (`attention-snapshot.json`, with its headlines) and the badge, the Live Activity and its
   turns, and every banner it showed.
-- **The web page:** its drafts and machine-lock pins in `localStorage`.
 
 Each client keeps its machine-lock pins by control plane (`machineLockPin.<key>` on the Mac
-and the Remote, `agents-lock-pin.<key>` on the web page, #3651), so a pairing with another
+and the Remote, #3651), so a pairing with another
 control plane does not read the old one's pins.
 
 The Mac and the Remote keep their own key in the keychain, so that a new pairing can use
-it. The web page deletes its key.
+it.
 
 A walk's Mac window (run-app, `--walk <name>`) keeps its own keys,
 `control-client-key.walk.<name>` and `lock-signing-key.walk.<name>`. When its folder has
@@ -497,8 +490,8 @@ such as an older model (#3747). Only the current version stays.
 
 ## Export and import
 
-**Export…** in an agent's menu, and **Export Agents…** in a folder's, on the Mac, the
-Remote and the web page, give a `.tar.gz` of the agent, or of every agent of the folder
+**Export…** in an agent's menu, and **Export Agents…** in a folder's, on the Mac and the
+Remote, give a `.tar.gz` of the agent, or of every agent of the folder
 (T8, #1001). It is in the backup format: each agent's record, conversation, tool log and
 search index. It holds no turn summaries (the machine makes them again from the
 conversation), no secret, no usage history and no other agent.

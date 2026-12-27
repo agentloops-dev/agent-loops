@@ -80,24 +80,12 @@
 <text x="613.0" y="384" font-size="11" fill="#666" font-family="Menlo, monospace">ActivityKit keeps them, no file</text>
 <rect x="950" y="120" width="430" height="280" rx="12" fill="#fff" stroke="#08427b" stroke-width="2"/>
 <path d="M950 132 a12 12 0 0 1 12 -12 h406 a12 12 0 0 1 12 12 v34 h-430 z" fill="#08427b"/>
-<text x="966" y="142" font-size="15" font-weight="700" fill="#fff">Web page</text>
-<text x="966" y="159" font-size="11.5" fill="#fff" opacity=".9">Web/ · TypeScript, in the browser</text>
-<rect x="966.0" y="178" width="92" height="20" rx="10" fill="#dcefdc" stroke="#3f8a45" stroke-width="1.2"/>
-<text x="1012.0" y="192" font-size="11" font-weight="600" fill="#1e4d22" text-anchor="middle">Database</text>
-<text x="1068.0" y="189" font-size="12.5" font-weight="600" fill="#222">Client key, lock key (not extractable)</text>
-<text x="1068.0" y="204" font-size="11" fill="#666" font-family="Menlo, monospace">IndexedDB agents › key</text>
-<rect x="966.0" y="214" width="92" height="20" rx="10" fill="#dcefdc" stroke="#3f8a45" stroke-width="1.2"/>
-<text x="1012.0" y="228" font-size="11" font-weight="600" fill="#1e4d22" text-anchor="middle">Database</text>
-<text x="1068.0" y="225" font-size="12.5" font-weight="600" fill="#222">Local copy</text>
-<text x="1068.0" y="240" font-size="11" fill="#666" font-family="Menlo, monospace">IndexedDB agents › copy</text>
-<rect x="966.0" y="250" width="92" height="20" rx="10" fill="#dcefdc" stroke="#3f8a45" stroke-width="1.2"/>
-<text x="1012.0" y="264" font-size="11" font-weight="600" fill="#1e4d22" text-anchor="middle">Database</text>
-<text x="1068.0" y="261" font-size="12.5" font-weight="600" fill="#222">Org sign-in in progress</text>
-<text x="1068.0" y="276" font-size="11" fill="#666" font-family="Menlo, monospace">IndexedDB agents-signin › pending</text>
-<rect x="966.0" y="286" width="92" height="20" rx="10" fill="#fbe9d4" stroke="#c07a2c" stroke-width="1.2"/>
-<text x="1012.0" y="300" font-size="11" font-weight="600" fill="#6b3f0c" text-anchor="middle">Preferences</text>
-<text x="1068.0" y="297" font-size="12.5" font-weight="600" fill="#222">Drafts, folds, pinned machines</text>
-<text x="1068.0" y="312" font-size="11" fill="#666" font-family="Menlo, monospace">localStorage agents.*</text>
+<text x="966" y="142" font-size="15" font-weight="700" fill="#fff">Sign-up page</text>
+<text x="966" y="159" font-size="11.5" fill="#fff" opacity=".9">Go page from agents-hosted · Hosted only</text>
+<rect x="966.0" y="178" width="92" height="20" rx="10" fill="#fbe9d4" stroke="#c07a2c" stroke-width="1.2"/>
+<text x="1012.0" y="192" font-size="11" font-weight="600" fill="#6b3f0c" text-anchor="middle">Cookies</text>
+<text x="1068.0" y="189" font-size="12.5" font-weight="600" fill="#222">Sign-in in progress, signed-in account</text>
+<text x="1068.0" y="204" font-size="11" fill="#666" font-family="Menlo, monospace">signed by agents-hosted</text>
 <rect x="966.0" y="322" width="92" height="20" rx="10" fill="#fbe9d4" stroke="#c07a2c" stroke-width="1.2"/>
 <text x="1012.0" y="336" font-size="11" font-weight="600" fill="#6b3f0c" text-anchor="middle">Preferences</text>
 <text x="1068.0" y="333" font-size="12.5" font-weight="600" fill="#222">Filters and sort, per tab</text>
@@ -118,7 +106,7 @@
 <text x="158.0" y="590" font-size="11" fill="#666" font-family="Menlo, monospace">file:///… (default) or s3://bucket/prefix</text>
 <rect x="56.0" y="600" width="92" height="20" rx="10" fill="#d5efee" stroke="#2b8a86" stroke-width="1.2"/>
 <text x="102.0" y="614" font-size="11" font-weight="600" fill="#0f4d4a" text-anchor="middle">Object store</text>
-<text x="158.0" y="611" font-size="12.5" font-weight="600" fill="#222">Who is paired: clients, machines, people</text>
+<text x="158.0" y="611" font-size="12.5" font-weight="600" fill="#222">Who is paired: clients, machines, the person</text>
 <text x="158.0" y="626" font-size="11" fill="#666" font-family="Menlo, monospace">v1/clients/ v1/machines/ v1/people/</text>
 <rect x="56.0" y="636" width="92" height="20" rx="10" fill="#d5efee" stroke="#2b8a86" stroke-width="1.2"/>
 <text x="102.0" y="650" font-size="11" font-weight="600" fill="#0f4d4a" text-anchor="middle">Object store</text>
@@ -134,8 +122,8 @@
 <text x="818.0" y="590" font-size="11" fill="#666" font-family="Menlo, monospace">v1/lineage* v1/usage/ v1/reports/</text>
 <rect x="716.0" y="600" width="92" height="20" rx="10" fill="#d5efee" stroke="#2b8a86" stroke-width="1.2"/>
 <text x="762.0" y="614" font-size="11" font-weight="600" fill="#0f4d4a" text-anchor="middle">Object store</text>
-<text x="818.0" y="611" font-size="12.5" font-weight="600" fill="#222">Bus, runs, deploys, leases, audit events</text>
-<text x="818.0" y="626" font-size="11" fill="#666" font-family="Menlo, monospace">v1/bus/ v1/runs/ v1/deploys/ v1/events/</text>
+<text x="818.0" y="611" font-size="12.5" font-weight="600" fill="#222">Bus, runs, leases, audit events</text>
+<text x="818.0" y="626" font-size="11" fill="#666" font-family="Menlo, monospace">v1/bus/ v1/runs/ v1/events/</text>
 <rect x="716.0" y="636" width="92" height="20" rx="10" fill="#ece0f5" stroke="#7b4fa3" stroke-width="1.2"/>
 <text x="762.0" y="650" font-size="11" font-weight="600" fill="#46276a" text-anchor="middle">Keychain</text>
 <text x="818.0" y="647" font-size="12.5" font-weight="600" fill="#222">Control key: Keychain on a Mac, sealed if hosted</text>

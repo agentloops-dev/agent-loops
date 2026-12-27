@@ -107,7 +107,7 @@ it says **Open Dragon Rider to see where it is**, and it catches up when you ope
 
 ## Only on the iPhone and iPad
 
-The Mac window and the web page have no Live Activities, by design. A Live Activity is a
+The Mac window has no Live Activities, by design. A Live Activity is a
 feature of the iPhone and iPad Lock Screen. On the Mac, the window's own notifications
 and the Dock badge tell you when a turn needs you.
 

@@ -8,8 +8,10 @@ description: Why the app works the way it does.
 Why the app works the way it does: the ideas behind it and the trade-offs it makes.
 Nothing here needs doing; it is for understanding.
 
+- [What Dragon Rider is](what-dragon-rider-is.md): the product after the removals of
+  December 2026, its parts, and a table of the removed features and their issues.
 - [Direction](direction.md): what Dragon Rider is for, the three ways to run it, how one
-  organisation's data is kept apart, and where data lives and is backed up.
+  account's data is kept apart, and where data lives and is backed up.
 - [Planning](planning.md): what to do next, what it will cost and when it lands, and what
   it delivered, and how estimates and forecasts earn trust.
 - [Why Dragon Rider](why-agents.md): why you would run your coding agents here, alongside the
@@ -20,7 +22,7 @@ Nothing here needs doing; it is for understanding.
   run it, and what happens when it is down.
 - [People and machines](people-and-machines.md): why a control plane has one person, how
   a machine becomes theirs, and why machines are not shared.
-- [Compliance pack](compliance/index.md): for an organisation's IT and security team: the
+- [Compliance pack](compliance/index.md): for an IT and security team: the
   data flow, the sub-processors, a security overview, and data and retention.
 - [The window and the host](window-and-daemon.md): why agents keep working when the
   window is closed, what this Mac's host does, and what happens when the Mac restarts.

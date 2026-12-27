@@ -38,8 +38,7 @@ Chromium that the host downloads on first use, runs with no window and a kept pr
 sign-ins carry over from one session to the next, and stops after 15 minutes with no use
 and no lease. One agent drives it at a time, through the `browser_*` tools (#3534): the
 first call takes the lease, and the agent's turn ending lets it go.
-You see it in the inspector's **Agent Browser** pane, or the web page's **Agent Browser**
-tab (#3528): its newest tab, live, while the pane is open. You can click, scroll, type
+You see it in the inspector's **Agent Browser** pane (#3528): its newest tab, live, while the pane is open. You can click, scroll, type
 and paste in it at any time, and an address typed in its bar starts it.
 
 Every machine also offers `capacity`, **Capacity of this Mac** (#4579). Agents lease it
@@ -159,8 +158,7 @@ is working, a line says what it holds and what it is waiting for. Click it to op
 
 On iPhone and iPad, the chat and the card show the same leases and waits. Tap the line to
 open **Resources** under **Activity**, which lists the declared resources and anything
-held, read-only. On the web page the line opens **Resources**, which lists them under each
-host. Declaring, and ending leases, are on the Mac.
+held, read-only. Declaring, and ending leases, are on the Mac.
 
 ## What you can end
 
