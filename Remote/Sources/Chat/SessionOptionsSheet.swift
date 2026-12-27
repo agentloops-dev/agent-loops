@@ -26,8 +26,7 @@ struct SessionOptionsSheet: View {
                            runtimeDefault: model.sandboxSettings.choice(for: agent.runtimeID),
                            codexMode: agent.startOptions.values["mode"]?.stringValue,
                            effective: agent.effectiveSandbox,
-                           isWorking: agent.state == .running,
-                           setBy: model.sandboxSettings.setBy) { choice in
+                           isWorking: agent.state == .running) { choice in
                 Task { await model.setAgentSandbox(agent.id, choice) }
             }
         }

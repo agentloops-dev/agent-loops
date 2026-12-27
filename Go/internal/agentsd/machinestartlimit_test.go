@@ -39,7 +39,7 @@ func TestAMachineStartReadsTheProjectLedger(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
-	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
+	c.call(t, 2, "agentSettings/setFolder", map[string]any{"folder": "file://" + dir + "/", "settings": map[string]any{
 		"helpers": map[string]any{"mostNotArchived": 2},
 	}})
 	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
@@ -85,7 +85,7 @@ func TestAMachineStartCountsTheProjectAgain(t *testing.T) {
 	defer d.Shutdown()
 	dir := projectFolder(t, "p-agents")
 	two := int64(2)
-	c.call(t, 1, "policy/setYours", wire.SetYourPolicyRequest{Rules: wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostNotArchived: &two}}, Revision: 1})
+	c.call(t, 1, "agentSettings/setYours", wire.SetAgentSettingsRequest{Settings: wire.AgentSettings{Helpers: &wire.HelperSettings{MostNotArchived: &two}}})
 	me := seeded(t, d, dir, func(a *wire.Agent) { a.State, a.EndedReason = wire.AgentStateRunning, nil })
 	d.SetMember(&controllink.Membership{Host: "h-mac"})
 	var mu sync.Mutex

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsettings"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -15,22 +17,16 @@ import (
 // host: counted against the folder's helper limits, and stopped or archived only by the
 // agents above them.
 
-const defaultHelpersNotArchived = 5
+const defaultHelpersNotArchived = agentsettings.DefaultMostNotArchived
 
-// helperTotalIn reads the total from the effective policy. The tightest layer wins.
+// helperTotalIn is the folder's helpers.mostNotArchived, else yours, else the default.
 func (d *Daemon) helperTotalIn(folder string) int64 {
 	total, _ := d.helperTotalAndSource(folder)
 	return total
 }
 
-func (d *Daemon) helperTotalAndSource(folder string) (int64, *wire.PolicySetBy) {
-	if r := effectiveRule(d.effective(folder), wire.PolicyRuleNameHelpersMostNotArchived); r != nil && r.Decides != nil {
-		var total int64
-		if json.Unmarshal(r.Value, &total) == nil {
-			return total, setBy(*r.Decides, string(r.Rule), r.Words)
-		}
-	}
-	return defaultHelpersNotArchived, nil
+func (d *Daemon) helperTotalAndSource(folder string) (int64, agentsettings.From) {
+	return agentsettings.MostNotArchived(d.settingsPair(folder))
 }
 
 // helpersIn is the sessions that count in the total (helpers.mostNotArchived): every session
@@ -363,4 +359,26 @@ func (d *Daemon) requestArchiveHelper(caller, target wire.UUID, why *string) (st
 	}
 	return name + " now waits for the person to approve archiving it, which frees its running place; it keeps its other place until it is archived. " +
 		scopeTitle(folder) + " now has " + d.helperPlaces(folder) + ".", nil
+}
+
+// markHelperLimits shows the folder's own total, helpers.mostNotArchived in its
+// .agents/folder.json (#10659), not folder.json's old running/notArchived/queued, and the
+// total in force and where it comes from, as admission reads it.
+func (d *Daemon) markHelperLimits(s *wire.FolderSummary) {
+	folder := store.FolderPath(s.Folder.Folder)
+	var own wire.HelperSettings
+	if h := d.folderSettings(folder).Helpers; h != nil {
+		own = *h
+	}
+	if l := s.Folder.HelperLimits; l != nil || own != (wire.HelperSettings{}) {
+		limits := wire.HelperLimits{}
+		if l != nil {
+			limits = *l
+		}
+		limits.Running, limits.NotArchived, limits.Queued = nil, own.MostNotArchived, nil
+		s.Folder.HelperLimits = &limits
+	}
+	total, from := d.helperTotalAndSource(folder)
+	f := string(from)
+	s.EffectiveHelperTotal, s.HelperTotalFrom = &total, &f
 }

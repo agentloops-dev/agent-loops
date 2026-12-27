@@ -796,9 +796,6 @@ func (s *Service) apply(e controlEvent) {
 	case "lockJoinChanged":
 		// A request to join a lock went on at another copy (#3490).
 		s.lockJoins.changedHere(e.Subject)
-	case "policyChanged", "policyStopAll":
-		// The policy changed at another copy (#998): its machines and clients here.
-		s.policyChangedHere(e.Kind == "policyStopAll")
 	case "linkRequested", "linkDecided":
 		// A channel link asked for, sent on or decided at another copy (#1762).
 		s.links.heardFromCopy(e.Kind, e.Subject)

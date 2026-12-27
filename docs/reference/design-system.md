@@ -453,8 +453,7 @@ draws these and none its own. Tokens only (`Paper.Space`, `Paper.Size`, `Paper.R
   and the locked and failed states. On iPad, Settings is the sidebar's gear (⌘,): a 640
   form sheet whose groups push pages. Project Settings is in the title menu.
   In code (#9235): `RemoteSettings` in `.paperSheet(.wide)`, the `SettingsScope` groups as
-  `PaperSettingsSection`, each row a `PaperSettingsLink` that pushes its page; Policy shows
-  the locked state, the control plane row the failed state with Try Again.
+  `PaperSettingsSection`, each row a `PaperSettingsLink` that pushes its page; the control plane row the failed state with Try Again.
 - **New Session** (⌘N on iPad) starts in the chat column with pills, as on the Mac (#8736).
 - Alerts only for what cannot be undone, as on the Mac (`.heldAlert`, not
   `confirmationDialog`).
@@ -631,7 +630,7 @@ redesign built (#8720–#8725, #8866). The Mac draws only this look (#8727). Use
 
 - **Switch** (`Toggle` + `.switch`, label shown, #8617): one setting that applies at once.
   Label on the left, a help line under it, the switch on the right. States: off, on,
-  focused, locked (a lock and who set it: "Set by the policy of Acme"), saving (a spinner
+  focused, locked (a lock and why), saving (a spinner
   after it), failed (it goes back, and a field note says why).
 - **Checkbox** (`.checkbox`): to pick items in a list. **Radio group**: one of 2–5 choices
   that need words. **Segmented**: at most one in a toolbar.
@@ -695,7 +694,7 @@ Mark as Unread for every session. A folder's "Export Sessions…", "Import Sessi
 **One card, `AskCard`,** for every request and notice: the 6 sidebar cards (join,
 sign-in, machine lock and recovery key, secret offer, channel link, cap reached)
 and the chat's asks (question, permission, approval, archive ask, form,
-hand-off, sandbox and policy stops).
+hand-off and sandbox stops).
 
 - **Two sizes:** compact in the sidebar (274 at `sidebar.width` 290, `space.m` inside,
   title `supporting` semibold) and full in the chat (up to 760, `space.l` inside, title
@@ -738,7 +737,7 @@ The five families stay: **Strip, Line, Object, Ask, Now**.
 | Diff | A raised box with a rule; its head has the path, +N −N and Open in Changes. Each line has a + or − sign as well as the `diff.*` colours. It folds after **40 lines**. |
 | Plan | A Line that opens to its steps; each step has an icon and a word for its state. |
 | Artifacts, Turn changes | Objects: preview 44, name, kind, ⋯. A gone file shows `file-x` and words. |
-| Events and errors | A Line with a bold head, a quiet detail and one action. A runtime note has the head "Note". Sandbox and policy stops are full-size Ask cards. |
+| Events and errors | A Line with a bold head, a quiet detail and one action. A runtime note has the head "Note". Sandbox stops are full-size Ask cards. |
 | Strips | One at a time, under the toolbar, an orange icon, words, at most 2 buttons and "+N more". A Strip never pushes the transcript. Cost and allowance stops are Strips. |
 | Turn | The head is your message and "#n · time" (a VoiceOver heading). A foot line shows the ending, the time it took, the steps and the changes, with no cost. The live turn has no foot. |
 | Now card | On `ground` with a rule, one line. It opens to leases, background jobs and the plan's current step. Only "Waiting for you" is yellow. |
@@ -1196,7 +1195,6 @@ The client stories (#4600) move each pattern to its kind. Inline error text in a
 | `AccountMoveStrip`, `RemoteAccountMoveStrip` | Mac, Remote | Banner | Attention (warning in #5034) |
 | `ContinueWhenBackStrip`, `RemoteContinueWhenBackStrip` | Mac, Remote | Banner | Neutral |
 | `CostLimitBanner` | Mac, Remote | Banner | Failure |
-| `OrgPolicyStrip`, `.policy-banner` | All | Banner | Neutral |
 | `ArchiveUndoStrip` (a card at the foot of the list) | Mac, Remote | Toast with Undo | Success |
 | A turn's Undo These Changes result ("↩︎ undone", its failure) | All | Sheet note in the card (no change) | Success, failure |
 | A button's "Copied" label | All | Its own label (no change) | — |

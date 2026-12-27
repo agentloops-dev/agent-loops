@@ -71,8 +71,8 @@ extension RemoteModel {
 
     var isAutoStart: Bool { startRuntimeID == LevelWords.autoID }
 
-    /// The machine that keeps your layer of the policy: the Mac's own host.
-    var policyHost: DaemonClient { client }
+    /// The machine that keeps your agent settings (#10659): the Mac's own host.
+    var agentSettingsHost: DaemonClient { client }
 
     var startRuntime: RuntimeStatus? { startRuntimes.first { $0.runtime.id == startRuntimeID } }
 

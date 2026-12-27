@@ -4,6 +4,7 @@
 /// The capabilities that Packages/Wire names, x-capability on each method (#1748), and the
 /// capability of each method and notification. docs/explanation/versions.md says how they decide.
 public enum Capability {
+    public static let agentSettings1 = "agent-settings/1"
     public static let agent1 = "agent/1"
     public static let agentsCharge1 = "agents.charge/1"
     public static let agentsEditQueued1 = "agents.edit-queued/1"
@@ -125,8 +126,6 @@ public enum Capability {
     public static let hostMachineSetup1 = "host.machine-setup/1"
     public static let hostMachineSetup2 = "host.machine-setup/2"
     public static let hostOrgRoutes1 = "host.org-routes/1"
-    public static let hostPolicyLayers1 = "host.policy-layers/1"
-    public static let hostPolicy1 = "host.policy/1"
     public static let hostSecretApproval1 = "host.secret-approval/1"
     public static let hostSecretGrants1 = "host.secret-grants/1"
     public static let hostSecretGrants2 = "host.secret-grants/2"
@@ -205,7 +204,6 @@ public enum Capability {
     public static let personal1 = "personal/1"
     public static let pins1 = "pins/1"
     public static let plugins1 = "plugins/1"
-    public static let policy1 = "policy/1"
     public static let pools1 = "pools/1"
     public static let preferences1 = "preferences/1"
     public static let presence1 = "presence/1"
@@ -313,6 +311,9 @@ public enum Capability {
     public static let host: [String: String] = [
         "agentConfig/editorFiles": "personal/1",
         "agentConfig/editorSave": "personal/1",
+        "agentSettings/get": "agent-settings/1",
+        "agentSettings/setFolder": "agent-settings/1",
+        "agentSettings/setYours": "agent-settings/1",
         "agents/answerSandbox": "agents/1",
         "agents/archive": "agents/1",
         "agents/branchFrom": "chat.branch/1",
@@ -427,7 +428,6 @@ public enum Capability {
         "daemon/ownerLockPins": "host.lock-pins/1",
         "daemon/ownerLockUnpin": "host.lock-pins/1",
         "daemon/ping": "daemon/1",
-        "daemon/policyState": "host.policy/1",
         "daemon/quit": "daemon/1",
         "daemon/status": "daemon/1",
         "desktopControl/resume": "host.desktop-control/1",
@@ -591,13 +591,6 @@ public enum Capability {
         "pins/write": "pins/1",
         "plugins/approve": "plugins/1",
         "plugins/list": "plugins/1",
-        "policy/applyYours": "host.policy-layers/1",
-        "policy/effective": "host.policy-layers/1",
-        "policy/folder": "host.policy-layers/1",
-        "policy/setFolder": "host.policy-layers/1",
-        "policy/setYours": "host.policy-layers/1",
-        "policy/settleUntrustedYours": "host.policy-layers/1",
-        "policy/yours": "host.policy-layers/1",
         "preferences/get": "preferences/1",
         "preferences/set": "preferences/1",
         "presence/report": "presence/1",
@@ -663,7 +656,6 @@ public enum Capability {
         "sessions/adopt": "sessions/1",
         "sessions/delete": "sessions/1",
         "sessions/list": "sessions/1",
-        "settings/passThrough": "host.policy/1",
         "settings/userPart": "host.user-settings/4",
         "setup/approve": "host.machine-setup/1",
         "setup/deliver": "host.machine-setup/2",
@@ -738,6 +730,7 @@ public enum Capability {
         "agent/removed": "agent/1",
         "agent/resuming": "agent/1",
         "agent/showFile": "agent/1",
+        "agentSettings/changed": "agent-settings/1",
         "agents/draftOptions": "agents/1",
         "attention/changed": "attention/1",
         "auto/changed": "auto/1",
@@ -749,7 +742,6 @@ public enum Capability {
         "clientPermissions/changed": "client-permissions/1",
         "clone/changed": "clone/1",
         "cost/changed": "cost/1",
-        "daemon/policyStateChanged": "host.policy/1",
         "desktopControl/liveFrame": "host.desktop-control/1",
         "device/changed": "device/1",
         "disk/changed": "disk/1",
@@ -768,7 +760,6 @@ public enum Capability {
         "person/changed": "person/1",
         "pins/changed": "pins/1",
         "plugins/changed": "plugins/1",
-        "policy/effectiveChanged": "host.policy-layers/1",
         "preferences/changed": "preferences/1",
         "requests/changed": "requests/1",
         "resources/changed": "resources.leases/1",
@@ -912,7 +903,6 @@ public enum Capability {
         "machine/lockJoinReveal": "host.lock/2",
         "machine/machines": "machine/1",
         "machine/offerSecret": "machine.agent-secrets/1",
-        "machine/policyApplied": "host.policy/1",
         "machine/secretClients": "machine.agent-secrets/1",
         "machine/secretKey": "host.secret-release/1",
         "machine/secretOps": "machine/1",
@@ -990,10 +980,6 @@ public enum Capability {
         "people/removeRequests": "org-identity/1",
         "people/setForgeLogins": "people/1",
         "people/setRole": "people/1",
-        "policy/get": "policy/1",
-        "policy/mine": "policy/1",
-        "policy/set": "policy/1",
-        "policy/stopAll": "policy/1",
         "pool/claim": "pools/1",
         "pool/delete": "pools/1",
         "pool/list": "pools/1",
@@ -1086,7 +1072,6 @@ public enum Capability {
         "user/secretOffers": "user/5",
         "user/secretRecipients": "user/2",
         "user/setAgentConfigFile": "user/1",
-        "user/setPolicy": "host.policy-layers/1",
         "user/setSecret": "user/2",
         "user/setSettings": "user/7",
         "user/settings": "user/1",
@@ -1119,7 +1104,6 @@ public enum Capability {
         "control/peopleChanged": "people/1",
         "control/planeMoveReported": "control.plane-move/1",
         "control/planeMoveWanted": "control.plane-move/1",
-        "control/policyChanged": "policy/1",
         "control/projectsChanged": "projects/1",
         "control/providersChanged": "control/1",
         "control/sealingWanted": "sealing/1",
@@ -1127,7 +1111,6 @@ public enum Capability {
         "control/signInDecided": "signin/1",
         "control/signInRequested": "signin/1",
         "control/signInWaiting": "signin/1",
-        "control/stopAll": "policy/1",
         "control/thisMacHostChanged": "control/1",
         "control/tunnelChanged": "control/1",
         "control/userSettingsChanged": "user/1",
@@ -1136,7 +1119,6 @@ public enum Capability {
         "machine/installProgress": "machine/1",
         "machine/lock": "host.lock/1",
         "machine/lockJoinChanged": "host.lock/2",
-        "machine/policy": "host.policy/1",
         "machine/projectAdmissionChanged": "sessions.admission/1",
         "machine/projects": "projects/1",
         "machine/release": "host.update/1",
@@ -1152,6 +1134,7 @@ public enum Capability {
     public static let projectScoped: Set<String> = [
         "agentConfig/editorFiles",
         "agentConfig/editorSave",
+        "agentSettings/setFolder",
         "agents/answerSandbox",
         "agents/archive",
         "agents/branchFrom",
@@ -1375,9 +1358,6 @@ public enum Capability {
         "pins/write",
         "plugins/approve",
         "plugins/list",
-        "policy/effective",
-        "policy/folder",
-        "policy/setFolder",
         "projects/actionGrants",
         "projects/connectors",
         "projects/ownerLock",
@@ -1462,8 +1442,6 @@ public enum Capability {
             "agents.move-worktree/1",
             "host.team/1",
             "host.suspend/1",
-            "host.session-environments/1",
-            "host.policy-layers/1",
             "host.browser-settings/1",
             "host.secret-approval/1",
             "host.secret-grants/1",

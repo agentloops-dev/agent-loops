@@ -8,7 +8,7 @@
 # TRAILERS is a file with the lines that the app's tool commit_trailers gave for this PR
 # (commit_trailers with pr: PR), as they came; an empty file, or /dev/null, when it gave none.
 # The agent types no trailer by hand: the daemon's git/trailers makes the lines by the folder's
-# commitTrailers rule (docs/reference/policy.md, "git/trailers").
+# commitTrailers setting (docs/reference/policy.md, "git/trailers").
 #
 # Why the body is set here: GitHub's squash runs no hook, and this repo's squash message is
 # COMMIT_MESSAGES, so a PR of several commits would give several trailer blocks, and git reads
@@ -16,10 +16,10 @@
 # its own trailers taken out, then one block: the lines of TRAILERS, then each commit's
 # Co-authored-by as its runtime wrote it (#7174), and each commit author but the PR's own, each
 # line once (a person who made a commit stays a co-author on GitHub's commit page, as in
-# GitHub's own squash message). Co-authored-by is the runtime's, not a key of the rule: a
-# TRAILERS line of it fails, as any key that is not the rule's.
+# GitHub's own squash message). Co-authored-by is the runtime's, not a key of the setting: a
+# TRAILERS line of it fails, as any key that is not the setting's.
 #
-# Each key must be a trailer of the rule (the commitTrailers.<key> names in
+# Each key must be a commit trailer (CommitTrailerKey in
 # Packages/Wire/schema/org.schema.json), or Refs, which Fixes writes with no PR: a key that is
 # not fails, so the keys cannot drift. `git log --format='%(trailers:key=Cost,valueonly)'`
 # then reads them on main.
@@ -45,8 +45,7 @@ pr=$1 trailers=$2
 [[ -r $trailers ]] || die "cannot read $trailers"
 
 # The keys: one a line.
-keys=$(jq -r '.. | .enum? // empty | .[] | select(type == "string" and startswith("commitTrailers."))
-	| ltrimstr("commitTrailers.")' "$schema" | sort -u)
+keys=$(jq -r '.definitions.CommitTrailerKey.enum // empty | .[]' "$schema" | sort -u)
 [[ -n $keys ]] || die "no commitTrailers keys in $schema"
 keys+=$'\nRefs'
 
@@ -69,7 +68,7 @@ while IFS= read -r line || [[ -n $line ]]; do
 	[[ $line =~ $trailer_re ]] || die "$trailers: not a trailer line: '$line'"
 	key=${BASH_REMATCH[1]}
 	grep -qxF -- "$key" <<<"$keys" ||
-		die "$trailers: '$key' is not a commit trailer of the rule (one of: $(tr '\n' ' ' <<<"$keys"))"
+		die "$trailers: '$key' is not a commit trailer (one of: $(tr '\n' ' ' <<<"$keys"))"
 	add "$line"
 done <"$trailers"
 

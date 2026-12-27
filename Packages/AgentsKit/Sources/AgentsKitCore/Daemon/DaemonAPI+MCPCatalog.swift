@@ -450,24 +450,18 @@ extension DaemonAPI {
         public var title: String?
         /// Its annotations do not say it only reads, or say it is destructive.
         public var writes: Bool
-        /// The level in force: the tightest of every layer, or the default.
+        /// The level in force: the folder's, else yours, else the default.
         public var level: ConnectorToolLevel
-        /// What the destination's layer sets for this tool itself.
+        /// What the destination sets for this tool itself.
         public var own: ConnectorToolLevel?
-        /// The tightest level of the layers above; a menu dims what is looser.
-        public var cap: ConnectorToolLevel?
-        /// For example "Your policy: at most Ask".
-        public var capLine: String?
         public var id: String { name }
         public init(name: String, title: String? = nil, writes: Bool, level: ConnectorToolLevel,
-                    own: ConnectorToolLevel? = nil, cap: ConnectorToolLevel? = nil, capLine: String? = nil) {
+                    own: ConnectorToolLevel? = nil) {
             self.name = name
             self.title = title
             self.writes = writes
             self.level = level
             self.own = own
-            self.cap = cap
-            self.capLine = capLine
         }
     }
 
@@ -475,19 +469,15 @@ extension DaemonAPI {
     public struct MCPToolsAnswer: Codable, Sendable, Hashable {
         public var name: String
         public var tools: [MCPToolRow]
-        /// The destination layer's switch for every tool that writes.
+        /// The destination's switch for every tool that writes.
         public var writes: ConnectorToolLevel?
-        public var writesCap: ConnectorToolLevel?
-        public var writesCapLine: String?
         /// Why there is no list of tools yet.
         public var problem: String?
-        public init(name: String, tools: [MCPToolRow], writes: ConnectorToolLevel? = nil, writesCap: ConnectorToolLevel? = nil,
-                    writesCapLine: String? = nil, problem: String? = nil) {
+        public init(name: String, tools: [MCPToolRow], writes: ConnectorToolLevel? = nil,
+                    problem: String? = nil) {
             self.name = name
             self.tools = tools
             self.writes = writes
-            self.writesCap = writesCap
-            self.writesCapLine = writesCapLine
             self.problem = problem
         }
     }

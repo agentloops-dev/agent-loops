@@ -20,9 +20,6 @@ struct MachineNamesTests {
     }
 
     @Test func theLinesThatNameMachinesStopAtThree() {
-        let behind = (1...5).map { DaemonAPI.PolicyBehindMachine(host: "h\($0)", name: "box-\($0)") }
-        #expect(PolicyLayersWords.behindLine(behind)
-            == "box-1, box-2, box-3 and 2 more do not follow your policy yet. Update them to the newest version.")
         #expect(WhereAgentsRun.line(others: ["a", "b", "c", "d"], providers: [])
             == "Agents run where this folder is. Your other machines: a, b, c and 1 more.")
     }

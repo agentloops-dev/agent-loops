@@ -50,7 +50,6 @@ struct AccountProfileTests {
         let gateway = list[0], work = list[1], later = list[2]  // index-ok: the three names are required just above
         #expect(gateway.reach == .other(["gateway": ["route": "acme", "kind": "baseURL"]]))
         #expect(work.reach == .signIn(folder: "/r/a"))
-        #expect(work.setBy?.rule == "runtimes.claude.reach")
         #expect(later.reach == .other(["teleport": [:]]))
         let kept = try JSONSerialization.jsonObject(with: JSONEncoder().encode(later)) as? [String: Any]
         #expect((kept?["reach"] as? [String: Any])?["teleport"] != nil)

@@ -80,17 +80,6 @@ func (d *Daemon) resolveSandbox(runtimeID string, override *wire.SandboxChoice, 
 			return wire.SandboxChoiceRuntime, &why
 		}
 	}
-	// The effective sandbox rule caps the person's choice (#998, #2957): on where the app
-	// can set it. The person's own default is kept as they wrote it.
-	if on, layer := d.effectiveSandboxOn(""); on && choice != wire.SandboxChoiceOn {
-		if onChoice, ok := requiredSandbox(runtimeID); ok {
-			why := sandboxRequiredWordsFor(layer)
-			if layer != nil && layer.Kind == "organisation" {
-				why = orgSetBy + " " + why
-			}
-			return onChoice, &why
-		}
-	}
 	return choice, nil
 }
 
@@ -198,11 +187,6 @@ func (d *Daemon) setSandbox(ctx context.Context, r wire.SetSandboxRequest) (wire
 	if a == nil {
 		return wire.Agent{}, &Error{Code: CodeNoSuchAgent, Message: "That agent is not here."}
 	}
-	if r.Choice != nil && *r.Choice == wire.SandboxChoiceOff {
-		if on, layer := d.effectiveSandboxOn(""); on {
-			return wire.Agent{}, policyRefusal("policy", "sandbox", sandboxRequiredWordsFor(layer), nil, *layer)
-		}
-	}
 	if r.Choice != nil && !slices.Contains(sandboxChoices(a.RuntimeID), *r.Choice) {
 		why := sandboxCatalog[a.RuntimeID].why
 		if why == "" {
@@ -257,7 +241,7 @@ func (d *Daemon) setSandboxDefaults(in wire.SandboxSettings) (wire.SandboxSettin
 	if err := d.writeSetting("sandbox.json", wire.SandboxSettings{Defaults: kept}); err != nil {
 		return wire.SandboxSettings{}, &Error{Code: wire.FailureCouldNotSave, Message: "sandbox.json: " + err.Error()}
 	}
-	st := d.sandboxState()
+	st := d.sandboxSettings()
 	Broadcast(d, wire.NotifySandboxChanged, st)
 	return st, nil
 }

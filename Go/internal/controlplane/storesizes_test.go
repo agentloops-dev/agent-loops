@@ -17,9 +17,6 @@ func TestStoreSizes(t *testing.T) {
 	memory := store.NewMemory()
 	p := startPlaneWith(t, memory, controllink.NewPrivateKey(), func(*Config) {})
 	ctx := context.Background()
-	if _, err := memory.Put(ctx, policyVersionsKey+"1.json", make([]byte, 10), store.Always); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := memory.Put(ctx, machineSetupTimes, make([]byte, 32<<10+1), store.Always); err != nil {
 		t.Fatal(err)
 	}
@@ -39,9 +36,6 @@ func TestStoreSizes(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := read().Stores
-	if m := got["control.policy-versions"]; m.Records == nil || *m.Records != 1 {
-		t.Errorf("policy versions: %+v", m)
-	}
 	if m := got["control.setup-times"]; m.Bytes == nil || *m.Bytes != 32<<10+1 {
 		t.Errorf("setup times: %+v", m)
 	}

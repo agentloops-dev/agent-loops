@@ -853,7 +853,7 @@
     "title": "Tell another session something"
   },
   {
-    "description": "Answer a permission card of a session you started with start_session (#5440), on the same card the person sees: they can answer it first, and when you answer, it closes on every client and the session's chat says you chose. You can allow only once, and only what your own permission mode would let you do without asking (a read, an edit, a command, by the mode's rank), never more than the policy allows; you can always deny. A step that is hard to undo is not yours to answer and stays with the person: a delete, a file outside that session's folder, a force push or a branch or tag deleted, a hard reset or clean, an rm, a publish (npm, cargo, docker push, a release, a new repository, gh api or curl that writes), or a payment. agent.asked_permission wakes you with the request's id in request and the tool in tool. The answer is in the record, by your name.",
+    "description": "Answer a permission card of a session you started with start_session (#5440), on the same card the person sees: they can answer it first, and when you answer, it closes on every client and the session's chat says you chose. You can allow only once, and only what your own permission mode would let you do without asking (a read, an edit, a command, by the mode's rank); you can always deny. A step that is hard to undo is not yours to answer and stays with the person: a delete, a file outside that session's folder, a force push or a branch or tag deleted, a hard reset or clean, an rm, a publish (npm, cargo, docker push, a release, a new repository, gh api or curl that writes), or a payment. agent.asked_permission wakes you with the request's id in request and the tool in tool. The answer is in the record, by your name.",
     "inputSchema": {
       "properties": {
         "answer": {
@@ -1575,7 +1575,7 @@
     "annotations": {
       "readOnlyHint": true
     },
-    "description": "The trailer lines for a commit by this session, by the commit trailers rule of this folder's policy (Managed-by, Runtime, Model, Session, Fixes, Epic, Requested-by, Approved-by, Cost, Tokens, Duration; each on or off by the policy, and one with no value is left out; a Co-authored-by is the runtime's own, never one of these). With pr, the lines for that pull request's squash message: Fixes in place of Refs, its approvers, and the totals of every session on it. Write the lines as they come, as the last paragraph of the message: for a squash, in the file you give gh pr merge --auto --squash --body-file. Never type a trailer by hand.",
+    "description": "The trailer lines for a commit by this session, by this folder's commit trailers setting (Managed-by, Runtime, Model, Session, Fixes, Epic, Requested-by, Approved-by, Cost, Tokens, Duration; each on or off by the setting, and one with no value is left out; a Co-authored-by is the runtime's own, never one of these). With pr, the lines for that pull request's squash message: Fixes in place of Refs, its approvers, and the totals of every session on it. Write the lines as they come, as the last paragraph of the message: for a squash, in the file you give gh pr merge --auto --squash --body-file. Never type a trailer by hand.",
     "inputSchema": {
       "type": "object",
       "properties": {

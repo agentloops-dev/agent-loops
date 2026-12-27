@@ -253,8 +253,8 @@ struct WireSchemaTests {
             "ControlAuth": Self.through(ControlAuth.Auth.self),
             "ControlOK": Self.through(ControlAuth.OK.self),
             "ChannelOpen": Self.through(ControlWire.ChannelOpen.self),
-            // A layer keeps its commitTrailers, a key this build does not know too (#6365).
-            "PolicyRules": Self.through(DaemonAPI.PolicyRules.self),
+            // Agent settings keep their commitTrailers, a key this build does not know too (#6365, #10659).
+            "AgentSettings": Self.through(DaemonAPI.AgentSettings.self),
             "AttentionNeed": Self.through(DaemonAPI.AttentionNeed.self),
             "RelayDelivery": Self.through(DaemonAPI.RelayDelivery.self),
             "DetectedServer": Self.through(DaemonAPI.DetectedServer.self),

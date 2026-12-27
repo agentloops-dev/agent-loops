@@ -135,21 +135,6 @@ func TestAPoolOverItsLargestCanEnd(t *testing.T) {
 	}
 }
 
-// #7203: a version of the policy at its largest with the kill switch is kept, and one over the
-// largest version is not.
-func TestAPolicyVersionHasALargestSize(t *testing.T) {
-	t.Parallel()
-	st := store.NewMemory()
-	p := startPlane(t, st, controllink.NewPrivateKey())
-	p.s.keepPolicyVersion(t.Context(), 1, []byte(strings.Repeat("x", mostPolicyBytes+8<<10)))
-	p.s.keepPolicyVersion(t.Context(), 2, []byte(strings.Repeat("x", 1<<20)))
-	listed, err := st.List(t.Context(), policyVersionsKey)
-	must(t, err)
-	if len(listed) != 1 || !strings.HasSuffix(listed[0].Key, "0000000001.json") {
-		t.Fatalf("%v", listed)
-	}
-}
-
 // #7203: a token's use and its revoke keep its record within the largest, and no revoke is refused.
 func TestATokensUseAndRevokeAreWithinTheLargestRecord(t *testing.T) {
 	t.Parallel()

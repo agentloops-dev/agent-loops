@@ -138,20 +138,15 @@ struct MoreSheet: View {
             let chosen = model.startChosen[option.id]
             Menu {
                 ForEach(option.options ?? [], id: \.id) { choice in
-                    if let mark = choice.setBy {
-                        // A mode or model the organisation refuses: shown, not chosen (#998).
-                        OrgPolicyMenuItem(name: choice.name, mark: mark)
-                    } else {
-                        Button {
-                            model.choose(choice.value, for: option.id)
-                        } label: {
-                            if choice.value == chosen {
-                                Label(choice.name, icon: "checkmark")
-                            } else {
-                                Text(choice.name)
-                            }
-                            if let description = choice.description { Text(description) }
+                    Button {
+                        model.choose(choice.value, for: option.id)
+                    } label: {
+                        if choice.value == chosen {
+                            Label(choice.name, icon: "checkmark")
+                        } else {
+                            Text(choice.name)
                         }
+                        if let description = choice.description { Text(description) }
                     }
                 }
             } label: {

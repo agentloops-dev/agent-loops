@@ -397,11 +397,6 @@ func (d *Daemon) launchOn(ctx context.Context, r *runtimeDef, dir string, accoun
 	if err := ctx.Err(); err != nil {
 		return acp.Launch{}, err
 	}
-	// Under "the org path only", nothing of the person's own way to the model reaches the
-	// runtime (#999, D9), also for a handshake on the own sign-in.
-	if account == nil && d.signInRefusedHere(r.ID) {
-		env = withoutRuntimeVariables(env)
-	}
 	// The repo's .agents/env, then the person's ~/.agents/env (#5259): after the login
 	// environment, before Agents' own, which come after and win. A name Agents sets is refused
 	// in both files, so this never sets what follows.
@@ -462,7 +457,7 @@ func (d *Daemon) withRuntimeOwnEnv(r *runtimeDef, dir string, account *wire.Acco
 		// the adapter sends as the session's plan: the plan strip and a first build's plan
 		// page read it. The person's own value, when set, is kept.
 		env = withClaudeTodoTools(env)
-		if account == nil && !d.signInRefusedHere(r.ID) && !hasVariable(env, "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN") {
+		if account == nil && !hasVariable(env, "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN") {
 			// A sign-in made here from a client (#3349).
 			if kv := d.storedClaudeSignIn(); kv != "" {
 				env = append(env, kv)

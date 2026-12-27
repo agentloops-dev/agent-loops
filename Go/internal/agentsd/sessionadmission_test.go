@@ -53,7 +53,7 @@ func TestAPersonsStartStartsAtCapacity(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
-	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
+	c.call(t, 2, "agentSettings/setFolder", map[string]any{"folder": "file://" + dir + "/", "settings": map[string]any{
 		"helpers": map[string]any{"mostNotArchived": 1},
 	}})
 	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
@@ -100,7 +100,7 @@ func TestProjectAdmissionWakesPendingStartAndKeepsItsID(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
-	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
+	c.call(t, 2, "agentSettings/setFolder", map[string]any{"folder": "file://" + dir + "/", "settings": map[string]any{
 		"helpers": map[string]any{"mostNotArchived": 2},
 	}})
 	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
@@ -142,7 +142,7 @@ func TestAQueuedStartHasAnEmptyTranscriptUntilItRuns(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
-	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
+	c.call(t, 2, "agentSettings/setFolder", map[string]any{"folder": "file://" + dir + "/", "settings": map[string]any{
 		"helpers": map[string]any{"mostNotArchived": 2},
 	}})
 	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
@@ -189,7 +189,7 @@ func TestOpeningAQueuedStartShowsItQueued(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
-	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
+	c.call(t, 2, "agentSettings/setFolder", map[string]any{"folder": "file://" + dir + "/", "settings": map[string]any{
 		"helpers": map[string]any{"mostNotArchived": 2},
 	}})
 	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
@@ -250,7 +250,7 @@ func TestArchivingAQueuedStartCancelsIt(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
-	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
+	c.call(t, 2, "agentSettings/setFolder", map[string]any{"folder": "file://" + dir + "/", "settings": map[string]any{
 		"helpers": map[string]any{"mostNotArchived": 8},
 	}})
 	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
@@ -363,7 +363,7 @@ func TestAWaitOnAQueuedStartWakesWhenItEnds(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
-	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
+	c.call(t, 2, "agentSettings/setFolder", map[string]any{"folder": "file://" + dir + "/", "settings": map[string]any{
 		"helpers": map[string]any{"mostNotArchived": 6},
 	}})
 	title := func(s string) *string { return &s }
@@ -521,7 +521,7 @@ func TestAHelperStartsWhileItsParentWorks(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
-	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
+	c.call(t, 2, "agentSettings/setFolder", map[string]any{"folder": "file://" + dir + "/", "settings": map[string]any{
 		"helpers": map[string]any{"mostRunning": 1, "mostNotArchived": 3},
 	}})
 	_, err := d.configureAdmission(dir, sessionadmission.Limits{})

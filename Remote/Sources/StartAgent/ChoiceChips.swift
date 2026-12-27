@@ -148,37 +148,28 @@ struct ChoiceChips: View {
                                        now: model.runtimeAllowances?.at ?? Date())
     }
 
-    /// Which of the runtime's accounts the session uses (#840), the organisation's included
-    /// (#999). One the organisation's policy refuses is shown, not chosen.
+    /// Which of the runtime's accounts the session uses (#840).
     private var accountChip: some View {
         let choices = model.startAccountChoices
         let chosen = choices?.account(for: model.startAccountID)
         let name = choices?.name(model.startAccountID) ?? AccountProfile.defaultName
         return Menu {
-            if let mark = choices?.ownSetBy {
-                OrgPolicyMenuItem(name: AccountProfile.defaultName, mark: mark)
-            } else {
-                Button {
-                    model.startAccountID = choices?.ownChoice
-                } label: {
-                    choiceLabel(AccountProfile.defaultName, chosen: chosen == nil)
-                    if let note = accountNote(nil, choices: choices) { Text(note) }
-                }
+            Button {
+                model.startAccountID = choices?.ownChoice
+            } label: {
+                choiceLabel(AccountProfile.defaultName, chosen: chosen == nil)
+                if let note = accountNote(nil, choices: choices) { Text(note) }
             }
             ForEach(choices?.accounts ?? []) { account in
-                if let mark = account.setBy {
-                    OrgPolicyMenuItem(name: account.name, mark: mark)
-                } else {
-                    Button {
-                        model.startAccountID = account.id
-                    } label: {
-                        choiceLabel(account.name, chosen: chosen?.id == account.id)
-                        Text(accountNote(account, choices: choices) ?? account.state)
-                    }
+                Button {
+                    model.startAccountID = account.id
+                } label: {
+                    choiceLabel(account.name, chosen: chosen?.id == account.id)
+                    Text(accountNote(account, choices: choices) ?? account.state)
                 }
             }
         } label: {
-            StartChip(title: name, locked: choices?.ownSetBy != nil)
+            StartChip(title: name)
         }
         .accessibilityLabel("Account, \(name)")
     }
@@ -245,23 +236,17 @@ struct ChoiceChips: View {
     private var sandboxChip: some View {
         if model.isAutoStart {
             let chosen = model.startSandbox ?? .runtime
-            // While the organisation requires the sandbox, only On is in force (#998, #2891).
-            let setBy = model.sandboxSettings.setBy
             Menu {
                 ForEach(SandboxChoice.allCases, id: \.self) { choice in
-                    if let setBy, choice != .on {
-                        OrgPolicyMenuItem(name: LevelWords.sandbox(choice), mark: setBy)
-                    } else {
-                        Button {
-                            model.chooseStartLevel(.sandbox, choice.rawValue)
-                        } label: {
-                            choiceLabel(LevelWords.sandbox(choice), chosen: chosen == choice)
-                            Text(LevelWords.meaning(sandbox: choice))
-                        }
+                    Button {
+                        model.chooseStartLevel(.sandbox, choice.rawValue)
+                    } label: {
+                        choiceLabel(LevelWords.sandbox(choice), chosen: chosen == choice)
+                        Text(LevelWords.meaning(sandbox: choice))
                     }
                 }
             } label: {
-                StartChip(title: LevelWords.sandbox(chosen), locked: setBy != nil)
+                StartChip(title: LevelWords.sandbox(chosen))
             }
             .accessibilityLabel("\(LevelWords.sandboxField), \(LevelWords.sandbox(chosen))")
         } else if let runtimeID = model.startRuntimeID {
@@ -269,44 +254,35 @@ struct ChoiceChips: View {
             let runtimeDefault = model.sandboxSettings.choice(for: runtimeID)
             let title = SandboxWords.override(model.startSandbox, runtimeDefault: runtimeDefault)
             if choices.isEmpty {
-                // Its fixed value, in the shared words (#2658): said, not offered. With no
-                // sandbox the app can vouch for, the organisation's rule refuses it (#998),
-                // which the line over the card says.
+                // Its fixed value, in the shared words (#2658): said, not offered.
                 let none = SandboxCatalog.state(runtimeID: runtimeID, choice: .runtime) == SandboxState.none
                 let fixed = LevelWords.sandbox(none ? .off : .runtime)
-                StartChip(title: fixed, chevron: false, locked: model.sandboxSettings.setBy != nil)
+                StartChip(title: fixed, chevron: false)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(LevelWords.sandboxField), \(fixed)")
                     .accessibilityHint(SandboxCatalog.entry(for: runtimeID)?.why ?? "")
             } else {
-                // While the organisation requires the sandbox, only On is in force (#998).
-                let setBy = model.sandboxSettings.setBy
                 Menu {
                     ForEach(choices, id: \.self) { choice in
-                        if let setBy, choice != .on {
-                            OrgPolicyMenuItem(name: choice == .off ? SandboxWords.startWithout
-                                                  : SandboxWords.choice(choice), mark: setBy)
-                        } else {
-                            Button {
-                                // The value Settings gives, chosen again, follows Settings still.
-                                model.startSandbox = model.startSandbox == nil && choice == runtimeDefault ? nil : choice
-                                // Codex's sandbox is its mode (FR-005a).
-                                if runtimeID == RuntimeCatalog.codex.id, choice == .off {
-                                    model.choose("agent-full-access", for: "mode")
-                                }
-                            } label: {
-                                choiceLabel(SandboxWords.choice(choice),
-                                            chosen: (model.startSandbox ?? runtimeDefault) == choice)
-                                if model.startSandbox == nil, choice == runtimeDefault {
-                                    Text(LevelWords.followsSettings)
-                                }
-                                Text(SandboxWords.explanation(choice, runtimeID: runtimeID,
-                                                              name: model.startRuntime?.runtime.name ?? runtimeID))
+                        Button {
+                            // The value Settings gives, chosen again, follows Settings still.
+                            model.startSandbox = model.startSandbox == nil && choice == runtimeDefault ? nil : choice
+                            // Codex's sandbox is its mode (FR-005a).
+                            if runtimeID == RuntimeCatalog.codex.id, choice == .off {
+                                model.choose("agent-full-access", for: "mode")
                             }
+                        } label: {
+                            choiceLabel(SandboxWords.choice(choice),
+                                        chosen: (model.startSandbox ?? runtimeDefault) == choice)
+                            if model.startSandbox == nil, choice == runtimeDefault {
+                                Text(LevelWords.followsSettings)
+                            }
+                            Text(SandboxWords.explanation(choice, runtimeID: runtimeID,
+                                                          name: model.startRuntime?.runtime.name ?? runtimeID))
                         }
                     }
                 } label: {
-                    StartChip(title: title, locked: setBy != nil)
+                    StartChip(title: title)
                 }
                 .accessibilityLabel("Sandbox, \(title)")
             }

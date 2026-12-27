@@ -17,7 +17,7 @@ func (d *Daemon) promptUnarchiving(r *wire.PromptRequest) error {
 	if a == nil || a.State != wire.AgentStateArchived || d.sentAlready(r.SendID) {
 		return d.prompt(r)
 	}
-	for _, refusal := range []func(*wire.Agent) error{d.refuseToRun, d.movingRefusal, d.promptRefusal} {
+	for _, refusal := range []func(*wire.Agent) error{d.refuseToRun, d.movingRefusal, func(a *wire.Agent) error { return d.workRefusal(folderPath(a)) }} {
 		if err := refusal(a); err != nil {
 			return err
 		}

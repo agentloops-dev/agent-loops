@@ -10,12 +10,10 @@ public struct AccountChoices: Sendable {
     public let runtimeID: String
     /// The runtime's accounts: the ones added, then the organisation's.
     public let accounts: [AccountProfile]
-    public let policy: DaemonAPI.OrgPolicy?
 
-    public init(runtimeID: String, profiles: [AccountProfile], policy: DaemonAPI.OrgPolicy? = nil) {
+    public init(runtimeID: String, profiles: [AccountProfile]) {
         self.runtimeID = runtimeID
         self.accounts = profiles.on(runtimeID)
-        self.policy = policy
     }
 
     /// Whether the picker shows: the runtime has an account beside its own sign-in, an org
@@ -48,21 +46,14 @@ public struct AccountChoices: Sendable {
         return accounts.contains { $0.id == chosen } ? chosen : nil
     }
 
-    /// The organisation's mark on the runtime's own sign-in, when its policy refuses it
-    /// (`runtimes.<id>.reach` without `signIn`, spec FR-024).
-    public var ownSetBy: DaemonAPI.PolicySetBy? {
-        guard let reach = policy?.runtimes?[runtimeID]?.reach, !reach.contains("signIn") else { return nil }
-        return DaemonAPI.PolicySetBy(rule: "runtimes.\(runtimeID).reach", words: OrgAccountWords.signInRefused(runtime: runtimeID))
-    }
-
     /// Why a session on `accountID` (nil: the runtime's own sign-in) can no longer reach the
-    /// model, for the strip over its chat with **Continue in New** (#999): its account is gone,
-    /// or the organisation's policy refuses it now. Nil when it can, or when the
+    /// model, for the strip over its chat with **Continue in New** (#999): its org route's account is
+    /// gone. Nil when it can, or when the
     /// accounts have not been read yet (`loaded`), so nothing is said on a guess.
     public func moveReason(accountID: String?, loaded: Bool) -> String? {
         guard loaded else { return nil }
-        guard let accountID else { return ownSetBy?.words }
-        if let account = accounts.first(where: { $0.id == accountID }) { return account.setBy?.words }
+        guard let accountID else { return nil }
+        if accounts.contains(where: { $0.id == accountID }) { return nil }
         // An org route's account (#10658) is gone for good.
         return accountID.hasPrefix("org:") ? OrgAccountWords.routeRemoved : nil
     }
@@ -81,11 +72,11 @@ public struct AccountChoices: Sendable {
             return row.unusable == nil && !row.state.isOut
         }
         var out: [ContinueChoice] = []
-        if current != nil, ownSetBy == nil, usable(allowances.row(runtimeID, account: nil)) {
+        if current != nil, usable(allowances.row(runtimeID, account: nil)) {
             out.append(ContinueChoice(accountID: AccountProfile.ownSignInID,
                                       title: AccountWords.continueTitle(runtimeID, account: AccountProfile.defaultName)))
         }
-        for account in accounts where account.id != current && account.setBy == nil
+        for account in accounts where account.id != current
             && account.signedIn && usable(allowances.row(runtimeID, account: account.id)) {
             out.append(ContinueChoice(accountID: account.id, title: AccountWords.continueTitle(runtimeID, account: account.name)))
         }

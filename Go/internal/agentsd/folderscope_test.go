@@ -53,7 +53,7 @@ func TestFolderMethodsCheckTheirProject(t *testing.T) {
 		method string
 		params map[string]any
 	}{
-		{"policy/folder", map[string]any{"folder": url}},
+		{"agentSettings/get", map[string]any{"folder": url}},
 		{"skills/list", map[string]any{"destination": map[string]any{"kind": "folder", "folder": one}}},
 		{"options/remembered", map[string]any{"runtimeID": "claude-code", "cwd": url}},
 	} {
@@ -87,7 +87,7 @@ func TestFolderMethodsCheckTheirProject(t *testing.T) {
 	}
 	// A folder that is not there is its handler's to say.
 	gone := store.FolderURL(filepath.Join(t.TempDir(), "gone"))
-	if code := ask("policy/folder", map[string]any{"folder": gone, "project": "p-two"}); code == wire.FailureNotInProject {
+	if code := ask("agentSettings/get", map[string]any{"folder": gone, "project": "p-two"}); code == wire.FailureNotInProject {
 		t.Error("a folder that is not there: notInProject")
 	}
 	// folders/setProject names the project the folder joins, not one it must be in.

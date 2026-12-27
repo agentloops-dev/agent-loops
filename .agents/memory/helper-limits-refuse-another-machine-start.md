@@ -1,6 +1,6 @@
 ---
 name: helper-limits-refuse-another-machine-start
-description: "start_session refuses a lane at the project's total and running limits (5 of 5, 3 of 3), across every machine; the policy's ceiling is not the limit that applies"
+description: "start_session refuses a lane at the project's total (N of M), across every machine; read the refusal's own numbers"
 metadata:
   type: project
 ---
@@ -12,9 +12,10 @@ started by sessions running" (one folder showed "8 of 5" and "7 of 3", another
 machine-61 and in the folder.
 
 **Why:** a project's limit is one total across all its folders and machines
-(#8321), so starting on another machine finds no room. `.agents/policy.json`'s
-`mostNotArchived: 40` and `mostRunning: 10` are a ceiling over the layers, not
-the limit the folder applies, so neither number tells a lead what is free.
+(#8321), so starting on another machine finds no room. Since #10659 the
+folder's `helpers.mostNotArchived` in `.agents/folder.json` (40 here) is the
+total that applies, but the project's admission is shared by every folder and
+machine, so that number alone does not tell a lead what is free.
 
 **How to apply:** read the refusal's own "N of M" and the sessions it names.
 Archive one of your lanes with `archive_session` once its work is merged or

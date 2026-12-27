@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/hostsetup"
-	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -58,10 +57,9 @@ func (d *Daemon) setAutoSettings(in wire.AutoSettings) (wire.AutoSettings, error
 	return st, nil
 }
 
-// normalAuto is Auto's settings as auto.json keeps them: no setBy, each runtime once, and
+// normalAuto is Auto's settings as auto.json keeps them: each runtime once, and
 // only the cells a field has.
 func normalAuto(in wire.AutoSettings) wire.AutoSettings { //nolint:gocritic // hugeParam: the body changes its own copy
-	in.SetBy = nil
 	seen := map[string]bool{}
 	order := []string{}
 	for _, id := range in.Order {
@@ -117,32 +115,9 @@ func (d *Daemon) autoLevels(l *wire.Levels) wire.Levels {
 	}
 	if out.Permission == nil {
 		p := wire.PermissionLevelApproveForMe
-		if v, _, ok := d.effectivePermissionMode(); ok {
-			p = v
-		}
 		out.Permission = &p
 	}
 	return out
-}
-
-// permissionLevelCeiling caps or refuses levels.Permission against the effective
-// permissionMode rule (#2957, FR-008): a person's own choice looser than the ceiling is
-// refused; an agent's, a helper's or a workflow's own falls to the ceiling, with a note for
-// the new agent's chat. levels is changed in place when it falls.
-func (d *Daemon) permissionLevelCeiling(levels *wire.Levels, by startedBy) (note string, err error) {
-	if levels.Permission == nil {
-		return "", nil
-	}
-	ceiling, layer, ok := d.effectivePermissionMode()
-	if !ok || policylayers.PermissionModeOrder(*levels.Permission) >= policylayers.PermissionModeOrder(ceiling) {
-		return "", nil
-	}
-	if by.owner == wire.SessionLabelOwnerPerson && by.agent == nil {
-		return "", policyRefusal("policy", "permissionMode", "Your policy allows at most "+permissionWord(ceiling)+".", nil, *layer)
-	}
-	asked := permissionWord(*levels.Permission)
-	levels.Permission = &ceiling
-	return "It asked for " + asked + ". " + layer.Name + " allows at most " + permissionWord(ceiling) + ". It runs within that.", nil
 }
 
 // levelCells is the cells a start's levels and sandbox ask for on one runtime.
@@ -284,10 +259,8 @@ func (d *Daemon) refusesNeeds(id string, needs wire.ACPPromptCapabilities) strin
 func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs wire.ACPPromptCapabilities, cwd wire.URL, settings wire.AutoSettings, smoke bool, draw func(int64) int64) (string, wire.NativeSetting, []wire.AutoSkip) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	weighted := settings.SelectionMode != nil && *settings.SelectionMode == wire.AutoSelectionModeWeighted
 	order := settings.Order
-	var policy *wire.OrgPolicy
 	if weighted {
 		order = nil
-		policy = d.orgPolicy()
 	}
 	skipped := []wire.AutoSkip{}
 	var ready, limited []autoCandidate
@@ -297,7 +270,7 @@ func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs w
 		if configured, ok := settings.Weights[id]; weighted && ok {
 			weight = configured
 		}
-		if why := d.autoRuntimeRefusal(id, weight, settings.Excluded, weighted, policy, needs); why != "" {
+		if why := d.autoRuntimeRefusal(id, weight, settings.Excluded, needs); why != "" {
 			skip(id, why)
 			continue
 		}
@@ -307,19 +280,13 @@ func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs w
 			skip(id, why)
 			continue
 		}
-		// The effective sandbox rule (#998, #2957): a runtime that cannot turn its own on
-		// is not used.
-		if _, ok := requiredSandbox(id); !ok && d.sandboxRequired() {
-			skip(id, "no sandbox, which your policy requires")
-			continue
-		}
 		allowance, _ := d.credentialState(id)
 		if isOutState(&allowance) {
 			skip(id, "out")
 			continue
 		}
 		native := nativeOf(cells)
-		if why := d.autoNativeRefusal(rt, cwd, smoke, weighted, policy, &native); why != "" {
+		if why := d.autoNativeRefusal(rt, cwd, smoke, &native); why != "" {
 			skip(id, why)
 			continue
 		}
@@ -349,7 +316,7 @@ func (d *Daemon) pickRuntime(l wire.Levels, sandbox *wire.SandboxChoice, needs w
 }
 
 // autoRuntimeRefusal checks the eligibility rules that do not need a runtime's mappings.
-func (d *Daemon) autoRuntimeRefusal(id string, weight int64, excluded []string, weighted bool, policy *wire.OrgPolicy, needs wire.ACPPromptCapabilities) string {
+func (d *Daemon) autoRuntimeRefusal(id string, weight int64, excluded []string, needs wire.ACPPromptCapabilities) string {
 	if slices.Contains(excluded, id) {
 		return "left out"
 	}
@@ -364,22 +331,12 @@ func (d *Daemon) autoRuntimeRefusal(id string, weight int64, excluded []string, 
 			return "not signed in"
 		}
 	}
-	if (weighted && d.runtimeRefusal(policy, id) != nil) || d.accountRefusal(id, d.defaultAccount(id)) != nil {
-		return "not allowed"
-	}
 	return d.refusesNeeds(id, needs)
 }
 
-// autoNativeRefusal applies the setup smoke model before checking the candidate's model.
-func (d *Daemon) autoNativeRefusal(rt *runtimeDef, cwd wire.URL, smoke, weighted bool, policy *wire.OrgPolicy, native *wire.NativeSetting) string {
-	if why := d.setSmokeModel(rt, cwd, smoke, native); why != "" {
-		return why
-	}
-	if weighted && hasModelRule(policy, rt.ID) &&
-		d.modelRefusal(policy, rt.ID, stringValue(native.Options["model"]), d.runtimeOffers(rt.ID)) != nil {
-		return "model not allowed"
-	}
-	return ""
+// autoNativeRefusal applies the setup smoke model.
+func (d *Daemon) autoNativeRefusal(rt *runtimeDef, cwd wire.URL, smoke bool, native *wire.NativeSetting) string {
+	return d.setSmokeModel(rt, cwd, smoke, native)
 }
 
 type autoCandidate struct {
@@ -652,15 +609,6 @@ func (d *Daemon) setLevels(ctx context.Context, r wire.SetLevelsRequest) (wire.A
 	if a == nil {
 		return wire.Agent{}, &Error{Code: CodeNoSuchAgent, Message: "That agent is not here."}
 	}
-	// The effective permissionMode rule (#2957, FR-008): a direct choice looser than the
-	// ceiling is refused, as this call always is the person's or an agent's own, not a
-	// helper or workflow's start that could fall to it instead (resolveLevels).
-	if r.Levels.Permission != nil {
-		if ceiling, layer, ok := d.effectivePermissionMode(); ok &&
-			policylayers.PermissionModeOrder(*r.Levels.Permission) < policylayers.PermissionModeOrder(ceiling) {
-			return wire.Agent{}, policyRefusal("policy", "permissionMode", "Your policy allows at most "+permissionWord(ceiling)+".", nil, *layer)
-		}
-	}
 	settings := d.autoSettings()
 	offers := a.AdvertisedOptions
 	if len(offers) == 0 {
@@ -677,11 +625,6 @@ func (d *Daemon) setLevels(ctx context.Context, r wire.SetLevelsRequest) (wire.A
 	if r.Levels.PermissionRequests != nil && clientAnswered[a.RuntimeID] {
 		c := *r.Levels.PermissionRequests
 		client = &c
-	}
-	if client != nil && *client == wire.ClientPermissionModeAlwaysApprove {
-		if err := d.alwaysApproveRefusal(); err != nil {
-			return wire.Agent{}, err
-		}
 	}
 	for _, k := range slices.Sorted(maps.Keys(n.Options)) {
 		if _, err := d.setOption(ctx, wire.SetOptionRequest{AgentID: a.ID, OptionID: k, Value: n.Options[k]}); err != nil {
@@ -715,11 +658,6 @@ func (d *Daemon) setClientPermission(r wire.SetClientPermissionRequest) (wire.Ag
 	}
 	if !clientAnswered[a.RuntimeID] {
 		return wire.Agent{}, Invalid("%s asks by its permission mode; the app does not answer its requests.", runtimeName(a.RuntimeID))
-	}
-	if r.Mode != nil && clientPermissionMode(string(*r.Mode)) == wire.ClientPermissionModeAlwaysApprove {
-		if err := d.alwaysApproveRefusal(); err != nil {
-			return wire.Agent{}, err
-		}
 	}
 	d.change(a.ID, func(a *wire.Agent) {
 		if r.Mode == nil {
@@ -814,13 +752,7 @@ func (d *Daemon) resolveLevels(r *wire.StartRequest, by startedBy) (pick *wire.A
 		askOnly = levels.PermissionRequests != nil && *levels.PermissionRequests == wire.ClientPermissionModeDefault
 		levels.PermissionRequests = nil
 	}
-	note, err = d.permissionLevelCeiling(&levels, by)
-	if err != nil {
-		return nil, nil, "", err
-	}
 	if !auto {
-		// The ceiling can lower what was asked for: keep the effective levels on the request,
-		// so the new agent starts at the level it will run with (#6822).
 		r.Levels = &levels
 	}
 	if auto {

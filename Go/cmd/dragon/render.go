@@ -136,8 +136,6 @@ func (t *transcript) entry(e *wire.TranscriptEntry) []string {
 			ro = roleFailure
 		}
 		return append(t.end(), indent+t.st.paint(ro, line))
-	case k.PolicyStopped != nil:
-		return append(t.end(), indent+t.st.paint(roleFailure, "! The session's policy stopped it."))
 	}
 	return nil
 }

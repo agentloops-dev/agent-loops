@@ -2,18 +2,15 @@ package controlplane
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
-	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -441,8 +438,10 @@ func (s *Service) runGroupInstall(ctx context.Context, group records.MachineGrou
 		if name == "" {
 			name = member
 		}
-		err = s.groupInstaller.InstallGroupMember(ctx, group.Owner, group.Provider, start.destination, name, text,
-			!s.sessionsRunIn(ctx, group.Environment))
+		// A member of an environment that runs no sessions gets the host only, with no
+		// runtime (#8086): sessions run in development and test only (#10659).
+		hostOnly := group.Environment != wire.MachineEnvironmentDevelopment && group.Environment != wire.MachineEnvironmentTest
+		err = s.groupInstaller.InstallGroupMember(ctx, group.Owner, group.Provider, start.destination, name, text, hostOnly)
 	}
 	s.groupRuns.mu.Lock()
 	run := s.groupRuns.run(group.ID, member)
@@ -455,27 +454,6 @@ func (s *Service) runGroupInstall(ctx context.Context, group records.MachineGrou
 		return
 	}
 	s.keepGroupInstall(ctx, group.ID, &start, memberInstallInstalled, "")
-}
-
-// sessionsRunIn says whether the organisation's sessionEnvironments lets sessions run in
-// environment (#7968). It is the ceiling of every machine's own layers, so a member of an
-// environment it leaves out gets the host only, with no runtime (#8086). A policy that
-// cannot be read gives the whole install, as before.
-func (s *Service) sessionsRunIn(ctx context.Context, environment wire.MachineEnvironment) bool {
-	kept, err := s.readPolicy(ctx)
-	if err != nil {
-		s.log("machine groups: the policy could not be read, so the install has runtimes: " + err.Error())
-		return true
-	}
-	var rules wire.PolicyRules
-	if kept.policy != nil {
-		rules.SessionEnvironments = kept.policy.SessionEnvironments
-	}
-	var allowed []wire.MachineEnvironment
-	if err := json.Unmarshal(policylayers.SessionEnvironments([]policylayers.Layer{{Rules: rules}}).Value, &allowed); err != nil {
-		return true
-	}
-	return slices.Contains(allowed, environment)
 }
 
 // keepGroupInstall keeps a member's install state for the next batch (#8126), while the
