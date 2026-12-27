@@ -2,9 +2,6 @@ package storesizes
 
 import (
 	"context"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -13,21 +10,6 @@ import (
 )
 
 var now = time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
-
-func write(t *testing.T, path string, size int) {
-	t.Helper()
-	put(t, path, strings.Repeat("x", size))
-}
-
-func put(t *testing.T, path, text string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
 
 func one(t *testing.T, r *Row, m Measure, at time.Time) wire.StoreSize {
 	t.Helper()
@@ -67,48 +49,45 @@ func TestTheCatalogueIsWhole(t *testing.T) {
 	}
 }
 
+// measure is a measurement at now of bytes and records; a negative one is not known.
+func measure(bytes, records int64) Measure {
+	m := Measure{At: wire.DateOf(now)}
+	if bytes >= 0 {
+		m.Bytes = &bytes
+	}
+	if records >= 0 {
+		m.Records = &records
+	}
+	return m
+}
+
 // A store at its limit is not over; one past it is, by bytes or by records, and its percent
 // is of the limit.
 func TestAtAndOverALimit(t *testing.T) {
-	dir := t.TempDir()
 	row := Row{ID: "machine.x", Owner: wire.StoreOwnerMachine, Scope: "machine", Kind: "blob", MaxBytes: 100, MaxRecords: 2,
 		AtLimit: wire.StoreAtLimitRefuse, At: &Place{Base: "root", Files: []string{"x/*"}, Count: "files"}}
-	write(t, filepath.Join(dir, "x", "a"), 60)
-	write(t, filepath.Join(dir, "x", "b"), 40)
-	m := row.Files([]string{dir}, Measure{}, now)
-	s := one(t, &row, m, now)
+	s := one(t, &row, measure(100, 2), now)
 	if s.State != wire.StoreSizeStateCurrent || *s.Bytes != 100 || *s.Records != 2 || *s.PercentBytes != 100 || *s.PercentRecords != 100 ||
 		*s.AverageRecordBytes != 50 || *s.MeasuredAt != wire.DateOf(now) {
 		t.Errorf("at its limits: %+v", s)
 	}
-	write(t, filepath.Join(dir, "x", "b"), 41)
-	if s := one(t, &row, row.Files([]string{dir}, m, now), now); s.State != wire.StoreSizeStateOver || *s.PercentBytes <= 100 {
+	if s := one(t, &row, measure(101, 2), now); s.State != wire.StoreSizeStateOver || *s.PercentBytes <= 100 {
 		t.Errorf("a byte over: %+v", s)
 	} else if s.AtLimit == nil || *s.AtLimit != wire.StoreAtLimitRefuse {
 		t.Errorf("what happens over its limit: %v", s.AtLimit)
 	}
-	write(t, filepath.Join(dir, "x", "b"), 1)
-	write(t, filepath.Join(dir, "x", "c"), 1)
-	if s := one(t, &row, row.Files([]string{dir}, m, now), now); s.State != wire.StoreSizeStateOver || *s.PercentRecords != 150 {
+	if s := one(t, &row, measure(62, 3), now); s.State != wire.StoreSizeStateOver || *s.PercentRecords != 150 {
 		t.Errorf("a record over: %+v", s)
 	}
 }
 
 func TestStaleAndUnavailable(t *testing.T) {
-	dir := t.TempDir()
 	row := Row{ID: "machine.x", Owner: wire.StoreOwnerMachine, MaxRecords: 2, At: &Place{Files: []string{"x"}, Count: "items"}}
-	put(t, filepath.Join(dir, "x"), `{"a":1}`)
-	m := row.Files([]string{dir}, Measure{}, now)
-	if s := one(t, &row, m, now.Add(2*time.Hour+time.Minute)); s.State != wire.StoreSizeStateStale || *s.Records != 1 {
+	if s := one(t, &row, measure(7, 1), now.Add(2*time.Hour+time.Minute)); s.State != wire.StoreSizeStateStale || *s.Records != 1 {
 		t.Errorf("an old measurement: %+v", s)
 	}
-	for name, m := range map[string]Measure{
-		"no place": row.Files(nil, Measure{}, now),
-		"failed":   Unmeasured(now, "The store could not be listed."),
-	} {
-		if s := one(t, &row, m, now); s.State != wire.StoreSizeStateUnavailable || s.Why == nil || s.Bytes != nil || s.MeasuredAt != nil {
-			t.Errorf("%s: %+v", name, s)
-		}
+	if s := one(t, &row, Unmeasured(now, "The store could not be listed."), now); s.State != wire.StoreSizeStateUnavailable || s.Why == nil || s.Bytes != nil || s.MeasuredAt != nil {
+		t.Errorf("failed: %+v", s)
 	}
 	page, err := Page([]Row{row, {ID: "client.x", Owner: wire.StoreOwnerClient, MaxBytes: 1}}, nil, wire.StoreSizesQuery{}, now, time.Hour)
 	if err != nil {
@@ -119,63 +98,9 @@ func TestStaleAndUnavailable(t *testing.T) {
 			t.Errorf("not measured: %+v", s)
 		}
 	}
-	// A file that does not decode has bytes, and its record limit cannot be compared.
-	put(t, filepath.Join(dir, "x"), `nonsense`)
-	if s := one(t, &row, row.Files([]string{dir}, m, now), now); s.State != wire.StoreSizeStateUnavailable || s.Records != nil || *s.Bytes != 8 {
-		t.Errorf("not JSON: %+v", s)
-	}
-	// A store that is not there yet is empty, not unavailable.
-	if s := one(t, &row, row.Files([]string{t.TempDir()}, m, now), now); s.State != wire.StoreSizeStateCurrent || *s.Bytes != 0 || *s.Records != 0 {
-		t.Errorf("no file: %+v", s)
-	}
-}
-
-// A limit for each part is compared with the largest part, and the whole is what is measured.
-func TestALimitForEachPart(t *testing.T) {
-	dir := t.TempDir()
-	write(t, filepath.Join(dir, "agents", "A", "transcript.jsonl"), 90)
-	write(t, filepath.Join(dir, "agents", "B", "transcript.jsonl"), 80)
-	row := Row{ID: "x", MaxBytes: 100, LimitPer: "session", At: &Place{Files: []string{"agents/*/transcript.jsonl"}, Part: "file"}}
-	s := one(t, &row, row.Files([]string{dir}, Measure{}, now), now)
-	if s.State != wire.StoreSizeStateCurrent || *s.Bytes != 170 || *s.PercentBytes != 90 || s.Records != nil || *s.LimitPer != "session" {
-		t.Errorf("%+v", s)
-	}
-	put(t, filepath.Join(dir, "f.json"), `{"v":1,"a":{"x":1,"y":2},"b":{"z":1},"gone":{"q":1}}`)
-	fields := Row{ID: "x", MaxRecords: 1, LimitPer: "answer", At: &Place{Files: []string{"f.json"}, Count: "fields:a,b,c"}}
-	if s := one(t, &fields, fields.Files([]string{dir}, Measure{}, now), now); s.State != wire.StoreSizeStateOver || *s.Records != 3 || *s.PercentRecords != 200 {
-		t.Errorf("%+v", s)
-	}
-}
-
-// The entries of a file that did not change are not counted again, a link is not followed, and
-// a folder's own name is no glob.
-func TestFilesReadsNoMoreThanItNeeds(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "a[b]")
-	put(t, filepath.Join(dir, "x.json"), `[1,2]`)
-	row := Row{ID: "x", MaxRecords: 9, At: &Place{Files: []string{"x.json"}, Count: "items"}}
-	m := row.Files([]string{dir}, Measure{}, now)
-	if m.Records == nil || *m.Records != 2 {
-		t.Fatalf("%+v", m)
-	}
-	seven := int64(7)
-	m.Records = &seven
-	if again := row.Files([]string{dir}, m, now); *again.Records != 7 {
-		t.Errorf("read again: %+v", again)
-	}
-	put(t, filepath.Join(dir, "x.json"), `[1,2,3]`)
-	if again := row.Files([]string{dir}, m, now); *again.Records != 3 {
-		t.Errorf("a changed file: %+v", again)
-	}
-	write(t, filepath.Join(dir, "big"), 500)
-	if err := os.MkdirAll(filepath.Join(dir, "box"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(filepath.Join(dir, "big"), filepath.Join(dir, "box", "link")); err != nil {
-		t.Fatal(err)
-	}
-	box := Row{ID: "x", MaxBytes: 9, At: &Place{Files: []string{"box"}, Count: "files"}}
-	if m := box.Files([]string{dir}, Measure{}, now); *m.Bytes != 0 || *m.Records != 0 {
-		t.Errorf("a link was followed: %+v", m)
+	// A measurement with bytes and no count: its record limit cannot be compared.
+	if s := one(t, &row, measure(8, -1), now); s.State != wire.StoreSizeStateUnavailable || s.Records != nil || *s.Bytes != 8 {
+		t.Errorf("no count: %+v", s)
 	}
 }
 

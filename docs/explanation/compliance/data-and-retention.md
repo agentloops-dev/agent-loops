@@ -72,7 +72,6 @@ Mac.
 | `default-accounts.json`, in the settings folder | key-value | The default account of each runtime | 100 of 1 KiB; one more, or a larger one, is refused. No age: a person's choice (#7245) | On write |
 | `ci-timings/<forge>/<path>/<day>.jsonl` | time series | CI runs, their jobs and steps | 90 days, 20,000 runs a repository; a pull request run's steps 14 days | On the sweep |
 | `repo-aliases.json` | key-value | Repository renames | 1,000 renames of 2 KiB each, for 90 days; the oldest goes first. The daily check learns again a rename that a folder or the lineage still names (#6716) | Hourly, and on write: age and count |
-| `store-sizes.json` | key-value | The last measurement of each declared store of this machine: its bytes and its count, never a path or what is stored (#6906) | 200 stores of 4 KiB, for 90 days; each measurement replaces the last | Hourly |
 
 ### Workflows, assessments, approvals and devices
 

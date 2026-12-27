@@ -189,10 +189,10 @@ func over(n *int64, limit int64) bool { return n != nil && limit > 0 && *n > lim
 
 // tally adds up a measurement: the whole, and its parts.
 type tally struct {
-	bytes, records             int64
-	partBytes                  map[string]int64
-	partRecords                map[string]int64
-	bytesUnknown, countUnknown bool
+	bytes, records int64
+	partBytes      map[string]int64
+	partRecords    map[string]int64
+	bytesUnknown   bool
 }
 
 func newTally() *tally {
@@ -215,7 +215,7 @@ func (t *tally) measure(now time.Time, count, parts bool) Measure {
 			m.LargestBytes = largest(t.partBytes)
 		}
 	}
-	if count && !t.countUnknown {
+	if count {
 		m.Records = &t.records
 		if parts {
 			m.LargestRecords = largest(t.partRecords)
@@ -234,12 +234,3 @@ func largest(parts map[string]int64) *int64 {
 
 // Unmeasured is a measurement that failed at now, with the words for a person.
 func Unmeasured(now time.Time, why string) Measure { return Measure{At: wire.DateOf(now), Why: why} }
-
-// Parts is a measurement of a store from each part's bytes, at now.
-func Parts(now time.Time, bytes []int64) Measure {
-	var total, most int64
-	for _, n := range bytes {
-		total, most = total+n, max(most, n)
-	}
-	return Measure{At: wire.DateOf(now), Bytes: &total, LargestBytes: &most}
-}

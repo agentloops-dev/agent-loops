@@ -1203,7 +1203,7 @@ Go/internal/controlplane/store/folder.go: G122: Filesystem operation in filepath
 Go/internal/controlplane/storecopy.go: ST1005: error strings should not end with punctuation or newlines (staticcheck)
 Go/internal/controlplane/storecopy.go: ST1005: error strings should not end with punctuation or newlines (staticcheck)
 Go/internal/controlplane/storeopen.go: error is not nil (line 70) but it returns nil (nilerr)
-Go/internal/controlplane/storesizes.go: error is not nil (line 141) but it returns nil (nilerr)
+Go/internal/controlplane/storesizes.go: error is not nil (line 131) but it returns nil (nilerr)
 Go/internal/controlplane/suspended_test.go: G101: Potential hardcoded credentials (gosec)
 Go/internal/controlplane/sweep.go: error is not nil (line 379) but it returns nil (nilerr)
 Go/internal/controlplane/sweep.go: error is not nil (line 433) but it returns nil (nilerr)
