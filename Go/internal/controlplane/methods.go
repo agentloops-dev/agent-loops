@@ -188,7 +188,6 @@ var own = methodSet(
 	"lineage/walkAll",
 	"builds/historyAll",
 	"builds/runAll",
-	"deploys/deliveryAll",
 	"links/approve",
 	"links/deny",
 	"links/list",
@@ -484,7 +483,7 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.listProjectForgeAll(ctx, &request, from)
 	case "forge/projectApprove", "forge/projectAssign", "forge/projectCancelAutoMerge", "forge/projectChecks", "forge/projectClose", "forge/projectComment", "forge/projectDiff",
 		"forge/projectHold", "forge/projectImage", "forge/projectIssue", "forge/projectIssues", "forge/projectLabel", "forge/projectLabels", "forge/projectLog", "forge/projectMerge",
-		"forge/projectPriority", "forge/projectPull", "forge/projectPulls", "forge/projectReady", "forge/projectRelease", "forge/projectReleases", "forge/projectRequestChanges", "forge/projectRerun":
+		"forge/projectPriority", "forge/projectPull", "forge/projectPulls", "forge/projectReady", "forge/projectRequestChanges", "forge/projectRerun":
 		return m.projectForgeMethod(ctx, method, params, from)
 	case wire.CallProjectsActionGrants.Name, wire.CallProjectsSetActionGrant.Name:
 		return m.connectorGrantMethod(ctx, method, params, from)
@@ -528,8 +527,6 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.lineageReadMethod(ctx, method, params, from)
 	case wire.CallBuildsHistoryAll.Name, wire.CallBuildsRunAll.Name:
 		return m.buildsReadMethod(ctx, method, params, from)
-	case wire.CallDeploysDeliveryAll.Name:
-		return m.deploysReadMethod(ctx, params, from)
 	case "links/list", "links/requests", "links/approve", "links/deny", "links/remove":
 		return m.linksMethod(ctx, method, params, from)
 	case "lock/get", "lock/add", "lock/reset":
@@ -1100,7 +1097,8 @@ func (m *Methods) ownMachineVersions(ctx context.Context, params json.RawMessage
 	if err != nil {
 		return nil, err
 	}
-	return m.s.machineVersions(ctx, host)
+	versions, _, err := m.s.machineVersions(ctx, host)
+	return versions, err
 }
 
 // ownMachineAgents is machines/agents: a machine page's Agents section (#5273).
@@ -1921,16 +1919,6 @@ func (m *Methods) hostReported(ctx context.Context, host, method string, params 
 		return answer, true, err
 	case wire.CallArtifactsAgent.Name:
 		answer, err := m.artifactAgent(ctx, host, params)
-		return answer, true, err
-	case wire.CallDeploysPinArtifacts.Name:
-		answer, err := m.pinDeployArtifacts(ctx, host, params)
-		return answer, true, err
-	case wire.CallDeploysSync.Name:
-		sync, err := require[wire.DeploysSync](params, "DeploysSync")
-		if err != nil {
-			return nil, true, err
-		}
-		answer, err := m.s.keepDeploysSync(ctx, host, sync, time.Now())
 		return answer, true, err
 	case "lineage/sync":
 		sync, err := require[wire.LineageSync](params, "LineageSync")

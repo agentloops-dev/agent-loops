@@ -20,21 +20,6 @@ func (f *fakeForgeAzureDevOps) Node(_ context.Context, repo string, number int) 
 	return azuredevopsmcp.Node{Title: "Add a", State: "merged", Labels: []string{"ui"}}, nil
 }
 
-func (f *fakeForgeAzureDevOps) CommitTime(_ context.Context, repo, ref string) (time.Time, error) {
-	f.note(&f.asked, "time "+repo+" "+ref)
-	return time.Date(2026, 11, 7, 13, 17, 47, 0, time.UTC), nil
-}
-
-func (f *fakeForgeAzureDevOps) Compare(_ context.Context, repo, base, head string) ([]azuredevopsmcp.Commit, error) {
-	f.note(&f.asked, "compare "+repo+" "+base+"..."+head)
-	return []azuredevopsmcp.Commit{{SHA: "aaa", Message: "Merged PR 8: Add a"}, {SHA: "bbb", Message: "Fix b"}}, nil
-}
-
-func (f *fakeForgeAzureDevOps) CommitPR(_ context.Context, repo, sha string) (int, error) {
-	f.note(&f.asked, "pull of "+repo+" "+sha)
-	return 9, nil
-}
-
 func (f *fakeForgeAzureDevOps) CostComment(_ context.Context, repo string, number int, id, mark, body string) (string, error) {
 	f.note(&f.asked, fmt.Sprintf("cost %s#%d id=%s %v", repo, number, id, mark == prCommentMark))
 	return "77/1", nil
@@ -105,8 +90,8 @@ func TestLineageOnAnAzureReposFolder(t *testing.T) {
 	}
 }
 
-// #3952: lineage asks Azure DevOps, by its connection, for a pull request's title and state, a
-// release's pull requests, and the cost comment.
+// #3952: lineage asks Azure DevOps, by its connection, for a pull request's title and state,
+// and the cost comment.
 func TestLineageAsksAzureDevOps(t *testing.T) {
 	t.Parallel()
 
@@ -121,22 +106,12 @@ func TestLineageAsksAzureDevOps(t *testing.T) {
 		t.Errorf("%s resolved %+v", pr.Ref, e)
 	}
 
-	// A release: the merge title's "Merged PR 8:", another commit's pull request asked.
-	if !d.linkRelease(ctx, folder, repo, "v0.2.0", "v0.1.0") {
-		t.Fatal("the release is not done")
-	}
-	release := repo.release("v0.2.0")
-	wantLinks(t, active(d, release),
-		pr.Ref+" part-of "+release.Ref+" (forge)",
-		"azuredevops:pr:acme/web app/app#9 part-of "+release.Ref+" (forge)")
-
 	asks, _ := d.connectionAsks("azuredevops")
 	if id, err := asks.costComment(ctx, prCommentRecord{Folder: folder, Forge: "azuredevops", Path: repo.path, Number: 8}, "body"); err != nil || id != "77/1" {
 		t.Fatalf("the cost comment: %q %v", id, err)
 	}
 
-	want := []string{"node acme/Web App/App#8", "time acme/Web App/App v0.2.0", "compare acme/Web App/App v0.1.0...v0.2.0",
-		"pull of acme/Web App/App bbb", "cost acme/Web App/App#8 id= true"}
+	want := []string{"node acme/Web App/App#8", "cost acme/Web App/App#8 id= true"}
 	if fmt.Sprint(ado.asked) != fmt.Sprint(want) {
 		t.Errorf("Azure DevOps was asked\n%v\nwant\n%v", ado.asked, want)
 	}

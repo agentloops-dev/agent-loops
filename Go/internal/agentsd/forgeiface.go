@@ -46,12 +46,6 @@ type Forge interface {
 	Blockers(ctx context.Context, children []forgeRef) (map[forgeRef][]planRef, error)
 	Diff(ctx context.Context, r forgeRef) (wire.ForgeDiff, error)
 	Log(ctx context.Context, r forgeRef, check string) (wire.ForgeLog, error)
-	// Releases are the releases of the scope's repos (#4426), at most limit of each, with their
-	// nodes; Latest is left to forge/releases. ReleaseCommits are the commits of repo (as a node
-	// names it) in head and not in base, oldest first, and the forge's page of the range. A forge
-	// with no releases says so in Caps: Releases false, and why in Reasons.
-	Releases(ctx context.Context, s forgeScope, limit int) ([]wire.ForgeRelease, error)
-	ReleaseCommits(ctx context.Context, repo, base, head string) ([]compareCommit, string, error)
 
 	// The writes: a person's own clicks (forgewrite.go's rules do not change).
 	Comment(ctx context.Context, r forgeRef, body string) (wire.ForgeDone, error)
@@ -102,8 +96,6 @@ type forgeCaps struct {
 	// Plan: an epic's sub-issues, read. BlockedBy: the forge has "blocked by" links, which the
 	// lineage poll reads for the blocked-by rule (#10533 removed the write, not the read).
 	Plan, BlockedBy bool
-	// Releases: forge/releases and forge/release read its releases (#4426).
-	Releases bool
 	// Priority and Hold: forge/priority and forge/hold set an issue's priority and on hold
 	// (#6091).
 	Priority, Hold bool
@@ -144,7 +136,6 @@ const (
 	actionLog             = "log"
 	actionDiff            = "diff"
 	actionPlan            = "plan"
-	actionReleases        = "releases"
 )
 
 // on says whether the actions allow the action of that name.
@@ -166,7 +157,7 @@ func (c forgeCaps) wire(name string) wire.ForgeCapabilities { //nolint:gocritic 
 	for _, f := range []struct {
 		on  bool
 		out **bool
-	}{{c.CreatedAt, &out.CreatedAt}, {c.ClosedAt, &out.ClosedAt}, {c.Children, &out.Children}, {c.LinkedPulls, &out.LinkedPulls}, {c.Events, &out.Events}, {c.Total, &out.Total}, {c.Releases, &out.Releases},
+	}{{c.CreatedAt, &out.CreatedAt}, {c.ClosedAt, &out.ClosedAt}, {c.Children, &out.Children}, {c.LinkedPulls, &out.LinkedPulls}, {c.Events, &out.Events}, {c.Total, &out.Total},
 		{c.Priority, &out.Priority}, {c.Hold, &out.Hold},
 		{c.Branches, &out.Branches}, {c.MergedBy, &out.MergedBy}, {c.MergeCommit, &out.MergeCommit}, {c.Size, &out.Size},
 		{c.Reviewers, &out.Reviewers}, {c.Closes, &out.Closes}, {c.CheckTimes, &out.CheckTimes}} {
@@ -287,12 +278,6 @@ func (forgeNone) Diff(context.Context, forgeRef) (wire.ForgeDiff, error) {
 }
 func (forgeNone) Log(context.Context, forgeRef, string) (wire.ForgeLog, error) {
 	return wire.ForgeLog{}, cannot(actionLog)
-}
-func (forgeNone) Releases(context.Context, forgeScope, int) ([]wire.ForgeRelease, error) {
-	return nil, cannot(actionReleases)
-}
-func (forgeNone) ReleaseCommits(context.Context, string, string, string) ([]compareCommit, string, error) {
-	return nil, "", cannot(actionReleases)
 }
 func (forgeNone) Comment(context.Context, forgeRef, string) (wire.ForgeDone, error) {
 	return wire.ForgeDone{}, cannot(actionComment)

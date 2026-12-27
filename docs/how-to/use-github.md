@@ -177,53 +177,6 @@ can call, so a person does them. Merge, auto-merge and a review carry the commit
 page shows. When the pull request has a newer commit, nothing happens and the page says so.
 Open it again to see the new commit.
 
-## Approve a waiting deploy
-
-A deploy that a GitHub environment holds for its required reviewers (for example a
-`release.yml` job with `environment: production`) shows in **Needs You** as a **Deploy** row,
-when you are one of its reviewers. The row says the tag or branch, and what it waits for:
-*Release to production · v0.17.0 waits for your approval*.
-
-- Choose the row to see what ships: the run, the environment, its reviewers, the commit,
-  and, for a version tag, each commit since the version tag before it.
-- **Approve** lets the run go on. **Reject** stops it. Both act on GitHub as you, so
-  GitHub keeps who answered, with the comment "Approved in Dragon Rider" or "Rejected in Dragon Rider".
-  The Mac and the Remote also have both in the row's menu.
-- The gate is GitHub's. Dragon Rider adds none of its own, and an agent can't answer one: only
-  a window or a device can. GitHub refuses an answer from a person who is not a reviewer.
-- Dragon Rider reads the waiting runs every two minutes. A workflow can wait on the github
-  server's `deploy.waiting` event instead.
-
-### On any GitHub plan
-
-GitHub Free has required reviewers on public repositories only. So a private repository on
-GitHub Free can't hold a deploy for its reviewers (#5564). A repository can use
-a GitHub Deployment to hold a deploy on every plan:
-
-1. On a version tag, your release workflow makes a GitHub Deployment of the task
-   `deploy:approval`, with the status `pending`. Its payload names the workflow that deploys,
-   for example `{"workflow": "deploy.yml"}`.
-2. The Deployment shows in **Needs You** as a **Deploy** row, as above: *deploy.yml to
-   production · v0.1.0 waits for your approval*. Its reading says the workflow that
-   **Approve** starts, and the run that asked.
-3. **Approve** sets the Deployment's status to `queued` and starts that workflow on the tag
-   (`workflow_dispatch`, with the input `deployment`). The workflow does nothing unless the
-   Deployment is `queued`; then it deploys and sets the status to `in_progress`, then
-   `success` or `failure`. **Reject** sets the status to `inactive`, and nothing deploys.
-
-Here the gate is Dragon Rider': only a window or a device answers it, never an agent. The
-GitHub App needs the **Deployments** and **Actions** permissions, read and write.
-
-A release to the App Store is one of these (#3657): the **app-store** workflow waits at its
-`app-store` environment, and Approve sends the version to App Review
-([Release Dragon Rider](release-agents-host.md)). The version is then on the release's Work
-page as **App Store 0.17.0**, after its TestFlight build.
-
-To approve here, the GitHub App `agent-loops-dev` must have the **Deployments** permission
-(read and write), and the installation must accept it (github.com/settings/installations).
-Without it, the row still shows, but GitHub refuses Approve and the app shows an error (#3932
-makes the error say why).
-
 ## Open a pull request
 
 Agents open pull requests with the connector's `create_pull_request` tool. Ask the agent

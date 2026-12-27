@@ -88,7 +88,7 @@ struct PhoneTabsTests {
 
     @Test func workOpensEveryForgeAndTeamPage() {
         #expect(PhoneTabs.workRows == [
-            .list(.issue), .list(.pr), .list(.release), .list(.deploy), .messages, .docs,
+            .list(.issue), .list(.pr), .messages, .docs,
         ])
         for row in PhoneTabs.workRows {
             #expect(PhoneTabs.open(row.item)?.tab == .work)

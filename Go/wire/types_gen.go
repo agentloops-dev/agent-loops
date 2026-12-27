@@ -991,7 +991,6 @@ const ApprovalKindPlugin ApprovalKind = "plugin"
 const ApprovalKindFile ApprovalKind = "file"
 const ApprovalKindArchive ApprovalKind = "archive"
 const ApprovalKindWorkflowFailed ApprovalKind = "workflowFailed"
-const ApprovalKindDeploy ApprovalKind = "deploy"
 
 type ApprovalReadRequest struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
@@ -5415,319 +5414,6 @@ type DeliveredRoute struct {
 	Waiting *bool `json:"waiting,omitzero"`
 }
 
-// One try to put a version into a target (#5262, spec 5239): GitHub's Deployment, GitLab's deployment, Argo CD's sync, Kargo's Promotion, Octopus's Deployment. system and id are the system that said it and its id there, as a re-run of the same job is the same deploy; ref is its lineage ref, <system>:deploy:<topic>#<id>, when the source makes one. state is the model's, rawState the system's own word (GitHub's in_progress, Kargo's Errored). started and finished are when it went running and when it ended. rollback is set when the system says it is one (GitOps Promoter's RestoreActiveCommit, helm rollback); otherwise a rollback is computed. share is the per cent of the target's traffic the version takes when it is less than 100 (a canary, a Cloud Run split). observed is true for a deploy made from a change in what the target reports it runs, not from a system's record.
-type Deploy struct {
-	System string `json:"system"`
-
-	ID string `json:"id"`
-
-	Ref *string `json:"ref,omitzero"`
-
-	Target DeployTarget `json:"target"`
-
-	Version DeployVersion `json:"version"`
-
-	State DeployState `json:"state"`
-
-	RawState string `json:"rawState"`
-
-	Started *Date `json:"started,omitzero"`
-
-	Finished *Date `json:"finished,omitzero"`
-
-	Rollback *bool `json:"rollback,omitzero"`
-
-	Share *float64 `json:"share,omitzero"`
-
-	Observed *bool `json:"observed,omitzero"`
-
-	URL *string `json:"url,omitzero"`
-
-	Checks []DeployCheck `json:"checks,omitzero"`
-}
-
-// One immutable thing that a build made or a deploy uses (#5262): a commit, an image digest, a Helm chart version, a package version, a mobile build, a hydrated commit. kind is an open string (commit, image, chart, package, build, hydrated-commit…); id is its digest or version in system (github, oci, testflight…); ref is its lineage ref, <system>:artifact:<topic>#<id>, when the source makes one. An agents:artifact ref points to a manifest digest in the artifact store. Other systems keep their external refs. builtFrom are the refs of the changes it was built from (a commit's, a PR's); with none, the commit itself is the change.
-type DeployArtifact struct {
-	Kind string `json:"kind"`
-
-	System string `json:"system"`
-
-	ID string `json:"id"`
-
-	Ref *string `json:"ref,omitzero"`
-
-	Name *string `json:"name,omitzero"`
-
-	BuiltFrom []string `json:"builtFrom,omitzero"`
-}
-
-type DeployArtifactPins struct {
-	Pins map[string]DeployArtifact `json:"pins"`
-}
-
-type DeployArtifactPinsAsk struct {
-	Refs []string `json:"refs"`
-}
-
-// A condition with a state on a deploy or a target (#5262): an approval, a test, a health status, a soak time, a window, an App Review. kind is an open string (approval, test, health, soak, window, review…). when is before (it can hold the deploy) or after (it says how what runs there is). state is the model's, rawState the system's own word. Checks are details and events, not lineage nodes.
-type DeployCheck struct {
-	Kind string `json:"kind"`
-
-	System string `json:"system"`
-
-	ID *string `json:"id,omitzero"`
-
-	Name *string `json:"name,omitzero"`
-
-	When DeployCheckWhen `json:"when"`
-
-	State DeployState `json:"state"`
-
-	RawState string `json:"rawState"`
-
-	URL *string `json:"url,omitzero"`
-}
-
-// check.changed's details (#5262): the check, and what it is on: the deploy's ref when it is a deploy's check, and the target either way. component, environment and tier are the target's, flat, so a wait or a trigger can narrow by them.
-type DeployCheckEvent struct {
-	Check DeployCheck `json:"check"`
-
-	Deploy *string `json:"deploy,omitzero"`
-
-	Target DeployTarget `json:"target"`
-
-	Component string `json:"component"`
-
-	Environment string `json:"environment"`
-
-	Tier EnvironmentTier `json:"tier"`
-}
-
-// Whether a check is before a deploy (it can hold it) or after it (on what runs there).
-type DeployCheckWhen string
-
-const DeployCheckWhenBefore DeployCheckWhen = "before"
-const DeployCheckWhenAfter DeployCheckWhen = "after"
-
-// What runs and has versions (#5262): a service, an app, a site. kind is an open string (service, app, site…); id is its id in system; with none, it is the repo. repo is the forge repo it is built from, owner/name, when there is one.
-type DeployComponent struct {
-	Kind *string `json:"kind,omitzero"`
-
-	System string `json:"system"`
-
-	ID string `json:"id"`
-
-	Name *string `json:"name,omitzero"`
-
-	Repo *string `json:"repo,omitzero"`
-}
-
-// One environment a deploy is part-of, in a DeployDeliveryFact (#5496): its name, its lineage ref and its tier.
-type DeployDeliveryEnvironment struct {
-	Name string `json:"name"`
-
-	Ref string `json:"ref"`
-
-	Tier EnvironmentTier `json:"tier"`
-}
-
-// One deploy a machine keeps (lineage-deploys.json, #5241), as deploys/delivery's figures need it (#5496): its lineage ref, its component (owner/name), its state, when it ended (its finish, else its start), whether a succeeded one is a rollback, the merge times of the PRs it brings (when the forge said them), the times health signals were seen in it, and its environments. Only refs, names, states and times (principle 7).
-type DeployDeliveryFact struct {
-	Ref string `json:"ref"`
-
-	Component string `json:"component"`
-
-	State DeployState `json:"state"`
-
-	At Date `json:"at"`
-
-	Rollback *bool `json:"rollback,omitzero"`
-
-	Merges []Date `json:"merges,omitzero"`
-
-	Health []Date `json:"health,omitzero"`
-
-	// Pinned stored artifact versions used by this deploy.
-	ArtifactRefs []string `json:"artifactRefs,omitzero"`
-
-	Environments []DeployDeliveryEnvironment `json:"environments"`
-}
-
-// One target's DORA figures in deploys/delivery (#5245, spec 5239-deploy-model): a component (the repo, by default) in one environment, from the deploys this machine keeps. ended is the deploys that succeeded or failed in the range (a cancelled one is neither), failed those that failed, rollbacks the succeeded ones that put an older release back. deploymentFrequency is the succeeded deploys a week; leadTime is a PR's merge to the first succeeded deploy that brings it, the median and p90; changeFailureRate is the failed deploys and rollbacks over the ended ones, 0 to 1; recoveryTime is a failed deploy's end, or a health signal seen in a deploy, to the next succeeded deploy, the median. Each has a series of its weeks and DORA 2024's band, as Planning's Delivery row has them.
-type DeployDeliveryTarget struct {
-	// The component's id: owner/name for a repo.
-	Component string `json:"component"`
-
-	// The environment's name: github-releases, app-store.
-	Environment string `json:"environment"`
-
-	// The environment's lineage ref, github:environment:<owner>/<repo>#<name>.
-	EnvironmentRef string `json:"environmentRef"`
-
-	Tier EnvironmentTier `json:"tier"`
-
-	Ended int64 `json:"ended"`
-
-	Failed int64 `json:"failed"`
-
-	Rollbacks int64 `json:"rollbacks"`
-
-	DeploymentFrequency LineageDeliveryFigure `json:"deploymentFrequency"`
-
-	LeadTime LineageDeliveryFigure `json:"leadTime"`
-
-	ChangeFailureRate LineageDeliveryFigure `json:"changeFailureRate"`
-
-	RecoveryTime LineageDeliveryFigure `json:"recoveryTime"`
-}
-
-// A place where components run (#5262), shared by many components and repos: GitHub's and GitLab's environments, Argo CD's destination, Kargo's Stage's place, TestFlight. name is its name in system; tier is GitLab's five, other when a system does not say. ephemeral is true for a preview for each PR (Vercel's previews, GitLab's review apps).
-type DeployEnvironment struct {
-	System string `json:"system"`
-
-	Name string `json:"name"`
-
-	Tier EnvironmentTier `json:"tier"`
-
-	Ephemeral *bool `json:"ephemeral,omitzero"`
-
-	URL *string `json:"url,omitzero"`
-}
-
-// deploy.started, deploy.succeeded and deploy.failed's details (#5262), and deploy.waiting's beside its own: the deploy, and its target's component, environment and tier, flat, so a wait or a trigger can narrow by them (tier: production). outcome is deploy.failed's: failed or cancelled.
-type DeployEvent struct {
-	Deploy Deploy `json:"deploy"`
-
-	Component string `json:"component"`
-
-	Environment string `json:"environment"`
-
-	Tier EnvironmentTier `json:"tier"`
-
-	Outcome *DeployOutcome `json:"outcome,omitzero"`
-}
-
-// A deploy as deploys/targets says it on its target (#5270): the deploy; release is the lineage ref of its release when a v* tag names its version, for the release's page. A live one has since (the first deploy of its newest unbroken run there) and share (its per cent of the traffic, 100 with no split).
-type DeployOnTarget struct {
-	Deploy Deploy `json:"deploy"`
-
-	Release *string `json:"release,omitzero"`
-
-	Since *Date `json:"since,omitzero"`
-
-	Share *float64 `json:"share,omitzero"`
-}
-
-// How a deploy that did not succeed ended, as deploy.failed says it.
-type DeployOutcome string
-
-const DeployOutcomeFailed DeployOutcome = "failed"
-const DeployOutcomeCancelled DeployOutcome = "cancelled"
-
-// deploys/rerun (#8766, Try Again on a failed deploy): ref is the deploy's lineage ref, as deploys/targets gave it in failed.deploy.ref. The host runs the deploy's job again where its system can (GitHub Actions: the run's failed jobs).
-type DeployRerunRequest struct {
-	Ref string `json:"ref"`
-}
-
-// A deploy's or a check's state (#5262). Every system's states map to these five, and its own word is kept beside it as rawState: GitHub's queued and in_progress are running, success is succeeded, failure and error are failed. A deploy that a newer one replaced, or a rollback, is computed, not a state.
-type DeployState string
-
-const DeployStateWaiting DeployState = "waiting"
-const DeployStateRunning DeployState = "running"
-const DeployStateSucceeded DeployState = "succeeded"
-const DeployStateFailed DeployState = "failed"
-const DeployStateCancelled DeployState = "cancelled"
-
-// One component in one environment (#5262), where a version runs: Argo CD's Application, Kargo's Stage, a Cloud Run service in a region. labels tell instances apart (region, cluster, namespace, tenant, machine); with none, it is component × environment. system and id are set when the system has a target of its own; ref is its lineage ref, <system>:target:<topic>#<component>@<environment>.
-type DeployTarget struct {
-	Component DeployComponent `json:"component"`
-
-	Environment DeployEnvironment `json:"environment"`
-
-	Labels map[string]string `json:"labels,omitzero"`
-
-	System *string `json:"system,omitzero"`
-
-	ID *string `json:"id,omitzero"`
-
-	Ref *string `json:"ref,omitzero"`
-}
-
-// One target in deploys/targets (#5270): its component, its environment (the environment node's name, with its tier) and its labels; live are the versions that run there now, the most traffic first; next are the deploys that wait or run to go there, oldest first (#5246).
-type DeployTargetNow struct {
-	Target DeployTarget `json:"target"`
-
-	Live []DeployOnTarget `json:"live"`
-
-	Next []DeployOnTarget `json:"next"`
-
-	// The target's newest deploy when it failed and began after the newest live one began (#8766): the page draws it as a failed card, with Open Job and Try Again. Absent when no failed deploy is newer than what is live.
-	Failed *DeployOnTarget `json:"failed,omitzero"`
-}
-
-// deploys/targets (#5270, Work ▸ Deploys): every target this host keeps deploys of, with its live and next versions, as lineage computes them (#5246). at is when it was read.
-type DeployTargets struct {
-	Targets []DeployTargetNow `json:"targets"`
-
-	At Date `json:"at"`
-}
-
-// deploys/targets (#5270): with project (#8766), only the targets of the components of that project's repos; with folder (#9434), only those of that folder's repo; with neither, every target, as before.
-type DeployTargetsRequest struct {
-	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	// A folder on this machine (#9434): a folder in no project names its window's scope by its path. Only the targets of the components of its repo.
-	Folder *string `json:"folder,omitzero"`
-}
-
-// The set of artifacts that go out together (#5262); one artifact is the simple case. name is set for a Release (v0.18.0), a Kargo alias, an Octopus release; system and id are set when the version is a thing of its own there (Kargo's Freight, Octopus's Release). ref is a Release's ref when it has a name, else its one artifact's.
-type DeployVersion struct {
-	Artifacts []DeployArtifact `json:"artifacts"`
-
-	Name *string `json:"name,omitzero"`
-
-	System *string `json:"system,omitzero"`
-
-	ID *string `json:"id,omitzero"`
-
-	Ref *string `json:"ref,omitzero"`
-}
-
-// deploys/delivery's answer (#5245): the targets with a deploy that ended in [since, at], production first, then by tier and the most deploys. resolving is true while what some deploys bring is still being asked of the forge, so lead time may grow on the next read. deploys is how many deploys this machine keeps, of every target and age, so a page can pick the machine that knows most. From deploys/deliveryAll (#5496), deploys is how many deploys the copies of the machines in the scope keep, each once.
-type DeploysDelivery struct {
-	Since Date `json:"since"`
-
-	At Date `json:"at"`
-
-	WindowDays int64 `json:"windowDays"`
-
-	Deploys int64 `json:"deploys"`
-
-	Targets []DeployDeliveryTarget `json:"targets"`
-
-	Resolving *bool `json:"resolving,omitzero"`
-}
-
-// deploys/delivery (#5245): the DORA figures of each target this machine keeps deploys of, over the range (day is the last 7 days, as week), of one tier or of every tier when none is said. scope is for deploys/deliveryAll (#5496): whose machines' copies the control plane reads, as reports/value's; a machine leaves it out.
-type DeploysDeliveryRequest struct {
-	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Range ReportRange `json:"range"`
-
-	Tier *EnvironmentTier `json:"tier,omitzero"`
-
-	Scope *ReportScope `json:"scope,omitzero"`
-}
-
-// deploys/sync (#5496): every deploy a machine keeps, at most 1,000, in place of the control plane's copy of that machine's deploys. resolving is true while what some deploys bring is still being asked of the forge.
-type DeploysSync struct {
-	Deploys []DeployDeliveryFact `json:"deploys"`
-
-	Resolving *bool `json:"resolving,omitzero"`
-}
-
 // The live tile's latest look at the Mac's screen while an agent holds the screen lease (#3004, US4, FR-011): a downscaled JPEG of the whole screen, base64, or, while the screen is locked, locked and no image (FR-012). Sent only to the clients showing that agent, never recorded, never replayed (FR-016).
 type DesktopControlLiveFrame struct {
 	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
@@ -7487,8 +7173,6 @@ type ForgeCapabilities struct {
 
 	Total *bool `json:"total,omitzero"`
 
-	Releases *bool `json:"releases,omitzero"`
-
 	Branches *bool `json:"branches,omitzero"`
 
 	MergedBy *bool `json:"mergedBy,omitzero"`
@@ -8239,92 +7923,6 @@ type ForgeProjectExecute struct {
 	Target *ConnectorActionTarget `json:"target,omitzero"`
 
 	Request JSONValue `json:"request"`
-}
-
-// A release on a forge (#4426). node is its lineage node (kind release, ref <forge>:<repo>/release/<tag>), which forge/release reads and lineage keys its cost by. repo is the repo as the forge names it, and folder a folder on it. latest is the repo's newest published release that is neither a draft nor a pre-release. publishedAt is absent on a draft; author and authorAvatar when the forge says them; assets is how many files it has.
-type ForgeRelease struct {
-	Node LineageNode `json:"node"`
-
-	Forge string `json:"forge"`
-
-	Repo string `json:"repo"`
-
-	Folder *string `json:"folder,omitzero"`
-
-	Tag string `json:"tag"`
-
-	Name string `json:"name"`
-
-	Body *string `json:"body,omitzero"`
-
-	Draft bool `json:"draft"`
-
-	Prerelease bool `json:"prerelease"`
-
-	Latest bool `json:"latest"`
-
-	CreatedAt *string `json:"createdAt,omitzero"`
-
-	PublishedAt *string `json:"publishedAt,omitzero"`
-
-	Author *string `json:"author,omitzero"`
-
-	AuthorAvatar *string `json:"authorAvatar,omitzero"`
-
-	Assets int64 `json:"assets"`
-
-	URL string `json:"url"`
-}
-
-// forge/release (#4426): a release, the release before it (previous, its tag; absent for the first), how many commits are between the two (commits, at most what the forge's compare gives) and the pull requests they merged, from each squash commit's (#n) or (!n), oldest first. compareUrl is the forge's page of the range.
-type ForgeReleaseDetail struct {
-	Release ForgeRelease `json:"release"`
-
-	Previous *string `json:"previous,omitzero"`
-
-	CompareUrl *string `json:"compareUrl,omitzero"`
-
-	Commits int64 `json:"commits"`
-
-	Pulls []ForgeReleasePull `json:"pulls"`
-}
-
-// A pull request in a release (#4426): its node, its number, and its title as its squash commit says it, with the (#n) taken off; sha is the commit.
-type ForgeReleasePull struct {
-	Node LineageNode `json:"node"`
-
-	Number int64 `json:"number"`
-
-	Title string `json:"title"`
-
-	Sha string `json:"sha"`
-}
-
-// forge/release (#4426): a release's lineage node, as ForgeRelease.node says it.
-type ForgeReleaseRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Node LineageNode `json:"node"`
-}
-
-// forge/releases (#4426): the releases of the folders' repos, newest first (a draft, which has no publishedAt, by createdAt). none are the forges in reach that have no releases, and why, so a client says so (Linear and Jira have no releases); errors are the forges that could not be read.
-type ForgeReleases struct {
-	Releases []ForgeRelease `json:"releases"`
-
-	None []ForgeListError `json:"none,omitzero"`
-
-	Errors []ForgeListError `json:"errors,omitzero"`
-}
-
-// forge/releases (#4426): the releases of every folder's repo on this machine, or of one folder's, at most limit (1 to 100, 30 when absent) of each repo.
-type ForgeReleasesRequest struct {
-	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Folder *string `json:"folder,omitzero"`
-
-	Limit *int64 `json:"limit,omitzero"`
 }
 
 // forge/request-changes (#5857): request changes on a pull request at sha, the head commit its page shows (refused when the head moved). body is the review text, and it is required.
@@ -9120,45 +8718,6 @@ type LineageCostRollup struct {
 	Limited *bool `json:"limited,omitzero"`
 }
 
-// A repo's delivery figures (#4552, epic #4551), from this machine's totals: the four DORA keys, DORA 2025's rework rate and flow efficiency, and CI time to green and failed rounds (#4554), over the windowDays (28) before at, each with a weekly series. A week is 7 days back from at, not a calendar week. A figure says how many it is made from; one made from none has no value. band is where a value falls among DORA 2024's clusters, a reference from teams of people, not a grade; rework rate, flow efficiency and the CI figures have none.
-type LineageDelivery struct {
-	Since Date `json:"since"`
-
-	At Date `json:"at"`
-
-	WindowDays int64 `json:"windowDays"`
-
-	// Lead time for changes, in seconds: from the first work on an issue to the first release tag that carries a merged PR that fixes it; the median, and p90. Counted by the tag's time.
-	LeadTime LineageDeliveryFigure `json:"leadTime"`
-
-	// Release tags a week (#3023), 0 for none, as is each week's; count is the tags.
-	DeploymentFrequency LineageDeliveryFigure `json:"deploymentFrequency"`
-
-	// Failures over merged PRs, 0 to 1, by merge time. A failure is a merged revert (a PR whose title starts with Revert), or a merged PR that fixes, by any lineage link, a priority:high bug filed within 7 days after a release tag in its repo. count is the merged PRs.
-	ChangeFailureRate LineageDeliveryFigure `json:"changeFailureRate"`
-
-	// Failed deployment recovery time, in seconds, the median: a revert's merge less the merge of the PR it reverts, or a fix's merge less its bug's filing. Counted by the recovery's merge.
-	RecoveryTime LineageDeliveryFigure `json:"recoveryTime"`
-
-	// DORA 2025's rework rate, 0 to 1: the share of merged PRs, of those with their files known, that change a file another PR merged in the 21 days before changed. count is the PRs with their files known.
-	ReworkRate LineageDeliveryFigure `json:"reworkRate"`
-
-	// The agents' working time on a closed issue and its PRs over its cycle time, at most 1, the median. Counted by its last merge.
-	FlowEfficiency LineageDeliveryFigure `json:"flowEfficiency"`
-
-	// The approval wait (#4553), in seconds: from the review requested from the person on a PR (its opening when no request is known, #5803) to its first answer by a person; the median, and p90. Counted by the answer's time.
-	ApprovalWait LineageDeliveryFigure `json:"approvalWait"`
-
-	// The share of merged PRs, 0 to 1, that waited for a person's answer before their merge (#4553), by merge time. count is the merged PRs.
-	ApprovalShare LineageDeliveryFigure `json:"approvalShare"`
-
-	// CI time to green, in seconds (#4554): a merged PR's last push (the first run made on its last head commit) to the last of that commit's runs passing; the median, and p90. Counted by its merge. No band.
-	CiTimeToGreen LineageDeliveryFigure `json:"ciTimeToGreen"`
-
-	// Failed CI rounds a merged PR, the mean (#4554): its checks.failed, once per run and attempt, 0 for none. count is the merged PRs. No band.
-	FailedRounds LineageDeliveryFigure `json:"failedRounds"`
-}
-
 // One delivery figure (#4552): value over the window, absent when made from none; p90 for lead time, the approval wait and CI time to green; count is what it is made from; weeks is the 4 weeks, oldest first; band is DORA 2024's.
 type LineageDeliveryFigure struct {
 	Value *float64 `json:"value,omitzero"`
@@ -9335,8 +8894,6 @@ type LineageFigures struct {
 	LeadTimeSeconds *float64 `json:"leadTimeSeconds,omitzero"`
 
 	Limited *bool `json:"limited,omitzero"`
-
-	Delivery *LineageDelivery `json:"delivery,omitzero"`
 }
 
 // lineage/forecast (#4526; the method is specs/4533-forecasting/spec.md): what comes next, from this machine's totals. landings is the issues that landed with a merged PR in the window of windowDays (14) before at, in every repo, or in the milestone's repo when one is asked for. milestone is the milestone asked for (#4620). lands is when the milestone lands; noForecast says why there is none (too little history, nothing open). Forecasts per epic are gone (#10156). spend is what a week and a month cost at the window's pace, burn is each weekly allowance's pace, and serviceLevels is how long each level's issues took. Every figure says its window; a range is a probability, not a promise.
@@ -9604,9 +9161,6 @@ type LineageResolved struct {
 
 	// When the forge says the issue or PR was made (#4552): a bug's filing, for the change failure rate.
 	CreatedAt *Date `json:"createdAt,omitzero"`
-
-	// A deploy node's last event (#5243): its target (component, environment and tier), version, times and url, so a Work page's Deployed and Live in rows say them. Only on a deploy node.
-	Deploy *Deploy `json:"deploy,omitzero"`
 }
 
 // A runtime of lineage/figures' sessions, and how many of them it ran (#4427).
@@ -12255,8 +11809,6 @@ type MachineVersions struct {
 	Seen *Date `json:"seen,omitzero"`
 
 	Previous *string `json:"previous,omitzero"`
-
-	Deploys []Deploy `json:"deploys"`
 }
 
 // A warm pool's hold on a machine it made and has not given to anyone yet (#10625).
@@ -16921,14 +16473,6 @@ type ReportCounts struct {
 	WorkflowFailures int64 `json:"workflowFailures"`
 }
 
-// A repo's delivery figures on Reports ▸ Planning (#4555): lineage.DeliveryOf over the scope's machines' nodes, each node once, with each release tag's time from its earliest link. Of a scope, never of a person.
-type ReportDelivery struct {
-	// As LineageCostNode.repo, in the full form (#4800).
-	Repo string `json:"repo"`
-
-	Figures LineageDelivery `json:"figures"`
-}
-
 // How far the estimates were from the actual figures (#3561), over the issues closed in the range that had an estimate when their work started: the median of max(estimate/actual, actual/estimate), so 1.5 means 1.5 times too high or too low. A figure is absent when no issue had it. coverage and landsAtErrorDays (#4525) check the claims the kept estimate made: how often its P10-P90 dollar range held the actual, and how many days its landing date was off by, the median over the same issues.
 type ReportEstimateError struct {
 	// The closed issues with an estimate.
@@ -17313,13 +16857,7 @@ type ReportValue struct {
 
 	EstimateError *ReportEstimateError `json:"estimateError,omitzero"`
 
-	// The scope's delivery figures (#4555, epic #4551), a repo each: the repos with the most PRs merged in the 28 days to now, at most 3, the most first, whatever the range. Absent from a control plane before it; empty when no repo had a merge.
-	Delivery []ReportDelivery `json:"delivery,omitzero"`
-
 	Issues []ReportValueRow `json:"issues"`
-
-	// One row per release (#3023): the PRs part-of it and the issues those PRs fix.
-	Releases []ReportValueRow `json:"releases"`
 
 	Limited *bool `json:"limited,omitzero"`
 }

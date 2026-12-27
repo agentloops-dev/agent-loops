@@ -285,8 +285,9 @@ The Me lens shows personal figures without baseline comparisons.
 ## Reports ▸ Delivery, Forecast and Estimates, on the web page (#2351, #4528, #5280)
 
 Planning until #5280, Value before #4528: three pages from `reports/value` now. **Delivery** (under
-Output) is what the work cost and delivered: the headline, waste, lead time, all in, unlinked, the
-DORA figures and the issues and releases, with **Builds** and **Environments** under it. **Forecast**
+Output) is what the work cost and delivered: the headline, waste, lead time, all in, unlinked and the
+issues, with **Builds** under it. The DORA figures, the releases and **Environments** were removed
+with deployment (#10661). **Forecast**
 (under Plan) is what comes next and What if. **Estimates** (under Plan) is how the estimates and
 forecasts scored. A saved view's page is still `value` on the wire and opens Delivery, and an old
 `#/reports/value`, `#/reports/value/builds` or `#/reports/value/delivery` opens its new place. The cost part: from the cost on the links (#2350). The control
@@ -301,17 +302,6 @@ machines' copies of one node add up, as each banked its own turns.
 - **All in** (#4524): the work and the turns with no issue or PR together, with the overhead
   ratio of the last 14 days.
 - **Unlinked:** the turns with no issue or PR.
-- **Delivery** (#4555, epic #4551): a row of cards for each repo the scope merged most in (at
-  most 3, the most merges first), over the 4 weeks to now, whatever the range: lead time for
-  changes, deployment frequency, change failure rate, failed deployment recovery time, rework
-  rate, flow efficiency, the approval wait (with the share of PRs that waited) and CI time to
-  green (with the failed rounds a PR). Each card has the 4-week figure, what it is made from,
-  a line of the 4 weeks and, for the four DORA keys, DORA 2024's band. The bands come from
-  teams of people, and agents merge many small PRs, so they are a reference, not a grade.
-  The control plane works them out with `lineage.DeliveryOf` (the definitions are in
-  `LineageDelivery` in `Packages/Wire/schema`) over the scope's nodes, with each
-  release tag's time from its links (`v1/lineage-graph/<host>/links.json`). They follow the
-  scope and the Report Policy, and are never a person's.
 - **What comes next** (#4528), from `lineage/forecast` (#4526) on the person's own machines,
   whatever the scope: each weekly allowance's burn (when it runs out at this pace, or that it
   lasts to the reset; the newest reading from any machine), what a week and a month cost at the
@@ -328,8 +318,8 @@ machines' copies of one node add up, as each banked its own turns.
 - **How the estimates and forecasts scored** (#3561, #4525, #4528): the estimates' error, how
   often their P10–P90 range held, and the landing date's error. The epics' landing forecast
   score went with #10156.
-- **Issues and Releases:** each one's cost (its own and its PRs'), how its PRs ended, its
-  waste and lead time, the most costly first, at most 100 each. Milestones went with #3878. On the Mac a GitHub one is a
+- **Issues:** each one's cost (its own and its PRs'), how its PRs ended, its
+  waste and lead time, the most costly first, at most 100. Milestones went with #3878. On the Mac a GitHub one is a
   link.
 - **The range:** a node counts when it last changed in the range, with all of its cost: a
   node's total is not kept by the day.
@@ -358,7 +348,7 @@ machines' copies of one node add up, as each banked its own turns.
   helper with no links of its own banks under its parent's. A turn with no link stays on
   its session. Each node's total is in `<root>/lineage-cost.json`, at most 5,000 nodes, 90
   days after the last change. `lineage/cost` adds them up to a PR, an issue (with the PRs
-  that fix it), a release or a project, with the waste: the PRs closed without a merge
+  that fix it) or a project, with the waste: the PRs closed without a merge
   and the merged reverts. The nodes that changed go with each `usage/rollup` (`work`).
 - **A merged pull request can say what it cost** (#2352). When the folder's
   `.agents/folder.json` says `prCostComment` (`tokens` or `cost`; off is the default), the
@@ -423,8 +413,7 @@ machines' copies of one node add up, as each banked its own turns.
   (`sessions`, `failedSessions`, `prsOpened`, `prsMerged`, `prsReverted`, `mergeSeconds`,
   `waits`, `workflowRuns`, `workflowFailures`; blank from a machine before #2019).
 
-- `reports/value` (#2351) with a range and a scope: Reports ▸ Delivery, Forecast and Estimates (`ReportValue`), with
-  and `delivery` (#4555): a `ReportDelivery` a repo.
+- `reports/value` (#2351) with a range and a scope: Reports ▸ Delivery, Forecast and Estimates (`ReportValue`).
 - `reports/costCentres` and `reports/setCostCentres` (#5520): the organisation's cost
   centres and their dated rules. Admins only.
 - `reports/statement` (#5526) with a month, a scope and, for the organisation, a centre: the
@@ -447,8 +436,6 @@ curl -H "Authorization: Bearer agread_…" \
 - `range` is `day`, `week`, `month` (the default) or `threeMonths`, as for `reports/usage`.
 - `format` is `json` (the default, the same answer as `reports/usage`), `csv` or `jsonl`
   (the same as `reports/export`).
-- `report=delivery` (#4555) reads Reports ▸ Delivery's DORA figures instead, in JSON only:
-  `{"delivery": [ReportDelivery, …]}`, a repo each.
 - `report=statement` (#5526) reads a month's statement: `month=2026-11` (last month when
   absent), `centre=<id>` for one cost centre (`centre=` alone for no cost centre) and
   `project=<id>` for a project. `format=csv` is the FOCUS CSV; `json`, the default, is
@@ -530,12 +517,7 @@ Each metric is a cumulative sum that starts at midnight UTC, by runtime:
 `agents.cost` (by currency), `agents.tokens` (by kind), `agents.turns`,
 `agents.sessions` (ended or failed), `agents.pull_requests` (opened, merged, reverted),
 `agents.workflow.runs` (succeeded or failed) and `agents.time` (working or waiting, in
-seconds). The delivery figures (#4555) are gauges, the organisation's over the 4 weeks to now,
-by `repo`: `agents.delivery.lead_time`, `agents.delivery.recovery_time`,
-`agents.delivery.approval_wait` and `agents.delivery.ci_time_to_green` (the median, in
-seconds), `agents.delivery.deployment_frequency` (releases a week),
-`agents.delivery.change_failure_rate`, `agents.delivery.rework_rate` and
-`agents.delivery.flow_efficiency` (0 to 1). A figure made from none sends no point. The token use is
+seconds). The token use is
 also sent with OpenTelemetry's GenAI names (#5556), pinned to
 [semantic conventions 1.41.0](https://github.com/open-telemetry/semantic-conventions/blob/v1.41.0/docs/gen-ai/gen-ai-metrics.md)
 (the scope's `schemaUrl` says so): the histogram `gen_ai.client.token.usage`, each point

@@ -73,26 +73,6 @@ func TestTooManyRemovedConnectorsToCarryOverAreNotLost(t *testing.T) {
 	}
 }
 
-// The old file's deploys come over, less one that is too large.
-func TestADeployTooLargeToBringOverLeavesTheOthers(t *testing.T) {
-	t.Parallel()
-	root := t.TempDir()
-	seen := deployRecord{Deploy: wire.Deploy{State: wire.DeployStateSucceeded}, Environments: []string{}, Seen: wire.DateOf(nowFunc())}
-	big := seen
-	big.Environments = []string{strings.Repeat("e", 16<<10)}
-	data, err := diskjson.Marshal(map[string]map[string]deployRecord{"deploys": {"kept": seen, "big": big}})
-	must(t, err)
-	writeFile(t, filepath.Join(root, "lineage-deploys.json"), string(data))
-	d, _ := start(t, root)
-	defer d.Shutdown()
-	d.keepDeploy("new", seen)
-	m, err := d.deployStore.Read()
-	must(t, err)
-	if _, there := m["kept"]; !there || len(m) != 2 {
-		t.Fatalf("%d deploys, the old one there: %v", len(m), there)
-	}
-}
-
 // The old lists come over, less an entry that is too large.
 func TestAnElsewhereEntryTooLargeToCarryLeavesTheOthers(t *testing.T) {
 	t.Parallel()

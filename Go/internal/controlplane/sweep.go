@@ -248,7 +248,7 @@ func (r *round) orphanSteps() []func() error {
 }
 
 // copySteps are the release keys, the reports' periods and the other counted copies (bots'
-// run claims, lineage, the bus log and its leases, build timings and deploys), a folder's
+// run claims, lineage, the bus log and its leases and build timings), a folder's
 // leftovers, and the probes and marks.
 func (r *round) copySteps() []func() error {
 	return []func() error{
@@ -289,8 +289,6 @@ func (r *round) copySteps() []func() error {
 		func() error { return r.bounded("lineage graph", &r.report.usage, r.withRecords(sweepLineageGraph)) },
 		// The copy of the build timings (#5232): a stopped machine's, and a removed machine's.
 		func() error { return r.bounded("build timings", &r.report.usage, r.withRecords(sweepBuildTimings)) },
-		// The copy of the deploys (#5496): a removed machine's.
-		func() error { return r.bounded("deploys", &r.report.usage, r.withRecords(sweepDeploys)) },
 		// A folder's leftovers: a walk of the whole folder, so once an hour.
 		func() error {
 			return r.once("leftovers", func() error {

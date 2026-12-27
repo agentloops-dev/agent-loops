@@ -8,7 +8,7 @@ import Foundation
 extension LocalCopy {
     /// What a Work entry holds, each with how many of it are kept, the newest first.
     public enum WorkGroup: String, CaseIterable, Sendable {
-        /// The first page of a list (issues, PRs, releases) with its lineage figures.
+        /// The first page of a list (issues, PRs) with its lineage figures.
         case list
         /// An issue or a PR opened: its body and its newest page of comments.
         case item
@@ -17,7 +17,8 @@ extension LocalCopy {
         /// Work ▸ Next (`forge/next`, #8211), which went with Autopilot (#10647): no page keeps it now; kept so an
         /// older build's entries stay capped and are cleared with the rest.
         case next
-        /// Work ▸ Deploys (`deploys/targets`, the Mac's).
+        /// Work ▸ Deploys (`deploys/targets`), which was removed (#10661): no page keeps it now; kept so an older
+        /// build's entries stay capped and are cleared with the rest.
         case deploys
         /// The boards (`forge/boards`).
         case boards

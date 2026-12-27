@@ -283,7 +283,6 @@ struct WorkLookTests {
         #expect(WorkLook.emptyTitle(.pr, state: .merged, filtered: false) == "No merged pull requests")
         #expect(WorkLook.emptyTitle(.issue, state: .all, filtered: false) == "No issues")
         #expect(WorkLook.emptyTitle(.issue, state: .open, filtered: true) == "No issues match")
-        #expect(WorkLook.emptyTitle(.release, state: .open, filtered: false) == "No releases yet")
         #expect(WorkLook.emptyLine(.issue, repos: ["github:alexec/Agents"]) == "Issues on alexec/Agents show here.")
         #expect(WorkLook.emptyLine(.pr, repos: []) == "Pull requests from your folders’ repos show here.")
         #expect(WorkLook.emptyLine(.issue, repos: [], project: true) == "Issues from this project’s repos show here.")
@@ -347,7 +346,7 @@ struct WorkLookTests {
         #expect(WorkLook.FooterState.couldNotRead.words == "Could not read.")
     }
 
-    /// Deploys and Timeline (#5969): the footer says how many machines answered a read of several, and a failed read
+    /// A page of several machines (#5969): the footer says how many machines answered a read of several, and a failed read
     /// with nothing drawn is "Could not read."
     @Test func aPageOfSeveralMachinesSaysHowManyAnswered() {
         let some = WorkLook.pageFooterState(drawn: true, reading: true, fromDevice: false, lines: [], answered: 1, machines: 3)
@@ -357,16 +356,13 @@ struct WorkLookTests {
         #expect(WorkLook.pageFooterState(drawn: true, reading: true, fromDevice: false, lines: [], answered: 1, machines: 1) == .updating)
         #expect(WorkLook.pageFooterState(drawn: true, reading: false, fromDevice: false, lines: []) == .none)
         #expect(WorkLook.pageFooterState(drawn: false, reading: false, fromDevice: false, lines: ["x"]) == .couldNotRead)
-        #expect(WorkLook.pageCount(1, "target") == "1 target" && WorkLook.pageCount(4, "epic") == "4 epics")
     }
 
     /// An item with its Plan says the older of the two reads, and none until both are read (#5970).
-    @Test func anItemPageSaysTheOlderReadAndANoticeHasNoTryAgain() {
+    @Test func anItemPageSaysTheOlderRead() {
         let old = Date(timeIntervalSince1970: 100), new = Date(timeIntervalSince1970: 200)
         #expect(WorkLook.oldestRead([new, old]) == old)
         #expect(WorkLook.oldestRead([new, nil]) == nil)
         #expect(WorkLook.oldestRead([new]) == new)
-        let notice = WorkLook.FooterState.notice(WorkReleaseLook.noLineage)
-        #expect(notice.words == "No machine keeps lineage." && notice.failure && !notice.busy)
     }
 }

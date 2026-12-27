@@ -184,13 +184,9 @@ func TestMachineGroupEnvironmentUpdatesAndObservesVersion(t *testing.T) {
 	if got := answer.(wire.MachineHelloAnswer).Environment; deref(got) != wire.MachineEnvironmentProduction {
 		t.Fatalf("hello environment = %v", got)
 	}
-	versions, err := p.s.machineVersions(ctx, host)
+	versions, changes, err := p.s.machineVersions(ctx, host)
 	must(t, err)
-	if len(versions.Deploys) == 0 {
-		t.Fatal("missing version observation")
-	}
-	target := versions.Deploys[0].Target
-	if target.Environment.Name != "production" || target.Labels["group"] != "Pool" || target.Labels["machine"] != host {
-		t.Fatalf("observation target = %+v", target)
+	if versions.Version != "0.19.0" || len(changes) == 0 || changes[0].Version != "0.19.0" {
+		t.Fatalf("versions = %+v, changes = %+v", versions, changes)
 	}
 }

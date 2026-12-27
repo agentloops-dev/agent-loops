@@ -153,7 +153,6 @@ nav:
       - how-to/use-whatsapp.md
       - how-to/use-sentry.md
       - how-to/use-better-stack.md
-      - how-to/deploy-to-cloud-run.md
       - how-to/hand-files-to-a-workflow.md
       - how-to/pin-a-page-to-a-folder.md
       - how-to/sign-a-runtime-in.md
@@ -214,7 +213,6 @@ nav:
       - explanation/money-model.md
       - explanation/planning.md
       - explanation/tested-images-digitalocean-proof.md
-      - explanation/deploys.md
       - explanation/why-agents.md
       - explanation/data-stores.md
       - explanation/control-plane.md

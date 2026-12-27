@@ -30,10 +30,9 @@ var configuredForgeCases = []configuredForgeCase{
 var configuredForgeOperations = []struct {
 	name   string
 	method string
-	node   string // "", "issue", "pr" or "release"
+	node   string // "", "issue" or "pr"
 }{
 	{wire.CallForgeIssues.Name, "list", ""}, {wire.CallForgePulls.Name, "list", ""},
-	{wire.CallForgeReleases.Name, "list", ""},
 	{wire.CallForgeIssue.Name, "node", "issue"}, {wire.CallForgePull.Name, "node", "pr"},
 	{wire.CallForgeLabels.Name, "node", "issue"}, {wire.CallForgeLabel.Name, "node", "issue"},
 	{wire.CallForgeClose.Name, "node", "issue"}, {wire.CallForgeComment.Name, "node", "issue"},
@@ -42,7 +41,6 @@ var configuredForgeOperations = []struct {
 	{wire.CallForgeApprove.Name, "node", "pr"}, {wire.CallForgeRequestChanges.Name, "node", "pr"},
 	{wire.CallForgeMerge.Name, "node", "pr"}, {wire.CallForgeRerun.Name, "node", "pr"},
 	{wire.CallForgeCancelAutoMerge.Name, "node", "pr"}, {wire.CallForgeReady.Name, "node", "pr"},
-	{wire.CallForgeRelease.Name, "node", "release"},
 }
 
 func (c *configuredForgeCase) nodeRequest(kind string) (json.RawMessage, bool) {
@@ -52,8 +50,6 @@ func (c *configuredForgeCase) nodeRequest(kind string) (json.RawMessage, bool) {
 		node = wire.LineageNode{Kind: "issue", Ref: c.issue}
 	case "pr":
 		node = wire.LineageNode{Kind: "pr", Ref: c.pull}
-	case "release":
-		node = wire.LineageNode{Kind: "release", Ref: c.kind + ":release:" + c.container + "#v1"}
 	}
 	if node.Ref == "" {
 		return nil, false

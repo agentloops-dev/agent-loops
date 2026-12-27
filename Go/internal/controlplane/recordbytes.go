@@ -9,8 +9,8 @@ import (
 
 // The largest record of the families of keys that a host, a copy or a send writes (#7248, epic
 // #6669). Each is measured on what is stored: records.Encode, or json.Marshal where the object
-// is written compact. What is derived from a machine's own copy (its lists, its timings, its
-// deploys) is cut to fit, as the machine sends it again; a record that a person's change makes
+// is written compact. What is derived from a machine's own copy (its lists, its timings) is
+// cut to fit, as the machine sends it again; a record that a person's change makes
 // is refused (records.Fits).
 const (
 	// hostCopyBytes is a host's copy: its folders and up to agentsKept agents, of any size.
@@ -29,8 +29,6 @@ const (
 	// buildsDayBytes is one machine's runs of one repository on one day; buildsMetaBytes its meta.
 	buildsDayBytes  = 4 << 20
 	buildsMetaBytes = 4 << 10
-	// deploysBytes is one machine's deploys.
-	deploysBytes = 4 << 20
 	// projectFoldersBytes is one machine's list of joined folders.
 	projectFoldersBytes = 512 << 10
 	// runClaimBytes is a workflow run's claim, and runsMost the most kept of all.

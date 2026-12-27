@@ -1140,7 +1140,7 @@ func (f *RealAzureDevOps) CompletedBuilds(ctx context.Context, repo, pipeline, b
 	return out, listed, nil
 }
 
-// completed is a build as run.completed and deploy.waiting give it.
+// completed is a build as run.completed gives it.
 func completed(b *buildJSON) CompletedBuild {
 	head := b.SourceVer
 	if sha := b.TriggerInfo["pr.sourceSha"]; sha != "" {

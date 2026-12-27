@@ -12,8 +12,6 @@ import (
 	"os"
 	"os/exec"
 	"path"
-	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -527,7 +525,6 @@ type runJSON struct {
 	HTMLURL      string `json:"html_url"`
 	HeadSHA      string `json:"head_sha"`
 	HeadBranch   string `json:"head_branch"`
-	CheckSuiteID int    `json:"check_suite_id"`
 	Status       string `json:"status"`
 	Conclusion   string `json:"conclusion"`
 	UpdatedAt    string `json:"updated_at"`
@@ -566,7 +563,7 @@ func (r *runJSON) completed(repo string) CompletedRun {
 	}
 	own := r.HeadRepository == nil || strings.EqualFold(r.HeadRepository.FullName, repo)
 	bot := actor.Type == "Bot" || strings.HasSuffix(actor.Login, "[bot]")
-	return CompletedRun{Run: r.ref(), CheckSuite: r.CheckSuiteID, Workflow: path.Base(r.Path), Event: r.Event, Conclusion: r.Conclusion,
+	return CompletedRun{Run: r.ref(), Workflow: path.Base(r.Path), Event: r.Event, Conclusion: r.Conclusion,
 		Actor: actor.Login, Trusted: own && actor.Login != "" && !bot}
 }
 
@@ -606,88 +603,6 @@ func (g *RealGitHub) CompletedRuns(ctx context.Context, repo, workflow, branch s
 	}
 	truncated, err := g.listRuns(ctx, list, branch, since, keep)
 	return runs, truncated, err
-}
-
-// deployTitle is the title of the notice a job writes to say what it deployed (#3584), and
-// mostDeploys and mostAnnotated bound what one run may say and how many jobs are read.
-const (
-	deployTitle   = "deploy"
-	mostDeploys   = 10
-	mostAnnotated = 20
-)
-
-// deployPattern is what a deploy notice says (#3584, #5241): <target>:<id>/<version>, as
-// testflight:com.example.app/42, or the environment it went to first,
-// <environment>=<target>:<id>/<version>, as testflight=testflight:com.example.app/42.
-var deployPattern = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._-]{0,63}=)?[a-z][a-z0-9-]{0,19}:[^\s/=]+(/[^\s/]+)*/[^\s/]+$`)
-
-func validDeployNotice(notice string) bool {
-	_, _, stored := mcpevents.StoredDeployNotice(notice)
-	return stored || deployPattern.MatchString(notice)
-}
-
-// RunDeploys reads the run's check suite: only its check runs (jobs) that have annotations are
-// read, so a run that deployed nothing costs one request.
-//
-//nolint:gocritic // The GitHub interface accepts a value.
-func (g *RealGitHub) RunDeploys(ctx context.Context, repo string, run CompletedRun) ([]string, error) {
-	if run.CheckSuite == 0 {
-		return nil, nil
-	}
-	var suite struct {
-		CheckRuns []struct {
-			ID     int64 `json:"id"`
-			Output struct {
-				Annotations int `json:"annotations_count"`
-			} `json:"output"`
-		} `json:"check_runs"`
-	}
-	if err := g.get(ctx, fmt.Sprintf("repos/%s/check-suites/%d/check-runs?filter=latest&per_page=100", repo, run.CheckSuite), false, &suite); err != nil {
-		return nil, err
-	}
-	var deploys []string
-	read := 0
-	for _, c := range suite.CheckRuns {
-		if c.Output.Annotations == 0 || read == mostAnnotated {
-			continue
-		}
-		read++
-		if err := g.jobDeploys(ctx, repo, c.ID, &deploys); err != nil {
-			return nil, err
-		}
-	}
-	return deploys, nil
-}
-
-// JobDeploys are the deploy notices one Actions job wrote (#5241): a job's check run has the
-// job's id.
-func (g *RealGitHub) JobDeploys(ctx context.Context, repo string, job int64) ([]string, error) {
-	if _, _, err := ownerName(repo); err != nil {
-		return nil, err
-	}
-	var deploys []string
-	err := g.jobDeploys(ctx, repo, job, &deploys)
-	return deploys, err
-}
-
-// jobDeploys adds the deploy notices of check run id to deploys, each once, at most mostDeploys.
-func (g *RealGitHub) jobDeploys(ctx context.Context, repo string, id int64, deploys *[]string) error {
-	var notes []struct {
-		Level   string `json:"annotation_level"`
-		Title   string `json:"title"`
-		Message string `json:"message"`
-	}
-	if err := g.get(ctx, fmt.Sprintf("repos/%s/check-runs/%d/annotations?per_page=100", repo, id), false, &notes); err != nil {
-		return err
-	}
-	for _, n := range notes {
-		ref := strings.TrimSpace(n.Message)
-		if n.Level == "notice" && n.Title == deployTitle && validDeployNotice(ref) &&
-			!slices.Contains(*deploys, ref) && len(*deploys) < mostDeploys {
-			*deploys = append(*deploys, ref)
-		}
-	}
-	return nil
 }
 
 // listRuns hands each run of list (a branch's only, when branch is set) updated at or after

@@ -84,7 +84,6 @@ public enum SectionSearch {
         public static let session = Noun("session", "sessions")
         public static let issue = Noun("issue", "issues")
         public static let pullRequest = Noun("pull request", "pull requests")
-        public static let release = Noun("release", "releases")
         public static let item = Noun("item", "items")
         public static let machine = Noun("machine", "machines")
         public static let workflow = Noun("workflow", "workflows")
@@ -98,8 +97,6 @@ public enum SectionSearch {
         switch kind {
         case .issue: return .issue
         case .pr: return .pullRequest
-        case .release: return .release
-        default: return .item
         }
     }
 
@@ -186,7 +183,7 @@ extension SectionSearch {
     public static func phonePrompt(_ scope: Section, project: String) -> String {
         switch scope {
         case .sessions: "Find a session in \(project) by its title, its labels or what it said. Archived sessions too."
-        case .work: "Find an issue, a pull request or a release in \(project) by its title or number."
+        case .work: "Find an issue or a pull request in \(project) by its title or number."
         case .workflows: "Find a workflow in \(project) by its name."
         default: "Search \(project)."
         }
@@ -207,7 +204,7 @@ extension SectionSearch {
     public static func phoneLookedIn(_ scope: Section, project: String) -> String {
         switch scope {
         case .sessions: "The search looked at the titles, labels and last lines of the live and archived sessions in \(project)."
-        case .work: "The search looked at the issues, pull requests and releases read for \(project)."
+        case .work: "The search looked at the issues and pull requests read for \(project)."
         case .workflows: "The search looked at the names of the live workflows in \(project)."
         default: "The search looked in \(project)."
         }

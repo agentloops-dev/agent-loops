@@ -50,7 +50,6 @@ func (gitlabForge) Caps() forgeCaps {
 		// project its description closes, and its jobs' times (#4682).
 		Branches: true, MergedBy: true, MergeCommit: true, Size: true, Reviewers: true, Closes: true, CheckTimes: true,
 		CommentCount: "exact",
-		Releases:     true,
 		// X-Total, which GitLab leaves out of a list of over 10,000.
 		Total: true,
 		Plan:  true,

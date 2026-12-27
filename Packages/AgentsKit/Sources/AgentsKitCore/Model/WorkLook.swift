@@ -42,7 +42,7 @@ public enum WorkLook {
         case green, purple, grey, red
     }
 
-    /// The glyph of an issue or a pull request; nil for a release, or a state no one
+    /// The glyph of an issue or a pull request; nil for a state no one
     /// said. `stateReason` is the forge's `not_planned` where it gives one (#4365); until then a
     /// closed issue is done.
     public static func glyph(kind: String, state: String, draft: Bool = false, stateReason: String? = nil) -> Glyph? {
@@ -108,10 +108,7 @@ public enum WorkLook {
         if row.draft, row.state == "open" { parts.append("Draft") }
         if let status = row.status, !status.isEmpty { parts.append(status) }
         let time = rowTime(row)
-        if row.node.kind == "release" {
-            // Lineage's links to a release are at its tag's commit time (#4421).
-            parts.append(WorkReleaseLook.releasedWords(row.updated, compact: compact, now: now))
-        } else if compact {
+        if compact {
             parts.append(ageWords(now.timeIntervalSince(time.at)))
             if let author = row.author { parts.append(author) }
         } else {
@@ -390,8 +387,7 @@ public enum WorkLook {
     public static func emptyTitle(_ kind: WorkList.Kind, state: WorkList.State, filtered: Bool) -> String {
         let noun = kind.title.lowercased()
         if filtered { return "No \(noun) match" }
-        if kind == .release { return "No releases yet" }
-        guard kind.fromForge, state != .all else { return "No \(noun)" }
+        guard state != .all else { return "No \(noun)" }
         return "No \(state.rawValue) \(noun)"
     }
 
@@ -456,9 +452,6 @@ public enum WorkLook {
         case couldNotUpdate(line: String, help: String)
         /// A read failed with nothing on screen: "Could not read."
         case couldNotRead
-        /// A state the page cannot read past, with the warning glyph and no Try again (#5970): "No machine keeps
-        /// lineage." on a release's page.
-        case notice(String)
 
         public var words: String {
             switch self {
@@ -469,7 +462,6 @@ public enum WorkLook {
             case .readingMachines(let answered, let of): "Reading \(answered) of \(of) machines…"
             case .couldNotUpdate(let line, _): line
             case .couldNotRead: WorkLook.couldNotReadShort
-            case .notice(let words): words
             }
         }
 
@@ -483,7 +475,7 @@ public enum WorkLook {
         /// The warning glyph, and Try again where there are rows.
         public var failure: Bool {
             switch self {
-            case .couldNotUpdate, .couldNotRead, .notice: true
+            case .couldNotUpdate, .couldNotRead: true
             default: false
             }
         }
@@ -501,7 +493,7 @@ public enum WorkLook {
         return drawn && read > 0 ? .updating : .loading
     }
 
-    /// The footer's state for a page that is not a list (Deploys; #5969): `drawn` whether anything is on
+    /// The footer's state for a page that is not a list (#5969): `drawn` whether anything is on
     /// screen; `answered` of `machines` the machines that answered the read that runs. A read of several machines that
     /// some have answered says how many; one that failed with something drawn says what, with Try again.
     public static func pageFooterState(drawn: Bool, reading: Bool, fromDevice: Bool, lines: [String],
@@ -515,9 +507,6 @@ public enum WorkLook {
     public static func oldestRead(_ reads: [Date?]) -> Date? {
         reads.contains(where: { $0 == nil }) ? nil : reads.compactMap { $0 }.min()
     }
-
-    /// "4 targets", "1 epic": a page's count at the right of its footer.
-    public static func pageCount(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }
 
     /// The footer while the next page loads (lists.md section 2): "Loading more… · 50 shown";
     /// "Loading more… · 50 of 128 shown" with the forge's total (#4396).
