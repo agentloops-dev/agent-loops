@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/connections"
 	"github.com/agentloops-dev/agent-loops/Go/internal/forgejomcp"
@@ -44,11 +43,6 @@ type forgeForgejo interface {
 	PRDiff(ctx context.Context, repo string, number int) (map[string]any, error)
 	// What lineage asks (lineageforgejo.go).
 	Node(ctx context.Context, repo string, number int) (forgejomcp.Node, error)
-	CommitTime(ctx context.Context, repo, ref string) (time.Time, error)
-	Compare(ctx context.Context, repo, base, head string) ([]forgejomcp.Commit, error)
-	CommitPR(ctx context.Context, repo, sha string) (int, error)
-	// Releases are a repository's newest releases (#4426).
-	Releases(ctx context.Context, repo string, limit int) ([]forgejomcp.RepoRelease, error)
 	CostComment(ctx context.Context, repo string, number int, id, mark, body string) (string, error)
 	Plan(ctx context.Context, repo string, number int) (forgejomcp.Plan, error)
 	// Blockers are the blockers of a standing epic's children (#4242).
@@ -137,7 +131,6 @@ func (forgejoForge) Caps() forgeCaps {
 		// closes would need a read each for their titles, and a commit status has no times.
 		Branches: true, MergedBy: true, MergeCommit: true, Size: true, Reviewers: true,
 		CommentCount: "exact",
-		Releases:     true,
 		Plan:         true, BlockedBy: true,
 		Reasons: map[string]string{
 			actionTransition: "only a Jira issue or an Azure Boards work item moves by a transition",

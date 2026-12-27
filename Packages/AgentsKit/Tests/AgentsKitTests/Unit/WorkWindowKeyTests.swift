@@ -8,7 +8,7 @@ struct WorkWindowKeyTests {
 
     @Test func anItemsPageHasAWindowAndAListHasNone() {
         #expect(WorkWindowKey(WorkPlace(kind: .issue)) == nil)
-        #expect(WorkWindowKey(WorkPlace(kind: .release)) == nil)
+        #expect(WorkWindowKey(WorkPlace(kind: .pr)) == nil)
         #expect(WorkWindowKey(WorkPlace(kind: .pr, ref: ref)) == WorkWindowKey(kind: "pr", ref: ref))
     }
 

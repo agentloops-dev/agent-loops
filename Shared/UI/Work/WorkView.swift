@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Work (#3119, spec 3100), as the web page's Work section: Issues and Pull requests from every
 /// machine's forges (`forge/issues`, `forge/pulls`), one row per ref, with what lineage knows
-/// (`reports/nodes`) under each title; Releases from lineage alone. A row opens the
+/// (`reports/nodes`) under each title. A row opens the
 /// item's page; Back and Forward go along the places, as a browser's (on the Mac, the window's, #5784). One view for the Mac's
 /// window and the Remote (#3256): on a phone the filters scroll sideways and a row wraps.
 struct WorkView: View {
@@ -16,12 +16,8 @@ struct WorkView: View {
         Group {
             if place.files {
                 WorkFilesPage(model: model, place: place).id(place)
-            } else if place.ref != nil, place.kind == .release {
-                WorkReleasePage(model: model, place: place).id(place)
             } else if place.ref != nil {
                 WorkItemPage(model: model, place: place).id(place)
-            } else if place.kind == .deploy {
-                WorkDeploysPane(model: model, state: model.workLists.deploys)
             } else {
                 WorkListPane(model: model, kind: place.kind, list: model.workLists[place.kind]).id(place.kind)
             }
@@ -86,8 +82,6 @@ extension WorkList.Kind {
         switch self {
         case .issue: "smallcircle.filled.circle"
         case .pr: "arrow.triangle.pull"
-        case .release: "shippingbox"
-        case .deploy: "server.rack"
         }
     }
 
@@ -99,8 +93,6 @@ extension WorkList.Kind {
         return switch self {
         case .issue: "Every issue in \(repos), and what agents spent on each"
         case .pr: "Every pull request in \(repos), and what agents spent on each"
-        case .release: "The releases lineage knows, and what went into each"
-        case .deploy: "Every component in every environment: what is live, since when, and what goes next"
         }
     }
 }
@@ -167,12 +159,6 @@ private struct WorkListPane: View {
         // the start, asks again, also when the sidebar has not read ahead.
         .onChange(of: model.workSource, initial: true) { _, source in model.workLists.source = source }
         .workTask(id: list.ask) { await list.load(model: model) }
-        // A project's Releases have the repos its Issues read (#8762): read them when nothing has yet.
-        .task(id: kind) {
-            guard kind == .release, list.project != nil else { return }
-            let issues = model.workLists[.issue]
-            if issues.lists == nil, !issues.readingAsk { await issues.load(model: model) }
-        }
         // A change to a kept item (#6354), from this list, another or an item's page: the kept answer again.
         .onChange(of: model.workSaves?.revision) { Task { await list.redrawCached(model: model) } }
         // A row menu's write that failed (epic #6086): the row has its old value back, and this says why.
@@ -205,13 +191,13 @@ private struct WorkListPane: View {
 
     private var remoteForgePage: Bool {
         #if os(iOS)
-        kind.fromForge
+        true
         #else
         false
         #endif
     }
 
-    private var phoneForgeFilters: Bool { compact && kind.fromForge }
+    private var phoneForgeFilters: Bool { compact }
 
     private var showCompactMore: Bool {
         phoneForgeFilters && (!list.choices.labels.isEmpty || !list.choices.assignees.isEmpty ||
@@ -234,7 +220,7 @@ private struct WorkListPane: View {
     @ViewBuilder
     private func choices(_ place: Place) -> some View {
         let offered = list.choices
-        if kind.fromForge, place != .more {
+        if place != .more {
             WorkFilterMenu(name: "State", selection: $list.filter.state, options: kind.states, words: \.title, compact: compact)
         }
         if !phoneForgeFilters || place != .more {
@@ -242,10 +228,8 @@ private struct WorkListPane: View {
         }
         if !phoneForgeFilters || place == .more {
             choice("Label", any: "Any", selection: $list.filter.label, options: offered.labels, place: place, alwaysInMore: phoneForgeFilters)
-            if kind.fromForge {
-                choice("Assignee", any: "Any", selection: $list.filter.assignee, options: offered.assignees,
-                       place: place, alwaysInMore: phoneForgeFilters)
-            }
+            choice("Assignee", any: "Any", selection: $list.filter.assignee, options: offered.assignees,
+                   place: place, alwaysInMore: phoneForgeFilters)
         }
         #if os(macOS)
         // Boards are the Mac's and the web page's (#3282, tier Mac + web): the machines narrow to one as they read.
@@ -281,7 +265,7 @@ private struct WorkListPane: View {
 
     /// The list and its read failure. The footer shows progress, counts and the last update.
     private var content: some View {
-        let noMachine = kind.fromForge && model.forgeMachines.isEmpty
+        let noMachine = model.forgeMachines.isEmpty
         // With no machine online, the kept rows stay (#6635), and the footer says why they are not new.
         let lines = [list.problem].compactMap { $0 } + errors + (noMachine && !list.all.isEmpty ? [WorkList.noForgeOnline] : [])
         return VStack(spacing: 0) {
@@ -336,8 +320,7 @@ private struct WorkListPane: View {
         let set = WorkLook.setFilters(list.filter,
                                       board: list.filter.board.isEmpty ? nil : WorkList.boardName(list.filter.board, in: list.boards))
         return WorkEmptyState(symbol: kind.sidebarIcon, title: WorkLook.emptyTitle(kind, state: list.filter.state, filtered: filtered),
-                              line: filtered ? set : kind.fromForge ? WorkLook.emptyLine(kind, repos: Array(list.repos), project: model.isProjectWindow)
-                                  : WorkList.lineageOnlyNote,
+                              line: filtered ? set : WorkLook.emptyLine(kind, repos: Array(list.repos), project: model.isProjectWindow),
                               action: filtered ? (WorkLook.clearFilters, { list.filter = WorkLook.cleared(list.filter) }) : nil)
     }
 }
@@ -413,15 +396,14 @@ private struct WorkRowsList: View {
     }
 
     var body: some View {
-        // The list's state keeps each repo's latest release and the session that works on each item (#9469): the
-        // body reads them, and makes neither.
-        rows(several: list.repos.count > 1, latest: list.latest, working: list.working)
+        // The list's state keeps the session that works on each item (#9469): the body reads it, and makes none.
+        rows(several: list.repos.count > 1, working: list.working)
             // The sessions this app knows, of every machine (#5453), read apart, so a session's change does not draw
             // the rows again unless one of them shows it.
             .background(WorkAgentsFeed(model: model) { list.agents = $0 })
     }
 
-    private func rows(several: Bool, latest: Set<String>, working: [String: Agent]) -> some View {
+    private func rows(several: Bool, working: [String: Agent]) -> some View {
         ScrollViewReader { reader in
             selectable {
                 // The first `drawn` rows (#6633); the footer draws 100 more as it shows.
@@ -429,14 +411,11 @@ private struct WorkRowsList: View {
                     // One view a row, with no modifier outside it: SwiftUI's list walks each element's modifiers for
                     // every row it diffs (#6633). The ForEach gives the row its id, which `scrollTo` finds; the row tags
                     // itself for the selection.
-                    WorkListRow(model: model, row: row, several: several, compact: compact, latest: latest.contains(row.id),
-                                session: kind == .release ? nil : working[WorkSessions.itemLabel(row.node)],
+                    WorkListRow(model: model, row: row, several: several, compact: compact,
+                                session: working[WorkSessions.itemLabel(row.node)],
                                 selected: list.selected == row.id, open: open, actions: issueActions(row), menu: { rowMenu(row.id) })
                 }
                 WorkListFooter(model: model, list: list, kind: kind)
-                if !kind.fromForge {
-                    Text(WorkList.lineageOnlyNote).appText(.fine).foregroundStyle(.tertiary).selectionDisabled()
-                }
             }
             .listStyle(.inset)
             #if os(iOS)
@@ -599,7 +578,7 @@ extension View {
     func workFooterBar() -> some View { modifier(WorkFooterBarLook()) }
 }
 
-/// The footer bar of a Work page that is not a list (Deploys; #5969): on the left, the read (Loading…,
+/// The footer bar of a Work page that is not a list (#5969): on the left, the read (Loading…,
 /// Updating…, Reading 2 of 3 machines…, From this device, or what failed with Try again); on the right, the count,
 /// then "Last update 72 min ago" (#5139) once a read has ended.
 struct WorkPageBar: View {
@@ -681,7 +660,6 @@ private struct WorkListRow<Menu: View>: View {
     let row: WorkList.Row
     let several: Bool
     let compact: Bool
-    let latest: Bool
     let session: Agent?
     let selected: Bool
     let open: (String) -> Void
@@ -690,7 +668,7 @@ private struct WorkListRow<Menu: View>: View {
 
     var body: some View {
         Button { open(row.id) } label: {
-            WorkItemRow(row: row, several: several, compact: compact, latest: latest, session: session,
+            WorkItemRow(row: row, several: several, compact: compact, session: session,
                         openSession: { model.openWorkSession($0) })
         }
         .paperRowButton(pressed: true)

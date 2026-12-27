@@ -64,7 +64,7 @@ extension FocusedValues {
 /// has the sessions of all projects, newest first; a row is a dot and the title (#9832), and its
 /// project is in the help tag. A picked session's chat shows in the detail, as in a session's
 /// own window (#826). The Messages row opens today's Messages under the project filter (#10011); the
-/// Work row opens Next, Issues, Pull requests, Releases and Deploys under it (#10012, #10013); the Connectors
+/// Work row opens Issues and Pull requests under it (#10012, #10013); the Connectors
 /// row opens every project's connectors (#10014), the Workflows row every project's workflows (#10015); the
 /// Machines row opens the list of machines across projects; the Reports row opens Cost, Velocity,
 /// Cycle time, Follow-on commits and Multiplier under the filter, with the daily limit at the top of Cost (#10016).

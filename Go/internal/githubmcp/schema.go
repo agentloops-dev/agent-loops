@@ -28,15 +28,13 @@ type schema = mcpevents.Schema
 // args are an event's checked arguments.
 type args struct {
 	repo, branch, label, workflow string
-	// environment, tier and component narrow deploy.* (#5240).
-	environment, tier, component string
-	run                          int
-	prs                          []int
-	issues                       []int
-	parent                       int
-	fixes                        []string
-	conclusions                  []string // run.completed's, as failure (#5775)
-	anyone, mine, all            bool
+	run                           int
+	prs                           []int
+	issues                        []int
+	parent                        int
+	fixes                         []string
+	conclusions                   []string // run.completed's, as failure (#5775)
+	anyone, mine, all             bool
 }
 
 // wantsIssue is whether the issue numbered n is one asked for: any, when none is.
@@ -90,7 +88,6 @@ func check(s schema, raw json.RawMessage) (args, *rpcError) {
 		return args{}, bad
 	}
 	return args{repo: v.String("repo"), branch: v.String("branch"), label: v.String("label"), workflow: v.String("workflow"),
-		environment: v.String("environment"), tier: v.String("tier"), component: v.String("component"),
 		prs: v.Ints("pr"), run: v.Int("run"), issues: v.Ints("issue"), parent: v.Int("parent"), fixes: v.Strings("fixes"),
 		conclusions: v.Strings("conclusion"), anyone: v.Bool("anyone"), mine: v.Bool("mine"), all: v.Bool("any")}, nil
 }

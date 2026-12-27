@@ -147,7 +147,9 @@ Three more pages of Reports (#2019), with the same scopes:
 ## Reports ▸ Delivery, Forecast and Estimates, on the web page (#2351, #4528, #5280)
 
 Planning until #5280, Value before #4528: three pages from `reports/value` now. **Delivery** (under
-Output) is what the work cost and delivered: the headline, waste, lead time, all in, unlinked and the issues and releases, with **Builds** and **Environments** under it. **Forecast**
+Output) is what the work cost and delivered: the headline, waste, lead time, all in, unlinked and the
+issues, with **Builds** under it. The DORA figures, the releases and **Environments** were removed
+with deployment (#10661). **Forecast**
 (under Plan) is what comes next and What if. **Estimates** (under Plan) is how the estimates and
 forecasts scored. A saved view's page is still `value` on the wire and opens Delivery, and an old
 `#/reports/value`, `#/reports/value/builds` or `#/reports/value/delivery` opens its new place. The cost part: from the cost on the links (#2350). The control
@@ -178,8 +180,8 @@ machines' copies of one node add up, as each banked its own turns.
 - **How the estimates and forecasts scored** (#3561, #4525, #4528): the estimates' error, how
   often their P10–P90 range held, and the landing date's error. The epics' landing forecast
   score went with #10156.
-- **Issues and Releases:** each one's cost (its own and its PRs'), how its PRs ended, its
-  waste and lead time, the most costly first, at most 100 each. Milestones went with #3878. On the Mac a GitHub one is a
+- **Issues:** each one's cost (its own and its PRs'), how its PRs ended, its
+  waste and lead time, the most costly first, at most 100. Milestones went with #3878. On the Mac a GitHub one is a
   link.
 - **The range:** a node counts when it last changed in the range, with all of its cost: a
   node's total is not kept by the day.
@@ -208,7 +210,7 @@ machines' copies of one node add up, as each banked its own turns.
   helper with no links of its own banks under its parent's. A turn with no link stays on
   its session. Each node's total is in `<root>/lineage-cost.json`, at most 5,000 nodes, 90
   days after the last change. `lineage/cost` adds them up to a PR, an issue (with the PRs
-  that fix it), a release or a project, with the waste: the PRs closed without a merge
+  that fix it) or a project, with the waste: the PRs closed without a merge
   and the merged reverts. The nodes that changed go with each `usage/rollup` (`work`).
 - **A merged pull request can say what it cost** (#2352). When the folder's
   `.agents/folder.json` says `prCostComment` (`tokens` or `cost`; off is the default), the

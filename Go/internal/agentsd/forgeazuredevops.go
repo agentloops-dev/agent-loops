@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/azuredevopsmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
@@ -45,9 +44,6 @@ type forgeAzureDevOps interface {
 	FailedLog(ctx context.Context, repo string, build int) (string, error)
 	// What lineage asks (lineageazuredevops.go).
 	Node(ctx context.Context, repo string, number int) (azuredevopsmcp.Node, error)
-	CommitTime(ctx context.Context, repo, ref string) (time.Time, error)
-	Compare(ctx context.Context, repo, base, head string) ([]azuredevopsmcp.Commit, error)
-	CommitPR(ctx context.Context, repo, sha string) (int, error)
 	CostComment(ctx context.Context, repo string, number int, id, mark, body string) (string, error)
 }
 
@@ -123,7 +119,6 @@ func (azureDevOpsForge) Caps() forgeCaps {
 		CommentCount: "detail",
 		Reasons: map[string]string{
 			actionAssign:     "an Azure Repos pull request has reviewers, not assignees",
-			actionReleases:   "Azure Repos has no releases, only tags",
 			actionTransition: "only a Jira issue or an Azure Boards work item moves by a transition",
 			actionPlan:       azureDevOpsNoIssues,
 		},

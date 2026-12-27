@@ -317,8 +317,6 @@ public extension DaemonAPI {
                 Row(Method.imageHostsList, params: Empty.self, result: ImageHosts.self, kind: .hostRequest),
                 Row(Method.imageHostsAllow, params: ImageHostRequest.self, result: ImageHosts.self, kind: .hostRequest),
                 Row(Method.imageHostsRemove, params: ImageHostRequest.self, result: ImageHosts.self, kind: .hostRequest),
-                Row(Method.forgeReleases, params: ForgeReleasesRequest.self, result: ForgeReleases.self, kind: .hostRequest),
-                Row(Method.forgeRelease, params: ForgeReleaseRequest.self, result: ForgeReleaseDetail.self, kind: .hostRequest),
                 Row(Method.forgeChanges, params: ForgeChangesRequest.self, result: ForgeChanges.self, kind: .hostRequest),
                 Row(Method.forgeIds, params: ForgeIdsRequest.self, result: ForgeIds.self, kind: .hostRequest),
                 Row(Method.forgeChecks, params: ForgeChecksRequest.self, result: ForgeChecks.self, kind: .hostRequest),
@@ -329,9 +327,6 @@ public extension DaemonAPI {
                 Row(Method.messagesRead, params: MessagesReadRequest.self, result: MessagesRead.self, kind: .hostRequest),
                 Row(Method.messagesReply, params: MessagesReplyRequest.self, result: MessagesReplied.self, kind: .hostRequest),
                 Row(Method.messagesMarkAllRead, params: MessagesMarkAllReadRequest.self, result: MessagesMarkedAllRead.self, kind: .hostRequest),
-                // Work ▸ Deploys (#5270).
-                Row(Method.deploysTargets, params: DeployTargetsRequest.self, result: DeployTargets.self, kind: .hostRequest),
-                Row(Method.deploysRerun, params: DeployRerunRequest.self, result: ForgeDone.self, kind: .hostRequest),
                 Row(Method.docsList, params: DocsListRequest.self, result: DocsList.self, kind: .hostRequest),
                 Row(Method.docsSearch, params: DocsSearchRequest.self, result: DocsSearch.self, kind: .hostRequest),
                 Row(Method.docsRead, params: DocsReadRequest.self, result: DocsReading.self, kind: .hostRequest),
@@ -352,8 +347,6 @@ public extension DaemonAPI {
                 // Build trends on the web page (#5177): Web + Mac link, so no Swift types.
                 Row(Method.buildsHistory, params: JSONValue.self, result: JSONValue.self, kind: .hostRequest),
                 Row(Method.buildsRun, params: JSONValue.self, result: JSONValue.self, kind: .hostRequest),
-                // Reports ▸ Planning ▸ Delivery on the web page (#5245): Web + Mac link, so no Swift types.
-                Row(Method.deploysDelivery, params: JSONValue.self, result: JSONValue.self, kind: .hostRequest),
                 Row(Method.simulatorsList, params: Empty.self, result: SimulatorList.self, kind: .hostRequest),
                 Row(Method.simulatorsBoot, params: SimulatorRequest.self, result: Empty.self, kind: .hostRequest),
                 Row(Method.simulatorsShutdown, params: SimulatorRequest.self, result: Empty.self, kind: .hostRequest),
@@ -526,8 +519,6 @@ public extension DaemonAPI {
                 Row("forge/projectPull", params: ForgeItemRequest.self, result: ForgeItemDetail.self, kind: .controlRequest),
                 Row("forge/projectPulls", params: ForgeListRequest.self, result: ForgeList.self, kind: .controlRequest),
                 Row("forge/projectReady", params: ForgeNodeRequest.self, result: ForgeDone.self, kind: .controlRequest),
-                Row("forge/projectRelease", params: ForgeReleaseRequest.self, result: ForgeReleaseDetail.self, kind: .controlRequest),
-                Row("forge/projectReleases", params: ForgeReleasesRequest.self, result: ForgeReleases.self, kind: .controlRequest),
                 Row("forge/projectRequestChanges", params: ForgeRequestChangesRequest.self, result: ForgeDone.self, kind: .controlRequest),
                 Row("forge/projectRerun", params: ForgeNodeRequest.self, result: ForgeDone.self, kind: .controlRequest),
                 Row(Method.forgeBoardsAll, params: Empty.self, result: ForgeBoardsAll.self, kind: .controlRequest),
@@ -687,7 +678,6 @@ public extension DaemonAPI {
                 Row(Method.lineageWalkAll, params: LineageWalkAllRequest.self, result: LineageGraph.self, kind: .controlRequest),
                 Row(Method.buildsHistoryAll, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 Row(Method.buildsRunAll, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row(Method.deploysDeliveryAll, params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 Row(Method.lineageSessionsOn, params: LineageSessionsOnRequest.self, result: LineageSessionsOn.self,
                     kind: .controlRequest),
                 // Saved views of Reports (#2019).

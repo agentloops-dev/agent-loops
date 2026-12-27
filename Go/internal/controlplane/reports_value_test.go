@@ -91,12 +91,6 @@ func TestReportsValueAddsUpTheWork(t *testing.T) {
 		org.LeadTimeSeconds == nil || *org.LeadTimeSeconds != *lead {
 		t.Fatalf("%v %v", lead, org.LeadTimeSeconds)
 	}
-	// The release has its own 0.25, the merged PR and the issue it fixes: 4 (the PR) + 1 + 2
-	// (the issue, from both machines), not the closed PR, which is not part-of it.
-	if len(org.Releases) != 1 || org.Releases[0].Node.Ref != "github:release:o/r#v1.0.0" ||
-		org.Releases[0].Total.Cost["USD"] != 7.25 || org.Releases[0].PrsMerged != 1 || org.Releases[0].PrsClosed != 0 {
-		t.Fatalf("%+v", org.Releases)
-	}
 	if all := value(admin, wire.ReportRangeThreeMonths, &wire.ReportScope{Kind: wire.ReportScopeKindOrg}); len(all.Issues) != 2 ||
 		all.Issues[0].Node.Ref != "github:issue:o/r#9" {
 		t.Fatalf("%+v", all.Issues)

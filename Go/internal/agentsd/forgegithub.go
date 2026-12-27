@@ -53,7 +53,6 @@ func (githubForge) Caps() forgeCaps {
 		CreatedAt:   true, ClosedAt: true, Children: true, LinkedPulls: true, Events: true,
 		Branches: true, MergedBy: true, MergeCommit: true, Size: true, Reviewers: true, Closes: true, CheckTimes: true,
 		CommentCount: "exact",
-		Releases:     true,
 		Total:        true,
 		Plan:         true, BlockedBy: true,
 		Reasons: map[string]string{

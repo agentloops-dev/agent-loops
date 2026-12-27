@@ -5,7 +5,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/azuredevopsmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -30,41 +29,6 @@ func (d *Daemon) azureDevOpsResolveNode(ctx context.Context, _ string, repo forg
 		return wire.LineageResolved{}, err
 	}
 	return wire.LineageResolved{Title: got.Title, State: &got.State, Labels: got.Labels}, nil
-}
-
-// azureDevOpsCommitTime is the commit time of a tag or sha.
-func (d *Daemon) azureDevOpsCommitTime(ctx context.Context, _ string, repo forgeRepo, ref string) (time.Time, error) {
-	ado, named, _, err := d.azureDevOpsOf(ctx, "lineage", repo.path)
-	if err != nil {
-		return time.Time{}, err
-	}
-	return ado.CommitTime(ctx, named, ref)
-}
-
-// azureDevOpsCompareCommits is the commits between base and head.
-func (d *Daemon) azureDevOpsCompareCommits(ctx context.Context, _ string, repo forgeRepo, base, head string) ([]compareCommit, error) {
-	ado, named, _, err := d.azureDevOpsOf(ctx, "lineage", repo.path)
-	if err != nil {
-		return nil, err
-	}
-	commits, err := ado.Compare(ctx, named, base, head)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]compareCommit, 0, len(commits))
-	for _, c := range commits {
-		out = append(out, compareCommit{SHA: c.SHA, Message: c.Message})
-	}
-	return out, nil
-}
-
-// azureDevOpsCommitPR is the pull request a commit was merged by, 0 for none.
-func (d *Daemon) azureDevOpsCommitPR(ctx context.Context, _ string, repo forgeRepo, sha string) (int, error) {
-	ado, named, _, err := d.azureDevOpsOf(ctx, "lineage", repo.path)
-	if err != nil {
-		return 0, err
-	}
-	return ado.CommitPR(ctx, named, sha)
 }
 
 // azureDevOpsCostComment posts the cost comment, or edits the one r.ID names or the one the

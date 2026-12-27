@@ -162,26 +162,6 @@ func TestADaysBuildTimingsAreAtMostTheirLargest(t *testing.T) {
 	}
 }
 
-// A machine's deploys are cut to the largest.
-func TestAMachinesDeploysAreAtMostTheirLargest(t *testing.T) {
-	t.Parallel()
-	st := store.NewMemory()
-	p := startPlane(t, st, controllink.NewPrivateKey())
-	host, now := p.host("MAC").member.Host, time.Now().UTC()
-	var sync wire.DeploysSync
-	for i := range 6 {
-		f := deployFact(strconv.Itoa(i), wire.DeployStateSucceeded, now)
-		f.Component = strings.Repeat("c", 1<<20)
-		sync.Deploys = append(sync.Deploys, f)
-	}
-	params, _ := json.Marshal(sync)
-	_, err := p.s.methods.HostSaid(host, "deploys/sync", params)
-	must(t, err)
-	if size := storedSize(t, st, deploysKey(host)); size == 0 || size > deploysBytes {
-		t.Fatalf("%d bytes are stored, and the most is %d", size, deploysBytes)
-	}
-}
-
 // A machine's folders are cut to the largest.
 func TestAMachinesProjectFoldersAreAtMostTheirLargest(t *testing.T) {
 	t.Parallel()

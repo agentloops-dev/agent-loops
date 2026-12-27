@@ -187,8 +187,7 @@ public extension DaemonAPI {
     /// (show 50+ there); or `detail`, only on the item's own page (hide it on the row). A string,
     /// so a way a later daemon adds does not break this decoder. `createdAt` and `closedAt` say
     /// its items have those dates; `children`, `linkedPulls` and `events` that an issue's read has
-    /// them (#4373); `total` that it counts a list's items (#4396); `releases` that it has releases
-    /// (#4426); a pull request's `branches`, `mergedBy`, `mergeCommit`, `size`, `reviewers`,
+    /// them (#4373); `total` that it counts a list's items (#4396); a pull request's `branches`, `mergedBy`, `mergeCommit`, `size`, `reviewers`,
     /// `closes` and `checkTimes` that it fills those (#4409); `priority` and `hold` that
     /// `forge/priority` and `forge/hold` set an issue's priority and on hold (#6091); each is nil
     /// (none) from an earlier daemon.
@@ -205,7 +204,6 @@ public extension DaemonAPI {
         public var linkedPulls: Bool?
         public var events: Bool?
         public var total: Bool?
-        public var releases: Bool?
         public var branches: Bool?
         public var mergedBy: Bool?
         public var mergeCommit: Bool?
@@ -221,7 +219,7 @@ public extension DaemonAPI {
         public init(forge: String, issues: Bool = false, pulls: Bool = false, labelColors: Bool = false,
                     avatars: Bool = false, stateReason: Bool = false, commentCount: String = "exact",
                     commentsMost: Int? = nil, createdAt: Bool? = nil, closedAt: Bool? = nil, children: Bool? = nil,
-                    linkedPulls: Bool? = nil, events: Bool? = nil, total: Bool? = nil, releases: Bool? = nil,
+                    linkedPulls: Bool? = nil, events: Bool? = nil, total: Bool? = nil,
                     branches: Bool? = nil, mergedBy: Bool? = nil, mergeCommit: Bool? = nil, size: Bool? = nil,
                     reviewers: Bool? = nil, closes: Bool? = nil, checkTimes: Bool? = nil,
                     priority: Bool? = nil, hold: Bool? = nil) {
@@ -237,7 +235,6 @@ public extension DaemonAPI {
             self.linkedPulls = linkedPulls
             self.events = events
             self.total = total
-            self.releases = releases
             self.branches = branches
             self.mergedBy = mergedBy
             self.mergeCommit = mergeCommit
@@ -1143,7 +1140,4 @@ public extension DaemonAPI.Method {
     static let imageHostsList = "imageHosts/list"
     static let imageHostsAllow = "imageHosts/allow"
     static let imageHostsRemove = "imageHosts/remove"
-    /// `ForgeReleasesRequest` → `ForgeReleases`, `ForgeReleaseRequest` → `ForgeReleaseDetail` (#4426).
-    static let forgeReleases = "forge/releases"
-    static let forgeRelease = "forge/release"
 }

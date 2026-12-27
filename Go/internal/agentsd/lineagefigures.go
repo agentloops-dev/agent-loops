@@ -15,14 +15,14 @@ import (
 //
 //   - The cost and the parts are lineage/cost's rollup; the sessions are its parts' sessions,
 //     each once. A session this machine has gives its runtime and whether it runs now.
-//   - Lead time: from the first start of work on the release's parts to the release, which
-//     its links are at (the tag's commit time, lineagerelease.go).
+//   - Lead time: from the first start of work on the release's parts to the release's first
+//     link.
 //
 // #3878 removed a milestone's panel (Released in, Finished in) and a release's Milestones
 // finished: Work has no milestones now.
 //
-// A repo's figures (#4552) are its rollup's, as a release's, and its delivery figures
-// (lineage.DeliveryOf): the release tags' times are their links', as the lead time's.
+// A repo's figures (#4552) are its rollup's, as a release's. Its delivery figures went with
+// deployment (#10661).
 //
 // Decided: one read for the panel, on this machine's totals as lineage/cost is, not the
 // control plane's reports/nodes, because the pages ask the host that has the folder, and
@@ -48,38 +48,9 @@ func (d *Daemon) lineageFigures(of wire.LineageNode) wire.LineageFigures {
 	out := wire.LineageFigures{Node: of, Cost: rollup.Total, Runtimes: []wire.LineageRuntimeCount{}, Limited: rollup.Limited}
 	d.addSessionFigures(&out, rollup.Parts)
 	if of.Kind == lineage.KindRepo {
-		delivery := lineage.DeliveryOf(nodes, of.Ref, d.releaseTimes(nodes, of.Ref), nowFunc())
-		out.Delivery = &delivery
 		return out
 	}
 	out.LeadTimeSeconds = leadTimeTo(d.lineage().Links(of).Links, of, rollup.Parts)
-	return out
-}
-
-// releaseTimes is the tag time of each release in repo that a node is part of, by ref: its
-// earliest link's, as linkRelease puts them at the tag's commit time.
-func (d *Daemon) releaseTimes(nodes []wire.LineageCostNode, repo string) map[string]wire.Date {
-	out := map[string]wire.Date{}
-	seen := map[string]bool{}
-	for i := range nodes {
-		n := &nodes[i]
-		for _, ref := range n.PartOf {
-			if seen[ref] || !lineage.IsReleaseRef(ref) {
-				continue
-			}
-			seen[ref] = true
-			release := wire.LineageNode{Kind: lineage.KindRelease, Ref: ref}
-			// In the full form (#4800), so the old form of either still matches.
-			if lineage.RepoOf(release) != lineage.FullRepoText(repo) {
-				continue
-			}
-			for _, l := range d.lineage().Links(release).Links {
-				if t, ok := out[ref]; l.To == release && (!ok || l.At < t) {
-					out[ref] = l.At
-				}
-			}
-		}
-	}
 	return out
 }
 

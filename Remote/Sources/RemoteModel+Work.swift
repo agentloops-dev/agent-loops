@@ -44,10 +44,6 @@ extension RemoteModel {
 
     var isProjectWindow: Bool { true }
 
-    var deploysMachines: [(id: MachineRef, name: String)] {
-        workMachines(includingAway: true) { $0.has(Capability.deploysTargets1) }
-    }
-
     /// Work's part of this device's copy (#4930).
     var workCopy: LocalCopy? { localCopy?.copy }
 

@@ -80,7 +80,7 @@ func namedInput() schema {
 }
 
 // events are the events this server offers, in the github server's order, with run.completed
-// and deploy.waiting after checks.passed as there (#4217), and pr.reviewed and pr.commented
+// after checks.passed as there (#4217), and pr.reviewed and pr.commented
 // after pr.blocked (#6296).
 // fixesSchema is a merge request's fixes: the issues its description closes, "#12" or
 // "group/project#12" (#2349).
@@ -106,7 +106,7 @@ var events = append([]event{
 		})},
 	// A pipeline no merge request owns, as main's or a tag's, as the github server's (#3810, #4217).
 	{Name: "run.completed", Title: "Pipeline finished",
-		Description: "A GitLab CI/CD pipeline of the project finished, whatever started it (a push, a tag, a person, a schedule, the API) and whatever its status (success, failed, canceled, skipped): one event per pipeline and update time, so a pipeline retried is a new one. For a pipeline no merge request owns, such as main's or a tag's release; a merge request's failed pipelines are checks.failed. run.name is its name (workflow:name, or Pipeline #<id>), run.number its iid, run.event its source (push, web, schedule, api, trigger, merge_request_event…), run.branch its ref. Only pipelines started by the project's members with Reporter access or more, never a bot, unless anyone is true. deploys is what it deployed: each of its jobs with an environment: that deployed, as gitlab:<project>/<environment>/<deployment iid>.",
+		Description: "A GitLab CI/CD pipeline of the project finished, whatever started it (a push, a tag, a person, a schedule, the API) and whatever its status (success, failed, canceled, skipped): one event per pipeline and update time, so a pipeline retried is a new one. For a pipeline no merge request owns, such as main's or a tag's release; a merge request's failed pipelines are checks.failed. run.name is its name (workflow:name, or Pipeline #<id>), run.number its iid, run.event its source (push, web, schedule, api, trigger, merge_request_event…), run.branch its ref. Only pipelines started by the project's members with Reporter access or more, never a bot, unless anyone is true.",
 		Input: schema{projectProperty,
 			property{Name: "pipeline", Kind: "string", Description: "Only pipelines of this name (workflow:name), as release."},
 			branchProperty("Only pipelines of this branch or tag, as main or v0.16.0."),
@@ -115,29 +115,7 @@ var events = append([]event{
 			"run": object(map[string]any{"id": integer, "name": str, "number": integer, "event": str, "branch": str, "headSha": str,
 				"url": str, "conclusion": str, "actor": str}),
 			"completedAt": str,
-			// What the pipeline deployed: its successful deployments (#4217).
-			"deploys": map[string]any{"type": "array", "items": str},
 		})},
-	// A deploy held by a protected environment's approvals, as the github server's (#3587, #4217).
-	{Name: "deploy.waiting", Title: "Deploy waiting for approval",
-		Description: "A GitLab pipeline's job is waiting for an approver of a protected environment's deployment approvals (GitLab Premium), as a release pipeline's deploy job to production: one event per pipeline and set of blocked deployments, so the next environment it waits on is a new one. Each of environments is one blocked deployment, by its id, named by its environment, with the job's page as its url. reviewers are the approval rules still open, by GitLab's names for them; canApprove says whether the GitLab account this server is connected as may answer every one. Answer it on GitLab. Only pipelines started by the project's members with Reporter access or more, never a bot, unless anyone is true.",
-		Input: schema{projectProperty,
-			property{Name: "pipeline", Kind: "string", Description: "Only pipelines of this name (workflow:name), as release."},
-			branchProperty("Only pipelines of this branch or tag, as main or v0.16.0."), anyoneProperty},
-		Payload: object(map[string]any{
-			"run": object(map[string]any{"id": integer, "name": str, "number": integer, "event": str, "branch": str, "headSha": str,
-				"url": str, "actor": str}),
-			"environments": map[string]any{"type": "array", "items": object(map[string]any{"id": integer, "name": str, "url": str})},
-			"reviewers":    map[string]any{"type": "array", "items": str},
-			"canApprove":   map[string]any{"type": "boolean"},
-			"waitingSince": str,
-		})},
-	deployEvent("deploy.started", "Deploy started",
-		"A GitLab deployment went running: a job with an environment: began to deploy, whatever started its pipeline. One event per deployment."),
-	deployEvent("deploy.succeeded", "Deploy succeeded",
-		"A GitLab deployment went success: a job with an environment: deployed. One event per deployment."),
-	deployEvent("deploy.failed", "Deploy failed",
-		"A GitLab deployment went failed or canceled: a job with an environment: did not deploy. One event per deployment. outcome is cancelled when GitLab says canceled, else failed."),
 	{Name: "pr.opened", Title: "Merge request opened",
 		Description: "A merge request was opened, or a draft was marked ready: a merge request open and not a draft now that was not at the last poll. Drafts never count. Reopened, it is raised again." + ownMRs,
 		Input:       mrInput(),
@@ -530,20 +508,11 @@ func candidates(ctx context.Context, gl GitLab, name string, a *args, yours *You
 	if kind, ok := strings.CutPrefix(name, "issue."); ok {
 		return f.issueActivity(IssueKind(kind))
 	}
-	if mcpevents.IsDeployEvent(name) {
-		deploys, listed, err := gl.Deployments(ctx, f.project, a.deploy.Environment, since)
-		if err != nil {
-			return nil, Listed{}, err
-		}
-		return mcpevents.DeployCandidates(name, a.deploy, deploys), listed, nil
-	}
 	switch name {
 	case "review.comment", "pr.commented":
 		return f.mrComments()
 	case "run.completed":
 		return f.completedRuns()
-	case "deploy.waiting":
-		return f.waitingDeploys()
 	case "checks.failed", "checks.passed":
 		return f.pipelineChecks()
 	}
@@ -648,7 +617,7 @@ func (f *finder) completedRuns() ([]candidate, Listed, error) {
 		return nil, Listed{}, err
 	}
 	// Its update time in the id: a pipeline retried that finishes again is a new event. Who
-	// started it, its name and its deploys are read only for one that is taken.
+	// started it and its name are read only for one that is taken.
 	var list []candidate
 	for i := range pipelines {
 		pl := &pipelines[i]
@@ -663,51 +632,10 @@ func (f *finder) completedRuns() ([]candidate, Listed, error) {
 				if c == nil {
 					return nil, err
 				}
-				deploys, err := f.gl.PipelineDeploys(f.ctx, f.project, *c)
-				if err != nil {
-					return nil, err
-				}
-				return c.data(deploys), nil
+				return c.data(), nil
 			}})
 	}
 	return list, listed, nil
-}
-
-func (f *finder) waitingDeploys() ([]candidate, Listed, error) {
-	waiting, err := f.gl.WaitingDeploys(f.ctx, f.project, f.a.branch)
-	if err != nil {
-		return nil, Listed{}, err
-	}
-	var list []candidate
-	for i := range waiting {
-		w := &waiting[i]
-		if w.Since == "" || f.listedOtherPipeline(w.Pipeline.Listed) {
-			continue
-		}
-		list = append(list, candidate{EventID: fmt.Sprintf("deploy.waiting:%s:%d:%s", f.project, w.Pipeline.ID, w.key()), Time: w.Since,
-			Subject: pipelineRef(f.project, w.Pipeline.ID), Key: w.key(),
-			Data: func() (map[string]any, error) { return f.waitingDeployData(w) }})
-	}
-	return list, Listed{}, nil
-}
-
-// waitingDeployData is deploy.waiting's data for w, or nil when its pipeline is not one the
-// arguments want.
-func (f *finder) waitingDeployData(w *WaitingDeploy) (map[string]any, error) {
-	c, err := f.completedPipeline(w.Pipeline.ID)
-	if c == nil {
-		return nil, err
-	}
-	reviewers, canApprove, err := f.gl.Approvers(f.ctx, f.project, *w)
-	if err != nil {
-		return nil, err
-	}
-	envs := make([]any, len(w.Environments))
-	for i, e := range w.Environments {
-		envs[i] = map[string]any{"id": e.ID, "name": e.Name, "url": e.URL}
-	}
-	return map[string]any{"run": c.run(), "environments": envs, "reviewers": reviewers,
-		"canApprove": canApprove, "waitingSince": w.Since}, nil
 }
 
 // pipelineChecks are checks.failed's failed pipelines, or checks.passed's that passed (#6296).

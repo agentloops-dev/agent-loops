@@ -2,7 +2,7 @@ import AgentsKitCore
 import SwiftUI
 
 /// Work on the iPad (#10287, epic #10005), as the Mac main window's (#10012, #10013): the list the
-/// sidebar's Work sub-entry names (Next, Issues, Pull requests, Releases, Deploys), for the title menu's
+/// sidebar's Work sub-entry names (Issues, Pull requests), for the title menu's
 /// project only. It has no All projects item (#10223).
 struct RemoteWorkRoot: View {
     @Environment(RemoteModel.self) private var model

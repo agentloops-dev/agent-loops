@@ -42,10 +42,6 @@ type fakeForgeGitHub struct {
 	blocked  [][]int
 	// reviews are what a list by a requested reviewer gives (#3330, #5803).
 	reviews []githubmcp.Item
-	// waiting are each repo's deploys waiting for a reviewer (#3587).
-	waiting map[string][]githubmcp.WaitingDeploy
-	// deployErr is what ReviewDeployments gives (#3932).
-	deployErr error
 	// bare is the clone address and made lists the repositories it made (#4921).
 	bare string
 	made []string

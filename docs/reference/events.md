@@ -660,37 +660,6 @@ and `pr.reviewed` stay as they are.
   | `forgejo` | `conflict` | the same read as `pr.conflicted` |
   | `bitbucket` | `conflict`, `required_check_failed`, `changes_requested` | the same read as `pr.conflicted`, a FAILED status at the head (every status: the API does not say which the merge checks require), and a participant whose state is `changes_requested` |
 
-### Deploys
-
-The `github` server sends `deploy.started`, `deploy.succeeded` and `deploy.failed` (#5240)
-from GitHub's Deployments: GitHub records one for each job with `environment:`, so no CI
-change is needed. Each event is a Deployment's change of state, once for each Deployment:
-`queued` or `in_progress` is started, `success` is succeeded, `failure` or `error` is failed.
-GitHub's `waiting` is `deploy.waiting`'s, and its `inactive` is not read: in a repo whose jobs
-share an environment, it does not mean "replaced". The details are the wire's `DeployEvent`
-(`docs/explanation/deploys.md`): the repo is the component, the environment and its tier the
-target, the sha the version's one artifact, named by the run's `v*` tag when it ran on one, and
-the url the job's. `deploy.failed`'s `outcome` is `cancelled` when its job was cancelled, else
-`failed`. `environment`, `tier` (`production` for GitHub's production environment, or one named
-`production` or `prod`) and `component` (the repo) filter them. The id is the deploy's ref and
-the event, `github:deploy:<owner/repo>#<deployment id>@deploy.succeeded`, from GitHub's data
-only, so two machines make the same id.
-
-The `gitlab`, `azuredevops` and `bitbucket` servers send the same three events in the same
-shape (#5244), from each forge's own record of a job that deploys, so no CI change is needed
-there either. GitLab and Bitbucket keep only a deployment's state now, so a deployment that
-started and ended between two polls sends both, each at its own time:
-
-| Server | Read | started | succeeded | failed (`outcome`) | tier | not read |
-| --- | --- | --- | --- | --- | --- | --- |
-| `gitlab` | `deployments` updated since the cursor | `running` (the job's start) | `success` | `failed`, `canceled` (`cancelled`) | GitLab's own `tier` (GitLab guesses it from the name) | `created` (the job has not started and may still be `blocked`), `blocked` (`deploy.waiting`'s), `skipped` |
-| `azuredevops` | the project's environments (20) and each one's newest deployment records (25); a record's build, once its event is sent, for the commit and the tag | a record with a start | `succeeded`, `succeededWithIssues` | `failed`, `canceled` (`cancelled`) | by the environment's name (Azure DevOps has none) | `skipped`, `abandoned`; a record of another repository's build |
-| `bitbucket` | the newest 50 `deployments` and the `environments` | `IN_PROGRESS` | `COMPLETED`, `SUCCESSFUL` | `FAILED`, `STOPPED` (`cancelled`) | the environment's type: Test, Staging, Production | `UNDEPLOYED` |
-
-The project or repository is the component. Azure DevOps's pipeline and stage are the target's
-`labels`. Bitbucket's version has no name: its deployment does not say the run's tag. Forgejo
-has no deployments: it has none of these events.
-
 ### Subjects and keys
 
 What each of this folder's MCP servers says of its events' envelope (#4728). The topic is
@@ -703,16 +672,14 @@ it, so two machines can make two ids for one change.
 | `github` | `issue.*` | `github:issue:<owner/repo>#<n>` | the activity's id |
 | `github` | `pr.labelled`, `pr.unlabelled`, `pr.commented`, `pr.reviewed`, `review.comment` | `github:pr:<owner/repo>#<n>` | the label activity's, comment's or review's id |
 | `github` | `checks.failed`, `checks.passed` | the run's PR, or the run (`github:run:…#<run id>`) when it names none | the head commit, or the run's attempt |
-| `github` | `run.completed`, `deploy.waiting` | `github:run:<owner/repo>#<run id>` | the attempt (and the environments) |
-| `github` | `deploy.started`, `deploy.succeeded`, `deploy.failed` | `github:deploy:<owner/repo>#<deployment id>` | none: each is sent once for a Deployment |
+| `github` | `run.completed` | `github:run:<owner/repo>#<run id>` | the attempt |
 | `github` | `pr.merged` / `pr.closed` | the PR | none / the close time |
 | `github`, `gitlab`, `forgejo`, `bitbucket`, `azuredevops` | `pr.blocked` | the PR (the merge request on GitLab) | the head commit and the reasons, as `<sha>:conflict,behind` |
 | `github` | `pr.conflicted` and the other states | the PR, or the issue for `issue.assigned` | the review for `review.posted`, else the poll time |
 | `gitlab` | `issue.*`, `review.comment`, `pr.commented`, `pr.merged`, `pr.closed`, states | `gitlab:issue:` or `gitlab:mr:<group/project>#<n>` | as `github` |
 | `gitlab` | `checks.failed`, `checks.passed` | `gitlab:pipeline:<group/project>#<pipeline id>` | the pipeline's update time |
 | `gitlab` | `pr.reviewed` | `gitlab:mr:<group/project>#<n>` | the person and the state, as `dev:approved` |
-| `gitlab` | `run.completed`, `deploy.waiting` | `gitlab:pipeline:<group/project>#<pipeline id>` | the update time, or the blocked deployments |
-| `gitlab`, `azuredevops`, `bitbucket` | `deploy.started`, `deploy.succeeded`, `deploy.failed` | `<server>:deploy:<repo>#<deployment id>` (Bitbucket's uuid, Azure DevOps's record id) | none: each is sent once for a deployment |
+| `gitlab` | `run.completed` | `gitlab:pipeline:<group/project>#<pipeline id>` | the update time |
 | `forgejo`, `bitbucket` | `issue.*`, `review.comment`, `pr.merged`, `pr.closed`, states | `<server>:issue:` or `<server>:pr:<owner/repo>#<n>` | as `github` |
 | `forgejo`, `bitbucket` | `checks.failed` | the PR | the head commit and the time |
 | `bitbucket` | `checks.passed` | the PR | the head commit, the status's key and its time |
@@ -722,7 +689,7 @@ it, so two machines can make two ids for one change.
 | `forgejo` | `run.completed` | `forgejo:run:<owner/repo>#<run number>` | the finish time |
 | `azuredevops` | PR events, `checks.*` | `azuredevops:pr:<org/project/repo>#<n>` | the thread and comment, or the head commit and the time |
 | `azuredevops` | `pr.reviewed` | `azuredevops:pr:<org/project/repo>#<n>` | the reviewer and the state, as `dev@acme.test:approved` |
-| `azuredevops` | `run.completed`, `deploy.waiting` | `azuredevops:run:<org/project/repo>#<build id>` | the finish time, or the environments |
+| `azuredevops` | `run.completed` | `azuredevops:run:<org/project/repo>#<build id>` | the finish time |
 | `azureboards` | `issue.*` | `azureboards:issue:<org/project>#<id>` | none for `issue.opened`; else the activity's id |
 | `jira` | `issue.*` | `jira:issue:<project>#<KEY-n>` | none for `issue.opened`; else the comment, label or change's id (`issue.closed`: the status move's) |
 | `linear` | `issue.*` | `linear:issue:<team>#<ENG-n>` | none for `issue.opened`; else the comment, label or history entry's id |

@@ -75,8 +75,6 @@ func (d *Daemon) ControlCapabilitiesKnown() {
 	d.sendBusSubscriptions(true)
 	d.sendLineage()
 	d.sendCITimings()
-	// The deploys go whole on each new link (#5496): a new control plane has no copy.
-	d.sendDeploys(true)
 	d.personApprovalsOn.Do(d.watchPersonApprovals)
 	d.goJob("refreshPersonApprovals", func() { d.refreshPersonApprovals() })
 }

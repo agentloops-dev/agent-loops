@@ -72,12 +72,6 @@ const CapControl1 = "control/1"
 const CapCost1 = "cost/1"
 const CapCycletime1 = "cycletime/1"
 const CapDaemon1 = "daemon/1"
-const CapDeploysArtifacts1 = "deploys.artifacts/1"
-const CapDeploysCopy1 = "deploys.copy/1"
-const CapDeploysDelivery1 = "deploys.delivery/1"
-const CapDeploysRead1 = "deploys.read/1"
-const CapDeploysRerun1 = "deploys.rerun/1"
-const CapDeploysTargets1 = "deploys.targets/1"
 const CapDevice1 = "device/1"
 const CapDevices1 = "devices/1"
 const CapDisk1 = "disk/1"
@@ -116,7 +110,6 @@ const CapForgeNext2 = "forge.next/2"
 const CapForgeProjectConfigured1 = "forge.project-configured/1"
 const CapForgeProject1 = "forge.project/1"
 const CapForgeReady1 = "forge.ready/1"
-const CapForgeReleases1 = "forge.releases/1"
 const CapForge1 = "forge/1"
 const CapGovernance1 = "governance/1"
 const CapGroups1 = "groups/1"
@@ -442,9 +435,6 @@ var HostCapabilities = pairs([][2]string{
 	{"daemon/policyState", "host.policy/1"},
 	{"daemon/quit", "daemon/1"},
 	{"daemon/status", "daemon/1"},
-	{"deploys/delivery", "deploys.delivery/1"},
-	{"deploys/rerun", "deploys.rerun/1"},
-	{"deploys/targets", "deploys.targets/1"},
 	{"desktopControl/resume", "host.desktop-control/1"},
 	{"desktopControl/set", "host.desktop-control/1"},
 	{"desktopControl/state", "host.desktop-control/1"},
@@ -534,8 +524,6 @@ var HostCapabilities = pairs([][2]string{
 	{"forge/pull", "forge/1"},
 	{"forge/pulls", "forge/1"},
 	{"forge/ready", "forge.ready/1"},
-	{"forge/release", "forge.releases/1"},
-	{"forge/releases", "forge.releases/1"},
 	{"forge/request-changes", "forge-write/1"},
 	{"forge/rerun", "forge-write/1"},
 	{"forge/sources", "forge-sync/1"},
@@ -941,9 +929,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"control/rotate", "control.rotate/1"},
 	{"control/setAuditDays", "events.audit/1"},
 	{"control/status", "control/1"},
-	{"deploys/deliveryAll", "deploys.read/1"},
-	{"deploys/pinArtifacts", "deploys.artifacts/1"},
-	{"deploys/sync", "deploys.copy/1"},
 	{"docs/listAll", "docs.all/1"},
 	{"events/listAll", "machines.all/1"},
 	{"events/log", "events.project/1"},
@@ -970,8 +955,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"forge/projectPull", "forge.project/1"},
 	{"forge/projectPulls", "forge.project/1"},
 	{"forge/projectReady", "forge.project/1"},
-	{"forge/projectRelease", "forge.project/1"},
-	{"forge/projectReleases", "forge.project/1"},
 	{"forge/projectRequestChanges", "forge.project/1"},
 	{"forge/projectRerun", "forge.project/1"},
 	{"governance/approvals", "governance/1"},

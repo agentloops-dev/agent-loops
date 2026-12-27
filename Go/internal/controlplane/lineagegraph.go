@@ -575,7 +575,7 @@ func reboundLineageObject(name string, raw []byte, now time.Time) ([]byte, bool,
 	case "links.json":
 		var kept storedLinks
 		if json.Unmarshal(raw, &kept) != nil {
-			return nil, false, nil
+			return nil, false, nil //nolint:nilerr // an object it cannot read is left as it is
 		}
 		bounded := lineage.Bound(kept.Links, now)
 		if len(bounded) == len(kept.Links) {
@@ -590,7 +590,7 @@ func reboundLineageObject(name string, raw []byte, now time.Time) ([]byte, bool,
 	case "states.json":
 		var kept storedStates
 		if json.Unmarshal(raw, &kept) != nil {
-			return nil, false, nil
+			return nil, false, nil //nolint:nilerr // an object it cannot read is left as it is
 		}
 		before := len(kept.States)
 		kept.States = boundStates(kept.States, now)
