@@ -203,12 +203,8 @@ struct SettingsWindow: View {
         // A person's own sign-ins (#995), a pane of its own as on the Remote (#2197).
         // People with no control plane would say it can't be reached: it lists Account only (#2258).
         case .controlPlane, .clients, .people, .channels, .signIns, .policy, .providers, .warmPools: control != nil
-        // An admin's, and a member's in a group, who sees the groups they are in (#1761, #2076).
-        case .groups: control != nil && model.people.showsGroups
         // An admin's: which providers people sign in with (#995).
         case .signIn: control != nil && model.people.you?.isAdmin == true
-        // An admin's: a member sees only themselves, so no bots (#2132).
-        case .bots: control != nil && model.people.you?.isAdmin == true
         // A machine's list (#7139): the machines are the control plane's.
         case .imageHosts: control != nil
         // The person's root.sh and setup.sh (#7512), on a Mac whose host reads them.
@@ -305,10 +301,6 @@ struct SettingsWindow: View {
             // Through the window's own connection to the control plane, which hears when
             // people change (#994).
             FormColumn { PeoplePane(control: model.controlRequests, people: model.people) }
-        case .bots:
-            FormColumn { PeoplePane(control: model.controlRequests, people: model.people, kind: .bot) }
-        case .groups:
-            FormColumn { GroupsPane(control: model.controlRequests, state: model.people) }
         case .channels:
             // Through the window's own connection, which hears links change (#1762).
             FormColumn { ChannelsPane(control: model.controlRequests, people: model.people) }
@@ -342,7 +334,7 @@ extension SettingsScope {
         // pools (from each provider's card) and Runtimes, then the rest under More (#8752).
         case .machines: [.machines, .autoMachine, .providers, .warmPools, .runtimes] + SettingsPane.moreMachines
         // Overview first (#7267), as on the web page.
-        case .controlPlane: [.controlPlane, .people, .bots, .groups, .channels, .signIn, .policy, .clients]
+        case .controlPlane: [.controlPlane, .people, .channels, .signIn, .policy, .clients]
         }
     }
 }
@@ -373,10 +365,6 @@ enum SettingsPane: String, Hashable, CaseIterable {
     case providers, clients
     /// Who uses the control plane, and the machines and clients that belong to them (#994).
     case people
-    /// The bots that run the team's workflows (#1761), apart from the people (#2132).
-    case bots
-    /// Groups own machine providers (#1761).
-    case groups
     /// Channel identities linked to people (#1762).
     case channels
     /// Which providers people sign in with (#995).
@@ -406,7 +394,7 @@ enum SettingsPane: String, Hashable, CaseIterable {
     /// A pane drawn only with a control plane to show: a window left on one moves away when
     /// the Mac is forgotten (#2258).
     var needsControlPlane: Bool {
-        [.controlPlane, .providers, .warmPools, .clients, .signIns, .people, .bots, .groups, .channels, .signIn, .policy]
+        [.controlPlane, .providers, .warmPools, .clients, .signIns, .people, .channels, .signIn, .policy]
             .contains(self)
     }
 
@@ -429,8 +417,6 @@ enum SettingsPane: String, Hashable, CaseIterable {
         case .providers: "Machine Providers"
         case .clients: "Clients"
         case .people: "People"
-        case .bots: BotWords.title
-        case .groups: GroupWords.title
         case .channels: ChannelLinkWords.title
         case .signIn: SignInWords.paneTitle
         case .policy: OrgPolicyWords.title
@@ -463,8 +449,6 @@ enum SettingsPane: String, Hashable, CaseIterable {
         case .providers: "cloud"
         case .clients: "iphone"
         case .people: "person.2"
-        case .bots: "gearshape.2"
-        case .groups: "person.3"
         case .channels: "bubble.left.and.bubble.right"
         case .signIn: SignInWords.paneSymbol
         case .policy: OrgPolicyWords.symbol

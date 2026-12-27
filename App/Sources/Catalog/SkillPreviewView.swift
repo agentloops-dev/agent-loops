@@ -69,9 +69,6 @@ struct SkillPreviewView: View {
         } link: {
             if adds {
                 Button(CatalogAddToWords.back, action: back).paperLink()
-                if failure?.policyWords != nil {
-                    AskAdminButton(kind: .skills, name: preview.name, source: preview.result.source)
-                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -191,10 +188,6 @@ struct SkillPreviewView: View {
     private var stateNotes: some View {
         if let failure, !adds {
             note(CatalogErrorWords.sentence(failure), attention: true)
-            // The organisation's policy refused the add: ask an admin for it (#2355).
-            if failure.policyWords != nil {
-                AskAdminButton(kind: .skills, name: preview.name, source: preview.result.source)
-            }
         }
         if update?.edited == true {
             note("You have edited this skill since it was added. Updating replaces your edits; the copy with them goes to the Trash.",

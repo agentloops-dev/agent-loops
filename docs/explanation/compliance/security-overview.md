@@ -29,8 +29,7 @@ names its issue.
   A person reaches only their own machines. A call to another person's machine is answered
   as if there were no such machine. See [People and machines](../people-and-machines.md).
 - **Roles.** An admin or a member. The first person, the **local owner**, is an admin. A
-  control plane always keeps one admin at least. A **bot** is a user that admins make for
-  team workflows.
+  control plane always keeps one admin at least.
 - **What an admin sees.** People, their clients by name, and their machines by name and
   state. Not another person's folders, agents or files.
 - **Removing a person** cuts off their clients and their machines on every copy of the
@@ -145,10 +144,6 @@ answering cards and changing settings are recorded. Reads and prompts are not.
   each copy of the control plane, and a seal for each day holds each chain's head
   (T8, #1001). `agents-control audit verify` says which entry was changed or removed. See
   [Events](../../reference/events.md#the-hash-chain).
-- **Sinks:** an admin sends each entry, as it is written, to syslog (RFC 5424 over TCP or
-  TLS) or to HTTP (JSON lines), from Console ▸ Audit ▸ Sinks. A copy outside the control
-  plane's store is out of reach of a person who can change the store. See
-  [Events](../../reference/events.md#sinks).
 
 ## Sandboxes
 

@@ -674,6 +674,11 @@ func checkWhatsAppHistoryPeer(t *testing.T, p *plane, host, topic string, stored
 	}
 }
 
+func mustMarshal(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
 // takeProjectLease makes host the project's leader, or with release, gives the lease up.
 func takeProjectLease(t *testing.T, p *plane, host, project, folder, topic string, release bool) {
 	t.Helper()

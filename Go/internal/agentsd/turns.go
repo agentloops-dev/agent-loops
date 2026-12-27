@@ -2142,12 +2142,10 @@ func (l *live) requestPermission(ctx context.Context, p *sdk.RequestPermissionRe
 	for _, o := range p.Options {
 		req.Options = append(req.Options, wire.PermissionOption{OptionID: string(o.OptionId), Name: o.Name, Kind: wire.PermissionOptionKind(o.Kind)})
 	}
-	if connectorAsk {
-		if d.isBot() {
-			return l.refuseForBot(&req)
+	if !connectorAsk {
+		if option, ok := l.permissionAnswerWithoutCard(&req); ok {
+			return option
 		}
-	} else if option, ok := l.permissionAnswerWithoutCard(&req); ok {
-		return option
 	}
 	permissionStep(l, "asked")
 	pp := &pendingPermission{req: req, answer: make(chan string, 1), requirePerson: connectorAsk}
@@ -2229,11 +2227,6 @@ func (l *live) permissionAnswerWithoutCard(req *wire.PermissionRequest) (string,
 			}
 		}
 	}
-	// On a bot's machine the policy alone answers (#1761, FR-032): what it did not allow
-	// already is refused, and the agent carries on.
-	if d.isBot() {
-		return l.refuseForBot(req), true
-	}
 	// A connector's tool is answered by its level (#4099): Allow and Off before a card.
 	if option, ok := l.toolLevelAnswer(*req); ok {
 		return option, true
@@ -2307,23 +2300,6 @@ func (d *Daemon) carryOnAfterDeny(l *live) {
 
 func carryOnAfterDenyWords(tool string) string {
 	return "The person denied “" + tool + "”. Carry on without it, or ask."
-}
-
-// refuseForBot answers a permission on a bot's machine: its reject option, said in the
-// transcript; "" (the turn's own refusal) when it offers none.
-func (l *live) refuseForBot(req *wire.PermissionRequest) string {
-	option := ""
-	for _, kind := range []wire.PermissionOptionKind{"reject_once", "reject_always"} {
-		for _, o := range req.Options {
-			if o.Kind == kind && option == "" {
-				option = o.OptionID
-			}
-		}
-	}
-	l.d.record(l.id, wire.TranscriptEntryKind{PermissionAsked: &wire.TranscriptEntryKindPermissionAsked{Value: *req}})
-	name := noOneAnswersWords
-	l.d.record(l.id, wire.TranscriptEntryKind{PermissionAnswered: &wire.TranscriptEntryKindPermissionAnswered{OptionID: option, OptionName: &name}})
-	return option
 }
 
 // waitForToolCall waits, at most for a while, until the tool call id has been recorded.

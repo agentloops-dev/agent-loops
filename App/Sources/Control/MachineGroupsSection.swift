@@ -19,7 +19,7 @@ struct MachineGroupRows: View {
             Button(MachineGroupWords.discover) { discovering = true }
                 .buttonStyle(.paper)
                 .disabled(!provider.usable)
-                .help(provider.usable ? "Lists \(provider.name)’s autoscale pools, to register one." : GroupWords.mayNotUse(provider, groups: control.groups))
+                .help(provider.usable ? "Lists \(provider.name)’s autoscale pools, to register one." : "Only an admin can start machines from \(provider.name).")
         }
         .sheet(isPresented: $discovering) {
             RegisterMachineGroupSheet(groups: groups, provider: provider) { id in

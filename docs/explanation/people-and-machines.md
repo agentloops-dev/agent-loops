@@ -85,5 +85,5 @@ join this team" (`docs/explanation/versions.md`).
 
 Sign-in with Google, Apple or GitHub is here (#995); see
 [Sign in with Google, Apple or GitHub](../how-to/sign-in-with-google-apple-or-github.md).
-Still to come: settings that follow a person to each of their machines, and their secrets. Groups, bots that run team workflows, and links from chat
-identities to people. See spec 736.
+Still to come: settings that follow a person to each of their machines, and their secrets, and links from chat
+identities to people. Groups and bots that run team workflows are removed (#10655). See spec 736.

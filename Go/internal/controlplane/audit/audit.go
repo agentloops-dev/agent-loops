@@ -25,7 +25,7 @@ import (
 const (
 	// DefaultDays is how long entries are kept when control.json says nothing (FR-040).
 	DefaultDays = 90
-	// MostDays bounds what an admin may set (#6677). A longer copy is a sink's.
+	// MostDays bounds what an admin may set (#6677).
 	MostDays = 90
 	// MostEntries is the most entries kept, whatever their age (Alex, #6755).
 	MostEntries = 1_000_000
@@ -129,7 +129,6 @@ var controlActions = map[string]string{
 	"machines/update":            "Updated a machine",
 	"machines/detect":            "Added the machines it found",
 	"control/setAuditDays":       "Changed how long the audit is kept",
-	"audit/setSinks":             "Changed where the audit is sent",
 	"control/rotate":             "Rotated the control key",
 	"policy/set":                 "Changed the organisation's policy",
 	"policy/stopAll":             "Turned the kill switch on or off",
@@ -282,8 +281,6 @@ type Log struct {
 	Now     func() time.Time
 	// Chain links what this copy writes (#1001); nil writes entries in no chain.
 	Chain *Chain
-	// Out hears each entry kept, for the sinks (#1001); nil sends nowhere.
-	Out func(key string, data []byte)
 }
 
 func (l *Log) now() time.Time {
@@ -343,15 +340,13 @@ func partition(user string) string {
 func (l *Log) Write(ctx context.Context, actor wire.AuditActor, method, action string, host string, target *string) error {
 	at := l.now()
 	e, key := entry(actor, method, action, host, target, at)
-	var data []byte
-	var err error
 	if l.Chain != nil {
-		data, err = l.Chain.write(ctx, l, &e, key, at)
-	} else if data, err = records.Encode(e); err == nil {
-		err = l.keep(ctx, key, at, data)
+		_, err := l.Chain.write(ctx, l, &e, key, at)
+		return err
 	}
-	if err == nil && l.Out != nil {
-		l.Out(key, data)
+	data, err := records.Encode(e)
+	if err == nil {
+		err = l.keep(ctx, key, at, data)
 	}
 	return err
 }

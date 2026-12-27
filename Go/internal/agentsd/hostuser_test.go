@@ -12,21 +12,21 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// A bot's machine (#1761, FR-032, FR-034): told it is a bot's, it matches runs-on: by the
-// bot's name, its os and its provider, keeps that over a restart, offers no ask tools,
-// claims a runs-on: run before it starts one, and at its cap starts none.
-func TestABotsMachineAsksNobodyAndClaimsItsRuns(t *testing.T) {
+// A machine's user (#1761, FR-034): told whose it is, it matches runs-on: by the user's
+// name, its os and its provider, keeps that over a restart, and claims a shared run before
+// it starts one.
+func TestAMachineMatchesItsUserAndClaimsSharedRuns(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
 	d, _ := start(t, root)
 	defer d.Shutdown()
-	if d.isBot() || !d.runsOnHere(nil) || d.runsOnHere([]string{"review-bot"}) {
-		t.Fatal("a person's machine as it starts")
+	if !d.runsOnHere(nil) || d.runsOnHere([]string{"review-bot"}) {
+		t.Fatal("a machine as it starts")
 	}
-	told, _ := json.Marshal(wire.MachineUser{User: "b1", Kind: "bot", Name: "review-bot", Labels: []string{"do-1"}})
+	told, _ := json.Marshal(wire.MachineUser{User: "b1", Kind: "person", Name: "review-bot", Labels: []string{"do-1"}})
 	d.toldHostUser(told)
-	if !d.isBot() || !d.runsOnHere([]string{"Review-Bot", osLabel(), "do-1"}) || d.runsOnHere([]string{"review-bot", "windows"}) {
+	if !d.runsOnHere([]string{"Review-Bot", osLabel(), "do-1"}) || d.runsOnHere([]string{"review-bot", "windows"}) {
 		t.Fatalf("labels %v", d.machineLabels())
 	}
 	if !d.runsOnHere([]string{d.machineID()}) {
@@ -43,26 +43,9 @@ func TestABotsMachineAsksNobodyAndClaimsItsRuns(t *testing.T) {
 	if b, err := os.ReadFile(d.hostUserPath()); err != nil || !strings.Contains(string(b), "review-bot") {
 		t.Fatalf("%s %v", b, err)
 	}
-	for _, raw := range offeredTools(false, true, false) {
-		if strings.Contains(string(raw), `"ask_question"`) {
-			t.Fatal("ask_question offered on a bot's machine")
-		}
-	}
-	found := false
-	for _, raw := range offeredTools(false, false, false) {
-		found = found || strings.Contains(string(raw), `"ask_question"`)
-	}
-	if !found {
-		t.Fatal("ask_question not offered on a person's machine")
-	}
-
 	// Claimed first: a lost claim runs nothing; a won one, or Run now, runs.
 	if d.claimRun("~/", "nightly", wire.ScheduleTriggerID(time.Now())) {
 		t.Fatal("a shared schedule ran without ownership")
-	}
-	w := wire.Workflow{RunsOn: []string{"review-bot"}}
-	if !d.claimsRuns(&w) || d.claimsRuns(&wire.Workflow{}) {
-		t.Fatal("which workflows claim")
 	}
 	var asked []wire.WorkflowClaim
 	won := false
@@ -85,17 +68,6 @@ func TestABotsMachineAsksNobodyAndClaimsItsRuns(t *testing.T) {
 	won = true
 	if !d.claimRun("/Users/b/src/app", "review", triggerID(&fireRequest{}, &e)) || len(asked) != 2 || asked[0] != asked[1] {
 		t.Fatalf("%+v", asked)
-	}
-
-	// At its cap, until the end of the day.
-	until := wire.DateOf(time.Now().Add(time.Hour))
-	told, _ = json.Marshal(wire.MachineUser{User: "b1", Kind: "bot", Name: "review-bot", Labels: []string{}, CapReachedUntil: &until})
-	d.toldHostUser(told)
-	if _, capped := d.capped(time.Now()); !capped {
-		t.Fatal("not capped")
-	}
-	if _, capped := d.capped(time.Now().Add(2 * time.Hour)); capped {
-		t.Fatal("capped past its end")
 	}
 }
 

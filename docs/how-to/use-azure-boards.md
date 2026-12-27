@@ -58,7 +58,7 @@ the folder's group of the sidebar, **Azure Boards · Work items**, and you can p
 
 - **The project's open work items**, changed last first, at most 50, in sections: **Needs
   you** (assigned to you), **Yours** (made by you), **Team** and **Others**. With a control
-  plane, **Team** is its people and bots, by their Azure DevOps login (see
+  plane, **Team** is its people, by their Azure DevOps login (see
   [Your Azure DevOps login](#your-azure-devops-login)), a row shows the name the control plane
   knows them by, and the rest is **Others**. With no control plane, **Team** is the rest and
   there is no **Others**: an organization has only its members and its bots. Each row says its

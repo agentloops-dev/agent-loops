@@ -14,7 +14,7 @@ store. A copy of the store alone does not restore it:
 - **Without the certificate,** it makes a new one. Every window, phone and machine refuses the
   new certificate (`the certificate is not the pinned one`), and each one must pair again.
 - **Without the secrets key,** the restored control plane cannot open records such as
-  organisation sign-in credentials, audit sink tokens and Linux release keys for
+  organisation sign-in credentials and Linux release keys for
   **Ask before use**.
 
 `agents-control backup` puts all of these into one folder. `agents-control restore` puts

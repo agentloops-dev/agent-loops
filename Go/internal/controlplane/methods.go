@@ -91,11 +91,6 @@ var own = methodSet(
 	"artifacts/versions",
 	"audit/export",
 	"audit/list",
-	"audit/setSinks",
-	"audit/sinks",
-	"bots/make",
-	"bots/setCaps",
-	"bots/stopRun",
 	"bus/log",
 	"events/log",
 	"clients/connections",
@@ -135,16 +130,6 @@ var own = methodSet(
 	"forge/projectList",
 	"forge/projectPull",
 	"forge/projectPulls",
-	"governance/approvals",
-	"governance/decide",
-	"governance/request",
-	"governance/requests",
-	"governance/revoke",
-	"governance/usage",
-	"groups/list",
-	"groups/remove",
-	"groups/set",
-	"groups/setRole",
 	"machineGroups/approveInstall",
 	"machineGroups/discover",
 	"machineGroups/get",
@@ -223,7 +208,6 @@ var own = methodSet(
 	"projects/setSlot",
 	"projects/setUserGrant",
 	"projects/userGrants",
-	"providers/setGroup",
 	"reports/changes",
 	"reports/export",
 	"reports/nodes",
@@ -298,9 +282,6 @@ var writes = methodSet(
 	"artifacts/put",
 	"artifacts/restore",
 	"artifacts/setPolicy",
-	"audit/setSinks",
-	"bots/make",
-	"bots/setCaps",
 	"clients/forget",
 	"clients/setActivityToken",
 	"clients/setPushToken",
@@ -309,12 +290,6 @@ var writes = methodSet(
 	"control/setAuditDays",
 	"devices/forget",
 	"devices/startPairing",
-	"governance/decide",
-	"governance/request",
-	"governance/revoke",
-	"groups/remove",
-	"groups/set",
-	"groups/setRole",
 	"machineGroups/approveInstall",
 	"machineGroups/installAgain",
 	"machineGroups/linkMember",
@@ -357,7 +332,6 @@ var writes = methodSet(
 	"projects/setBoards",
 	"projects/setRepository",
 	"projects/setSlot",
-	"providers/setGroup",
 	"scim/set",
 	"scim/tokens/make",
 	"scim/tokens/revoke",
@@ -435,8 +409,6 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 	case "people/list", "people/invite", "people/setRole", "people/remove", "people/removePreview", "people/removeRequests",
 		"people/forViews", "people/setForgeLogins":
 		return m.peopleMethod(ctx, method, params, from)
-	case "groups/list", "groups/set", "groups/remove", "groups/setRole", "providers/setGroup":
-		return m.groupsMethod(ctx, method, params, from)
 	case "forge/projectList":
 		request, err := require[wire.ForgeListAllRequest](params, "ForgeListAllRequest")
 		if err != nil {
@@ -461,8 +433,6 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.previewStart(ctx, request, from)
 	case "scim/set", "scim/tokens/list", "scim/tokens/make", "scim/tokens/revoke":
 		return m.scimMethod(ctx, method, params, from)
-	case "bots/make", "bots/setCaps", "bots/stopRun":
-		return m.botsMethod(ctx, method, params, from)
 	case "policy/get", "policy/mine", "policy/set", "policy/stopAll":
 		return m.policyMethod(ctx, method, params, from)
 	case "pool/list", "pool/set", "pool/delete", "pool/claim":
@@ -563,10 +533,6 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return map[string]any{}, m.s.installer.CheckAgain(ctx, string(request.Host))
 	case "audit/list", "audit/export", "control/setAuditDays":
 		return m.auditMethod(ctx, method, params, from)
-	case "audit/sinks", "audit/setSinks":
-		return m.auditSinksMethod(ctx, method, params, from)
-	case "governance/usage", "governance/request", "governance/requests", "governance/decide", "governance/approvals", "governance/revoke":
-		return m.governanceMethod(ctx, method, params, from)
 	case "control/connectAnother", "control/connectReport":
 		return m.connectAnotherMethod(method, params, from)
 	case "control/planeMove", "control/planeMoveReport":
@@ -630,9 +596,9 @@ func (m *Methods) beforeDispatch(method string, params json.RawMessage, from Cal
 	if m.s.cfg.Hosted && overSSH[method] {
 		return nil, true, noSSHHere
 	}
-	// Another user's machine is not there (#994, FR-018); bots/stopRun names a bot's, an
-	// admin's to stop (#1761), and console/stopAgent anyone's, an admin's to stop (#2019, M9).
-	if method != "bots/stopRun" && method != "console/stopAgent" {
+	// Another user's machine is not there (#994, FR-018); console/stopAgent names anyone's, an
+	// admin's to stop (#2019, M9).
+	if method != "console/stopAgent" {
 		if err := m.refuseOthersHosts(params, from); err != nil {
 			return nil, true, err
 		}
@@ -762,30 +728,17 @@ func (m *Methods) saveActivityToken(ctx context.Context, params json.RawMessage,
 	return map[string]any{}, nil
 }
 
-// startEnroll is machines/startEnroll: a code to enrol a machine. With as, a machine for a
-// bot, which an admin enrols (#1761, FR-030).
+// startEnroll is machines/startEnroll: a code to enrol the caller's own machine.
 func (m *Methods) startEnroll(ctx context.Context, params json.RawMessage, from Caller) (any, error) {
 	var enroll wire.MachineEnroll
 	// The params are optional: none, or ones that do not read, are the defaults.
 	_ = json.Unmarshal(params, &enroll)
 	if deref(enroll.PendingSetup) {
-		if deref(enroll.As) != "" {
-			return nil, fail(invalidParams, "A pending setup is for your own machine.")
-		}
 		shown, setup, err := m.s.beginPendingJoin(ctx, m.callerPerson(from), true, false, controllink.CodeLifetime)
 		if err == nil {
 			shown.SetupId = &setup
 		}
 		return shown, err
-	}
-	if bot := deref(enroll.As); bot != "" {
-		if !m.s.isAdmin(m.callerPerson(from)) {
-			return nil, fail(notPermitted, "Only an admin can add a machine for a bot.")
-		}
-		if !m.s.isBot(bot) {
-			return nil, fail(invalidParams, "There is no such bot.")
-		}
-		ctx = withCodeOwner(ctx, bot)
 	}
 	return m.s.codes.Issue(ctx, true, controllink.CodeLifetime)
 }
@@ -1195,8 +1148,6 @@ func (m *Methods) removeHostIf(ctx context.Context, host string, from Caller, st
 	defer m.s.machineLeft(host, owner, name)
 	m.router.ForgetHost(host)
 	m.s.copies.forget(host)
-	// What it said it had from a catalogue (#2019, M5).
-	_ = m.s.cfg.Store.Delete(ctx, governanceHostKey(host))
 	// Its folders, which no list shows again (#3125); the sweep deletes one this misses.
 	_ = m.s.cfg.Store.Delete(ctx, projectFoldersKey(host))
 	// Its Agents versions (#5272).
@@ -1531,7 +1482,6 @@ var startsWork = methodSet(
 	"links/check",
 	"machine/offerSecret",
 	"workflows/claimRun",
-	"workflows/trigger",
 )
 
 func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, error) {
@@ -1634,8 +1584,6 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 			return nil, err
 		}
 		return m.s.claimRun(ctx, host, claim, time.Now())
-	case "workflows/trigger":
-		return m.triggerWorkflow(ctx, host, params)
 	case "links/check":
 		// May a channel message start work (#1762, FR-037)?
 		sender, err := require[wire.ChannelSender](params, "ChannelSender")
@@ -1721,12 +1669,6 @@ func (m *Methods) hostReported(ctx context.Context, host, method string, params 
 		}
 		m.s.turnMoved(turn)
 		return map[string]any{}, true, nil
-	case "governance/report":
-		report, err := require[wire.MachineCatalog](params, "MachineCatalog")
-		if err != nil {
-			return nil, true, err
-		}
-		return map[string]any{}, true, m.s.keepGovernanceReport(ctx, host, report, time.Now())
 	case wire.CallProjectsChatQuestion.Name:
 		return wire.Empty{}, true, m.s.postProjectChatQuestionReport(ctx, host, params)
 	case wire.CallProjectsCheckAction.Name:
@@ -1841,24 +1783,7 @@ func (m *Methods) keepUsageRollup(ctx context.Context, host string, params json.
 	if err := m.s.keepRollup(ctx, host, rollup, time.Now()); err != nil {
 		return nil, err
 	}
-	// A bot's spend against its caps (#1761, FR-033).
-	if owner := m.s.ownerOf(host); m.s.isBot(owner) {
-		go m.s.checkCaps(owner)
-	}
 	return map[string]any{}, nil
-}
-
-// triggerWorkflow is workflows/trigger: a team event, sent once by the control plane
-// (#2011, FR-035).
-func (m *Methods) triggerWorkflow(ctx context.Context, host string, params json.RawMessage) (any, error) {
-	trigger, err := require[wire.TeamTrigger](params, "TeamTrigger")
-	if err != nil {
-		return nil, err
-	}
-	if strings.TrimSpace(trigger.Workflow) == "" || strings.TrimSpace(trigger.Trigger) == "" {
-		return nil, fail(invalidParams, "Say the workflow and the trigger.")
-	}
-	return m.s.teamTrigger(ctx, host, trigger, time.Now())
 }
 
 // machineAccounts is machine/accounts, for an agent on the machine (#3967): it adds and
@@ -2042,15 +1967,8 @@ func (m *Methods) sendAtJoin(host string) {
 	go m.s.sendPolicy(host, true)
 	// The release it names, for a Mac's Agents Host to update itself to (#2178).
 	go m.s.sendRelease(host)
-	// Its user, their kind and labels (#1761); a bot's cap is weighed again.
-	go func() {
-		m.s.sendHostUser(host)
-		if owner := m.s.ownerOf(host); m.s.isBot(owner) {
-			m.s.checkCaps(owner)
-			// What waited for a bot's machine (#2011, FR-034).
-			m.s.botMachineJoined(host)
-		}
-	}()
+	// Its user, their kind and labels (#1761).
+	go m.s.sendHostUser(host)
 }
 
 func sameHost(a, b *records.MachineRecord) bool {

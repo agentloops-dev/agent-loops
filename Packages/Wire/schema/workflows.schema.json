@@ -2914,106 +2914,6 @@
         }
       ]
     },
-    "TeamTrigger": {
-      "type": "object",
-      "description": "workflows/trigger and workflows/fire (#2011, spec 736 FR-035): a folder or control-plane event (a server's, such as github or a channel's) or a schedule that a runs-on: workflow's trigger matched. A machine sends it to the control plane, which sends it once to one of the bot's machines. workflow is the folder's name and the workflow's id; trigger, the same words on every machine that heard it; event, the event (none for a schedule); dueAt, a schedule's due time.",
-      "properties": {
-        "project": {
-          "type": "string",
-          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
-        },
-        "workflow": {
-          "type": "string"
-        },
-        "trigger": {
-          "type": "string"
-        },
-        "runsOn": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "event": {
-          "$ref": "core.schema.json#/definitions/Event"
-        },
-        "dueAt": {
-          "$ref": "core.schema.json#/definitions/WireDate"
-        },
-        "dispatch": {
-          "type": "string",
-          "description": "The control plane's offer of this occurrence to one host."
-        }
-      },
-      "required": [
-        "workflow",
-        "trigger",
-        "runsOn"
-      ],
-      "additionalProperties": false
-    },
-    "TeamTriggerFired": {
-      "type": "object",
-      "description": "workflows/fire's answer: ran is true when the machine took the trigger (it runs it, or records why not, as for any trigger); false when it cannot take it here (no such workflow, or runs-on: does not match this machine), and the control plane tries another.",
-      "properties": {
-        "ran": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "ran"
-      ],
-      "additionalProperties": false
-    },
-    "TeamTriggerSent": {
-      "type": "object",
-      "description": "workflows/trigger's answer: taken is true when runs-on: names a bot, and the control plane sends the trigger once to one of its machines; false when it names none, and the machine goes on as before.",
-      "properties": {
-        "taken": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "taken"
-      ],
-      "additionalProperties": false
-    },
-    "TeamWorkflowRuns": {
-      "type": "object",
-      "description": "One workflow a bot ran in the last 7 days (#1804, M6): how many times, and when last.",
-      "properties": {
-        "workflow": {
-          "type": "string"
-        },
-        "runs": {
-          "type": "integer"
-        },
-        "lastRunAt": {
-          "$ref": "core.schema.json#/definitions/WireDate"
-        }
-      },
-      "required": [
-        "workflow",
-        "runs"
-      ],
-      "additionalProperties": false
-    },
-    "TeamWorkflows": {
-      "type": "object",
-      "description": "console/teamWorkflows' answer (#1804, M6): every bot, for an admin.",
-      "properties": {
-        "bots": {
-          "type": "array",
-          "items": {
-            "$ref": "connections.schema.json#/definitions/TeamBot"
-          }
-        }
-      },
-      "required": [
-        "bots"
-      ],
-      "additionalProperties": false
-    },
     "VerifiedEventTopicId": {
       "type": "string",
       "description": "An authority-qualified topic ID. The receiver verifies the binding to the registered source."
@@ -4325,10 +4225,6 @@
         },
         "isRunning": {
           "type": "boolean"
-        },
-        "hearsFor": {
-          "type": "string",
-          "description": "A bot's workflow that does not run here (#2027): the bot's name. This machine hears its server triggers with its own servers, once approved here, and sends each match to the control plane, which runs it on one of the bot's machines. Nothing of it runs here."
         },
         "awaitingApproval": {
           "$ref": "#/definitions/WorkflowApproval"

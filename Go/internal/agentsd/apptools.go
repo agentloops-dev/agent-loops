@@ -121,9 +121,6 @@ func appToolCalls() []appTool {
 	}
 }
 
-// askTools put a question to a person: none on a bot's machine (#1761, FR-032).
-var askTools = map[string]bool{"ask_question": true, "ask_secret": true, "need_user_help": true}
-
 // startAppTools listens on loopback, once, for every session's tools.
 func (d *Daemon) startAppTools() (int, error) {
 	d.appMu.Lock()
@@ -471,7 +468,7 @@ func writeJSON(w http.ResponseWriter, v any, session string) {
 
 // offeredTools is the tools this host lists to a session: the Swift host's, those it does,
 // each with the optional description AppService adds to every schema.
-func offeredTools(movesItself, bot, desktopControl bool) []json.RawMessage {
+func offeredTools(movesItself, desktopControl bool) []json.RawMessage {
 	var all []map[string]json.RawMessage
 	if err := json.Unmarshal(wire.AppTools, &all); err != nil {
 		log.Printf("app tools: %v", err)
@@ -485,10 +482,9 @@ func offeredTools(movesItself, bot, desktopControl bool) []json.RawMessage {
 	for _, t := range all {
 		var name string
 		_ = json.Unmarshal(t["name"], &name) // a tool with no name keeps ""
-		// A bot's machine has no ask tools: nobody answers there (#1761, FR-032). A host
-		// with no agents-drive beside it, or with desktop control Off, has no drive_screen
+		// A host with no agents-drive beside it, or with desktop control Off, has no drive_screen
 		// (#3004, host.desktop-control/1, FR-004).
-		if !done[name] || name == "move_worktree" && !movesItself || askTools[name] && bot ||
+		if !done[name] || name == "move_worktree" && !movesItself ||
 			name == "drive_screen" && !desktopControl {
 			continue
 		}
@@ -553,17 +549,11 @@ func (d *Daemon) appToolsHandle(ctx context.Context, g *appGrant, method string,
 // appToolsList is the reply to tools/list: the app's tools offered to this agent, and the
 // machine's browser tools.
 func (d *Daemon) appToolsList(g *appGrant) map[string]any {
-	tools := offeredTools(g.movesItself, d.isBot(), d.offersDriveScreen())
+	tools := offeredTools(g.movesItself, d.offersDriveScreen())
 	// The machine's browser, driven through Playwright's own tools (#3534).
 	if d.offersBrowser() {
 		list, _ := browserTools()
-		for _, t := range list {
-			// Nobody answers a hand-off on a bot's machine (#1761, FR-032).
-			if d.isBot() && strings.Contains(string(t), `"name":"`+handToPersonName+`"`) {
-				continue
-			}
-			tools = append(tools, t)
-		}
+		tools = append(tools, list...)
 	}
 	return map[string]any{"tools": tools}
 }
@@ -595,9 +585,6 @@ func (d *Daemon) appToolsCall(ctx context.Context, g *appGrant, params json.RawM
 			name = "that"
 		}
 		return nil, Invalid("No tool called %s.", name)
-	}
-	if askTools[tool.name] && d.isBot() {
-		return toolReply(noOneAnswersWords, true), nil
 	}
 	began := time.Now()
 	note, err := tool.call(d, g.agent, p.Arguments)

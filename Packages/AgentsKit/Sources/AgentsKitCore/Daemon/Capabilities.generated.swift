@@ -26,7 +26,6 @@ public enum Capability {
     public static let artifacts1 = "artifacts/1"
     public static let attention1 = "attention/1"
     public static let attention2 = "attention/2"
-    public static let auditSinks1 = "audit.sinks/1"
     public static let autoMachine1 = "auto-machine/1"
     public static let autoContinuation1 = "auto.continuation/1"
     public static let autoWeights1 = "auto.weights/1"
@@ -84,7 +83,6 @@ public enum Capability {
     public static let eventsAudit1 = "events.audit/1"
     public static let eventsBus1 = "events.bus/1"
     public static let eventsProject1 = "events.project/1"
-    public static let eventsTeam1 = "events.team/1"
     public static let events1 = "events/1"
     public static let features1 = "features/1"
     public static let filesComplete1 = "files.complete/1"
@@ -112,8 +110,6 @@ public enum Capability {
     public static let forgeProject1 = "forge.project/1"
     public static let forgeReady1 = "forge.ready/1"
     public static let forge1 = "forge/1"
-    public static let governance1 = "governance/1"
-    public static let groups1 = "groups/1"
     public static let handover1 = "handover/1"
     public static let hostBrowserSettings1 = "host.browser-settings/1"
     public static let hostCommitTrailers1 = "host.commit-trailers/1"
@@ -812,15 +808,10 @@ public enum Capability {
         "attention/turn": "liveactivity/1",
         "audit/export": "events.audit/1",
         "audit/list": "events.audit/1",
-        "audit/setSinks": "audit.sinks/1",
-        "audit/sinks": "audit.sinks/1",
         "backups/commit": "backups.store/1",
         "backups/download": "backups.store/1",
         "backups/stored": "backups.store/1",
         "backups/upload": "backups.store/1",
-        "bots/make": "bots/1",
-        "bots/setCaps": "bots/1",
-        "bots/stopRun": "bots/1",
         "builds/historyAll": "builds.read/2",
         "builds/runAll": "builds.read/2",
         "builds/sync": "builds.copy/1",
@@ -852,7 +843,6 @@ public enum Capability {
         "console/fleet": "console/1",
         "console/live": "console/1",
         "console/stopAgent": "console/1",
-        "console/teamWorkflows": "console/1",
         "control/capacity": "console/1",
         "control/connectAnother": "control.connect-another/1",
         "control/connectReport": "control.connect-another/1",
@@ -894,17 +884,6 @@ public enum Capability {
         "forge/projectReady": "forge.project/1",
         "forge/projectRequestChanges": "forge.project/1",
         "forge/projectRerun": "forge.project/1",
-        "governance/approvals": "governance/1",
-        "governance/decide": "governance/1",
-        "governance/report": "governance/1",
-        "governance/request": "governance/1",
-        "governance/requests": "governance/1",
-        "governance/revoke": "governance/1",
-        "governance/usage": "governance/1",
-        "groups/list": "groups/1",
-        "groups/remove": "groups/1",
-        "groups/set": "groups/1",
-        "groups/setRole": "org-identity/1",
         "handover/status": "handover/1",
         "lineage/forecastAll": "machines.all/1",
         "lineage/sessionsOn": "lineage.read/2",
@@ -1058,7 +1037,6 @@ public enum Capability {
         "providers/options": "providers/1",
         "providers/refresh": "providers/1",
         "providers/remove": "providers/1",
-        "providers/setGroup": "groups/1",
         "providers/stage": "providers.coder/1",
         "providers/update": "providers/1",
         "reports/changes": "reports.changes/1",
@@ -1113,19 +1091,14 @@ public enum Capability {
         "user/setSettings": "user/7",
         "user/settings": "user/1",
         "workflows/claimRun": "bots/1",
-        "workflows/fire": "events.team/1",
         "workflows/startProjectRun": "events.project/1",
         "workflows/syncProjectEvents": "events.project/1",
-        "workflows/trigger": "events.team/1",
         "bus/projectDeliver": "events.project/1",
-        "control/capReached": "bots/1",
         "control/capacityChanged": "console/1",
         "control/clientChanged": "control/1",
         "control/connectReported": "control.connect-another/1",
         "control/connectWanted": "control.connect-another/1",
         "control/cutOff": "org-identity/1",
-        "control/governanceRequested": "governance/1",
-        "control/groupsChanged": "groups/1",
         "control/hostChanged": "control/1",
         "control/installProgress": "control/1",
         "control/joinDecided": "hosts.join/1",
@@ -1449,12 +1422,10 @@ public enum Capability {
         "workflows/deny",
         "workflows/enable",
         "workflows/endBroadcast",
-        "workflows/fire",
         "workflows/list",
         "workflows/mcpTrigger/clearMissed",
         "workflows/run",
         "workflows/settings",
-        "workflows/trigger",
         "worktrees/all",
         "worktrees/check",
         "worktrees/list",

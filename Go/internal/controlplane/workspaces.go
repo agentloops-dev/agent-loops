@@ -58,8 +58,6 @@ func (s *Service) makeProviders() *providers.Providers {
 			Connect:   connect,
 			OwnerOf:   s.ownerOf,
 			IsAdmin:   s.isAdmin,
-			InGroup:   s.inGroup,
-			GroupName: s.groupName,
 			Suspended: s.suspended,
 			// The project's folders and sessions, for an agent's tools (#3277).
 			ProjectFolders: s.projectFolderPaths,

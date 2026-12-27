@@ -168,12 +168,4 @@ struct ChannelLinkWordsTests {
         let lee = DaemonAPI.PersonRow(id: "u2", name: "Lee", role: .member)
         #expect(PeopleWords.orgLines(lee) { $0 }.isEmpty && lee.roleSetBy == nil)
     }
-
-    @Test func scimGroupLines() {
-        // A SCIM group's line on the Mac and the Remote (#1002, FR-031).
-        let scim = DaemonAPI.Group(id: "g", name: "Admins", source: .init(scim: "acme", displayName: "Admins"), role: "admin")
-        #expect(GroupWords.orgLine(scim, provider: "Acme Okta") == "From Acme Okta · Gives the admin role")
-        #expect(GroupWords.orgLine(DaemonAPI.Group(id: "h", name: "Eng", source: .init(scim: "acme", displayName: "Eng")),
-                                   provider: "Acme Okta") == "From Acme Okta")
-    }
 }

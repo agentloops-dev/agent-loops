@@ -28,7 +28,6 @@ func TestASuspendedPersonsMachineStartsNothing(t *testing.T) {
 		wire.AuditActor{User: "scim:acme-okta"})
 
 	said := map[string]any{
-		"workflows/trigger":  wire.TeamTrigger{Workflow: "app/review", Trigger: "schedule:x", RunsOn: []string{"linux"}},
 		"links/check":        wire.ChannelSender{},
 		"backups/upload":     map[string]any{},
 		"backups/commit":     map[string]any{},
@@ -47,10 +46,11 @@ func TestASuspendedPersonsMachineStartsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The suspension ends: its workflows start again.
+	// The suspension ends: its machine is heard again.
 	p.s.unsuspend(ctx, sam.id, "acme-okta", wire.AuditActor{User: "scim:acme-okta"})
-	raw, _ := json.Marshal(wire.TeamTrigger{Workflow: "app/lint", Trigger: "schedule:y", RunsOn: []string{"linux"}})
-	if _, err := p.s.methods.HostSaid(host, "workflows/trigger", raw); err != nil {
-		t.Fatal(err)
+	raw, _ := json.Marshal(wire.WorkflowClaim{})
+	_, err := p.s.methods.HostSaid(host, "workflows/claimRun", raw)
+	if refused := (*RPCError)(nil); errors.As(err, &refused) && refused.Code == personSuspended {
+		t.Fatal("the machine is still refused once the suspension ended")
 	}
 }

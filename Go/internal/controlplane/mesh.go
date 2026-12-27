@@ -804,9 +804,6 @@ func (s *Service) apply(e controlEvent) {
 		s.links.heardFromCopy(e.Kind, e.Subject)
 	case "linksChanged":
 		s.links.tellChanged(e.Subject)
-	case "groupsChanged":
-		// A group made, changed or removed at another copy (#1761).
-		s.tellGroupsChanged(e.Subject, s.records.Group(e.Subject) == nil)
 	case "projectsChanged":
 		// A project made, renamed, adopted or removed at another copy (#2317).
 		s.tellProjectsChanged(e.Subject, e.Subject != "" && s.records.Project(e.Subject) == nil)
@@ -829,7 +826,6 @@ func (s *Service) apply(e controlEvent) {
 	case "peopleChanged":
 		// Another copy's invite or removal makes this one a team, or not (#1763).
 		s.noteTeam()
-		s.tellPeoplesMachines()
 	case "machineGroupEnvironmentChanged":
 		s.updateMachineGroupEnvironment(context.Background(), e.Subject)
 	case "clientPaired", "hostEnrolled", "hostMoved":

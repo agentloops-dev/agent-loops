@@ -175,7 +175,7 @@ struct ControlProvidersPage: View {
                 } else if provider.capabilities.contains("create") {
                     Button("New Machine…") { making = provider }.buttonStyle(.paper)
                         .disabled(!provider.usable)
-                        .help(provider.usable ? "" : GroupWords.mayNotUse(provider, groups: control.groups))
+                        .help(provider.usable ? "" : "Only an admin can start machines from \(provider.name).")
                 }
                 // W6 (#6074): connect again with the browser, on the machine that keeps it.
                 if control.isAdmin, DigitalOceanConnectWords.isOAuth(provider) {
@@ -188,14 +188,6 @@ struct ControlProvidersPage: View {
                         .help(AWSSetupWords.useRoleNote)
                 }
                 Menu {
-                    // Who may start machines from it (#1761): an admin gives it to a group.
-                    if control.isAdmin {
-                        ProviderGroupPicker(provider: provider, groups: control.groups) { group in
-                            Task { await control.setGroup(provider.id, group) }
-                        }
-                        .pickerStyle(.menu)
-                        Divider()
-                    }
                     // A preset's name, and an API one's token or keys, as on the web page (#1932).
                     if control.isAdmin, provider.preset != nil {
                         Button("Edit…") { editing = provider }
@@ -317,7 +309,6 @@ struct ControlProvidersPage: View {
         }
         // How many it lists; the sidebar's Machines has them (#7785).
         if provider.listedAt != nil { parts.append(MachineProviderWords.machineCount(provider.workspaces.count)) }
-        if let group = GroupWords.providerLine(provider, groups: control.groups) { parts.append(group) }
         if let tool = provider.sshToolMissing { parts.append("needs \(tool) for ssh") }
         // The machine that carries it (#3496), and when it is offline.
         if let offline = ProviderCarrier.offline(provider) {

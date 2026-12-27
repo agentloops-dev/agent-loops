@@ -40,11 +40,6 @@ type Ownership interface {
 	OwnerOf(host string) string
 }
 
-// botOwners says a machine is a bot's and the person an admin, who is told so (#1761).
-type botOwners interface {
-	BotMachineFor(person, host string) bool
-}
-
 // controlMachines says why a machine takes no agent work: it runs the control plane and no
 // agents (#7314), "" when it runs agents. Its link is for the store copy and the handover
 // only, so no client's channel opens to it and no client's request reaches it.
@@ -1692,16 +1687,9 @@ func (r *Router) notePresenceLocked(s *clientSession, sessionID string, m *messa
 }
 
 // refusedForHostLocked refuses a request this client may not send to the host, and says
-// true when it did: a bot's machine, a machine it may not reach, a host too old for the
+// true when it did: a machine it may not reach, a host too old for the
 // team, the policy or the plan's limit on agents.
 func (r *Router) refusedForHostLocked(s *clientSession, sessionID, host string, m *message) bool {
-	// A bot's machine is the bot's alone: an admin, who may know it is there, is told so
-	// (#1761, FR-031); bots/stopRun is the one way to act on it.
-	if bots, ok := r.owners.(botOwners); ok && r.known[host] && bots.BotMachineFor(s.caller.Person, host) {
-		r.writeLocked(sessionID, s.wrap(host, replyError(m.ID, fail(botMachine, "That machine is a bot's: only its workflows start work there. An admin can stop a run."))))
-		r.noteLocked(s.caller, host, m, "refused")
-		return true
-	}
 	// A machine that runs the control plane and no agents takes no agent work (#7314).
 	if ctl, ok := r.owners.(controlMachines); ok && r.known[host] && ctl.NoAgentsRefusal(host) != "" {
 		r.writeLocked(sessionID, s.wrap(host, replyError(m.ID, fail(notPermitted, "%s", ctl.NoAgentsRefusal(host)))))
