@@ -2,7 +2,7 @@ import AgentsKitCore
 import SwiftUI
 
 /// The Reports page of the new main window (#10016, #10403): the report picked under Reports in the
-/// sidebar (Cost, Velocity, Cycle time, Follow-on commits or Achievements), under the toolbar's project filter, the server's
+/// sidebar (Cost, Velocity, Cycle time, Follow-on commits or Multiplier), under the toolbar's project filter, the server's
 /// report scope (#8952). All projects is the app-wide pages; a project is its project window's
 /// pages (#8772, #8773). Cost has the daily limit at its top, app-wide, with either.
 struct MainWindowReportsPage: View {
@@ -67,15 +67,14 @@ struct MainWindowReportsPage: View {
             ProjectCycleTimePage(project: project ?? Self.allProjects)
         case .followOn:
             FollowOnPage(project: project ?? Self.allProjects)
-        case .achievements:
+        case .multiplier:
             if let project {
-                ProjectAchievementsPage(project: project)
+                ProjectMultiplierPage(project: project)
             } else {
-                AchievementsPage(multiplier: model.work.multiplier, read: model.work.multiplierReadAt,
-                                 achievements: model.work.achievements,
-                                 agentsWorking: model.agents.count { $0.state == .starting || $0.state == .running },
-                                 hints: "⌘N new session · ↑↓ move · ⌘K find",
-                                 refresh: { await model.refreshMultiplier() })
+                MultiplierPage(multiplier: model.work.multiplier, read: model.work.multiplierReadAt,
+                               agentsWorking: model.agents.count { $0.state == .starting || $0.state == .running },
+                               hints: "⌘N new session · ↑↓ move · ⌘K find",
+                               refresh: { await model.refreshMultiplier() })
             }
         }
     }

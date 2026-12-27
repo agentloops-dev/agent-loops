@@ -11,7 +11,7 @@ import (
 const afterTurnLimit = 2 * time.Second
 
 // afterTurnState tracks the goroutines that run turns and write what follows them
-// (events.jsonl, workflows.json, time-history.json, achievements.json, guarded-files.json),
+// (events.jsonl, workflows.json, time-history.json, guarded-files.json),
 // so that Shutdown can wait for them (#1272).
 //
 // A count and a channel under afterTurnMu, not a sync.WaitGroup (#6269): a WaitGroup

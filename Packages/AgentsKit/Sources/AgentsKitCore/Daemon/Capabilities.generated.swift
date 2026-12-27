@@ -4,7 +4,6 @@
 /// The capabilities that Packages/Wire names, x-capability on each method (#1748), and the
 /// capability of each method and notification. docs/explanation/versions.md says how they decide.
 public enum Capability {
-    public static let achievements1 = "achievements/1"
     public static let agent1 = "agent/1"
     public static let agentsCharge1 = "agents.charge/1"
     public static let agentsEditQueued1 = "agents.edit-queued/1"
@@ -333,7 +332,6 @@ public enum Capability {
 
     /// The capability of each method and notification in daemon.openrpc.json.
     public static let host: [String: String] = [
-        "achievements/state": "achievements/1",
         "agentConfig/editorFiles": "personal/1",
         "agentConfig/editorSave": "personal/1",
         "agents/answerSandbox": "agents/1",
@@ -761,7 +759,6 @@ public enum Capability {
         "worktrees/list": "worktrees/1",
         "worktrees/remove": "worktrees/1",
         "worktrees/removeBuildOutput": "worktrees/1",
-        "achievements/changed": "achievements/1",
         "agent/artifactPublished": "agent/1",
         "agent/changed": "agent/1",
         "agent/elicitation": "agent/1",

@@ -64,7 +64,7 @@ public enum KeyValueBounds {
     public static let projectFolders = Names(count: 1_000, bytes: 2_048)
     /// One folder (`host|path`), by itself.
     public static let folder = 4_096
-    /// The achievements whose card was shown, and the runtimes that the start-up sheet offered.
+    /// The runtimes that the start-up sheet offered.
     public static let shown = Names(count: 100, bytes: 64)
     /// The folder windows' widths and panes.
     public static let folderWindows = 2_000

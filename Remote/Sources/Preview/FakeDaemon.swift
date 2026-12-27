@@ -250,8 +250,6 @@ private actor FakeState {
                 if multiplierAsks == 2, !Canned.noMultiplier { Task { await merge() } }
                 return .success(try JSONValue.encoding(Canned.multiplier(merged: merged)))
 
-            case DaemonAPI.Method.achievementsState:
-                return .success(try JSONValue.encoding(Canned.achievements))
 
             // Velocity (#4758): 13 weeks of scratch PRs, or none with `-fakeMultiplier none`.
             case DaemonAPI.Method.velocityHistory:
@@ -517,12 +515,5 @@ private extension Canned {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = format
         return formatter.string(from: date)
-    }
-
-    static var achievements: Achievements {
-        if noMultiplier { return Achievements() }
-        let day = Date().addingTimeInterval(-3 * 86_400)
-        return Achievements(earned: [Achievement.firstAgent, .firstPairing, .firstRemoteAnswer, .firstLandedPR]
-            .map { EarnedAchievement(id: $0.rawValue, at: day) })
     }
 }

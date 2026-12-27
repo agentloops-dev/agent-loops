@@ -233,7 +233,7 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
   - **Machines:** Needs you, **This project** (machines with this project's folders, or that
     Auto machine picks for it). The badge counts only this project's machines' needs. + opens
     app Settings ▸ Machines. Every other machine, and All Machines, are on Welcome ▸ Machines.
-  - **Reports:** Cost, Velocity, Cycle time, Achievements.
+  - **Reports:** Cost, Velocity, Cycle time, Follow-on commits, Multiplier.
   - **Status:** the project's group, under its name (Connectors, Events; #8774),
     with no badge. Events has only the project's folders and what its sessions wait for. The
     **App-wide** group (Runtimes and allowances, Secrets, Accounts, Environment, Your
@@ -270,7 +270,7 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
 | ⌘R | Read the page again (Work, Machines, Reports; Status on the Remote) |
 | ⌥⌘T | Show a chart as a table, or the table as a chart |
 | ← → on a chart | Move between bars |
-| ⌥⌘S, ⌥⌘R, ⌘0 | Cost, Runtimes (Settings on the Mac), Achievements (stay) |
+| ⌥⌘S, ⌥⌘R, ⌘0 | Cost, Runtimes (Settings on the Mac), Multiplier (stay) |
 | Return, Esc, ⌘. | In a sheet: the primary; Cancel. In an alert with a destructive button, Return is Cancel |
 
 The web uses **g then s / w / m / r / t** for the sections, because the browser takes
@@ -567,7 +567,6 @@ lets one use through.
 | Stat tile | One figure on a page (#8770): Reports, a machine page, Status. A key, the value and a detail. | `StatTile` (`PageFigures.swift`). `StatTile(key:value:detail:)`: the value 22, semibold, tabular figures; VoiceOver reads it as one sentence (`StatTileWords`, AgentsKitCore). Put tiles in a `StatTileGrid`: one line, 2 across under 860 pt. On Remote, Reports use one column at accessibility sizes. | one line, two across | Mac only |
 | Bar chart | The one bar chart shape on a page (#8770): one series over days, weeks or items. | `BarChart` (`PageFigures.swift`). `BarChart(BarSeries, format:)`: `chart.1` bars, a 2 pt gap, `radius.bar`, a dashed average or P85 rule with its value, a tip on hover, ← → between bars, and Show as Table (⌥⌘T while it has focus). One VoiceOver element with a summary; each bar a child. With `selection:` a click picks a bar, drawn with an accent outline, so the page's tiles can show it (#8773); a second click puts it down. On Remote, tap a bar to select it and show its tip. Show as Table is a button. | average, P85, tip, table, picked | Mac only |
 | Report project chip | The window's project, locked, first in a report's filter bar (#8588, #8773): the report counts only that project. | `ReportProjectChip` (`ReportParts.swift`). `ReportProjectChip(name:)`: a pill with the folder icon, the name and a lock; its help tag says another project's reports are in its own window. `ReportHead(title:scope:)` is a report's title and scope line. On Remote, choose another project from the project menu. | locked | Mac only |
-| Project achievement card | One achievement in a project report (#8773, #9264). | `ProjectAchievementCard` (`Achievements/ProjectAchievementCard.swift`). Shows the earned date or how to earn the achievement. Remote uses one column on iPhone and at accessibility sizes. | earned, unearned | Mac only |
 | Stacked bar chart | A total made of up to 3 parts over days or hours (#8772): the Tokens chart of Reports ▸ Cost (Input, Output, Cache writes). | `StackedBarChart` (`PageFigures.swift`). `StackedBarChart(StackedBarSeries)`: `chart.1`–`chart.3` stacked, a 2 pt gap, `radius.bar`, a legend above (`chart.3` is under 3:1 on light paper), a tip with each part, ← → between bars, and Show as Table (⌥⌘T while it has focus). No rule. One VoiceOver element with a summary; each part a child. | legend, tip, table | Mac only |
 | Allowance meter | How much of an allowance is used and what is left (#8770): a plan window, a daily limit. | `AllowanceMeter` (`PageFigures.swift`). `AllowanceMeter(AllowanceMeterWords)`: it fills with what is used, and the words say what is left. The accent, `tint.warning` from 80 %, `tint.failure` when out, always with an icon and words. The name is above its meter, or beside it when the window says it is 860 pt or wider (`windowIsNarrow`, #8775). | normal, nearly out, out, beside | Mac only |
 | Page states | The states of every page (#8775): Machines, Reports and Status. The first load, a refresh, an offline machine, empty. | `PageFirstLoad` (`PageStates.swift`). `PageFirstLoad(.rows \| .tiles(n) \| .bars, reading:)`: the shape of what comes, with "Reading 7 of 12 machines…". `PageUpdating(machines:)`: the rows or bars stay, "Updating…". A failed update is `ChartReadFailureBanner` (Try Again, the last values with their age, no rail badge). `MissingMachinesStrip`: a warning strip, "Without gpu-01: it is offline. The chart has 3 of 4 machines." `PageEmpty`: an icon of 28, a title, one line, at most one action. Words in `PageStateWords` (AgentsKitCore). Remote Reports use the first-load shapes, updating, Try Again, empty and offline states. | first load rows, first load tiles, first load bars, updating, offline machine, empty | Mac only |
@@ -695,9 +694,9 @@ Mark as Unread for every session. A folder's "Export Sessions…", "Import Sessi
 
 ### Cards (Approved, #8581)
 
-**One card, `AskCard`,** for every request and notice: the 7 sidebar cards (join,
-sign-in, machine lock and recovery key, secret offer, channel link, cap reached,
-achievement) and the chat's asks (question, permission, approval, archive ask, form,
+**One card, `AskCard`,** for every request and notice: the 6 sidebar cards (join,
+sign-in, machine lock and recovery key, secret offer, channel link, cap reached)
+and the chat's asks (question, permission, approval, archive ask, form,
 hand-off, sandbox and policy stops).
 
 - **Two sizes:** compact in the sidebar (274 at `sidebar.width` 290, `space.m` inside,
@@ -706,8 +705,8 @@ hand-off, sandbox and policy stops).
   #10465. The kind is on the icon's tint. In the chat the head has no asker line (the chat
   is the asker's); the sidebar keeps it. The foot has no rule above it.
 - **Two kinds:** **Ask** (icon `tint.attention`, counts in the Sessions and Dock badges)
-  and **Notice** (the icon in its own tint, never counts). Cap reached and
-  the achievement are Notices.
+  and **Notice** (the icon in its own tint, never counts). Cap reached is a
+  Notice.
 - **One foot:** Deny, Skip, Dismiss or Cancel links on the left. Up to two buttons on
   the right, with the primary last. On a secret offer, Keep Yours is the primary.
 - **Five states:** loaded; answering (spinner + verb); failed answer (a sheet note above

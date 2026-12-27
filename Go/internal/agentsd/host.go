@@ -148,12 +148,11 @@ func (d *Daemon) catchUp(r wire.CatchUpRequest) wire.CatchUpSnapshot {
 	at := d.Store.Revision()
 	disk := d.diskState()
 	notes := wire.StoreNotes{Notes: []string{}}
-	achievements := d.achievements()
 	folders := d.foldersOf(false, project)
 	s := wire.CatchUpSnapshot{Folders: folders, Agents: d.listAgents(list), Permissions: d.pendingPermissionsOf(project),
 		Elicitations: d.pendingElicitationsOf(project),
 		Attention:    d.attentionPendingOf(project),
-		Resuming:     []wire.UUID{}, Disk: &disk, StoreNotes: &notes, Achievements: &achievements}
+		Resuming:     []wire.UUID{}, Disk: &disk, StoreNotes: &notes}
 	// On a full catch-up, include archived workflows that still have a help card.
 	// The clients need the session to open its chat from Needs You.
 	if list.ChangedSince == nil && !list.IncludeArchived && !list.ArchivedOnly &&

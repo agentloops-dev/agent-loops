@@ -9,7 +9,7 @@ extension AppModel {
         GetStarted.Facts(paired: !needsFirstRun,
                          runtimeReady: !macRuntimesAvailable.isEmpty,
                          hasFolder: !liveFolders.isEmpty,
-                         ranAgent: hasSeenAgentRun || agents.contains(where: Achievements.hasRunATurn),
+                         ranAgent: hasSeenAgentRun || agents.contains(where: GetStarted.hasRunATurn),
                          pairedDevice: pairedDevice)
     }
 

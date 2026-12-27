@@ -1,14 +1,13 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The page's row: first under Usage on the Mac (#3986), first under Status on the Remote
-/// (#4116). The way back to it from a session or a page.
-struct AchievementsRow: View {
-    static let help = "Your multiplier, your bests and the achievements you earned"
+/// The page's row: first under Reports on the Mac (#3986) and on the Remote (#4116). The way back to it from a session or a page.
+struct MultiplierRow: View {
+    static let help = "Your multiplier and your bests"
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("Achievements").foregroundStyle(.primary)
+            Text("Multiplier").foregroundStyle(.primary)
             Spacer()
         }
         .help(Self.help)
@@ -17,8 +16,8 @@ struct AchievementsRow: View {
 
 /// The detail with nothing picked (#3904, in place of #145's page): the Multiplier, the
 /// work of how many engineers the agents did in the last 7 days (the number alone), the
-/// crowd of them over it (#3985), three big numbers under it, the person's bests in one line (#3988), and the
-/// earned achievements as badges (#3987). A show-off page: nothing else, and on the Mac the
+/// crowd of them over it (#3985), three big numbers under it, and the person's bests in one line
+/// (#3988). The earned achievements were badges here until #10660. A show-off page: nothing else, and on the Mac the
 /// key hints in one small line.
 ///
 /// The numbers count to each new value (about 1 s), from the last values this app
@@ -27,12 +26,11 @@ struct AchievementsRow: View {
 /// Under Reduce Motion they change with no count and no line.
 ///
 /// Drawn by the Mac window and the Remote (#4116): each passes in its own figures.
-struct AchievementsPage: View {
+struct MultiplierPage: View {
     /// The host's Multiplier; nil until it has said, or from a host too old to know it.
     let multiplier: DaemonAPI.Multiplier?
     /// When `multiplier` was last read or heard (#5144); nil until then, and no line.
     var read: Date?
-    let achievements: Achievements?
     /// The agents with a turn starting or running, so "agents now" moves as they do, with
     /// no wait for a merge.
     let agentsWorking: Int
@@ -113,8 +111,6 @@ struct AchievementsPage: View {
             }
             bests
                 .padding(.top, 32)
-            EarnedBadges(achievements: achievements)
-                .padding(.top, 28)
             Group {
                 if let news {
                     Text(news.words)
@@ -186,8 +182,6 @@ struct AchievementsPage: View {
             }
             bests
                 .padding(.top, 16)
-            EarnedBadges(achievements: achievements)
-                .padding(.top, 24)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.3)

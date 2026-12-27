@@ -662,7 +662,6 @@ extension AppModel {
     static func smallStores() -> [ClientStoreReport.DefaultsStore] {
         ClientStoreReport.sharedDefaultsStores(newSessionFolders: [newSessionFolderDefault, selectedFolderDefault],
                                                newSessionProjects: newSessionProjectFoldersDefault) + [
-            .keys("client.achievements", ["achievements.seen"], records: .items),
             .keys("client.browser-sites", [BrowserPaneStore.sitesKey], records: .items),
             .init("client.folder-windows") { $0.hasPrefix("sidebar.") && ($0.hasSuffix(".width") || $0.hasSuffix(".pane")) },
             .keys("client.get-started-card", [GetStartedStore.cardKey]),

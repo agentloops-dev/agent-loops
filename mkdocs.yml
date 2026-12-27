@@ -58,7 +58,8 @@ plugins:
       redirect_maps:
         reference/loops.md: reference/dragon.md
         how-to/use-loops-in-a-terminal.md: how-to/use-dragon-in-a-terminal.md
-        reference/get-started-checklist.md: reference/achievements.md
+        reference/get-started-checklist.md: tutorials/first-agent.md
+        reference/achievements.md: reference/sidebar.md
         how-to/add-an-mcp-server-by-hand.md: how-to/add-a-connector-by-hand.md
         how-to/add-an-mcp-server-from-the-registry.md: how-to/add-a-connector-from-the-registry.md
         how-to/share-one-copy-of-a-local-mcp-server.md: how-to/share-one-copy-of-a-local-connector.md
@@ -199,7 +200,6 @@ nav:
       - reference/integrations.md
       - reference/sign-in.md
       - reference/ssh-options.md
-      - reference/achievements.md
       - reference/charts-and-diagrams.md
       - reference/design-system.md
       - reference/linters.md

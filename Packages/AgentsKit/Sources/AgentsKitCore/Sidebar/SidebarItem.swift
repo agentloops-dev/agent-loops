@@ -22,9 +22,9 @@ public enum SidebarItem: Hashable, Sendable {
     case archivedSessions(FolderKey)
     /// A folder's archived workflows, as a page (#4448), by name.
     case archivedWorkflows(FolderKey)
-    /// The Achievements page (#3986): what the window shows with nothing else open, first under
-    /// Usage so there is a way back to it. The Mac window's only: the Remote never has it.
-    case achievements
+    /// The Multiplier page (#3986, #10660): what the window shows with nothing else open, first
+    /// under Reports so there is a way back to it.
+    case multiplier
     case spending
     /// The tokens the work used, and the token limits (#956): Cost's figures in tokens.
     case tokens
