@@ -5,7 +5,7 @@ import Testing
 /// The one list of what can happen (042 FR-003, FR-022, FR-024).
 @Suite("The event catalogue")
 struct EventCatalogueTests {
-    @Test func thereAreThirtySixUniqueWellFormedNames() {
+    @Test func thereAreThirtyFiveUniqueWellFormedNames() {
         let names = EventCatalogue.all.map(\.name)
         // 30 from 042, 051's agent.retired (agent.deleted since #398), and 052's switch and two allowance kinds,
         // less the ten pull-request kinds that went with GitHub support, and the switch,
@@ -14,8 +14,8 @@ struct EventCatalogueTests {
         // mac.disk_low and mac.disk_ok (#195, machine.* since #372), folder.idle (#360),
         // and agent.messaged (#560), and system.restarted (#1219), and agent.ended (#3799), and
         // file.added and file.removed (#3795), which took dropbox.file_added's place (#231, #3796),
-        // and agent.permission_answered (#5440).
-        #expect(names.count == 36)
+        // and agent.permission_answered (#5440), less cost.limit_reached (#10654).
+        #expect(names.count == 35)
         for name in ["system.restarted", "cost.allowance_low", "cost.allowance_ok", "cost.allowance_out", "cost.allowance_back", "agent.archive_requested", "agent.archived",
                      "machine.disk_low", "machine.disk_ok", "folder.idle", "file.added", "file.removed",
                      "agent.messaged", "agent.waiting"] {
