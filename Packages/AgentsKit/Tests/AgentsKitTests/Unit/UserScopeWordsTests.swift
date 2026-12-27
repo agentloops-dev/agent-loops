@@ -64,8 +64,8 @@ struct UserScopeWordsTests {
     }
 
     @Test func aPersonSettingCanBeKept() throws {
-        let settings = try JSONValue.parse(Data(#"{"costLimits":{"dailyTokens":5}}"#.utf8)).decode(DaemonAPI.UserSettings.self)
-        #expect(settings[.costLimits] != nil)
+        let settings = try JSONValue.parse(Data(#"{"runtimes":{"claude":{}}}"#.utf8)).decode(DaemonAPI.UserSettings.self)
+        #expect(settings[.runtimes] != nil)
         #expect(settings[.mcpServers] == nil)
     }
 }

@@ -68,8 +68,7 @@ The connection's row on **Connectors ▸ Connections** says which kind of token 
 The token stays on the host. It never goes to the control plane.
 
 An agent's own `gh` and `git` use the same token (#3926), in a folder whose repository the
-App reaches: the `agent-loops-dev` App is installed on it, or your bot is installed on its owner
-(then the bot's token). Dragon Rider puts its own `gh` first on the agent's PATH, and makes
+App reaches: the `agent-loops-dev` App is installed on it. Dragon Rider puts its own `gh` first on the agent's PATH, and makes
 `agentsd credential` git's only credential helper for `https://github.com`. Both ask the host
 for the current token at each call, so a session of any length gets no error. The agent's
 environment holds only a grant for that one session, which the host takes back when the
@@ -100,10 +99,7 @@ To make the agents' posts show the App's badge for these too, give the `agent-lo
 new permissions on its install.
 
 The `agent-loops-dev` App has no Workflows permission, so GitHub refuses its push of a change to
-`.github/workflows/`. The agents' bot has Workflows read and write (#4291), so a push as the
-bot works. A bot made before #4291 needs it on github.com: on its App's **Permissions &
-events**, set **Workflows** to **Read and write**, then accept the new permission on its
-install. Without the bot, push such a change from your own terminal.
+`.github/workflows/`. Push such a change from your own terminal.
 
 ### Change or end the connection
 
@@ -114,68 +110,6 @@ On **Connectors ▸ Connections**:
 - **Disconnect** deletes the host's tokens. Before it does, it says which folders lose
   which slots. To revoke the App too, go to github.com ▸ Settings ▸ Applications.
 - When GitHub refuses a renewal, the row says so. Choose **Connect Again…**.
-
-### Make your agents' bot
-
-With only the connection, your agents post on GitHub as you. A bot of their own posts as
-`<login>-agents[bot]`. Each comment, issue and pull request ends with a line that names you,
-and each commit ends with a `Co-authored-by` trailer for you (#3858).
-
-1. On **Connectors ▸ Connections**, under the GitHub row, choose **Make My Agents' Bot…**.
-2. To use the bot on an organisation's repositories, turn on **Organisations can install
-   it**. The organisation's owner then approves the install.
-3. Choose **Continue on github.com**, then **Create GitHub App** on GitHub.
-4. Back in Dragon Rider, choose **Install on Repositories…** and select the repositories that
-   agents work on.
-
-The bot can read and write code, issues and pull requests, read checks and statuses, and run
-workflows again. It can never change workflows, secrets, environments, settings or members
-(`specs/3856-agent-identity-github-app/spec.md`). The tools that need those use your own
-connection.
-
-GitHub gives the bot's key to the machine that made it. The key stays in that machine's
-Keychain, or in `~/.agents-secrets` on Linux. The github server on a machine uses the bot when
-the bot is installed on the owner of the folder's repository.
-
-Your other machines get the key from that machine, sealed to each one (#3950). The machine seals
-it to the key that your machine lock gives for each of your machines, and signs it. Dragon Rider'
-servers pass it on and cannot read it, and no app or browser sees it. A machine of another
-person never gets it. A machine that is offline gets the key when it and a machine with the key
-are both online. The bot's row says which machines have the key. With no machine lock, the key
-stays on the machine that made it.
-
-**Forget the Bot…** deletes the key on all your machines and opens the App's page on GitHub,
-where you delete the App. A machine that you remove deletes its key when Dragon Rider's servers tell
-it that it was removed. A removed machine that is not honest can keep a copy: when you remove a
-machine that you do not trust, also make a new private key for the App on its GitHub page, and
-delete the old one.
-
-## Set up a folder's tools
-
-A folder's **Connectors** page starts with its set-up. It shows four slots: **Tasks**,
-**Code review**, **CI** and **Where agents run**. The heading counts the slots that are
-done, such as "Set up · 3 of 4".
-
-Each GitHub slot comes with the connection. A slot gets its tick only from one real read,
-so you know that it works and not only that it is configured:
-
-- **Tasks** reads the newest issue.
-- **Code review** reads the newest pull request.
-- **CI** reads the last workflow run.
-- **Where agents run** is this Mac. Other places are set up in Providers.
-
-Each slot shows what it read, such as "Newest: #12 Fix the walk". What you can do on a slot:
-
-- **Skip** turns the slot off. Dragon Rider will not use it here, and nothing is turned on.
-  **Set Up** takes it back.
-- **Change…** opens the slot in place. On the Mac, **Tasks** can use Linear instead
-  (**Use Linear instead…**, or **Linear…**), or a tracker **From a catalogue…**. On the
-  Remote and the web page, Linear connects there, and other trackers are added on the Mac.
-- When GitHub refuses a read, the slot shows **Grant on github.com** and **Try Again**. A
-  slot that has read once keeps its tick when GitHub can't be reached, so a network
-  problem does not undo the set-up.
-
-With no GitHub remote, the page says so, and **Tasks** says **Choose a tracker**.
 
 ### Events
 
@@ -242,53 +176,6 @@ Dragon Rider can't merge, approve or comment from this page. These are tools tha
 can call, so a person does them. Merge, auto-merge and a review carry the commit that the
 page shows. When the pull request has a newer commit, nothing happens and the page says so.
 Open it again to see the new commit.
-
-## Approve a waiting deploy
-
-A deploy that a GitHub environment holds for its required reviewers (for example a
-`release.yml` job with `environment: production`) shows in **Needs You** as a **Deploy** row,
-when you are one of its reviewers. The row says the tag or branch, and what it waits for:
-*Release to production · v0.17.0 waits for your approval*.
-
-- Choose the row to see what ships: the run, the environment, its reviewers, the commit,
-  and, for a version tag, each commit since the version tag before it.
-- **Approve** lets the run go on. **Reject** stops it. Both act on GitHub as you, so
-  GitHub keeps who answered, with the comment "Approved in Dragon Rider" or "Rejected in Dragon Rider".
-  The Mac and the Remote also have both in the row's menu.
-- The gate is GitHub's. Dragon Rider adds none of its own, and an agent can't answer one: only
-  a window or a device can. GitHub refuses an answer from a person who is not a reviewer.
-- Dragon Rider reads the waiting runs every two minutes. A workflow can wait on the github
-  server's `deploy.waiting` event instead.
-
-### On any GitHub plan
-
-GitHub Free has required reviewers on public repositories only. So a private repository on
-GitHub Free can't hold a deploy for its reviewers (#5564). A repository can use
-a GitHub Deployment to hold a deploy on every plan:
-
-1. On a version tag, your release workflow makes a GitHub Deployment of the task
-   `deploy:approval`, with the status `pending`. Its payload names the workflow that deploys,
-   for example `{"workflow": "deploy.yml"}`.
-2. The Deployment shows in **Needs You** as a **Deploy** row, as above: *deploy.yml to
-   production · v0.1.0 waits for your approval*. Its reading says the workflow that
-   **Approve** starts, and the run that asked.
-3. **Approve** sets the Deployment's status to `queued` and starts that workflow on the tag
-   (`workflow_dispatch`, with the input `deployment`). The workflow does nothing unless the
-   Deployment is `queued`; then it deploys and sets the status to `in_progress`, then
-   `success` or `failure`. **Reject** sets the status to `inactive`, and nothing deploys.
-
-Here the gate is Dragon Rider': only a window or a device answers it, never an agent. The
-GitHub App needs the **Deployments** and **Actions** permissions, read and write.
-
-A release to the App Store is one of these (#3657): the **app-store** workflow waits at its
-`app-store` environment, and Approve sends the version to App Review
-([Release Dragon Rider](release-agents-host.md)). The version is then on the release's Work
-page as **App Store 0.17.0**, after its TestFlight build.
-
-To approve here, the GitHub App `agent-loops-dev` must have the **Deployments** permission
-(read and write), and the installation must accept it (github.com/settings/installations).
-Without it, the row still shows, but GitHub refuses Approve and the app shows an error (#3932
-makes the error say why).
 
 ## Open a pull request
 

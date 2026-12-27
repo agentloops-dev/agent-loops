@@ -109,10 +109,10 @@ func (d *Daemon) repoProjects() map[forgeRepo]map[string]bool {
 type recordKind int
 
 const (
-	recordNode      recordKind = iota // node: a forge or lineage node
-	recordFromTo                      // from and to: a lineage link
-	recordRequest                     // id: a request
-	recordDoc                         // ref: a doc
+	recordNode    recordKind = iota // node: a forge or lineage node
+	recordFromTo                    // from and to: a lineage link
+	recordRequest                   // id: a request
+	recordDoc                       // ref: a doc
 )
 
 // recordMethods are the methods that name a record by its ID (spike #8953's group 4) and what
@@ -134,7 +134,6 @@ var recordMethods = map[string]recordKind{
 	wire.CallForgePriority.Name:        recordNode,
 	wire.CallForgePull.Name:            recordNode,
 	wire.CallForgeReady.Name:           recordNode,
-	wire.CallForgeRelease.Name:         recordNode,
 	wire.CallForgeRequestChanges.Name:  recordNode,
 	wire.CallForgeRerun.Name:           recordNode,
 	wire.CallLineageCost.Name:          recordNode,

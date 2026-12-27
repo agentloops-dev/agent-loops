@@ -16,15 +16,14 @@ import (
 // each one raised once from what Forgejo says.
 
 func TestTheEventsAreTheGitLabServersNames(t *testing.T) {
-	// The gitlab server's, but for run.completed and deploy.waiting, which each forge has
-	// where its API does; run.completed is after checks.failed, as there (#4217). Forgejo has
-	// no deployments, so none of deploy.started, deploy.succeeded and deploy.failed (#5244), and
-	// it does not give checks.passed, pr.reviewed and pr.commented yet (#6294).
+	// The gitlab server's, but for run.completed, which each forge has where its API does;
+	// run.completed is after checks.failed, as there (#4217). Forgejo does not give
+	// checks.passed, pr.reviewed and pr.commented yet (#6294).
 	notYet := map[string]bool{"checks.passed": true, "pr.reviewed": true, "pr.commented": true}
 	without := func(names []string) []string {
 		var out []string
 		for _, n := range names {
-			if n != "run.completed" && n != "deploy.waiting" && !mcpevents.IsDeployEvent(n) && !notYet[n] {
+			if n != "run.completed" && !notYet[n] {
 				out = append(out, n)
 			}
 		}

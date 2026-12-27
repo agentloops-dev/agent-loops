@@ -194,16 +194,15 @@ An organisation will be able to require a sandbox by policy (T5, below).
 An iPhone or iPad keeps its own key in the Secure Enclave where it has one, else in the
 Keychain, on this device only.
 
-A person's own secrets and the organisation's **org keys** (#999) are sealed by a client
-(the web page, the Mac window or the Remote) with HPKE (P-256, HKDF-SHA256, AES-256-GCM)
+A person's own secrets are sealed by a client
+(the Mac window or the Remote) with HPKE (P-256, HKDF-SHA256, AES-256-GCM)
 straight to each machine that may use them, and to each app that may seal them again
 (#3397). The control plane keeps and forwards only that ciphertext: it holds no key that
-opens it, in its store or in its memory. Each envelope is bound to its machine, its field,
-its version and, for an org key, to where the key goes, so a control plane that changes a
-gateway's address cannot get the key sent elsewhere. The client seals to a machine only
+opens it, in its store or in its memory. Each envelope is bound to its person, its machine,
+its name and its version, so a copy moved to another machine or another secret does not
+open. The client seals to a machine only
 when the machine's key is in its person's machine lock (#3491), signed by that person's
-own devices, so a misused control plane cannot hand out a machine key of its own. An app's
-key still comes from the control plane; see [Org keys and gateways](../org-keys-and-gateways.md).
+own devices, so a misused control plane cannot hand out a machine key of its own.
 
 The control plane holds no machine provider's secret (#3398): a provider runs on one of
 its person's machines, which keeps its tokens and keys and runs its server, and the
@@ -255,13 +254,11 @@ signed policy, sent to every machine, as a ceiling above each person's settings:
 - a required sandbox;
 - the runtimes and models allowed;
 - the marketplaces allowed;
-- dollar and token budgets per person per day;
 - caps on helpers;
 - the environment variables that may be passed to runtimes;
 - a kill switch that stops every turn and pauses every workflow.
 
-A machine that cannot reach the control plane keeps the last policy it had. MDM on a Mac and
-`/etc/agents/policy.json` on Linux only pin which control plane a machine must join.
+A machine that cannot reach the control plane keeps the last policy it had.
 
 Policy stops mistakes and ordinary use. It is not a boundary against a machine's own user:
 the machine runs as that user, who can change the program.

@@ -26,7 +26,6 @@ struct OrgPolicyWordsTests {
             $0.sandbox = "required"
             $0.runtimes = ["codex": .init(), "claude": .init(models: ["claude-sonnet-*"])]
             $0.marketplaces = .init(allowed: ["acme", "github"], customServers: "refuse")
-            $0.budgets = .init(daily: 40, dailyTokens: 50_000, perAgent: 2.5, allowUnmetered: ["cursor"])
             $0.helpers = .init(mostNotArchived: 10)
             $0.environment = .init(passThrough: ["OPENAI_*", "ANTHROPIC_*"])
             $0.notices = .init(antigravityTerms: "refuse")
@@ -34,11 +33,11 @@ struct OrgPolicyWordsTests {
         }
         let rules = OrgPolicyWords.rules(p)
         #expect(rules.map(\.title) == ["Modes", "Command sandbox", "Runtimes", "Marketplaces", "MCP servers added by hand",
-                                       "Budget", "Unmetered runtimes", "Helper sessions", "Variables passed to runtimes",
+                                       "Helper sessions", "Variables passed to runtimes",
                                        "Antigravity’s terms", "Machines"])
         #expect(rules.map(\.words) == [
             "Up to Approve for me", "Required", "Only Claude (claude-sonnet-*), Codex", "Only acme, github", "Not allowed",
-            "$40 a day, 50,000 tokens a day, $2.50 an agent", "Allowed: Cursor", "At most 10 in total in a folder",
+            "At most 10 in total in a folder",
             "Only ANTHROPIC_*, OPENAI_*", "Antigravity is not allowed",
             "A machine that does not follow this policy starts no agent",
         ])
@@ -48,13 +47,10 @@ struct OrgPolicyWordsTests {
         let p = Self.policy {
             $0.runtimes = [:]
             $0.environment = .init(passThrough: [])
-            $0.budgets = .init()
         }
         let words = Dictionary(uniqueKeysWithValues: OrgPolicyWords.rules(p).map { ($0.name, $0.words) })
         #expect(words["runtimes"] == "None")
         #expect(words["environment.passThrough"] == "None")
-        // A budget with no number is no rule.
-        #expect(words["budgets"] == nil)
     }
 
     @Test func theKillSwitchNamesHowManyAgentsRun() {
@@ -106,7 +102,7 @@ struct OrgPolicyWordsTests {
         let refusal = DaemonAPI.PolicyRefusal(error: error)
         #expect(refusal?.rule == "runtimes")
         #expect(refusal?.line == "Set by your organisation. Your organisation does not allow Codex.")
-        // noPolicy and mustJoin say what to do, with no title.
+        // noPolicy says what to do, with no title.
         let lost = JSONRPCError(code: -32076, message: "x",
                                 data: ["reason": "noPolicy", "words": "Agents has no policy from your organisation. Connect to the network."])
         #expect(DaemonAPI.PolicyRefusal(error: lost)?.line == "Agents has no policy from your organisation. Connect to the network.")
@@ -116,8 +112,7 @@ struct OrgPolicyWordsTests {
     @Test func aPolicyViewDecodesWhatTheControlPlaneSends() throws {
         let json = #"""
         {"policy":{"version":2,"issued":700000000,"changedBy":{"user":"u-priya","userName":"Priya"},"requires":["host.policy/1"],
-         "permissionMode":"approveForMe","groups":{},"stopAll":{"on":true,"by":{"user":"u-priya"},"at":700000100},
-         "budgets":{"daily":10,"allowUnmetered":[],"raises":[]}}}
+         "permissionMode":"approveForMe","groups":{},"stopAll":{"on":true,"by":{"user":"u-priya"},"at":700000100}}}
         """#
         let view = try JSONDecoder().decode(DaemonAPI.PolicyView.self, from: Data(json.utf8))
         #expect(view.policy?.isStopped == true)
@@ -141,17 +136,13 @@ struct OrgPolicyWordsTests {
         status.setBy = .init(rule: "runtimes", words: "Your organisation does not allow Claude.")
         #expect(!status.canStart)
         #expect(status.unavailableReason == "Set by your organisation. Your organisation does not allow Claude.")
-        // The sandbox, cost and a folder's helper limits.
+        // The sandbox and a folder's helper limits; the cost state decodes with no limits (#10654).
         let sandbox = try JSONDecoder().decode(SandboxSettings.self, from: Data(#"{"defaults":{},"setBy":\#(mark)}"#.utf8))
         #expect(sandbox.setBy?.rule == "modeCeiling")
         let cost = try JSONDecoder().decode(DaemonAPI.CostState.self, from: Data(#"""
-        {"limits":{},"today":{},"day":"2026-10-22","tokensToday":0,
-         "organisation":{"daily":{"amount":40,"currency":"USD"},"dailyTokens":50000},"setBy":\#(mark)}
+        {"today":{},"day":"2026-10-22","tokensToday":0}
         """#.utf8))
-        #expect(OrgPolicyWords.budgetRows(cost.organisation).map(\.title) == ["Per day", "Tokens per day"])
-        #expect(OrgPolicyWords.budgetRows(cost.organisation).last?.words == "50,000 tokens")
-        #expect(OrgPolicyWords.budgetRows(nil).isEmpty)
-        #expect(cost.setBy != nil)
+        #expect(cost.day == "2026-10-22")
     }
 
     @Test func thePolicyStateSaysWhyTheComposerCannotSend() throws {

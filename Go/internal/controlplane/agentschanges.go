@@ -58,15 +58,6 @@ type agentsCompare struct {
 	asked  time.Time
 }
 
-// agentsCommit is the commit a version was built from, or none for a version of another form.
-func agentsCommit(version string) string {
-	v := agentsVersion(strings.TrimSpace(version))
-	if len(v.Artifacts) == 1 && v.Artifacts[0].Kind == "commit" {
-		return v.Artifacts[0].ID
-	}
-	return ""
-}
-
 // agentsChanges is machines/agentsChanges's answer: the changes from version base to version
 // head, newest first, at most limit (0: all, up to mostAgentsChanges; less than 0: the
 // counts alone).
@@ -255,7 +246,7 @@ func (m *Methods) machineAgents(ctx context.Context, host string, from Caller) (
 	s := m.s
 	out := wire.MachineAgents{Host: wire.MachineRef(host), History: []wire.MachineAgentsVersion{},
 		Others: []wire.MachineAgentsOther{}}
-	versions, err := s.machineVersions(ctx, host)
+	versions, changes, err := s.machineVersions(ctx, host)
 	if err != nil {
 		return out, err
 	}
@@ -263,12 +254,8 @@ func (m *Methods) machineAgents(ctx context.Context, host string, from Caller) (
 	if versions.Previous != nil {
 		out.Previous = versions.Previous
 	}
-	for i := range versions.Deploys {
-		d := &versions.Deploys[i]
-		if d.Version.Name == nil {
-			continue
-		}
-		out.History = append(out.History, wire.MachineAgentsVersion{Version: *d.Version.Name, Since: d.Finished})
+	for _, c := range changes {
+		out.History = append(out.History, wire.MachineAgentsVersion{Version: c.Version, Since: optional(wire.DateOf(c.At))})
 	}
 	if len(out.History) == 0 && out.Version != "" {
 		out.History = append(out.History, wire.MachineAgentsVersion{Version: out.Version, Since: out.Since})
@@ -292,7 +279,7 @@ func (m *Methods) machineAgents(ctx context.Context, host string, from Caller) (
 		if other.Name == "" {
 			other.Name = h.ID
 		}
-		if v, err := s.machineVersions(ctx, h.ID); err == nil && v.Version != "" {
+		if v, _, err := s.machineVersions(ctx, h.ID); err == nil && v.Version != "" {
 			other.Version, other.Since = v.Version, v.FirstSeen
 		}
 		if other.Version != "" && out.Version != "" && compared < mostOthersCompared {

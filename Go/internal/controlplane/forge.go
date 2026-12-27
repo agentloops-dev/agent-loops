@@ -32,8 +32,6 @@ var projectForgeMethods = map[string]string{
 	"forge/projectPull":            "forge/pull",
 	"forge/projectPulls":           "forge/pulls",
 	"forge/projectReady":           "forge/ready",
-	"forge/projectRelease":         "forge/release",
-	"forge/projectReleases":        "forge/releases",
 	"forge/projectRequestChanges":  "forge/request-changes",
 	"forge/projectRerun":           "forge/rerun",
 }
@@ -124,9 +122,6 @@ func (m *Methods) callProjectForge(ctx context.Context, method string, params js
 			return result, fail(storeUnavailable, "The forge executor did not return a repository-scoped list.")
 		}
 	}
-	if !projectForgeReleaseResultInScope(operation, answer.Result, destination.target.Provider, repository, scope.Node.Ref) {
-		return result, fail(storeUnavailable, "The forge executor did not return a repository-scoped release.")
-	}
 	return projectForgeResponse{host: host, raw: answer.Result}, nil
 }
 
@@ -172,7 +167,7 @@ func (s *Service) routeProjectWork(ctx context.Context, project *records.Project
 	ref, _ := wire.ParseRef(scope.Node.Ref)
 	if !projectHasGitHubRoute(project) || ref.Provider != "" && ref.Provider != "github" ||
 		operation == wire.CallForgeLabel.Name || operation == wire.CallForgeLabels.Name || operation == wire.CallForgeClose.Name ||
-		operation == wire.CallForgeRelease.Name || operation == wire.CallForgeReleases.Name || operation == wire.CallForgeImage.Name ||
+		operation == wire.CallForgeImage.Name ||
 		operation == wire.CallForgeApprove.Name || operation == wire.CallForgeRequestChanges.Name || operation == wire.CallForgeAssign.Name ||
 		operation == wire.CallForgeDiff.Name || operation == wire.CallForgeLog.Name || operation == wire.CallForgeMerge.Name || operation == wire.CallForgeRerun.Name ||
 		operation == wire.CallForgeCancelAutoMerge.Name || operation == wire.CallForgeReady.Name ||

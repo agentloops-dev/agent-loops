@@ -29,13 +29,11 @@ type schema = mcpevents.Schema
 // the github server names it.
 type args struct {
 	repo, branch, label, pipeline string
-	// deploy narrows deploy.* by environment, tier and component (#5244).
-	deploy            mcpevents.DeployFilter
-	run               int
-	prs               []int
-	issues            []int
-	fixes             []string
-	anyone, mine, all bool
+	run                           int
+	prs                           []int
+	issues                        []int
+	fixes                         []string
+	anyone, mine, all             bool
 }
 
 // wantsIssue is whether the issue numbered n is one asked for: any, when none is.
@@ -89,7 +87,7 @@ func check(s schema, raw json.RawMessage) (args, *rpcError) {
 		return args{}, bad
 	}
 	return args{repo: v.String("repo"), branch: v.String("branch"), label: v.String("label"),
-		pipeline: v.String("pipeline"), deploy: mcpevents.DeployFilterOf(v), prs: v.Ints("pr"), run: v.Int("run"), issues: v.Ints("issue"), fixes: v.Strings("fixes"),
+		pipeline: v.String("pipeline"), prs: v.Ints("pr"), run: v.Int("run"), issues: v.Ints("issue"), fixes: v.Strings("fixes"),
 		anyone: v.Bool("anyone"), mine: v.Bool("mine"), all: v.Bool("any")}, nil
 }
 

@@ -14,17 +14,9 @@ struct RuntimesView: View {
     @State private var reading = false
     @State private var read = false
     @State private var allowancesFailed = false
-    @State private var byProject: [DaemonAPI.SpendTotal] = []
 
     var body: some View {
         List {
-            if let daily = DailyLimitWords(model.costState, byProject: byProject, projectName: { model.projectNames.name(of: $0) }) {
-                VStack(alignment: .leading, spacing: Paper.Space.s) {
-                    AllowanceMeter(daily.meter, width: nil)
-                    Text(daily.line).appText(.supporting).monospacedDigit()
-                }
-                .accessibilityElement(children: .combine)
-            }
             if model.isConnected, !read, model.runtimes.isEmpty, model.runtimeAllowances == nil {
                 PageFirstLoad(.rows, reading: "Reading runtimes and allowances…")
             } else if reading {
@@ -83,7 +75,7 @@ struct RuntimesView: View {
                     }
                 }
             }
-            if model.accountProfiles.contains(where: { !$0.isOrganisation }) {
+            if !model.accountProfiles.isEmpty {
                 Section {} footer: {
                     Text("Sign in to an added account on the Mac, in Status.")
                 }
@@ -135,11 +127,9 @@ struct RuntimesView: View {
             async let allowances = model.refreshRuntimeAllowances()
             async let passThrough: Void = model.refreshPassThrough()
             async let cost: Void = model.refreshCostState()
-            async let spend = model.dailySpendByProject()
-            let (_, gotAllowances, _, _, totals) = await (runtimes, allowances, passThrough, cost, spend)
+            let (_, gotAllowances, _, _) = await (runtimes, allowances, passThrough, cost)
             guard !Task.isCancelled else { return }
             allowancesFailed = !gotAllowances
-            if let totals { byProject = totals }
             read = true
         }
     }
@@ -165,9 +155,9 @@ struct RuntimesView: View {
         return model.runtimes.first { $0.id == runtimeID }?.setBy
     }
 
-    /// The account a row is for, when the person may remove it: not an org account.
+    /// The account a row is for, when the person may remove it.
     private func account(of row: RuntimeAllowances.Row) -> AccountProfile? {
-        row.accountID.flatMap { id in model.accountProfiles.first { $0.id == id && !$0.isOrganisation } }
+        row.accountID.flatMap { id in model.accountProfiles.first { $0.id == id } }
     }
 
     /// The accounts of the row's runtime, for **Reaches the Model By** (#999).
@@ -197,7 +187,6 @@ private struct ReachesTheModelByMenu: View {
                 } else {
                     Button { set(account.id) } label: {
                         label(account.name, chosen: current?.id == account.id)
-                        if account.isOrganisation { Text(account.state) }
                     }
                 }
             }
@@ -230,11 +219,7 @@ private struct RuntimeAllowanceRow: View {
             Text(row.title).fontWeight(.semibold)
                 .foregroundStyle(setBy == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(Paper.secondary))
             if let setBy { OrgPolicyLine(mark: setBy) }
-            // An org account says where it is from (spec FR-023), never a key or an address.
-            if row.isOrganisation {
-                Text(OrgAccountWords.fromOrganisation).appText(.fine).foregroundStyle(Paper.secondary)
-            }
-            Text(row.unusable.map { "Not usable: \($0)" } ?? row.memberLine(now: at))
+            Text(row.unusable.map { "Not usable: \($0)" } ?? row.line(now: at))
                 .appText(.fine)
                 .foregroundStyle(row.state.isOut ? StateTint.failure.style(or: .primary) : AnyShapeStyle(Paper.secondary))
             if row.unusable == nil, let reading = PoolWords.reading(row.state.reading, now: at) {

@@ -10,20 +10,14 @@ Nothing here needs doing; it is for understanding.
 
 - [Direction](direction.md): what Dragon Rider is for, the three ways to run it, how one
   organisation's data is kept apart, and where data lives and is backed up.
-- [Autopilot](autopilot.md): what starts leads on its own, within which limits, and when it pauses.
 - [Planning](planning.md): what to do next, what it will cost and when it lands, and what
   it delivered, and how estimates and forecasts earn trust.
-- [The deploy model](deploys.md): how every deploy system's artifacts, versions,
-  environments, deploys and checks map into one model that takes no side.
 - [Why Dragon Rider](why-agents.md): why you would run your coding agents here, alongside the
   editor you already use, and when something else is better.
 - [How data stores stay bounded](data-stores.md): why no store grows without bound, the
   kinds of store, where each limit is enforced, and how the limits are kept true.
 - [The control plane](control-plane.md): hosts, clients, copies and the store, where to
   run it, and what happens when it is down.
-- [Org keys and gateways](org-keys-and-gateways.md): where an organisation's keys and
-  gateways are kept, how each machine gets them sealed to its own key, and what that does
-  not protect against.
 - [Org identity](org-identity.md): how an organisation's own sign-in provider, its
   tickets and its claimed domains work, and what they do not protect against.
 - [People and machines](people-and-machines.md): why each client is a person's and each

@@ -81,7 +81,7 @@ which the audit keeps by name too.
 
 | File | What it holds | Set in |
 | --- | --- | --- |
-| `policy-yours.json` | Your own rules (#2957): the spending limits, how many workflows may be on, the notice limits and the variables passed through to runtimes. It is signed with your person key, which stays in this Mac's keychain. | **Settings ▸ Cost**, and the other settings that set your rules |
+| `policy-yours.json` | Your own rules (#2957): how many workflows may be on, the notice limits and the variables passed through to runtimes. It is signed with your person key, which stays in this Mac's keychain. | **Settings ▸ Cost**, and the other settings that set your rules |
 | `policy-yours-seen.json` | The highest revision of `policy-yours.json` kept here, and whether the old files below were moved into it | Dragon Rider |
 | `retention.json` | How long archived agents are kept | **Settings ▸ Machines ▸ This Mac** |
 | `person.json` | What agents call you, and your pronouns | **Settings ▸ Account** |

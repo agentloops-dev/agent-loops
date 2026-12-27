@@ -566,21 +566,12 @@ struct AgentsModelTests {
         #expect(model.costState == nil,
                 "nothing until the daemon says, so a window shows nothing rather than a zero")
 
-        model.replaceCostState(DaemonAPI.CostState(
-            limits: CostLimits(perAgent: Cost(amount: 2, currency: "USD"),
-                               daily: Cost(amount: 10, currency: "USD")),
-            today: ["USD": 4], day: "2026-09-19"))
+        model.replaceCostState(DaemonAPI.CostState(today: ["USD": 4], day: "2026-09-19"))
         #expect(model.costState?.today["USD"] == 4)
-        #expect(model.costState?.dayHeadroom == 6, "derived here, never sent")
-        #expect(model.costState?.dayLimitReached == false)
 
-        let update = try notification(DaemonAPI.CostState(
-            limits: CostLimits(daily: Cost(amount: 10, currency: "USD")),
-            today: ["USD": 10], day: "2026-09-19"))
+        let update = try notification(DaemonAPI.CostState(today: ["USD": 10], day: "2026-09-19"))
         #expect(model.apply(DaemonAPI.Notification.costChanged, update))
-        #expect(model.costState?.dayLimitReached == true, "reached, not exceeded")
-        #expect(model.costState?.dayHeadroom == 0, "floored, never negative")
-        #expect(model.costState?.dayIsCloseToFull == true)
+        #expect(model.costState?.today["USD"] == 10)
     }
 
     @Test("the usage pages keep when they last read or heard their figures (#5144)")
@@ -588,70 +579,28 @@ struct AgentsModelTests {
         let model = AgentsModel()
         #expect(model.costStateReadAt == nil && model.multiplierReadAt == nil, "nothing read, no line")
         let read = Date(timeIntervalSince1970: 1_800_000_000)
-        model.replaceCostState(DaemonAPI.CostState(limits: CostLimits(), today: [:], day: "2026-11-13"), at: read)
+        model.replaceCostState(DaemonAPI.CostState(today: [:], day: "2026-11-13"), at: read)
         #expect(model.costStateReadAt == read)
 
         let before = Date()
-        let update = try notification(DaemonAPI.CostState(limits: CostLimits(), today: ["USD": 1], day: "2026-11-13"))
+        let update = try notification(DaemonAPI.CostState(today: ["USD": 1], day: "2026-11-13"))
         #expect(model.apply(DaemonAPI.Notification.costChanged, update))
         #expect((model.costStateReadAt ?? .distantPast) >= before, "a change heard is a read")
-    }
-
-    @Test("Cost warns near the money limit and Tokens near the token limit, each on its own (#956)")
-    func eachRowWarnsOnItsOwnLimit() {
-        let tokensNearFull = DaemonAPI.CostState(
-            limits: CostLimits(daily: Cost(amount: 10, currency: "USD"), dailyTokens: 1000),
-            today: ["USD": 1], day: "2026-10-13", tokensToday: 900)
-        #expect(tokensNearFull.dayTokensAreCloseToFull)
-        #expect(!tokensNearFull.daySpendIsCloseToFull)
-        #expect(tokensNearFull.dayIsCloseToFull)
-
-        let spendNearFull = DaemonAPI.CostState(
-            limits: CostLimits(daily: Cost(amount: 10, currency: "USD"), dailyTokens: 1000),
-            today: ["USD": 9], day: "2026-10-13", tokensToday: 100)
-        #expect(spendNearFull.daySpendIsCloseToFull)
-        #expect(!spendNearFull.dayTokensAreCloseToFull)
     }
 
     @Test("a changed day resets today without the client consulting its own clock")
     func theDaemonsDayIsTheOnlyDay() throws {
         let model = AgentsModel()
-        model.replaceCostState(DaemonAPI.CostState(
-            limits: CostLimits(daily: Cost(amount: 10, currency: "USD")),
-            today: ["USD": 10], day: "2026-09-19"))
-        #expect(model.costState?.dayLimitReached == true)
+        model.replaceCostState(DaemonAPI.CostState(today: ["USD": 10], day: "2026-09-19"))
 
         // The daemon says it is tomorrow. A window may be in another time zone, so
         // its own clock is not something it may consult about this.
-        let tomorrow = try notification(DaemonAPI.CostState(
-            limits: CostLimits(daily: Cost(amount: 10, currency: "USD")),
-            today: [:], day: "2026-09-20"))
+        let tomorrow = try notification(DaemonAPI.CostState(today: [:], day: "2026-09-20"))
         #expect(model.apply(DaemonAPI.Notification.costChanged, tomorrow))
         #expect(model.costState?.day == "2026-09-20")
         #expect(model.costState?.today.isEmpty == true, "the day's figure starts from zero")
-        #expect(model.costState?.dayLimitReached == false)
     }
 
-    @Test("headroom for one agent follows its own ceiling, and is nothing when uncapped")
-    func anAgentsHeadroomIsTheAgentsOwn() {
-        let model = AgentsModel()
-        var spender = agent(state: .finished)
-        spender.costToDate = ["USD": 1.5]
-        model.replaceAgents([spender])
-
-        #expect(model.costHeadroom(for: spender) == nil, "no limits known yet, nothing to show")
-        #expect(!model.isAtCostLimit(spender))
-
-        model.replaceCostState(DaemonAPI.CostState(
-            limits: CostLimits(perAgent: Cost(amount: 2, currency: "USD")),
-            today: ["USD": 1.5], day: "2026-09-19"))
-        #expect(model.costHeadroom(for: spender) == 0.5)
-        #expect(!model.isAtCostLimit(spender))
-
-        spender.costCeiling = Cost(amount: 1, currency: "USD")
-        #expect(model.costHeadroom(for: spender) == 0, "its own ceiling wins")
-        #expect(model.isAtCostLimit(spender))
-    }
     // MARK: 033: what both chats now read from here
 
     private var modeOption: ConfigOption {

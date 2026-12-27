@@ -60,7 +60,7 @@ func TestAskedControlOnlyLeavesAgentWorkUnanswered(t *testing.T) {
 	t.Parallel()
 	d := &Daemon{}
 	for _, method := range []string{wire.CallRuntimesList.Name,
-		wire.CallMachineOrgRouteCheck.Name, "providers/start"} {
+		"providers/start"} {
 		if _, ok := d.AskedControlOnly(method, json.RawMessage(`{}`)); ok {
 			t.Errorf("%s was answered", method)
 		}

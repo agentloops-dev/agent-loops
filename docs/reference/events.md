@@ -147,34 +147,6 @@ counting again from the next agent that works.
 
 The numbers are the folder's, in `.agents/folder.json`: `"followOnTrend": {"risePercent": 25, "steadyPercent": 10, "recentDays": 7, "baselineDays": 28, "minPRs": 20}`. A key that is missing or not a positive number takes its default; a steady line at or over the rise line is set to half of it; windows longer than the 90 days the ledger keeps go back to 7 and 83. The only thing kept is which folders are rising, in `<root>/follow-on/state.json`. `.agents/workflows/follow-on-rising.md` is an example workflow on `followon.rising`, off until you turn it on.
 
-## Autopilot
-
-| Event | Filter by | Details | What it means |
-| --- | --- | --- | --- |
-| `autopilot.started` | ref | ref, session | Autopilot started a lane for an issue in this folder (#5898, #10152). `ref` is the issue, `session` the session it started. |
-| `autopilot.paused` | ref | ref, reason | Autopilot stopped starting work in this folder. `ref` is `main`; `reason` says how long main has been red. |
-| `autopilot.resumed` | ref | ref, reason | `ref` was paused and is not now. `reason` is what was cleared. |
-
-The setting is `Folder.autopilot`, chosen with `autopilot/set`. The mode is `off` or a minimum
-priority (`urgent`, `high`, `medium`, `none`, `low`, `lowest`). Absent is `off`, and legacy
-`on` reads as `lowest`. `autopilot/status` returns the normalized mode. The setting also has a
-label filter, `labels` (#10152): Autopilot takes an issue that has any one of them, in any case;
-an empty or absent list takes every issue. `autopilot/set` with no `labels` keeps the folder's
-list; at most 20 labels of at most 100 bytes each.
-
-Each run, Autopilot reads `forge/next` and starts one lane, a Software Engineer session in Approve
-for me, for the top ready issue that has no session, at or above the minimum priority and with
-one of the labels. It starts no lead: there are no epics, and an issue's parent changes nothing.
-`autopilot/status` gives the mode, the labels, when Autopilot last looked (`lastRunAt`) and at
-most 100 rows, one for each issue it passed: `kind` (`lane`; `lead` only in an older daemon's
-rows), `state` (`started`, `waiting` or `paused`), `reason` and `since`. A row waits for one of
-`limit running`, `limit open-prs`, `capacity near`, `capacity full`, `main red`, `on hold`,
-`no priority` (an issue with no priority never starts, #10209), `mode <minimum priority>`, `one lane a run` or `start failed: …`. A run drops the waiting rows of
-issues it no longer sees. The daemon keeps the rows in `autopilot-status.json`, a bounded small
-file (the newest 100 rows of each folder, 90 days). With the mode off there are no rows.
-`autopilot/resume { folder, ref }` drops a paused row, raises `autopilot.resumed` with the reason it cleared and wakes the loop (#5905); a `ref` that is not paused is left as it is.
-Autopilot pauses itself when main goes bad (#5902). Main red for more than 60 minutes (the newest `ci.yml` runs on the default branch fail) pauses the row `main`: nothing new starts in the folder until main is green. The pause posts one notice, on the folder's newest session, with the reason. It does not restart leads or pause epics over budget any more (#10152).
-
 ## Files
 
 `file.added` and `file.removed` are about files in the folder (#3795). A wait or a trigger
@@ -232,7 +204,6 @@ they are `machine.`.
 | `machine.ok` | — | was, load_per_core, memory_pressure, swap_used_percent | The machine that was near or at capacity is `ok` again: every signal was under its line for two looks in a row, and the load under 1.5 per core, well under the 2.0 where `machine.busy` starts (#6953), so it does not flap. `was` is `near` or `full`. |
 | `person.away` | why | why | You locked the screen or stepped away for 5 minutes. `why` is `locked` or `idle`. Mac only. |
 | `person.back` | why | why | You unlocked the screen or came back. `why` is `locked` or `idle`. Mac only. |
-| `cost.limit_reached` | — | limit, agent | A spending limit was reached. When it is an agent's, it also carries `labels`, `runtime` and `started_by`. See [Settings and the Resources page](settings.md). |
 | `cost.allowance_low` | runtime, account | runtime, account, left, resets_at, reason | Less than 10% remains (`low`), or the weekly pace shows that it will run out before reset (`on_course`). |
 | `cost.allowance_ok` | runtime, account | runtime, account, left, resets_at | A new reading shows at least 20% left. If there is a forecast, it must put exhaustion past the reset by at least 10% of the time left in the window. |
 | `cost.allowance_out` | runtime, account | runtime, account, until, retry_after, reason | A runtime's allowance ran out, its credit was used up, or it failed. `until` is the time the provider gave, when it gave one; `retry_after` is when the app next checks it. See [Keep going when a runtime runs out](../how-to/keep-going-when-a-runtime-runs-out.md). |
@@ -689,37 +660,6 @@ and `pr.reviewed` stay as they are.
   | `forgejo` | `conflict` | the same read as `pr.conflicted` |
   | `bitbucket` | `conflict`, `required_check_failed`, `changes_requested` | the same read as `pr.conflicted`, a FAILED status at the head (every status: the API does not say which the merge checks require), and a participant whose state is `changes_requested` |
 
-### Deploys
-
-The `github` server sends `deploy.started`, `deploy.succeeded` and `deploy.failed` (#5240)
-from GitHub's Deployments: GitHub records one for each job with `environment:`, so no CI
-change is needed. Each event is a Deployment's change of state, once for each Deployment:
-`queued` or `in_progress` is started, `success` is succeeded, `failure` or `error` is failed.
-GitHub's `waiting` is `deploy.waiting`'s, and its `inactive` is not read: in a repo whose jobs
-share an environment, it does not mean "replaced". The details are the wire's `DeployEvent`
-(`docs/explanation/deploys.md`): the repo is the component, the environment and its tier the
-target, the sha the version's one artifact, named by the run's `v*` tag when it ran on one, and
-the url the job's. `deploy.failed`'s `outcome` is `cancelled` when its job was cancelled, else
-`failed`. `environment`, `tier` (`production` for GitHub's production environment, or one named
-`production` or `prod`) and `component` (the repo) filter them. The id is the deploy's ref and
-the event, `github:deploy:<owner/repo>#<deployment id>@deploy.succeeded`, from GitHub's data
-only, so two machines make the same id.
-
-The `gitlab`, `azuredevops` and `bitbucket` servers send the same three events in the same
-shape (#5244), from each forge's own record of a job that deploys, so no CI change is needed
-there either. GitLab and Bitbucket keep only a deployment's state now, so a deployment that
-started and ended between two polls sends both, each at its own time:
-
-| Server | Read | started | succeeded | failed (`outcome`) | tier | not read |
-| --- | --- | --- | --- | --- | --- | --- |
-| `gitlab` | `deployments` updated since the cursor | `running` (the job's start) | `success` | `failed`, `canceled` (`cancelled`) | GitLab's own `tier` (GitLab guesses it from the name) | `created` (the job has not started and may still be `blocked`), `blocked` (`deploy.waiting`'s), `skipped` |
-| `azuredevops` | the project's environments (20) and each one's newest deployment records (25); a record's build, once its event is sent, for the commit and the tag | a record with a start | `succeeded`, `succeededWithIssues` | `failed`, `canceled` (`cancelled`) | by the environment's name (Azure DevOps has none) | `skipped`, `abandoned`; a record of another repository's build |
-| `bitbucket` | the newest 50 `deployments` and the `environments` | `IN_PROGRESS` | `COMPLETED`, `SUCCESSFUL` | `FAILED`, `STOPPED` (`cancelled`) | the environment's type: Test, Staging, Production | `UNDEPLOYED` |
-
-The project or repository is the component. Azure DevOps's pipeline and stage are the target's
-`labels`. Bitbucket's version has no name: its deployment does not say the run's tag. Forgejo
-has no deployments: it has none of these events.
-
 ### Subjects and keys
 
 What each of this folder's MCP servers says of its events' envelope (#4728). The topic is
@@ -732,16 +672,14 @@ it, so two machines can make two ids for one change.
 | `github` | `issue.*` | `github:issue:<owner/repo>#<n>` | the activity's id |
 | `github` | `pr.labelled`, `pr.unlabelled`, `pr.commented`, `pr.reviewed`, `review.comment` | `github:pr:<owner/repo>#<n>` | the label activity's, comment's or review's id |
 | `github` | `checks.failed`, `checks.passed` | the run's PR, or the run (`github:run:…#<run id>`) when it names none | the head commit, or the run's attempt |
-| `github` | `run.completed`, `deploy.waiting` | `github:run:<owner/repo>#<run id>` | the attempt (and the environments) |
-| `github` | `deploy.started`, `deploy.succeeded`, `deploy.failed` | `github:deploy:<owner/repo>#<deployment id>` | none: each is sent once for a Deployment |
+| `github` | `run.completed` | `github:run:<owner/repo>#<run id>` | the attempt |
 | `github` | `pr.merged` / `pr.closed` | the PR | none / the close time |
 | `github`, `gitlab`, `forgejo`, `bitbucket`, `azuredevops` | `pr.blocked` | the PR (the merge request on GitLab) | the head commit and the reasons, as `<sha>:conflict,behind` |
 | `github` | `pr.conflicted` and the other states | the PR, or the issue for `issue.assigned` | the review for `review.posted`, else the poll time |
 | `gitlab` | `issue.*`, `review.comment`, `pr.commented`, `pr.merged`, `pr.closed`, states | `gitlab:issue:` or `gitlab:mr:<group/project>#<n>` | as `github` |
 | `gitlab` | `checks.failed`, `checks.passed` | `gitlab:pipeline:<group/project>#<pipeline id>` | the pipeline's update time |
 | `gitlab` | `pr.reviewed` | `gitlab:mr:<group/project>#<n>` | the person and the state, as `dev:approved` |
-| `gitlab` | `run.completed`, `deploy.waiting` | `gitlab:pipeline:<group/project>#<pipeline id>` | the update time, or the blocked deployments |
-| `gitlab`, `azuredevops`, `bitbucket` | `deploy.started`, `deploy.succeeded`, `deploy.failed` | `<server>:deploy:<repo>#<deployment id>` (Bitbucket's uuid, Azure DevOps's record id) | none: each is sent once for a deployment |
+| `gitlab` | `run.completed` | `gitlab:pipeline:<group/project>#<pipeline id>` | the update time |
 | `forgejo`, `bitbucket` | `issue.*`, `review.comment`, `pr.merged`, `pr.closed`, states | `<server>:issue:` or `<server>:pr:<owner/repo>#<n>` | as `github` |
 | `forgejo`, `bitbucket` | `checks.failed` | the PR | the head commit and the time |
 | `bitbucket` | `checks.passed` | the PR | the head commit, the status's key and its time |
@@ -751,7 +689,7 @@ it, so two machines can make two ids for one change.
 | `forgejo` | `run.completed` | `forgejo:run:<owner/repo>#<run number>` | the finish time |
 | `azuredevops` | PR events, `checks.*` | `azuredevops:pr:<org/project/repo>#<n>` | the thread and comment, or the head commit and the time |
 | `azuredevops` | `pr.reviewed` | `azuredevops:pr:<org/project/repo>#<n>` | the reviewer and the state, as `dev@acme.test:approved` |
-| `azuredevops` | `run.completed`, `deploy.waiting` | `azuredevops:run:<org/project/repo>#<build id>` | the finish time, or the environments |
+| `azuredevops` | `run.completed` | `azuredevops:run:<org/project/repo>#<build id>` | the finish time |
 | `azureboards` | `issue.*` | `azureboards:issue:<org/project>#<id>` | none for `issue.opened`; else the activity's id |
 | `jira` | `issue.*` | `jira:issue:<project>#<KEY-n>` | none for `issue.opened`; else the comment, label or change's id (`issue.closed`: the status move's) |
 | `linear` | `issue.*` | `linear:issue:<team>#<ENG-n>` | none for `issue.opened`; else the comment, label or history entry's id |

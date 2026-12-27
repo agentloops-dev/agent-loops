@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import Agents
 
-/// #9433: a project's Issues, Pull requests and Releases read only its project: each read names the project,
+/// #9433: a project's Issues and Pull requests read only its project: each read names the project,
 /// and what is kept (the cache's answer, this device's copy, the machines' scopes) is kept apart for each project.
 @MainActor
 @Suite("Project Work lists read only their project")
@@ -36,9 +36,9 @@ struct ProjectWorkListScopeTests {
             #expect(Set([shopList.copyAsk, otherList.copyAsk, appList.copyAsk]).count == 3)
             #expect(shopList.ask != otherList.ask)
         }
-        let releases = [app.workLists(for: shopWindow)[.release].copyAsk, app.workLists(for: otherWindow)[.release].copyAsk,
-                        app.workLists[.release].copyAsk]
-        #expect(Set(releases).count == 3)
+        let pulls = [app.workLists(for: shopWindow)[.pr].copyAsk, app.workLists(for: otherWindow)[.pr].copyAsk,
+                     app.workLists[.pr].copyAsk]
+        #expect(Set(pulls).count == 3)
     }
 
     @Test("A folder in no project asks each machine for that folder")

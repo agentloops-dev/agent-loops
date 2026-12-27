@@ -37,10 +37,10 @@ func TestACodeHasALargestSizeAndAnOldOneOverItStillWorks(t *testing.T) {
 	trust := func(n int) wire.MachineInstall {
 		return wire.MachineInstall{Provider: new(wire.ProviderID("codespaces")), Workspace: new("w"), Trust: new(strings.Repeat("k", n))}
 	}
-	if _, _, err := p.s.codes.issue(withInstallWorkspace(t.Context(), trust(codeMostBytes-1<<10)), true, false, time.Hour, p.url); err != nil {
+	if _, _, err := p.s.codes.issue(withInstallWorkspace(t.Context(), trust(codeMostBytes-1<<10)), true, time.Hour, p.url); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := p.s.codes.issue(withInstallWorkspace(t.Context(), trust(codeMostBytes)), true, false, time.Hour, p.url); err == nil || !strings.Contains(err.Error(), "at most 16 KiB") {
+	if _, _, err := p.s.codes.issue(withInstallWorkspace(t.Context(), trust(codeMostBytes)), true, time.Hour, p.url); err == nil || !strings.Contains(err.Error(), "at most 16 KiB") {
 		t.Fatal(err)
 	}
 	old, err := records.Encode(storedCode{Purpose: "host", Workspace: &codeWorkspace{Trust: strings.Repeat("k", 2*codeMostBytes)},
@@ -218,17 +218,6 @@ func TestAnAccountNameTooLongForATicketIsRefused(t *testing.T) {
 	}
 	if keys, err := p.store.List(t.Context(), oidcTicketPrefix); err != nil || len(keys) != 0 {
 		t.Fatalf("%v %v", keys, err)
-	}
-}
-
-func TestABudgetRequestIsCutToItsLargestAndCanBeAnswered(t *testing.T) {
-	t.Parallel()
-	long := strings.Repeat("<", 4000)
-	r := wire.BudgetRequest{ID: "i", User: "p", UserName: long, Why: &long, DecidedBy: &long}
-	data, err := boundedBudgetRequest(&r)
-	must(t, err)
-	if len(data) > requestMostBytes || r.UserName == "" || deref(r.DecidedBy) == "" {
-		t.Fatalf("%d bytes", len(data))
 	}
 }
 

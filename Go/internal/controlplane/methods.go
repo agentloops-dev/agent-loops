@@ -24,8 +24,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/providers"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/web"
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/webpush"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -42,8 +40,6 @@ type Methods struct {
 	artifacts *artifacts.Store
 
 	mu sync.Mutex
-	// The web remote's listener as it stands (071 R3), set as it binds.
-	web *web.Status
 	// Frozen for a handover (R16): records are not to change until it is done.
 	frozen bool
 }
@@ -104,10 +100,8 @@ var own = methodSet(
 	"clients/setActivityToken",
 	"clients/setGrant",
 	"clients/setPushToken",
-	"clients/setWebPush",
 	"clients/startPairing",
 	"clients/stopPairing",
-	"clients/webPushKey",
 	"control/connectAnother",
 	"control/connectReport",
 	"control/eligible",
@@ -116,10 +110,8 @@ var own = methodSet(
 	"control/planeMove",
 	"control/planeMoveReport",
 	"control/restart",
-	"control/retryWeb",
 	"control/rotate",
 	"control/setAuditDays",
-	"control/setWeb",
 	"control/status",
 	"daemon/ping",
 	"devices/forget",
@@ -173,7 +165,6 @@ var own = methodSet(
 	"lineage/walkAll",
 	"builds/historyAll",
 	"builds/runAll",
-	"deploys/deliveryAll",
 	"links/approve",
 	"links/deny",
 	"links/list",
@@ -187,14 +178,6 @@ var own = methodSet(
 	"lock/joinRequests",
 	"lock/joinReveal",
 	"lock/reset",
-	"orgRoutes/check",
-	"orgRoutes/list",
-	"orgRoutes/mine",
-	"orgRoutes/recipients",
-	"orgRoutes/remove",
-	"orgRoutes/replaceKey",
-	"orgRoutes/sealed",
-	"orgRoutes/set",
 	"people/forViews",
 	"people/invite",
 	"people/list",
@@ -203,12 +186,8 @@ var own = methodSet(
 	"people/removeRequests",
 	"people/setForgeLogins",
 	"people/setRole",
-	"policy/askForMore",
 	"policy/get",
 	"policy/mine",
-	"policy/raise",
-	"policy/refuseMore",
-	"policy/requests",
 	"policy/set",
 	"policy/stopAll",
 	"pool/claim",
@@ -229,15 +208,10 @@ var own = methodSet(
 	"projects/setSlot",
 	"projects/setUserGrant",
 	"projects/userGrants",
-	"readApi/list",
-	"readApi/make",
-	"readApi/revoke",
 	"reports/changes",
 	"reports/export",
 	"reports/nodes",
-	"reports/output",
 	"reports/sendStoreSizes",
-	"reports/statement",
 	"reports/storeSizes",
 	"reports/usage",
 	"reports/value",
@@ -313,7 +287,6 @@ var writes = methodSet(
 	"clients/forget",
 	"clients/setActivityToken",
 	"clients/setPushToken",
-	"clients/setWebPush",
 	"clients/startPairing",
 	"control/rotate",
 	"control/setAuditDays",
@@ -347,16 +320,10 @@ var writes = methodSet(
 	"lock/joinDeny",
 	"lock/joinReveal",
 	"lock/reset",
-	"orgRoutes/remove",
-	"orgRoutes/replaceKey",
-	"orgRoutes/set",
 	"people/invite",
 	"people/remove",
 	"people/setForgeLogins",
 	"people/setRole",
-	"policy/askForMore",
-	"policy/raise",
-	"policy/refuseMore",
 	"policy/set",
 	"policy/stopAll",
 	"pool/claim",
@@ -367,10 +334,6 @@ var writes = methodSet(
 	"projects/setBoards",
 	"projects/setRepository",
 	"projects/setSlot",
-	"readApi/make",
-	"readApi/revoke",
-	"reports/setCostCentres",
-	"reports/setPolicy",
 	"scim/set",
 	"scim/tokens/make",
 	"scim/tokens/revoke",
@@ -456,7 +419,7 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.listProjectForgeAll(ctx, &request, from)
 	case "forge/projectApprove", "forge/projectAssign", "forge/projectCancelAutoMerge", "forge/projectChecks", "forge/projectClose", "forge/projectComment", "forge/projectDiff",
 		"forge/projectHold", "forge/projectImage", "forge/projectIssue", "forge/projectIssues", "forge/projectLabel", "forge/projectLabels", "forge/projectLog", "forge/projectMerge",
-		"forge/projectPriority", "forge/projectPull", "forge/projectPulls", "forge/projectReady", "forge/projectRelease", "forge/projectReleases", "forge/projectRequestChanges", "forge/projectRerun":
+		"forge/projectPriority", "forge/projectPull", "forge/projectPulls", "forge/projectReady", "forge/projectRequestChanges", "forge/projectRerun":
 		return m.projectForgeMethod(ctx, method, params, from)
 	case wire.CallProjectsActionGrants.Name, wire.CallProjectsSetActionGrant.Name:
 		return m.connectorGrantMethod(ctx, method, params, from)
@@ -472,17 +435,12 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.previewStart(ctx, request, from)
 	case "scim/set", "scim/tokens/list", "scim/tokens/make", "scim/tokens/revoke":
 		return m.scimMethod(ctx, method, params, from)
-	case "policy/get", "policy/mine", "policy/set", "policy/stopAll", "policy/raise":
+	case "policy/get", "policy/mine", "policy/set", "policy/stopAll":
 		return m.policyMethod(ctx, method, params, from)
 	case "pool/list", "pool/set", "pool/delete", "pool/claim":
 		return m.poolMethod(ctx, method, params, from)
 	case wire.CallMachineImagesList.Name, wire.CallMachineImagesRefresh.Name:
 		return m.imagesMethod(ctx, method, params, from)
-	case "policy/askForMore", "policy/requests", "policy/refuseMore":
-		return m.policyAskMethod(ctx, method, params, from)
-	case "orgRoutes/mine", "orgRoutes/list", "orgRoutes/set", "orgRoutes/replaceKey", "orgRoutes/check", "orgRoutes/remove",
-		"orgRoutes/recipients", "orgRoutes/sealed":
-		return m.orgRoutesMethod(ctx, method, params, from)
 	case "sealing/work", "sealing/add":
 		return m.sealingMethod(ctx, method, params, from)
 	case wire.CallEventsLog.Name:
@@ -498,8 +456,6 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.lineageReadMethod(ctx, method, params, from)
 	case wire.CallBuildsHistoryAll.Name, wire.CallBuildsRunAll.Name:
 		return m.buildsReadMethod(ctx, method, params, from)
-	case wire.CallDeploysDeliveryAll.Name:
-		return m.deploysReadMethod(ctx, params, from)
 	case "links/list", "links/requests", "links/approve", "links/deny", "links/remove":
 		return m.linksMethod(ctx, method, params, from)
 	case "lock/get", "lock/add", "lock/reset":
@@ -512,7 +468,7 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		"signIn/domains/check", "signIn/domains/claim", "signIn/domains/list", "signIn/domains/preview",
 		"signIn/domains/remove", "signIn/domains/set":
 		return m.signInMethod(ctx, method, params, from)
-	case "reports/usage", "reports/export", "reports/value", "reports/nodes", "reports/changes", wire.CallReportsOutput.Name, "reports/statement", wire.CallReportsStoreSizes.Name,
+	case "reports/usage", "reports/export", "reports/value", "reports/nodes", "reports/changes", wire.CallReportsStoreSizes.Name,
 		wire.CallReportsSendStoreSizes.Name:
 		return m.reportMethod(ctx, method, params, from)
 	case "user/settings", "user/setAgentConfigFile", "user/setSettings", "user/setSecret", "user/removeSecret", "user/secretNames",
@@ -526,13 +482,16 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.ownConnections(from), nil
 	case "clients/startPairing":
 		// A grant an older window still sends is let go: every client may do everything
-		// (#111).
+		// (#111). A browser's code went with the page (#10670).
 		var p wire.ClientPairingRequest
 		// The params are optional: none, or ones that do not read, are the defaults.
 		_ = json.Unmarshal(params, &p)
-		return m.s.codes.Issue(ctx, false, deref(p.Kind) == records.KindBrowser, controllink.CodeLifetime)
+		if deref(p.Kind) == records.KindBrowser {
+			return nil, fail(notSupported, "No page pairs a browser now: pair the Mac or the Remote.")
+		}
+		return m.s.codes.Issue(ctx, false, controllink.CodeLifetime)
 	case "devices/startPairing":
-		return m.s.codes.Issue(ctx, false, false, controllink.CodeLifetime)
+		return m.s.codes.Issue(ctx, false, controllink.CodeLifetime)
 	case "clients/stopPairing", "devices/stopPairing":
 		return map[string]any{}, nil
 	case "clients/setGrant":
@@ -549,10 +508,6 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return map[string]any{}, nil
 	case "clients/setPushToken":
 		return m.savePushToken(ctx, params, from)
-	case "clients/setWebPush":
-		return m.saveWebPush(ctx, params, from)
-	case "clients/webPushKey":
-		return m.webPushKey(), nil
 	case "clients/setActivityToken":
 		return m.saveActivityToken(ctx, params, from)
 	case "machines/startEnroll":
@@ -581,8 +536,6 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return map[string]any{}, m.s.installer.CheckAgain(ctx, string(request.Host))
 	case "audit/list", "audit/export", "control/setAuditDays":
 		return m.auditMethod(ctx, method, params, from)
-	case "readApi/list", "readApi/make", "readApi/revoke":
-		return m.readAPIMethod(ctx, method, params, from)
 	case "control/connectAnother", "control/connectReport":
 		return m.connectAnotherMethod(method, params, from)
 	case "control/planeMove", "control/planeMoveReport":
@@ -593,7 +546,7 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.controlMoveMethod(ctx, method, params, from)
 	case "control/rotate":
 		return wire.Empty{}, m.s.rotate(ctx, from)
-	case "control/restart", "control/retryWeb", "control/setWeb":
+	case "control/restart":
 		return m.localMethod(ctx, method, params, from)
 	case "machines/remove":
 		return m.removeMachine(ctx, params, from)
@@ -766,28 +719,6 @@ func (m *Methods) savePushToken(ctx context.Context, params json.RawMessage, fro
 	return map[string]any{}, nil
 }
 
-// saveWebPush is clients/setWebPush: the calling client's web push subscription.
-func (m *Methods) saveWebPush(ctx context.Context, params json.RawMessage, from Caller) (any, error) {
-	request, err := require[wire.WebPushSubscription](params, "WebPushSubscription")
-	if err != nil {
-		return nil, err
-	}
-	if err := m.setWebPush(ctx, from.Client, request); err != nil {
-		return nil, err
-	}
-	return map[string]any{}, nil
-}
-
-// webPushKey is clients/webPushKey: the public key for web push, when web push is on.
-func (m *Methods) webPushKey() wire.WebPushKey {
-	key := wire.WebPushKey{}
-	if m.s.webPush != nil {
-		public := m.s.webPush.sender.PublicKey()
-		key.PublicKey = &public
-	}
-	return key
-}
-
 // saveActivityToken is clients/setActivityToken: the calling client's Live Activity token.
 func (m *Methods) saveActivityToken(ctx context.Context, params json.RawMessage, from Caller) (any, error) {
 	request, err := require[wire.ActivityToken](params, "ActivityToken")
@@ -812,7 +743,7 @@ func (m *Methods) startEnroll(ctx context.Context, params json.RawMessage, from 
 		}
 		return shown, err
 	}
-	return m.s.codes.Issue(ctx, true, false, controllink.CodeLifetime)
+	return m.s.codes.Issue(ctx, true, controllink.CodeLifetime)
 }
 
 // updateMachine is machines/update: the installer updates a known machine.
@@ -1053,7 +984,8 @@ func (m *Methods) ownMachineVersions(ctx context.Context, params json.RawMessage
 	if err != nil {
 		return nil, err
 	}
-	return m.s.machineVersions(ctx, host)
+	versions, _, err := m.s.machineVersions(ctx, host)
+	return versions, err
 }
 
 // ownMachineAgents is machines/agents: a machine page's Agents section (#5273).
@@ -1090,17 +1022,8 @@ func (m *Methods) status(from Caller) wire.ControlStatus {
 	status := wire.ControlStatus{Name: settings.Name, Version: m.s.cfg.Version, HomeHost: (*wire.MachineRef)(settings.HomeHost),
 		MachineID: settings.MachineID, StartedAt: new(dateOf(m.s.started)), Port: new(int64(m.s.cfg.Port)),
 		You: optional(wire.UUID(from.Client)), Person: m.me(from)}
-	m.mu.Lock()
-	status.Web = m.web
-	m.mu.Unlock()
 	if m.s.cfg.Restart != nil {
 		status.Restartable = new(true)
-	}
-	if m.s.page != nil {
-		status.PublicWeb = new(m.s.page.Address())
-		if views := m.s.page.ViewsOrigin(); views != "" {
-			status.PublicViews = new(views)
-		}
 	}
 	status.ThisMacHost = m.s.thisMacHost()
 	if m.s.tunnels != nil {
@@ -1113,13 +1036,6 @@ func (m *Methods) status(from Caller) wire.ControlStatus {
 	status.Capabilities, status.Required = capabilities(), &needed
 	status.Maturity = wire.MaturityOf(status.Capabilities)
 	return status
-}
-
-// SetWeb says how the web remote's listener stands, for control/status.
-func (m *Methods) SetWeb(status *web.Status) {
-	m.mu.Lock()
-	m.web = status
-	m.mu.Unlock()
 }
 
 // hostList is the caller's own machines (#994): another's are in People, by name and
@@ -1221,12 +1137,8 @@ func (m *Methods) removeHostIf(ctx context.Context, host string, from Caller, st
 		return false, err
 	}
 	owner, name := m.s.ownerOf(host), host
-	var held []wire.OrgRouteVersion
-	if h := m.records.Host(host); h != nil {
-		if h.Name != "" {
-			name = h.Name
-		}
-		held = appliedOrgRoutes(h)
+	if h := m.records.Host(host); h != nil && h.Name != "" {
+		name = h.Name
 	}
 	gone, err := m.records.RemoveHostIf(ctx, host, still)
 	if err != nil || !gone {
@@ -1235,10 +1147,8 @@ func (m *Methods) removeHostIf(ctx context.Context, host string, from Caller, st
 	if err := m.s.forgetReleaseHost(ctx, host); err != nil {
 		m.s.log("release key cleanup for " + host + " failed: " + err.Error())
 	}
-	// No more secrets go to it, and its person hears which it had (FR-026); its person
-	// and the admins hear which org routes it held (#999).
+	// No more secrets go to it, and its person hears which it had (FR-026).
 	defer m.s.machineLeft(host, owner, name)
-	defer m.s.orgRoutesLeft(host, owner, name, held)
 	m.router.ForgetHost(host)
 	m.s.copies.forget(host)
 	// Its folders, which no list shows again (#3125); the sweep deletes one this misses.
@@ -1559,63 +1469,6 @@ func withActivityToken(list []records.ActivityToken, agent string, token *record
 	return out
 }
 
-// setWebPush is clients/setWebPush (#1486): a browser's own Web Push subscription, kept
-// in its own record, as setPushToken keeps a device's APNs token. Only the browser itself
-// sets it, over its own session.
-func (m *Methods) setWebPush(ctx context.Context, client string, request wire.WebPushSubscription) error {
-	var subscription *records.WebPushSubscription
-	if request.Endpoint != nil && *request.Endpoint != "" {
-		if m.s.webPush == nil {
-			return fail(notSupported, "This control plane sends no Web Push: it has no VAPID key.")
-		}
-		if len(*request.Endpoint) > 2048 || !webpush.KnownService(*request.Endpoint) {
-			return fail(invalidParams, "A push endpoint is an https address at a browser's push service.")
-		}
-		var p256dh, auth []byte
-		if request.P256dh != nil {
-			p256dh, _ = base64.RawURLEncoding.DecodeString(strings.TrimRight(*request.P256dh, "="))
-		}
-		if request.Auth != nil {
-			auth, _ = base64.RawURLEncoding.DecodeString(strings.TrimRight(*request.Auth, "="))
-		}
-		subscription = &records.WebPushSubscription{Endpoint: *request.Endpoint, P256dh: p256dh, Auth: auth}
-		if _, err := webpush.Seal(webPushOf(subscription), nil); err != nil {
-			return fail(invalidParams, "Those are not a browser's push keys.")
-		}
-	}
-	for try := 0; ; try++ {
-		record := m.records.Client(client)
-		if record == nil {
-			return fail(invalidParams, "This client is not paired.")
-		}
-		if record.Kind != records.KindBrowser {
-			return fail(notSupported, "Only a browser gets Web Push.")
-		}
-		if sameWebPush(record.WebPush, subscription) {
-			return nil
-		}
-		err := m.records.ChangeClient(ctx, client, func(c *records.ClientRecord) bool {
-			c.WebPush = subscription
-			return true
-		})
-		var conflict *store.ConflictError
-		if !errors.As(err, &conflict) || try > 0 {
-			return err
-		}
-		// Another copy wrote it first: read it again and try once more.
-		if err := m.records.Load(ctx); err != nil {
-			return err
-		}
-	}
-}
-
-func sameWebPush(a, b *records.WebPushSubscription) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return a.Endpoint == b.Endpoint && bytes.Equal(a.P256dh, b.P256dh) && bytes.Equal(a.Auth, b.Auth)
-}
-
 func samePushToken(a, b *records.PushToken) bool {
 	if a == nil || b == nil {
 		return a == b
@@ -1666,9 +1519,6 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 		return m.takeNotice(ctx, host, params)
 	case "user/setPolicy":
 		return m.setYourPolicy(ctx, host, params)
-	case "machine/orgRoutesAgain":
-		m.s.orgRoutesAgain(host)
-		return map[string]any{}, nil
 	case "machine/lockAdd", "machine/lockAgain", "machine/lockJoin", "machine/lockJoinReveal":
 		return m.hostLockMethod(ctx, host, method, params)
 	case wire.CallMachineSecretKey.Name, wire.CallMachineSecretRelease.Name:
@@ -1815,12 +1665,6 @@ func (m *Methods) hostReported(ctx context.Context, host, method string, params 
 			return nil, true, err
 		}
 		return map[string]any{}, true, m.s.policyApplied(ctx, host, applied)
-	case "machine/orgRoutesApplied":
-		applied, err := require[wire.OrgRoutesApplied](params, "OrgRoutesApplied")
-		if err != nil {
-			return nil, true, err
-		}
-		return map[string]any{}, true, m.s.orgRoutesApplied(ctx, host, applied)
 	case "attention/turn":
 		turn, err := require[wire.AttentionTurn](params, "AttentionTurn")
 		if err != nil {
@@ -1863,16 +1707,6 @@ func (m *Methods) hostReported(ctx context.Context, host, method string, params 
 		return answer, true, err
 	case wire.CallArtifactsAgent.Name:
 		answer, err := m.artifactAgent(ctx, host, params)
-		return answer, true, err
-	case wire.CallDeploysPinArtifacts.Name:
-		answer, err := m.pinDeployArtifacts(ctx, host, params)
-		return answer, true, err
-	case wire.CallDeploysSync.Name:
-		sync, err := require[wire.DeploysSync](params, "DeploysSync")
-		if err != nil {
-			return nil, true, err
-		}
-		answer, err := m.s.keepDeploysSync(ctx, host, sync, time.Now())
 		return answer, true, err
 	case "lineage/sync":
 		sync, err := require[wire.LineageSync](params, "LineageSync")
@@ -1952,8 +1786,6 @@ func (m *Methods) keepUsageRollup(ctx context.Context, host string, params json.
 	if err := m.s.keepRollup(ctx, host, rollup, time.Now()); err != nil {
 		return nil, err
 	}
-	// Everyone's spend against the Stop budgets (#5522), at most once a minute.
-	m.s.checkBudgetsNow(ctx, time.Now())
 	return map[string]any{}, nil
 }
 
@@ -2136,8 +1968,6 @@ func (m *Methods) sendAtJoin(host string) {
 	go m.s.sendLock(host, true)
 	// The organisation's policy, or none, at every join (#998, FR-006).
 	go m.s.sendPolicy(host, true)
-	// The organisation's routes it may use, or none, at every join (#999, FR-005).
-	go m.s.sendOrgRoutes(host, true)
 	// The release it names, for a Mac's Agents Host to update itself to (#2178).
 	go m.s.sendRelease(host)
 	// Its user, their kind and labels (#1761).
@@ -2153,7 +1983,7 @@ func sameHost(a, b *records.MachineRecord) bool {
 // readJoinFile is HostJoinFile.read: how this Mac's host's join stands, from its root's
 // control-join.json, while the process that wrote it lives.
 func readJoinFile(file string) *MachineJoinStatus {
-	data, err := os.ReadFile(file)
+	data, err := os.ReadFile(file) //nolint:gosec // G703: Agents Host's own --host-root, never a caller's path
 	if err != nil {
 		return nil
 	}

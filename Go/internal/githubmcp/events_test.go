@@ -30,13 +30,6 @@ type fakeGitHub struct {
 	prComments []PRComment
 	prReviews  []PRReview
 	completed  []CompletedRun
-	deploys    map[int][]string
-	waiting    []WaitingDeploy
-	// deployments and jobs are the repo's Deployments and its jobs' conclusions (#5240).
-	deployments []Deployment
-	jobs        map[int64]string
-	// jobDeploys are each job's deploy notices (#5241).
-	jobDeploys map[int64][]string
 	err        error
 	noRepo     bool
 	// reviews and assigned are what ask the connection's owner, alexec (#2034).
@@ -184,50 +177,6 @@ func (f *fakeGitHub) CompletedRuns(_ context.Context, _, workflow, branch string
 		}
 	}
 	return out, false, nil
-}
-
-//nolint:gocritic // The GitHub interface accepts a value.
-func (f *fakeGitHub) RunDeploys(_ context.Context, _ string, run CompletedRun) ([]string, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.deploys[run.Run.ID], nil
-}
-
-func (f *fakeGitHub) WaitingDeploys(_ context.Context, _, workflow, branch string) ([]WaitingDeploy, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	var out []WaitingDeploy
-	for i := range f.waiting {
-		w := &f.waiting[i]
-		if (workflow == "" || w.Run.Workflow == workflow) && (branch == "" || w.Run.Run.Branch == branch) {
-			out = append(out, *w)
-		}
-	}
-	return out, nil
-}
-
-func (f *fakeGitHub) Deployments(_ context.Context, _, environment, since string) ([]Deployment, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	var out []Deployment
-	for _, d := range f.deployments {
-		if (environment == "" || d.Environment == environment) && mcpevents.Normalized(d.Updated) >= since {
-			out = append(out, d)
-		}
-	}
-	return out, nil
-}
-
-func (f *fakeGitHub) JobDeploys(_ context.Context, _ string, job int64) ([]string, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.jobDeploys[job], nil
-}
-
-func (f *fakeGitHub) JobConclusion(_ context.Context, _ string, job int64) (string, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.jobs[job], nil
 }
 
 func (f *fakeGitHub) addCompleted(id, attempt int, workflow, branch, at, conclusion string, trusted bool) {
@@ -498,10 +447,8 @@ func TestEventsListGivesEveryEventPollOnlyWithTheirSchemas(t *testing.T) {
 		equal(t, e["payloadSchema"].(map[string]any)["type"], "object", name+" payload")
 		// The person's own (#2034) are anyone's already.
 		personal := name == "review.requested" || name == "issue.assigned"
-		// A deploy's state change has no person's words in it: every Deployment of the repo (#5240).
-		deploy := name == "deploy.started" || name == "deploy.succeeded" || name == "deploy.failed"
 		_, hasAnyone := props["anyone"]
-		equal(t, hasAnyone, !personal && !deploy, name+" anyone")
+		equal(t, hasAnyone, !personal, name+" anyone")
 		_, hasMine := props["mine"]
 		// Every event about one PR names it by mine too (#3797), and all of them take any.
 		named := map[string]bool{"checks.failed": true, "checks.passed": true, "pr.merged": true, "pr.closed": true,
@@ -518,18 +465,12 @@ func TestEventsListGivesEveryEventPollOnlyWithTheirSchemas(t *testing.T) {
 			equal(t, hasIssue, name != "issue.opened" && name != "issue.parented", name+" issue")
 		} else if name == "run.completed" {
 			equal(t, props["run"].(map[string]any)["type"], "integer", name+" run")
-		} else if name == "deploy.waiting" {
-			equal(t, props["workflow"].(map[string]any)["type"], "string", name+" workflow")
-		} else if deploy {
-			for _, filter := range []string{"environment", "tier", "component"} {
-				equal(t, props[filter].(map[string]any)["type"], "string", name+" "+filter)
-			}
 		} else {
 			equal(t, props["pr"].(map[string]any)["type"], []any{"integer", "array"}, name+" pr")
 		}
 	}
 	sort.Strings(names)
-	equal(t, names, []string{"checks.failed", "checks.passed", "deploy.failed", "deploy.started", "deploy.succeeded", "deploy.waiting", "issue.assigned", "issue.closed", "issue.commented", "issue.labelled", "issue.opened", "issue.parented",
+	equal(t, names, []string{"checks.failed", "checks.passed", "issue.assigned", "issue.closed", "issue.commented", "issue.labelled", "issue.opened", "issue.parented",
 		"pr.blocked", "pr.closed", "pr.commented", "pr.conflicted", "pr.labelled", "pr.merged", "pr.opened", "pr.reviewed", "pr.unlabelled", "review.comment", "review.posted",
 		"review.requested", "run.completed"}, "names")
 }
@@ -612,15 +553,11 @@ func TestRunCompletedRaisesAnyConclusionOncePerAttempt(t *testing.T) {
 		"run": map[string]any{"id": float64(9200), "attempt": float64(1), "name": "Release", "workflow": "release.yml", "event": "push",
 			"branch": "v0.16.0", "headSha": "sha9200", "url": "https://github.com/" + repo + "/actions/runs/9200",
 			"conclusion": "failure", "actor": "alexec"},
-		"completedAt": h.at(5), "deploys": []any{},
+		"completedAt": h.at(5),
 	}, "data")
 	h.fake.addCompleted(9200, 2, "release.yml", "v0.16.0", h.at(9), "success", true)
-	h.fake.mu.Lock()
-	h.fake.deploys = map[int][]string{9200: {"testflight:com.example.app/42"}}
-	h.fake.mu.Unlock()
 	again := h.poll("run.completed", args, raised["cursor"])
 	equal(t, ids(again), []string{"run.completed:" + repo + ":9200:2"}, "a rerun is a new event")
-	equal(t, eventsOf(again)[0]["data"].(map[string]any)["deploys"], []any{"testflight:com.example.app/42"}, "what the run deployed (#3584)")
 	equal(t, ids(h.poll("run.completed", args, again["cursor"])), []string{}, "raised once")
 
 	byID := map[string]any{"repo": repo, "run": float64(9203)}
@@ -651,38 +588,6 @@ func TestRunCompletedRaisesOnlyTheConclusionsAskedFor(t *testing.T) {
 	if err == nil || err.Code != -32602 || !strings.Contains(err.Message, "conclusion must be a run's conclusion, as failure") {
 		t.Fatalf("got %v, want -32602 on conclusion", err)
 	}
-}
-
-// #3587: a run waiting for an environment's reviewers is raised once per run, attempt and set
-// of environments, so the next environment it waits on is a new event; not a fork's or a bot's
-// unless anyone is true.
-func TestDeployWaitingOncePerWait(t *testing.T) {
-	h := newHarness(t)
-	args := map[string]any{"repo": repo, "workflow": "release.yml"}
-	first := h.poll("deploy.waiting", args, nil)
-	wait := func(id, attempt int, at string, env Environment, trusted bool) WaitingDeploy {
-		return WaitingDeploy{Run: CompletedRun{Run: RunRef{ID: id, Attempt: attempt, Name: "Release",
-			URL: fmt.Sprintf("https://github.com/%s/actions/runs/%d", repo, id), HeadSHA: "abc", Branch: "v0.17.0", UpdatedAt: at},
-			Workflow: "release.yml", Event: "push", Actor: "alexec", Trusted: trusted},
-			Environments: []Environment{env}, Reviewers: []string{"alexec"}, CanApprove: true}
-	}
-	production := Environment{ID: 11, Name: "production", URL: "https://github.com/o/r/deployments"}
-	h.fake.mu.Lock()
-	h.fake.waiting = []WaitingDeploy{wait(9400, 1, h.at(5), production, true), wait(9401, 1, h.at(5), production, false)}
-	h.fake.mu.Unlock()
-	raised := h.poll("deploy.waiting", args, first["cursor"])
-	equal(t, ids(raised), []string{"deploy.waiting:" + repo + ":9400:1:11"}, "the repo's own")
-	equal(t, eventsOf(raised)[0]["data"], map[string]any{
-		"run": map[string]any{"id": float64(9400), "attempt": float64(1), "name": "Release", "workflow": "release.yml", "event": "push",
-			"branch": "v0.17.0", "headSha": "abc", "url": "https://github.com/" + repo + "/actions/runs/9400", "actor": "alexec"},
-		"environments": []any{map[string]any{"id": float64(11), "name": "production", "url": "https://github.com/o/r/deployments"}},
-		"reviewers":    []any{"alexec"}, "canApprove": true, "waitingSince": h.at(5),
-	}, "data")
-	equal(t, ids(h.poll("deploy.waiting", args, raised["cursor"])), []string{}, "raised once")
-	h.fake.mu.Lock()
-	h.fake.waiting = []WaitingDeploy{wait(9400, 1, h.at(9), Environment{ID: 12, Name: "store"}, true)}
-	h.fake.mu.Unlock()
-	equal(t, ids(h.poll("deploy.waiting", args, raised["cursor"])), []string{"deploy.waiting:" + repo + ":9400:1:12"}, "the next environment")
 }
 
 func TestRunCompletedLeavesOutForksAndBotsUnlessAnyone(t *testing.T) {
@@ -1283,7 +1188,7 @@ func TestPRCommentedNarrowsByPR(t *testing.T) {
 // wait narrows by PR.
 func TestPRReviewedRaisesAPersonsReviewAndLeavesOutBots(t *testing.T) {
 	h := newHarness(t)
-	pr := PR{Number: 960, Title: "A new control", Branch: "agents/960-ui", URL: "u960", Author: "alexec-agents[bot]"}
+	pr := PR{Number: 960, Title: "A new control", Branch: "agents/960-ui", URL: "u960", Author: "alexec"}
 	other := PR{Number: 961, URL: "u961"}
 	byPR, anyone := map[string]any{"repo": repo, "pr": 960}, map[string]any{"repo": repo, "pr": 960, "anyone": true}
 	a, b := h.poll("pr.reviewed", byPR, nil), h.poll("pr.reviewed", anyone, nil)
@@ -1299,55 +1204,4 @@ func TestPRReviewedRaisesAPersonsReviewAndLeavesOutBots(t *testing.T) {
 	equal(t, data["pr"].(map[string]any)["branch"], "agents/960-ui", "pr")
 	equal(t, ids(h.poll("pr.reviewed", anyone, b["cursor"])),
 		[]string{"pr.reviewed:" + repo + ":1", "pr.reviewed:" + repo + ":2", "pr.reviewed:" + repo + ":3"}, "anyone")
-}
-
-// #3860: once lanes open PRs as the person's agents' bot, mine still names them.
-func TestMineCountsTheAgentsBotsPRs(t *testing.T) {
-	y := Yours{Login: "alexec"}
-	equal(t, y.ownsPR(&PR{Number: 1, Author: "alexec-agents[bot]"}), true, "REST's bot")
-	equal(t, y.ownsPR(&PR{Number: 1, Author: "alexec-agents"}), true, "GraphQL's bot")
-	equal(t, y.ownsPR(&PR{Number: 1, Author: "alexec"}), true, "the person")
-	equal(t, y.ownsPR(&PR{Number: 1, Author: "alexec[bot]"}), false, "another bot")
-	equal(t, y.ownsPR(&PR{Number: 1, Author: "mallory-agents[bot]"}), false, "someone else's bot")
-}
-
-func TestRepositoryPollsUseInstallationWithoutChangingPersonalPolls(t *testing.T) {
-	h := newHarness(t)
-	bot := newHarness(t)
-	bot.fake.addPR(732, "agents/bot", func(p *fakePR) { p.blocking.HeadSHA = "bot-head" })
-	selected := 0
-	h.events.InstallationGitHub = func(_ context.Context, got string) GitHub {
-		equal(t, got, repo, "installation repository")
-		selected++
-		return bot.fake
-	}
-	args := map[string]any{"repo": repo, "any": true}
-	first := h.poll("pr.blocked", args, nil)
-	bot.fake.edit(732, func(p *fakePR) { p.blocking.Conflict = true })
-	equal(t, len(ids(h.poll("pr.blocked", args, first["cursor"]))), 1, "the installation's PR became blocked")
-	h.poll("pr.blocked", map[string]any{"repo": repo, "mine": true}, nil)
-	h.poll("review.requested", map[string]any{"repo": repo}, nil)
-	equal(t, selected, 2, "only the repository-scoped polls look for an installation")
-}
-
-type installationBlockedError struct {
-	GitHub
-	err error
-}
-
-func (g installationBlockedError) BlockedPRs(context.Context, string) ([]BlockedPR, error) {
-	return nil, g.err
-}
-
-func TestRepositoryPollFallsBackOnInstallationRefusal(t *testing.T) {
-	h := newHarness(t)
-	install := installationBlockedError{GitHub: h.fake, err: &GitHubError{Kind: NotFound}}
-	h.events.InstallationGitHub = func(context.Context, string) GitHub { return install }
-	h.poll("pr.blocked", map[string]any{"repo": repo}, nil)
-
-	install.err = rateLimited(30_000)
-	_, err := h.rpc(map[string]any{"name": "pr.blocked", "arguments": map[string]any{"repo": repo}})
-	if err == nil || err.Code != -32013 {
-		t.Fatalf("installation rate limit should be returned, got %+v", err)
-	}
 }

@@ -214,9 +214,23 @@ func readMessages(inbox *Inbox, in readArgs) (*mcp.CallToolResult, error) {
 		oldest := msgs[start].ID
 		out.Cursor = &oldest
 	}
-	summary := fmt.Sprintf("conversation: %s\nmessages: %d\ncursor: %s\n\n%s\n<untrusted-content source=\"whatsapp\">\n%s</untrusted-content>",
-		cmp.Or(person, "every person"), len(out.Messages), deref(out.Cursor), Untrusted, text.String())
+	summary := fmt.Sprintf("conversation: %s\nmessages: %d\ncursor: %s\n%s\n%s\n<untrusted-content source=\"whatsapp\">\n%s</untrusted-content>",
+		cmp.Or(person, "every person"), len(out.Messages), deref(out.Cursor), historyStart(inbox, number, start == 0), Untrusted, text.String())
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: summary}}, StructuredContent: out}, nil
+}
+
+// historyStart is the line that says where this machine's history starts, when a page reaches
+// the oldest message it holds: older messages, from before a handover, stay on the machine that
+// kept them (#10629). Empty when the start is not known or the page is not the last.
+func historyStart(inbox *Inbox, number string, last bool) string {
+	if !last {
+		return ""
+	}
+	since, ok, err := inbox.Store.Since(number)
+	if err != nil || !ok {
+		return ""
+	}
+	return "history starts: " + since.UTC().Format(time.RFC3339) + " (older messages are not on this machine)\n"
 }
 
 // readFilter is the person and the thread that read_messages keeps, checked; each is empty

@@ -475,15 +475,6 @@ struct RemoteChatView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             })
         }
-        // A policy stop that can still be raised, once in the transcript, is an Ask here (#5031).
-        if let askForMore = actions.askForMore,
-           let stop = PolicyStopAsks.shared.raisable(model.work.entries, agent: agent) {
-            cards.append(WaitingCard(id: "policy:" + stop.id.uuidString) {
-                PolicyStopAsk(refusal: stop.refusal, entryID: stop.id, askForMore: askForMore,
-                              openPolicy: actions.openPolicy)
-                    .chatColumn()
-            })
-        }
         // A view's Show or Send, once in its row, is an Ask here (#5031).
         for host in views.asking {
             cards.append(WaitingCard(id: "view:" + host.call.id.uuidString) {
@@ -686,8 +677,6 @@ struct RemoteChatView: View {
             capacityStart: { [model] agent in model.work.capacityStartLine(agent) },
             openLease: openLease,
             fromLine: { [model] sender in model.work.fromLine(sender) },
-            // Ask for More on a Stopped by a policy card (#3262); the Remote has no Spending.
-            askForMore: { [model] ask in try await PolicyLayersWords.askForMore(on: model.controlPlane, ask) },
             undoTurn: undoTurn,
             allowanceOut: allowanceOut,
             openTasks: openTasks)
@@ -968,32 +957,20 @@ struct ContextMeter: View {
             if let cost {
                 Text(cost)
                     .monospacedDigit()
-                    .foregroundStyle((isCloseToItsLimit ? StateTint.failure : .none)
-                                        .style(or: .secondary))
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .appText(.fine)
     }
 
-    /// The running total and what is left of the limit, as on the Mac.
+    /// The running total, as on the Mac.
     private var cost: String? {
-        if agent.costIsUnmeasured { return agent.tokenFigure(under: model.costLimits) }
+        if agent.costIsUnmeasured { return agent.tokenFigure }
         let latest = agent.usage?.cost ?? agent.lastTurnUsage?.cost
         guard let spent = Cost.total(of: agent.costToDate) ?? latest.map({ $0.amount.money(in: $0.currency) })
         else { return nil }
-        // On an org account the figure is the runtime's list price, and says so (#999).
-        guard let ceiling = agent.ceiling(under: model.costLimits) else { return agent.priced(spent) }
-        return agent.priced("\(spent) of \(ceiling.amount.formatted(.currency(code: ceiling.currency)))")
-    }
-
-    /// The app's existing threshold for a nearly full context, not a second number.
-    private var isCloseToItsLimit: Bool {
-        if agent.isCloseToTokenLimit(under: model.costLimits) { return true }
-        guard let ceiling = agent.ceiling(under: model.costLimits), ceiling.amount > 0,
-              !agent.costIsUnmeasured else { return false }
-        return ((agent.costToDate[ceiling.currency] ?? 0) / ceiling.amount)
-            >= Decimal(Usage.closeToFull)
+        return spent
     }
 
     private func label(_ usage: Usage) -> String {
@@ -1003,8 +980,8 @@ struct ContextMeter: View {
 }
 
 extension RemoteChatView {
-    /// The session's strips (#5034): its host, folder, account, allowance and limit, in that
-    /// order, one at a time with "+N more". The limit's left the prompt bar for here.
+    /// The session's strips (#5034): its host, folder, account and allowance, in that
+    /// order, one at a time with "+N more".
     @ViewBuilder
     func strips(for agent: Agent) -> some View {
         let reason = RemoteMissingFolderStrip.isShown(agent, model: model) ? nil : model.accountMoveReason(agent)
@@ -1016,8 +993,6 @@ extension RemoteChatView {
             case .folder: RemoteMissingFolderStrip.isShown(agent, model: model)
             case .account: reason != nil
             case .allowance: RemoteContinueWhenBackStrip.isShown(agent, model: model)
-            case .limit: agent.state != .archived
-                && CostLimitStrip.isShown(agent: agent, limits: model.costLimits, costState: model.costState)
             }
         }
         StripStack(kinds: kinds) { kind in
@@ -1026,9 +1001,6 @@ extension RemoteChatView {
             case .folder: RemoteMissingFolderStrip(agent: agent)
             case .account: RemoteAccountMoveStrip(agent: agent, reason: reason ?? "")
             case .allowance: RemoteContinueWhenBackStrip(agent: agent)
-            case .limit:
-                CostLimitStrip(agent: agent, limits: model.costLimits, costState: model.costState,
-                               goOn: { Task { await model.letThisAgentGoOn(agent) } })
             }
         }
         .paneBannerInset()

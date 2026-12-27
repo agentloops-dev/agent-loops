@@ -392,31 +392,6 @@ func (p *Providers) deliverPeer(deliver *wire.LockDelivery, method string, param
 	return p.router.DeliverKept(method, params, caller.Client, caller.Kind, host, patience)
 }
 
-// botKey is machines/botKey (#3950): one of the person's machines gives the bot's key to
-// another of theirs, sealed to that machine's key from the person's lock, or tells it to
-// forget the bot. It goes only as the asking machine signed it: this control plane cannot
-// open the copy, and has no words of its own to send in its place.
-func (p *Providers) botKey(from, fromName string, params json.RawMessage, caller Caller, deliver *wire.LockDelivery) (any, error) {
-	var request wire.MachineBotKey
-	if err := requireParams(params, &request, "MachineBotKey", "host"); err != nil {
-		return nil, err
-	}
-	method := MethodBotTake
-	switch {
-	case request.Copy != nil && request.Drop == nil:
-	case request.Drop != nil && request.Copy == nil:
-		method = MethodBotDrop
-	default:
-		return nil, invalid("Give exactly one of copy and drop.")
-	}
-	if deliver == nil || deliver.Method != method {
-		return nil, invalid("The bot's key goes only as its machine signed it.")
-	}
-	return p.relaySigned(from, request.Host, deliver, method, caller, func(name string) string {
-		return fmt.Sprintf("workspace: %s gives the bot's key to %s, sealed", fromName, name)
-	})
-}
-
 // relaySigned sends host the step that the machine from signed for it (deliver, as method),
 // when host is online, and gives back its answer. said is the log's line, by host's name.
 func (p *Providers) relaySigned(from, host string, deliver *wire.LockDelivery, method string, caller Caller, said func(string) string) (any, error) {

@@ -329,265 +329,6 @@
       ],
       "additionalProperties": false
     },
-    "AutopilotBudget": {
-      "type": "object",
-      "description": "An epic's spend against its kept estimate, in one currency (#8278). Autopilot pauses the epic at pauseAt times its estimate, and resumes it below that.",
-      "properties": {
-        "currency": {
-          "type": "string",
-          "description": "USD when the estimate has dollars."
-        },
-        "spent": {
-          "type": "number",
-          "description": "What the epic and its children cost so far."
-        },
-        "estimate": {
-          "type": "number",
-          "description": "The kept estimate."
-        },
-        "spentSeconds": {
-          "type": "number",
-          "description": "The agents' time at work so far."
-        },
-        "estimateSeconds": {
-          "type": "number",
-          "description": "The kept estimate's time at work."
-        },
-        "pauseAt": {
-          "type": "number",
-          "description": "The multiple of the estimate that Autopilot pauses the epic at (2)."
-        }
-      },
-      "required": [
-        "currency",
-        "spent",
-        "estimate",
-        "pauseAt"
-      ],
-      "additionalProperties": false
-    },
-    "AutopilotMode": {
-      "type": "string",
-      "enum": [
-        "off",
-        "urgent",
-        "high",
-        "medium",
-        "none",
-        "low",
-        "lowest"
-      ],
-      "description": "What Autopilot starts in a folder (#8977). Off starts nothing. A priority starts ready work at that priority or higher, using the effective forge/next priority. Absent is off. The daemon reads legacy on as lowest."
-    },
-    "AutopilotRequest": {
-      "type": "object",
-      "properties": {
-        "project": {
-          "type": "string",
-          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
-        },
-        "folder": {
-          "$ref": "core.schema.json#/definitions/URLString"
-        }
-      },
-      "required": [
-        "folder"
-      ],
-      "additionalProperties": false
-    },
-    "AutopilotResumeRequest": {
-      "type": "object",
-      "properties": {
-        "project": {
-          "type": "string",
-          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
-        },
-        "folder": {
-          "$ref": "core.schema.json#/definitions/URLString"
-        },
-        "ref": {
-          "type": "string",
-          "description": "The paused issue or epic, as autopilot/status names it."
-        }
-      },
-      "required": [
-        "folder",
-        "ref"
-      ],
-      "additionalProperties": false
-    },
-    "AutopilotRoom": {
-      "type": "object",
-      "description": "What the folder and the machine allow Autopilot now (#8278), as its run looks at them.",
-      "properties": {
-        "working": {
-          "type": "integer",
-          "description": "Sessions started by sessions or by Autopilot that run now, with the ones still starting."
-        },
-        "mostWorking": {
-          "type": "integer",
-          "description": "Legacy working limit for older clients."
-        },
-        "total": {
-          "type": "integer",
-          "description": "Project session places in use; absent when the count could not be read."
-        },
-        "mostTotal": {
-          "type": "integer",
-          "description": "Project limit on sessions not archived; absent when the count could not be read."
-        },
-        "places": {
-          "type": "array",
-          "maxItems": 20,
-          "items": {
-            "$ref": "core.schema.json#/definitions/UUID"
-          },
-          "description": "The running sessions that use the places, the oldest first."
-        },
-        "openPRs": {
-          "type": "integer",
-          "description": "The repo's open pull requests that are not drafts; absent when the forge could not be read."
-        },
-        "mostOpenPRs": {
-          "type": "integer",
-          "description": "The open-PR limit: the folder's most sessions not archived."
-        },
-        "capacity": {
-          "$ref": "machines.schema.json#/definitions/CapacityLevel"
-        }
-      },
-      "required": [
-        "working",
-        "mostWorking",
-        "places",
-        "mostOpenPRs",
-        "capacity"
-      ],
-      "additionalProperties": false
-    },
-    "AutopilotRow": {
-      "type": "object",
-      "properties": {
-        "ref": {
-          "type": "string",
-          "description": "The issue, as the forge names it (#123), or main for the folder's main-red pause."
-        },
-        "kind": {
-          "$ref": "#/definitions/AutopilotRowKind"
-        },
-        "state": {
-          "$ref": "#/definitions/AutopilotRowState"
-        },
-        "reason": {
-          "type": "string",
-          "description": "Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `on hold`, `main red`, `no priority`, `mode <minimum priority>`, `one lane a run`, `start failed: …`; for main, how long it has been red. Empty when it started."
-        },
-        "session": {
-          "$ref": "core.schema.json#/definitions/UUID",
-          "description": "The session Autopilot started for it; absent until it started one. For main, the open Fix main session (#8278)."
-        },
-        "since": {
-          "$ref": "core.schema.json#/definitions/WireDate"
-        },
-        "budget": {
-          "$ref": "#/definitions/AutopilotBudget",
-          "description": "Unused since #10152 (no epics); older daemons set it for an epic paused over budget (#8278)."
-        },
-        "url": {
-          "type": "string",
-          "description": "For main red: the newest failed run of main on the forge (#8278)."
-        }
-      },
-      "required": [
-        "ref",
-        "kind",
-        "state",
-        "reason",
-        "since"
-      ],
-      "additionalProperties": false
-    },
-    "AutopilotRowKind": {
-      "type": "string",
-      "enum": [
-        "lead",
-        "lane"
-      ],
-      "description": "A lane is for an issue, and the main pause. Since #10152 Autopilot starts no lead: lead is only in rows of older daemons."
-    },
-    "AutopilotRowState": {
-      "type": "string",
-      "enum": [
-        "started",
-        "waiting",
-        "paused"
-      ]
-    },
-    "AutopilotSetRequest": {
-      "type": "object",
-      "properties": {
-        "project": {
-          "type": "string",
-          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
-        },
-        "folder": {
-          "$ref": "core.schema.json#/definitions/URLString"
-        },
-        "mode": {
-          "$ref": "#/definitions/AutopilotMode"
-        },
-        "labels": {
-          "type": "array",
-          "maxItems": 20,
-          "items": {
-            "type": "string"
-          },
-          "description": "The label filter (#10152), any one of them; empty means every issue. Absent keeps the folder's current list."
-        }
-      },
-      "required": [
-        "folder",
-        "mode"
-      ],
-      "additionalProperties": false
-    },
-    "AutopilotStatus": {
-      "type": "object",
-      "properties": {
-        "mode": {
-          "$ref": "#/definitions/AutopilotMode"
-        },
-        "lastRunAt": {
-          "$ref": "core.schema.json#/definitions/WireDate",
-          "description": "When Autopilot last looked at the folder's work; absent when it never has."
-        },
-        "rows": {
-          "type": "array",
-          "maxItems": 100,
-          "items": {
-            "$ref": "#/definitions/AutopilotRow"
-          },
-          "description": "The newest 100 rows, the newest first."
-        },
-        "room": {
-          "$ref": "#/definitions/AutopilotRoom",
-          "description": "What the folder and the machine allow now (#8278): places working, open PRs and capacity. Absent when Autopilot is off."
-        },
-        "labels": {
-          "type": "array",
-          "maxItems": 20,
-          "items": {
-            "type": "string"
-          },
-          "description": "The folder's label filter (#10152), any one of them; absent or empty means every issue."
-        }
-      },
-      "required": [
-        "mode",
-        "rows"
-      ],
-      "additionalProperties": false
-    },
     "BrowserAckRequest": {
       "type": "object",
       "description": "browser/ack: the client drew browser/frame number ack, so the host may send the next one (#3528). The host asks Chromium for a new frame only after an ack, so a slow client gets fewer frames, not a backlog.",
@@ -1156,70 +897,6 @@
       "required": [
         "count",
         "bytes"
-      ],
-      "additionalProperties": false
-    },
-    "DeployArtifact": {
-      "type": "object",
-      "description": "One immutable thing that a build made or a deploy uses (#5262): a commit, an image digest, a Helm chart version, a package version, a mobile build, a hydrated commit. kind is an open string (commit, image, chart, package, build, hydrated-commit…); id is its digest or version in system (github, oci, testflight…); ref is its lineage ref, <system>:artifact:<topic>#<id>, when the source makes one. An agents:artifact ref points to a manifest digest in the artifact store. Other systems keep their external refs. builtFrom are the refs of the changes it was built from (a commit's, a PR's); with none, the commit itself is the change.",
-      "properties": {
-        "kind": {
-          "type": "string"
-        },
-        "system": {
-          "type": "string"
-        },
-        "id": {
-          "type": "string"
-        },
-        "ref": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "builtFrom": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "kind",
-        "system",
-        "id"
-      ],
-      "additionalProperties": false
-    },
-    "DeployArtifactPins": {
-      "type": "object",
-      "properties": {
-        "pins": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/definitions/DeployArtifact"
-          }
-        }
-      },
-      "required": [
-        "pins"
-      ],
-      "additionalProperties": false
-    },
-    "DeployArtifactPinsAsk": {
-      "type": "object",
-      "properties": {
-        "refs": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "maxItems": 10
-        }
-      },
-      "required": [
-        "refs"
       ],
       "additionalProperties": false
     },
@@ -1887,10 +1564,6 @@
         "helperLimits": {
           "$ref": "core.schema.json#/definitions/HelperLimits"
         },
-        "autopilot": {
-          "$ref": "#/definitions/FolderAutopilot",
-          "description": "What Autopilot may start in this folder (#5898). Absent is off."
-        },
         "diskSpace": {
           "$ref": "machines.schema.json#/definitions/DiskThresholds"
         },
@@ -1909,35 +1582,6 @@
       "required": [
         "folder",
         "addedAt"
-      ],
-      "additionalProperties": false
-    },
-    "FolderAutopilot": {
-      "type": "object",
-      "properties": {
-        "mode": {
-          "$ref": "#/definitions/AutopilotMode"
-        },
-        "setBy": {
-          "type": "string",
-          "description": "Who chose the mode: a person's name, or the name of what set it."
-        },
-        "setAt": {
-          "$ref": "core.schema.json#/definitions/WireDate"
-        },
-        "labels": {
-          "type": "array",
-          "maxItems": 20,
-          "items": {
-            "type": "string"
-          },
-          "description": "The label filter (#10152): Autopilot starts a lane only for an issue that has any one of these labels. Absent or empty means every issue."
-        }
-      },
-      "required": [
-        "mode",
-        "setBy",
-        "setAt"
       ],
       "additionalProperties": false
     },
@@ -2996,7 +2640,8 @@
         "level": { "type": "string", "enum": ["project", "platform"] },
         "owner": { "type": "string" },
         "machine": { "type": "string", "description": "The polling leader or the registered message receiver, when present." },
-        "state": { "type": "string", "enum": ["available", "waitingForLeader", "unavailable"] }
+        "state": { "type": "string", "enum": ["available", "waitingForLeader", "unavailable"] },
+        "read": { "type": "string", "enum": ["ready", "noLeader", "leaderOffline", "noCredential", "noHistory"], "description": "A platform source only (#10633): whether the project leader machine answers its reads (read_messages and the like). noLeader: the project has no leader. leaderOffline: the leader machine is offline. noCredential: the leader refused a read for want of the connector's credential. noHistory: the leader did not verify the WhatsApp inbox, so it holds no history." }
       },
       "required": ["topicId", "provider", "label", "level", "owner", "state"],
       "additionalProperties": false
@@ -3028,9 +2673,21 @@
       "type": "object",
       "properties": {
         "connectors": { "type": "array", "items": { "$ref": "#/definitions/ProjectConnector" } },
-        "eventSources": { "type": "array", "items": { "$ref": "#/definitions/ProjectConnectorEventSource" } }
+        "eventSources": { "type": "array", "items": { "$ref": "#/definitions/ProjectConnectorEventSource" } },
+        "leader": { "$ref": "#/definitions/ProjectEventLeader" }
       },
       "required": ["connectors"],
+      "additionalProperties": false
+    },
+    "ProjectEventLeader": {
+      "type": "object",
+      "description": "The project leader machine (#10633): the folder and machine that hold the project's event lease. Absent when the project has none now.",
+      "properties": {
+        "machine": { "type": "string", "description": "The leader machine's name." },
+        "folder": { "type": "string", "description": "The leader folder's path." },
+        "online": { "type": "boolean" }
+      },
+      "required": ["machine", "online"],
       "additionalProperties": false
     },
     "ProjectFolder": {

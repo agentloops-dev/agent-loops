@@ -52,13 +52,7 @@ const (
 	orgStopAllWords   = "Your organisation has stopped all agent work."
 	orgNoPolicyWords  = "Dragon Rider has no policy from your organisation. Connect to the network."
 	orgUpdateWords    = "Update Dragon Rider to follow your organisation's policy."
-	orgUnmeteredWords = "Your organisation cannot measure this runtime's use."
 )
-
-// unmeteredRuntimes report neither a cost nor tokens (docs/how-to/limit-spending.md), so
-// a budget cannot hold them (FR-018). It is known before the first turn, when a start is
-// decided.
-var unmeteredRuntimes = map[string]bool{"cursor": true, "antigravity": true, "grok": true}
 
 // orgModeNames are the clients' names of the ModeLooseness ranks, for the words.
 var orgModeNames = map[string]string{"ask": "Ask", "default": "Default", "acceptEdits": "Accept Edits", "auto": "Auto",
@@ -301,10 +295,21 @@ func (d *Daemon) policyChanged() {
 	for _, entry := range d.Store.Folders() {
 		d.folderChanged(store.FolderPath(entry.Folder))
 	}
-	// A limit raised in a policy lets what it held go, as cost/setLimits does (#6991). Not when
-	// the kill switch just went off: a turn it stopped does not start again by itself.
+	// A rule loosened lets what it held go (#6991). Not when the kill switch just went off: a
+	// turn it stopped does not start again by itself.
 	if !on && !flipped {
-		d.drainHeld()
+		d.kickQueued()
+	}
+}
+
+// kickQueued tries each live agent's queue again, for what a policy held.
+func (d *Daemon) kickQueued() {
+	list := d.Store.LiveAgents()
+	for i := range list {
+		a := &list[i]
+		if a.State != wire.AgentStateArchived && len(a.QueuedPrompts) > 0 && !inFlight(a.State) {
+			d.live(a.ID).kick()
+		}
 	}
 }
 
@@ -337,7 +342,7 @@ func (d *Daemon) missingCapabilities(p *wire.OrgPolicy) []string {
 
 // policyRefusal is a policyRefused error, with the words the clients show (FR-010). layer
 // is optional (#2957, R8): most refusals here are still the organisation's own (stopAll,
-// noPolicy, mustJoin, update, the unmetered allowlist, Antigravity's terms, account and
+// noPolicy, update, Antigravity's terms, account and
 // model routing), which name no layer, as before. A caller that knows which layer decided
 // passes it, so PolicyRefusal.layer and .value carry it (T019, T020).
 func policyRefusal(reason, rule, words string, until *time.Time, layer ...wire.PolicyLayerRef) error {
@@ -351,7 +356,7 @@ func policyRefusal(reason, rule, words string, until *time.Time, layer ...wire.P
 	}
 	message := words
 	switch reason {
-	case "policy", "budget", "stopAll":
+	case "policy", "stopAll":
 		message = orgSetBy + " " + words
 	}
 	if len(layer) > 0 {
@@ -389,9 +394,6 @@ func youLayerRef() wire.PolicyLayerRef {
 // otherwise.
 func (d *Daemon) workRefusal() error {
 	if err := d.suspensionRefusal(); err != nil {
-		return err
-	}
-	if err := d.pinRefusal(); err != nil {
 		return err
 	}
 	d.orgMu.Lock()
@@ -436,9 +438,6 @@ func (d *Daemon) runtimeRefusal(p *wire.OrgPolicy, runtimeID string) error {
 	if err := noticeRefusal(p, runtimeID); err != nil {
 		return err
 	}
-	if b := p.Budgets; b != nil && budgetSet(b) && unmeteredRuntimes[runtimeID] && !slices.Contains(b.AllowUnmetered, runtimeID) {
-		return policyRefusal("policy", "budgets.allowUnmetered", orgUnmeteredWords, nil, orgLayerRef(p))
-	}
 	return nil
 }
 
@@ -454,10 +453,6 @@ func noticeRefusal(p *wire.OrgPolicy, runtimeID string) error {
 		return nil
 	}
 	return policyRefusal("policy", "notices.antigravityTerms", antigravityTermsWords, nil)
-}
-
-func budgetSet(b *wire.PolicyBudgets) bool {
-	return b.Daily != nil || b.DailyTokens != nil || b.PerAgent != nil || b.PerAgentTokens != nil
 }
 
 // nameMatches is a policy name: the same, or a prefix with * at the end. A prefix that ends
@@ -869,21 +864,6 @@ func orgRulesFrom(p *wire.OrgPolicy) wire.PolicyRules {
 	r.SessionEnvironments = p.SessionEnvironments
 	r.Environment = p.Environment
 	r.Helpers = p.Helpers
-	if p.Budgets != nil {
-		b := p.Budgets
-		budgets := wire.PolicyRuleBudgets{PerAgentTokens: b.PerAgentTokens, DailyTokens: b.DailyTokens}
-		if b.Daily != nil {
-			daily := wire.Cost{Amount: *b.Daily, Currency: "USD"}
-			budgets.Daily = &daily
-		}
-		if b.PerAgent != nil {
-			perAgent := wire.Cost{Amount: *b.PerAgent, Currency: "USD"}
-			budgets.PerAgent = &perAgent
-		}
-		if budgets != (wire.PolicyRuleBudgets{}) {
-			r.Budgets = &budgets
-		}
-	}
 	return r
 }
 
@@ -1129,105 +1109,6 @@ func passThroughAllowed(p *wire.OrgPolicy, name string) bool {
 	})
 }
 
-// MARK: budgets
-
-// orgBudgets is the policy's budgets for this machine's person today (UTC), with their
-// raise, as CostLimits in US dollars; nil when it sets none.
-func (d *Daemon) orgBudgets(p *wire.OrgPolicy) *wire.CostLimits {
-	if p == nil || p.Budgets == nil || !budgetSet(p.Budgets) {
-		return nil
-	}
-	b := p.Budgets
-	l := wire.CostLimits{PerAgentTokens: b.PerAgentTokens, DailyTokens: b.DailyTokens}
-	daily, perAgent := b.Daily, b.PerAgent
-	if u := d.user(); u != nil {
-		today := nowFunc().UTC().Format(time.DateOnly)
-		for _, r := range b.Raises {
-			if r.User == u.User && r.Day == today {
-				if r.Daily != nil {
-					daily = r.Daily
-				}
-				if r.DailyTokens != nil {
-					l.DailyTokens = r.DailyTokens
-				}
-			}
-		}
-	}
-	if daily != nil {
-		l.Daily = &wire.Cost{Amount: *daily, Currency: "USD"}
-	}
-	if perAgent != nil {
-		l.PerAgent = &wire.Cost{Amount: *perAgent, Currency: "USD"}
-	}
-	return &l
-}
-
-// budgetWords says the organisation's budgets, for the mark on cost/state.
-func budgetWords(l wire.CostLimits) string {
-	var parts []string
-	if l.Daily != nil {
-		parts = append(parts, costWords(l.Daily.Amount, "USD")+" a day")
-	}
-	if l.DailyTokens != nil {
-		parts = append(parts, fmt.Sprintf("%d tokens a day", *l.DailyTokens))
-	}
-	if l.PerAgent != nil {
-		parts = append(parts, costWords(l.PerAgent.Amount, "USD")+" an agent")
-	}
-	if l.PerAgentTokens != nil {
-		parts = append(parts, fmt.Sprintf("%d tokens an agent", *l.PerAgentTokens))
-	}
-	return "Your organisation allows you " + strings.Join(parts, ", ") + "."
-}
-
-// endOfUTCDay is when a day's budget starts again.
-func endOfUTCDay(t time.Time) time.Time {
-	y, m, dd := t.UTC().Date()
-	return time.Date(y, m, dd+1, 0, 0, 0, 0, time.UTC)
-}
-
-// dayBudgetRefusal is why no new turn starts today for the organisation's budget, or nil.
-func (d *Daemon) dayBudgetRefusal() error {
-	p := d.orgPolicy()
-	if p == nil || p.Budgets == nil {
-		return nil
-	}
-	b := d.orgBudgets(p)
-	if b == nil {
-		return nil
-	}
-	st := d.costState()
-	until := endOfUTCDay(nowFunc())
-	if b.Daily != nil && st.Today["USD"] >= b.Daily.Amount {
-		return policyRefusal("budget", "budgets.daily", "You have used today's "+costWords(b.Daily.Amount, "USD")+
-			" budget, set by your organisation. It starts again at 00:00 UTC.", &until, orgLayerRef(p))
-	}
-	if b.DailyTokens != nil && st.TokensToday >= *b.DailyTokens {
-		return policyRefusal("budget", "budgets.dailyTokens", fmt.Sprintf("You have used today's budget of %d tokens, set by your organisation. "+
-			"It starts again at 00:00 UTC.", *b.DailyTokens), &until, orgLayerRef(p))
-	}
-	return nil
-}
-
-// agentBudgetRefusal is why this agent takes no new turn for the organisation's budget for
-// each agent, or nil.
-func (d *Daemon) agentBudgetRefusal(a *wire.Agent) error {
-	p := d.orgPolicy()
-	b := d.orgBudgets(p)
-	if b == nil {
-		return nil
-	}
-	if b.PerAgent != nil && a.CostToDate["USD"] >= b.PerAgent.Amount {
-		return policyRefusal("budget", "budgets.perAgent", "This agent has used the "+costWords(b.PerAgent.Amount, "USD")+
-			" your organisation allows each agent.", nil, orgLayerRef(p))
-	}
-	if b.PerAgentTokens != nil && a.TokensToDate != nil && *a.TokensToDate >= *b.PerAgentTokens {
-		return policyRefusal("budget", "budgets.perAgentTokens", fmt.Sprintf("This agent has used the %d tokens your organisation allows each agent.",
-			*b.PerAgentTokens), nil, orgLayerRef(p))
-	}
-	return nil
-}
-
 // MARK: starts and turns
 
 // policyStart applies the policy to a start (FR-009): what it refuses, it refuses; a
@@ -1262,9 +1143,6 @@ func (d *Daemon) policyStartNote(r *wire.StartRequest, by startedBy) (note strin
 	if err := d.sessionEnvironmentRefusal(store.FolderPath(r.Cwd)); err != nil {
 		return "", err
 	}
-	if err := d.budgetStopRefusal(store.FolderPath(r.Cwd)); err != nil {
-		return "", err
-	}
 	p := d.orgPolicy()
 	// Your layer's own runtimes allowlist (T019) applies whether or not there is an
 	// organisation; runtimeRefusal checks it first, as it did before your layer existed.
@@ -1281,12 +1159,6 @@ func (d *Daemon) policyStartNote(r *wire.StartRequest, by startedBy) (note strin
 	}
 	if err := d.modelRefusal(p, r.RuntimeID, stringValue(r.StartOptions.Values["model"]), d.runtimeOffers(r.RuntimeID)); err != nil {
 		return "", err
-	}
-	if err := d.dayBudgetRefusal(); err != nil {
-		return "", err
-	}
-	if b := d.orgBudgets(p); b != nil && (b.PerAgent != nil && b.PerAgent.Amount <= 0 || b.PerAgentTokens != nil && *b.PerAgentTokens <= 0) {
-		return "", policyRefusal("budget", "budgets.perAgent", "Your organisation allows each agent nothing, so no agent can start.", nil)
 	}
 	mode := stringValue(r.StartOptions.Values["mode"])
 	if err := modeRefusal(p, mode); err != nil {
@@ -1348,17 +1220,14 @@ func (d *Daemon) sandboxResolutionRefusal(runtimeID string, chosen *wire.Sandbox
 }
 
 // policyTurn is the policy at the start of each turn (FR-012, FR-013, FR-015): no turn
-// while the machine starts no work, or on a runtime or model now refused, or at a budget;
-// a mode looser than the ceiling goes down to it first. It is why the turn waits, nil when
+// while the machine starts no work, or on a runtime or model now refused; a mode
+// looser than the ceiling goes down to it first. It is why the turn waits, nil when
 // it goes.
 func (d *Daemon) policyTurn(l *live, a *wire.Agent) error {
 	if err := d.workRefusal(); err != nil {
 		return err
 	}
 	if err := d.sessionEnvironmentRefusal(folderPath(a)); err != nil {
-		return err
-	}
-	if err := d.budgetStopRefusal(folderPath(a)); err != nil {
 		return err
 	}
 	p := d.orgPolicy()
@@ -1375,12 +1244,6 @@ func (d *Daemon) policyTurn(l *live, a *wire.Agent) error {
 		return err
 	}
 	if err := d.modelRefusal(p, a.RuntimeID, agentModel(a), a.AdvertisedOptions); err != nil {
-		return err
-	}
-	if err := d.dayBudgetRefusal(); err != nil {
-		return err
-	}
-	if err := d.agentBudgetRefusal(a); err != nil {
 		return err
 	}
 	d.capAgentMode(l, a, p)
@@ -1507,9 +1370,6 @@ func (d *Daemon) promptRefusal(a *wire.Agent) error {
 // and Continue in New moves it.
 func (d *Daemon) sessionReachRefusal(a *wire.Agent) error {
 	account, err := d.accountFor(a)
-	if e, ok := err.(*Error); ok && e.Code == wire.FailureOrgRouteRemoved {
-		return err
-	}
 	if err != nil || d.orgPolicy() == nil {
 		return nil
 	}
@@ -1530,7 +1390,7 @@ func policyWords(err error) string {
 }
 
 // holdsForPolicy is the turn's hold: what is queued waits while the policy refuses the
-// turn, said once (as holdsForLimit is).
+// turn, said once.
 func (d *Daemon) holdsForPolicy(l *live) bool {
 	a := d.Store.Agent(l.id)
 	if a == nil {
@@ -1755,18 +1615,6 @@ func (d *Daemon) policyState() wire.PolicyState {
 		v := p.Version
 		st.Version = &v
 		mine := *p
-		if mine.Budgets != nil {
-			b := *mine.Budgets
-			b.Raises = []wire.BudgetRaise{}
-			if u := d.user(); u != nil {
-				for _, r := range p.Budgets.Raises {
-					if r.User == u.User {
-						b.Raises = append(b.Raises, r)
-					}
-				}
-			}
-			mine.Budgets = &b
-		}
 		st.Policy = &mine
 		st.StopAll = p.StopAll != nil && p.StopAll.On
 		st.Update = d.missingCapabilities(p)

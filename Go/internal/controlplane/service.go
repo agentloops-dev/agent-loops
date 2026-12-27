@@ -40,7 +40,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/signin"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/usersettings"
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/web"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 	"github.com/coder/websocket"
 )
@@ -86,25 +85,6 @@ type Config struct {
 	ReleaseSource string
 	// Where the runtimes' toolsets machines/install puts on a server are (#1136): "" puts none.
 	ToolsetFolder string
-	// The web remote's loopback listener (071): Web/dist and the port, or nil for none,
-	// which is a container's default.
-	Web *WebConfig
-	// The built web app (Web/dist) to serve on this listener too, at URL's own origin, for a
-	// browser anywhere (#1459): a control plane behind a proxy with a public certificate
-	// (compose.public.yaml). "" serves none, as Agents Host's copy, whose page is the
-	// loopback listener's.
-	PublicWeb string
-	// The second name in front of this listener for the page's MCP Apps views (#1484): the
-	// sandbox proxy's https address (views.<domain>). "" draws no views on the page.
-	PublicViews string
-	// Told whenever the web remote's listener starts or fails to (071 R3): serve --home
-	// writes it beside the log for Agents Host.
-	WebChanged func(web.Status)
-	// Start with the web remote's listener off (071 FR-002, #4252): the person turned it
-	// off, and serve --home keeps that in web-off. Web still says where it would be.
-	WebOff bool
-	// Told when a person turns the listener on or off (control/setWeb, #4252), to keep it.
-	WebSwitched func(on bool) error
 	// Stops this copy for whatever runs it to start it again (control/restart, #4252):
 	// Agents Host's launch agent. Nil where nothing would, and control/status says so.
 	Restart func()
@@ -163,20 +143,9 @@ type Config struct {
 	ActivityEvery time.Duration
 	// activityClock replaces the clock of that interval in a test (#8253).
 	activityClock *activityClock
-	// Posts this copy's own Web Push to a browser (#1486). Nil, with no VAPID key on the
-	// machine, sends none.
-	WebPush WebPusher
 	// The sign-in providers this copy can check, and where it asks them (#995); nil is the
 	// app's own client ids, or AGENTS_SIGNIN_* over them.
 	SignIn *signin.Config
-}
-
-// WebConfig is ControlService.Configuration.Web.
-type WebConfig struct {
-	// Folder is Web/dist, with its MANIFEST.
-	Folder string
-	// Port is 0 to let the system choose (tests); Agents Host's copy uses 8792.
-	Port int
 }
 
 // Service is ControlService.
@@ -238,8 +207,6 @@ type Service struct {
 	desk *notices.Desk
 	// This copy's own pushes through APNs (#1460); nil with no key.
 	pushes *pushes
-	// This copy's Web Push to browsers (#1486); nil with no VAPID key.
-	webPush *webPushes
 	// The compares of two Agents versions' commits (#5273).
 	agentsCompares agentsCompareBook
 	// What each host last listed (#962), for machines/lastHeard and machines/lastHeardAll.
@@ -297,9 +264,6 @@ type Service struct {
 	// SCIM at /scim/v2/ (#1002, slice 2a).
 	scimTokens *scimTokens
 	scimServer *scim.Server
-	// The read API's tokens, and the OTLP exporter when one is set (#2019).
-	readAPI         *readTokens
-	otlp            *otlpExporter
 	signInApprovals *signInApprovals
 	// Each person's settings and secrets (#1760), and what each machine here was sent.
 	users     *usersettings.Book
@@ -311,13 +275,8 @@ type Service struct {
 	lockJoins *lockJoins
 	// One machine/user notice at a time for each machine.
 	userTelling keyLocks
-	// budgetStops is the Stop budgets reached (#5522).
-	budgetStops budgetStops
 	// The organisation's policy as this copy knows it, and what each machine was sent (#998).
 	policies policyBook
-	// The organisation's routes to the model (#999): opened secrets, tokens, and what each
-	// machine here was sent.
-	orgRoutes orgRouteBook
 	// sealingWants is who is told control/sealingWanted next (#3397).
 	sealingWants sealingWants
 	// The project waits, poll standby leases and wanted polls of the machines held here
@@ -349,11 +308,6 @@ type Service struct {
 	// snapshot after Stop returns (#7171).
 	sampling sync.WaitGroup
 	ready    bool
-	loopback *web.Listener
-	// One control/setWeb at a time (#4252).
-	webSwitch sync.Mutex
-	// The page at this copy's own origin (#1459), or nil.
-	page *web.Public
 	// What an operations team scrapes (#2176): always counted, served only by ServeMetrics.
 	metrics *Metrics
 }
@@ -389,9 +343,6 @@ func New(cfg Config) (*Service, error) { //nolint:gocritic // hugeParam: it chan
 	if cfg.Push != nil {
 		s.pushes = newPushes(s, cfg.Push, cmp.Or(cfg.ActivityEvery, liveActivityEvery), cfg.activityClock)
 	}
-	if cfg.WebPush != nil {
-		s.webPush = newWebPushes(s, cfg.WebPush)
-	}
 	s.codes = &Codes{Store: cfg.Store, Private: cfg.PrivateKey, Public: public, URL: cfg.URL, Pin: cfg.Pin, Name: cfg.Name,
 		Keys: func() ([]byte, []byte) { k := s.currentKeys(); return k.private, k.public }}
 	s.router = NewRouter(nil, s.log)
@@ -409,7 +360,6 @@ func New(cfg Config) (*Service, error) { //nolint:gocritic // hugeParam: it chan
 	s.links = newLinks(s)
 	s.signIns = newSignIns(s, cfg.SignIn)
 	s.scimTokens = &scimTokens{s: s}
-	s.readAPI = &readTokens{s: s}
 	s.scimServer = &scim.Server{Directory: scimDirectory{s}, Tokens: s.scimTokens, Log: s.log, URL: func() string {
 		base, _ := s.signIns.httpsBase()
 		return base + scim.Base
@@ -442,9 +392,6 @@ func New(cfg Config) (*Service, error) { //nolint:gocritic // hugeParam: it chan
 		}
 		s.providers = s.makeProviders()
 		s.groupSource, s.groupHistory, s.groupInstaller = s.providers, s.providers, s.providers
-	}
-	if cfg.PublicWeb != "" {
-		s.openPage(&cfg)
 	}
 	return s, nil
 }
@@ -509,21 +456,6 @@ func (s *Service) newInstaller(cfg *Config) *hostinstall.Installer {
 		}}
 }
 
-// openPage opens the web page at this copy's own origin. A build that doesn't match its
-// manifest leaves the page off and says so; hosts and clients carry on (071 R3).
-func (s *Service) openPage(cfg *Config) {
-	var err error
-	if s.page, err = web.NewPublic(cfg.PublicWeb, cfg.URL, cfg.PublicViews); err != nil {
-		s.log(fmt.Sprintf("web: not serving the page at %s: %v", cfg.URL, err))
-		s.page = nil
-		return
-	}
-	s.log("web: serving the page at " + s.page.Address())
-	if views := s.page.ViewsOrigin(); views != "" {
-		s.log("web: serving the views' sandbox proxy at " + views)
-	}
-}
-
 func (s *Service) log(line string) { s.cfg.Log("agents-control[" + s.copyID + "]: " + line) }
 
 // providersOff is why this control plane runs no machine providers, in words a client shows
@@ -551,9 +483,6 @@ func (s *Service) Start(ctx context.Context) (int, error) {
 	if s.pushes == nil {
 		s.log("notice: no APNs key, so this control plane sends no pushes to a phone or an iPad")
 	}
-	if s.webPush == nil {
-		s.log("notice: no VAPID key, so this control plane sends no Web Push to a browser")
-	}
 	if err := store.Probe(ctx, s.cfg.Store, s.copyID); err != nil {
 		return 0, fmt.Errorf("the store can't be used: %w", err)
 	}
@@ -574,13 +503,6 @@ func (s *Service) Start(ctx context.Context) (int, error) {
 	port := listeners[0].Addr().(*net.TCPAddr).Port
 	s.serveOn(listeners)
 	s.setReady(true)
-	if s.cfg.Web != nil {
-		if s.cfg.WebOff {
-			s.sayWeb(web.Off(s.cfg.Web.Port))
-		} else {
-			s.startWeb()
-		}
-	}
 	go s.refreshEvery(s.backstop(15 * time.Second))
 	s.startCapacityMonitor()
 	go s.sweepEveryHour()
@@ -802,13 +724,6 @@ func (s *Service) Stop() {
 	}
 	for _, srv := range servers {
 		srv.Close()
-	}
-	s.mu.Lock()
-	loopback := s.loopback
-	s.loopback = nil
-	s.mu.Unlock()
-	if loopback != nil {
-		loopback.Stop()
 	}
 	for c := range sockets {
 		c.Close()
@@ -1098,13 +1013,12 @@ func (s *Service) heard(host string, params json.RawMessage) {
 }
 
 // deliver pushes a need from the copy that heard it from its host: through APNs to a
-// phone or an iPad (#1460), and by Web Push to a browser (#1486). No other copy does, so a
-// notice goes one way and arrives once.
+// phone or an iPad (#1460). No other copy does, so a notice goes one way and arrives once.
 //
 // owner is the person whose devices it goes to; "" is every device.
 // host is the machine whose need it is, told where a notice went (#2860).
 func (s *Service) deliver(need notices.AttentionNeed, owner, host string) {
-	if s.pushes == nil && s.webPush == nil {
+	if s.pushes == nil {
 		// Each way a need ends here with nothing sent is said (#1509).
 		if need.Need != nil {
 			needID, _ := json.Marshal(need.Need.ID)
@@ -1132,8 +1046,8 @@ func (s *Service) deliver(need notices.AttentionNeed, owner, host string) {
 	}
 }
 
-// noticeDevices is the devices of owner ("" for everyone's) a notice can go to: each
-// browser that subscribed to Web Push, and each phone or iPad that gave its push token.
+// noticeDevices is the devices of owner ("" for everyone's) a notice can go to: each phone
+// or iPad that gave its push token.
 func (s *Service) noticeDevices(owner string) []notices.Device {
 	flags := s.router.NotifyFlags()
 	var devices []notices.Device
@@ -1152,19 +1066,6 @@ func (s *Service) noticeDevices(owner string) []notices.Device {
 
 // noticeDeviceOf is the client as a device a notice can go to, or false when it can't.
 func (s *Service) noticeDeviceOf(c *records.ClientRecord, flags map[string]bool) (notices.Device, bool) {
-	// A browser goes by Web Push (#1486): only one that subscribed, which says it may
-	// be notified.
-	if c.Kind == records.KindBrowser {
-		if s.webPush == nil || c.WebPush == nil {
-			return notices.Device{}, false
-		}
-		may := true
-		d := notices.Device{ID: c.ID, Kind: notices.Browser, MayNotify: &may}
-		if c.LastSeen != nil {
-			d.LastSeen = c.LastSeen.Time
-		}
-		return d, true
-	}
 	if !c.IsDevice() || len(c.PublicKey) == 0 {
 		return notices.Device{}, false
 	}
@@ -1186,7 +1087,7 @@ func (s *Service) noticeDeviceOf(c *records.ClientRecord, flags map[string]bool)
 	return d, true
 }
 
-// sendDelivery sends or withdraws one notice on one device, by Web Push or through APNs,
+// sendDelivery sends or withdraws one notice on one device through APNs,
 // and tells the host where a notice went.
 func (s *Service) sendDelivery(delivery *notices.RelayDelivery, host string, kinds map[string]string) {
 	did := "sent"
@@ -1197,29 +1098,12 @@ func (s *Service) sendDelivery(delivery *notices.RelayDelivery, host string, kin
 	if delivery.Headline != nil && delivery.NeedID.Notice != nil && host != "" {
 		s.router.Tell(host, wire.NotifyNoticesDelivered.Name, wire.NoticeDelivered{Need: delivery.NeedID, To: noticeDevice(kinds[string(delivery.Device)])})
 	}
-	// A browser gets no withdrawal: a push that shows nothing costs a browser its
-	// subscription (Safari) or shows one of its own (Chrome). The page takes its
-	// notices back when it comes into view.
-	if s.isBrowser(string(delivery.Device)) {
-		if s.webPush != nil && delivery.Headline != nil {
-			s.webPush.deliver(delivery)
-			s.log(fmt.Sprintf("notice: %s %s for %s by Web Push", did, needID, delivery.Device))
-		}
-		return
-	}
 	if s.pushes == nil {
 		s.log(fmt.Sprintf("notice: could not withdraw %s from %s: this copy has no APNs key", needID, delivery.Device))
 		return
 	}
 	s.pushes.deliver(delivery)
 	s.log(fmt.Sprintf("notice: %s %s for %s through APNs", did, needID, delivery.Device))
-}
-
-// isBrowser says whether a client is a browser, for a withdrawal from one the ladder no
-// longer lists.
-func (s *Service) isBrowser(client string) bool {
-	c := s.records.Client(client)
-	return c != nil && c.Kind == records.KindBrowser
 }
 
 // noticeDevice is a device's kind as a notice's line says it (#2860).
@@ -1289,8 +1173,6 @@ func (s *Service) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		s.signIns.serveOIDC(w, r)
 	case path == scim.Base || strings.HasPrefix(path, scim.Base+"/"):
 		s.scimServer.ServeHTTP(w, r)
-	case path == readAPIPath:
-		s.readAPI.serve(w, r)
 	case path == "/v1/join" || strings.HasPrefix(path, "/v1/join/"):
 		s.joins.serve(w, r)
 	case path == "/v1/connect":
@@ -1308,13 +1190,6 @@ func (s *Service) serveHTTP(w http.ResponseWriter, r *http.Request) {
 			plain(w, http.StatusTooManyRequests, "too many tries from this address; try again in a minute\n")
 			return
 		}
-		// The page's own socket (#1459): its exchange is bound to the page's origin, and only
-		// a browser proves anything on it. Every other socket is a window's, a phone's or a
-		// host's, as before.
-		webOrigin := ""
-		if s.page != nil && s.page.FromPage(r.Header) {
-			webOrigin = s.page.Origin()
-		}
 		// A socket stays open as long as it is used: the listener's timeouts are for requests.
 		noDeadlines(w)
 		ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
@@ -1330,12 +1205,9 @@ func (s *Service) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		go func() {
 			defer s.accepting.Done()
-			s.accept(conn, webOrigin, proved)
+			s.accept(conn, proved)
 		}()
 	default:
-		if s.page != nil && s.page.Serve(w, r) {
-			return
-		}
 		plain(w, http.StatusNotFound, "not here\n")
 	}
 }
@@ -1398,14 +1270,6 @@ func (s *Service) inBackground(write func()) {
 	}()
 }
 
-// adopt keeps a socket so Stop can close it.
-func (s *Service) adopt(c *Conn) *Conn {
-	s.mu.Lock()
-	s.adoptLocked(c)
-	s.mu.Unlock()
-	return c
-}
-
 // adoptLocked is adopt, with s.mu held.
 func (s *Service) adoptLocked(c *Conn) {
 	s.sockets[c] = true
@@ -1417,65 +1281,12 @@ func (s *Service) adoptLocked(c *Conn) {
 	}()
 }
 
-// startWeb starts the loopback listener. A build that doesn't match its manifest, or a
-// port that's taken, leaves it off and says so (071 R3): in the log, in control/status
-// and to WebChanged; the TLS listener and hosts carry on.
-func (s *Service) startWeb() {
-	listener, err := web.Start(web.Config{Folder: s.cfg.Web.Folder, Port: s.cfg.Web.Port, Log: s.log,
-		Accept: func(ws *websocket.Conn, remote, origin string) {
-			s.accept(s.adopt(newConn(ws, remote)), origin, nil)
-		}})
-	status := web.StatusOf(s.cfg.Web.Port, listener, err)
-	s.mu.Lock()
-	s.loopback = listener
-	s.mu.Unlock()
-	s.sayWeb(status)
-}
-
-// sayWeb tells control/status, WebChanged and every client how the listener stands.
-func (s *Service) sayWeb(status web.Status) {
-	s.methods.SetWeb(&status)
-	if s.cfg.WebChanged != nil {
-		s.cfg.WebChanged(status)
-	}
-	s.router.BroadcastControl("control/webChanged", status)
-}
-
-// RetryWeb tries the loopback listener again when it isn't serving (071 R3): Agents
-// Host's Try Again, once whatever held the port has let it go.
-func (s *Service) RetryWeb() {
-	s.mu.Lock()
-	serving := s.loopback != nil
-	s.mu.Unlock()
-	if s.cfg.Web == nil || serving || s.webIsOff() {
-		return
-	}
-	s.startWeb()
-}
-
-// WebPort is the loopback listener's port once it is up, or 0.
-func (s *Service) WebPort() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.loopback == nil {
-		return 0
-	}
-	return s.loopback.Port()
-}
-
 // accept is the server's side of the key exchange, then the socket goes where its
 // identity says: a client to the router, a host's uplink to the router, a code holder to
-// a one-time announce. webOrigin is the loopback listener's own origin for a socket that
-// came in there, or "" for the TLS listener: the exchange is bound to the listener's
-// origin, never to anything the peer says (071, FR-006). proved, when not nil, is told
-// once whether the socket proved a key, for its source's budget (P3).
-func (s *Service) accept(conn *Conn, webOrigin string, proved func(failed bool)) {
-	s.acceptVia(conn, webOrigin, proved, "")
-}
-
-// acceptVia is accept, for a socket a host carries from its loopback listener (#1480):
-// via is that host, and webOrigin its listener's origin.
-func (s *Service) acceptVia(conn *Conn, webOrigin string, proved func(failed bool), via string) {
+// a one-time announce. The exchange is bound to the listener's origin, never to anything
+// the peer says (071, FR-006). proved, when not nil, is told once whether the socket proved
+// a key, for its source's budget (P3).
+func (s *Service) accept(conn *Conn, proved func(failed bool)) {
 	settle := func(failed bool) {
 		if proved != nil {
 			proved(failed)
@@ -1519,11 +1330,7 @@ func (s *Service) acceptVia(conn *Conn, webOrigin string, proved func(failed boo
 		return
 	}
 	auth := m.Auth
-	bound, err := s.boundOrigins(auth, webOrigin)
-	if err != nil {
-		refuse(err)
-		return
-	}
+	bound := s.boundOrigins(auth)
 	p, err := s.proveKey(auth, serverNonce, bound, &keys)
 	if err != nil {
 		why = hostRefusalWhy(p.id, err)
@@ -1543,9 +1350,9 @@ func (s *Service) acceptVia(conn *Conn, webOrigin string, proved func(failed boo
 		refuse(err)
 		return
 	}
-	// A browser's key works only through a page's socket (the loopback listener's, or the
-	// page on this domain's, #1459), and nothing else's does there (071).
-	if client != nil && (client.Kind == records.KindBrowser) != (webOrigin != "") {
+	// A browser's key worked only through a page's socket (071), and no page connects since
+	// #10670.
+	if client != nil && client.Kind == records.KindBrowser {
 		refuse(controllink.Refuse(controllink.Unknown))
 		return
 	}
@@ -1557,11 +1364,6 @@ func (s *Service) acceptVia(conn *Conn, webOrigin string, proved func(failed boo
 		conn.Reply(controllink.Message{Refused: controllink.Crowded}.Line())
 		s.refusals.note("crowded", client.ID, fmt.Sprintf("refused a connection from %s: client %s holds as many sockets as it may", conn.Remote, client.ID))
 		conn.Close()
-		return
-	}
-	pageOrigin, err := s.carriedPageOrigin(id, auth, host)
-	if err != nil {
-		refuse(err)
 		return
 	}
 	// Only a client signing in says its key in the auth line.
@@ -1584,15 +1386,11 @@ func (s *Service) acceptVia(conn *Conn, webOrigin string, proved func(failed boo
 	}
 	switch id.Kind {
 	case 'c':
-		s.attachClient(conn, client, auth, via)
+		s.attachClient(conn, client, auth)
 	case 'h':
 		s.hostArrived(host, conn)
-	case 'w':
-		// The page's own exchange, on the same socket, bound to the host's listener.
-		s.log(fmt.Sprintf("host %s carries a page from %s", host, pageOrigin))
-		s.acceptVia(conn, pageOrigin, nil, host)
 	case 'p', 'e':
-		s.spend(conn, id.ID, webOrigin)
+		s.spend(conn, id.ID)
 	case 'j':
 		s.exchangePendingJoin(conn, id.ID, auth.PublicKey)
 	case 's':
@@ -1613,26 +1411,15 @@ func (s *Service) helloWith(keys *controlKeys, serverNonce []byte) controllink.H
 	return hello
 }
 
-// boundOrigins is the origins the auth line may be bound to, or a refusal for what may
-// not prove anything on the loopback listener.
-func (s *Service) boundOrigins(auth *controllink.Auth, webOrigin string) ([]string, error) {
+// boundOrigins is the origins the auth line may be bound to.
+func (s *Service) boundOrigins(auth *controllink.Auth) []string {
 	bound := s.origins()
 	// A peer copy dials the address copies reach each other at, and proves that. Anyone
 	// else (a handover's driver too) may have dialled any place the control plane answers.
 	if strings.HasPrefix(auth.ID, "x:") && !strings.HasPrefix(auth.ID, "x:"+handoverPrefix) && s.peerOrigin != "" {
 		bound = []string{s.peerOrigin}
 	}
-	if webOrigin == "" {
-		return bound, nil
-	}
-	// On the loopback listener only a browser or its code may prove anything (071). The
-	// page on this domain also signs in with an org provider (#1002, FR-027): an s:
-	// whose ticket comes back to it.
-	signingIn := strings.HasPrefix(auth.ID, "s:") && s.page != nil && webOrigin == s.page.Origin()
-	if !strings.HasPrefix(auth.ID, "c:") && !strings.HasPrefix(auth.ID, "p:") && !signingIn {
-		return nil, controllink.Refuse(controllink.Unknown)
-	}
-	return []string{webOrigin}, nil
+	return bound
 }
 
 // keyProof is what an auth line proved: who it is, the MAC for the ok, what it is
@@ -1696,36 +1483,13 @@ func (s *Service) phaseRefusal(phase string, kind byte) error {
 	case phase == phaseReceiving && kind != 'x':
 		// Being filled, so its records are not whole yet: not a verdict on anyone (#81).
 		return controllink.Refuse(controllink.Unavailable)
-	case (phase == phaseFrozen || phase == phaseForwarding) && (kind == 'p' || kind == 'e' || kind == 'w' || kind == 's' || kind == 'j'):
+	case (phase == phaseFrozen || phase == phaseForwarding) && (kind == 'p' || kind == 'e' || kind == 's' || kind == 'j'):
 		return controllink.Refuse(controllink.Unknown)
 	case phase == phaseForwarding && (kind == 'c' || kind == 'h') && s.phase.forwardingUntil().Before(time.Now()):
 		// Forwarding ended (30 days at most): anyone still to hear pairs again.
 		return controllink.Refuse(controllink.Unknown)
 	}
 	return nil
-}
-
-// carriedPageOrigin is the origin of a page a host carries (#1480), or "" for any other
-// member, or a refusal. The page must come from a host that runs agents and whose uplink
-// is up, for a port it can listen on. Its origin is http://localhost:<page>, never anything
-// else, and the page proves itself to this control plane after the ok, bound to it.
-func (s *Service) carriedPageOrigin(id controllink.Identity, auth *controllink.Auth, host string) (string, error) {
-	if id.Kind != 'w' {
-		if auth.Page != nil {
-			return "", controllink.Refuse(controllink.BadMessage)
-		}
-		return "", nil
-	}
-	h := s.records.Host(host)
-	switch {
-	case auth.Page == nil || *auth.Page < 1 || *auth.Page > 65535:
-		return "", controllink.Refuse(controllink.BadMessage)
-	case h == nil:
-		return "", controllink.Refuse(controllink.Unknown)
-	case !s.router.Reaches(host):
-		return "", controllink.Refuse(controllink.Unavailable)
-	}
-	return web.OriginFor(int(*auth.Page)), nil
 }
 
 // sendOK sends the ok. Once a list has been announced, every member is given it (R16). A
@@ -1772,19 +1536,7 @@ func setReadLimitFor(conn *Conn, kind byte) {
 
 // attachClient attaches a client that proved its key to the router, and notes it
 // connecting.
-func (s *Service) attachClient(conn *Conn, client *records.ClientRecord, auth *controllink.Auth, via string) {
-	// A page a host carries, of the host's own person: the host may answer its calls
-	// itself (#1970). It is told so on the line right after the ok, and never otherwise.
-	var carried *controllink.Carried
-	if via != "" {
-		carried = s.carriedBy(client, via)
-	}
-	if carried != nil {
-		if err := conn.SendNow(carried.Line()); err != nil {
-			conn.Close()
-			return
-		}
-	}
+func (s *Service) attachClient(conn *Conn, client *records.ClientRecord, auth *controllink.Auth) {
 	// Forgotten after its key was looked up (#3893): never attached, so none of its
 	// calls is answered.
 	if s.records.Client(client.ID) == nil && s.records.WasForgotten(client.ID) {
@@ -1792,9 +1544,6 @@ func (s *Service) attachClient(conn *Conn, client *records.ClientRecord, auth *c
 		return
 	}
 	session := s.router.AttachClient(client, conn, auth.Capabilities)
-	if carried != nil {
-		s.router.NoteCarried(session, via)
-	}
 	// Forgotten while it joined (#1229): the forget's sweep of sessions may have come
 	// before this one was attached. It is closed as any forgotten client is. Its calls are
 	// read only after this, so its own clients/forgetSelf is answered before it is closed.
@@ -1807,11 +1556,7 @@ func (s *Service) attachClient(conn *Conn, client *records.ClientRecord, auth *c
 		s.log("store: could not note " + client.Name + " connecting: " + err.Error())
 	}
 	s.renewClient(context.Background(), client.ID)
-	through := ""
-	if via != "" {
-		through = " through " + via + "'s loopback listener"
-	}
-	s.log(fmt.Sprintf("client %s (%s) connected%s from %s", client.Name, client.Kind, through, conn.Remote))
+	s.log(fmt.Sprintf("client %s (%s) connected from %s", client.Name, client.Kind, conn.Remote))
 }
 
 // acceptCopy takes a socket from a handover's driver or from a peer copy.
@@ -1825,25 +1570,6 @@ func (s *Service) acceptCopy(conn *Conn, id string) {
 		return
 	}
 	s.mesh.accepted(id, conn)
-}
-
-// carriedBy is what a host that carries a client's page is told (#1970), or nil when the
-// host must answer none of its calls itself: only a browser of the host's own person has
-// them answered there. Its calls that the audit keeps or the policy gates still come here.
-func (s *Service) carriedBy(client *records.ClientRecord, host string) *controllink.Carried {
-	if client.Kind != records.KindBrowser || !s.router.ServesItself(s.PersonOf(client.ID), host) {
-		return nil
-	}
-	up := audit.HostMethods()
-	for _, set := range []map[string]bool{policyGated, providers.KeptMethods} {
-		for method := range set {
-			if !slices.Contains(up, method) {
-				up = append(up, method)
-			}
-		}
-	}
-	slices.Sort(up)
-	return &controllink.Carried{Actor: s.actorFor(client.ID), Up: up}
 }
 
 // origins is every origin a member may have dialled: this copy's own, and each endpoint
@@ -1906,7 +1632,7 @@ func (s *Service) keyWith(id controllink.Identity, private []byte) ([]byte, *rec
 	case 'c':
 		key, c, err := s.clientProofKey(id, private)
 		return key, c, "", err
-	case 'h', 'w':
+	case 'h':
 		key, host, err := s.hostProofKey(id, private)
 		return key, nil, host, err
 	case 'p', 'e':
@@ -1959,7 +1685,7 @@ func (s *Service) clientProofKey(id controllink.Identity, private []byte) ([]byt
 	return key, c, nil
 }
 
-// hostProofKey is the key a host (or a page it carries) proves, and the host's id, or a
+// hostProofKey is the key a host proves, and the host's id, or a
 // refusal.
 func (s *Service) hostProofKey(id controllink.Identity, private []byte) ([]byte, string, error) {
 	if s.records.Host(id.ID) == nil {
@@ -2133,8 +1859,8 @@ func (s *Service) hostArrived(host string, conn *Conn) {
 const spentWords = "This code has been used. Ask for a new one."
 
 // spend is someone holding a code saying who they are, once, before it hangs up
-// (wire.md). webOrigin is the page's origin for a socket from a page, else "".
-func (s *Service) spend(conn *Conn, id string, webOrigin string) {
+// (wire.md).
+func (s *Service) spend(conn *Conn, id string) {
 	defer func() {
 		// Give the reply time to leave before the socket closes.
 		time.Sleep(200 * time.Millisecond)
@@ -2148,7 +1874,7 @@ func (s *Service) spend(conn *Conn, id string, webOrigin string) {
 	if !ok || !m.isRequest() {
 		return
 	}
-	result, err := s.spendCode(id, m.Method, m.Params, webOrigin)
+	result, err := s.spendCode(id, m.Method, m.Params)
 	if err != nil {
 		var r *controllink.Refusal
 		if errors.As(err, &r) {
@@ -2165,7 +1891,7 @@ func (s *Service) spend(conn *Conn, id string, webOrigin string) {
 	conn.Reply(reply(m.ID, result))
 }
 
-func (s *Service) spendCode(id, method string, params json.RawMessage, webOrigin string) (*wire.Admitted, error) {
+func (s *Service) spendCode(id, method string, params json.RawMessage) (*wire.Admitted, error) {
 	ctx := context.Background()
 	stored, err := s.codes.Stored(ctx, id, true)
 	if err != nil {
@@ -2179,7 +1905,7 @@ func (s *Service) spendCode(id, method string, params json.RawMessage, webOrigin
 	}
 	switch {
 	case stored.Purpose == "client" && method == "clients/announce":
-		return s.spendClientCode(ctx, id, stored, params, webOrigin)
+		return s.spendClientCode(ctx, id, stored, params)
 	case stored.Purpose == "host" && method == "machines/announce":
 		return s.spendHostCode(ctx, id, stored, params)
 	}
@@ -2187,8 +1913,7 @@ func (s *Service) spendCode(id, method string, params json.RawMessage, webOrigin
 }
 
 // spendClientCode pairs the client that announces itself with a client code.
-func (s *Service) spendClientCode(ctx context.Context, id string, stored *storedCode, params json.RawMessage, webOrigin string) (*wire.Admitted, error) {
-	fromPage := webOrigin != ""
+func (s *Service) spendClientCode(ctx context.Context, id string, stored *storedCode, params json.RawMessage) (*wire.Admitted, error) {
 	var said wire.ClientAnnounce
 	if json.Unmarshal(params, &said) != nil || len(said.PublicKey) == 0 || !controllink.IsUUID(string(said.ID)) {
 		return nil, fail(invalidParams, "Say who you are.")
@@ -2198,17 +1923,11 @@ func (s *Service) spendClientCode(ctx context.Context, id string, stored *stored
 		ID, Name, Kind string
 		PublicKey      []byte
 	}{strings.ToUpper(string(said.ID)), said.Name, string(said.Kind), said.PublicKey}
-	// A browser pairs through a page, and only a browser does (071, #1459).
-	if (a.Kind == records.KindBrowser) != fromPage {
+	// A browser paired only through a page (071), and no page connects since #10670.
+	if a.Kind == records.KindBrowser {
 		return nil, fail(invalidParams, "Pair that kind of client elsewhere.")
 	}
-	if err := codeForPage(stored, fromPage); err != nil {
-		return nil, err
-	}
 	name := a.Name
-	if a.Kind == records.KindBrowser {
-		name = browserName(a.Name, s.page != nil && webOrigin == s.page.Origin())
-	}
 	// Before the code is spent, so it can be used once there is room (#6757).
 	if err := s.records.ClientRoom(ctx, a.ID); err != nil {
 		return nil, err
@@ -2251,21 +1970,6 @@ func (s *Service) spendClientCode(ctx context.Context, id string, stored *stored
 	// Known at every copy at once.
 	s.announce("clientPaired", client, "code")
 	return result, nil
-}
-
-// codeForPage refuses a code made for a browser outside a page, and a code made for
-// another client on a page. A browser's code is good nowhere else (R2): on the page on the
-// Mac or on this domain's. Refused before it is spent, so the browser it was made for can
-// still use it.
-func codeForPage(stored *storedCode, fromPage bool) error {
-	browser := stored.Browser != nil && *stored.Browser
-	if browser == fromPage {
-		return nil
-	}
-	if browser {
-		return fail(invalidParams, "That code is for a browser. Paste it in the Dragon Rider page.")
-	}
-	return fail(invalidParams, "That code is for a window or a phone. Get a browser’s code from Pair a Client… or Add a Browser….")
 }
 
 // spendHostCode enrols the host that announces itself with a host code.
@@ -2418,21 +2122,4 @@ func (s *Service) hostEnrolled(ctx context.Context, id string, stored *storedCod
 		}
 		go s.providers.LinkJoined(host, w.Provider, w.Workspace, w.Trust)
 	}
-}
-
-// browserName is "Safari on Alex's MacBook": the page can't learn the Mac's name, and the
-// loopback listener only ever runs on the Mac it names (071, FR-010). A browser that paired
-// on the page on this domain (#1459) may be anywhere: "Safari on the web".
-func browserName(said string, public bool) string {
-	product := strings.TrimSpace(said)
-	if r := []rune(product); len(r) > 40 {
-		product = strings.TrimSpace(string(r[:40]))
-	}
-	if product == "" {
-		product = "A browser"
-	}
-	if public {
-		return product + " on the web"
-	}
-	return product + " on " + LocalName()
 }

@@ -14,7 +14,6 @@ extension WorkModelForwarding {
     var workLists: WorkLists { workBase.workLists }
     var forgeMachines: [(id: MachineRef, name: String)] { workBase.forgeMachines }
     var boardMachines: [(id: MachineRef, name: String)] { workBase.boardMachines }
-    var deploysMachines: [(id: MachineRef, name: String)] { workBase.deploysMachines }
     var workProjects: [WorkList.Project] { workBase.workProjects }
     var workFolders: [FolderKey] { workBase.workFolders }
     var lineageMachines: [(id: MachineRef, name: String)] { workBase.lineageMachines }

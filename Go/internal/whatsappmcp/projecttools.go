@@ -193,3 +193,21 @@ func verifyProjectMessage(ctx context.Context, meta *Meta, inbox *Inbox, busines
 	}
 	return meta.VerifyBusinessNumber(ctx, business)
 }
+
+// ReadProjectMessages is the project read_messages answered from one history: the MCP tool result
+// as JSON. The project leader runs it for a read that any machine of the project asked for (#10630).
+func ReadProjectMessages(store *Store, number string, arguments json.RawMessage) (json.RawMessage, error) {
+	var in readArgs
+	if json.Unmarshal(arguments, &in) != nil {
+		return nil, errors.New("give a WhatsApp conversation to read")
+	}
+	if _, _, err := projectReadScope(&in); err != nil {
+		return nil, err
+	}
+	inbox := &Inbox{Store: store, Account: func() (Account, error) { return Account{PhoneNumberID: number}, nil }}
+	result, err := readMessages(inbox, in)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(result)
+}

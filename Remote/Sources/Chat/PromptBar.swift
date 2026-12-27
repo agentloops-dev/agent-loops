@@ -100,7 +100,6 @@ struct PromptBar: View {
         .padding(.vertical, Paper.Space.m)
         .animation(ResponseMotion.response, value: isCompleting)
         .animation(ResponseMotion.response, value: isMentioning)
-        .task(id: agent.id) { await model.loadCostCentres() }
         .onAppear { restoreDraft() }
         .onChange(of: agent.id) { restoreDraft() }
         // After an error stop, "Carry on" waits in an empty bar, as on the Mac.

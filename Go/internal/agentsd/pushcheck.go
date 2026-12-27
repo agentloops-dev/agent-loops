@@ -33,7 +33,7 @@ var appNeeds = []struct{ key, name string }{
 func (d *Daemon) checkAppPush(ctx context.Context, agent wire.UUID, owner, token string) {
 	pushes, missing := d.appWrites(ctx, owner, token, false)
 	if !pushes {
-		if t, bot := d.githubTokenFor(ctx, owner); t != "" && !bot {
+		if t := d.githubTokenFor(ctx, owner); t != "" {
 			token = t
 		}
 		pushes, missing = d.appWrites(ctx, owner, token, true)

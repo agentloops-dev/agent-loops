@@ -5,7 +5,7 @@
 # where it stopped.
 #
 #   deploy/gcp/up.sh [--dry-run] [--build] [--cloudflare] [--apns AuthKey_KEYID.p8 [--apns-key-id KEYID]]
-#       [--email you@example.com] [--domain control.agentloops.dev] [--views-domain views.agentloops.dev]
+#       [--email you@example.com] [--domain control.agentloops.dev]
 #       [--seal-key control-key]
 #
 # What it makes:
@@ -33,8 +33,7 @@
 # account file (an empty one): it uses the key as its own service account.
 #
 # --apns gives the APNs key (deploy/make-secrets.sh --apns); without it, a key already on the
-# VM is kept. The VAPID key for Web Push (#1486) is made on the VM the first time and never
-# sent: a new one would end every browser's subscription. --seal-key seals a control key from elsewhere before the first start, for a move
+# VM is kept. --seal-key seals a control key from elsewhere before the first start, for a move
 # from a Mac (docs/how-to/run-the-control-plane-in-the-cloud.md). --dry-run prints every command
 # and runs none: it needs no gcloud, no key file and no account.
 #
@@ -57,7 +56,6 @@ root=$(cd "$here/../.." && pwd)
 . "$here/common.sh"
 
 domain=control.agentloops.dev
-views_domain=views.agentloops.dev
 email=''
 apns=()
 seal_key=''
@@ -71,7 +69,6 @@ while (($#)); do
 	--apns-key-id) apns+=(--apns-key-id "${2:?--apns-key-id needs the Key ID}"); shift 2 ;;
 	--email) email=${2:?--email needs an address}; shift 2 ;;
 	--domain) domain=${2:?--domain needs a name}; shift 2 ;;
-	--views-domain) views_domain=${2:?--views-domain needs a name}; shift 2 ;;
 	--seal-key) seal_key=${2:?--seal-key needs the key file}; shift 2 ;;
 	*) die "$1 is not an option" ;;
 	esac
@@ -204,8 +201,8 @@ points() {
 	fi
 	dig +short "$1" @1.1.1.1 | grep -qx "$ip"
 }
-if ! points "$domain" || ! points "$views_domain"; then
-	say "$domain and $views_domain do not point at $ip yet. Make their A records:"
+if ! points "$domain"; then
+	say "$domain does not point at $ip yet. Make its A record:"
 	say "    deploy/cloudflare/dns.sh $ip"
 	say "then run deploy/gcp/up.sh again."
 	exit 0
@@ -257,12 +254,11 @@ cp "$root/deploy/compose.public.yaml" "$root/deploy/Caddyfile.public" "$root/dep
 cp -R "$root/deploy/site" "$stage/deploy/site"
 # No --service-account: an empty file, and the VM's own service account uses the key.
 run "$stage/deploy/make-secrets.sh" --public --kms "$kms" ${apns[@]+"${apns[@]}"}
-# Without --apns, a key already on the VM stays: the empty one is not sent. The VM's own VAPID
-# key always stays.
-tar_skip=(--exclude deploy/secrets/vapid-key)
+# Without --apns, a key already on the VM stays: the empty one is not sent.
+tar_skip=()
 ((${#apns[@]})) || tar_skip+=(--exclude deploy/secrets/apns-key)
 {
-	printf '%s=%s\n' AGENTS_DOMAIN "$domain" AGENTS_VIEWS_DOMAIN "$views_domain" ACME_EMAIL "$email" \
+	printf '%s=%s\n' AGENTS_DOMAIN "$domain" ACME_EMAIL "$email" \
 		AGENTS_VERSION "$tag" AGENTS_IMAGE "$image" AGENTS_CONTROL_RELEASE_VERSION "$release_version"
 	if [[ -f $stage/deploy/.env ]]; then cat "$stage/deploy/.env"; fi
 } >"$stage/deploy/.env.new"
@@ -271,9 +267,7 @@ rm -f "$stage/deploy/.env" "$stage/deploy/make-secrets.sh"
 install='set -e; sudo mkdir -p /opt/agents; sudo tar -C /opt/agents --no-same-owner -xzf -; cd /opt/agents/deploy
 sudo touch .env; sudo chmod 600 .env
 while IFS= read -r line; do k=${line%%=*}; { sudo grep -v "^$k=" .env || true; echo "$line"; } | sudo tee .env.t >/dev/null; sudo mv .env.t .env; done < .env.new
-sudo rm .env.new; [ -f secrets/apns-key ] || { sudo touch secrets/apns-key; sudo chmod 644 secrets/apns-key; }
-[ -s secrets/vapid-key ] || { openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt |
-sudo tee secrets/vapid-key >/dev/null; sudo chmod 644 secrets/vapid-key; }'
+sudo rm .env.new; [ -f secrets/apns-key ] || { sudo touch secrets/apns-key; sudo chmod 644 secrets/apns-key; }'
 if ((dry_run)); then
 	if ((build)); then
 		say "+ tar -C STAGE/context -czf - . | $(shown gcloud compute ssh "$name" --zone "$zone" --quiet --command "build-on-vm.sh $image:$tag $version")"

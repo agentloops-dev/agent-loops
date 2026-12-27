@@ -159,7 +159,7 @@ func TestCompletedRunsOfAWorkflowAndByID(t *testing.T) {
 		t.Fatal(err, truncated)
 	}
 	equal(t, runs, []CompletedRun{{Run: RunRef{ID: 5, Attempt: 1, Name: "Release", URL: "u5", HeadSHA: "s5", Branch: "v0.16.0",
-		UpdatedAt: "2026-10-16T10:30:00Z", CreatedAt: "2026-10-16T09:00:00Z"}, CheckSuite: 55, Workflow: "release.yml", Event: "push", Conclusion: "success", Actor: "alexec", Trusted: true}},
+		UpdatedAt: "2026-10-16T10:30:00Z", CreatedAt: "2026-10-16T09:00:00Z"}, Workflow: "release.yml", Event: "push", Conclusion: "success", Actor: "alexec", Trusted: true}},
 		"only the finished run since")
 	byID, _, err := g.CompletedRuns(context.Background(), repo, "", "", 8, since)
 	if err != nil {
@@ -168,32 +168,6 @@ func TestCompletedRunsOfAWorkflowAndByID(t *testing.T) {
 	equal(t, len(byID), 1, "the run by its id")
 	equal(t, byID[0].Actor, "dependabot[bot]", "the actor that started this attempt")
 	equal(t, byID[0].Trusted, false, "a bot's run is not the repo's own")
-}
-
-// A run says what it deployed with a notice titled deploy (#3584): only check runs with
-// annotations are read, and other notices, warnings and bad refs are left out.
-func TestRunDeploysAreTheRunsDeployNotices(t *testing.T) {
-	api := newFakeAPI(t, map[string]string{
-		"repos/" + repo + "/check-suites/77/check-runs": `{"check_runs": [
-			{"id": 1, "output": {"annotations_count": 0}},
-			{"id": 2, "output": {"annotations_count": 4}}]}`,
-		"repos/" + repo + "/check-runs/2/annotations": `[
-			{"annotation_level": "notice", "title": "deploy", "message": "testflight:com.example.app/42\n"},
-			{"annotation_level": "notice", "title": "deploy", "message": "testflight:com.example.app/42"},
-			{"annotation_level": "warning", "title": "deploy", "message": "testflight:com.example.other/1"},
-			{"annotation_level": "notice", "title": "deploy", "message": "not a ref"},
-			{"annotation_level": "notice", "title": "Node 20 is deprecated", "message": "testflight:x/1"}]`,
-	})
-	g := api.github()
-	deploys, err := g.RunDeploys(context.Background(), repo, CompletedRun{CheckSuite: 77})
-	if err != nil {
-		t.Fatal(err)
-	}
-	equal(t, deploys, []string{"testflight:com.example.app/42"}, "the deploy notice, once")
-	equal(t, api.hits["repos/"+repo+"/check-runs/1/annotations"] == nil, true, "a job with no annotations is not read")
-	none, err := g.RunDeploys(context.Background(), repo, CompletedRun{})
-	equal(t, none, []string(nil), "no check suite, nothing read")
-	equal(t, err, error(nil), "no error")
 }
 
 // A PR is the repo's own only from a branch of the repo, by one of its own: a collaborator's
@@ -502,7 +476,7 @@ func TestClosingRefs(t *testing.T) {
 // never a pending, dismissed or empty review, or one before since. A bot's is not trusted.
 func TestPRReviewsKeepsPostedReviewsAndJudgesTheReviewer(t *testing.T) {
 	api := newFakeAPI(t, map[string]string{"graphql": `{"data": {"repository": {"pullRequests": {"nodes": [
-		{"number": 70, "title": "New control", "body": "Fixes #69", "headRefName": "agents/70", "url": "u70", "author": {"login": "alexec-agents"},
+		{"number": 70, "title": "New control", "body": "Fixes #69", "headRefName": "agents/70", "url": "u70", "author": {"login": "alexec"},
 		 "reviews": {"nodes": [
 			{"author": {"login": "alexec", "__typename": "User"}, "authorAssociation": "OWNER", "state": "APPROVED", "body": "", "url": "r1", "databaseId": 1, "submittedAt": "2026-11-07T10:05:00Z", "commit": {"oid": "h70"}},
 			{"author": {"login": "alexec", "__typename": "User"}, "authorAssociation": "OWNER", "state": "CHANGES_REQUESTED", "body": "Move it left", "url": "r2", "databaseId": 2, "submittedAt": "2026-11-07T10:06:00Z", "commit": {"oid": "h70"}},
@@ -534,17 +508,6 @@ func TestPRReviewsKeepsPostedReviewsAndJudgesTheReviewer(t *testing.T) {
 		t.Fatal(err)
 	}
 	equal(t, len(all), 4, "every open PR's")
-}
-
-// #3860: the person's agents' bot opens the repo's own PRs; another bot does not.
-func TestTheAgentsBotsPRIsTheReposOwn(t *testing.T) {
-	equal(t, isOwnAuthor("CONTRIBUTOR", "alexec-agents[bot]", "Bot"), true, "REST's bot")
-	equal(t, isOwnAuthor("NONE", "alexec-agents", "Bot"), true, "GraphQL's bot")
-	equal(t, isOwnAuthor("NONE", "dependabot[bot]", "Bot"), false, "another bot")
-	equal(t, isOwnAuthor("NONE", "some-agents", "User"), false, "a person named so")
-	equal(t, isOwnAuthor("OWNER", "alexec", "User"), true, "the person")
-	equal(t, isTrusted("CONTRIBUTOR", "alexec-agents[bot]", "Bot"), false, "the bot's comments are still the agents' own")
-	equal(t, isTrustedActor("alexec-agents[bot]", "Bot", false, "", false), true, "the bot's labels")
 }
 
 // A refusal keeps what GitHub said (#6639), so the person learns why, as the gate-2 wireframe shows.

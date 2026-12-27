@@ -725,7 +725,7 @@ func (r *Records) forgetClient(ctx context.Context, id string, still func(Client
 		tombstone.Forgotten, tombstone.ForgottenAt = &yes, &now
 		tombstone.Rev++
 		// A tombstone pushes to nobody (#6757).
-		tombstone.PushToken, tombstone.ActivityTokens, tombstone.WebPush = nil, nil, nil
+		tombstone.PushToken, tombstone.ActivityTokens = nil, nil
 		var err error
 		_, etag, err = write(ctx, r.Store, tombstone, ClientKey(id), store.Matching(h.etag))
 		again, err := r.tombstoneAgain(ctx, err, attempt)

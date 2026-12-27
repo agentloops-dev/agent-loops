@@ -230,7 +230,7 @@ func TestYourSetupsFlagIsSealed(t *testing.T) {
 // flaggedSecret is sealedSecret with Ask before use as the client seals it (#4014).
 func flaggedSecret(t *testing.T, public []byte, user, name string, version int64, value string, ask bool) wire.SealedUserSecret {
 	t.Helper()
-	ad := controllink.UserSecretADAsk(user, controllink.MachineRecipient(orgTestHost), name, version, ask)
+	ad := controllink.UserSecretADAsk(user, controllink.MachineRecipient(joinedTestHost), name, version, ask)
 	e, err := controllink.Seal(public, controllink.UserSecretPurpose, ad, []byte(value))
 	if err != nil {
 		t.Fatal(err)

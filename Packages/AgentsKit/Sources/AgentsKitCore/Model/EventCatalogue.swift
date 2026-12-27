@@ -200,7 +200,6 @@ public enum EventCatalogue {
                   "Free space on a volume that was low climbed back above its threshold."),
         EventKind("person.away", .mac, [why], "You locked the screen or stepped away for 5 minutes.", macOnly: true),
         EventKind("person.back", .mac, [why], "You unlocked the screen or came back.", macOnly: true),
-        EventKind("cost.limit_reached", .either, shown("limit") + about(), "A spending limit was reached."),
         EventKind("cost.allowance_low", .mac,
                   allowanceFilters + shown("left", "resets_at") + [EventDetail("reason", values: ["low", "on_course"])],
                   "A runtime's allowance is low."),

@@ -48,10 +48,6 @@ struct HostMacSection: View {
                             .disabled(host.busy != nil)
                     }
                 }
-                if let note = host.mustJoinNote {
-                    Label(note, systemImage: OrgPolicyWords.symbol)
-                        .tinted(.attention).fixedSize(horizontal: false, vertical: true)
-                }
                 HostOutcome(host: host)
                 // What to send with a bug report, and where the logs are (#678); also in Help.
                 HStack(spacing: 14) {

@@ -214,8 +214,8 @@ func boundCostNode(c wire.LineageCostNode) wire.LineageCostNode { //nolint:gocri
 		r := *c.Resolved
 		r.Title = cutJSON(r.Title, costTitleBytes)
 		r.Labels = firstWithin(r.Labels, costLabelsBytes)
-		if r.State != nil && jsonSize(*r.State) > costWordBytes || r.Deploy != nil && jsonSize(r.Deploy) > costWordBytes {
-			r.State, r.Deploy = nil, nil
+		if r.State != nil && jsonSize(*r.State) > costWordBytes {
+			r.State = nil
 		}
 		c.Resolved = &r
 	}

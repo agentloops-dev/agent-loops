@@ -329,8 +329,6 @@ func (d *Daemon) scanLocked() {
 	d.kickMCPEvents()
 	// A folder added, archived or gone since: the watches follow it.
 	d.kickFolderWatches()
-	// A workflow made here can earn the first workflow (#984).
-	defer d.checkAchievementsSoon()
 	d.scanFirstApprovalsLocked(files)
 }
 

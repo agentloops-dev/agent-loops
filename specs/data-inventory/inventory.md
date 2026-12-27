@@ -80,7 +80,6 @@ from the root (`agentsd/backups.go:69,72`). It holds nothing else.
 | `lineage-sync.json` | Links and session states unsent to the control plane (#4275) | 2,000 links, 5,000 states saved (25,000 held); past that it saves "send all again" instead (`lineagesync.go:31-40`) | on save | no |
 | `ci-timings/sync.json` | Days of build timings unsent to the control plane, per repository (#5232) | 90 days of at most 20 repositories (`cisync.go`) | on send | no |
 | `lineage-comments.json` | PR cost comments | 500, 30 days (`lineagecomment.go:42-44`) | on save | no |
-| `release-tags.json` | Tags already linked | 90 days, 5,000 tags of 1 KiB (`lineagerelease.go`, `openReleaseTags`) | hourly, and on write: age, and the count when twice over | no |
 | `achievements.json` | Milestones | fixed set | n/a | no |
 
 ### Workflows, assessments, approvals and devices
@@ -229,7 +228,6 @@ each record's bytes as they are, by design (#7251, `docs/explanation/data-stores
 | `v1/usage/hours/`, `v1/usage/days/` | Usage and cost by person, project, folder, machine, runtime | 7 days / 90 days (`reports.go`); 1 MiB a period, 200,000 hours and 100,000 days (#7248) | hourly |
 | `v1/lineage/<host>.json` | Cost per issue, PR and session node | 5,000 nodes of 64 KiB, 32 MiB, 90 days (`lineagecost.go`, `boundLineage`, #6768) | on write, hourly |
 | `v1/lineage-graph/<host>/links.json`, `states.json`, `changes/*.json` | A machine's lineage links and its sessions' state changes (#4275); each send's changes since the last roll-up (#6584) | Links by `lineage.Bound` (ended 90 days, 20,000); states as on the machine (90 days, each session's last, `lineage.MostStates`); at most `mostLineageChanges` (32) changes before a send or the hourly sweep rolls them up; a removed machine's after a day (`lineagegraph.go`) | on write, hourly |
-| `v1/deploys/<host>.json` | A machine's deploys, as deploys/delivery's figures need them: refs, names, states, times, tiers, merge times; no titles or logs (#5496) | 1,000 deploys a send, each in place of the last; of each deploy the newest 1,000 merges and 200 health signals, 20 environments; a removed machine's after a day (`deploys.go`) | on write, hourly |
 | `v1/build-timings/<host>/<forge>/<path>/<day>.json`, `meta.json` | A machine's CI runs, jobs and steps of a repository: refs, times, conclusions, runner labels, names; no titles or logs (#5232) | As on the machine (`citimings`: 90 days, 20,000 runs a repository, PR steps 14 days), each day bounded on write; a stopped machine's swept once a day; a removed machine's after a day (`builds.go`) | on write, hourly |
 | `v1/runs/<day>/<hash>.json` | Workflow trigger claims | 7 days; 4 KiB a claim; 100,000 claims (#7248) | hourly |
 | `v1/reports/views/<user>.json` | Saved report views | 50, 64 KiB a person (#6779) | on write; person removal |
@@ -278,11 +276,10 @@ Sessions are signed cookies (30 days); the server keeps nothing for them.
 
 | Store | Holds | Bound |
 |---|---|---|
-| `~/Library/Application Support/Agents Control/` | `store/`, `tls/`, `secrets-key`, `apns.p8`, `web.json`, `control-key` (scratch) | fixed |
+| `~/Library/Application Support/Agents Control/` | `store/`, `tls/`, `secrets-key`, `apns.p8`, `control-key` (scratch) | fixed |
 | `…/Agents Control/store-before-<…>` | A whole old store, set aside on a store switch or a move back (`HostModel.prepareReturn`) | The newest 2, 1 GiB in all, 90 days once superseded (#6769). Each holds the audit, sealed secrets and server backups. |
 | Keychain `com.alexecollins.agentshost` | `control-key`, `bucket-keys`, `control-key-before-<unix>` | `control-key-before-*`: the newest 2; 90 days once no `store-before-*` folder is left (#6770) |
 | `~/Library/Logs/Agents/control.log` | Control plane log | 4 MB + 1 older, 7 days (`rolllog/rolllog.go`, #6901) |
-| Web Push VAPID key (`AGENTS_WEBPUSH_KEY_FILE`) | Push signing key | 1. **Not in `agents-control backup`**, so a restore breaks browser push. |
 
 ## 7. The clients
 
@@ -396,9 +393,7 @@ newer than a row above for the same store.
 | `~/.agents/summaries/` | document | Daily summaries from before #5853 | 1 MiB per page; newest 3; 90 days | `Go/internal/agentsd/oldsummaries.go` | #6714 |
 | `<root>/erased.json` | document | IDs of deleted agents | 10,000 IDs, 400 days | `Go/internal/agentsd/erasure.go:43-44` | #6715 |
 | `<root>/repo-aliases.json` | key-value | Repo renames | 1,000 renames of 2 KiB each, 90 days, the oldest first | `Go/internal/agentsd/repoaliases.go` (`openRepoAliases`) | #6716 |
-| `<root>/release-tags.json` | log | Linked release tags | 5,000 tags of 1 KiB; 90 days | `Go/internal/agentsd/lineagerelease.go` | #6717 |
 | `<root>/requests/<id>.json` | document | Open questions and forms | 1,000 records of 256 KiB; 90 days, open too (dropped, its asker told); ended ones 14 days | `Go/internal/agentsd/requestfiles.go` | #6718 |
-| `<root>/lineage-deploys.json` | key-value | Each deploy's last event | 1,000 deploys of 16 KiB each, 90 days from the last event, the oldest first | `Go/internal/agentsd/lineagedeploy.go` (`openDeploys`) | #6719 |
 | `<root>/account-ops.json` | key-value | Last operation of each account and secret | 1,000 entries of 1 KiB each, 90 days, the oldest first | `Go/internal/agentsd/accountops.go` (`openAccountOps`) | #6720 |
 | `<root>/elsewhere.json` | key-value | Sessions on other machines | 800 entries of 64 KiB each, 90 days from when the machines last spoke of the session, the oldest first | `Go/internal/agentsd/elsewhere.go` (`openElsewhere`) | #6722 |
 | `<root>/secret-ops-pending.json` | log | Secret audit entries not yet sent | 1,000 operations of 16 KiB each, 90 days, the oldest first | `Go/internal/agentsd/secretops.go` (`openSecretOpsPending`) | #6721 |
@@ -466,7 +461,6 @@ newer than a row above for the same store.
 | `v1/reports/policy.json` | key-value | Budgets | One budget, 4 KiB. Stays in the control plane's store (Alex, 2026-11-24) | `Go/internal/controlplane/reports_scope.go` | #6778 |
 | `v1/reports/views/` | key-value | Saved report views | 50 and 64 KiB a person, else refused; until removed, or with the person. Stays in the control plane's store (Alex, 2026-11-24) | `Go/internal/controlplane/reports_views.go` | #6779 |
 | `v1/users/` | key-value | Settings and secrets that follow a person | 256 KiB a part, 5 MiB of settings, 200 secrets of 5 MiB sealed, 100 offers, else refused; with the person. A removed secret's tombstone 90 days, 200 at most. They follow the person, so they stay in the store | `Go/internal/controlplane/usersettings/usersettings.go`, `Go/internal/controlplane/usersettings/offers.go` | #6780 |
-| `Agents Control/web-off` (Mac) | key-value | The web page turned off | One empty file; until the page is turned on. This control plane's own configuration, beside its store | `Go/cmd/agents-control/main.go` (`serveWeb`) | #6781 |
 | hosted `v1/invites/` | document | Invite links | 1,000 of 4 KiB, else refused; until it expires, 90 days at most | `Go/internal/hosted/recordbounds.go` (`sweepInvites`) | #6782 |
 | hosted `v1/allow/` | key-value | The operator's allow list | 10,000 of 4 KiB, else refused; 90 days from the last allow | `Go/internal/hosted/recordbounds.go` (`sweepAllowed`) | #6783 |
 | hosted `v1/blocked/`, `v1/blocked/email/` | key-value | The operator's block lists | 10,000 each of 4 KiB, else refused; no age, until unblocked (Alex, 2026-11-24: a blocked person must not come back) | `Go/internal/hosted/recordbounds.go` (`putBlock`, `putEmailBlock`) | #6784 |
@@ -532,12 +526,11 @@ These had no row above. Paths in the evidence are relative to `Go/internal/`.
 | `<root>/alive.json`, `background.json` | key-value | Last run; background processes over a stop | 1 of each; `alive.json` 1 MiB, a larger one not written (#7350) | `agentsd/restarts.go` (`writeAlive`), `agentsd/backgroundended.go:159` |
 | `<root>/catalog-pending.json` | document | An install in progress | 1, removed at recovery | `agentsd/skillcatalog/installer.go:230` |
 | `<root>/secret-ops.json` | key-value | Last operation of each secret | life (its secret); 500 of 16 KiB, the oldest first (#7350) | `agentsd/secretops.go` (`saveSecretOpsLocked`) |
-| `<root>/github-bot-copies.json` | key-value | Who has the bot's key | lock's machines; 16 forgotten Apps | `agentsd/githubbotcopy.go:42` |
 | `<root>/control-clients.json` | key-value | Copy of the paired clients | replaced by each list | `agentsd/localpath.go:45` |
 | `<root>/policy-yours-seen.json`, `lock.json`, `suspended.json` | key-value | Small state | fixed shape; `suspended.json` 4 KiB, a larger one applied and not kept (#7350) | `agentsd/policyyours.go:33`, `agentsd/lock.go:38`, `agentsd/usersuspend.go` (`keepSuspension`) |
 | `<root>/setup-reports.jsonl` | log | Steps of the machine's set-up | one run; a new run truncates it | `hostsetup/report.go:23` |
 | `v1/machine-setup/<host>.json` | document | A machine's set-up steps | 1 per machine, 512 KiB; 90 days after it ended, none while it runs; on machine removal, and hourly for a machine that is gone (7 days after its last change) (#6968) | `controlplane/machinesetup.go` (`sweepMachineSetups`) |
-| `v1/machine-versions/<host>.json` | document | A machine's versions | 20 deploys, 64 KiB; a deploy 90 days, the version now none; on machine removal, and hourly for a machine that is gone (a day after it was last seen) (#6969) | `controlplane/machineversions.go` (`sweepMachineVersions`) |
+| `v1/machine-versions/<host>.json` | document | A machine's version now and the one before | 64 KiB; none; on machine removal, and hourly for a machine that is gone (a day after it was last seen) (#6969) | `controlplane/machineversions.go` (`sweepMachineVersions`) |
 | `v1/approvals/<person>/` | document | Signed approvals | 2,000 of 8 KiB a person, else refused; until the person is removed (no age before, on purpose: the same file is not approved again; #6970) | `controlplane/approvals.go` (`forgetApprovals`, `sweepApprovalsOfGone`) |
 | `v1/failed-makes/<provider>.json` | log | Failed makes | 5 a provider, 64 KiB; 90 days, on write and hourly; deleted with the provider (#6971) | `controlplane/providers/defaults.go` (`SweepFailedMakes`) |
 | `v1/maturity/<id>.json` | document | Feature maturity evidence | 84 of 4 KiB, updated in place, else refused; no age, on purpose: a rating is current state (#6905, #6972) | `controlplane/maturity/store.go` (`update`) |

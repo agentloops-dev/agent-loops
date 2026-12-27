@@ -76,7 +76,7 @@ func TestMachineSetupsAgeOut(t *testing.T) {
 	}
 }
 
-// #6969: a deploy goes after 90 days; the version now stays, and the object goes with its
+// #6969: a version change goes after 90 days; the version now stays, and the object goes with its
 // machine.
 func TestMachineVersionsAgeOut(t *testing.T) {
 	t.Parallel()
@@ -84,23 +84,23 @@ func TestMachineVersionsAgeOut(t *testing.T) {
 	p := startPlane(t, st, controllink.NewPrivateKey())
 	ctx, now := t.Context(), time.Now()
 	must(t, p.s.records.AddHost(ctx, records.MachineRecord{ID: "BOX", Name: "BOX"}))
-	old := func(age time.Duration) wire.Deploy {
-		return observedDeploy("BOX", fmt.Sprintf("0.%d.0", int(age/ageDay)), time.Time{}, now.Add(-age))
+	old := func(age time.Duration) versionChange {
+		return versionChange{Version: fmt.Sprintf("0.%d.0", int(age/ageDay)), At: now.Add(-age)}
 	}
 	keepJSON(t, st, machineVersionsKey("BOX"), storedMachineVersions{Version: "9.0.0", Previous: "0.91.0", FirstSeen: now.Add(-89 * ageDay),
-		Seen: now, Deploys: []wire.Deploy{old(89 * ageDay), old(91 * ageDay)}})
+		Seen: now, Changes: []versionChange{old(89 * ageDay), old(91 * ageDay)}})
 	keepJSON(t, st, machineVersionsKey("gone"), storedMachineVersions{Version: "1.0.0", Seen: now.Add(-25 * time.Hour)})
 	keepJSON(t, st, machineVersionsKey("new"), storedMachineVersions{Version: "1.0.0", Seen: now})
 	_, err := sweep(ctx, p.s.records, now, mostPerSweep, nil)
 	must(t, err)
 	keptKeys(t, st, map[string]bool{machineVersionsKey("BOX"): true, machineVersionsKey("gone"): false, machineVersionsKey("new"): true})
 	v, _, err := p.s.readMachineVersions(ctx, "BOX")
-	if err != nil || v.Version != "9.0.0" || v.Previous != "0.91.0" || len(v.Deploys) != 1 {
+	if err != nil || v.Version != "9.0.0" || v.Previous != "0.91.0" || len(v.Changes) != 1 {
 		t.Fatalf("%v %+v", err, v)
 	}
 	_, err = sweep(ctx, p.s.records, now.Add(2*ageDay), mostPerSweep, nil)
 	must(t, err)
-	if v, _, err = p.s.readMachineVersions(ctx, "BOX"); err != nil || v.Version != "9.0.0" || len(v.Deploys) != 0 {
+	if v, _, err = p.s.readMachineVersions(ctx, "BOX"); err != nil || v.Version != "9.0.0" || len(v.Changes) != 0 {
 		t.Fatalf("%v %+v", err, v)
 	}
 	if err := p.s.noteVersion(ctx, "BOX", strings.Repeat("1", mostVersionText+1), now); err == nil {

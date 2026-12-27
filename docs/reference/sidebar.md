@@ -24,9 +24,9 @@ sidebar holds, in order:
 | **Search** | Finds sessions by their words. |
 | **Needs you** | Every ask that waits on you, in one flat list, oldest first, with an orange count. The row is hidden while nothing waits. See [Needs you](#needs-you). |
 | **Messages** | The messages of your connectors. |
-| **Work** | The tabs **Next** (with the Autopilot card), **Issues**, **Pull requests**, **Releases** and **Deploys**. |
+| **Work** | The tabs **Issues** and **Pull requests**. |
 | **Connectors**, **Workflows**, **Machines** | A list page each: a project filter, **Find**, a table and one **+** button. |
-| **Reports** | The tabs **Cost** (the daily limit at the top), **Velocity**, **Cycle time** and **Achievements**. |
+| **Reports** | The tabs **Cost**, **Velocity**, **Cycle time**, **Follow-on commits** and **Multiplier**. |
 | **Artifacts** | The project's artifacts, with its docs. |
 | **Pinned** | The sessions you pinned. |
 | **Recent** | The sessions of all projects, newest first. A row is a dot and the title. |
@@ -39,7 +39,7 @@ The page has a list and a detail column. A row has an orange dot, the title, the
 
 With nothing picked, the detail column shows how many of each kind wait as big numbers: Machines, Sign-ins, Secrets, Connectors, Approvals and Agent questions, and all. There is no sub-menu.
 
-The kinds are: a machine joining, the machine lock cards, a sign-in, a channel link, a secret offer, a cap reached, every approval (connector, workflow, plugin, guarded file, archive, deploy, a failed workflow) and an agent's permission asks and questions. An agent's ask stays in its chat too. The project filter limits the approvals and the agents' asks; the machine and account cards belong to no project. The Dock badge and notifications keep their counts. Messages stays for people's conversations (#10398).
+The kinds are: a machine joining, the machine lock cards, a sign-in, a channel link, a secret offer, a cap reached, every approval (connector, workflow, plugin, guarded file, archive, a failed workflow) and an agent's permission asks and questions. An agent's ask stays in its chat too. The project filter limits the approvals and the agents' asks; the machine and account cards belong to no project. The Dock badge and notifications keep their counts. Messages stays for people's conversations (#10398).
 
 - **The project filter** is one pop-up button in the toolbar, shared by every page. It always
   names one project (#10223): the last one, else the newest session's. It never changes the sidebar.
@@ -62,7 +62,7 @@ Recent** and no **Welcome to Dragon Rider** window.
 | **Work** | **Docs**, **Messages**, then a row for each list: **Issues**, **Pull Requests** and the rest. On the web page, Work is a section of the bar, with the same pages. |
 | **Status** | On the iPhone, the iPad and the web page: what is going on, and no settings: **Runtimes** (each runtime once, with your accounts and a line per machine), **Events**, **Secrets** and **Accounts** (what happened to them last). The Mac has no Status (#10025): **Runtimes** is in **Settings ▸ Runtimes ▸ Overview**, and **Secrets**, **Accounts** and **Environment** are in **Settings ▸ You**. |
 | **Machines** | A page for each machine: its disks, CPU and memory, **Runtimes** installed, **Resources** and **Worktrees**. |
-| **Reports** | Pages about past work: **Achievements** (the Multiplier and the badges), **Cost** (with the tabs **Spend**, **Tokens** and **Time**), **Velocity**, **Cycle time** and **Follow-on commits** (Mac and web: the commits added to a PR after it opened, a mean per bar with P50, P85 and P95, #10090, #10448). On the iPhone and the iPad, Reports has **Achievements** and **Velocity** only. |
+| **Reports** | Pages about past work: **Multiplier** (the Multiplier, the crowd and your bests), **Cost** (with the tabs **Spend**, **Tokens** and **Time**), **Velocity**, **Cycle time** and **Follow-on commits** (Mac and web: the commits added to a PR after it opened, a mean per bar with P50, P85 and P95, #10090, #10448). On the iPhone and the iPad, Reports has **Multiplier** and **Velocity** only. |
 | Smart groups | **Pinned**, **Needs You**, **For Review**, **Working** and **Unread**, each across every folder and host. See [Smart groups](#smart-groups). |
 | One group per project | Each project's sessions on every machine, and its folder's workflows. A project with one folder is that folder's group. See [A folder's group](#a-folders-group) and [A project with folders on several machines](#a-project-with-folders-on-several-machines). |
 | **Archived folders** | Folders you put away. The heading stays folded until you open it. Each has **Unarchive**. |

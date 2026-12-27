@@ -50,7 +50,7 @@ var straysPrefixes = []string{"probe/", "handover/mark-"}
 // sweepReport is StoreSweep.Report.
 type sweepReport struct {
 	events, codes, tombstones, leftovers, dated, usage, releaseKeys int
-	// Leases of hosts that were removed, and org routes' tombstones (#2293).
+	// Leases of hosts that were removed (#2293).
 	orphans int
 	// Removed people cut to their tombstone (#3647).
 	cut int
@@ -227,12 +227,11 @@ func (r *round) recordSteps() []func() error {
 
 // orphanSteps are what outlived what it belonged to (#2293): the lease of a host that has
 // no record, once it has run out (an expired lease fences no copy), a host's folder list
-// once its record is gone from the store too (#3125), and an org route's tombstone, with
-// its secret, that its removal could not delete, and what is kept of machines that are
+// once its record is gone from the store too (#3125), and what is kept of machines that are
 // gone (#6968, #6969) and of old failed makes (#6971).
 func (r *round) orphanSteps() []func() error {
 	sweeps := []func(context.Context, *records.Records, time.Time, int) (int, bool, error){
-		sweepOrphanLeases, sweepOrphanFolderLists, sweepRemovedOrgRoutes, sweepMachineNames, sweepScimNames, sweepRemovedOrgProviders, sweepUserRecords,
+		sweepOrphanLeases, sweepOrphanFolderLists, sweepMachineNames, sweepScimNames, sweepRemovedOrgProviders, sweepUserRecords,
 		sweepMachineSetups, sweepMachineVersions, sweepApprovalsOfGone, providers.SweepFailedMakes,
 	}
 	steps := make([]func() error, 0, len(sweeps))
@@ -248,7 +247,7 @@ func (r *round) orphanSteps() []func() error {
 }
 
 // copySteps are the release keys, the reports' periods and the other counted copies (bots'
-// run claims, lineage, the bus log and its leases, build timings and deploys), a folder's
+// run claims, lineage, the bus log and its leases and build timings), a folder's
 // leftovers, and the probes and marks.
 func (r *round) copySteps() []func() error {
 	return []func() error{
@@ -289,8 +288,6 @@ func (r *round) copySteps() []func() error {
 		func() error { return r.bounded("lineage graph", &r.report.usage, r.withRecords(sweepLineageGraph)) },
 		// The copy of the build timings (#5232): a stopped machine's, and a removed machine's.
 		func() error { return r.bounded("build timings", &r.report.usage, r.withRecords(sweepBuildTimings)) },
-		// The copy of the deploys (#5496): a removed machine's.
-		func() error { return r.bounded("deploys", &r.report.usage, r.withRecords(sweepDeploys)) },
 		// A folder's leftovers: a walk of the whole folder, so once an hour.
 		func() error {
 			return r.once("leftovers", func() error {
@@ -378,7 +375,7 @@ func sweepExpiredCode(ctx context.Context, s store.Store, key string, named map[
 	}
 	var stored storedCode
 	if object == nil || json.Unmarshal(object.Data, &stored) != nil || !stored.Expires.Before(expiredBefore) {
-		return false, false, nil
+		return false, false, nil //nolint:nilerr // an unreadable record is skipped; the sweep goes on
 	}
 	spentKey := strings.TrimSuffix(key, ".json") + ".spent"
 	if named[spentKey] {
@@ -432,7 +429,7 @@ func sweepTombstone(ctx context.Context, s store.Store, key string, now time.Tim
 	}
 	var mark tombstoneMark
 	if object == nil || json.Unmarshal(object.Data, &mark) != nil {
-		return false, false, nil
+		return false, false, nil //nolint:nilerr // an unreadable record is skipped; the sweep goes on
 	}
 	before, ok := tombstoneBefore(key, &mark, now)
 	if !ok || mark.Forgotten == nil || !*mark.Forgotten {
@@ -644,43 +641,6 @@ func sweepOrphanFolderLists(ctx context.Context, rs *records.Records, _ time.Tim
 	return deleted, false, nil
 }
 
-// sweepRemovedOrgRoutes deletes, at most most, the org routes' tombstones with their
-// secrets, which their removal could not delete. full says it stopped at most.
-func sweepRemovedOrgRoutes(ctx context.Context, rs *records.Records, _ time.Time, most int) (deleted int, full bool, err error) {
-	s := rs.Store
-	routes, err := s.List(ctx, orgRoutesPrefix)
-	if err != nil {
-		return 0, false, err
-	}
-	for _, k := range routes {
-		if deleted >= most-1 {
-			return deleted, true, nil
-		}
-		id, ok := strings.CutSuffix(strings.TrimPrefix(k.Key, orgRoutesPrefix), ".json")
-		if !ok || strings.HasSuffix(k.Key, orgSecretSuffix) {
-			continue
-		}
-		object, err := s.Get(ctx, k.Key)
-		if err != nil {
-			return deleted, false, err
-		}
-		var mark struct {
-			Removed bool `json:"removed"`
-		}
-		if object == nil || json.Unmarshal(object.Data, &mark) != nil || !mark.Removed {
-			continue
-		}
-		if err := s.Delete(ctx, orgSecretKey(id)); err != nil {
-			return deleted, false, err
-		}
-		if err := s.Delete(ctx, k.Key); err != nil {
-			return deleted, false, err
-		}
-		deleted++
-	}
-	return deleted, false, nil
-}
-
 // sweepUserRecords lists the person's store prefix once for removed secrets and expired setup sends.
 func sweepUserRecords(ctx context.Context, rs *records.Records, now time.Time, most int) (int, bool, error) {
 	keys, err := rs.Store.List(ctx, usersettings.Prefix)
@@ -787,7 +747,7 @@ func orgProvidersNamed(ctx context.Context, rs *records.Records) (names map[stri
 			} `json:"suspended"`
 		}
 		if err := json.Unmarshal(object.Data, &r); err != nil {
-			return nil, false, nil
+			return nil, false, nil //nolint:nilerr // an unreadable record is skipped; the sweep goes on
 		}
 		named[r.Provider] = true
 		for _, in := range r.SignIns {
@@ -806,9 +766,9 @@ func orgProvidersNamed(ctx context.Context, rs *records.Records) (names map[stri
 // sweepRequests reads each request store, so the ended requests go within the hour
 // (#3649), not only when someone next lists them: each list deletes what is past its
 // own bound on the way (joins, lock joins and sign-ins an hour after they end, link
-// requests a day after, budget requests the next day, and a removed person's or machine's
-// at once), the channel links not used for linkUnusedKept (#6763), the policy versions replaced policyVersionAge ago (#6765), and the SCIM and read
-// tokens that stopped working deadTokenKept ago (#6766, #6767). Last, the capacity samples of copies that
+// requests a day after, and a removed person's or machine's at once), the channel links not
+// used for linkUnusedKept (#6763), the policy versions replaced policyVersionAge ago (#6765),
+// and the SCIM tokens that stopped working deadTokenKept ago (#6766). Last, the capacity samples of copies that
 // crashed (#7251).
 func (s *Service) sweepRequests(ctx context.Context, now time.Time) {
 	failed := func(what string, err error) {
@@ -826,11 +786,8 @@ func (s *Service) sweepRequests(ctx context.Context, now time.Time) {
 	_, err = s.links.all(ctx)
 	failed("link requests", err)
 	failed("channel links", s.links.expire(ctx, now, mostPerSweep))
-	_, err = s.budgetRequests(ctx, now)
-	failed("budget requests", err)
 	failed("policy versions", s.sweepPolicyVersions(ctx, now))
 	failed("SCIM tokens", s.scimTokens.sweep(ctx, now))
-	failed("read API tokens", s.readAPI.sweep(ctx, now))
 	_, err = s.removeRequests(ctx)
 	failed("remove requests", err)
 	failed("capacity samples", sweepControlCapacity(ctx, s.cfg.Store, now))
@@ -845,14 +802,14 @@ func dateTombstone(ctx context.Context, s store.Store, key string, object *store
 	if strings.HasPrefix(key, records.ClientsPrefix) {
 		var r records.ClientRecord
 		if json.Unmarshal(object.Data, &r) != nil {
-			return false, nil
+			return false, nil //nolint:nilerr // an unreadable record is skipped; the sweep goes on
 		}
 		r.ForgottenAt, r.Rev = &at, r.Rev+1
 		data, err = records.Encode(r)
 	} else {
 		var r records.MachineRecord
 		if json.Unmarshal(object.Data, &r) != nil {
-			return false, nil
+			return false, nil //nolint:nilerr // an unreadable record is skipped; the sweep goes on
 		}
 		r.ForgottenAt, r.Rev = &at, r.Rev+1
 		data, err = records.Encode(r)

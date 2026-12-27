@@ -37,7 +37,7 @@ func (s *Service) activeWhatsAppGrantRoute(ctx context.Context, destination *wir
 func (s *Service) projectWhatsAppGrantLevel(ctx context.Context, project *records.Project, host string, request *wire.ConnectorActionCheck,
 	destination *wire.ConnectorActionDestination, route *records.ProjectEventRoute) (wire.ConnectorToolLevel, error) {
 	endpoint, err := s.activeWhatsAppGrantRoute(ctx, destination, route)
-	if err != nil || endpoint == nil || endpoint.Receiver != host || len(request.Containers) != 2 || request.Containers[0] != endpoint.PhoneNumber {
+	if err != nil || endpoint == nil || !endpoint.hasReceiver(host) || len(request.Containers) != 2 || request.Containers[0] != endpoint.PhoneNumber {
 		return wire.ConnectorToolLevelOff, err
 	}
 	// Reuse the messaging check for one canonical conversation after resolving the current receiving number.

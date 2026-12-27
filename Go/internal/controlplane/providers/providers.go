@@ -607,8 +607,6 @@ func (p *Providers) AgentCall(host, agent, method string, params json.RawMessage
 		return p.sessionEnded(hostName, rawOf(given), caller, deliver)
 	case MethodSendFolder:
 		return p.sendFolder(hostName, agent, rawOf(given), caller, deliver)
-	case MethodBotKey:
-		return p.botKey(host, hostName, rawOf(given), caller, deliver)
 	case MethodSetupDeliver:
 		return p.setupDeliver(host, hostName, rawOf(given), caller, deliver)
 	case MethodProjectFolders:

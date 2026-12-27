@@ -14,7 +14,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -188,18 +187,13 @@ func configure(d *agentsd.Daemon, cl *commandLine, loc store.Locations) {
 	// A root that joined follows its organisation's policy from its first call, also when
 	// started without the control network (#998, FR-013): only its control plane's key
 	// checks the policy it keeps. join sets it again after a new enrolment.
-	d.SetPin(machinePin(cl))
 	loadMembership(d, loc)
 }
 
-// loadMembership takes the membership kept in the root, when the pin admits it.
+// loadMembership takes the membership kept in the root.
 func loadMembership(d *agentsd.Daemon, loc store.Locations) {
 	member, err := controllink.LoadMembership(loc.Root)
 	if err != nil || member.Host == "" {
-		return
-	}
-	if err := d.Pin().AdmitsMember(member); err != nil {
-		log.Printf("pin: the membership kept here is for another control plane, and is not used: %v", err)
 		return
 	}
 	d.SetControlKey(member.ControlKey)
@@ -233,16 +227,7 @@ type commandLine struct {
 	network  bool
 	code     string
 	hostName string
-	// web and webPort: the page to serve on loopback, when the control plane runs elsewhere
-	// (#1951). Agents Host gives them only then.
-	web     string
-	webPort int
-	// pinAddress, pinKey and mustJoin: the Mac's managed preferences, as Agents Host gives
-	// them (#998, FR-025). /etc/agents/policy.json, when there is one, wins.
-	pinAddress string
-	pinKey     string
-	mustJoin   bool
-	args       []string
+	args     []string
 }
 
 func parse(args []string) commandLine {
@@ -266,8 +251,6 @@ func parse(args []string) commandLine {
 			cl.detach = true
 		case "--control-network":
 			cl.network = true
-		case "--must-join":
-			cl.mustJoin = true
 		}
 	}
 	cl.root = value("--root")
@@ -276,10 +259,6 @@ func parse(args []string) commandLine {
 		cl.code = value("--control-code")
 	}
 	cl.hostName = value("--host-name")
-	cl.pinAddress = value("--pin-address")
-	cl.pinKey = value("--pin-key")
-	cl.web = value("--web")
-	cl.webPort, _ = strconv.Atoi(value("--web-port"))
 	if cl.root == "" {
 		cl.root = os.Getenv("AGENTS_ROOT")
 	}
@@ -294,19 +273,6 @@ func parse(args []string) commandLine {
 	}
 	cl.root, _ = filepath.Abs(cl.root)
 	return cl
-}
-
-// machinePin is the pin (#998, US7): /etc/agents/policy.json when root owns it and nobody
-// else can write it, or else the managed preferences Agents Host gave. Read once, at start.
-func machinePin(cl *commandLine) *agentsd.MachinePin {
-	pin, err := agentsd.ReadPinFile(agentsd.PinFile, 0)
-	if err != nil {
-		log.Printf("pin: %v", err)
-	}
-	if pin != nil {
-		return pin
-	}
-	return agentsd.PinFromFlags(cl.pinAddress, cl.pinKey, cl.mustJoin)
 }
 
 func (cl *commandLine) controlNetwork() bool { return cl.code != "" || cl.network }
@@ -393,27 +359,20 @@ func join(ctx context.Context, cl *commandLine, d *agentsd.Daemon) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	pin := d.Pin()
 	member, err := controllink.LoadMembership(loc.Root)
-	if err == nil && member.Host != "" && pin.AdmitsMember(member) != nil {
-		// Joined another control plane before the pin: it is not dialled (FR-027).
+	if err != nil {
 		member = nil
 	}
 	if code == "" && (member == nil || member.Host == "") {
 		var asked bool
-		if member, asked = askIfAsked(ctx, loc.Root, pin, private, &hello); asked && member == nil {
+		if member, asked = askIfAsked(ctx, loc.Root, private, &hello); asked && member == nil {
 			return
 		}
 	}
 	if code != "" || member == nil || member.Host == "" {
-		if member = enrolWithCode(ctx, loc.Root, code, codeFile, pin, private, &hello); member == nil {
+		if member = enrolWithCode(ctx, loc.Root, code, codeFile, private, &hello); member == nil {
 			return
 		}
-	}
-	if err := pin.AdmitsMember(member); err != nil {
-		// An approved ask that turned out to be another control plane's key.
-		log.Printf("pin: the control plane joined is not the one required, and is not used: %v", err)
-		return
 	}
 	// The organisation's policy is checked with the control key (#998).
 	d.SetControlKey(member.ControlKey)
@@ -465,7 +424,7 @@ func joinCode(cl *commandLine, codeFile string) string {
 
 // askIfAsked asks to join with no code when control-join-ask says to, and says whether it
 // did; a nil membership after an ask means not to join.
-func askIfAsked(ctx context.Context, root string, pin *agentsd.MachinePin, private []byte, hello *controllink.MachineHello) (*controllink.Membership, bool) {
+func askIfAsked(ctx context.Context, root string, private []byte, hello *controllink.MachineHello) (*controllink.Membership, bool) {
 	askFile := filepath.Join(root, "control-join-ask")
 	b, err := os.ReadFile(askFile)
 	if err != nil {
@@ -474,10 +433,6 @@ func askIfAsked(ctx context.Context, root string, pin *agentsd.MachinePin, priva
 	var ask controllink.JoinAsk
 	if err := json.Unmarshal(b, &ask); err != nil {
 		log.Fatalf("control-join-ask: %v", err)
-	}
-	if err := pin.Admits(nil, ask.URL); err != nil {
-		log.Printf("pin: not asking to join %s: %v", ask.URL, err)
-		return nil, true
 	}
 	member := askToJoin(ctx, root, ask, private, hello)
 	if member == nil {
@@ -488,9 +443,8 @@ func askIfAsked(ctx context.Context, root string, pin *agentsd.MachinePin, priva
 	return member, true
 }
 
-// enrolWithCode enrols with code, when the pin admits its control plane, and removes the
-// code's file once it is used.
-func enrolWithCode(ctx context.Context, root, code, codeFile string, pin *agentsd.MachinePin, private []byte, hello *controllink.MachineHello) *controllink.Membership {
+// enrolWithCode enrols with code, and removes the code's file once it is used.
+func enrolWithCode(ctx context.Context, root, code, codeFile string, private []byte, hello *controllink.MachineHello) *controllink.Membership {
 	if code == "" {
 		log.Printf("no membership in the root and no code to enrol with: not joining a control plane")
 		return nil
@@ -499,7 +453,7 @@ func enrolWithCode(ctx context.Context, root, code, codeFile string, pin *agents
 	stopRefresh := func() {}
 	if refresh != nil {
 		first, err := controllink.ParseCode(code)
-		if err == nil && pin.Admits(first.ControlKey, first.URL) == nil {
+		if err == nil {
 			refreshCtx, cancel := context.WithCancel(ctx)
 			done := make(chan struct{})
 			go func() {
@@ -513,10 +467,6 @@ func enrolWithCode(ctx context.Context, root, code, codeFile string, pin *agents
 		}
 	}
 	member := enrol(ctx, code, codeFile, func(ctx context.Context, c *controllink.Code) (*controllink.Membership, error) {
-		// A code for another control plane is refused here, before it is used (FR-027).
-		if err := pin.Admits(c.ControlKey, c.URL); err != nil {
-			return nil, err
-		}
 		enroll := controllink.EnrollAs
 		if refresh != nil && c.ID() != refresh.Original {
 			enroll = controllink.EnrollPreparedAs
@@ -563,15 +513,10 @@ func keepUplink(ctx context.Context, cl *commandLine, d *agentsd.Daemon, member 
 		writeJoinStatus(loc.Root, connected, problem)
 		d.ControlAnswered(connected, false)
 		safe.Go("attention uplink", func() { d.ControlUplinkChanged(connected) })
-		if connected {
-			d.ShareBotKey()
-		}
 	}
-	// A machine the person removed keeps no key of their bot's (#3950).
 	up.OnRefused = func(reason string) {
 		if reason == controllink.Forgotten {
 			d.ControlAnswered(false, true)
-			d.BotMachineRemoved()
 		}
 	}
 	up.Told = d.Told
@@ -581,10 +526,6 @@ func keepUplink(ctx context.Context, cl *commandLine, d *agentsd.Daemon, member 
 	}
 	// A window on this Mac reaches this host directly (#1118).
 	d.StartLocal(ctx, member, private)
-	// And a browser on it, through the page this host serves (#1951).
-	if cl.web != "" {
-		d.StartPage(ctx, private, cl.web, cl.webPort)
-	}
 	d.SetControl(up.Tell)
 	d.SetControlAsk(up.Ask)
 	d.SetControlCapabilities(up.ControlCapabilities)

@@ -26,15 +26,10 @@
 //	                                 BEGIN and END lines, on one line
 //	AGENTS_HOSTED_GOOGLE_CLIENT_ID   Google's OAuth client (web kind); with its secret, Google is offered
 //	AGENTS_HOSTED_GOOGLE_SECRET      its client secret
-//	AGENTS_HOSTED_WEB              the built web app (Web/dist) each control plane serves
-//	AGENTS_HOSTED_VIEWS_DOMAIN     the views' sandbox proxy's name, or none
 //	AGENTS_HOSTED_PORT             the port to listen on, 8795
 //	AGENTS_CONTROL_TRUSTED_PROXIES the proxies in front, whose X-Forwarded-For is believed
 //	AGENTS_CONTROL_RELEASES        where each account's control plane keeps release files
 //	                               (#5786). With none, it serves no release file (#8835)
-//	AGENTS_WEBPUSH_KEY_FILE        the VAPID key every account's control plane sends Web Push
-//	                               to a browser with (#1486, #3515); none, or an empty file, sends none
-//	AGENTS_WEBPUSH_SUBJECT         the mailto: or https: address a push service may write to about it
 //
 // Who may sign up, and the limits that keep the service whole (#2152, spec 1003):
 //
@@ -81,7 +76,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/kms"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/webpush"
 	"github.com/agentloops-dev/agent-loops/Go/internal/hosted"
 )
 
@@ -140,11 +134,11 @@ func hostedConfig(where string, st store.Store, logf func(string)) (hosted.Confi
 	}
 	cfg := hosted.Config{Store: st, Keeper: os.Getenv("AGENTS_CONTROL_KMS"),
 		Domain: strings.ToLower(os.Getenv("AGENTS_HOSTED_DOMAIN")), AccountsDomain: strings.ToLower(os.Getenv("AGENTS_HOSTED_ACCOUNTS_DOMAIN")),
-		GitHubClientID: client, GitHubSecret: os.Getenv("AGENTS_HOSTED_GITHUB_SECRET"), Web: os.Getenv("AGENTS_HOSTED_WEB"),
+		GitHubClientID: client, GitHubSecret: os.Getenv("AGENTS_HOSTED_GITHUB_SECRET"),
 		AppleServicesID: os.Getenv("AGENTS_HOSTED_APPLE_SERVICES_ID"), AppleTeamID: os.Getenv("AGENTS_HOSTED_APPLE_TEAM_ID"),
 		AppleKeyID: os.Getenv("AGENTS_HOSTED_APPLE_KEY_ID"), AppleKey: []byte(os.Getenv("AGENTS_HOSTED_APPLE_KEY")),
 		GoogleClientID: os.Getenv("AGENTS_HOSTED_GOOGLE_CLIENT_ID"), GoogleSecret: os.Getenv("AGENTS_HOSTED_GOOGLE_SECRET"),
-		ViewsDomain: os.Getenv("AGENTS_HOSTED_VIEWS_DOMAIN"), TrustedProxies: trusted, Log: logf,
+		TrustedProxies: trusted, Log: logf,
 		ReleaseFolder:  os.Getenv("AGENTS_CONTROL_RELEASES"),
 		ReleaseVersion: os.Getenv("AGENTS_CONTROL_RELEASE_VERSION"),
 		SignUp:         strings.ToLower(os.Getenv("AGENTS_HOSTED_SIGNUP")), IdleAccounts: strings.ToLower(os.Getenv("AGENTS_HOSTED_IDLE_ACCOUNTS")),
@@ -153,9 +147,6 @@ func hostedConfig(where string, st store.Store, logf func(string)) (hosted.Confi
 		TurnstileSiteKey:    os.Getenv("AGENTS_HOSTED_TURNSTILE_SITE_KEY"), TurnstileSecret: os.Getenv("AGENTS_HOSTED_TURNSTILE_SECRET")}
 	if err := hostedLimits(&cfg, where); err != nil {
 		return hosted.Config{}, err
-	}
-	if p := webPusher(logf); p != nil {
-		cfg.WebPush = p
 	}
 	if cfg.MetricsFrom, err = controlplane.ParseTrustedProxies(os.Getenv("AGENTS_HOSTED_METRICS_FROM")); err != nil {
 		return hosted.Config{}, fmt.Errorf("AGENTS_HOSTED_METRICS_FROM: %w", err)
@@ -215,7 +206,7 @@ func listen(ctx context.Context, service *hosted.Service, cfg *hosted.Config, lo
 		}
 		_ = server.Shutdown(shutdown)
 	}()
-	logf("agents-hosted " + buildinfo.Version + " listening on :" + port + ", billing " + onOff(cfg.StripeKey != "") + ", Web Push " + onOff(cfg.WebPush != nil))
+	logf("agents-hosted " + buildinfo.Version + " listening on :" + port + ", billing " + onOff(cfg.StripeKey != ""))
 	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
@@ -249,24 +240,6 @@ func onOff(on bool) string {
 		return "on"
 	}
 	return "off"
-}
-
-// webPusher is the VAPID key, a compose secret as agents-control's is: nil when there is
-// none. One key for the service: every account's copy sends with it.
-func webPusher(logf func(string)) controlplane.WebPusher {
-	file := os.Getenv("AGENTS_WEBPUSH_KEY_FILE")
-	if file == "" {
-		return nil
-	}
-	if info, err := os.Stat(file); err != nil || info.Size() == 0 {
-		return nil
-	}
-	client, err := webpush.New(webpush.Config{KeyFile: file, Subject: strings.TrimSpace(os.Getenv("AGENTS_WEBPUSH_SUBJECT"))})
-	if err != nil {
-		logf("no Web Push: " + err.Error())
-		return nil
-	}
-	return client
 }
 
 // number is a whole number from the environment, 0 when unset.

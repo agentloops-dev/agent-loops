@@ -14,7 +14,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -81,8 +80,6 @@ var hostActions = map[string]string{
 	"preferences/set":             "Changed a setting",
 	"cost/setLimits":              "Changed the cost limits",
 	"wake/set":                    "Changed the wake settings",
-	"autopilot/set":               "Chose what Autopilot starts in a folder",
-	"autopilot/resume":            "Resumed a paused item of Autopilot",
 	"folders/setDiskSpace":        "Changed a folder's disk space",
 	"folders/setHelperLimits":     "Changed a folder's helper limits",
 	"folders/setPRCostComment":    "Changed what a folder's merged pull requests say of their cost",
@@ -121,35 +118,31 @@ var hostActions = map[string]string{
 
 // controlActions are the control plane's own methods that the audit keeps.
 var controlActions = map[string]string{
-	"clients/forget":            "Forgot a client",
-	"clients/forgetSelf":        "Forgot a client",
-	"devices/forget":            "Forgot a client",
-	"machines/remove":           "Removed a machine",
-	"clients/startPairing":      "Made a pairing code",
-	"devices/startPairing":      "Made a pairing code",
-	"machines/startEnroll":      "Made a machine code",
-	"machines/install":          "Installed a machine over ssh",
-	"machines/update":           "Updated a machine",
-	"machines/detect":           "Added the machines it found",
-	"control/setAuditDays":      "Changed how long the audit is kept",
-	"control/rotate":            "Rotated the control key",
-	"policy/set":                "Changed the organisation's policy",
-	"policy/stopAll":            "Turned the kill switch on or off",
-	"policy/raise":              "Raised a person's budget for today",
-	"orgRoutes/set":             "Added or changed an org route",
-	"orgRoutes/replaceKey":      "Replaced an org route's key",
-	"orgRoutes/check":           "Checked an org route",
-	"orgRoutes/remove":          "Removed an org route",
-	"providers/add":             "Added a machine provider",
-	"providers/create":          "Made a machine",
-	"providers/deleteWorkspace": "Deleted a machine that never joined",
-	"providers/update":          "Changed a machine provider",
-	"providers/remove":          "Removed a machine provider",
-	"machines/start":            "Started a workspace",
-	"machines/stop":             "Stopped a workspace",
-	"machines/deleteMachine":    "Deleted a workspace",
-	"machines/link":             "Linked a machine to a workspace",
-	"machines/unlink":           "Unlinked a machine from its workspace",
+	"clients/forget":             "Forgot a client",
+	"clients/forgetSelf":         "Forgot a client",
+	"devices/forget":             "Forgot a client",
+	"machines/remove":            "Removed a machine",
+	"clients/startPairing":       "Made a pairing code",
+	"devices/startPairing":       "Made a pairing code",
+	"machines/startEnroll":       "Made a machine code",
+	"machines/install":           "Installed a machine over ssh",
+	"machines/update":            "Updated a machine",
+	"machines/detect":            "Added the machines it found",
+	"control/setAuditDays":       "Changed how long the audit is kept",
+	"control/rotate":             "Rotated the control key",
+	"policy/set":                 "Changed the organisation's policy",
+	"policy/stopAll":             "Turned the kill switch on or off",
+	"policy/raise":               "Raised a person's budget for today",
+	"providers/add":              "Added a machine provider",
+	"providers/create":           "Made a machine",
+	"providers/deleteWorkspace":  "Deleted a machine that never joined",
+	"providers/update":           "Changed a machine provider",
+	"providers/remove":           "Removed a machine provider",
+	"machines/start":             "Started a workspace",
+	"machines/stop":              "Stopped a workspace",
+	"machines/deleteMachine":     "Deleted a workspace",
+	"machines/link":              "Linked a machine to a workspace",
+	"machines/unlink":            "Unlinked a machine from its workspace",
 
 	// Org sign-in (#1002, FR-025): each writes its own entry, with what changed and no secret.
 	"signIn/orgProviders/set":    "Added or changed an org sign-in provider",
@@ -205,16 +198,6 @@ func Action(method string, toHost bool) (string, bool) {
 	}
 	a, ok := controlActions[method]
 	return a, ok
-}
-
-// HostMethods are the calls passed to a host that the audit keeps, sorted.
-func HostMethods() []string {
-	out := make([]string, 0, len(hostActions))
-	for m := range hostActions {
-		out = append(out, m)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // targetKeys are where a call names what it acts on, most telling first.

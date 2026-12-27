@@ -122,8 +122,8 @@ extension RemoteModel {
             case .machine:
                 // A machine's page (#4034), as the window's Machines group opens it.
                 openActivity = newValue
-            case .achievements, .velocity, .cycletime, .spending:
-                // The Achievements page (#4116), Velocity (#4758) and Cycle time (#6648).
+            case .multiplier, .velocity, .cycletime, .spending:
+                // The Multiplier page (#4116), Velocity (#4758) and Cycle time (#6648).
                 openActivity = newValue
             case .tokens, .time, .archivedSessions, .archivedWorkflows,
                  .folderMCPServers, .allMachines, .allWorkflows, .allArtifacts, .projectArtifacts, .card, .needsYouPage:
@@ -191,7 +191,6 @@ extension RemoteModel {
     /// not set them; it can only let one agent go on past its own (033).
     var costState: DaemonAPI.CostState? { work.costState }
 
-    var costLimits: CostLimits { work.costState?.limits ?? CostLimits() }
 
     var hasMoreBefore: Bool { work.hasMoreBefore }
 

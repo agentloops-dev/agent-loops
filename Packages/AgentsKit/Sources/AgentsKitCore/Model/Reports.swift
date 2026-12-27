@@ -67,22 +67,6 @@ public extension DaemonAPI {
         }
     }
 
-    struct OutputBaseline: Codable, Sendable, Hashable {
-        public var from: String
-        public var through: String
-    }
-
-    /// The organisation's budget in Reports (#1804), an admin's to set in Console ▸ Report Policy.
-    struct ReportPolicy: Codable, Sendable, Hashable {
-        /// A budget for a calendar month in US dollars, by "org" for the organisation.
-        public var budgetsUSD: [String: Double]
-        public var outputBaselines: [String: OutputBaseline]?
-
-        public init(budgetsUSD: [String: Double] = [:]) {
-            self.budgetsUSD = budgetsUSD
-        }
-    }
-
     /// The project and work at the time the machine banked the spend.
     struct ChargeWork: Codable, Sendable, Hashable {
         public var project: String
@@ -395,21 +379,14 @@ public extension DaemonAPI {
         public var admin: Bool
         /// The scope the rows are of (#1804).
         public var scope: ReportScope?
-        /// The scope's budget for a calendar month, in US dollars.
-        public var budgetUSD: Double?
-        /// What the scope spent this calendar month (UTC), in US dollars, beside the budget.
-        public var monthSpentUSD: Double?
         public var spend: SpendBreakdown?
 
         public init(range: ReportRange, rows: [ReportRow], admin: Bool, scope: ReportScope? = nil,
-                    budgetUSD: Double? = nil,
-                    monthSpentUSD: Double? = nil, spend: SpendBreakdown? = nil) {
+                    spend: SpendBreakdown? = nil) {
             self.range = range
             self.rows = rows
             self.admin = admin
             self.scope = scope
-            self.budgetUSD = budgetUSD
-            self.monthSpentUSD = monthSpentUSD
             self.spend = spend
         }
     }
@@ -470,17 +447,6 @@ public extension DaemonAPI.Method {
     static let reportsExport = "reports/export"
     /// `Empty` → `ReportScopes` (#1804).
     static let reportsScopes = "reports/scopes"
-    /// `Empty` → `ReportPolicy` (#1804). Admins only.
-    static let reportsPolicy = "reports/policy"
-    /// `ReportPolicy` → `ReportPolicy` (#1804). Admins only.
-    static let reportsSetPolicy = "reports/setPolicy"
-    /// `Empty` → `CostCentres` (#5520), which the web page's Report Policy names budgets by (#5522). Admins only.
-    static let reportsCostCentres = "reports/costCentres"
-    static let reportsOutput = "reports/output"
-    /// `CostCentres` → `CostCentres` (#5520): the web's Settings ▸ Cost Centres (#5521). Admins only.
-    static let reportsSetCostCentres = "reports/setCostCentres"
-    /// `ReportStatementQuery` → `ReportStatement` (#5526): the web's Reports ▸ Cost ▸ Statement. No Swift type: web only.
-    static let reportsStatement = "reports/statement"
     /// `Empty` → `ReportViews` (#2019).
     static let reportsViews = "reports/views"
     /// `ReportView` → `ReportViews` (#2019).

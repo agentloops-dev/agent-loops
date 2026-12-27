@@ -21,8 +21,6 @@ protocol WorkModel: AnyObject, Sendable {
     /// The machines that narrow their forges to a board (#3282), the home one first. None on the
     /// Remote: boards are the Mac's and the web page's (tier Mac + web).
     var boardMachines: [(id: MachineRef, name: String)] { get }
-    /// The machines that say their deploys' targets (`deploys/targets`, #5270), the home one first.
-    var deploysMachines: [(id: MachineRef, name: String)] { get }
     /// The person's projects (#3283), for Work's Project filter: Mac + web, so the Remote has none.
     var workProjects: [WorkList.Project] { get }
     /// Every machine's live folders, as this app knows them: Work's lists read again when they change (#6152).
@@ -173,8 +171,6 @@ extension WorkModel {
         } decode: { PlatformImage(data: $0) }
     }
 
-    var deploysMachines: [(id: MachineRef, name: String)] { [] }
-
     /// The boards of every machine's folders' projects (#3282), each once, by url, the first
     /// name kept; none from a machine that cannot be read. With a control plane, every machine's in
     /// one call (`forge/boardsAll`, #5592), which waits for a slow machine at most 5 s.
@@ -240,7 +236,7 @@ extension WorkModel {
         #endif
         workLists.source = workSource
         let kind = workPlace.kind
-        guard [.issue, .pr, .release].contains(kind), !kind.fromForge || !forgeMachines.isEmpty else { return }
+        guard !forgeMachines.isEmpty else { return }
         let list = workLists[kind]
         guard !list.readingAsk else { return }
         await list.load(model: self)

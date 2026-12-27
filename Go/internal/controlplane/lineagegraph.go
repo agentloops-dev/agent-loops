@@ -192,12 +192,6 @@ type syncLinkKey struct {
 	at       wire.Date
 }
 
-// keepSyncLinks puts links over the machine's copies of them, or in place of them all with
-// reset. It says full when there is no copy to put them over.
-func (s *Service) keepSyncLinks(ctx context.Context, host string, links []wire.LineageLink, reset bool, now time.Time) (bool, error) {
-	return s.keepSyncChanges(ctx, host, links, nil, reset, now)
-}
-
 // keepSyncChanges keeps one send: links over the machine's copies of them, or in place of
 // them all with reset, and the changes of state. It says full when there is no copy of the
 // links to put them over; the states are kept all the same. Without reset it writes only what
@@ -581,7 +575,7 @@ func reboundLineageObject(name string, raw []byte, now time.Time) ([]byte, bool,
 	case "links.json":
 		var kept storedLinks
 		if json.Unmarshal(raw, &kept) != nil {
-			return nil, false, nil
+			return nil, false, nil //nolint:nilerr // an object it cannot read is left as it is
 		}
 		bounded := lineage.Bound(kept.Links, now)
 		if len(bounded) == len(kept.Links) {
@@ -596,7 +590,7 @@ func reboundLineageObject(name string, raw []byte, now time.Time) ([]byte, bool,
 	case "states.json":
 		var kept storedStates
 		if json.Unmarshal(raw, &kept) != nil {
-			return nil, false, nil
+			return nil, false, nil //nolint:nilerr // an object it cannot read is left as it is
 		}
 		before := len(kept.States)
 		kept.States = boundStates(kept.States, now)

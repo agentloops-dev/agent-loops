@@ -251,8 +251,8 @@ come from running the hosted service, not from features taken out of the free ap
 ### Who pays
 
 The customer pays for their AI plans and API use, and for the compute that runs their
-agents. The control plane stays free. Reports allocate these costs to the work and
-cost centres that incurred them. See [The money model](money-model.md).
+agents. The control plane stays free. Reports allocate these costs to the work that
+incurred them. See [The money model](money-model.md).
 
 ## Milestones
 

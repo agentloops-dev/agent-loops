@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 )
 
@@ -89,11 +88,6 @@ func waitToEnrol(ctx context.Context, delay time.Duration) bool {
 
 // refusedForGood says why the control plane will never take this code again.
 func refusedForGood(err error) (string, bool) {
-	// A code for another control plane than the one the organisation pins (#998, FR-027).
-	var pinned *agentsd.PinRefused
-	if errors.As(err, &pinned) {
-		return pinned.Words, true
-	}
 	var r *controllink.Refusal
 	if !errors.As(err, &r) {
 		return "", false

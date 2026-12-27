@@ -17,7 +17,6 @@ import (
 func Resolve(layers []Layer) wire.EffectivePolicy {
 	rules := make([]wire.EffectiveRule, 0, 20+len(Trailers))
 	rules = append(rules, enumRules(layers)...)
-	rules = append(rules, budgetRules(layers)...)
 	rules = append(rules, limitRules(layers)...)
 	rules = append(rules, allowRules(layers)...)
 	rules = append(rules, commitTrailerRules(layers)...)
@@ -59,45 +58,6 @@ func enumRules(layers []Layer) []wire.EffectiveRule {
 			},
 			func(v wire.SandboxChoice) float64 { return float64(SandboxOrder(v)) },
 			sandboxWords),
-	}
-}
-
-// budgetRules resolves the budget rules, money and tokens (FR-005), in the
-// order Resolve returns them.
-func budgetRules(layers []Layer) []wire.EffectiveRule {
-	return []wire.EffectiveRule{
-		scalar(wire.PolicyRuleNameBudgetsPerAgent, layers,
-			func(r *wire.PolicyRules) (float64, bool) {
-				if r.Budgets == nil || r.Budgets.PerAgent == nil {
-					return 0, false
-				}
-				return r.Budgets.PerAgent.Amount, true
-			},
-			NumberTighterIsLess, moneyWords("per agent")),
-		scalar(wire.PolicyRuleNameBudgetsDaily, layers,
-			func(r *wire.PolicyRules) (float64, bool) {
-				if r.Budgets == nil || r.Budgets.Daily == nil {
-					return 0, false
-				}
-				return r.Budgets.Daily.Amount, true
-			},
-			NumberTighterIsLess, moneyWords("a day")),
-		scalar(wire.PolicyRuleNameBudgetsPerAgentTokens, layers,
-			func(r *wire.PolicyRules) (float64, bool) {
-				if r.Budgets == nil || r.Budgets.PerAgentTokens == nil {
-					return 0, false
-				}
-				return float64(*r.Budgets.PerAgentTokens), true
-			},
-			NumberTighterIsLess, tokensWords("per agent")),
-		scalar(wire.PolicyRuleNameBudgetsDailyTokens, layers,
-			func(r *wire.PolicyRules) (float64, bool) {
-				if r.Budgets == nil || r.Budgets.DailyTokens == nil {
-					return 0, false
-				}
-				return float64(*r.Budgets.DailyTokens), true
-			},
-			NumberTighterIsLess, tokensWords("a day")),
 	}
 }
 
@@ -438,14 +398,6 @@ func boolWords(v bool) string {
 		return "On"
 	}
 	return "Off"
-}
-
-func moneyWords(suffix string) func(float64) string {
-	return func(v float64) string { return fmt.Sprintf("$%.2f %s", v, suffix) }
-}
-
-func tokensWords(suffix string) func(float64) string {
-	return func(v float64) string { return fmt.Sprintf("%.0f tokens %s", v, suffix) }
 }
 
 func countWords(suffix string) func(float64) string {

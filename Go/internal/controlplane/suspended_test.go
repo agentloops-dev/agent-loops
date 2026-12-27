@@ -13,38 +13,19 @@ import (
 )
 
 // D13: a suspended person's machine stays connected to stop their work, but nothing of
-// theirs runs. Its next delivery holds no org route (and the route comes back when the
-// suspension ends), and it cannot start a team workflow, check a channel link, take a git
+// theirs runs: it cannot start a team workflow, check a channel link, take a git
 // credential, open a tunnel or write a backup.
-func TestASuspendedPersonsMachineGetsNoRouteAndStartsNothing(t *testing.T) {
+func TestASuspendedPersonsMachineStartsNothing(t *testing.T) {
 	t.Parallel()
 	p := startPlaneWith(t, store.NewMemory(), controllink.NewPrivateKey(), withKeeper(newKeeperKey()))
-	told := newRoutesTold()
-	p.told = told.heard
 	_, admin := p.client("Alex's Mac")
 	sam := p.invite(admin, "Sam", wire.UserRoleMember)
-	box := p.machineSaying(sam, routesHello("MACHINE-S"))
+	box := p.machineSaying(sam, fakeHello("MACHINE-S"))
 	host := box.member.Host
-	p.waitFor(func() bool { _, ok := told.last(host); return ok }, "Sam's machine told at its join")
-	setRoute(t, admin, &wire.OrgRoute{ID: "org-openai", Name: "Org OpenAI", Kind: wire.OrgRouteKindKey,
-		Vendor: vendor(wire.OrgRouteVendorOpenai), Runtimes: []string{"codex"}}, map[string]string{"apiKey": "sk-org-key"}, nil, 0)
-	p.waitFor(func() bool { return told.sealed(host, "org-openai") != nil }, "Sam's machine told the route")
 
 	ctx := context.Background()
 	p.s.suspend(ctx, sam.id, records.Suspension{By: "scim", Provider: "acme-okta", At: records.Now(), Why: "made inactive"},
 		wire.AuditActor{User: "scim:acme-okta"})
-	p.waitFor(func() bool { return told.route(host, "org-openai") == nil }, "Sam's machine told no route")
-	delivery, _, _, err := p.s.orgDelivery(ctx, host)
-	if err != nil || len(delivery.Routes) != 0 {
-		t.Fatalf("%d routes, %v", len(delivery.Routes), err)
-	}
-	// The machine asking again gets nothing either.
-	if _, err := box.uplink.Ask(t.Context(), wire.CallMachineOrgRoutesAgain.Name, wire.Empty{}); err != nil {
-		t.Fatal(err)
-	}
-	if delivery, _, _, _ := p.s.orgDelivery(ctx, host); len(delivery.Routes) != 0 {
-		t.Fatal("a suspended person's machine may use a route")
-	}
 
 	said := map[string]any{
 		"links/check":        wire.ChannelSender{},
@@ -65,7 +46,11 @@ func TestASuspendedPersonsMachineGetsNoRouteAndStartsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The suspension ends: the route comes back.
+	// The suspension ends: its machine is heard again.
 	p.s.unsuspend(ctx, sam.id, "acme-okta", wire.AuditActor{User: "scim:acme-okta"})
-	p.waitFor(func() bool { return told.route(host, "org-openai") != nil }, "Sam's machine told the route again")
+	raw, _ := json.Marshal(wire.WorkflowClaim{})
+	_, err := p.s.methods.HostSaid(host, "workflows/claimRun", raw)
+	if refused := (*RPCError)(nil); errors.As(err, &refused) && refused.Code == personSuspended {
+		t.Fatal("the machine is still refused once the suspension ended")
+	}
 }

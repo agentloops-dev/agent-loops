@@ -681,8 +681,6 @@ func (s *Service) peopleChanged(user string, removed bool) {
 		// A role or a removal changes which providers each person is shown (#1761).
 		s.providers.Republish()
 	}
-	// A person removed may use no org route (#999).
-	s.resendOrgRoutes()
 	s.announce("peopleChanged", user, "")
 }
 

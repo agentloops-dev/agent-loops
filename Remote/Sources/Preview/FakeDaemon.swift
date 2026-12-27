@@ -250,8 +250,6 @@ private actor FakeState {
                 if multiplierAsks == 2, !Canned.noMultiplier { Task { await merge() } }
                 return .success(try JSONValue.encoding(Canned.multiplier(merged: merged)))
 
-            case DaemonAPI.Method.achievementsState:
-                return .success(try JSONValue.encoding(Canned.achievements))
 
             // Velocity (#4758): 13 weeks of scratch PRs, or none with `-fakeMultiplier none`.
             case DaemonAPI.Method.velocityHistory:
@@ -295,15 +293,7 @@ private actor FakeState {
             let doc = DaemonAPI.Doc(ref: "doc:scratch/runbook", title: "Harbor runbook", source: "Harbor")
             return try JSONValue.encoding(DaemonAPI.DocsReading(doc: doc, text: "Check the tide API first.", to: 1, lines: 1))
         }
-        if method == DaemonAPI.Method.deploysRerun {
-            let rerun = try params?.decode(DaemonAPI.DeployRerunRequest.self)
-            guard rerun?.ref == "github:deploy:example/harbor#42" else {
-                throw JSONRPCError(code: -32602, message: "Expected the failed Harbor deploy")
-            }
-            return try JSONValue.encoding(DaemonAPI.ForgeDone(reran: 1))
-        }
-        guard [DaemonAPI.Method.deploysTargets,
-               DaemonAPI.Method.forgeIssues, DaemonAPI.Method.forgePulls, DaemonAPI.Method.docsList,
+        guard [DaemonAPI.Method.forgeIssues, DaemonAPI.Method.forgePulls, DaemonAPI.Method.docsList,
                DaemonAPI.Method.messagesConversations].contains(method) else { return nil }
         let scope = try params?.decode(DaemonAPI.ProjectScope.self)
         guard scope?.project == reportProject else {
@@ -330,20 +320,6 @@ private actor FakeState {
                 .init(server: "harbor-chat", folder: folder ?? "", conversation: thread),
                 .init(server: "releases", folder: folder ?? "", conversation: mail),
             ]))
-        case DaemonAPI.Method.deploysTargets:
-            let targets: [DaemonAPI.DeployTargetNow] = ["testing", "production"].map { name in
-                let production = name == "production"
-                let target = DaemonAPI.DeployTarget(
-                    component: .init(system: "github", id: "harbor-api"),
-                    environment: .init(system: "github", name: name, tier: production ? .production : .testing))
-                let deploy = DaemonAPI.Deploy(system: "github", id: name, ref: "github:deploy:example/harbor#42",
-                                              target: target, version: .init(artifacts: [], name: "v2.4.0"),
-                                              state: production ? .failed : .succeeded, finished: now,
-                                              url: production ? "https://example.com/harbor/jobs/42" : nil)
-                let row = DaemonAPI.DeployOnTarget(deploy: deploy)
-                return .init(target: target, live: production ? [] : [row], next: [], failed: production ? row : nil)
-            }
-            return try JSONValue.encoding(DaemonAPI.DeployTargets(targets: empty ? [] : targets, at: now))
         case DaemonAPI.Method.forgeIssues:
             return try JSONValue.encoding(DaemonAPI.ForgeList(items: empty ? [] : [issue]))
         default:
@@ -517,12 +493,5 @@ private extension Canned {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = format
         return formatter.string(from: date)
-    }
-
-    static var achievements: Achievements {
-        if noMultiplier { return Achievements() }
-        let day = Date().addingTimeInterval(-3 * 86_400)
-        return Achievements(earned: [Achievement.firstAgent, .firstPairing, .firstRemoteAnswer, .firstLandedPR]
-            .map { EarnedAchievement(id: $0.rawValue, at: day) })
     }
 }

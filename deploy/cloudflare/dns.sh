@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The A records for the control plane's names (#1461, #1484), at Cloudflare's DNS: the
-# page's name and the views name, both to the VM's address that deploy/gcp/up.sh prints. The
+# The A records for the control plane's names (#1461), at Cloudflare's DNS: the control
+# plane's name, to the VM's address that deploy/gcp/up.sh prints. The views name of the web
+# page's MCP Apps views (#1484) went with the page (#10670). The
 # name @ is the zone itself, kept free for the promotional site (#3042); --names oauth points
 # oauth.agentloops.dev at the VM, for the hand-back page (#1343, deploy/gcp/site.sh).
 # --cname TARGET makes CNAME records to TARGET instead of A records: --names docs --cname
@@ -8,7 +9,7 @@
 # A record that is already right is left alone, and one with another address is changed, so
 # running it again is safe.
 #
-#   deploy/cloudflare/dns.sh [--dry-run] [--zone agentloops.dev] [--names "control views"] IP
+#   deploy/cloudflare/dns.sh [--dry-run] [--zone agentloops.dev] [--names control] IP
 #   deploy/cloudflare/dns.sh [--dry-run] [--zone agentloops.dev] --names docs --cname agentloops-dev.github.io
 #
 # The API token comes from the Keychain item agents-cloudflare-token, and is never printed or
@@ -20,7 +21,7 @@
 # The records are DNS only (not proxied) by default: Caddy on the VM gets the certificates
 # from Let's Encrypt, and each client checks Caddy's certificate itself. GitHub Pages also
 # gets its own certificate, so a CNAME is DNS only too. --proxied orange-clouds the record
-# instead, through Cloudflare's proxy and rate rules (#2151: control and views, once
+# instead, through Cloudflare's proxy and rate rules (#2151: control, once
 # deploy/cloudflare/edge.sh has set SSL mode to Full (strict) and the GCP firewall is ready
 # for deploy/gcp/up.sh --cloudflare). --dry-run prints the requests and
 # makes none: it needs no token.
@@ -32,7 +33,7 @@ die() {
 
 dry_run=0
 zone=agentloops.dev
-names='control views'
+names='control'
 ip=''
 cname=''
 proxied=false

@@ -50,6 +50,10 @@ type platformReadState struct {
 	level func(ctx context.Context, check *wire.ConnectorActionCheck) (wire.ConnectorToolLevel, error)
 	// leader is the project's leader machine and generation. The default reads the project's grants.
 	leader func(ctx context.Context, project string) (machine string, generation int64, err error)
+	// self is this machine's ID when a test sets one; the default is its membership.
+	self string
+	// slackAPI is Slack's Web API for the leader's Slack reads; a fake's in tests.
+	slackAPI string
 	// send carries a sealed read when the caller gives none. The default is the control plane's relay.
 	send func(context.Context, *wire.UserConnectorCall, *wire.ConnectorActionCheck) (wire.UserConnectorReply, error)
 }
@@ -134,7 +138,7 @@ func (d *Daemon) leaderPlatformRead(ctx context.Context, call *wire.UserConnecto
 	if level, err := levelOf(ctx, &args.Check); err != nil || level != wire.ConnectorToolLevelAllow {
 		return refuse(wire.UserConnectorRefusalReasonNotAllowed, "The project does not allow this read.")
 	}
-	read := d.platformReads.reader(call.Connector)
+	read := d.platformReaderFor(call.Scope.ProjectId, call.Connector)
 	if read == nil {
 		return refuse(wire.UserConnectorRefusalReasonNoCredential, "no credential on the leader: this machine cannot read "+call.Connector+".")
 	}
@@ -144,7 +148,7 @@ func (d *Daemon) leaderPlatformRead(ctx context.Context, call *wire.UserConnecto
 	}
 	work, cancel := context.WithTimeout(ctx, userCallTimeout)
 	defer cancel()
-	result, err := read(work, body.Tool, args.Arguments)
+	result, err := read(withPlatformScope(work, call.Scope.ProjectId, call.Connector), body.Tool, args.Arguments)
 	if errors.Is(err, ErrNoPlatformCredential) {
 		return refuse(wire.UserConnectorRefusalReasonNoCredential, err.Error())
 	}
@@ -322,13 +326,13 @@ func (d *Daemon) platformReadHere(ctx context.Context, scope wire.ProjectDeliver
 	if level, err := levelOf(ctx, check); err != nil || level != wire.ConnectorToolLevelAllow {
 		return &PlatformReadOutcome{Status: wire.UserConnectorStatusUnavailable, Message: "The project does not allow this read."}, nil //nolint:nilerr // a refusal is an answer
 	}
-	read := d.platformReads.reader(check.Connector)
+	read := d.platformReaderFor(scope.ProjectId, check.Connector)
 	if read == nil {
 		return &PlatformReadOutcome{Status: wire.UserConnectorStatusUnavailable, Message: "no credential on the leader: this machine cannot read " + check.Connector + "."}, nil
 	}
 	work, cancel := context.WithTimeout(ctx, userCallTimeout)
 	defer cancel()
-	result, err := read(work, check.Action.Operation.Name, arguments)
+	result, err := read(withPlatformScope(work, scope.ProjectId, check.Connector), check.Action.Operation.Name, arguments)
 	if err != nil {
 		return &PlatformReadOutcome{Status: wire.UserConnectorStatusUnavailable, Message: err.Error()}, nil //nolint:nilerr // a failed read is an answer: nothing changed
 	}

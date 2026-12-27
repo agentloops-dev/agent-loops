@@ -43,7 +43,7 @@ extension SettingsPane {
         case .providers: ["DigitalOcean", "Docker", "Codespaces", "cloud"]
         case .warmPools: ["ready", "spare", "pool"]
         case .runtimes: ["Claude", "Codex", "models"]
-        case .spending: ["money", "limit", "budget"]
+        case .spending: ["money", "cost", "tokens"]
         case .account: ["name", "sign out"]
         case .secrets: ["keys", "tokens", "passwords"]
         case .accounts: ["outside accounts", "services"]

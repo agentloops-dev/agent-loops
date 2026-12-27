@@ -92,9 +92,6 @@ type AccountProfile struct {
 	// The command that signs it in, in a terminal on the host, for a runtime the app cannot sign in itself (Claude). Absent for one that signs in with runtimes/authenticate.
 	SignInCommand *string `json:"signInCommand,omitzero"`
 
-	// Who gave the account (#999): absent or person for one the person added, organisation for an org route, which the person cannot remove.
-	Source *string `json:"source,omitzero"`
-
 	// The runtime's default account for new sessions (Reaches the Model By, #999). When no account says so, the runtime's own sign-in is the default.
 	IsDefault *bool `json:"isDefault,omitzero"`
 
@@ -102,13 +99,9 @@ type AccountProfile struct {
 	SetBy *PolicySetBy `json:"setBy,omitzero"`
 }
 
-// How an account reaches the model (#840): a sign-in kept in a folder of its own, or (#999) an organisation's route: an org key or a gateway, previously through the retired model relay; legacy route accounts cannot launch.
+// How an account reaches the model (#840): a sign-in kept in a folder of its own.
 type AccountReach struct {
 	SignIn *AccountReachSignIn `json:"signIn,omitzero"`
-
-	OrgKey *AccountReachOrgKey `json:"orgKey,omitzero"`
-
-	Gateway *AccountReachGateway `json:"gateway,omitzero"`
 }
 
 type AccountReachSignIn struct {
@@ -116,26 +109,10 @@ type AccountReachSignIn struct {
 	Folder string `json:"folder"`
 }
 
-type AccountReachOrgKey struct {
-	// The org route's id.
-	Route string `json:"route"`
-}
-
-type AccountReachGateway struct {
-	// The org route's id.
-	Route string `json:"route"`
-
-	Kind OrgRouteKind `json:"kind"`
-}
-
 type AccountRequest struct {
 	RuntimeID string `json:"runtimeID"`
 
 	AccountID string `json:"accountID"`
-}
-
-type Achievements struct {
-	Earned []EarnedAchievement `json:"earned"`
 }
 
 // clients/setActivityToken (#1744): the push token of this device's Live Activity, in hex, for one session it speaks for (#2991: one activity for turns sent from the device in the project in view, so one token for several sessions), for the control plane to update it by APNs while the Remote is not running. startedAt is when the session's turn began. No token takes the session out of it.
@@ -265,11 +242,7 @@ type Agent struct {
 
 	CostToDate map[string]float64 `json:"costToDate,omitzero"`
 
-	CostCeiling *Cost `json:"costCeiling,omitzero"`
-
 	TokensToDate *int64 `json:"tokensToDate,omitzero"`
-
-	TokenCeiling *int64 `json:"tokenCeiling,omitzero"`
 
 	Plans []Plan `json:"plans,omitzero"`
 
@@ -314,9 +287,6 @@ type Agent struct {
 
 	// Historical persona identifier. New starts ignore it.
 	Persona *string `json:"persona,omitzero"`
-
-	// Marks a lane started by Autopilot for project limits.
-	AutopilotLane *bool `json:"autopilotLane,omitzero"`
 
 	RestartPickUps *int64 `json:"restartPickUps,omitzero"`
 
@@ -524,7 +494,7 @@ type AgentMachinesHost struct {
 	// When the control plane last heard its capacity. A figure older than 2 minutes is no figure (Auto's rule).
 	CapacityAt *Date `json:"capacityAt,omitzero"`
 
-	// The machine's platform as it announced it (macOS 15, Linux), so Autopilot (#5900) sends a linux-ok issue to a Linux machine. Absent when it did not say.
+	// The machine's platform as it announced it (macOS 15, Linux), so a linux-ok issue can go to a Linux machine. Absent when it did not say.
 	Platform *string `json:"platform,omitzero"`
 }
 
@@ -998,7 +968,6 @@ const ApprovalKindPlugin ApprovalKind = "plugin"
 const ApprovalKindFile ApprovalKind = "file"
 const ApprovalKindArchive ApprovalKind = "archive"
 const ApprovalKindWorkflowFailed ApprovalKind = "workflowFailed"
-const ApprovalKindDeploy ApprovalKind = "deploy"
 
 type ApprovalReadRequest struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
@@ -1872,144 +1841,6 @@ type AutoSkip struct {
 	Reason string `json:"reason"`
 }
 
-// An epic's spend against its kept estimate, in one currency (#8278). Autopilot pauses the epic at pauseAt times its estimate, and resumes it below that.
-type AutopilotBudget struct {
-	// USD when the estimate has dollars.
-	Currency string `json:"currency"`
-
-	// What the epic and its children cost so far.
-	Spent float64 `json:"spent"`
-
-	// The kept estimate.
-	Estimate float64 `json:"estimate"`
-
-	// The agents' time at work so far.
-	SpentSeconds *float64 `json:"spentSeconds,omitzero"`
-
-	// The kept estimate's time at work.
-	EstimateSeconds *float64 `json:"estimateSeconds,omitzero"`
-
-	// The multiple of the estimate that Autopilot pauses the epic at (2).
-	PauseAt float64 `json:"pauseAt"`
-}
-
-// What Autopilot starts in a folder (#8977). Off starts nothing. A priority starts ready work at that priority or higher, using the effective forge/next priority. Absent is off. The daemon reads legacy on as lowest.
-type AutopilotMode string
-
-const AutopilotModeOff AutopilotMode = "off"
-const AutopilotModeUrgent AutopilotMode = "urgent"
-const AutopilotModeHigh AutopilotMode = "high"
-const AutopilotModeMedium AutopilotMode = "medium"
-const AutopilotModeNone AutopilotMode = "none"
-const AutopilotModeLow AutopilotMode = "low"
-const AutopilotModeLowest AutopilotMode = "lowest"
-
-type AutopilotRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Folder URL `json:"folder"`
-}
-
-type AutopilotResumeRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Folder URL `json:"folder"`
-
-	// The paused issue or epic, as autopilot/status names it.
-	Ref string `json:"ref"`
-}
-
-// What the folder and the machine allow Autopilot now (#8278), as its run looks at them.
-type AutopilotRoom struct {
-	// Sessions started by sessions or by Autopilot that run now, with the ones still starting.
-	Working int64 `json:"working"`
-
-	// Legacy working limit for older clients.
-	MostWorking int64 `json:"mostWorking"`
-
-	// Project session places in use; absent when the count could not be read.
-	Total *int64 `json:"total,omitzero"`
-
-	// Project limit on sessions not archived; absent when the count could not be read.
-	MostTotal *int64 `json:"mostTotal,omitzero"`
-
-	// The running sessions that use the places, the oldest first.
-	Places []UUID `json:"places"`
-
-	// The repo's open pull requests that are not drafts; absent when the forge could not be read.
-	OpenPRs *int64 `json:"openPRs,omitzero"`
-
-	// The open-PR limit: the folder's most sessions not archived.
-	MostOpenPRs int64 `json:"mostOpenPRs"`
-
-	Capacity CapacityLevel `json:"capacity"`
-}
-
-type AutopilotRow struct {
-	// The issue, as the forge names it (#123), or main for the folder's main-red pause.
-	Ref string `json:"ref"`
-
-	Kind AutopilotRowKind `json:"kind"`
-
-	State AutopilotRowState `json:"state"`
-
-	// Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `on hold`, `main red`, `no priority`, `mode <minimum priority>`, `one lane a run`, `start failed: …`; for main, how long it has been red. Empty when it started.
-	Reason string `json:"reason"`
-
-	// The session Autopilot started for it; absent until it started one. For main, the open Fix main session (#8278).
-	Session *UUID `json:"session,omitzero"`
-
-	Since Date `json:"since"`
-
-	// Unused since #10152 (no epics); older daemons set it for an epic paused over budget (#8278).
-	Budget *AutopilotBudget `json:"budget,omitzero"`
-
-	// For main red: the newest failed run of main on the forge (#8278).
-	URL *string `json:"url,omitzero"`
-}
-
-// A lane is for an issue, and the main pause. Since #10152 Autopilot starts no lead: lead is only in rows of older daemons.
-type AutopilotRowKind string
-
-const AutopilotRowKindLead AutopilotRowKind = "lead"
-const AutopilotRowKindLane AutopilotRowKind = "lane"
-
-type AutopilotRowState string
-
-const AutopilotRowStateStarted AutopilotRowState = "started"
-const AutopilotRowStateWaiting AutopilotRowState = "waiting"
-const AutopilotRowStatePaused AutopilotRowState = "paused"
-
-type AutopilotSetRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Folder URL `json:"folder"`
-
-	Mode AutopilotMode `json:"mode"`
-
-	// The label filter (#10152), any one of them; empty means every issue. Absent keeps the folder's current list.
-	Labels []string `json:"labels,omitzero"`
-}
-
-type AutopilotStatus struct {
-	Mode AutopilotMode `json:"mode"`
-
-	// When Autopilot last looked at the folder's work; absent when it never has.
-	LastRunAt *Date `json:"lastRunAt,omitzero"`
-
-	// The newest 100 rows, the newest first.
-	Rows []AutopilotRow `json:"rows"`
-
-	// What the folder and the machine allow now (#8278): places working, open PRs and capacity. Absent when Autopilot is off.
-	Room *AutopilotRoom `json:"room,omitzero"`
-
-	// The folder's label filter (#10152), any one of them; absent or empty means every issue.
-	Labels []string `json:"labels,omitzero"`
-}
-
 type BackgroundItem struct {
 	ID string `json:"id"`
 
@@ -2508,208 +2339,6 @@ type BrowserWatchRequest struct {
 
 	// The session whose tab the client shows (#3916): the newest tab its agent opened. Without it, the machine's newest tab.
 	Agent *UUID `json:"agent,omitzero"`
-}
-
-// A budget (#5522, spec #5519): an amount a day or a calendar month (UTC) for the organisation, a project or a cost centre, in one currency. Warn only draws it on Spend at warnAt percent; Stop also makes machines refuse new turns of what it covers until the period ends. A turn already running finishes. Set by an admin in Console ▸ Report Policy.
-type Budget struct {
-	// The control plane's id: scope, of and period, such as project:p1:month. One budget for each.
-	ID string `json:"id"`
-
-	Scope BudgetScope `json:"scope"`
-
-	// The project's or cost centre's id; empty for the organisation.
-	Of *string `json:"of,omitzero"`
-
-	Amount float64 `json:"amount"`
-
-	// ISO 4217; USD. Spend in other currencies is not counted.
-	Currency string `json:"currency"`
-
-	Period BudgetPeriod `json:"period"`
-
-	Mode BudgetMode `json:"mode"`
-
-	// The percentages at which Spend warns: 80 and 100 when absent.
-	WarnAt []int64 `json:"warnAt,omitzero"`
-
-	// The person who answers Ask for More for it (#5528); a cost centre's holders when absent, else the admins.
-	Holder *string `json:"holder,omitzero"`
-}
-
-// Warn only (the default) or Stop (#5522).
-type BudgetMode string
-
-const BudgetModeWarn BudgetMode = "warn"
-const BudgetModeStop BudgetMode = "stop"
-
-// A budget at a warning or reached (#5523), sent with machine/user to the machines of the people who work on what it covers, and kept in cost/state for the clients: the machine posts it once as a notice, the prompt bar says it when it stops a turn, and New Session says it for the chosen project.
-type BudgetNotice struct {
-	// The budget's id.
-	Budget string `json:"budget"`
-
-	State BudgetState `json:"state"`
-
-	// How much of the budget is used, in whole percent, at most 999.
-	Percent int64 `json:"percent"`
-
-	// The notice, for the person: the budget, the percent used, its amount and currency, when it starts again, and its holder.
-	Words string `json:"words"`
-
-	// The short line New Session shows: the percent used, the amount and when it starts again.
-	Line string `json:"line"`
-
-	// When the period ends and the count starts again.
-	Until Date `json:"until"`
-
-	// A Stop budget that is reached: no new turn of what it covers starts until then.
-	Stopped *bool `json:"stopped,omitzero"`
-
-	// The name of the person who holds the budget, when it has one.
-	Holder *string `json:"holder,omitzero"`
-
-	// Every turn: the organisation's budget.
-	All *bool `json:"all,omitzero"`
-
-	// The projects it covers that this person works on, by id.
-	Projects []string `json:"projects,omitzero"`
-
-	// The turns in a folder of no project.
-	NoProject *bool `json:"noProject,omitzero"`
-}
-
-// A UTC day or a UTC calendar month.
-type BudgetPeriod string
-
-const BudgetPeriodDay BudgetPeriod = "day"
-const BudgetPeriodMonth BudgetPeriod = "month"
-
-// A budget raised for one person for one UTC day (#998, FR-019), kept in the policy and swept the day after.
-type BudgetRaise struct {
-	User string `json:"user"`
-
-	// The UTC day, YYYY-MM-DD.
-	Day string `json:"day"`
-
-	Daily *float64 `json:"daily,omitzero"`
-
-	DailyTokens *int64 `json:"dailyTokens,omitzero"`
-
-	By AuditActor `json:"by"`
-
-	// The request in Console ▸ Requests it answers.
-	Request *string `json:"request,omitzero"`
-}
-
-// A person's Ask for More (#3262, spec 998 FR-019): at their organisation's budget, they ask an admin to raise it for today (UTC). One a person a day; it goes the day after. With budget (#5528), it asks a Budget's holder for amount more in the budget's period; one a person a budget a day, kept until the period ends, and a raised one counts in the budget (the BudgetChange of spec #5519).
-type BudgetRequest struct {
-	ID string `json:"id"`
-
-	User string `json:"user"`
-
-	UserName string `json:"userName"`
-
-	// The UTC day it asks for, YYYY-MM-DD; with budget, the day it was asked.
-	Day string `json:"day"`
-
-	At Date `json:"at"`
-
-	Why *string `json:"why,omitzero"`
-
-	State BudgetRequestState `json:"state"`
-
-	// The budget a day in dollars the admin raised it to.
-	Daily *float64 `json:"daily,omitzero"`
-
-	// The tokens a day the admin raised it to.
-	DailyTokens *int64 `json:"dailyTokens,omitzero"`
-
-	DecidedBy *string `json:"decidedBy,omitzero"`
-
-	DecidedAt *Date `json:"decidedAt,omitzero"`
-
-	// The Budget's id it asks more of (#5528); absent for the person's budget a day.
-	Budget *string `json:"budget,omitzero"`
-
-	// What the budget is of: a project's, a cost centre's or the organisation's name.
-	BudgetName *string `json:"budgetName,omitzero"`
-
-	// The budget's currency, ISO 4217.
-	Currency *string `json:"currency,omitzero"`
-
-	// How much more the person asked for.
-	Amount *float64 `json:"amount,omitzero"`
-
-	// How much more the holder approved for the period, once raised.
-	Granted *float64 `json:"granted,omitzero"`
-
-	// When the budget's period ends: an approved amount counts until then.
-	Until *Date `json:"until,omitzero"`
-}
-
-// policy/requests (#3262): to an admin, today's Ask for More requests waiting; to anyone, their own of today.
-type BudgetRequestList struct {
-	Requests []BudgetRequest `json:"requests"`
-}
-
-type BudgetRequestState string
-
-const BudgetRequestStateWaiting BudgetRequestState = "waiting"
-const BudgetRequestStateRaised BudgetRequestState = "raised"
-const BudgetRequestStateRefused BudgetRequestState = "refused"
-
-// What a budget counts: the organisation, a project, or the shares that resolve to a cost centre.
-type BudgetScope string
-
-const BudgetScopeOrg BudgetScope = "org"
-const BudgetScopeProject BudgetScope = "project"
-const BudgetScopeCentre BudgetScope = "centre"
-
-// under: below the first warnAt; warning: at a warnAt below 100; reached: at 100% or more.
-type BudgetState string
-
-const BudgetStateUnder BudgetState = "under"
-const BudgetStateWarning BudgetState = "warning"
-const BudgetStateReached BudgetState = "reached"
-
-// A budget and what its scope spent in the period so far, in its currency (#5522).
-type BudgetStatus struct {
-	Budget Budget `json:"budget"`
-
-	// What it is a budget of: the organisation's, a project's or a cost centre's name.
-	Name string `json:"name"`
-
-	Spent float64 `json:"spent"`
-
-	State BudgetState `json:"state"`
-
-	// When the period ends and the count starts again.
-	Until Date `json:"until"`
-
-	// A Stop budget that is reached: machines refuse new turns of what it covers until then.
-	Stopped bool `json:"stopped"`
-
-	// How much more its holders approved for this period by Ask for More (#5528), counted on top of the budget's amount.
-	Raised *float64 `json:"raised,omitzero"`
-}
-
-// A Stop budget that is reached (#5522), sent with machine/user: until when this machine starts no new turn of what it covers. A turn already running finishes.
-type BudgetStop struct {
-	// The budget's id.
-	Budget string `json:"budget"`
-
-	// Why a turn is refused, for the person: the budget, its amount and when it starts again.
-	Words string `json:"words"`
-
-	Until Date `json:"until"`
-
-	// Every turn: the organisation's budget.
-	All *bool `json:"all,omitzero"`
-
-	// The turns in a folder of one of these projects.
-	Projects []string `json:"projects,omitzero"`
-
-	// The turns in a folder of no project.
-	NoProject *bool `json:"noProject,omitzero"`
 }
 
 type BuildOutputRemoved struct {
@@ -3287,8 +2916,6 @@ type CatchUpSnapshot struct {
 
 	StoreNotes *StoreNotes `json:"storeNotes,omitzero"`
 
-	Achievements *Achievements `json:"achievements,omitzero"`
-
 	Workflows []WorkflowSummary `json:"workflows,omitzero"`
 
 	Pins []FolderPins `json:"pins,omitzero"`
@@ -3613,7 +3240,7 @@ func (v *ClientKind) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// clients/startPairing: `browser` for the web remote's code (071); a grant an older window sends is not read.
+// clients/startPairing: a code for a window or a phone. `browser` is refused: no page pairs a browser since #10670. A grant an older window sends is not read.
 type ClientPairingRequest struct {
 	Kind *string `json:"kind,omitzero"`
 
@@ -4053,34 +3680,6 @@ type Connection struct {
 	Newest *ConnectorProof `json:"newest,omitzero"`
 }
 
-// The person's agents' bot on this machine (#3858). Never its key.
-type ConnectionBot struct {
-	Made bool `json:"made"`
-
-	// The bot's GitHub name: <slug>[bot].
-	Name *string `json:"name,omitzero"`
-
-	Slug *string `json:"slug,omitzero"`
-
-	// The account the App is on.
-	Owner *string `json:"owner,omitzero"`
-
-	// Where the person installs the App on repositories.
-	InstallURL *string `json:"installURL,omitzero"`
-
-	// The App's page on GitHub, where the person deletes it.
-	AppURL *string `json:"appURL,omitzero"`
-
-	// Absent when GitHub could not be asked.
-	Installations []ConnectionBotInstallation `json:"installations,omitzero"`
-
-	// The person's machines in their lock and whether each holds the bot's key, as this machine knows (#3950). Absent with no lock: then the key is on this machine only.
-	KeyOn []ConnectionBotMachine `json:"keyOn,omitzero"`
-
-	// What failed, in words.
-	Message *string `json:"message,omitzero"`
-}
-
 // What the hand-back page gave the client after GitHub made the App: the code and the state, or GitHub's error. The host checks the state and turns the code into the App's key at once; the key stays on this machine.
 type ConnectionBotCompleteRequest struct {
 	State string `json:"state"`
@@ -4088,43 +3687,6 @@ type ConnectionBotCompleteRequest struct {
 	Code *string `json:"code,omitzero"`
 
 	Error *string `json:"error,omitzero"`
-}
-
-// The bot's key, sealed by one of the person's machines to another (#3950): HPKE to the receiving machine's sealing key from the person's lock, under com.alexecollins.agents.githubbot.v1, with the associated data githubbot.v1|<person>|m:<machine>|<appId>|<version>. Delivered as connections/bot/take, signed by the giving machine. No client and not the control plane can open it.
-type ConnectionBotCopy struct {
-	AppId int64 `json:"appId"`
-
-	// When the bot was made, in Unix milliseconds: a machine keeps the newest bot.
-	Version int64 `json:"version"`
-
-	Sealed SealedEnvelope `json:"sealed"`
-}
-
-// Forget the Bot on one machine, sent to the others (#3950): each deletes its copy of that App's key, and takes no copy of it again.
-type ConnectionBotDrop struct {
-	AppId int64 `json:"appId"`
-}
-
-// An account the bot is installed on.
-type ConnectionBotInstallation struct {
-	Account string `json:"account"`
-
-	// True when it reaches every repository of the account, false for the ones chosen.
-	All bool `json:"all"`
-
-	// Where the installation's repositories are chosen on GitHub.
-	SettingsURL *string `json:"settingsURL,omitzero"`
-}
-
-// One of the person's machines, and whether it holds the bot's key (#3950).
-type ConnectionBotMachine struct {
-	Name string `json:"name"`
-
-	// The machine that answered.
-	Here *bool `json:"here,omitzero"`
-
-	// False while it waits: it gets the key when it and a machine with the key are both online.
-	Has bool `json:"has"`
 }
 
 // What the client posts to GitHub (#3858): an HTML form to action, method POST, with one field, manifest. GitHub sends the code and the state to the hand-back page.
@@ -4138,15 +3700,6 @@ type ConnectionBotStart struct {
 	State string `json:"state"`
 
 	ExpiresAt Date `json:"expiresAt"`
-}
-
-// Make the person's agents' bot (#3858): the host makes the GitHub App manifest for its GitHub connection's account.
-type ConnectionBotStartRequest struct {
-	// The web page's origin, as connections/sign-in takes it; left out on the Mac.
-	Origin *string `json:"origin,omitzero"`
-
-	// True when an organisation must install the bot: GitHub lets only the owning account install a private App (spec 3856 §4).
-	Public *bool `json:"public,omitzero"`
 }
 
 type ConnectionDisconnectAnswer struct {
@@ -4762,7 +4315,7 @@ type ContinueWhenBack struct {
 	ResetKnown bool `json:"resetKnown"`
 }
 
-// The peer's answer: {"auth":…} (ControlAuth.Auth). `kind` is mac, iphone, ipad, browser, host, copy or page.
+// The peer's answer: {"auth":…} (ControlAuth.Auth). `kind` is mac, iphone, ipad, browser, host or copy.
 type ControlAuth struct {
 	ID string `json:"id"`
 
@@ -4776,9 +4329,6 @@ type ControlAuth struct {
 
 	// The capabilities this client has (#1748). None from a client older than #1748, or from a host, which says its own in machine/hello.
 	Capabilities []string `json:"capabilities,omitzero"`
-
-	// With a `w:<host>` identity (#1480): the port of that host's loopback listener. The socket then carries a page from the loopback origin on port <page>, whose own exchange follows the ok, bound to that origin.
-	Page *int64 `json:"page,omitzero"`
 
 	// For an `s:<client>` identity, the signing-in client's X9.63 key. For a `j:<setup>-0` identity, the guest key to register for a pending join. The pending guest also proves its first-boot credential.
 	PublicKey Data `json:"publicKey,omitzero"`
@@ -5179,16 +4729,8 @@ type ControlStatus struct {
 
 	You *UUID `json:"you,omitzero"`
 
-	Web *WebRemoteStatus `json:"web,omitzero"`
-
 	// Whatever runs this control plane starts it again after control/restart (#4252): Agents Host's launch agent on a Mac. Absent where nothing would.
 	Restartable *bool `json:"restartable,omitzero"`
-
-	// Where a browser anywhere opens the page, on the control plane's own domain (#1459): its https address, when it serves the page there.
-	PublicWeb *string `json:"publicWeb,omitzero"`
-
-	// The origin of the sandbox proxy that draws MCP Apps views on the page at publicWeb (#1484): a second name in front of the same control plane. None when it draws no views there.
-	PublicViews *string `json:"publicViews,omitzero"`
 
 	ThisMacHost *MachineJoinStatus `json:"thisMacHost,omitzero"`
 
@@ -5212,62 +4754,7 @@ type Cost struct {
 	Currency string `json:"currency"`
 }
 
-// A cost centre (#5520, spec #5519): finance's place for spend, named by an admin. holders are the people (person ids) who see the shares that resolve to it in the organisation's lens; showPeople lets them see the people's names too.
-type CostCentre struct {
-	// The control plane's id: letters, digits, '-' and '_', at most 64.
-	ID string `json:"id"`
-
-	Name string `json:"name"`
-
-	// Finance's own id for the centre, such as P-1042.
-	Code *string `json:"code,omitzero"`
-
-	Holders []string `json:"holders"`
-
-	ShowPeople bool `json:"showPeople"`
-}
-
-// What a cost centre rule matches on a share. A share takes the first that a rule matches: feature, then project, then person.
-type CostCentreMatch string
-
-const CostCentreMatchFeature CostCentreMatch = "feature"
-const CostCentreMatchProject CostCentreMatch = "project"
-const CostCentreMatchPerson CostCentreMatch = "person"
-
-// From the UTC day from on, the shares whose feature, project or person is value go to centre (#5520). Rules apply when spend is read: a share takes the rule of its own day, so a later rule does not move past spend. An empty centre ends an earlier rule.
-type CostCentreRule struct {
-	// A UTC day, 2006-01-02.
-	From string `json:"from"`
-
-	Match CostCentreMatch `json:"match"`
-
-	// The feature label, the project id or the person id.
-	Value string `json:"value"`
-
-	// A cost centre's id, or empty for no cost centre.
-	Centre string `json:"centre"`
-}
-
-// reports/costCentres and reports/setCostCentres (#5520): the organisation's cost centres and their dated rules, set as a whole by an admin. At most 200 centres and 2,000 rules.
-type CostCentres struct {
-	Centres []CostCentre `json:"centres"`
-
-	Rules []CostCentreRule `json:"rules"`
-}
-
-type CostLimits struct {
-	PerAgent *Cost `json:"perAgent,omitzero"`
-
-	Daily *Cost `json:"daily,omitzero"`
-
-	PerAgentTokens *int64 `json:"perAgentTokens,omitzero"`
-
-	DailyTokens *int64 `json:"dailyTokens,omitzero"`
-}
-
 type CostState struct {
-	Limits CostLimits `json:"limits"`
-
 	Today map[string]float64 `json:"today"`
 
 	Day string `json:"day"`
@@ -5275,15 +4762,6 @@ type CostState struct {
 	Note *string `json:"note,omitzero"`
 
 	TokensToday int64 `json:"tokensToday"`
-
-	// The organisation's budgets for this person today, in US dollars and tokens, with any raise (#998, FR-016). Each limit in force is the lower of this and limits.
-	Organisation *CostLimits `json:"organisation,omitzero"`
-
-	// Set when the organisation's budgets cap this person's own limits, or this person is at a budget today (#998).
-	SetBy *PolicySetBy `json:"setBy,omitzero"`
-
-	// The budgets at a warning or reached that cover this person's work, as the control plane last said (#5523).
-	Budgets []BudgetNotice `json:"budgets,omitzero"`
 }
 
 // The landings in one hour or one day for cycle time (#6648): their samples, and how many merged PRs in it had no recorded start and so cannot be drawn.
@@ -5377,349 +4855,6 @@ type DeleteSessionRequest struct {
 	SessionID string `json:"sessionID"`
 
 	Confirmed *bool `json:"confirmed,omitzero"`
-}
-
-// One org route as a machine gets it (#999, FR-005, #3397): the route without its groups, fingerprint and stamps, and each secret as an admin's client sealed it to this machine (OrgRouteSealed's envelope). A cloud credential comes as it is, and the machine makes its own token. waiting: the machine may use the route but has no copy yet, and sealed is empty.
-type DeliveredRoute struct {
-	ID string `json:"id"`
-
-	Name string `json:"name"`
-
-	Kind OrgRouteKind `json:"kind"`
-
-	Vendor *OrgRouteVendor `json:"vendor,omitzero"`
-
-	Runtimes []string `json:"runtimes"`
-
-	Settings *OrgRouteSettings `json:"settings,omitzero"`
-
-	Models map[string]string `json:"models,omitzero"`
-
-	DefaultFor []string `json:"defaultFor"`
-
-	SecretFields []string `json:"secretFields"`
-
-	Version int64 `json:"version"`
-
-	// Each secret value, by field.
-	Sealed map[string]SealedEnvelope `json:"sealed"`
-
-	SealVersion int64 `json:"sealVersion"`
-
-	Waiting *bool `json:"waiting,omitzero"`
-}
-
-// One try to put a version into a target (#5262, spec 5239): GitHub's Deployment, GitLab's deployment, Argo CD's sync, Kargo's Promotion, Octopus's Deployment. system and id are the system that said it and its id there, as a re-run of the same job is the same deploy; ref is its lineage ref, <system>:deploy:<topic>#<id>, when the source makes one. state is the model's, rawState the system's own word (GitHub's in_progress, Kargo's Errored). started and finished are when it went running and when it ended. rollback is set when the system says it is one (GitOps Promoter's RestoreActiveCommit, helm rollback); otherwise a rollback is computed. share is the per cent of the target's traffic the version takes when it is less than 100 (a canary, a Cloud Run split). observed is true for a deploy made from a change in what the target reports it runs, not from a system's record.
-type Deploy struct {
-	System string `json:"system"`
-
-	ID string `json:"id"`
-
-	Ref *string `json:"ref,omitzero"`
-
-	Target DeployTarget `json:"target"`
-
-	Version DeployVersion `json:"version"`
-
-	State DeployState `json:"state"`
-
-	RawState string `json:"rawState"`
-
-	Started *Date `json:"started,omitzero"`
-
-	Finished *Date `json:"finished,omitzero"`
-
-	Rollback *bool `json:"rollback,omitzero"`
-
-	Share *float64 `json:"share,omitzero"`
-
-	Observed *bool `json:"observed,omitzero"`
-
-	URL *string `json:"url,omitzero"`
-
-	Checks []DeployCheck `json:"checks,omitzero"`
-}
-
-// One immutable thing that a build made or a deploy uses (#5262): a commit, an image digest, a Helm chart version, a package version, a mobile build, a hydrated commit. kind is an open string (commit, image, chart, package, build, hydrated-commit…); id is its digest or version in system (github, oci, testflight…); ref is its lineage ref, <system>:artifact:<topic>#<id>, when the source makes one. An agents:artifact ref points to a manifest digest in the artifact store. Other systems keep their external refs. builtFrom are the refs of the changes it was built from (a commit's, a PR's); with none, the commit itself is the change.
-type DeployArtifact struct {
-	Kind string `json:"kind"`
-
-	System string `json:"system"`
-
-	ID string `json:"id"`
-
-	Ref *string `json:"ref,omitzero"`
-
-	Name *string `json:"name,omitzero"`
-
-	BuiltFrom []string `json:"builtFrom,omitzero"`
-}
-
-type DeployArtifactPins struct {
-	Pins map[string]DeployArtifact `json:"pins"`
-}
-
-type DeployArtifactPinsAsk struct {
-	Refs []string `json:"refs"`
-}
-
-// A condition with a state on a deploy or a target (#5262): an approval, a test, a health status, a soak time, a window, an App Review. kind is an open string (approval, test, health, soak, window, review…). when is before (it can hold the deploy) or after (it says how what runs there is). state is the model's, rawState the system's own word. Checks are details and events, not lineage nodes.
-type DeployCheck struct {
-	Kind string `json:"kind"`
-
-	System string `json:"system"`
-
-	ID *string `json:"id,omitzero"`
-
-	Name *string `json:"name,omitzero"`
-
-	When DeployCheckWhen `json:"when"`
-
-	State DeployState `json:"state"`
-
-	RawState string `json:"rawState"`
-
-	URL *string `json:"url,omitzero"`
-}
-
-// check.changed's details (#5262): the check, and what it is on: the deploy's ref when it is a deploy's check, and the target either way. component, environment and tier are the target's, flat, so a wait or a trigger can narrow by them.
-type DeployCheckEvent struct {
-	Check DeployCheck `json:"check"`
-
-	Deploy *string `json:"deploy,omitzero"`
-
-	Target DeployTarget `json:"target"`
-
-	Component string `json:"component"`
-
-	Environment string `json:"environment"`
-
-	Tier EnvironmentTier `json:"tier"`
-}
-
-// Whether a check is before a deploy (it can hold it) or after it (on what runs there).
-type DeployCheckWhen string
-
-const DeployCheckWhenBefore DeployCheckWhen = "before"
-const DeployCheckWhenAfter DeployCheckWhen = "after"
-
-// What runs and has versions (#5262): a service, an app, a site. kind is an open string (service, app, site…); id is its id in system; with none, it is the repo. repo is the forge repo it is built from, owner/name, when there is one.
-type DeployComponent struct {
-	Kind *string `json:"kind,omitzero"`
-
-	System string `json:"system"`
-
-	ID string `json:"id"`
-
-	Name *string `json:"name,omitzero"`
-
-	Repo *string `json:"repo,omitzero"`
-}
-
-// One environment a deploy is part-of, in a DeployDeliveryFact (#5496): its name, its lineage ref and its tier.
-type DeployDeliveryEnvironment struct {
-	Name string `json:"name"`
-
-	Ref string `json:"ref"`
-
-	Tier EnvironmentTier `json:"tier"`
-}
-
-// One deploy a machine keeps (lineage-deploys.json, #5241), as deploys/delivery's figures need it (#5496): its lineage ref, its component (owner/name), its state, when it ended (its finish, else its start), whether a succeeded one is a rollback, the merge times of the PRs it brings (when the forge said them), the times health signals were seen in it, and its environments. Only refs, names, states and times (principle 7).
-type DeployDeliveryFact struct {
-	Ref string `json:"ref"`
-
-	Component string `json:"component"`
-
-	State DeployState `json:"state"`
-
-	At Date `json:"at"`
-
-	Rollback *bool `json:"rollback,omitzero"`
-
-	Merges []Date `json:"merges,omitzero"`
-
-	Health []Date `json:"health,omitzero"`
-
-	// Pinned stored artifact versions used by this deploy.
-	ArtifactRefs []string `json:"artifactRefs,omitzero"`
-
-	Environments []DeployDeliveryEnvironment `json:"environments"`
-}
-
-// One target's DORA figures in deploys/delivery (#5245, spec 5239-deploy-model): a component (the repo, by default) in one environment, from the deploys this machine keeps. ended is the deploys that succeeded or failed in the range (a cancelled one is neither), failed those that failed, rollbacks the succeeded ones that put an older release back. deploymentFrequency is the succeeded deploys a week; leadTime is a PR's merge to the first succeeded deploy that brings it, the median and p90; changeFailureRate is the failed deploys and rollbacks over the ended ones, 0 to 1; recoveryTime is a failed deploy's end, or a health signal seen in a deploy, to the next succeeded deploy, the median. Each has a series of its weeks and DORA 2024's band, as Planning's Delivery row has them.
-type DeployDeliveryTarget struct {
-	// The component's id: owner/name for a repo.
-	Component string `json:"component"`
-
-	// The environment's name: github-releases, app-store.
-	Environment string `json:"environment"`
-
-	// The environment's lineage ref, github:environment:<owner>/<repo>#<name>.
-	EnvironmentRef string `json:"environmentRef"`
-
-	Tier EnvironmentTier `json:"tier"`
-
-	Ended int64 `json:"ended"`
-
-	Failed int64 `json:"failed"`
-
-	Rollbacks int64 `json:"rollbacks"`
-
-	DeploymentFrequency LineageDeliveryFigure `json:"deploymentFrequency"`
-
-	LeadTime LineageDeliveryFigure `json:"leadTime"`
-
-	ChangeFailureRate LineageDeliveryFigure `json:"changeFailureRate"`
-
-	RecoveryTime LineageDeliveryFigure `json:"recoveryTime"`
-}
-
-// A place where components run (#5262), shared by many components and repos: GitHub's and GitLab's environments, Argo CD's destination, Kargo's Stage's place, TestFlight. name is its name in system; tier is GitLab's five, other when a system does not say. ephemeral is true for a preview for each PR (Vercel's previews, GitLab's review apps).
-type DeployEnvironment struct {
-	System string `json:"system"`
-
-	Name string `json:"name"`
-
-	Tier EnvironmentTier `json:"tier"`
-
-	Ephemeral *bool `json:"ephemeral,omitzero"`
-
-	URL *string `json:"url,omitzero"`
-}
-
-// deploy.started, deploy.succeeded and deploy.failed's details (#5262), and deploy.waiting's beside its own: the deploy, and its target's component, environment and tier, flat, so a wait or a trigger can narrow by them (tier: production). outcome is deploy.failed's: failed or cancelled.
-type DeployEvent struct {
-	Deploy Deploy `json:"deploy"`
-
-	Component string `json:"component"`
-
-	Environment string `json:"environment"`
-
-	Tier EnvironmentTier `json:"tier"`
-
-	Outcome *DeployOutcome `json:"outcome,omitzero"`
-}
-
-// A deploy as deploys/targets says it on its target (#5270): the deploy; release is the lineage ref of its release when a v* tag names its version, for the release's page. A live one has since (the first deploy of its newest unbroken run there) and share (its per cent of the traffic, 100 with no split).
-type DeployOnTarget struct {
-	Deploy Deploy `json:"deploy"`
-
-	Release *string `json:"release,omitzero"`
-
-	Since *Date `json:"since,omitzero"`
-
-	Share *float64 `json:"share,omitzero"`
-}
-
-// How a deploy that did not succeed ended, as deploy.failed says it.
-type DeployOutcome string
-
-const DeployOutcomeFailed DeployOutcome = "failed"
-const DeployOutcomeCancelled DeployOutcome = "cancelled"
-
-// deploys/rerun (#8766, Try Again on a failed deploy): ref is the deploy's lineage ref, as deploys/targets gave it in failed.deploy.ref. The host runs the deploy's job again where its system can (GitHub Actions: the run's failed jobs).
-type DeployRerunRequest struct {
-	Ref string `json:"ref"`
-}
-
-// A deploy's or a check's state (#5262). Every system's states map to these five, and its own word is kept beside it as rawState: GitHub's queued and in_progress are running, success is succeeded, failure and error are failed. A deploy that a newer one replaced, or a rollback, is computed, not a state.
-type DeployState string
-
-const DeployStateWaiting DeployState = "waiting"
-const DeployStateRunning DeployState = "running"
-const DeployStateSucceeded DeployState = "succeeded"
-const DeployStateFailed DeployState = "failed"
-const DeployStateCancelled DeployState = "cancelled"
-
-// One component in one environment (#5262), where a version runs: Argo CD's Application, Kargo's Stage, a Cloud Run service in a region. labels tell instances apart (region, cluster, namespace, tenant, machine); with none, it is component × environment. system and id are set when the system has a target of its own; ref is its lineage ref, <system>:target:<topic>#<component>@<environment>.
-type DeployTarget struct {
-	Component DeployComponent `json:"component"`
-
-	Environment DeployEnvironment `json:"environment"`
-
-	Labels map[string]string `json:"labels,omitzero"`
-
-	System *string `json:"system,omitzero"`
-
-	ID *string `json:"id,omitzero"`
-
-	Ref *string `json:"ref,omitzero"`
-}
-
-// One target in deploys/targets (#5270): its component, its environment (the environment node's name, with its tier) and its labels; live are the versions that run there now, the most traffic first; next are the deploys that wait or run to go there, oldest first (#5246).
-type DeployTargetNow struct {
-	Target DeployTarget `json:"target"`
-
-	Live []DeployOnTarget `json:"live"`
-
-	Next []DeployOnTarget `json:"next"`
-
-	// The target's newest deploy when it failed and began after the newest live one began (#8766): the page draws it as a failed card, with Open Job and Try Again. Absent when no failed deploy is newer than what is live.
-	Failed *DeployOnTarget `json:"failed,omitzero"`
-}
-
-// deploys/targets (#5270, Work ▸ Deploys): every target this host keeps deploys of, with its live and next versions, as lineage computes them (#5246). at is when it was read.
-type DeployTargets struct {
-	Targets []DeployTargetNow `json:"targets"`
-
-	At Date `json:"at"`
-}
-
-// deploys/targets (#5270): with project (#8766), only the targets of the components of that project's repos; with folder (#9434), only those of that folder's repo; with neither, every target, as before.
-type DeployTargetsRequest struct {
-	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	// A folder on this machine (#9434): a folder in no project names its window's scope by its path. Only the targets of the components of its repo.
-	Folder *string `json:"folder,omitzero"`
-}
-
-// The set of artifacts that go out together (#5262); one artifact is the simple case. name is set for a Release (v0.18.0), a Kargo alias, an Octopus release; system and id are set when the version is a thing of its own there (Kargo's Freight, Octopus's Release). ref is a Release's ref when it has a name, else its one artifact's.
-type DeployVersion struct {
-	Artifacts []DeployArtifact `json:"artifacts"`
-
-	Name *string `json:"name,omitzero"`
-
-	System *string `json:"system,omitzero"`
-
-	ID *string `json:"id,omitzero"`
-
-	Ref *string `json:"ref,omitzero"`
-}
-
-// deploys/delivery's answer (#5245): the targets with a deploy that ended in [since, at], production first, then by tier and the most deploys. resolving is true while what some deploys bring is still being asked of the forge, so lead time may grow on the next read. deploys is how many deploys this machine keeps, of every target and age, so a page can pick the machine that knows most. From deploys/deliveryAll (#5496), deploys is how many deploys the copies of the machines in the scope keep, each once.
-type DeploysDelivery struct {
-	Since Date `json:"since"`
-
-	At Date `json:"at"`
-
-	WindowDays int64 `json:"windowDays"`
-
-	Deploys int64 `json:"deploys"`
-
-	Targets []DeployDeliveryTarget `json:"targets"`
-
-	Resolving *bool `json:"resolving,omitzero"`
-}
-
-// deploys/delivery (#5245): the DORA figures of each target this machine keeps deploys of, over the range (day is the last 7 days, as week), of one tier or of every tier when none is said. scope is for deploys/deliveryAll (#5496): whose machines' copies the control plane reads, as reports/value's; a machine leaves it out.
-type DeploysDeliveryRequest struct {
-	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Range ReportRange `json:"range"`
-
-	Tier *EnvironmentTier `json:"tier,omitzero"`
-
-	Scope *ReportScope `json:"scope,omitzero"`
-}
-
-// deploys/sync (#5496): every deploy a machine keeps, at most 1,000, in place of the control plane's copy of that machine's deploys. resolving is true while what some deploys bring is still being asked of the forge.
-type DeploysSync struct {
-	Deploys []DeployDeliveryFact `json:"deploys"`
-
-	Resolving *bool `json:"resolving,omitzero"`
 }
 
 // The live tile's latest look at the Mac's screen while an agent holds the screen lease (#3004, US4, FR-011): a downscaled JPEG of the whole screen, base64, or, while the screen is locked, locked and no image (FR-012). Sent only to the clients showing that agent, never recorded, never replayed (FR-016).
@@ -6189,12 +5324,6 @@ type DropboxPutRequest struct {
 
 type DropboxPutResponse struct {
 	Path string `json:"path"`
-}
-
-type EarnedAchievement struct {
-	ID string `json:"id"`
-
-	At Date `json:"at"`
 }
 
 // agents/editQueued (#1552): a queued prompt's new words, in its place in the queue.
@@ -7209,9 +6338,6 @@ type Folder struct {
 
 	HelperLimits *HelperLimits `json:"helperLimits,omitzero"`
 
-	// What Autopilot may start in this folder (#5898). Absent is off.
-	Autopilot *FolderAutopilot `json:"autopilot,omitzero"`
-
 	DiskSpace *DiskThresholds `json:"diskSpace,omitzero"`
 
 	Pinned *bool `json:"pinned,omitzero"`
@@ -7221,18 +6347,6 @@ type Folder struct {
 
 	// The project's working hours (#4821), for a workflow's hours: working and hours: not-working, from .agents/folder.json. Absent is 09:00-17:00, Mon-Fri. Never named.
 	WorkingHours *WorkflowHours `json:"workingHours,omitzero"`
-}
-
-type FolderAutopilot struct {
-	Mode AutopilotMode `json:"mode"`
-
-	// Who chose the mode: a person's name, or the name of what set it.
-	SetBy string `json:"setBy"`
-
-	SetAt Date `json:"setAt"`
-
-	// The label filter (#10152): Autopilot starts a lane only for an issue that has any one of these labels. Absent or empty means every issue.
-	Labels []string `json:"labels,omitzero"`
 }
 
 type FolderHunk struct {
@@ -7498,8 +6612,6 @@ type ForgeCapabilities struct {
 	Events *bool `json:"events,omitzero"`
 
 	Total *bool `json:"total,omitzero"`
-
-	Releases *bool `json:"releases,omitzero"`
 
 	Branches *bool `json:"branches,omitzero"`
 
@@ -8253,92 +7365,6 @@ type ForgeProjectExecute struct {
 	Request JSONValue `json:"request"`
 }
 
-// A release on a forge (#4426). node is its lineage node (kind release, ref <forge>:<repo>/release/<tag>), which forge/release reads and lineage keys its cost by. repo is the repo as the forge names it, and folder a folder on it. latest is the repo's newest published release that is neither a draft nor a pre-release. publishedAt is absent on a draft; author and authorAvatar when the forge says them; assets is how many files it has.
-type ForgeRelease struct {
-	Node LineageNode `json:"node"`
-
-	Forge string `json:"forge"`
-
-	Repo string `json:"repo"`
-
-	Folder *string `json:"folder,omitzero"`
-
-	Tag string `json:"tag"`
-
-	Name string `json:"name"`
-
-	Body *string `json:"body,omitzero"`
-
-	Draft bool `json:"draft"`
-
-	Prerelease bool `json:"prerelease"`
-
-	Latest bool `json:"latest"`
-
-	CreatedAt *string `json:"createdAt,omitzero"`
-
-	PublishedAt *string `json:"publishedAt,omitzero"`
-
-	Author *string `json:"author,omitzero"`
-
-	AuthorAvatar *string `json:"authorAvatar,omitzero"`
-
-	Assets int64 `json:"assets"`
-
-	URL string `json:"url"`
-}
-
-// forge/release (#4426): a release, the release before it (previous, its tag; absent for the first), how many commits are between the two (commits, at most what the forge's compare gives) and the pull requests they merged, from each squash commit's (#n) or (!n), oldest first. compareUrl is the forge's page of the range.
-type ForgeReleaseDetail struct {
-	Release ForgeRelease `json:"release"`
-
-	Previous *string `json:"previous,omitzero"`
-
-	CompareUrl *string `json:"compareUrl,omitzero"`
-
-	Commits int64 `json:"commits"`
-
-	Pulls []ForgeReleasePull `json:"pulls"`
-}
-
-// A pull request in a release (#4426): its node, its number, and its title as its squash commit says it, with the (#n) taken off; sha is the commit.
-type ForgeReleasePull struct {
-	Node LineageNode `json:"node"`
-
-	Number int64 `json:"number"`
-
-	Title string `json:"title"`
-
-	Sha string `json:"sha"`
-}
-
-// forge/release (#4426): a release's lineage node, as ForgeRelease.node says it.
-type ForgeReleaseRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Node LineageNode `json:"node"`
-}
-
-// forge/releases (#4426): the releases of the folders' repos, newest first (a draft, which has no publishedAt, by createdAt). none are the forges in reach that have no releases, and why, so a client says so (Linear and Jira have no releases); errors are the forges that could not be read.
-type ForgeReleases struct {
-	Releases []ForgeRelease `json:"releases"`
-
-	None []ForgeListError `json:"none,omitzero"`
-
-	Errors []ForgeListError `json:"errors,omitzero"`
-}
-
-// forge/releases (#4426): the releases of every folder's repo on this machine, or of one folder's, at most limit (1 to 100, 30 when absent) of each repo.
-type ForgeReleasesRequest struct {
-	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	Folder *string `json:"folder,omitzero"`
-
-	Limit *int64 `json:"limit,omitzero"`
-}
-
 // forge/request-changes (#5857): request changes on a pull request at sha, the head commit its page shows (refused when the head moved). body is the review text, and it is required.
 type ForgeRequestChangesRequest struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
@@ -9067,45 +8093,6 @@ type LineageCostRollup struct {
 	Limited *bool `json:"limited,omitzero"`
 }
 
-// A repo's delivery figures (#4552, epic #4551), from this machine's totals: the four DORA keys, DORA 2025's rework rate and flow efficiency, and CI time to green and failed rounds (#4554), over the windowDays (28) before at, each with a weekly series. A week is 7 days back from at, not a calendar week. A figure says how many it is made from; one made from none has no value. band is where a value falls among DORA 2024's clusters, a reference from teams of people, not a grade; rework rate, flow efficiency and the CI figures have none.
-type LineageDelivery struct {
-	Since Date `json:"since"`
-
-	At Date `json:"at"`
-
-	WindowDays int64 `json:"windowDays"`
-
-	// Lead time for changes, in seconds: from the first work on an issue to the first release tag that carries a merged PR that fixes it; the median, and p90. Counted by the tag's time.
-	LeadTime LineageDeliveryFigure `json:"leadTime"`
-
-	// Release tags a week (#3023), 0 for none, as is each week's; count is the tags.
-	DeploymentFrequency LineageDeliveryFigure `json:"deploymentFrequency"`
-
-	// Failures over merged PRs, 0 to 1, by merge time. A failure is a merged revert (a PR whose title starts with Revert), or a merged PR that fixes, by any lineage link, a priority:high bug filed within 7 days after a release tag in its repo. count is the merged PRs.
-	ChangeFailureRate LineageDeliveryFigure `json:"changeFailureRate"`
-
-	// Failed deployment recovery time, in seconds, the median: a revert's merge less the merge of the PR it reverts, or a fix's merge less its bug's filing. Counted by the recovery's merge.
-	RecoveryTime LineageDeliveryFigure `json:"recoveryTime"`
-
-	// DORA 2025's rework rate, 0 to 1: the share of merged PRs, of those with their files known, that change a file another PR merged in the 21 days before changed. count is the PRs with their files known.
-	ReworkRate LineageDeliveryFigure `json:"reworkRate"`
-
-	// The agents' working time on a closed issue and its PRs over its cycle time, at most 1, the median. Counted by its last merge.
-	FlowEfficiency LineageDeliveryFigure `json:"flowEfficiency"`
-
-	// The approval wait (#4553), in seconds: from the review requested from the person on a PR (its opening when no request is known, #5803) to its first answer by a person; the median, and p90. Counted by the answer's time.
-	ApprovalWait LineageDeliveryFigure `json:"approvalWait"`
-
-	// The share of merged PRs, 0 to 1, that waited for a person's answer before their merge (#4553), by merge time. count is the merged PRs.
-	ApprovalShare LineageDeliveryFigure `json:"approvalShare"`
-
-	// CI time to green, in seconds (#4554): a merged PR's last push (the first run made on its last head commit) to the last of that commit's runs passing; the median, and p90. Counted by its merge. No band.
-	CiTimeToGreen LineageDeliveryFigure `json:"ciTimeToGreen"`
-
-	// Failed CI rounds a merged PR, the mean (#4554): its checks.failed, once per run and attempt, 0 for none. count is the merged PRs. No band.
-	FailedRounds LineageDeliveryFigure `json:"failedRounds"`
-}
-
 // One delivery figure (#4552): value over the window, absent when made from none; p90 for lead time, the approval wait and CI time to green; count is what it is made from; weeks is the 4 weeks, oldest first; band is DORA 2024's.
 type LineageDeliveryFigure struct {
 	Value *float64 `json:"value,omitzero"`
@@ -9282,8 +8269,6 @@ type LineageFigures struct {
 	LeadTimeSeconds *float64 `json:"leadTimeSeconds,omitzero"`
 
 	Limited *bool `json:"limited,omitzero"`
-
-	Delivery *LineageDelivery `json:"delivery,omitzero"`
 }
 
 // lineage/forecast (#4526; the method is specs/4533-forecasting/spec.md): what comes next, from this machine's totals. landings is the issues that landed with a merged PR in the window of windowDays (14) before at, in every repo, or in the milestone's repo when one is asked for. milestone is the milestone asked for (#4620). lands is when the milestone lands; noForecast says why there is none (too little history, nothing open). Forecasts per epic are gone (#10156). spend is what a week and a month cost at the window's pace, burn is each weekly allowance's pace, and serviceLevels is how long each level's issues took. Every figure says its window; a range is a probability, not a promise.
@@ -9551,9 +8536,6 @@ type LineageResolved struct {
 
 	// When the forge says the issue or PR was made (#4552): a bug's filing, for the change failure rate.
 	CreatedAt *Date `json:"createdAt,omitzero"`
-
-	// A deploy node's last event (#5243): its target (component, environment and tier), version, times and url, so a Work page's Deployed and Live in rows say them. Only on a deploy node.
-	Deploy *Deploy `json:"deploy,omitzero"`
 }
 
 // A runtime of lineage/figures' sessions, and how many of them it ran (#4427).
@@ -9925,7 +8907,7 @@ type LockFingerprint struct {
 	Root string `json:"root"`
 }
 
-// lock/get (#3399): with no person, the caller's own lock. With person, that person's: only an admin may read another's (#3491), to check the machine keys an org route is sealed to (specs/3399-machine-lock D7, D8).
+// lock/get (#3399): with no person, the caller's own lock. With person, that person's: only an admin may read another's (#3491; specs/3399-machine-lock D7, D8).
 type LockGet struct {
 	Person *string `json:"person,omitzero"`
 }
@@ -10917,16 +9899,6 @@ type MachineArch string
 
 const MachineArchArm64 MachineArch = "arm64"
 const MachineArchAmd64 MachineArch = "amd64"
-
-// machines/botKey through machine/machines (#3950): one of the person's machines gives the bot's key, sealed, to another of theirs (copy), or tells it to forget it (drop). Exactly one of them.
-type MachineBotKey struct {
-	// The machine's id, as the person's lock names it.
-	Host string `json:"host"`
-
-	Copy *ConnectionBotCopy `json:"copy,omitzero"`
-
-	Drop *ConnectionBotDrop `json:"drop,omitzero"`
-}
 
 type MachineCancelSetup struct {
 	SetupId string `json:"setupId"`
@@ -12163,12 +11135,6 @@ type MachineUser struct {
 	Name string `json:"name"`
 
 	Labels []string `json:"labels"`
-
-	// The Stop budgets that are reached (#5522): this machine starts no new turn of what each covers until its until.
-	BudgetStops []BudgetStop `json:"budgetStops,omitzero"`
-
-	// The budgets at a warning or reached that cover a project this person works on, or every turn (#5523).
-	BudgetNotices []BudgetNotice `json:"budgetNotices,omitzero"`
 }
 
 // machine/userSettings (#1760, FR-024, FR-025): to a machine, on its channel 0, when it joins and when its user's settings or secrets change. Sent only on the links of that user's own machines. secrets is every secret the user has that is sealed to this machine (#3397): a name missing from it was removed, or waits for the person's client to seal it.
@@ -12197,8 +11163,6 @@ type MachineVersions struct {
 	Seen *Date `json:"seen,omitzero"`
 
 	Previous *string `json:"previous,omitzero"`
-
-	Deploys []Deploy `json:"deploys"`
 }
 
 // A warm pool's hold on a machine it made and has not given to anyone yet (#10625).
@@ -13039,20 +12003,6 @@ type NoticeTaken struct {
 	NextAt Date `json:"nextAt"`
 }
 
-// The OTLP exporter of the report figures (#2019, #1804 decision 4), set on agents-control by OTEL_EXPORTER_OTLP_ENDPOINT, as this copy runs it: where it sends, the last send and the last failure.
-type OTLPExport struct {
-	Endpoint string `json:"endpoint"`
-
-	// Seconds between sends.
-	Every int64 `json:"every"`
-
-	LastSent *Date `json:"lastSent,omitzero"`
-
-	LastFailure *string `json:"lastFailure,omitzero"`
-
-	FailedAt *Date `json:"failedAt,omitzero"`
-}
-
 type OptionsRequest struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
@@ -13072,7 +12022,7 @@ type OptionsResponse struct {
 	Commands []SlashCommand `json:"commands"`
 }
 
-// The organisation's policy (#998, spec 998 FR-001, FR-002): one document, kept by the control plane at v1/policy.json, signed by its control key and sent to every machine that says host.policy/1. Each rule is optional; an absent rule sets no ceiling. Only an admin changes it. The control plane sets version, issued, changedBy and requires; stopAll and budgets.raises change only by policy/stopAll and policy/raise.
+// The organisation's policy (#998, spec 998 FR-001, FR-002): one document, kept by the control plane at v1/policy.json, signed by its control key and sent to every machine that says host.policy/1. Each rule is optional; an absent rule sets no ceiling. Only an admin changes it. The control plane sets version, issued, changedBy and requires; stopAll changes only by policy/stopAll.
 type OrgPolicy struct {
 	SessionEnvironments []MachineEnvironment `json:"sessionEnvironments,omitzero"`
 
@@ -13099,8 +12049,6 @@ type OrgPolicy struct {
 	Runtimes map[string]PolicyRuntimeRule `json:"runtimes,omitzero"`
 
 	Marketplaces *PolicyMarketplaces `json:"marketplaces,omitzero"`
-
-	Budgets *PolicyBudgets `json:"budgets,omitzero"`
 
 	Helpers *PolicyHelpers `json:"helpers,omitzero"`
 
@@ -13243,273 +12191,11 @@ type OrgProviderSet struct {
 	Rev *string `json:"rev,omitzero"`
 }
 
-// An organisation's way to the model for one or more runtimes (#999, spec FR-001): an org key or a gateway. The control plane keeps it at v1/org/routes/<id>.json; its secrets are sealed by an admin's client to each machine and client that may hold them (#3397), in a record beside it, never in this one. The control plane sets version, secretFields, created and changed; the admin's client says fingerprint and sealVersion. machines is how many machines hold its version, and waiting how many may use it and have no copy yet, for an admin.
-type OrgRoute struct {
-	// [a-z0-9-]{1,40}, made from the name when absent at add, never changed.
-	ID string `json:"id"`
-
-	// What members see, such as Acme Bedrock. 1 to 60 characters.
-	Name string `json:"name"`
-
-	Kind OrgRouteKind `json:"kind"`
-
-	Vendor *OrgRouteVendor `json:"vendor,omitzero"`
-
-	// The runtimes it serves: only those whose row of the spec's table allows the kind.
-	Runtimes []string `json:"runtimes"`
-
-	Settings *OrgRouteSettings `json:"settings,omitzero"`
-
-	// The runtime's model ids to the gateway's. Absent: the runtime's ids as they are.
-	Models map[string]string `json:"models,omitzero"`
-
-	// The groups whose people may use it (T1). Empty: everyone.
-	Groups []string `json:"groups,omitzero"`
-
-	// The runtimes whose default account it is.
-	DefaultFor []string `json:"defaultFor,omitzero"`
-
-	// The names of the secret fields that are set (apiKey, awsAccessKeyId, serviceAccount, entraClientSecret, …), never a value.
-	SecretFields []string `json:"secretFields,omitzero"`
-
-	// The first 8 hex of SHA-256 of each secret value (spec D14), by field, as the admin's client worked it out.
-	Fingerprint map[string]string `json:"fingerprint,omitzero"`
-
-	// One more at each change.
-	Version *int64 `json:"version,omitzero"`
-
-	Created *OrgRouteStamp `json:"created,omitzero"`
-
-	Changed *OrgRouteStamp `json:"changed,omitzero"`
-
-	// How many machines said they keep this version (machine/orgRoutesApplied). Only in orgRoutes/list.
-	Machines *int64 `json:"machines,omitzero"`
-
-	// One more each time the secrets, the kind, the vendor or the settings change: what each secret's associated data binds (#3397). 0 with no secret.
-	SealVersion *int64 `json:"sealVersion,omitzero"`
-
-	// How many machines may use the route and have no copy of its secrets yet: they wait for an admin's client to seal it for them (#3397). Only in orgRoutes/list.
-	Waiting *int64 `json:"waiting,omitzero"`
-}
-
-// orgRoutes/check (#999, #3397): what one small request from a machine that holds the route found, in words.
-type OrgRouteCheck struct {
-	Ok bool `json:"ok"`
-
-	Words string `json:"words"`
-}
-
-// machine/orgRoutes (#999): every route the machine's person (or bot) may use. An empty list removes every route.
-type OrgRouteDelivery struct {
-	Routes []DeliveredRoute `json:"routes"`
-
-	At Date `json:"at"`
-}
-
-// An org route with its store tag, for an admin (#999).
-type OrgRouteKept struct {
-	Route OrgRoute `json:"route"`
-
-	Rev string `json:"rev"`
-}
-
-// How an org route reaches the model (#999): an org key of the runtime's own vendor, or a gateway: Amazon Bedrock, Google Vertex AI, Microsoft Azure, or the organisation's own base URL.
-type OrgRouteKind string
-
-const OrgRouteKindKey OrgRouteKind = "key"
-const OrgRouteKindBedrock OrgRouteKind = "bedrock"
-const OrgRouteKindVertex OrgRouteKind = "vertex"
-const OrgRouteKindAzure OrgRouteKind = "azure"
-const OrgRouteKindBaseURL OrgRouteKind = "baseURL"
-
-// orgRoutes/list (#999), an admin's: every route.
-type OrgRouteList struct {
-	Routes []OrgRouteKept `json:"routes"`
-}
-
-// A route the caller may use (#999): no settings, no fingerprint.
-type OrgRouteMine struct {
-	ID string `json:"id"`
-
-	Name string `json:"name"`
-
-	Kind OrgRouteKind `json:"kind"`
-
-	Runtimes []string `json:"runtimes"`
-
-	DefaultFor []string `json:"defaultFor"`
-
-	// One of the caller's machines may use it and waits for an admin's client to seal it (#3397).
-	Waiting *bool `json:"waiting,omitzero"`
-}
-
-// orgRoutes/recipients (#3397): the groups the route is for; none for everyone.
-type OrgRouteRecipientsRequest struct {
-	Groups []string `json:"groups,omitzero"`
-}
-
-// orgRoutes/replaceKey (#999, #3397): new values for every one of a route's secret fields, sealed by the client.
-type OrgRouteReplaceKey struct {
-	ID string `json:"id"`
-
-	Sealed OrgRouteSealed `json:"sealed"`
-
-	Rev string `json:"rev"`
-}
-
-// orgRoutes/check and orgRoutes/remove (#999): a route, and for remove the tag the admin read.
-type OrgRouteRequest struct {
-	ID string `json:"id"`
-
-	Rev *string `json:"rev,omitzero"`
-}
-
-// An org route's secrets as an admin's client sealed them (#3397, specs/3397-client-sealing): every field, to every recipient of orgRoutes/recipients. Each envelope is HPKE to the recipient's key, info com.alexecollins.agents.orgroute.v3, associated data orgroute.v3|<route id>|<recipient>|<field>|<sealVersion>|<kind>|<vendor or empty>|<hex SHA-256 of the settings, one name=value line each>.
-type OrgRouteSealed struct {
-	// The kept sealVersion plus one; 1 for a route with no secret yet.
-	SealVersion int64 `json:"sealVersion"`
-
-	// The first 8 hex of SHA-256 of each value, by field.
-	Fingerprint map[string]string `json:"fingerprint"`
-
-	// By recipient (m:<machine id> or c:<client id>), then by field.
-	Values map[string]map[string]SealedEnvelope `json:"values"`
-}
-
-// orgRoutes/set (#999, #3397): add a route, or change one. sealed carries every secret, sealed by the client; it is needed when the secrets, the kind, the vendor or the settings change, and absent keeps the secrets as they are. rev is the tag the admin read; none to add.
-type OrgRouteSet struct {
-	Route OrgRoute `json:"route"`
-
-	Sealed *OrgRouteSealed `json:"sealed,omitzero"`
-
-	Rev *string `json:"rev,omitzero"`
-}
-
-// An org route's settings that are not secret (#999, data-model.md). bedrock: region. vertex: folder, location. azure: resource or address, apiVersion, and tenant and clientID for an Entra app. baseURL: address, and header, the header the key goes in.
-type OrgRouteSettings struct {
-	Address *string `json:"address,omitzero"`
-
-	ApiVersion *string `json:"apiVersion,omitzero"`
-
-	ClientID *string `json:"clientID,omitzero"`
-
-	Header *string `json:"header,omitzero"`
-
-	Location *string `json:"location,omitzero"`
-
-	Region *string `json:"region,omitzero"`
-
-	Resource *string `json:"resource,omitzero"`
-
-	Tenant *string `json:"tenant,omitzero"`
-
-	Project *string `json:"project,omitzero"`
-}
-
-// Who changed an org route, and when (#999).
+// Who changed a record, and when (#999).
 type OrgRouteStamp struct {
 	By AuditActor `json:"by"`
 
 	At Date `json:"at"`
-}
-
-// An org route's vendor (#999): whose key a key route holds, and the API shape of a base-URL or Azure route.
-type OrgRouteVendor string
-
-const OrgRouteVendorAnthropic OrgRouteVendor = "anthropic"
-const OrgRouteVendorOpenai OrgRouteVendor = "openai"
-const OrgRouteVendorXai OrgRouteVendor = "xai"
-
-// A route a machine keeps, and its version (#999).
-type OrgRouteVersion struct {
-	ID string `json:"id"`
-
-	Version int64 `json:"version"`
-}
-
-// machine/orgRoutesApplied (#999): the routes a machine keeps, after a delivery.
-type OrgRoutesApplied struct {
-	Routes []OrgRouteVersion `json:"routes"`
-}
-
-// control/orgRoutesLeft (#999): a machine was removed with these routes on it. To its person and to every admin.
-type OrgRoutesLeft struct {
-	Host MachineRef `json:"host"`
-
-	Name string `json:"name"`
-
-	User string `json:"user"`
-
-	Routes []string `json:"routes"`
-}
-
-// orgRoutes/mine (#999).
-type OrgRoutesMine struct {
-	Routes []OrgRouteMine `json:"routes"`
-}
-
-type OutputBaseline struct {
-	From string `json:"from"`
-
-	Through string `json:"through"`
-}
-
-type OutputCentre struct {
-	ID string `json:"id"`
-
-	Name string `json:"name"`
-}
-
-type OutputCounts struct {
-	Merged int64 `json:"merged"`
-
-	Closed int64 `json:"closed"`
-
-	PrCost map[string]float64 `json:"prCost"`
-
-	IssueCost map[string]float64 `json:"issueCost"`
-
-	PrUnpriced bool `json:"prUnpriced"`
-
-	IssueUnpriced bool `json:"issueUnpriced"`
-}
-
-type OutputQuery struct {
-	Scope ReportScope `json:"scope"`
-
-	Month string `json:"month"`
-
-	Months int64 `json:"months"`
-
-	By string `json:"by"`
-
-	Centre *string `json:"centre,omitzero"`
-}
-
-type OutputReport struct {
-	Months []OutputRow `json:"months"`
-
-	Groups []OutputRow `json:"groups"`
-
-	Centres []OutputCentre `json:"centres"`
-
-	Summary OutputRow `json:"summary"`
-
-	Excluded map[string]float64 `json:"excluded"`
-
-	ExcludedUnpriced bool `json:"excludedUnpriced"`
-}
-
-type OutputRow struct {
-	Key string `json:"key"`
-
-	Name string `json:"name"`
-
-	Current OutputCounts `json:"current"`
-
-	Baseline *OutputCounts `json:"baseline,omitzero"`
-
-	Period *OutputBaseline `json:"period,omitzero"`
 }
 
 // Status ▸ Accounts (#3967): one outside account of the person's (gitlab.com, AWS, Slack…). It holds no secret: card and secret are the names of secrets in Status ▸ Secrets, or where one is.
@@ -14388,39 +13074,11 @@ type PolicyApplyYoursResult struct {
 	Revision int64 `json:"revision"`
 }
 
-// policy/askForMore (#3262, spec 998 FR-019): a person at their organisation's budget asks an admin to raise it for today. With budget (#5528), a person at a project's, cost centre's or the organisation's Budget asks its holder for amount more in this period.
-type PolicyAskForMore struct {
-	Why *string `json:"why,omitzero"`
-
-	// The Budget's id (#5528), as a Stop refusal's rule names it after "budgets.". Absent: the person's budget a day.
-	Budget *string `json:"budget,omitzero"`
-
-	// How much more, in the budget's currency (#5528). Required with budget.
-	Amount *float64 `json:"amount,omitzero"`
-}
-
 // A machine of the person's that does not say host.policy-layers/1 (#2957, EffectivePolicy.behind, Edge Cases "A machine of an older version").
 type PolicyBehindMachine struct {
 	Host string `json:"host"`
 
 	Name string `json:"name"`
-}
-
-// Each person's budget per UTC day and per agent (#998, FR-016): a ceiling over their own CostLimits. Money is US dollars.
-type PolicyBudgets struct {
-	Daily *float64 `json:"daily,omitzero"`
-
-	DailyTokens *int64 `json:"dailyTokens,omitzero"`
-
-	PerAgent *float64 `json:"perAgent,omitzero"`
-
-	PerAgentTokens *int64 `json:"perAgentTokens,omitzero"`
-
-	// Runtime ids that may run under a budget though their turns report neither a cost nor tokens.
-	AllowUnmetered []string `json:"allowUnmetered"`
-
-	// An admin's raises, each for one person and one UTC day.
-	Raises []BudgetRaise `json:"raises"`
 }
 
 // The levels a layer sets for one connector's tools (#4099). A tool's own level comes before the layer's writes switch.
@@ -14494,9 +13152,6 @@ type PolicyKept struct {
 	Rev *string `json:"rev,omitzero"`
 
 	Machines map[string]int64 `json:"machines,omitzero"`
-
-	// policy/raise of a budget's Ask for More (#5528): the request as answered. policy, rev and machines are absent: a holder does not read the policy.
-	Request *BudgetRequest `json:"request,omitzero"`
 }
 
 // Which layer sets or decides a rule (#2957, data-model.md "PolicyLayerRef"): the organisation, the person ("You"), or a folder.
@@ -14530,20 +13185,6 @@ type PolicyNotices struct {
 	AntigravityTerms *string `json:"antigravityTerms,omitzero"`
 }
 
-// policy/raise (#998): an admin raises a person's budget for today (UTC). With amount and a budget request's id (#5528), the budget's holder (the admins when it has none) approves amount more of that Budget for its period.
-type PolicyRaiseRequest struct {
-	User string `json:"user"`
-
-	Daily *float64 `json:"daily,omitzero"`
-
-	DailyTokens *int64 `json:"dailyTokens,omitzero"`
-
-	Request *string `json:"request,omitzero"`
-
-	// How much more of the request's Budget is approved for this period, in its currency (#5528).
-	Amount *float64 `json:"amount,omitzero"`
-}
-
 // A way a runtime reaches the model (#999): the person's own sign-in, an org key, or a gateway.
 type PolicyReach string
 
@@ -14566,22 +13207,6 @@ type PolicyRefusal struct {
 	Value *string `json:"value,omitzero"`
 }
 
-// policy/refuseMore (#3262), an admin's: refuse an Ask for More. policy/raise with the request's id raises it.
-type PolicyRefuseMore struct {
-	Request string `json:"request"`
-}
-
-// Money and tokens a layer caps per agent and per UTC day (#2957, data-model.md "PolicyRules"). Unset means no limit. Unlike OrgPolicy's PolicyBudgets, no allowUnmetered or raises: only the organisation layer has those (FR-003).
-type PolicyRuleBudgets struct {
-	PerAgent *Cost `json:"perAgent,omitzero"`
-
-	Daily *Cost `json:"daily,omitzero"`
-
-	PerAgentTokens *int64 `json:"perAgentTokens,omitzero"`
-
-	DailyTokens *int64 `json:"dailyTokens,omitzero"`
-}
-
 // One rule a layer sets, in the Policy pane's words (#3230): for example Per day: $40.00 a day.
 type PolicyRuleLine struct {
 	Rule PolicyRuleName `json:"rule"`
@@ -14597,10 +13222,6 @@ type PolicyRuleName string
 const PolicyRuleNamePermissionMode PolicyRuleName = "permissionMode"
 const PolicyRuleNamePermissionRequests PolicyRuleName = "permissionRequests"
 const PolicyRuleNameSandbox PolicyRuleName = "sandbox"
-const PolicyRuleNameBudgetsPerAgent PolicyRuleName = "budgets.perAgent"
-const PolicyRuleNameBudgetsDaily PolicyRuleName = "budgets.daily"
-const PolicyRuleNameBudgetsPerAgentTokens PolicyRuleName = "budgets.perAgentTokens"
-const PolicyRuleNameBudgetsDailyTokens PolicyRuleName = "budgets.dailyTokens"
 const PolicyRuleNameHelpersMostNotArchived PolicyRuleName = "helpers.mostNotArchived"
 const PolicyRuleNameWorkflowsMostOn PolicyRuleName = "workflows.mostOn"
 const PolicyRuleNameNoticeLimitsBurst PolicyRuleName = "noticeLimits.burst"
@@ -14633,8 +13254,6 @@ type PolicyRules struct {
 	PermissionRequests *ClientPermissionMode `json:"permissionRequests,omitzero"`
 
 	Sandbox *SandboxChoice `json:"sandbox,omitzero"`
-
-	Budgets *PolicyRuleBudgets `json:"budgets,omitzero"`
 
 	Helpers *PolicyHelpers `json:"helpers,omitzero"`
 
@@ -14700,7 +13319,7 @@ type PolicySignature struct {
 type PolicyState struct {
 	Version *int64 `json:"version,omitzero"`
 
-	// The rules in force here, with only this machine's person's raises.
+	// The rules in force here.
 	Policy *OrgPolicy `json:"policy,omitzero"`
 
 	// The kill switch is on: this machine stops its turns and starts no work.
@@ -14734,7 +13353,7 @@ type PolicyStopAllRequest struct {
 	Note *string `json:"note,omitzero"`
 }
 
-// policy/mine and control/policyChanged (#998): the policy in force, for any person, with only their own budget raises. No policy when none was ever set.
+// policy/mine and control/policyChanged (#998): the policy in force, for any person. No policy when none was ever set.
 type PolicyView struct {
 	Policy *OrgPolicy `json:"policy,omitzero"`
 }
@@ -15025,6 +13644,9 @@ type ProjectConnectorEventSource struct {
 	Machine *string `json:"machine,omitzero"`
 
 	State string `json:"state"`
+
+	// A platform source only (#10633): whether the project leader machine answers its reads (read_messages and the like). noLeader: the project has no leader. leaderOffline: the leader machine is offline. noCredential: the leader refused a read for want of the connector's credential. noHistory: the leader did not verify the WhatsApp inbox, so it holds no history.
+	Read *string `json:"read,omitzero"`
 }
 
 // A project connector's approval and credential status on one machine.
@@ -15051,6 +13673,8 @@ type ProjectConnectors struct {
 	Connectors []ProjectConnector `json:"connectors"`
 
 	EventSources []ProjectConnectorEventSource `json:"eventSources,omitzero"`
+
+	Leader *ProjectEventLeader `json:"leader,omitzero"`
 }
 
 // The organisation and project authority for the delivery.
@@ -15098,6 +13722,17 @@ type ProjectEventDelivery struct {
 	Occurrence MCPOccurrence `json:"occurrence"`
 
 	WaitIds []string `json:"waitIds"`
+}
+
+// The project leader machine (#10633): the folder and machine that hold the project's event lease. Absent when the project has none now.
+type ProjectEventLeader struct {
+	// The leader machine's name.
+	Machine string `json:"machine"`
+
+	// The leader folder's path.
+	Folder *string `json:"folder,omitzero"`
+
+	Online bool `json:"online"`
 }
 
 // A positive fencing generation that increases on each new grant and fits in a JSON safe integer.
@@ -16602,47 +15237,6 @@ type RateLimitInfo struct {
 	OverageDisabledReason *string `json:"overageDisabledReason,omitzero"`
 }
 
-// readApi/list (#2019), an admin's: the read API's tokens, newest first, revoked ones too; its URL; and the OTLP exporter when one is set.
-type ReadAPI struct {
-	Tokens []ReadToken `json:"tokens"`
-
-	URL string `json:"url"`
-
-	Otlp *OTLPExport `json:"otlp,omitzero"`
-}
-
-// A read API token (#2019, #1804 decision 4), with no value: the control plane keeps only its SHA-256. It reads the organisation's reports at /v1/read/reports, and nothing else.
-type ReadToken struct {
-	ID string `json:"id"`
-
-	Name string `json:"name"`
-
-	Made OrgRouteStamp `json:"made"`
-
-	LastUse *SCIMTokenUse `json:"lastUse,omitzero"`
-
-	Revoked *OrgRouteStamp `json:"revoked,omitzero"`
-}
-
-// readApi/make (#2019): the token, its value once (never shown again), and the URL to read.
-type ReadTokenMade struct {
-	Token ReadToken `json:"token"`
-
-	Value string `json:"value"`
-
-	URL string `json:"url"`
-}
-
-// readApi/make (#2019): a name for the token, such as the BI tool that uses it.
-type ReadTokenMake struct {
-	Name string `json:"name"`
-}
-
-// readApi/revoke (#2019): the token to stop at once.
-type ReadTokenRevoke struct {
-	ID string `json:"id"`
-}
-
 // Makes or brings up to date a host's copy of a Mac's repository (#1123): fetches the `bundle` upload, moves `branches` forward only, checks out `checkout`, sets `origin`, and applies the `patch` upload (uncommitted changes). It stops, and changes nothing, when the host has changes or commits of its own.
 type ReceiveRequest struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
@@ -16844,14 +15438,6 @@ type ReportCounts struct {
 	WorkflowFailures int64 `json:"workflowFailures"`
 }
 
-// A repo's delivery figures on Reports ▸ Planning (#4555): lineage.DeliveryOf over the scope's machines' nodes, each node once, with each release tag's time from its earliest link. Of a scope, never of a person.
-type ReportDelivery struct {
-	// As LineageCostNode.repo, in the full form (#4800).
-	Repo string `json:"repo"`
-
-	Figures LineageDelivery `json:"figures"`
-}
-
 // How far the estimates were from the actual figures (#3561), over the issues closed in the range that had an estimate when their work started: the median of max(estimate/actual, actual/estimate), so 1.5 means 1.5 times too high or too low. A figure is absent when no issue had it. coverage and landsAtErrorDays (#4525) check the claims the kept estimate made: how often its P10-P90 dollar range held the actual, and how many days its landing date was off by, the median over the same issues.
 type ReportEstimateError struct {
 	// The closed issues with an estimate.
@@ -16979,21 +15565,6 @@ const ReportPageAdoption ReportPage = "adoption"
 const ReportPageWorkflows ReportPage = "workflows"
 const ReportPageValue ReportPage = "value"
 
-// The budgets and seat prices in Reports (#1804, #5522, #5524), set by an admin in Console ▸ Report Policy.
-type ReportPolicy struct {
-	// The period to compare with, per cost centre (#5527). Dates include both UTC days.
-	OutputBaselines map[string]OutputBaseline `json:"outputBaselines,omitzero"`
-
-	// The organisation's budget for a calendar month in US dollars, by "org": the org monthly budget in budgets, for a client before #5522. When budgets is sent, this is not read.
-	BudgetsUSD map[string]float64 `json:"budgetsUSD"`
-
-	// The budgets (#5522): at most one for each scope, project or cost centre, and period; at most 200.
-	Budgets []Budget `json:"budgets,omitzero"`
-
-	// A seat price a month in US dollars, by runtime id (#5524), for a runtime that reports no price (Cursor, Antigravity, Grok) or a flat plan. Reports spread it over the days of each month, for each person who used the runtime that month. Absent or empty: no seat is priced.
-	SeatsUSD map[string]float64 `json:"seatsUSD,omitzero"`
-}
-
 // reports/usage and reports/export (#1811). With no scope, an admin sees every person and a member their own machines; a scope (#1804) is one the caller may see (reports/scopes).
 type ReportQuery struct {
 	Range ReportRange `json:"range"`
@@ -17056,9 +15627,6 @@ type ReportRow struct {
 	// How many of turns were priced by the estimate (#5524); absent when none was.
 	EstimatedTurns *int64 `json:"estimatedTurns,omitzero"`
 
-	// The part of cost that is a seat's fee (#5524), by currency: the seat price a month an admin set for the runtime (ReportPolicy.seatsUSD), spread over the days, and in a day over the person's rows of the runtime by limitTokens (turns when none). A row of only this, with no folder, is idle: a day of the month with no use. Spend marks it Seat spread; final when the month ends.
-	SeatCost map[string]float64 `json:"seatCost,omitzero"`
-
 	// The row's tokens as its machine counts them for a limit (UsageRollupRow.limitTokens); absent from an older machine.
 	LimitTokens *int64 `json:"limitTokens,omitzero"`
 
@@ -17107,97 +15675,6 @@ type ReportScopes struct {
 	Scopes []ReportScopeOption `json:"scopes"`
 
 	Admin bool `json:"admin"`
-
-	// The cost centres the caller holds (#5520). A holder who is not an admin also has the organisation's scope, whose rows are the shares of those centres.
-	HolderOf []string `json:"holderOf,omitzero"`
-}
-
-// reports/statement's answer (#5526): one calendar month (UTC) of a scope's spend, or of one cost centre's, for finance. tables add it up, one table a currency (no conversion); csv is every line as a FOCUS 1.3 Cost and Usage dataset. It is made when asked and not kept (Principle 7).
-type ReportStatement struct {
-	// The calendar month, YYYY-MM (UTC).
-	Month string `json:"month"`
-
-	Scope ReportScope `json:"scope"`
-
-	// The cost centre the statement is of, as asked; empty for no cost centre. Absent for all the scope's spend.
-	Centre *string `json:"centre,omitzero"`
-
-	// The centre's name and code as finance knows them, absent for no cost centre or all spend.
-	CentreName *string `json:"centreName,omitzero"`
-
-	CentreCode *string `json:"centreCode,omitzero"`
-
-	// The month is final: past closesOn. Until then figures can still change (a seat spread, a late send, a correction).
-	Closed bool `json:"closed"`
-
-	// The UTC day the month becomes final, YYYY-MM-DD: the 5th day after it (spec #5519).
-	ClosesOn string `json:"closesOn"`
-
-	Tables []ReportStatementTable `json:"tables"`
-
-	// The lines as FOCUS 1.3 CSV, one a charge line or its part of shared cost; the header only when there is no spend.
-	Csv string `json:"csv"`
-
-	// How many lines csv has, without its header.
-	Count int64 `json:"count"`
-
-	// The FOCUS version of csv: 1.3.
-	FocusVersion string `json:"focusVersion"`
-}
-
-// What a statement line adds up (#5526): AI turns of a provider, machine hours, a seat fee spread over use, corrections (ChargeClass Correction), overhead (no issue, started by a workflow or a lead), Unassigned (a person's own work with no issue), or a project and its epic (work).
-type ReportStatementKind string
-
-const ReportStatementKindAi ReportStatementKind = "ai"
-const ReportStatementKindCompute ReportStatementKind = "compute"
-const ReportStatementKindSeat ReportStatementKind = "seat"
-const ReportStatementKindCorrection ReportStatementKind = "correction"
-const ReportStatementKindOverhead ReportStatementKind = "overhead"
-const ReportStatementKindUnassigned ReportStatementKind = "unassigned"
-const ReportStatementKindWork ReportStatementKind = "work"
-
-// One line of a statement's table (#5526): direct is the spend charged to it; shared its part of the overhead and idle spend with no cost centre, spread by direct spend (only in a cost centre's statement); total the two.
-type ReportStatementLine struct {
-	Key string `json:"key"`
-
-	Kind ReportStatementKind `json:"kind"`
-
-	// As the page shows it, such as "AI: Anthropic (claude)".
-	Name string `json:"name"`
-
-	Direct float64 `json:"direct"`
-
-	Shared float64 `json:"shared"`
-
-	Total float64 `json:"total"`
-
-	// Part of it is priced from the model price table (#5524).
-	Estimated *bool `json:"estimated,omitzero"`
-
-	// It is a seat fee spread over use; final when the month closes.
-	SeatSpread *bool `json:"seatSpread,omitzero"`
-}
-
-// reports/statement (#5526). With no scope, as reports/usage: an admin's is the organisation, a member's Me. centre is only for the organisation's scope: a cost centre's id, or empty for the spend of no cost centre; a holder who is not an admin may ask only for a centre they hold, and with no centre gets all of theirs.
-type ReportStatementQuery struct {
-	// A calendar month, YYYY-MM (UTC), of the last 13: older records are not kept.
-	Month string `json:"month"`
-
-	Scope *ReportScope `json:"scope,omitzero"`
-
-	Centre *string `json:"centre,omitzero"`
-}
-
-// A statement's figures in one currency (#5526): lines by what was bought, then work by project and epic; each adds up to total.
-type ReportStatementTable struct {
-	// ISO 4217.
-	Currency string `json:"currency"`
-
-	Lines []ReportStatementLine `json:"lines"`
-
-	Work []ReportStatementLine `json:"work"`
-
-	Total ReportStatementLine `json:"total"`
 }
 
 // reports/value (#2351): what the work in a scope cost and what it delivered, from the lineage nodes that the scope's machines send (#2350). A node is in the range when it last changed in it, with its whole cost. total is the work on issues, PRs and releases (a release session's own, #4524); waste is the PRs closed without a merge and merged reverts; unlinked is the turns with no issue or PR. perMergedPR is total by the PRs merged, by currency. leadTimeSeconds is the median of the issues' lead times. issues and releases (#3023) are the most costly first, at most 100 each; limited says there are more.
@@ -17236,13 +15713,7 @@ type ReportValue struct {
 
 	EstimateError *ReportEstimateError `json:"estimateError,omitzero"`
 
-	// The scope's delivery figures (#4555, epic #4551), a repo each: the repos with the most PRs merged in the 28 days to now, at most 3, the most first, whatever the range. Absent from a control plane before it; empty when no repo had a merge.
-	Delivery []ReportDelivery `json:"delivery,omitzero"`
-
 	Issues []ReportValueRow `json:"issues"`
-
-	// One row per release (#3023): the PRs part-of it and the issues those PRs fix.
-	Releases []ReportValueRow `json:"releases"`
 
 	Limited *bool `json:"limited,omitzero"`
 }
@@ -17822,9 +16293,6 @@ type RuntimeAllowancesRow struct {
 
 	// That account's name.
 	AccountName *string `json:"accountName,omitzero"`
-
-	// An org account's tokens today on this host, as reported by the runtime. Only on an org account's row.
-	TokensToday *int64 `json:"tokensToday,omitzero"`
 }
 
 type RuntimeAssessmentCheck struct {
@@ -18186,7 +16654,7 @@ type SealRecipient struct {
 	PublicKey Data `json:"publicKey"`
 }
 
-// orgRoutes/recipients and user/secretRecipients (#3397). user is, for user/secretRecipients, the person whose secret it is, as its associated data names them.
+// user/secretRecipients (#3397). user is the person whose secret it is, as its associated data names them.
 type SealRecipients struct {
 	Recipients []SealRecipient `json:"recipients"`
 
@@ -18233,7 +16701,7 @@ type SealingAddItem struct {
 	Values map[string]map[string]SealedEnvelope `json:"values"`
 }
 
-// sealing/work and orgRoutes/sealed (#3397): a secret the calling client holds a copy of, and the recipients that have none. id is the route's id or the secret's name; user is the person whose secret it is. kind, vendor and settings are the route's, to make the associated data; a copy opens only if they are what the admin sealed. mine is the client's copy by field (a person's secret has the one field value).
+// sealing/work (#3397): a secret the calling client holds a copy of, and the recipients that have none. id is the secret's name; user is the person whose secret it is. mine is the client's copy by field (a person's secret has the one field value).
 type SealingItem struct {
 	Item SealingItemKind `json:"item"`
 
@@ -18243,12 +16711,6 @@ type SealingItem struct {
 
 	Version int64 `json:"version"`
 
-	Kind *OrgRouteKind `json:"kind,omitzero"`
-
-	Vendor *OrgRouteVendor `json:"vendor,omitzero"`
-
-	Settings *OrgRouteSettings `json:"settings,omitzero"`
-
 	// Ask before use (#4014), for a person's secret: the associated data of every copy ends |ask, so the client opens its own copy and seals the missing ones with it (#4016). Left out is off.
 	NeedsApproval *bool `json:"needsApproval,omitzero"`
 
@@ -18257,10 +16719,9 @@ type SealingItem struct {
 	Missing []SealRecipient `json:"missing"`
 }
 
-// What a sealing item is (#3397).
+// What a sealing item is (#3397): a person's own secret.
 type SealingItemKind string
 
-const SealingItemKindOrgRoute SealingItemKind = "orgRoute"
 const SealingItemKindUserSecret SealingItemKind = "userSecret"
 
 // sealing/work (#3397).
@@ -18947,17 +17408,6 @@ type SessionsListRequest struct {
 	Cwd URL `json:"cwd"`
 }
 
-type SetCeilingRequest struct {
-	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
-	Project *string `json:"project,omitzero"`
-
-	AgentID UUID `json:"agentID"`
-
-	Ceiling *Cost `json:"ceiling,omitzero"`
-
-	TokenCeiling *int64 `json:"tokenCeiling,omitzero"`
-}
-
 // An agent's own answer to permission requests (#2658, FR-019); no mode follows Settings.
 type SetClientPermissionRequest struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
@@ -19011,16 +17461,6 @@ type SetLevelsRequest struct {
 	AgentID UUID `json:"agentID"`
 
 	Levels Levels `json:"levels"`
-}
-
-type SetLimitsRequest struct {
-	PerAgent *Cost `json:"perAgent,omitzero"`
-
-	Daily *Cost `json:"daily,omitzero"`
-
-	PerAgentTokens *int64 `json:"perAgentTokens,omitzero"`
-
-	DailyTokens *int64 `json:"dailyTokens,omitzero"`
 }
 
 type SetOptionRequest struct {
@@ -20043,9 +18483,6 @@ type SpendBreakdown struct {
 	ByRuntime []SpendTotal `json:"byRuntime,omitzero"`
 
 	Csv *string `json:"csv,omitzero"`
-
-	// Spend by cost centre id (#5520), from the control plane only. Each share takes the centre of the rule of its own day. An empty key means no cost centre. shared spreads the overhead and idle spend of no centre over the centres by their direct spend in the same period.
-	ByCostCentre []SpendTotal `json:"byCostCentre,omitzero"`
 }
 
 type SpendRequest struct {
@@ -20059,9 +18496,6 @@ type SpendTotal struct {
 	Key string `json:"key"`
 
 	Cost map[string]float64 `json:"cost"`
-
-	// For byCostCentre only: the share of spread cost by currency. A centre's is what it takes; the empty key's is minus what it gives, so cost plus shared adds up to the same total.
-	Shared map[string]float64 `json:"shared,omitzero"`
 }
 
 type StartOptions struct {
@@ -20101,9 +18535,6 @@ type StartRequest struct {
 
 	// Historical persona identifier. New starts ignore it.
 	Persona *string `json:"persona,omitzero"`
-
-	// Marks a lane started by Autopilot for project limits.
-	AutopilotLane *bool `json:"autopilotLane,omitzero"`
 
 	// The values in the shared words (#2658). With runtimeID auto, the daemon picks the runtime (FR-006).
 	Levels *Levels `json:"levels,omitzero"`
@@ -20944,15 +19375,6 @@ type UsageReport struct {
 
 	// The scope the rows are of (#1804).
 	Scope *ReportScope `json:"scope,omitzero"`
-
-	// The scope's budget for a calendar month, in US dollars (#1804); absent when it has none.
-	BudgetUSD *float64 `json:"budgetUSD,omitzero"`
-
-	// What the scope spent this calendar month (UTC), in US dollars, beside budgetUSD (#2057); absent when there is no budget.
-	MonthSpentUSD *float64 `json:"monthSpentUSD,omitzero"`
-
-	// The budgets of the lens (#5522): the organisation's and every cost centre's for an admin, a holder's centres', a project's own; with what each spent in its period.
-	Budgets []BudgetStatus `json:"budgets,omitzero"`
 }
 
 // usage/rollup (#1811): a machine's hours and days that changed since it last sent them, sent each hour on its channel 0. The control plane keeps hours 7 days and days 13 months.
@@ -21489,8 +19911,6 @@ type UserSettings struct {
 
 	Runtimes JSONValue `json:"runtimes,omitzero"`
 
-	CostLimits JSONValue `json:"costLimits,omitzero"`
-
 	// The person's notice limits (#2859), as a NoticeLimits.
 	Notifications JSONValue `json:"notifications,omitzero"`
 
@@ -21548,7 +19968,6 @@ type UserSettingsPartName string
 const UserSettingsPartNameMcpServers UserSettingsPartName = "mcpServers"
 const UserSettingsPartNameAgentConfig UserSettingsPartName = "agentConfig"
 const UserSettingsPartNameRuntimes UserSettingsPartName = "runtimes"
-const UserSettingsPartNameCostLimits UserSettingsPartName = "costLimits"
 const UserSettingsPartNameNotifications UserSettingsPartName = "notifications"
 const UserSettingsPartNameAccounts UserSettingsPartName = "accounts"
 const UserSettingsPartNameTimeZone UserSettingsPartName = "timeZone"
@@ -21998,35 +20417,6 @@ const WarmPoolStateEmpty WarmPoolState = "empty"
 
 type WarmPools struct {
 	Pools []WarmPool `json:"pools"`
-}
-
-// clients/webPushKey (#1486): the control plane's VAPID public key, X9.63, base64url without padding, as pushManager.subscribe takes it. None when this control plane sends no Web Push.
-type WebPushKey struct {
-	PublicKey *string `json:"publicKey,omitzero"`
-}
-
-// clients/setWebPush (#1486): a browser's push endpoint and its two keys, base64url, as PushSubscription.toJSON() gives them. No endpoint takes it away.
-type WebPushSubscription struct {
-	Endpoint *string `json:"endpoint,omitzero"`
-
-	P256dh *string `json:"p256dh,omitzero"`
-
-	Auth *string `json:"auth,omitzero"`
-}
-
-type WebRemoteStatus struct {
-	Port int64 `json:"port"`
-
-	Served bool `json:"served"`
-
-	Reason *string `json:"reason,omitzero"`
-
-	Detail *string `json:"detail,omitzero"`
-}
-
-// control/setWeb (#4252, 071 FR-002): serve Agents to browsers on the control plane's Mac, or stop. Off closes the loopback listener; a page open through it stays connected.
-type WebServe struct {
-	On bool `json:"on"`
 }
 
 type Weekday string

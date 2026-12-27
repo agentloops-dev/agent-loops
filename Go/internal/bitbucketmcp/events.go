@@ -96,7 +96,7 @@ var events = append([]event{
 		})},
 	// A run no pull request owns, as main's or a tag's, as the github server's (#3810, #4217).
 	{Name: "run.completed", Title: "Pipeline finished",
-		Description: "A Bitbucket Pipelines run of the repository finished, whatever started it (a push, a tag, a person, a schedule) and whatever its result (successful, failed, error, stopped, expired): one event per run and finish time, so a run again is a new one. For a run no pull request owns, such as main's or a tag's release, or a custom pipeline run by hand; a pull request's failed checks are checks.failed. run.id is its build number (failed_log and retry_pipeline take it), run.name the pipeline it ran (a custom pipeline's name, a branch or tag pattern, or default), run.event its trigger (push, manual, schedule). Only runs started by a person with write access, never an app or a bot, unless anyone is true. deploys is what it deployed: each of its steps with deployment: that deployed, as bitbucket:<workspace/name>/<environment>/<build number>. Bitbucket has no API for a deploy that waits, so there is no deploy.waiting here.",
+		Description: "A Bitbucket Pipelines run of the repository finished, whatever started it (a push, a tag, a person, a schedule) and whatever its result (successful, failed, error, stopped, expired): one event per run and finish time, so a run again is a new one. For a run no pull request owns, such as main's or a tag's release, or a custom pipeline run by hand; a pull request's failed checks are checks.failed. run.id is its build number (failed_log and retry_pipeline take it), run.name the pipeline it ran (a custom pipeline's name, a branch or tag pattern, or default), run.event its trigger (push, manual, schedule). Only runs started by a person with write access, never an app or a bot, unless anyone is true.",
 		Input: schema{repoProperty,
 			property{Name: "pipeline", Kind: "string", Description: "Only runs of this pipeline, as a custom pipeline's name (release) or a branch pattern (main)."},
 			branchProperty("Only runs of this branch or tag, as main or v0.16.0."),
@@ -105,8 +105,6 @@ var events = append([]event{
 			"run": object(map[string]any{"id": integer, "name": str, "number": integer, "event": str, "branch": str, "headSha": str,
 				"url": str, "conclusion": str, "actor": str}),
 			"completedAt": str,
-			// What the run deployed: its successful deployments (#4217).
-			"deploys": map[string]any{"type": "array", "items": str},
 		})},
 	// The github server's checks.passed (#6293): one event per status that passed at a head.
 	{Name: "checks.passed", Title: "Checks passed",
@@ -117,12 +115,6 @@ var events = append([]event{
 			"run":         object(map[string]any{"id": integer, "name": str, "url": str}),
 			"completedAt": str,
 		})},
-	deployEvent("deploy.started", "Deploy started",
-		"A Bitbucket deployment went IN_PROGRESS: a step with deployment: began to deploy, whatever started its run. One event per deployment."),
-	deployEvent("deploy.succeeded", "Deploy succeeded",
-		"A Bitbucket deployment went COMPLETED, SUCCESSFUL: a step with deployment: deployed. One event per deployment."),
-	deployEvent("deploy.failed", "Deploy failed",
-		"A Bitbucket deployment went COMPLETED, FAILED or STOPPED: a step with deployment: did not deploy. One event per deployment. outcome is cancelled when it was stopped, else failed."),
 	{Name: "pr.opened", Title: "Pull request opened",
 		Description: "A pull request was opened, or a draft was marked ready: a pull request open and not a draft now that was not at the last poll. Drafts never count. Reopened, it is raised again." + ownPRs,
 		Input:       prInput(),
@@ -505,13 +497,6 @@ func candidates(ctx context.Context, f Bitbucket, name string, a *args, yours *Y
 	if kind, ok := strings.CutPrefix(name, "issue."); ok {
 		return issueCandidates(ctx, f, name, IssueKind(kind), a, since)
 	}
-	if mcpevents.IsDeployEvent(name) {
-		deploys, err := f.Deployments(ctx, a.repo)
-		if err != nil {
-			return nil, Listed{}, err
-		}
-		return mcpevents.DeployCandidates(name, a.deploy, deploys), Listed{}, nil
-	}
 	switch name {
 	case "review.comment":
 		return reviewCommentCandidates(ctx, f, a, yours, since)
@@ -603,13 +588,7 @@ func runCandidates(ctx context.Context, f Bitbucket, a *args, since string) ([]c
 		if c.At != "" && (a.anyone || c.Trusted) {
 			list = append(list, candidate{EventID: fmt.Sprintf("run.completed:%s:%d:%s", repo, c.ID, c.At), Time: c.At,
 				Subject: runRef(repo, c.ID), Key: c.At,
-				Data: func() (map[string]any, error) {
-					deploys, err := f.PipelineDeploys(ctx, repo, *c)
-					if err != nil {
-						return nil, err
-					}
-					return c.data(deploys), nil
-				}})
+				Data: func() (map[string]any, error) { return c.data(), nil }})
 		}
 	}
 	return list, listed, nil

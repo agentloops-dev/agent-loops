@@ -52,18 +52,6 @@ func TestConfigurationOverItsLargestIsRefused(t *testing.T) {
 	}
 	_, err := s.keepReportViews(ctx, owner, long(mostViewsBytes-len(base)+1))
 	tooLarge(t, err)
-
-	// Only the organisation's budget is kept, whatever is sent, so the record stays small.
-	many := map[string]float64{orgBudget: mostBudgetUSD}
-	for n := range 1000 {
-		many[fmt.Sprintf("group-%d", n)] = 1
-	}
-	if _, err := s.setReportPolicy(ctx, wire.ReportPolicy{BudgetsUSD: many}); err != nil {
-		t.Fatal(err)
-	}
-	if o, _ := st.Get(ctx, reportPolicyKey); o == nil || len(o.Data) > reportPolicyMostBytes {
-		t.Fatalf("%v", o)
-	}
 }
 
 // A policy is refused over 64 KiB; one over it already can be changed to one no larger, and
@@ -109,42 +97,6 @@ func TestAPolicyOverItsLargest(t *testing.T) {
 	if err := set(room); err == nil {
 		t.Fatal("a policy over its largest grew")
 	}
-}
-
-// The largest route record and the largest sealed record are kept, and one more byte is
-// refused (#6776).
-func TestARouteOverItsLargestIsRefused(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	record := func(n int) orgSecretRecord {
-		return orgSecretRecord{ID: "r", SealVersion: 1, Sealed: map[string]map[string]wire.SealedEnvelope{strings.Repeat("m", n): {}}}
-	}
-	base, _ := records.Encode(record(0))
-	if _, err := p.s.writeRouteSecrets(ctx, record(mostSealedRecord-len(base)), ""); err != nil {
-		t.Fatal(err)
-	}
-	_, err := p.s.writeRouteSecrets(ctx, orgSecretRecord{ID: "q", Sealed: record(mostSealedRecord).Sealed}, "")
-	tooLarge(t, routeKeyFailure(err))
-
-	_, admin := p.client("Window")
-	routes := wire.OrgRoute{Name: "Big", Kind: wire.OrgRouteKindKey, Vendor: vendor(wire.OrgRouteVendorAnthropic), Runtimes: []string{"claude"}, Models: map[string]string{}}
-	for n := range mostRouteModels {
-		routes.Models[fmt.Sprintf("%03d%s", n, strings.Repeat("é", 190))] = strings.Repeat("語", 200)
-	}
-	p.host("BOX")
-	sealed := sealRoute(t, admin, &routes, map[string]string{"apiKey": "k"}, 1)
-	_, err = p.s.setOrgRoute(ctx, wire.AuditActor{User: "a"}, "orgRoutes/set", routes, sealed, nil, false)
-	if err != nil {
-		t.Fatalf("the most models fit: %v", err)
-	}
-	routes.Models = map[string]string{}
-	for n := range mostRouteModels {
-		routes.Models[fmt.Sprintf("%03d%s", n, strings.Repeat("😀", 197))] = strings.Repeat("😀", 200)
-	}
-	routes.Name = "Bigger"
-	_, err = p.s.setOrgRoute(ctx, wire.AuditActor{User: "a"}, "orgRoutes/set", routes, sealed, nil, false)
-	tooLarge(t, err)
 }
 
 // A removed org provider's tombstone goes at 90 days, once no person and no SCIM token names

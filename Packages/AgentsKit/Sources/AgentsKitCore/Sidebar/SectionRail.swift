@@ -211,7 +211,7 @@ public enum WorkSectionList {
     public static func rows(_ group: Group) -> [Row] {
         switch group {
         case .forge:
-            [.list(.issue), .list(.pr), .list(.release), .list(.deploy)]
+            [.list(.issue), .list(.pr)]
         case .team:
             [.messages, .docs]
         }

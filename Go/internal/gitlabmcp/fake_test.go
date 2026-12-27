@@ -52,7 +52,6 @@ type fakeGitLab struct {
 	approvers   map[int][]obj // merge request → who approved it (#6296)
 	traces      map[int]string
 	labelled    map[int][]obj // issue → its resource label events
-	deploys     []obj         // the project's deployments (#4217)
 	groupMember map[int]bool  // user id → a member of group 9
 	status      int           // answer every request with this, when set
 	header      http.Header
@@ -315,7 +314,7 @@ func (rq *fakeRequest) routeProjectAndMergeRequests() bool {
 	return true
 }
 
-// routePipelinesIssuesAndMembers answers pipelines, deployments, commits, issues, events and
+// routePipelinesIssuesAndMembers answers pipelines, commits, issues, events and
 // members, and 404 for the rest.
 func (rq *fakeRequest) routePipelinesIssuesAndMembers() {
 	f, parts, q := rq.f, rq.parts, rq.q
@@ -324,12 +323,6 @@ func (rq *fakeRequest) routePipelinesIssuesAndMembers() {
 		rq.finishedPipelines()
 	case rq.is(1, "pipelines"):
 		rq.answer(200, rq.stated(f.pipes, "status", q.Get("status")))
-	case rq.is(1, "deployments") && q.Get("updated_after") != "":
-		rq.deploymentsUpdated()
-	case rq.is(1, "deployments"):
-		rq.deploymentsFinished()
-	case rq.is(2, "deployments"):
-		rq.one(f.deploys, "id", parts[1])
 	case rq.is(2, "pipelines"):
 		rq.one(f.pipes, "id", parts[1])
 	case rq.is(3, "pipelines") && parts[2] == "jobs":
@@ -359,33 +352,6 @@ func (rq *fakeRequest) finishedPipelines() {
 		}
 	}
 	rq.answer(200, rq.stated(done, "", ""))
-}
-
-// deploymentsUpdated is GitLab's updated_after and environment, newest updated first (#5244).
-func (rq *fakeRequest) deploymentsUpdated() {
-	q := rq.q
-	out := []obj{}
-	for _, d := range orEmpty(rq.f.deploys) {
-		env, _ := d["environment"].(obj)
-		if up, _ := d["updated_at"].(string); up >= q.Get("updated_after") && (q.Get("environment") == "" || env["name"] == q.Get("environment")) {
-			out = append(out, d)
-		}
-	}
-	sort.SliceStable(out, func(i, j int) bool { return fmt.Sprint(out[i]["updated_at"]) > fmt.Sprint(out[j]["updated_at"]) })
-	rq.answer(200, out)
-}
-
-// deploymentsFinished is GitLab's finished_after and finished_before, by finished_at.
-func (rq *fakeRequest) deploymentsFinished() {
-	q := rq.q
-	out := []obj{}
-	for _, d := range rq.stated(orEmpty(rq.f.deploys), "status", q.Get("status")) {
-		done, _ := d["finished_at"].(string)
-		if (q.Get("finished_after") == "" || done > q.Get("finished_after")) && (q.Get("finished_before") == "" || done != "" && done < q.Get("finished_before")) {
-			out = append(out, d)
-		}
-	}
-	rq.answer(200, out)
 }
 
 func (rq *fakeRequest) pipelineJobs() {

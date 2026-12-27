@@ -109,9 +109,8 @@ func (d *Daemon) StartFirstStartMove() {
 
 // WarmYourPolicy reads or makes your layer once, before any connection is accepted
 // (cmd/agentsd/main.go; PersonKey is its real store from New on, #8841): yourPolicyRules then
-// never has to take yoursMu from inside another lock's critical section (cost.go's costMu
-// reads your layer's budgets, for one), which could risk a lock-order deadlock with a
-// concurrent policy/setYours.
+// never has to take yoursMu from inside another lock's critical section, which could risk
+// a lock-order deadlock with a concurrent policy/setYours.
 func (d *Daemon) WarmYourPolicy() { d.yourPolicyRules() }
 
 // yourPolicyRules is your layer's rules, for policy.go's effective() and every rule this
@@ -612,7 +611,7 @@ func moveAsideLocked(path string) {
 }
 
 // firstStartMoveLocked makes your layer once from the person's old settings files
-// (FR-012, research R9): limits.json -> budgets; workflow-limit.json's total ->
+// (FR-012, research R9): workflow-limit.json's total ->
 // workflows.mostOn, only when the file exists; display.json's noticeBurst and
 // noticeCooldownMinutes -> noticeLimits, only when set; agentsMayArchiveMyChats: false ->
 // archiveMyChats: false; runtime-environment.json -> environment. Each old file is renamed
@@ -622,7 +621,7 @@ func moveAsideLocked(path string) {
 func (d *Daemon) firstStartMoveLocked() {
 	rules := wire.PolicyRules{}
 	// The old files go once their rules are kept: a layer that is refused loses none of them.
-	old := []func(){d.firstStartMoveBudgetsLocked(&rules), d.firstStartMoveWorkflowLimitLocked(&rules),
+	old := []func(){d.firstStartMoveWorkflowLimitLocked(&rules),
 		d.firstStartMoveDisplayLocked(&rules), d.firstStartMoveEnvironmentLocked(&rules)}
 
 	next := wire.YourPolicy{Rules: rules, Revision: 1, Changed: wire.DateOf(nowFunc()), Person: d.personIDLocked(), Keeper: d.machineID()}
@@ -639,30 +638,6 @@ func (d *Daemon) firstStartMoveLocked() {
 	for _, done := range old {
 		done()
 	}
-}
-
-// firstStartMoveBudgetsLocked moves limits.json into rules.Budgets; done moves the file aside.
-func (d *Daemon) firstStartMoveBudgetsLocked(rules *wire.PolicyRules) (done func()) {
-	if b, err := os.ReadFile(d.limitsPath()); err == nil {
-		var l wire.CostLimits
-		if err := json.Unmarshal(b, &l); err != nil {
-			log.Printf("policy: the first-start move: could not read %s: %v", filepath.Base(d.limitsPath()), err)
-		}
-		budgets := wire.PolicyRuleBudgets{PerAgentTokens: l.PerAgentTokens, DailyTokens: l.DailyTokens}
-		if l.Daily != nil {
-			daily := *l.Daily
-			budgets.Daily = &daily
-		}
-		if l.PerAgent != nil {
-			perAgent := *l.PerAgent
-			budgets.PerAgent = &perAgent
-		}
-		if budgets != (wire.PolicyRuleBudgets{}) {
-			rules.Budgets = &budgets
-		}
-		return func() { moveAsideLocked(d.limitsPath()) }
-	}
-	return func() {}
 }
 
 // firstStartMoveWorkflowLimitLocked moves workflow-limit.json's total into

@@ -30,14 +30,6 @@ struct RuntimesOverview: View {
     @State private var expanded: Set<String> = []
     @State private var showsOthers = false
     @State private var refreshing = false
-    /// Each project's spend over the last day (#8774), for the daily limit's card.
-    @State private var byProject: [DaemonAPI.SpendTotal] = []
-
-    /// The daily limit for all projects (#8774), nil with none set.
-    private var daily: DailyLimitWords? {
-        DailyLimitWords(model.costState, byProject: byProject) { model.projectNames.name(of: $0) }
-    }
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -54,8 +46,6 @@ struct RuntimesOverview: View {
                     .foregroundStyle(.secondary)
                     .help("An allowance that is spent is not a fault: a chat on it still takes a message, "
                           + "and the runtime says no until its plan comes back.")
-                // The daily limit for all projects is the first card (#8774).
-                if let daily { DailyLimitCard(daily: daily) }
                 if !inUse.isEmpty { runtimeList(inUse) }
                 if !others.isEmpty {
                     DisclosureGroup("Other runtimes (\(others.count))", isExpanded: $showsOthers) {
@@ -169,7 +159,6 @@ struct RuntimesOverview: View {
         await model.refreshRuntimes()
         await model.refreshRuntimeAllowances()
         await model.refreshAccountProfiles()
-        byProject = await model.usageSpend(.day).flatMap(\.byProject)
         for host in model.hosts.servers where !model.hosts.isOffline(host) {
             await model.refreshServerRuntimes(host)
         }
@@ -194,9 +183,9 @@ struct RuntimesOverview: View {
         machines.isEmpty ? !status.availability.isMissing : summary(status.id).inUse
     }
 
-    /// The account a row is for, when the person may sign it in or remove it: not an org account.
+    /// The account a row is for, when the person may sign it in or remove it.
     private func account(of row: RuntimeAllowances.Row) -> AccountProfile? {
-        row.accountID.flatMap { id in model.accountProfiles.first { $0.id == id && !$0.isOrganisation } }
+        row.accountID.flatMap { id in model.accountProfiles.first { $0.id == id } }
     }
 
     /// This Mac, when it is one of the machines, then the others by name, as the sidebar's
@@ -251,12 +240,6 @@ private struct RuntimeStatusRow<Actions: View>: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title ?? status.runtime.name)
                     .fontWeight(.semibold)
-                // An org account says where it is from (spec FR-023), never a key or an address.
-                if allowance?.isOrganisation == true {
-                    Text(OrgAccountWords.fromOrganisation)
-                        .appText(.fine)
-                        .foregroundStyle(.secondary)
-                }
                 Text(shortLine)
                     .appText(.fine)
                     .foregroundStyle(isOut ? StateTint.failure.style(or: .primary) : AnyShapeStyle(.secondary))
@@ -329,7 +312,7 @@ private struct RuntimeStatusRow<Actions: View>: View {
             case .installFailed(let reason): return reason
             }
         }
-        if let allowance { return allowance.memberLine(now: at) }
+        if let allowance { return allowance.line(now: at) }
         switch status.availability {
         case .available: return "Available · no plan of its own"
         case .missing: return "Not on this Mac"

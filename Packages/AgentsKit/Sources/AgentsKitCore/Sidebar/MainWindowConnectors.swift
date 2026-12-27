@@ -15,6 +15,27 @@ public enum MainWindowConnectors {
     /// The + button's help when the project has no folder on this Mac: the catalogue writes this Mac's files.
     public static let addOnItsMac = "This project's connectors are added on the Mac that holds its folder"
 
+    /// The toolbar button that opens a project's Connectors page (#10552): its set-up slots and
+    /// Platform connectors, also when the project has no connector yet.
+    public static let projectPage = "Project Connectors"
+    /// Its help with one project in the filter.
+    public static func projectPageHelp(_ project: String) -> String { "Open \(project)'s Connectors page" }
+    /// Its help with All projects: a menu of the projects.
+    public static let projectPageMenuHelp = "Open a project's Connectors page"
+
+    /// One project's Connectors page, as the toolbar's Project Connectors button opens it (#10552).
+    public struct Page: Identifiable, Equatable, Sendable {
+        public let name: String
+        public let folder: FolderKey
+        public var id: String { folder.stored }
+    }
+
+    /// The Connectors pages under the project filter, one for each project it shows, in the
+    /// projects' order, with or without connectors (#10552).
+    public static func pages(_ projects: [Project], filter: ProjectWindowKey?) -> [Page] {
+        projects.filter { filter == nil || $0.key == filter }.map { Page(name: $0.name, folder: $0.folder) }
+    }
+
     /// One project's connectors, as the folder that holds its `.agents/mcp.json` reads them.
     public struct Project: Sendable {
         public let key: ProjectWindowKey

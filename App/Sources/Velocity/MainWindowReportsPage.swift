@@ -2,9 +2,9 @@ import AgentsKitCore
 import SwiftUI
 
 /// The Reports page of the new main window (#10016, #10403): the report picked under Reports in the
-/// sidebar (Cost, Velocity, Cycle time, Follow-on commits or Achievements), under the toolbar's project filter, the server's
+/// sidebar (Cost, Velocity, Cycle time, Follow-on commits or Multiplier), under the toolbar's project filter, the server's
 /// report scope (#8952). All projects is the app-wide pages; a project is its project window's
-/// pages (#8772, #8773). Cost has the daily limit at its top, app-wide, with either.
+/// pages (#8772, #8773).
 struct MainWindowReportsPage: View {
     @Environment(AppModel.self) private var model
     @Environment(\.mailRefreshes) private var refreshes
@@ -14,14 +14,6 @@ struct MainWindowReportsPage: View {
     let tab: MainWindowReports.Tab
     /// Cost's own tab, Spend, Tokens or Time, kept across filters.
     @State private var costTab: CostTab = .spend
-    /// Each project's spend over the last day (#8774), for the daily limit's card.
-    @State private var byProject: [DaemonAPI.SpendTotal] = []
-
-    /// The daily limit for all projects, nil with none set.
-    private var daily: DailyLimitWords? {
-        DailyLimitWords(model.costState, byProject: byProject) { model.projectNames.name(of: $0) }
-    }
-
     private struct PageKey: Hashable {
         let filter: ProjectWindowKey?
         let refreshes: Int
@@ -38,28 +30,10 @@ struct MainWindowReportsPage: View {
     private var page: some View {
         switch tab {
         case .cost:
-            VStack(spacing: 0) {
-                if let daily {
-                    DailyLimitCard(daily: daily)
-                        .padding(.horizontal, 24)
-                        .padding(.top, Paper.Space.s)
-                }
-                if let filter {
-                    ProjectCostView(filter: filter, tab: $costTab)
-                } else {
-                    CostView(picked: $costTab)
-                }
-            }
-            // What each project spent today moves with what the machines spent (cost/changed);
-            // a burst is one read.
-            .task(id: model.costState) {
-                if !byProject.isEmpty {
-                    try? await Task.sleep(for: .seconds(2))
-                    guard !Task.isCancelled else { return }
-                }
-                let spent = await model.usageSpend(.day).flatMap(\.byProject)
-                guard !Task.isCancelled else { return }
-                byProject = spent
+            if let filter {
+                ProjectCostView(filter: filter, tab: $costTab)
+            } else {
+                CostView(picked: $costTab)
             }
         case .velocity:
             ProjectVelocityPage(project: project ?? Self.allProjects)
@@ -67,15 +41,14 @@ struct MainWindowReportsPage: View {
             ProjectCycleTimePage(project: project ?? Self.allProjects)
         case .followOn:
             FollowOnPage(project: project ?? Self.allProjects)
-        case .achievements:
+        case .multiplier:
             if let project {
-                ProjectAchievementsPage(project: project)
+                ProjectMultiplierPage(project: project)
             } else {
-                AchievementsPage(multiplier: model.work.multiplier, read: model.work.multiplierReadAt,
-                                 achievements: model.work.achievements,
-                                 agentsWorking: model.agents.count { $0.state == .starting || $0.state == .running },
-                                 hints: "⌘N new session · ↑↓ move · ⌘K find",
-                                 refresh: { await model.refreshMultiplier() })
+                MultiplierPage(multiplier: model.work.multiplier, read: model.work.multiplierReadAt,
+                               agentsWorking: model.agents.count { $0.state == .starting || $0.state == .running },
+                               hints: "⌘N new session · ↑↓ move · ⌘K find",
+                               refresh: { await model.refreshMultiplier() })
             }
         }
     }

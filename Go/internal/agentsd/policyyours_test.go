@@ -23,7 +23,6 @@ func TestFirstStartMovesEveryOldSetting(t *testing.T) {
 	d.SettingsDir = t.TempDir()
 	must(t, os.MkdirAll(d.SettingsDir, 0o700))
 
-	mustWrite(t, filepath.Join(d.SettingsDir, "limits.json"), `{"daily":{"amount":40,"currency":"USD"}}`)
 	mustWrite(t, filepath.Join(d.SettingsDir, "workflow-limit.json"), `{"total":7}`)
 	mustWrite(t, filepath.Join(d.SettingsDir, "display.json"), `{"noticeBurst":2,"agentsMayArchiveMyChats":false,"other":true}`)
 	mustWrite(t, filepath.Join(d.SettingsDir, "runtime-environment.json"), `{"names":["FOO"],"runtimes":{"claude":["BAR"]}}`)
@@ -32,9 +31,6 @@ func TestFirstStartMovesEveryOldSetting(t *testing.T) {
 	mustUnmarshal(t, c.call(t, 1, "policy/yours", nil), &state)
 	r := state.Policy.Rules
 
-	if r.Budgets == nil || r.Budgets.Daily == nil || r.Budgets.Daily.Amount != 40 {
-		t.Fatalf("budgets: %+v", r.Budgets)
-	}
 	if r.Workflows == nil || r.Workflows.MostOn == nil || *r.Workflows.MostOn != 7 {
 		t.Fatalf("workflows: %+v", r.Workflows)
 	}
@@ -53,7 +49,7 @@ func TestFirstStartMovesEveryOldSetting(t *testing.T) {
 	}
 
 	// The whole files are moved aside, so nothing reads them again (SC-001).
-	for _, name := range []string{"limits.json", "workflow-limit.json", "runtime-environment.json"} {
+	for _, name := range []string{"workflow-limit.json", "runtime-environment.json"} {
 		assertMoved(t, filepath.Join(d.SettingsDir, name))
 	}
 	// display.json stays (it holds other preferences too), with only its three moved keys
@@ -87,7 +83,7 @@ func TestFirstStartMoveOnlyWhenTheOldFileExists(t *testing.T) {
 	if state.Policy.Rules.Workflows != nil {
 		t.Fatalf("no file, but workflows moved: %+v", state.Policy.Rules.Workflows)
 	}
-	if state.Policy.Rules.Budgets != nil || state.Policy.Rules.NoticeLimits != nil || state.Policy.Rules.ArchiveMyChats != nil ||
+	if state.Policy.Rules.NoticeLimits != nil || state.Policy.Rules.ArchiveMyChats != nil ||
 		state.Policy.Rules.Environment != nil {
 		t.Fatalf("nothing to move, but something moved: %+v", state.Policy.Rules)
 	}
@@ -106,7 +102,7 @@ func TestFirstStartMoveRunsOnce(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	d.SettingsDir = t.TempDir()
 	must(t, os.MkdirAll(d.SettingsDir, 0o700))
-	mustWrite(t, filepath.Join(d.SettingsDir, "limits.json"), `{"daily":{"amount":40,"currency":"USD"}}`)
+	mustWrite(t, filepath.Join(d.SettingsDir, "workflow-limit.json"), `{"total":7}`)
 
 	var first wire.YourPolicyState
 	mustUnmarshal(t, c.call(t, 1, "policy/yours", nil), &first)
@@ -117,19 +113,19 @@ func TestFirstStartMoveRunsOnce(t *testing.T) {
 	// The person changes it.
 	var set wire.YourPolicy
 	mustUnmarshal(t, c.call(t, 2, "policy/setYours", wire.SetYourPolicyRequest{Rules: wire.PolicyRules{
-		Budgets: &wire.PolicyRuleBudgets{Daily: &wire.Cost{Amount: 60, Currency: "USD"}},
+		Workflows: &wire.PolicyWorkflows{MostOn: ptr(int64(60))},
 	}, Revision: 1}), &set)
-	if set.Revision != 2 || set.Rules.Budgets.Daily.Amount != 60 {
+	if set.Revision != 2 || *set.Rules.Workflows.MostOn != 60 {
 		t.Fatalf("%+v", set)
 	}
 
-	// Writing a new limits.json back (as if an old client still wrote it) does not move it
-	// again and clobber what the person just set: policy-yours.json already exists.
-	mustWrite(t, filepath.Join(d.SettingsDir, "limits.json"), `{"daily":{"amount":5,"currency":"USD"}}`)
+	// Writing a new workflow-limit.json back (as if an old client still wrote it) does not move
+	// it again and clobber what the person just set: policy-yours.json already exists.
+	mustWrite(t, filepath.Join(d.SettingsDir, "workflow-limit.json"), `{"total":5}`)
 	d.yoursRead = false // force a re-read, as a fresh process would do
 	var again wire.YourPolicyState
 	mustUnmarshal(t, c.call(t, 3, "policy/yours", nil), &again)
-	if again.Policy.Revision != 2 || again.Policy.Rules.Budgets.Daily.Amount != 60 {
+	if again.Policy.Revision != 2 || *again.Policy.Rules.Workflows.MostOn != 60 {
 		t.Fatalf("the move ran again and clobbered the person's own change: %+v", again)
 	}
 }
@@ -153,7 +149,7 @@ func assertMoved(t testing.TB, path string) {
 
 // TestAnUntrustedLayerIsKeptAsideNotWrittenOver (#3122): a layer signed with key A, read by
 // a daemon whose key store is empty (the root moved to another Mac), fails the check; the
-// next edit (cost/setLimits) keeps the old file, byte for byte, as
+// next edit (workflows/setLimit) keeps the old file, byte for byte, as
 // policy-yours.json.untrusted-<time> before it writes a new layer.
 func TestAnUntrustedLayerIsKeptAsideNotWrittenOver(t *testing.T) {
 	t.Parallel()
@@ -164,7 +160,7 @@ func TestAnUntrustedLayerIsKeptAsideNotWrittenOver(t *testing.T) {
 
 	var set wire.YourPolicy
 	mustUnmarshal(t, c.call(t, 1, "policy/setYours", wire.SetYourPolicyRequest{Rules: wire.PolicyRules{
-		Budgets: &wire.PolicyRuleBudgets{Daily: &wire.Cost{Amount: 40, Currency: "USD"}},
+		Workflows: &wire.PolicyWorkflows{MostOn: ptr(int64(40))},
 	}, Revision: 1}), &set)
 	if set.Revision != 2 {
 		t.Fatalf("%+v", set)
@@ -181,7 +177,7 @@ func TestAnUntrustedLayerIsKeptAsideNotWrittenOver(t *testing.T) {
 	d.yoursRead = false
 	d.yoursRulesCache.Store(nil)
 
-	c.call(t, 2, "cost/setLimits", map[string]any{"daily": map[string]any{"amount": 5, "currency": "USD"}})
+	c.call(t, 2, "workflows/setLimit", map[string]any{"total": 5})
 
 	aside, _ := filepath.Glob(filepath.Join(d.SettingsDir, yourPolicyFile+".untrusted-*"))
 	if len(aside) != 1 {
@@ -197,19 +193,19 @@ func TestAnUntrustedLayerIsKeptAsideNotWrittenOver(t *testing.T) {
 	// The new layer is this Mac's own and is trusted again.
 	var state wire.YourPolicyState
 	mustUnmarshal(t, c.call(t, 3, "policy/yours", nil), &state)
-	if b := state.Policy.Rules.Budgets; b == nil || b.Daily == nil || b.Daily.Amount != 5 {
+	if w := state.Policy.Rules.Workflows; w == nil || w.MostOn == nil || *w.MostOn != 5 {
 		t.Fatalf("%+v", state.Policy.Rules)
 	}
 }
 
-// untrustedLayer saves your layer with daily 40 under key A, then makes the daemon read it
+// untrustedLayer saves your layer with 40 workflows under key A, then makes the daemon read it
 // as another Mac would (#3122, #3230): key store B is empty, so the file fails the check.
 func untrustedLayer(t *testing.T) (*Daemon, *conn) {
 	root := t.TempDir()
 	d, c := start(t, root)
 	d.SettingsDir = t.TempDir()
 	c.call(t, 1, "policy/setYours", wire.SetYourPolicyRequest{Rules: wire.PolicyRules{
-		Budgets: &wire.PolicyRuleBudgets{Daily: &wire.Cost{Amount: 40, Currency: "USD"}},
+		Workflows: &wire.PolicyWorkflows{MostOn: ptr(int64(40))},
 	}, Revision: 1})
 	if err := os.Remove(filepath.Join(root, "person-key")); err != nil {
 		t.Fatal(err)
@@ -230,10 +226,10 @@ func TestAnUntrustedLayerIsShownAndSignedAgain(t *testing.T) {
 	var state wire.YourPolicyState
 	mustUnmarshal(t, c.call(t, 2, "policy/yours", nil), &state)
 	u := state.Untrusted
-	if u == nil || u.File != yourPolicyFile || u.Revision != 2 || len(u.Lines) != 1 || u.Lines[0].Title != "Per day" {
+	if u == nil || u.File != yourPolicyFile || u.Revision != 2 || len(u.Lines) != 1 || u.Lines[0].Title != "Workflows turned on in each folder" {
 		t.Fatalf("untrusted: %+v", u)
 	}
-	if state.Policy.Rules.Budgets != nil {
+	if state.Policy.Rules.Workflows != nil {
 		t.Fatalf("the untrusted rules apply: %+v", state.Policy.Rules)
 	}
 
@@ -243,7 +239,7 @@ func TestAnUntrustedLayerIsShownAndSignedAgain(t *testing.T) {
 
 	state = wire.YourPolicyState{}
 	mustUnmarshal(t, c.call(t, 4, "policy/settleUntrustedYours", wire.SettleUntrustedYourPolicyRequest{File: u.File, Revision: 0, Sign: true}), &state)
-	if b := state.Policy.Rules.Budgets; b == nil || b.Daily == nil || b.Daily.Amount != 40 || state.Policy.Revision != 3 {
+	if w := state.Policy.Rules.Workflows; w == nil || w.MostOn == nil || *w.MostOn != 40 || state.Policy.Revision != 3 {
 		t.Fatalf("signed: %+v", state.Policy)
 	}
 	if state.Untrusted != nil {
@@ -257,7 +253,7 @@ func TestAnUntrustedLayerIsShownAndSignedAgain(t *testing.T) {
 	d.yoursRead = false
 	state = wire.YourPolicyState{}
 	mustUnmarshal(t, c.call(t, 5, "policy/yours", nil), &state)
-	if b := state.Policy.Rules.Budgets; b == nil || b.Daily == nil || b.Daily.Amount != 40 || state.Untrusted != nil {
+	if w := state.Policy.Rules.Workflows; w == nil || w.MostOn == nil || *w.MostOn != 40 || state.Untrusted != nil {
 		t.Fatalf("after a restart: %+v %+v", state.Policy, state.Untrusted)
 	}
 }
@@ -274,7 +270,7 @@ func TestAnUntrustedLayerSetAsideChangesNothing(t *testing.T) {
 	file := state.Untrusted.File
 	state = wire.YourPolicyState{}
 	mustUnmarshal(t, c.call(t, 3, "policy/settleUntrustedYours", wire.SettleUntrustedYourPolicyRequest{File: file, Revision: 0, Sign: false}), &state)
-	if state.Untrusted != nil || state.Policy.Rules.Budgets != nil {
+	if state.Untrusted != nil || state.Policy.Rules.Workflows != nil {
 		t.Fatalf("%+v %+v", state.Policy, state.Untrusted)
 	}
 	if _, err := os.Stat(filepath.Join(d.SettingsDir, yourPolicyFile)); !os.IsNotExist(err) {
@@ -294,18 +290,18 @@ func TestDeferredFirstStartMoveAppliesAtOnceAndIsKeptAfterStart(t *testing.T) {
 	t.Parallel()
 
 	settings := t.TempDir()
-	mustWrite(t, filepath.Join(settings, "limits.json"), `{"daily":{"amount":40,"currency":"USD"}}`)
+	mustWrite(t, filepath.Join(settings, "workflow-limit.json"), `{"total":40}`)
 	d, c := startSetUp(t, context.Background(), t.TempDir(), Setup{SettingsDir: settings, DeferFirstMove: true})
 	d.WarmYourPolicy()
 
-	if r := d.yourPolicyRules(); r.Budgets == nil || r.Budgets.Daily == nil || r.Budgets.Daily.Amount != 40 {
-		t.Fatalf("the rules do not apply before the move is kept: %+v", r.Budgets)
+	if r := d.yourPolicyRules(); r.Workflows == nil || r.Workflows.MostOn == nil || *r.Workflows.MostOn != 40 {
+		t.Fatalf("the rules do not apply before the move is kept: %+v", r.Workflows)
 	}
 	if _, err := os.Stat(filepath.Join(settings, yourPolicyFile)); err == nil {
 		t.Fatal("the layer was written before StartFirstStartMove")
 	}
-	if _, err := os.Stat(filepath.Join(settings, "limits.json")); err != nil {
-		t.Fatalf("limits.json moved before the layer was kept: %v", err)
+	if _, err := os.Stat(filepath.Join(settings, "workflow-limit.json")); err != nil {
+		t.Fatalf("workflow-limit.json moved before the layer was kept: %v", err)
 	}
 
 	d.StartFirstStartMove()
@@ -315,10 +311,10 @@ func TestDeferredFirstStartMoveAppliesAtOnceAndIsKeptAfterStart(t *testing.T) {
 	})
 	var state wire.YourPolicyState
 	mustUnmarshal(t, c.call(t, 1, "policy/yours", nil), &state)
-	if state.Policy.Revision != 1 || state.Policy.Rules.Budgets == nil || state.Signed == nil {
+	if state.Policy.Revision != 1 || state.Policy.Rules.Workflows == nil || state.Signed == nil {
 		t.Fatalf("%+v", state)
 	}
-	assertMoved(t, filepath.Join(settings, "limits.json"))
+	assertMoved(t, filepath.Join(settings, "workflow-limit.json"))
 }
 
 // TestDeferredFirstStartMoveIsKeptBeforeACallerReadsTheLayer: a call that reads the layer
@@ -327,13 +323,13 @@ func TestDeferredFirstStartMoveIsKeptBeforeACallerReadsTheLayer(t *testing.T) {
 	t.Parallel()
 
 	settings := t.TempDir()
-	mustWrite(t, filepath.Join(settings, "limits.json"), `{"daily":{"amount":40,"currency":"USD"}}`)
+	mustWrite(t, filepath.Join(settings, "workflow-limit.json"), `{"total":40}`)
 	_, c := startSetUp(t, context.Background(), t.TempDir(), Setup{SettingsDir: settings, DeferFirstMove: true})
 
 	var state wire.YourPolicyState
 	mustUnmarshal(t, c.call(t, 1, "policy/yours", nil), &state)
-	if state.Policy.Revision != 1 || state.Policy.Rules.Budgets == nil {
+	if state.Policy.Revision != 1 || state.Policy.Rules.Workflows == nil {
 		t.Fatalf("%+v", state)
 	}
-	assertMoved(t, filepath.Join(settings, "limits.json"))
+	assertMoved(t, filepath.Join(settings, "workflow-limit.json"))
 }

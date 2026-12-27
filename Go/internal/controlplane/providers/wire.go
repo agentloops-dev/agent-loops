@@ -141,7 +141,6 @@ const (
 	MethodPreviewStart             = "machines/previewStart"
 	MethodProjectSessions          = "machines/projectSessions"
 	MethodSendFolder               = "machines/sendFolder"
-	MethodBotKey                   = "machines/botKey"
 	MethodSetupDeliver             = "machines/setupDeliver"
 	MethodHostMachines             = "machine/machines"
 	MethodHostStatus               = "machine/status"
@@ -158,8 +157,6 @@ const (
 	MethodSendPack                 = "folders/sendPack"
 	MethodSendRead                 = "folders/sendRead"
 	MethodAgentsMoveIn             = "agents/moveIn"
-	MethodBotTake                  = "connections/bot/take"
-	MethodBotDrop                  = "connections/bot/drop"
 )
 
 // Notification names (DaemonAPI.Notification).
@@ -188,7 +185,7 @@ var AgentWorkspaceMethods = map[string]bool{
 	MethodWorkspacesAgent: true, MethodHostsStart: true, MethodHostsStop: true, MethodProvidersOptions: true,
 	MethodProvidersCreate: true, MethodHostsDelete: true, MethodSessionOnMachine: true, MethodSessionCall: true,
 	MethodSessionEnded: true, MethodSendFolder: true, MethodProjectFolders: true, MethodProjectSessions: true,
-	MethodPreviewStart: true, MethodBotKey: true, MethodProvidersDeleteWorkspace: true, MethodSetupDeliver: true,
+	MethodPreviewStart: true, MethodProvidersDeleteWorkspace: true, MethodSetupDeliver: true,
 	MethodHostsRetrySetup: true,
 }
 

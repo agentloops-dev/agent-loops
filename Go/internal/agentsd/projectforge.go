@@ -63,7 +63,7 @@ func (d *Daemon) runProjectForge(ctx context.Context, folder string, target proj
 	if err != nil || credential.URL != target.hook {
 		return nil, errors.New("the GitHub App connection changed")
 	}
-	bot := d.botClient()
+	bot := d.appClient()
 	token, err := bot.PlatformGitHubToken(ctx, &credential, target.installation, target.repository, call.Operation == wire.CallForgeComment.Name)
 	if err != nil {
 		return nil, err

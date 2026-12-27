@@ -45,8 +45,6 @@ something up, not for reading through.
   the control plane keeps for you and sends to each machine of yours.
 - [Reports](reports.md): usage, cost and time by person, folder and machine, added up on
   the control plane.
-- [Achievements](achievements.md): every achievement, when each is ticked, where it
-  shows, and how to hide it.
 - [Charts and diagrams](charts-and-diagrams.md): which Vega-Lite charts and Mermaid
   diagrams each client draws, and what happens to one it cannot draw.
 - [The design system](design-system.md): the look of the app, the docs site and the website:

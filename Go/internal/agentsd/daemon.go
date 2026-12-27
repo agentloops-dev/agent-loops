@@ -50,7 +50,6 @@ type Daemon struct {
 	runsFile *store.JSONFile[workflowRun]
 	// removedConnectors is the copies of the personal connectors removed (#2195).
 	removedConnectors *store.JSONFile[removedConnector]
-	autopilotKick     chan struct{}
 	repoAliases       *store.JSONFile[repoalias.Alias]
 	erased            *store.JSONFile[wire.Date]
 	storeSizes        *store.JSONFile[storesizes.Measure]
@@ -61,7 +60,7 @@ type Daemon struct {
 	opts      atomic.Pointer[startOptions]
 	Store     *store.Store
 	admission sessionAdmission
-	handlers map[string]Handler
+	handlers  map[string]Handler
 
 	// joinedControl is true once this host is enrolled, including while offline.
 	joinedControl      atomic.Bool
@@ -118,7 +117,6 @@ type Daemon struct {
 	pinState
 	viewCountBook
 	reviewBook
-	deployBook
 	attachmentBook
 	settingsState
 	userScopeState
@@ -148,7 +146,6 @@ type Daemon struct {
 	browserTabState
 	hostUserState
 	userSuspendState
-	machinePinState
 	hostedPool
 	userCalls userCallState
 	// platformReads is the leader's side of projects/leaderPlatformRead (#10628).
@@ -193,14 +190,11 @@ type Daemon struct {
 	// The queue of each repository's CI, for the ci lease (#5678).
 	ciQueueBook
 	ciSyncBook
-	// The control plane's copy of the deploys (#5496).
-	deploySyncBook
 	// Subscriptions on the bus, and the bursts debounce holds (#4730).
 	busSubBook
 	debounceBook
 	projectBook
 	projectToolsBook
-	achievementBook
 	afterTurnState
 	attentionState
 	liveTileState
@@ -216,11 +210,12 @@ type Daemon struct {
 	deviceBook
 	localBook
 	connectionBook
-	botBook
+	appBook
 	setupBook
 	forgeBook
 	orgPolicyState
-	orgRouteState
+	accountState
+	memberState
 	teamPeopleCache
 	// pageEdits is what the person changed on live pages since each agent's last turn.
 	pageEdits pageEdits
@@ -333,23 +328,17 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 		PersonKey: controllink.PersonKeyFile{Root: st.Loc.Root}}
 	d.applySetup(opts.setup)
 	d.setupWake = make(chan struct{}, 1)
-	// Made before any goroutine runs: a resumed session's event can kick it before
-	// startAutopilot, which only reads it (#8858).
-	d.autopilotKick = make(chan struct{}, 1)
 	d.removedConnectors = d.openRemovedConnectors()
 	d.repoAliases = d.openRepoAliases()
 	d.optionCache = d.openOptionCache()
 	d.erased = d.openErased()
-	d.deployStore = d.openDeploys()
-	d.autopilotFile = d.openAutopilot()
-	// Remove the retired activity store at startup. Once removed, there is nothing to do.
-	for _, name := range []string{"autopilot-log", "autopilot-log.json"} {
+	// Remove the stores of the removed Autopilot (#10645) at startup. Once removed, there is nothing to do.
+	for _, name := range []string{"autopilot-log", "autopilot-log.json", "autopilot-status.json"} {
 		if err := os.RemoveAll(filepath.Join(st.Loc.Root, name)); err != nil {
-			log.Printf("autopilot: remove retired store %s: %v", name, err)
+			log.Printf("remove retired store %s: %v", name, err)
 		}
 	}
 	d.broadcastFile = d.openBroadcasts()
-	d.releaseDone = d.openReleaseTags()
 	d.secretOps.pending = d.openSecretOpsPending()
 	d.accountOps = d.openAccountOps()
 	d.elsewhere = d.openElsewhere()
@@ -409,11 +398,9 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	// Each folder's one watch (#173), which the first workflow scan starts too.
 	d.kickFolderWatches()
 	d.goJob("folder watches end", func() { <-ctx.Done(); d.stopFolderWatches() })
-	d.checkAchievementsSoon()
 	d.countMergedPRsEveryHour()
 	// followon.rising and followon.steady (#10094).
 	d.checkFollowOnEveryDay()
-	d.checkReleaseTagsEveryHour()
 	d.saveFeaturesEveryMinute()
 	d.watchDisk()
 	d.startDocumentCapture()
@@ -423,8 +410,6 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.watchCapacity()
 	// The person's machines made, ready, started, stopped and deleted elsewhere (#8710).
 	d.watchMachines()
-	// Autopilot starts a lead for the top epic with no lead (#5899).
-	d.startAutopilot()
 	// The counts on the servers' list view rows (#2033).
 	d.startViewCounts()
 	// The pull requests waiting for the person, in For Review (#3330).
@@ -434,8 +419,6 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.goLoop("lineage forge poll", d.pollLineageEvery)
 	d.goLoop("lineage GitHub inventory", d.pollGitHubLineageInventory)
 	d.resumePRComments()
-	// The deploys waiting for the person, in Needs You (#3587).
-	d.startDeploys()
 	d.installDefaultToolsets()
 	// Each app worktree's hooks folder, as this build writes it (#6529).
 	d.refreshTrailerHooks()

@@ -675,7 +675,6 @@ func (d *Daemon) dress(s *wire.FolderSummary, agents []wire.Agent) {
 	}
 	s.Approvals = append(s.Approvals, archiveApprovals(agents)...)
 	s.Approvals = append(s.Approvals, d.workflowFailures(folder)...)
-	s.Approvals = append(s.Approvals, d.deployApprovals(folder)...)
 	s.Approvals = append(s.Approvals, d.connectorApprovals(folder)...)
 	s.Approvals = append(s.Approvals, d.personalConnectorApprovals(folder)...)
 	m, err := d.approvedConfig(folder)
@@ -748,18 +747,6 @@ func (d *Daemon) registerFolders() {
 	On(d, wire.CallFoldersSetPRCostComment, func(ctx context.Context, c *Client, r wire.SetPRCostCommentRequest) (wire.FolderSummary, error) {
 		r.Folder = store.FolderURL(folderOf(r.Folder))
 		return d.setPRCostComment(r)
-	})
-	On(d, wire.CallAutopilotSet, func(ctx context.Context, c *Client, r wire.AutopilotSetRequest) (wire.AutopilotStatus, error) {
-		r.Folder = store.FolderURL(folderOf(r.Folder))
-		return d.setAutopilot(c, r)
-	})
-	On(d, wire.CallAutopilotResume, func(ctx context.Context, c *Client, r wire.AutopilotResumeRequest) (wire.AutopilotStatus, error) {
-		r.Folder = store.FolderURL(folderOf(r.Folder))
-		return d.resumeAutopilot(r)
-	})
-	On(d, wire.CallAutopilotStatus, func(ctx context.Context, c *Client, r wire.AutopilotRequest) (wire.AutopilotStatus, error) {
-		r.Folder = store.FolderURL(folderOf(r.Folder))
-		return d.autopilotStatusFor(r)
 	})
 	On(d, wire.CallFoldersSetWorkingHours, func(ctx context.Context, c *Client, r wire.SetWorkingHoursRequest) (wire.FolderSummary, error) {
 		r.Folder = store.FolderURL(folderOf(r.Folder))

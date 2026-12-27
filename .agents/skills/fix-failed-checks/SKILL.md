@@ -52,13 +52,13 @@ event's `pr` and your own branch.
    Else file or update its `bug`, titled by what is wrong ("`TestX`: <what is wrong>",
    not "flaky"), with the command, how many runs failed and the failure lines; fix it in
    this branch when the fix is small and clear (say so in the PR body), else leave the bug
-   for its own lane (Autopilot or a person starts it) and wait for its fix to land. **When it
+   for its own lane (a person starts it) and wait for its fix to land. **When it
    passes 20 of 20 alone,** quarantine it in this branch (Alex, 2026-11-17, #6063): file
    or update its `bug` (titled by what fails, with the probable cause from the log, the
    command and "passed 20 of 20 alone"), add `flaky.UnderLoad(t, "#<bug>")` (Go), `.flakyUnderLoad` (Swift) or
    `{ skip: flakyUnderLoad("#<bug>") }` (web) to that test, say so in the PR body, and
    push (step 5). Do not start a session for it, and do not wait for one. The bug stays
-   open; its root-cause lane is its own (Autopilot or a person starts it), not
+   open; its root-cause lane is its own (a person starts it), not
    this lane. Any other failure is the change's: go to step 3. A runner or
    network problem with no test failed: file or update a `bug` for it, and push the next
    commit, or update the branch, when there is one.

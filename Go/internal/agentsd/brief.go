@@ -150,9 +150,6 @@ func (d *Daemon) brief(a *wire.Agent) string {
 	if isLead(a) {
 		parts = append(parts, "Lead this epic. Follow the project's lead skill when it is available.")
 	}
-	if isAutopilotLane(a) {
-		parts = append(parts, "Work on the assigned issue through pull request and merge.")
-	}
 	if appToolServed("move_worktree") && runtimeCanMove(a.RuntimeID) {
 		parts = append(parts, worktreesBrief)
 	}
@@ -336,7 +333,7 @@ func memoryBriefFor(a *wire.Agent) string {
 // toolsBrief names the rest of the app's tools, each with when to use it (#3608). Claude
 // defers MCP tools, so a tool no paragraph names is one it does not know it has; and a
 // folder's AGENTS.md and skills reach only that folder. The browser and drive_screen are
-// named only where this host lists them, as tools/list does. The CI tools (#3706) and make_public_repository (#4921) apply only where GitHub is connected.
+// named only where this host lists them, as tools/list does. make_public_repository (#4921) applies only where GitHub is connected.
 func toolsBrief(browser, screen, github bool) string {
 	lines := []string{
 		"- notify: tell me that something happened, when you have no question for me.",

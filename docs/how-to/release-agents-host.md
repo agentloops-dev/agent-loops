@@ -72,8 +72,7 @@ The program inside the app keeps the name `Agents Host` (`Contents/MacOS/Agents 
 because each login item was registered with that path. Do not rename it.
 
 Beside it, the **app-store** workflow (`app-store.yml`, #3657) waits at the `app-store`
-environment's gate for a person to approve the release for App Review. Approve it in Agent Loops
-(Needs You ▸ **Deploy**, see [Use GitHub](use-github.md#approve-a-waiting-deploy)) or on
+environment's gate for a person to approve the release for App Review. Approve it on
 GitHub. Then it waits for the processed build, sets "What's New" to the tag's message and
 submits the iOS version for App Review. If you reject it, the release stays on TestFlight
 only.

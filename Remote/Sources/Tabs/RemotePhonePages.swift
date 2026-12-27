@@ -94,8 +94,8 @@ struct RemotePagesList: View {
             let kind: StatusSecretsKind = item == .secretsStatus ? .secrets : item == .accountsStatus ? .accounts : .environment
             StatusSecretsRow(kind: kind, state: model.userScope) { model.work.agent($0)?.title }
                 .activityIcon(kind.systemImage)
-        case .achievements:
-            AchievementsRow().accessibilityHint(AchievementsRow.help).activityIcon("multiply.circle")
+        case .multiplier:
+            MultiplierRow().accessibilityHint(MultiplierRow.help).activityIcon("multiply.circle")
         case .spending: PhoneRow(title: "Cost", icon: "dollarsign.circle")
         case .velocity: PhoneRow(title: "Velocity", icon: "arrow.triangle.merge")
         case .cycletime: PhoneRow(title: "Cycle time", icon: "hourglass")

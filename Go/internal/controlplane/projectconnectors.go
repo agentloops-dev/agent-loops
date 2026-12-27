@@ -35,6 +35,55 @@ func projectConnectorList(project *records.Project) wire.ProjectConnectors {
 	return wire.ProjectConnectors{Connectors: append([]wire.ProjectConnector{}, project.Connectors...)}
 }
 
+// projectConnectorsAnswer is the project's connectors with its event sources and its leader (#10633).
+func (m *Methods) projectConnectorsAnswer(ctx context.Context, project *records.Project) wire.ProjectConnectors {
+	list := projectConnectorList(project)
+	list.EventSources = m.projectConnectorEventSources(ctx, project)
+	list.Leader = m.eventLeader(project)
+	return list
+}
+
+// eventLeader is the machine and folder that hold the project's event lease now, or nil.
+func (m *Methods) eventLeader(project *records.Project) *wire.ProjectEventLeader {
+	if project.Events == nil || !m.liveLease(project.Events.Lease) {
+		return nil
+	}
+	lease := project.Events.Lease
+	leader := &wire.ProjectEventLeader{Machine: m.hostName(lease.Machine), Online: m.s.router.Reaches(lease.Machine)}
+	if lease.Folder != "" {
+		leader.Folder = &lease.Folder
+	}
+	return leader
+}
+
+func (m *Methods) liveLease(lease *records.ProjectEventLease) bool {
+	return lease != nil && lease.Machine != "" && m.s.now().Before(lease.ExpiresAt)
+}
+
+// platformReadState says whether the leader answers reads of a platform connector (#10633). A
+// credential on the leader is known only from its newest refusal, so no-credential is the leader's
+// own word, not a check the control plane makes.
+func (m *Methods) platformReadState(project *records.Project, provider string, hasHistory bool) string {
+	if !m.liveLease(project.Events.Lease) {
+		return "noLeader"
+	}
+	if !hasHistory {
+		return "noHistory"
+	}
+	if !m.s.router.Reaches(project.Events.Lease.Machine) {
+		return "leaderOffline"
+	}
+	for _, refusal := range project.Events.UserRefusals {
+		if strings.EqualFold(refusal.Connector, provider) {
+			if refusal.Reason == wire.UserConnectorRefusalReasonNoCredential {
+				return "noCredential"
+			}
+			break
+		}
+	}
+	return "ready"
+}
+
 func (m *Methods) projectConnectorEventSources(ctx context.Context, project *records.Project) []wire.ProjectConnectorEventSource {
 	if project.Events == nil {
 		return nil
@@ -65,7 +114,7 @@ func (m *Methods) projectConnectorEventSources(ctx context.Context, project *rec
 			}
 			m.pollingEventSourceStatus(&source, state.Lease, route.Active)
 		} else if route.Active && m.s.cfg.ProjectEvents {
-			m.platformEventSourceStatus(ctx, &source, route, reference)
+			m.platformEventSourceStatus(ctx, &source, route, reference, project)
 		}
 		sources = append(sources, source)
 	}
@@ -86,8 +135,10 @@ func (m *Methods) pollingEventSourceStatus(source *wire.ProjectConnectorEventSou
 	}
 }
 
-func (m *Methods) platformEventSourceStatus(ctx context.Context, source *wire.ProjectConnectorEventSource, route records.ProjectEventRoute, reference string) {
+func (m *Methods) platformEventSourceStatus(ctx context.Context, source *wire.ProjectConnectorEventSource, route records.ProjectEventRoute, reference string, project *records.Project) {
+	lease := project.Events.Lease
 	if source.Provider != "whatsapp" {
+		source.Read = new(m.platformReadState(project, source.Provider, true))
 		if active, err := m.s.platformEventSourceActive(ctx, route); err == nil && active {
 			source.State = "available"
 		}
@@ -97,8 +148,15 @@ func (m *Methods) platformEventSourceStatus(ctx context.Context, source *wire.Pr
 	if err != nil || endpoint == nil || endpoint.PhoneNumber != route.Source {
 		return
 	}
-	source.Machine = new(m.hostName(endpoint.Receiver))
-	if m.s.router.Reaches(endpoint.Receiver) {
+	// The leader keeps the history (#10629); with no leader among the receivers, nothing is kept.
+	leader := m.s.whatsAppLeader(lease, endpoint)
+	source.Read = new(m.platformReadState(project, source.Provider, leader != "" || !m.liveLease(lease)))
+	if leader == "" {
+		source.State = "waitingForLeader"
+		return
+	}
+	source.Machine = new(m.hostName(leader))
+	if m.s.router.Reaches(leader) {
 		source.State = "available"
 	}
 }
@@ -201,8 +259,7 @@ func (m *Methods) setProjectConnector(ctx context.Context, request wire.ProjectC
 			return next, err
 		})
 		if err == nil && kept != nil {
-			result = projectConnectorList(kept)
-			result.EventSources = m.projectConnectorEventSources(ctx, kept)
+			result = m.projectConnectorsAnswer(ctx, kept)
 		}
 		return err
 	})

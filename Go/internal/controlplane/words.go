@@ -1,10 +1,6 @@
 package controlplane
 
-import (
-	"strings"
-
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/audit"
-)
+import "strings"
 
 // cut is s in at most most bytes: whole characters, and "…" at the end when some went.
 func cut(s string, most int) string {
@@ -18,8 +14,6 @@ func cut(s string, most int) string {
 	return strings.ToValidUTF8(s[:most-len("…")], "") + "…"
 }
 
-func cutOptional(s *string, most int) *string { return optional(cut(deref(s), most)) }
-
 // tellAdmins sends a notice to every admin, and to the local owner with no record yet.
 func (s *Service) tellAdmins(method string, params any) {
 	people := s.records.People()
@@ -32,15 +26,4 @@ func (s *Service) tellAdmins(method string, params any) {
 	if s.records.Person(s.localOwner()) == nil {
 		s.router.TellPerson(s.localOwner(), method, params)
 	}
-}
-
-// shownPerson is a person's name, or their id when they have none.
-func (s *Service) shownPerson(user string) string {
-	if name := s.personName(user); name != "" {
-		return name
-	}
-	if user == s.localOwner() {
-		return audit.LocalOwnerName
-	}
-	return user
 }

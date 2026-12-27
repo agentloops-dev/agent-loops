@@ -4,7 +4,6 @@
 /// The capabilities that Packages/Wire names, x-capability on each method (#1748), and the
 /// capability of each method and notification. docs/explanation/versions.md says how they decide.
 public enum Capability {
-    public static let achievements1 = "achievements/1"
     public static let agent1 = "agent/1"
     public static let agentsCharge1 = "agents.charge/1"
     public static let agentsEditQueued1 = "agents.edit-queued/1"
@@ -31,7 +30,6 @@ public enum Capability {
     public static let autoContinuation1 = "auto.continuation/1"
     public static let autoWeights1 = "auto.weights/1"
     public static let auto1 = "auto/1"
-    public static let autopilot2 = "autopilot/2"
     public static let backupsStore1 = "backups.store/1"
     public static let backups1 = "backups/1"
     public static let bots1 = "bots/1"
@@ -56,8 +54,6 @@ public enum Capability {
     public static let clients1 = "clients/1"
     public static let clone1 = "clone/1"
     public static let connection1 = "connection/1"
-    public static let connectionsBot1 = "connections.bot/1"
-    public static let connectionsBotkey1 = "connections.botkey/1"
     public static let connectionsEmail1 = "connections.email/1"
     public static let connections1 = "connections/1"
     public static let connectorsGithubPlatform1 = "connectors.github-platform/1"
@@ -76,12 +72,6 @@ public enum Capability {
     public static let cost1 = "cost/1"
     public static let cycletime1 = "cycletime/1"
     public static let daemon1 = "daemon/1"
-    public static let deploysArtifacts1 = "deploys.artifacts/1"
-    public static let deploysCopy1 = "deploys.copy/1"
-    public static let deploysDelivery1 = "deploys.delivery/1"
-    public static let deploysRead1 = "deploys.read/1"
-    public static let deploysRerun1 = "deploys.rerun/1"
-    public static let deploysTargets1 = "deploys.targets/1"
     public static let device1 = "device/1"
     public static let devices1 = "devices/1"
     public static let disk1 = "disk/1"
@@ -119,7 +109,6 @@ public enum Capability {
     public static let forgeProjectConfigured1 = "forge.project-configured/1"
     public static let forgeProject1 = "forge.project/1"
     public static let forgeReady1 = "forge.ready/1"
-    public static let forgeReleases1 = "forge.releases/1"
     public static let forge1 = "forge/1"
     public static let handover1 = "handover/1"
     public static let hostBrowserSettings1 = "host.browser-settings/1"
@@ -136,7 +125,6 @@ public enum Capability {
     public static let hostMachineSetup1 = "host.machine-setup/1"
     public static let hostMachineSetup2 = "host.machine-setup/2"
     public static let hostOrgRoutes1 = "host.org-routes/1"
-    public static let hostOrgRoutes2 = "host.org-routes/2"
     public static let hostPolicyLayers1 = "host.policy-layers/1"
     public static let hostPolicy1 = "host.policy/1"
     public static let hostSecretApproval1 = "host.secret-approval/1"
@@ -210,7 +198,6 @@ public enum Capability {
     public static let notices1 = "notices/1"
     public static let options1 = "options/1"
     public static let orgIdentity1 = "org-identity/1"
-    public static let orgRoutes2 = "org-routes/2"
     public static let pages1 = "pages/1"
     public static let people1 = "people/1"
     public static let permissions1 = "permissions/1"
@@ -218,7 +205,6 @@ public enum Capability {
     public static let personal1 = "personal/1"
     public static let pins1 = "pins/1"
     public static let plugins1 = "plugins/1"
-    public static let policyAsk1 = "policy.ask/1"
     public static let policy1 = "policy/1"
     public static let pools1 = "pools/1"
     public static let preferences1 = "preferences/1"
@@ -265,15 +251,10 @@ public enum Capability {
     public static let providersProjects1 = "providers.projects/1"
     public static let providers1 = "providers/1"
     public static let providers2 = "providers/2"
-    public static let readapi1 = "readapi/1"
     public static let reportsChanges1 = "reports.changes/1"
-    public static let reportsCostCentres1 = "reports.cost-centres/1"
     public static let reportsNodes2 = "reports.nodes/2"
-    public static let reportsOutput1 = "reports.output/1"
     public static let reportsProblem1 = "reports.problem/1"
     public static let reportsScope1 = "reports.scope/1"
-    public static let reportsScope2 = "reports.scope/2"
-    public static let reportsStatement1 = "reports.statement/1"
     public static let reportsValue2 = "reports.value/2"
     public static let reportsViews1 = "reports.views/1"
     public static let reportsViews2 = "reports.views/2"
@@ -332,7 +313,6 @@ public enum Capability {
 
     /// The capability of each method and notification in daemon.openrpc.json.
     public static let host: [String: String] = [
-        "achievements/state": "achievements/1",
         "agentConfig/editorFiles": "personal/1",
         "agentConfig/editorSave": "personal/1",
         "agents/answerSandbox": "agents/1",
@@ -370,7 +350,6 @@ public enum Capability {
         "agents/resuming": "agents/1",
         "agents/said": "agents.said/1",
         "agents/sendNow": "agents/1",
-        "agents/setCeiling": "agents/1",
         "agents/setClientPermission": "auto/1",
         "agents/setLevels": "auto/1",
         "agents/setOption": "agents/1",
@@ -396,9 +375,6 @@ public enum Capability {
         "auto/preview": "auto/1",
         "auto/set": "auto/1",
         "auto/state": "auto/1",
-        "autopilot/resume": "autopilot/2",
-        "autopilot/set": "autopilot/2",
-        "autopilot/status": "autopilot/2",
         "backups/configure": "backups/1",
         "backups/make": "backups/1",
         "backups/restore": "backups/1",
@@ -425,12 +401,6 @@ public enum Capability {
         "clientPermissions/state": "client-permissions/1",
         "clients/pairTerminal": "host.terminal-pairing/1",
         "connection/bindDevice": "connection/1",
-        "connections/bot": "connections.bot/1",
-        "connections/bot/complete": "connections.bot/1",
-        "connections/bot/drop": "connections.botkey/1",
-        "connections/bot/remove": "connections.bot/1",
-        "connections/bot/start": "connections.bot/1",
-        "connections/bot/take": "connections.botkey/1",
         "connections/disconnect": "connections/1",
         "connections/githubPlatformComplete": "connectors.github-platform/1",
         "connections/githubPlatformInstall": "connectors.github-platform/1",
@@ -451,7 +421,6 @@ public enum Capability {
         "connectors/setup": "connectors.setup/1",
         "connectors/setup/skip": "connectors.setup/1",
         "control/receive": "control.receive/1",
-        "cost/setLimits": "cost/1",
         "cost/state": "cost/1",
         "cycletime/history": "cycletime/1",
         "daemon/lockFingerprint": "host.lock-pins/1",
@@ -463,9 +432,6 @@ public enum Capability {
         "daemon/policyState": "host.policy/1",
         "daemon/quit": "daemon/1",
         "daemon/status": "daemon/1",
-        "deploys/delivery": "deploys.delivery/1",
-        "deploys/rerun": "deploys.rerun/1",
-        "deploys/targets": "deploys.targets/1",
         "desktopControl/resume": "host.desktop-control/1",
         "desktopControl/set": "host.desktop-control/1",
         "desktopControl/state": "host.desktop-control/1",
@@ -555,8 +521,6 @@ public enum Capability {
         "forge/pull": "forge/1",
         "forge/pulls": "forge/1",
         "forge/ready": "forge.ready/1",
-        "forge/release": "forge.releases/1",
-        "forge/releases": "forge.releases/1",
         "forge/request-changes": "forge-write/1",
         "forge/rerun": "forge-write/1",
         "forge/sources": "forge-sync/1",
@@ -769,7 +733,6 @@ public enum Capability {
         "worktrees/list": "worktrees/1",
         "worktrees/remove": "worktrees/1",
         "worktrees/removeBuildOutput": "worktrees/1",
-        "achievements/changed": "achievements/1",
         "agent/artifactPublished": "agent/1",
         "agent/changed": "agent/1",
         "agent/elicitation": "agent/1",
@@ -868,10 +831,8 @@ public enum Capability {
         "clients/setActivityToken": "liveactivity/1",
         "clients/setGrant": "clients/1",
         "clients/setPushToken": "clients/1",
-        "clients/setWebPush": "clients/1",
         "clients/startPairing": "clients/1",
         "clients/stopPairing": "clients/1",
-        "clients/webPushKey": "clients/1",
         "connections/listAll": "machines.all/1",
         "connectors/githubPlatformAccess": "connectors.github-platform/1",
         "connectors/githubPlatformPrepare": "connectors.github-platform/1",
@@ -895,14 +856,9 @@ public enum Capability {
         "control/planeMove": "control.plane-move/1",
         "control/planeMoveReport": "control.plane-move/1",
         "control/restart": "control.local/1",
-        "control/retryWeb": "control.local/1",
         "control/rotate": "control.rotate/1",
         "control/setAuditDays": "events.audit/1",
-        "control/setWeb": "control.local/1",
         "control/status": "control/1",
-        "deploys/deliveryAll": "deploys.read/1",
-        "deploys/pinArtifacts": "deploys.artifacts/1",
-        "deploys/sync": "deploys.copy/1",
         "docs/listAll": "docs.all/1",
         "events/listAll": "machines.all/1",
         "events/log": "events.project/1",
@@ -929,8 +885,6 @@ public enum Capability {
         "forge/projectPull": "forge.project/1",
         "forge/projectPulls": "forge.project/1",
         "forge/projectReady": "forge.project/1",
-        "forge/projectRelease": "forge.project/1",
-        "forge/projectReleases": "forge.project/1",
         "forge/projectRequestChanges": "forge.project/1",
         "forge/projectRerun": "forge.project/1",
         "handover/status": "handover/1",
@@ -961,9 +915,6 @@ public enum Capability {
         "machine/lockJoinReveal": "host.lock/2",
         "machine/machines": "machine/1",
         "machine/offerSecret": "machine.agent-secrets/1",
-        "machine/orgRouteCheck": "host.org-routes/2",
-        "machine/orgRoutesAgain": "host.org-routes/2",
-        "machine/orgRoutesApplied": "host.org-routes/2",
         "machine/policyApplied": "host.policy/1",
         "machine/secretClients": "machine.agent-secrets/1",
         "machine/secretKey": "host.secret-release/1",
@@ -993,7 +944,6 @@ public enum Capability {
         "machines/agentsChanges": "machines/1",
         "machines/announce": "machines/1",
         "machines/approveJoin": "hosts.join/1",
-        "machines/botKey": "connections.botkey/1",
         "machines/cancelSetup": "machines.aws-setup/1",
         "machines/checkAgain": "machines/1",
         "machines/deleteMachine": "machines/1",
@@ -1035,14 +985,6 @@ public enum Capability {
         "messages/conversationsAll": "messages.all/1",
         "multiplier/count": "multiplier/1",
         "notices/take": "notices/1",
-        "orgRoutes/check": "org-routes/2",
-        "orgRoutes/list": "org-routes/2",
-        "orgRoutes/mine": "org-routes/2",
-        "orgRoutes/recipients": "org-routes/2",
-        "orgRoutes/remove": "org-routes/2",
-        "orgRoutes/replaceKey": "org-routes/2",
-        "orgRoutes/sealed": "org-routes/2",
-        "orgRoutes/set": "org-routes/2",
         "people/forViews": "people/1",
         "people/invite": "people/1",
         "people/list": "people/1",
@@ -1051,12 +993,8 @@ public enum Capability {
         "people/removeRequests": "org-identity/1",
         "people/setForgeLogins": "people/1",
         "people/setRole": "people/1",
-        "policy/askForMore": "policy.ask/1",
         "policy/get": "policy/1",
         "policy/mine": "policy/1",
-        "policy/raise": "policy/1",
-        "policy/refuseMore": "policy.ask/1",
-        "policy/requests": "policy.ask/1",
         "policy/set": "policy/1",
         "policy/stopAll": "policy/1",
         "pool/claim": "pools/1",
@@ -1104,23 +1042,14 @@ public enum Capability {
         "providers/remove": "providers/1",
         "providers/stage": "providers.coder/1",
         "providers/update": "providers/1",
-        "readApi/list": "readapi/1",
-        "readApi/make": "readapi/1",
-        "readApi/revoke": "readapi/1",
         "reports/changes": "reports.changes/1",
-        "reports/costCentres": "reports.cost-centres/1",
         "reports/deleteView": "reports.views/1",
         "reports/export": "reports/2",
         "reports/featuresAll": "machines.all/1",
         "reports/nodes": "reports.nodes/2",
-        "reports/output": "reports.output/1",
-        "reports/policy": "reports.scope/1",
         "reports/saveView": "reports.views/2",
         "reports/scopes": "reports.scope/1",
         "reports/sendStoreSizes": "stores.client-sizes/1",
-        "reports/setCostCentres": "reports.cost-centres/1",
-        "reports/setPolicy": "reports.scope/2",
-        "reports/statement": "reports.statement/1",
         "reports/storeSizes": "stores.sizes/1",
         "reports/usage": "reports/2",
         "reports/value": "reports.value/2",
@@ -1170,7 +1099,6 @@ public enum Capability {
         "workflows/startProjectRun": "events.project/1",
         "workflows/syncProjectEvents": "events.project/1",
         "bus/projectDeliver": "events.project/1",
-        "control/budgetRequested": "policy.ask/1",
         "control/capacityChanged": "console/1",
         "control/clientChanged": "control/1",
         "control/connectReported": "control.connect-another/1",
@@ -1193,8 +1121,6 @@ public enum Capability {
         "control/moveChanged": "control.move/1",
         "control/moved": "control/1",
         "control/notice": "org-identity/1",
-        "control/orgRoutesChanged": "org-routes/2",
-        "control/orgRoutesLeft": "org-routes/2",
         "control/peopleChanged": "people/1",
         "control/planeMoveReported": "control.plane-move/1",
         "control/planeMoveWanted": "control.plane-move/1",
@@ -1210,13 +1136,11 @@ public enum Capability {
         "control/thisMacHostChanged": "control/1",
         "control/tunnelChanged": "control/1",
         "control/userSettingsChanged": "user/1",
-        "control/webChanged": "control/1",
         "machine/clients": "machine/1",
         "machine/environment": "host.session-environments/1",
         "machine/installProgress": "machine/1",
         "machine/lock": "host.lock/1",
         "machine/lockJoinChanged": "host.lock/2",
-        "machine/orgRoutes": "host.org-routes/2",
         "machine/policy": "host.policy/1",
         "machine/projectAdmissionChanged": "sessions.admission/1",
         "machine/projects": "projects/1",
@@ -1263,7 +1187,6 @@ public enum Capability {
         "agents/rename",
         "agents/said",
         "agents/sendNow",
-        "agents/setCeiling",
         "agents/setClientPermission",
         "agents/setLevels",
         "agents/setOption",
@@ -1295,9 +1218,6 @@ public enum Capability {
         "artifacts/versions",
         "attention/pending",
         "auto/preview",
-        "autopilot/resume",
-        "autopilot/set",
-        "autopilot/status",
         "backups/configure",
         "builds/history",
         "builds/historyAll",
@@ -1313,9 +1233,6 @@ public enum Capability {
         "connectors/setup",
         "connectors/setup/skip",
         "cycletime/history",
-        "deploys/delivery",
-        "deploys/deliveryAll",
-        "deploys/targets",
         "desktopControl/resume",
         "desktopControl/takeOver",
         "docs/list",
@@ -1406,15 +1323,11 @@ public enum Capability {
         "forge/projectPull",
         "forge/projectPulls",
         "forge/projectReady",
-        "forge/projectRelease",
-        "forge/projectReleases",
         "forge/projectRequestChanges",
         "forge/projectRerun",
         "forge/pull",
         "forge/pulls",
         "forge/ready",
-        "forge/release",
-        "forge/releases",
         "forge/request-changes",
         "forge/rerun",
         "git/trailers",
@@ -1563,7 +1476,6 @@ public enum Capability {
             "host.session-secrets/1",
             "host.desktop-control/1",
             "host.drive-approval/1",
-            "host.org-routes/2",
             "host.user-settings/1",
             "host.user-settings/2",
             "host.setup-script-pull/1",

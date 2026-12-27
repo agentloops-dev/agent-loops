@@ -10,7 +10,6 @@ import (
 func i64(v int64) *int64                                                          { return &v }
 func str(v string) *string                                                        { return &v }
 func boolp(v bool) *bool                                                          { return &v }
-func cost(v float64) *wire.Cost                                                   { return &wire.Cost{Amount: v, Currency: "USD"} }
 func permissionLevel(v wire.PermissionLevel) *wire.PermissionLevel                { return &v }
 func clientPermissionMode(v wire.ClientPermissionMode) *wire.ClientPermissionMode { return &v }
 func sandboxChoice(v wire.SandboxChoice) *wire.SandboxChoice                      { return &v }
@@ -66,18 +65,6 @@ func TestResolveNeverLooserThanTheTightestLayer(t *testing.T) {
 		{"sandbox", wire.PolicyRuleNameSandbox,
 			wire.PolicyRules{Sandbox: sandboxChoice(wire.SandboxChoiceOn)},
 			wire.PolicyRules{Sandbox: sandboxChoice(wire.SandboxChoiceOff)}},
-		{"budgets.perAgent", wire.PolicyRuleNameBudgetsPerAgent,
-			wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{PerAgent: cost(10)}},
-			wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{PerAgent: cost(100)}}},
-		{"budgets.daily", wire.PolicyRuleNameBudgetsDaily,
-			wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{Daily: cost(10)}},
-			wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{Daily: cost(100)}}},
-		{"budgets.perAgentTokens", wire.PolicyRuleNameBudgetsPerAgentTokens,
-			wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{PerAgentTokens: i64(1000)}},
-			wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{PerAgentTokens: i64(100000)}}},
-		{"budgets.dailyTokens", wire.PolicyRuleNameBudgetsDailyTokens,
-			wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{DailyTokens: i64(1000)}},
-			wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{DailyTokens: i64(100000)}}},
 		{"helpers.mostNotArchived", wire.PolicyRuleNameHelpersMostNotArchived,
 			wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostNotArchived: i64(1)}},
 			wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostNotArchived: i64(20)}}},
@@ -140,16 +127,16 @@ func TestResolveRuleNoLayerSetsHasNoDecides(t *testing.T) {
 			}
 		}
 	}
-	if len(ep.Rules) != 18+len(Trailers) {
-		t.Fatalf("got %d rules, want %d (FR-002, #4099, #6365, #7968, #8543)", len(ep.Rules), 18+len(Trailers))
+	if len(ep.Rules) != 14+len(Trailers) {
+		t.Fatalf("got %d rules, want %d (FR-002, #4099, #6365, #7968, #8543, #10654)", len(ep.Rules), 14+len(Trailers))
 	}
 }
 
 func TestResolveLooserLayerIsKeptNotUsed(t *testing.T) {
-	tight := wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{Daily: cost(10)}}
-	loose := wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{Daily: cost(100)}}
+	tight := wire.PolicyRules{Workflows: &wire.PolicyWorkflows{MostOn: i64(10)}}
+	loose := wire.PolicyRules{Workflows: &wire.PolicyWorkflows{MostOn: i64(100)}}
 	ep := Resolve(layersWith("you", &tight, &loose))
-	r := ruleOf(&ep, wire.PolicyRuleNameBudgetsDaily)
+	r := ruleOf(&ep, wire.PolicyRuleNameWorkflowsMostOn)
 	for _, lv := range r.Layers {
 		switch lv.Layer.Kind {
 		case "you":

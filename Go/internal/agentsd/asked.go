@@ -26,8 +26,6 @@ func (d *Daemon) Asked(method string, params json.RawMessage) (any, bool) {
 	case wire.CallMachineUsage.Name:
 		// Its memory and disks: control/eligible checks them (#6611). It only reads.
 		return d.machineUsageState(d.ctx), true
-	case wire.CallMachineOrgRouteCheck.Name:
-		return d.checkOrgRoute(params), true
 	case wire.CallControlReceive.Name:
 		// The control plane moves here (#6612): only a machine with the control role has a
 		// copy to start.

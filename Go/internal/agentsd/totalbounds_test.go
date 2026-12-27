@@ -118,9 +118,6 @@ func TestReportRowsPastTheirCountKeepTheRoutesTokens(t *testing.T) {
 	if len(rows) > reportRowsMost || turns != 4*reportRowsMost {
 		t.Errorf("%d rows with %d turns", len(rows), turns)
 	}
-	if got := d.routeTokensToday("claude", "r1", time.Now().UTC()); got != 2*reportRowsMost {
-		t.Errorf("%d tokens of the route", got)
-	}
 }
 
 func TestFeaturesPastTheirCountAreCountedTogether(t *testing.T) {

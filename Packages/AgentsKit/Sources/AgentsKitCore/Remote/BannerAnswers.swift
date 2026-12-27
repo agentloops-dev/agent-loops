@@ -28,23 +28,6 @@ public actor BannerAnswers {
         await shared.register(answers)
     }
 
-    public nonisolated(nonsending) static func applyBudgetAction(to content: UNMutableNotificationContent) async {
-        content.categoryIdentifier = await budgetCategory()
-    }
-
-    private static func budgetCategory() async -> String {
-        await shared.registerBudgetAction()
-    }
-
-    private func registerBudgetAction() async -> String {
-        let id = "budget-ask"
-        return await register(id) {
-            let action = UNNotificationAction(identifier: id, title: PolicyLayersWords.askForMore,
-                                              options: [.foreground, .authenticationRequired])
-            return UNNotificationCategory(identifier: id, actions: [action], intentIdentifiers: [], options: [])
-        }
-    }
-
     func register(_ answers: [QuickAnswer]) async -> String {
         let id = QuickAnswer.categoryID(for: answers)
         return await register(id) { Self.category(id, answers) }

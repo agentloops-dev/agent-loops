@@ -190,8 +190,8 @@ func withProject(a wire.Agent, id string) wire.Agent { //nolint:gocritic // huge
 
 // controlMachine is this machine's id on the control plane it joined, or "" with none.
 func (d *Daemon) controlMachine() string {
-	d.machinePinMu.Lock()
-	defer d.machinePinMu.Unlock()
+	d.machineMemberMu.Lock()
+	defer d.machineMemberMu.Unlock()
 	if d.machineMember == nil {
 		return ""
 	}

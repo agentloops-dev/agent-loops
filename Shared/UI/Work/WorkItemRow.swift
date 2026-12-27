@@ -1,14 +1,12 @@
 import AgentsKitCore
 import SwiftUI
 
-/// A compact card for a Work issue, pull request or release.
+/// A compact card for a Work issue or pull request.
 struct WorkItemRow: View {
     let row: WorkList.Row
     /// The list shows more than one repo: the row says its own.
     let several: Bool
     var compact = false
-    /// The latest release of its repo: a green Latest chip after its name (#4421).
-    var latest = false
     /// The session that works on the item now (#5453): its dot and words open its chat.
     var session: Agent?
     /// Opens a session's chat; nil leaves the mark as words.
@@ -51,7 +49,6 @@ struct WorkItemRow: View {
                 if row.onHold {
                     Text(WorkWords.onHoldWords).appText(.fine).foregroundStyle(Paper.secondary)
                 }
-                if latest { WorkReleaseChip.latest }
                 sessionMark
             }
         } footer: {

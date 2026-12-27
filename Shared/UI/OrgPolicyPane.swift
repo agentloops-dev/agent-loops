@@ -13,8 +13,6 @@ struct OrgPolicyPane: View {
     let people: PeopleState
 
     @State private var view: DaemonAPI.PolicyView?
-    /// The routes this person may use (#999); nil from a control plane before them, which shows none.
-    @State private var routes: [DaemonAPI.OrgRouteMine]?
     @State private var problem: String?
     @State private var isChanging = false
     /// The question before the kill switch moves, with the running agents it names.
@@ -76,29 +74,6 @@ struct OrgPolicyPane: View {
                     .appText(.fine).foregroundStyle(.secondary)
                 }
                 .paperListRow()
-                if let routes {
-                    Section {
-                        if routes.isEmpty {
-                            Text(OrgAccountWords.noRoutes).appText(.supporting).foregroundStyle(.secondary)
-                        }
-                        ForEach(routes) { route in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(route.name).appText(.reading)
-                                Text(OrgAccountWords.mineLine(route)).appText(.fine).foregroundStyle(.secondary)
-                                Text(OrgAccountWords.fromOrganisation).appText(.fine).foregroundStyle(.secondary)
-                                if route.waiting == true {
-                                    Text(OrgAccountWords.routeWaiting).appText(.fine).tinted(.attention)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            }
-                        }
-                    } header: {
-                        Text(OrgAccountWords.routesTitle)
-                    } footer: {
-                        Text(OrgAccountWords.routesFoot).appText(.fine).foregroundStyle(.secondary)
-                    }
-                    .paperListRow()
-                }
                 if isAdmin {
                     Section {
                         let on = view.policy?.isStopped == true
@@ -116,7 +91,7 @@ struct OrgPolicyPane: View {
             }
         }
         .paperForm()
-        // Again when another admin or client changes the policy, the kill switch or the routes
+        // Again when another admin or client changes the policy or the kill switch
         // (#2392), as the web page does.
         .task(id: Reload(connected: control != nil, policy: people.policyRevision)) {
             while !(await load()), !Task.isCancelled {
@@ -150,8 +125,6 @@ struct OrgPolicyPane: View {
             problem = PeopleWords.refusal(error)
             return error is JSONRPCError
         }
-        routes = (try? await control.call(DaemonAPI.Method.orgRoutesMine, DaemonAPI.Empty(),
-                                          returning: DaemonAPI.OrgRoutesMine.self))?.routes
         return true
     }
 

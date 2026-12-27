@@ -316,7 +316,7 @@ func TestEveryClientMethodChecksTheOwner(t *testing.T) {
 		"daemon/ping": true, "control/status": true, "machines/list": true, "machines/lastHeardAll": true, "machines/setLabels": true, "machines/startEnroll": true, "machines/install": true,
 		"machines/cancelSetup": true, "machines/detect": true, "machines/sshHosts": true, "clients/list": true,
 		"clients/startPairing": true, "clients/stopPairing": true, "clients/setGrant": true, "clients/forget": true,
-		"clients/connections": true, "clients/forgetSelf": true, "clients/setPushToken": true, "clients/setActivityToken": true, "clients/setWebPush": true, "clients/webPushKey": true, "devices/list": true,
+		"clients/connections": true, "clients/forgetSelf": true, "clients/setPushToken": true, "clients/setActivityToken": true, "devices/list": true,
 		"devices/startPairing": true, "devices/stopPairing": true, "devices/forget": true, "audit/list": true,
 		"audit/export": true, "control/setAuditDays": true, "people/list": true, "people/invite": true,
 		"people/setRole": true, "people/remove": true, "people/removePreview": true, "people/forViews": true,
@@ -327,7 +327,7 @@ func TestEveryClientMethodChecksTheOwner(t *testing.T) {
 		"control/connectAnother": true, "control/connectReport": true, "control/planeMove": true, "control/planeMoveReport": true,
 		"providers/list": true, "providers/refresh": true, "providers/add": true, "providers/update": true,
 		"providers/remove": true, "providers/options": true, "providers/create": true, "providers/deleteWorkspace": true, "providers/makeDefault": true, "providers/oauthStart": true, "providers/oauthFinish": true, "providers/discover": true, "providers/stage": true, "providers/cancelCreate": true, "providers/awsConnectStart": true, "providers/awsConnectCheck": true, "providers/awsConnectCancel": true, "providers/awsInstances": true, "machines/listKept": true,
-		"machines/retryKept": true, "machines/dropKept": true, "reports/usage": true, "reports/export": true, "reports/value": true, "reports/nodes": true, "reports/changes": true, "reports/output": true, "reports/statement": true, "reports/storeSizes": true, "reports/sendStoreSizes": true, "lineage/walkAll": true, "lineage/sessionsOn": true, "builds/historyAll": true, "builds/runAll": true, "deploys/deliveryAll": true, "bus/log": true, "events/log": true,
+		"machines/retryKept": true, "machines/dropKept": true, "reports/usage": true, "reports/export": true, "reports/value": true, "reports/nodes": true, "reports/changes": true, "reports/output": true, "reports/statement": true, "reports/storeSizes": true, "reports/sendStoreSizes": true, "lineage/walkAll": true, "lineage/sessionsOn": true, "builds/historyAll": true, "builds/runAll": true, "bus/log": true, "events/log": true,
 		"user/settings": true, "user/setSettings": true, "user/setAgentConfigFile": true, "user/setSecret": true, "user/removeSecret": true,
 		"user/secretNames": true,
 
@@ -338,7 +338,7 @@ func TestEveryClientMethodChecksTheOwner(t *testing.T) {
 		"signIn/orgProviders/set": true, "signIn/orgProviders/check": true, "signIn/orgProviders/remove": true,
 		"signIn/domains/list": true, "signIn/domains/claim": true, "signIn/domains/check": true, "signIn/domains/set": true,
 		"signIn/domains/preview": true, "signIn/domains/remove": true,
-		"policy/get": true, "policy/mine": true, "policy/set": true, "policy/stopAll": true, "policy/raise": true,
+		"policy/get": true, "policy/mine": true, "policy/set": true, "policy/stopAll": true,
 		"machineGroups/get": true, "machineGroups/list": true, "machineGroups/set": true,
 		"machineGroups/discover": true, "machineGroups/register": true, "machineGroups/refresh": true,
 		"machineGroups/history": true, "machineGroups/remove": true, "machineGroups/approveInstall": true,
@@ -346,9 +346,6 @@ func TestEveryClientMethodChecksTheOwner(t *testing.T) {
 		// It names a machine, and checks itself that it is the group owner's (#7970).
 		"machineGroups/linkMember": true,
 		"pool/list":                true, "pool/set": true, "pool/delete": true, "pool/claim": true,
-		"policy/askForMore": true, "policy/requests": true, "policy/refuseMore": true,
-		"orgRoutes/mine": true, "orgRoutes/list": true, "orgRoutes/set": true, "orgRoutes/replaceKey": true,
-		"orgRoutes/check": true, "orgRoutes/remove": true, "orgRoutes/recipients": true, "orgRoutes/sealed": true,
 		"sealing/work": true, "sealing/add": true, "user/secretRecipients": true, "user/sealedSecret": true, "user/secretOffers": true, "user/dropSecretOffer": true,
 		"lock/get": true, "lock/add": true, "lock/join": true, "lock/joinRequests": true, "lock/joinAnswer": true,
 		"lock/joinReveal": true, "lock/joinDeny": true, "lock/reset": true,
@@ -363,7 +360,7 @@ func TestEveryClientMethodChecksTheOwner(t *testing.T) {
 
 		"readApi/list": true, "readApi/make": true, "readApi/revoke": true,
 		"artifacts/get": true, "artifacts/getPolicy": true, "artifacts/list": true, "artifacts/put": true, "artifacts/restore": true, "artifacts/search": true, "artifacts/setPolicy": true, "artifacts/verify": true, "artifacts/versions": true,
-		"control/restart": true, "control/retryWeb": true, "control/setWeb": true,
+		"control/restart": true,
 	}
 	namesHost := hostNamingMethods
 	all := map[string]bool{}
@@ -589,7 +586,7 @@ func waitNote(t *testing.T, s *controllink.Session, method string) controllink.N
 func TestACodeMadeForAPersonMakesTheirMachine(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	shown, err := p.s.Codes().Issue(withCodeOwner(context.Background(), "someone"), true, false, testCodeLife)
+	shown, err := p.s.Codes().Issue(withCodeOwner(context.Background(), "someone"), true, testCodeLife)
 	if err != nil {
 		t.Fatal(err)
 	}

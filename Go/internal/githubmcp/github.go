@@ -114,8 +114,6 @@ func (d *RunData) passedJSON() map[string]any { return d.run() }
 // tag's release.yml or a workflow_dispatch run, which no pull request owns.
 type CompletedRun struct {
 	Run RunRef
-	// CheckSuite is the run's check suite, whose check runs (its jobs) carry its annotations.
-	CheckSuite int
 	// Workflow is the workflow's file name, as release.yml; Event is what started it, as push.
 	Workflow, Event, Conclusion, Actor string
 	// Trusted says whether the run is the repo's own: not from a fork, and started by a person,
@@ -123,15 +121,12 @@ type CompletedRun struct {
 	Trusted bool
 }
 
-// data is run.completed's payload; deploys are what the run says it deployed (#3584).
-func (c *CompletedRun) data(deploys []string) map[string]any {
-	if deploys == nil {
-		deploys = []string{}
-	}
+// data is run.completed's payload.
+func (c *CompletedRun) data() map[string]any {
 	return map[string]any{"run": map[string]any{
 		"id": c.Run.ID, "attempt": c.Run.Attempt, "name": c.Run.Name, "workflow": c.Workflow, "event": c.Event,
 		"branch": c.Run.Branch, "headSha": c.Run.HeadSHA, "url": c.Run.URL, "conclusion": c.Conclusion, "actor": c.Actor,
-	}, "completedAt": c.Run.UpdatedAt, "deploys": deploys}
+	}, "completedAt": c.Run.UpdatedAt}
 }
 
 // OpenPR is an open pull request, drafts too, as pr.opened sees it (#833). Here and in the
@@ -310,20 +305,6 @@ type GitHub interface {
 	// in any order (#3444): only workflow's (a file name) when it is set, only branch's (a branch or a
 	// tag) when it is set, and only run id when it is not 0.
 	CompletedRuns(ctx context.Context, repo, workflow, branch string, run int, since string) (runs []CompletedRun, truncated bool, err error)
-	// RunDeploys are what a finished run says it deployed (#3584): the message of each notice
-	// titled deploy that its jobs wrote (::notice title=deploy::testflight:<bundle id>/<build>).
-	RunDeploys(ctx context.Context, repo string, run CompletedRun) ([]string, error)
-	// WaitingDeploys are runs waiting for an environment's required reviewers (#3587): only
-	// workflow's (a file name) when it is set, only branch's (a branch or a tag) when it is set.
-	WaitingDeploys(ctx context.Context, repo, workflow, branch string) ([]WaitingDeploy, error)
-	// Deployments are the repo's Deployments updated at or after since, with their statuses
-	// oldest first (#5240): only environment's when it is set.
-	Deployments(ctx context.Context, repo, environment, since string) ([]Deployment, error)
-	// JobConclusion is an Actions job's conclusion, as cancelled: what a failed deploy's job ended as.
-	JobConclusion(ctx context.Context, repo string, job int64) (string, error)
-	// JobDeploys are the deploy notices one Actions job wrote (#5241), as RunDeploys reads a run's:
-	// what an ended deploy's job says it deployed, and where.
-	JobDeploys(ctx context.Context, repo string, job int64) ([]string, error)
 	// PRBranch is the head branch of PR number pr. checks.failed and checks.passed with a pr and
 	// no branch list only that branch's runs, not the whole repo's (#3107).
 	PRBranch(ctx context.Context, repo string, pr int) (string, error)
@@ -376,8 +357,7 @@ func (y *Yours) owns(pr int) bool {
 	return false
 }
 
-// ownsPR says whether p is the owner's: one of their open PRs, or a PR by them or by their
-// agents' bot, <login>-agents (#3860).
+// ownsPR says whether p is the owner's: one of their open PRs, or a PR by them.
 func (y *Yours) ownsPR(p *PR) bool {
 	if y.owns(p.Number) {
 		return true
@@ -385,7 +365,7 @@ func (y *Yours) ownsPR(p *PR) bool {
 	if p.Author == "" || y.Login == "" {
 		return false
 	}
-	return strings.EqualFold(p.Author, y.Login) || strings.EqualFold(strings.TrimSuffix(p.Author, "[bot]"), y.Login+"-agents")
+	return strings.EqualFold(p.Author, y.Login)
 }
 
 // ErrorKind is why a GitHub call failed.
@@ -434,28 +414,16 @@ func isTrusted(association, login, typ string) bool {
 	return false
 }
 
-// isAgentsBot says whether an account is a person's agents' bot (#3858): the App that
-// connections.BotName names <login>-agents, which REST gives as <login>-agents[bot] and
-// GraphQL as the Bot <login>-agents. A bot acts only where an admin installed it.
-func isAgentsBot(login, typ string) bool {
-	return (typ == "Bot" || strings.HasSuffix(login, "[bot]")) &&
-		(strings.HasSuffix(login, "-agents[bot]") || typ == "Bot" && strings.HasSuffix(login, "-agents"))
-}
-
 // isOwnAuthor says whether an issue or a pull request is the repo's own (#728): a person's
-// who is trusted, or their agents' bot's (#3860), so a lane's wait on its PR still wakes once
-// the bot opens it. The bot's comments are not: they are the agents' own, never a person's.
+// who is trusted.
 func isOwnAuthor(association, login, typ string) bool {
-	return isTrusted(association, login, typ) || isAgentsBot(login, typ)
+	return isTrusted(association, login, typ)
 }
 
 // isTrustedActor says whether a label or a close was the repo's own doing (#728). Labelling
 // takes triage access, so a person who did it is trusted; closing does not, since an author
-// may close their own. The agents' bot labels as its person does (#3860).
+// may close their own.
 func isTrustedActor(actor, typ string, closing bool, issueAuthor string, authorTrusted bool) bool {
-	if isAgentsBot(actor, typ) {
-		return !closing || actor != issueAuthor || authorTrusted
-	}
 	if typ == "Bot" || strings.HasSuffix(actor, "[bot]") {
 		return false
 	}

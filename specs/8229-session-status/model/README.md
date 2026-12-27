@@ -20,7 +20,7 @@ with the daemon and picked up, and the app shows it as "coming back" until the p
 ## Run the checks
 
 Use Java 11 or later and the [TLA+ tools release v1.7.1](https://github.com/tlaplus/tlaplus/releases/tag/v1.7.1)
-(TLC 2.16, `cdddf55`, the pin of `specs/5897-autopilot/model/`). From this directory:
+(TLC 2.16, `cdddf55`). From this directory:
 
 ```sh
 work=$(mktemp -d)

@@ -133,7 +133,7 @@ struct SectionRailTests {
     @Test func workIsForgeAndTeam() {
         #expect(WorkSectionList.Group.allCases == [.forge, .team])
         #expect(WorkSectionList.rows(.forge)
-            == [.list(.issue), .list(.pr), .list(.release), .list(.deploy)])
+            == [.list(.issue), .list(.pr)])
         #expect(WorkSectionList.rows(.team) == [.messages, .docs])
     }
 

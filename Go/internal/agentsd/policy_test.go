@@ -18,8 +18,8 @@ import (
 )
 
 // The organisation's policy on a machine (#998, spec 998 slice 2a, T014–T018): kept and
-// checked on disk, applied as a ceiling at every place a choice is made, the kill switch,
-// budgets and requires.
+// checked on disk, applied as a ceiling at every place a choice is made, the kill switch
+// and requires.
 
 // controlKeys is a scratch control key: what the control plane signs with, and what a
 // member checks with.
@@ -687,59 +687,6 @@ func TestTheKillSwitch(t *testing.T) {
 	c.call(t, 7, "agents/start", startParams(one, "claude", nil))
 }
 
-// T017, US4, SC-006: budgets on the machine.
-func TestMachineBudgets(t *testing.T) {
-	t.Parallel()
-
-	fakeRuntimes(t)
-	k := newControlKeys(t)
-	root := t.TempDir()
-	d, c := joined(t, root, k)
-	dir := t.TempDir()
-	d.toldHostUser(mustJSON(wire.MachineUser{User: "sam", Kind: "person", Name: "Sam", Labels: []string{}}))
-	d.Told(wire.NotifyMachinePolicy.Name, k.signed(t, 1, map[string]any{"budgets": map[string]any{"daily": 1, "dailyTokens": 50000,
-		"allowUnmetered": []string{"grok"}, "raises": []any{}}}))
-	// An unmetered runtime not allowed is refused; one allowed is not.
-	_, _, err := d.policyStart(&wire.StartRequest{RuntimeID: "cursor"}, startedBy{owner: wire.SessionLabelOwnerPerson}, nil)
-	refused(t, asError(err), "policy", "budgets.allowUnmetered")
-	if _, _, err := d.policyStart(&wire.StartRequest{RuntimeID: "grok"}, startedBy{owner: wire.SessionLabelOwnerPerson}, nil); err != nil {
-		t.Fatal(err)
-	}
-	var cost wire.CostState
-	mustUnmarshal(t, c.call(t, 1, "cost/state", map[string]any{}), &cost)
-	if cost.Organisation == nil || cost.Organisation.Daily.Amount != 1 || cost.SetBy == nil {
-		t.Fatalf("%+v", cost)
-	}
-	// Tokens count for a runtime that reports no cost (a subscription).
-	a := seeded(t, d, dir, nil)
-	d.bankTurnUsage(a.ID, wire.TurnUsage{InputTokens: 40000, OutputTokens: 20000, TotalTokens: 60000})
-	refused(t, c.callError(t, 2, "agents/start", startParams(dir, "claude", nil)), "budget", "budgets.dailyTokens")
-	// A raise for today lets the work go on.
-	today := time.Now().UTC().Format(time.DateOnly)
-	d.Told(wire.NotifyMachinePolicy.Name, k.signed(t, 2, map[string]any{"budgets": map[string]any{"daily": 1, "dailyTokens": 50000,
-		"allowUnmetered": []string{}, "raises": []any{map[string]any{"user": "sam", "day": today, "dailyTokens": 100000, "by": map[string]any{"user": "priya"}}}}}))
-	c.call(t, 3, "agents/start", startParams(dir, "claude", nil))
-	// The dollars: the machine refuses at its own count.
-	d.bankSessionCost(a.ID, wire.Cost{Amount: 1.5, Currency: "USD"})
-	e := c.callError(t, 4, "agents/start", startParams(dir, "claude", nil))
-	refused(t, e, "budget", "budgets.daily")
-	if !strings.Contains(e.Message, "$1.00 budget, set by your organisation. It starts again at 00:00 UTC.") {
-		t.Fatal(e.Message)
-	}
-	// And at once for what is queued on an agent.
-	d.change(a.ID, func(a *wire.Agent) {
-		a.QueuedPrompts = []wire.QueuedPrompt{{ID: store.NewUUID(), Text: "more", QueuedAt: now(), From: wire.PromptOriginPerson}}
-	})
-	if !d.holdsForPolicy(d.live(a.ID)) {
-		t.Fatal("the turn was not held at the budget")
-	}
-	// The chat says which rule and layer held it (#2957, FR-025): the Stopped by a policy card.
-	if stop := policyStops(d, a.ID); len(stop) != 1 || stop[0].Layer == nil || stop[0].Layer.Kind != "organisation" ||
-		stop[0].Rule == nil || *stop[0].Rule != "budgets.daily" || !strings.HasPrefix(stop[0].Words, "What you sent is waiting. ") {
-		t.Fatalf("policy stops = %+v, want one for the organisation's budgets.daily", stop)
-	}
-}
-
 // T018: a capability the policy requires that this machine lacks refuses every start.
 func TestAMissingCapabilityRefusesEveryStart(t *testing.T) {
 	t.Parallel()
@@ -1007,63 +954,5 @@ func TestAPushedLayerReachesDisplay(t *testing.T) {
 		if _, ok := prefs[key]; ok {
 			t.Fatalf("display.json kept %s after the layer dropped it: %s", key, prefs)
 		}
-	}
-}
-
-// policyStops is every Stopped by a policy card in an agent's chat (#2957, FR-025).
-func policyStops(d *Daemon, id wire.UUID) []wire.PolicyRefusal {
-	entries, _, _ := d.Store.Transcript(id, 0)
-	var out []wire.PolicyRefusal
-	for i := range entries {
-		e := &entries[i]
-		if e.Kind.PolicyStopped != nil {
-			out = append(out, e.Kind.PolicyStopped.Value)
-		}
-	}
-	return out
-}
-
-// #5522: a Stop budget that the control plane says is reached refuses a new turn in a folder of
-// a project it covers, until its period ends; a folder of another project starts.
-func TestBudgetStopsRefuseNewTurns(t *testing.T) {
-	t.Parallel()
-
-	fakeRuntimes(t)
-	k := newControlKeys(t)
-	d, c := joined(t, t.TempDir(), k)
-	shop, docs := t.TempDir(), t.TempDir()
-	for dir, project := range map[string]string{shop: "p-shop", docs: "p-docs"} {
-		must(t, os.MkdirAll(filepath.Join(dir, ".agents"), 0o750))
-		must(t, os.WriteFile(filepath.Join(dir, ".agents", "folder.json"), []byte(`{"project":"`+project+`"}`), 0o600))
-	}
-	until := wire.DateOf(time.Now().Add(time.Hour))
-	words := "The project Shop has used today's budget of $5, so no new turn starts. It starts again at 00:00 UTC."
-	d.toldHostUser(mustJSON(wire.MachineUser{User: "sam", Kind: "person", Name: "Sam", Labels: []string{},
-		BudgetStops: []wire.BudgetStop{{Budget: "project:p-shop:day", Words: words, Until: until, Projects: []string{"p-shop"}}}}))
-	e := c.callError(t, 1, "agents/start", startParams(shop, "claude", nil))
-	refused(t, e, "budget", "budgets.project:p-shop:day")
-	if !strings.Contains(e.Message, words) {
-		t.Fatal(e.Message)
-	}
-	if err := d.budgetStopRefusal(docs); err != nil {
-		t.Fatal(err)
-	}
-	// It names the organisation's layer, so the chat draws a Stopped by a policy card with Ask
-	// for More (#5528), not a plain line.
-	if r, ok := d.budgetStopRefusal(shop).(*Error).Data.(wire.PolicyRefusal); !ok || r.Layer == nil || r.Layer.Kind != "organisation" {
-		t.Fatalf("%+v", r)
-	}
-	// The organisation's: every folder. One whose period ended: none.
-	yes := true
-	d.toldHostUser(mustJSON(wire.MachineUser{User: "sam", Kind: "person", Name: "Sam", Labels: []string{},
-		BudgetStops: []wire.BudgetStop{{Budget: "org:month", Words: "x", Until: until, All: &yes}}}))
-	if d.budgetStopRefusal(docs) == nil || d.budgetStopRefusal(t.TempDir()) == nil {
-		t.Fatal("the organisation's Stop budget let a turn start")
-	}
-	ended := wire.DateOf(time.Now().Add(-time.Minute))
-	d.toldHostUser(mustJSON(wire.MachineUser{User: "sam", Kind: "person", Name: "Sam", Labels: []string{},
-		BudgetStops: []wire.BudgetStop{{Budget: "org:month", Words: "x", Until: ended, All: &yes}}}))
-	if err := d.budgetStopRefusal(docs); err != nil {
-		t.Fatal(err)
 	}
 }

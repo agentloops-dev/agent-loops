@@ -937,32 +937,6 @@
       }
     },
     {
-      "name": "clients/setWebPush",
-      "x-capability": "clients/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "description": "A browser, over its own session (#1486): its Web Push subscription, kept in its own client record, which only it may set. No endpoint takes it away. Refused from a phone, an iPad or a window, and when this control plane has no VAPID key.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/connections.schema.json#/definitions/WebPushSubscription"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
       "name": "clients/startPairing",
       "x-capability": "clients/1",
       "tags": [
@@ -1009,32 +983,6 @@
         "name": "result",
         "schema": {
           "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
-      "name": "clients/webPushKey",
-      "x-capability": "clients/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "description": "The control plane's VAPID public key (#1486), for a browser to subscribe with; none when it sends no Web Push.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/connections.schema.json#/definitions/WebPushKey"
         }
       }
     },
@@ -1330,27 +1278,6 @@
           "$ref": "schema/core.schema.json#/definitions/Empty"
         }
       }
-    },
-    {
-      "name": "control/budgetRequested",
-      "x-capability": "policy.ask/1",
-      "description": "To admins, and to the person who asked (#3262): an Ask for More waits, or was raised or refused.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "x-notification": true,
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/reports.schema.json#/definitions/BudgetRequest"
-          }
-        }
-      ]
     },
     {
       "name": "control/capacity",
@@ -1901,43 +1828,6 @@
       ]
     },
     {
-      "name": "control/orgRoutesChanged",
-      "x-capability": "org-routes/2",
-      "description": "To every person's clients when an org route is added, changed or removed (#999).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "x-notification": true,
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ]
-    },
-    {
-      "name": "control/orgRoutesLeft",
-      "x-capability": "org-routes/2",
-      "description": "To a removed machine's person and to every admin: the org routes it held (#999).",
-      "x-notification": true,
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/OrgRoutesLeft"
-          }
-        }
-      ]
-    },
-    {
       "name": "control/peopleChanged",
       "x-capability": "people/1",
       "tags": [
@@ -2150,32 +2040,6 @@
       }
     },
     {
-      "name": "control/retryWeb",
-      "description": "An admin asks the control plane to open its loopback listener for browsers on its Mac again, when it isn't serving (#4252, 071 R3): Try Again once whatever held the port has let it go. Answers how the listener stands.",
-      "x-capability": "control.local/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/machines.schema.json#/definitions/WebRemoteStatus"
-        }
-      }
-    },
-    {
       "name": "control/rotate",
       "description": "An admin rotates the control plane's key (#997, spec 736 FR-043). Every member's connection is closed; each connects again with the previous key and is given the new one in ok. The previous key is accepted for 30 days. Refused on a control plane of several copies, or one whose key is handed in (AGENTS_CONTROL_KEY, --key-fd).",
       "x-capability": "control.rotate/1",
@@ -2204,7 +2068,7 @@
     {
       "name": "control/sealingWanted",
       "x-capability": "sealing/1",
-      "description": "To an admin's clients when a machine or a client that may hold an org route has no copy of it, and to a person's clients when one of theirs has no copy of a secret (#3397): call sealing/work.",
+      "description": "To a person's clients when one of theirs has no copy of a secret (#3397): call sealing/work.",
       "tags": [
         {
           "name": "web"
@@ -2264,32 +2128,6 @@
         "name": "result",
         "schema": {
           "$ref": "schema/org.schema.json#/definitions/AuditDays"
-        }
-      }
-    },
-    {
-      "name": "control/setWeb",
-      "description": "An admin turns the control plane's loopback listener for browsers on its Mac on or off, and the control plane keeps that (#4252, 071 FR-002). Off is reason off in WebRemoteStatus; a page open through the listener stays connected. Answers how the listener stands.",
-      "x-capability": "control.local/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/machines.schema.json#/definitions/WebServe"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/machines.schema.json#/definitions/WebRemoteStatus"
         }
       }
     },
@@ -2446,89 +2284,6 @@
           }
         }
       ]
-    },
-    {
-      "name": "control/webChanged",
-      "x-capability": "control/1",
-      "x-notification": true,
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/machines.schema.json#/definitions/WebRemoteStatus"
-          }
-        }
-      ]
-    },
-    {
-      "name": "deploys/deliveryAll",
-      "x-capability": "deploys.read/1",
-      "description": "deploys/delivery over the control plane's copy (#5496): the deploys of every machine in the scope that sends them, each once, so Delivery works for a group or org and while a machine sleeps.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/reports.schema.json#/definitions/DeploysDeliveryRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/reports.schema.json#/definitions/DeploysDelivery"
-        }
-      }
-    },
-    {
-      "name": "deploys/pinArtifacts",
-      "x-capability": "deploys.artifacts/1",
-      "description": "A machine asks for the immutable versions of stored artifacts named by a deploy. The control plane checks the machine owner and returns only refs and metadata.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/files.schema.json#/definitions/DeployArtifactPinsAsk"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/files.schema.json#/definitions/DeployArtifactPins"
-        }
-      }
-    },
-    {
-      "name": "deploys/sync",
-      "x-capability": "deploys.copy/1",
-      "description": "A host, on its channel 0 (#5496): every deploy it keeps, as deploys/delivery's figures need them, a few seconds after a change and when it connects, in place of the control plane's copy of its deploys. The copy keeps the machine store's bound.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/reports.schema.json#/definitions/DeploysSync"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
     },
     {
       "name": "docs/listAll",
@@ -2981,24 +2736,6 @@
       "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeDone" } }
     },
     {
-      "name": "forge/projectRelease",
-      "description": "Read a release and its changes through the registered project repository.",
-      "x-capability": "forge.project/1",
-      "tags": [{ "name": "web" }],
-      "paramStructure": "by-name",
-      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeReleaseRequest" } }],
-      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeReleaseDetail" } }
-    },
-    {
-      "name": "forge/projectReleases",
-      "description": "Read releases through the registered project repository.",
-      "x-capability": "forge.project/1",
-      "tags": [{ "name": "web" }],
-      "paramStructure": "by-name",
-      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeReleasesRequest" } }],
-      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeReleases" } }
-    },
-    {
       "name": "forge/projectRequestChanges",
       "description": "Request changes on the current head of a pull request through its registered project forge connector.",
       "x-capability": "forge.project/1",
@@ -3322,7 +3059,7 @@
           "name": "web"
         }
       ],
-      "description": "A client's: the caller's machine lock, or with person another person's (an admin's client, to seal an org route to that person's machines, #3491), with no entries when there is none yet (#3399).",
+      "description": "A client's: the caller's machine lock, or with person another person's (an admin's client, #3491), with no entries when there is none yet (#3399).",
       "paramStructure": "by-name",
       "params": [
         {
@@ -3758,85 +3495,6 @@
           "required": true,
           "schema": {
             "$ref": "schema/org.schema.json#/definitions/AgentSecretOffer"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
-      "name": "machine/orgRouteCheck",
-      "x-capability": "host.org-routes/2",
-      "description": "To a machine that holds the route, on its channel 0: orgRoutes/check with the machine's own copy (#3397).",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/OrgRouteRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/OrgRouteCheck"
-        }
-      }
-    },
-    {
-      "name": "machine/orgRoutes",
-      "x-capability": "host.org-routes/2",
-      "description": "To a machine that says host.org-routes/2, on its channel 0, at each join and within 5 seconds of a change to what it may use (#999, FR-005, #3397): every route its person may use, each secret as an admin's client sealed it to the machine's key, or waiting when none has yet. A machine without it is sent nothing.",
-      "x-notification": true,
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/OrgRouteDelivery"
-          }
-        }
-      ]
-    },
-    {
-      "name": "machine/orgRoutesAgain",
-      "x-capability": "host.org-routes/2",
-      "description": "A machine, on its channel 0: a sealed route did not open; send its delivery again (#999).",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
-      "name": "machine/orgRoutesApplied",
-      "x-capability": "host.org-routes/2",
-      "description": "A machine, on its channel 0, after it keeps a delivery of org routes (#999).",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/OrgRoutesApplied"
           }
         }
       ],
@@ -4643,27 +4301,6 @@
         "name": "result",
         "schema": {
           "$ref": "schema/org.schema.json#/definitions/JoinApproved"
-        }
-      }
-    },
-    {
-      "name": "machines/botKey",
-      "x-capability": "connections.botkey/1",
-      "description": "Through machine/machines only, signed by the asking machine (#3950): the bot's key, sealed to another of the person's machines, or the word to forget it. The control plane sends that machine's connections/bot/take or connections/bot/drop as the asking machine signed it, and can open nothing; the machine has to be online. Refused unsigned.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/connections.schema.json#/definitions/MachineBotKey"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
         }
       }
     },
@@ -5662,214 +5299,6 @@
       }
     },
     {
-      "name": "orgRoutes/check",
-      "x-capability": "org-routes/2",
-      "description": "An admin's: one small request with the route's credential, from an online machine that holds the route's version (#999, #3397).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/OrgRouteRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/OrgRouteCheck"
-        }
-      }
-    },
-    {
-      "name": "orgRoutes/list",
-      "x-capability": "org-routes/2",
-      "description": "An admin's: every org route with its rev and how many machines hold it; no secret value (#999).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/OrgRouteList"
-        }
-      }
-    },
-    {
-      "name": "orgRoutes/mine",
-      "x-capability": "org-routes/2",
-      "description": "Any person's: the org routes they may use (#999).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/OrgRoutesMine"
-        }
-      }
-    },
-    {
-      "name": "orgRoutes/recipients",
-      "x-capability": "org-routes/2",
-      "description": "An admin's: the machines that may use a route for these groups, and every admin's clients, with each one's key, to seal its secrets to (#3397).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/OrgRouteRecipientsRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/SealRecipients"
-        }
-      }
-    },
-    {
-      "name": "orgRoutes/remove",
-      "x-capability": "org-routes/2",
-      "description": "An admin's: delete a route and its secrets, conditional on its rev; every machine that held it is sent its routes without it (#999).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/OrgRouteRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
-      "name": "orgRoutes/replaceKey",
-      "x-capability": "org-routes/2",
-      "description": "An admin's: new values for every one of a route's secret fields, sealed by the client, one version higher (#999, #3397).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/OrgRouteReplaceKey"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/OrgRouteKept"
-        }
-      }
-    },
-    {
-      "name": "orgRoutes/sealed",
-      "x-capability": "org-routes/2",
-      "description": "An admin's: this client's own copy of a route's secrets, to open before a change; missing is empty (#3397).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/OrgRouteRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/SealingItem"
-        }
-      }
-    },
-    {
-      "name": "orgRoutes/set",
-      "x-capability": "org-routes/2",
-      "description": "An admin's: add or change an org route, conditional on its rev; its secrets sealed by the client to each recipient of orgRoutes/recipients, never opened here; audited and sent to the machines that may use it (#999, #3397).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/OrgRouteSet"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/OrgRouteKept"
-        }
-      }
-    },
-    {
       "name": "people/forViews",
       "x-capability": "people/1",
       "description": "Every person and bot on this control plane, with their forge logins and which is the caller (#2951), for the github, gitlab, linear and jira servers' Team section and \"An agent is on it\". Open to a member as much as an admin.",
@@ -6073,32 +5502,6 @@
       }
     },
     {
-      "name": "policy/askForMore",
-      "x-capability": "policy.ask/1",
-      "description": "Any person's (#3262, spec 998 FR-019): at the organisation's budget, ask an admin to raise it for today. With a budget and an amount (#5528), ask the Budget's holder (its cost centre's holders, else the admins) for more in its period. Asking again the same day answers the same request.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/PolicyAskForMore"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/reports.schema.json#/definitions/BudgetRequest"
-        }
-      }
-    },
-    {
       "name": "policy/get",
       "x-capability": "policy/1",
       "description": "An admin's: the whole policy, its rev, and each machine's applied version (#998).",
@@ -6147,84 +5550,6 @@
         "name": "result",
         "schema": {
           "$ref": "schema/org.schema.json#/definitions/PolicyView"
-        }
-      }
-    },
-    {
-      "name": "policy/raise",
-      "x-capability": "policy/1",
-      "description": "An admin's: raise a person's budget for today, UTC (#998, FR-019). With an amount and a budget request (#5528), the Budget's holder's, or an admin's when it has none: approve that much more for the budget's period.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/PolicyRaiseRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/PolicyKept"
-        }
-      }
-    },
-    {
-      "name": "policy/refuseMore",
-      "x-capability": "policy.ask/1",
-      "description": "An admin's (#3262): refuse an Ask for More.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/PolicyRefuseMore"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/reports.schema.json#/definitions/BudgetRequest"
-        }
-      }
-    },
-    {
-      "name": "policy/requests",
-      "x-capability": "policy.ask/1",
-      "description": "To an admin, today's Ask for More requests waiting; to anyone, their own of today (#3262).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/reports.schema.json#/definitions/BudgetRequestList"
         }
       }
     },
@@ -7190,84 +6515,6 @@
       }
     },
     {
-      "name": "readApi/list",
-      "x-capability": "readapi/1",
-      "description": "An admin's (#2019): the read API's tokens and URL, and the OTLP exporter.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/ReadAPI"
-        }
-      },
-      "tags": [
-        {
-          "name": "web"
-        }
-      ]
-    },
-    {
-      "name": "readApi/make",
-      "x-capability": "readapi/1",
-      "description": "An admin's (#2019): a new read API token, its value shown once. At most 10 live.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/ReadTokenMake"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/ReadTokenMade"
-        }
-      },
-      "tags": [
-        {
-          "name": "web"
-        }
-      ]
-    },
-    {
-      "name": "readApi/revoke",
-      "x-capability": "readapi/1",
-      "description": "An admin's (#2019): a read API token stops working at once.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/ReadTokenRevoke"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/ReadAPI"
-        }
-      },
-      "tags": [
-        {
-          "name": "web"
-        }
-      ]
-    },
-    {
       "name": "reports/changes",
       "x-capability": "reports.changes/1",
       "description": "The lineage figures that changed since a cursor (#6350, epic #6348): the rows of one kind, as reports/nodes gives them, whose machines' lineage changed since the cursor, by ref in pages of at most 100. A read with no change since the cursor reads only the store's listing: it decodes and merges no lineage.",
@@ -7290,32 +6537,6 @@
         "name": "result",
         "schema": {
           "$ref": "schema/reports.schema.json#/definitions/ReportChanges"
-        }
-      }
-    },
-    {
-      "name": "reports/costCentres",
-      "x-capability": "reports.cost-centres/1",
-      "description": "The organisation's cost centres and their dated rules (#5520). Admins only.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/reports.schema.json#/definitions/CostCentres"
         }
       }
     },
@@ -7423,58 +6644,6 @@
       }
     },
     {
-      "name": "reports/output",
-      "x-capability": "reports.output/1",
-      "description": "Cost of merged pull requests and closed issues against their baseline (#5527).",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/reports.schema.json#/definitions/OutputQuery"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/reports.schema.json#/definitions/OutputReport"
-        }
-      }
-    },
-    {
-      "name": "reports/policy",
-      "x-capability": "reports.scope/1",
-      "description": "Who sees what in Reports (#1804). Admins only.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/reports.schema.json#/definitions/ReportPolicy"
-        }
-      }
-    },
-    {
       "name": "reports/saveView",
       "x-capability": "reports.views/2",
       "description": "Keeps a view of Reports for the caller (#2019): a new one with no id, or changes the one with its id. At most 50; a scope the caller may see.",
@@ -7549,84 +6718,6 @@
         "name": "result",
         "schema": {
           "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
-      "name": "reports/setCostCentres",
-      "x-capability": "reports.cost-centres/1",
-      "description": "Replaces the organisation's cost centres and their dated rules (#5520). Admins only. A rule names a centre that is there, or none.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/reports.schema.json#/definitions/CostCentres"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/reports.schema.json#/definitions/CostCentres"
-        }
-      }
-    },
-    {
-      "name": "reports/setPolicy",
-      "x-capability": "reports.scope/2",
-      "description": "Changes the budgets (#5522) and seat prices in Reports (#1804). Admins only.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/reports.schema.json#/definitions/ReportPolicy"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/reports.schema.json#/definitions/ReportPolicy"
-        }
-      }
-    },
-    {
-      "name": "reports/statement",
-      "x-capability": "reports.statement/1",
-      "description": "A month's statement of a scope's spend, or of one cost centre's, for finance (#5526): the figures and a FOCUS 1.3 CSV, made when asked and not kept.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/reports.schema.json#/definitions/ReportStatementQuery"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/reports.schema.json#/definitions/ReportStatement"
         }
       }
     },

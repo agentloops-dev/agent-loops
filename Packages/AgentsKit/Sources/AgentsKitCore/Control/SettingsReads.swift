@@ -34,8 +34,6 @@ public enum SettingsReads {
     /// What a `control/*` notice reads again while Settings is open: only the part it names,
     /// not the seven calls of `refresh()` (finding 24 of #8750). Empty for a notice about what
     /// the page does not show; every part for a notice it does not know.
-    /// `control/webChanged`, which the Swift side names nowhere else.
-    static let controlWebChanged = "control/webChanged"
 
     public static func controlParts(for method: String) -> Set<ControlPart> {
         typealias Note = DaemonAPI.Notification
@@ -45,17 +43,17 @@ public enum SettingsReads {
         case Note.controlThisMacHostChanged, Note.controlTunnelChanged: return [.status, .hosts]
         case Note.controlClientChanged: return [.clients]
         case Note.controlProvidersChanged: return [.providers]
-        // The person (admin or not), the web page, a move of the control plane.
-        case controlWebChanged, Note.controlPeopleChanged, Note.controlPolicyChanged,
+        // The person (admin or not), a move of the control plane.
+        case Note.controlPeopleChanged, Note.controlPolicyChanged,
              Note.controlMoveChanged: return [.status]
         // What the page does not show (#2055): approvals, links, sign-ins, user settings,
-        // kept work, projects, lineage, routes and capacity.
+        // kept work, projects, lineage and capacity.
         case Note.controlJoinRequested, Note.controlJoinDecided,
              Note.controlLinkRequested, Note.controlLinkDecided, Note.controlLinksChanged,
              Note.controlSignInRequested, Note.controlSignInDecided, Note.controlSignInWaiting,
              Note.controlUserSettingsChanged, Note.controlSecretsLeft,
              Note.controlKeptChanged, Note.controlKeptDelivered,
-             Note.controlProjectsChanged, Note.controlLineageChanged, Note.controlOrgRoutesChanged,
+             Note.controlProjectsChanged, Note.controlLineageChanged,
              Note.controlCapacityChanged:
             return []
         default: return Set(ControlPart.allCases)

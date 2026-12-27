@@ -133,8 +133,6 @@ something particular done.
   runtimes are out, and continue a chat's work in a new chat on another.
 - [See usage, cost and time](see-usage-cost-and-time.md): open the Cost report's Spend, Tokens and Time
   tabs, read their charts, and see how much of a runtime's allowance is used.
-- [Limit what agents spend](limit-spending.md): the Spending page, and a limit per agent
-  or per day.
 
 ### Servers
 
@@ -179,8 +177,6 @@ something particular done.
   on a new or regressed Sentry issue.
 - [Use Better Stack](use-better-stack.md): Better Stack's tools for monitors and status
   pages, signed in, and a workflow or a wait that starts when an incident starts or ends.
-- [Deploy to Cloud Run](deploy-to-cloud-run.md): a deploy from your own GitHub Actions on a
-  version tag, held for a person's approval, and linked to its release in Lineage.
 - [Pin a page to a folder](pin-a-page-to-a-folder.md): a document or an HTML page
   under its folder in the sidebar, live as it changes.
 - [Hand files to a workflow](hand-files-to-a-workflow.md): drop a file into a folder's

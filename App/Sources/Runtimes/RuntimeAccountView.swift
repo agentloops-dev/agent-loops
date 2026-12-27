@@ -33,11 +33,8 @@ struct RuntimeAccountView: View {
         default: return nil
         }
     }
-    /// Whether the sheet lists accounts: the runtime can take more (#840), or the
-    /// organisation gives it one (#999).
-    private var listsAccounts: Bool {
-        takesMoreAccounts || !model.accountProfiles.organisation(runtimeID).isEmpty
-    }
+    /// Whether the sheet lists accounts: the runtime can take more (#840).
+    private var listsAccounts: Bool { takesMoreAccounts }
 
     /// Ready or not, a runtime that signs in one provider at a time (049: OpenCode) keeps
     /// offering the next one.

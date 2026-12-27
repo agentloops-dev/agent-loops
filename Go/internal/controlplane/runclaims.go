@@ -40,10 +40,6 @@ func (s *Service) sendHostUser(host string) {
 	if u.Name == "" && user == s.localOwner() {
 		u.Name = localOwnerName
 	}
-	// The Stop budgets reached (#5522), on the same road.
-	u.BudgetStops = s.budgetStopsFor(user, time.Now())
-	// The budgets at a warning or reached (#5523): the machine posts each once as a notice.
-	u.BudgetNotices = s.budgetNoticesFor(user, time.Now())
 	if link := providers.LinkOf(h); link != nil {
 		u.Labels = append(u.Labels, link.Provider)
 	}
@@ -87,9 +83,8 @@ func (s *Service) readyForSchedule(ctx context.Context, host string) (bool, erro
 	return err == nil && pool == nil, err
 }
 
-// claimAs claims a trigger of a user's workflow for host: a machine of theirs, or, for a
-// trigger sent to the control plane (workflows/trigger), the machine that sent it. The key
-// is the same either way, so a machine that still claims and one that sends run it once.
+// claimAs claims a trigger of a user's workflow for host, a machine of theirs. Each machine
+// of the user claims with the same key, so the trigger runs once.
 func (s *Service) claimAs(ctx context.Context, owner, host string, claim wire.WorkflowClaim, now time.Time) (wire.WorkflowClaimed, error) {
 	if strings.TrimSpace(claim.Workflow) == "" || strings.TrimSpace(claim.Trigger) == "" {
 		return wire.WorkflowClaimed{}, fail(invalidParams, "Say the workflow and the trigger.")

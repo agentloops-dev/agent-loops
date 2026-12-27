@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import AgentsKitCore
 
-/// Velocity, Cycle time and Achievements in a project's window (#8773): the bars, the tiles and
+/// Velocity, Cycle time and Multiplier in a project's window (#8773): the bars, the tiles and
 /// the scope line, and the tiles of a picked bar.
 @Suite("Project reports")
 struct ProjectReportsTests {
@@ -148,13 +148,9 @@ struct ProjectReportsTests {
         #expect(chart.medianWords == "—")
     }
 
-    @Test("Achievements count the earned ones; the project's tiles say the last 7 days")
-    func achievements() {
-        var achievements = Achievements()
-        achievements.earn(.firstAgent, at: Date(timeIntervalSince1970: 0))
-        #expect(ProjectReports.earnedWords(achievements) == "1 of \(Achievement.allCases.count) earned")
-        #expect(ProjectReports.earnedWords(nil) == "0 of \(Achievement.allCases.count) earned")
-        #expect(ProjectReports.achievementTiles(nil).isEmpty)
+    @Test("The project's Multiplier tiles say the last 7 days")
+    func multiplier() {
+        #expect(ProjectReports.multiplierTiles(nil).isEmpty)
         let baseline = DaemonAPI.MultiplierBaseline(prsPerWeek: 2, hoursPerWeek: 40, source: "DX 2025")
         #expect(ProjectReports.railVelocityWords(DaemonAPI.Multiplier(prsMerged: 66, since: Date(), baseline: baseline)) == "66 PRs in the last 7 days")
         #expect(ProjectReports.railVelocityWords(DaemonAPI.Multiplier(prsMerged: 1, since: Date(), baseline: baseline)) == "1 PR in the last 7 days")

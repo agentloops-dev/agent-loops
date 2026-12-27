@@ -168,13 +168,12 @@ public struct ProjectCost: Sendable, Equatable {
     private var averageKey: String { range == .day ? "Hourly average" : "Daily average" }
 
     /// The Spend tab's tiles: the range, its average, today in the project, all time.
-    /// `allProjects` is the daily limit's words for every project, from Status.
-    public func spendTiles(project: String, allProjects: String?) -> [StatTileWords] {
+    public func spendTiles(project: String) -> [StatTileWords] {
         let spent = NSDecimalNumber(decimal: spent).doubleValue
         var tiles = [
             StatTileWords(key: rangeWords, value: moneyWords(spent), detail: span),
             StatTileWords(key: averageKey, value: moneyWords(spent / count), detail: "a \(unit), \(rangeWords.lowercased())"),
-            StatTileWords(key: "Today in \(project)", value: (today.cost[currency] ?? 0).money(in: currency), detail: allProjects),
+            StatTileWords(key: "Today in \(project)", value: (today.cost[currency] ?? 0).money(in: currency)),
         ]
         let all = allTime[currency] ?? 0
         tiles.append(StatTileWords(key: "All time", value: all.money(in: currency),
@@ -183,7 +182,7 @@ public struct ProjectCost: Sendable, Equatable {
     }
 
     /// The Tokens tab's tiles: the range, its average, cache reads (not drawn), today.
-    public func tokenTiles(project: String, allProjects: String?) -> [StatTileWords] {
+    public func tokenTiles(project: String) -> [StatTileWords] {
         let read = cacheReads
         let all = read + tokens
         let share = all > 0 ? Int((Double(read) / Double(all) * 100).rounded()) : 0
@@ -191,7 +190,7 @@ public struct ProjectCost: Sendable, Equatable {
             StatTileWords(key: rangeWords, value: UsageChart.tokenWords(Double(tokens)), detail: "input, output and cache writes"),
             StatTileWords(key: averageKey, value: UsageChart.tokenWords(Double(tokens) / count), detail: "a \(unit), \(rangeWords.lowercased())"),
             StatTileWords(key: "Cache reads", value: UsageChart.tokenWords(Double(read)), detail: "not drawn · \(share) % of all tokens read"),
-            StatTileWords(key: "Today in \(project)", value: UsageChart.tokenWords(Double(Self.drawnTokens(today))), detail: allProjects),
+            StatTileWords(key: "Today in \(project)", value: UsageChart.tokenWords(Double(Self.drawnTokens(today)))),
         ]
     }
 
@@ -257,21 +256,5 @@ public struct ProjectCost: Sendable, Equatable {
     /// page's Today tiles: "$62.00 today. 1,204,000 tokens today".
     public var railWords: String {
         "\(money(today).money(in: currency)) today. \(Self.drawnTokens(today).formatted()) tokens today"
-    }
-
-    /// The Today tile's words for every project (#8588): "all projects: $34 of the $40 daily limit, on Status".
-    /// Under the daily limit's card, as Reports ▸ Cost has it in the main window (#10016), they
-    /// point nowhere: "all projects: $34 of the $40 daily limit".
-    public static func allProjectsWords(today: [String: Decimal], daily: Cost?, onStatus: Bool = true) -> String? {
-        guard let daily else { return nil }
-        let spent = (today[daily.currency] ?? 0).money(in: daily.currency)
-        let words = "all projects: \(spent) of the \(daily.amount.money(in: daily.currency)) daily limit"
-        return onStatus ? words + ", on Status" : words
-    }
-
-    /// The Tokens Today tile's words for every project, with a daily token limit.
-    public static func allProjectsTokenWords(tokensToday: Int, dailyTokens: Int?) -> String? {
-        guard let dailyTokens else { return nil }
-        return "all projects: \(UsageChart.tokenWords(Double(tokensToday))) of the \(UsageChart.tokenWords(Double(dailyTokens))) daily limit"
     }
 }

@@ -76,36 +76,6 @@ func reportKey(folder, runtime, workflow, route string) string {
 	return k
 }
 
-// routeTokensToday is an org account's tokens on this host since the start of today, as the
-// runtime reported them: the limit tokens of its runtime's rows for its route, in the
-// UTC hours since local midnight.
-func (d *Daemon) routeTokensToday(runtime, route string, at time.Time) int64 {
-	y, m, day := at.Date()
-	since := utcHour(time.Date(y, m, day, 0, 0, 0, 0, at.Location()))
-	d.reportMu.Lock()
-	defer d.reportMu.Unlock()
-	var sum int64
-	for hour, rows := range d.reportLocked().Hours {
-		if hour < since {
-			continue
-		}
-		for _, row := range rows { //nolint:gocritic // rangeValCopy: a map value cannot be read by pointer
-			if row.Runtime == runtime && row.Route != nil && *row.Route == route && row.LimitTokens != nil {
-				sum += *row.LimitTokens
-			}
-		}
-	}
-	return sum
-}
-
-// reportRoute is the org route of an agent's account (#999), or "".
-func reportRoute(a *wire.Agent) string {
-	if a == nil {
-		return ""
-	}
-	return orgRouteOf(a.AccountID)
-}
-
 // reportWorkflow is the workflow that started an agent, or "".
 func reportWorkflow(a *wire.Agent) string {
 	if a == nil || a.StartedByWorkflow == nil {
@@ -244,7 +214,7 @@ func pruneReport(r *reportFile, now time.Time) {
 func (d *Daemon) addReport(a *wire.Agent, runtime string, at time.Time, add wire.UsageRollupRow) { //nolint:gocritic // hugeParam: callers pass values that have no address
 	d.reportMu.Lock()
 	defer d.reportMu.Unlock()
-	d.addReportLocked(reportFolder(a), runtime, reportWorkflow(a), reportRoute(a), utcHour(at), rowForProject(add, reportProject(a)))
+	d.addReportLocked(reportFolder(a), runtime, reportWorkflow(a), "", utcHour(at), rowForProject(add, reportProject(a)))
 	d.reportChangedLocked()
 }
 
@@ -310,7 +280,7 @@ func (d *Daemon) reportTime(agent wire.UUID, runtime string, segments []timeSegm
 		return
 	}
 	a := d.Store.Agent(agent)
-	folder, workflow, route, project := reportFolder(a), reportWorkflow(a), reportRoute(a), reportProject(a)
+	folder, workflow, route, project := reportFolder(a), reportWorkflow(a), "", reportProject(a)
 	// The turn's time on the work the session is on now (#2350).
 	work := wire.LineageCost{Cost: map[string]float64{}}
 	for _, s := range segments {
@@ -476,7 +446,6 @@ func (d *Daemon) startReports() {
 					d.sendReport()
 					d.sendLineage()
 					d.sendCITimings()
-					d.sendDeploys(false)
 				}
 			}
 		})

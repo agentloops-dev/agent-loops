@@ -95,7 +95,7 @@
         },
         "platform": {
           "type": "string",
-          "description": "The machine's platform as it announced it (macOS 15, Linux), so Autopilot (#5900) sends a linux-ok issue to a Linux machine. Absent when it did not say."
+          "description": "The machine's platform as it announced it (macOS 15, Linux), so a linux-ok issue can go to a Linux machine. Absent when it did not say."
         }
       },
       "required": [
@@ -1047,9 +1047,6 @@
         "storeNotes": {
           "$ref": "core.schema.json#/definitions/StoreNotes"
         },
-        "achievements": {
-          "$ref": "reports.schema.json#/definitions/Achievements"
-        },
         "workflows": {
           "type": "array",
           "items": {
@@ -1121,7 +1118,7 @@
     },
     "ClientPairingRequest": {
       "type": "object",
-      "description": "clients/startPairing: `browser` for the web remote's code (071); a grant an older window sends is not read.",
+      "description": "clients/startPairing: a code for a window or a phone. `browser` is refused: no page pairs a browser since #10670. A grant an older window sends is not read.",
       "properties": {
         "kind": {
           "type": "string"
@@ -4898,18 +4895,11 @@
         },
         "previous": {
           "type": "string"
-        },
-        "deploys": {
-          "type": "array",
-          "items": {
-            "$ref": "core.schema.json#/definitions/Deploy"
-          }
         }
       },
       "required": [
         "host",
-        "version",
-        "deploys"
+        "version"
       ],
       "additionalProperties": false
     },
@@ -9804,41 +9794,6 @@
       },
       "required": [
         "pools"
-      ],
-      "additionalProperties": false
-    },
-    "WebRemoteStatus": {
-      "type": "object",
-      "properties": {
-        "port": {
-          "type": "integer"
-        },
-        "served": {
-          "type": "boolean"
-        },
-        "reason": {
-          "type": "string"
-        },
-        "detail": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "port",
-        "served"
-      ],
-      "additionalProperties": false
-    },
-    "WebServe": {
-      "type": "object",
-      "description": "control/setWeb (#4252, 071 FR-002): serve Agents to browsers on the control plane's Mac, or stop. Off closes the loopback listener; a page open through it stays connected.",
-      "properties": {
-        "on": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "on"
       ],
       "additionalProperties": false
     }

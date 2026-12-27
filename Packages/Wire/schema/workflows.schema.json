@@ -160,8 +160,7 @@
         "plugin",
         "file",
         "archive",
-        "workflowFailed",
-        "deploy"
+        "workflowFailed"
       ]
     },
     "ApprovalReadRequest": {
@@ -562,66 +561,6 @@
         "displayName",
         "description",
         "holders"
-      ],
-      "additionalProperties": false
-    },
-    "DeployCheckEvent": {
-      "type": "object",
-      "description": "check.changed's details (#5262): the check, and what it is on: the deploy's ref when it is a deploy's check, and the target either way. component, environment and tier are the target's, flat, so a wait or a trigger can narrow by them.",
-      "properties": {
-        "check": {
-          "$ref": "sessions.schema.json#/definitions/DeployCheck"
-        },
-        "deploy": {
-          "type": "string"
-        },
-        "target": {
-          "$ref": "core.schema.json#/definitions/DeployTarget"
-        },
-        "component": {
-          "type": "string"
-        },
-        "environment": {
-          "type": "string"
-        },
-        "tier": {
-          "$ref": "core.schema.json#/definitions/EnvironmentTier"
-        }
-      },
-      "required": [
-        "check",
-        "target",
-        "component",
-        "environment",
-        "tier"
-      ],
-      "additionalProperties": false
-    },
-    "DeployEvent": {
-      "type": "object",
-      "description": "deploy.started, deploy.succeeded and deploy.failed's details (#5262), and deploy.waiting's beside its own: the deploy, and its target's component, environment and tier, flat, so a wait or a trigger can narrow by them (tier: production). outcome is deploy.failed's: failed or cancelled.",
-      "properties": {
-        "deploy": {
-          "$ref": "core.schema.json#/definitions/Deploy"
-        },
-        "component": {
-          "type": "string"
-        },
-        "environment": {
-          "type": "string"
-        },
-        "tier": {
-          "$ref": "core.schema.json#/definitions/EnvironmentTier"
-        },
-        "outcome": {
-          "$ref": "core.schema.json#/definitions/DeployOutcome"
-        }
-      },
-      "required": [
-        "deploy",
-        "component",
-        "environment",
-        "tier"
       ],
       "additionalProperties": false
     },

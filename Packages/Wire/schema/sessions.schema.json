@@ -134,13 +134,7 @@
             "type": "number"
           }
         },
-        "costCeiling": {
-          "$ref": "reports.schema.json#/definitions/Cost"
-        },
         "tokensToDate": {
-          "type": "integer"
-        },
-        "tokenCeiling": {
           "type": "integer"
         },
         "plans": {
@@ -227,10 +221,6 @@
         "persona": {
           "type": "string",
           "description": "Historical persona identifier. New starts ignore it."
-        },
-        "autopilotLane": {
-          "type": "boolean",
-          "description": "Marks a lane started by Autopilot for project limits."
         },
         "restartPickUps": {
           "type": "integer"
@@ -967,52 +957,6 @@
         "sessionID"
       ],
       "additionalProperties": false
-    },
-    "DeployCheck": {
-      "type": "object",
-      "description": "A condition with a state on a deploy or a target (#5262): an approval, a test, a health status, a soak time, a window, an App Review. kind is an open string (approval, test, health, soak, window, review…). when is before (it can hold the deploy) or after (it says how what runs there is). state is the model's, rawState the system's own word. Checks are details and events, not lineage nodes.",
-      "properties": {
-        "kind": {
-          "type": "string"
-        },
-        "system": {
-          "type": "string"
-        },
-        "id": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "when": {
-          "$ref": "#/definitions/DeployCheckWhen"
-        },
-        "state": {
-          "$ref": "core.schema.json#/definitions/DeployState"
-        },
-        "rawState": {
-          "type": "string"
-        },
-        "url": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind",
-        "system",
-        "when",
-        "state",
-        "rawState"
-      ],
-      "additionalProperties": false
-    },
-    "DeployCheckWhen": {
-      "type": "string",
-      "enum": [
-        "before",
-        "after"
-      ],
-      "description": "Whether a check is before a deploy (it can hold it) or after it (on what runs there)."
     },
     "EditQueuedRequest": {
       "type": "object",
@@ -1924,10 +1868,6 @@
         "persona": {
           "type": "string",
           "description": "Historical persona identifier. New starts ignore it."
-        },
-        "autopilotLane": {
-          "type": "boolean",
-          "description": "Marks a lane started by Autopilot for project limits."
         },
         "levels": {
           "$ref": "core.schema.json#/definitions/Levels",

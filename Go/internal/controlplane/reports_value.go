@@ -57,10 +57,6 @@ func (s *Service) valueReport(ctx context.Context, r wire.ReportRange, scope *wi
 	// The overhead over the 14 days to now, whatever the range (#4524).
 	overhead := lineage.Overhead(nodes, now)
 	out.Overhead = &overhead
-	// The delivery figures over the 4 weeks to now, whatever the range (#4555).
-	if out.Delivery, err = s.keptDelivery(ctx, keep, nodes, now); err != nil {
-		return wire.ReportValue{}, err
-	}
 	return out, nil
 }
 
@@ -232,11 +228,11 @@ func mergeNodePlan(have *wire.LineageCostNode, n *wire.LineageCostNode) {
 }
 
 // valueOf adds up the nodes that changed since: the totals over each node once, and a row
-// for each issue and release with a part that changed since.
+// for each issue with a part that changed since.
 func valueOf(nodes []wire.LineageCostNode, since wire.Date) wire.ReportValue {
 	blank := func() wire.LineageCost { return wire.LineageCost{Cost: map[string]float64{}} }
 	out := wire.ReportValue{Total: blank(), Waste: blank(), Unlinked: blank(), PerMergedPR: map[string]float64{},
-		Issues: []wire.ReportValueRow{}, Releases: []wire.ReportValueRow{}}
+		Issues: []wire.ReportValueRow{}}
 	ix := indexValueNodes(nodes)
 	addValueTotals(&out, nodes, since)
 	// All in (#4524): the work, and the turns that went on no work.
@@ -259,25 +255,11 @@ func valueOf(nodes []wire.LineageCostNode, since wire.Date) wire.ReportValue {
 	children := childrenOf(nodes)
 	var leads, cycles []float64
 	out.Issues, leads, cycles = valueIssueRows(out.Issues, &ix, issueParts, children, since)
-	for _, ref := range ix.releases {
-		// Its PRs, and the issues those PRs fix, each once (#3023; the same shape as
-		// lineage.Rollup's KindRelease case): only PRs are ever part-of a release.
-		var own []wire.LineageCostNode
-		if n, ok := ix.ownRelease[ref]; ok {
-			own = append(own, n)
-		}
-		parts := releaseParts(append(own, ix.members[ref]...), ix.byRef)
-		if row, ok := valueRow(wire.LineageNode{Kind: lineage.KindRelease, Ref: ref}, parts, since); ok {
-			out.Releases = append(out.Releases, row)
-		}
-	}
 	out.LeadTimeSeconds, out.CycleTimeSeconds = median(leads), median(cycles)
 	out.EstimateError = estimateError(ix.issues, ix.byRef, issueParts, children, since)
 	limited := false
 	out.Issues, limited = mostCostly(out.Issues)
-	var more bool
-	out.Releases, more = mostCostly(out.Releases)
-	if limited || more {
+	if limited {
 		t := true
 		out.Limited = &t
 	}
@@ -288,20 +270,15 @@ func valueOf(nodes []wire.LineageCostNode, since wire.Date) wire.ReportValue {
 type valueIndex struct {
 	// byRef is each issue's own node, by ref.
 	byRef map[string]wire.LineageCostNode
-	// ownRelease is a release's own node (#4524): what a release session banked on it.
-	ownRelease map[string]wire.LineageCostNode
-	// fixers is the PRs that fix each issue; members the nodes part of each release.
-	fixers  map[string][]wire.LineageCostNode
-	members map[string][]wire.LineageCostNode
-	// issues and releases are the refs that get a row, each once, in the order first met.
-	issues, releases []string
+	// fixers is the PRs that fix each issue.
+	fixers map[string][]wire.LineageCostNode
+	// issues is the refs that get a row, each once, in the order first met.
+	issues []string
 }
 
-// indexValueNodes looks the nodes up by issue and by release, and finds the issues and
-// releases that may get a row.
+// indexValueNodes looks the nodes up by issue, and finds the issues that may get a row.
 func indexValueNodes(nodes []wire.LineageCostNode) valueIndex {
-	ix := valueIndex{byRef: map[string]wire.LineageCostNode{}, ownRelease: map[string]wire.LineageCostNode{},
-		fixers: map[string][]wire.LineageCostNode{}, members: map[string][]wire.LineageCostNode{}}
+	ix := valueIndex{byRef: map[string]wire.LineageCostNode{}, fixers: map[string][]wire.LineageCostNode{}}
 	seen := map[string]bool{}
 	addIssue := func(ref string) {
 		if !seen[ref] {
@@ -320,21 +297,6 @@ func indexValueNodes(nodes []wire.LineageCostNode) valueIndex {
 				ix.fixers[f] = append(ix.fixers[f], *n)
 				addIssue(f)
 			}
-		case lineage.KindRelease:
-			if _, ok := ix.members[n.Node.Ref]; !ok {
-				ix.releases = append(ix.releases, n.Node.Ref)
-				ix.members[n.Node.Ref] = nil
-			}
-			ix.ownRelease[n.Node.Ref] = *n
-		}
-		for _, m := range n.PartOf {
-			if !lineage.IsReleaseRef(m) {
-				continue
-			}
-			if _, ok := ix.members[m]; !ok {
-				ix.releases = append(ix.releases, m)
-			}
-			ix.members[m] = append(ix.members[m], *n)
 		}
 	}
 	return ix

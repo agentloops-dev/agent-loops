@@ -385,7 +385,7 @@ func TestTheSweepRoundsStop(t *testing.T) {
 }
 
 // #2293: an expired lease of a host with no record goes, a live one or a known host's
-// stays; an org route's tombstone goes with its secret.
+// stays.
 func TestTheSweepRemovesOrphans(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -404,18 +404,6 @@ func TestTheSweepRemovesOrphans(t *testing.T) {
 	lease("KNOWN", now.Add(-time.Hour))
 	lease("GONE", now.Add(-time.Hour))
 	lease("GOING", now.Add(time.Minute))
-	if _, err := s.Put(ctx, orgRouteKey("r1"), []byte(`{"removed":true}`), store.Always); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Put(ctx, orgSecretKey("r1"), []byte(`{}`), store.Always); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Put(ctx, orgRouteKey("r2"), []byte(`{"id":"r2","name":"live"}`), store.Always); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Put(ctx, orgSecretKey("r2"), []byte(`{}`), store.Always); err != nil {
-		t.Fatal(err)
-	}
 	// A removed machine's folder list goes (#3125); one whose record this copy has not
 	// read yet stays.
 	if _, err := s.Put(ctx, projectFoldersKey("KNOWN"), []byte(`{"folders":[]}`), store.Always); err != nil {
@@ -457,11 +445,10 @@ func TestTheSweepRemovesOrphans(t *testing.T) {
 		}
 	}
 	report, err := sweep(ctx, rs, now, mostPerSweep, nil)
-	if err != nil || report.orphans != 7 {
+	if err != nil || report.orphans != 6 {
 		t.Fatalf("%+v %v", report, err)
 	}
 	for key, kept := range map[string]bool{leaseKey("KNOWN"): true, leaseKey("GONE"): false, leaseKey("GOING"): true,
-		orgRouteKey("r1"): false, orgSecretKey("r1"): false, orgRouteKey("r2"): true, orgSecretKey("r2"): true,
 		projectFoldersKey("KNOWN"): true, projectFoldersKey("GONE"): false, projectFoldersKey("ELSEWHERE"): true,
 		names(here.ID): true, names(removed.ID): false, names("AFAR"): true, names("GONE"): false,
 		names("local"): true, names("-"): true,
@@ -723,9 +710,6 @@ func TestTheSweepDeletesEndedRequests(t *testing.T) {
 	oldLink, liveLink := newJoinID(), newJoinID()
 	put(linkRequestKey(oldLink), linkRequestRecord{ID: oldLink, Expires: old})
 	put(linkRequestKey(liveLink), linkRequestRecord{ID: liveLink, Expires: live})
-	yesterday, today := now.Add(-24*time.Hour).UTC().Format(time.DateOnly), now.UTC().Format(time.DateOnly)
-	put(budgetRequestKey("old"), map[string]string{"id": "old", "user": "U", "day": yesterday})
-	put(budgetRequestKey("live"), map[string]string{"id": "live", "user": "U", "day": today})
 	// Nobody lists any of them: the sweep alone deletes the ended ones.
 	p.s.sweepRequests(ctx, now)
 	for key, want := range map[string]bool{
@@ -733,7 +717,6 @@ func TestTheSweepDeletesEndedRequests(t *testing.T) {
 		lockJoinKey(oldLock): false, lockJoinKey(liveLock): true,
 		signInRequestKey(oldSignIn): false, signInRequestKey(liveSignIn): true,
 		linkRequestKey(oldLink): false, linkRequestKey(liveLink): true,
-		budgetRequestKey("old"): false, budgetRequestKey("live"): true,
 	} {
 		object, err := st.Get(ctx, key)
 		if err != nil {

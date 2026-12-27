@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strconv"
 	"testing"
-	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/forgejomcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -20,29 +19,13 @@ func (f *fakeForgeForgejo) Node(_ context.Context, repo string, number int) (for
 	return forgejomcp.Node{Title: "Lineage asks Forgejo", State: "open", Labels: []string{"bug"}}, nil
 }
 
-func (f *fakeForgeForgejo) CommitTime(_ context.Context, repo, ref string) (time.Time, error) {
-	f.note(&f.asked, "time "+repo+" "+ref)
-	return time.Date(2026, 11, 7, 13, 17, 47, 0, time.UTC), nil
-}
-
-func (f *fakeForgeForgejo) Compare(_ context.Context, repo, base, head string) ([]forgejomcp.Commit, error) {
-	f.note(&f.asked, "compare "+repo+" "+base+"..."+head)
-	return []forgejomcp.Commit{{SHA: "aaa", Message: "Add a (#8)\n"}, {SHA: "bbb", Message: "Merge branch 'b'"}}, nil
-}
-
-func (f *fakeForgeForgejo) CommitPR(_ context.Context, repo, sha string) (int, error) {
-	f.note(&f.asked, "pull of "+repo+" "+sha)
-	return 9, nil
-}
-
 func (f *fakeForgeForgejo) CostComment(_ context.Context, repo string, number int, id, mark, body string) (string, error) {
 	f.note(&f.asked, fmt.Sprintf("cost %s#%d id=%s %v", repo, number, id, mark == prCommentMark))
 	return "41", nil
 }
 
 // #3844: lineage asks the connected Forgejo, by its connection, for a node's title and state,
-// a release's pull requests, and the cost comment; and
-// reads an issue address on its own host, whose name does not say Forgejo.
+// and the cost comment; and reads an issue address on its own host, whose name does not say Forgejo.
 func TestLineageAsksForgejo(t *testing.T) {
 	t.Parallel()
 
@@ -65,23 +48,12 @@ func TestLineageAsksForgejo(t *testing.T) {
 		}
 	}
 
-	// A release: the squash title's (#8), a merge commit's pull request asked.
-	if !d.linkRelease(ctx, folder, repo, "v0.2.0", "v0.1.0") {
-		t.Fatal("the release is not done")
-	}
-	release := repo.release("v0.2.0")
-	wantLinks(t, active(d, release),
-		pr.Ref+" part-of "+release.Ref+" (forge)",
-		"forgejo:pr:walkalex/app#9 part-of "+release.Ref+" (forge)")
-
 	// The cost comment, by the connection.
 	if id, err := d.forgejoCostComment(ctx, prCommentRecord{Folder: folder, Forge: "forgejo", Path: "walkalex/app", Number: 8}, "body"); err != nil || id != "41" {
 		t.Fatalf("the cost comment: %q %v", id, err)
 	}
 
-	want := []string{"node walkalex/App#8", "node walkalex/App#7",
-		"time walkalex/App v0.2.0", "compare walkalex/App v0.1.0...v0.2.0", "pull of walkalex/App bbb",
-		"cost walkalex/App#8 id= true"}
+	want := []string{"node walkalex/App#8", "node walkalex/App#7", "cost walkalex/App#8 id= true"}
 	if fmt.Sprint(fj.asked) != fmt.Sprint(want) {
 		t.Errorf("Forgejo was asked\n%v\nwant\n%v", fj.asked, want)
 	}

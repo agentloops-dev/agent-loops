@@ -57,8 +57,11 @@ type Stored struct {
 }
 
 type storeFile struct {
-	Version  int      `json:"version"`
-	Messages []Stored `json:"messages"`
+	Version int `json:"version"`
+	// Since is the time of the first message this store ever kept for the number, so a read
+	// before it can say where the history starts (#10629). It stays when the bounds drop messages.
+	Since    time.Time `json:"since,omitzero"`
+	Messages []Stored  `json:"messages"`
 }
 
 // Store keeps the messages. With no Dir, it keeps them in memory only, for this run.
@@ -66,8 +69,9 @@ type Store struct {
 	Dir    string
 	Logger *slog.Logger
 
-	mu  sync.Mutex
-	mem map[string][]Stored
+	mu    sync.Mutex
+	mem   map[string][]Stored
+	since map[string]time.Time
 }
 
 // DefaultStoreDir is WHATSAPP_STORE_DIR, or ~/.agents/whatsapp.
@@ -93,6 +97,10 @@ func (s *Store) Add(number string, msgs ...Stored) error {
 		if s.mem == nil {
 			s.mem = map[string][]Stored{}
 		}
+		if s.since == nil {
+			s.since = map[string]time.Time{}
+		}
+		s.since[number] = firstKept(s.since[number], msgs)
 		s.mem[number] = bound(merge(s.mem[number], msgs), time.Now())
 		return nil
 	}
@@ -110,14 +118,15 @@ func (s *Store) Add(number string, msgs ...Stored) error {
 		return fmt.Errorf("the WhatsApp store's lock: %w", err)
 	}
 	defer func() { _ = flock(lock, syscall.LOCK_UN) }()
-	held, err := s.read(p)
+	file, err := s.readFile(p)
+	held := file.Messages
 	if err != nil {
 		// A file that cannot be read is kept aside, once, and the store starts again.
 		s.warn("the store cannot be read; it is kept aside and started again", err)
 		_ = os.Rename(p, strings.TrimSuffix(p, ".json")+".unreadable.json")
-		held = nil
+		file, held = storeFile{}, nil
 	}
-	data, err := json.Marshal(storeFile{Version: storeVersion, Messages: bound(merge(held, msgs), time.Now())})
+	data, err := json.Marshal(storeFile{Version: storeVersion, Since: firstKept(file.Since, msgs), Messages: bound(merge(held, msgs), time.Now())})
 	if err != nil {
 		return err
 	}
@@ -141,25 +150,60 @@ func (s *Store) Messages(number string) ([]Stored, error) {
 	return bound(held, time.Now()), nil
 }
 
+// Since is when the number's history starts here: the time of the first message this store kept
+// for it. ok is false when it has kept none, or kept them before it noted the time (#10629).
+func (s *Store) Since(number string) (since time.Time, ok bool, err error) {
+	if s.Dir == "" {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		since = s.since[number]
+		return since, !since.IsZero(), nil
+	}
+	file, err := s.readFile(s.path(number))
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("the WhatsApp store: %w", err)
+	}
+	return file.Since, !file.Since.IsZero(), nil
+}
+
+// firstKept is since, or when it is not set yet, the earliest of msgs.
+func firstKept(since time.Time, msgs []Stored) time.Time {
+	if !since.IsZero() {
+		return since
+	}
+	for _, m := range msgs {
+		if m.ID != "" && !m.At.IsZero() && (since.IsZero() || m.At.Before(since)) {
+			since = m.At
+		}
+	}
+	return since
+}
+
 func (s *Store) path(number string) string { return filepath.Join(s.Dir, number+".json") }
 
 // read is the file's messages; none when it is not there.
 func (s *Store) read(p string) ([]Stored, error) {
+	f, err := s.readFile(p)
+	return f.Messages, err
+}
+
+// readFile is the whole file; empty when it is not there.
+func (s *Store) readFile(p string) (storeFile, error) {
 	data, err := os.ReadFile(p)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return storeFile{}, nil
 	}
 	if err != nil {
-		return nil, err
+		return storeFile{}, err
 	}
 	var f storeFile
 	if err := json.Unmarshal(data, &f); err != nil {
-		return nil, err
+		return storeFile{}, err
 	}
 	if f.Version != storeVersion {
-		return nil, fmt.Errorf("%s is version %d, not %d", p, f.Version, storeVersion)
+		return storeFile{}, fmt.Errorf("%s is version %d, not %d", p, f.Version, storeVersion)
 	}
-	return f.Messages, nil
+	return f, nil
 }
 
 func (s *Store) warn(msg string, err error) {

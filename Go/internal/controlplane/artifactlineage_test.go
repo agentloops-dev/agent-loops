@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
@@ -13,10 +12,9 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-func TestArtifactLineagePinsSubjectsAndDeploys(t *testing.T) {
+func TestArtifactLineagePinsSubjects(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	host := p.host("BUILD-MAC")
 	_, admin := p.client("Window")
 	kind := wire.ArtifactKindBuild
 	layer := wire.ArtifactLayerPut{MediaType: "text/plain", Title: "build", Data: []byte("output")}
@@ -40,14 +38,6 @@ func TestArtifactLineagePinsSubjectsAndDeploys(t *testing.T) {
 	artifact := func(ref string) wire.LineageNode {
 		return wire.LineageNode{Kind: lineage.KindArtifact, Ref: ref}
 	}
-	deploy := wire.LineageNode{Kind: lineage.KindDeploy, Ref: "github:deploy:org/repo#42"}
-	sync, err := json.Marshal(wire.DeploysSync{Deploys: []wire.DeployDeliveryFact{{
-		Ref: deploy.Ref, Component: "org/repo", State: wire.DeployStateSucceeded, At: wire.DateOf(time.Now()),
-		ArtifactRefs: []string{output.Version.Ref, output.Artifact.Ref, output.Version.Ref},
-	}}})
-	must(t, err)
-	_, err = p.s.methods.HostSaid(host.member.Host, "deploys/sync", sync)
-	must(t, err)
 
 	walk := func(client *controllink.Session, node wire.LineageNode) wire.LineageGraph {
 		t.Helper()
@@ -66,13 +56,7 @@ func TestArtifactLineagePinsSubjectsAndDeploys(t *testing.T) {
 	built, input := artifact(output.Version.Ref), artifact(base.Version.Ref)
 	fromOutput := walk(admin, artifact(output.Artifact.Ref))
 	requireLink(fromOutput, built, input, lineage.RelBuiltFrom)
-	requireLink(fromOutput, built, deploy, lineage.RelUsedBy)
 	requireLink(walk(admin, input), built, input, lineage.RelBuiltFrom)
-	fromDeploy := walk(admin, deploy)
-	requireLink(fromDeploy, built, deploy, lineage.RelUsedBy)
-	if len(fromDeploy.Links) != 1 {
-		t.Fatalf("deploy should have one link to the pinned version: %+v", fromDeploy.Links)
-	}
 	for _, ref := range []string{base.Artifact.Ref, replacement.Version.Ref} {
 		if graph := walk(admin, artifact(ref)); len(graph.Links) != 0 {
 			t.Fatalf("new head has links to the old version: %+v", graph.Links)

@@ -227,8 +227,8 @@ public extension Agent {
 
 public extension SessionWorkRefs {
     /// What a new session will be charged to: the chosen issue or epic, an issue linked in the
-    /// prompt, else its cost centre's name (#8970), else "Unassigned".
-    static func chargePreview(refs: [SessionRefInput]?, prompt: String, costCentre: String? = nil) -> String {
+    /// prompt, else its project's name (#10654), else "Unassigned".
+    static func chargePreview(refs: [SessionRefInput]?, prompt: String, project: String? = nil) -> String {
         if let ref = refs?.first(where: { $0.key.itemKind == "issue" }) {
             return ref.itemKey ?? (Int(ref.key.itemID) == nil ? ref.key.itemID : "#" + ref.key.itemID)
         }
@@ -236,7 +236,7 @@ public extension SessionWorkRefs {
            let number = prompt[range].split(separator: "/").last {
             return "#" + number
         }
-        if let costCentre, !costCentre.isEmpty { return costCentre }
+        if let project, !project.isEmpty { return project }
         return "Unassigned"
     }
 }

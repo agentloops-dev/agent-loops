@@ -47,6 +47,6 @@ A file that is not a valid policy also waits, with the reason.
 
 ## When a rule stops an agent
 
-When a rule holds what you sent, or stops a turn at a budget, the chat shows a
+When a rule holds what you sent, the chat shows a
 **Stopped by a policy** card. It names the rule, the layer that decides and its value. For a
 folder's rule, **Change in Project Settings ▸ Policy** opens the folder's layer.
