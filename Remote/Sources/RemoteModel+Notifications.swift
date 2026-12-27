@@ -172,7 +172,10 @@ extension RemoteModel {
             return nil
         }
         work.replaceFolders(snapshot.folders, from: .mac)
-        pruneFolderDefaults(of: .mac, listed: snapshot.folders)
+        await refreshPickerFolders()
+        // Against every folder (#10700): the snapshot has only the shown project's, and the
+        // other projects' choices would go.
+        pruneFolderDefaults(of: .mac, listed: macPickerFolders ?? snapshot.folders)
         startHostMoved()
         lookForShared()
         if let changes = snapshot.agentChanges, !changes.all {

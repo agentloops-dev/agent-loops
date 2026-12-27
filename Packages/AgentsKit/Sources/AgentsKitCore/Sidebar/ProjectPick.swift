@@ -20,6 +20,18 @@ public enum ProjectPick {
         return groups.first.map { ProjectWindowKey($0.main) }
     }
 
+    /// The folders the picker lists (#10700): `listed`, with the Mac's from `mac` when it was read
+    /// with no project; then any Mac folder `listed` has that `mac` does not (added since the read).
+    /// A project-scoped catch-up lists only the shown project's folders, so the picker cannot use
+    /// that alone. The other hosts' are as listed.
+    public static func pickerFolders(_ listed: [DaemonAPI.FolderSummary],
+                                     mac: [DaemonAPI.FolderSummary]?) -> [DaemonAPI.FolderSummary] {
+        guard let mac else { return listed }
+        let whole = mac.filter { $0.host == .mac && !$0.folder.isArchived }
+        let keys = Set(whole.map(\.key))
+        return listed.filter { $0.host != .mac } + whole + listed.filter { $0.host == .mac && !keys.contains($0.key) }
+    }
+
     /// A project's ID as the wire takes it: nil for a folder in no project.
     public static func wireProject(_ key: ProjectWindowKey?) -> String? {
         if case .project(let id) = key { return id }

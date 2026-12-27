@@ -9,9 +9,25 @@ import Foundation
 extension RemoteModel {
     static let pickedProjectKey = "remote.pickedProject"
 
-    /// The sidebar's groups, one per project, in its order: the picker's choices.
+    /// The sidebar's groups, one per project, in its order: the picker's choices. The Mac's
+    /// folders are every project's (#10700), not only the shown project's that the catch-up sent.
     var projectGroups: [SidebarProjects.Group] {
-        SidebarProjects.groups(SidebarOrder.folders(folders, servers: hostSections.map(\.id).filter { $0 != .mac }))
+        SidebarProjects.groups(SidebarOrder.folders(ProjectPick.pickerFolders(folders, mac: macPickerFolders),
+                                                    servers: hostSections.map(\.id).filter { $0 != .mac }))
+    }
+
+    /// Read every Mac folder for the project menu (#10700), from a host that scopes its catch-up
+    /// by project. One that does not sent them all in the catch-up.
+    func refreshPickerFolders() async {
+        guard host(.mac, has: Capability.projectScope1) else {
+            macPickerFolders = nil
+            return
+        }
+        guard let listed = try? await client.call(DaemonAPI.Method.foldersList,
+                                                  DaemonAPI.FoldersListRequest(includeArchived: false),
+                                                  returning: [DaemonAPI.FolderSummary].self) else { return }
+        // Tagged as the Mac's, as `replaceFolders(_:from:)` tags what a host lists.
+        macPickerFolders = listed.map { var summary = $0; summary.host = .mac; return summary }
     }
 
     /// The project drawn, as the Mac's filter names it (#10223): the one picked while it has a folder,
