@@ -25,9 +25,8 @@ copies](run-several-copies.md).
 - A Linux machine you rent, on x86-64 or ARM64, with Docker and Docker Compose. The
   smallest size a provider offers is plenty: 1 CPU and 1 GB of memory. The control plane
   runs no agents itself.
-- A domain you control, such as `example.com`, so that you can add DNS records for two
-  names like `agents.example.com` and `views.example.com`. The compose file needs the
-  second for MCP Apps views (#1484).
+- A domain you control, such as `example.com`, so that you can add DNS records for a name
+  like `agents.example.com`.
 - An email address for Let's Encrypt to write to about the certificate.
 - A Google Cloud project with Cloud KMS turned on, and the `gcloud` command signed in to
   it. Cloud KMS keeps the key that seals the control plane's own key, so that key is never
@@ -105,8 +104,8 @@ In the repository on your Mac:
    deploy/cloudflare/dns.sh <the address>
    ```
 
-   It makes an **A** record for `control.agentloops.dev` and one for
-   `views.agentloops.dev`, DNS only (not proxied), and never prints the token. Use
+   It makes an **A** record for `control.agentloops.dev`, DNS only (not proxied), and never
+   prints the token. Use
    `--zone` and `--names` for other names. To put Cloudflare's proxy and rate rules in
    front instead (#2151), see "Cloudflare in front" in `deploy/README.md`: give
    `--proxied` here, once that section's other steps are done.
@@ -116,11 +115,11 @@ In the repository on your Mac:
    deploy/gcp/up.sh --apns AuthKey_KEYID.p8
    ```
 
-   When both names point at the machine, it copies `deploy/compose.public.yaml` and the
+   When the name points at the machine, it copies `deploy/compose.public.yaml` and the
    secrets to `/opt/agents` on the machine, has the machine pull the release's image, and
    starts the control plane and Caddy. It waits until
    `https://control.agentloops.dev/healthz` answers. Let's Encrypt's address for notices is
-   your git email, or give `--email`. Use `--domain` and `--views-domain` for other names.
+   your git email, or give `--email`. Use `--domain` for another name.
 
    To keep the control plane key from your Mac, give `--seal-key control-key` at this
    step, before the first start. See
@@ -190,16 +189,13 @@ On another provider, or to do it by hand, follow these steps.
    with the machine's IPv4 address. If the machine has IPv6, add an **AAAA** record too.
    If it has no IPv6, add no AAAA record: Let's Encrypt prefers IPv6, and a record that
    reaches nothing makes the certificate fail.
-2. Add the same records for the views name, such as `views.example.com`. The compose
-   file needs it (#1484). A **CNAME** record to the first name is also correct.
-3. Check both from your computer:
+2. Check it from your computer:
 
    ```sh
    dig +short agents.example.com
-   dig +short views.example.com
    ```
 
-   Each prints the machine's address. Wait for that before you start Caddy: until the name
+   It prints the machine's address. Wait for that before you start Caddy: until the name
    resolves, Let's Encrypt can't check it, and too many failed tries make it wait an hour.
 
 ### Make the key that seals the control plane's key
@@ -291,11 +287,10 @@ and give `--build` to `docker compose up` below. The image is then built on the 
 
 On the machine, in the folder you copied to:
 
-1. Say the two names, your email and the release, in `deploy/.env`:
+1. Say the name, your email and the release, in `deploy/.env`:
 
    ```sh
    AGENTS_DOMAIN=agents.example.com
-   AGENTS_VIEWS_DOMAIN=views.example.com
    ACME_EMAIL=you@example.com
    AGENTS_VERSION=0.19.0
    ```
@@ -820,4 +815,4 @@ A Linux machine can run the control plane as a systemd user unit beside `agentsd
 - To update, unpack the newer release's tarball and run the same install from it. The install replaces `agents-control` and restarts the unit.
 - With both roles, the control plane goes first (#6613). Its unit has a higher `CPUWeight` and IO priority, and `MemoryLow`. The drop-in `~/.config/systemd/user/agents-host.service.d/10-control-first.conf` puts the host and its agents lower. A setting that the user manager cannot apply has no effect. `MemoryLow` has an effect only when the slices above the unit also have it (root sets that). The machine's capacity level is the higher of the two roles' levels, and it keeps one core's load free. A host that already runs takes the drop-in at its next start.
 
-The container above stays for a machine that has a container and Cloudflare in front: its Caddy also serves the second (views) name.
+The container above stays for a machine that has a container and Cloudflare in front.

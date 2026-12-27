@@ -454,6 +454,9 @@ func (d *Daemon) postHosted(w http.ResponseWriter, r *http.Request, h *hostedSer
 
 func (d *Daemon) authorizedHostedSessionCall(r *http.Request, server *hostedServer, call *message) (json.RawMessage, *Error) {
 	if server.project != nil && server.project.kind != "github" {
+		if answer, rerr, ok := d.whatsAppProjectRead(r, server, call); ok {
+			return answer, rerr
+		}
 		if call.Method == "tools/call" {
 			if _, err := d.hostedReady(server); err != nil {
 				return nil, err

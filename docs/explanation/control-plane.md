@@ -104,8 +104,7 @@ each write of a move deletes the moves past those bounds. A step that fails
 before the new copy takes over leaves the old copy serving, and the move says which step failed
 and why. The audit says who started the move.
 
-A **client** is a screen: the Dragon Rider window on a Mac, Dragon Rider on an iPhone or iPad, or a
-browser on the Mac that runs the control plane. A client runs nothing. It shows what the machines hold and passes on what you type and click.
+A **client** is a screen: the Dragon Rider window on a Mac, or Dragon Rider on an iPhone or iPad. A client runs nothing. It shows what the machines hold and passes on what you type and click.
 
 The **control plane** sits between them. Every machine and every client connects to it, and
 it sends each request to the machine it concerns and each update to the clients that should
@@ -124,7 +123,7 @@ plane, and nothing connects in to a machine.
                       ┌───────────────────────── CLIENTS ──────────────────────────┐
                       │                                                            │
                       │   Agents window (Mac)              Agents (iPhone, iPad)   │
-                      │   runs no agent                    a browser on this Mac   │
+                      │   runs no agent                                            │
                       │   each may do everything                                   │
                       └─────────────┬──────────────────────────────┬───────────────┘
                                     │ wss://, paired by code       │ wss://
@@ -174,7 +173,7 @@ key, and an **admin**. With one person, everything below is as it was. See
 Each client is paired once, with a code the control plane shows, and may then do
 everything its person's other clients may: start and stop agents on their machines, open terminals,
 sign runtimes in, add and remove machines and folders, set helper limits, and pair or forget
-other clients. A window, an iPhone, an iPad and a browser are all the same in this.
+other clients. A window, an iPhone and an iPad are all the same in this.
 
 There used to be two grants, **operator** and **device**, and a phone was a device. That
 was retired on 2026-10-02 (#111): a device could already start agents and open terminals
@@ -246,14 +245,9 @@ command talks to `daemon.sock`, and a channel from the control plane is refused.
 | sign the org policy, which can only make a machine do less | give a client a machine key of its own to seal to |
 | ask a machine for its sessions and worktrees, a backup, or a clone, as above | start an agent, run a command or read a file on a machine |
 | fire a workflow that you set up on a machine, when its event comes | change what a machine answers, or show a card it did not raise |
-| serve a changed web page (below) | sign with a Mac's or a phone's key |
 
 **The limits.**
 
-- **The web page.** The control plane serves the web page. A control plane that serves a
-  changed page can use that browser's key while the page is open. Every web product with
-  keys in the browser has this limit. The Mac window and the Remote are signed apps, so they
-  do not have it.
 - **Who did it, in a machine's audit,** names the person by the control plane's word. The
   device comes from the lock (#3543): each device's entry names its client id, so the
   machine writes the device that opened the channel, and refuses a channel that the control
@@ -322,54 +316,13 @@ The fields are in [Policy](../reference/policy.md). Each machine enforces the ru
 also when it is offline; that part, the **Set by your organisation** line on each client,
 and the Console page come in later steps of #998.
 
-## A browser on this Mac
+## No browser client
 
-The control plane on a Mac has a second, smaller listener: plain HTTP on the loopback
-address only, at **http://localhost:8792**. It serves the web page, which is built into
-Dragon Rider and checked against a list of its files' hashes, and takes the page's WebSocket.
-Nothing else on the network can reach it. It is off by default (#4923): **Serve Dragon Rider to
-browsers on this Mac** in **Settings ▸ Control plane** turns it on.
-
-A browser that pairs there becomes a client of the **browser** kind, with a key of its own
-that script can use but not read. A browser key works only on that listener, and a window's
-or phone's key only on the HTTPS address, so neither can stand in for the other. Each proof
-of a key is bound to the address it was made for. The listener answers only a request
-addressed to `localhost` on its own port, and a WebSocket only from its own page. So a
-website you visit can't use it, by DNS trickery or otherwise. The page sets no cookies and
-relies on nothing the browser sends by itself.
-
-What someone holding a browser's session could do, in brief:
-
-- **Script running in the page**, such as a malicious extension, can do whatever the
-  window can while the page is open: on a machine that includes running commands, and at the
-  control plane pairing or forgetting clients and adding machines.
-  The page draws nothing an agent wrote as HTML, and loads nothing from anywhere else.
-  Forgetting the browser stops it at once.
-- **A copy of the browser's profile on another computer** can do nothing: the listener is
-  on loopback only.
-- **Another account on this Mac** can reach the listener, but has no key, and a code works
-  once, for five minutes.
-- **A website** can do nothing: its requests are refused on their address and origin, and
-  it has no key.
-
-### With the control plane elsewhere
-
-When the control plane runs elsewhere, this Mac's machine serves the page instead, with the same
-listener: the same address checks, the same list of files and the same origin rule. The machine
-can't check a browser's key, because that needs the control plane's private key, which a machine
-never has. So for each page, the machine opens a socket of its own to the control plane and proves
-itself there as a machine that carries a page, from its loopback listener on a given port. The
-page's own exchange then runs on that socket, with the control plane, bound to
-`localhost` on that port.
-
-That is a rule of trust: the control plane takes the machine's word that the socket came in on
-the machine's loopback listener. It gives a machine nothing new. A machine can carry only the sessions
-of browsers that paired at its own `localhost` address, because only the browser's key can
-prove itself there, and a machine already reads and answers everything its own agents do.  See `specs/1480-local-page-on-agentsd/`.
-
-Since every client may do everything (#111), the listener's address and origin checks and
-the key that can't be read are what keep a browser's session its own. Serving the page at a
-public address, for a browser elsewhere, waits on issue #61.
+A browser was once a client too: the control plane on a Mac served the web page on a loopback
+listener, a Mac's machine carried it when the control plane ran elsewhere, and a control plane
+at a domain served it there. All of that went with the web client (#10653, #10670). The Mac
+window and the Remote are the clients, and a browser key that paired before is refused. Issue
+#10670 says what each part did, to bring it back.
 
 ## The window and this Mac's machine
 

@@ -5,10 +5,7 @@
 //	agents-control serve --home DIR [--no-bonjour] [--key-fd N]
 //	agents-control serve … [--host-root DIR]    this Mac's host's root: its join in control/status (#113)
 //	agents-control serve … [--log FILE]         stamped lines into FILE, rolled at 4 MB (#174)
-//	agents-control serve … [--web DIR] [--web-port N] [--no-web]
 //	agents-control serve … [--restartable]      launchd starts it again: control/restart (#4252)
-//	agents-control serve … [--public-web DIR]   the page at AGENTS_CONTROL_URL too (#1459)
-//	agents-control serve … [--views-url URL]    its views' sandbox proxy at URL (#1484)
 //	agents-control serve … [--store-credentials-fd N]
 //	agents-control serve … [--receive]          empty, for a handover to fill (AGENTS_CONTROL_RECEIVE=1)
 //	agents-control serve … [--no-forwarding]    serve, even if this copy was forwarding
@@ -16,7 +13,7 @@
 //	                                            JSON lines through log/slog (#2176); debug logs each request
 //	agents-control serve … [--metrics ADDR]      Prometheus /metrics on a listener of its own (#2176)
 //	agents-control serve … [--key-days N]       how long a client's or machine's key lives unused (#997, AGENTS_CONTROL_KEY_DAYS); 90, which is the most
-//	agents-control code (--client [--browser] | --host [--here]) [--minutes N] [--home DIR] [--command]
+//	agents-control code (--client | --host [--here]) [--minutes N] [--home DIR] [--command]
 //	agents-control hosts | clients
 //	agents-control key seal --key-fd N          seal a key handed in, with AGENTS_CONTROL_KMS
 //	agents-control handover STEP --at URL|self … a step of a move to a copy elsewhere (R16, #1490)
@@ -32,21 +29,10 @@
 // --home is Agents Host's single copy (T057): its certificate and store in DIR, port 8791,
 // this Mac's .local name, and Bonjour. Anything below still overrides it.
 //
-// The web remote (071): with --web DIR (the built Web/dist) and a port, a second listener
-// on 127.0.0.1 and ::1 only serves it at http://localhost:<port>. --home defaults the port
-// to 8792; without --home there is none unless given. --no-web turns it off.
-//
 // Where things are comes from the environment, as the Swift one reads it:
 //
 //	AGENTS_STORE                file:///path, or s3://bucket/prefix (an option)
 //	AGENTS_STORE_ENDPOINT, AGENTS_STORE_PATH_STYLE=1, AWS_*: the bucket (contracts/store.md)
-//	AGENTS_CONTROL_WEB_PORT     the web remote's loopback port, when --web-port is not given
-//	AGENTS_CONTROL_PUBLIC_WEB   the built web app to serve at AGENTS_CONTROL_URL's own origin,
-//	                            when --public-web is not given: behind a proxy with a public
-//	                            certificate (compose.public.yaml), for a browser anywhere (#1459)
-//	AGENTS_CONTROL_VIEWS_URL    the second name in front of this listener (views.<domain>), at
-//	                            which the page's MCP Apps views are drawn (#1484), when
-//	                            --views-url is not given; none draws no views there
 //	AGENTS_CONTROL_URL          the one address clients and hosts are given
 //	                            (with --home and none: a Mac's <name>.local, a Linux
 //	                            machine's own IP address, #7494)
@@ -69,9 +55,6 @@
 //	                            when there is no AGENTS_CONTROL_MACHINE_ID (the image's is
 //	                            /data/machine-id, so each new container is one machine, #7399)
 //	AGENTS_APNS_KEY_FILE, AGENTS_APNS_KEY_ID, AGENTS_APNS_TEAM_ID: the APNs key (#1460)
-//	AGENTS_WEBPUSH_KEY_FILE, AGENTS_WEBPUSH_SUBJECT: the VAPID key for Web Push to a
-//	                            browser (#1486), and the mailto: or https: address a push
-//	                            service may write to about it
 //	AGENTS_CONTROL_LOG_FORMAT, AGENTS_CONTROL_LOG_LEVEL  as --log-format and --log-level
 //	AGENTS_CONTROL_LOG          a file that gets a copy of every line, rolled at 4 MB, while
 //	                            they still go to standard error (#4747); --log takes them instead
@@ -111,8 +94,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/kms"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/web"
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/webpush"
 	"github.com/agentloops-dev/agent-loops/Go/internal/machine"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 	"golang.org/x/crypto/acme/autocert"
@@ -260,8 +241,6 @@ func storeCredentials() *controlplane.StoreCredentials {
 	return givenCredentials
 }
 
-// publicWeb is the built web app to serve on the TLS listener at its own origin (#1459), or
-// "": --public-web or AGENTS_CONTROL_PUBLIC_WEB, and no --no-web.
 // pusher is the APNs key, Key ID and Team ID (#1460), a compose secret on the machine and
 // never in the store: nil when there is no key, which the service says once. A key that
 // can't be used is said here, and nothing is pushed.
@@ -290,55 +269,6 @@ func pusher() controlplane.Pusher {
 		return nil
 	}
 	return client
-}
-
-// webPusher is the VAPID key (#1486), a compose secret on the machine as the APNs key is:
-// nil when there is none, which the service says once.
-func webPusher() controlplane.WebPusher {
-	file := os.Getenv("AGENTS_WEBPUSH_KEY_FILE")
-	if file == "" {
-		return nil
-	}
-	if info, err := os.Stat(file); err != nil || info.Size() == 0 {
-		return nil
-	}
-	client, err := webpush.New(webpush.Config{KeyFile: file, Subject: strings.TrimSpace(os.Getenv("AGENTS_WEBPUSH_SUBJECT"))})
-	if err != nil {
-		say("no Web Push: " + err.Error())
-		return nil
-	}
-	return client
-}
-
-func publicWeb() string {
-	folder := value("--public-web")
-	if folder == "" {
-		folder = os.Getenv("AGENTS_CONTROL_PUBLIC_WEB")
-	}
-	if has("--no-web") || folder == "" {
-		return ""
-	}
-	return expand(folder)
-}
-
-// webConfig is the web remote's listener, or nil: a folder and a port both, and no
-// --no-web (071).
-func webConfig() *controlplane.WebConfig {
-	folder := value("--web")
-	if has("--no-web") || folder == "" {
-		return nil
-	}
-	port, err := strconv.Atoi(value("--web-port"))
-	if err != nil {
-		port, err = strconv.Atoi(os.Getenv("AGENTS_CONTROL_WEB_PORT"))
-	}
-	if err != nil {
-		if home() == "" {
-			return nil
-		}
-		port = web.DefaultPort
-	}
-	return &controlplane.WebConfig{Folder: expand(folder), Port: port}
 }
 
 // privateKey is the control plane's key, from where it is kept (kms.Source, #1458): a key
@@ -542,7 +472,9 @@ func serve() {
 	if cfg.TrustedProxies, err = controlplane.ParseTrustedProxies(os.Getenv("AGENTS_CONTROL_TRUSTED_PROXIES")); err != nil {
 		fail("AGENTS_CONTROL_TRUSTED_PROXIES: %v", err)
 	}
-	serveWeb(&cfg)
+	if p := pusher(); p != nil {
+		cfg.Push = p
+	}
 	stop := make(chan os.Signal, 1)
 	// Agents Host's launch agent starts it again (KeepAlive): control/restart stops it.
 	if has("--restartable") {
@@ -574,14 +506,6 @@ func serve() {
 			say("advertised as " + cfg.Name)
 		}
 	}
-	// SIGUSR1: try the web remote's listener again (Agents Host's Try Again, 071 R3).
-	retry := make(chan os.Signal, 1)
-	signal.Notify(retry, syscall.SIGUSR1)
-	go func() {
-		for range retry {
-			s.RetryWeb()
-		}
-	}()
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
 	<-stop
 	if advertiser != nil && advertiser.Process != nil {
@@ -693,55 +617,6 @@ func serveIdentity(cfg *controlplane.Config, u *url.URL) {
 	}
 }
 
-// serveWeb sets the web page, its views and pushes, and, with a home, the files that say
-// whether the page is served and whether it is turned off.
-func serveWeb(cfg *controlplane.Config) {
-	cfg.Web = webConfig()
-	cfg.PublicWeb = publicWeb()
-	if cfg.PublicViews = value("--views-url"); cfg.PublicViews == "" {
-		cfg.PublicViews = os.Getenv("AGENTS_CONTROL_VIEWS_URL")
-	}
-	if p := pusher(); p != nil {
-		cfg.Push = p
-	}
-	if p := webPusher(); p != nil {
-		cfg.WebPush = p
-	}
-	if home() == "" {
-		return
-	}
-	// Whether the page is served, for Agents Host to read (071 R3): this run's, or none.
-	file := filepath.Join(home(), "web.json")
-	os.Remove(file)
-	cfg.WebChanged = func(status web.Status) {
-		data, _ := json.Marshal(map[string]any{"pid": os.Getpid(), "status": status})
-		tmp := file + ".tmp"
-		// store-bounds: not a store: the status of this run, with its pid, for Agents Host; removed at each start.
-		if os.WriteFile(tmp, data, 0o644) == nil {
-			if err := os.Rename(tmp, file); err != nil {
-				fail("web.json: %v", err)
-			}
-		}
-	}
-	// Turned off from a page (control/setWeb, #4252): web-off beside web.json keeps it.
-	if cfg.Web != nil {
-		// It is this control plane's own configuration, so it stays with its store (Alex, #6761).
-		off := filepath.Join(home(), "web-off")
-		_, err := os.Stat(off)
-		cfg.WebOff = err == nil
-		cfg.WebSwitched = func(on bool) error {
-			if on {
-				if err := os.Remove(off); err != nil && !os.IsNotExist(err) {
-					return err
-				}
-				return nil
-			}
-			// store-bounds: kind=key-value; count=1 (an empty file); age=until-deleted; applied=on write, and when the page is turned on
-			return os.WriteFile(off, nil, 0o644)
-		}
-	}
-}
-
 // serveTelemetry starts the metrics listener, when it is asked for.
 func serveTelemetry(s *controlplane.Service) {
 	if addr := flagOrEnv("--metrics", "AGENTS_CONTROL_METRICS"); addr != "" {
@@ -803,9 +678,7 @@ func code() {
 	if m, err := strconv.ParseFloat(value("--minutes"), 64); err == nil {
 		minutes = m
 	}
-	// --browser: for a browser, good only through a page: the loopback listener's, or the
-	// page on the control plane's own domain (071 R2, #1459).
-	shown, err := codes.Issue(context.Background(), host, has("--browser"), time.Duration(minutes*float64(time.Minute)))
+	shown, err := codes.Issue(context.Background(), host, time.Duration(minutes*float64(time.Minute)))
 	if err != nil {
 		fail("%v", err)
 	}
@@ -890,10 +763,9 @@ func list(hosts bool) {
 }
 
 const usage = `usage: agents-control serve [--port N] [--bind ADDR] [--self-signed DIR] [--name NAME] [--key-fd N]
-       agents-control code (--client [--browser] | --host [--here]) [--minutes N]
+       agents-control code (--client | --host [--here]) [--minutes N]
        agents-control serve --home DIR [--no-bonjour]
-       agents-control serve … [--host-root DIR] [--log FILE] [--web DIR] [--web-port N] [--no-web] [--restartable]
-       agents-control serve … [--public-web DIR] [--views-url URL]
+       agents-control serve … [--host-root DIR] [--log FILE] [--restartable]
        agents-control serve … [--acme-domain NAME [--acme-email ADDR] [--acme-cache DIR]]
        agents-control hosts | clients
        agents-control key seal (--key-fd N | AGENTS_CONTROL_KEY)

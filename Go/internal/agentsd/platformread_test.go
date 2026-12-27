@@ -81,6 +81,7 @@ func TestTheLeaderAnswersAPlatformReadFromItsReaderSealedToTheCaller(t *testing.
 
 func TestALeaderWithoutAReaderReportsNoCredential(t *testing.T) {
 	r, refusals := newPlatformReadRig(t)
+	r.d.RegisterPlatformReader("whatsapp", nil) // the daemon's own WhatsApp reader is not under test here
 	if _, reply := r.read(t, "nc1", nil); reply.Status != wire.UserConnectorStatusUnavailable || reply.Message == nil ||
 		*reply.Message == "" || len(*refusals) != 1 || (*refusals)[0] != wire.UserConnectorRefusalReasonNoCredential {
 		t.Fatalf("%+v %v", reply, *refusals)
