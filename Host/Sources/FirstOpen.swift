@@ -36,7 +36,7 @@ final class FirstOpen {
         guard !running else { return }
         running = true
         defer { running = false }
-        if host.settings.role == .joinElsewhere || (host.settings.role == .none && host.pin?.namesAControlPlane == true) {
+        if host.settings.role == .joinElsewhere {
             step = .elsewhere
             return
         }

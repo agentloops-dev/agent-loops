@@ -361,17 +361,12 @@ func sortAllowanceKeys(list []string, added map[string]int) {
 	})
 }
 
-// markAllowanceRowsUnusable says on each row why it cannot be used, if it cannot, and
-// gives an org account its tokens today.
+// markAllowanceRowsUnusable says on each row why it cannot be used, if it cannot.
 func (d *Daemon) markAllowanceRowsUnusable(rows []wire.RuntimeAllowancesRow, profiles map[string]wire.AccountProfile, installed map[string]bool) {
 	for i := range rows {
 		rt := allowanceKeyRuntime(rows[i].CredentialKey)
 		if p, ok := profiles[rows[i].CredentialKey]; ok {
 			rows[i].Unusable = d.accountUnusable(&p, installed)
-			// An org account has no plan reading: its tokens today instead (#999, FR-025).
-			if route := accountRoute(&p); route != "" {
-				rows[i].TokensToday = new(d.routeTokensToday(p.RuntimeID, route, time.Now()))
-			}
 			continue
 		}
 		rows[i].Unusable = d.unusable(rt, installed)

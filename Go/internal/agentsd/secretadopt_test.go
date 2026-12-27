@@ -51,7 +51,7 @@ func checkSignInAsks(t *testing.T, d *Daemon, step, name, value string, asks boo
 // sealedAskSecret is sealedSecret with Ask before use on, as the control plane seals it.
 func sealedAskSecret(t *testing.T, public []byte, user, name string, version int64, value string) wire.SealedUserSecret {
 	t.Helper()
-	ad := controllink.UserSecretADAsk(user, controllink.MachineRecipient(orgTestHost), name, version, true)
+	ad := controllink.UserSecretADAsk(user, controllink.MachineRecipient(joinedTestHost), name, version, true)
 	e, err := controllink.Seal(public, controllink.UserSecretPurpose, ad, []byte(value))
 	if err != nil {
 		t.Fatal(err)

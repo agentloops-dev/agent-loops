@@ -85,22 +85,6 @@ Open issues: `is:open label:integration allowance`.
 | More than one Claude account (`CLAUDE_CONFIG_DIR`) | Mac, Remote, web | built (walked on a scratch set-up with an account not signed in; not tested on a real second account) | 2026-10-21 | `Go/internal/agentsd/accounts.go` | Alex to test with two real sign-ins (#3414) |
 | More than one Codex account (`CODEX_HOME`) | Mac, Remote, web | built (not walked: no Codex on the walk's Mac) | 2026-10-21 | `Go/internal/agentsd/accounts.go` | Alex to test with two real sign-ins (#3414) |
 
-## Model gateways
-
-The app no longer runs a model relay for organisation routes (#9635). Saved routes remain
-visible for migration but cannot launch sessions. Provider keys, Bedrock, Vertex, Azure,
-and custom gateway connections must be configured directly in a compatible runtime or in
-a customer-managed gateway. See
-[the upgrade path](runtimes.md#organisation-routes-after-the-model-relay-removal).
-
-| Former route | Clients that show it | State | Upgrade path | Where | Gaps |
-| --- | --- | --- | --- | --- | --- |
-| Org key (Anthropic, OpenAI, xAI) | control plane, machine; Mac, web | retired (#9635) | Configure the provider or gateway directly in a compatible runtime. | `Go/internal/controlplane/orgroutes.go` | Existing route cannot launch; use Continue in New after migration. |
-| Amazon Bedrock (API key, or access key and role by STS on the machine, #3397) | machine; Mac, web | retired (#9635) | Configure the provider or gateway directly in a compatible runtime. | `Go/internal/orgtoken/orgtoken.go`, `Go/internal/agentsd/orgtokens.go` | Existing route cannot launch; use Continue in New after migration. |
-| Google Vertex AI (service account by OAuth on the machine, #3397) | machine; Mac, web | retired (#9635) | Configure the provider or gateway directly in a compatible runtime. | `Go/internal/orgtoken/orgtoken.go`, `Go/internal/agentsd/orgtokens.go` | Existing route cannot launch; use Continue in New after migration. |
-| Microsoft Azure (key, or Entra app on the machine, #3397) | machine; Mac, web | retired (#9635) | Configure the provider or gateway directly in a compatible runtime. | `Go/internal/orgtoken/orgtoken.go`, `Go/internal/agentsd/orgtokens.go` | Existing route cannot launch; use Continue in New after migration. |
-| Base URL (LiteLLM, Portkey, …) | control plane, machine; Mac, web | retired (#9635) | Configure the provider or gateway directly in a compatible runtime. | `Go/internal/controlplane/orgroutes.go` | Existing route cannot launch; use Continue in New after migration. |
-
 ## Runtime downloads
 
 What the app downloads to install or update a runtime.
@@ -280,7 +264,6 @@ Open issues: `is:open label:integration gateway`.
 | Integration | Clients that show it | State | Last checked | Where | Gaps |
 | --- | --- | --- | --- | --- | --- |
 | Environment variables passed through (Bedrock, Vertex, base URL) | Mac, server | built | — | `Go/internal/agentsd/runtimes.go` | #999 |
-| Org keys and gateways | control plane, machine | built (see above) | 2026-10-22 | `Go/internal/agentsd/orgroutes.go` | #999 |
 
 ## Planned (no code)
 
@@ -295,3 +278,4 @@ None now: the last planned rows, Bitbucket (#2828) and Azure DevOps Repos (#2829
 | Slack and the Channels layer | — | removed | 2026-10-16, PR #1230 | — | #1223, closed |
 | CloudKit relay channel (Remote to Mac, `agents-relay`) | — | removed | 2026-11-05, #3390: phones reach the control plane at its address | — | |
 | CloudKit mailbox push (notices the relay posted to iCloud) | — | removed | 2026-11-05, #3390: the control plane sends notices by APNs | — | |
+| Org keys and gateways (org routes: Bedrock, Vertex, Azure, base URL) and MDM pinning | — | removed | 2026-12-26, #10658: organisations and policy are removed; configure a provider in the runtime | — | |

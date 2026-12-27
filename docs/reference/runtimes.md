@@ -147,20 +147,12 @@ keeps its sign-in:
   delete its folder. Every client asks first, and says how many sessions it stops and that
   this cannot be undone (#2264).
 
-### Organisation routes after the model relay removal
+### Organisation routes are removed
 
-Organisation routes saved by an admin remain visible for migration, but cannot launch a
-runtime. A session that selects one fails with a recovery message. The host does not open
-a local HTTPS model endpoint, issue a stand-in token, or ask a runtime to trust a local CA.
-It never substitutes the person's sign-in for a selected organisation route. A policy
-that requires an organisation route continues to refuse a personal sign-in until an admin
-changes that policy.
-
-To move a route, the admin configures the provider or a customer-managed gateway directly
-in the runtime using that runtime's supported account settings. Members then use
-**Continue in New** and select the new account. The admin must relax an organisation-only
-reach policy before that account is usable. Existing sealed route secrets cannot be read
-back from the control plane; the admin obtains or rotates the credential at its provider.
+Organisation routes (org keys and gateways that an admin kept on the control plane) are
+removed (#10658). A session that used one cannot continue on it: use **Continue in New**
+and select another account. To reach the model through a provider key or a gateway,
+configure it directly in the runtime, with that runtime's own account settings:
 
 | Former route | Direct connection or recovery |
 | --- | --- |
@@ -174,8 +166,9 @@ back from the control plane; the admin obtains or rotates the credential at its 
 Compatibility depends on the runtime's current provider support. If it has no direct
 integration for the former route, choose a runtime that does, or have the admin provide a
 customer-managed gateway that speaks a supported API. The old route cannot be resumed.
-Customer AI credentials stay outside the control plane; it holds only sealed legacy route
-records until the admin removes them. Direct credentials are managed by the runtime or the
+Customer AI credentials stay outside the control plane. A control plane that kept routes
+before #10658 still has their sealed records under `v1/org/routes/`; nothing reads them, and
+nothing on it can open them. Direct credentials are managed by the runtime or the
 customer gateway, under the member's account. Ordinary runtime sign-ins use their normal
 trust store and require no relay certificate.
 

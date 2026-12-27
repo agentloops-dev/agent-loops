@@ -50,13 +50,13 @@ public enum SettingsReads {
         case Note.controlPeopleChanged, Note.controlPolicyChanged,
              Note.controlMoveChanged: return [.status]
         // What the page does not show (#2055): approvals, links, sign-ins, caps, user settings,
-        // kept work, projects, lineage, routes and capacity.
+        // kept work, projects, lineage and capacity.
         case Note.controlJoinRequested, Note.controlJoinDecided,
              Note.controlLinkRequested, Note.controlLinkDecided, Note.controlLinksChanged,
              Note.controlSignInRequested, Note.controlSignInDecided, Note.controlSignInWaiting,
              Note.controlCapReached, Note.controlUserSettingsChanged, Note.controlSecretsLeft,
              Note.controlKeptChanged, Note.controlKeptDelivered,
-             Note.controlProjectsChanged, Note.controlLineageChanged, Note.controlOrgRoutesChanged,
+             Note.controlProjectsChanged, Note.controlLineageChanged,
              Note.controlCapacityChanged:
             return []
         default: return Set(ControlPart.allCases)

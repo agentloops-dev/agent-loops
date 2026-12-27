@@ -52,7 +52,7 @@ The control plane keeps two objects for each provider in its store:
 - `v1/signin/providers/<id>.json`: the provider, with no secret. For the secret it has only
   who set it, when, and its fingerprint, the first 8 hex digits of its SHA-256.
 - `v1/signin/providers/<id>.secret.json`: the client secret, sealed with the keeper for
-  secrets and bound to this store key, as [org keys](org-keys-and-gateways.md) are.
+  secrets and bound to this store key.
 
 Nobody can read the secret back, also not an admin. A control plane with no keeper for
 secrets refuses to save an org provider. So does a control plane with no HTTPS address,
@@ -223,4 +223,3 @@ Without one, that person is checked at sign-in only.
 
 - [Sign-in providers and the `/v1/oidc` routes](../reference/sign-in.md)
 - [People and machines](people-and-machines.md)
-- [Org keys and gateways](org-keys-and-gateways.md)

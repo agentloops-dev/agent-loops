@@ -113,9 +113,9 @@ func (d *Daemon) offerAgentSecretLocked(agent wire.UUID, name, value string, nee
 	if ask == nil {
 		return
 	}
-	d.orgRouteMu.Lock()
+	d.accountStateMu.Lock()
 	id := d.identityLocked()
-	d.orgRouteMu.Unlock()
+	d.accountStateMu.Unlock()
 	if id == nil {
 		return
 	}
