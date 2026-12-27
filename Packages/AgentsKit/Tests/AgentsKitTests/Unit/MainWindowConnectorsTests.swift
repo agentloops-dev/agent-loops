@@ -48,4 +48,12 @@ struct MainWindowConnectorsTests {
         #expect(rows.first { $0.name == "github" }?.state == MainWindowConnectors.signInAgain)
         #expect(rows.first { $0.name == "notion" }?.state == "Works")
     }
+
+    @Test func everyProjectTheFilterShowsHasAPageAlsoWithNoConnectors() {
+        let empty = MainWindowConnectors.Project(key: .project("p-new"), name: "New", folder: harborFolder, servers: [])
+        #expect(MainWindowConnectors.rows([empty], filter: nil).isEmpty)
+        #expect(MainWindowConnectors.pages([empty], filter: nil).map(\.name) == ["New"])
+        #expect(MainWindowConnectors.pages(projects(), filter: nil).map(\.name) == ["Harbor", "Lighthouse"])
+        #expect(MainWindowConnectors.pages(projects(), filter: .project("p-light")).map(\.folder) == [lightFolder])
+    }
 }
