@@ -199,7 +199,6 @@ type Daemon struct {
 	debounceBook
 	projectBook
 	projectToolsBook
-	achievementBook
 	afterTurnState
 	attentionState
 	liveTileState
@@ -404,7 +403,6 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	// Each folder's one watch (#173), which the first workflow scan starts too.
 	d.kickFolderWatches()
 	d.goJob("folder watches end", func() { <-ctx.Done(); d.stopFolderWatches() })
-	d.checkAchievementsSoon()
 	d.countMergedPRsEveryHour()
 	// followon.rising and followon.steady (#10094).
 	d.checkFollowOnEveryDay()

@@ -185,7 +185,7 @@ func TestClientsSendTheirStoreSizes(t *testing.T) {
 	if s := got["client.local-copy"]; s.State != wire.StoreSizeStateUnavailable || *s.Why != why {
 		t.Errorf("not measured: %+v", s)
 	}
-	if s := got["client.achievements"]; s.State != wire.StoreSizeStateUnavailable || s.Why == nil {
+	if s := got["client.agentsctl-pairing"]; s.State != wire.StoreSizeStateUnavailable || s.Why == nil {
 		t.Errorf("not sent: %+v", s)
 	}
 	// Another person's are not the admin's.

@@ -3,7 +3,6 @@
 package wire
 
 // The capabilities that Packages/Wire names (#1748): x-capability on each method.
-const CapAchievements1 = "achievements/1"
 const CapAgent1 = "agent/1"
 const CapAgentsCharge1 = "agents.charge/1"
 const CapAgentsEditQueued1 = "agents.edit-queued/1"
@@ -332,7 +331,6 @@ const CapWorktrees1 = "worktrees/1"
 
 // HostCapabilities is the capability of each method and notification in daemon.openrpc.json.
 var HostCapabilities = pairs([][2]string{
-	{"achievements/state", "achievements/1"},
 	{"agentConfig/editorFiles", "personal/1"},
 	{"agentConfig/editorSave", "personal/1"},
 	{"agents/answerSandbox", "agents/1"},
@@ -760,7 +758,6 @@ var HostCapabilities = pairs([][2]string{
 	{"worktrees/list", "worktrees/1"},
 	{"worktrees/remove", "worktrees/1"},
 	{"worktrees/removeBuildOutput", "worktrees/1"},
-	{"achievements/changed", "achievements/1"},
 	{"agent/artifactPublished", "agent/1"},
 	{"agent/changed", "agent/1"},
 	{"agent/elicitation", "agent/1"},
@@ -822,7 +819,6 @@ var HostCapabilities = pairs([][2]string{
 
 // HostNotifications is each notification in daemon.openrpc.json: what its server sends, not serves.
 var HostNotifications = set([]string{
-	"achievements/changed",
 	"agent/artifactPublished",
 	"agent/changed",
 	"agent/elicitation",

@@ -42,23 +42,16 @@ struct RemoteProjectReportPage: View {
                     }
                 }
             }
-        case .achievements:
-            ProjectReportReadPage(title: "Achievements", name: name, project: project, chart: false,
+        case .multiplier:
+            ProjectReportReadPage(title: "Multiplier", name: name, project: project, chart: false,
                                   load: {
                 await model.readProjectReport(DaemonAPI.Method.multiplierState, project: project,
                                               returning: DaemonAPI.Multiplier.self)
             }) { multiplier in
-                ProjectReportTiles(values: ProjectReports.achievementTiles(multiplier))
+                ProjectReportTiles(values: ProjectReports.multiplierTiles(multiplier))
                 if multiplier.prsMerged == 0 {
                     PageEmpty("No pull requests merged", icon: "chart-column",
                               line: "No pull requests merged in \(name) in the last 7 days.")
-                }
-                if let achievements = model.work.achievements {
-                    Text(ProjectReports.earnedWords(achievements)).appText(.supporting)
-                        .accessibilityAddTraits(.isHeader)
-                    ProjectAchievementCards(achievements: achievements)
-                    Text("You earn each achievement once, in any project.")
-                        .appText(.fine).foregroundStyle(Paper.secondary)
                 }
             }
         default:
@@ -197,22 +190,6 @@ private struct ProjectPullRequestFigures<Content: View>: View {
         content(phone ? .month : range, phone ? 14 : 30, selectedRepo, $picked)
             .onChange(of: selectedRepo) { picked = nil }
             .onChange(of: range) { picked = nil }
-    }
-}
-
-private struct ProjectAchievementCards: View {
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    let achievements: Achievements
-
-    var body: some View {
-        let count = typeSize.isAccessibilitySize || sizeClass == .compact ? 1 : 2
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Paper.Space.m), count: count),
-                  alignment: .leading, spacing: Paper.Space.m) {
-            ForEach(achievements.ordered.map(\.achievement)) { achievement in
-                ProjectAchievementCard(achievement: achievement, at: achievements.at(achievement))
-            }
-        }
     }
 }
 

@@ -93,9 +93,7 @@ between turns is not counted. A large **Waiting for you** share tells you that a
 spend time on your answers. You can then answer sooner, or give them more to do in each
 prompt.
 
-The page loads new figures every minute while it is open. When you have earned every
-milestone, the **Milestones** list is under the Time charts. See
-[Achievements](../reference/achievements.md).
+The page loads new figures every minute while it is open.
 
 ## See how much of an allowance is used
 

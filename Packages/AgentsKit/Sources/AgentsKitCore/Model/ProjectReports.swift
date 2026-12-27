@@ -216,10 +216,10 @@ public enum ProjectReports {
         return tiles
     }
 
-    // MARK: Achievements
+    // MARK: Multiplier
 
-    /// The project's figures over the achievements: the last 7 days in the project.
-    public static func achievementTiles(_ multiplier: DaemonAPI.Multiplier?) -> [StatTileWords] {
+    /// The project's Multiplier figures: the last 7 days in the project.
+    public static func multiplierTiles(_ multiplier: DaemonAPI.Multiplier?) -> [StatTileWords] {
         guard let multiplier else { return [] }
         return [
             StatTileWords(key: "Multiplier", value: multiplier.multiplier.map { "\($0.formatted(.number.precision(.fractionLength(1))))×" } ?? "—",
@@ -233,15 +233,9 @@ public enum ProjectReports {
     }
 
     /// The Reports rail's Velocity line in a project's window (#9496), from the project's
-    /// Multiplier as Achievements reads it: "66 PRs in the last 7 days".
+    /// Multiplier as its Multiplier page reads it: "66 PRs in the last 7 days".
     public static func railVelocityWords(_ multiplier: DaemonAPI.Multiplier?) -> String? {
         guard let multiplier else { return nil }
         return "\(prs(multiplier.prsMerged)) in the last 7 days"
-    }
-
-    /// "5 of 7 earned".
-    public static func earnedWords(_ achievements: Achievements?) -> String {
-        let earned = Achievement.allCases.filter { achievements?.has($0) ?? false }.count
-        return "\(earned) of \(Achievement.allCases.count) earned"
     }
 }

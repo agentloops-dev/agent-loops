@@ -1047,9 +1047,6 @@
         "storeNotes": {
           "$ref": "core.schema.json#/definitions/StoreNotes"
         },
-        "achievements": {
-          "$ref": "reports.schema.json#/definitions/Achievements"
-        },
         "workflows": {
           "type": "array",
           "items": {

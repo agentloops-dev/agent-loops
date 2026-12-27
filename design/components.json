@@ -275,13 +275,6 @@
       "apple": {"symbol": "ReportProjectChip", "file": "Shared/UI/ReportParts.swift", "note": "`ReportProjectChip(name:)`: a pill with the folder icon, the name and a lock; its help tag says another project's reports are in its own window. `ReportHead(title:scope:)` is a report's title and scope line. On Remote, choose another project from the project menu."}
     },
     {
-      "name": "Project achievement card",
-      "need": "One achievement in a project report (#8773, #9264).",
-      "states": ["earned", "unearned"],
-      "tier": "mac",
-      "apple": {"symbol": "ProjectAchievementCard", "file": "Shared/UI/Achievements/ProjectAchievementCard.swift", "note": "Shows the earned date or how to earn the achievement. Remote uses one column on iPhone and at accessibility sizes."}
-    },
-    {
       "name": "Stacked bar chart",
       "need": "A total made of up to 3 parts over days or hours (#8772): the Tokens chart of Reports ▸ Cost (Input, Output, Cache writes).",
       "states": ["legend", "tip", "table"],
