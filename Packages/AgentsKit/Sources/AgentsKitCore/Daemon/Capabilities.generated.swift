@@ -137,7 +137,6 @@ public enum Capability {
     public static let hostSessionSecrets1 = "host.session-secrets/1"
     public static let hostSetupOpen1 = "host.setup-open/1"
     public static let hostSetupScriptPull1 = "host.setup-script-pull/1"
-    public static let hostSuspend1 = "host.suspend/1"
     public static let hostTeam1 = "host.team/1"
     public static let hostTerminalPairing1 = "host.terminal-pairing/1"
     public static let hostUpdate1 = "host.update/1"
@@ -987,7 +986,6 @@ public enum Capability {
         "people/list": "people/1",
         "people/remove": "people/1",
         "people/removePreview": "people/1",
-        "people/removeRequests": "org-identity/1",
         "people/setForgeLogins": "people/1",
         "people/setRole": "people/1",
         "policy/get": "policy/1",
@@ -1049,10 +1047,6 @@ public enum Capability {
         "reports/usage": "reports/2",
         "reports/value": "reports.value/2",
         "reports/views": "reports.views/1",
-        "scim/set": "org-identity/1",
-        "scim/tokens/list": "org-identity/1",
-        "scim/tokens/make": "org-identity/1",
-        "scim/tokens/revoke": "org-identity/1",
         "sealing/add": "sealing/1",
         "sealing/work": "sealing/1",
         "sessions/previewStart": "auto-machine/1",
@@ -1061,23 +1055,10 @@ public enum Capability {
         "signIn/ask": "signin.ask/1",
         "signIn/configure": "signin/1",
         "signIn/deny": "signin/1",
-        "signIn/discover": "org-identity/1",
-        "signIn/domains/check": "org-identity/1",
-        "signIn/domains/claim": "org-identity/1",
-        "signIn/domains/list": "org-identity/1",
-        "signIn/domains/preview": "org-identity/1",
-        "signIn/domains/remove": "org-identity/1",
-        "signIn/domains/set": "org-identity/1",
-        "signIn/orgProviders/check": "org-identity/1",
-        "signIn/orgProviders/list": "org-identity/1",
-        "signIn/orgProviders/remove": "org-identity/1",
-        "signIn/orgProviders/set": "org-identity/1",
-        "signIn/orgStart": "org-identity/1",
         "signIn/pair": "signin/1",
         "signIn/providers": "signin/1",
         "signIn/removeFromMe": "signin/1",
         "signIn/requests": "signin/1",
-        "signIn/ticket": "org-identity/1",
         "usage/rollup": "reports/1",
         "user/dropSecretOffer": "user/5",
         "user/removeSecret": "user/2",
@@ -1098,7 +1079,6 @@ public enum Capability {
         "control/clientChanged": "control/1",
         "control/connectReported": "control.connect-another/1",
         "control/connectWanted": "control.connect-another/1",
-        "control/cutOff": "org-identity/1",
         "control/hostChanged": "control/1",
         "control/installProgress": "control/1",
         "control/joinDecided": "hosts.join/1",
@@ -1144,7 +1124,6 @@ public enum Capability {
         "machine/user": "bots/1",
         "machine/userSettings": "host.user-settings/2",
         "notices/delivered": "notices/1",
-        "user/suspended": "host.suspend/1",
     ]
 
     /// The methods whose `project` says which project the call is made in, or answers for
@@ -1461,7 +1440,6 @@ public enum Capability {
             "host.wire/1",
             "agents.move-worktree/1",
             "host.team/1",
-            "host.suspend/1",
             "host.session-environments/1",
             "host.policy-layers/1",
             "host.browser-settings/1",

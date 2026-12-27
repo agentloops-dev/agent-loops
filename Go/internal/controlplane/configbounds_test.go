@@ -2,7 +2,6 @@ package controlplane
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -96,97 +95,5 @@ func TestAPolicyOverItsLargest(t *testing.T) {
 	must(t, set(room-1))
 	if err := set(room); err == nil {
 		t.Fatal("a policy over its largest grew")
-	}
-}
-
-// A removed org provider's tombstone goes at 90 days, once no person and no SCIM token names
-// it; before that its id is refused (#6774).
-func TestTheSweepDeletesRemovedOrgProviders(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	st := store.NewMemory()
-	now := time.Now()
-	put := func(key string, v any) {
-		t.Helper()
-		data, err := records.Encode(v)
-		must(t, err)
-		_, err = st.Put(ctx, key, data, store.Always)
-		must(t, err)
-	}
-	removed := func(id string, days int) {
-		at := records.At(now.Add(-time.Duration(days) * 24 * time.Hour))
-		put(orgProviderKey(id), orgProviderStored{OrgProvider: wire.OrgProvider{ID: id}, Removed: &at})
-	}
-	removed("old", 91)
-	removed("new", 89)
-	removed("signed", 91)
-	removed("scim-named", 91)
-	removed("token", 91)
-	put(orgProviderKey("live"), orgProviderStored{OrgProvider: wire.OrgProvider{ID: "live"}})
-	yes := true
-	put(records.PersonKey("p"), records.Person{ID: "p", Name: "p", Removed: &yes, SignIns: []records.SignIn{{Provider: "signed", Account: "a"}}})
-	put(scimNameKey("scim-named", "a"), map[string]string{})
-	put(scimTokenKey("x"), scimTokenRecord{Provider: "token"})
-	rs := records.New(st)
-	if n, _, err := sweepRemovedOrgProviders(ctx, rs, now, 10); err != nil || n != 1 {
-		t.Fatalf("%d %v", n, err)
-	}
-	for id, want := range map[string]bool{"old": false, "new": true, "signed": true, "scim-named": true, "token": true, "live": true} {
-		if o, _ := st.Get(ctx, orgProviderKey(id)); (o != nil) != want {
-			t.Errorf("%s: kept %v", id, o != nil)
-		}
-	}
-	// A person record that cannot be read may name any.
-	must(t, st.Delete(ctx, scimNameKey("scim-named", "a")))
-	if _, err := st.Put(ctx, records.PersonKey("q"), []byte("{"), store.Absent); err != nil {
-		t.Fatal(err)
-	}
-	if n, _, err := sweepRemovedOrgProviders(ctx, rs, now, 10); err != nil || n != 0 {
-		t.Fatalf("%d %v", n, err)
-	}
-}
-
-// An org provider is refused past the most, and past the most removed ones; its record and a
-// claim's are far below their largest (#6774, #6775).
-func TestOrgProvidersAndDomainsRoom(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	st := store.NewMemory()
-	p := startPlane(t, st, controllink.NewPrivateKey())
-	put := func(key string, v any) {
-		t.Helper()
-		data, err := records.Encode(v)
-		must(t, err)
-		_, err = st.Put(ctx, key, data, store.Always)
-		must(t, err)
-	}
-	at := records.Now()
-	for n := range mostRemovedOrgProviders {
-		id := fmt.Sprintf("gone-%d", n)
-		if n == mostRemovedOrgProviders-1 {
-			must(t, p.s.signIns.orgProviderRoom(ctx))
-		}
-		put(orgProviderKey(id), orgProviderStored{OrgProvider: wire.OrgProvider{ID: id}, Removed: &at})
-	}
-	if err := p.s.signIns.orgProviderRoom(ctx); err == nil || !strings.Contains(err.Error(), "were removed") {
-		t.Fatalf("%v", err)
-	}
-	put(orgProviderKey("live"), orgProviderStored{OrgProvider: wire.OrgProvider{ID: "live"}})
-	claim := func(n int) error {
-		_, err := p.s.signIns.claimDomain(ctx, wire.SignInDomainClaim{Domain: fmt.Sprintf("d%d.example.com", n), Provider: "live"}, wire.AuditActor{User: "a"})
-		return err
-	}
-	for n := range mostDomains {
-		must(t, claim(n))
-	}
-	if err := claim(mostDomains); err == nil || !strings.Contains(err.Error(), "20 domains at most") {
-		t.Fatalf("%v", err)
-	}
-	_, err := p.s.signIns.claimDomain(ctx, wire.SignInDomainClaim{Domain: "d0.example.com", Provider: "live"}, wire.AuditActor{User: "a"})
-	must(t, err)
-	must(t, st.Delete(ctx, domainKey("d1.example.com")))
-	_, err = p.s.signIns.claimDomain(ctx, wire.SignInDomainClaim{Domain: "big.example.com", Provider: "live"}, wire.AuditActor{User: strings.Repeat("u", domainMostBytes)})
-	if large := (*records.TooLargeError)(nil); !errors.As(err, &large) {
-		t.Fatalf("%v", err)
 	}
 }

@@ -73,8 +73,6 @@ extension AppModel {
                     try await control.connect(startIfNeeded: false, timeout: .seconds(3))
                     answered = true
                 } catch {
-                    // Refused as suspended (#1002): the window shows only that, and dials again.
-                    self?.signIn.refused(error)
                     // The address itself refused (suspended, over a plan's limit, #2235):
                     // its words replace "can't reach", and trying again soon is pointless.
                     // `DaemonClient` keeps only "could not connect", so `ControlLink` kept

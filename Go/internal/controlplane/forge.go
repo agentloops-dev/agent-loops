@@ -86,7 +86,7 @@ func (m *Methods) callProjectForge(ctx context.Context, method string, params js
 		return result, err
 	}
 	user := m.callerPerson(from)
-	if project == nil || project.Owner != user || m.s.suspended(user) {
+	if project == nil || project.Owner != user {
 		return result, fail(notPermitted, "The caller cannot use this project's forge connection.")
 	}
 	destination, repository, err := m.s.routeProjectWork(ctx, project, &scope, operation, method)

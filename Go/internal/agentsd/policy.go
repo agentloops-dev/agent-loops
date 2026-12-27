@@ -389,13 +389,9 @@ func youLayerRef() wire.PolicyLayerRef {
 }
 
 // workRefusal is why this machine starts no work at all now: no policy it can trust
-// (FR-013), a capability it lacks (FR-014), the kill switch (FR-015), its person
-// suspended (#1002, FR-018), or a control plane it must join and has not (FR-028). Nil
-// otherwise.
+// (FR-013), a capability it lacks (FR-014), the kill switch (FR-015), or a control plane
+// it must join and has not (FR-028). Nil otherwise.
 func (d *Daemon) workRefusal() error {
-	if err := d.suspensionRefusal(); err != nil {
-		return err
-	}
 	d.orgMu.Lock()
 	d.readOrgPolicyLocked()
 	lost := d.orgLost
@@ -1446,7 +1442,7 @@ func (d *Daemon) stopAllForPolicy() {
 }
 
 // stopEveryTurn stops every running turn, as Stop does, with this line in its chat: the
-// kill switch, and a suspended person (#1002). Agents and their queues are kept.
+// kill switch. Agents and their queues are kept.
 func (d *Daemon) stopEveryTurn(line string) {
 	d.stopMatchingTurns(func(wire.UUID) string { return line })
 }
@@ -1620,7 +1616,6 @@ func (d *Daemon) policyState() wire.PolicyState {
 		st.Update = d.missingCapabilities(p)
 	}
 	if err := d.workRefusal(); err != nil {
-		// A suspension is no policy's refusal: its clients are cut off.
 		if r, ok := err.(*Error).Data.(wire.PolicyRefusal); ok {
 			st.Refusal = &r
 		}

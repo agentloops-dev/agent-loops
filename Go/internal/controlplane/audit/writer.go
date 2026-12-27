@@ -16,7 +16,7 @@ import (
 // A Writer keeps a copy's entries (#2433): each is queued, not a goroutine of its own, and
 // one goroutine takes them in batches. A batch is linked into the chain in order, under its
 // lock, and then put all at once, each Put with a deadline. One Put at a time, as Log.Write
-// does, kept 10 to 30 entries a second on a bucket while a SCIM sync makes up to 150.
+// does, kept 10 to 30 entries a second on a bucket while a burst makes up to 150.
 const (
 	// WriterQueue bounds the entries waiting. A full queue loses the entry, and says so.
 	WriterQueue = 10_000

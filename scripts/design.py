@@ -12,8 +12,8 @@ surface looks for them:
     www/tokens.css                  agentloops.dev
     docs/stylesheets/tokens.css     the docs site (Material's slate scheme is the dark)
     Go/internal/forgepages/tokens.css   the forge connector pages, as light-dark() pairs
-    Go/internal/paperpage/tokens.css    the hosted sign-in pages, the connector sign-in loopback page
-                                        and the org OIDC page, inlined in each (#4617)
+    Go/internal/paperpage/tokens.css    the hosted sign-in pages and the connector sign-in loopback
+                                        page, inlined in each (#4617)
     deploy/site/www/oauth/tokens.css    the OAuth hand-back pages (#4617)
 
 and the colours as Go, for the terminal client (#6446):

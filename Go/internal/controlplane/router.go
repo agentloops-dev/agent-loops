@@ -1432,8 +1432,8 @@ func (r *Router) detachReasonLocked(id string, code websocket.StatusCode, reason
 	r.noteLinkLocked(s.caller.Client)
 }
 
-// CutOffPerson ends every session of a suspended person here, each told why with 4403
-// suspended (#1002, D13). Their clients keep their records and keys.
+// CutOffPerson ends every session of a removed person here, each told why with 4403.
+// Their clients' records go with the removal.
 func (r *Router) CutOffPerson(person string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

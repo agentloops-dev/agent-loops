@@ -1,5 +1,5 @@
-/* The look of a small page Agents serves on its own (#4617): the hosted sign-in pages, the
-   connector sign-in loopback page and the org OIDC page. Paper's ground, ink and rule, the
+/* The look of a small page Agents serves on its own (#4617): the hosted sign-in pages and the
+   connector sign-in loopback page. Paper's ground, ink and rule, the
    cobalt accent, the system fonts, and radius 7 for controls. Name colours and fonts only by
    the tokens in tokens.css, never raw. */
 body { font: var(--type-reading)/1.5 var(--font-text); max-width: 34rem; margin: 4rem auto; padding: 0 1.25rem; color: var(--paper-ink); background: var(--paper-ground); }

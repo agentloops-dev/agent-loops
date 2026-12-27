@@ -23,7 +23,6 @@ struct SignInsSection: View {
     struct Adding: Identifiable {
         var providers: DaemonAPI.SignInProviders
         var nonce: String
-        var ask: ControlSignIn.Asking
         var id: String { nonce }
     }
 
@@ -86,18 +85,7 @@ struct SignInsSection: View {
                 problem = "This control plane gave no challenge to sign in with. Update it."
                 return
             }
-            // An org provider's flow on this connection, as purpose addToMe (#1002).
-            let ask = ControlSignIn.Asking(orgStart: { provider, hint in
-                let started = try await control.call(DaemonAPI.Method.signInOrgStart,
-                                                     DaemonAPI.SignInOrgStart(provider: provider, purpose: .addToMe, loginHint: hint),
-                                                     returning: DaemonAPI.SignInOrgStarted.self)
-                guard let address = URL(string: started.url) else { throw ControlSignIn.Failure("The control plane gave no address.") }
-                return address
-            }, discover: { email in
-                try await control.call(DaemonAPI.Method.signInDiscover, DaemonAPI.SignInDiscover(email: email),
-                                       returning: DaemonAPI.SignInDiscovered.self)
-            })
-            adding = Adding(providers: providers.forScreen, nonce: nonce, ask: ask)
+            adding = Adding(providers: providers.forScreen, nonce: nonce)
         } catch {
             problem = PeopleWords.refusal(error)
         }
@@ -111,8 +99,6 @@ struct SignInsSection: View {
             switch answer {
             case .token(let provider, let token):
                 _ = try await control.call(DaemonAPI.Method.signInAddToMe, DaemonAPI.SignInAdd(provider: provider, token: token))
-            case .ticket(let ticket):
-                _ = try await control.call(DaemonAPI.Method.signInTicket, DaemonAPI.SignInTicket(ticket: ticket))
             }
             return nil
         } catch {
@@ -174,7 +160,7 @@ private struct AddSignInSheet: View {
     private var content: some View {
         Text("Sign in on this device. Then sign in the same way on your other Macs, iPhones and iPads to pair them with no code.")
             .appText(.supporting).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        SignInButtons(providers: adding.providers, nonce: adding.nonce, asking: adding.ask, answered: { answer in
+        SignInButtons(providers: adding.providers, nonce: adding.nonce, answered: { answer in
             Task {
                 isAdding = true
                 problem = await add(answer)

@@ -457,7 +457,7 @@ func (s *Service) readEventProject(ctx context.Context, projectID string) (*reco
 
 func (s *Service) canHearProjectEvents(host string, project *records.Project, organisation string) bool {
 	owner := s.ownerOf(host)
-	return owner != "" && !s.suspended(owner) && project != nil && project.Owner == owner &&
+	return owner != "" && project != nil && project.Owner == owner &&
 		project.Events != nil && project.Events.Organisation == organisation
 }
 

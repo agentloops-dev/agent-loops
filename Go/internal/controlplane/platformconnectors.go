@@ -41,7 +41,7 @@ func gitHubPlatformConnection(hook string) string { return "github:" + strings.T
 // registerGitHubPlatformInstallation accepts verified identifiers from an
 // organisation administrator's machine. The API key and PEM stay on that machine.
 func (s *Service) registerGitHubPlatformInstallation(ctx context.Context, admin, hook string, installation *gitHubPlatformInstallation, secret string) error {
-	if !s.isAdmin(admin) || s.suspended(admin) {
+	if !s.isAdmin(admin) {
 		return fail(notPermitted, "Only an organisation admin can register a GitHub App.")
 	}
 	if !records.IsUUID(hook) || installation.App <= 0 || installation.Installation <= 0 ||
@@ -155,7 +155,7 @@ func (installation *gitHubPlatformInstallation) includes(repository int64) bool 
 
 func (s *Service) prepareGitHubPlatform(host string) (wire.GitHubPlatformSetup, error) {
 	admin := s.ownerOf(host)
-	if s.records.Host(host) == nil || !s.isAdmin(admin) || s.suspended(admin) {
+	if s.records.Host(host) == nil || !s.isAdmin(admin) {
 		return wire.GitHubPlatformSetup{}, fail(notPermitted, "Only an organisation admin can register a GitHub App.")
 	}
 	if !s.cfg.ProjectEvents || s.cfg.SecretKeeper == "" || !strings.HasPrefix(s.origin, "https://") {
@@ -172,7 +172,7 @@ func (s *Service) registerGitHubPlatform(ctx context.Context, host string, reque
 	if err != nil {
 		return response, err
 	}
-	if s.records.Host(host) == nil || !s.isAdmin(admin) || s.suspended(admin) || project == nil || project.Owner != admin {
+	if s.records.Host(host) == nil || !s.isAdmin(admin) || project == nil || project.Owner != admin {
 		return response, fail(notPermitted, "Register the installation from the project's organisation admin.")
 	}
 	installation := gitHubPlatformInstallation{

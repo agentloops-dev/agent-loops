@@ -29,9 +29,11 @@ for package in Packages/AgentsKit Packages/CodeText; do
     # shellcheck disable=SC2086
     AGENTS_RUN_PERF=1 swift test --package-path "$package" $config --no-parallel --filter "$f" || status=1
 done
-# The Go tests that hold a wall-clock budget in a perf run: package and -run pattern.
-GO_PERF_TESTS="./internal/controlplane ^TestSCIMAtSize$"
+# The Go tests that hold a wall-clock budget in a perf run: package and -run pattern, one a
+# line. None since SCIM went (#10656).
+GO_PERF_TESTS=""
 echo "$GO_PERF_TESTS" | while read -r pkg run; do
+    [ -n "$pkg" ] || continue
     if [ "${1:-}" = --filter ]; then echo "Go $pkg $run"; continue; fi
     echo "perf-tests: Go $pkg" >&2
     AGENTS_RUN_PERF=1 Go/scripts/go.sh test -count=1 -p 1 -run "$run" "$pkg" || exit 1

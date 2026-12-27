@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -17,9 +16,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/providers"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/signin/signintest"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
-	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // A client or machine whose key expired is forgotten as
@@ -179,29 +176,6 @@ func TestCodesHaveACount(t *testing.T) {
 	must(t, st.Delete(ctx, codeKey("filler-0")))
 	if _, err := p.s.codes.Issue(ctx, false, controllink.CodeLifetime); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// The store holds at most oidcStatesMost started sign-ins; the next is refused.
-func TestStartedSignInsHaveACount(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	prov := signintest.NewProvider(t, "RS256", "/oauth2/default")
-	p, _, owner, _ := orgPlane(t, prov, nil)
-	addOrg(t, owner, prov, wire.OrgProviderJoinAnyone)
-	st := p.s.cfg.Store
-	for i := range oidcStatesMost - 1 {
-		if _, err := st.Put(ctx, storeKeyHash(oidcStatePrefix, strconv.Itoa(i))+".json", []byte("{}"), store.Absent); err != nil {
-			t.Fatal(err)
-		}
-	}
-	s := openSignIn(t, p)
-	if orgStartOn(t, s, wire.SignInOrgReturnApp) == "" {
-		t.Fatal("the last one under the count was not started")
-	}
-	_, err := s.Call(ctx, "signIn/orgStart", wire.SignInOrgStart{Provider: "acme-okta", Purpose: wire.SignInOrgPurposePair, ReturnTo: wire.SignInOrgReturnApp})
-	if err == nil || !strings.Contains(err.Error(), "Too many sign-ins") {
-		t.Fatalf("a sign-in over the count: %v", err)
 	}
 }
 

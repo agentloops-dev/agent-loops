@@ -2409,22 +2409,6 @@
         "reply"
       ]
     },
-    "RemoveRequestList": {
-      "type": "object",
-      "description": "people/removeRequests (#1002): the Remove requests waiting for an admin, oldest first.",
-      "properties": {
-        "requests": {
-          "type": "array",
-          "items": {
-            "$ref": "core.schema.json#/definitions/RemoveRequest"
-          }
-        }
-      },
-      "required": [
-        "requests"
-      ],
-      "additionalProperties": false
-    },
     "RemoveResourceRequest": {
       "type": "object",
       "properties": {

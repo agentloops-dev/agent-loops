@@ -163,9 +163,6 @@ type Hooks struct {
 	TestedImage func(person, provider, region, chosen string) (image, catalog, reason string)
 	// IsAdmin says a user is an admin (#1761). Nil: everyone is.
 	IsAdmin func(user string) bool
-	// Suspended says a person's org provider suspended them (#1002, D13): their machines
-	// are not started, by hand, for use or for a schedule. Nil: nobody is.
-	Suspended func(person string) bool
 	// ProjectFolders is the absolute paths of each machine's folders in a project, by
 	// machine id, as the machines joined them (#3277). Nil: no machine has any.
 	ProjectFolders func(project string) map[string][]string
@@ -1708,7 +1705,7 @@ func (p *Providers) bringBack() {
 		}
 		tried := p.broughtBack[h.ID]
 		p.mu.Unlock()
-		if tried || busy || p.router.Online(h.ID) || p.suspendedOwner(h.ID) {
+		if tried || busy || p.router.Online(h.ID) {
 			continue
 		}
 		destination := p.sshDestination(link, h.ID)
@@ -1966,33 +1963,6 @@ func (p *Providers) StartForUse(host, by string) {
 	}
 }
 
-// StopFor stops (never deletes) each started workspace of a person's machines, so they
-// cost nothing while the person is suspended (#1002, D13, FR-018). Their disks, agents and
-// branches stay; they are started again by hand, once the suspension ends.
-func (p *Providers) StopFor(person, who string) {
-	if p.hooks.OwnerOf == nil {
-		return
-	}
-	hs := p.records.Hosts()
-	for i := range hs {
-		h := &hs[i]
-		if LinkOf(h) == nil || p.hooks.OwnerOf(h.ID) != person {
-			continue
-		}
-		if shown := p.overlay(h); shown != nil && deref(shown.HostState) == "stopped" && !p.router.Online(h.ID) {
-			continue
-		}
-		if _, err := p.begin(stopping, h.ID, who); err != nil {
-			p.log(fmt.Sprintf("workspace: stop %s for %s: refused: %s", h.Name, who, errorWords(err)))
-		}
-	}
-}
-
-// suspendedOwner says the host's person is suspended, so it is not started.
-func (p *Providers) suspendedOwner(host string) bool {
-	return p.hooks.Suspended != nil && p.hooks.OwnerOf != nil && p.hooks.Suspended(p.hooks.OwnerOf(host))
-}
-
 func (p *Providers) begin(kind activityKind, host, who string) (any, error) {
 	record := p.records.Host(host)
 	if record == nil {
@@ -2007,10 +1977,6 @@ func (p *Providers) begin(kind activityKind, host, who string) (any, error) {
 	if link == nil || !known {
 		p.mu.Unlock()
 		return nil, fail(CodeNotLinked, "%s isn’t linked to a workspace.", record.Name)
-	}
-	if kind == starting && p.suspendedOwner(host) {
-		p.mu.Unlock()
-		return nil, fail(CodeProviderFailed, "%s is not started: its person's organisation turned their access off.", record.Name)
 	}
 	if w := p.workspaceLocked(link); w != nil && w.Lost != nil && kind != deleting && p.activities[host] == nil {
 		// A guided AWS instance that lost its tag or is gone (#9951): no writes until a read

@@ -54,7 +54,7 @@ func (s *Service) setupScriptMember(state *machinelock.State, host string) bool 
 func (s *Service) setupScriptLock(ctx context.Context, host string) (string, *machinelock.State, error) {
 	h := s.records.Host(host)
 	person := s.ownerOf(host)
-	if h == nil || (h.Forgotten != nil && *h.Forgotten) || person == "" || s.suspended(person) {
+	if h == nil || (h.Forgotten != nil && *h.Forgotten) || person == "" {
 		return "", nil, fail(notPermitted, "This machine cannot use Your set-up.")
 	}
 	chain, err := s.locks.Get(ctx, person)

@@ -30,10 +30,6 @@ final class PeopleState {
     private(set) var listAt: Date?
     /// Why `list` could not be loaded, in the control plane's words.
     private(set) var listProblem: String?
-    /// The org providers' names by id (#1002), for Managed by and Set by. Loaded with `list`.
-    private(set) var orgNames: [String: String] = [:]
-    /// The org providers in sign-in order (#1002, D17), shown read only. Loaded with `list`.
-    private(set) var orgProviders: [DaemonAPI.SignInOrgProvider] = []
     /// Goes up on `control/peopleChanged`, for what a pane loads beside the list.
     private(set) var revision = 0
     /// Requests answered from here and not decided yet: their buttons wait.
@@ -67,17 +63,8 @@ final class PeopleState {
             listProblem = PeopleWords.refusal(error)
             return error is JSONRPCError
         }
-        // The providers for People's lines and its read-only list (D17); a control plane before
-        // org providers names none.
-        let providers = try? await control.call(DaemonAPI.Method.signInProviders, DaemonAPI.Empty(),
-                                                returning: DaemonAPI.SignInProviders.self)
-        orgProviders = providers?.orgs ?? []
-        orgNames = Dictionary(orgProviders.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
         return true
     }
-
-    /// An org provider's name; its id when it is not on.
-    func providerName(_ id: String) -> String { orgNames[id] ?? id }
 
     /// The link requests this person decides, and for an admin who to send them on to.
     private func loadLinks(_ control: DaemonClient) async {

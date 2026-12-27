@@ -48,7 +48,7 @@ struct PeoplePane: View {
                         .paperListRow()
                 }
                 ForEach(shown) { person in
-                    PersonSection(person: person, admin: list.admin, providerName: people.providerName,
+                    PersonSection(person: person, admin: list.admin,
                                   setRole: { role in Task { await setRole(person, role) } },
                                   remove: { removing = person })
                 }
@@ -62,21 +62,6 @@ struct PeoplePane: View {
                         .foregroundStyle(.secondary)
                 }
                 .paperListRow()
-                // The organisation's providers, read only: the Console is web only (#1002, D17).
-                if !people.orgProviders.isEmpty {
-                    Section {
-                        ForEach(people.orgProviders) { provider in
-                            Text(provider.name).appText(.reading)
-                        }
-                    } header: {
-                        Text(PeopleWords.orgProvidersTitle)
-                    } footer: {
-                        Text(PeopleWords.orgProvidersFoot(admin: list.admin))
-                            .appText(.fine)
-                            .foregroundStyle(.secondary)
-                    }
-                    .paperListRow()
-                }
                 if list.admin {
                     Section {
                         Button("Rotate Control Key…") { isRotating = true }
@@ -164,7 +149,6 @@ struct PeoplePane: View {
 private struct PersonSection: View {
     let person: DaemonAPI.PersonRow
     let admin: Bool
-    let providerName: (String) -> String
     let setRole: (DaemonAPI.UserRole) -> Void
     let remove: () -> Void
 
@@ -175,16 +159,9 @@ private struct PersonSection: View {
                 Text(PeopleWords.badges(person))
                     .appText(.fine)
                     .foregroundStyle(.secondary)
-                // Managed by, Waiting for first sign-in, Suspended by (#1002, FR-028).
-                ForEach(PeopleWords.orgLines(person, name: providerName), id: \.self) { line in
-                    Text(line).appText(.fine).foregroundStyle(.secondary)
-                }
             }
             .accessibilityElement(children: .combine)
-            if let provider = person.roleSetBy {
-                // The provider's group gives the role: read only (FR-020).
-                ListLine(title: "Role", words: "\(person.role.title) · \(PeopleWords.setBy(providerName(provider)))")
-            } else if admin {
+            if admin {
                 Picker("Role", selection: Binding(get: { person.role }, set: setRole)) {
                     ForEach(DaemonAPI.UserRole.allCases) { Text($0.title).tag($0) }
                 }
