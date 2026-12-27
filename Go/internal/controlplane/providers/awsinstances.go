@@ -556,9 +556,6 @@ func (p *Providers) awsLinkMachine(request MachineLink, r *ProviderRecord, calle
 		return nil, fail(CodeNoSuchHost, "No machine is called %s.", request.Host)
 	}
 	if other, ok := p.awsLinkedInstances(r.AWS)[instance]; ok && other.ID != host.ID {
-		if p.hooks.OwnerOf != nil && p.hooks.OwnerOf(other.ID) != caller.Person && !p.isAdmin(caller.Person) {
-			return nil, invalid("There is no such workspace.")
-		}
 		return nil, invalid("%s is linked to %s already: unlink it there first.", instance, other.Name)
 	}
 	if had := LinkOf(host); had != nil && had.Provider == r.ID && had.Workspace == instance {

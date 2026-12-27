@@ -15,7 +15,7 @@ enum HelperLimitWords {
 
     static func source(_ summary: DaemonAPI.FolderSummary) -> String {
         if summary.projectLimits != nil { return ProjectCapacityWords.projectSource }
-        if let mark = summary.helperLimitsSetBy { return "\(mark.title)." }
+        if let from = summary.helperTotalFrom { return AgentSettingsWords.from(from) }
         return summary.folder.helperLimits?.notArchived == nil ? "Default limit." : "Set by this folder."
     }
 

@@ -117,16 +117,14 @@ struct RemoteSettings: View {
         }
     }
 
-    /// Agents ▸ Policy is Core (#2957, FR-027): every rule and where it comes from, changed here
-    /// as on the Mac (#3344). Locked when the organisation sets it: it still opens, to read.
+    /// Agents ▸ Agent Settings is Core (#10659): the session total and notice limits, changed
+    /// here as on the Mac. Commit trailers are the Mac's only.
     private var agents: some View {
-        let lock = RemoteSettingsWords.policyLock(model.policyState)
-        return PaperSettingsSection(SettingsScope.agents.title) {
-            PaperSettingsLink(PolicyLayersWords.title, icon: PolicyLayersWords.symbol,
-                              state: lock.map { .locked(by: $0) } ?? .ready) {
-                PolicyPane(host: model.policyHost, revision: model.policyRevision)
+        PaperSettingsSection(SettingsScope.agents.title) {
+            PaperSettingsLink(AgentSettingsWords.title, icon: AgentSettingsWords.symbol) {
+                AgentSettingsPane(host: model.agentSettingsHost, revision: model.agentSettingsRevision)
                     .staleBanner()
-                    .navigationTitle(PolicyLayersWords.title)
+                    .navigationTitle(AgentSettingsWords.title)
                     .navigationBarTitleDisplayMode(.inline)
             }
             // Moved from Activity (#10260), as on the Mac's Machines ▸ Runtimes (#10018).

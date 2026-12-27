@@ -378,9 +378,6 @@ func (d *Daemon) browserCallPrecheck(agent wire.UUID, name string, args map[stri
 	if d.browserControlMode() == wire.DriveApprovalOff {
 		return fill, device, browserOffWords
 	}
-	if name == handToPersonName && d.isBot() {
-		return fill, device, noOneAnswersWords
-	}
 	if h := d.handOffOpen(agent); h != nil {
 		return fill, device, handOffHolds(h)
 	}

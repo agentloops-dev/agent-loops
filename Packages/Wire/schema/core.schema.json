@@ -251,9 +251,6 @@
         "selectionRevision": {
           "type": "integer",
           "description": "Revision of the Auto part saved by the control plane."
-        },
-        "setBy": {
-          "$ref": "org.schema.json#/definitions/PolicySetBy"
         }
       },
       "required": [
@@ -304,38 +301,6 @@
       "required": [
         "removed",
         "freed"
-      ],
-      "additionalProperties": false
-    },
-    "CapReached": {
-      "type": "object",
-      "description": "control/capReached (#1761, FR-033): to admins, a bot stopped starting work at its own or its group's cap.",
-      "properties": {
-        "user": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "group": {
-          "type": "string"
-        },
-        "spentUSD": {
-          "type": "number"
-        },
-        "capUSD": {
-          "type": "number"
-        },
-        "until": {
-          "$ref": "#/definitions/WireDate"
-        }
-      },
-      "required": [
-        "user",
-        "name",
-        "spentUSD",
-        "capUSD",
-        "until"
       ],
       "additionalProperties": false
     },
@@ -893,44 +858,6 @@
       ],
       "additionalProperties": false
     },
-    "PassThroughName": {
-      "type": "object",
-      "description": "One name in the person's own pass-through list (#998, FR-011a), as runtime-environment.json has it.",
-      "properties": {
-        "name": {
-          "type": "string",
-          "description": "A variable's name, or a prefix ending in *."
-        },
-        "runtime": {
-          "type": "string",
-          "description": "The runtime it is passed to; absent for every runtime."
-        },
-        "setBy": {
-          "$ref": "org.schema.json#/definitions/PolicySetBy",
-          "description": "Set when the organisation's policy does not allow the name: it is not passed."
-        }
-      },
-      "required": [
-        "name"
-      ],
-      "additionalProperties": false
-    },
-    "PassThroughState": {
-      "type": "object",
-      "description": "settings/passThrough (#998): the person's own pass-through names, each marked when the policy refuses it.",
-      "properties": {
-        "names": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/PassThroughName"
-          }
-        }
-      },
-      "required": [
-        "names"
-      ],
-      "additionalProperties": false
-    },
     "ProjectScope": {
       "type": "object",
       "description": "The params of a project-scoped method that takes nothing else (#8952): the project it asks about.",
@@ -993,31 +920,6 @@
       "x-swift-type": "WireRef",
       "x-go-type": "Ref",
       "x-ts-type": "string & { readonly __brand: \"Ref\" }"
-    },
-    "RemoveRequest": {
-      "type": "object",
-      "description": "A Remove request (#1002, D13, FR-017): an org provider deleted a person by SCIM; the person is suspended, and an admin confirms the removal with people/remove.",
-      "properties": {
-        "user": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "provider": {
-          "type": "string"
-        },
-        "at": {
-          "$ref": "#/definitions/WireDate"
-        }
-      },
-      "required": [
-        "user",
-        "name",
-        "provider",
-        "at"
-      ],
-      "additionalProperties": false
     },
     "Request": {
       "type": "object",

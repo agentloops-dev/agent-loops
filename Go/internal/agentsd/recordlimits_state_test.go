@@ -383,45 +383,20 @@ func TestAnMCPAnswerOverItsLimitsIsRefused(t *testing.T) {
 	}
 }
 
-func TestYourPolicyOverItsLimitLeavesTheOneInForce(t *testing.T) {
+func TestYourAgentSettingsOverTheirLimitLeaveTheOnesInForce(t *testing.T) {
 	t.Parallel()
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	d.SettingsDir = t.TempDir()
-	must(t, d.editYoursLocked(func(*wire.PolicyRules) error { return nil }))
-	d.yoursMu.Lock()
-	was, revision := readText(t, d.yourPolicyPath()), d.yoursNow.policy.Revision
-	d.yoursMu.Unlock()
-	overLimit(t, d.editYoursLocked(func(r *wire.PolicyRules) error {
-		r.Environment = &wire.PolicyEnvironment{PassThrough: []string{strings.Repeat("X", yourPolicyMostBytes)}}
-		return nil
-	}))
-	d.yoursMu.Lock()
-	defer d.yoursMu.Unlock()
-	if readText(t, d.yourPolicyPath()) != was || d.yoursNow.policy.Revision != revision {
-		t.Error("the refusal changed your policy")
+	must(t, d.saveYourSettings(wire.AgentSettings{CommitTrailers: wire.CommitTrailers{"Cost": wire.CommitTrailerValueOn}}))
+	was := readText(t, d.agentSettingsPath())
+	big := wire.AgentSettings{ConnectorTools: map[string]wire.ConnectorToolRule{
+		"github": {Tools: map[string]wire.ConnectorToolLevel{strings.Repeat("x", agentSettingsMostBytes): wire.ConnectorToolLevelOff}}}}
+	if err := d.saveYourSettings(big); err == nil {
+		t.Fatal("over the limit was saved")
 	}
-	must(t, d.writeYoursLocked(make([]byte, yourPolicyMostBytes)))
-	overLimit(t, d.writeYoursLocked(make([]byte, yourPolicyMostBytes+1)))
-}
-
-// The old settings files stay when the layer made of them is refused.
-func TestAFirstStartMoveOverTheLimitLosesNothing(t *testing.T) {
-	t.Parallel()
-	d, _ := start(t, t.TempDir())
-	defer d.Shutdown()
-	d.SettingsDir = t.TempDir()
-	display := filepath.Join(d.SettingsDir, "display.json")
-	limit := filepath.Join(d.SettingsDir, "workflow-limit.json")
-	mustWrite(t, display, `{"noticeBurst":2}`)
-	mustWrite(t, limit, `{"total":7}`)
-	mustWrite(t, filepath.Join(d.SettingsDir, passThroughFile), `{"names":["`+strings.Repeat("X", yourPolicyMostBytes)+`"]}`)
-	d.yoursMu.Lock()
-	d.yoursRead = false
-	d.readYoursLocked()
-	d.yoursMu.Unlock()
-	if readText(t, display) != `{"noticeBurst":2}` || !fileExists(limit) || fileExists(d.yourPolicyPath()) {
-		t.Error("the refused move took the old settings away")
+	if readText(t, d.agentSettingsPath()) != was || d.yourSettings().CommitTrailers["Cost"] != wire.CommitTrailerValueOn {
+		t.Error("the refusal changed your settings")
 	}
 }
 

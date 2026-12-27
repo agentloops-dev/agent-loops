@@ -434,8 +434,6 @@ func (d *Daemon) startReports() {
 	d.goJob("lineage sync", d.sendLineage)
 	// And the build timings changed since (#5232), the same way.
 	d.goJob("build timings sync", d.sendCITimings)
-	// What it has from a catalogue (#2019, M5), on the same clock.
-	d.goJob("governance report", d.sendGovernanceReport)
 	d.reportTick.Do(func() {
 		d.goLoop("usage rollup clock", func(ctx context.Context) {
 			tick := time.NewTicker(reportEvery)
@@ -446,7 +444,6 @@ func (d *Daemon) startReports() {
 					return
 				case <-tick.C:
 					d.sendReport()
-					d.sendGovernanceReport()
 					d.sendLineage()
 					d.sendCITimings()
 				}

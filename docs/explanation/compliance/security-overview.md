@@ -23,18 +23,12 @@ names its issue.
   privileged helper. A machine provider's start script for Google Compute Engine runs as
   root only to make an `agents` user, and the machine runs as that user.
 
-## People and roles
+## One person
 
-- **People** (T1, #994). Every client belongs to a person, and every machine to one user.
-  A person reaches only their own machines. A call to another person's machine is answered
-  as if there were no such machine. See [People and machines](../people-and-machines.md).
-- **Roles.** An admin or a member. The first person, the **local owner**, is an admin. A
-  control plane always keeps one admin at least. A **bot** is a user that admins make for
-  team workflows.
-- **What an admin sees.** People, their clients by name, and their machines by name and
-  state. Not another person's folders, agents or files.
-- **Removing a person** cuts off their clients and their machines on every copy of the
-  control plane within 5 seconds.
+- **One person** (#994, #10657). A control plane has one person, the **local owner**. Every
+  client and every machine is theirs. There are no roles and no invites. A client or a
+  machine of a second person, which an older build kept, is refused, and an older invite
+  code pairs nobody. See [People and machines](../people-and-machines.md).
 
 ## Sign-in
 
@@ -42,16 +36,16 @@ names its issue.
   outside account is needed, also on a control plane on the internet.
 - **Google and Apple** (T2, #995). The control plane checks the ID token against the
   provider's keys, its issuer, audience and expiry, and a nonce bound to that control
-  plane. Google can be limited to your Workspace domains.
+  plane.
 - **GitHub.** A GitHub App with the device flow and user tokens that expire. The control
-  plane reads the user once, then forgets the token. A GitHub person joins only by invite,
-  and each further client of theirs needs approval on a client that is signed in. GitHub can
-  be limited to your organisations.
-- **Your own identity provider** (OIDC: Okta, Entra) and SCIM are planned (T9, #1002).
+  plane reads the user once, then forgets the token. A GitHub sign-in pairs only the
+  person who added it, and each further client needs approval on a client that is signed
+  in. GitHub can be limited to your organisations.
+- **Your own identity provider** (OIDC) and SCIM are not part of the product (#10656).
 
 ## Keys
 
-- **Pairing.** A code works once, for five minutes. An invite lasts 7 days. A machine that
+- **Pairing.** A code works once, for five minutes. A machine that
   asks to join with no code waits at most 10 minutes for approval.
 - **Each connection proves its key.** A client or machine keeps a P-256 key of its own
   (in the Secure Enclave on an iPhone or iPad that has one). A Mac's machine key is in a
@@ -65,7 +59,7 @@ names its issue.
   paired. The control plane renews it while it is in use. `agents-control serve --key-days`
   sets a shorter lifetime; 90 days is the most. A client whose key expired is forgotten
   within the hour (#6757), and so is a machine that is linked to no workspace (#6758).
-- **Rotation.** An admin can rotate the control plane's own key. Nobody pairs again. The old
+- **Rotation.** The person can rotate the control plane's own key. Nobody pairs again. The old
   key is still accepted for 30 days.
 - **Failed proofs are limited.** After 20 failed proofs in a minute from one address, that
   address is refused for a minute.
@@ -118,7 +112,7 @@ What the control plane can and cannot do:
 | route, or refuse to route, any request | add a client or a machine to a lock |
 | read requests and answers (they are signed, not encrypted) | send a request that a machine takes as a client's |
 | keep the chain, and keep it back from a machine | change or remove an entry, or put one in a different order |
-| sign the org policy, which can only make a machine do less | give a client a machine key of its own to seal to |
+| — | give a client a machine key of its own to seal to |
 | ask a machine for its sessions and worktrees, a backup, or a clone | start an agent, run a command or read a file on a machine |
 | fire a workflow that the person set up on a machine | change what a machine answers, or show a card it did not raise |
 | serve a changed web page | sign with a Mac's or a phone's key |
@@ -136,19 +130,14 @@ person, the client and the time (T3, #996). The control plane stamps it from the
 was proved, never from what the client says. Starting, stopping and deleting agents,
 answering cards and changing settings are recorded. Reads and prompts are not.
 
-- **Where:** Events ▸ Audit on the Mac, the Remote and the web page, and Console ▸ Audit.
-  A member sees only their own entries. See [Events](../../reference/events.md#audit-who-did-what).
-- **How long:** 90 days by default. An admin sets 1 to 90 days. At most 1,000,000 entries are kept: over that,
+- **Where:** Events ▸ Audit on the Mac and the Remote. The person sees every entry. See [Events](../../reference/events.md#audit-who-did-what).
+- **How long:** 90 days by default. The person sets 1 to 90 days. At most 1,000,000 entries are kept: over that,
   the oldest go first. For a longer copy, use a sink.
-- **Export:** an admin exports the entries as CSV or JSON lines.
+- **Export:** the person exports the entries as CSV or JSON lines.
 - **Tamper-evident:** each entry carries the hash of the one before it, in a chain for
   each copy of the control plane, and a seal for each day holds each chain's head
   (T8, #1001). `agents-control audit verify` says which entry was changed or removed. See
   [Events](../../reference/events.md#the-hash-chain).
-- **Sinks:** an admin sends each entry, as it is written, to syslog (RFC 5424 over TCP or
-  TLS) or to HTTP (JSON lines), from Console ▸ Audit ▸ Sinks. A copy outside the control
-  plane's store is out of reach of a person who can change the store. See
-  [Events](../../reference/events.md#sinks).
 
 ## Sandboxes
 
@@ -166,8 +155,6 @@ Dragon Rider has no operating-system sandbox of its own. It turns on each runtim
 Each machine sets a default for each runtime, and each agent can change it. The default is
 the runtime's own setting. A helper that an agent with a sandbox starts cannot turn its
 sandbox off. If a sandbox fails to start, the agent stops and asks you what to do.
-
-An organisation will be able to require a sandbox by policy (T5, below).
 
 ## Access on the machine
 
@@ -248,25 +235,6 @@ long base64 and hex strings.
 The page that a control plane serves is checked against a list of its files' hashes. It
 sends a content security policy, `frame-ancestors 'none'`, no referrer, and HSTS for a year
 on a public address. It sets no cookies, and draws nothing that an agent wrote as HTML.
-
-## Organisation policy (coming in 0.11)
-
-Policy from the control plane is roadmap step T5 (#998). Its spec is
-`specs/998-org-policy/` (pull request #2164). It is not built yet. It gives an admin one
-signed policy, sent to every machine, as a ceiling above each person's settings:
-
-- the loosest mode allowed;
-- a required sandbox;
-- the runtimes and models allowed;
-- the marketplaces allowed;
-- caps on helpers;
-- the environment variables that may be passed to runtimes;
-- a kill switch that stops every turn and pauses every workflow.
-
-A machine that cannot reach the control plane keeps the last policy it had.
-
-Policy stops mistakes and ordinary use. It is not a boundary against a machine's own user:
-the machine runs as that user, who can change the program.
 
 ## Report a vulnerability
 

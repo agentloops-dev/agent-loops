@@ -61,19 +61,11 @@ keep **Its Own Project**.
 
 To move a folder that you added before:
 
-1. On the Mac or the web page, open the folder's menu and choose **Folder Settings…**. The
+1. On the Mac, open the folder's menu and choose **Folder Settings…**. The
    iPhone and iPad do not change a folder's project (#2798).
 2. Under **Project**, pick another project, or choose **New Project…** and type a name.
 
-   To rename the project, choose **Rename Project…**. Only the person who made it, or an
-   admin, can rename it.
-
-**See every project in the organisation**
-
-An admin chooses **Console ▸ Projects** on the web page. It shows each project, its owner,
-and its folders on each machine. The owner of a project, or an admin, can **Rename…** it.
-They can **Remove** it when no folder is in it. A folder that names a removed project later
-brings it back.
+   To rename the project, choose **Rename Project…**.
 
 **Archive a folder you are done with**
 

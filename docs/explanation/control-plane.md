@@ -19,7 +19,7 @@ their runtimes, holds their conversations and keeps their records on its own dis
 A machine has **roles** (#6609): `agents`, `control` or both. A Mac that runs the control
 plane and agents has both. A machine that runs only the control plane, such as the VM of the live
 control plane, has only `control`: the control plane writes its record when its machine has
-none, shows it to admins only, and refuses to remove it. Each copy's record in
+none, shows it to its person, and refuses to remove it. Each copy's record in
 `v1/mesh/copies/<id>.json` names its machine (`machine`). `machines/list` says each machine's
 `roles`; an older control plane does not, and a client reads that as `agents`.
 
@@ -40,7 +40,7 @@ A control-only record that no copy runs on any more goes away: one copy over its
 others when it starts, and several copies drop one that no live copy record has named for
 30 seconds. A record with a host's key stays.
 
-`control/eligible` (#6611, admins only) says whether a machine can take the control role, and
+`control/eligible` (#6611) says whether a machine can take the control role, and
 each reason why it cannot. It changes nothing. A machine is refused when one of these is true:
 
 - **The control plane cannot reach it.** Clients must reach a control plane, while a machine
@@ -59,7 +59,7 @@ each reason why it cannot. It changes nothing. A machine is refused when one of 
   the store and 2 GB more, or a capacity level of near or full. A machine that does not say
   its memory and disk is refused too.
 - **It would have both roles outside the single-user shape.** An agent there could read the
-  control key. A control plane with more than one person (bots count) is not single-user.
+  control key. A control plane with more than one person is not single-user.
 - **It runs an older version** than the control plane.
 
 With the reasons, the answer says what the screen shows of the machine (#7313): `address`,
@@ -68,7 +68,7 @@ where the check reached its control port (absent by a tunnel), `memoryBytes`, an
 
 A hosted control plane refuses the call: a customer's machine is never a copy of it.
 
-`control/move {machine}` (#6612, admins only) moves the control plane to an eligible machine in
+`control/move {machine}` (#6612) moves the control plane to an eligible machine in
 one call. It runs the handover below by itself, from the copy that moves. The move goes through
 these states, in this order:
 
@@ -88,13 +88,13 @@ these states, in this order:
   trips for each 1,000 records, not 2 for each record (#7394): 5,000 records at 50 ms a round
   trip are frozen for under a second, and 40,000 for about 3 s, plus the time to read and send
   the bytes.
-- **forwarding:** when the new address is not the old one, the old copy sends each member to
-  the new one, for 30 days at most. Dragon Rider changes no DNS record. **done:** the same
+- **forwarding:** when the new address is not the old one, the old copy sends each client and
+  machine to the new one, for 30 days at most. Dragon Rider changes no DNS record. **done:** the same
   address.
 
-The call answers once the checks pass. `control/moveChanged` tells the admins each step, and,
-during the copy, the records copied and the total every 2 s at most (#7395); only the admins
-hear those counts, and the store keeps the steps. `control/eligible` says about how long a move
+The call answers once the checks pass. `control/moveChanged` tells the person each step, and,
+during the copy, the records copied and the total every 2 s at most (#7395), and the store
+keeps the steps. `control/eligible` says about how long a move
 keeps the control plane frozen (`frozenSeconds`), from the store's size and the measures above
 on a link of 50 ms a call and 10 MiB/s, so the confirmation says it; while it is frozen it
 refuses every change. `control/moves/list` gives the newest 20 moves (`v1/moves/`, kept 90
@@ -161,11 +161,9 @@ machines there are.
 
 ## People
 
-Every client belongs to a person, and every machine (a machine) to one user (#994). A person
-reaches only their own machines: the control plane opens a client's channels only to its
-person's machines, and a call to another person's machine is answered as if there were
-no such machine. The first person is the **local owner**, who holds the control plane's
-key, and an **admin**. With one person, everything below is as it was. See
+A control plane has one person (#10657): the **local owner**, who holds the control plane's
+key. Every client and every machine is theirs. People, roles and invites are removed, and a
+client or a machine of a second person that an older build kept is refused. See
 [People and machines](people-and-machines.md).
 
 ## One grant for every client
@@ -242,7 +240,7 @@ command talks to `daemon.sock`, and a channel from the control plane is refused.
 | route, or refuse to route, any request | add a client or a machine to a lock |
 | read requests and answers (they are signed, not encrypted) | send a request that a machine takes as a client's |
 | keep the chain, and keep it back from a machine | change or remove an entry, or put one in a different order |
-| sign the org policy, which can only make a machine do less | give a client a machine key of its own to seal to |
+| — | give a client a machine key of its own to seal to |
 | ask a machine for its sessions and worktrees, a backup, or a clone, as above | start an agent, run a command or read a file on a machine |
 | fire a workflow that you set up on a machine, when its event comes | change what a machine answers, or show a card it did not raise |
 
@@ -271,8 +269,8 @@ they do for a forgotten one. A key paired before this counts from when it was la
 `agents-control serve --key-days N` (or `AGENTS_CONTROL_KEY_DAYS`) sets a shorter
 lifetime; 90 days is the most.
 
-An admin can rotate the control plane's own key with **Rotate Control Key…** in
-**Settings ▸ People**, on the Mac, the Remote and the web page. Nobody pairs again:
+The person can rotate the control plane's own key with **Rotate Control Key…** in
+**Settings ▸ Control plane ▸ Overview** on the Mac (#10657). Nobody pairs again:
 
 - The control plane makes a new key, keeps it where it kept the old one (the key file, or
   sealed in the store), and keeps the old one beside it for 30 days.
@@ -285,36 +283,7 @@ An admin can rotate the control plane's own key with **Rotate Control Key…** i
 A control plane that is given its key (`AGENTS_CONTROL_KEY` or `--key-fd`) has nowhere to
 keep a new one, and one that runs as several copies proves itself to its copies with the
 key. Both refuse to rotate, and say why. Rotating does not change who anyone is: the local
-owner is still the admin.
-
-## Policy
-
-An organisation can have **one policy**: a document of rules that is a ceiling above each
-person's own settings (#998, spec `specs/998-org-policy/`). Only an admin can change it. A
-control plane with no policy works as before: it tells each machine "no policy", and
-nothing changes.
-
-- **One document.** The store keeps it at `v1/policy.json`, with the signature in
-  `v1/policy.sig`. Each version is also kept, as it was, in `v1/policy/versions/` (the
-  newest 100, each for 90 days after it was replaced), so that an admin can see what each change did.
-- **Signed by the control key.** Each change is one version higher, and the control plane
-  signs it with its key (ECDSA P-256, the key that machines already trust). Any copy can send
-  the signed policy without the key. At a key rotation, the control plane signs the policy
-  again with the new key.
-- **Sent to every machine.** A machine that says the capability `host.policy/1` gets the
-  policy on its channel 0 when it connects, and within 5 seconds of each change, on every
-  copy. It tells the control plane which version it keeps (`machine/policyApplied`). A machine
-  that does not say the capability gets nothing.
-- **Only an admin changes it.** `policy/set` saves the rules, and fails when another admin
-  saved first. `policy/stopAll` turns the kill switch on or off. The audit records each of them. Every person can read the
-  rules in force with `policy/mine`.
-- **Machines that do not follow it.** When the policy sets `requireFollowing`, the control
-  plane refuses to start work (a new agent, a prompt, a fork) on a machine that has not
-  kept the current version. The error is `policyRefused` (-32076), with the reason `update`.
-
-The fields are in [Policy](../reference/policy.md). Each machine enforces the rules itself,
-also when it is offline; that part, the **Set by your organisation** line on each client,
-and the Console page come in later steps of #998.
+owner is still the person.
 
 ## No browser client
 

@@ -12,8 +12,8 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// eventLogFixture is a store with two projects (alex's and sam's), six project events a minute
-// apart (the third and sixth are sam's), and the old bus log's four, half a minute after each.
+// eventLogFixture is a store with two projects ("mine" and "theirs"), six project events a minute
+// apart (the third and sixth are in "theirs"), and the old bus log's four, half a minute after each.
 func eventLogFixture(t *testing.T) *Service {
 	t.Helper()
 	st := store.NewMemory()
@@ -68,12 +68,12 @@ func eventLogIDs(page wire.EventLogPage) string {
 
 // eventLogAll pages through events/log, size at a time, and answers the ids in order and the
 // number of pages.
-func eventLogAll(t *testing.T, service *Service, person string, admin bool, q wire.EventLogQuery, size int64) (string, int) {
+func eventLogAll(t *testing.T, service *Service, person string, q wire.EventLogQuery, size int64) (string, int) {
 	t.Helper()
 	var got []string
 	q.Limit = &size
 	for pages := 1; pages <= 20; pages++ {
-		page, err := service.eventLog(t.Context(), person, admin, q)
+		page, err := service.eventLog(t.Context(), person, q)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -95,18 +95,18 @@ func eventLogAll(t *testing.T, service *Service, person string, admin bool, q wi
 	return "", 0
 }
 
-// #10379: events/log reads the project event log for the projects the caller may see, with the
+// #10379: events/log reads the project event log for every project, with the
 // old bus log's envelopes marked older, newest first, a page at a time.
 func TestEventLogMergesProjectAndOldBusLogs(t *testing.T) {
 	t.Parallel()
 	service := eventLogFixture(t)
 	for _, size := range []int64{1, 2, 3, 100} {
-		if got, _ := eventLogAll(t, service, "alex", false, wire.EventLogQuery{}, size); got != "e4 b3* e3 b2* b1* e1 b0* e0" {
+		if got, _ := eventLogAll(t, service, "alex", wire.EventLogQuery{}, size); got != "e5 e4 b3* e3 b2* e2 b1* e1 b0* e0" {
 			t.Errorf("page of %d: %q", size, got)
 		}
 	}
-	first, err := service.eventLog(t.Context(), "alex", false, wire.EventLogQuery{})
-	if err != nil || len(first.Events) != 8 || first.HasMore || first.Next != nil {
+	first, err := service.eventLog(t.Context(), "alex", wire.EventLogQuery{})
+	if err != nil || len(first.Events) != 10 || first.HasMore || first.Next != nil {
 		t.Fatalf("%v %+v", err, first)
 	}
 	for _, e := range first.Events {
@@ -114,35 +114,24 @@ func TestEventLogMergesProjectAndOldBusLogs(t *testing.T) {
 			t.Fatalf("events/log gave the sealed data: %+v", e)
 		}
 	}
-	if e := first.Events[0].Event; e.Provider != "app" || e.Topic != "mine" || e.Type != "pr.opened" {
+	if e := first.Events[1].Event; e.Provider != "app" || e.Topic != "mine" || e.Type != "pr.opened" {
 		t.Fatalf("project event row: %+v", e)
 	}
-	if e := first.Events[0].Event; e.Subject == nil || e.Subject.String() != "app:pr:repo#7" {
+	if e := first.Events[1].Event; e.Subject == nil || e.Subject.String() != "app:pr:repo#7" {
 		t.Fatalf("project event subject: %+v", e.Subject)
-	}
-}
-
-func TestEventLogShowsOnlyWhatTheCallerMaySee(t *testing.T) {
-	t.Parallel()
-	service := eventLogFixture(t)
-	if got, _ := eventLogAll(t, service, "alex", true, wire.EventLogQuery{Provider: str("app")}, 2); got != "e5 e4 e3 e2 e1 e0" {
-		t.Errorf("admin: %q", got)
-	}
-	if got, _ := eventLogAll(t, service, "sam", false, wire.EventLogQuery{Provider: str("app")}, 2); got != "e5 e2" {
-		t.Errorf("sam: %q", got)
 	}
 }
 
 func TestEventLogNarrowsAndEnds(t *testing.T) {
 	t.Parallel()
 	service := eventLogFixture(t)
-	if got, pages := eventLogAll(t, service, "alex", false, wire.EventLogQuery{Type: str("agent.*")}, 1); got != "b3* b2* b1* b0*" || pages > 6 {
+	if got, pages := eventLogAll(t, service, "alex", wire.EventLogQuery{Type: str("agent.*")}, 1); got != "b3* b2* b1* b0*" || pages > 6 {
 		t.Errorf("old only: %q in %d pages", got, pages)
 	}
-	if got, _ := eventLogAll(t, service, "alex", false, wire.EventLogQuery{Topic: str("Mine")}, 1); got != "e4 e3 e1 e0" {
+	if got, _ := eventLogAll(t, service, "alex", wire.EventLogQuery{Topic: str("Mine")}, 1); got != "e4 e3 e1 e0" {
 		t.Errorf("topic: %q", got)
 	}
-	if _, err := service.eventLog(t.Context(), "alex", false, wire.EventLogQuery{Before: str("not a place")}); err == nil {
+	if _, err := service.eventLog(t.Context(), "alex", wire.EventLogQuery{Before: str("not a place")}); err == nil {
 		t.Error("took a place it did not give")
 	}
 }

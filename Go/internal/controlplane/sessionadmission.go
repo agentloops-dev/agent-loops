@@ -18,7 +18,7 @@ func (s *Service) projectAdmission(ctx context.Context, host string, request *se
 		return sessionadmission.Answer{}, fail(wire.FailureNotAllowed, "The project ID is invalid.")
 	}
 	person := s.ownerOf(host)
-	if person == "" || s.suspended(person) && request.Operation != sessionadmission.ReleasePlaces && request.Operation != sessionadmission.Cancel {
+	if person == "" {
 		return sessionadmission.Answer{}, fail(wire.FailureNotAllowed, "This machine cannot use project admission.")
 	}
 	joined, err := s.joinedFolders(ctx)

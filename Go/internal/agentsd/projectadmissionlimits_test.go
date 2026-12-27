@@ -16,9 +16,9 @@ func TestAHelperLimitSetInSettingsChangesTheProjectsLimits(t *testing.T) {
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	if s, _ := d.folderSummary(dir); s.ProjectLimits != nil || s.EffectiveHelperTotal == nil ||
-		*s.EffectiveHelperTotal != defaultHelpersNotArchived || s.HelperLimitsSetBy != nil {
+		*s.EffectiveHelperTotal != defaultHelpersNotArchived || s.HelperTotalFrom == nil || *s.HelperTotalFrom != "default" {
 		t.Fatalf("the default applies before admission is on: project=%+v, total=%v, source=%+v",
-			s.ProjectLimits, s.EffectiveHelperTotal, s.HelperLimitsSetBy)
+			s.ProjectLimits, s.EffectiveHelperTotal, s.HelperTotalFrom)
 	}
 	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
 	must(t, err)
@@ -34,8 +34,8 @@ func TestAHelperLimitSetInSettingsChangesTheProjectsLimits(t *testing.T) {
 	}
 	before := snapshot()
 
-	// Folder Settings ▸ Policy sets the project total.
-	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
+	// The folder's agent settings set the project total.
+	c.call(t, 2, "agentSettings/setFolder", map[string]any{"folder": "file://" + dir + "/", "settings": map[string]any{
 		"helpers": map[string]any{"mostNotArchived": 12},
 	}})
 	if got := snapshot(); got != (sessionadmission.Limits{Working: before.Working, Total: 12, Pending: before.Pending}) {
@@ -78,14 +78,14 @@ func TestHelperLimitSavesAtOnceLeaveTheFileAndTheProjectTheSame(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			total := n
-			_, _ = d.setFolderPolicy(wire.SetFolderPolicyRequest{Folder: store.FolderURL(dir),
-				Rules: wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostNotArchived: &total}}})
+			_ = d.setFolderSettings(&wire.SetFolderAgentSettingsRequest{Folder: store.FolderURL(dir),
+				Settings: wire.AgentSettings{Helpers: &wire.HelperSettings{MostNotArchived: &total}}})
 		}()
 	}
 	wg.Wait()
 	a, err := d.admissionCall(d.admissionScope(dir), sessionadmission.Request{Operation: sessionadmission.Snapshot})
 	must(t, err)
-	file := d.folderApprovedRules(dir).Helpers
+	file := d.folderSettings(dir).Helpers
 	if file == nil || file.MostNotArchived == nil || int(*file.MostNotArchived) != a.Limits.Total {
 		t.Fatalf("the file says %+v, the project a total of %d", file, a.Limits.Total)
 	}

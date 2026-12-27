@@ -49,8 +49,8 @@ func (s *slowStore) Put(ctx context.Context, key string, data []byte, when store
 
 func pending(i int) Pending {
 	target := fmt.Sprintf("bea-%d", i)
-	return Pending{Method: "scim/patchUser", Action: "Changed a person by SCIM", Who: func() (wire.AuditActor, *string) {
-		return wire.AuditActor{User: "scim:okta"}, &target
+	return Pending{Method: "people/setRole", Action: "Changed a person's role", Who: func() (wire.AuditActor, *string) {
+		return wire.AuditActor{User: "alex"}, &target
 	}}
 }
 

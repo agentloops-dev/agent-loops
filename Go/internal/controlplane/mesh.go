@@ -796,25 +796,14 @@ func (s *Service) apply(e controlEvent) {
 	case "lockJoinChanged":
 		// A request to join a lock went on at another copy (#3490).
 		s.lockJoins.changedHere(e.Subject)
-	case "policyChanged", "policyStopAll":
-		// The policy changed at another copy (#998): its machines and clients here.
-		s.policyChangedHere(e.Kind == "policyStopAll")
 	case "linkRequested", "linkDecided":
 		// A channel link asked for, sent on or decided at another copy (#1762).
 		s.links.heardFromCopy(e.Kind, e.Subject)
 	case "linksChanged":
 		s.links.tellChanged(e.Subject)
-	case "groupsChanged":
-		// A group made, changed or removed at another copy (#1761).
-		s.tellGroupsChanged(e.Subject, s.records.Group(e.Subject) == nil)
 	case "projectsChanged":
 		// A project made, renamed, adopted or removed at another copy (#2317).
 		s.tellProjectsChanged(e.Subject, e.Subject != "" && s.records.Project(e.Subject) == nil)
-	case "personSuspended":
-		// A person suspended, or no longer, at another copy (#1002, D13): within 5 seconds here.
-		s.suspendedHere(e.Subject)
-	case "scimTokenRevoked":
-		s.scimTokens.forget()
 	case "notice":
 		var n wire.ControlNotice
 		if json.Unmarshal([]byte(e.Subject), &n) == nil {
@@ -826,10 +815,6 @@ func (s *Service) apply(e controlEvent) {
 		if json.Unmarshal([]byte(e.Subject), &c) == nil {
 			s.capacityChangedAdminsHere(&c)
 		}
-	case "peopleChanged":
-		// Another copy's invite or removal makes this one a team, or not (#1763).
-		s.noteTeam()
-		s.tellPeoplesMachines()
 	case "machineGroupEnvironmentChanged":
 		s.updateMachineGroupEnvironment(context.Background(), e.Subject)
 	case "clientPaired", "hostEnrolled", "hostMoved":

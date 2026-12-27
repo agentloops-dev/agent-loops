@@ -44,9 +44,8 @@ func slackPlatformKey(hook string) string {
 }
 
 func (s *Service) prepareSlackPlatform(host string) (wire.PlatformWebhookSetup, error) {
-	admin := s.ownerOf(host)
-	if s.records.Host(host) == nil || !s.isAdmin(admin) || s.suspended(admin) {
-		return wire.PlatformWebhookSetup{}, fail(notPermitted, "Only an organisation admin can register a Slack App.")
+	if s.records.Host(host) == nil {
+		return wire.PlatformWebhookSetup{}, fail(notPermitted, "Register a Slack App from one of your machines.")
 	}
 	if !s.cfg.ProjectEvents || s.cfg.SecretKeeper == "" || !strings.HasPrefix(s.origin, "https://") {
 		return wire.PlatformWebhookSetup{}, fail(storeUnavailable, "Set up the project event transport, secret keeper and HTTPS before connecting Slack.")
@@ -62,8 +61,8 @@ func (s *Service) registerSlackPlatform(ctx context.Context, host string, reques
 	if err != nil {
 		return response, err
 	}
-	if s.records.Host(host) == nil || !s.isAdmin(admin) || !s.canEditProjectConnectors(project, admin, false) {
-		return response, fail(notPermitted, "Register Slack from the project's organisation admin.")
+	if s.records.Host(host) == nil || !s.canEditProjectConnectors(project, admin) {
+		return response, fail(notPermitted, "Register Slack for a project that is there, from one of your machines.")
 	}
 	channel := slackmcp.PlatformChannel{App: request.App, Workspace: request.Workspace, Bot: request.Bot, Channel: request.Channel}
 	if !records.IsUUID(request.Hook) || !channel.Valid() || len(request.WebhookSecret) == 0 || len(request.WebhookSecret) > 1024 {

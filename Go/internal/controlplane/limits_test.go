@@ -273,8 +273,8 @@ func TestJoinPlacesAreFair(t *testing.T) {
 	}
 	// A person named: at most joinsPerPerson, from however many addresses.
 	p = startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	_, window := p.client("Window")
-	named := p.invite(window, "Sam", wire.UserRoleMember).id
+	p.client("Window")
+	named := p.s.localOwner()
 	for i := range joinsPerPerson {
 		if _, err := ask(fmt.Sprintf("203.0.113.%d", i), &named); err != nil {
 			t.Fatalf("ask %d for a person: %v", i, err)

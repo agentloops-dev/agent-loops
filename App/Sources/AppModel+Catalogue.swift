@@ -88,8 +88,6 @@ extension AppModel {
            let reason = try? rpc.data?.decode(DaemonAPI.CatalogError.self) {
             return reason
         }
-        // The organisation's policy refused it (#998): its own words, as the other clients say them.
-        if let refusal = DaemonAPI.PolicyRefusal(error: error) { return .failed(refusal.line) }
         if let rpc = error as? JSONRPCError { return .failed(rpc.message) }
         return .failed(String(describing: error))
     }

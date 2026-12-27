@@ -67,9 +67,8 @@ func whatsAppPlatformKey(hook string) string {
 }
 
 func (s *Service) prepareWhatsAppPlatform(host string) (wire.PlatformWebhookSetup, error) {
-	admin := s.ownerOf(host)
-	if s.records.Host(host) == nil || !s.isAdmin(admin) || s.suspended(admin) {
-		return wire.PlatformWebhookSetup{}, fail(notPermitted, "Only an organisation admin can register a WhatsApp number.")
+	if s.records.Host(host) == nil {
+		return wire.PlatformWebhookSetup{}, fail(notPermitted, "Register a WhatsApp number from one of your machines.")
 	}
 	if !s.cfg.ProjectEvents || s.cfg.SecretKeeper == "" || !strings.HasPrefix(s.origin, "https://") {
 		return wire.PlatformWebhookSetup{}, fail(storeUnavailable, "Set up the project event transport, secret keeper and HTTPS before connecting WhatsApp.")
@@ -85,8 +84,8 @@ func (s *Service) registerWhatsAppPlatform(ctx context.Context, host string, req
 	if err != nil {
 		return route, err
 	}
-	if !s.isAdmin(admin) || !s.canEditProjectConnectors(project, admin, false) {
-		return route, fail(notPermitted, "Register WhatsApp from the project's organisation admin.")
+	if !s.canEditProjectConnectors(project, admin) {
+		return route, fail(notPermitted, "Register WhatsApp for a project that is there, from one of your machines.")
 	}
 	joined, err := s.eventFoldersOnHost(ctx, host)
 	if err != nil {

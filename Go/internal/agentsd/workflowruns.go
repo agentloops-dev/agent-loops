@@ -163,7 +163,7 @@ func (d *Daemon) fireWorkflows(e wire.Event) { //nolint:gocritic // hugeParam: t
 	if d.ctx.Err() != nil {
 		return
 	}
-	var fires, sends []fireRequest
+	var fires []fireRequest
 	var ends []broadcastEnd
 	d.workflowMu.Lock()
 	if d.workflowFiles == nil {
@@ -188,12 +188,6 @@ func (d *Daemon) fireWorkflows(e wire.Event) { //nolint:gocritic // hugeParam: t
 				continue
 			}
 			if !d.runsHere(&w) {
-				// A bot's workflow heard here (#2027): a server's event its triggers match goes
-				// to the control plane, which runs it on one of the bot's machines. Nothing of
-				// it runs here.
-				if fr, ok := d.heardForBotLocked(folder, id, f, &e); ok {
-					sends = append(sends, fr)
-				}
 				continue
 			}
 			// An until: event ends the broadcasts it is about (#6955).
@@ -213,10 +207,6 @@ func (d *Daemon) fireWorkflows(e wire.Event) { //nolint:gocritic // hugeParam: t
 	for _, f := range fires { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
 		f := f
 		d.goAfterTurn("workflow fire", func() { d.fire(&f) })
-	}
-	for _, f := range sends { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
-		f := f
-		d.goJob("workflow event sent", func() { d.sendOthers(&f) })
 	}
 }
 
@@ -469,36 +459,10 @@ func (d *Daemon) fire(fr *fireRequest) {
 		d.workflowMu.Unlock()
 		return
 	}
-	// A suspended person's workflows are paused (#1002, FR-018): a trigger is let go, not
-	// kept, so nothing runs by itself when that ends.
-	if d.suspension() != nil {
-		d.workflowMu.Unlock()
-		return
-	}
 	// So are a host's that its control plane forgot, or that does not know yet (#4985).
 	if d.notAMember() || d.membershipUnknown() {
 		d.workflowMu.Unlock()
 		return
-	}
-	// A bot's machine at the bot's spend cap starts no work (#1761, FR-033), and a runs-on:
-	// workflow runs once per trigger across the bot's machines (FR-034), by the trigger's
-	// scope (#2011, FR-035).
-	if d.isBot() && !fr.fromQueue {
-		w := f.wf
-		d.workflowMu.Unlock()
-		if _, capped := d.capped(time.Now()); capped {
-			d.recordOutcome(fr, w.Name, wire.WorkflowOutcome{Refused: &wire.WorkflowOutcomeRefused{
-				Value: wire.WorkflowRefusal{DayLimitReached: &struct{}{}}, At: now()}}, nil)
-			return
-		}
-		if d.claimsRuns(&w) && !fr.byHand && !fr.fromControl && !d.teamFire(*fr, w) {
-			return
-		}
-		d.workflowMu.Lock()
-		if f = d.fileLocked(fr.folder, fr.id); f == nil {
-			d.workflowMu.Unlock()
-			return
-		}
 	}
 	if fr.byHand && fr.byAgent == nil {
 		// An agent can end before fire attaches its ID to the run. Only a person's
@@ -985,10 +949,6 @@ func (d *Daemon) releaseRun(id wire.UUID) *workflowRun {
 // workflowRunFinished is called as an agent's turn ends: its run is over, said with
 // workflow.completed, and what was queued behind it goes, oldest first.
 func (d *Daemon) workflowRunFinished(agent wire.UUID) {
-	// A bot's spend is sent as each run ends, not on the hour, so its cap holds (#1761).
-	if d.isBot() {
-		d.goJob("usage/rollup after a bot's run", d.sendReport)
-	}
 	d.workflowMu.Lock()
 	var run *workflowRun
 	for _, r := range d.recordsLocked().Runs {
@@ -1118,9 +1078,6 @@ func (d *Daemon) runWorkflow(r wire.WorkflowRequest) (wire.WorkflowSummary, erro
 		return wire.WorkflowSummary{}, &Error{Code: wire.FailureNoSuchWorkflow, Message: f.wf.Name + " runs on another computer."}
 	}
 	d.workflowMu.Unlock()
-	if err := d.suspensionRefusal(); err != nil {
-		return wire.WorkflowSummary{}, err
-	}
 	d.fire(&fireRequest{folder: folder, id: r.WorkflowID, byHand: true, trigger: byHandTrigger()})
 	return d.oneWorkflow(folder, r.WorkflowID)
 }
@@ -1189,7 +1146,7 @@ func (d *Daemon) workflowTickOnce(at time.Time) {
 
 // workflowTickDue is what one tick of the clock found to do.
 type workflowTickDue struct {
-	fires, missed, sends []fireRequest
+	fires, missed []fireRequest
 	// held is the workflows, by workflowKey, with a held fire or a queue.
 	held map[string]bool
 }
@@ -1215,17 +1172,16 @@ func (d *Daemon) workflowTickNoteLocked(at time.Time) *time.Time {
 // at, and every workflow with a held fire or a queue.
 func (d *Daemon) workflowSchedulesDueLocked(due *workflowTickDue, since, at time.Time) {
 	away := at.Sub(since) > workflowAway
-	bot := d.isBot()
 	for folder, ws := range d.workflowFiles {
 		for id, f := range ws {
-			d.scheduleDueOfFileLocked(due, folder, id, f, since, at, away, bot)
+			d.scheduleDueOfFileLocked(due, folder, id, f, since, at, away)
 		}
 	}
 }
 
 // scheduleDueOfFileLocked adds to due what one workflow file has to do this tick: a held
 // fire or a queue, and a schedule to fire, to record missed, or to send.
-func (d *Daemon) scheduleDueOfFileLocked(due *workflowTickDue, folder, id string, f *workflowFile, since, at time.Time, away, bot bool) {
+func (d *Daemon) scheduleDueOfFileLocked(due *workflowTickDue, folder, id string, f *workflowFile, since, at time.Time, away bool) {
 	// A held fire, or a queue that waited for an approval with no run left to
 	// release it (#6035).
 	if st := d.stateLocked(folder, id, false); st != nil && (st.HeldFire != nil || len(st.QueuedFires) > 0) {
@@ -1235,16 +1191,8 @@ func (d *Daemon) scheduleDueOfFileLocked(due *workflowTickDue, folder, id string
 	if w.Problem != nil || isArchived(&w) {
 		return
 	}
-	// Another's runs-on: workflow, a bot's perhaps: a person's machine sends its
-	// schedule to the control plane, which starts a machine of the bot's for it
-	// when none is online (#2011, FR-034). Nothing of it runs here.
+	// Another machine's runs-on: workflow: nothing of it runs here.
 	if !d.runsHere(&w) {
-		if bot || away || isOff(&w) || len(w.RunsOn) == 0 {
-			return
-		}
-		if fr, ok := scheduleDueOf(folder, id, &w, since, at, nil); ok {
-			due.sends = append(due.sends, fr)
-		}
 		return
 	}
 	if fr, ok := scheduleDueOf(folder, id, &w, since, at, d.windowLocked(&w)); ok {
@@ -1306,10 +1254,6 @@ func (d *Daemon) workflowTickAct(due *workflowTickDue, alarms []onceFire, at tim
 	for _, fr := range due.fires { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
 		fr := fr
 		d.goJob("workflow schedule", func() { d.fire(&fr) })
-	}
-	for _, fr := range due.sends { //nolint:gocritic // rangeValCopy: a goroutine in the body keeps its own copy
-		fr := fr
-		d.goJob("workflow schedule sent", func() { d.sendOthers(&fr) })
 	}
 }
 

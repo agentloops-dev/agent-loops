@@ -37,8 +37,6 @@ struct AddMCPSheet: View {
     @State private var preview: DaemonAPI.MCPPreview?
     @State private var previewError: DaemonAPI.MCPCatalogError?
     @State private var opening: DaemonAPI.MCPCatalogResult?
-    /// The result whose preview was refused, for Ask an Admin (#2355).
-    @State private var refused: DaemonAPI.MCPCatalogResult?
     @State private var secretValues: [String: String] = [:]
     @State private var adding = false
     @State private var addError: String?
@@ -162,16 +160,13 @@ struct AddMCPSheet: View {
             .accessibilityAction { picked = result }
     }
 
-    /// Why the chosen connector cannot be shown; the organisation's refusal offers Ask an Admin.
+    /// Why the chosen connector cannot be shown.
     private func previewProblem(_ error: DaemonAPI.MCPCatalogError) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(MCPCatalogWords.sentence(error)).appText(.fine)
-                .foregroundStyle(error.policyWords == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer()
-            if error.policyWords != nil, let refused {
-                AskAdminButton(kind: .mcp, name: refused.title, source: refused.id)
-            }
         }
     }
 
@@ -211,9 +206,6 @@ struct AddMCPSheet: View {
                 .disabled(!canAdd(preview))
         } link: {
             Button(CatalogAddToWords.back) { self.preview = nil; secretValues = [:]; addError = nil }.paperLink()
-            if addError.map(GovernanceWords.refusedByPolicy) == true {
-                AskAdminButton(kind: .mcp, name: preview.result.title, source: preview.result.id)
-            }
         }
     }
 
@@ -265,10 +257,8 @@ struct AddMCPSheet: View {
         if let preview = answer.preview {
             self.preview = preview
             previewError = nil
-            refused = nil
         } else {
             previewError = answer.error
-            refused = result
         }
     }
 

@@ -245,8 +245,6 @@ public extension DaemonAPI {
         /// False once a list has failed after a good one: `workspaces` is what it last said.
         public var current: Bool
         public var problem: String?
-        /// The group whose users may use it (#1761); none is the admins' alone.
-        public var group: String?
         /// The caller may start machines from it (#1761). Nil from an older control plane,
         /// which lets everyone.
         public var mayUse: Bool?
@@ -282,7 +280,7 @@ public extension DaemonAPI {
         public init(id: ProviderID, name: String, kind: String, secrets: [String: Bool] = [:],
                     capabilities: [String] = [], contract: Int = 1, preset: String? = nil,
                     workspaces: [MachineInfo] = [], listedAt: Date? = nil, current: Bool = true,
-                    problem: String? = nil, group: String? = nil, mayUse: Bool? = nil,
+                    problem: String? = nil, mayUse: Bool? = nil,
                     sshToolMissing: String? = nil, machine: MachineRef? = nil, machineName: String? = nil,
                     machineOffline: Bool? = nil, default isDefault: Bool? = nil, oauth: ProviderOAuth? = nil,
                     machineSSHPublicKey: String? = nil, coder: ProviderCoder? = nil) {
@@ -304,7 +302,6 @@ public extension DaemonAPI {
             self.listedAt = listedAt
             self.current = current
             self.problem = problem
-            self.group = group
             self.mayUse = mayUse
             self.sshToolMissing = sshToolMissing
         }

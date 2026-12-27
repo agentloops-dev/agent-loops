@@ -14,8 +14,8 @@ import (
 	"strings"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsettings"
 	"github.com/agentloops-dev/agent-loops/Go/internal/execfile"
-	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -266,9 +266,8 @@ func (d *Daemon) serveTrailers(w http.ResponseWriter, r *http.Request) {
 	}
 	answer := trailersAnswer{Lines: block.Lines, Off: []string{}}
 	if a := d.Store.Agent(agent); a != nil {
-		eff := d.effective(folderPath(a))
-		on := policylayers.TrailersOn(&eff)
-		for _, t := range policylayers.Trailers {
+		on := agentsettings.TrailersOn(d.settingsPair(folderPath(a)))
+		for _, t := range agentsettings.Trailers {
 			if !on[t.Key] {
 				answer.Off = append(answer.Off, t.Key)
 			}

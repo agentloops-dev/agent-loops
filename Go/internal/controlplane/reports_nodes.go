@@ -87,7 +87,7 @@ func (s *Service) nodesReport(ctx context.Context, q *wire.ReportNodesQuery, use
 		}
 		after = &c
 	}
-	scope, keep, err := s.reportScope(ctx, q.Scope, user, s.isAdmin(user))
+	scope, keep, err := s.reportScope(ctx, q.Scope, user)
 	if err != nil {
 		return wire.ReportNodes{}, err
 	}

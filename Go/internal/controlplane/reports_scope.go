@@ -10,7 +10,7 @@ import (
 )
 
 // Report scopes (#1804): Me is the caller's own machines; the organisation is every
-// machine, for an admin; a project is its folders on every machine (#5277). There is no group
+// machine; a project is its folders on every machine (#5277). There is no group
 // scope (#5278).
 
 // scopeMethods are the scopes' (#1804) and the saved views' (#2019): each names no machine
@@ -18,10 +18,9 @@ import (
 var scopeMethods = map[string]bool{"reports/scopes": true,
 	"reports/views": true, "reports/saveView": true, "reports/deleteView": true}
 
-// reportScopes is reports/scopes: Me, every project, and the organisation for an admin.
-func (s *Service) reportScopes(_ context.Context, user string) (wire.ReportScopes, error) {
-	admin := s.isAdmin(user)
-	out := wire.ReportScopes{Admin: admin, Scopes: []wire.ReportScopeOption{{Scope: wire.ReportScope{Kind: wire.ReportScopeKindMe}, Name: "Me"}}}
+// reportScopes is reports/scopes: Me, every project, and the organisation.
+func (s *Service) reportScopes(_ context.Context, _ string) (wire.ReportScopes, error) {
+	out := wire.ReportScopes{Scopes: []wire.ReportScopeOption{{Scope: wire.ReportScope{Kind: wire.ReportScopeKindMe}, Name: "Me"}}}
 	// Anyone who can see a project sees its lens (Alex, 2026-11-13, #5277): every project.
 	projects := s.records.Projects()
 	for i := range projects {
@@ -29,30 +28,20 @@ func (s *Service) reportScopes(_ context.Context, user string) (wire.ReportScope
 		id := p.ID
 		out.Scopes = append(out.Scopes, wire.ReportScopeOption{Scope: wire.ReportScope{Kind: wire.ReportScopeKindProject, Project: &id}, Name: p.Name})
 	}
-	if admin {
-		out.Scopes = append(out.Scopes, wire.ReportScopeOption{Scope: wire.ReportScope{Kind: wire.ReportScopeKindOrg}, Name: s.orgName()})
-	}
+	out.Scopes = append(out.Scopes, wire.ReportScopeOption{Scope: wire.ReportScope{Kind: wire.ReportScopeKindOrg}, Name: s.orgName()})
 	return out, nil
 }
 
-// reportScope is whose rows a scope keeps, or why the caller may not see it. With no scope,
-// an admin's is the organisation and a member's their own.
-func (s *Service) reportScope(ctx context.Context, scope *wire.ReportScope, user string, admin bool) (*wire.ReportScope, func(person string) bool, error) {
+// reportScope is whose rows a scope keeps, or why it is not one. With no scope, the
+// organisation's.
+func (s *Service) reportScope(_ context.Context, scope *wire.ReportScope, user string) (*wire.ReportScope, func(person string) bool, error) {
 	if scope == nil {
-		// Before scopes (#1811): an admin every person, a member their own.
-		kind := wire.ReportScopeKindMe
-		if admin {
-			kind = wire.ReportScopeKindOrg
-		}
-		scope = &wire.ReportScope{Kind: kind}
+		scope = &wire.ReportScope{Kind: wire.ReportScopeKindOrg}
 	}
 	switch scope.Kind {
 	case wire.ReportScopeKindMe:
 		return scope, func(person string) bool { return person == user }, nil
 	case wire.ReportScopeKindOrg:
-		if !admin {
-			return nil, nil, fail(notPermitted, "Only an admin sees the whole organisation's reports.")
-		}
 		return scope, func(string) bool { return true }, nil
 	case wire.ReportScopeKindProject:
 		// Every person's machines: the lens keeps the rows of the project's folders
@@ -67,8 +56,7 @@ func (s *Service) reportScope(ctx context.Context, scope *wire.ReportScope, user
 
 // scopedReport is reports/usage for a scope: the rows the caller may see.
 func (s *Service) scopedReport(ctx context.Context, r wire.ReportRange, scope *wire.ReportScope, user string) (wire.UsageReport, error) {
-	admin := s.isAdmin(user)
-	scope, keep, err := s.reportScope(ctx, scope, user, admin)
+	scope, keep, err := s.reportScope(ctx, scope, user)
 	if err != nil {
 		return wire.UsageReport{}, err
 	}
@@ -87,7 +75,7 @@ func (s *Service) scopedReport(ctx context.Context, r wire.ReportRange, scope *w
 		spend.Add(row.Runtime, project, row.Charge, row.Cost)
 	}
 	totals := spend.Totals()
-	return wire.UsageReport{Range: r, Rows: rows, Admin: admin, Scope: scope, Spend: &totals}, nil
+	return wire.UsageReport{Range: r, Rows: rows, Scope: scope, Spend: &totals}, nil
 }
 
 // projectRows is the rows of a project lens (#5277): those whose folder is in the project,

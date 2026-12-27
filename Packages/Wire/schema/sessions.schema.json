@@ -765,10 +765,6 @@
         },
         "description": {
           "type": "string"
-        },
-        "setBy": {
-          "$ref": "org.schema.json#/definitions/PolicySetBy",
-          "description": "Set when the organisation's policy refuses this choice (#998, FR-010): a mode above the ceiling, or a model it does not allow."
         }
       },
       "required": [
@@ -1166,26 +1162,6 @@
           }
         }
       },
-      "additionalProperties": false
-    },
-    "PeopleList": {
-      "type": "object",
-      "description": "people/list (#994): every user for an admin; for a member, only themselves.",
-      "properties": {
-        "people": {
-          "type": "array",
-          "items": {
-            "$ref": "org.schema.json#/definitions/PersonRow"
-          }
-        },
-        "admin": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "people",
-        "admin"
-      ],
       "additionalProperties": false
     },
     "PlanEntry": {
@@ -2647,28 +2623,6 @@
           },
           "required": [
             "sandboxFailure"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "policyStopped": {
-              "type": "object",
-              "description": "A rule of the policy stopped this agent (#2957, FR-025): a prompt that waits, or a turn that ended at a budget. The chat draws it as the Stopped by a policy card, with the rule, the layer that decides and the value.",
-              "properties": {
-                "_0": {
-                  "$ref": "org.schema.json#/definitions/PolicyRefusal"
-                }
-              },
-              "required": [
-                "_0"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "required": [
-            "policyStopped"
           ],
           "additionalProperties": false
         },

@@ -20,8 +20,6 @@ something particular done.
   make your own ids for a build from source, and check that sign-in works.
 - [Add a machine](add-a-machine.md): make a Linux server, or another Mac, a host of your
   control plane.
-- [Invite someone](invite-someone.md): add another person to your control plane, change
-  their role, approve a machine that asks to join, and remove a person.
 - [Bring work back from a server](bring-work-back-from-a-server.md): bring branches and
   uncommitted changes into a repository on this Mac.
 - [Set up new machines with your scripts](set-up-machines-with-scripts.md): your `root.sh`
@@ -58,8 +56,8 @@ something particular done.
   checkout and branch.
 - [Give an agent more folders and connectors](give-an-agent-more-folders.md): let one
   agent work across two repositories, or reach a connector only it needs.
-- [Set rules for a folder](set-rules-for-a-folder.md): make the policy tighter for one
-  folder's agents, committed with its code.
+- [Set rules for a folder](set-rules-for-a-folder.md): give one folder's agents their own
+  commit trailers, connector tools and helper total, committed with its code.
 
 ### Agents
 

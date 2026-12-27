@@ -119,12 +119,9 @@ The required sets start as `host.wire/1` for hosts and `client.wire/1` for clien
 without its set gets `-32008` on every call except `control/status`, with the missing names
 and the version to update to.
 
-On a control plane with more than one person (a team), the required sets also have
-`host.team/1` and `client.team/1` (#1763). A build from before the team tier cannot tell
-people apart, so it is refused. A client without `client.team/1`, or with no list, gets
-`-32074` (`updateToJoinTeam`, "Update Dragon Rider to join this team") on every call except
-`control/status`. A host without `host.team/1` is "Needs an update", and each call to it
-gets `-32074`. When only one person is left, they work again.
+A control plane has one person (#10657), so `host.team/1` and `client.team/1` (#1763) are
+never required. Builds still send them, and the codes stay on the wire, but no call gets
+`-32074` (`updateToJoinTeam`) now.
 
 ## Changing a capability
 

@@ -720,3 +720,6 @@ func sameProjectEventWorkflow(a, b records.ProjectEventWorkflow) bool {
 	return a.Machine == b.Machine && a.Folder == b.Folder && a.Version == b.Version &&
 		maps.EqualFunc(a.Triggers, b.Triggers, slices.Equal[[]string])
 }
+
+// fireTimeout is how long a machine has to say whether it takes a project's trigger.
+const fireTimeout = 30 * time.Second

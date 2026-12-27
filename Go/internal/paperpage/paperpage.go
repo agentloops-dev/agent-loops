@@ -1,6 +1,6 @@
 // Package paperpage is the look of the small HTML pages that Agents serves with no other
-// assets (#4617): the hosted service's sign-in pages, the connector sign-in loopback page and
-// the org OIDC page. Each inlines Style in a <style> element. tokens.css is made by
+// assets (#4617): the hosted service's sign-in pages and the connector sign-in loopback page.
+// Each inlines Style in a <style> element. tokens.css is made by
 // scripts/design.sh gen from design/tokens.json; page.css names colours and fonts only by
 // those tokens.
 package paperpage

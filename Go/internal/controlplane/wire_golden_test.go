@@ -144,7 +144,7 @@ var (
 	upperUUID = regexp.MustCompile(`[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}`)
 	lowerUUID = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
 	// A date's value changes; that it is a number, and where, does not.
-	dates = regexp.MustCompile(`"(startedAt|paired|lastSeen|expires|at|heardAt|since|countedAt|forgottenAt)":( ?)-?[0-9][0-9.eE+-]*`)
+	dates = regexp.MustCompile(`"(startedAt|paired|lastSeen|expires|at|heardAt|since|countedAt|forgottenAt|added)":( ?)-?[0-9][0-9.eE+-]*`)
 	// Base64 keys and codes, which are new each run.
 	secrets = regexp.MustCompile(`"(publicKey|text|command)":( ?)"[^"]*"`)
 	ports   = regexp.MustCompile(`"port":( ?)[0-9]+`)

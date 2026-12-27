@@ -108,9 +108,6 @@ func (m *moveState) now() string {
 // controlMoveMethod is control/move and control/moves/list: an admin's.
 func (m *Methods) controlMoveMethod(ctx context.Context, method string, params json.RawMessage, from Caller) (any, error) {
 	person := m.callerPerson(from)
-	if !m.s.isAdmin(person) {
-		return nil, fail(notPermitted, "Only an admin can move the control plane.")
-	}
 	switch method {
 	case wire.CallControlMovesList.Name:
 		return wire.ControlMoves{Moves: m.s.listMoves(ctx)}, nil

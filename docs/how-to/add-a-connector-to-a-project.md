@@ -20,7 +20,7 @@ Google Chat connector polls for the active waits and enabled workflows of this p
 5. Copy the **Event topic** to the event trigger for a project workflow or to a wait.
    Use `email.received` or `message.received`, respectively.
 
-**Event sources** shows the route status and the polling machine when it holds a lease.
+**Event sources** shows the route status and the polling machine when it holds a lease. It also names the project leader (its machine and folder, or "No leader machine now"). Under each platform source it says whether the leader answers its reads: ready, no leader, leader offline, no credential on the leader, or no history (WhatsApp, when the leader did not verify the inbox). "No credential" is the leader's own refusal; it clears when a later read is not refused for that reason.
 If a connector is unavailable, check its approval and credentials on that machine.
 
 For project Email tools, the project owner adds a **Project action grant** for a

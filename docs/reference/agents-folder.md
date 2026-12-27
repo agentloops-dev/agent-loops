@@ -81,8 +81,8 @@ which the audit keeps by name too.
 
 | File | What it holds | Set in |
 | --- | --- | --- |
-| `policy-yours.json` | Your own rules (#2957): how many workflows may be on, the notice limits and the variables passed through to runtimes. It is signed with your person key, which stays in this Mac's keychain. | **Settings ▸ Cost**, and the other settings that set your rules |
-| `policy-yours-seen.json` | The highest revision of `policy-yours.json` kept here, and whether the old files below were moved into it | Dragon Rider |
+| `agent-settings.json` | Your agent settings (#10659): commit trailers, connector tools, notice limits and the helper total. See [Agent settings](policy.md) | **Settings ▸ Agent Settings**, and a connector's **Tools** list |
+| `workflow-limit.json` | How many workflows may be on at once | **Settings ▸ Workflows** |
 | `retention.json` | How long archived agents are kept | **Settings ▸ Machines ▸ This Mac** |
 | `person.json` | What agents call you, and your pronouns | **Settings ▸ Account** |
 | `client-permissions.json` | The permission mode of each runtime | Under a supported runtime's prompt |
@@ -93,8 +93,8 @@ which the audit keeps by name too.
 
 `display.json` holds 1000 settings at most, 64 KiB each and 256 KiB in all; `person.json` is
 4 KiB at most; and `auto.json`, `browser-control.json`, `client-permissions.json`,
-`desktop-control.json`, `modes.json`, `retention.json` and `sandbox.json` are 64 KiB at most
-each. `policy-yours.json` is 1 MiB at most. A change over a limit is refused, and the earlier value stays.
+`desktop-control.json`, `modes.json`, `retention.json`, `sandbox.json`,
+`workflow-limit.json` and `agent-settings.json` are 64 KiB at most each. A change over a limit is refused, and the earlier value stays.
 
 A file you change by hand counts at once, without a restart. A file that cannot be read is
 set aside as `<name>.corrupt-<time>`, and the setting goes back to its default.
@@ -120,18 +120,9 @@ follow you to each of your machines. Your Mac sets each one once on the control 
 plane sends it to each machine when it joins and when it changes (`machine/userSettings`).
 A machine that is older than these parts gets one call from your Mac instead (#5573).
 
-`limits.json`, `workflow-limit.json` and `runtime-environment.json` are not read now. On
-the first start, Dragon Rider moves what they hold into `policy-yours.json` and renames each one
-`<name>.moved`.
-
-### Your rules on another Mac
-
-`policy-yours.json` is signed with a key that is in the keychain of the Mac that signed it,
-not in this folder. When you copy or sync the folder to another Mac, that Mac cannot check
-the signature, so it does not use the file: your rules do not apply there until you set
-them again. Dragon Rider does not write over the file. The first change on that Mac keeps it as
-`policy-yours.json.untrusted-<time>`, with your rules in it, and starts a new layer
-(#3122).
+`policy-yours.json` is not read now, except once: when `agent-settings.json` is not there,
+Dragon Rider reads the four agent settings from it (#10659). Nothing signs
+`agent-settings.json`, so a copy synced to another Mac applies there too.
 
 On a server, the settings are in `~/.agents/settings` of the server's account. The Mac
 sends its own settings to each server when it connects.
@@ -141,10 +132,11 @@ sends its own settings to each server when it connects.
 These are not in `~/.agents`, because they belong to one machine, or because an agent must
 not be able to change them:
 
-- **A folder's own rules:** `.agents/policy.json` in the folder, the folder's layer of the
-  policy (#2957). Commit it with the folder's code. Set it in **Project Settings ▸ Policy**
-  on the Mac, or **Settings ▸ Agents ▸ Policy** on the web page
-  ([Set rules for a folder](../how-to/set-rules-for-a-folder.md)).
+- **A folder's own agent settings:** `commitTrailers`, `connectorTools` and `helpers` in the
+  folder's `.agents/folder.json` (#10659). Commit it with the folder's code. Set it in
+  **Project Settings** on the Mac
+  ([Set rules for a folder](../how-to/set-rules-for-a-folder.md)). `.agents/policy.json` is
+  not read now.
 - **A folder's project:** `"project": "<id>"` in the folder's `.agents/folder.json`, the
   project the folder is in (#2317). Commit it, and a clone on another machine joins the same
   project. A folder that names none gets a new id when it is added or when its machine next
@@ -165,9 +157,8 @@ not be able to change them:
   The control key is in the keychain. To back them up together, and restore
   them on a new Mac, see [Back up and restore a control plane](../how-to/back-up-a-control-plane.md).
 - **What the control plane sent this machine, and what the machine trusts** (Alex,
-  2026-11-24): `policy.json`, `policy-seen.json`, `project-tools.json`, `host-user.json` and
-  `lock-pin.json`, in the data folder. A copy synced from another machine could stop the work
-  here, let an older policy back, or make this a bot's machine.
+  2026-11-24): `project-tools.json`, `host-user.json` and `lock-pin.json`, in the data folder.
+  A copy synced from another machine could stop the work here or make this a bot's machine.
 - **Runtime accounts and approvals** (Alex, 2026-11-24, #6748 to #6750): `runtime-accounts.json`,
   `mcp-approvals.json` and `plugin-approvals.json`, in the data folder. A copy from a repo, a
   sync or another machine could approve what nobody saw here, or choose the settings and hooks

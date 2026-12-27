@@ -1,7 +1,7 @@
 package controlplane
 
 // #3748: what the store kept for ever goes, and what had no count has one: expired clients
-// and machines, providers' tombstones, approvals of people and groups that are gone,
+// and machines, providers' tombstones,
 // probes and move marks, codes and started sign-ins.
 
 import (
@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -17,9 +16,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/providers"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/signin/signintest"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
-	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // A client or machine whose key expired is forgotten as
@@ -158,46 +155,6 @@ func TestTheSweepRemovesStrayProbesAndMarks(t *testing.T) {
 	}
 }
 
-// An approval of a removed person or group, or of one with no record, goes; one of a
-// live person or group, and the local owner's, stays.
-func TestTheSweepRemovesApprovalsOfPeopleAndGroupsThatAreGone(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	rs := p.s.records
-	yes, now := true, records.Now()
-	if _, err := rs.ChangeGroup(ctx, "g-live", func(*records.Group) (*records.Group, error) { return &records.Group{ID: "g-live", Name: "Live"}, nil }); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := rs.ChangeGroup(ctx, "g-gone", func(*records.Group) (*records.Group, error) {
-		return &records.Group{ID: "g-gone", Name: "Gone", Removed: &yes, RemovedAt: &now}, nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	must(t, rs.ChangePeople(ctx, func(map[string]records.Person) ([]records.Person, error) {
-		return []records.Person{{ID: "u-live", Name: "Live"}, {ID: "u-gone", Name: "Gone", Removed: &yes, RemovedAt: &now}}, nil
-	}))
-	approve := func(group, user string) string {
-		a := wire.CatalogApproval{Kind: wire.CatalogKindMCP, Name: "server", Group: optional(group), User: optional(user), By: "admin"}
-		if err := p.s.keepApproval(ctx, &a); err != nil {
-			t.Fatal(err)
-		}
-		return governanceApprovalKey(a.Kind, a.Name, group, user)
-	}
-	want := map[string]bool{
-		approve("g-live", ""): true, approve("", "u-live"): true, approve("", p.s.localOwner()): true,
-		approve("g-gone", ""): false, approve("", "u-gone"): false, approve("g-never", ""): false, approve("", "u-never"): false,
-	}
-	if err := p.s.sweepApprovals(ctx); err != nil {
-		t.Fatal(err)
-	}
-	for key, kept := range want {
-		if o, _ := p.s.cfg.Store.Get(ctx, key); (o != nil) != kept {
-			t.Errorf("%s: kept %v, want %v", key, o != nil, kept)
-		}
-	}
-}
-
 // The store holds at most codesMost codes; the next is refused, and changes nothing.
 func TestCodesHaveACount(t *testing.T) {
 	t.Parallel()
@@ -219,29 +176,6 @@ func TestCodesHaveACount(t *testing.T) {
 	must(t, st.Delete(ctx, codeKey("filler-0")))
 	if _, err := p.s.codes.Issue(ctx, false, controllink.CodeLifetime); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// The store holds at most oidcStatesMost started sign-ins; the next is refused.
-func TestStartedSignInsHaveACount(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	prov := signintest.NewProvider(t, "RS256", "/oauth2/default")
-	p, _, owner, _ := orgPlane(t, prov, nil)
-	addOrg(t, owner, prov, wire.OrgProviderJoinAnyone)
-	st := p.s.cfg.Store
-	for i := range oidcStatesMost - 1 {
-		if _, err := st.Put(ctx, storeKeyHash(oidcStatePrefix, strconv.Itoa(i))+".json", []byte("{}"), store.Absent); err != nil {
-			t.Fatal(err)
-		}
-	}
-	s := openSignIn(t, p)
-	if orgStartOn(t, s, wire.SignInOrgReturnApp) == "" {
-		t.Fatal("the last one under the count was not started")
-	}
-	_, err := s.Call(ctx, "signIn/orgStart", wire.SignInOrgStart{Provider: "acme-okta", Purpose: wire.SignInOrgPurposePair, ReturnTo: wire.SignInOrgReturnApp})
-	if err == nil || !strings.Contains(err.Error(), "Too many sign-ins") {
-		t.Fatalf("a sign-in over the count: %v", err)
 	}
 }
 

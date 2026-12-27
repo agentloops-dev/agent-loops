@@ -25,7 +25,7 @@ import (
 const (
 	// DefaultDays is how long entries are kept when control.json says nothing (FR-040).
 	DefaultDays = 90
-	// MostDays bounds what an admin may set (#6677). A longer copy is a sink's.
+	// MostDays bounds what an admin may set (#6677).
 	MostDays = 90
 	// MostEntries is the most entries kept, whatever their age (Alex, #6755).
 	MostEntries = 1_000_000
@@ -118,60 +118,28 @@ var hostActions = map[string]string{
 
 // controlActions are the control plane's own methods that the audit keeps.
 var controlActions = map[string]string{
-	"clients/forget":             "Forgot a client",
-	"clients/forgetSelf":         "Forgot a client",
-	"devices/forget":             "Forgot a client",
-	"machines/remove":            "Removed a machine",
-	"clients/startPairing":       "Made a pairing code",
-	"devices/startPairing":       "Made a pairing code",
-	"machines/startEnroll":       "Made a machine code",
-	"machines/install":           "Installed a machine over ssh",
-	"machines/update":            "Updated a machine",
-	"machines/detect":            "Added the machines it found",
-	"control/setAuditDays":       "Changed how long the audit is kept",
-	"audit/setSinks":             "Changed where the audit is sent",
-	"control/rotate":             "Rotated the control key",
-	"policy/set":                 "Changed the organisation's policy",
-	"policy/stopAll":             "Turned the kill switch on or off",
-	"policy/raise":               "Raised a person's budget for today",
-	"providers/add":              "Added a machine provider",
-	"providers/create":           "Made a machine",
-	"providers/deleteWorkspace":  "Deleted a machine that never joined",
-	"providers/update":           "Changed a machine provider",
-	"providers/remove":           "Removed a machine provider",
-	"machines/start":             "Started a workspace",
-	"machines/stop":              "Stopped a workspace",
-	"machines/deleteMachine":     "Deleted a workspace",
-	"machines/link":              "Linked a machine to a workspace",
-	"machines/unlink":            "Unlinked a machine from its workspace",
-
-	// Org sign-in (#1002, FR-025): each writes its own entry, with what changed and no secret.
-	"signIn/orgProviders/set":    "Added or changed an org sign-in provider",
-	"signIn/orgProviders/check":  "Checked an org sign-in provider",
-	"signIn/orgProviders/remove": "Removed an org sign-in provider",
-	"signIn/domains/claim":       "Claimed a domain",
-	"signIn/domains/check":       "Checked a domain",
-	"signIn/domains/set":         "Changed a domain's sign-in",
-	"signIn/domains/remove":      "Removed a domain's claim",
-	"signIn/domains/lost":        "Lost a domain's proof",
-	"signIn/ticket":              "Signed in with an org provider",
-	"people/refusedFull":         "Refused a new person: the people are at their limit",
-	"signIn/refusedByRequire":    "Refused a sign-in the organisation does not allow",
-
-	// SCIM and suspension (#1002, slice 2a, FR-025): each writes its own entry. A SCIM
-	// write's actor is the provider and its token's id, never its value.
-	"scim/set":           "Turned SCIM on or off",
-	"scim/tokens/make":   "Made a SCIM token",
-	"scim/tokens/revoke": "Revoked a SCIM token",
-	"groups/setRole":     "Changed the role a group gives",
-	"scim/user/create":   "Added a person by SCIM",
-	"scim/user/change":   "Changed a person by SCIM",
-	"scim/user/delete":   "Deleted a person by SCIM",
-	"scim/group/create":  "Added a group by SCIM",
-	"scim/group/change":  "Changed a group by SCIM",
-	"scim/group/delete":  "Deleted a group by SCIM",
-	"person/suspended":   "Suspended a person",
-	"person/unsuspended": "Ended a person's suspension",
+	"clients/forget":            "Forgot a client",
+	"clients/forgetSelf":        "Forgot a client",
+	"devices/forget":            "Forgot a client",
+	"machines/remove":           "Removed a machine",
+	"clients/startPairing":      "Made a pairing code",
+	"devices/startPairing":      "Made a pairing code",
+	"machines/startEnroll":      "Made a machine code",
+	"machines/install":          "Installed a machine over ssh",
+	"machines/update":           "Updated a machine",
+	"machines/detect":           "Added the machines it found",
+	"control/setAuditDays":      "Changed how long the audit is kept",
+	"control/rotate":            "Rotated the control key",
+	"providers/add":             "Added a machine provider",
+	"providers/create":          "Made a machine",
+	"providers/deleteWorkspace": "Deleted a machine that never joined",
+	"providers/update":          "Changed a machine provider",
+	"providers/remove":          "Removed a machine provider",
+	"machines/start":            "Started a workspace",
+	"machines/stop":             "Stopped a workspace",
+	"machines/deleteMachine":    "Deleted a workspace",
+	"machines/link":             "Linked a machine to a workspace",
+	"machines/unlink":           "Unlinked a machine from its workspace",
 
 	// Catalogue governance (#2019, M5): each writes its own entry, naming the item.
 	"governance/asked":    "Asked for an MCP server or skill",
@@ -179,9 +147,6 @@ var controlActions = map[string]string{
 	"governance/refused":  "Refused an MCP server or skill",
 	"governance/revoked":  "Took back an approval of an MCP server or skill",
 	// Ask for More (#3262, #5528): the ask, a raise and a refusal write their own entries.
-	"policy/askedForMore": "Asked for more budget",
-	"policy/raisedMore":   "Approved more of a budget",
-	"policy/refusedMore":  "Refused more budget",
 	// The read API (#2019): each writes its own entry, naming the token, never its value.
 	"readApi/made":    "Made a read API token",
 	"readApi/revoked": "Revoked a read API token",
@@ -282,8 +247,6 @@ type Log struct {
 	Now     func() time.Time
 	// Chain links what this copy writes (#1001); nil writes entries in no chain.
 	Chain *Chain
-	// Out hears each entry kept, for the sinks (#1001); nil sends nowhere.
-	Out func(key string, data []byte)
 }
 
 func (l *Log) now() time.Time {
@@ -343,15 +306,13 @@ func partition(user string) string {
 func (l *Log) Write(ctx context.Context, actor wire.AuditActor, method, action string, host string, target *string) error {
 	at := l.now()
 	e, key := entry(actor, method, action, host, target, at)
-	var data []byte
-	var err error
 	if l.Chain != nil {
-		data, err = l.Chain.write(ctx, l, &e, key, at)
-	} else if data, err = records.Encode(e); err == nil {
-		err = l.keep(ctx, key, at, data)
+		_, err := l.Chain.write(ctx, l, &e, key, at)
+		return err
 	}
-	if err == nil && l.Out != nil {
-		l.Out(key, data)
+	data, err := records.Encode(e)
+	if err == nil {
+		err = l.keep(ctx, key, at, data)
 	}
 	return err
 }
@@ -379,12 +340,6 @@ func clipActor(a wire.AuditActor) wire.AuditActor {
 	}
 	if a.Event != nil {
 		a.Event = &wire.AuditCause{Kind: clip(a.Event.Kind, mostText), ID: clip(a.Event.ID, mostText)}
-	}
-	if a.Scim != nil {
-		a.Scim = &wire.AuditSCIM{Provider: clip(a.Scim.Provider, mostText), Token: clip(a.Scim.Token, mostText)}
-	}
-	if a.Refresh != nil {
-		a.Refresh = &wire.AuditRefresh{Provider: clip(a.Refresh.Provider, mostText)}
 	}
 	return a
 }

@@ -15,7 +15,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/browser"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/repoalias"
-	"github.com/agentloops-dev/agent-loops/Go/internal/storesizes"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -52,7 +51,6 @@ type Daemon struct {
 	removedConnectors *store.JSONFile[removedConnector]
 	repoAliases       *store.JSONFile[repoalias.Alias]
 	erased            *store.JSONFile[wire.Date]
-	storeSizes        *store.JSONFile[storesizes.Measure]
 
 	ctx context.Context
 	// opts are the daemon's own (#5926): set by New, and changed only by a test, as a test
@@ -145,7 +143,6 @@ type Daemon struct {
 	browserDriveState
 	browserTabState
 	hostUserState
-	userSuspendState
 	hostedPool
 	userCalls userCallState
 	// platformReads is the leader's side of projects/leaderPlatformRead (#10628).
@@ -213,7 +210,7 @@ type Daemon struct {
 	appBook
 	setupBook
 	forgeBook
-	orgPolicyState
+	controlKeyState
 	accountState
 	memberState
 	teamPeopleCache
@@ -240,11 +237,7 @@ type Daemon struct {
 	// HostKey keeps this machine's private key: control-host-key in the root unless the
 	// command sets the platform's store (controllink.HostKeyFor, the Keychain on a Mac).
 	HostKey controllink.HostKeyStore
-	// PersonKey keeps the person key (#2957, research R1): person-key in the root unless the
-	// command sets the platform's store (controllink.PersonKeyFor, the Keychain on a Mac).
-	// Only the keeper signs with it.
-	PersonKey controllink.PersonKeyStore
-	yourPolicyBook
+	agentSettingsBook
 	jobBook
 }
 
@@ -298,13 +291,8 @@ func New(ctx context.Context, root string) (*Daemon, error) {
 // field keeps New's default (the root's files).
 type Setup struct {
 	HostKey      controllink.HostKeyStore
-	PersonKey    controllink.PersonKeyStore
 	SettingsDir  string
 	PersonalHome string
-	// DeferFirstMove keeps the first-start policy move's signature for StartFirstStartMove
-	// (#10354): its rules apply at once, and the person key's Keychain read, which can wait
-	// on a prompt, is no part of the start before daemon.sock.
-	DeferFirstMove bool
 }
 
 // NewSetUp is New with s applied before any work starts.
@@ -324,8 +312,7 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d := &Daemon{ctx: ctx, largeChat: make(chan struct{}, 1), Store: st, handlers: map[string]Handler{}, clients: map[int64]*Client{}, unknown: map[string]int{},
 		lives: map[wire.UUID]*live{}, sent: map[wire.UUID]bool{},
 		watches: map[string]*folderWatch{}, interests: map[string][]interest{}, shells: map[shellKey]*shell{},
-		SettingsDir: filepath.Join(st.Loc.Root, "settings"), HostKey: controllink.HostKeyFile{Root: st.Loc.Root},
-		PersonKey: controllink.PersonKeyFile{Root: st.Loc.Root}}
+		SettingsDir: filepath.Join(st.Loc.Root, "settings"), HostKey: controllink.HostKeyFile{Root: st.Loc.Root}}
 	d.applySetup(opts.setup)
 	d.setupWake = make(chan struct{}, 1)
 	d.removedConnectors = d.openRemovedConnectors()
@@ -346,7 +333,6 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.opened = d.openReviewMarks("review-opened.json")
 	d.lockSeen = d.openLockSeen()
 	d.runsFile = d.openWorkflowRuns()
-	d.storeSizes = d.openStoreSizes()
 	d.opts.Store(&opts)
 	d.jobCancel = cancel
 	st.OnGap = d.tellEntry
@@ -430,16 +416,12 @@ func (d *Daemon) applySetup(s Setup) {
 	if s.HostKey != nil {
 		d.HostKey = s.HostKey
 	}
-	if s.PersonKey != nil {
-		d.PersonKey = s.PersonKey
-	}
 	if s.SettingsDir != "" {
 		d.SettingsDir = s.SettingsDir
 	}
 	if s.PersonalHome != "" {
 		d.PersonalHome = s.PersonalHome
 	}
-	d.deferFirstMove = s.DeferFirstMove
 }
 
 func (d *Daemon) addClient(c *Client) {

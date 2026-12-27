@@ -34,9 +34,9 @@ struct ChannelsPane: View {
             if !waiting.isEmpty {
                 Section("Waiting") {
                     ForEach(waiting) { request in
-                        ChannelLinkCard(request: request, people: people.linkPeople,
+                        ChannelLinkCard(request: request,
                                         isAnswering: people.answering.contains(request.request),
-                                        answer: { approve, to in Task { await answer(request, approve: approve, to: to) } })
+                                        answer: { approve in Task { await answer(request, approve: approve) } })
                     }
                 }
                 .paperListRow()
@@ -101,8 +101,8 @@ struct ChannelsPane: View {
         return true
     }
 
-    private func answer(_ request: DaemonAPI.ChannelLinkRequest, approve: Bool, to: String?) async {
-        problem = await people.answerLink(request, approve: approve, to: to, on: control)
+    private func answer(_ request: DaemonAPI.ChannelLinkRequest, approve: Bool) async {
+        problem = await people.answerLink(request, approve: approve, on: control)
         await load()
     }
 

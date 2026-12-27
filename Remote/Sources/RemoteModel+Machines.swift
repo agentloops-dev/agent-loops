@@ -415,20 +415,6 @@ extension RemoteModel {
                     // A notice this device missed, read again while connected (#6625).
                     let lockWatch = Task { [lock = self?.lock] in await lock?.watch(control) }
                     defer { lockWatch.cancel() }
-                    // This device's own store sizes, for Reports ▸ Store sizes (#7204): its caches and shared
-                    // inbox, then its small stores in defaults and its files (#8377).
-                    let caches: [(id: String, cache: (any CacheStore)?)] = [
-                        ("client.local-copy", self?.localCopy?.copy), ("client.work-cache", self?.workCacheStore),
-                    ]
-                    let small = Self.smallStores(), files = Self.storeFiles()
-                    let sizesWatch = Task {
-                        await ClientStoreReport.keepSending(on: control) {
-                            await ClientStoreReport.measure(caches: caches) + [ClientStoreReport.sharedInbox()].compactMap { $0 }
-                                + ClientStoreReport.measure(defaults: WindowDefaults.store, stores: small)
-                                + files.map { ClientStoreReport.files($0.id, at: $0.urls) }
-                        }
-                    }
-                    defer { sizesWatch.cancel() }
                     await self?.syncOtherHosts(control, link: link)
                     await self?.loadMachineProviders()
                     await self?.loadKept(control)
@@ -789,18 +775,8 @@ extension RemoteModel {
            let settings = try? notification.params?.decode(ClientPermissionSettings.self) {
             self.clientPermissions = settings
         }
-        if notification.method == DaemonAPI.Notification.daemonPolicyStateChanged,
-           let state = try? notification.params?.decode(DaemonAPI.PolicyState.self) {
-            self.policyState = state
-            // The marks on the lists change with the policy: read them again (#998).
-            Task {
-                await self.refreshRuntimes()
-                await self.refreshSandboxSettings()
-                await self.refreshCostState()
-            }
-        }
-        if notification.method == DaemonAPI.Notification.policyEffectiveChanged {
-            self.policyRevision += 1
+        if notification.method == DaemonAPI.Notification.agentSettingsChanged {
+            self.agentSettingsRevision += 1
         }
         if notification.method == DaemonAPI.Notification.runtimeChanged, self.parts.changed(.runtimes) {
             self.reloadRuntimes()
@@ -872,23 +848,5 @@ extension RemoteModel {
         mac.id = .mac
         mac.name = machineName(.mac)
         return mac
-    }
-}
-
-extension RemoteModel {
-    /// This device's small stores in its defaults, each by the keys it owns (#8377).
-    static func smallStores() -> [ClientStoreReport.DefaultsStore] {
-        ClientStoreReport.sharedDefaultsStores(newSessionFolders: [newSessionFolderDefault],
-                                               newSessionProjects: newSessionProjectFoldersDefault) + [
-            .keys("client.start-runtime", [keptStartRuntime]),
-            .keys("client.live-activity-turns", [TurnActivities.turnsKey], records: .items),
-        ]
-    }
-
-    /// This device's stores kept as files (#8377): its log, the widget's snapshot, and its pairing with the control plane.
-    static func storeFiles() -> [(id: String, urls: [URL])] {
-        [("client.remote-log", [deviceLog.url, deviceLog.previous]),
-         ("client.attention-snapshot", [AttentionSnapshotStore.url()].compactMap { $0 }),
-         ("client.control-membership", [RemoteControl.membershipFile])]
     }
 }

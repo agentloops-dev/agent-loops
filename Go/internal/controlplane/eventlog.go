@@ -68,8 +68,7 @@ type eventLogEntry struct {
 }
 
 // eventLogMethod is events/log (#10379): a page of the events the caller may see, newest
-// first. It reads the project event log, for the projects the caller owns (an admin: every
-// project), and the old bus log's envelopes that the 90-day sweep has not aged out yet, each
+// first. It reads the project event log, for every project, and the old bus log's envelopes that the 90-day sweep has not aged out yet, each
 // marked `older`.
 func (m *Methods) eventLogMethod(ctx context.Context, params json.RawMessage, from Caller) (any, error) {
 	q, err := require[wire.EventLogQuery](params, "EventLogQuery")
@@ -77,10 +76,10 @@ func (m *Methods) eventLogMethod(ctx context.Context, params json.RawMessage, fr
 		return nil, err
 	}
 	person := m.callerPerson(from)
-	return m.s.eventLog(ctx, person, m.s.isAdmin(person), q)
+	return m.s.eventLog(ctx, person, q)
 }
 
-func (s *Service) eventLog(ctx context.Context, person string, admin bool, q wire.EventLogQuery) (wire.EventLogPage, error) {
+func (s *Service) eventLog(ctx context.Context, person string, q wire.EventLogQuery) (wire.EventLogPage, error) {
 	limit := eventLogPage
 	if q.Limit != nil {
 		limit = max(1, min(int(*q.Limit), eventLogPageMost))
@@ -97,7 +96,7 @@ func (s *Service) eventLog(ctx context.Context, person string, admin bool, q wir
 		return wire.EventLogPage{}, fail(storeUnavailable, "The event log could not be read: %v", err)
 	}
 	// Each log gives its newest events below the cursor, and the place it has read down to.
-	read, scanned, err := s.readProjectEventLog(ctx, person, admin, &cursor, limit, match)
+	read, scanned, err := s.readProjectEventLog(ctx, &cursor, limit, match)
 	if err != nil {
 		return unavailable(err)
 	}
@@ -162,7 +161,7 @@ func (s *Service) eventLog(ctx context.Context, person string, admin bool, q wir
 // readProjectEventLog reads, from each partition, the newest events below the cursor that
 // the caller may see and that pass the filter, at most limit from each. It answers the
 // events, and for each partition the bound it has read down to: 0 for the partition's start.
-func (s *Service) readProjectEventLog(ctx context.Context, person string, admin bool, cursor *eventLogCursor, limit int, match eventMatch) ([]eventLogEntry, [projectEventPartitions]int64, error) {
+func (s *Service) readProjectEventLog(ctx context.Context, cursor *eventLogCursor, limit int, match eventMatch) ([]eventLogEntry, [projectEventPartitions]int64, error) {
 	var scanned [projectEventPartitions]int64
 	if !s.cfg.ProjectEvents {
 		return nil, scanned, nil
@@ -170,7 +169,7 @@ func (s *Service) readProjectEventLog(ctx context.Context, person string, admin 
 	visible := map[string]bool{}
 	projects := s.records.Projects()
 	for i := range projects {
-		if p := &projects[i]; !p.IsRemoved() && (admin || p.Owner == person) {
+		if p := &projects[i]; !p.IsRemoved() {
 			visible[p.ID] = true
 		}
 	}

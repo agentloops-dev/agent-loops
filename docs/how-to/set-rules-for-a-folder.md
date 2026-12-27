@@ -1,52 +1,41 @@
 ---
 diataxis: how-to
 devices: [mac]
-description: Make the policy tighter for the agents in one folder with Project Settings ▸ Policy, commit the rules with the folder's code, and answer a change that makes them looser.
+description: Give the agents in one folder their own commit trailers, connector tools and helper total, commit them with the folder's code, and answer a change made outside the app.
 ---
 
 # Set rules for a folder
 
-A folder can have its own layer of the policy (#2957). Its rules apply to every agent that
-works in the folder, and they can only make your rules tighter. The rules are kept in the
-file `.agents/policy.json` in the folder. Commit the file, and each person who opens the
-folder gets the same rules. See [Policy layers](../explanation/policy-layers.md) for how
-the layers work together.
+A folder can have its own agent settings (#10659): `commitTrailers`, `connectorTools` and
+`helpers.mostNotArchived`. They apply to every agent that works in the folder. The folder's
+value comes before yours, and yours comes before the default. The settings are kept in the
+file `.agents/folder.json` in the folder. Commit the file, and each person who opens the
+folder gets the same settings. See [Agent settings](../reference/policy.md) for each key.
 
-## Set a rule
+## Set a value
 
 On the Mac:
 
-1. Open the folder, then choose **Project Settings…** (⌥⌘,) and **Policy** in the rail.
-2. Each row says **Same as yours** and your value, until the folder sets it.
-3. Choose a value. The menu dims each value that is looser than yours, with the reason.
-4. Commit `.agents/policy.json` with the folder's code.
+1. Open the folder, then choose **Project Settings…** (⌥⌘,).
+2. For commit trailers and the helper total, open **Agent Settings** in the rail. For a
+   connector's tools, open **Connectors** and the connector's **Tools** list.
+3. Choose a value. A row the folder does not set shows your value.
+4. Commit `.agents/folder.json` with the folder's code.
 
-On the web page:
-
-1. Open **Settings ▸ Agents ▸ Policy**.
-2. Choose the line that says how many folders have their own rules, then choose the folder.
-3. Set the rules as on the Mac. Choose **Back** to go back to your own rules.
-
-To remove a rule from the folder, choose **Same as yours**.
-
-A value in the file that is looser than yours stays in the file, and the row says
-**Capped by yours**. Your value applies until you loosen yours.
+To remove a value from the folder, set it back to your value, or remove the key from the file.
 
 ## Answer a change made outside the app
 
-A change to `.agents/policy.json` that only makes the rules tighter applies at once, for
-example from a pull. A change that makes a rule looser waits for your OK. Until then, the
-rules that you approved last apply. The card names each rule that the change makes looser,
-from the old value to the new value:
+`.agents/folder.json` is a guarded file. A change made outside the app, for example from a
+pull, waits for your OK. Until then, the settings that you approved last apply:
 
 - **Allow** applies the change.
-- **Keep `<old value>`** puts the file back as you approved it last.
+- **Keep** puts the file back as you approved it last.
 - **Show Change** shows the whole change.
 
-A file that is not a valid policy also waits, with the reason.
+While a change waits, the app does not write the file.
 
-## When a rule stops an agent
+## When a setting stops a tool
 
-When a rule holds what you sent, the chat shows a
-**Stopped by a policy** card. It names the rule, the layer that decides and its value. For a
-folder's rule, **Change in Project Settings ▸ Policy** opens the folder's layer.
+When a connector's tool is **Off**, the agent cannot use it. The chat says that the tool is
+Off and where to change it: Connectors in Settings for yours, or the folder's Connectors.

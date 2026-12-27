@@ -41,9 +41,6 @@ func gitHubPlatformConnection(hook string) string { return "github:" + strings.T
 // registerGitHubPlatformInstallation accepts verified identifiers from an
 // organisation administrator's machine. The API key and PEM stay on that machine.
 func (s *Service) registerGitHubPlatformInstallation(ctx context.Context, admin, hook string, installation *gitHubPlatformInstallation, secret string) error {
-	if !s.isAdmin(admin) || s.suspended(admin) {
-		return fail(notPermitted, "Only an organisation admin can register a GitHub App.")
-	}
 	if !records.IsUUID(hook) || installation.App <= 0 || installation.Installation <= 0 ||
 		installation.Owner <= 0 || len(installation.Repositories) == 0 ||
 		len(installation.Repositories) > gitHubPlatformRepositoriesMost || secret == "" || len(secret) > 1024 {
@@ -154,9 +151,8 @@ func (installation *gitHubPlatformInstallation) includes(repository int64) bool 
 }
 
 func (s *Service) prepareGitHubPlatform(host string) (wire.GitHubPlatformSetup, error) {
-	admin := s.ownerOf(host)
-	if s.records.Host(host) == nil || !s.isAdmin(admin) || s.suspended(admin) {
-		return wire.GitHubPlatformSetup{}, fail(notPermitted, "Only an organisation admin can register a GitHub App.")
+	if s.records.Host(host) == nil {
+		return wire.GitHubPlatformSetup{}, fail(notPermitted, "Register a GitHub App from one of your machines.")
 	}
 	if !s.cfg.ProjectEvents || s.cfg.SecretKeeper == "" || !strings.HasPrefix(s.origin, "https://") {
 		return wire.GitHubPlatformSetup{}, fail(storeUnavailable, "Set up the project event transport, secret keeper and HTTPS before connecting GitHub.")
@@ -172,8 +168,8 @@ func (s *Service) registerGitHubPlatform(ctx context.Context, host string, reque
 	if err != nil {
 		return response, err
 	}
-	if s.records.Host(host) == nil || !s.isAdmin(admin) || s.suspended(admin) || project == nil || project.Owner != admin {
-		return response, fail(notPermitted, "Register the installation from the project's organisation admin.")
+	if s.records.Host(host) == nil || project == nil || project.IsRemoved() {
+		return response, fail(notPermitted, "Register the installation for a project that is there, from one of your machines.")
 	}
 	installation := gitHubPlatformInstallation{
 		Executor: host, App: request.App, Installation: request.Installation, Owner: request.Owner, Repositories: request.Repositories,

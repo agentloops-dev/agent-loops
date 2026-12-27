@@ -13,14 +13,13 @@ import (
 )
 
 // Reports (#1811): each machine's hours and days, kept as it sends them, added up by
-// person, machine, folder and runtime. An admin sees every person; a member their own.
+// person, machine, folder and runtime.
 func TestReportsAddUpWhatMachinesSend(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	owner := p.host("OWNERS-MAC")
 	_, admin := p.client("Owner's window")
-	bea := p.invite(admin, "Bea", wire.UserRoleMember)
-	beas := p.machine(bea, "BEAS-MAC")
+	beas := p.host("BEAS-MAC")
 
 	now := time.Now().UTC()
 	hour, day := now.Format(usageHourLayout), now.Format(usageDayLayout)
@@ -48,7 +47,7 @@ func TestReportsAddUpWhatMachinesSend(t *testing.T) {
 
 	var day1 wire.UsageReport
 	must(t, json.Unmarshal(call(t, admin, "", "reports/usage", wire.ReportQuery{Range: wire.ReportRangeDay}), &day1))
-	if !day1.Admin || len(day1.Rows) != 3 {
+	if len(day1.Rows) != 3 {
 		t.Fatalf("%+v", day1)
 	}
 	var total float64
@@ -60,7 +59,7 @@ func TestReportsAddUpWhatMachinesSend(t *testing.T) {
 			t.Fatalf("%+v", r)
 		}
 	}
-	if total != 5.5 || !people["Bea"] || !people["Local owner"] {
+	if total != 5.5 || len(people) != 1 || !people["Local owner"] {
 		t.Fatalf("%v %v", total, people)
 	}
 
@@ -71,9 +70,15 @@ func TestReportsAddUpWhatMachinesSend(t *testing.T) {
 	}
 
 	var month wire.UsageReport
-	must(t, json.Unmarshal(call(t, bea.window, "", "reports/usage", wire.ReportQuery{Range: wire.ReportRangeMonth}), &month))
-	if month.Admin || len(month.Rows) != 1 || month.Rows[0].At != day || month.Rows[0].Person != bea.id || month.Rows[0].InputTokens != 300 ||
-		month.Spend == nil || month.Spend.ByFeature[0].Cost["USD"] != 3 {
+	must(t, json.Unmarshal(call(t, admin, "", "reports/usage", wire.ReportQuery{Range: wire.ReportRangeMonth}), &month))
+	var tokens int64
+	for _, r := range month.Rows {
+		tokens += r.InputTokens
+		if r.At != day {
+			t.Fatalf("%+v", r)
+		}
+	}
+	if len(month.Rows) != 3 || tokens != 550 || month.Spend == nil {
 		t.Fatalf("%+v", month)
 	}
 

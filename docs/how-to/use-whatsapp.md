@@ -74,7 +74,7 @@ server cannot listen on the same address, and says so.
 Each event names who sent it: their number and the name on their WhatsApp profile. The
 machine raises the event only when that person linked their number to themselves. WhatsApp
 gives no email address, so the first message from a number that is not linked asks the
-admins, who send the request on to the person. See [Channels](../reference/channels.md).
+control plane's person to link it. See [Channels](../reference/channels.md).
 
 ## Before you start
 

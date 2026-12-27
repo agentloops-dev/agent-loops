@@ -8,10 +8,8 @@ import (
 	"testing"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/locks"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/usersettings"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -50,108 +48,84 @@ func giveEmail(t *testing.T, p *plane, user, email string) {
 }
 
 // US7 AS1 (#1762, FR-037): a message from an identity that is not linked starts nothing,
-// and asks its person, who alone approves it. From then on the identity is that person.
+// and asks its person, who approves it. From then on the identity is that person.
 func TestAChannelIdentityActsOnlyOnceItsPersonApproves(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	_, owner := p.client("Alex's Mac")
-	sam := p.invite(owner, "Sam", wire.UserRoleMember)
-	kim := p.invite(owner, "Kim", wire.UserRoleMember)
-	giveEmail(t, p, sam.id, "sam@example.com")
-	bot := p.machine(sam, "Sam's box")
+	_, window := p.client("Alex's Mac")
+	alex := p.me(window)
+	giveEmail(t, p, alex.id, "alex@example.com")
+	bot := p.machine(alex, "Alex's box")
 
-	slack := wire.ChannelSender{Channel: "Slack", Identity: "T1/U42", Name: new("@sam"), Email: new("Sam@Example.com")}
+	slack := wire.ChannelSender{Channel: "Slack", Identity: "T1/U42", Name: new("@alex"), Email: new("Alex@Example.com")}
 	if got := checkLink(t, p, bot.member.Host, slack); got.User != nil || got.Refused != nil {
 		t.Fatalf("not linked yet, but %+v", got)
 	}
-	note := waitNote(t, sam.window, "control/linkRequested")
+	note := waitNote(t, window, "control/linkRequested")
 	var asked wire.ChannelLinkRequest
 	must(t, json.Unmarshal(note.Params, &asked))
-	if asked.Channel != "slack" || asked.Identity != "T1/U42" || deref(asked.For) != sam.id {
+	if asked.Channel != "slack" || asked.Identity != "T1/U42" || deref(asked.For) != alex.id {
 		t.Fatalf("%+v", asked)
 	}
 	// A second message asks no second time.
 	checkLink(t, p, bot.member.Host, slack)
-	if got := linkRequests(t, sam.window); len(got) != 1 {
+	if got := linkRequests(t, window); len(got) != 1 {
 		t.Fatalf("%+v", got)
-	}
-	// Nobody else decides it: not Kim, not an admin.
-	if got := linkRequests(t, kim.window); len(got) != 0 {
-		t.Fatalf("Kim sees %+v", got)
-	}
-	if got := linkRequests(t, owner); len(got) != 0 {
-		t.Fatalf("the admin sees %+v", got)
-	}
-	for _, s := range []*controllink.Session{kim.window, owner} {
-		if e := callError(t, s, "", "links/approve", wire.ChannelLinkDecide{Request: asked.Request}); !strings.Contains(e, "no such request") {
-			t.Fatal(e)
-		}
 	}
 	if got := checkLink(t, p, bot.member.Host, slack); got.User != nil {
 		t.Fatalf("%+v", got)
 	}
 
-	call(t, sam.window, "", "links/approve", wire.ChannelLinkDecide{Request: asked.Request})
-	if got := checkLink(t, p, bot.member.Host, slack); deref(got.User) != sam.id || deref(got.UserName) != "Sam" {
+	call(t, window, "", "links/approve", wire.ChannelLinkDecide{Request: asked.Request})
+	if got := checkLink(t, p, bot.member.Host, slack); deref(got.User) != alex.id {
 		t.Fatalf("%+v", got)
 	}
-	if e := callError(t, sam.window, "", "links/approve", wire.ChannelLinkDecide{Request: asked.Request}); !strings.Contains(e, "ended") {
+	if e := callError(t, window, "", "links/approve", wire.ChannelLinkDecide{Request: asked.Request}); !strings.Contains(e, "ended") {
 		t.Fatal(e)
 	}
-	if got := channelLinks(t, sam.window); len(got) != 1 || got[0].User != sam.id || got[0].ApprovedBy != sam.id {
+	if got := channelLinks(t, window); len(got) != 1 || got[0].User != alex.id || got[0].ApprovedBy != alex.id {
 		t.Fatalf("%+v", got)
-	}
-	if got := channelLinks(t, kim.window); len(got) != 0 {
-		t.Fatalf("Kim sees %+v", got)
-	}
-	if got := channelLinks(t, owner); len(got) != 1 {
-		t.Fatalf("the admin sees %+v", got)
 	}
 
-	// Kim cannot unlink Sam's; Sam can.
 	remove := wire.ChannelLinkRemove{Channel: "slack", Identity: "T1/U42"}
-	if e := callError(t, kim.window, "", "links/remove", remove); !strings.Contains(e, "no such link") {
-		t.Fatal(e)
-	}
-	call(t, sam.window, "", "links/remove", remove)
+	call(t, window, "", "links/remove", remove)
 	if got := checkLink(t, p, bot.member.Host, slack); got.User != nil {
 		t.Fatalf("unlinked, but %+v", got)
 	}
+	if e := callError(t, window, "", "links/remove", remove); !strings.Contains(e, "no such link") {
+		t.Fatal(e)
+	}
 }
 
-// A request for an identity no person's email names goes to the admins, who send it on;
-// only the person it goes to approves it. A denied identity asks no second time that day.
-func TestAnAdminSendsALinkRequestOnAndCannotApproveItForSomeoneElse(t *testing.T) {
+// A request for an identity no person's email names goes to the one person (#10657), and
+// approving it links it to them. A denied identity asks no second time that day.
+func TestALinkRequestThatNamesNobodyIsTheApprovers(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	_, owner := p.client("Alex's Mac")
-	sam := p.invite(owner, "Sam", wire.UserRoleMember)
-	host := p.machine(sam, "Sam's box").member.Host
+	_, window := p.client("Alex's Mac")
+	alex := p.me(window)
+	host := p.machine(alex, "Alex's box").member.Host
 
-	checkLink(t, p, host, wire.ChannelSender{Channel: "discord", Identity: "1234"})
-	asked := linkRequests(t, owner)
+	discord := wire.ChannelSender{Channel: "discord", Identity: "1234"}
+	checkLink(t, p, host, discord)
+	asked := linkRequests(t, window)
 	if len(asked) != 1 || asked[0].For != nil {
 		t.Fatalf("%+v", asked)
 	}
-	if got := linkRequests(t, sam.window); len(got) != 0 {
+	call(t, window, "", "links/approve", wire.ChannelLinkDecide{Request: asked[0].Request})
+	if got := checkLink(t, p, host, discord); deref(got.User) != alex.id {
 		t.Fatalf("%+v", got)
 	}
-	if e := callError(t, owner, "", "links/approve", wire.ChannelLinkDecide{Request: asked[0].Request}); !strings.Contains(e, "which person") {
-		t.Fatal(e)
+
+	other := wire.ChannelSender{Channel: "discord", Identity: "5678"}
+	checkLink(t, p, host, other)
+	asked = linkRequests(t, window)
+	if len(asked) != 1 {
+		t.Fatalf("%+v", asked)
 	}
-	call(t, owner, "", "links/approve", wire.ChannelLinkDecide{Request: asked[0].Request, For: &sam.id})
-	if got := checkLink(t, p, host, wire.ChannelSender{Channel: "discord", Identity: "1234"}); got.User != nil {
-		t.Fatalf("sent on is not linked: %+v", got)
-	}
-	if got := linkRequests(t, owner); len(got) != 0 {
-		t.Fatalf("still the admin's: %+v", got)
-	}
-	if got := linkRequests(t, sam.window); len(got) != 1 {
-		t.Fatalf("%+v", got)
-	}
-	call(t, sam.window, "", "links/deny", wire.ChannelLinkDecide{Request: asked[0].Request})
-	checkLink(t, p, host, wire.ChannelSender{Channel: "discord", Identity: "1234"})
-	if got := linkRequests(t, owner); len(got) != 0 {
+	call(t, window, "", "links/deny", wire.ChannelLinkDecide{Request: asked[0].Request})
+	checkLink(t, p, host, other)
+	if got := linkRequests(t, window); len(got) != 0 {
 		t.Fatalf("asked again: %+v", got)
 	}
 }
@@ -161,18 +135,18 @@ func TestAnEmailMustPassDKIMForItsAddress(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	_, owner := p.client("Alex's Mac")
-	sam := p.invite(owner, "Sam", wire.UserRoleMember)
+	sam := p.me(owner)
 	giveEmail(t, p, sam.id, "sam@example.com")
 	host := p.machine(sam, "Sam's box").member.Host
 
 	pass := &wire.ChannelDKIM{Result: "pass", Domain: new("example.com")}
 	email := wire.ChannelSender{Channel: "email", Identity: "Sam@Example.com", Dkim: pass}
 	checkLink(t, p, host, email)
-	asked := linkRequests(t, sam.window)
+	asked := linkRequests(t, owner)
 	if len(asked) != 1 || asked[0].Identity != "sam@example.com" {
 		t.Fatalf("%+v", asked)
 	}
-	call(t, sam.window, "", "links/approve", wire.ChannelLinkDecide{Request: asked[0].Request})
+	call(t, owner, "", "links/approve", wire.ChannelLinkDecide{Request: asked[0].Request})
 	if got := checkLink(t, p, host, email); deref(got.User) != sam.id {
 		t.Fatalf("%+v", got)
 	}
@@ -198,30 +172,6 @@ func TestAnEmailMustPassDKIMForItsAddress(t *testing.T) {
 	}
 	// Not an address at all.
 	if got := checkLink(t, p, host, wire.ChannelSender{Channel: "email", Identity: "Sam <sam@example.com>", Dkim: pass}); got.User != nil || got.Refused == nil {
-		t.Fatalf("%+v", got)
-	}
-}
-
-// A removed person's links go, and a bot is never linked.
-func TestARemovedPersonsLinksGo(t *testing.T) {
-	t.Parallel()
-	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	_, owner := p.client("Alex's Mac")
-	sam := p.invite(owner, "Sam", wire.UserRoleMember)
-	host := p.machine(sam, "Sam's box").member.Host
-	slack := wire.ChannelSender{Channel: "slack", Identity: "U1"}
-	checkLink(t, p, host, slack)
-	asked := linkRequests(t, owner)
-	if e := callError(t, owner, "", "links/approve", wire.ChannelLinkDecide{Request: asked[0].Request, For: new("nobody")}); !strings.Contains(e, "no such person") {
-		t.Fatal(e)
-	}
-	call(t, owner, "", "links/approve", wire.ChannelLinkDecide{Request: asked[0].Request, For: &sam.id})
-	call(t, sam.window, "", "links/approve", wire.ChannelLinkDecide{Request: asked[0].Request})
-	if got := checkLink(t, p, host, slack); deref(got.User) != sam.id {
-		t.Fatalf("%+v", got)
-	}
-	call(t, owner, "", "people/remove", wire.PersonRequest{User: sam.id})
-	if got := channelLinks(t, owner); len(got) != 0 {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -268,8 +218,7 @@ func TestABurstOfStrangersReadsTheRequestsOnce(t *testing.T) {
 	st := &requestReads{Store: store.NewMemory()}
 	p := startPlane(t, st, controllink.NewPrivateKey())
 	_, owner := p.client("Alex's Mac")
-	sam := p.invite(owner, "Sam", wire.UserRoleMember)
-	box := p.machine(sam, "Sam's box")
+	box := p.machine(p.me(owner), "Alex's box")
 	for n := range linksOpen {
 		checkLink(t, p, box.member.Host, wire.ChannelSender{Channel: "slack", Identity: "U-" + itoa(n)})
 	}
@@ -288,45 +237,5 @@ func TestABurstOfStrangersReadsTheRequestsOnce(t *testing.T) {
 	call(t, owner, "", "links/deny", wire.ChannelLinkDecide{Request: requests[0].Request})
 	if got := len(linkRequests(t, owner)); got != linksOpen-1 {
 		t.Fatalf("%d requests wait after one was denied", got)
-	}
-}
-
-// #2293: a removed person's settings, sealed secrets and saved report views go with them;
-// another person's stay.
-func TestARemovedPersonsRecordsGo(t *testing.T) {
-	t.Parallel()
-	st := store.NewMemory()
-	p := startPlane(t, st, controllink.NewPrivateKey())
-	_, owner := p.client("Alex's Mac")
-	sam := p.invite(owner, "Sam", wire.UserRoleMember)
-	ctx := context.Background()
-	keys := func(user string) []string {
-		return []string{usersettings.Prefix + user + "/settings.json", usersettings.Prefix + user + "/secrets/TOKEN.json",
-			reportViewsKey(user), clientStoreSizesKey(user), locks.Prefix + user + "/000000.json", locks.Prefix + user + "/000001.json"}
-	}
-	for _, user := range []string{sam.id, "someone-else"} {
-		for _, k := range keys(user) {
-			if _, err := st.Put(ctx, k, []byte("{}"), store.Always); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	call(t, owner, "", "people/remove", wire.PersonRequest{User: sam.id})
-	for _, k := range keys(sam.id) {
-		if o, _ := st.Get(ctx, k); o != nil {
-			t.Fatalf("%s stayed", k)
-		}
-	}
-	for _, k := range keys("someone-else") {
-		if o, _ := st.Get(ctx, k); o == nil {
-			t.Fatalf("%s went", k)
-		}
-	}
-	// Their record is a tombstone: the id and the sign-in it refuses, not their name (#3647).
-	o, _ := st.Get(ctx, records.PersonKey(sam.id))
-	var kept records.Person
-	if o == nil || json.Unmarshal(o.Data, &kept) != nil || !kept.IsRemoved() || kept.Name != "" || len(kept.SignIns) != 1 ||
-		kept.SignIns[0].Account == "" || kept.SignIns[0].Added != nil || strings.Contains(string(o.Data), "Sam") {
-		t.Fatalf("the removed person is kept as %s", o.Data)
 	}
 }

@@ -29,8 +29,6 @@ public enum SettingsReads {
         case clients
         /// `providers/list`.
         case providers
-        /// `groups/list`.
-        case groups
     }
 
     /// What a `control/*` notice reads again while Settings is open: only the part it names,
@@ -45,16 +43,14 @@ public enum SettingsReads {
         case Note.controlThisMacHostChanged, Note.controlTunnelChanged: return [.status, .hosts]
         case Note.controlClientChanged: return [.clients]
         case Note.controlProvidersChanged: return [.providers]
-        case Note.controlGroupsChanged: return [.groups]
-        // The person (admin or not), a move of the control plane.
-        case Note.controlPeopleChanged, Note.controlPolicyChanged,
-             Note.controlMoveChanged: return [.status]
-        // What the page does not show (#2055): approvals, links, sign-ins, caps, user settings,
+        // A move of the control plane.
+        case Note.controlMoveChanged: return [.status]
+        // What the page does not show (#2055): approvals, links, sign-ins, user settings,
         // kept work, projects, lineage and capacity.
         case Note.controlJoinRequested, Note.controlJoinDecided,
              Note.controlLinkRequested, Note.controlLinkDecided, Note.controlLinksChanged,
              Note.controlSignInRequested, Note.controlSignInDecided, Note.controlSignInWaiting,
-             Note.controlCapReached, Note.controlUserSettingsChanged, Note.controlSecretsLeft,
+             Note.controlUserSettingsChanged, Note.controlSecretsLeft,
              Note.controlKeptChanged, Note.controlKeptDelivered,
              Note.controlProjectsChanged, Note.controlLineageChanged,
              Note.controlCapacityChanged:

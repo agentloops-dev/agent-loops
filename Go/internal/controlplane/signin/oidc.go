@@ -118,9 +118,6 @@ type OIDC struct {
 	// Algs are what ID tokens may be signed with; none is RS256 alone (Google, Apple). An
 	// org provider takes RS256 and ES256 (research R1).
 	Algs []string
-	// Discovery, when set, is the issuer's discovery document (#1002), whose metadata
-	// names the key set that checks the tokens. Without it, JWKSURL does.
-	Discovery *Discovery
 
 	mu       sync.Mutex
 	verifier *oidc.IDTokenVerifier
@@ -188,10 +185,6 @@ func (o *OIDC) tokenVerifier() *oidc.IDTokenVerifier {
 		Now: func() time.Time { return o.now().Add(-Skew) },
 	}
 	ctx := oidc.ClientContext(context.Background(), o.keysClient(true))
-	if o.Discovery != nil && o.Discovery.config.JWKSURL != "" {
-		o.verifier = o.Discovery.config.NewProvider(ctx).Verifier(config)
-		return o.verifier
-	}
 	issuer := ""
 	if len(o.Issuers) > 0 {
 		issuer = o.Issuers[0]
@@ -200,16 +193,8 @@ func (o *OIDC) tokenVerifier() *oidc.IDTokenVerifier {
 	return o.verifier
 }
 
-// jwksURL is where the issuer's keys are: the discovery document's, or the one given.
-func (o *OIDC) jwksURL() string {
-	if o.JWKSURL != "" {
-		return o.JWKSURL
-	}
-	if o.Discovery != nil {
-		return o.Discovery.JWKSURI
-	}
-	return ""
-}
+// jwksURL is where the issuer's keys are.
+func (o *OIDC) jwksURL() string { return o.JWKSURL }
 
 // keysClient reads the JWKS. With cached, a read within a minute is answered from the
 // JWKS read last, as the keys kept are: a token whose signature is wrong makes the key

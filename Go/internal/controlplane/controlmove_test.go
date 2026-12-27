@@ -216,12 +216,6 @@ func TestControlMoveRefusesAMachineThatIsNotEligible(t *testing.T) {
 	if e := callError(t, r.window, "", wire.CallControlMove.Name, map[string]any{"machine": r.p.s.controlMachineID()}); !strings.Contains(e, "already runs") {
 		t.Fatal(e)
 	}
-	sam := r.p.invite(r.window, "Sam", wire.UserRoleMember)
-	for _, method := range []string{wire.CallControlMove.Name, wire.CallControlMovesList.Name} {
-		if e := callError(t, sam.window, "", method, map[string]any{"machine": r.box.member.Host}); !strings.Contains(e, "Only an admin") {
-			t.Fatal(method, e)
-		}
-	}
 }
 
 // failingPuts refuses to write the settings: a store copy that fails half way.

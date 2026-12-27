@@ -17,7 +17,6 @@ control/status
     "artifacts/1",
     "attention/1",
     "attention/2",
-    "audit.sinks/1",
     "auto-machine/1",
     "backups.store/1",
     "bots/1",
@@ -39,22 +38,16 @@ control/status
     "events.audit/1",
     "events.bus/1",
     "events.project/1",
-    "events.team/1",
     "folders.send-seed/1",
     "folders.signed-upload/1",
     "folders.to-machine/1",
     "forge.project/1",
-    "governance/1",
-    "groups/1",
     "handover/1",
     "host.lock/1",
     "host.lock/2",
     "host.lock/4",
-    "host.policy-layers/1",
-    "host.policy/1",
     "host.secret-release/1",
     "host.session-environments/1",
-    "host.suspend/1",
     "host.update/1",
     "host.user-settings/2",
     "hosts.join/1",
@@ -90,7 +83,6 @@ control/status
     "notices/1",
     "org-identity/1",
     "people/1",
-    "policy/1",
     "pools/1",
     "project.scope/1",
     "projects.boards/1",
@@ -132,8 +124,6 @@ control/status
     "sessions.project/1",
     "signin.ask/1",
     "signin/1",
-    "stores.client-sizes/1",
-    "stores.sizes/1",
     "user/1",
     "user/2",
     "user/3",
@@ -155,8 +145,13 @@ control/status
   "person": {
     "id": "<uuid>",
     "name": "Local owner",
-    "role": "admin",
-    "localOwner": true
+    "localOwner": true,
+    "signIns": [
+      {
+        "provider": "local",
+        "added": <date>
+      }
+    ]
   }
 }
 
@@ -328,7 +323,6 @@ control/status
     "artifacts/1",
     "attention/1",
     "attention/2",
-    "audit.sinks/1",
     "auto-machine/1",
     "backups.store/1",
     "bots/1",
@@ -350,22 +344,16 @@ control/status
     "events.audit/1",
     "events.bus/1",
     "events.project/1",
-    "events.team/1",
     "folders.send-seed/1",
     "folders.signed-upload/1",
     "folders.to-machine/1",
     "forge.project/1",
-    "governance/1",
-    "groups/1",
     "handover/1",
     "host.lock/1",
     "host.lock/2",
     "host.lock/4",
-    "host.policy-layers/1",
-    "host.policy/1",
     "host.secret-release/1",
     "host.session-environments/1",
-    "host.suspend/1",
     "host.update/1",
     "host.user-settings/2",
     "hosts.join/1",
@@ -401,7 +389,6 @@ control/status
     "notices/1",
     "org-identity/1",
     "people/1",
-    "policy/1",
     "pools/1",
     "project.scope/1",
     "projects.boards/1",
@@ -443,8 +430,6 @@ control/status
     "sessions.project/1",
     "signin.ask/1",
     "signin/1",
-    "stores.client-sizes/1",
-    "stores.sizes/1",
     "user/1",
     "user/2",
     "user/3",
@@ -466,8 +451,13 @@ control/status
   "person": {
     "id": "<uuid>",
     "name": "Local owner",
-    "role": "admin",
-    "localOwner": true
+    "localOwner": true,
+    "signIns": [
+      {
+        "provider": "local",
+        "added": <date>
+      }
+    ]
   }
 }
 

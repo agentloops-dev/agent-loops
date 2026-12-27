@@ -45,9 +45,8 @@ func TestABoardsAddressNamesItsForge(t *testing.T) {
 	}
 }
 
-// #3282: the owner or an admin sets a project's boards, all of them each time; a machine
-// hears them with its folders' projects; a member who is neither may not set them; a bad
-// address, a name missing, a board twice and too many are refused.
+// #3282: the person sets a project's boards, all of them each time; a machine hears them
+// with its folders' projects; a bad address, a name missing, a board twice and too many are refused.
 func TestAProjectsBoardsGoToItsMachines(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
@@ -64,7 +63,6 @@ func TestAProjectsBoardsGoToItsMachines(t *testing.T) {
 		mu.Unlock()
 	}
 	_, owner := p.client("Alex's Mac")
-	sam := p.invite(owner, "Sam", wire.UserRoleMember)
 	mac := p.host("MAC")
 
 	var made wire.Project
@@ -78,9 +76,6 @@ func TestAProjectsBoardsGoToItsMachines(t *testing.T) {
 		{Name: " Web ", URL: "https://github.com/orgs/acme/projects/7/views/1"},
 		{Name: "Platform", URL: "https://linear.app/acme/team/plat"},
 	}}
-	if e := callError(t, sam.window, "", "projects/setBoards", set); !strings.Contains(e, "owner or an admin") {
-		t.Fatal(e)
-	}
 	var got wire.Project
 	must(t, json.Unmarshal(call(t, owner, "", "projects/setBoards", set), &got))
 	if len(got.Boards) != 2 || got.Boards[0].Name != "Web" || got.Boards[0].URL != "https://github.com/orgs/acme/projects/7" ||

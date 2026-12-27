@@ -96,7 +96,7 @@ func (m *Methods) lineageReadMethod(ctx context.Context, method string, params j
 // scopeLineageGraph is the merged copy of the machines whose people the scope takes: of
 // those with a folder in project only, when the call names one (#8959).
 func (s *Service) scopeLineageGraph(ctx context.Context, scope *wire.ReportScope, user string, project *string) (*mergedLineage, error) {
-	_, keep, err := s.reportScope(ctx, scope, user, s.isAdmin(user))
+	_, keep, err := s.reportScope(ctx, scope, user)
 	if err != nil {
 		return nil, err
 	}
@@ -333,7 +333,7 @@ func (s *Service) lineageChanged(host string, sync wire.LineageSync) {
 	}
 }
 
-// tellLineageChanged tells the machine's person and the admins here, each once.
+// tellLineageChanged tells the machine's person here, once.
 func (s *Service) tellLineageChanged(change wire.LineageChanged) {
 	told := map[string]bool{}
 	tell := func(person string) {
@@ -343,14 +343,5 @@ func (s *Service) tellLineageChanged(change wire.LineageChanged) {
 		}
 	}
 	tell(s.ownerOf(change.Host))
-	people := s.records.People()
-	for i := range people {
-		p := &people[i]
-		if p.IsAdmin() && !p.IsRemoved() {
-			tell(p.ID)
-		}
-	}
-	if s.records.Person(s.localOwner()) == nil {
-		tell(s.localOwner())
-	}
+	tell(s.localOwner())
 }

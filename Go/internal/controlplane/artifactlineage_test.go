@@ -62,8 +62,4 @@ func TestArtifactLineagePinsSubjects(t *testing.T) {
 			t.Fatalf("new head has links to the old version: %+v", graph.Links)
 		}
 	}
-	member := p.invite(admin, "Bea", wire.UserRoleMember)
-	if graph := walk(member.window, built); len(graph.Links) != 0 {
-		t.Fatalf("member saw another project's lineage: %+v", graph.Links)
-	}
 }

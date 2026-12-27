@@ -72,7 +72,6 @@ Mac.
 | `default-accounts.json`, in the settings folder | key-value | The default account of each runtime | 100 of 1 KiB; one more, or a larger one, is refused. No age: a person's choice (#7245) | On write |
 | `ci-timings/<forge>/<path>/<day>.jsonl` | time series | CI runs, their jobs and steps | 90 days, 20,000 runs a repository; a pull request run's steps 14 days | On the sweep |
 | `repo-aliases.json` | key-value | Repository renames | 1,000 renames of 2 KiB each, for 90 days; the oldest goes first. The daily check learns again a rename that a folder or the lineage still names (#6716) | Hourly, and on write: age and count |
-| `store-sizes.json` | key-value | The last measurement of each declared store of this machine: its bytes and its count, never a path or what is stored (#6906) | 200 stores of 4 KiB, for 90 days; each measurement replaces the last | Hourly |
 
 ### Workflows, assessments, approvals and devices
 
@@ -113,10 +112,8 @@ Mac.
 | `allowances.json` | key-value | Each credential's allowance, as its runtime said it | 90 days after the last news, and each reading at 90 days; one that is out until a time still to come (90 days ahead at most) stays. 500 credentials of 64 KiB: the oldest goes first. Stays in the data folder: it is derived (#6747) | On write; on remove; and hourly |
 | `runtime-accounts.json` | key-value | Runtime accounts you added: the name and the sign-in folder | 100 accounts of 4 KiB: one more is refused, with a message. No age, on purpose: it is yours until you remove it. Stays in the data folder (Alex, 2026-11-24, #6748) | On write; on remove |
 | `control-clients.json` | key-value | A copy of the control plane's list of paired windows | 1,000 windows of 4 KiB each, 1 MiB in all: a new one over a limit is left out, so it is let in only until a restart. A window no longer listed always goes. Replaced by each new list (#7246) | On write |
-| `policy.json` | key-value | The organisation's signed policy | One, of 1 MiB: a larger one applies and is not kept, so no work starts after a restart until it is sent again. No age, on purpose: it is in force until a newer one comes. Stays in the data folder (Alex, 2026-11-24, #6751) | On write |
-| `policy-seen.json` | key-value | The highest policy version applied, and the control key before a rotation | One, of 4 KiB. The old key is trusted for 30 days. No age, on purpose: it refuses an older policy. Stays in the data folder (#6751) | On write |
 | `project-tools.json` | key-value | The tools of the projects of this machine's folders | 16 MiB: a larger list applies and is not kept. Replaced by each new list. Stays in the data folder (#6752) | On write |
-| `host-user.json` | key-value | Whose machine this is | One, of 256 KiB: a larger one is kept without the bots' names. Replaced by each new one. Stays in the data folder (#6753) | On write |
+| `host-user.json` | key-value | Whose machine this is | One, of 256 KiB. Replaced by each new one. Stays in the data folder (#6753) | On write |
 | `lock-pin.json` | key-value | The head of the machine lock that this machine trusts | One, of 4 KiB. No age, on purpose: only a lock that grows from it is taken. Stays in the data folder (#6754) | On write; `agentsd lock reset` removes it |
 | `lock-records.json` | key-value | The number last taken of each signed record, such as the approval of a set-up script, with its content's hash (#7167) | 2,000 counters, 1 MiB: one more is refused. No age, on purpose: it is state in force. Stays in the data folder, as `lock-pin.json` does | On write |
 | `machine-setup-approved.json` | key-value | On the machine that sends set-up scripts: the text of each script that a client of the lock approved last, the approvals of it in force, and the number last taken of each (#7167) | 2 scripts, 512 KiB: a larger one is refused. No age, on purpose: an approval in force. Stays in the data folder, as `lock-records.json` does | On write |
@@ -125,7 +122,6 @@ Mac.
 | `lock.json` | key-value | The machine lock that this machine took | 4,096 entries, each body 4 KiB: a lock over either is not taken. No age, on purpose: it is in force (#7246) | On write; `agentsd lock reset` removes it |
 | `lock-join-shown` | key-value | The six digits to compare when a machine asks to join the lock | One, of 8 bytes. It goes when the machine is in the lock | On write |
 | `user-settings-sync.json` | key-value | What the control plane's settings last wrote here: names, versions and files, never a secret's value | One, of 1 MiB: a larger one is refused, and the one before stays. Replaced by each delivery (#7246) | On write |
-| `suspended.json` | key-value | That your organisation turned your access off, by whom and when | One, of 4 KiB: a larger one is applied and not kept. It goes when the control plane turns your access on again (#7350) | On write |
 | `self-update.json` | key-value | Whether this machine updates itself, and the version it went back from | One, of 4 KiB: a larger one is refused. No age, on purpose: your choice (#7350) | On write |
 | `setup-reports.jsonl` | log | The steps of this machine's set-up | One run: a new run starts it again. 90 days after its last line, and 2 MiB: past 1 MiB what a running step says is not kept, only how a step ends. A step's text is cut at 2 KiB, and its problem at 4 KiB (#7247) | At install; on write; hourly |
 | `setup-reports.jsonl.sent` | key-value | How much of the set-up steps was sent to the control plane | One number, of 20 bytes (#7350) | On send |
@@ -168,7 +164,7 @@ Mac.
 | Store | Kind | What it keeps | How long, how large | Applied |
 | --- | --- | --- | --- | --- |
 | `~/.agents/settings/` | key-value | Settings that follow you (see [The `~/.agents` folder](../../reference/agents-folder.md)) | A fixed shape | — |
-| `~/.agents/settings/policy-yours.json`, `policy-yours-seen.json` | key-value | Your own rules, signed, and the highest revision kept here | One of 1 MiB, and one of 4 KiB: a larger one is refused, with a message, and your rules stay as they were. No age, on purpose: they are in force (#7246) | On write |
+| `~/.agents/settings/agent-settings.json` | key-value | Your agent settings: commit trailers, connector tools, notice limits and the helper total (#10659) | One of 64 KiB: a larger one is refused, with a message, and your settings stay as they were. No age, on purpose: they are in force | On write |
 | `~/.agents/mcp.json` | key-value | Your connectors | 1 MiB: a change that makes it larger is refused, with a message. No age, on purpose: yours until you remove it (#7246) | On write |
 | `~/.agents/AGENTS.md`, `skills/`, from your settings | key-value | Your instructions and skills as the control plane sent them | 1,000 files of 1 MiB each: more, or a larger one, is refused whole and nothing is written. No age, on purpose: your configuration (#7246) | On delivery |
 | `~/.agents/env` | key-value | Your environment variables | 64 KB: a larger one is refused. No age, on purpose: your configuration | On delivery |
@@ -200,7 +196,7 @@ These are in `<folder>/.agents/`.
 | `reviews/runtimes/` | document | Runtime assessment reports | 1 MiB a report (a longer one is cut), 90 days, and the newest 50 on the machine, in all its folders; the oldest goes first. A report that git tracks is the repository's, and is never changed or deleted. A file with another name is yours (#6712). | Hourly, and when an assessment starts or is scored |
 | `workflows/assess-<id>.md` | document | A runtime assessment's throwaway workflow | **None**; the assessing agent removes it | Never |
 | `pins.json` | key-value | Pinned pages, views, sessions and workflows, and hidden views | 10 pages and views, 10 sessions and 10 workflows, 4 KiB a pin; 50 hidden views, 1 KiB each; 128 KiB in all; a write past that is refused. No age, on purpose: they are your choices, committed with the folder. Each stays until you remove it, or its session or workflow is archived (#6725). | On write; on archive |
-| `folder.json`, `policy.json`, `mcp.json`, `personas/`, `skills/`, `workflows/` and the like | document | The folder's configuration, meant to be committed | Small | — |
+| `folder.json`, `mcp.json`, `personas/`, `skills/`, `workflows/` and the like | document | The folder's configuration, meant to be committed | Small | — |
 
 ## Outside our folders
 
@@ -231,23 +227,21 @@ copy of each machine's lineage links and its sessions' changes of state (refs, s
 times only: no titles or text; #4275).
 
 One sweep runs every hour. It removes old audit days, codes, tombstones, records with no
-owner, usage, workflow runs and lineage, join, lock-join, sign-in and link requests, and
-policy, governance and remove requests (#3649), old policy versions and SCIM and read
+owner, usage, workflow runs and lineage, join, lock-join, sign-in and link requests, and read
 tokens that stopped working (#6765 to #6767), and once a day the backups of removed
 servers. It also forgets clients whose key expired (#6757), and machines with no workspace whose key expired (#6758), deletes old
 machine set-ups, updates and failed makes, and those of machines and providers that are gone
-(#6968, #6969, #6971), and removes
-the approvals of people and groups that are gone, and probes and move marks left by a
+(#6968, #6969, #6971), and removes probes and move marks left by a
 copy that stopped (#3748).
 
-The control plane's configuration (its settings, sign-in settings, policy, audit sinks,
-report views, and a person's settings and secrets) stays in the
+The control plane's configuration (its settings, sign-in settings, report views, and a
+person's settings and secrets) stays in the
 control plane's own store (Alex, 2026-11-24), and has no age: it stays until it is changed or
 removed. A write over a limit is refused with a message, and nothing is evicted. A record
 that is over its largest already is kept, and can be changed to one no larger (#6771 to
 #6781).
 
-A removed client, machine, group, project, route or machine provider leaves a **tombstone** for 7 days, so
+A removed client, machine, project, route or machine provider leaves a **tombstone** for 7 days, so
 the other copies of the control plane learn that it went. A removed person's stays longer (below).
 
 The control plane stores one signed copy of `setup.sh` for new machines per person
@@ -264,9 +258,8 @@ script again. The target checks the signed approval before it runs the script.
 | --- | --- | --- | --- | --- |
 | Clients | document | Name, kind, public key, when last seen, push tokens (APNs, and up to 16 Live Activity tokens of 12 hours each) | Until forgotten, then a tombstone for 7 days. A key lives 90 days at most from when it was paired or last renewed in use; a client whose key expired is forgotten (#6757), unless it is connected. 16 KiB a record and 1 MiB in all (hosted: 5 or 50 clients too): a new client, a longer name or a push token over that is refused; a renewal of a client in use never is. Tombstones keep no push tokens, and may come to 1 MiB more | Hourly; sizes on each write |
 | Machines | document | Name, key, platform, version, owner, workspace | The git lends of #1122 (`gitFrom`: the machine whose git access it used, by git server) are not kept: the control plane's first start after #7286 deletes them from each record, and writes no other change. Until removed, then a tombstone for 7 days that keeps no labels, links or capabilities. A key lives 90 days at most from when it was joined or last renewed in use; a machine whose key expired is removed (#6758), unless it is connected, or linked to a provider's workspace, which its person could still start or delete: that one stays until a person removes it. 32 KiB a record and 1 MiB in all (hosted: 2 or 20 machines too): a new machine, a label or a lend over that is refused; a hello of a joined machine is refused only over 32 KiB a record, and a renewal never is. Tombstones may come to 1 MiB more | Hourly; sizes on each write |
-| People | document | Name, role, sign-ins (email, login), SCIM data, old names for 90 days | A removed person goes after 14 days. One with a sign-in goes after 90 days; until then only a tombstone is kept: the ID, kind, role and each sign-in's provider and account (#3647, #6756). The local owner's tombstone, one record, stays while they are the control plane's owner, so that a removed owner is not an admin again. 16 KiB a record and 1 MiB in all, which is 1,000 people or more: a new person, a longer name, one more sign-in or a larger SCIM user over that is refused, and nobody is removed to make room. The first sign-in of a person SCIM made, a role, a suspension and a removal never are. Removed people may come to 1 MiB more (#7019) | Hourly; sizes on write |
-| Join cutoffs | document | A provider's ID and a time: when a removed person's tombstone with a sign-in of that provider first aged out. From then on, an account of it that nobody has needs an invite, so the old sign-in stays refused (#6756) | 1 KiB a record; Google and 5 org providers. Until the provider is removed | On write, and when the provider is removed |
-| Groups, projects | document | Name and members; name, owner, slots and boards | 1,000 groups of 256 KiB; 500 projects a person of 64 KiB: a larger one, or one past the count, is refused (#7248) | Tombstone, hourly |
+| People | document | The one person (#10657): name, sign-ins (email, login), forge logins | Kept while it is the control plane's person. A second person that an older build kept is refused, and goes 14 days after it is removed. 16 KiB a record: a longer name, or one more sign-in over that, is refused | Hourly; sizes on write |
+| Projects | document | Name, owner, slots and boards | 500 projects a person of 64 KiB: a larger one, or one past the count, is refused (#7248) | Tombstone, hourly |
 | Projects' folders | document | Each machine's joined folders | 1,000 | Hourly |
 | Machine locks | document | Each person's lock chain | 4,096 entries a person, of at most 8 KiB each; more is refused. A lock is current state, so it has no age. Deleted when the person is removed (#3647) | On **Reset** and on remove |
 | A person's settings and secrets | key-value; secret | Settings that follow a person; secrets, sealed | 256 KiB of settings, 200 secrets of 16 KiB, each sealed to 200 machines and apps at most: 256 KiB a part (16 KiB for the small ones), 5 MiB of settings as kept and 5 MiB a sealed secret; 100 offers from agents; more is refused. A secret names the newest 200 removed machines it was on. They follow the person to each machine, so they are not in one machine's `~/.agents`, and they are the person's own data, so they have no age. A removed secret's tombstone (its name, version and time) goes after 90 days; at 200 tombstones a new name is refused (#6780) | Limits on write; tombstones hourly; all of it when the person is removed |
@@ -281,13 +274,10 @@ script again. The target checks the signed approval before it runs the script.
 
 | Records | Kind | What they keep | How long, how large | Applied |
 | --- | --- | --- | --- | --- |
-| Codes | document | A code's purpose, owner and expiry, and an invite's name and role; never its secret | Deleted 24 hours after it expires. 1,000 codes; a new one over that is refused (#3748). 16 KiB a code and 4 KiB for who spent it, refused before the code is spent (#7249). | Hourly |
+| Codes | document | A code's purpose, owner and expiry; never its secret. An invite from an older build pairs nobody (#10657) | Deleted 24 hours after it expires. 1,000 codes; a new one over that is refused (#3748). 16 KiB a code and 4 KiB for who spent it, refused before the code is spent (#7249). | Hourly |
 | Join, lock-join and sign-in requests | document | The asking key and its address | 10 minutes; 50, 200 and 50 open. A join request is 4 KiB at most, with 1,000 kept, ended ones too: a larger one is refused, and the oldest ended one goes (#7251). Lock-join and sign-in requests: 8 KiB each, with names cut, and 1,000 kept: the oldest ended ones over that go. An answer is never refused (#7249) | On write, on read and hourly, 1 hour after expiry |
 | Link requests | document | A channel link that waits | 24 hours; 50 open; 8 KiB each, and 1,000 kept: a new one over that is not made, and none is evicted (#7249) | On read and hourly, 24 hours after expiry |
-| Sign-in state | secret | PKCE state and sealed refresh tokens while a sign-in runs | 10 and 2 minutes; 1,000 sign-ins started, each with at most one ticket (#3748). 16 KiB a started sign-in and 64 KiB a ticket; more is refused, and nobody is signed out (#7249) | Hourly, 1 hour after expiry |
-| Sign-in settings | key-value; secret | Org OIDC providers, domain claims, one sealed refresh token a person and provider | The sign-in settings are one record of 16 KiB (50 domains, 50 organisations). 5 org providers of 16 KiB, and 20 domain claims of 4 KiB; more is refused. The daily check of a claim is never refused. A removed provider's tombstone keeps its ID from a new provider: it goes after 90 days, or when no person and no SCIM token or name has the ID, whichever is later; at 95 tombstones a new provider is refused (#6773, #6774, #6775). A refresh token over 16 KiB is not kept at a sign-in, which still works: its person is then checked at sign-in only. A renewed one is always kept, because the old one is spent; its answer is at most 1 MiB. It goes with the person, the sign-in or the provider. A SCIM name is 1 KiB, one a person; a removed person's goes hourly (#7249) | On write; tombstones hourly; a claim also with its provider |
-| SCIM tokens | secret | Token hashes, address of last use | 2 live of 20 a provider; a new one over 8 KiB is refused. A live token has no age: until it is revoked or ends. A revoked or ended one goes 90 days after that; a removed provider's go with it (#6766) | On write; hourly |
-| Governance and remove requests | document | Asks for a catalogue item, or removal of a person | 1,000; a decided one 30 days; a governance one 90 days from the ask at most, and 8 KiB (#6764). A remove request is 1 KiB, one a person, and stays until it is answered (#7249) | On read and hourly |
+| Sign-in settings | key-value | Which of Google, Apple and GitHub are on, and GitHub's allowed organisations. No token | One record of 16 KiB (50 organisations); more is refused (#6773). It has no age | On write |
 
 ### Work data
 
@@ -304,8 +294,6 @@ script again. The target checks the signed approval before it runs the script.
 | Machine providers | document | Each provider | 10, and 64 KiB each: one more, or one larger, is refused. It is configuration, so it has no age: until removed. A removed one's tombstone, with none of its commands, for 7 days, and the newest 100 (#3748, #6762) | On write; hourly |
 | Tunnels | document | Servers' reverse tunnels | 15 minutes unjoined; else until its machine is removed. 1,000 of 64 KiB: one more is refused before the install lets an old one go (#7249) | On use |
 | Control plane settings | key-value | Its name, address, owner, public keys, home machine and audit days | One record of 64 KiB: folders or places to answer past that are refused. What the control plane writes itself (its own address and key) is never refused (#6771) | On write |
-| Policy | key-value | The org policy, its signature and its old versions | One policy of 64 KiB, and a signature of 1 KiB; a larger one is refused. The kill switch is never refused for the size (#6772). The policy in force has no age. An old version goes 90 days after it was replaced; the newest 100 (#6765) | On write; hourly |
-| Governance | document | Installed servers and skills; approvals | 500 items and 1 MiB a machine; 1,000 approvals of 8 KiB: one more, or a larger record, is refused. An approval in force has no age: it stays until an admin takes it back, or its person or group is gone (#3748, #6764) | Hourly |
 | Warm pools | document | Pools of ready machines, and their claims | 10 a provider, over every person, and 256 KiB a pool: a pool past that is refused. Claims: 7 days and 500 a pool. The pool has no age. Deleted, with the machines nobody claimed, when the person is removed (#6761). | On write; every 30 s; on remove |
 | Failed machine makes | log | Why a machine could not be made | 5 a provider, 64 KiB at most; a reason is cut at 4 KiB. 90 days: one kept with no time counts from the first write or sweep. Deleted with the provider (#6971) | On write; on remove; hourly |
 | Event bus | log | Events between a person's machines: refs, names and times, and sealed data | 90 days; 100,000 envelopes and 1 GiB of encoded log records a person, the oldest deleted first with their dedupe ids. An envelope is at most 24 MiB encoded: 64 sealed copies of 256 KiB, in base64. Deleted when the person is removed (#6671). | On write; hourly; on remove |
@@ -316,9 +304,9 @@ script again. The target checks the signed approval before it runs the script.
 
 | Records | Kind | What they keep | How long, how large | Applied |
 | --- | --- | --- | --- | --- |
-| Audit events | log | Who did what (see [Security overview](security-overview.md#who-did-what)) | 90 days by default; an admin sets 1 to 90 days (hosted: 7 or 90). At most 1,000,000 entries, of at most 16 KiB each: the oldest over that go, even when they are newer than the days set. A longer text in an entry is cut. No roll-up: the long copy is the SIEM sink's (#6755). | Hourly, oldest first; before the hour at 2,000,000 entries |
+| Audit events | log | Who did what (see [Security overview](security-overview.md#who-did-what)) | 90 days by default; the person sets 1 to 90 days (hosted: 7 or 90). At most 1,000,000 entries, of at most 16 KiB each: the oldest over that go, even when they are newer than the days set. A longer text in an entry is cut. No roll-up: the long copy is the SIEM sink's (#6755). | Hourly, oldest first; before the hour at 2,000,000 entries |
 | Change events between copies | log | What changed, when the control plane has several copies | 1 day, in `v1/mesh/events/` (#3648). 4 KiB an event (a long subject or name is cut); 10,000 events, the oldest going first (#7248) | On write; hourly, by day |
-| Audit seals and sinks | log; key-value | Each day's chain head; up to 4 SIEM sinks with sealed tokens | With the day, and 100,000 seals of 1 KiB, the oldest deleted first (#7251); 4 sinks in one record of 64 KiB, more is refused (#6777) | Hourly; sinks on write |
+| Audit seals | log | Each day's chain head | With the day, and 100,000 seals of 1 KiB, the oldest deleted first (#7251) | Hourly |
 | Keys | secret | The sealed control key and the previous one; the sealed key for server backups | 2 of 64 KiB, and a larger one is refused before it replaces a key; the previous one 30 days. The key for server backups is one record of 4 KiB, with the seals of the current and the previous control key only, and is never refused (#7251) | On write |
 | Server backups | blob | Servers' sealed backups (their transcripts) | The newest **Keep** of each server (1 to 10). At most 20 GiB a server, the newest always kept; a backup over 20 GiB is refused (#3648). A part is 8 MiB, and the entry that lists a backup 4 KiB, with the machine's name cut at 256 bytes. A backup goes at 90 days, but the newest of a server that is here stays, on purpose: it is the way back (#7251). A removed server's newest goes at 90 days too. A cut-off backup's parts after a day; a name more than a day ahead is refused, and its parts deleted. | After each backup, and daily |
 | Capacity samples (`runtime/control-capacity/`) | key-value | Each copy's last load, memory and store size | One a copy, 4 KiB; deleted when the copy stops. One left by a copy that crashed goes after a day, and the oldest over 100 (#7251). Not in a backup, a store copy or a handover | On write; hourly |

@@ -133,22 +133,11 @@ other store does.
   (#6683).
 - **Test.** One shared test for each kind writes past every limit, and checks that the
   sweep brings the store back under it, and that a store that refuses does refuse.
-- **See.** A query gives each declared store's bytes, count, limits and percent used, from its
-  last completed measurement, with its time (#6906). It gives sizes and counts only. An admin
-  reads the control plane's stores with `reports/storeSizes`; each machine answers
-  `stores/list` for its own, and an agent on it calls `list_stores`. A machine measures once an
-  hour from the files' sizes, and reads a small JSON file to count its entries only when it
-  changed. A control plane measures every 6 hours from the store's listing, and reads no object.
-  A read measures nothing. A measurement more than twice as old is **stale**. A client measures its own
-  stores when it reaches the control plane and every 6 hours after, and sends them with
-  `reports/sendStoreSizes` (#7204): the Mac and the Remote their copy, Work's cache and the shared
-  inbox, the web page its IndexedDB caches. Each also sends its small stores (#8377): a key-value
-  store in `UserDefaults`, `localStorage` or `sessionStorage` by the keys it owns (the bytes of the
-  keys and values as UTF-8; a record is a key, or each name or entry a key holds), and the hang log,
-  the Remote log, the widget's snapshot and the pairing file by their files. The control plane keeps one record a person, each
-  store's last measurement in place of the one before, and `reports/storeSizes` answers the
-  client stores with the caller's own. A client store that no app of the person sent, and the
-  command-line tools' stores, are **unavailable**. The stores that are
+- **See.** Each store's limits are in its declaration; nothing shows a store's size now that
+  Reports ▸ Store sizes is gone (#10666). The control plane still measures its own stores every
+  6 hours from the store's listing, inside the hourly sweep, and reads no object: the time of that
+  measurement paces the folder walk that sets the store gauges (#7690, #8415). An operator of the
+  hosted service measures its stores with `agents-hosted admin store-sizes`. The stores that are
   measured are in `Go/internal/storesizes/catalogue.json`, which the check of **Declare** holds
   to the declarations.
 

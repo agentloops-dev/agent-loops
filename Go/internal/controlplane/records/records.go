@@ -73,8 +73,6 @@ type Records struct {
 	people map[string]held[Person]
 	// The bytes of each person's record, by id (#7019).
 	peopleBytes map[string]int
-	// Every group, removed ones too (#1761).
-	groups map[string]held[Group]
 	// Every project, removed ones too (#2317).
 	projects map[string]held[Project]
 	// Tags of tombstones, so a refresh does not read them again and again.
@@ -89,7 +87,7 @@ type Records struct {
 
 func New(s store.Store) *Records {
 	return &Records{Store: s, clients: map[string]held[ClientRecord]{}, hosts: map[string]held[MachineRecord]{},
-		people: map[string]held[Person]{}, peopleBytes: map[string]int{}, groups: map[string]held[Group]{}, projects: map[string]held[Project]{}, tombstones: map[string]string{}, unreadable: map[string]string{}}
+		people: map[string]held[Person]{}, peopleBytes: map[string]int{}, projects: map[string]held[Project]{}, tombstones: map[string]string{}, unreadable: map[string]string{}}
 }
 
 // OnUnreadable sets where an unreadable record is said, once per version (the log).
@@ -151,9 +149,6 @@ func (r *Records) load(ctx context.Context) error {
 	r.mu.Unlock()
 
 	if err := r.loadPeople(ctx); err != nil {
-		return err
-	}
-	if err := r.loadGroups(ctx); err != nil {
 		return err
 	}
 	if err := r.loadProjects(ctx); err != nil {
@@ -291,7 +286,7 @@ func (r *Records) HostUnreadable(id string) bool {
 }
 
 // TombstoneKeys is the key of every tombstone read, for the sweep (#174): forgotten
-// clients and machines, removed projects (#2711) and groups, and removed people (#3126,
+// clients and machines, removed projects (#2711), and removed people (#3126,
 // #6756). The local owner's is left out: the settings name that person, and a local owner
 // with no record is an admin.
 func (r *Records) TombstoneKeys() []string {
@@ -305,11 +300,6 @@ func (r *Records) TombstoneKeys() []string {
 	for _, h := range r.projects {
 		if h.record.IsRemoved() {
 			out = append(out, ProjectKey(h.record.ID))
-		}
-	}
-	for _, h := range r.groups {
-		if h.record.IsRemoved() {
-			out = append(out, GroupKey(h.record.ID))
 		}
 	}
 	for _, h := range r.people {
@@ -523,15 +513,15 @@ func (r *Records) ChangeSettings(ctx context.Context, change func(*Settings)) (*
 }
 
 // localOwner is the first person, as made with new settings or by the migration
-// (FR-002, FR-003): the admin, who signs in with the control plane's key.
+// (FR-002, FR-003): the one person, who signs in with the control plane's key.
 func (r *Records) localOwner(s *Settings) Person {
 	now := Now()
-	return Person{ID: *s.Owner, Name: s.Name, Kind: KindPerson, Role: RoleAdmin,
+	return Person{ID: *s.Owner, Name: s.Name, Kind: KindPerson,
 		SignIns: []SignIn{{Provider: ProviderLocal, Account: ControlKeyID(s.ControlKey), Added: &now}}}
 }
 
 // Migrate is the first start with people (#994, FR-003): the existing person becomes the
-// local owner and the admin, and every client and host without an owner gets that
+// local owner, and every client and host without an owner gets that
 // person. Only fields are added; no key changes. It is safe to run on every start.
 func (r *Records) Migrate(ctx context.Context) error {
 	s := r.Settings()
@@ -545,13 +535,10 @@ func (r *Records) Migrate(ctx context.Context) error {
 	var err error
 	if !known {
 		err = r.savePerson(ctx, r.localOwner(s))
-	} else if p := h.record; p.Kind == "" || p.Role == "" || !p.HasSignIn(ProviderLocal, ControlKeyID(s.ControlKey)) {
+	} else if p := h.record; p.Kind == "" || !p.HasSignIn(ProviderLocal, ControlKeyID(s.ControlKey)) {
 		owner := r.localOwner(s)
 		if p.Kind == "" {
 			p.Kind = KindPerson
-		}
-		if p.Role == "" {
-			p.Role = RoleAdmin
 		}
 		if !p.HasSignIn(ProviderLocal, ControlKeyID(s.ControlKey)) {
 			p.SignIns = append(p.SignIns, owner.SignIns[0])

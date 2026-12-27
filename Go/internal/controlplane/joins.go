@@ -284,31 +284,19 @@ func (j *joins) row(r *joinRecord) wire.JoinRequest {
 	return row
 }
 
-// mayDecide says a person may approve or deny: the person named, or an admin when it
-// names nobody.
+// mayDecide says a person may approve or deny: the person named, or anyone when it names
+// nobody, as only the one person is let in (#10657).
 func (j *joins) mayDecide(r *joinRecord, user string) bool {
-	if r.Person != "" {
-		return r.Person == user
-	}
-	return j.s.isAdmin(user)
+	return r.Person == "" || r.Person == user
 }
 
-// tell tells the person named, or every admin, a request's change.
+// tell tells the person named, or the one person, a request's change.
 func (j *joins) tell(r *joinRecord, method string, params any) {
 	if r.Person != "" {
 		j.s.router.TellPerson(r.Person, method, params)
 		return
 	}
-	people := j.s.records.People()
-	for i := range people {
-		p := &people[i]
-		if p.IsAdmin() {
-			j.s.router.TellPerson(p.ID, method, params)
-		}
-	}
-	if j.s.records.Person(j.s.localOwner()) == nil {
-		j.s.router.TellPerson(j.s.localOwner(), method, params)
-	}
+	j.s.router.TellPerson(j.s.localOwner(), method, params)
 }
 
 // list is machines/joinRequests: the open requests the caller may decide.
@@ -354,9 +342,6 @@ func (j *joins) decide(ctx context.Context, id, user string, approve bool) (*wir
 	}
 	// Before the request is, so it can be approved once there is room (#6758).
 	if err := j.s.records.MachineRoom(ctx, r.PublicKey); err != nil {
-		return nil, err
-	}
-	if err := j.s.refuseBothRoles(r.MachineID, r.PublicKey); err != nil {
 		return nil, err
 	}
 	owner := r.Person
@@ -410,24 +395,6 @@ func (j *joins) write(ctx context.Context, r *joinRecord, etag string) error {
 		return err
 	}
 	return nil
-}
-
-// dropFor denies every open request that names a removed person.
-func (j *joins) dropFor(ctx context.Context, user string) {
-	all, err := j.all(ctx)
-	if err != nil {
-		return
-	}
-	for _, r := range all { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
-		if r.Person == user && j.open(&r) {
-			if _, etag, err := j.read(ctx, r.ID); err == nil {
-				r.Result, r.By = "denied", ""
-				if err := j.write(ctx, &r, etag); err != nil {
-					j.s.log("join " + r.ID + ": could not be denied for a removed person: " + err.Error())
-				}
-			}
-		}
-	}
 }
 
 // serve answers POST /v1/join and GET /v1/join/<request>.

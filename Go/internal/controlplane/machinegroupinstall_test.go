@@ -2,7 +2,6 @@ package controlplane
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -12,7 +11,6 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -323,36 +321,4 @@ func TestMachineGroupStopInstallVoidsTheRunningTry(t *testing.T) {
 	if got := installer.count(); got != 1 {
 		t.Fatalf("%d installs after the stop", got)
 	}
-}
-
-// A member gets runtimes only when the organisation's sessionEnvironments lets sessions run
-// in its group's environment (#8086): with no policy, development and test.
-func TestMachineGroupInstallHasRuntimesOnlyWhereSessionsRun(t *testing.T) {
-	t.Parallel()
-	p, _, _ := installPlane(t)
-	ctx := t.Context()
-	check := func(when string, want map[wire.MachineEnvironment]bool) {
-		t.Helper()
-		for environment, runs := range want {
-			if got := p.s.sessionsRunIn(ctx, environment); got != runs {
-				t.Errorf("%s: sessions run in %s = %v, want %v", when, environment, got, runs)
-			}
-		}
-	}
-	check("no policy", map[wire.MachineEnvironment]bool{wire.MachineEnvironmentDevelopment: true, wire.MachineEnvironmentTest: true,
-		wire.MachineEnvironmentStaging: false, wire.MachineEnvironmentProduction: false})
-	when := store.Absent
-	keep := func(policy wire.OrgPolicy) {
-		t.Helper()
-		raw, err := json.Marshal(policy)
-		must(t, err)
-		tag, err := p.s.cfg.Store.Put(ctx, policyKey, raw, when)
-		must(t, err)
-		when = store.Matching(tag)
-	}
-	keep(wire.OrgPolicy{Version: 1, SessionEnvironments: []wire.MachineEnvironment{wire.MachineEnvironmentStaging}})
-	check("staging only", map[wire.MachineEnvironment]bool{wire.MachineEnvironmentDevelopment: false,
-		wire.MachineEnvironmentStaging: true, wire.MachineEnvironmentProduction: false})
-	keep(wire.OrgPolicy{Version: 2, SessionEnvironments: []wire.MachineEnvironment{}})
-	check("none", map[wire.MachineEnvironment]bool{wire.MachineEnvironmentDevelopment: false, wire.MachineEnvironmentTest: false})
 }

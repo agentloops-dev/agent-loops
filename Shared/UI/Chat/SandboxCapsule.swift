@@ -15,8 +15,6 @@ struct SandboxCapsule: View {
     var effective: EffectiveSandbox?
     /// Whether a turn is running, so the menu can say when a change applies (FR-012).
     var isWorking = false
-    /// The organisation's mark while its policy requires the sandbox (#998): only On is in force.
-    var setBy: DaemonAPI.PolicySetBy?
     let choose: (SandboxChoice?) -> Void
 
     var body: some View {
@@ -36,7 +34,7 @@ struct SandboxCapsule: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, TouchTarget.capsuleVertical)
                 .fixedSize()
-                .help(setBy.map(OrgPolicyWords.line) ?? SandboxCatalog.entry(for: runtimeID)?.why ?? state)
+                .help(SandboxCatalog.entry(for: runtimeID)?.why ?? state)
         } else {
             // The pill says the value; the menu marks the one Settings gives (#2658).
             SelectCapsule(name: standing?.reason.map { "\(LevelWords.sandboxField): \($0)" } ?? "\(LevelWords.sandboxField): \(state)",
@@ -46,7 +44,6 @@ struct SandboxCapsule: View {
                     SelectChoice(title: SandboxWords.choice(choice),
                                  description: description(for: choice),
                                  isChosen: asked == choice,
-                                 setBy: choice == .on ? nil : setBy,
                                  mark: override == nil && choice == runtimeDefault ? LevelWords.followsSettings : nil) {
                         // The value Settings gives, chosen again, follows Settings still.
                         choose(override == nil && choice == runtimeDefault ? nil : choice)

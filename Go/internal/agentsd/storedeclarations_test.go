@@ -98,13 +98,6 @@ func TestTheOneRecordFilesAreRefusedOverTheirMost(t *testing.T) {
 	fits.RolledBack += "1"
 	refusedForTheLimit(t, writeSelfUpdateSettings(settings, fits))
 
-	suspended := filepath.Join(dir, userSuspendedFile)
-	must(t, keepSuspension(suspended, make([]byte, userSuspendedMost)))
-	refusedForTheLimit(t, keepSuspension(suspended, make([]byte, userSuspendedMost+1)))
-	if b, err := os.ReadFile(suspended); err != nil || len(b) != userSuspendedMost {
-		t.Fatalf("suspended.json before did not stay: %d bytes", len(b))
-	}
-
 }
 
 // The set-up reports' .sent offset is one number: the largest is within its 20 bytes.

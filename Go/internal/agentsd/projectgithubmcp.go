@@ -14,8 +14,8 @@ import (
 	"github.com/google/go-github/v92/github"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsettings"
 	"github.com/agentloops-dev/agent-loops/Go/internal/connections"
-	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -60,7 +60,7 @@ func (d *Daemon) projectGitHubMCP(agent *wire.Agent) http.Handler {
 	}
 	server := mcp.NewServer(&mcp.Implementation{Name: "github", Version: "1"}, nil)
 	d.addProjectGitHubReads(server, agent.ID, target, use)
-	level, _ := policylayers.ToolLevel(d.toolLevelLayers(folder), "github", projectGitHubCommentTool, true)
+	level, _ := agentsettings.ToolLevel(d.settingsPair(folder), "github", projectGitHubCommentTool, true)
 	if level != wire.ConnectorToolLevelOff {
 		d.addProjectGitHubComment(server, agent.ID, target, use)
 	}
@@ -213,7 +213,7 @@ func (d *Daemon) postProjectGitHubComment(ctx context.Context, id wire.UUID, tar
 	if err != nil {
 		return err
 	}
-	if !d.projectMCPAllowed(use) || policylayers.ConnectorToolLevelOrder(current) > policylayers.ConnectorToolLevelOrder(level) {
+	if !d.projectMCPAllowed(use) || agentsettings.ConnectorToolLevelOrder(current) > agentsettings.ConnectorToolLevelOrder(level) {
 		return errors.New("the project GitHub approval changed before the comment was posted")
 	}
 	if _, _, err := client.Issues.CreateComment(work, owner, repo, args.Number, github.IssueCommentRequest{Body: args.Body}); err != nil {
@@ -246,12 +246,12 @@ func projectGitHubCommentAction(agent *wire.Agent, project string, number int) (
 
 func (d *Daemon) projectGitHubActionLevel(ctx context.Context, folder string, target projectGitHubToolTarget, action *wire.ConnectorActionUse) (wire.ConnectorToolLevel, error) {
 	rule := wire.GitHubActionToolName(action.Operation.Name)
-	local, _ := policylayers.ToolLevel(d.toolLevelLayers(folder), "github", rule, action.Operation.Writes)
+	local, _ := agentsettings.ToolLevel(d.settingsPair(folder), "github", rule, action.Operation.Writes)
 	if local == wire.ConnectorToolLevelOff {
 		return local, errors.New("the local connector policy refuses this GitHub action")
 	}
 	level, err := d.projectGitHubAccess(ctx, target, action)
-	if err == nil && policylayers.ConnectorToolLevelOrder(local) > policylayers.ConnectorToolLevelOrder(level) {
+	if err == nil && agentsettings.ConnectorToolLevelOrder(local) > agentsettings.ConnectorToolLevelOrder(level) {
 		return local, nil
 	}
 	return level, err

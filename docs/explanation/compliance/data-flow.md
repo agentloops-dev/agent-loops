@@ -82,7 +82,7 @@ directly to its provider.
 | A local backup | A `.tar.gz` of the agents and their history | No. Files of mode 0600 in the folder you choose. |
 | The control plane's store | Clients, machines, people, groups, codes, settings, usage reports, audit events, prompts kept for a stopped workspace | Most records are plain JSON. A folder store keeps them in files of mode 0600. A bucket is as its machine stores it. |
 | | A person's synced secrets | Yes. The web page, Mac window or Remote seals the value to each recipient's key with HPKE (P-256, HKDF-SHA256, AES-256-GCM). The control plane stores the encrypted values and has no key that can open them. |
-| | Organisation sign-in credentials, audit sink tokens and Linux release keys for Ask before use | Yes. The control plane seals these records with AES-256-GCM and wraps the data keys with the keeper in `AGENTS_CONTROL_KMS` or the local `secrets-key`. |
+| | Organisation sign-in credentials and Linux release keys for Ask before use | Yes. The control plane seals these records with AES-256-GCM and wraps the data keys with the keeper in `AGENTS_CONTROL_KMS` or the local `secrets-key`. |
 | | A server's backups | Yes, each part sealed with AES-256-GCM under a key made from the control key. The index beside each backup (machine, date, size, number of agents) is plain. |
 | | The control key, on a control plane in the cloud | Yes, sealed by KMS. On a Mac it is in the Keychain, or in a file of mode 0600. |
 | The hosted service's store | Each account's records | As above, under `accounts/<id>/`, with the account's own control key sealed by Google Cloud KMS. |

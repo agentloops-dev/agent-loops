@@ -900,27 +900,6 @@
       ],
       "additionalProperties": false
     },
-    "CatalogUsage": {
-      "type": "object",
-      "description": "governance/usage (#2019, M5), an admin's: who uses each MCP server and skill, at each version, from what each machine last reported.",
-      "properties": {
-        "rows": {
-          "type": "array",
-          "items": {
-            "$ref": "mcp.schema.json#/definitions/CatalogUseRow"
-          }
-        },
-        "machines": {
-          "type": "integer",
-          "description": "How many machines have reported."
-        }
-      },
-      "required": [
-        "rows",
-        "machines"
-      ],
-      "additionalProperties": false
-    },
     "ChargeKind": {
       "type": "string",
       "description": "What was bought (#5525): ai is a runtime's turns; compute is a machine's hour at its provider's list price, split over the work that ran on it by working time, with the rest idle. Absent means ai.",
@@ -976,57 +955,6 @@
       "required": [
         "project",
         "method"
-      ],
-      "additionalProperties": false
-    },
-    "ClientStoreSize": {
-      "type": "object",
-      "description": "One client store as the client measured it (#7204): sizes and counts only, never what is stored. id is a client store of the catalogue. A measure that is not known is absent; why says why it could not be measured.",
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": "A client store's id, such as client.work-cache."
-        },
-        "bytes": {
-          "type": "integer",
-          "description": "The whole store's bytes."
-        },
-        "records": {
-          "type": "integer",
-          "description": "The whole store's records."
-        },
-        "largestBytes": {
-          "type": "integer",
-          "description": "The bytes of its largest part, of a store whose limits are for each part."
-        },
-        "largestRecords": {
-          "type": "integer",
-          "description": "The records of its largest part, of a store whose limits are for each part."
-        },
-        "why": {
-          "type": "string",
-          "description": "Why it could not be measured, in words for a person; at most 200 characters."
-        }
-      },
-      "required": [
-        "id"
-      ],
-      "additionalProperties": false
-    },
-    "ClientStoreSizes": {
-      "type": "object",
-      "description": "reports/sendStoreSizes (#7204): a client's measurement of its own stores, at most 100. Each replaces the caller's last measurement of the same store; the control plane stamps the time.",
-      "properties": {
-        "stores": {
-          "type": "array",
-          "maxItems": 100,
-          "items": {
-            "$ref": "#/definitions/ClientStoreSize"
-          }
-        }
-      },
-      "required": [
-        "stores"
       ],
       "additionalProperties": false
     },
@@ -2465,7 +2393,7 @@
     },
     "ReportQuery": {
       "type": "object",
-      "description": "reports/usage and reports/export (#1811). With no scope, an admin sees every person and a member their own machines; a scope (#1804) is one the caller may see (reports/scopes).",
+      "description": "reports/usage and reports/export (#1811). With no scope, every machine; a scope (#1804) is one of reports/scopes.",
       "properties": {
         "range": {
           "$ref": "#/definitions/ReportRange"
@@ -2657,21 +2585,17 @@
     },
     "ReportScopes": {
       "type": "object",
-      "description": "reports/scopes' answer (#1804): Me, every project (#5277), and the organisation for an admin.",
+      "description": "reports/scopes' answer (#1804): Me, every project (#5277), and the organisation.",
       "properties": {
         "scopes": {
           "type": "array",
           "items": {
             "$ref": "#/definitions/ReportScopeOption"
           }
-        },
-        "admin": {
-          "type": "boolean"
         }
       },
       "required": [
-        "scopes",
-        "admin"
+        "scopes"
       ],
       "additionalProperties": false
     },
@@ -3051,17 +2975,6 @@
       ],
       "additionalProperties": false
     },
-    "SpendCaps": {
-      "type": "object",
-      "description": "Spend caps (#1761, spec 736 FR-033): a bot or a group stops starting work once its spend today (UTC) reaches one. None is no cap.",
-      "properties": {
-        "dailyUSD": {
-          "type": "number"
-        }
-      },
-      "required": [],
-      "additionalProperties": false
-    },
     "SpendRequest": {
       "type": "object",
       "properties": {
@@ -3227,7 +3140,7 @@
     },
     "StoreSizesQuery": {
       "type": "object",
-      "description": "stores/list and reports/storeSizes (#6906). cursor is the last page's. limit is 1 to 100, 100 when absent.",
+      "description": "agents-hosted admin store-sizes (#6906). cursor is the last page's. limit is 1 to 100, 100 when absent.",
       "properties": {
         "cursor": {
           "type": "string"
@@ -3542,10 +3455,6 @@
             "$ref": "#/definitions/ReportRow"
           }
         },
-        "admin": {
-          "type": "boolean",
-          "description": "Whether the caller sees every person's machines."
-        },
         "scope": {
           "$ref": "#/definitions/ReportScope",
           "description": "The scope the rows are of (#1804)."
@@ -3553,8 +3462,7 @@
       },
       "required": [
         "range",
-        "rows",
-        "admin"
+        "rows"
       ],
       "additionalProperties": false
     },

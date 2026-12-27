@@ -619,14 +619,10 @@ func (p *Providers) forgetFailed(provider string) {
 
 // deleteFailed is Delete on a failed make's row (#6078): the row goes from here and from
 // the store, so a restart does not bring it back. The provider never made the machine, so
-// it is not asked to delete anything. Only the person who made it, or an admin, may.
+// it is not asked to delete anything.
 func (p *Providers) deleteFailed(provider, workspace, person, who string) error {
-	maker, ok := p.failedOwner(provider, workspace)
-	if !ok {
+	if _, ok := p.failedOwner(provider, workspace); !ok {
 		return invalid("There is no such failed make.")
-	}
-	if maker != person && !p.isAdmin(person) {
-		return fail(CodeNotPermitted, "Only the person who made it, or an admin, can delete it.")
 	}
 	name := strings.TrimPrefix(workspace, "failed-")
 	if err := p.forgetOneFailed(provider, name); err != nil {

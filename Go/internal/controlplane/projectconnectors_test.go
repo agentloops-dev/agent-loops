@@ -49,7 +49,7 @@ func TestConfiguredGitLabWorkRequiresAGrantAndScopedList(t *testing.T) {
 	owner := p.s.ownerOf(host)
 	const environmentVariable = "GITLAB_PROJECT_TOKEN"
 	configured, err := p.s.methods.setProjectConnector(t.Context(), wire.ProjectConnectorSet{Project: project, Name: "gitlab-events",
-		Definition: &wire.ProjectConnectorDefinition{Kind: "gitlab", Endpoint: repository, UserSecret: environmentVariable}}, owner, false)
+		Definition: &wire.ProjectConnectorDefinition{Kind: "gitlab", Endpoint: repository, UserSecret: environmentVariable}}, owner)
 	if err != nil || len(configured.Connectors) != 1 || configured.Connectors[0].TopicId == nil {
 		t.Fatalf("register project GitLab: %+v, %v", configured, err)
 	}
@@ -210,10 +210,7 @@ func TestProjectConnectorConfigurationIsRevisionedAndScoped(t *testing.T) {
 		Kind: "email", Endpoint: "imaps://imap.example.com", UserSecret: "MAIL_USER", PasswordSecret: "MAIL_PASSWORD",
 	}}
 	var rpc *RPCError
-	if _, err := p.s.methods.setProjectConnector(t.Context(), save, "foreign", false); !errors.As(err, &rpc) || rpc.Code != notInProject {
-		t.Fatalf("foreign user changed the connector: %v", err)
-	}
-	first, err := p.s.methods.setProjectConnector(t.Context(), save, owner, false)
+	first, err := p.s.methods.setProjectConnector(t.Context(), save, owner)
 	if err != nil || len(first.Connectors) != 1 || first.Connectors[0].Definition.Endpoint != "imaps://imap.example.com:993" {
 		t.Fatalf("first save: %+v, %v", first, err)
 	}
@@ -231,27 +228,23 @@ func TestProjectConnectorConfigurationIsRevisionedAndScoped(t *testing.T) {
 	if _, err := p.s.methods.HostSaid(host, wire.CallProjectsSetConnector.Name, nil); !errors.As(err, &rpc) || rpc.Code != methodNotFound {
 		t.Fatalf("machine channel supports connector writes: %v", err)
 	}
-	if _, err := p.s.methods.setProjectConnector(t.Context(), save, owner, false); !errors.As(err, &rpc) || rpc.Code != changedElsewhere {
+	if _, err := p.s.methods.setProjectConnector(t.Context(), save, owner); !errors.As(err, &rpc) || rpc.Code != changedElsewhere {
 		t.Fatalf("stale revision accepted: %v", err)
 	}
 	save.Revision = first.Connectors[0].Revision
-	unchanged, err := p.s.methods.setProjectConnector(t.Context(), save, owner, false)
+	unchanged, err := p.s.methods.setProjectConnector(t.Context(), save, owner)
 	if err != nil || len(unchanged.Connectors) != 1 || unchanged.Connectors[0].Revision != save.Revision {
 		t.Fatalf("unchanged save: %+v, %v", unchanged, err)
 	}
 	save.Definition.PasswordSecret = "NEXT_PASSWORD"
-	next, err := p.s.methods.setProjectConnector(t.Context(), save, owner, false)
+	next, err := p.s.methods.setProjectConnector(t.Context(), save, owner)
 	if err != nil || len(next.Connectors) != 1 || next.Connectors[0].Revision <= save.Revision {
 		t.Fatalf("revised save: %+v, %v", next, err)
 	}
 	save.Revision, save.Definition = next.Connectors[0].Revision, nil
-	removed, err := p.s.methods.setProjectConnector(t.Context(), save, owner, false)
+	removed, err := p.s.methods.setProjectConnector(t.Context(), save, owner)
 	if err != nil || len(removed.Connectors) != 0 {
 		t.Fatalf("remove: %+v, %v", removed, err)
-	}
-	foreign := &records.Project{ID: "mail", Owner: "elsewhere"}
-	if p.s.canEditProjectConnectors(foreign, owner, false) {
-		t.Fatal("another project's record was visible to the caller")
 	}
 }
 
@@ -277,7 +270,7 @@ func TestProjectEmailPollResumesCommittedCursorOnSecondMachine(t *testing.T) {
 		Project: project, Name: "mailbox", Definition: &wire.ProjectConnectorDefinition{
 			Kind: "email", Endpoint: "imaps://imap.example.com", UserSecret: "MAIL_USER", PasswordSecret: "MAIL_PASSWORD",
 		},
-	}, p.s.ownerOf(first), false)
+	}, p.s.ownerOf(first))
 	if err != nil || len(configured.Connectors) != 1 || configured.Connectors[0].TopicId == nil {
 		t.Fatalf("connector registration: %+v, %v", configured, err)
 	}
@@ -386,13 +379,13 @@ func TestProjectGoogleChatSourceAcceptsOnlyScopedMessageReferences(t *testing.T)
 		Kind: "googlechat", Endpoint: space, UserSecret: "CHAT_KEY",
 		Subscription: new("projects/agents-chat/subscriptions/team-chat"),
 	}}
-	configured, err := p.s.methods.setProjectConnector(t.Context(), request, owner, false)
+	configured, err := p.s.methods.setProjectConnector(t.Context(), request, owner)
 	if err != nil || len(configured.Connectors) != 1 || configured.Connectors[0].TopicId == nil {
 		t.Fatalf("register Google Chat: %+v, %v", configured, err)
 	}
 	request.Name = "other-chat"
 	var refusal *RPCError
-	if _, err := p.s.methods.setProjectConnector(t.Context(), request, owner, false); !errors.As(err, &refusal) || refusal.Code != notPermitted {
+	if _, err := p.s.methods.setProjectConnector(t.Context(), request, owner); !errors.As(err, &refusal) || refusal.Code != notPermitted {
 		t.Fatalf("the dedicated subscription was reused: %v", err)
 	}
 	topic := *configured.Connectors[0].TopicId
@@ -465,5 +458,46 @@ func TestProjectGoogleChatSourceAcceptsOnlyScopedMessageReferences(t *testing.T)
 	}
 	if runs := p.s.records.Project(project).Events.Runs; len(runs) != 1 {
 		t.Fatalf("then the linked sender should admit one workflow, got %d", len(runs))
+	}
+}
+
+// Event sources name the leader and say whether it answers each platform connector's reads (#10633).
+func TestPlatformReadStateNamesWhyTheLeaderCannotRead(t *testing.T) {
+	t.Parallel()
+
+	p := startPlaneWith(t, store.NewMemory(), controllink.NewPrivateKey(), nil)
+	online := p.host("READ-LEADER").member.Host
+	m := p.s.methods
+	soon, past := p.s.now().Add(time.Minute), p.s.now().Add(-time.Minute)
+	project := func(lease *records.ProjectEventLease, refusals ...wire.UserConnectorRefusal) *records.Project {
+		return &records.Project{Events: &records.ProjectEventState{Lease: lease, UserRefusals: refusals}}
+	}
+	refusal := func(connector string, reason wire.UserConnectorRefusalReason) wire.UserConnectorRefusal {
+		return wire.UserConnectorRefusal{Connector: connector, Reason: reason}
+	}
+	for name, test := range map[string]struct {
+		project *records.Project
+		history bool
+		want    string
+	}{
+		"no lease":          {project(nil), true, "noLeader"},
+		"expired lease":     {project(&records.ProjectEventLease{Machine: online, ExpiresAt: past}), true, "noLeader"},
+		"leader offline":    {project(&records.ProjectEventLease{Machine: "GONE", ExpiresAt: soon}), true, "leaderOffline"},
+		"no history":        {project(&records.ProjectEventLease{Machine: online, ExpiresAt: soon}), false, "noHistory"},
+		"ready":             {project(&records.ProjectEventLease{Machine: online, ExpiresAt: soon}), true, "ready"},
+		"no credential":     {project(&records.ProjectEventLease{Machine: online, ExpiresAt: soon}, refusal("Slack", wire.UserConnectorRefusalReasonNoCredential)), true, "noCredential"},
+		"newer other cause": {project(&records.ProjectEventLease{Machine: online, ExpiresAt: soon}, refusal("slack", wire.UserConnectorRefusalReasonNotAllowed), refusal("slack", wire.UserConnectorRefusalReasonNoCredential)), true, "ready"},
+		"another connector": {project(&records.ProjectEventLease{Machine: online, ExpiresAt: soon}, refusal("github", wire.UserConnectorRefusalReasonNoCredential)), true, "ready"},
+	} {
+		if got := m.platformReadState(test.project, "slack", test.history); got != test.want {
+			t.Errorf("%s: read state %q, want %q", name, got, test.want)
+		}
+	}
+	if m.eventLeader(project(nil)) != nil {
+		t.Fatal("a project with no lease has a leader")
+	}
+	leader := m.eventLeader(project(&records.ProjectEventLease{Machine: online, Folder: "file:///leader", ExpiresAt: soon}))
+	if leader == nil || !leader.Online || leader.Machine == "" || deref(leader.Folder) != "file:///leader" {
+		t.Fatalf("leader: %+v", leader)
 	}
 }

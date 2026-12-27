@@ -36,7 +36,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/notices"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/providers"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/scim"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/signin"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/usersettings"
@@ -69,9 +68,8 @@ type Config struct {
 	// How this Mac's host's join stands (#113): its root's control-join.json.
 	HostJoinFile string
 	// BackstopEvery is how often the reads that back up a change made by hand or by another
-	// copy run: the records (R4, 15 s), the host tunnels (15 s) and the audit sinks (30 s),
-	// and how long a SCIM token read is trusted (10 s, a bound on a missed revoke); each its
-	// own default when 0. A test that counts the store work of requests sets it
+	// copy run: the records (R4, 15 s), the host tunnels (15 s) and the audit sinks (30 s);
+	// each its own default when 0. A test that counts the store work of requests sets it
 	// long, so no backstop read falls in its window (#6004).
 	BackstopEvery time.Duration
 	// Where the Linux hosts it hands out are (ServerFiles.folder).
@@ -143,9 +141,6 @@ type Config struct {
 	ActivityEvery time.Duration
 	// activityClock replaces the clock of that interval in a test (#8253).
 	activityClock *activityClock
-	// runsRead is the most claims console/teamWorkflows reads; 0 is mostRunsRead. A test
-	// sets a few, so it proves the bound with tens of claims, not thousands (#7061).
-	runsRead int
 	// The sign-in providers this copy can check, and where it asks them (#995); nil is the
 	// app's own client ids, or AGENTS_SIGNIN_* over them.
 	SignIn *signin.Config
@@ -184,17 +179,14 @@ type Service struct {
 	// said (control/eligible, #7313).
 	lookupMachine func(ctx context.Context, host string) ([]netip.Addr, error)
 	records       *records.Records
-	// When the audit last said that the people are at their limit (#7019).
-	peopleFullMu   sync.Mutex
-	peopleFullSaid time.Time
-	codes          *Codes
-	router         *Router
+	codes         *Codes
+	router        *Router
 	// localRuntimes and localAccounts are set by tests (#8247, #7952). Nil asks the
 	// person's online machines.
 	localRuntimes      func(person string) []string
 	localAccounts      func(person string) []string
 	setupRuntimesCache setupRuntimeCache
-	// auditChain links the audit entries this copy writes, and auditSinks sends them (#1001).
+	// auditChain links the audit entries this copy writes (#1001).
 	auditChain *audit.Chain
 	// auditWriter keeps the entries, one goroutine for all (#2433).
 	auditWriter *audit.Writer
@@ -202,7 +194,6 @@ type Service struct {
 	// hour (#6755).
 	auditEntries *store.DayLog
 	sweepSoon    chan struct{}
-	auditSinks   *auditSinkState
 	// Servers' backups (#1815).
 	backups *backupStore
 	methods *Methods
@@ -264,10 +255,7 @@ type Service struct {
 	joins *joins
 	links *links
 	// Sign-in with Google, Apple and GitHub (#995), and the GitHub sign-ins waiting.
-	signIns *signIns
-	// SCIM at /scim/v2/ (#1002, slice 2a).
-	scimTokens *scimTokens
-	scimServer *scim.Server
+	signIns         *signIns
 	signInApprovals *signInApprovals
 	// Each person's settings and secrets (#1760), and what each machine here was sent.
 	users     *usersettings.Book
@@ -277,14 +265,10 @@ type Service struct {
 	toldLocks toldLocks
 	// The clients asking to join a person's lock (#3490).
 	lockJoins *lockJoins
-	// Which bots are at a spend cap today (#1761).
-	caps botCaps
-	// The organisation's policy as this copy knows it, and what each machine was sent (#998).
-	policies policyBook
+	// One machine/user notice at a time for each machine.
+	userTelling keyLocks
 	// sealingWants is who is told control/sealingWanted next (#3397).
 	sealingWants sealingWants
-	// A bot's machine started for its triggers (#2011, FR-034).
-	starts botStarts
 	// The project waits, poll standby leases and wanted polls of the machines held here
 	// (#10378): on the project connector routes, not the old bus.
 	polls projectPolls
@@ -338,7 +322,7 @@ func New(cfg Config) (*Service, error) { //nolint:gocritic // hugeParam: it chan
 		records: records.New(cfg.Store), started: time.Now(), desk: notices.NewDesk(), phase: &phaseBox{phase: phaseServing}, sockets: map[*Conn]bool{}, stop: make(chan struct{}),
 		reads: readGate{every: readAgainEvery}, metrics: metrics}
 	s.sources = newSources(cfg.TrustedProxies, s.log)
-	s.auditChain, s.auditSinks = audit.NewChain(s.copyID), newAuditSinkState(cfg.Name, s.copyID)
+	s.auditChain = audit.NewChain(s.copyID)
 	s.sweepSoon = make(chan struct{}, 1)
 	s.auditEntries, err = audit.Open(cfg.Store, s.askSweep)
 	if err != nil {
@@ -359,17 +343,11 @@ func New(cfg Config) (*Service, error) { //nolint:gocritic // hugeParam: it chan
 	s.methods = newMethods(s)
 	s.router.handler = s.methods
 	s.router.SetOwnership(s)
-	s.router.SetPolicyGate(s.policyGate)
 	s.router.SetAgentsRunningGate(s.agentsRunningGate)
-	s.router.SetTeam(false, cfg.Version)
+	s.router.SetVersion(cfg.Version)
 	s.joins = newJoins(s)
 	s.links = newLinks(s)
 	s.signIns = newSignIns(s, cfg.SignIn)
-	s.scimTokens = &scimTokens{s: s}
-	s.scimServer = &scim.Server{Directory: scimDirectory{s}, Tokens: s.scimTokens, Log: s.log, URL: func() string {
-		base, _ := s.signIns.httpsBase()
-		return base + scim.Base
-	}}
 	s.signInApprovals = newSignInApprovals(s)
 	s.copies = newHostCopies(cfg.Store)
 	if s.users, err = openUserBook(&cfg); err != nil {
@@ -514,7 +492,6 @@ func (s *Service) Start(ctx context.Context) (int, error) {
 	go s.sweepEveryHour()
 	s.startPools()
 	s.startImages()
-	go s.signIns.checkEvery(time.Hour, s.stop)
 	if s.tunnels != nil {
 		s.tunnels.Start(s.cfg.BackstopEvery)
 	}
@@ -582,7 +559,7 @@ func (s *Service) startReceiving(ctx context.Context) error {
 }
 
 // takeUpStore takes up the store's records, goes on forwarding when a handover marked
-// it, and notes the team and the policy.
+// it, and notes the team.
 func (s *Service) takeUpStore(ctx context.Context) error {
 	if err := s.takeUp(ctx); err != nil {
 		return err
@@ -592,10 +569,6 @@ func (s *Service) takeUpStore(ctx context.Context) error {
 	}
 	if err := s.resumeHandingIfMarked(ctx); err != nil {
 		return err
-	}
-	s.noteTeam()
-	if kept, err := s.readPolicy(ctx); err == nil {
-		s.notePolicy(kept)
 	}
 	return nil
 }
@@ -696,7 +669,6 @@ func (s *Service) takeUp(ctx context.Context) error {
 	if err := s.ensureControlMachine(ctx); err != nil {
 		s.log("the control plane's own machine record: " + err.Error())
 	}
-	s.warnBothRoles()
 	hosts := s.records.Hosts()
 	for i := range hosts {
 		h := &hosts[i]
@@ -810,7 +782,6 @@ func (s *Service) refresh() {
 	}
 	s.reconcile()
 	s.router.HoldToOwners()
-	s.noteTeam()
 	s.tellHostClients()
 }
 
@@ -865,13 +836,6 @@ func (s *Service) watchJoinFile() {
 			last = now
 		}
 	}
-}
-
-// hostClients is machine/clients: every paired window of the host's owner and its key,
-// which a host checks its local socket against (#1118). Only a Mac's window is on the
-// same machine as a host, and only its own person's reaches it there (FR-020).
-func (s *Service) hostClients(host string) wire.MachineClients {
-	return s.hostClientsFrom(host, s.macWindows())
 }
 
 // hostClientsFrom is hostClients from the windows macWindows read once for every host
@@ -1013,17 +977,6 @@ func (s *Service) keepMayNotify(client string, may bool) {
 func (s *Service) heard(host string, params json.RawMessage) {
 	var need notices.AttentionNeed
 	if json.Unmarshal(params, &need) != nil {
-		return
-	}
-	// A bot has no devices: its machines' needs go to the admins (#1761, FR-032).
-	if owner := s.ownerOf(host); s.isBot(owner) {
-		people := s.records.People()
-		for i := range people {
-			p := &people[i]
-			if p.IsAdmin() {
-				s.deliver(need, p.ID, host)
-			}
-		}
 		return
 	}
 	s.deliver(need, s.ownerOf(host), host)
@@ -1186,10 +1139,6 @@ func (s *Service) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		// The client has gone; there is nobody to tell.
 		_, _ = w.Write(data)
-	case strings.HasPrefix(path, "/v1/oidc/"):
-		s.signIns.serveOIDC(w, r)
-	case path == scim.Base || strings.HasPrefix(path, scim.Base+"/"):
-		s.scimServer.ServeHTTP(w, r)
 	case path == "/v1/join" || strings.HasPrefix(path, "/v1/join/"):
 		s.joins.serve(w, r)
 	case path == "/v1/connect":
@@ -1560,6 +1509,10 @@ func (s *Service) attachClient(conn *Conn, client *records.ClientRecord, auth *c
 		conn.CloseWith(ForgottenCloseCode, "forgotten")
 		return
 	}
+	if s.anotherPerson(s.PersonOf(client.ID)) {
+		conn.CloseWith(ForgottenCloseCode, "another person")
+		return
+	}
 	session := s.router.AttachClient(client, conn, auth.Capabilities)
 	// Forgotten while it joined (#1229): the forget's sweep of sessions may have come
 	// before this one was attached. It is closed as any forgotten client is. Its calls are
@@ -1690,10 +1643,6 @@ func (s *Service) clientProofKey(id controllink.Identity, private []byte) ([]byt
 	// Not used for its whole lifetime (#997): it pairs again.
 	if keyExpired(c.Expires, time.Now()) {
 		return nil, nil, controllink.Refuse(controllink.Expired)
-	}
-	// Its person's org provider suspended them (#1002, D13): it keeps its key.
-	if c.Owner != nil && s.suspended(*c.Owner) {
-		return nil, nil, controllink.Refuse(controllink.Suspended)
 	}
 	key, err := controllink.ClientKey(private, c.PublicKey, c.ID)
 	if err != nil {
@@ -1853,6 +1802,11 @@ func (s *Service) hostArrived(host string, conn *Conn) {
 		conn.Close()
 		return
 	}
+	if s.anotherPerson(s.ownerOf(host)) {
+		s.log("host " + host + " is another person's, from before one person per control plane (#10657); closing it")
+		conn.Close()
+		return
+	}
 	s.router.AttachHost(host, conn)
 	s.renewHost(context.Background(), host)
 	// This copy holds the host now (T063): every peer reaches it through here.
@@ -1949,11 +1903,9 @@ func (s *Service) spendClientCode(ctx context.Context, id string, stored *stored
 	if err := s.records.ClientRoom(ctx, a.ID); err != nil {
 		return nil, err
 	}
-	if stored.Invite != nil && s.records.Person(personIDFor(id)) == nil {
-		if err := s.records.PersonRoom(); err != nil {
-			s.notePeopleFull(err, wire.AuditActor{User: "invite"}, "the invite of "+stored.Invite.Name)
-			return nil, err
-		}
+	// An older build's invite was for a second person (#10657): it pairs nobody.
+	if len(stored.Invite) > 0 {
+		return nil, fail(notPermitted, "Invites are gone: this control plane has one person. Pair with a code from one of your own clients.")
 	}
 	spender := a.ID
 	sp, err := s.codes.Spend(ctx, id, spent{PublicKey: a.PublicKey, Client: &spender})
@@ -1972,14 +1924,6 @@ func (s *Service) spendClientCode(ctx context.Context, id string, stored *stored
 	}
 	record := records.ClientRecord{ID: client, Name: name, Kind: a.Kind, PublicKey: a.PublicKey, Paired: records.Now(),
 		Owner: stored.Owner, Expires: s.newExpiry()}
-	// An invite's first client is a new person's (#994).
-	if stored.Invite != nil {
-		person, err := s.redeemInvite(ctx, id, *stored.Invite)
-		if err != nil {
-			return nil, err
-		}
-		record.Owner = &person
-	}
 	if err := s.methods.Admit(ctx, &record); err != nil {
 		return nil, err
 	}
@@ -2008,8 +1952,6 @@ func (s *Service) spendHostCode(ctx context.Context, id string, stored *storedCo
 		if err := s.refuseControlOnlyJoin(a.MachineID, a.PublicKey); err != nil {
 			return nil, err
 		}
-	} else if err := s.refuseBothRoles(a.MachineID, a.PublicKey); err != nil {
-		return nil, err
 	}
 	if stored.PendingSetup != "" {
 		if err := s.claimPendingJoin(ctx, stored.PendingSetup, id, a.PublicKey); err != nil {

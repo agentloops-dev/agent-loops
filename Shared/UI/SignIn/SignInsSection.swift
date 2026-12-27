@@ -12,7 +12,7 @@ struct SignInsSection: View {
     let control: DaemonClient?
     /// The control key this client trusts, which the nonce is bound to; nil when not paired.
     let controlKey: Data?
-    /// The people this client keeps, loaded once per change (#2055): this person's sign-ins.
+    /// Who this client belongs to, with their sign-ins, as `control/status` said (#10657).
     let people: PeopleState
 
     @State private var problem: String?
@@ -23,15 +23,14 @@ struct SignInsSection: View {
     struct Adding: Identifiable {
         var providers: DaemonAPI.SignInProviders
         var nonce: String
-        var ask: ControlSignIn.Asking
         var id: String { nonce }
     }
 
-    private var signIns: [DaemonAPI.SignIn]? { people.list?.people.first(where: \.isYou)?.signIns }
+    private var signIns: [DaemonAPI.SignIn]? { people.you?.signIns }
 
     var body: some View {
         Section {
-            if let problem = problem ?? people.listProblem {
+            if let problem {
                 Text(problem).appText(.supporting).tinted(.failure).fixedSize(horizontal: false, vertical: true)
             }
             ForEach(signIns ?? [], id: \.self) { signIn in
@@ -52,7 +51,6 @@ struct SignInsSection: View {
         } footer: {
             Text(SignInWords.signInsFoot).appText(.fine).foregroundStyle(.secondary)
         }
-        .task(id: control != nil) { await load() }
         .sheet(item: $adding) { adding in
             AddSignInSheet(adding: adding, add: { answer in await add(answer) })
         }
@@ -64,11 +62,6 @@ struct SignInsSection: View {
         } message: { _ in
             Text(SignInWords.removeMessage)
         }
-    }
-
-    private func load() async {
-        guard let control, people.list == nil else { return }
-        await people.loadList(control)
     }
 
     /// Asks for the providers and a fresh challenge, and makes the nonce from the control key
@@ -86,18 +79,7 @@ struct SignInsSection: View {
                 problem = "This control plane gave no challenge to sign in with. Update it."
                 return
             }
-            // An org provider's flow on this connection, as purpose addToMe (#1002).
-            let ask = ControlSignIn.Asking(orgStart: { provider, hint in
-                let started = try await control.call(DaemonAPI.Method.signInOrgStart,
-                                                     DaemonAPI.SignInOrgStart(provider: provider, purpose: .addToMe, loginHint: hint),
-                                                     returning: DaemonAPI.SignInOrgStarted.self)
-                guard let address = URL(string: started.url) else { throw ControlSignIn.Failure("The control plane gave no address.") }
-                return address
-            }, discover: { email in
-                try await control.call(DaemonAPI.Method.signInDiscover, DaemonAPI.SignInDiscover(email: email),
-                                       returning: DaemonAPI.SignInDiscovered.self)
-            })
-            adding = Adding(providers: providers.forScreen, nonce: nonce, ask: ask)
+            adding = Adding(providers: providers.forScreen, nonce: nonce)
         } catch {
             problem = PeopleWords.refusal(error)
         }
@@ -107,13 +89,11 @@ struct SignInsSection: View {
     private func add(_ answer: ControlSignIn.Answer) async -> String? {
         guard let control else { return "The control plane cannot be reached." }
         do {
-            // Told as control/peopleChanged: the list loads then.
             switch answer {
             case .token(let provider, let token):
                 _ = try await control.call(DaemonAPI.Method.signInAddToMe, DaemonAPI.SignInAdd(provider: provider, token: token))
-            case .ticket(let ticket):
-                _ = try await control.call(DaemonAPI.Method.signInTicket, DaemonAPI.SignInTicket(ticket: ticket))
             }
+            await people.loadYou(control)
             return nil
         } catch {
             return PeopleWords.refusal(error)
@@ -125,6 +105,7 @@ struct SignInsSection: View {
         do {
             _ = try await control.call(DaemonAPI.Method.signInRemoveFromMe,
                                        DaemonAPI.SignInRemove(provider: signIn.provider, account: account))
+            await people.loadYou(control)
             problem = nil
         } catch {
             problem = PeopleWords.refusal(error)
@@ -174,7 +155,7 @@ private struct AddSignInSheet: View {
     private var content: some View {
         Text("Sign in on this device. Then sign in the same way on your other Macs, iPhones and iPads to pair them with no code.")
             .appText(.supporting).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        SignInButtons(providers: adding.providers, nonce: adding.nonce, asking: adding.ask, answered: { answer in
+        SignInButtons(providers: adding.providers, nonce: adding.nonce, answered: { answer in
             Task {
                 isAdding = true
                 problem = await add(answer)
