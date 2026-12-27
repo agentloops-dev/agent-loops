@@ -44,14 +44,18 @@ struct MainWindowConnectorsPage: View {
 extension AppModel {
     /// Every project's connectors, or the filtered project's, as the Connectors page reads them.
     func connectorRows(filter: ProjectWindowKey?) -> [MainWindowConnectors.Row] {
-        let projects = allProjectGroups.map { group in
+        MainWindowConnectors.rows(connectorProjects(), filter: filter)
+    }
+
+    /// Every project, with its Connectors folder and its connectors (none when it has none yet).
+    func connectorProjects() -> [MainWindowConnectors.Project] {
+        allProjectGroups.map { group in
             let folder = SidebarProjects.connectorsFolder(group) { !hostUnreachable($0) }.key
             return MainWindowConnectors.Project(
                 key: ProjectWindowKey(group.main),
                 name: projectWindowName(ProjectWindowKey(group.main)) ?? group.main.name,
                 folder: folder, servers: work.mcpServers(in: folder), ended: endedConnections.inFolders[folder])
         }
-        return MainWindowConnectors.rows(projects, filter: filter)
     }
 }
 
@@ -92,13 +96,18 @@ private struct MainWindowConnectorList: View {
         let byID = Dictionary(connectors.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         MailListPage(rows: rows, problem: problem.map { "Could not read connectors. \($0)" },
                      isReading: !model.firstListDrawn,
-                     emptyTitle: "No connectors", emptyLine: "Connectors give a project's agents their tools.",
+                     emptyTitle: "No connectors",
+                     emptyLine: "Connectors give a project's agents their tools. \(MainWindowConnectors.projectPage) opens a project's set-up.",
                      selection: $selection) { id in
             if let row = byID[id] { ConnectorDetail(row: row, open: open) }
         }
         .toolbar {
             ToolbarItem {
                 TextField("Find connectors", text: $find).mailFindField()
+            }
+            .paperToolbarBackground()
+            ToolbarItem {
+                ProjectPagesButton(pages: MainWindowConnectors.pages(model.connectorProjects(), filter: filter), open: open)
             }
             .paperToolbarBackground()
             ToolbarItem {
@@ -135,6 +144,34 @@ private struct MainWindowConnectorList: View {
         guard !Task.isCancelled else { return }
         problem = problems.first
         await model.refreshEndedConnections(folders: folders)
+    }
+}
+
+/// Opens a project's Connectors page (#10552): its set-up slots and Platform connectors, also for a
+/// project with no connector yet. One project in the filter: a button; All projects: a menu of them.
+private struct ProjectPagesButton: View {
+    let pages: [MainWindowConnectors.Page]
+    let open: (FolderKey) -> Void
+
+    var body: some View {
+        if pages.count == 1, let page = pages.first {
+            Button { open(page.folder) } label: { label }
+                .paperToolbarButton()
+                .help(MainWindowConnectors.projectPageHelp(page.name))
+        } else {
+            Menu {
+                ForEach(pages) { page in
+                    Button(page.name) { open(page.folder) }
+                }
+            } label: { label }
+                .paperToolbarButton()
+                .help(MainWindowConnectors.projectPageMenuHelp)
+                .disabled(pages.isEmpty)
+        }
+    }
+
+    private var label: some View {
+        Label { Text(MainWindowConnectors.projectPage) } icon: { Image(toolbarIcon: "gearshape") }
     }
 }
 
