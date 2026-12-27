@@ -226,7 +226,12 @@ func (d *Daemon) whatsAppLeaderRead(ctx context.Context, operation string, argum
 // call, which takes its usual path. A read that is not at the Allow level, which the relay would
 // refuse, also takes it.
 func (d *Daemon) whatsAppProjectRead(r *http.Request, server *hostedServer, call *message) (json.RawMessage, *Error, bool) {
-	if server.project.kind != whatsappmcp.Provider || call.Method != "tools/call" {
+	return d.platformProjectRead(r, server, call, whatsappmcp.Provider, "WhatsApp history")
+}
+
+// platformProjectRead is that read for a project connector of a kind: label names what is read.
+func (d *Daemon) platformProjectRead(r *http.Request, server *hostedServer, call *message, kind, label string) (json.RawMessage, *Error, bool) {
+	if server.project.kind != kind || call.Method != "tools/call" {
 		return nil, nil, false
 	}
 	var tool projectToolCall
@@ -244,10 +249,10 @@ func (d *Daemon) whatsAppProjectRead(r *http.Request, server *hostedServer, call
 	scope := wire.ProjectDeliveryScope{OrganisationId: server.project.topic.Organisation(), ProjectId: server.project.project}
 	out, err := d.PlatformRead(r.Context(), scope, &check, tool.Arguments)
 	if err != nil {
-		return nil, hostedFailure("The project's WhatsApp history could not be read: " + err.Error()), true
+		return nil, hostedFailure("The project's " + label + " could not be read: " + err.Error()), true
 	}
 	if out.Status != wire.UserConnectorStatusOk {
-		return nil, hostedFailure("The project's WhatsApp history is unavailable on its leader: " + out.Message), true
+		return nil, hostedFailure("The project's " + label + " is unavailable on its leader: " + out.Message), true
 	}
 	return out.Result, nil, true
 }
