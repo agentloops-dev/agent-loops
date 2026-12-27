@@ -67,7 +67,7 @@ func TestTheWireIsWhatItWas(t *testing.T) {
 	answer("devices/list", nil)
 	answer("clients/connections", nil)
 	answer("machines/startEnroll", nil)
-	answer("clients/startPairing", map[string]any{"kind": "browser"})
+	answer("clients/startPairing", nil)
 	answer("devices/startPairing", nil)
 	answer("clients/stopPairing", nil)
 	answer("machines/lastHeard", map[string]any{"host": box.member.Host})

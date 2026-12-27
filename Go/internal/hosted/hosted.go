@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/kms"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/signin"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
@@ -27,7 +26,7 @@ import (
 )
 
 // Config is what the service needs. Nothing in it is a secret except GitHubSecret,
-// GoogleSecret, AppleKey, TurnstileSecret and WebPush's key.
+// GoogleSecret, AppleKey and TurnstileSecret.
 type Config struct {
 	// The store every account's records are kept in, each under accounts/<id>/.
 	Store store.Store
@@ -56,19 +55,10 @@ type Config struct {
 	// The sign-in providers each account's control plane checks (controlplane.Config.SignIn);
 	// nil is the app's own client ids, or AGENTS_SIGNIN_* over them.
 	CopySignIn *signin.Config
-	// The service's VAPID key, which posts every account's Web Push to its browsers
-	// (#1486, #3515); nil sends none. One key for the service, as the APNs key is: a
-	// browser's subscription is kept in its own account's store, and the key tells a push
-	// service only that this service sent it.
-	WebPush controlplane.WebPusher
-	// The built web app (Web/dist) each control plane serves; "" serves none (tests).
-	Web string
 	// Where each account's control plane keeps release files (AGENTS_CONTROL_RELEASES,
 	// #5786). "" keeps none, and a machine then takes its release from the public releases.
 	ReleaseFolder  string
 	ReleaseVersion string
-	// The views' sandbox proxy's domain for the copies' pages; "" draws no views.
-	ViewsDomain string
 	// The proxies in front of this service (Caddy), whose X-Forwarded-For is believed.
 	TrustedProxies []netip.Prefix
 	Log            func(string)
@@ -123,9 +113,9 @@ type Service struct {
 	sessions sessions
 	github   gitHub
 	// Apple's and Google's web sign-in, by provider; one not set up is not there.
-	oidc map[string]*oidcSignIn
-	rates    rates
-	certs    certificates
+	oidc  map[string]*oidcSignIn
+	rates rates
+	certs certificates
 	// The key of emails' marks (emailMark), from the service's own key.
 	markKey []byte
 	// Cloudflare Turnstile on the sign-up page, or nil (turnstile.go).
@@ -146,8 +136,8 @@ type Service struct {
 	recordsSwept time.Time
 	// The day each account's last use was written by this copy of the service, so it is
 	// written once a day (idleaccounts.go).
-	usedOn map[string]string
-	metrics     metrics
+	usedOn  map[string]string
+	metrics metrics
 	// The metrics' account and waitlist counts, as the sweep last counted them.
 	counts *accountCounts
 	disk   *disk

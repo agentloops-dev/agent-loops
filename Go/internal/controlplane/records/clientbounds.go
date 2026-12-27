@@ -102,7 +102,7 @@ func (r *Records) changeWithin(ctx context.Context, before, after *ClientRecord)
 // saidGrew says whether a client's name and push tokens came to more.
 func saidGrew(before, after *ClientRecord) (bool, error) {
 	said := func(c *ClientRecord) (int, error) {
-		return encodedSize(&ClientRecord{Name: c.Name, PushToken: c.PushToken, ActivityTokens: c.ActivityTokens, WebPush: c.WebPush})
+		return encodedSize(&ClientRecord{Name: c.Name, PushToken: c.PushToken, ActivityTokens: c.ActivityTokens})
 	}
 	was, err := said(before)
 	if err != nil {

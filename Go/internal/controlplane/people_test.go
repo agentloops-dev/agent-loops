@@ -316,7 +316,7 @@ func TestEveryClientMethodChecksTheOwner(t *testing.T) {
 		"daemon/ping": true, "control/status": true, "machines/list": true, "machines/lastHeardAll": true, "machines/setLabels": true, "machines/startEnroll": true, "machines/install": true,
 		"machines/cancelSetup": true, "machines/detect": true, "machines/sshHosts": true, "clients/list": true,
 		"clients/startPairing": true, "clients/stopPairing": true, "clients/setGrant": true, "clients/forget": true,
-		"clients/connections": true, "clients/forgetSelf": true, "clients/setPushToken": true, "clients/setActivityToken": true, "clients/setWebPush": true, "clients/webPushKey": true, "devices/list": true,
+		"clients/connections": true, "clients/forgetSelf": true, "clients/setPushToken": true, "clients/setActivityToken": true, "devices/list": true,
 		"devices/startPairing": true, "devices/stopPairing": true, "devices/forget": true, "audit/list": true, "audit/sinks": true, "audit/setSinks": true,
 		"audit/export": true, "control/setAuditDays": true, "people/list": true, "people/invite": true,
 		"people/setRole": true, "people/remove": true, "people/removePreview": true, "people/forViews": true,
@@ -364,7 +364,7 @@ func TestEveryClientMethodChecksTheOwner(t *testing.T) {
 		"governance/approvals": true, "governance/revoke": true,
 		"readApi/list": true, "readApi/make": true, "readApi/revoke": true,
 		"artifacts/get": true, "artifacts/getPolicy": true, "artifacts/list": true, "artifacts/put": true, "artifacts/restore": true, "artifacts/search": true, "artifacts/setPolicy": true, "artifacts/verify": true, "artifacts/versions": true,
-		"control/restart": true, "control/retryWeb": true, "control/setWeb": true,
+		"control/restart": true,
 		// It names a bot's machine, an admin's to stop, and checks that itself (#1761).
 		"bots/stopRun": true,
 	}
@@ -592,7 +592,7 @@ func waitNote(t *testing.T, s *controllink.Session, method string) controllink.N
 func TestACodeMadeForAPersonMakesTheirMachine(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	shown, err := p.s.Codes().Issue(withCodeOwner(context.Background(), "someone"), true, false, testCodeLife)
+	shown, err := p.s.Codes().Issue(withCodeOwner(context.Background(), "someone"), true, testCodeLife)
 	if err != nil {
 		t.Fatal(err)
 	}
