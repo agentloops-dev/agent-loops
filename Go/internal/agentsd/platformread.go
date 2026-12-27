@@ -52,6 +52,8 @@ type platformReadState struct {
 	leader func(ctx context.Context, project string) (machine string, generation int64, err error)
 	// self is this machine's ID when a test sets one; the default is its membership.
 	self string
+	// slackAPI is Slack's Web API for the leader's Slack reads; a fake's in tests.
+	slackAPI string
 	// send carries a sealed read when the caller gives none. The default is the control plane's relay.
 	send func(context.Context, *wire.UserConnectorCall, *wire.ConnectorActionCheck) (wire.UserConnectorReply, error)
 }

@@ -73,13 +73,6 @@ type forgeGitHub interface {
 	Blockers(ctx context.Context, repo string, numbers []int) (map[int][]githubmcp.Ref, error)
 	// Bodies are the bodies of the items the requests sweep reads, in one query (#6645).
 	Bodies(ctx context.Context, repo string, numbers []int) (map[int]string, error)
-	// WaitingDeploys are the runs waiting for an environment's reviewers (#3587).
-	WaitingDeploys(ctx context.Context, repo, workflow, branch string) ([]githubmcp.WaitingDeploy, error)
-	// Tags and Compare say what a waiting deploy of a tag ships (#3587).
-	Tags(ctx context.Context, repo string) ([]string, error)
-	Compare(ctx context.Context, repo, base, head string) ([]githubmcp.Commit, error)
-	// Releases are a repo's newest releases (#4426).
-	Releases(ctx context.Context, repo string, limit int) ([]githubmcp.RepoRelease, error)
 	// Milestones are the open milestones with their due dates (#4654).
 	Milestones(ctx context.Context, repo string) ([]githubmcp.Milestone, error)
 	forgeGitHubWrites
@@ -95,9 +88,6 @@ type forgeGitLab interface {
 	// Parents are the parents of a standing epic's issues, for parent: none (#4335).
 	Parents(ctx context.Context, project string, numbers []int) (map[int]gitlabmcp.Ref, error)
 	GroupBoard(ctx context.Context, group string, id int) (gitlabmcp.BoardScope, error)
-	// Releases and Compare are a project's newest releases and a release's commits (#4426).
-	Releases(ctx context.Context, project string, limit int) ([]gitlabmcp.RepoRelease, error)
-	Compare(ctx context.Context, project, from, to string) ([]gitlabmcp.Commit, error)
 	forgeGitLabWrites
 }
 
@@ -133,8 +123,6 @@ type forgeAnswer struct {
 	list *wire.ForgeList
 	item *wire.ForgeItemDetail
 	plan *forgePlanAnswer
-	// releases is a forge/releases answer (#4426).
-	releases *wire.ForgeReleases
 }
 
 // forgePlanAnswer is an epic and its children as the forge said them (#3267).
@@ -218,7 +206,6 @@ func (d *Daemon) registerForge() {
 	d.registerForgePlanFields()
 	d.registerForgeBoards()
 	d.registerForgeImage()
-	d.registerForgeReleases()
 	d.registerForgeSync()
 }
 
@@ -1142,7 +1129,7 @@ func (d *Daemon) forgeCached(key string) (forgeAnswer, bool) {
 // forgeRemember keeps an answer for forgeCacheFor; an answer with an error is not kept, so
 // the next ask tries again.
 func (d *Daemon) forgeRemember(key string, a forgeAnswer) { //nolint:gocritic // hugeParam: the body changes its own copy
-	if a.list != nil && len(a.list.Errors) > 0 || a.releases != nil && len(a.releases.Errors) > 0 {
+	if a.list != nil && len(a.list.Errors) > 0 {
 		return
 	}
 	a.at = nowFunc()

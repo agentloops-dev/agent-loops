@@ -50,7 +50,7 @@ ones every Mac app has.
 | Command-Down Arrow | **View ▸ Jump to Latest** | Scrolls the conversation to its end. |
 | Option-Command-L | **View ▸ Resources** | Opens the Resources page, which shows who holds or is waiting for the simulators, browsers and screen. |
 | Option-Command-R | **View ▸ Runtimes** | Opens **Settings ▸ Runtimes ▸ Overview**, which shows what each runtime can be started on right now and where its allowance stands. |
-| Command-6 | **View ▸ Reports** | Opens Reports, with the Cost report. See [See usage, cost and time](../how-to/see-usage-cost-and-time.md) and See [Limit what agents spend](../how-to/limit-spending.md). |
+| Command-6 | **View ▸ Reports** | Opens Reports, with the Cost report. See [See usage, cost and time](../how-to/see-usage-cost-and-time.md). |
 | Command-F | **View ▸ Find in Chat** | With a chat open in the main window or a project window, finds words in its prompts and replies. See [Find in a chat or a session](../how-to/find-in-a-chat-or-a-session.md). |
 | Command-P | **Go ▸ Open File…** | Finds a file in the open session's folders by name, to read or edit. |
 | Command-? | **Help ▸ Agents Help** | Opens these docs. |

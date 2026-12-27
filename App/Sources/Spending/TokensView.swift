@@ -43,16 +43,6 @@ private struct TokensToday: View {
                 .appText(.title).fontWeight(.semibold)
                 .monospacedDigit()
                 .textSelection(.enabled)
-            if let dailyTokens = state.limits.dailyTokens {
-                Text("Daily token limit \(dailyTokens.formatted()) · \((state.dayTokenHeadroom ?? 0).formatted()) left")
-                    .monospacedDigit()
-                    .foregroundStyle((state.dayTokensAreCloseToFull ? StateTint.failure : .none).style(or: .secondary))
-            }
-            if let perAgentTokens = state.limits.perAgentTokens {
-                Text("Each agent up to \(perAgentTokens.formatted()) tokens")
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-            }
         }
     }
 }

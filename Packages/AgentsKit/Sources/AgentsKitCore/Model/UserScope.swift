@@ -7,7 +7,7 @@ import Foundation
 public extension DaemonAPI {
     /// A part of the user settings. Each keeps the shape its file has on a machine.
     enum UserSettingsPartName: String, Codable, Sendable, Hashable, CaseIterable {
-        case mcpServers, agentConfig, runtimes, costLimits, notifications, accounts, timeZone, environment
+        case mcpServers, agentConfig, runtimes, notifications, accounts, timeZone, environment
         /// What agents call the person, Auto's settings and retention (#5573): set once by the
         /// Mac, which the control plane sends to each machine, in place of a call to each.
         case person, auto, retention, artifactFeatures
@@ -62,7 +62,6 @@ public extension DaemonAPI {
         public var agentConfig: JSONValue?
         public var agentConfigFiles: AgentConfigFiles?
         public var runtimes: JSONValue?
-        public var costLimits: JSONValue?
         /// The person's notice limits (#2859): `{"burst", "cooldownMinutes"}`.
         public var notifications: JSONValue?
         /// The person's outside accounts (#3967), as an `OutsideAccounts`.
@@ -85,7 +84,6 @@ public extension DaemonAPI {
             case .mcpServers: mcpServers
             case .agentConfig: agentConfig
             case .runtimes: runtimes
-            case .costLimits: costLimits
             case .notifications: notifications
             case .accounts: accounts
             case .timeZone: timeZone

@@ -74,12 +74,6 @@ public enum Capability {
     public static let cost1 = "cost/1"
     public static let cycletime1 = "cycletime/1"
     public static let daemon1 = "daemon/1"
-    public static let deploysArtifacts1 = "deploys.artifacts/1"
-    public static let deploysCopy1 = "deploys.copy/1"
-    public static let deploysDelivery1 = "deploys.delivery/1"
-    public static let deploysRead1 = "deploys.read/1"
-    public static let deploysRerun1 = "deploys.rerun/1"
-    public static let deploysTargets1 = "deploys.targets/1"
     public static let device1 = "device/1"
     public static let devices1 = "devices/1"
     public static let disk1 = "disk/1"
@@ -118,7 +112,6 @@ public enum Capability {
     public static let forgeProjectConfigured1 = "forge.project-configured/1"
     public static let forgeProject1 = "forge.project/1"
     public static let forgeReady1 = "forge.ready/1"
-    public static let forgeReleases1 = "forge.releases/1"
     public static let forge1 = "forge/1"
     public static let governance1 = "governance/1"
     public static let groups1 = "groups/1"
@@ -260,15 +253,10 @@ public enum Capability {
     public static let providersProjects1 = "providers.projects/1"
     public static let providers1 = "providers/1"
     public static let providers2 = "providers/2"
-    public static let readapi1 = "readapi/1"
     public static let reportsChanges1 = "reports.changes/1"
-    public static let reportsCostCentres1 = "reports.cost-centres/1"
     public static let reportsNodes2 = "reports.nodes/2"
-    public static let reportsOutput1 = "reports.output/1"
     public static let reportsProblem1 = "reports.problem/1"
     public static let reportsScope1 = "reports.scope/1"
-    public static let reportsScope2 = "reports.scope/2"
-    public static let reportsStatement1 = "reports.statement/1"
     public static let reportsValue2 = "reports.value/2"
     public static let reportsViews1 = "reports.views/1"
     public static let reportsViews2 = "reports.views/2"
@@ -367,7 +355,6 @@ public enum Capability {
         "agents/resuming": "agents/1",
         "agents/said": "agents.said/1",
         "agents/sendNow": "agents/1",
-        "agents/setCeiling": "agents/1",
         "agents/setClientPermission": "auto/1",
         "agents/setLevels": "auto/1",
         "agents/setOption": "agents/1",
@@ -439,7 +426,6 @@ public enum Capability {
         "connectors/setup": "connectors.setup/1",
         "connectors/setup/skip": "connectors.setup/1",
         "control/receive": "control.receive/1",
-        "cost/setLimits": "cost/1",
         "cost/state": "cost/1",
         "cycletime/history": "cycletime/1",
         "daemon/lockFingerprint": "host.lock-pins/1",
@@ -450,9 +436,6 @@ public enum Capability {
         "daemon/ping": "daemon/1",
         "daemon/quit": "daemon/1",
         "daemon/status": "daemon/1",
-        "deploys/delivery": "deploys.delivery/1",
-        "deploys/rerun": "deploys.rerun/1",
-        "deploys/targets": "deploys.targets/1",
         "desktopControl/resume": "host.desktop-control/1",
         "desktopControl/set": "host.desktop-control/1",
         "desktopControl/state": "host.desktop-control/1",
@@ -542,8 +525,6 @@ public enum Capability {
         "forge/pull": "forge/1",
         "forge/pulls": "forge/1",
         "forge/ready": "forge.ready/1",
-        "forge/release": "forge.releases/1",
-        "forge/releases": "forge.releases/1",
         "forge/request-changes": "forge-write/1",
         "forge/rerun": "forge-write/1",
         "forge/sources": "forge-sync/1",
@@ -879,9 +860,6 @@ public enum Capability {
         "control/rotate": "control.rotate/1",
         "control/setAuditDays": "events.audit/1",
         "control/status": "control/1",
-        "deploys/deliveryAll": "deploys.read/1",
-        "deploys/pinArtifacts": "deploys.artifacts/1",
-        "deploys/sync": "deploys.copy/1",
         "docs/listAll": "docs.all/1",
         "events/listAll": "machines.all/1",
         "events/log": "events.project/1",
@@ -908,8 +886,6 @@ public enum Capability {
         "forge/projectPull": "forge.project/1",
         "forge/projectPulls": "forge.project/1",
         "forge/projectReady": "forge.project/1",
-        "forge/projectRelease": "forge.project/1",
-        "forge/projectReleases": "forge.project/1",
         "forge/projectRequestChanges": "forge.project/1",
         "forge/projectRerun": "forge.project/1",
         "governance/approvals": "governance/1",
@@ -1074,23 +1050,14 @@ public enum Capability {
         "providers/setGroup": "groups/1",
         "providers/stage": "providers.coder/1",
         "providers/update": "providers/1",
-        "readApi/list": "readapi/1",
-        "readApi/make": "readapi/1",
-        "readApi/revoke": "readapi/1",
         "reports/changes": "reports.changes/1",
-        "reports/costCentres": "reports.cost-centres/1",
         "reports/deleteView": "reports.views/1",
         "reports/export": "reports/2",
         "reports/featuresAll": "machines.all/1",
         "reports/nodes": "reports.nodes/2",
-        "reports/output": "reports.output/1",
-        "reports/policy": "reports.scope/1",
         "reports/saveView": "reports.views/2",
         "reports/scopes": "reports.scope/1",
         "reports/sendStoreSizes": "stores.client-sizes/1",
-        "reports/setCostCentres": "reports.cost-centres/1",
-        "reports/setPolicy": "reports.scope/2",
-        "reports/statement": "reports.statement/1",
         "reports/storeSizes": "stores.sizes/1",
         "reports/usage": "reports/2",
         "reports/value": "reports.value/2",
@@ -1230,7 +1197,6 @@ public enum Capability {
         "agents/rename",
         "agents/said",
         "agents/sendNow",
-        "agents/setCeiling",
         "agents/setClientPermission",
         "agents/setLevels",
         "agents/setOption",
@@ -1277,9 +1243,6 @@ public enum Capability {
         "connectors/setup",
         "connectors/setup/skip",
         "cycletime/history",
-        "deploys/delivery",
-        "deploys/deliveryAll",
-        "deploys/targets",
         "desktopControl/resume",
         "desktopControl/takeOver",
         "docs/list",
@@ -1370,15 +1333,11 @@ public enum Capability {
         "forge/projectPull",
         "forge/projectPulls",
         "forge/projectReady",
-        "forge/projectRelease",
-        "forge/projectReleases",
         "forge/projectRequestChanges",
         "forge/projectRerun",
         "forge/pull",
         "forge/pulls",
         "forge/ready",
-        "forge/release",
-        "forge/releases",
         "forge/request-changes",
         "forge/rerun",
         "git/trailers",

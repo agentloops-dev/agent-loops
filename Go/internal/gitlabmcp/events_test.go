@@ -65,7 +65,7 @@ func same(t *testing.T, got, want []string) {
 }
 
 func TestTheEventsAreTheGitHubServersNames(t *testing.T) {
-	same(t, EventNames(), []string{"checks.failed", "checks.passed", "run.completed", "deploy.waiting", "deploy.started", "deploy.succeeded", "deploy.failed", "pr.opened", "pr.merged", "pr.closed", "pr.conflicted", "pr.blocked", "pr.reviewed", "pr.commented", "review.requested", "review.comment",
+	same(t, EventNames(), []string{"checks.failed", "checks.passed", "run.completed", "pr.opened", "pr.merged", "pr.closed", "pr.conflicted", "pr.blocked", "pr.reviewed", "pr.commented", "review.requested", "review.comment",
 		"issue.opened", "issue.labelled", "issue.commented", "issue.closed", "issue.assigned"})
 }
 

@@ -252,8 +252,8 @@ func TestSecretsAreSealedOrRefused(t *testing.T) {
 	older := hello1x("MACHINE-24")
 	box := p.machineSaying(alex, older)
 	setSecret(t, alex, "TOKEN", "v-alex", 0)
-	call(t, window, "", "user/setSettings", map[string]any{"part": "costLimits", "value": map[string]any{"dailyTokens": 1000}})
-	told.waitTold(t, box.member.Host, func(u wire.MachineUserSettings) bool { return u.Settings.CostLimits != nil }, "the settings")
+	call(t, window, "", "user/setSettings", map[string]any{"part": "timeZone", "value": map[string]any{"name": "Europe/London"}})
+	told.waitTold(t, box.member.Host, func(u wire.MachineUserSettings) bool { return u.Settings.TimeZone != nil }, "the settings")
 	if u, _ := told.last(box.member.Host); len(u.Secrets) != 0 {
 		t.Fatalf("a machine that cannot open secrets was sent %+v", u.Secrets)
 	}

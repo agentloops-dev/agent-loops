@@ -9,6 +9,7 @@ struct ProjectPollingConnectorsCard: View {
 
     @State private var entries: [DaemonAPI.ProjectConnector]?
     @State private var eventSources: [DaemonAPI.ProjectConnectorEventSource] = []
+    @State private var leader: DaemonAPI.ProjectEventLeader?
     @State private var editing: DaemonAPI.ProjectConnector?
     @State private var problem: String?
 
@@ -51,6 +52,8 @@ struct ProjectPollingConnectorsCard: View {
                 }
                 if !eventSources.isEmpty {
                     Text("Event sources").appText(.fine).fontWeight(.semibold)
+                    Text(leader?.words ?? DaemonAPI.ProjectEventLeader.noneWords)
+                        .appText(.fine).foregroundStyle(.secondary)
                     ForEach(eventSources) { source in
                         VStack(alignment: .leading, spacing: 3) {
                             Text("\(source.providerName) · \(source.label)").fontWeight(.semibold)
@@ -58,6 +61,9 @@ struct ProjectPollingConnectorsCard: View {
                                 .appText(.fine).foregroundStyle(.secondary)
                             if let machine = source.machine {
                                 Text(machine).appText(.fine).foregroundStyle(.secondary)
+                            }
+                            if let words = source.readWords {
+                                Text(words).appText(.fine).foregroundStyle(.secondary)
                             }
                             Text(source.topicId).appText(.code).textSelection(.enabled)
                         }
@@ -75,6 +81,7 @@ struct ProjectPollingConnectorsCard: View {
                     let answer = try await client.call("projects/setConnector", request, returning: DaemonAPI.ProjectConnectors.self)
                     entries = answer.connectors
                     eventSources = answer.eventSources ?? []
+                    leader = answer.leader
                     editing = nil
                     await refresh()
                 }
@@ -99,6 +106,7 @@ struct ProjectPollingConnectorsCard: View {
             let answer = try await client.call("projects/connectors", ["project": project], returning: DaemonAPI.ProjectConnectors.self)
             entries = answer.connectors
             eventSources = answer.eventSources ?? []
+            leader = answer.leader
             problem = nil
         } catch let error as JSONRPCError where error.isMethodNotFound {
             return

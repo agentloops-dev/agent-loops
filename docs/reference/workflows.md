@@ -239,7 +239,6 @@ A workflow does not run, and its page says why, when:
   approved workflows turned on, taken in file-name order. Turning one off or archiving
   one in this folder makes room. See [Limits](#limits);
 - it was set off by a chain of workflows already three deep;
-- the day's spending limit has been reached;
 - the folder is not there;
 - its `agent:` is `triggering` and the agent it would have resumed is gone, or nothing
   set it off;

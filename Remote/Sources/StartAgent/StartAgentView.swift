@@ -100,7 +100,6 @@ struct StartAgentView: View {
 
     private var form: some View {
         Form {
-            ProjectRows(folder: key)
             // Starts kept for this folder's stopped workspace (#691 US3, layouts.md L6a): the
             // agent each makes opens once the host is up.
             if case let starts = model.keptStarts(in: folder), !starts.isEmpty {
@@ -158,9 +157,8 @@ struct StartAgentView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { promptBar.liftsRemoteToasts() }
-        .task(id: key) { await model.loadCostCentres() }
         .sheet(isPresented: $pickingCharge) {
-            ChargePicker(cost: nil, offersFeatures: false, costCentre: costCentre,
+            ChargePicker(cost: nil, offersFeatures: false, charged: projectName,
                          current: draftWorkRefs?.first.flatMap(SessionWorkRefs.node(of:)),
                          clear: draftWorkRefs == nil ? nil : { draftWorkRefs = nil }) { query in
                 try await model.forgeList(.issue, .init(folder: key.folder.path, state: "open", query: query, limit: 50,
@@ -307,8 +305,8 @@ struct StartAgentView: View {
         .background(Paper.ground)
     }
 
-    private var costCentre: String? {
-        model.costCentres?.chargeName(project: model.autoMachineProject(key), labels: [])
+    private var projectName: String? {
+        model.projectNames.name(of: model.autoMachineProject(key))
     }
 
     private var worktreeChip: some View {
@@ -321,7 +319,7 @@ struct StartAgentView: View {
     }
 
     private var workAndCharge: some View {
-        let title = SessionWorkRefs.chargePreview(refs: draftWorkRefs, prompt: text, costCentre: costCentre)
+        let title = SessionWorkRefs.chargePreview(refs: draftWorkRefs, prompt: text, project: projectName)
         return HStack {
             SessionWorkPills(refs: draftWorkRefs ?? [], compact: true)
             Spacer(minLength: 0)

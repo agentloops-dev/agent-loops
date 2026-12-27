@@ -28,14 +28,11 @@ struct ProjectBannerTests {
         #expect(one.thread != ProjectBanner.project(.folder(api), name: nil, folder: "api").thread)
     }
 
-    @Test func machineAndAccountCardsSayWhoseTheyAre() throws {
+    @Test func machineCardsSayWhoseTheyAre() throws {
         let machine = try #require(ProjectBanner.notProject(token: "notice:disk:/System/Volumes/Data"))
         #expect(machine.owner == .machines)
         #expect(machine.subtitle == "Your machines")
-        let account = try #require(ProjectBanner.notProject(token: "notice:budget:b1#reached@2026-12-08T00:00:00Z"))
-        #expect(account.owner == .account)
-        #expect(account.subtitle == "Your account")
-        #expect(machine.thread != account.thread)
+        #expect(ProjectBanner.notProject(token: "notice:budget:b1#reached@2026-12-08T00:00:00Z") == nil)
         #expect(ProjectBanner.notProject(token: "permission:\(UUID().uuidString)") == nil)
         #expect(ProjectBanner.notProject(token: "notice:\(UUID().uuidString)") == nil)
     }

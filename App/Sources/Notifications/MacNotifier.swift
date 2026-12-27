@@ -26,8 +26,6 @@ final class MacNotifier: NSObject, UNUserNotificationCenterDelegate {
     var openFolder: @MainActor (URL) -> Void = { _ in }
     /// This Mac's page, for a machine's notice (#3682): a volume almost full.
     var openMachine: @MainActor () -> Void = {}
-    /// A budget's reached notice (#8676): the main window (#8735).
-    var openBudget: @MainActor () -> Void = {}
     /// One of the banner's own buttons (#1170): the need's token, the answer, and the line
     /// typed for a reply.
     var answer: @MainActor (String, QuickAnswer, String?) async -> Void = { _, _, _ in }
@@ -186,12 +184,7 @@ final class MacNotifier: NSObject, UNUserNotificationCenterDelegate {
             return
         }
         let request = response.notification.request
-        if NeedID.reachedBudget(fromToken: request.identifier) != nil {
-            await MainActor.run {
-                NSApp.activate()
-                openBudget()
-            }
-        } else if let text = request.content.userInfo["agentID"] as? String, let agentID = UUID(uuidString: text) {
+        if let text = request.content.userInfo["agentID"] as? String, let agentID = UUID(uuidString: text) {
             let line = NeedID.noticeEntry(fromToken: request.identifier)
             await MainActor.run {
                 NSApp.activate()

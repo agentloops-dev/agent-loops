@@ -2,7 +2,6 @@ package agentsd
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -22,9 +21,7 @@ import (
 )
 
 // What the work costs, as the Swift host keeps it: <root>/spend.json (SpendLedger: each
-// day's spend by currency and tokens, seven days, never a history), the person's limits in
-// <settings>/limits.json (LimitStore, read again when it changes, failing closed when it
-// cannot be read), and <root>/usage-history.json (UsageLedger: 168 hours and 90 days of
+// day's spend by currency and tokens, seven days, never a history), and <root>/usage-history.json (UsageLedger: 168 hours and 90 days of
 // cost and tokens per runtime, for the charts). A day is the host's own local day.
 
 const (
@@ -51,7 +48,6 @@ type costBook struct {
 	usage     *usageFile
 	// reader's running total of a session's cost, by currency (usage_update says a total)
 	sessionCost map[wire.UUID]map[string]float64
-	held        map[wire.UUID]bool // agents whose queue waits for a limit, told once
 	lastSeenDay string
 }
 
@@ -301,28 +297,23 @@ func (d *Daemon) saveUsageLocked() {
 	}
 }
 
-// costLimitsFile is the person's own limits (#10659: no longer in the policy's You layer).
-const costLimitsFile = "cost-limits.json"
-
-// limitsLocked is the person's own limits. It reads a file and takes no lock.
-func (d *Daemon) limitsLocked() wire.CostLimits {
-	var l wire.CostLimits
-	d.readSetting(costLimitsFile, &l)
-	return l
+// costWords is an amount in its currency: $1.25, or 1.25 EUR.
+func costWords(amount float64, currency string) string {
+	if currency == "USD" {
+		return fmt.Sprintf("$%.2f", amount)
+	}
+	return fmt.Sprintf("%.2f %s", amount, currency)
 }
 
 // costStateLocked is currentCostState.
 func (d *Daemon) costStateLocked() wire.CostState {
-	limits := d.limitsLocked()
 	s := d.spendLocked()
 	today := dayStamp(time.Now())
 	spent := map[string]float64{}
 	for c, v := range s.Days[today] {
 		spent[c] = v
 	}
-	st := wire.CostState{Limits: limits, Today: spent, Day: today, TokensToday: s.Tokens[today]}
-	// The budgets at a warning or reached that cover the person's work (#5523).
-	st.Budgets = d.budgetNotices(time.Now())
+	st := wire.CostState{Today: spent, Day: today, TokensToday: s.Tokens[today]}
 	var notes []string
 	for _, n := range []string{d.spendNote} {
 		if n != "" {
@@ -343,6 +334,19 @@ func (d *Daemon) costState() wire.CostState {
 }
 
 func (d *Daemon) tellCost() { Broadcast(d, wire.NotifyCostChanged, d.costState()) }
+
+// noteDay tells the windows when the day rolls over, so that today's figure starts again
+// from zero there too.
+func (d *Daemon) noteDay() {
+	day := dayStamp(time.Now())
+	d.costMu.Lock()
+	was := d.lastSeenDay
+	d.lastSeenDay = day
+	d.costMu.Unlock()
+	if was != "" && was != day {
+		d.tellCost()
+	}
+}
 
 // forgetAgentInMemory lets go of what is held in memory for an agent while it runs, when it
 // is archived or deleted (#3650): its session's running cost, its views' calls and its undo
@@ -432,8 +436,7 @@ func limitTokens(u wire.TurnUsage) int64 {
 // estimateTurnUSD is a turn's tokens at its model's list price (#5524), in US dollars:
 // fresh input, cache reads and writes, and output with thoughts when the runtime counts them
 // apart. False when the model is not in the table or the turn has no tokens. It is not
-// counted against a dollar budget (spend.json): a budget counts what a runtime reports, and
-// the token budget holds a runtime that reports none (spec 998).
+// added to spend.json, which counts only what a runtime reports (spec 998).
 func estimateTurnUSD(model string, u wire.TurnUsage) (float64, bool) {
 	p, ok := modelprices.Lookup(model)
 	if !ok {
@@ -545,72 +548,8 @@ func (d *Daemon) usageHistory() wire.UsageHistory {
 	return h
 }
 
-// setLimits is cost/setLimits: a key absent leaves its limit; null takes it away; zero is
-// a limit.
-func (d *Daemon) setLimits(raw json.RawMessage) (wire.CostState, error) {
-	var keys map[string]json.RawMessage
-	if len(raw) > 0 && json.Unmarshal(raw, &keys) != nil {
-		return wire.CostState{}, Invalid("cost/setLimits: the limits are not an object")
-	}
-	budgets := d.limitsLocked()
-	var err error
-	cost := func(k string, to **wire.Cost) {
-		v, ok := keys[k]
-		if !ok || err != nil {
-			return
-		}
-		if string(v) == "null" {
-			*to = nil
-			return
-		}
-		var c wire.Cost
-		if e := json.Unmarshal(v, &c); e != nil {
-			err = Invalid("cost/setLimits: %s: %v", k, e)
-			return
-		}
-		*to = &c
-	}
-	count := func(k string, to **int64) {
-		v, ok := keys[k]
-		if !ok || err != nil {
-			return
-		}
-		if string(v) == "null" {
-			*to = nil
-			return
-		}
-		var n int64
-		if e := json.Unmarshal(v, &n); e != nil {
-			err = Invalid("cost/setLimits: %s: %v", k, e)
-			return
-		}
-		*to = &n
-	}
-	cost("perAgent", &budgets.PerAgent)
-	cost("daily", &budgets.Daily)
-	count("perAgentTokens", &budgets.PerAgentTokens)
-	count("dailyTokens", &budgets.DailyTokens)
-	if err != nil {
-		return wire.CostState{}, err
-	}
-	if saveErr := d.writeSetting(costLimitsFile, budgets); saveErr != nil {
-		if _, ok := saveErr.(*Error); ok {
-			return wire.CostState{}, saveErr
-		}
-		return wire.CostState{}, &Error{Code: wire.FailureCouldNotSave, Message: "The spending limit could not be saved: " + saveErr.Error()}
-	}
-	st := d.costState()
-	Broadcast(d, wire.NotifyCostChanged, st)
-	// A limit raised lets what waited go now.
-	d.drainHeld()
-	return st, nil
-}
-
 func (d *Daemon) registerCost() {
 	On(d, wire.CallCostState, func(ctx context.Context, c *Client, _ wire.Empty) (wire.CostState, error) { return d.costState(), nil })
-	d.handlers[wire.CallCostSetLimits.Name] = func(ctx context.Context, c *Client, raw json.RawMessage) (any, error) {
-		return d.setLimits(raw)
-	}
 	On(d, wire.CallUsageHistory, func(ctx context.Context, c *Client, _ wire.Empty) (wire.UsageHistory, error) {
 		return d.usageHistory(), nil
 	})

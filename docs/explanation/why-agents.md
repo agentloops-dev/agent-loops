@@ -1,21 +1,21 @@
 ---
 diataxis: explanation
 devices: [mac, iphone, ipad, server]
-description: Why Dragon Rider is agentic software delivery (idea to epic, epic to merged pull request, deployment and rollback), how it runs the coding agents you already use, and when something else is the better choice.
+description: Why Dragon Rider is agentic software delivery (idea to epic, epic to merged pull request), how it runs the coding agents you already use, and when something else is the better choice.
 ---
 
 # Why Dragon Rider
 
-**Dragon Rider is agentic software delivery. Agents take the work from idea to epic, from epic
-to merged pull request, and through deployment and rollback. A person is not necessary for
+**Dragon Rider is agentic software delivery. Agents take the work from idea to epic, and from epic
+to merged pull request. A person is not necessary for
 each step. Keep your editor and your coding agent: Dragon Rider runs them, shows which one
 needs you, and lets you answer them from your phone.**
 
-## The three parts of delivery
+## The two parts of delivery
 
 "Software delivery" is the work from an idea to code that runs in production. Dragon Rider
-puts agents on all of it, not only on the code, and it names the three parts so nobody
-reads "delivery" as CI/CD only:
+puts agents on the work up to the merge, not only on the code, and it names the two parts so
+nobody reads "delivery" as CI/CD only. Your own CI/CD deploys what merges:
 
 - **Idea to epic.** You say what you want in a sentence. An agent files it as an issue,
   with a size and a priority, or as an epic whose children are in order. The plan is in
@@ -24,10 +24,6 @@ reads "delivery" as CI/CD only:
   ready. Each agent works on a branch of its own, takes turns with what it shares, waits
   for CI, fixes what fails and lands its pull request. You approve only the changes that
   need a person. See [Agents that work together, and on their own](#agents-that-work-together-and-on-their-own).
-- **Deployment and rollback.** Dragon Rider reads your deploys from the systems that do
-  them, and shows what is live, its health and each rollback. Agents that deploy, watch
-  and roll back by themselves are the part that comes next. See
-  [The deploy model](deploys.md).
 
 ## It is not an editor
 

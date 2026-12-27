@@ -379,7 +379,7 @@ struct ChatView: View {
         return { await model.answerSandbox(id, carryOn: carryOn) }
     }
 
-    /// The session's strips (#5034): its host, folder, account, allowance and limit, in that
+    /// The session's strips (#5034): its host, folder, account and allowance, in that
     /// order, one at a time with "+N more".
     @ViewBuilder
     private func strips(for agent: Agent) -> some View {
@@ -390,8 +390,6 @@ struct ChatView: View {
             case .folder: MissingFolderStrip.isShown(agent, model: model)
             case .account: reason != nil && !MissingFolderStrip.isShown(agent, model: model)
             case .allowance: ContinueWhenBackStrip.isShown(agent, model: model)
-            case .limit: agent.state != .archived
-                && CostLimitStrip.isShown(agent: agent, limits: model.costLimits, costState: model.costState)
             }
         }
         StripStack(kinds: kinds) { kind in
@@ -401,14 +399,6 @@ struct ChatView: View {
             case .folder: MissingFolderStrip(agent: agent)
             case .account: AccountMoveStrip(agent: agent, reason: reason ?? "")
             case .allowance: ContinueWhenBackStrip(agent: agent)
-            case .limit:
-                CostLimitStrip(agent: agent, limits: model.costLimits, costState: model.costState,
-                               goOn: { Task { await model.letThisAgentGoOn(agent) } },
-                               raise: {
-                                   // The limits are on Agents ▸ Cost: open Settings there.
-                                   model.settingsPaneAsked = .spending
-                                   openSettings()
-                               })
             }
         }
         .chatColumn()

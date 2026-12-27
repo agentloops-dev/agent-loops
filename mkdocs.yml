@@ -150,7 +150,6 @@ nav:
       - how-to/use-whatsapp.md
       - how-to/use-sentry.md
       - how-to/use-better-stack.md
-      - how-to/deploy-to-cloud-run.md
       - how-to/hand-files-to-a-workflow.md
       - how-to/pin-a-page-to-a-folder.md
       - how-to/sign-a-runtime-in.md
@@ -166,7 +165,6 @@ nav:
       - how-to/share-one-copy-of-a-local-connector.md
       - how-to/keep-going-when-a-runtime-runs-out.md
       - how-to/see-usage-cost-and-time.md
-      - how-to/limit-spending.md
       - how-to/archive-and-stop.md
       - how-to/find-saved-meeting-notes.md
       - how-to/rename-a-session.md
@@ -211,7 +209,6 @@ nav:
       - explanation/money-model.md
       - explanation/planning.md
       - explanation/tested-images-digitalocean-proof.md
-      - explanation/deploys.md
       - explanation/why-agents.md
       - explanation/data-stores.md
       - explanation/control-plane.md

@@ -1471,12 +1471,11 @@ struct PromptBar: View {
     }
 
     /// Charge to, as the same pill as its neighbours (#8917): what the session is charged
-    /// to, the chosen issue or else its cost centre (#8970) ("Unassigned" when nothing is), with the name in its tooltip and at the top of
+    /// to, the chosen issue or else its project (#10654) ("Unassigned" when nothing is), with the name in its tooltip and at the top of
     /// its list.
     private var draftCharge: some View {
         let title = SessionWorkRefs.chargePreview(refs: draftWorkRefs, prompt: text,
-                                                 costCentre: model.costCentres?.chargeName(project: model.observedFolder(folderKey)?.project,
-                                                                                           labels: []))
+                                                 project: model.projectNames.name(of: model.observedFolder(folderKey)?.project))
         return SelectCapsule(name: "Charge to", title: title == "Unassigned" ? "" : title, icon: "receipt") { dismiss in
             SelectChoice(title: "Search issues and epics…", description: nil, isChosen: false) {
                 dismiss()
@@ -1490,7 +1489,6 @@ struct PromptBar: View {
         }
         .accessibilityLabel("Charge to")
         .accessibilityValue(title)
-        .task(id: folderKey) { await model.loadCostCentres() }
     }
 
     /// Words from voice mode: to this chat, or the start of a new session with this bar's

@@ -5,7 +5,7 @@ import SwiftUI
 struct ChargePicker: View {
     let cost: String?
     let offersFeatures: Bool
-    var costCentre: String? = nil
+    var charged: String? = nil
     var current: DaemonAPI.LineageNode? = nil
     var canChoose = true
     var clear: (() -> Void)? = nil
@@ -55,11 +55,11 @@ struct ChargePicker: View {
                     TextField("Search issues and epics", text: $query)
                         .appText(.reading)
                 }
-                Section("Cost centre") {
+                Section("Charged to") {
                     if let current, !canChoose {
                         Label(current.ref, icon: "checkmark")
                     } else {
-                        LabeledContent(costCentre ?? "Unassigned") {
+                        LabeledContent(charged ?? "Unassigned") {
                             if selection == nil && (current == nil || clearing) {
                                 Image(icon: "checkmark").accessibilityLabel("Selected")
                             }

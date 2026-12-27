@@ -214,7 +214,7 @@ func (d *Daemon) writeSetting(name string, v any) error {
 	if err := os.MkdirAll(d.SettingsDir, 0o700); err != nil {
 		return err
 	}
-	// store-bounds: kind=key-value; count=8 (one a name); size=64KiB a file; age=until-deleted; applied=on write (refused)
+	// store-bounds: kind=key-value; count=7 (one a name); size=64KiB a file; age=until-deleted; applied=on write (refused)
 	return store.WriteAtomically(path, b, 0o600)
 }
 

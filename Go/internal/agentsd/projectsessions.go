@@ -53,7 +53,6 @@ var sessionMethods = map[string]sessionKind{
 	wire.CallAgentsRecreateWorktree.Name:     sessionAgentID,
 	wire.CallAgentsRename.Name:               sessionAgentID,
 	wire.CallAgentsSendNow.Name:              sessionAgentID,
-	wire.CallAgentsSetCeiling.Name:           sessionAgentID,
 	wire.CallAgentsSetClientPermission.Name:  sessionAgentID,
 	wire.CallAgentsSetLevels.Name:            sessionAgentID,
 	wire.CallAgentsSetOption.Name:            sessionAgentID,

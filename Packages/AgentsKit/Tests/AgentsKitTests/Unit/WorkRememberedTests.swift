@@ -19,18 +19,19 @@ struct WorkRememberedTests {
         #expect(WorkRemembered.list(nil, kind: .issue).sort == .priority)
         #expect(WorkRemembered.words(.init(), sort: .updated, kind: .issue) == "sort=updated")
         #expect(WorkRemembered.list("sort=updated", kind: .issue).sort == .updated)
-        #expect(WorkRemembered.words(.init(), sort: .newest, kind: .release) == "")
+        #expect(WorkRemembered.words(.init(), sort: .priority, kind: .pr) == "")
         #expect(WorkRemembered.words(.init(text: "  "), sort: .priority, kind: .pr) == "")
-        let none = WorkRemembered.list(nil, kind: .release)
+        let none = WorkRemembered.list(nil, kind: .pr)
         #expect(none.filter == .init())
-        #expect(none.sort == .newest)
+        #expect(none.sort == .priority)
     }
 
     @Test func aStateSortOrBoardAPageDoesNotHaveIsTheDefault() {
-        let got = WorkRemembered.list("state=merged&sort=updated&board=x&label=y", kind: .release)
+        let got = WorkRemembered.list("state=merged&sort=gone&board=x&label=y", kind: .issue)
         #expect(got.filter.state == .open)
-        #expect(got.sort == .newest)
-        #expect(got.filter.board == "")
+        #expect(got.sort == .priority)
+        #expect(got.filter.board == "x")
+        #expect(WorkRemembered.list("board=x", kind: .pr).filter.board == "")
         #expect(got.filter.label == "y")
         #expect(WorkRemembered.list("state=merged", kind: .pr).filter.state == .merged)
     }

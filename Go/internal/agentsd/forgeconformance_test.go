@@ -742,7 +742,6 @@ func TestForgeConformance(t *testing.T) {
 			conformLabelsColors(t, ctx, f, &caps, refs)
 			conformCapsWrites(t, ctx, f, &caps, refs)
 			conformCapsPlan(t, ctx, f, &caps, refs)
-			conformReleases(t, ctx, d, f, &caps)
 		})
 	}
 }
@@ -914,17 +913,6 @@ func conformCapsPlan(t *testing.T, ctx context.Context, f Forge, caps *forgeCaps
 	}
 	if _, err := f.Plan(ctx, r); errors.Is(err, errForgeCannot) == caps.Plan {
 		t.Errorf("issue %s: caps say %v, the method says %v", actionPlan, caps.Plan, err)
-	}
-}
-
-// conformReleases checks that Releases agrees with Caps (6, #4426): a forge with none says why.
-func conformReleases(t *testing.T, ctx context.Context, d *Daemon, f Forge, caps *forgeCaps) {
-	t.Helper()
-	s, _ := f.Sources(ctx, d.folderPaths(), caps.PRs && !caps.Issues)
-	if _, err := f.Releases(ctx, s, 1); errors.Is(err, errForgeCannot) == caps.Releases {
-		t.Errorf("releases: caps say %v, the method says %v", caps.Releases, err)
-	} else if !caps.Releases && cannotReason(f, err) == "the forge cannot releases" {
-		t.Errorf("releases: no reason of its own")
 	}
 }
 

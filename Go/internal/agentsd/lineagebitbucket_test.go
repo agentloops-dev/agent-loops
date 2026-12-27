@@ -21,21 +21,6 @@ func (f *fakeForgeBitbucket) Node(_ context.Context, repo string, number int, pr
 	return bitbucketmcp.Node{Title: "Lineage asks Bitbucket", State: "open", Labels: []string{"bug", "api"}}, nil
 }
 
-func (f *fakeForgeBitbucket) CommitTime(_ context.Context, repo, ref string) (time.Time, error) {
-	f.note(&f.asked, "time "+repo+" "+ref)
-	return time.Date(2026, 11, 7, 13, 17, 47, 0, time.UTC), nil
-}
-
-func (f *fakeForgeBitbucket) Compare(_ context.Context, repo, base, head string) ([]bitbucketmcp.Commit, error) {
-	f.note(&f.asked, "compare "+repo+" "+base+"..."+head)
-	return []bitbucketmcp.Commit{{SHA: "aaa", Message: "Merged in agents/7-fix (pull request #8)\n\nAdd a"}, {SHA: "bbb", Message: "Fix b"}}, nil
-}
-
-func (f *fakeForgeBitbucket) CommitPR(_ context.Context, repo, sha string) (int, error) {
-	f.note(&f.asked, "pull of "+repo+" "+sha)
-	return 9, nil
-}
-
 func (f *fakeForgeBitbucket) CostComment(_ context.Context, repo string, number int, id, mark, body string) (string, error) {
 	f.note(&f.asked, fmt.Sprintf("cost %s#%d id=%s %v", repo, number, id, mark == prCommentMark))
 	return "41", nil
@@ -137,7 +122,7 @@ func TestAFolderTopicIsNotKeptWhenGitGivesNoAnswer(t *testing.T) {
 }
 
 // #3879: lineage asks the connected Bitbucket, by its connection, for a node's title and state,
-// a release's pull requests, and the cost comment.
+// and the cost comment.
 func TestLineageAsksBitbucket(t *testing.T) {
 	t.Parallel()
 
@@ -157,24 +142,13 @@ func TestLineageAsksBitbucket(t *testing.T) {
 		}
 	}
 
-	// A release: the merge title's (pull request #8), another commit's pull request asked.
-	if !d.linkRelease(ctx, folder, repo, "v0.2.0", "v0.1.0") {
-		t.Fatal("the release is not done")
-	}
-	release := repo.release("v0.2.0")
-	wantLinks(t, active(d, release),
-		pr.Ref+" part-of "+release.Ref+" (forge)",
-		"bitbucket:pr:walkalex/app#9 part-of "+release.Ref+" (forge)")
-
 	// The cost comment, by the connection.
 	asks, _ := d.connectionAsks("bitbucket")
 	if id, err := asks.costComment(ctx, prCommentRecord{Folder: folder, Forge: "bitbucket", Path: "walkalex/app", Number: 8}, "body"); err != nil || id != "41" {
 		t.Fatalf("the cost comment: %q %v", id, err)
 	}
 
-	want := []string{"node walkalex/App#8 pr=true", "node walkalex/App#7 pr=false",
-		"time walkalex/App v0.2.0", "compare walkalex/App v0.1.0...v0.2.0", "pull of walkalex/App bbb",
-		"cost walkalex/App#8 id= true"}
+	want := []string{"node walkalex/App#8 pr=true", "node walkalex/App#7 pr=false", "cost walkalex/App#8 id= true"}
 	if fmt.Sprint(bb.asked) != fmt.Sprint(want) {
 		t.Errorf("Bitbucket was asked\n%v\nwant\n%v", bb.asked, want)
 	}

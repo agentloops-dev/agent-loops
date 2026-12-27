@@ -1646,18 +1646,6 @@ public final class AgentsModel {
         cells[agentID]?.act = nil
     }
 
-    /// What this agent has left before it stops, under the limits as they stand.
-    /// Nil when uncapped, when unmeasured, or before the daemon has said.
-    public func costHeadroom(for agent: Agent) -> Decimal? {
-        guard let limits = costState?.limits else { return nil }
-        return agent.costHeadroom(under: limits)
-    }
-
-    public func isAtCostLimit(_ agent: Agent) -> Bool {
-        guard let limits = costState?.limits else { return false }
-        return agent.isAtCostLimit(under: limits)
-    }
-
     /// What a card notification does to the cards: `agent/permission` and `agent/elicitation`
     /// put up or take down one card, and `agent/removed` takes down the agent's cards.
     private func applyCard(_ update: Update) {

@@ -390,9 +390,6 @@ func (d *Daemon) startForWorkflow(r wire.StartRequest, by startedBy, workflow *s
 		return "", err
 	}
 	policyNote := strings.TrimSpace(levelsNote)
-	if err := d.startRefusal(); err != nil {
-		return "", err
-	}
 	rt := runtimeByID(r.RuntimeID)
 	if rt == nil {
 		return "", &Error{Code: CodeRuntimeNotFound, Message: "no runtime " + r.RuntimeID}
@@ -802,10 +799,9 @@ func (l *live) run() {
 		}
 		kicks := l.kicks
 		l.mu.Unlock()
-		// What is queued waits while its person is suspended or a Stop budget covers it,
-		// while the agent or the day is at its limit, and while this server has no sign-in
-		// for the runtime (#7609).
-		if l.d.holdsForWork(l) || l.d.holdsForLimit(l.id) || l.d.holdsForSignIn(l.id) {
+		// What is queued waits while its person is suspended or the machine runs no
+		// sessions, and while this server has no sign-in for the runtime (#7609).
+		if l.d.holdsForWork(l) || l.d.holdsForSignIn(l.id) {
 			if l.onHeld != nil {
 				l.onHeld()
 			}
@@ -1429,28 +1425,7 @@ func (l *live) endAnsweredTurn(a *wire.Agent, s *acp.Session, r sdk.PromptRespon
 		d.end(l, wire.AgentStateStopped, wire.EndedReasonSandboxFailed)
 		return false
 	}
-	// A turn that took the agent to its limit stops it there, the turn finished first.
-	if r.StopReason == sdk.StopReasonEndTurn && l.stopAtCostLimit() {
-		return false
-	}
 	return d.endByStopReason(l, r.StopReason)
-}
-
-// stopAtCostLimit stops the agent when the turn took it to its cost or token limit.
-func (l *live) stopAtCostLimit() bool {
-	d := l.d
-	a := d.Store.Agent(l.id)
-	if a == nil {
-		return false
-	}
-	note := d.crossedLimit(a)
-	if note == "" {
-		return false
-	}
-	d.raiseCostLimit("agent", a)
-	d.record(l.id, runtimeNote(note))
-	d.end(l, wire.AgentStateStopped, wire.EndedReasonCostLimit)
-	return true
 }
 
 // endByStopReason ends the turn by the runtime's stop reason. It returns whether the

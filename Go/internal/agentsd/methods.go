@@ -8,6 +8,7 @@ import (
 	"sort"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/slackmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -36,6 +37,7 @@ func (d *Daemon) register() {
 	d.registerUserConnectorCall()
 	d.registerPlatformRead()
 	d.RegisterPlatformReader(whatsappmcp.Provider, d.whatsAppLeaderRead)
+	d.RegisterPlatformReader(slackmcp.Provider, d.slackLeaderRead)
 	d.registerSetupScripts()
 	d.registerUserSetup()
 	d.registerRootSetup()
@@ -70,11 +72,9 @@ func (d *Daemon) register() {
 	d.registerSessionPriority()
 	d.registerLineageFigures()
 	d.registerBuilds()
-	d.registerDeploysDelivery()
 	d.registerRemovedPlanning()
 	d.registerForge()
 	d.registerMessages()
-	d.registerDeployTargets()
 	d.registerDocs()
 	d.registerDevices()
 	d.registerAllowances()

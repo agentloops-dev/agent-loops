@@ -216,7 +216,7 @@ func (b *Book) Forget(ctx context.Context, user string) error {
 func partKind(part wire.UserSettingsPartName) (string, bool) {
 	switch part {
 	case wire.UserSettingsPartNameMcpServers, wire.UserSettingsPartNameAgentConfig,
-		wire.UserSettingsPartNameRuntimes, wire.UserSettingsPartNameCostLimits, wire.UserSettingsPartNameNotifications,
+		wire.UserSettingsPartNameRuntimes, wire.UserSettingsPartNameNotifications,
 		wire.UserSettingsPartNameAccounts, wire.UserSettingsPartNameTimeZone, wire.UserSettingsPartNameEnvironment,
 		wire.UserSettingsPartNamePerson, wire.UserSettingsPartNameAuto, wire.UserSettingsPartNameRetention, wire.UserSettingsPartNameArtifactFeatures:
 		return "{", true
@@ -370,8 +370,6 @@ func partOf(s *wire.UserSettings, part wire.UserSettingsPartName) *wire.JSONValu
 		return &s.AgentConfig
 	case wire.UserSettingsPartNameRuntimes:
 		return &s.Runtimes
-	case wire.UserSettingsPartNameCostLimits:
-		return &s.CostLimits
 	case wire.UserSettingsPartNameNotifications:
 		return &s.Notifications
 	case wire.UserSettingsPartNameAccounts:

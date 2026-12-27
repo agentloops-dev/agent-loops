@@ -45,23 +45,6 @@ extension RemoteModel {
                                     failure: nil)
     }
 
-    /// Let this one agent carry on past its limit: one more step of its ceiling, the
-    /// same step the Mac takes. No other agent is changed.
-    func letThisAgentGoOn(_ agent: Agent) async {
-        guard !isStale else {
-            problem = "\(macNameAtStart) is not answering, so that could not be changed."
-            return
-        }
-        do {
-            let request = agent.goOnRequest(under: costLimits)
-            let changed = try await client(for: request).call(DaemonAPI.Method.agentsSetCeiling, request,
-                                                              returning: Agent.self)
-            work.upsert(changed)
-        } catch {
-            problem = "That did not reach \(macName)."
-        }
-    }
-
     /// Files under the agent's folders for what follows an `@`, found on the Mac.
     /// Empty when the Mac is not answering: an empty list is not a problem to show.
     func mentions(_ term: String, for agentID: UUID) async -> [FileMention] {
@@ -769,7 +752,7 @@ extension RemoteModel {
             let home = MachineRef(rawValue: "walk-home")
             var machine = DaemonAPI.ControlMachine(id: home, name: "walk-mac", platform: "darwin", version: "0.0.0",
                                                    state: "online", reach: "direct", machineID: nil)
-            machine.capabilities = [Capability.forge1, Capability.deploysTargets1]
+            machine.capabilities = [Capability.forge1]
             controlHome = home
             controlHosts = [machine]
         }

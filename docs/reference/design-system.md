@@ -221,7 +221,7 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
     says "Nothing needs you now". The Remote has the same two groups (#9838); a device's ask
     stays a card at the top of Recent. The help text includes the folder and status.
   - **Work:** Plan (Next) · Forge (Issues and
-    pull requests, Releases, Deploys; the header names the forge) · Team (Messages, Docs).
+    pull requests; the header names the forge) · Team (Messages, Docs).
   - Each section shows only the project's items (#9218). What is not the project's is on
     Welcome's rail (Projects, Workflows and Machines).
   - **Workflows:** each folder's workflows (by the folder's name when the project has
@@ -239,7 +239,7 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
     **App-wide** group (Runtimes and allowances, Secrets, Accounts, Environment, Your
     connectors) is on Welcome ▸ Status. Its rail dot is red when no runtime can start
     and orange when a runtime allowance is low. The Runtimes and allowances row gives the
-    reason. The daily limit for all projects is on the first card of the detail page.
+    reason.
 - **Search** searches only the section on show. When nothing matches, it lists the other
   sections that match. ⌘K searches everything in the project.
 - **Narrow window (under 860 pt):** the list hides and the rail stays. A press on the rail
@@ -464,8 +464,7 @@ The Mac's approved pages (#8587, #8588) at touch sizes. Each shows only the proj
 no Project filter, no "All projects", no total over projects, no Dashboard (#8894).
 
 - **Work:** the Timeline as a list of cards in one hue with
-  Show as Table, Deploys by environment with a
-  failure card (Open Job, Try Again), Messages and Docs for the project's connectors and
+  Show as Table, Messages and Docs for the project's connectors and
   folders. On a phone, Label and Assignee fold into More.
 - **Machines:** Needs you (one card on a phone, then "N more"), This project, Other machines
   (folded). The badge counts only the project's machines. + opens machine actions in Machines (#9261). A
@@ -477,8 +476,7 @@ no Project filter, no "All projects", no total over projects, no Dashboard (#889
   Epic fold into More. Velocity reads a Repo filter with the project's repos (no "All
   repositories").
 - **Status:** the project group (Connectors, Events) and the App-wide group,
-  marked "Same in every project". The daily limit for all projects is the first card of
-  Runtimes and allowances.
+  marked "Same in every project".
 
 ### States on every page
 
@@ -907,7 +905,7 @@ also for every button.
 **Since #10465 the session's cards, banners and toasts have no edge:** the tint is on the
 icon only. Banners and toasts keep the plain `rule` round them (#10616), and so does a card
 that asks (#10516). The rest of this section is for the cards that keep an
-edge (Work ▸ Next, deploys).
+edge (Work ▸ Next).
 
 A card or banner that has a tint (the Ask card's yellow of needs you, a notice's tone) shows it
 as a 3px **edge** on its leading side (#5669). The edge is a band of the card's own rounded
@@ -1261,11 +1259,10 @@ Alex, 2026-11-12 (#5139): every page that shows cached data says how old it is, 
   the top of the pane in `ink.secondary` at the caption step (at the trailing end of the
   pane's header when it has one). It is a status line, not a control. **Work's lists** put
   it in the footer bar under the list, after the count, with what runs or failed on the
-  left; they have no strip above the rows (#5968, #5967's rule in epic #6348). Work ▸ Deploys
-  and Work ▸ Timeline have the same footer bar (#5969); a read of several machines says
-  *Reading 1 of 3 machines…*. An item's page, a release's page and Files changed have it
-  too (#5970): an item with its Plan says the older of the two reads; a release's page says
-  *No machine keeps lineage.* there; Files changed says no age, because its diff is not kept.
+  left; they have no strip above the rows (#5968, #5967's rule in epic #6348). Work ▸ Timeline
+  has the same footer bar (#5969); a read of several machines says
+  *Reading 1 of 3 machines…*. An item's page and Files changed have it
+  too (#5970): an item with its Plan says the older of the two reads; Files changed says no age, because its diff is not kept.
   The web page has the same bar on every Work page (#5971), Work ▸ Next too, with the same
   words; it sticks to the bottom of the pane. A doc's page and a conversation's page of Messages have it too
   (#7076); a folder doc, read every 5 s, has it only after a read fails. The Docs and Messages lists have the bar

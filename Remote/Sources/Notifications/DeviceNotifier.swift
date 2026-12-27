@@ -198,9 +198,7 @@ final class DeviceNotifier: NSObject, UNUserNotificationCenterDelegate {
             return
         }
         Task { @MainActor in
-            if NeedID.reachedBudget(fromToken: token) != nil {
-                // A budget's notice opens the app, and nothing more.
-            } else if let agentID {
+            if let agentID {
                 open(agentID, NeedID.noticeEntry(fromToken: token))
             } else {
                 openNeed(token)

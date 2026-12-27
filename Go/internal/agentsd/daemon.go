@@ -117,7 +117,6 @@ type Daemon struct {
 	pinState
 	viewCountBook
 	reviewBook
-	deployBook
 	attachmentBook
 	settingsState
 	userScopeState
@@ -191,8 +190,6 @@ type Daemon struct {
 	// The queue of each repository's CI, for the ci lease (#5678).
 	ciQueueBook
 	ciSyncBook
-	// The control plane's copy of the deploys (#5496).
-	deploySyncBook
 	// Subscriptions on the bus, and the bursts debounce holds (#4730).
 	busSubBook
 	debounceBook
@@ -325,7 +322,6 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.repoAliases = d.openRepoAliases()
 	d.optionCache = d.openOptionCache()
 	d.erased = d.openErased()
-	d.deployStore = d.openDeploys()
 	// Remove the stores of the removed Autopilot (#10645) at startup. Once removed, there is nothing to do.
 	for _, name := range []string{"autopilot-log", "autopilot-log.json", "autopilot-status.json"} {
 		if err := os.RemoveAll(filepath.Join(st.Loc.Root, name)); err != nil {
@@ -333,7 +329,6 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 		}
 	}
 	d.broadcastFile = d.openBroadcasts()
-	d.releaseDone = d.openReleaseTags()
 	d.secretOps.pending = d.openSecretOpsPending()
 	d.accountOps = d.openAccountOps()
 	d.elsewhere = d.openElsewhere()
@@ -396,7 +391,6 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.countMergedPRsEveryHour()
 	// followon.rising and followon.steady (#10094).
 	d.checkFollowOnEveryDay()
-	d.checkReleaseTagsEveryHour()
 	d.saveFeaturesEveryMinute()
 	d.watchDisk()
 	d.startDocumentCapture()
@@ -415,8 +409,6 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.goLoop("lineage forge poll", d.pollLineageEvery)
 	d.goLoop("lineage GitHub inventory", d.pollGitHubLineageInventory)
 	d.resumePRComments()
-	// The deploys waiting for the person, in Needs You (#3587).
-	d.startDeploys()
 	d.installDefaultToolsets()
 	// Each app worktree's hooks folder, as this build writes it (#6529).
 	d.refreshTrailerHooks()

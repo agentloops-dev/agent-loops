@@ -900,70 +900,6 @@
       ],
       "additionalProperties": false
     },
-    "DeployArtifact": {
-      "type": "object",
-      "description": "One immutable thing that a build made or a deploy uses (#5262): a commit, an image digest, a Helm chart version, a package version, a mobile build, a hydrated commit. kind is an open string (commit, image, chart, package, build, hydrated-commit…); id is its digest or version in system (github, oci, testflight…); ref is its lineage ref, <system>:artifact:<topic>#<id>, when the source makes one. An agents:artifact ref points to a manifest digest in the artifact store. Other systems keep their external refs. builtFrom are the refs of the changes it was built from (a commit's, a PR's); with none, the commit itself is the change.",
-      "properties": {
-        "kind": {
-          "type": "string"
-        },
-        "system": {
-          "type": "string"
-        },
-        "id": {
-          "type": "string"
-        },
-        "ref": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "builtFrom": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "kind",
-        "system",
-        "id"
-      ],
-      "additionalProperties": false
-    },
-    "DeployArtifactPins": {
-      "type": "object",
-      "properties": {
-        "pins": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/definitions/DeployArtifact"
-          }
-        }
-      },
-      "required": [
-        "pins"
-      ],
-      "additionalProperties": false
-    },
-    "DeployArtifactPinsAsk": {
-      "type": "object",
-      "properties": {
-        "refs": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "maxItems": 10
-        }
-      },
-      "required": [
-        "refs"
-      ],
-      "additionalProperties": false
-    },
     "DiffLine": {
       "type": "object",
       "properties": {
@@ -2715,7 +2651,8 @@
         "level": { "type": "string", "enum": ["project", "platform"] },
         "owner": { "type": "string" },
         "machine": { "type": "string", "description": "The polling leader or the registered message receiver, when present." },
-        "state": { "type": "string", "enum": ["available", "waitingForLeader", "unavailable"] }
+        "state": { "type": "string", "enum": ["available", "waitingForLeader", "unavailable"] },
+        "read": { "type": "string", "enum": ["ready", "noLeader", "leaderOffline", "noCredential", "noHistory"], "description": "A platform source only (#10633): whether the project leader machine answers its reads (read_messages and the like). noLeader: the project has no leader. leaderOffline: the leader machine is offline. noCredential: the leader refused a read for want of the connector's credential. noHistory: the leader did not verify the WhatsApp inbox, so it holds no history." }
       },
       "required": ["topicId", "provider", "label", "level", "owner", "state"],
       "additionalProperties": false
@@ -2747,9 +2684,21 @@
       "type": "object",
       "properties": {
         "connectors": { "type": "array", "items": { "$ref": "#/definitions/ProjectConnector" } },
-        "eventSources": { "type": "array", "items": { "$ref": "#/definitions/ProjectConnectorEventSource" } }
+        "eventSources": { "type": "array", "items": { "$ref": "#/definitions/ProjectConnectorEventSource" } },
+        "leader": { "$ref": "#/definitions/ProjectEventLeader" }
       },
       "required": ["connectors"],
+      "additionalProperties": false
+    },
+    "ProjectEventLeader": {
+      "type": "object",
+      "description": "The project leader machine (#10633): the folder and machine that hold the project's event lease. Absent when the project has none now.",
+      "properties": {
+        "machine": { "type": "string", "description": "The leader machine's name." },
+        "folder": { "type": "string", "description": "The leader folder's path." },
+        "online": { "type": "boolean" }
+      },
+      "required": ["machine", "online"],
       "additionalProperties": false
     },
     "ProjectFolder": {

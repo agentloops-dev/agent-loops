@@ -107,7 +107,7 @@ final class WorkListState {
     }
 
     var ask: Ask {
-        Ask(state: filter.state.forge, sort: nodesSort, asked: asked, board: filter.board, source: source,
+        Ask(state: filter.state.forge, sort: .newest, asked: asked, board: filter.board, source: source,
             query: cacheOn ? cacheQuery : nil, project: project?.id)
     }
 
@@ -117,8 +117,7 @@ final class WorkListState {
     private(set) var cacheOn = false {
         didSet { if cacheOn != oldValue { narrow() } }
     }
-    /// When the answer on screen was read from its machines: the footer's "Last update" (#5139, #5967). Releases,
-    /// read from lineage, set it when their read ends (#5968).
+    /// When the answer on screen was read from its machines: the footer's "Last update" (#5139, #5967).
     var cacheRead: Date?
     /// When the rows on screen were read, for the footer's "Last update": the answer's, the kept rows' over a failed
     /// read, or this device's copy's.
@@ -252,7 +251,7 @@ final class WorkListState {
 
     /// Project Work requires a live grant. Keep a routed answer in the open list only.
     private func readProjectList(_ model: any WorkModel, mine: Ask, fresh: Bool = false) async -> Bool {
-        guard kind.fromForge, project?.scope != nil else { return false }
+        guard project?.scope != nil else { return false }
         if projectRouted { lists = nil }
         do {
             let routed = try await model.controlAll("forge/projectList", listAllRequest(fresh: fresh),
@@ -430,7 +429,7 @@ final class WorkListState {
     /// What a list's first page is kept under in this device's copy (#4930): the kind, state, sort and board.
     /// A project window's copy is its own (#9433); the app's key is as it was.
     var copyAsk: String {
-        ([kind.rawValue, filter.state.forge, nodesSort.rawValue, filter.board] + (project.map { [$0.id] } ?? [])).joined(separator: "|")
+        ([kind.rawValue, filter.state.forge, DaemonAPI.ReportNodesSort.newest.rawValue, filter.board] + (project.map { [$0.id] } ?? [])).joined(separator: "|")
     }
 
     /// A list's first page as this device keeps it (#4930): each machine's page, the lineage
@@ -460,9 +459,6 @@ final class WorkListState {
         return true
     }
 
-    /// An issue's or a PR's lineage is joined by ref, in any order; a release's list is lineage's own.
-    private var nodesSort: DaemonAPI.ReportNodesSort { !kind.fromForge && sort == .cost ? .cost : .newest }
-
     // MARK: The rows, made once per change (#6633)
 
     // `body` reads these many times a draw, and draws again on each change: made there, the rows cost O(n) a read
@@ -478,18 +474,15 @@ final class WorkListState {
     var projectRows: [WorkList.Row] {
         WorkList.filter(all, WorkList.Filter(state: .all, project: filter.project), projects: projectRepos)
     }
-    /// Each project with the repos its folders read (#3283); none for releases,
-    /// which lineage alone lists, with no folder.
+    /// Each project with the repos its folders read (#3283).
     private(set) var projectRepos: [(project: WorkList.Project, repos: Set<String>)] = []
     /// The filter menus' choices, from every row read.
     private(set) var choices: (repos: [String], labels: [String], assignees: [String]) = ([], [], [])
     /// The repos of every row read: a row names its repo when there are several.
     private(set) var repos: Set<String> = []
-    /// The refs of each repo's latest release (#9469): a release row says Latest. Empty for issues and PRs.
-    private(set) var latest: Set<String> = []
-    /// This app's sessions, as the model last said them (#5453), for the rows' Working marks; none for releases.
+    /// This app's sessions, as the model last said them (#5453), for the rows' Working marks.
     @ObservationIgnored var agents: [Agent] = [] {
-        didSet { if kind != .release, agents != oldValue { readWorking() } }
+        didSet { if agents != oldValue { readWorking() } }
     }
     /// The session that works on each item now, by its label (#9469): a row finds its own by `itemLabel`, so the list
     /// does not read every session a row, and a change to a session no row shows changes nothing the list draws.
@@ -529,35 +522,19 @@ final class WorkListState {
     /// The lists or the lineage changed: every row again, then the shown ones.
     private func made() {
         let items = (lists ?? []).map { (host: $0.host, items: $0.list.items) }
-        let made = kind.fromForge ? WorkList.merge(items, lineage: lineage, repo: repo) : lineage.map(WorkList.Row.init)
+        let made = WorkList.merge(items, lineage: lineage, repo: repo)
         // The same rows again (a Refresh the forge answered alike) change nothing the list draws: SwiftUI's list
         // diffs every row it holds on each change (#6633).
-        if made != all {
-            all = made
-            if kind == .release {
-                let read = WorkReleaseLook.latest(all)
-                if read != latest { latest = read }
-            }
-        }
-        ordered = kind.fromForge && cacheOn ? WorkList.ordered(items, lineage: lineage, repo: repo) : []
+        if made != all { all = made }
+        ordered = cacheOn ? WorkList.ordered(items, lineage: lineage, repo: repo) : []
         readRepos(items)
     }
 
     /// The projects or the items changed: each project's repos again, the menus' choices, then the shown rows.
     private func readRepos(_ items: [(host: MachineRef, items: [DaemonAPI.ForgeItem])]? = nil) {
-        let read: [(project: WorkList.Project, repos: Set<String>)]
-        if kind.fromForge {
-            read = WorkList.projectRepos(projects, lists: items ?? (lists ?? []).map { (host: $0.host, items: $0.list.items) },
+        let read = WorkList.projectRepos(projects, lists: items ?? (lists ?? []).map { (host: $0.host, items: $0.list.items) },
                                          repo: repo)
-        } else if let project {
-            // A release names no folder: the window's project has the repos its Issues and Pull requests read (#8762).
-            let known = siblingRepos.values.reduce(into: Set<String>()) { $0.formUnion($1) }
-            read = known.isEmpty ? [] : [(project, known)]
-        } else {
-            read = []
-        }
         if read.map(\.project) != projectRepos.map(\.project) || read.map(\.repos) != projectRepos.map(\.repos) { projectRepos = read }
-        if kind.fromForge, let project { onRepos?(projectRepos.first { $0.project.id == project.id }?.repos ?? []) }
         readChoices()
         shownRows()
     }
@@ -572,13 +549,6 @@ final class WorkListState {
         if known != repos { repos = known }
     }
 
-    /// A project's list of Issues or Pull requests says the repos it read, for the project's Releases (#8762).
-    @ObservationIgnored var onRepos: ((Set<String>) -> Void)?
-    /// The repos the project's other lists read, by list: a release list has only theirs (#8762).
-    var siblingRepos: [WorkList.Kind: Set<String>] = [:] {
-        didSet { if siblingRepos != oldValue { readRepos() } }
-    }
-
     /// The filter, the sort or the cache changed: the shown rows again, drawn from the top.
     private func narrow() {
         if cacheOn, ordered.isEmpty, !all.isEmpty { ordered = WorkList.ordered((lists ?? []).map { (host: $0.host, items: $0.list.items) },
@@ -588,9 +558,7 @@ final class WorkListState {
     }
 
     private func shownRows() {
-        var f = filter
-        // Releases have no state in v1.
-        if !kind.fromForge { f.state = .all }
+        let f = filter
         // With Work's cache, the forge sorts by priority or the last updated (#6538); the Mac only narrows the answer.
         let shown = cacheOn && (sort == .priority || sort == .updated)
             ? WorkList.filter(ordered, f, projects: projectRepos)
@@ -598,7 +566,7 @@ final class WorkListState {
         if shown != rows { rows = shown }
     }
 
-    var hasMore: Bool { kind.fromForge ? (lists ?? []).contains { $0.list.cursor != nil } : lineageCursor != nil }
+    var hasMore: Bool { (lists ?? []).contains { $0.list.cursor != nil } }
 
     /// Previous and Next for an item's page; nil when the list has not got the item.
     func neighbours(of ref: String) -> WorkList.Neighbours? { WorkList.neighbours(of: ref, in: rows) }
@@ -621,12 +589,12 @@ final class WorkListState {
         var nodes: [DaemonAPI.ReportNode] = []
         var next = cursor
         for _ in 0 ..< Self.lineagePages {
-            guard let page = try await model.reportNodes(.init(kind: kind.rawValue, sort: nodesSort, cursor: next, limit: 100)) else {
+            guard let page = try await model.reportNodes(.init(kind: kind.rawValue, sort: .newest, cursor: next, limit: 100)) else {
                 return (nodes, nil)
             }
             nodes += page.nodes
             next = page.cursor
-            if next == nil || !kind.fromForge { break }
+            if next == nil { break }
         }
         return (nodes, next)
     }
@@ -635,14 +603,14 @@ final class WorkListState {
     /// screen stay until the new ones come (#4930); a list not read yet this run draws this
     /// device's copy first, and the machines' answer replaces it.
     func load(model: any WorkModel) async {
-        let cache = kind.fromForge ? model.workCache : nil
+        let cache = model.workCache
         cacheOn = cache != nil
         if let cache {
             await loadCached(cache, model: model)
             return
         }
         cacheShown = nil
-        if kind.fromForge { cacheRead = nil }
+        cacheRead = nil
         let mine = ask
         guard read != mine || lists == nil else { return }
         read = mine
@@ -661,17 +629,6 @@ final class WorkListState {
         } catch {
             guard ask == mine else { return }
             // A control plane that does not list nodes yet leaves the issues and PRs without figures.
-            if !kind.fromForge { problem = ReportValueWords.sentence(error) }
-        }
-        guard kind.fromForge else {
-            lineage = known.nodes
-            lineageCursor = known.cursor
-            lists = []
-            answered(wanted)
-            if problem == nil { cacheRead = .now }
-            if problem == nil { model.keepWork(Kept(hosts: [], lists: [], lineage: known.nodes, lineageCursor: known.cursor, boards: []),
-                                               .list, wanted) }
-            return
         }
         let state = filter.state.forge
         let kind = kind
@@ -868,7 +825,7 @@ final class WorkListState {
     }
 
     func loadMore(model: any WorkModel) async {
-        if projectRouted && kind.fromForge {
+        if projectRouted {
             await loadMoreProject(model: model)
             return
         }
@@ -882,39 +839,33 @@ final class WorkListState {
         pageProblem = nil
         defer { loadingMore = false }
         do {
-            if kind.fromForge {
-                let had = lists ?? []
-                let board = filter.board
-                let pages = had.compactMap { entry in entry.list.cursor.map { DaemonAPI.MachineCursor(machine: entry.host, cursor: $0) } }
-                // Each machine's next page in one call to the control plane (#5592). A forge or a machine that could not
-                // read its next page says so: the rows and the cursor stay, so Try again reads it again.
-                if asksAll, let all = try await model.controlAll(DaemonAPI.Method.forgeListAll,
-                                                                 Self.listAllRequest(kind, state: filter.state.forge, board: board,
-                                                                                     pages: pages, project: project?.scope),
-                                                                 returning: DaemonAPI.ForgeListAll.self) {
-                    let (next, problem) = WorkList.addPages(all, to: had)
-                    lists = next
-                    pageProblem = problem
-                    return
-                }
-                var next: [(host: MachineRef, list: DaemonAPI.ForgeList)] = []
-                for entry in had {
-                    guard let cursor = entry.list.cursor else { next.append(entry); continue }
-                    let scoped = projectAsk(on: entry.host)
-                    let page = try await model.forgeList(kind, .init(folder: scoped.folder, state: filter.state.forge, cursor: cursor,
-                                                                     limit: 100, board: board.isEmpty ? nil : board,
-                                                                     project: scoped.project),
-                                                         on: entry.host)
-                    next.append((entry.host, .init(items: entry.list.items + page.items, cursor: page.cursor, errors: page.errors,
-                                                   forges: WorkList.joinForges(entry.list.forges, page.forges),
-                                                   total: entry.list.total)))
-                }
+            let had = lists ?? []
+            let board = filter.board
+            let pages = had.compactMap { entry in entry.list.cursor.map { DaemonAPI.MachineCursor(machine: entry.host, cursor: $0) } }
+            // Each machine's next page in one call to the control plane (#5592). A forge or a machine that could not
+            // read its next page says so: the rows and the cursor stay, so Try again reads it again.
+            if asksAll, let all = try await model.controlAll(DaemonAPI.Method.forgeListAll,
+                                                             Self.listAllRequest(kind, state: filter.state.forge, board: board,
+                                                                                 pages: pages, project: project?.scope),
+                                                             returning: DaemonAPI.ForgeListAll.self) {
+                let (next, problem) = WorkList.addPages(all, to: had)
                 lists = next
-            } else if let cursor = lineageCursor {
-                let page = try await readLineage(model, from: cursor)
-                lineage += page.nodes
-                lineageCursor = page.cursor
+                pageProblem = problem
+                return
             }
+            var next: [(host: MachineRef, list: DaemonAPI.ForgeList)] = []
+            for entry in had {
+                guard let cursor = entry.list.cursor else { next.append(entry); continue }
+                let scoped = projectAsk(on: entry.host)
+                let page = try await model.forgeList(kind, .init(folder: scoped.folder, state: filter.state.forge, cursor: cursor,
+                                                                 limit: 100, board: board.isEmpty ? nil : board,
+                                                                 project: scoped.project),
+                                                     on: entry.host)
+                next.append((entry.host, .init(items: entry.list.items + page.items, cursor: page.cursor, errors: page.errors,
+                                               forges: WorkList.joinForges(entry.list.forges, page.forges),
+                                               total: entry.list.total)))
+            }
+            lists = next
         } catch {
             pageProblem = ReportValueWords.sentence(error)
         }
@@ -952,7 +903,6 @@ final class WorkListState {
 /// The Work lists, one per kind, kept by the model while the app runs (#3257).
 @MainActor
 final class WorkLists {
-    let deploys: WorkDeploysState
     private var byKind: [WorkList.Kind: WorkListState] = [:]
     /// The project of the window these lists are drawn in (#8762): each list has only its rows. Nil for the app's
     /// own lists.
@@ -960,22 +910,13 @@ final class WorkLists {
         didSet {
             guard project != oldValue else { return }
             for state in byKind.values { state.project = project }
-            // A project window's own Deploys follows its folders (#8766); the app's has no project.
-            if deploys.project != nil { deploys.project = project }
         }
     }
 
-    /// The repos each forge list of the project read (#8762), for its Releases.
-    private var readRepos: [WorkList.Kind: Set<String>] = [:]
+    init() {}
 
-    init() {
-        deploys = WorkDeploysState()
-    }
-
-    /// A project window's lists (#8762): Issues, Pull requests, Releases and Deploys (#8766) of their own, narrowed
-    /// to `project`.
+    /// A project window's lists (#8762): Issues and Pull requests of their own, narrowed to `project`.
     init(project: WorkList.Project, sharing shared: WorkLists) {
-        deploys = WorkDeploysState(project: project)
         self.project = project
         source = shared.source
     }
@@ -992,17 +933,6 @@ final class WorkLists {
         let state = WorkListState(kind: kind)
         state.source = source
         state.project = project
-        if project != nil {
-            if kind.fromForge {
-                state.onRepos = { [weak self] repos in
-                    guard let self, self.readRepos[kind] != repos else { return }
-                    self.readRepos[kind] = repos
-                    self.byKind[.release]?.siblingRepos = self.readRepos
-                }
-            } else {
-                state.siblingRepos = readRepos
-            }
-        }
         byKind[kind] = state
         return state
     }

@@ -214,7 +214,7 @@ func (d *Daemon) notify(id wire.UUID, args map[string]json.RawMessage) (string, 
 // recorded: its chat was opened, so the line is in front of the person already. Nor is a
 // pause or push notice (#4079): no notify line in the chat says it.
 func (d *Daemon) noticeWentTo(id string, to wire.NoticeDevice) {
-	if strings.HasPrefix(id, pauseNoticePrefix) || strings.HasPrefix(id, pushNoticePrefix) || strings.HasPrefix(id, budgetNoticePrefix) {
+	if strings.HasPrefix(id, pauseNoticePrefix) || strings.HasPrefix(id, pushNoticePrefix) {
 		return
 	}
 	d.attentionMu.Lock()

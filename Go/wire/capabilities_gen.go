@@ -73,12 +73,6 @@ const CapControl1 = "control/1"
 const CapCost1 = "cost/1"
 const CapCycletime1 = "cycletime/1"
 const CapDaemon1 = "daemon/1"
-const CapDeploysArtifacts1 = "deploys.artifacts/1"
-const CapDeploysCopy1 = "deploys.copy/1"
-const CapDeploysDelivery1 = "deploys.delivery/1"
-const CapDeploysRead1 = "deploys.read/1"
-const CapDeploysRerun1 = "deploys.rerun/1"
-const CapDeploysTargets1 = "deploys.targets/1"
 const CapDevice1 = "device/1"
 const CapDevices1 = "devices/1"
 const CapDisk1 = "disk/1"
@@ -117,7 +111,6 @@ const CapForgeNext2 = "forge.next/2"
 const CapForgeProjectConfigured1 = "forge.project-configured/1"
 const CapForgeProject1 = "forge.project/1"
 const CapForgeReady1 = "forge.ready/1"
-const CapForgeReleases1 = "forge.releases/1"
 const CapForge1 = "forge/1"
 const CapGovernance1 = "governance/1"
 const CapGroups1 = "groups/1"
@@ -259,15 +252,10 @@ const CapProvidersOauth2 = "providers.oauth/2"
 const CapProvidersProjects1 = "providers.projects/1"
 const CapProviders1 = "providers/1"
 const CapProviders2 = "providers/2"
-const CapReadapi1 = "readapi/1"
 const CapReportsChanges1 = "reports.changes/1"
-const CapReportsCostCentres1 = "reports.cost-centres/1"
 const CapReportsNodes2 = "reports.nodes/2"
-const CapReportsOutput1 = "reports.output/1"
 const CapReportsProblem1 = "reports.problem/1"
 const CapReportsScope1 = "reports.scope/1"
-const CapReportsScope2 = "reports.scope/2"
-const CapReportsStatement1 = "reports.statement/1"
 const CapReportsValue2 = "reports.value/2"
 const CapReportsViews1 = "reports.views/1"
 const CapReportsViews2 = "reports.views/2"
@@ -366,7 +354,6 @@ var HostCapabilities = pairs([][2]string{
 	{"agents/resuming", "agents/1"},
 	{"agents/said", "agents.said/1"},
 	{"agents/sendNow", "agents/1"},
-	{"agents/setCeiling", "agents/1"},
 	{"agents/setClientPermission", "auto/1"},
 	{"agents/setLevels", "auto/1"},
 	{"agents/setOption", "agents/1"},
@@ -438,7 +425,6 @@ var HostCapabilities = pairs([][2]string{
 	{"connectors/setup", "connectors.setup/1"},
 	{"connectors/setup/skip", "connectors.setup/1"},
 	{"control/receive", "control.receive/1"},
-	{"cost/setLimits", "cost/1"},
 	{"cost/state", "cost/1"},
 	{"cycletime/history", "cycletime/1"},
 	{"daemon/lockFingerprint", "host.lock-pins/1"},
@@ -449,9 +435,6 @@ var HostCapabilities = pairs([][2]string{
 	{"daemon/ping", "daemon/1"},
 	{"daemon/quit", "daemon/1"},
 	{"daemon/status", "daemon/1"},
-	{"deploys/delivery", "deploys.delivery/1"},
-	{"deploys/rerun", "deploys.rerun/1"},
-	{"deploys/targets", "deploys.targets/1"},
 	{"desktopControl/resume", "host.desktop-control/1"},
 	{"desktopControl/set", "host.desktop-control/1"},
 	{"desktopControl/state", "host.desktop-control/1"},
@@ -541,8 +524,6 @@ var HostCapabilities = pairs([][2]string{
 	{"forge/pull", "forge/1"},
 	{"forge/pulls", "forge/1"},
 	{"forge/ready", "forge.ready/1"},
-	{"forge/release", "forge.releases/1"},
-	{"forge/releases", "forge.releases/1"},
 	{"forge/request-changes", "forge-write/1"},
 	{"forge/rerun", "forge-write/1"},
 	{"forge/sources", "forge-sync/1"},
@@ -938,9 +919,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"control/rotate", "control.rotate/1"},
 	{"control/setAuditDays", "events.audit/1"},
 	{"control/status", "control/1"},
-	{"deploys/deliveryAll", "deploys.read/1"},
-	{"deploys/pinArtifacts", "deploys.artifacts/1"},
-	{"deploys/sync", "deploys.copy/1"},
 	{"docs/listAll", "docs.all/1"},
 	{"events/listAll", "machines.all/1"},
 	{"events/log", "events.project/1"},
@@ -967,8 +945,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"forge/projectPull", "forge.project/1"},
 	{"forge/projectPulls", "forge.project/1"},
 	{"forge/projectReady", "forge.project/1"},
-	{"forge/projectRelease", "forge.project/1"},
-	{"forge/projectReleases", "forge.project/1"},
 	{"forge/projectRequestChanges", "forge.project/1"},
 	{"forge/projectRerun", "forge.project/1"},
 	{"governance/approvals", "governance/1"},
@@ -1133,23 +1109,14 @@ var ControlCapabilities = pairs([][2]string{
 	{"providers/setGroup", "groups/1"},
 	{"providers/stage", "providers.coder/1"},
 	{"providers/update", "providers/1"},
-	{"readApi/list", "readapi/1"},
-	{"readApi/make", "readapi/1"},
-	{"readApi/revoke", "readapi/1"},
 	{"reports/changes", "reports.changes/1"},
-	{"reports/costCentres", "reports.cost-centres/1"},
 	{"reports/deleteView", "reports.views/1"},
 	{"reports/export", "reports/2"},
 	{"reports/featuresAll", "machines.all/1"},
 	{"reports/nodes", "reports.nodes/2"},
-	{"reports/output", "reports.output/1"},
-	{"reports/policy", "reports.scope/1"},
 	{"reports/saveView", "reports.views/2"},
 	{"reports/scopes", "reports.scope/1"},
 	{"reports/sendStoreSizes", "stores.client-sizes/1"},
-	{"reports/setCostCentres", "reports.cost-centres/1"},
-	{"reports/setPolicy", "reports.scope/2"},
-	{"reports/statement", "reports.statement/1"},
 	{"reports/storeSizes", "stores.sizes/1"},
 	{"reports/usage", "reports/2"},
 	{"reports/value", "reports.value/2"},

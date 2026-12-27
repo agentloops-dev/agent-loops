@@ -51,10 +51,6 @@ type forgeGitHubWrites interface {
 	FailedLog(ctx context.Context, repo string, runID int, job string) (string, error)
 	PRDiff(ctx context.Context, repo string, number int, sha string) (map[string]any, error)
 	RepoLabels(ctx context.Context, repo string) ([]string, map[string]string, error)
-	// A waiting deploy's answer (#3587).
-	ReviewDeployments(ctx context.Context, repo string, runID int, environments []int64, approve bool, comment string) error
-	// A deploy waiting for an approval in Dragon Rider, on any GitHub plan (#5564).
-	AnswerApproval(ctx context.Context, repo string, a githubmcp.DeployApproval, approve bool, comment string) error
 	// A new app's repository (#3708).
 	// A public repository, after the person's yes (#4921).
 	MakePublicRepository(ctx context.Context, owner, name, description string, template bool) (githubmcp.Repository, bool, error)

@@ -82,7 +82,6 @@ which the audit keeps by name too.
 | File | What it holds | Set in |
 | --- | --- | --- |
 | `agent-settings.json` | Your agent settings (#10659): commit trailers, connector tools, notice limits and the helper total. See [Agent settings](policy.md) | **Settings ▸ Agent Settings**, and a connector's **Tools** list |
-| `cost-limits.json` | Your spending limits | **Settings ▸ Cost** |
 | `workflow-limit.json` | How many workflows may be on at once | **Settings ▸ Workflows** |
 | `retention.json` | How long archived agents are kept | **Settings ▸ Machines ▸ This Mac** |
 | `person.json` | What agents call you, and your pronouns | **Settings ▸ Account** |
@@ -94,7 +93,7 @@ which the audit keeps by name too.
 
 `display.json` holds 1000 settings at most, 64 KiB each and 256 KiB in all; `person.json` is
 4 KiB at most; and `auto.json`, `browser-control.json`, `client-permissions.json`,
-`desktop-control.json`, `modes.json`, `retention.json`, `sandbox.json`, `cost-limits.json`,
+`desktop-control.json`, `modes.json`, `retention.json`, `sandbox.json`,
 `workflow-limit.json` and `agent-settings.json` are 64 KiB at most each. A change over a limit is refused, and the earlier value stays.
 
 A file you change by hand counts at once, without a restart. A file that cannot be read is

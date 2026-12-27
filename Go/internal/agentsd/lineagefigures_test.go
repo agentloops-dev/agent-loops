@@ -74,8 +74,8 @@ func TestLineageFiguresOfARelease(t *testing.T) {
 	}
 }
 
-// #4552: a merged PR's files and the PR it reverts are asked of the forge, and a repo's
-// figures carry its delivery figures.
+// #4552: a merged PR's files and the PR it reverts are asked of the forge, and a repo has
+// figures.
 func TestLineageFiguresOfARepo(t *testing.T) {
 	t.Parallel()
 
@@ -112,33 +112,16 @@ func TestLineageFiguresOfARepo(t *testing.T) {
 	if r := node(41).Reverts; r == nil || *r != repo.pr(40).Ref {
 		t.Fatalf("reverts %v", r)
 	}
-	d.lineageDo(func() {
-		d.linkAt(repo.pr(40), repo.release("v0.41.0"), lineage.RelPartOf, lineage.SourceForge, time.Now().Add(-time.Hour))
-	})
-	d.lineageSettle(2 * time.Second)
-
 	var got wire.LineageFigures
 	of := lineage.RepoNode(wire.Ref{Provider: "github", Topic: "alexec/agents"})
 	if err := json.Unmarshal(c.call(t, 1, "lineage/figures", wire.LineageNodeRequest{Node: of}), &got); err != nil {
 		t.Fatal(err)
 	}
-	f := got.Delivery
-	if f == nil || f.WindowDays != 28 || f.DeploymentFrequency.Count != 1 {
-		t.Fatalf("delivery %+v", f)
-	}
-	// Two merged, one a revert; the revert recovers, and changes a.go, which #40 changed.
-	if f.ChangeFailureRate.Count != 2 || f.ChangeFailureRate.Value == nil || *f.ChangeFailureRate.Value != 0.5 {
-		t.Errorf("change failure rate %+v", f.ChangeFailureRate)
-	}
-	if f.RecoveryTime.Count != 1 || f.ReworkRate.Count != 2 || f.ReworkRate.Value == nil || *f.ReworkRate.Value != 0.5 {
-		t.Errorf("recovery %+v, rework %+v", f.RecoveryTime, f.ReworkRate)
-	}
 	if got.LeadTimeSeconds != nil {
-		t.Errorf("a repo's lead time is in delivery, not %v", *got.LeadTimeSeconds)
+		t.Errorf("a repo has no lead time, not %v", *got.LeadTimeSeconds)
 	}
 }
 
-// #4552: GitHub's and GitLab's answers for a merged PR's files and description.
 func TestPRFactsOf(t *testing.T) {
 	t.Parallel()
 

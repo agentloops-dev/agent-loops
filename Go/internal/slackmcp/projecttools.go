@@ -188,3 +188,27 @@ func AddProjectTools(server *mcp.Server, workspace *Workspace, channel string) {
 			return workspace.askWithID(ctx, &ask, in.ID, in.ID+"|"+in.Project)
 		})
 }
+
+// ReadProjectMessages is the project read_messages answered from the workspace's own bot token: the
+// MCP tool result as JSON. The project leader runs it for a read that any machine of the project
+// asked for (#10631); the token never leaves the leader.
+func ReadProjectMessages(ctx context.Context, workspace *Workspace, arguments json.RawMessage) (json.RawMessage, error) {
+	var in readArgs
+	if json.Unmarshal(arguments, &in) != nil {
+		return nil, errors.New("give a Slack conversation to read")
+	}
+	if workspace.Project == nil {
+		return nil, ErrNotConnected
+	}
+	if _, err := projectSlackThread(workspace.Project.Channel, projectSlackConversation(&in), in.Thread); err != nil {
+		return nil, err
+	}
+	if err := workspace.verifyProjectChannel(ctx); err != nil {
+		return nil, err
+	}
+	result, err := workspace.readMessages(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(result)
+}

@@ -67,17 +67,6 @@ func (d *Daemon) registerAgents() {
 		}
 		return wire.Empty{}, d.delete(r.AgentID)
 	})
-	On(d, wire.CallAgentsSetCeiling, func(ctx context.Context, c *Client, r wire.SetCeilingRequest) (wire.Agent, error) {
-		a := d.change(r.AgentID, func(a *wire.Agent) { a.CostCeiling, a.TokenCeiling = r.Ceiling, r.TokenCeiling })
-		if a == nil {
-			return wire.Agent{}, noSuchAgent()
-		}
-		// Let go of its hold, with no prompt sent: the person sends when they are ready.
-		d.costMu.Lock()
-		delete(d.held, r.AgentID)
-		d.costMu.Unlock()
-		return *a, nil
-	})
 	On(d, wire.CallAgentsSetOption, func(ctx context.Context, c *Client, r wire.SetOptionRequest) ([]wire.ConfigOption, error) {
 		return d.setOption(ctx, r)
 	})

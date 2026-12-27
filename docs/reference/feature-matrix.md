@@ -54,10 +54,8 @@ on it.
 
 Dragon Rider's ◐ cells, and why:
 
-- **Spending limits:** in money or in tokens (#838), so only for runtimes that report a
-  price or tokens. Cursor, Antigravity and Grok report neither, and run past every
-  session limit. Organisation, project and cost centre budgets can also stop new turns
-  based on reported spend (#8655). See [Limit spending](../how-to/limit-spending.md).
+- **Spending limits:** none since #10654. Cost shows what agents spent; nothing stops
+  them at an amount.
 - **Several accounts per runtime:** for Claude and Codex alone (#840). The person picks
   the account at start or when continuing after its allowance runs out. See
   [More than one account](runtimes.md#more-than-one-account).
@@ -624,7 +622,7 @@ score uses the app tables above.
 
 | Platform | Specify | Plan | Dispatch | Build | Land (merge) | Deploy | Roll back | Verify |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| **Dragon Rider** | ● | ● | ● | ● | ● | ◐ | ◐ | ◐ |
+| **Dragon Rider** | ● | ● | ● | ● | ● | ○ | ○ | ◐ |
 | 8090 (Software Factory) | ● | ● | ◐ | ● | ● | ?⃝ | ?⃝ | ● |
 | Factory | ◐ | ● | ● | ● | ◐ | ?⃝ | ?⃝ | ◐ |
 | Devin (Cognition) | ◐ | ● | ● | ● | ● | ?⃝ | ?⃝ | ◐ |
@@ -634,7 +632,7 @@ score uses the app tables above.
 | GitHub Agent HQ | ◐ | ◐ | ● | ● | ◐ | ◐ | ?⃝ | ◐ |
 | Entire | ◐ | ?⃝ | ?⃝ | ◐ | ● | ?⃝ | ?⃝ | ◐ |
 
-- **Dragon Rider**. Intake, issue plans and auto-merge cover work through merge; epics and leads were removed (#10151). External systems deploy and roll back. Dragon Rider shows deploy state and health. [Work plans](../explanation/why-agents.md), [Deploys](../explanation/deploys.md).
+- **Dragon Rider**. Intake, issue plans and auto-merge cover work through merge; epics and leads were removed (#10151). External systems deploy and roll back. Dragon Rider does not show deploys: they were removed (#10661). It shows health from Sentry and Better Stack. [Work plans](../explanation/why-agents.md).
 - **8090 (Software Factory)**. Requirements and blueprints lead to work orders. Agents build and run acceptance tests in workspaces. Since v0.63.0 (December 7, 2026), a person merges a pull request from the Pull Request Viewer. [Workspaces](https://docs.8090.ai/workspaces/overview), [Changelog](https://docs.8090.ai/resources/changelog).
 - **Factory**. Droids use prompts and plans, run work in connected repositories, and support review. [Factory release notes](https://docs.factory.com/changelog/release-notes).
 - **Devin (Cognition)**. Devin plans and dispatches work. Devin Review supports GitHub auto-merge. It also supports review and testing. [Devin updates](https://docs.devin.ai/release-notes/overview).

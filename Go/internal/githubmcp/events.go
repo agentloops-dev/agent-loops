@@ -92,7 +92,7 @@ var events = append([]event{
 		})},
 	// A run no pull request owns, as a tag's release or a workflow_dispatch run (#3444).
 	{Name: "run.completed", Title: "Workflow run finished",
-		Description: "A GitHub Actions workflow run finished, whatever started it (a push, a tag, workflow_dispatch, a schedule) and whatever its conclusion (success, failure, cancelled…): one event per run and attempt, so a rerun is a new one. For a run no pull request owns, such as a tag's release.yml or a dry run started by hand; a PR's own runs are checks.failed and checks.passed. Only runs from the repo itself, not a fork, started by a person, never a bot, unless anyone is true. deploys is what its jobs say they deployed: the message of each notice titled deploy, <target>:<id>/<version>, as testflight:<bundle id>/<build> from ::notice title=deploy::testflight:com.example.app/42.",
+		Description: "A GitHub Actions workflow run finished, whatever started it (a push, a tag, workflow_dispatch, a schedule) and whatever its conclusion (success, failure, cancelled…): one event per run and attempt, so a rerun is a new one. For a run no pull request owns, such as a tag's release.yml or a dry run started by hand; a PR's own runs are checks.failed and checks.passed. Only runs from the repo itself, not a fork, started by a person, never a bot, unless anyone is true.",
 		Input: schema{repoProperty,
 			property{Name: "workflow", Kind: "string", Description: "Only runs of this workflow, by its file name, as release.yml.",
 				Pattern: regexp.MustCompile(`^[A-Za-z0-9_.-]+\.ya?ml$`), LooksLike: "release.yml"},
@@ -102,34 +102,7 @@ var events = append([]event{
 			"run": object(map[string]any{"id": integer, "attempt": integer, "name": str, "workflow": str, "event": str,
 				"branch": str, "headSha": str, "url": str, "conclusion": str, "actor": str}),
 			"completedAt": str,
-			// What the run deployed, as its jobs say with ::notice title=deploy::<target>:<id>/<version> (#3584).
-			"deploys": map[string]any{"type": "array", "items": str},
 		})},
-	// A deploy held by a GitHub environment with required reviewers (#3587).
-	{Name: "deploy.waiting", Title: "Deploy waiting for approval",
-		Description: "A deploy is waiting for an approval: a GitHub Actions run waiting for a reviewer of an environment with required reviewers, as a release.yml job with environment: production, one event per run, attempt and set of environments, so the next environment it waits on is a new one; or, on any GitHub plan, a GitHub Deployment of the task deploy:approval whose status is pending, as a starter's release.yml makes on a tag (#5564), one event per Deployment: approval then names the Deployment and the workflow that Approve dispatches, and run is the Deployment's (id 0, workflow the one dispatched, url the run that asked). canApprove says whether the GitHub account this server is connected as is one of its reviewers; Agents lists it in Needs You for them, with Approve and Reject. deploy, component, environment and tier are the wire's DeployEvent of the GitHub Deployment that waits (state waiting), as deploy.started says it, when GitHub has made it: the first of environments that has one. Only runs from the repo itself, started by a person, never a bot, unless anyone is true.",
-		Input: schema{repoProperty,
-			property{Name: "workflow", Kind: "string", Description: "Only runs of this workflow, by its file name, as release.yml.",
-				Pattern: regexp.MustCompile(`^[A-Za-z0-9_.-]+\.ya?ml$`), LooksLike: "release.yml"},
-			branchProperty("Only runs on this branch or tag, as main or v0.16.0."), anyoneProperty},
-		Payload: object(map[string]any{
-			"run": object(map[string]any{"id": integer, "attempt": integer, "name": str, "workflow": str, "event": str,
-				"branch": str, "headSha": str, "url": str, "actor": str}),
-			"environments": map[string]any{"type": "array", "items": object(map[string]any{"id": integer, "name": str, "url": str})},
-			"reviewers":    map[string]any{"type": "array", "items": str},
-			"canApprove":   map[string]any{"type": "boolean"},
-			"waitingSince": str,
-			"approval":     object(map[string]any{"deployment": integer, "workflow": str}),
-			// The wire's DeployEvent of the Deployment that waits (#5407).
-			"deploy":    map[string]any{"type": "object"},
-			"component": str, "environment": str, "tier": tierSchema,
-		})},
-	deployEvent("deploy.started", "Deploy started",
-		"A GitHub Deployment went running (queued or in_progress): a job with environment: began to deploy, whatever started its run. One event per Deployment, so a queued after in_progress is no new one."),
-	deployEvent("deploy.succeeded", "Deploy succeeded",
-		"A GitHub Deployment went succeeded (success): a job with environment: deployed. One event per Deployment. GitHub's later inactive is not read: in a repo whose jobs share an environment, it does not mean replaced."),
-	deployEvent("deploy.failed", "Deploy failed",
-		"A GitHub Deployment went failed (failure or error): a job with environment: did not deploy. One event per Deployment. outcome is cancelled when its job was cancelled, else failed."),
 	{Name: "pr.opened", Title: "Pull request opened",
 		Description: "A pull request was opened, or a draft was marked ready for review: a PR open and not a draft now that was not at the last poll. Drafts never count. Reopened, it is raised again." + ownPRs,
 		Input:       schema{repoProperty, branchProperty("Only the PR from this branch."), prProperty, anyoneProperty},
@@ -631,10 +604,6 @@ func candidates(ctx context.Context, gh GitHub, name string, a *args, yours *You
 		return prCommentCandidates(ctx, gh, a, yours, since)
 	case "pr.reviewed":
 		return prReviewCandidates(ctx, gh, a, yours, since)
-	case "deploy.started", "deploy.succeeded", "deploy.failed":
-		return deployCandidates(ctx, gh, name, a, since)
-	case "deploy.waiting":
-		return waitingDeployCandidates(ctx, gh, a)
 	case "run.completed":
 		return completedRunCandidates(ctx, gh, a, since)
 	case "checks.failed":
@@ -821,31 +790,6 @@ func prReviewCandidates(ctx context.Context, gh GitHub, a *args, yours *Yours, s
 	return list, false, nil
 }
 
-// waitingDeployCandidates is deploy.waiting's candidates: the runs that wait now.
-func waitingDeployCandidates(ctx context.Context, gh GitHub, a *args) ([]candidate, bool, error) {
-	repo := a.repo
-	waiting, err := gh.WaitingDeploys(ctx, repo, a.workflow, a.branch)
-	if err != nil {
-		return nil, false, err
-	}
-	var list []candidate
-	for i := range waiting {
-		w := &waiting[i]
-		at := mcpevents.Normalized(w.Run.Run.UpdatedAt)
-		if at == "" || (!a.anyone && !w.Run.Trusted) {
-			continue
-		}
-		subject, key := runRef(repo, w.Run.Run.ID), strings.TrimPrefix(w.key(), strconv.Itoa(w.Run.Run.ID)+":")
-		if w.Approval != nil {
-			subject, key = deployRef(repo, w.Approval.Deployment.ID), "approval"
-		}
-		list = append(list, candidate{EventID: "deploy.waiting:" + repo + ":" + w.key(), Time: at,
-			Data:    func() (map[string]any, error) { return waitingData(ctx, gh, repo, w) },
-			Subject: subject, Key: key})
-	}
-	return list, false, nil
-}
-
 // completedRunCandidates is run.completed's candidates.
 func completedRunCandidates(ctx context.Context, gh GitHub, a *args, since string) ([]candidate, bool, error) {
 	repo := a.repo
@@ -866,11 +810,7 @@ func completedRunCandidates(ctx context.Context, gh GitHub, a *args, since strin
 				if !a.anyone && !r.Trusted || len(a.conclusions) > 0 && !slices.Contains(a.conclusions, r.Conclusion) {
 					return nil, nil
 				}
-				deploys, err := gh.RunDeploys(ctx, repo, *r)
-				if err != nil {
-					return nil, err
-				}
-				return r.data(deploys), nil
+				return r.data(), nil
 			}})
 	}
 	return list, truncated, nil

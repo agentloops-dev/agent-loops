@@ -25,7 +25,7 @@ the Remote, the web page, in notifications, and in agentsd's replies to the agen
 - **A file write the app asks about for the agent** (the edit card): Approve or Deny.
 - **A deploy** in Review: Approve or Deny.
 - **A workflow that waits for this machine**: Approve or Deny.
-- **Join and budget requests** on the web console: Approve or Deny.
+- **Join requests** on the web console: Approve or Deny.
 - **The permission requests setting** for Cursor, Grok and OpenCode: **Request cards** or
   **Always Approve**.
 

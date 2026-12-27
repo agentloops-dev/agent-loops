@@ -2,46 +2,8 @@ import Foundation
 import Testing
 @testable import AgentsKitCore
 
-/// Status (#8774): the daily limit for all projects is the first card of Runtimes and
-/// allowances, its warning is the Status dot with its reason in words, and a project's
-/// window shows only its folders' events.
+/// Status (#8774): a project's window shows only its folders' events.
 struct StatusSectionTests {
-    private func cost(spent: Decimal, limit: Decimal?) -> DaemonAPI.CostState {
-        DaemonAPI.CostState(limits: CostLimits(daily: limit.map { Cost(amount: $0, currency: "USD") }),
-                            today: ["USD": spent], day: "2026-12-10")
-    }
-
-    @Test func theDailyLimitCardSaysTheTotalThenEachProject() throws {
-        let byProject = [DaemonAPI.SpendTotal(key: "p-ops", cost: ["USD": 20]),
-                         DaemonAPI.SpendTotal(key: "p-shop", cost: ["USD": 14]),
-                         DaemonAPI.SpendTotal(key: "", cost: ["USD": 3]),
-                         DaemonAPI.SpendTotal(key: "p-eu", cost: ["EUR": 9])]
-        let names = ["p-ops": "ops", "p-shop": "shop"]
-        let daily = try #require(DailyLimitWords(cost(spent: 34, limit: 40), byProject: byProject) { names[$0] })
-        #expect(daily.value == "$34 of $40")
-        // Most first; work in no project and another currency are left out.
-        #expect(daily.detail == "ops $20 · shop $14")
-        #expect(daily.line == "$34 of $40 · ops $20 · shop $14")
-        #expect(daily.meter.title == DailyLimitWords.title)
-        #expect(daily.meter.left == "$6 left of $40")
-        #expect(daily.level == .nearlyOut)
-        #expect(daily.reason == "Daily limit: $34 of $40")
-    }
-
-    @Test func noDailyLimitIsNoCard() {
-        #expect(DailyLimitWords(nil) == nil)
-        #expect(DailyLimitWords(cost(spent: 34, limit: nil)) == nil)
-        #expect(DailyLimitWords(cost(spent: 34, limit: 0)) == nil)
-    }
-
-    @Test func aReachedLimitSaysSo() throws {
-        let daily = try #require(DailyLimitWords(cost(spent: 41, limit: 40)))
-        #expect(daily.level == .out)
-        #expect(daily.detail == nil)
-        #expect(daily.meter.left == "Reached: no new turn starts until tomorrow")
-        #expect(daily.reason == "Daily limit reached: $41 of $40")
-    }
-
     @Test func aProjectsConnectorsInWords() {
         #expect(StatusSection.connectorWords(nil) == "No connectors yet")
         #expect(StatusSection.projectPages == ["Connectors", "Events"])

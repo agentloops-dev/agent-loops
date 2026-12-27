@@ -82,9 +82,6 @@ func (f *configuredForgeTools) handler() http.Handler {
 	if wire.ConfiguredProjectPlanFieldForge(provider) {
 		f.addPlanFieldTools(server, provider, repository)
 	}
-	if wire.ConfiguredProjectReleaseForge(provider) {
-		f.addReleaseTools(server, provider, repository)
-	}
 	const title = "Post a comment"
 	mcpevents.AddProviderTool(server, &mcp.Tool{Name: wire.GitHubActionToolName(wire.CallForgeComment.Name), Title: title,
 		Description: "Post a comment in " + repository + "."},
@@ -271,27 +268,6 @@ func (f *configuredForgeTools) addStatusTool(server *mcp.Server, provider, repos
 				return nil, err
 			}
 			return f.call(ctx, operation, title, wire.ForgeCloseRequest{Node: node, Reopen: args.Reopen, Transition: args.Transition})
-		})
-}
-
-func (f *configuredForgeTools) addReleaseTools(server *mcp.Server, provider, repository string) {
-	const listTitle = "List releases"
-	mcpevents.AddProviderTool(server, projectForgeReadTool(wire.CallForgeReleases.Name, listTitle, repository),
-		func(ctx context.Context, args struct {
-			Limit *int64 `json:"limit,omitempty" jsonschema:"Maximum releases to return, from 1 to 100"`
-		}) (*mcp.CallToolResult, error) {
-			return f.call(ctx, wire.CallForgeReleases.Name, listTitle, wire.ForgeReleasesRequest{Limit: args.Limit})
-		})
-	const detailTitle = "Read a release"
-	mcpevents.AddProviderTool(server, projectForgeReadTool(wire.CallForgeRelease.Name, detailTitle, repository),
-		func(ctx context.Context, args struct {
-			Tag string `json:"tag" jsonschema:"Tag of the release in this repository"`
-		}) (*mcp.CallToolResult, error) {
-			if args.Tag == "" {
-				return nil, errors.New("give a release tag from the project repository")
-			}
-			node := projectForgeToolNode(provider, repository, "release", args.Tag)
-			return f.call(ctx, wire.CallForgeRelease.Name, detailTitle, wire.ForgeReleaseRequest{Node: node})
 		})
 }
 

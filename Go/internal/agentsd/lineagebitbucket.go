@@ -2,7 +2,6 @@ package agentsd
 
 import (
 	"context"
-	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -30,41 +29,6 @@ func (d *Daemon) bitbucketResolveNode(ctx context.Context, _ string, repo forgeR
 		r.State = &got.State
 	}
 	return r, nil
-}
-
-// bitbucketCommitTime is the commit time of a tag or sha.
-func (d *Daemon) bitbucketCommitTime(ctx context.Context, _ string, repo forgeRepo, ref string) (time.Time, error) {
-	bb, named, _, err := d.bitbucketOf(ctx, "lineage", repo.path)
-	if err != nil {
-		return time.Time{}, err
-	}
-	return bb.CommitTime(ctx, named, ref)
-}
-
-// bitbucketCompareCommits is the commits between base and head.
-func (d *Daemon) bitbucketCompareCommits(ctx context.Context, _ string, repo forgeRepo, base, head string) ([]compareCommit, error) {
-	bb, named, _, err := d.bitbucketOf(ctx, "lineage", repo.path)
-	if err != nil {
-		return nil, err
-	}
-	commits, err := bb.Compare(ctx, named, base, head)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]compareCommit, 0, len(commits))
-	for _, c := range commits {
-		out = append(out, compareCommit{SHA: c.SHA, Message: c.Message})
-	}
-	return out, nil
-}
-
-// bitbucketCommitPR is the pull request a commit was merged by, 0 for none.
-func (d *Daemon) bitbucketCommitPR(ctx context.Context, _ string, repo forgeRepo, sha string) (int, error) {
-	bb, named, _, err := d.bitbucketOf(ctx, "lineage", repo.path)
-	if err != nil {
-		return 0, err
-	}
-	return bb.CommitPR(ctx, named, sha)
 }
 
 // bitbucketCostComment posts the cost comment, or edits the one r.ID names or the one the pull

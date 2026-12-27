@@ -132,16 +132,13 @@ func (d *Daemon) closeLocalWindows() {
 	}
 }
 
-// workRefusal is why no turn starts here now: its person is suspended, or a Stop budget
-// covers the folder (#5522). Nil otherwise.
-func (d *Daemon) workRefusal(folder string) error {
+// workRefusal is why no turn starts here now: its person is suspended, or this machine's
+// environment runs no sessions. Nil otherwise. The folder is for later rules.
+func (d *Daemon) workRefusal(_ string) error {
 	if err := d.suspensionRefusal(); err != nil {
 		return err
 	}
-	if err := d.sessionEnvironmentRefusal(); err != nil {
-		return err
-	}
-	return d.budgetStopRefusal(folder)
+	return d.sessionEnvironmentRefusal()
 }
 
 // holdsForWork is sendNextQueued's hold while workRefusal refuses the turn: what is queued

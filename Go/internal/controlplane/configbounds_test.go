@@ -72,18 +72,6 @@ func TestConfigurationOverItsLargestIsRefused(t *testing.T) {
 	}
 	_, err := s.keepReportViews(ctx, owner, long(mostViewsBytes-len(base)+1))
 	tooLarge(t, err)
-
-	// Only the organisation's budget is kept, whatever is sent, so the record stays small.
-	many := map[string]float64{orgBudget: mostBudgetUSD}
-	for n := range 1000 {
-		many[fmt.Sprintf("group-%d", n)] = 1
-	}
-	if _, err := s.setReportPolicy(ctx, wire.ReportPolicy{BudgetsUSD: many}); err != nil {
-		t.Fatal(err)
-	}
-	if o, _ := st.Get(ctx, reportPolicyKey); o == nil || len(o.Data) > reportPolicyMostBytes {
-		t.Fatalf("%v", o)
-	}
 }
 
 // A removed org provider's tombstone goes at 90 days, once no person and no SCIM token names

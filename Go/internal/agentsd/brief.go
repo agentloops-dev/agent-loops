@@ -334,7 +334,7 @@ func memoryBriefFor(a *wire.Agent) string {
 // defers MCP tools, so a tool no paragraph names is one it does not know it has; and a
 // folder's AGENTS.md and skills reach only that folder. The browser and drive_screen are
 // named only where this host lists them, as tools/list does; hand_to_person not on a bot's
-// machine, where nobody answers it. The CI tools (#3706) and make_public_repository (#4921) apply only where GitHub is connected.
+// machine, where nobody answers it. make_public_repository (#4921) applies only where GitHub is connected.
 func toolsBrief(browser, screen, bot, github bool) string {
 	lines := []string{
 		"- notify: tell me that something happened, when you have no question for me.",
