@@ -375,7 +375,7 @@ func sweepExpiredCode(ctx context.Context, s store.Store, key string, named map[
 	}
 	var stored storedCode
 	if object == nil || json.Unmarshal(object.Data, &stored) != nil || !stored.Expires.Before(expiredBefore) {
-		return false, false, nil
+		return false, false, nil //nolint:nilerr // an unreadable record is skipped; the sweep goes on
 	}
 	spentKey := strings.TrimSuffix(key, ".json") + ".spent"
 	if named[spentKey] {
@@ -429,7 +429,7 @@ func sweepTombstone(ctx context.Context, s store.Store, key string, now time.Tim
 	}
 	var mark tombstoneMark
 	if object == nil || json.Unmarshal(object.Data, &mark) != nil {
-		return false, false, nil
+		return false, false, nil //nolint:nilerr // an unreadable record is skipped; the sweep goes on
 	}
 	before, ok := tombstoneBefore(key, &mark, now)
 	if !ok || mark.Forgotten == nil || !*mark.Forgotten {
@@ -747,7 +747,7 @@ func orgProvidersNamed(ctx context.Context, rs *records.Records) (names map[stri
 			} `json:"suspended"`
 		}
 		if err := json.Unmarshal(object.Data, &r); err != nil {
-			return nil, false, nil
+			return nil, false, nil //nolint:nilerr // an unreadable record is skipped; the sweep goes on
 		}
 		named[r.Provider] = true
 		for _, in := range r.SignIns {
@@ -812,14 +812,14 @@ func dateTombstone(ctx context.Context, s store.Store, key string, object *store
 	if strings.HasPrefix(key, records.ClientsPrefix) {
 		var r records.ClientRecord
 		if json.Unmarshal(object.Data, &r) != nil {
-			return false, nil
+			return false, nil //nolint:nilerr // an unreadable record is skipped; the sweep goes on
 		}
 		r.ForgottenAt, r.Rev = &at, r.Rev+1
 		data, err = records.Encode(r)
 	} else {
 		var r records.MachineRecord
 		if json.Unmarshal(object.Data, &r) != nil {
-			return false, nil
+			return false, nil //nolint:nilerr // an unreadable record is skipped; the sweep goes on
 		}
 		r.ForgottenAt, r.Rev = &at, r.Rev+1
 		data, err = records.Encode(r)

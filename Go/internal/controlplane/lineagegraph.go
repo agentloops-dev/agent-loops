@@ -192,12 +192,6 @@ type syncLinkKey struct {
 	at       wire.Date
 }
 
-// keepSyncLinks puts links over the machine's copies of them, or in place of them all with
-// reset. It says full when there is no copy to put them over.
-func (s *Service) keepSyncLinks(ctx context.Context, host string, links []wire.LineageLink, reset bool, now time.Time) (bool, error) {
-	return s.keepSyncChanges(ctx, host, links, nil, reset, now)
-}
-
 // keepSyncChanges keeps one send: links over the machine's copies of them, or in place of
 // them all with reset, and the changes of state. It says full when there is no copy of the
 // links to put them over; the states are kept all the same. Without reset it writes only what

@@ -18,7 +18,7 @@ func (m *Methods) addArtifactLineage(ctx context.Context, g *mergedLineage, node
 	}
 	ref, err := artifacts.ParseRef(node.Ref)
 	if err != nil || !ref.Stored() || m.artifactPolicyAccess(ref.Topic, ref.ID, person) != nil {
-		return node, nil
+		return node, nil //nolint:nilerr // a ref that is not a stored artifact, or not one the person may see, adds no links
 	}
 	_, version, err := m.artifacts.Get(ctx, ref)
 	if errors.Is(err, artifacts.ErrNotFound) || (err == nil && version.Tombstone) {
