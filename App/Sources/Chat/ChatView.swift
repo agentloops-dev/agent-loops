@@ -112,7 +112,6 @@ struct ChatView: View {
         // Title stays on ContentView's detail: one owner for the window title.
         .environment(\.chatActions, chatActions)
         .environment(\.chatSharpened, true)
-        .environment(\.orgSandboxSetBy, model.sandboxSettings.setBy)
         .environment(\.appViewStore, views)
         .environment(\.appViewActions, agent.map(appViewActions))
         // A view full screen is drawn in the chat's place, as a pinned page is (#187).
@@ -330,10 +329,6 @@ struct ChatView: View {
                 openSettings()
             },
             fromLine: { [model] sender in model.work.fromLine(sender) },
-            openPolicy: { [model, requests, openSettings] action in
-                Self.openPolicy(action, model: model, requests: requests, openSettings: openSettings)
-            },
-            askForMore: { [model] ask in try await PolicyLayersWords.askForMore(on: model.controlRequests, ask) },
             undoTurn: undoTurn,
             allowanceOut: allowanceOut,
             // Compare Before and After (#9654), from a picture in the chat.
@@ -377,27 +372,6 @@ struct ChatView: View {
         return { [model] turn, confirmed in try await model.undoTurn(turn, of: agent.id, confirmed: confirmed) }
     }
 
-    /// A Stopped by a policy card's button (#2957, FR-025): the pane of the layer that
-    /// decides. A folder's opens its Project Settings at Policy, on that folder.
-    private static func openPolicy(_ action: PolicyLayersWords.StopAction, model: AppModel,
-                                   requests: WindowRequests, openSettings: OpenSettingsAction) {
-        switch action {
-        case .changeYours:
-            model.settingsPaneAsked = .agentsPolicy
-            openSettings()
-        case .changeFolder(let path):
-            let folder = URL(filePath: path)
-            if model.selectedFolder?.standardizedFileURL != folder.standardizedFileURL { model.selectedFolder = folder }
-            requests.projectSettings = .policy
-        case .openSpending:
-            model.settingsPaneAsked = .spending
-            openSettings()
-        case .seeOrganisation:
-            model.settingsPaneAsked = .policy
-            openSettings()
-        }
-    }
-
     /// The sandbox card's answer for the open agent (064).
     private func sandboxAnswer(carryOn: Bool) -> (@MainActor () async -> Void)? {
         guard let id = agent?.id, agent?.pendingSandboxFailure != nil else { return nil }
@@ -431,8 +405,8 @@ struct ChatView: View {
                 CostLimitStrip(agent: agent, limits: model.costLimits, costState: model.costState,
                                goOn: { Task { await model.letThisAgentGoOn(agent) } },
                                raise: {
-                                   // The limits are rules of Agents ▸ Policy (#2957): open Settings there.
-                                   model.settingsPaneAsked = .agentsPolicy
+                                   // The limits are on Agents ▸ Cost: open Settings there.
+                                   model.settingsPaneAsked = .spending
                                    openSettings()
                                })
             }
@@ -521,20 +495,11 @@ struct ChatView: View {
         // The sandbox failure it waits on, once in the transcript, is an Ask here (#5031).
         if let record = agent.pendingSandboxFailure, let keepStopped = sandboxAnswer(carryOn: false) {
             cards.append(WaitingCard(id: "sandbox:" + agent.id.uuidString) {
-                SandboxAsk(record: record, setBy: model.sandboxSettings.setBy,
+                SandboxAsk(record: record,
                            keepStopped: keepStopped, continueWithout: sandboxAnswer(carryOn: true))
                     .chatColumn()
                     .disabled(selectedHostOffline)
                     .help(selectedHostOffline ? offlineHelp : "")
-            })
-        }
-        // A policy stop that can still be raised, once in the transcript, is an Ask here (#5031).
-        if let askForMore = chatActions.askForMore,
-           let stop = PolicyStopAsks.shared.raisable((popped?.work ?? model.work).entries, agent: agent) {
-            cards.append(WaitingCard(id: "policy:" + stop.id.uuidString) {
-                PolicyStopAsk(refusal: stop.refusal, entryID: stop.id, askForMore: askForMore,
-                              openPolicy: chatActions.openPolicy)
-                    .chatColumn()
             })
         }
         // A view's Show or Send, once in its row, is an Ask here (#5031).

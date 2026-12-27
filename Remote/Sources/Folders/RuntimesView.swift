@@ -48,7 +48,7 @@ struct RuntimesView: View {
                 }
                 ForEach(allowances.rows) { row in
                     VStack(alignment: .leading, spacing: 6) {
-                        RuntimeAllowanceRow(row: row, at: allowances.at, setBy: setBy(of: row))
+                        RuntimeAllowanceRow(row: row, at: allowances.at)
                         if row.state.isOut {
                             Button("Mark Available") {
                                 Task { await model.markRuntimeAvailable(row.credentialKey) }
@@ -68,19 +68,6 @@ struct RuntimesView: View {
                                 Button("Remove", role: .destructive) { removing = account }
                             }
                         }
-                }
-            }
-            // The person's own pass-through names on the Mac, a name the policy refuses dimmed (#998).
-            if !model.passThrough.names.isEmpty {
-                Section("Variables passed to runtimes") {
-                    ForEach(model.passThrough.names) { name in
-                        VStack(alignment: .leading, spacing: 2) {
-                            PassThroughRows(names: [name])
-                            if let runtime = name.runtime {
-                                Text(OrgPolicyWords.runtimeName(runtime)).appText(.fine).foregroundStyle(Paper.secondary)
-                            }
-                        }
-                    }
                 }
             }
             if !model.accountProfiles.isEmpty {
@@ -133,10 +120,9 @@ struct RuntimesView: View {
         await DaemonClient.$patience.withValue(.seconds(8)) {
             async let runtimes: Void = model.refreshRuntimes()
             async let allowances = model.refreshRuntimeAllowances()
-            async let passThrough: Void = model.refreshPassThrough()
             async let cost: Void = model.refreshCostState()
             async let spend = model.dailySpendByProject()
-            let (_, gotAllowances, _, _, totals) = await (runtimes, allowances, passThrough, cost, spend)
+            let (_, gotAllowances, _, totals) = await (runtimes, allowances, cost, spend)
             guard !Task.isCancelled else { return }
             allowancesFailed = !gotAllowances
             if let totals { byProject = totals }
@@ -154,15 +140,9 @@ struct RuntimesView: View {
         model.runtimes.filter { $0.runtime.accountFolderVariable != nil && !$0.availability.isMissing }
     }
 
-    /// The organisation's mark when its policy does not allow the row's runtime (#998).
     /// The oldest read on the page: the allowances' and the runtimes' last runtimes/list.
     private func readAt(_ allowances: RuntimeAllowances) -> Date? {
         (model.runtimes.map(\.checkedAt) + [allowances.at]).min()
-    }
-
-    private func setBy(of row: RuntimeAllowances.Row) -> DaemonAPI.PolicySetBy? {
-        let runtimeID = row.credentialKey.split(separator: ":").first.map(String.init)
-        return model.runtimes.first { $0.id == runtimeID }?.setBy
     }
 
     /// The account a row is for, when the person may remove it.
@@ -173,12 +153,12 @@ struct RuntimesView: View {
     /// The accounts of the row's runtime, for **Reaches the Model By** (#999).
     private func choices(of row: RuntimeAllowances.Row) -> AccountChoices? {
         guard !row.credentialKey.contains(":account:") else { return nil }
-        return AccountChoices(runtimeID: row.runtimeID, profiles: model.accountProfiles, policy: model.policyState?.policy)
+        return AccountChoices(runtimeID: row.runtimeID, profiles: model.accountProfiles)
     }
 }
 
 /// The runtime's account for new sessions (#999, spec FR-024), as the Mac's sign-in sheet
-/// has it: a choice the organisation's policy refuses is shown, not chosen.
+/// has it.
 private struct ReachesTheModelByMenu: View {
     @Environment(RemoteModel.self) private var model
     let choices: AccountChoices
@@ -186,18 +166,10 @@ private struct ReachesTheModelByMenu: View {
     var body: some View {
         let current = choices.defaultAccount
         Menu {
-            if let mark = choices.ownSetBy {
-                OrgPolicyMenuItem(name: AccountProfile.defaultName, mark: mark)
-            } else {
-                Button { set(nil) } label: { label(AccountProfile.defaultName, chosen: current == nil) }
-            }
+            Button { set(nil) } label: { label(AccountProfile.defaultName, chosen: current == nil) }
             ForEach(choices.accounts) { account in
-                if let mark = account.setBy {
-                    OrgPolicyMenuItem(name: account.name, mark: mark)
-                } else {
-                    Button { set(account.id) } label: {
-                        label(account.name, chosen: current?.id == account.id)
-                    }
+                Button { set(account.id) } label: {
+                    label(account.name, chosen: current?.id == account.id)
                 }
             }
         } label: {
@@ -222,13 +194,10 @@ private struct ReachesTheModelByMenu: View {
 private struct RuntimeAllowanceRow: View {
     let row: RuntimeAllowances.Row
     let at: Date
-    var setBy: DaemonAPI.PolicySetBy?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(row.title).fontWeight(.semibold)
-                .foregroundStyle(setBy == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(Paper.secondary))
-            if let setBy { OrgPolicyLine(mark: setBy) }
             Text(row.unusable.map { "Not usable: \($0)" } ?? row.line(now: at))
                 .appText(.fine)
                 .foregroundStyle(row.state.isOut ? StateTint.failure.style(or: .primary) : AnyShapeStyle(Paper.secondary))

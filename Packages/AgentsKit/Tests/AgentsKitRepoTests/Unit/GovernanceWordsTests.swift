@@ -18,11 +18,7 @@ struct GovernanceWordsTests {
             == "The MCP server github: approved for you. Add it as you add any MCP server.")
         #expect(GovernanceWords.mine(Self.request(.approved, kind: .skills, group: "Platform"))
             == "The skill review: approved for Platform. Add it as you add any skill.")
-        // #2434: the Policy's marketplaces still decide.
-        #expect(GovernanceWords.mine(Self.request(.approved), marketplacesLimited: true)
-            == "The MCP server github: approved for you. Add it as you add any MCP server. "
-            + "Your organisation's Policy still blocks it if no marketplace it allows has it.")
-        #expect(GovernanceWords.mine(Self.request(.refused), marketplacesLimited: true) == "The MCP server github: refused")
+        #expect(GovernanceWords.mine(Self.request(.refused)) == "The MCP server github: refused")
         #expect(GovernanceWords.mine(Self.request(.refused, kind: .skills)) == "The skill review: refused")
     }
 
@@ -62,20 +58,6 @@ struct GovernanceWordsTests {
         #expect(rows.contains { $0.method == DaemonAPI.Notification.controlGovernanceRequested
             && $0.params == DaemonAPI.CatalogRequest.self })
     }
-    /// #2355: a catalogue sheet offers Ask an Admin under the organisation's refusal only, and says
-    /// the refusal in its own words.
-    @Test func aPolicyRefusalOffersAskAnAdmin() {
-        let line = DaemonAPI.PolicyRefusal(reason: "policy", rule: "marketplaces",
-                                           words: "Your organisation does not allow this marketplace.").line
-        #expect(GovernanceWords.refusedByPolicy(line))
-        #expect(DaemonAPI.MCPCatalogError.failed(line).policyWords == line)
-        #expect(DaemonAPI.CatalogError.failed(line).policyWords == line)
-        #expect(MCPCatalogWords.sentence(.failed(line)) == line)
-        #expect(DaemonAPI.MCPCatalogError.failed("disk full").policyWords == nil)
-        #expect(DaemonAPI.MCPCatalogError.unreachable(host: "registry").policyWords == nil)
-        #expect(GovernanceWords.askFor(.mcp, "github") == "Ask for the MCP server github")
-    }
-
     @Test func anAskAlreadyMadeIsFoundByName() {
         let list = [Self.request(.waiting), Self.request(.refused, kind: .skills)]
         #expect(GovernanceWords.asked(list, kind: .mcp, name: " GitHub ")?.state == .waiting)

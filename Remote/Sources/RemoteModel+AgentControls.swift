@@ -311,7 +311,7 @@ extension RemoteModel {
     /// on (#7459). None for a server's chat: no client has a server's accounts.
     func continueChoices(_ agent: Agent) -> [ContinueChoice] {
         guard agent.host == .mac, accountProfilesRead, host(agent.host, has: Capability.chatContinueOnAccount1) else { return [] }
-        return AccountChoices(runtimeID: agent.runtimeID, profiles: accountProfiles, policy: policyState?.policy)
+        return AccountChoices(runtimeID: agent.runtimeID, profiles: accountProfiles)
             .continueChoices(from: agent.accountID, allowances: runtimeAllowances)
     }
 

@@ -2,7 +2,6 @@ package agentsd
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -46,7 +45,7 @@ func TestNotifyingThePerson(t *testing.T) {
 
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
-	if _, err := d.setPreferences(map[string]wire.JSONValue{noticeBurstKey: json.RawMessage("2")}); err != nil {
+	if err := d.saveYourSettings(wire.AgentSettings{NoticeLimits: &wire.NoticeLimitSettings{Burst: new(int64(2))}}); err != nil {
 		t.Fatal(err)
 	}
 	a := seeded(t, d, t.TempDir(), nil)
@@ -167,45 +166,23 @@ func TestNoticeLineSaysWhereItWent(t *testing.T) {
 	}
 }
 
-// With a control plane (#2859), the person's one bucket there decides; Burst and Cool-down
-// set in a client go into your layer (#2957) and are pushed on, as every change to it is
-// (user/setPolicy), not by the old dedicated user/setNoticeLimits call, which is gone.
+// With a control plane (#2859), the person's one bucket there decides; Burst set in a
+// client is the person's own notice limits setting (#10659), kept on this machine.
 func TestNoticeLimitsFollowThePerson(t *testing.T) {
 	t.Parallel()
 
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	d.SettingsDir = t.TempDir()
-	policies := make(chan wire.YourPolicy, 8)
-	d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
-		switch method {
-		case wire.CallNoticesTake.Name:
+	d.SetControlAsk(func(_ context.Context, method string, _ any) (json.RawMessage, error) {
+		if method == wire.CallNoticesTake.Name {
 			return mustJSON(wire.NoticeTaken{Sent: false, NextAt: wire.DateOf(time.Now().Add(time.Minute))}), nil
-		case wire.CallUserSetPolicy.Name:
-			signed := params.(wire.SignedYourPolicy)
-			raw, _ := base64.StdEncoding.DecodeString(signed.Policy)
-			var policy wire.YourPolicy
-			mustUnmarshal(t, raw, &policy)
-			policies <- policy
-			return json.RawMessage(`{}`), nil
 		}
 		return nil, errors.New("no such method")
 	})
-	c.call(t, 1, "preferences/set", map[string]any{noticeBurstKey: 7, "other": true})
-	// Burst 7 reaches the control plane in your layer's noticeLimits rule; an earlier push,
-	// from the first-start move at connect, may arrive first and is skipped.
-	deadline := time.After(5 * time.Second)
-	for {
-		select {
-		case p := <-policies:
-			if n := p.Rules.NoticeLimits; n != nil && n.Burst != nil && *n.Burst == 7 {
-				goto gotBurst
-			}
-		case <-deadline:
-			t.Fatal("burst 7 never reached the control plane")
-		}
-	}
-gotBurst:
+	c.call(t, 1, "preferences/set", map[string]any{"other": true})
+	c.call(t, 2, "agentSettings/setYours", wire.SetAgentSettingsRequest{Settings: wire.AgentSettings{
+		NoticeLimits: &wire.NoticeLimitSettings{Burst: new(int64(7))}}})
 	// The control plane's bucket is empty, though this host's is full.
 	a := seeded(t, d, t.TempDir(), nil)
 	m := appClient(t, d, a.ID)

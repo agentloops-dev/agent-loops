@@ -728,16 +728,9 @@ final class RemoteModel {
     /// The Mac-wide permission choice for Cursor, Grok and OpenCode (061).
     var clientPermissions = ClientPermissionSettings()
 
-    /// The organisation's policy as the Mac's host follows it (#998): the red strip on every
-    /// page and the composer's reason while the kill switch is on. Nil from an older Mac.
-    var policyState: DaemonAPI.PolicyState?
-
-    /// Moves when the Mac's host says a policy layer changed (#2957, `policy/effectiveChanged`):
-    /// Settings ▸ Agents ▸ Policy reads the layers again.
-    var policyRevision = 0
-
-    /// The person's own pass-through names on the Mac, each marked when the policy refuses it (#998).
-    var passThrough = DaemonAPI.PassThroughState()
+    /// Moves when the Mac's host says your or a folder's agent settings changed (#10659,
+    /// `agentSettings/changed`): Settings ▸ Agents ▸ Agent Settings reads them again.
+    var agentSettingsRevision = 0
 
     var startChoicesState: StartChoicesState = .loading
 

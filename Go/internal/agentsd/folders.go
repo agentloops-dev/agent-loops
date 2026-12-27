@@ -247,16 +247,24 @@ func readFolderConfig(folder string) (map[string]any, error) {
 // setFolderConfig is FolderConfig.set: one key written, the rest left as they are; nil
 // takes it away, and an empty file goes.
 func setFolderConfig(folder, key string, v any) error {
+	return setFolderConfigKeys(folder, []string{key}, map[string]any{key: v})
+}
+
+// setFolderConfigKeys writes each of keys in one write: its value in values, or, with none
+// (or nil), the key taken away.
+func setFolderConfigKeys(folder string, keys []string, values map[string]any) error {
 	defer folderProjects.forget(folder)
 	m, err := readFolderConfig(folder)
 	if err != nil {
 		return err
 	}
-	if v == nil {
-		delete(m, key)
-	} else {
-		b, _ := json.Marshal(v)
-		m[key] = value(b)
+	for _, key := range keys {
+		if v := values[key]; v == nil {
+			delete(m, key)
+		} else {
+			b, _ := json.Marshal(v)
+			m[key] = value(b)
+		}
 	}
 	path := folderConfigPath(folder)
 	if !ownFolders(folder, ".agents") {
@@ -306,16 +314,13 @@ func (d *Daemon) setHelperLimits(r *wire.SetHelperLimitsRequest) (wire.FolderSum
 	if why := helperLimitsProblem(r.Limits); why != "" {
 		return wire.FolderSummary{}, Invalid("%s", why)
 	}
-	if err := d.helperLimitsRefusal(r.Limits); err != nil {
-		return wire.FolderSummary{}, err
-	}
 	if !isDir(folder) {
 		return wire.FolderSummary{}, noSuchFolder(folder + " is not there, so its settings cannot be written.")
 	}
 	if !d.settled(folder, ".agents/folder.json") {
 		return wire.FolderSummary{}, guardedRefusal(".agents/folder.json", "The helper limits were not changed: ")
 	}
-	// The total goes in .agents/policy.json. The session options go in .agents/folder.json.
+	// The total goes in helpers (agentsettings.go), the session options in helperLimits.
 	if err := d.setFolderHelperRules(folder, r.Limits.NotArchived); err != nil {
 		return wire.FolderSummary{}, err
 	}
@@ -351,22 +356,22 @@ func (d *Daemon) setHelperLimits(r *wire.SetHelperLimitsRequest) (wire.FolderSum
 	return d.sendFolder(folder)
 }
 
-// setFolderHelperRules writes the total and keeps the other rules. A nil total uses the default.
+// setFolderHelperRules writes the total, helpers.mostNotArchived, and keeps the folder's other
+// settings. A nil total uses yours, else the default.
 func (d *Daemon) setFolderHelperRules(folder string, notArchived *int64) error {
-	rules := d.folderApprovedRules(folder)
-	var was wire.PolicyHelpers
-	if rules.Helpers != nil {
-		was = *rules.Helpers
+	s := d.folderSettings(folder)
+	var was wire.HelperSettings
+	if s.Helpers != nil {
+		was = *s.Helpers
 	}
 	if sameInt(was.MostNotArchived, notArchived) {
 		return nil
 	}
-	rules.Helpers = nil
+	s.Helpers = nil
 	if notArchived != nil {
-		rules.Helpers = &wire.PolicyHelpers{MostNotArchived: notArchived}
+		s.Helpers = &wire.HelperSettings{MostNotArchived: notArchived}
 	}
-	_, err := d.setFolderPolicy(wire.SetFolderPolicyRequest{Folder: store.FolderURL(folder), Rules: rules})
-	return err
+	return d.setFolderSettings(&wire.SetFolderAgentSettingsRequest{Folder: store.FolderURL(folder), Settings: s})
 }
 
 // diskSpaceProblem is DiskThresholds.problem: why the lines cannot be kept, or "".

@@ -98,7 +98,6 @@ nav:
       - how-to/set-up-sign-in-for-your-own-build.md
       - how-to/add-a-machine.md
       - how-to/invite-someone.md
-      - how-to/set-an-organisation-policy.md
       - how-to/bring-work-back-from-a-server.md
       - how-to/set-up-machines-with-scripts.md
       - how-to/start-machines-from-agents.md
@@ -224,8 +223,6 @@ nav:
           - explanation/compliance/sub-processors.md
           - explanation/compliance/security-overview.md
           - explanation/compliance/data-and-retention.md
-      - explanation/organisation-policy.md
-      - explanation/policy-layers.md
       - explanation/window-and-daemon.md
       - explanation/architecture.md
       - explanation/versions.md

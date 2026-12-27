@@ -232,7 +232,7 @@ A folder's instructions, skills, connectors and plugins are set up in **Project 
 Agent Configuration**, a sheet opened from the folder page's toolbar, the folder's context
 menu in the sidebar, or **File ▸ Project Settings…** (Option-Command-comma). Its pages are the
 same as **Settings ▸ Agent Configuration**: Overview, Instructions, Skills, Connectors,
-Plugins and Other files, after the project's own **General**, **Tools**, **Work at Once**, **Sessions** and **Policy**. The folder
+Plugins and Other files, after the project's own **General**, **Tools**, **Work at Once**, **Sessions** and **Agent Settings**. The folder
 is the difference: yours is `~/.agents`, the folder's is its `.agents`, and its instructions
 are `AGENTS.md` at the top of the folder. A folder's Overview counts what is there, where
 yours also shows what each runtime gets. Because that folder is committed,

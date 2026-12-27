@@ -789,18 +789,8 @@ extension RemoteModel {
            let settings = try? notification.params?.decode(ClientPermissionSettings.self) {
             self.clientPermissions = settings
         }
-        if notification.method == DaemonAPI.Notification.daemonPolicyStateChanged,
-           let state = try? notification.params?.decode(DaemonAPI.PolicyState.self) {
-            self.policyState = state
-            // The marks on the lists change with the policy: read them again (#998).
-            Task {
-                await self.refreshRuntimes()
-                await self.refreshSandboxSettings()
-                await self.refreshCostState()
-            }
-        }
-        if notification.method == DaemonAPI.Notification.policyEffectiveChanged {
-            self.policyRevision += 1
+        if notification.method == DaemonAPI.Notification.agentSettingsChanged {
+            self.agentSettingsRevision += 1
         }
         if notification.method == DaemonAPI.Notification.runtimeChanged, self.parts.changed(.runtimes) {
             self.reloadRuntimes()

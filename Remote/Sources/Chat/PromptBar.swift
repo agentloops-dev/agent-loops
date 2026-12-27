@@ -196,7 +196,7 @@ struct PromptBar: View {
             VoiceSpeechPrompt()
                 .frame(minHeight: 44, alignment: .topLeading)
         } else {
-            TextField(policyRefusal ?? PromptWords.placeholder(for: agent), text: $text, selection: $selection, axis: .vertical)
+            TextField(PromptWords.placeholder(for: agent), text: $text, selection: $selection, axis: .vertical)
                 .textFieldStyle(.plain)
                 .appText(.reading)
                 // One line to start, as on the Mac; it grows to 8, then scrolls (#10126).
@@ -336,14 +336,7 @@ struct PromptBar: View {
     }
     }
 
-    /// Why nothing can be sent on the Mac's host now, in its organisation's words (#998). A
-    /// server says its own when it refuses.
-    private var policyRefusal: String? {
-        agent.host == .mac ? model.policyState?.composerReason : nil
-    }
-
     private var canSend: Bool {
-        guard policyRefusal == nil else { return false }
         // A stopped workspace that starts when used keeps what is sent until it is up (#691 US3).
         return (!model.isStale(agent) || model.startsWhenUsed(agent.host)) && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }

@@ -27,19 +27,7 @@ func TestLimitsHoldTheWork(t *testing.T) {
 		t.Fatalf("%+v", e)
 	}
 	c.call(t, 3, "agents/prompt", map[string]any{"agentID": a.ID, "text": "go on", "from": "person"})
-	waitFor(t, "the hold said", func() bool {
-		for _, k := range kinds(d, a.ID) {
-			if k == "policyStopped" {
-				return true
-			}
-		}
-		return false
-	})
-	// The card names the rule and your layer (#2957, FR-025).
-	if stop := policyStops(d, a.ID); len(stop) != 1 || *stop[0].Rule != "budgets.daily" || stop[0].Layer.Kind != "you" ||
-		stop[0].Value == nil || *stop[0].Value != "at most $1.00 a day" {
-		t.Fatalf("%+v", stop)
-	}
+	waitFor(t, "the hold said", func() bool { return len(limitHolds(d, a.ID)) == 1 })
 	if q := d.Store.Agent(a.ID).QueuedPrompts; len(q) != 1 {
 		t.Fatalf("%+v", q)
 	}
@@ -80,25 +68,18 @@ func TestALimitRaisedAsTheWorkIsHeldLetsItGo(t *testing.T) {
 		c.call(t, 3, "cost/setLimits", map[string]any{"daily": map[string]any{"amount": 10, "currency": "USD"}})
 	}()
 	waitFor(t, "it went", func() bool { u := userMessages(d, a.ID); return len(u) == 1 && u[0] == "go on" })
-	if stop := policyStops(d, a.ID); len(stop) != 1 {
+	if stop := limitHolds(d, a.ID); len(stop) != 1 {
 		t.Fatalf("the hold is said once: %+v", stop)
 	}
 }
 
-// A limit raised in Agents ▸ Policy lets the held message go, as cost/setLimits does (#6991).
-func TestAPolicyBudgetRaisedLetsHeldWorkGo(t *testing.T) {
-	t.Parallel()
-
-	fakeRuntimes(t)
-	d, c := start(t, t.TempDir())
-	defer d.Shutdown()
-	d.SettingsDir = t.TempDir()
-	a := seeded(t, d, t.TempDir(), nil)
-	d.bankSessionCost(a.ID, wire.Cost{Amount: 2, Currency: "USD"})
-	low, high := wire.Cost{Amount: 1, Currency: "USD"}, wire.Cost{Amount: 10, Currency: "USD"}
-	c.call(t, 1, "policy/setYours", wire.SetYourPolicyRequest{Rules: wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{Daily: &low}}, Revision: 1})
-	c.call(t, 2, "agents/prompt", map[string]any{"agentID": a.ID, "text": "go on", "from": "person"})
-	waitFor(t, "the hold said", func() bool { return len(policyStops(d, a.ID)) == 1 })
-	c.call(t, 3, "policy/setYours", wire.SetYourPolicyRequest{Rules: wire.PolicyRules{Budgets: &wire.PolicyRuleBudgets{Daily: &high}}, Revision: 2})
-	waitFor(t, "it went", func() bool { u := userMessages(d, a.ID); return len(u) == 1 && u[0] == "go on" })
+// limitHolds is the notes that say work is held at a cost limit.
+func limitHolds(d *Daemon, id wire.UUID) []string {
+	var out []string
+	for _, n := range runtimeNotes(d, id) {
+		if strings.HasPrefix(n, "What you sent is waiting: the day's") {
+			out = append(out, n)
+		}
+	}
+	return out
 }

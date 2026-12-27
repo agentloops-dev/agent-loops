@@ -18,17 +18,14 @@ struct OrgAccountMemberWordsTests {
         #expect(list.added(to: "claude").map(\.id) == ["w1", "w2"])
     }
 
-    @Test func aSessionWhoseAccountIsGoneOrRefusedIsToldToMove() {
-        let refused = DaemonAPI.PolicySetBy(rule: "runtimes.claude.reach", words: "Your organisation does not allow Claude to reach the model this way.")
+    @Test func aSessionWhoseAccountIsGoneIsToldToMove() {
         let list = [
-            AccountProfile(id: "w1", runtimeID: "claude", name: "Work", reach: .signIn(folder: "/a"), setBy: refused),
+            AccountProfile(id: "w1", runtimeID: "claude", name: "Work", reach: .signIn(folder: "/a")),
             AccountProfile(id: "w2", runtimeID: "claude", name: "Home", reach: .signIn(folder: "/b"), signedIn: true, isDefault: true),
         ]
-        let policy = DaemonAPI.OrgPolicy(version: 1, issued: now, changedBy: .init(user: "u"),
-                                         runtimes: ["claude": DaemonAPI.PolicyRuntimeRule(reach: ["orgKey", "gateway"])])
-        let choices = AccountChoices(runtimeID: "claude", profiles: list, policy: policy)
-        #expect(choices.moveReason(accountID: "w1", loaded: true) == refused.words)
-        #expect(choices.moveReason(accountID: nil, loaded: true) == OrgAccountWords.signInRefused(runtime: "claude"))
+        let choices = AccountChoices(runtimeID: "claude", profiles: list)
+        #expect(choices.moveReason(accountID: "w1", loaded: true) == nil)
+        #expect(choices.moveReason(accountID: nil, loaded: true) == nil)
         #expect(choices.moveReason(accountID: "org:gone", loaded: true) == OrgAccountWords.routeRemoved)
         #expect(choices.moveReason(accountID: "w2", loaded: true) == nil)
         #expect(choices.moveReason(accountID: "org:gone", loaded: false) == nil)

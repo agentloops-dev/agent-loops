@@ -26,8 +26,8 @@ final class MacNotifier: NSObject, UNUserNotificationCenterDelegate {
     var openFolder: @MainActor (URL) -> Void = { _ in }
     /// This Mac's page, for a machine's notice (#3682): a volume almost full.
     var openMachine: @MainActor () -> Void = {}
-    /// Ask for More, for a budget's reached notice (#8676): over the window it opens in (#8735).
-    var openBudget: @MainActor (BudgetAskTarget) -> Void = { PolicyStopAsks.shared.openBudget = $0 }
+    /// A budget's reached notice (#8676): the main window (#8735).
+    var openBudget: @MainActor () -> Void = {}
     /// One of the banner's own buttons (#1170): the need's token, the answer, and the line
     /// typed for a reply.
     var answer: @MainActor (String, QuickAnswer, String?) async -> Void = { _, _, _ in }
@@ -124,11 +124,7 @@ final class MacNotifier: NSObject, UNUserNotificationCenterDelegate {
         note("notifier: showing \(token) alert=\(alert) answers=\(answers?.count ?? 0)")
         Task { [weak self, center] in
             // Its buttons first (#1170): a category must be known before the banner is.
-            if NeedID.reachedBudget(fromToken: token) != nil {
-                await BannerAnswers.applyBudgetAction(to: content)
-            } else {
-                await BannerAnswers.apply(answers, to: content)
-            }
+            await BannerAnswers.apply(answers, to: content)
             do {
                 try await center.add(UNNotificationRequest(identifier: token, content: content, trigger: nil))
             } catch {
@@ -190,11 +186,10 @@ final class MacNotifier: NSObject, UNUserNotificationCenterDelegate {
             return
         }
         let request = response.notification.request
-        if let budget = NeedID.reachedBudget(fromToken: request.identifier) {
-            let words = request.content.body
+        if NeedID.reachedBudget(fromToken: request.identifier) != nil {
             await MainActor.run {
                 NSApp.activate()
-                openBudget(BudgetAskTarget(budget: budget.id, until: budget.until, words: words))
+                openBudget()
             }
         } else if let text = request.content.userInfo["agentID"] as? String, let agentID = UUID(uuidString: text) {
             let line = NeedID.noticeEntry(fromToken: request.identifier)

@@ -9,15 +9,14 @@ import SwiftUI
 struct SandboxFailureCard: View {
     let record: SandboxFailureRecord
     @Environment(\.chatActions) private var actions
-    @Environment(\.orgSandboxSetBy) private var setBy
 
     private var name: String { RuntimeCatalog.runtime(id: record.runtimeID)?.name ?? record.runtimeID }
 
     /// Waiting for an answer: this is the open agent's waiting card.
     private var isWaiting: Bool { actions.keepStopped != nil && actions.waitingSandbox == record }
 
-    /// Whether there is anything to open: the error, that it cannot carry on, the organisation's rule.
-    private var hasMore: Bool { !record.detail.isEmpty || (!isWaiting && !record.recoveryOffered) || setBy != nil }
+    /// Whether there is anything to open: the error, or that it cannot carry on.
+    private var hasMore: Bool { !record.detail.isEmpty || (!isWaiting && !record.recoveryOffered) }
 
     var body: some View {
         if hasMore {
@@ -48,8 +47,6 @@ struct SandboxFailureCard: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                // Continue without sandbox is not offered: the organisation requires it (#998).
-                if let setBy { OrgPolicyLine(mark: setBy) }
             }
         }
     }
@@ -60,15 +57,13 @@ struct SandboxFailureCard: View {
 /// you"; the web page's is `SandboxAsk` in `Rows.tsx`.
 struct SandboxAsk: View {
     let record: SandboxFailureRecord
-    /// The organisation's mark while its policy requires the sandbox (#998): no Continue.
-    let setBy: DaemonAPI.PolicySetBy?
     let keepStopped: () async -> Void
     let continueWithout: (() async -> Void)?
     @State private var showsDetail = false
     @State private var isSending = false
 
     private var name: String { RuntimeCatalog.runtime(id: record.runtimeID)?.name ?? record.runtimeID }
-    private var offered: Bool { record.recoveryOffered && setBy == nil && continueWithout != nil }
+    private var offered: Bool { record.recoveryOffered && continueWithout != nil }
 
     var body: some View {
         AskCard(icon: "exclamationmark.triangle", title: SandboxWords.cardTitle(name)) {
@@ -91,7 +86,6 @@ struct SandboxAsk: View {
                         .togglesFold($showsDetail)
                 }
             }
-            if let setBy { OrgPolicyLine(mark: setBy) }
         } decline: {
             if offered {
                 AskDecline(SandboxWords.keepStopped) { send(keepStopped) }

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsettings"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -47,7 +47,7 @@ func (d *Daemon) userToolLevel(connector, tool string) wire.ConnectorToolLevel {
 			}
 		}
 	}
-	level, _ := policylayers.ToolLevel(d.toolLevelLayers(""), connector, tool, writes)
+	level, _ := agentsettings.ToolLevel(d.settingsPair(""), connector, tool, writes)
 	return level
 }
 

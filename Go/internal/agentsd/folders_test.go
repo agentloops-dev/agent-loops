@@ -68,11 +68,16 @@ func TestAFoldersSettingsAreItsFile(t *testing.T) {
 		l.Queued != nil || l.AgentsMayArchive != nil {
 		t.Fatalf("%+v", s.Folder.HelperLimits)
 	}
-	if b, _ := os.ReadFile(filepath.Join(dir, ".agents", "policy.json")); string(b) != "{\n  \"helpers\": {\n    \"mostNotArchived\": 6\n  }\n}\n" {
-		t.Fatalf("%s", b)
+	// The total is the folder's helpers.mostNotArchived in folder.json (#10659), not the old
+	// helperLimits.
+	b, _ := os.ReadFile(filepath.Join(dir, ".agents", "folder.json"))
+	var kept struct {
+		Helpers      *wire.HelperSettings `json:"helpers"`
+		HelperLimits json.RawMessage      `json:"helperLimits"`
 	}
-	if b, _ := os.ReadFile(filepath.Join(dir, ".agents", "folder.json")); strings.Contains(string(b), "helperLimits") {
-		t.Fatalf("the limits are not written to folder.json any more: %s", b)
+	mustUnmarshal(t, b, &kept)
+	if kept.Helpers == nil || kept.Helpers.MostNotArchived == nil || *kept.Helpers.MostNotArchived != 6 || kept.HelperLimits != nil {
+		t.Fatalf("%s", b)
 	}
 	if notArchived := d.helperTotalIn(dir); notArchived != 6 {
 		t.Fatal(notArchived)
@@ -93,7 +98,7 @@ func TestAFoldersSettingsAreItsFile(t *testing.T) {
 		t.Fatal(e.Message)
 	}
 	c.call(t, 5, "folders/setDiskSpace", map[string]any{"folder": folder, "diskSpace": map[string]any{"lowPercent": 30, "criticalPercent": 1}})
-	b, _ := os.ReadFile(filepath.Join(dir, ".agents", "folder.json"))
+	b, _ = os.ReadFile(filepath.Join(dir, ".agents", "folder.json"))
 	// The project id that adding the folder wrote (#2317) stays beside them.
 	if s.Project == nil || string(b) != "{\n  \"diskSpace\" : {\n    \"lowPercent\" : 30\n  },\n  \"project\" : \""+*s.Project+"\"\n}\n" {
 		t.Fatalf("%s", b)

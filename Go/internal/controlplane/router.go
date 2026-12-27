@@ -140,8 +140,6 @@ type Router struct {
 	// Told each host's answer to a whole list (#962), for machines/lastHeard: host, method,
 	// the reply line. Nil where none is kept.
 	copier func(host, method, reply string)
-	// The organisation's policy's check of a call to a machine (#998): it reads only memory.
-	policyGate func(host, method string) error
 	// The plan's check of a call that starts another running agent (#2243): it reads only
 	// memory and the hosts' own cached lists, never a host.
 	agentsRunningGate func(host, method string) error
@@ -1724,14 +1722,6 @@ func (r *Router) refusedForHostLocked(s *clientSession, sessionID, host string, 
 			return true
 		}
 	}
-	// A machine that does not follow the policy starts no work when it says so (#998).
-	if r.policyGate != nil {
-		if refusal := r.policyGate(host, m.Method); refusal != nil {
-			r.writeLocked(sessionID, s.wrap(host, replyError(m.ID, refusal)))
-			r.noteLocked(s.caller, host, m, "refused")
-			return true
-		}
-	}
 	// At the plan's limit on agents running at once, starting one more is refused;
 	// nothing running is stopped (#2243).
 	if r.agentsRunningGate != nil {
@@ -1997,13 +1987,6 @@ func (r *Router) noteLocked(caller Caller, host string, m *message, result strin
 	if r.requested != nil && m.isRequest() {
 		r.requested(caller, host, m.Method, m.ID, result, 0)
 	}
-}
-
-// SetPolicyGate says what checks each call to a machine against the policy (#998).
-func (r *Router) SetPolicyGate(gate func(host, method string) error) {
-	r.mu.Lock()
-	r.policyGate = gate
-	r.mu.Unlock()
 }
 
 // SetAgentsRunningGate says what checks each call that starts another running agent

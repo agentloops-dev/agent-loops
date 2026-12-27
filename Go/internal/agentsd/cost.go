@@ -98,9 +98,8 @@ func namedZone(env func(string) (string, bool), readlink func(string) (string, e
 	return &name
 }
 
-func (d *Daemon) spendPath() string  { return filepath.Join(d.Store.Loc.Root, "spend.json") }
-func (d *Daemon) usagePath() string  { return filepath.Join(d.Store.Loc.Root, "usage-history.json") }
-func (d *Daemon) limitsPath() string { return filepath.Join(d.SettingsDir, "limits.json") }
+func (d *Daemon) spendPath() string { return filepath.Join(d.Store.Loc.Root, "spend.json") }
+func (d *Daemon) usagePath() string { return filepath.Join(d.Store.Loc.Root, "usage-history.json") }
 
 // readStore is StoreFile.load: a file that cannot be read is set aside, and its absence
 // is the empty value; it says what was set aside.
@@ -302,17 +301,14 @@ func (d *Daemon) saveUsageLocked() {
 	}
 }
 
-// The limits: your layer's budgets rule (#2957, FR-002), moved from limits.json on the
-// first start (FR-012) and not read again. limitsLocked keeps its name for its many
-// callers under costMu, but needs no lock itself: yourPolicyRules is lock-free once warmed
-// (WarmYourPolicy), so there is no risk of a lock-order deadlock with policy/setYours
-// (which takes yoursMu, then this package's costMu through policyChanged -> tellCost).
+// costLimitsFile is the person's own limits (#10659: no longer in the policy's You layer).
+const costLimitsFile = "cost-limits.json"
+
+// limitsLocked is the person's own limits. It reads a file and takes no lock.
 func (d *Daemon) limitsLocked() wire.CostLimits {
-	r := d.yourPolicyRules().Budgets
-	if r == nil {
-		return wire.CostLimits{}
-	}
-	return wire.CostLimits{PerAgent: r.PerAgent, Daily: r.Daily, PerAgentTokens: r.PerAgentTokens, DailyTokens: r.DailyTokens}
+	var l wire.CostLimits
+	d.readSetting(costLimitsFile, &l)
+	return l
 }
 
 // costStateLocked is currentCostState.
@@ -325,13 +321,6 @@ func (d *Daemon) costStateLocked() wire.CostState {
 		spent[c] = v
 	}
 	st := wire.CostState{Limits: limits, Today: spent, Day: today, TokensToday: s.Tokens[today]}
-	// The organisation's budgets over the person's own limits (#998, FR-016).
-	if p := d.orgPolicy(); p != nil {
-		if org := d.orgBudgets(p); org != nil {
-			st.Organisation = org
-			st.SetBy = setBy(orgLayerRef(p), "budgets", budgetWords(*org))
-		}
-	}
 	// The budgets at a warning or reached that cover the person's work (#5523).
 	st.Budgets = d.budgetNotices(time.Now())
 	var notes []string
@@ -563,11 +552,7 @@ func (d *Daemon) setLimits(raw json.RawMessage) (wire.CostState, error) {
 	if len(raw) > 0 && json.Unmarshal(raw, &keys) != nil {
 		return wire.CostState{}, Invalid("cost/setLimits: the limits are not an object")
 	}
-	// cost/setLimits is the old way to change the person's own budgets (#2957); it now
-	// writes your layer (policy-yours.json) instead of limits.json, which is not read again
-	// (FR-012). Kept so an older client, or the window before slice 4 ships Agents ▸ Policy,
-	// still changes the limit it shows, not a method it cannot reach any more.
-	var budgets wire.PolicyRuleBudgets
+	budgets := d.limitsLocked()
 	var err error
 	cost := func(k string, to **wire.Cost) {
 		v, ok := keys[k]
@@ -601,24 +586,14 @@ func (d *Daemon) setLimits(raw json.RawMessage) (wire.CostState, error) {
 		}
 		*to = &n
 	}
-	saveErr := d.editYoursLocked(func(rules *wire.PolicyRules) error {
-		if rules.Budgets != nil {
-			budgets = *rules.Budgets
-		}
-		cost("perAgent", &budgets.PerAgent)
-		cost("daily", &budgets.Daily)
-		count("perAgentTokens", &budgets.PerAgentTokens)
-		count("dailyTokens", &budgets.DailyTokens)
-		if err != nil {
-			return err
-		}
-		rules.Budgets = &budgets
-		if budgets == (wire.PolicyRuleBudgets{}) {
-			rules.Budgets = nil
-		}
-		return nil
-	})
-	if saveErr != nil {
+	cost("perAgent", &budgets.PerAgent)
+	cost("daily", &budgets.Daily)
+	count("perAgentTokens", &budgets.PerAgentTokens)
+	count("dailyTokens", &budgets.DailyTokens)
+	if err != nil {
+		return wire.CostState{}, err
+	}
+	if saveErr := d.writeSetting(costLimitsFile, budgets); saveErr != nil {
 		if _, ok := saveErr.(*Error); ok {
 			return wire.CostState{}, saveErr
 		}

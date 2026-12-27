@@ -228,9 +228,6 @@ struct StartAgentView: View {
                 SheetNote(text: LevelWords.noRuntime(model.startAutoPreview?.skipped ?? [], name: PromptWords.runtimeName),
                           reservesSpace: false)
             }
-            if let mark = model.sandboxSettings.setBy {
-                OrgPolicyLine(mark: mark)
-            }
             workAndCharge
             // The chat's prompt bar (#2621, #2752): one raised card holding the attachments and
             // the words beside Dictate, and the pills between Attach and Send.
@@ -249,7 +246,7 @@ struct StartAgentView: View {
                             // Left before its first words: a new session's voice mode ends (#2388).
                             .onDisappear { VoiceMode.shared.leave(nil) }
                     } else {
-                        TextField(policyRefusal ?? "What should it do?", text: $text, selection: $selection, axis: .vertical)
+                        TextField("What should it do?", text: $text, selection: $selection, axis: .vertical)
                             .textFieldStyle(.plain)
                             .lineLimit(2...8)
                             .focused($focused)
@@ -340,18 +337,12 @@ struct StartAgentView: View {
         }
     }
 
-    /// Why nothing can start on the Mac's host now, in its organisation's words (#998).
-    private var policyRefusal: String? {
-        model.startHost == .mac ? model.policyState?.composerReason : nil
-    }
-
     /// The folder's host is not answering, and does not start when used (#239, #691 US3).
     private var hostOff: Bool {
         model.isStale(on: model.startHost) && !model.startsWhenUsed(model.startHost)
     }
 
     private var canSend: Bool {
-        guard policyRefusal == nil else { return false }
         // Auto found no runtime that can take it (#2658): the line over the card says why.
         guard !model.startAutoPicksNothing else { return false }
         // Off while the folder's host is not answering, the Mac or its server (#239).

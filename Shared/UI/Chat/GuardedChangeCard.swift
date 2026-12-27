@@ -29,19 +29,14 @@ struct GuardedChangeCard: View {
         // An Ask (#5031): who changed what as the title, the counts where the asker goes,
         // Review… on the left, Undo and Keep on the right.
         AskCard(icon: "doc.text", title: change.headline, asker: counts) {
-            // A folder's policy (#2957, frame D): which rules the change makes looser.
-            if let policy = change.policy {
-                Text(policy.words)
-                    .appText(.reading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            EmptyView()
         } decline: {
-            AskDecline(change.policy == nil ? "Review…" : "Show Change", action: review)
+            AskDecline("Review…", action: review)
         } buttons: {
             Group {
-                Button(change.policy?.keepTitle ?? "Undo") { answer(keep: false) }
+                Button("Undo") { answer(keep: false) }
                     .buttonStyle(.paper)
-                Button(change.policy == nil ? "Keep" : "Approve") { answer(keep: true) }
+                Button("Keep") { answer(keep: true) }
                     .buttonStyle(.paperProminent)
             }
             .disabled(reading == nil || busy || isOffline)

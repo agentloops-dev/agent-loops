@@ -120,11 +120,9 @@ func (d *Daemon) register() {
 	d.registerAssess()
 	d.registerHostedMCP()
 	d.registerViews()
-	d.registerPolicy()
+	d.registerAgentSettings()
 	d.registerGitTrailers()
 	d.registerEnvironment()
-	d.registerPolicyYours()
-	d.registerPolicyFolder()
 	d.registerMCPTools()
 	d.registerUserConnectorApprove()
 	d.registerUserConnectorMembers()
@@ -171,7 +169,7 @@ func (d *Daemon) registerQuestionsAndRuntimes() {
 		return wire.Empty{}, d.answerElicitation(r)
 	})
 	On(d, wire.CallRuntimesList, func(ctx context.Context, c *Client, _ wire.Empty) ([]wire.RuntimeStatus, error) {
-		return d.markRuntimes(d.runtimeStatuses()), nil
+		return d.runtimeStatuses(), nil
 	})
 }
 

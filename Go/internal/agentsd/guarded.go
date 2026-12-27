@@ -27,14 +27,8 @@ import (
 // agent works there, or by a pull, waits for the person to keep or undo it, and the app
 // goes on using the copy last approved, kept in <root>/guarded-files.json.
 
-var guardedFiles = map[string]string{".agents/folder.json": "the helper limits, disk space lines, cost on pull requests and working hours",
-	".agents/pins.json": "the pins", folderPolicyFile: "the folder's own policy layer"}
-
-// folderPolicyFile is .agents/policy.json (#2957, FR-014, policyfolder.go): a folder's own
-// layer, committed with the folder's code. Its guard is checkFolderPolicyGuarded
-// (policyfolder.go), not checkGuarded's own switch below: a tighter-only change applies at
-// once (research R10), which does not depend on whether an agent is working there.
-const folderPolicyFile = ".agents/policy.json"
+var guardedFiles = map[string]string{".agents/folder.json": "the helper limits, disk space lines, cost on pull requests, working hours, commit trailers and connector tools",
+	".agents/pins.json": "the pins"}
 
 type guardedPending struct {
 	Digest       *string     `json:"digest,omitempty"`
@@ -219,10 +213,6 @@ func inRepository(folder string) bool {
 // pull, it waits; changed by the person with nothing running, it is approved. ended is
 // the agent whose turn just ended, if any.
 func (d *Daemon) checkGuarded(folder, path string, ended *wire.UUID) {
-	if path == folderPolicyFile {
-		d.checkFolderPolicyGuarded(folder)
-		return
-	}
 	// Read under the lock: a check that read an older copy (the folder watcher's, a moment
 	// late) must not take the lock after a newer check and approve that older copy (#6521).
 	d.guardedMu.Lock()
@@ -497,9 +487,6 @@ func (d *Daemon) guardedFileChanges(folder string) []wire.GuardedChange {
 				c.AskedIn = &asked
 				break
 			}
-		}
-		if s.Path == folderPolicyFile {
-			c.Policy = folderPolicyChange(folder, s.ApprovedContent)
 		}
 		out = append(out, c)
 	}

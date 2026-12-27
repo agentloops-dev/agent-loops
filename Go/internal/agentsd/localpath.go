@@ -250,10 +250,6 @@ func (d *Daemon) Told(method string, params json.RawMessage) {
 		}
 		return
 	}
-	if method == wire.NotifyMachinePolicy.Name {
-		d.toldPolicy(params)
-		return
-	}
 	if method == wire.NotifyUserSuspended.Name {
 		d.toldUserSuspended(params)
 		return

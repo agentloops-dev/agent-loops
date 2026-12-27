@@ -158,13 +158,9 @@ struct LevelPill: View, Equatable {
         ForEach(Array(option.groups.enumerated()), id: \.offset) { _, group in
             Section(group.name ?? "") {
                 ForEach(group.choices) { choice in
-                    if let mark = choice.setBy {
-                        OrgPolicyMenuItem(name: choice.name, mark: mark)
-                    } else {
-                        Toggle(choice.name, isOn: Binding(
-                            get: { values[option.id] == choice.value },
-                            set: { if $0 { chosen.wrappedValue = choice.value } }))
-                    }
+                    Toggle(choice.name, isOn: Binding(
+                        get: { values[option.id] == choice.value },
+                        set: { if $0 { chosen.wrappedValue = choice.value } }))
                 }
             }
         }

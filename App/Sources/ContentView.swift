@@ -26,8 +26,6 @@ struct ContentView: View {
         }
         // The control plane moving to another machine, or just moved, for an admin (#6614).
         ControlMoveStrip()
-        // The organisation stopped all agent work, or this Mac follows no policy it can trust (#998).
-        OrgPolicyStrip(state: model.policyState)
         Group {
             if model.needsFirstRun {
                 // No control plane yet: the first open sets one up on this Mac and pairs

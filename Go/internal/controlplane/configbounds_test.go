@@ -86,51 +86,6 @@ func TestConfigurationOverItsLargestIsRefused(t *testing.T) {
 	}
 }
 
-// A policy is refused over 64 KiB; one over it already can be changed to one no larger, and
-// the kill switch is never refused for the size (#6772).
-func TestAPolicyOverItsLargest(t *testing.T) {
-	t.Parallel()
-	// One time, so that each policy's dates are as long.
-	now, by := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC), wire.AuditActor{User: "a"}
-	var kept keptPolicy
-	change := func(change func(*wire.OrgPolicy)) error {
-		next, raw, err := nextPolicy(kept, now, by, func(_ time.Time, current *wire.OrgPolicy) (wire.OrgPolicy, error) {
-			p := wire.OrgPolicy{}
-			if current != nil {
-				p = *current
-			}
-			change(&p)
-			return p, nil
-		})
-		if err == nil {
-			kept = keptPolicy{raw: raw, policy: &next}
-		}
-		return err
-	}
-	set := func(n int) error {
-		return change(func(p *wire.OrgPolicy) { p.Sandbox = new(strings.Repeat("x", n)) })
-	}
-	must(t, set(1))
-	room := mostPolicyBytes - len(kept.raw) + 1
-	must(t, set(room))
-	if len(kept.raw) != mostPolicyBytes {
-		t.Fatal(len(kept.raw))
-	}
-	if err := set(room + 1); err == nil || !strings.Contains(err.Error(), "larger than 64 KiB") {
-		t.Fatalf("%v", err)
-	}
-	must(t, change(func(p *wire.OrgPolicy) {
-		p.StopAll = &wire.PolicyStopAll{On: true, By: by, At: wire.DateOf(now)}
-	}))
-	if len(kept.raw) <= mostPolicyBytes {
-		t.Fatal(len(kept.raw))
-	}
-	must(t, set(room-1))
-	if err := set(room); err == nil {
-		t.Fatal("a policy over its largest grew")
-	}
-}
-
 // A removed org provider's tombstone goes at 90 days, once no person and no SCIM token names
 // it; before that its id is refused (#6774).
 func TestTheSweepDeletesRemovedOrgProviders(t *testing.T) {

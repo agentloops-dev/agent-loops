@@ -61,12 +61,12 @@ func TestStoreSizes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("policy-seen.json", make([]byte, 4<<10))
+	write("lock-invite.json", make([]byte, 4<<10))
 	write("host-user.json", make([]byte, 256<<10+1))
 	write("devices.json", []byte(`["secretword","b"]`))
 	d.measureStores()
 	got := ask()
-	if s := got["machine.org-policy-seen"]; s.State != wire.StoreSizeStateCurrent || *s.PercentBytes != 100 {
+	if s := got["machine.lock-invite"]; s.State != wire.StoreSizeStateCurrent || *s.PercentBytes != 100 {
 		t.Errorf("at its limit: %+v", s)
 	}
 	if s := got["machine.host-user"]; s.State != wire.StoreSizeStateOver || *s.PercentBytes <= 100 {

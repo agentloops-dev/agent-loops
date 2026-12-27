@@ -187,7 +187,7 @@ func (d *Daemon) adoptSession(ctx context.Context, r wire.AdoptRequest) (wire.UU
 	}
 	if opts := configOptions(s.NewResult.ConfigOptions); len(opts) > 0 {
 		d.change(id, func(a *wire.Agent) {
-			a.AdvertisedOptions = d.markOptions(a.RuntimeID, withAppOptions(a.RuntimeID, a.StartOptions.Values, opts))
+			a.AdvertisedOptions = withAppOptions(a.RuntimeID, a.StartOptions.Values, opts)
 		})
 	}
 	return id, nil

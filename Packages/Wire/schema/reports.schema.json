@@ -1387,14 +1387,6 @@
         "tokensToday": {
           "type": "integer"
         },
-        "organisation": {
-          "$ref": "#/definitions/CostLimits",
-          "description": "The organisation's budgets for this person today, in US dollars and tokens, with any raise (#998, FR-016). Each limit in force is the lower of this and limits."
-        },
-        "setBy": {
-          "$ref": "org.schema.json#/definitions/PolicySetBy",
-          "description": "Set when the organisation's budgets cap this person's own limits, or this person is at a budget today (#998)."
-        },
         "budgets": {
           "type": "array",
           "description": "The budgets at a warning or reached that cover this person's work, as the control plane last said (#5523).",
@@ -2481,62 +2473,6 @@
         "mac",
         "rows"
       ],
-      "additionalProperties": false
-    },
-    "PolicyBudgets": {
-      "type": "object",
-      "description": "Each person's budget per UTC day and per agent (#998, FR-016): a ceiling over their own CostLimits. Money is US dollars.",
-      "properties": {
-        "daily": {
-          "type": "number"
-        },
-        "dailyTokens": {
-          "type": "integer"
-        },
-        "perAgent": {
-          "type": "number"
-        },
-        "perAgentTokens": {
-          "type": "integer"
-        },
-        "allowUnmetered": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Runtime ids that may run under a budget though their turns report neither a cost nor tokens."
-        },
-        "raises": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/BudgetRaise"
-          },
-          "description": "An admin's raises, each for one person and one UTC day."
-        }
-      },
-      "required": [
-        "allowUnmetered",
-        "raises"
-      ],
-      "additionalProperties": false
-    },
-    "PolicyRuleBudgets": {
-      "type": "object",
-      "description": "Money and tokens a layer caps per agent and per UTC day (#2957, data-model.md \"PolicyRules\"). Unset means no limit. Unlike OrgPolicy's PolicyBudgets, no allowUnmetered or raises: only the organisation layer has those (FR-003).",
-      "properties": {
-        "perAgent": {
-          "$ref": "#/definitions/Cost"
-        },
-        "daily": {
-          "$ref": "#/definitions/Cost"
-        },
-        "perAgentTokens": {
-          "type": "integer"
-        },
-        "dailyTokens": {
-          "type": "integer"
-        }
-      },
       "additionalProperties": false
     },
     "PresenceReport": {

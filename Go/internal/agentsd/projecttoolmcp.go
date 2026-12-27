@@ -11,9 +11,9 @@ import (
 	sdk "github.com/coder/acp-go-sdk"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsettings"
 	"github.com/agentloops-dev/agent-loops/Go/internal/emailmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
-	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
 	"github.com/agentloops-dev/agent-loops/Go/internal/slackmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -108,7 +108,7 @@ func (d *Daemon) projectToolCaller(token string, connector *projectMCPUse) (wire
 
 func (d *Daemon) projectToolLevel(ctx context.Context, folder, tool string,
 	check *wire.ConnectorActionCheck) (wire.ConnectorToolLevel, error) {
-	local, _ := policylayers.ToolLevel(d.toolLevelLayers(folder), check.Connector, tool, check.Action.Operation.Writes)
+	local, _ := agentsettings.ToolLevel(d.settingsPair(folder), check.Connector, tool, check.Action.Operation.Writes)
 	if local == wire.ConnectorToolLevelOff {
 		return local, errors.New("the local connector policy refuses this action")
 	}
@@ -119,7 +119,7 @@ func (d *Daemon) projectToolLevel(ctx context.Context, folder, tool string,
 	if level != wire.ConnectorToolLevelAllow && level != wire.ConnectorToolLevelAsk {
 		return wire.ConnectorToolLevelOff, errors.New("the project grant does not cover this action and its destination")
 	}
-	if policylayers.ConnectorToolLevelOrder(local) > policylayers.ConnectorToolLevelOrder(level) {
+	if agentsettings.ConnectorToolLevelOrder(local) > agentsettings.ConnectorToolLevelOrder(level) {
 		return local, nil
 	}
 	return level, nil

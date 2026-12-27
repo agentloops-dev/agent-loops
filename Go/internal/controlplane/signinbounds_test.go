@@ -221,17 +221,6 @@ func TestAnAccountNameTooLongForATicketIsRefused(t *testing.T) {
 	}
 }
 
-func TestABudgetRequestIsCutToItsLargestAndCanBeAnswered(t *testing.T) {
-	t.Parallel()
-	long := strings.Repeat("<", 4000)
-	r := wire.BudgetRequest{ID: "i", User: "p", UserName: long, Why: &long, DecidedBy: &long}
-	data, err := boundedBudgetRequest(&r)
-	must(t, err)
-	if len(data) > requestMostBytes || r.UserName == "" || deref(r.DecidedBy) == "" {
-		t.Fatalf("%d bytes", len(data))
-	}
-}
-
 func TestReleaseKeysHaveACapAndKeptOnesOpen(t *testing.T) {
 	t.Parallel()
 	p, _, _, _ := orgPlane(t, signintest.NewProvider(t, "RS256", ""), nil)

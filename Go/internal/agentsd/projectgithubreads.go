@@ -10,8 +10,8 @@ import (
 	sdk "github.com/coder/acp-go-sdk"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsettings"
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
-	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -180,7 +180,7 @@ func (r *projectGitHubReader) checkRead(ctx context.Context, approved *wire.Conn
 	if err != nil {
 		return err
 	}
-	if policylayers.ConnectorToolLevelOrder(enabled) > policylayers.ConnectorToolLevelOrder(level) {
+	if agentsettings.ConnectorToolLevelOrder(enabled) > agentsettings.ConnectorToolLevelOrder(level) {
 		return errors.New("the project GitHub approval changed before the read")
 	}
 	return nil

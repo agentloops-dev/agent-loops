@@ -16,11 +16,8 @@ struct StaleBanner: View {
     var chatReadAt: Date? = nil
 
     var body: some View {
-        // The organisation stopped all agent work, or the Mac follows no policy it can trust
-        // (#998): on every page, under whatever says how the Mac is reached.
         VStack(spacing: 0) {
             reach
-            if !model.needsPairing, !model.isStale { OrgPolicyStrip(state: model.policyState) }
         }
         .remoteBannerGround()
         .animation(ResponseMotion.response, value: model.isStale)

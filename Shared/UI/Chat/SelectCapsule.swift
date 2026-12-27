@@ -154,8 +154,6 @@ struct SelectChoice: View {
     let title: String
     let description: String?
     let isChosen: Bool
-    /// The organisation's mark on a choice its policy refuses (#998): shown, dimmed, not chosen.
-    var setBy: DaemonAPI.PolicySetBy?
     /// The description's lines, cut short with "…" past them; nil wraps it (#2659).
     var descriptionLines: Int?
     /// A short mark after the title, such as **follows Settings** (#2658).
@@ -173,14 +171,11 @@ struct SelectChoice: View {
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(title).appText(.fine)
-                            .foregroundStyle(setBy == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
                         if let mark {
                             Text(mark).appText(.fine).foregroundStyle(.tertiary)
                         }
                     }
-                    if let setBy {
-                        OrgPolicyLine(mark: setBy)
-                    } else if let description, !description.isEmpty {
+                    if let description, !description.isEmpty {
                         Text(description)
                             .appText(.fine)
                             .foregroundStyle(.secondary)
@@ -197,8 +192,7 @@ struct SelectChoice: View {
                         in: RoundedRectangle(cornerRadius: Paper.Radius.control))
         }
         .paperRowButton()
-        .disabled(setBy != nil)
-        .onHover { isHovered = $0 && setBy == nil }
+        .onHover { isHovered = $0 }
     }
 }
 

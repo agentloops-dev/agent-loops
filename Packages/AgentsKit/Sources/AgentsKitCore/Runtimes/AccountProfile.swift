@@ -24,12 +24,10 @@ public struct AccountProfile: Codable, Hashable, Sendable, Identifiable {
     /// The runtime's account for new sessions, **Reaches the Model By** (#999). When no account
     /// says so, the runtime's own sign-in is.
     public var isDefault: Bool?
-    /// The organisation's policy refuses this account (#999, `runtimes.<id>.reach`).
-    public var setBy: DaemonAPI.PolicySetBy?
 
     public init(id: String, runtimeID: String, name: String, reach: AccountReach, addedAt: Date = Date(),
                 signedIn: Bool = false, signedInAs: String? = nil, signInCommand: String? = nil,
-                isDefault: Bool? = nil, setBy: DaemonAPI.PolicySetBy? = nil) {
+                isDefault: Bool? = nil) {
         self.id = id
         self.runtimeID = runtimeID
         self.name = name
@@ -39,7 +37,6 @@ public struct AccountProfile: Codable, Hashable, Sendable, Identifiable {
         self.signedInAs = signedInAs
         self.signInCommand = signInCommand
         self.isDefault = isDefault
-        self.setBy = setBy
     }
 
     /// The words under its name: who it is, or that it still needs signing in.

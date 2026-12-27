@@ -57,10 +57,6 @@ work.
 5. To remove a limit, empty the field and press Return. An empty field is no limit, never
    a zero.
 
-A limit that your organisation caps shows 🔒 and the organisation's value. Your own value
-is kept, not used, until the organisation's value is higher. See
-[Policy layers](../explanation/policy-layers.md).
-
 **When an agent reaches a limit**
 
 It moves to **Stopped** with **Reached its cost limit**, and **Raise the limit** above the
@@ -69,17 +65,6 @@ limits have stopped**, in **Spending**, lists every agent a limit has stopped.
 
 Each server keeps to the per-day limit on its own. For every control in the pane, see
 [Settings and the Resources page](../reference/settings.md).
-
-**When your organisation sets a budget**
-
-An organisation's policy can give each person a budget per UTC day and per agent, in US
-dollars and in tokens (#998). It is a ceiling over your own limits: the lower one stops the
-work. A runtime on a subscription reports tokens and no price, so the token budget holds it.
-At the budget, new turns are refused until 00:00 UTC, and the chat says that your
-organisation set the budget. Your machines count together: the control plane adds what each
-one spent. While a budget is set, a runtime that reports neither a price nor tokens is
-refused, unless your organisation allows it. See
-[Organisation policy on a machine](../explanation/organisation-policy.md#budgets).
 
 **After an organisation route is retired**
 

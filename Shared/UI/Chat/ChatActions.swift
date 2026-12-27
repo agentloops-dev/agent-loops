@@ -131,12 +131,6 @@ struct ChatActions {
     /// "From" another agent's message (#560), its sender by its title as it is now (#3240,
     /// `AgentsModel.fromLine`). The default names it as it was when it was sent.
     var fromLine: @MainActor (MessageSender?) -> String = { AgentsModel.fromLine($0?.title) }
-    /// A Stopped by a policy card's button (#2957, FR-025): the pane of the layer that
-    /// decides. Nil draws the card without it.
-    var openPolicy: (@MainActor (PolicyLayersWords.StopAction) -> Void)? = nil
-    /// Ask for More on that card at the organisation's budget (#3262): sends
-    /// `policy/askForMore` on the control plane. Nil draws the card without it.
-    var askForMore: (@MainActor (DaemonAPI.PolicyAskForMore) async throws -> DaemonAPI.BudgetRequest)? = nil
     /// Undo These Changes on a turn's Changed files card (#3437): `changes/undoTurn` for the
     /// open agent, by the turn, confirmed or not. Nil, where the host is too old or the
     /// session is archived, draws the card without it.

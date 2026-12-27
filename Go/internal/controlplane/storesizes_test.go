@@ -20,9 +20,6 @@ func TestStoreSizes(t *testing.T) {
 	_, admin := p.client("Alex's Mac")
 	member := p.invite(admin, "Sam", wire.UserRoleMember)
 	ctx := context.Background()
-	if _, err := memory.Put(ctx, policyVersionsKey+"1.json", make([]byte, 10), store.Always); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := memory.Put(ctx, machineSetupTimes, make([]byte, 32<<10+1), store.Always); err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +27,7 @@ func TestStoreSizes(t *testing.T) {
 		t.Helper()
 		return everyStoreSize(t, s)
 	}
-	if s := ask(admin)["control.policy-versions"]; s.State != wire.StoreSizeStateUnavailable || s.Why == nil {
+	if s := ask(admin)["control.setup-times"]; s.State != wire.StoreSizeStateUnavailable || s.Why == nil {
 		t.Errorf("before a measurement: %+v", s)
 	}
 	now := time.Now()
@@ -42,9 +39,6 @@ func TestStoreSizes(t *testing.T) {
 		if row.Owner != wire.StoreOwnerClient && row.Owner != wire.StoreOwnerControlPlane {
 			t.Errorf("an organisation admin sees %s: %+v", id, row)
 		}
-	}
-	if s := got["control.policy-versions"]; s.State != wire.StoreSizeStateCurrent || *s.Records != 1 || *s.PercentRecords != 1 {
-		t.Errorf("under its limit: %+v", s)
 	}
 	if s := got["control.setup-times"]; s.State != wire.StoreSizeStateOver {
 		t.Errorf("over its limit: %+v", s)

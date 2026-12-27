@@ -3,6 +3,7 @@
 package wire
 
 // The capabilities that Packages/Wire names (#1748): x-capability on each method.
+const CapAgentSettings1 = "agent-settings/1"
 const CapAgent1 = "agent/1"
 const CapAgentsCharge1 = "agents.charge/1"
 const CapAgentsEditQueued1 = "agents.edit-queued/1"
@@ -135,8 +136,6 @@ const CapHostLock4 = "host.lock/4"
 const CapHostMachineSetup1 = "host.machine-setup/1"
 const CapHostMachineSetup2 = "host.machine-setup/2"
 const CapHostOrgRoutes1 = "host.org-routes/1"
-const CapHostPolicyLayers1 = "host.policy-layers/1"
-const CapHostPolicy1 = "host.policy/1"
 const CapHostSecretApproval1 = "host.secret-approval/1"
 const CapHostSecretGrants1 = "host.secret-grants/1"
 const CapHostSecretGrants2 = "host.secret-grants/2"
@@ -215,8 +214,6 @@ const CapPerson1 = "person/1"
 const CapPersonal1 = "personal/1"
 const CapPins1 = "pins/1"
 const CapPlugins1 = "plugins/1"
-const CapPolicyAsk1 = "policy.ask/1"
-const CapPolicy1 = "policy/1"
 const CapPools1 = "pools/1"
 const CapPreferences1 = "preferences/1"
 const CapPresence1 = "presence/1"
@@ -331,6 +328,9 @@ const CapWorktrees1 = "worktrees/1"
 var HostCapabilities = pairs([][2]string{
 	{"agentConfig/editorFiles", "personal/1"},
 	{"agentConfig/editorSave", "personal/1"},
+	{"agentSettings/get", "agent-settings/1"},
+	{"agentSettings/setFolder", "agent-settings/1"},
+	{"agentSettings/setYours", "agent-settings/1"},
 	{"agents/answerSandbox", "agents/1"},
 	{"agents/archive", "agents/1"},
 	{"agents/branchFrom", "chat.branch/1"},
@@ -447,7 +447,6 @@ var HostCapabilities = pairs([][2]string{
 	{"daemon/ownerLockPins", "host.lock-pins/1"},
 	{"daemon/ownerLockUnpin", "host.lock-pins/1"},
 	{"daemon/ping", "daemon/1"},
-	{"daemon/policyState", "host.policy/1"},
 	{"daemon/quit", "daemon/1"},
 	{"daemon/status", "daemon/1"},
 	{"deploys/delivery", "deploys.delivery/1"},
@@ -616,13 +615,6 @@ var HostCapabilities = pairs([][2]string{
 	{"pins/write", "pins/1"},
 	{"plugins/approve", "plugins/1"},
 	{"plugins/list", "plugins/1"},
-	{"policy/applyYours", "host.policy-layers/1"},
-	{"policy/effective", "host.policy-layers/1"},
-	{"policy/folder", "host.policy-layers/1"},
-	{"policy/setFolder", "host.policy-layers/1"},
-	{"policy/setYours", "host.policy-layers/1"},
-	{"policy/settleUntrustedYours", "host.policy-layers/1"},
-	{"policy/yours", "host.policy-layers/1"},
 	{"preferences/get", "preferences/1"},
 	{"preferences/set", "preferences/1"},
 	{"presence/report", "presence/1"},
@@ -688,7 +680,6 @@ var HostCapabilities = pairs([][2]string{
 	{"sessions/adopt", "sessions/1"},
 	{"sessions/delete", "sessions/1"},
 	{"sessions/list", "sessions/1"},
-	{"settings/passThrough", "host.policy/1"},
 	{"settings/userPart", "host.user-settings/4"},
 	{"setup/approve", "host.machine-setup/1"},
 	{"setup/deliver", "host.machine-setup/2"},
@@ -764,6 +755,7 @@ var HostCapabilities = pairs([][2]string{
 	{"agent/removed", "agent/1"},
 	{"agent/resuming", "agent/1"},
 	{"agent/showFile", "agent/1"},
+	{"agentSettings/changed", "agent-settings/1"},
 	{"agents/draftOptions", "agents/1"},
 	{"attention/changed", "attention/1"},
 	{"auto/changed", "auto/1"},
@@ -775,7 +767,6 @@ var HostCapabilities = pairs([][2]string{
 	{"clientPermissions/changed", "client-permissions/1"},
 	{"clone/changed", "clone/1"},
 	{"cost/changed", "cost/1"},
-	{"daemon/policyStateChanged", "host.policy/1"},
 	{"desktopControl/liveFrame", "host.desktop-control/1"},
 	{"device/changed", "device/1"},
 	{"disk/changed", "disk/1"},
@@ -794,7 +785,6 @@ var HostCapabilities = pairs([][2]string{
 	{"person/changed", "person/1"},
 	{"pins/changed", "pins/1"},
 	{"plugins/changed", "plugins/1"},
-	{"policy/effectiveChanged", "host.policy-layers/1"},
 	{"preferences/changed", "preferences/1"},
 	{"requests/changed", "requests/1"},
 	{"resources/changed", "resources.leases/1"},
@@ -825,6 +815,7 @@ var HostNotifications = set([]string{
 	"agent/removed",
 	"agent/resuming",
 	"agent/showFile",
+	"agentSettings/changed",
 	"agents/draftOptions",
 	"attention/changed",
 	"auto/changed",
@@ -836,7 +827,6 @@ var HostNotifications = set([]string{
 	"clientPermissions/changed",
 	"clone/changed",
 	"cost/changed",
-	"daemon/policyStateChanged",
 	"desktopControl/liveFrame",
 	"device/changed",
 	"disk/changed",
@@ -855,7 +845,6 @@ var HostNotifications = set([]string{
 	"person/changed",
 	"pins/changed",
 	"plugins/changed",
-	"policy/effectiveChanged",
 	"preferences/changed",
 	"requests/changed",
 	"resources/changed",
@@ -1025,7 +1014,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"machine/lockJoinReveal", "host.lock/2"},
 	{"machine/machines", "machine/1"},
 	{"machine/offerSecret", "machine.agent-secrets/1"},
-	{"machine/policyApplied", "host.policy/1"},
 	{"machine/secretClients", "machine.agent-secrets/1"},
 	{"machine/secretKey", "host.secret-release/1"},
 	{"machine/secretOps", "machine/1"},
@@ -1103,14 +1091,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"people/removeRequests", "org-identity/1"},
 	{"people/setForgeLogins", "people/1"},
 	{"people/setRole", "people/1"},
-	{"policy/askForMore", "policy.ask/1"},
-	{"policy/get", "policy/1"},
-	{"policy/mine", "policy/1"},
-	{"policy/raise", "policy/1"},
-	{"policy/refuseMore", "policy.ask/1"},
-	{"policy/requests", "policy.ask/1"},
-	{"policy/set", "policy/1"},
-	{"policy/stopAll", "policy/1"},
 	{"pool/claim", "pools/1"},
 	{"pool/delete", "pools/1"},
 	{"pool/list", "pools/1"},
@@ -1215,7 +1195,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"user/secretOffers", "user/5"},
 	{"user/secretRecipients", "user/2"},
 	{"user/setAgentConfigFile", "user/1"},
-	{"user/setPolicy", "host.policy-layers/1"},
 	{"user/setSecret", "user/2"},
 	{"user/setSettings", "user/7"},
 	{"user/settings", "user/1"},
@@ -1225,7 +1204,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"workflows/syncProjectEvents", "events.project/1"},
 	{"workflows/trigger", "events.team/1"},
 	{"bus/projectDeliver", "events.project/1"},
-	{"control/budgetRequested", "policy.ask/1"},
 	{"control/capReached", "bots/1"},
 	{"control/capacityChanged", "console/1"},
 	{"control/clientChanged", "control/1"},
@@ -1254,7 +1232,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"control/peopleChanged", "people/1"},
 	{"control/planeMoveReported", "control.plane-move/1"},
 	{"control/planeMoveWanted", "control.plane-move/1"},
-	{"control/policyChanged", "policy/1"},
 	{"control/projectsChanged", "projects/1"},
 	{"control/providersChanged", "control/1"},
 	{"control/sealingWanted", "sealing/1"},
@@ -1262,7 +1239,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"control/signInDecided", "signin/1"},
 	{"control/signInRequested", "signin/1"},
 	{"control/signInWaiting", "signin/1"},
-	{"control/stopAll", "policy/1"},
 	{"control/thisMacHostChanged", "control/1"},
 	{"control/tunnelChanged", "control/1"},
 	{"control/userSettingsChanged", "user/1"},
@@ -1272,7 +1248,6 @@ var ControlCapabilities = pairs([][2]string{
 	{"machine/installProgress", "machine/1"},
 	{"machine/lock", "host.lock/1"},
 	{"machine/lockJoinChanged", "host.lock/2"},
-	{"machine/policy", "host.policy/1"},
 	{"machine/projectAdmissionChanged", "sessions.admission/1"},
 	{"machine/projects", "projects/1"},
 	{"machine/release", "host.update/1"},
@@ -1286,7 +1261,6 @@ var ControlCapabilities = pairs([][2]string{
 // ControlNotifications is each notification in control.openrpc.json: what its server sends, not serves.
 var ControlNotifications = set([]string{
 	"bus/projectDeliver",
-	"control/budgetRequested",
 	"control/capReached",
 	"control/capacityChanged",
 	"control/clientChanged",
@@ -1315,7 +1289,6 @@ var ControlNotifications = set([]string{
 	"control/peopleChanged",
 	"control/planeMoveReported",
 	"control/planeMoveWanted",
-	"control/policyChanged",
 	"control/projectsChanged",
 	"control/providersChanged",
 	"control/sealingWanted",
@@ -1323,7 +1296,6 @@ var ControlNotifications = set([]string{
 	"control/signInDecided",
 	"control/signInRequested",
 	"control/signInWaiting",
-	"control/stopAll",
 	"control/thisMacHostChanged",
 	"control/tunnelChanged",
 	"control/userSettingsChanged",
@@ -1333,7 +1305,6 @@ var ControlNotifications = set([]string{
 	"machine/installProgress",
 	"machine/lock",
 	"machine/lockJoinChanged",
-	"machine/policy",
 	"machine/projectAdmissionChanged",
 	"machine/projects",
 	"machine/release",
@@ -1374,8 +1345,6 @@ var DeclaredCapabilities = map[string][]string{
 		"agents.move-worktree/1",
 		"host.team/1",
 		"host.suspend/1",
-		"host.session-environments/1",
-		"host.policy-layers/1",
 		"host.browser-settings/1",
 		"host.secret-approval/1",
 		"host.secret-grants/1",

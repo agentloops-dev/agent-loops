@@ -386,12 +386,10 @@ func (d *Daemon) startForWorkflow(r wire.StartRequest, by startedBy, workflow *s
 	if err != nil {
 		return "", err
 	}
-	// The organisation's policy first (#998): its refusal says why, in its own words.
-	policyNote, client, err := d.policyStart(&r, by, client)
-	if err != nil {
+	if err := d.workRefusal(store.FolderPath(r.Cwd)); err != nil {
 		return "", err
 	}
-	policyNote = strings.TrimSpace(levelsNote + " " + policyNote)
+	policyNote := strings.TrimSpace(levelsNote)
 	if err := d.startRefusal(); err != nil {
 		return "", err
 	}
@@ -538,15 +536,10 @@ func (d *Daemon) startAccount(r *wire.StartRequest, by startedBy, rt *runtimeDef
 			}
 		}
 	}
-	var account *wire.AccountProfile
 	if r.AccountID != nil {
-		if account = d.accountProfile(r.RuntimeID, *r.AccountID); account == nil {
+		if d.accountProfile(r.RuntimeID, *r.AccountID) == nil {
 			return policyNote, Invalid("%s has no such account. It may have been removed.", rt.Name)
 		}
-	}
-	// The organisation's policy may require the org path (#999, FR-015).
-	if err := d.accountRefusal(r.RuntimeID, account); err != nil {
-		return policyNote, err
 	}
 	// A server with no sign-in for the runtime starts the agent all the same: its first turn
 	// waits and the first sign-in card shows (holdsForSignIn, #7609). Refused here, there was
@@ -555,13 +548,13 @@ func (d *Daemon) startAccount(r *wire.StartRequest, by startedBy, rt *runtimeDef
 }
 
 // starterAccountFor is the starter's account, for a helper on its starter's runtime,
-// when the policy lets the helper use it; else nil.
+// when it still has it; else nil.
 func (d *Daemon) starterAccountFor(runtimeID string, starter wire.UUID) *string {
 	c := d.Store.Agent(starter)
 	if c == nil || c.RuntimeID != runtimeID || c.AccountID == nil {
 		return nil
 	}
-	if p := d.accountProfile(c.RuntimeID, *c.AccountID); p != nil && reachRefusal(d.orgPolicy(), runtimeID, p, nil) == nil {
+	if d.accountProfile(c.RuntimeID, *c.AccountID) != nil {
 		return c.AccountID
 	}
 	return nil
@@ -809,10 +802,10 @@ func (l *live) run() {
 		}
 		kicks := l.kicks
 		l.mu.Unlock()
-		// What is queued waits while the organisation's policy refuses the turn (#998),
-		// and while the agent or the day is at its limit.
-		// And while this server has no sign-in for the runtime (#7609).
-		if l.d.holdsForPolicy(l) || l.d.holdsForLimit(l.id) || l.d.holdsForSignIn(l.id) {
+		// What is queued waits while its person is suspended or a Stop budget covers it,
+		// while the agent or the day is at its limit, and while this server has no sign-in
+		// for the runtime (#7609).
+		if l.d.holdsForWork(l) || l.d.holdsForLimit(l.id) || l.d.holdsForSignIn(l.id) {
 			if l.onHeld != nil {
 				l.onHeld()
 			}
@@ -1455,11 +1448,7 @@ func (l *live) stopAtCostLimit() bool {
 		return false
 	}
 	d.raiseCostLimit("agent", a)
-	rule := "budgets.perAgent"
-	if d.agentAtLimit(a) == "tokens" {
-		rule = "budgets.perAgentTokens"
-	}
-	d.record(l.id, policyStopped(d.yourBudgetStop(a, rule, note)))
+	d.record(l.id, runtimeNote(note))
 	d.end(l, wire.AgentStateStopped, wire.EndedReasonCostLimit)
 	return true
 }
@@ -2068,7 +2057,7 @@ func (l *live) updateConfigOptions(c *sdk.SessionConfigOptionUpdate) {
 			keepMode(a, now.ID, now.CurrentValue)
 			changedID, changedValue = now.ID, now.CurrentValue
 		}
-		a.AdvertisedOptions = d.markOptions(a.RuntimeID, withAppOptions(a.RuntimeID, a.StartOptions.Values, opts))
+		a.AdvertisedOptions = withAppOptions(a.RuntimeID, a.StartOptions.Values, opts)
 		a.Levels = d.matchLevels(a)
 	})
 	// A mode moving on its own (Claude leaving plan mode, or a stale update after a
@@ -2629,7 +2618,7 @@ func (l *live) keepRuntimeSession(s *acp.Session, quiet bool) {
 			a.RuntimeKeepsCopy = new(true)
 		}
 		if opts := configOptions(s.NewResult.ConfigOptions); opts != nil {
-			a.AdvertisedOptions = d.markOptions(a.RuntimeID, withAppOptions(a.RuntimeID, a.StartOptions.Values, opts))
+			a.AdvertisedOptions = withAppOptions(a.RuntimeID, a.StartOptions.Values, opts)
 			a.Levels = d.matchLevels(a)
 		}
 	})
@@ -2681,7 +2670,7 @@ func (l *live) pushStartOptions(ctx context.Context, a *wire.Agent, s *acp.Sessi
 	}
 	if len(pushed) > 0 {
 		d.changeAgent(l.id, !quiet, func(a *wire.Agent) {
-			a.AdvertisedOptions = d.markOptions(a.RuntimeID, withAppOptions(a.RuntimeID, a.StartOptions.Values, pushed))
+			a.AdvertisedOptions = withAppOptions(a.RuntimeID, a.StartOptions.Values, pushed)
 			a.Levels = d.matchLevels(a)
 		})
 	}
@@ -2801,13 +2790,6 @@ func (l *live) open(ctx context.Context, a *wire.Agent, quiet bool) bool {
 	if refused := l.pushStartOptions(ctx, a, s, quiet); refused {
 		say(notice("error", rt.Name+" did not keep its mode and model",
 			"Showing what it started with until the next reconnect."))
-	}
-	// The policy again, now the runtime has said its options: an agent with no model
-	// or mode chosen runs on the runtime's own, which the check before it started
-	// could not see. A refused one waits, as at the start of a turn; a prewarmed one is
-	// looked at again before its turn, in run.
-	if !quiet && d.holdsForPolicy(l) {
-		return false
 	}
 	return true
 }

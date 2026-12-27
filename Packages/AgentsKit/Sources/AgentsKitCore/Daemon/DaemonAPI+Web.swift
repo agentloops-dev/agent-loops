@@ -101,19 +101,6 @@ public extension DaemonAPI {
                     kind: .hostRequest),
                 Row(Method.clientPermissionsSet, params: ClientPermissionSettings.self, result: ClientPermissionSettings.self,
                     kind: .hostRequest),
-                // The organisation's policy as the host follows it, for the red strip and the
-                // composer, and the person's pass-through names, marked (#998).
-                Row(Method.daemonPolicyState, params: Empty.self, result: PolicyState.self, kind: .hostRequest),
-                Row(Method.settingsPassThrough, params: Empty.self, result: PassThroughState.self, kind: .hostRequest),
-                // Policy layers (#2957): the effective policy, and the person's own layer.
-                Row(Method.policyEffective, params: PolicyEffectiveRequest.self, result: EffectivePolicy.self, kind: .hostRequest),
-                Row(Notification.policyEffectiveChanged, params: PolicyEffectiveRequest.self, result: Empty.self, kind: .hostNotification),
-                Row(Method.policyYours, params: Empty.self, result: YourPolicyState.self, kind: .hostRequest),
-                Row(Method.policySetYours, params: SetYourPolicyRequest.self, result: YourPolicy.self, kind: .hostRequest),
-                Row(Method.policySettleUntrustedYours, params: SettleUntrustedYourPolicyRequest.self, result: YourPolicyState.self,
-                    kind: .hostRequest),
-                Row(Method.policyFolder, params: PolicyFolderRequest.self, result: PolicyFolderState.self, kind: .hostRequest),
-                Row(Method.policySetFolder, params: SetFolderPolicyRequest.self, result: PolicyRules.self, kind: .hostRequest),
                 Row(Method.optionsRemembered, params: RememberedOptionsRequest.self, result: [ConfigOption].self,
                     kind: .hostRequest),
                 Row(Method.modesRemembered, params: Empty.self, result: RememberedModes.self, kind: .hostRequest),
@@ -717,8 +704,7 @@ public extension DaemonAPI {
                 // no Swift types; the shapes are Packages/Wire's.
                 Row("groups/setRole", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 Row("people/removeRequests", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                // Catalogue governance (#2019, M5): a person's ask in Settings ▸ Policy, on all three
-                // (#2335); the rest are the Console's and the web page's only, so no Swift types.
+                // Catalogue governance (#2019, M5): a person's ask (#2335); the rest are the Console's and the web page's only, so no Swift types.
                 Row(Method.governanceRequest, params: CatalogAsk.self, result: CatalogRequest.self, kind: .controlRequest),
                 Row(Method.governanceRequests, params: Empty.self, result: CatalogRequestList.self, kind: .controlRequest),
                 Row("governance/approvals", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
@@ -743,16 +729,6 @@ public extension DaemonAPI {
                 Row("signIn/orgProviders/list", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 Row("signIn/orgProviders/remove", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 Row("signIn/orgProviders/set", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                // The organisation's policy (#998): Console ▸ Policy, and Settings ▸ Policy on every client.
-                Row(Method.policyMine, params: Empty.self, result: PolicyView.self, kind: .controlRequest),
-                Row(Method.policyGet, params: Empty.self, result: PolicyKept.self, kind: .controlRequest),
-                Row(Method.policySet, params: PolicySet.self, result: PolicyKept.self, kind: .controlRequest),
-                Row(Method.policyStopAll, params: PolicyStopAllRequest.self, result: PolicyKept.self, kind: .controlRequest),
-                Row(Method.policyRaise, params: PolicyRaiseRequest.self, result: PolicyKept.self, kind: .controlRequest),
-                // Ask for More (#3262): the person's ask on the Stopped by a policy card, Console ▸ Requests.
-                Row(Method.policyAskForMore, params: PolicyAskForMore.self, result: BudgetRequest.self, kind: .controlRequest),
-                Row(Method.policyRequests, params: Empty.self, result: BudgetRequestList.self, kind: .controlRequest),
-                Row(Method.policyRefuseMore, params: PolicyRefuseMore.self, result: BudgetRequest.self, kind: .controlRequest),
                 // Client sealing (#3397): who a secret is sealed to, and what waits.
                 Row(Method.sealingWork, params: Empty.self, result: SealingWork.self, kind: .controlRequest),
                 Row(Method.sealingAdd, params: SealingAdd.self, result: Empty.self, kind: .controlRequest),
@@ -839,8 +815,6 @@ public extension DaemonAPI {
                 Row(Notification.clientPermissionsChanged, params: ClientPermissionSettings.self, result: Empty.self,
                     kind: .hostNotification),
                 Row(Notification.autoChanged, params: AutoSettings.self, result: Empty.self, kind: .hostNotification),
-                Row(Notification.daemonPolicyStateChanged, params: PolicyState.self, result: Empty.self,
-                    kind: .hostNotification),
                 Row(Notification.runtimesAccountProfilesChanged, params: [AccountProfile].self, result: Empty.self,
                     kind: .hostNotification),
                 Row(Notification.agentEntry, params: EntryNotification.self, result: Empty.self, kind: .hostNotification),
@@ -943,10 +917,6 @@ public extension DaemonAPI {
                     kind: .controlNotification),
                 Row(Notification.controlSecretsLeft, params: SecretsLeft.self, result: Empty.self,
                     kind: .controlNotification),
-                Row(Notification.controlPolicyChanged, params: PolicyView.self, result: Empty.self,
-                    kind: .controlNotification),
-                Row(Notification.controlStopAll, params: PolicyView.self, result: Empty.self,
-                    kind: .controlNotification),
                 Row(Notification.controlSealingWanted, params: Empty.self, result: Empty.self,
                     kind: .controlNotification),
                 Row(Notification.controlConnectReported, params: ConnectAnother.Report.self, result: Empty.self,
@@ -954,8 +924,6 @@ public extension DaemonAPI {
                 Row(Notification.controlPlaneMoveReported, params: PlaneMove.Report.self, result: Empty.self,
                     kind: .controlNotification),
                 Row(Notification.controlGovernanceRequested, params: CatalogRequest.self, result: Empty.self,
-                    kind: .controlNotification),
-                Row(Notification.controlBudgetRequested, params: BudgetRequest.self, result: Empty.self,
                     kind: .controlNotification),
                 Row(Notification.controlCapacityChanged, params: ControlCapacityCopy.self, result: Empty.self,
                     kind: .controlNotification),

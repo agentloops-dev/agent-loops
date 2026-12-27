@@ -203,7 +203,6 @@ struct RemoteChatView: View {
             }
         }
         .environment(\.chatActions, actions)
-        .environment(\.orgSandboxSetBy, model.sandboxSettings.setBy)
         // A file a message links to is on the Mac: it opens in Files, as a file a tool
         // call touched does (#548), a bare absolute path too, as on the Mac (#2754).
         // Links to the web are the system's, but one to a server on the session's machine
@@ -469,19 +468,10 @@ struct RemoteChatView: View {
         // Mac (#5031).
         if let record = waitingSandbox, let keepStopped = sandboxAnswer(carryOn: false) {
             cards.append(WaitingCard(id: "sandbox:" + agent.id.uuidString) {
-                SandboxAsk(record: record, setBy: model.sandboxSettings.setBy,
+                SandboxAsk(record: record,
                            keepStopped: keepStopped, continueWithout: sandboxAnswer(carryOn: true))
                     .chatColumn()
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-            })
-        }
-        // A policy stop that can still be raised, once in the transcript, is an Ask here (#5031).
-        if let askForMore = actions.askForMore,
-           let stop = PolicyStopAsks.shared.raisable(model.work.entries, agent: agent) {
-            cards.append(WaitingCard(id: "policy:" + stop.id.uuidString) {
-                PolicyStopAsk(refusal: stop.refusal, entryID: stop.id, askForMore: askForMore,
-                              openPolicy: actions.openPolicy)
-                    .chatColumn()
             })
         }
         // A view's Show or Send, once in its row, is an Ask here (#5031).
@@ -686,8 +676,6 @@ struct RemoteChatView: View {
             capacityStart: { [model] agent in model.work.capacityStartLine(agent) },
             openLease: openLease,
             fromLine: { [model] sender in model.work.fromLine(sender) },
-            // Ask for More on a Stopped by a policy card (#3262); the Remote has no Spending.
-            askForMore: { [model] ask in try await PolicyLayersWords.askForMore(on: model.controlPlane, ask) },
             undoTurn: undoTurn,
             allowanceOut: allowanceOut,
             openTasks: openTasks)

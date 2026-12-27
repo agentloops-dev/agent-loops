@@ -273,10 +273,7 @@ struct AllProjectsWindow: View {
         }
         // File ▸ Add Folder…, Clone Folder from Git URL… and Add a Machine… (#10019).
         .modifier(MainWindowFolderSheets(state: windowState))
-        // A budget's Ask for More, when its notification opened this window (#8735).
-        .modifier(BudgetAskPresentation(window: locked?.stored) { [model] ask in
-            try await PolicyLayersWords.askForMore(on: model.controlRequests, ask)
-        })
+
     }
 
     private func restored() {

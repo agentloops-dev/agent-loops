@@ -16,8 +16,6 @@ public enum EnvVariableState: String, Codable, Sendable, Hashable {
     case refused
     /// Given, but its value looks like a secret: the page puts it in Needs you.
     case secretLooking
-    /// The organisation's environment rule does not allow it: not given.
-    case policyBlocked
 }
 
 /// One variable of a file (#5259).
@@ -356,7 +354,6 @@ public enum EnvironmentPage {
             layer == .repo ? "This is in the repo, so it is public. Revoke it, then add it to Secrets."
                 : "This looks like a secret. Move it to Secrets."
         case .refused: variable.reason ?? (layer == .repo ? "A repo cannot set this. Not given." : "Agents set this. Not given.")
-        case .policyBlocked: variable.reason ?? "Blocked by your organisation’s policy."
         }
     }
 
@@ -479,7 +476,7 @@ public enum EnvironmentPage {
     /// The layer that wins, as the row says it.
     public static func resolvedSource(_ variable: EnvResolvedVariable, repo: String) -> String {
         guard variable.value != nil, let layer = variable.layer else {
-            return variable.reason ?? (variable.state == .policyBlocked ? "Blocked by policy" : "Not given")
+            return variable.reason ?? "Not given"
         }
         let name = switch layer {
         case .yours: "Yours"

@@ -237,10 +237,6 @@ func (s *Service) budgetStatuses(ctx context.Context, budgets []wire.Budget, pol
 	if rows, err = s.withSeats(ctx, rows, usageDaysPrefix, first, all, policy.SeatsUSD, now); err != nil {
 		return nil, err
 	}
-	raised, err := s.budgetRaised(ctx, budgets, now)
-	if err != nil {
-		return nil, err
-	}
 	resolve := spendreport.NewResolver(centres.Rules)
 	centreOf := make([]string, len(rows))
 	for i := range rows {
@@ -271,15 +267,9 @@ func (s *Service) budgetStatuses(ctx context.Context, budgets []wire.Budget, pol
 			}
 			spent += row.Cost[b.Currency]
 		}
-		// Ask for More's approved amounts count on top of the budget in this period (#5528).
-		counted := *b
-		counted.Amount += raised[b.ID]
-		state := budgetState(&counted, spent)
+		state := budgetState(b, spent)
 		status := wire.BudgetStatus{Budget: *b, Name: s.budgetName(b, centres), Spent: spent, State: state,
 			Until: wire.DateOf(until), Stopped: b.Mode == wire.BudgetModeStop && state == wire.BudgetStateReached}
-		if more := raised[b.ID]; more > 0 {
-			status.Raised = &more
-		}
 		out = append(out, status)
 	}
 	return out, nil

@@ -42,10 +42,6 @@ func TestAnAgentsWorkspaceTools(t *testing.T) {
 	var mu sync.Mutex
 	var asked []wire.MachineWorkspaceCall
 	d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
-		if method == wire.CallUserSetPolicy.Name {
-			// The keeper's layer, saved the first time anything reads it (#2957).
-			return json.RawMessage(`{}`), nil
-		}
 		call := params.(wire.MachineWorkspaceCall)
 		mu.Lock()
 		asked = append(asked, call)
@@ -171,9 +167,6 @@ func TestAYesAfterTheHoldStillMakesTheMachine(t *testing.T) {
 	var mu sync.Mutex
 	var done []string
 	d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
-		if method == wire.CallUserSetPolicy.Name {
-			return json.RawMessage(`{}`), nil
-		}
 		call := params.(wire.MachineWorkspaceCall)
 		switch call.Method {
 		case "machines/forAgent":
@@ -253,9 +246,6 @@ func TestAYesOnALostMakeCardMakesItOnTheNextCall(t *testing.T) {
 	var mu sync.Mutex
 	creates := 0
 	d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
-		if method == wire.CallUserSetPolicy.Name {
-			return json.RawMessage(`{}`), nil
-		}
 		switch params.(wire.MachineWorkspaceCall).Method {
 		case "machines/forAgent":
 			b, _ := json.Marshal(listed)
@@ -403,9 +393,6 @@ func TestASlowListLeavesTheCardTheRestOfTheHold(t *testing.T) {
 	var mu sync.Mutex
 	slow := time.Duration(0)
 	d.SetControlAsk(func(ctx context.Context, method string, params any) (json.RawMessage, error) {
-		if method == wire.CallUserSetPolicy.Name {
-			return json.RawMessage(`{}`), nil
-		}
 		if call := params.(wire.MachineWorkspaceCall); call.Method == "machines/forAgent" {
 			mu.Lock()
 			wait := slow
@@ -475,9 +462,6 @@ func TestDeleteMachineOnAFailedMakeDeletesItsRow(t *testing.T) {
 	var mu sync.Mutex
 	var asked []wire.MachineWorkspaceCall
 	d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
-		if method == wire.CallUserSetPolicy.Name {
-			return json.RawMessage(`{}`), nil
-		}
 		call := params.(wire.MachineWorkspaceCall)
 		mu.Lock()
 		asked = append(asked, call)
@@ -553,9 +537,6 @@ func TestAMachineIsFoundByEitherName(t *testing.T) {
 	var mu sync.Mutex
 	var asked []string
 	d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
-		if method == wire.CallUserSetPolicy.Name {
-			return json.RawMessage(`{}`), nil
-		}
 		call := params.(wire.MachineWorkspaceCall)
 		if call.Method == "machines/forAgent" {
 			b, _ := json.Marshal(listed)
@@ -700,9 +681,6 @@ func TestRetryMachineSetupAsksForTheMachinesHost(t *testing.T) {
 	var asked []string
 	old := false
 	d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
-		if method == wire.CallUserSetPolicy.Name {
-			return json.RawMessage(`{}`), nil
-		}
 		call := params.(wire.MachineWorkspaceCall)
 		if call.Method == "machines/forAgent" {
 			b, _ := json.Marshal(listed)
@@ -771,9 +749,6 @@ func checkFastMachineSetupRetry(t *testing.T, outcome string) {
 	var mu sync.Mutex
 	retries := 0
 	d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
-		if method == wire.CallUserSetPolicy.Name {
-			return json.RawMessage(`{}`), nil
-		}
 		call := params.(wire.MachineWorkspaceCall)
 		mu.Lock()
 		defer mu.Unlock()

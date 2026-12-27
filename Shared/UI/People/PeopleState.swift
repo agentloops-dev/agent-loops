@@ -16,12 +16,9 @@ final class PeopleState {
     private(set) var links = ChannelLinkRequestQueue()
     /// Goes up on `control/linksChanged`, so an open Control plane ▸ Channels loads again.
     private(set) var linksRevision = 0
-    /// Goes up on `control/governanceRequested` (#2335), so Settings ▸ Policy loads the person's
-    /// own requests again.
+    /// Goes up on `control/governanceRequested` (#2335), so a list of the person's own requests
+    /// loads again.
     private(set) var governanceRevision = 0
-    /// Goes up on `control/policyChanged` and `control/stopAll` (#2392), so an open Settings ▸
-    /// Policy loads the rules and the kill switch again.
-    private(set) var policyRevision = 0
     /// The people an admin can send a link request on to (#1762); empty for a member.
     private(set) var linkPeople: [DaemonAPI.PersonRow] = []
     /// Who this client belongs to, as `control/status` said. Nil from an older control plane.
@@ -160,11 +157,6 @@ final class PeopleState {
             linksRevision += 1
         case DaemonAPI.Notification.controlGovernanceRequested:
             governanceRevision += 1
-        case DaemonAPI.Notification.controlBudgetRequested:
-            // An answer to this person's Ask for More (#5528): the chat's stop says it.
-            if let request = try? params?.decode(DaemonAPI.BudgetRequest.self) { PolicyStopAsks.shared.heard(request) }
-        case DaemonAPI.Notification.controlPolicyChanged, DaemonAPI.Notification.controlStopAll:
-            policyRevision += 1
         case DaemonAPI.Notification.controlPeopleChanged:
             // A role changed or a person went: who this is, what they may approve, and the list.
             await connected(control)

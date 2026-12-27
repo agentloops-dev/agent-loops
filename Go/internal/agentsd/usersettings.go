@@ -536,21 +536,6 @@ func (d *Daemon) applyRetentionPart(raw wire.JSONValue) error {
 	return err
 }
 
-// applyYoursFromControlPlane is the part policy from the control plane (#2957, research
-// R11): a copy of your layer, applied as a non-keeper machine does (applySignedYours),
-// pinning the person key on first use when this machine has none pinned yet.
-func (d *Daemon) applyYoursFromControlPlane(raw wire.JSONValue) error {
-	var signed wire.SignedYourPolicy
-	if err := json.Unmarshal(raw, &signed); err != nil {
-		return errors.New("not a signed policy")
-	}
-	_, err := d.applySignedYours(&signed, controllink.PinFromControlPlane)
-	if err != nil {
-		log.Printf("policy: the control plane's copy of your layer: %v", err)
-	}
-	return nil // never fails the whole delivery: a bad copy is logged and ignored (FR-011)
-}
-
 // openUserSecrets opens each secret the person's client sealed to this machine (#3397):
 // the values, those with Ask before use apart (#4014), the version of each, and the names to
 // keep as they are in the file, those whose version here is newer than the one sent. One
@@ -724,11 +709,6 @@ func (d *Daemon) applyUserSettingsPartsLocked(home string, s *wire.UserSettings,
 	}
 	if partSent(s.Runtimes) {
 		note(wire.UserSettingsPartNameRuntimes, d.writeRuntimeChoices(s.Runtimes))
-	}
-	// costLimits and notifications go (#2957, research R11): their rules now come from
-	// your layer, sent in the part policy instead and applied by applyYoursFromControlPlane.
-	if partSent(s.Policy) {
-		note(wire.UserSettingsPartNamePolicy, d.applyYoursFromControlPlane(s.Policy))
 	}
 	if partSent(s.Environment) {
 		changed, err := d.writeYoursEnvLocked(home, s.Environment, &before, mark)

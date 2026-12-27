@@ -1,9 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-/// Settings ▸ Agents ▸ Spending: what today has cost, the organisation's budget, and what the
-/// limits have stopped (#838). The limits themselves, in money and in tokens, and how many
-/// workflows may run (#506), are rules of Agents ▸ Policy now (#2957, FR-018, FR-023).
+/// Settings ▸ Agents ▸ Cost: what today has cost, and what the limits have stopped (#838).
 ///
 /// Read only but for the Multiplier's baseline (#3991): nothing on this page starts, stops
 /// or changes an agent.
@@ -22,18 +20,9 @@ struct CostSettingsView: View {
             } header: {
                 Text("Today")
             } footer: {
-                Text("Your limits per agent and per day are in Agents ▸ Policy, with the layer that sets each one."
-                     + (model.hosts.isEmpty ? "" : " Each server keeps to them on its own."))
+                Text("Each machine keeps to your limits per agent and per day on its own.")
             }
             .paperListRow()
-
-            // The organisation's budgets, beside these (#998): the lower of the two is used.
-            if !OrgPolicyWords.budgetRows(model.costState?.organisation).isEmpty {
-                Section("Your organisation’s budget") {
-                    OrgBudgetRows(state: model.costState)
-                }
-                .paperListRow()
-            }
 
             Section {
                 Label("Only Claude reports a price. Codex, OpenCode and Copilot report "

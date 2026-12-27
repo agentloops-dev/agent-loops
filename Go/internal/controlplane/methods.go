@@ -210,14 +210,6 @@ var own = methodSet(
 	"people/removeRequests",
 	"people/setForgeLogins",
 	"people/setRole",
-	"policy/askForMore",
-	"policy/get",
-	"policy/mine",
-	"policy/raise",
-	"policy/refuseMore",
-	"policy/requests",
-	"policy/set",
-	"policy/stopAll",
 	"pool/claim",
 	"pool/delete",
 	"pool/list",
@@ -368,11 +360,6 @@ var writes = methodSet(
 	"people/remove",
 	"people/setForgeLogins",
 	"people/setRole",
-	"policy/askForMore",
-	"policy/raise",
-	"policy/refuseMore",
-	"policy/set",
-	"policy/stopAll",
 	"pool/claim",
 	"pool/delete",
 	"pool/set",
@@ -491,14 +478,10 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.scimMethod(ctx, method, params, from)
 	case "bots/make", "bots/setCaps", "bots/stopRun":
 		return m.botsMethod(ctx, method, params, from)
-	case "policy/get", "policy/mine", "policy/set", "policy/stopAll", "policy/raise":
-		return m.policyMethod(ctx, method, params, from)
 	case "pool/list", "pool/set", "pool/delete", "pool/claim":
 		return m.poolMethod(ctx, method, params, from)
 	case wire.CallMachineImagesList.Name, wire.CallMachineImagesRefresh.Name:
 		return m.imagesMethod(ctx, method, params, from)
-	case "policy/askForMore", "policy/requests", "policy/refuseMore":
-		return m.policyAskMethod(ctx, method, params, from)
 	case "sealing/work", "sealing/add":
 		return m.sealingMethod(ctx, method, params, from)
 	case wire.CallEventsLog.Name:
@@ -1694,8 +1677,6 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 		return map[string]any{}, nil
 	case "notices/take":
 		return m.takeNotice(ctx, host, params)
-	case "user/setPolicy":
-		return m.setYourPolicy(ctx, host, params)
 	case "machine/lockAdd", "machine/lockAgain", "machine/lockJoin", "machine/lockJoinReveal":
 		return m.hostLockMethod(ctx, host, method, params)
 	case wire.CallMachineSecretKey.Name, wire.CallMachineSecretRelease.Name:
@@ -1838,12 +1819,6 @@ func (m *Methods) hostReported(ctx context.Context, host, method string, params 
 	case wire.CallMachineSetupWork.Name:
 		work, err := m.s.setupWork(ctx, host)
 		return work, true, err
-	case "machine/policyApplied":
-		applied, err := require[wire.PolicyApplied](params, "PolicyApplied")
-		if err != nil {
-			return nil, true, err
-		}
-		return map[string]any{}, true, m.s.policyApplied(ctx, host, applied)
 	case "attention/turn":
 		turn, err := require[wire.AttentionTurn](params, "AttentionTurn")
 		if err != nil {
@@ -1925,36 +1900,6 @@ func (m *Methods) takeNotice(ctx context.Context, host string, params json.RawMe
 		return nil, fail(notSupported, "This control plane keeps no user settings.")
 	}
 	return m.s.users.TakeNotice(ctx, m.s.ownerOf(host), limits)
-}
-
-// setYourPolicy is user/setPolicy. Your layer changed on its keeper (#2957, research R11):
-// stored as the part policy, and pushed on to the person's other machines. Only the keeper
-// may set it: a machine named elsewhere in the signed layer is refused notKeeper.
-func (m *Methods) setYourPolicy(ctx context.Context, host string, params json.RawMessage) (any, error) {
-	signed, err := require[wire.SignedYourPolicy](params, "SignedYourPolicy")
-	if err != nil {
-		return nil, err
-	}
-	if m.s.users == nil {
-		return nil, fail(notSupported, "This control plane keeps no user settings.")
-	}
-	decoded, derr := base64.StdEncoding.DecodeString(signed.Policy)
-	var policy wire.YourPolicy
-	if derr != nil || json.Unmarshal(decoded, &policy) != nil {
-		return nil, fail(invalidParams, "The policy is not a signed YourPolicy.")
-	}
-	if policy.Keeper != host {
-		return nil, fail(notKeeper, "Only %s keeps your policy.", policy.Keeper)
-	}
-	user := m.s.ownerOf(host)
-	changed, err := m.s.users.SetPolicy(ctx, user, signed)
-	if err != nil {
-		return nil, userFailure(err)
-	}
-	if changed {
-		m.s.userChanged(user, []wire.UserSettingsPartName{wire.UserSettingsPartNamePolicy}, false, host)
-	}
-	return map[string]any{}, nil
 }
 
 // countMultiplier is multiplier/count. An older host sends {}: its weeks are UTC's, and its
@@ -2180,8 +2125,6 @@ func (m *Methods) sendAtJoin(host string) {
 	go m.s.sendUserSettings(host, true)
 	// Its person's machine lock, at every join (#3399).
 	go m.s.sendLock(host, true)
-	// The organisation's policy, or none, at every join (#998, FR-006).
-	go m.s.sendPolicy(host, true)
 	// The release it names, for a Mac's Agents Host to update itself to (#2178).
 	go m.s.sendRelease(host)
 	// Its user, their kind and labels (#1761); a bot's cap is weighed again.

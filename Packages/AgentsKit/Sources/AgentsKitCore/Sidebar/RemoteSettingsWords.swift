@@ -41,13 +41,6 @@ public enum RemoteSettingsWords {
         return "Reached \(read.formatted(style))"
     }
 
-    /// Who set the policy, when a layer above the person's sets it: the Policy row's locked
-    /// state. Nil when the person sets their own rules.
-    public static func policyLock(_ state: DaemonAPI.PolicyState?) -> String? {
-        guard let state, state.policy != nil || state.stopAll || state.noPolicy else { return nil }
-        return "Set by your organisation"
-    }
-
     /// A machine of the project in view, and how many of the project's folders it has.
     public struct ProjectMachine: Equatable, Sendable {
         public var host: MachineRef

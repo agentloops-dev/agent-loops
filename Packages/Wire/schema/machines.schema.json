@@ -8367,10 +8367,6 @@
         "isOut": {
           "type": "boolean"
         },
-        "setBy": {
-          "$ref": "org.schema.json#/definitions/PolicySetBy",
-          "description": "Set when the organisation's policy does not allow this runtime here (#998, FR-010)."
-        },
         "signIn": {
           "$ref": "org.schema.json#/definitions/RuntimeSignIn"
         },

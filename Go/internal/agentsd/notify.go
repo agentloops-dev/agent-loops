@@ -23,15 +23,6 @@ import (
 // queued. With a control plane, the bucket is the control plane's (notices/take); without
 // one, or when it cannot be asked, this host keeps its own.
 
-// The person's two settings, in the display preferences every client shows. With a
-// control plane they follow the person (the notifications part of the user settings): a
-// change here is sent there (user/setNoticeLimits), and what the control plane sends is
-// written here.
-const (
-	noticeBurstKey    = "noticeBurst"
-	noticeCooldownKey = "noticeCooldownMinutes"
-)
-
 const (
 	// noticeLife is how long a notice stays posted when nobody opens its chat.
 	noticeLife = 24 * time.Hour
@@ -57,12 +48,12 @@ type postedNotice struct {
 	budget string
 }
 
-// noticeLimits are the person's burst and cool-down, from your layer (#2957, FR-002's new
-// rule, moved from display.json on the first start, FR-012), or the defaults.
+// noticeLimits are the person's burst and cool-down, from your settings (noticeLimits,
+// #10659), or the defaults.
 func (d *Daemon) noticeLimits() (int, time.Duration) {
 	var burst int64
 	var cooldown float64
-	if n := d.yourPolicyRules().NoticeLimits; n != nil {
+	if n := d.yourSettings().NoticeLimits; n != nil {
 		if n.Burst != nil {
 			burst = *n.Burst
 		}
@@ -99,73 +90,6 @@ func (d *Daemon) takeNoticeOnControl(burst int, cooldown time.Duration) (taken w
 		return wire.NoticeTaken{}, false
 	}
 	return taken, true
-}
-
-// mirrorNoticeLimitsFrom reads noticeBurst and noticeCooldownMinutes out of m (the display
-// preferences, just written by setPreferences) and saves them into your layer (#2957).
-func (d *Daemon) mirrorNoticeLimitsFrom(m map[string]wire.JSONValue) {
-	var burst, cooldown float64
-	if v, ok := m[noticeBurstKey]; ok {
-		// A value that is not a number is 0, which Limits takes as the default.
-		_ = json.Unmarshal(v, &burst)
-	}
-	if v, ok := m[noticeCooldownKey]; ok {
-		_ = json.Unmarshal(v, &cooldown)
-	}
-	b, c := noticebucket.Limits(int64(burst), cooldown)
-	if err := d.setYourNoticeLimits(int64(b), c); err != nil {
-		log.Printf("notices: could not save the limits into your policy: %v", err)
-	}
-}
-
-// setYourNoticeLimits saves burst and cooldown into your layer's noticeLimits rule
-// (#2957), which noticeLimits() now reads.
-func (d *Daemon) setYourNoticeLimits(burst int64, cooldown time.Duration) error {
-	wait := int64(math.Round(cooldown.Minutes()))
-	return d.editYoursLocked(func(rules *wire.PolicyRules) error {
-		rules.NoticeLimits = &wire.PolicyNoticeLimits{Burst: &burst, WaitMinutes: &wait}
-		return nil
-	})
-}
-
-// mirrorYoursToDisplay writes your layer's notice limits and archive switch into the
-// display preferences, the keys every client still shows them from (#3161), when the layer
-// changed without them: a copy pushed from another machine, or policy/setYours. A rule
-// that is not set takes its key away, so clients show the default the host uses. Never
-// call with yoursMu held.
-func (d *Daemon) mirrorYoursToDisplay(rules *wire.PolicyRules) {
-	change := map[string]wire.JSONValue{
-		noticeBurstKey: nil, noticeCooldownKey: nil, agentsMayArchiveMyChatsKey: nil,
-	}
-	if n := rules.NoticeLimits; n != nil {
-		var burst int64
-		var cooldown float64
-		if n.Burst != nil {
-			burst = *n.Burst
-		}
-		if n.WaitMinutes != nil {
-			cooldown = float64(*n.WaitMinutes)
-		}
-		b, c := noticebucket.Limits(burst, cooldown)
-		if n.Burst != nil {
-			change[noticeBurstKey] = asJSON(b)
-		}
-		if n.WaitMinutes != nil {
-			change[noticeCooldownKey] = asJSON(max(int(math.Round(c.Minutes())), 1))
-		}
-	}
-	if rules.ArchiveMyChats != nil {
-		change[agentsMayArchiveMyChatsKey] = asJSON(*rules.ArchiveMyChats)
-	}
-	if _, err := d.setPreferences(change); err != nil {
-		log.Printf("policy: your layer's notice and archive keys into display.json: %v", err)
-	}
-}
-
-// setYourArchiveMyChats saves the archive switch into your layer's archiveMyChats rule
-// (#2957), which agentsMayArchiveMyChats() now reads.
-func (d *Daemon) setYourArchiveMyChats(on bool) error {
-	return d.editYoursLocked(func(rules *wire.PolicyRules) error { rules.ArchiveMyChats = &on; return nil })
 }
 
 // noticeNeedsLocked is every notice still posted, as needs; a notice whose chat is in

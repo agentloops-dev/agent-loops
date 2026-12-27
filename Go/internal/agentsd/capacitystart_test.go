@@ -62,7 +62,7 @@ func TestALocalHelperStartIsRefusedOnlyAtTheTotal(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
-	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
+	c.call(t, 2, "agentSettings/setFolder", map[string]any{"folder": "file://" + dir + "/", "settings": map[string]any{
 		"helpers": map[string]any{"mostNotArchived": 3}}})
 	if d.hasProjectAdmission(dir) {
 		t.Fatal("this folder must have no project admission")
@@ -110,7 +110,7 @@ func TestPeoplesSessionsFillTheTotalForAnAgent(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
-	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
+	c.call(t, 2, "agentSettings/setFolder", map[string]any{"folder": "file://" + dir + "/", "settings": map[string]any{
 		"helpers": map[string]any{"mostNotArchived": 3}}})
 	caller := seeded(t, d, dir, nil)
 	seeded(t, d, dir, nil)

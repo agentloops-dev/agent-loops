@@ -49,7 +49,7 @@ public enum SettingsReads {
         case Note.controlProvidersChanged: return [.providers]
         case Note.controlGroupsChanged: return [.groups]
         // The person (admin or not), the web page, a move of the control plane.
-        case controlWebChanged, Note.controlPeopleChanged, Note.controlPolicyChanged,
+        case controlWebChanged, Note.controlPeopleChanged,
              Note.controlMoveChanged: return [.status]
         // What the page does not show (#2055): approvals, links, sign-ins, caps, user settings,
         // kept work, projects, lineage and capacity.

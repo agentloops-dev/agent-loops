@@ -15,7 +15,7 @@ the page says so and names its issue.
 - [Sub-processors](sub-processors.md): each outside company that gets data, what it gets,
   and whether a self-hosted set-up can leave it out.
 - [Security overview](security-overview.md): people, keys and sign-in, the one grant,
-  sandboxes, where secrets live, logs, the coming organisation policy, and how to report
+  sandboxes, where secrets live, logs, and how to report
   a vulnerability.
 - [Data and retention](data-and-retention.md): what each store keeps, how long, how
   large it can grow, and what is backed up and what is not.
@@ -51,7 +51,7 @@ built:
   `agents-control audit verify`, and syslog and HTTP sinks (see
   [Security overview](security-overview.md#who-did-what)).
 
-The organisation policy (T5, #998) is built too: see [Policy](../../reference/policy.md).
+The organisation policy (T5, #998) is removed (#10659).
 Org keys and model gateways (T6, #999) are removed (#10658).
 
 ## Related

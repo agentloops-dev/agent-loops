@@ -14,7 +14,7 @@ enum SettingsScope: CaseIterable {
         switch self {
         case .you: "You"
         case .thisApp: "This app"
-        case .agents: PolicyLayersWords.groupTitle
+        case .agents: "Agents"
         case .machines: "Machines"
         case .controlPlane: "Control plane"
         }

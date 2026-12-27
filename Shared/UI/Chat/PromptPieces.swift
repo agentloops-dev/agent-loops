@@ -113,15 +113,8 @@ struct CostLimitStrip: View {
                   detail: CostLimitWords.dayDetail(raisesHere: raise != nil),
                   primary: raiseButton)
         } else if let budget = costState?.budgetStopping(project: agent.project) {
-            let target = BudgetAskTarget(budget: budget.budget, until: budget.until, words: budget.words)
-            let asks = PolicyStopAsks.shared
-            let request = asks.request(for: target)
             PaneBanner(tone: .failure, symbol: "dollarsign.circle", line: CostLimitWords.budgetStopped,
-                       detail: request.map(PolicyLayersWords.asked) ?? budget.words,
-                       primary: request == nil ? StripButton(title: PolicyLayersWords.askForMore,
-                                                               help: PolicyLayersWords.askBudgetHelp) {
-                           asks.openBudget = target
-                       } : nil)
+                       detail: budget.words, primary: nil)
         }
     }
 }
@@ -131,7 +124,7 @@ enum CostLimitWords {
     static let goOn = "Let this one go on"
     static let goOnHelp = "Raises this agent's own ceiling. No other agent is changed."
     static let raise = "Raise the limit"
-    static let raiseHelp = "Opens Settings ▸ Agents ▸ Policy, where the limits are."
+    static let raiseHelp = "Opens Settings ▸ Agents ▸ Cost, where the limits are."
     static let dayTokens = "The day's token limit has been reached"
     static let daySpending = "The day's spending limit has been reached"
     /// A Stop budget refuses a new turn (#5523); its words say which, and who holds it.

@@ -179,9 +179,6 @@ func (d *Daemon) runHeadlessSignIn(ctx context.Context, runtimeID string) (wire.
 	if err != nil {
 		return wire.RuntimeSignInStep{}, nil, err
 	}
-	if err := noticeRefusal(d.orgPolicy(), runtimeID); err != nil {
-		return wire.RuntimeSignInStep{}, nil, err
-	}
 	env, err := d.signInEnvironment(rt)
 	if err != nil {
 		return wire.RuntimeSignInStep{}, nil, err
@@ -381,9 +378,6 @@ func (d *Daemon) deviceSignInKept(runtimeID string) bool {
 func (d *Daemon) signInWithKey(ctx context.Context, runtimeID, key string) (wire.RuntimeStatus, error) {
 	rt, err := headlessRuntime(runtimeID)
 	if err != nil {
-		return wire.RuntimeStatus{}, err
-	}
-	if err := noticeRefusal(d.orgPolicy(), runtimeID); err != nil {
 		return wire.RuntimeStatus{}, err
 	}
 	if key == "" || strings.ContainsAny(key, " \t\r\n") {

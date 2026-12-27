@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsettings"
 	"github.com/agentloops-dev/agent-loops/Go/internal/googlechatmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
-	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
 	"github.com/agentloops-dev/agent-loops/Go/internal/slackmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -81,7 +81,7 @@ func (d *Daemon) projectChatQuestionStillAllowed(ctx context.Context, token stri
 	current.Operation, current.Item = check.Action.Operation, check.Action.Item
 	check.Action = current
 	level, err := d.projectToolLevel(ctx, folder, tool.Name, &check)
-	return err == nil && policylayers.ConnectorToolLevelOrder(level) <= policylayers.ConnectorToolLevelOrder(previous)
+	return err == nil && agentsettings.ConnectorToolLevelOrder(level) <= agentsettings.ConnectorToolLevelOrder(previous)
 }
 
 func (d *Daemon) confirmProjectChatQuestion(ctx context.Context, post *wire.ProjectChatQuestionPost, result json.RawMessage) (json.RawMessage, *Error) {

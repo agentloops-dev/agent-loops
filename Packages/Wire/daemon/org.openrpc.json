@@ -7,6 +7,85 @@
   },
   "methods": [
     {
+      "name": "agentSettings/changed",
+      "x-capability": "agent-settings/1",
+      "description": "To every client when your settings or a folder's change (#10659).",
+      "x-notification": true,
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/org.schema.json#/definitions/AgentSettingsChanged"
+          }
+        }
+      ]
+    },
+    {
+      "name": "agentSettings/get",
+      "x-capability": "agent-settings/1",
+      "description": "Your settings for agents, and a folder's when one is given (#10659).",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/org.schema.json#/definitions/AgentSettingsRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/org.schema.json#/definitions/AgentSettingsState"
+        }
+      }
+    },
+    {
+      "name": "agentSettings/setFolder",
+      "x-capability": "agent-settings/1",
+      "description": "Writes a folder's settings for agents into its .agents/folder.json and approves it (#10659). Refused as setYours is.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/org.schema.json#/definitions/SetFolderAgentSettingsRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/org.schema.json#/definitions/AgentSettingsState"
+        }
+      }
+    },
+    {
+      "name": "agentSettings/setYours",
+      "x-capability": "agent-settings/1",
+      "description": "Saves your settings for agents (#10659). Refused forbidden from the agent socket role, an MCP tool or a workflow.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/org.schema.json#/definitions/SetAgentSettingsRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/org.schema.json#/definitions/AgentSettingsState"
+        }
+      }
+    },
+    {
       "name": "client/catchUp",
       "x-capability": "client/1",
       "tags": [
@@ -124,204 +203,6 @@
         "name": "result",
         "schema": {
           "$ref": "schema/files.schema.json#/definitions/SharedSnapshot"
-        }
-      }
-    },
-    {
-      "name": "policy/applyYours",
-      "x-capability": "host.policy-layers/1",
-      "description": "The Mac window's direct link to a server (#2957, research R3 path 2): applies a copy of your layer, pinning the person key when none is pinned yet. Refused signature or older.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/SignedYourPolicy"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/PolicyApplyYoursResult"
-        }
-      }
-    },
-    {
-      "name": "policy/effective",
-      "x-capability": "host.policy-layers/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "description": "The effective policy for an agent in a folder, or, with no folder, outside any folder layer (#2957): every rule, the layer that decides it, and each layer's own value.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/PolicyEffectiveRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/EffectivePolicy"
-        }
-      }
-    },
-    {
-      "name": "policy/effectiveChanged",
-      "x-capability": "host.policy-layers/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "x-notification": true,
-      "description": "A layer changed (#2957): clients call policy/effective again. folder names the one folder layer that changed; absent for the organisation's or your own layer, which can change what any folder's effective policy is.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/PolicyEffectiveRequest"
-          }
-        }
-      ]
-    },
-    {
-      "name": "policy/folder",
-      "x-capability": "host.policy-layers/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "description": "A folder's own layer, from .agents/policy.json: the approved copy, and a waiting change (#2957).",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/PolicyFolderRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/PolicyFolderState"
-        }
-      }
-    },
-    {
-      "name": "policy/setFolder",
-      "x-capability": "host.policy-layers/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "description": "Writes a folder's own layer to .agents/policy.json, in a stable order, and approves it (#2957, FR-014). A value looser than the person's own effective value is kept and marked capped.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/SetFolderPolicyRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/PolicyRules"
-        }
-      }
-    },
-    {
-      "name": "policy/setYours",
-      "x-capability": "host.policy-layers/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "description": "Saves your layer, on the keeper only (#2957, FR-010, FR-011): refused conflict, notKeeper, forbidden or invalid (SetYourPolicyRequest).",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/SetYourPolicyRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/YourPolicy"
-        }
-      }
-    },
-    {
-      "name": "policy/settleUntrustedYours",
-      "x-capability": "host.policy-layers/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "description": "Signs the rules of an untrusted copy of your layer with this machine's person key, or sets the copy aside, as the person chose (#3230): never without the person, since that would make the signature check worthless. Refused conflict, notKeeper, forbidden or invalid (SettleUntrustedYourPolicyRequest).",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/org.schema.json#/definitions/SettleUntrustedYourPolicyRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/YourPolicyState"
-        }
-      }
-    },
-    {
-      "name": "policy/yours",
-      "x-capability": "host.policy-layers/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "description": "Your layer, which machine is the keeper, and the person key this machine has pinned (#2957).",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/org.schema.json#/definitions/YourPolicyState"
         }
       }
     },
@@ -665,32 +546,6 @@
         "name": "result",
         "schema": {
           "$ref": "schema/org.schema.json#/definitions/SecretTerminalValue"
-        }
-      }
-    },
-    {
-      "name": "settings/passThrough",
-      "x-capability": "host.policy/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "description": "The person's own pass-through names, from runtime-environment.json, each marked when the organisation's policy refuses it (#998, FR-011a).",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/PassThroughState"
         }
       }
     },

@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsettings"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/emailmcp"
-	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -36,7 +36,7 @@ func connectorGrantLevel(now time.Time, grant *wire.ConnectorActionGrant, action
 	if !connectorGrantMatches(now, grant, action) || !validConnectorActionLevel(cap) {
 		return wire.ConnectorToolLevelOff
 	}
-	if policylayers.ConnectorToolLevelOrder(cap) > policylayers.ConnectorToolLevelOrder(grant.Level) {
+	if agentsettings.ConnectorToolLevelOrder(cap) > agentsettings.ConnectorToolLevelOrder(grant.Level) {
 		return cap
 	}
 	return grant.Level
@@ -376,7 +376,7 @@ func (s *Service) projectMailGrantLevel(project *records.Project, host string, r
 		}
 		action.Target.Container = folder
 		next := s.projectActionGrantLevel(project.Events, &action, wire.ConnectorToolLevelAllow)
-		if policylayers.ConnectorToolLevelOrder(next) > policylayers.ConnectorToolLevelOrder(level) {
+		if agentsettings.ConnectorToolLevelOrder(next) > agentsettings.ConnectorToolLevelOrder(level) {
 			level = next
 		}
 	}
@@ -502,7 +502,7 @@ func (s *Service) projectActionGrantLevel(state *records.ProjectEventState, acti
 			continue
 		}
 		next := connectorGrantLevel(now, grant, action, cap)
-		if !matched || policylayers.ConnectorToolLevelOrder(next) > policylayers.ConnectorToolLevelOrder(level) {
+		if !matched || agentsettings.ConnectorToolLevelOrder(next) > agentsettings.ConnectorToolLevelOrder(level) {
 			level, matched = next, true
 		}
 	}

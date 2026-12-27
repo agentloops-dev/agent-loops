@@ -92,7 +92,7 @@ func (d *Daemon) Asked(method string, params json.RawMessage) (any, bool) {
 	case wire.CallRuntimesList.Name:
 		// Which runtimes are installed and signed in here: sessions/previewStart asks each
 		// machine with the project (specs/5373-auto-machine). It reads, and starts nothing.
-		return d.markRuntimes(d.runtimeStatuses()), true
+		return d.runtimeStatuses(), true
 	case wire.CallMachineUsage.Name:
 		// Its memory and disks: control/eligible checks them (#6611). It only reads.
 		return d.machineUsageState(d.ctx), true

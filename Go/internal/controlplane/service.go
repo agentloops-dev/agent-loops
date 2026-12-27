@@ -317,8 +317,6 @@ type Service struct {
 	caps botCaps
 	// budgetStops is the Stop budgets reached (#5522).
 	budgetStops budgetStops
-	// The organisation's policy as this copy knows it, and what each machine was sent (#998).
-	policies policyBook
 	// sealingWants is who is told control/sealingWanted next (#3397).
 	sealingWants sealingWants
 	// A bot's machine started for its triggers (#2011, FR-034).
@@ -405,7 +403,6 @@ func New(cfg Config) (*Service, error) { //nolint:gocritic // hugeParam: it chan
 	s.methods = newMethods(s)
 	s.router.handler = s.methods
 	s.router.SetOwnership(s)
-	s.router.SetPolicyGate(s.policyGate)
 	s.router.SetAgentsRunningGate(s.agentsRunningGate)
 	s.router.SetTeam(false, cfg.Version)
 	s.joins = newJoins(s)
@@ -657,7 +654,7 @@ func (s *Service) startReceiving(ctx context.Context) error {
 }
 
 // takeUpStore takes up the store's records, goes on forwarding when a handover marked
-// it, and notes the team and the policy.
+// it, and notes the team.
 func (s *Service) takeUpStore(ctx context.Context) error {
 	if err := s.takeUp(ctx); err != nil {
 		return err
@@ -669,9 +666,6 @@ func (s *Service) takeUpStore(ctx context.Context) error {
 		return err
 	}
 	s.noteTeam()
-	if kept, err := s.readPolicy(ctx); err == nil {
-		s.notePolicy(kept)
-	}
 	return nil
 }
 
@@ -1843,13 +1837,13 @@ func (s *Service) acceptCopy(conn *Conn, id string) {
 
 // carriedBy is what a host that carries a client's page is told (#1970), or nil when the
 // host must answer none of its calls itself: only a browser of the host's own person has
-// them answered there. Its calls that the audit keeps or the policy gates still come here.
+// them answered there. Its calls that the audit keeps still come here.
 func (s *Service) carriedBy(client *records.ClientRecord, host string) *controllink.Carried {
 	if client.Kind != records.KindBrowser || !s.router.ServesItself(s.PersonOf(client.ID), host) {
 		return nil
 	}
 	up := audit.HostMethods()
-	for _, set := range []map[string]bool{policyGated, providers.KeptMethods} {
+	for _, set := range []map[string]bool{providers.KeptMethods} {
 		for method := range set {
 			if !slices.Contains(up, method) {
 				up = append(up, method)

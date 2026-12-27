@@ -157,14 +157,9 @@ final class AppModel {
     /// of the Mappings, as this Mac's host has them.
     private(set) var autoSettings = AutoSettings()
     private(set) var autoMappings = AutoMappings()
-    /// The organisation's policy as this Mac's host follows it (#998): the red strip and the
-    /// composer's reason while the kill switch is on. Nil from a host without a policy capability.
-    private(set) var policyState: DaemonAPI.PolicyState?
-    /// Moves each time this Mac's host says a layer of the policy changed (#2957,
-    /// `policy/effectiveChanged`): Agents ▸ Policy reads it again.
-    private(set) var policyRevision = 0
-    /// The person's own pass-through names, each marked when the policy refuses it (#998).
-    private(set) var passThrough = DaemonAPI.PassThroughState()
+    /// Moves each time this Mac's host says your or a folder's agent settings changed
+    /// (#10659, `agentSettings/changed`): Agents ▸ Agent Settings reads them again.
+    private(set) var agentSettingsRevision = 0
 
     /// Why the Mac is, or is not, being kept awake (024). Nil until the daemon has
     /// said — and for ever against one too old to know the method, which is drawn the
@@ -1040,7 +1035,7 @@ final class AppModel {
     var draftAccountID: String?
     var draftAccountChoices: AccountChoices? {
         guard draftHost == .mac, let runtimeID = draftRuntimeID, runtimeID != LevelWords.autoID else { return nil }
-        return AccountChoices(runtimeID: runtimeID, profiles: accountProfiles, policy: policyState?.policy)
+        return AccountChoices(runtimeID: runtimeID, profiles: accountProfiles)
     }
     var draftPromptWords = ""
     /// Where in the folder the next agent works, when not the folder (030).
@@ -1189,10 +1184,9 @@ final class AppModel {
             if self?.showInMainWindow(.machine(.mac)) == true { return }
             self?.machinePage = .mac
         }
-        notifier.openBudget = { [weak self] target in
-            // Over the main window (#8735).
+        notifier.openBudget = { [weak self] in
+            // The main window (#8735).
             self?.showInMainWindow(nil)
-            PolicyStopAsks.shared.openBudget = target
         }
         notifier.banner = { [weak self] need, token in self?.projectBanner(for: need, token: token) }
         notifier.answer = { [weak self] token, quick, typed in await self?.answerFromBanner(token, quick, typed: typed) }
@@ -1308,12 +1302,6 @@ final class AppModel {
         controlPlaneHost(host)?.has(capability) ?? true
     }
 
-    /// The online machines that do not follow the commitTrailers rule yet (#6373), by name: their
-    /// agents' commits get no trailers until they update.
-    var machinesNotFollowingCommitTrailers: [String] {
-        hosts.hosts.all.filter { !hosts.isOffline($0.id) && !host($0.id, has: Capability.hostCommitTrailers1) }.map(\.label)
-    }
-
     /// Whether the host of an agent can do what `capability` names.
     func agent(_ id: UUID?, has capability: String) -> Bool {
         host(host(ofAgent: id), has: capability)
@@ -1373,8 +1361,8 @@ final class AppModel {
         return reached
     }
 
-    /// The machine that keeps the person's layer of the policy (#2957): this Mac's host.
-    var policyHost: DaemonClient { macClient }
+    /// The machine that keeps your agent settings (#10659): this Mac's host.
+    var agentSettingsHost: DaemonClient { macClient }
 
     /// This Mac's host when it is one of the control plane's hosts with an id other than
     /// `.mac` (#1481, #1496). Its work is that host's, by its id; nil when it is `.mac`.
@@ -1612,12 +1600,6 @@ final class AppModel {
     /// selected folder's (037). A server's runtimes are the ones installed there.
     var availableRuntimes: [RuntimeStatus] {
         runtimes(on: selectedFolderHost).filter(\.canStart)
-    }
-
-    /// Installed there, but not allowed by the organisation's policy (#998): the chooser
-    /// lists them, dimmed, with why, and never starts one.
-    var refusedRuntimes: [RuntimeStatus] {
-        runtimes(on: selectedFolderHost).filter { $0.availability.isAvailable && $0.setBy != nil }
     }
 
     /// This Mac's, whatever is selected: for saying nothing is installed on this Mac.
@@ -2586,18 +2568,6 @@ final class AppModel {
         }
     }
 
-    func refreshPolicyState() async {
-        guard let state = try? await macClient.call(DaemonAPI.Method.daemonPolicyState, DaemonAPI.Empty(),
-                                                 returning: DaemonAPI.PolicyState.self) else { return }
-        policyState = state
-    }
-
-    func refreshPassThrough() async {
-        guard let state = try? await macClient.call(DaemonAPI.Method.settingsPassThrough, DaemonAPI.Empty(),
-                                                 returning: DaemonAPI.PassThroughState.self) else { return }
-        passThrough = state
-    }
-
     /// Auto's settings and every cell (#2658), from this Mac's host.
     func refreshAuto() async {
         async let settings = try? macClient.call(DaemonAPI.Method.autoState, DaemonAPI.Empty(), returning: AutoSettings.self)
@@ -2766,26 +2736,6 @@ final class AppModel {
             return .failure(error)
         } catch {
             return .failure(JSONRPCError(code: -1, message: error.localizedDescription))
-        }
-    }
-
-    /// The person's layer of the policy as this Mac's host signed it (#2957); nil from a host
-    /// before policy layers, or with no layer saved yet.
-    private func signedYours() async -> DaemonAPI.SignedYourPolicy? {
-        (try? await macClient.call(DaemonAPI.Method.policyYours, DaemonAPI.Empty(),
-                                   returning: DaemonAPI.YourPolicyState.self))?.signed
-    }
-
-    /// A change to the person's layer reaches each server this window links to directly
-    /// (research R3, path 2); one that is not newer, or that is its own, is refused and kept
-    /// as it is. A server that says host.policy-layers/1 has it from the control plane
-    /// already, which this Mac's host told (user/setPolicy), so it gets no call (#5573).
-    private func applyYoursOnServers() async {
-        let older = hosts.hosts.all.filter { !hosts.isOffline($0.id) && !host($0.id, has: Capability.hostPolicyLayers1) }
-        guard !older.isEmpty, let signed = await signedYours() else { return }
-        for host in older {
-            _ = try? await client(for: host.id).call(DaemonAPI.Method.policyApplyYours, signed,
-                                                     returning: DaemonAPI.PolicyApplyYoursResult.self)
         }
     }
 
@@ -3561,21 +3511,8 @@ final class AppModel {
                 if changedHere { await pushAutoToServers(settings) }
             }
 
-        case DaemonAPI.Notification.policyEffectiveChanged:
-            policyRevision += 1
-            Task { await applyYoursOnServers() }
-
-        case DaemonAPI.Notification.daemonPolicyStateChanged:
-            guard let state = try? params?.decode(DaemonAPI.PolicyState.self) else { return }
-            policyState = state
-            // The marks on the lists change with the policy: read them again (#998).
-            Task {
-                async let runtimes: Void = refreshRuntimes()
-                async let sandbox: Void = refreshSandboxSettings()
-                async let cost: Void = refreshCostState()
-                async let passThrough: Void = refreshPassThrough()
-                _ = await (runtimes, sandbox, cost, passThrough)
-            }
+        case DaemonAPI.Notification.agentSettingsChanged:
+            agentSettingsRevision += 1
 
         case DaemonAPI.Notification.writeFailed:
             // Something nobody was waiting on was not kept: a full disk, or a folder
@@ -3914,13 +3851,6 @@ final class AppModel {
         // defaults (064) and Auto (#2658): from the control plane, as it joined, unless it is
         // older than that or the control plane does not keep them yet (#5573).
         await sendSettingsNotTaken(to: host)
-        // And the person's own layer of the policy, signed on this Mac's host (#2957,
-        // research R3 path 2): its limits, how many workflows may run and the rest. A server
-        // with no control plane gets it only this way.
-        if let signed = await signedYours() {
-            _ = try? await server.call(DaemonAPI.Method.policyApplyYours, signed,
-                                       returning: DaemonAPI.PolicyApplyYoursResult.self)
-        }
         serverCosts[host] = try? await server.call(DaemonAPI.Method.costState, returning: DaemonAPI.CostState.self)
         let theirs = await refreshServerWork(host)
         if let watching = selection, theirs.contains(watching) { await loadTranscript() }
@@ -3980,7 +3910,7 @@ final class AppModel {
         DaemonAPI.Notification.clientPermissionsChanged,
         DaemonAPI.Notification.personChanged, DaemonAPI.Notification.sandboxChanged, DaemonAPI.Notification.autoChanged,
         DaemonAPI.Notification.backupsChanged, DaemonAPI.Notification.runtimesAccountProfilesChanged,
-        DaemonAPI.Notification.daemonPolicyStateChanged,
+        DaemonAPI.Notification.agentSettingsChanged,
     ]
 
     /// What is this Mac's own, from this Mac's host by an id of its own (#1496). Its
@@ -3992,7 +3922,6 @@ final class AppModel {
         async let retention: Void = refreshRetentionState()
         async let clientPermissions: Void = refreshClientPermissions()
         async let sandbox: Void = refreshSandboxSettings()
-        async let policy: Void = refreshPolicyState()
         async let person: Void = refreshPerson()
         async let runtimeStates: Void = refreshRuntimeAllowances()
         async let wake: Void = refreshWakeState()
@@ -4003,7 +3932,7 @@ final class AppModel {
         async let display: Void = refreshDisplayPreferences()
         async let auto: Void = refreshAuto()
         await display
-        _ = await (runtimes, accounts, cost, retention, clientPermissions, sandbox, policy, person, runtimeStates, wake,
+        _ = await (runtimes, accounts, cost, retention, clientPermissions, sandbox, person, runtimeStates, wake,
                    storeNotes, leases, hostedMCP, modes, auto)
     }
 
@@ -4353,8 +4282,6 @@ final class AppModel {
            let reason = try? rpc.data?.decode(DaemonAPI.MCPCatalogError.self) {
             return reason
         }
-        // The organisation's policy refused it (#998, #2355): its own words, so the sheet can ask an admin.
-        if let refusal = DaemonAPI.PolicyRefusal(error: error) { return .failed(refusal.line) }
         return .failed(String(describing: error))
     }
 
@@ -4828,11 +4755,11 @@ final class AppModel {
         return true
     }
 
-    /// Why a session on this Mac can no longer reach the model on its account (#999): the
-    /// organisation removed it, or its policy refuses it now. Nil when it can.
+    /// Why a session on this Mac can no longer reach the model on its account (#999): its org
+    /// route's account is gone. Nil when it can.
     func accountMoveReason(_ agent: Agent) -> String? {
         guard host(ofAgent: agent.id) == .mac, agent.state != .archived else { return nil }
-        return AccountChoices(runtimeID: agent.runtimeID, profiles: accountProfiles, policy: policyState?.policy)
+        return AccountChoices(runtimeID: agent.runtimeID, profiles: accountProfiles)
             .moveReason(accountID: agent.accountID, loaded: accountProfilesRead)
     }
 
@@ -4889,7 +4816,7 @@ final class AppModel {
     func continueChoices(_ agent: Agent) -> [ContinueChoice] {
         guard host(ofAgent: agent.id) == .mac, accountProfilesRead,
               self.host(agent.host, has: Capability.chatContinueOnAccount1) else { return [] }
-        return AccountChoices(runtimeID: agent.runtimeID, profiles: accountProfiles, policy: policyState?.policy)
+        return AccountChoices(runtimeID: agent.runtimeID, profiles: accountProfiles)
             .continueChoices(from: agent.accountID, allowances: runtimeAllowances)
     }
 

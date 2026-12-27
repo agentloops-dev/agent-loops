@@ -40,9 +40,6 @@ struct ConnectorToolsList: View {
         HStack(spacing: 8) {
             Text(ConnectorToolWords.writesTitle).appText(.supporting).fontWeight(.semibold)
             Spacer(minLength: 8)
-            if let line = answer.writesCapLine {
-                Text(line).appText(.fine).foregroundStyle(.secondary)
-            }
             Picker(ConnectorToolWords.writesTitle, selection: Binding(
                 get: { answer.writes },
                 set: { level in set(tool: nil, to: level) })) {
@@ -84,12 +81,8 @@ struct ConnectorToolsList: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// The tool's title, and the cap's line when a layer above holds it tighter than its own.
-    private func detail(_ row: DaemonAPI.MCPToolRow) -> String? {
-        let capped = row.capLine.flatMap { line in row.own.map { $0.order < (row.cap?.order ?? 0) } == true ? line : nil }
-        let parts = [row.title, capped].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
+    /// The tool's title.
+    private func detail(_ row: DaemonAPI.MCPToolRow) -> String? { row.title }
 
     private func set(tool: String?, to level: DaemonAPI.ConnectorToolLevel?) {
         Task {

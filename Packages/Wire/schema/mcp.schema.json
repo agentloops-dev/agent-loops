@@ -2674,19 +2674,11 @@
         },
         "level": {
           "$ref": "connections.schema.json#/definitions/ConnectorToolLevel",
-          "description": "The level in force: the tightest of every layer, or the default (ask for a tool that writes, allow for one that only reads)."
+          "description": "The level in force: the folder's, else yours, else the default (ask for a tool that writes, allow for one that only reads)."
         },
         "own": {
           "$ref": "connections.schema.json#/definitions/ConnectorToolLevel",
-          "description": "What the destination's layer sets for this tool itself. Absent: nothing."
-        },
-        "cap": {
-          "$ref": "connections.schema.json#/definitions/ConnectorToolLevel",
-          "description": "The tightest level of the layers above the destination's; a menu dims what is looser."
-        },
-        "capLine": {
-          "type": "string",
-          "description": "For example \"Your policy: at most Ask\"."
+          "description": "What the destination's settings set for this tool itself. Absent: nothing."
         }
       },
       "required": [
@@ -2710,13 +2702,7 @@
         },
         "writes": {
           "$ref": "connections.schema.json#/definitions/ConnectorToolLevel",
-          "description": "The destination layer's switch for every tool that writes. Absent: not set."
-        },
-        "writesCap": {
-          "$ref": "connections.schema.json#/definitions/ConnectorToolLevel"
-        },
-        "writesCapLine": {
-          "type": "string"
+          "description": "The destination's switch for every tool that writes. Absent: not set."
         },
         "problem": {
           "type": "string",
@@ -3283,30 +3269,6 @@
       },
       "required": [
         "folder"
-      ],
-      "additionalProperties": false
-    },
-    "PolicyMarketplaces": {
-      "type": "object",
-      "description": "The marketplaces a policy allows (#998), by the ids #687 gives them, and whether an MCP server added by hand is allowed.",
-      "properties": {
-        "allowed": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "customServers": {
-          "type": "string",
-          "enum": [
-            "allow",
-            "refuse"
-          ]
-        }
-      },
-      "required": [
-        "allowed",
-        "customServers"
       ],
       "additionalProperties": false
     },

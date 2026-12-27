@@ -46,8 +46,6 @@ struct AddSkillSheet: View {
     @State private var opening: DaemonAPI.CatalogResult?
     @State private var preview: DaemonAPI.SkillPreview?
     @State private var previewError: DaemonAPI.CatalogError?
-    /// The result whose preview was refused, for Ask an Admin (#2355).
-    @State private var refused: DaemonAPI.CatalogResult?
     @State private var marketplaces: [DaemonAPI.Marketplace] = []
     @State private var managing = false
     /// The marketplace last searched, kept across sheets (#687).
@@ -110,7 +108,7 @@ struct AddSkillSheet: View {
                         } else if let searchError {
                             CatalogProblemView(error: searchError, retry: { Task { await search(query) } })
                         } else if let previewError {
-                            CatalogProblemView(error: previewError, retry: nil, refused: refused)
+                            CatalogProblemView(error: previewError, retry: nil)
                         } else if results.isEmpty && searched {
                             Text("No skills match.").appText(.fine).foregroundStyle(.secondary).padding(.top, 8)
                         }
@@ -190,10 +188,8 @@ struct AddSkillSheet: View {
         opening = nil
         if let fresh = answer.preview {
             preview = fresh
-            refused = nil
         } else {
             previewError = answer.error ?? .failed("no answer")
-            refused = result
         }
     }
 
@@ -227,17 +223,12 @@ struct AddSkillSheet: View {
 struct CatalogProblemView: View {
     let error: DaemonAPI.CatalogError
     let retry: (() -> Void)?
-    /// The skill whose preview the organisation's policy refused: Ask an Admin for it (#2355).
-    var refused: DaemonAPI.CatalogResult?
 
     var body: some View {
         VStack(spacing: 8) {
             Text(title).appText(.reading).fontWeight(.semibold)
             Text(detail).appText(.supporting).foregroundStyle(.secondary).multilineTextAlignment(.center)
             if let retry { Button("Try Again", action: retry).buttonStyle(.paper) }
-            if error.policyWords != nil, let refused {
-                AskAdminButton(kind: .skills, name: refused.name, source: refused.source)
-            }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 60)
@@ -248,7 +239,6 @@ struct CatalogProblemView: View {
         switch error {
         case .unreachable(let host): "Cannot reach \(host)"
         case .rateLimited: "GitHub is limiting requests"
-        case _ where error.policyWords != nil: "Your organisation does not allow this skill"
         default: "This skill cannot be shown"
         }
     }
@@ -268,8 +258,6 @@ struct CatalogProblemView: View {
 /// A catalogue refusal in the window's words.
 enum CatalogErrorWords {
     static func sentence(_ error: DaemonAPI.CatalogError) -> String {
-        // The organisation's policy says its own words, whole (#2355).
-        if let words = error.policyWords { return words }
         return switch error {
         case .unreachable(let host): "Cannot reach \(host)."
         case .rateLimited: "GitHub is limiting requests. Try again in a few minutes."

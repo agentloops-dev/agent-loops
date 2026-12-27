@@ -74,10 +74,10 @@ func (d *Daemon) registerHost() {
 		return d.processesState(ctx), nil
 	})
 	On(d, wire.CallSandboxState, func(ctx context.Context, c *Client, _ wire.Empty) (wire.SandboxSettings, error) {
-		return d.sandboxState(), nil
+		return d.sandboxSettings(), nil
 	})
 	On(d, wire.CallClientPermissionsState, func(ctx context.Context, c *Client, _ wire.Empty) (wire.ClientPermissionSettings, error) {
-		return d.clientPermissionsState(), nil
+		return d.clientPermissions(), nil
 	})
 	On(d, wire.CallClientPermissionsSet, func(ctx context.Context, c *Client, s wire.ClientPermissionSettings) (wire.ClientPermissionSettings, error) {
 		return d.setClientPermissions(s)
@@ -214,18 +214,8 @@ func (d *Daemon) writeSetting(name string, v any) error {
 	if err := os.MkdirAll(d.SettingsDir, 0o700); err != nil {
 		return err
 	}
-	// store-bounds: kind=key-value; count=6 (one a name); size=64KiB a file; age=until-deleted; applied=on write (refused)
+	// store-bounds: kind=key-value; count=8 (one a name); size=64KiB a file; age=until-deleted; applied=on write (refused)
 	return store.WriteAtomically(path, b, 0o600)
-}
-
-// sandboxState is sandbox/state: the saved defaults, and who required them when the
-// organisation's policy does.
-func (d *Daemon) sandboxState() wire.SandboxSettings {
-	st := d.sandboxSettings()
-	if on, layer := d.effectiveSandboxOn(""); on {
-		st.SetBy = setBy(*layer, "sandbox", sandboxRequiredWordsFor(layer))
-	}
-	return st
 }
 
 func (d *Daemon) sandboxSettings() wire.SandboxSettings {
@@ -261,68 +251,20 @@ func (d *Daemon) clientPermissions() wire.ClientPermissionSettings {
 func (d *Daemon) setClientPermissions(in wire.ClientPermissionSettings) (wire.ClientPermissionSettings, error) {
 	saved := wire.ClientPermissionSettings{Cursor: clientPermissionMode(string(in.Cursor)), Grok: clientPermissionMode(string(in.Grok)),
 		Opencode: clientPermissionMode(string(in.Opencode))}
-	if saved.Cursor == wire.ClientPermissionModeAlwaysApprove || saved.Grok == wire.ClientPermissionModeAlwaysApprove ||
-		saved.Opencode == wire.ClientPermissionModeAlwaysApprove {
-		if err := d.alwaysApproveRefusal(); err != nil {
-			return wire.ClientPermissionSettings{}, err
-		}
-	}
 	if err := d.writeSetting("client-permissions.json", saved); err != nil {
 		return wire.ClientPermissionSettings{}, &Error{Code: wire.FailureCouldNotSave, Message: "client-permissions.json: " + err.Error()}
 	}
-	saved.SetBy = d.clientPermissionsState().SetBy
 	Broadcast(d, wire.NotifyClientPermissionsChanged, saved)
 	// An agent that follows Settings now answers otherwise, so its level can move (#8988).
 	d.goJob("rematch levels", d.rematchLevels)
 	return saved, nil
 }
 
-// clientPermissionsState is clientPermissions/state: the saved choices, and who turned
-// Always Approve off when the organisation's policy does, as sandboxState says it.
-func (d *Daemon) clientPermissionsState() wire.ClientPermissionSettings {
-	s := d.clientPermissions()
-	if ceiling, _, ok := d.alwaysApproveCeiling(); ok {
-		s.SetBy = setBy(orgLayerRef(d.orgPolicy()), "permissionMode", modeWords(ceiling))
-	}
-	return s
-}
-
-// alwaysApproveCeiling is the policy's mode ceiling when it ranks below approving every
-// request, which Always Approve does.
-func (d *Daemon) alwaysApproveCeiling() (string, int, bool) {
-	ceiling, rank, ok := modeCeiling(d.orgPolicy())
-	if !ok || !approvesAll("on", rank) {
-		return "", 0, false
-	}
-	return ceiling, rank, true
-}
-
-// alwaysApproveRefusal is why the policy does not allow Always Approve, by your layer's
-// permissionRequests rule (#2957, FR-002: tighter is Ask me) or the organisation's mode
-// ceiling, or nil.
-func (d *Daemon) alwaysApproveRefusal() error {
-	if yr := d.yourPolicyRules().PermissionRequests; yr != nil && *yr == wire.ClientPermissionModeDefault {
-		return policyRefusal("policy", "permissionRequests", "Your policy allows at most Ask me.", nil, youLayerRef())
-	}
-	if ceiling, _, ok := d.alwaysApproveCeiling(); ok {
-		return policyRefusal("policy", "permissionMode", modeWords(ceiling), nil, orgLayerRef(d.orgPolicy()))
-	}
-	return nil
-}
-
 // agentAlwaysApproves is the agent's own Always Approve, else the person's in Settings (#2658,
-// FR-019).
-// Under a policy's mode ceiling below approving every request, neither answers (#2307
-// does the same for Copilot's). A helper or a workflow's agent follows its own choice
+// FR-019). A helper or a workflow's agent follows its own choice
 // only: the person's in Settings is for the agents they start. A helper on its starter's
 // runtime gets the starter's answer as its own when it starts (inheritRequests).
 func (d *Daemon) agentAlwaysApproves(a *wire.Agent) bool {
-	if yr := d.yourPolicyRules().PermissionRequests; yr != nil && *yr == wire.ClientPermissionModeDefault {
-		return false
-	}
-	if _, _, capped := d.alwaysApproveCeiling(); capped {
-		return false
-	}
 	if a.ClientPermission != nil && clientAnswered[a.RuntimeID] {
 		return *a.ClientPermission == wire.ClientPermissionModeAlwaysApprove
 	}

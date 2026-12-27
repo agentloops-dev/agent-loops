@@ -80,20 +80,7 @@ Console (#1804). Its page **Spend** is the Reports pane with a scope:
   a notice on every client with the percent used, the amount and currency, when it starts again
   and its holder (the budget's own, else its cost centre's holders). At a Stop budget the prompt
   bar says why it refuses a new turn and who holds the budget. New Session shows the chosen
-  project's budget in one line. At 100%, select **Ask for More** on the notice or the Stop budget
-  line. Enter the amount in the budget's currency and say why you need it. The line shows the
-  request status. `docs/explanation/organisation-policy.md` explains how notices reach each client.
-- **Ask for More of a budget (#5528):** when a Stop budget refuses a turn, the chat's Stopped by a
-  policy Ask on the Mac, the Remote and the web has two fields, an amount (in the budget's currency)
-  and a reason, and **Ask for More** (`policy/askForMore` with `budget` and `amount`). One ask a
-  person a budget a day. The budget's holder answers it: the budget's own `holder`, else its cost
-  centre's holders, else the admins. A holder answers on the web, under **Asks for More** on
-  Reports ▸ Spend (the Reports section shows a count); an admin also on Console ▸ Requests ▸
-  Budgets. **Approve** (`policy/raise` with the request and an amount) adds that amount to the
-  budget until its period ends (`BudgetStatus.raised`), so a stop it lifts is lifted on every
-  machine; **Deny** is `policy/refuseMore`. The person who asked sees the answer on the chat's stop.
-  Each ask, approval and refusal is an Audit entry naming the amount, the budget and the person.
-  The requests are kept in `v1/policy/requests/` until the budget's period ends (at most 1,000).
+  project's budget in one line.
 
 There is no group lens (#5278): Reports adds up Me and the organisation only. A saved view of a
 group opens as Me and says so.

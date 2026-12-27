@@ -127,8 +127,6 @@ extension RemoteModel {
         for chat in popouts.values { await loadTranscript(of: chat) }
         // The person's display choices (#1033): the sidebar and every chat read them.
         await refreshDisplayPreferences()
-        // The organisation's strip is on every page (#998), so it is read on every catch-up.
-        await refreshPolicyState()
         // What the Mac could not read (#205, #223), at the foot of the folders list.
         if carried?.storeNotes == nil { await refreshStoreNotes() }
         await settleUnsettledStart()
