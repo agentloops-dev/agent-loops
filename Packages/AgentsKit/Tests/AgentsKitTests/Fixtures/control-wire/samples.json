@@ -620,8 +620,15 @@
   "ControlPerson": {
     "id": "id",
     "name": "name",
-    "role": "member",
-    "localOwner": true
+    "localOwner": true,
+    "signIns": [
+      {
+        "provider": "google",
+        "account": "account",
+        "email": "email",
+        "added": 812345678.5
+      }
+    ]
   },
   "SignIn": {
     "provider": "code",
@@ -629,107 +636,6 @@
     "email": "email",
     "login": "login",
     "added": 812345678.5
-  },
-  "PersonClient": {
-    "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-    "name": "name",
-    "kind": "iPhone"
-  },
-  "PersonMachine": {
-    "id": "host",
-    "name": "name",
-    "state": "online",
-    "platform": "linux"
-  },
-  "PersonRow": {
-    "id": "id",
-    "name": "name",
-    "kind": "person",
-    "role": "admin",
-    "localOwner": true,
-    "you": true,
-    "signIns": [
-      {
-        "provider": "code",
-        "account": "account",
-        "email": "email",
-        "login": "login",
-        "added": 812345678.5
-      }
-    ],
-    "clients": [
-      {
-        "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-        "name": "name",
-        "kind": "iPhone"
-      }
-    ],
-    "machines": [
-      {
-        "id": "host",
-        "name": "name",
-        "state": "online",
-        "platform": "linux"
-      }
-    ]
-  },
-  "PeopleList": {
-    "people": [
-      {
-        "id": "id",
-        "name": "name",
-        "kind": "person",
-        "role": "admin",
-        "localOwner": true,
-        "you": true,
-        "signIns": [
-          {
-            "provider": "code",
-            "account": "account",
-            "email": "email",
-            "login": "login",
-            "added": 812345678.5
-          }
-        ],
-        "clients": [
-          {
-            "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
-            "name": "name",
-            "kind": "iPhone"
-          }
-        ],
-        "machines": [
-          {
-            "id": "host",
-            "name": "name",
-            "state": "online",
-            "platform": "linux"
-          }
-        ]
-      }
-    ],
-    "admin": true
-  },
-  "PersonInvite": {
-    "name": "name",
-    "role": "member"
-  },
-  "PersonInvited": {
-    "text": "text",
-    "expires": 812345678.5,
-    "name": "name",
-    "role": "admin"
-  },
-  "PersonRequest": {
-    "user": "user"
-  },
-  "PersonRoleRequest": {
-    "user": "user",
-    "role": "admin"
-  },
-  "PeopleChanged": {
-    "user": "user",
-    "removed": true
   },
   "JoinRequest": {
     "request": "request",
@@ -784,8 +690,7 @@
         "waitingSeconds": 30.5,
         "folder": "project"
       }
-    ],
-    "admin": true
+    ]
   },
   "ReportExport": {
     "text": "text",
@@ -962,8 +867,7 @@
     "expires": 812345678.5
   },
   "ChannelLinkDecide": {
-    "request": "request",
-    "for": "for"
+    "request": "request"
   },
   "ChannelLinkDecided": {
     "request": "request",
@@ -995,9 +899,6 @@
       }
     ],
     "challenge": "bm9uY2U",
-    "domains": [
-      "example.com"
-    ],
     "organisations": [
       "acme"
     ]

@@ -105,14 +105,12 @@ In `Go/internal/controlplane/signin/config.go`:
   audience. Make it your two bundle ids.
 - `AppAppleEnabled` is `true` already. Keep it so.
 
-### Why Apple is invite only
+### Why Apple is added on a paired client
 
-Google gives the Workspace domain of an account, so an admin can let a domain join with no
-invite. Apple gives no domain. Also, a person can hide their email from Apple sign-in. Then
-the control plane gets a relay address, not their real one. So the control plane cannot
-match an Apple sign-in to a domain or to an invite's email. A person who signs in with Apple
-first joins with an invite code, and then adds Apple as a sign-in. The control plane knows
-them by their Apple account, not by the relay address.
+A person can hide their email from Apple sign-in. Then the control plane gets a relay
+address, not their real one. So the person pairs a client with a code first, and then adds
+Apple as a sign-in. The control plane knows them by their Apple account, not by the relay
+address.
 
 ## Google
 
@@ -172,8 +170,8 @@ service. The Mac window and the Remote must still have the Apple entitlement fro
 
 ## Turn the providers on
 
-An admin turns each provider on in **Settings ▸ Control plane ▸ Sign-in**, and can allow
-Google Workspace domains and GitHub organisations. See [Turn a provider
+The person turns each provider on in **Settings ▸ Control plane ▸ Sign-in**, and can allow
+GitHub organisations. See [Turn a provider
 on](sign-in-with-google-apple-or-github.md#turn-a-provider-on).
 
 ## Check that it works

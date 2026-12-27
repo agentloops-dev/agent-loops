@@ -11,15 +11,15 @@ import (
 )
 
 // #4276: the control plane answers lineage reads from the merged copy, over every machine in
-// the scope, also one that sent and then went to sleep; a member sees only their own
-// machines; a sync tells the machine's person and the admins what changed.
+// the scope, also one that sent and then went to sleep; a sync tells the person what changed.
 func TestLineageReadsMergeEveryMachine(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	owner := p.host("OWNERS-MAC")
 	_, admin := p.client("Owner's window")
-	bea := p.invite(admin, "Bea", wire.UserRoleMember)
-	beas := p.machine(bea, "BEAS-MAC")
+	beas := p.host("BEAS-MAC")
+	// A client hears notes once it has made a call.
+	call(t, admin, "", "machines/list", map[string]any{})
 
 	now := time.Now()
 	epic := wire.LineageNode{Kind: "issue", Ref: "github:issue:o/r#1"}
@@ -40,7 +40,7 @@ func TestLineageReadsMergeEveryMachine(t *testing.T) {
 		}
 	}
 	yes := true
-	// The owner's machine leads the epic; Bea's works on the child, opens a PR, and sleeps.
+	// One machine leads the epic; the other works on the child, opens a PR, and sleeps.
 	send(owner.member.Host, wire.LineageSync{Reset: &yes, Links: []wire.LineageLink{partOf, link(lead, epic, "works-on", 4*time.Hour)},
 		States: []wire.LineageStateChange{{Node: lead, State: wire.LineageSessionStateNameWaiting, At: at(time.Hour)}}})
 	waitNote(t, admin, "control/lineageChanged")
@@ -50,14 +50,13 @@ func TestLineageReadsMergeEveryMachine(t *testing.T) {
 			{Node: lane, State: wire.LineageSessionStateNameStopped, At: at(3 * time.Hour)},
 			{Node: lane, State: wire.LineageSessionStateNameWorking, At: at(time.Minute)},
 		}})
-	// Bea's machine's change reaches Bea and the admin.
-	note := waitNote(t, bea.window, "control/lineageChanged")
+	// The other machine's change reaches the person.
+	note := waitNote(t, admin, "control/lineageChanged")
 	var change wire.LineageChanged
 	if err := json.Unmarshal(note.Params, &change); err != nil || change.Host != beas.member.Host || len(change.States) != 2 ||
 		change.Links == nil || !*change.Links {
 		t.Fatalf("%s %v", note.Params, err)
 	}
-	waitNote(t, admin, "control/lineageChanged")
 
 	sessions := func(s *controllink.Session, scope *wire.ReportScope, nodes ...wire.LineageNode) wire.LineageSessionsOn {
 		t.Helper()
@@ -95,13 +94,6 @@ func TestLineageReadsMergeEveryMachine(t *testing.T) {
 		t.Fatalf("%+v", g)
 	}
 
-	// Bea sees only her own machine, and not the organisation.
-	if mine := sessions(bea.window, nil, epic, child); len(mine.Sessions) != 1 || mine.Sessions[0].Node != lane {
-		t.Fatalf("%+v", mine)
-	}
-	if e := callError(t, bea.window, "", "lineage/sessionsOn", wire.LineageSessionsOnRequest{Nodes: []wire.LineageNode{epic}, Scope: org}); e == "" {
-		t.Fatal("a member read the organisation")
-	}
 	if e := callError(t, admin, "", "lineage/sessionsOn", wire.LineageSessionsOnRequest{Nodes: []wire.LineageNode{{Kind: "Issue", Ref: "x"}}}); e == "" {
 		t.Fatal("a bad node was read")
 	}

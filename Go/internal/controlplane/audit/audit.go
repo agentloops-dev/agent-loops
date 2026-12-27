@@ -141,8 +141,6 @@ var controlActions = map[string]string{
 	"machines/link":             "Linked a machine to a workspace",
 	"machines/unlink":           "Unlinked a machine from its workspace",
 
-	"people/refusedFull": "Refused a new person: the people are at their limit",
-
 	// Catalogue governance (#2019, M5): each writes its own entry, naming the item.
 	"governance/asked":    "Asked for an MCP server or skill",
 	"governance/approved": "Approved an MCP server or skill",

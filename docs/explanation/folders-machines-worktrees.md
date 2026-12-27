@@ -168,7 +168,7 @@ a project's reports belong to the project, not to one clone (#2670).
 ### A project's tools
 
 The Tasks, Code review and CI slots on a folder's Connectors page can be the project's
-(#2669). The project's owner or an admin presses **Use for the Whole Project** on a slot. That
+(#2669). The person presses **Use for the Whole Project** on a slot. That
 slot then uses the same GitHub repository or GitLab project in every folder of the project,
 on every machine, even in a folder with no remote of its own. The folder's Issues and Pull
 requests pages show that repository too. **Use Each Folder's Own** gives the slot back. A slot
@@ -193,8 +193,7 @@ no control plane says none: its folders are on this machine.
 The control plane's `projects/sessions` gives a project's sessions on every machine. It asks
 each of your machines that has a folder in the project, at the same time, and gives each
 session with its machine, newest first. A machine that is offline, or that does not answer
-in 5 seconds, is in `unreached`. Only your own machines are asked, also when you are an
-admin: a session on another person's machine is theirs.
+in 5 seconds, is in `unreached`.
 
 Without a control plane, a project is the folders on this machine.
 

@@ -11,18 +11,16 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 )
 
-// People (#994, spec 736 data-model.md "User"): every client and every machine belongs
-// to a user. The first person is the local owner: control.json's owner, an admin, whose
-// sign-in is the control plane's key (codes). A person invited later signs in with the
-// code they were sent until outside sign-in comes (#995).
+// People (#994, spec 736 data-model.md "User"): the control plane has one person (#10657),
+// who owns every client and every machine: the local owner, control.json's owner, whose
+// sign-in is the control plane's key (codes), or the hosted account's person. A record of
+// another person, left in an older store, is read and never made.
 
-// store-bounds: kind=document; size=1MiB (16KiB a record, removed people 1MiB more); age=until-deleted; applied=on write, and the hourly sweep deletes a removed person at 14 or 90 days
+// store-bounds: kind=document; size=1MiB (16KiB a record, removed people 1MiB more); age=until-deleted; applied=on write, and the hourly sweep deletes a removed person a week after its tombstone time
 const PeoplePrefix = "v1/people/"
 
-// Roles and kinds, as Person.Role and Person.Kind say them.
+// Kinds, as Person.Kind says them.
 const (
-	RoleAdmin  = "admin"
-	RoleMember = "member"
 	KindPerson = "person"
 	KindBot    = "bot"
 )
@@ -31,8 +29,6 @@ const (
 const (
 	// The local owner's: whoever holds the control plane's key (FR-002).
 	ProviderLocal = "local"
-	// An invite code redeemed (#994), until #995 brings Google, Apple and GitHub.
-	ProviderCode = "code"
 )
 
 // SignIn is one way a person signs in: (provider, account) names one person only.
@@ -44,13 +40,11 @@ type SignIn struct {
 	Added    *Stamp `json:"added,omitempty"`
 }
 
-// Person is people/<id>.json: a user, a person or a bot. Today's record is {id, name};
-// a role that is not there is admin, as the existing person is (FR-003).
+// Person is people/<id>.json: the one person. A role an older build wrote is kept, unread.
 type Person struct {
 	ID        string
 	Name      string
 	Kind      string
-	Role      string
 	SignIns   []SignIn
 	Rev       int
 	Removed   *bool
@@ -97,7 +91,6 @@ type personJSON struct {
 	ID               string   `json:"id"`
 	Name             string   `json:"name"`
 	Kind             string   `json:"kind,omitempty"`
-	Role             string   `json:"role,omitempty"`
 	SignIns          []SignIn `json:"signIns,omitempty"`
 	Rev              int      `json:"rev,omitempty"`
 	Removed          *bool    `json:"removed,omitempty"`
@@ -112,7 +105,7 @@ type personJSON struct {
 }
 
 func (p Person) MarshalJSON() ([]byte, error) { //nolint:gocritic // hugeParam: a value receiver marshals values too
-	return encodeKeeping(personJSON{p.ID, p.Name, p.Kind, p.Role, p.SignIns,
+	return encodeKeeping(personJSON{p.ID, p.Name, p.Kind, p.SignIns,
 		p.Rev, p.Removed, p.RemovedAt, p.GitHubLogin, p.GitLabLogin, p.LinearLogin,
 		p.JiraLogin, p.ForgejoLogin, p.BitbucketLogin, p.AzureDevOpsLogin}, p.Extra)
 }
@@ -123,35 +116,24 @@ func (p *Person) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
-	*p = Person{j.ID, j.Name, j.Kind, j.Role, j.SignIns,
+	*p = Person{j.ID, j.Name, j.Kind, j.SignIns,
 		j.Rev, j.Removed, j.RemovedAt, j.GitHubLogin, j.GitLabLogin, j.LinearLogin,
 		j.JiraLogin, j.ForgejoLogin, j.BitbucketLogin, j.AzureDevOpsLogin, extra}
 	return nil
 }
 
-// IsAdmin is a role of admin, or none. A bot never is.
-func (p *Person) IsAdmin() bool { return p.Kind != KindBot && (p.Role == "" || p.Role == RoleAdmin) }
-
 // IsBot says the user is a bot (#1761).
 func (p *Person) IsBot() bool { return p.Kind == KindBot }
-
-// RoleOrAdmin is the role, with none read as admin.
-func (p *Person) RoleOrAdmin() string {
-	if p.Role == "" {
-		return RoleAdmin
-	}
-	return p.Role
-}
 
 // IsRemoved says the person was removed: kept, so their sign-ins stay refused.
 func (p *Person) IsRemoved() bool { return p.Removed != nil && *p.Removed }
 
 // Tombstone is the person removed at that time, with only what refuses their sign-ins
-// again (#3647): the id the audit names, the kind and role, and each sign-in's provider and
+// again (#3647): the id the audit names, the kind, and each sign-in's provider and
 // account. Their name, emails, logins and anything a newer version wrote go.
 func (p Person) Tombstone(at Stamp) Person { //nolint:gocritic // hugeParam: a value receiver, so a person in a map (ChangePeople) can be tombstoned
 	yes := true
-	out := Person{ID: p.ID, Kind: p.Kind, Role: p.Role, Rev: p.Rev, Removed: &yes, RemovedAt: &at}
+	out := Person{ID: p.ID, Kind: p.Kind, Rev: p.Rev, Removed: &yes, RemovedAt: &at}
 	if p.RemovedAt != nil {
 		out.RemovedAt = p.RemovedAt
 	}
@@ -378,7 +360,3 @@ func (r *Records) ChangePeople(ctx context.Context, change func(map[string]Perso
 	}
 	return nil
 }
-
-// SeveralPeople says whether more than one person uses the control plane. A bot is no
-// person, and a removed person does not count. One person is the single-user shape.
-func (r *Records) SeveralPeople() bool { return r.otherPeople("") > 1 }

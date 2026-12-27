@@ -34,7 +34,7 @@ func TestProjectChatAnswerReplaysToItsOriginalWait(t *testing.T) {
 	owner := p.s.ownerOf(host)
 	configured, err := p.s.methods.setProjectConnector(ctx, wire.ProjectConnectorSet{Project: project, Name: connector,
 		Definition: &wire.ProjectConnectorDefinition{Kind: googlechatmcp.Provider, Endpoint: space, UserSecret: "CHAT_KEY",
-			Subscription: new("projects/agents-chat/subscriptions/chat-questions")}}, owner, false)
+			Subscription: new("projects/agents-chat/subscriptions/chat-questions")}}, owner)
 	if err != nil || len(configured.Connectors) != 1 {
 		t.Fatalf("set connector: %+v, %v", configured, err)
 	}

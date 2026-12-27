@@ -1,28 +1,19 @@
 import AgentsKitCore
 import SwiftUI
 
-/// Control plane ▸ Sign-in Providers (#995, spec 736 FR-004, FR-006), for admins: turn Apple, Google
-/// and GitHub sign-in on or off, and allow Google Workspace domains and GitHub organisations.
+/// Control plane ▸ Sign-in Providers (#995, spec 736 FR-004): turn Apple, Google and GitHub
+/// sign-in on or off, and allow GitHub organisations.
 /// A provider this build has no client id for says so, and cannot be turned on.
 ///
-/// One view for the Mac's Settings pane and the Remote's Settings page (the web page's is
-/// `Web/src/views/SignInSection.tsx`).
+/// The Mac's Settings pane.
 struct SignInPane: View {
     /// The control plane, or nil while it cannot be reached.
     let control: DaemonClient?
-    /// Goes up when the control plane says people changed (a provider changed too).
-    let revision: Int
 
     @State private var providers: DaemonAPI.SignInProviders?
     @State private var problem: String?
-    @State private var domains = ""
     @State private var organisations = ""
     @State private var isSaving = false
-
-    private struct Load: Hashable {
-        var reachable: Bool
-        var revision: Int
-    }
 
     var body: some View {
         Form {
@@ -55,17 +46,6 @@ struct SignInPane: View {
                 }
                 .paperListRow()
                 Section {
-                    TextField("Domains", text: $domains, prompt: Text("example.com, example.org"))
-                        .onSubmit { Task { await saveDomains() } }
-                    Button("Save Domains") { Task { await saveDomains() } }
-                        .disabled(isSaving || list(domains) == (providers.domains ?? []))
-                } header: {
-                    Text(SignInWords.domainsTitle)
-                } footer: {
-                    Text(SignInWords.domainsFoot).appText(.fine).foregroundStyle(.secondary)
-                }
-                .paperListRow()
-                Section {
                     TextField("Organisations", text: $organisations, prompt: Text("acme"))
                         .onSubmit { Task { await saveOrganisations() } }
                     Button("Save Organisations") { Task { await saveOrganisations() } }
@@ -81,7 +61,7 @@ struct SignInPane: View {
             }
         }
         .paperForm()
-        .task(id: Load(reachable: control != nil, revision: revision)) {
+        .task(id: control != nil) {
             while !(await load()), !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(3))
             }
@@ -95,7 +75,6 @@ struct SignInPane: View {
 
     private func shown(_ answer: DaemonAPI.SignInProviders) {
         providers = answer
-        domains = (answer.domains ?? []).joined(separator: ", ")
         organisations = (answer.organisations ?? []).joined(separator: ", ")
     }
 
@@ -127,10 +106,6 @@ struct SignInPane: View {
         } catch {
             problem = PeopleWords.refusal(error)
         }
-    }
-
-    private func saveDomains() async {
-        await configure(.init(provider: "google", domains: list(domains)))
     }
 
     private func saveOrganisations() async {

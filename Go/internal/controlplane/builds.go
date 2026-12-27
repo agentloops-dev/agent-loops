@@ -404,7 +404,7 @@ func runsMadeBetween(runs []citimings.Run, from, to time.Time) []citimings.Run {
 
 // scopeBuilds is the copies of repo from the machines whose people the scope takes.
 func (s *Service) scopeBuilds(ctx context.Context, scope *wire.ReportScope, user string, repo citimings.Repo, project *string) (keptBuilds, error) {
-	_, keep, err := s.reportScope(ctx, scope, user, s.isAdmin(user))
+	_, keep, err := s.reportScope(ctx, scope, user)
 	if err != nil {
 		return keptBuilds{}, err
 	}

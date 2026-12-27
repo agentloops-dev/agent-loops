@@ -1605,12 +1605,9 @@ type AuditList struct {
 	Days int64 `json:"days"`
 
 	More bool `json:"more"`
-
-	// Whether the caller sees every person's entries.
-	Admin bool `json:"admin"`
 }
 
-// audit/list and audit/export (#996): a time range and, for an admin, one person. A member sees only their own entries, whatever `user` says.
+// audit/list and audit/export (#996): a time range and, if wanted, one person's entries.
 type AuditQuery struct {
 	Since *Date `json:"since,omitzero"`
 
@@ -3061,14 +3058,12 @@ type ChannelLinkChecked struct {
 	Refused *string `json:"refused,omitzero"`
 }
 
-// links/approve, links/deny (#1762). An admin approving a request that names nobody names the person in for, and the request goes to them.
+// links/approve, links/deny (#1762). Approving a request that names nobody links the identity to the approver, the control plane's one person (#10657).
 type ChannelLinkDecide struct {
 	Request string `json:"request"`
-
-	For *string `json:"for,omitzero"`
 }
 
-// control/linkDecided (#1762): a request ended (approved, denied, expired) or went to another person (sent), so every card for it goes.
+// control/linkDecided (#1762): a request ended (approved, denied, expired), so every card for it goes.
 type ChannelLinkDecided struct {
 	Request string `json:"request"`
 
@@ -3082,7 +3077,7 @@ type ChannelLinkRemove struct {
 	Identity string `json:"identity"`
 }
 
-// links/requests, control/linkRequested (#1762): a channel identity waiting to be linked. for is the person asked; with none, the admins send it on to a person.
+// links/requests, control/linkRequested (#1762): a channel identity waiting to be linked. for is the person asked; with none, the one person decides it.
 type ChannelLinkRequest struct {
 	Request string `json:"request"`
 
@@ -4662,15 +4657,16 @@ type ControlOK struct {
 	NewKey *ControlNewKey `json:"newKey,omitzero"`
 }
 
-// Who a client belongs to (#994): its person, their role, and whether they are the local owner.
+// Who a client belongs to (#994): the control plane's one person (#10657), and whether they are the local owner.
 type ControlPerson struct {
 	ID string `json:"id"`
 
 	Name string `json:"name"`
 
-	Role UserRole `json:"role"`
-
 	LocalOwner *bool `json:"localOwner,omitzero"`
+
+	// How this person signs in (#995): control/status lists them for Settings ▸ Sign-in (#10657).
+	SignIns []SignIn `json:"signIns,omitzero"`
 }
 
 // The `agents` key of a push the control plane sends through APNs (#1460), beside an `aps` that says only that an agent needs the person: a ControlPushItem, sealed.
@@ -12133,23 +12129,9 @@ type PendingMove struct {
 	AskedAt Date `json:"askedAt"`
 }
 
-// control/peopleChanged (#994): a person was added, changed or removed.
-type PeopleChanged struct {
-	User *string `json:"user,omitzero"`
-
-	Removed *bool `json:"removed,omitzero"`
-}
-
 // people/forViews (#2951): every person and bot on this control plane, with their forge logins and which is the caller, for the github, gitlab, linear and jira servers' Team section and "An agent is on it". Narrower than PeopleList: open to a member as much as an admin, and holds no role, clients or machines.
 type PeopleForViews struct {
 	People []TeamPerson `json:"people"`
-}
-
-// people/list (#994): every user for an admin; for a member, only themselves.
-type PeopleList struct {
-	People []PersonRow `json:"people"`
-
-	Admin bool `json:"admin"`
 }
 
 // Plan: reads and plans, changes nothing; Ask: asks before it changes things; Approve for me: does not ask for normal changes in its folder; Bypass Permissions: never asks, even for a change outside its folder (#2658, #2864).
@@ -12252,36 +12234,10 @@ type PersonApprovalsPut struct {
 	Approvals []PersonApproval `json:"approvals"`
 }
 
-type PersonClient struct {
-	ID UUID `json:"id"`
-
-	Name string `json:"name"`
-
-	Kind ClientKind `json:"kind"`
-}
-
 type PersonEndRequest struct {
 	Name string `json:"name"`
 
 	AgentID *string `json:"agentID,omitzero"`
-}
-
-// people/invite (#994): the new person's name and role.
-type PersonInvite struct {
-	Name string `json:"name"`
-
-	Role UserRole `json:"role"`
-}
-
-// people/invite: the invite code to send, for one use within 7 days. Its first client pairs as the new person.
-type PersonInvited struct {
-	Text string `json:"text"`
-
-	Expires Date `json:"expires"`
-
-	Name string `json:"name"`
-
-	Role UserRole `json:"role"`
 }
 
 // The person key moving to a new pair (#2957, data-model.md "PersonKeyRotation"): the new public key, signed by the one it replaces. A machine moves its pin only with one that checks against the key it has pinned.
@@ -12293,61 +12249,10 @@ type PersonKeyRotation struct {
 	Signature PolicySignature `json:"signature"`
 }
 
-// A machine in People: its name, its state and nothing inside it (FR-019).
-type PersonMachine struct {
-	ID MachineRef `json:"id"`
-
-	Name string `json:"name"`
-
-	State string `json:"state"`
-
-	Platform *string `json:"platform,omitzero"`
-}
-
-// people/removePreview (FR-029, #1763): what Remove would take, for the admin to confirm. Started machines are stopped and deleted through their providers, each with the work on it that is not pushed; registered machines leave the control plane.
-type PersonRemovePreview struct {
-	StartedMachines []StartedMachinePreview `json:"startedMachines"`
-
-	RegisteredMachines []PersonMachine `json:"registeredMachines"`
-}
-
 type PersonRemoveRequest struct {
 	Name string `json:"name"`
 
 	AgentID string `json:"agentID"`
-}
-
-// people/remove (#994): the user.
-type PersonRequest struct {
-	User string `json:"user"`
-}
-
-// people/setRole (#994). Refused when it would leave no admin.
-type PersonRoleRequest struct {
-	User string `json:"user"`
-
-	Role UserRole `json:"role"`
-}
-
-// people/list (#994): a user, with their clients and machines.
-type PersonRow struct {
-	ID string `json:"id"`
-
-	Name string `json:"name"`
-
-	Kind string `json:"kind"`
-
-	Role UserRole `json:"role"`
-
-	LocalOwner *bool `json:"localOwner,omitzero"`
-
-	You *bool `json:"you,omitzero"`
-
-	SignIns []SignIn `json:"signIns"`
-
-	Clients []PersonClient `json:"clients"`
-
-	Machines []PersonMachine `json:"machines"`
 }
 
 // What agents call the person, and their pronouns (#121), as given: person.json in the person's settings.
@@ -14933,7 +14838,7 @@ const ReportPageAdoption ReportPage = "adoption"
 const ReportPageWorkflows ReportPage = "workflows"
 const ReportPageValue ReportPage = "value"
 
-// reports/usage and reports/export (#1811). With no scope, an admin sees every person and a member their own machines; a scope (#1804) is one the caller may see (reports/scopes).
+// reports/usage and reports/export (#1811). With no scope, every machine; a scope (#1804) is one of reports/scopes.
 type ReportQuery struct {
 	Range ReportRange `json:"range"`
 
@@ -15038,11 +14943,9 @@ type ReportScopeOption struct {
 	Name string `json:"name"`
 }
 
-// reports/scopes' answer (#1804): Me, every project (#5277), and the organisation for an admin.
+// reports/scopes' answer (#1804): Me, every project (#5277), and the organisation.
 type ReportScopes struct {
 	Scopes []ReportScopeOption `json:"scopes"`
-
-	Admin bool `json:"admin"`
 }
 
 // reports/value (#2351): what the work in a scope cost and what it delivered, from the lineage nodes that the scope's machines send (#2350). A node is in the range when it last changed in it, with its whole cost. total is the work on issues, PRs and releases (a release session's own, #4524); waste is the PRs closed without a merge and merged reverts; unlinked is the turns with no issue or PR. perMergedPR is total by the PRs merged, by currency. leadTimeSeconds is the median of the issues' lead times. issues and releases (#3023) are the most costly first, at most 100 each; limited says there are more.
@@ -17325,13 +17228,11 @@ type SignInAsk struct {
 	Name string `json:"name"`
 }
 
-// signIn/configure (#995, admins): turn a provider on or off, and set Google's allowed Workspace domains or GitHub's allowed organisations. What is left out stays as it was.
+// signIn/configure (#995): turn a provider on or off, and set GitHub's allowed organisations. What is left out stays as it was.
 type SignInConfigure struct {
 	Provider string `json:"provider"`
 
 	On *bool `json:"on,omitzero"`
-
-	Domains []string `json:"domains,omitzero"`
 
 	Organisations []string `json:"organisations,omitzero"`
 }
@@ -17374,13 +17275,11 @@ type SignInProvider struct {
 	Why *string `json:"why,omitzero"`
 }
 
-// signIn/providers, signIn/configure (#995): the providers. `challenge` (base64url) is what a client's nonce is made from on this connection: the hello's nonce on an `s:` connection, or a fresh one used once on a paired client's. The client makes the nonce itself, from the control key it trusts and the challenge (R2), so a token cannot be passed on to another control plane (FR-008, FR-011). `domains` (Google Workspace) and `organisations` (GitHub) are for admins only (FR-006).
+// signIn/providers, signIn/configure (#995): the providers. `challenge` (base64url) is what a client's nonce is made from on this connection: the hello's nonce on an `s:` connection, or a fresh one used once on a paired client's. The client makes the nonce itself, from the control key it trusts and the challenge (R2), so a token cannot be passed on to another control plane (FR-008, FR-011). `organisations` are GitHub's allowed organisations.
 type SignInProviders struct {
 	Providers []SignInProvider `json:"providers"`
 
 	Challenge *string `json:"challenge,omitzero"`
-
-	Domains []string `json:"domains,omitzero"`
 
 	Organisations []string `json:"organisations,omitzero"`
 }
@@ -18474,9 +18373,6 @@ type UsageReport struct {
 
 	Rows []ReportRow `json:"rows"`
 
-	// Whether the caller sees every person's machines.
-	Admin bool `json:"admin"`
-
 	// The scope the rows are of (#1804).
 	Scope *ReportScope `json:"scope,omitzero"`
 }
@@ -18849,12 +18745,6 @@ type UserPartHere struct {
 type UserPartRequest struct {
 	Part UserSettingsPartName `json:"part"`
 }
-
-// A user's role (#994, spec 736 FR-001): an admin manages people; a member sees only their own.
-type UserRole string
-
-const UserRoleAdmin UserRole = "admin"
-const UserRoleMember UserRole = "member"
 
 // user/sealedSecret's answer (#5114): this client's own envelope of the secret, as the person's client sealed it (#3397). HPKE, info com.alexecollins.agents.usersecret.v1, associated data usersecret.v1|<person id>|c:<CLIENT UUID>|<name>|<version>, with |ask at the end when needsApproval is on. The control plane never has the value.
 type UserSealedSecret struct {

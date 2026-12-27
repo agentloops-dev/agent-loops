@@ -2450,10 +2450,10 @@ final class AppModel {
     /// Send Set-up's sends that wait for a machine to be online (#7155).
     let setupSends = SetupSendState()
 
-    /// Make This the Control Plane… on a machine's page, and the strip of a move (#6614): for an
-    /// admin only. Its flag came out in #7390.
+    /// Make This the Control Plane… on a machine's page, and the strip of a move (#6614): with a
+    /// control plane that says who this client is. Its flag came out in #7390.
     var showsControlPlaneMove: Bool {
-        people.you?.isAdmin == true
+        people.you != nil
     }
 
     /// The machine record a page is of, as the control plane lists it: this Mac's too (#6614).

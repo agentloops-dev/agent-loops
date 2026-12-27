@@ -59,9 +59,9 @@ struct AccountCardView: View {
                             answer: { approve in Task { await model.answerJoin(request, approve: approve) } })
         case .channelLink(let request):
             // A channel identity asking to act as this person (#1762), beside the machines.
-            ChannelLinkCard(request: request, people: model.people.linkPeople,
+            ChannelLinkCard(request: request,
                             isAnswering: model.people.answering.contains(request.request),
-                            answer: { approve, to in Task { await model.answerLink(request, approve: approve, to: to) } })
+                            answer: { approve in Task { await model.answerLink(request, approve: approve) } })
         case .secretOffer(let offer):
             // A secret an agent saved on a machine of the person's, until it is theirs (#5308).
             SecretOfferCard(offer: offer, isAnswering: model.userScope.offerAnswers.isAnswering(offer),

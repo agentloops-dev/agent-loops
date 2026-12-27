@@ -1,15 +1,12 @@
 package controlplane
 
 import (
-	"bytes"
 	"crypto/rand"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"testing"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -23,30 +20,6 @@ func newKeeperKey() []byte {
 	key := make([]byte, 32)
 	rand.Read(key)
 	return key
-}
-
-// storeHolds says whether any object under v1/ holds a value: as it is, in base64 or in hex.
-func storeHolds(t *testing.T, st store.Store, value string) bool {
-	t.Helper()
-	keys, err := st.List(t.Context(), "v1/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	forms := [][]byte{[]byte(value), []byte(base64.StdEncoding.EncodeToString([]byte(value))),
-		[]byte(base64.RawURLEncoding.EncodeToString([]byte(value))), []byte(hex.EncodeToString([]byte(value)))}
-	for _, k := range keys {
-		object, _ := st.Get(t.Context(), k.Key)
-		if object == nil {
-			continue
-		}
-		for _, f := range forms {
-			if bytes.Contains(object.Data, f) {
-				t.Logf("%s holds it", k.Key)
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // sealForMissing is what a client does on control/sealingWanted: sealing/work, open its

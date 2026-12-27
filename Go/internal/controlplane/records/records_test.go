@@ -413,7 +413,7 @@ func TestMigrationMakesTheLocalOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := again.Person(owner)
-	if p == nil || p.Role != RoleAdmin || p.Kind != KindPerson || !p.HasSignIn(ProviderLocal, ControlKeyID([]byte{1, 2, 3})) ||
+	if p == nil || p.Kind != KindPerson || !p.HasSignIn(ProviderLocal, ControlKeyID([]byte{1, 2, 3})) ||
 		len(p.SignIns) != 1 || string(p.Extra["later"]) != "true" || p.Rev != 1 {
 		t.Fatalf("%+v", p)
 	}

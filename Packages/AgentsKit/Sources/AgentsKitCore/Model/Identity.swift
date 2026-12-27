@@ -5,7 +5,7 @@ import Foundation
 /// sign-in from a client they already have. A GitHub sign-in on a new client waits for
 /// Approve on another of the person's clients, which shows the same code.
 public extension DaemonAPI {
-    /// One sign-in provider: `on` is the admin's switch; `available` is false when the build
+    /// One sign-in provider: `on` is the person's switch; `available` is false when the build
     /// has no client id for it, with `why`. `clientID` is what a client signs in with.
     struct SignInProvider: Codable, Sendable, Hashable, Identifiable {
         public var provider: String
@@ -26,19 +26,16 @@ public extension DaemonAPI {
     }
 
     /// `signIn/providers`, `signIn/configure`: the providers, the challenge a nonce is made
-    /// from on this connection (base64url), and for admins the allowed domains and
+    /// from on this connection (base64url), and for a paired client GitHub's allowed
     /// organisations.
     struct SignInProviders: Codable, Sendable, Hashable {
         public var providers: [SignInProvider]
         public var challenge: String?
-        public var domains: [String]?
         public var organisations: [String]?
 
-        public init(providers: [SignInProvider], challenge: String? = nil, domains: [String]? = nil,
-                    organisations: [String]? = nil) {
+        public init(providers: [SignInProvider], challenge: String? = nil, organisations: [String]? = nil) {
             self.providers = providers
             self.challenge = challenge
-            self.domains = domains
             self.organisations = organisations
         }
 
@@ -56,17 +53,15 @@ public extension DaemonAPI {
         }
     }
 
-    /// `signIn/configure`, for admins: what is left out stays as it was.
+    /// `signIn/configure`: what is left out stays as it was.
     struct SignInConfigure: Codable, Sendable, Hashable {
         public var provider: String
         public var on: Bool?
-        public var domains: [String]?
         public var organisations: [String]?
 
-        public init(provider: String, on: Bool? = nil, domains: [String]? = nil, organisations: [String]? = nil) {
+        public init(provider: String, on: Bool? = nil, organisations: [String]? = nil) {
             self.provider = provider
             self.on = on
-            self.domains = domains
             self.organisations = organisations
         }
     }
@@ -177,7 +172,7 @@ public extension DaemonAPI.Method {
     static let signInAddToMe = "signIn/addToMe"
     /// `SignInRemove` → `{}` (#995).
     static let signInRemoveFromMe = "signIn/removeFromMe"
-    /// `SignInConfigure` → `SignInProviders`, for admins (#995).
+    /// `SignInConfigure` → `SignInProviders` (#995).
     static let signInConfigure = "signIn/configure"
     /// `Empty` → `[SignInRequest]` (#995).
     static let signInRequests = "signIn/requests"
@@ -204,7 +199,6 @@ public enum SignInProviderName {
         case "apple": "Apple"
         case "github": "GitHub"
         case "local": "This control plane"
-        case "code": "Invite code"
         case "browser": "Browser"
         default: provider
         }
@@ -255,22 +249,18 @@ public struct SignInRequestQueue: Sendable, Hashable {
 /// page's are in `Web/src/model/signIn.ts`.
 public enum SignInWords {
     public static let paneTitle = "Sign-in Providers"
-    public static let paneFoot = "People sign in with these to pair a window or a phone with no code. "
-        + "A person not known joins only through an allowed Google Workspace domain; "
-        + "everyone else is invited first, and adds their sign-in under \(signInsPlace)."
+    public static let paneFoot = "Sign in with these to pair a window or a phone with no code. "
+        + "Add the sign-in first, under \(signInsPlace)."
     /// Where a person adds a sign-in: the group and pane every client lists it under (#2157,
     /// #2256). Change it with the group.
     public static let signInsPlace = "Control plane ▸ \(signInsTitle)"
-    /// The admin's pane, apart from a person's own Sign-ins (#2080).
+    /// The providers' pane, apart from a person's own Sign-ins (#2080).
     public static let paneSymbol = "key.horizontal"
     public static let signInsTitle = "Sign-ins"
     public static let signInsFoot = "Sign in with one of these on another Mac, iPhone or iPad to pair it with no code. "
         + "A GitHub sign-in waits for Approve here."
-    public static let domainsTitle = "Allowed Google Workspace domains"
-    public static let domainsFoot = "Anyone with a Workspace account on one of these joins as a member with no invite."
     public static let organisationsTitle = "Allowed GitHub organisations"
-    public static let organisationsFoot = "A GitHub sign-in must be in one of these. "
-        + "It does not let anyone join with no invite."
+    public static let organisationsFoot = "A GitHub sign-in must be in one of these."
     /// In place of the Apple button in an app with no `applesignin` entitlement (#4279): Apple
     /// gives it to no Developer ID app, so the one Mac app (#4224) has it only in a development
     /// build (#4283), and Apple's sheet fails without it with AuthorizationError 1000.

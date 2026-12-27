@@ -23,7 +23,7 @@ import (
 // Projects (#2317, specs/2317-projects): what people work on, the record that folders
 // join. A machine names each folder's project id (projects/joined); the control plane
 // adopts an id it does not know, with the folder's name. Any person makes a project; its
-// owner or an admin renames and removes it.
+// one person renames and removes it.
 
 // projectFoldersPrefix holds what each machine last said of its folders, one object a
 // machine, written only by that machine's projects/joined.
@@ -298,7 +298,6 @@ func (s *Service) adoptJoinedProjects(ctx context.Context, host string, folders 
 // projects/remove.
 func (m *Methods) projectsMethod(ctx context.Context, method string, params json.RawMessage, from Caller) (any, error) {
 	user := m.callerPerson(from)
-	admin := m.s.isAdmin(user)
 	switch method {
 	case "projects/connectors":
 		request, err := require[wire.ProjectScope](params, "ProjectScope")
@@ -309,7 +308,7 @@ func (m *Methods) projectsMethod(ctx context.Context, method string, params json
 		if err != nil {
 			return nil, err
 		}
-		if !m.s.canEditProjectConnectors(project, user, admin) {
+		if !m.s.canEditProjectConnectors(project, user) {
 			return nil, fail(notInProject, "The project's connectors are unavailable to this caller.")
 		}
 		return m.projectConnectorsAnswer(ctx, project), nil
@@ -318,43 +317,43 @@ func (m *Methods) projectsMethod(ctx context.Context, method string, params json
 		if err != nil {
 			return nil, err
 		}
-		return m.setProjectConnector(ctx, request, user, admin)
+		return m.setProjectConnector(ctx, request, user)
 	case "projects/list":
 		joined, err := m.s.joinedFolders(ctx)
 		if err != nil {
 			return nil, err
 		}
-		return m.s.projectList(user, admin, joined), nil
+		return m.s.projectList(joined), nil
 	case "projects/set":
 		request, err := require[wire.ProjectSet](params, "ProjectSet")
 		if err != nil {
 			return nil, err
 		}
-		return m.setProject(ctx, request, user, admin)
+		return m.setProject(ctx, request, user)
 	case "projects/setRepository":
 		request, err := require[wire.ProjectRepositorySet](params, "ProjectRepositorySet")
 		if err != nil {
 			return nil, err
 		}
-		return m.setProjectRepository(ctx, request, user, admin)
+		return m.setProjectRepository(ctx, request, user)
 	case "projects/setSlot":
 		request, err := require[wire.ProjectSlotSet](params, "ProjectSlotSet")
 		if err != nil {
 			return nil, err
 		}
-		return m.setProjectSlot(ctx, request, user, admin)
+		return m.setProjectSlot(ctx, request, user)
 	case "projects/setBoards":
 		request, err := require[wire.ProjectBoardsSet](params, "ProjectBoardsSet")
 		if err != nil {
 			return nil, err
 		}
-		return m.setProjectBoards(ctx, request, user, admin)
+		return m.setProjectBoards(ctx, request, user)
 	case "projects/remove":
 		request, err := require[wire.ProjectRequest](params, "ProjectRequest")
 		if err != nil {
 			return nil, err
 		}
-		return wire.Empty{}, m.removeProject(ctx, request.ID, user, admin)
+		return wire.Empty{}, m.removeProject(ctx, request.ID, user)
 	case "projects/sessions":
 		request, err := require[wire.ProjectSessionsRequest](params, "ProjectSessionsRequest")
 		if err != nil {
@@ -365,15 +364,10 @@ func (m *Methods) projectsMethod(ctx context.Context, method string, params json
 	return nil, notFound(method)
 }
 
-// projectList is every project, with its folders: an admin's on every machine, a
-// person's on their own machines only, as another person's machines are not theirs to see
-// (#1117).
-func (s *Service) projectList(user string, admin bool, joined map[string][]wire.JoinedFolder) wire.ProjectList {
+// projectList is every project, with its folders on every machine.
+func (s *Service) projectList(joined map[string][]wire.JoinedFolder) wire.ProjectList {
 	byProject := map[string][]wire.ProjectFolder{}
 	for host, folders := range joined {
-		if !admin && s.ownerOf(host) != user {
-			continue
-		}
 		for _, f := range folders {
 			byProject[f.Project] = append(byProject[f.Project], wire.ProjectFolder{Machine: wire.MachineRef(host), Folder: f.Folder, Name: f.Name})
 		}
@@ -382,16 +376,17 @@ func (s *Service) projectList(user string, admin bool, joined map[string][]wire.
 	projects := s.records.Projects()
 	for i := range projects {
 		p := &projects[i]
-		out.Projects = append(out.Projects, projectOnWire(p, byProject[p.ID], admin || p.Owner == user))
+		out.Projects = append(out.Projects, projectOnWire(p, byProject[p.ID]))
 	}
 	return out
 }
 
-func projectOnWire(p *records.Project, folders []wire.ProjectFolder, mayChange bool) wire.Project {
+// projectOnWire is a project as a client shows it: the one person may change every project.
+func projectOnWire(p *records.Project, folders []wire.ProjectFolder) wire.Project {
 	if folders == nil {
 		folders = []wire.ProjectFolder{}
 	}
-	out := wire.Project{ID: p.ID, Name: p.Name, Owner: p.Owner, Folders: folders, MayChange: mayChange, Repository: p.Repository}
+	out := wire.Project{ID: p.ID, Name: p.Name, Owner: p.Owner, Folders: folders, MayChange: true, Repository: p.Repository}
 	if len(p.Slots) > 0 {
 		out.Slots = p.Slots
 	}
@@ -401,7 +396,7 @@ func projectOnWire(p *records.Project, folders []wire.ProjectFolder, mayChange b
 	return out
 }
 
-func (m *Methods) setProject(ctx context.Context, request wire.ProjectSet, user string, admin bool) (wire.Project, error) {
+func (m *Methods) setProject(ctx context.Context, request wire.ProjectSet, user string) (wire.Project, error) {
 	name, err := cleanProjectName(request.Name)
 	if err != nil {
 		return wire.Project{}, err
@@ -424,9 +419,6 @@ func (m *Methods) setProject(ctx context.Context, request wire.ProjectSet, user 
 		if p == nil || p.IsRemoved() {
 			return nil, fail(invalidParams, "There is no such project.")
 		}
-		if !admin && p.Owner != user {
-			return nil, fail(notPermitted, "Only the project's owner or an admin can change it.")
-		}
 		next := *p
 		next.Name = name
 		return &next, nil
@@ -435,7 +427,7 @@ func (m *Methods) setProject(ctx context.Context, request wire.ProjectSet, user 
 		return wire.Project{}, err
 	}
 	m.s.projectsChanged(id, false)
-	return projectOnWire(kept, nil, admin || kept.Owner == user), nil
+	return projectOnWire(kept, nil), nil
 }
 
 func joinedProjectRepository(folder wire.JoinedFolder) *wire.ProjectRepository {
@@ -463,22 +455,19 @@ func validateProjectRepository(repository *wire.ProjectRepository) error {
 	return nil
 }
 
-func (m *Methods) setProjectRepository(ctx context.Context, request wire.ProjectRepositorySet, user string, admin bool) (wire.Project, error) {
+func (m *Methods) setProjectRepository(ctx context.Context, request wire.ProjectRepositorySet, user string) (wire.Project, error) {
 	if err := validateProjectRepository(request.Repository); err != nil {
 		return wire.Project{}, err
 	}
-	return m.updateProject(ctx, request.ID, user, admin, func(next *records.Project) {
+	return m.updateProject(ctx, request.ID, user, func(next *records.Project) {
 		next.Repository = request.Repository
 	})
 }
 
-func (m *Methods) updateProject(ctx context.Context, id, user string, admin bool, update func(*records.Project)) (wire.Project, error) {
+func (m *Methods) updateProject(ctx context.Context, id, user string, update func(*records.Project)) (wire.Project, error) {
 	kept, err := m.records.ChangeProject(ctx, id, func(p *records.Project) (*records.Project, error) {
 		if p == nil || p.IsRemoved() {
 			return nil, fail(invalidParams, "There is no such project.")
-		}
-		if !admin && p.Owner != user {
-			return nil, fail(notPermitted, "Only the project's owner or an admin can change it.")
 		}
 		next := *p
 		update(&next)
@@ -488,16 +477,13 @@ func (m *Methods) updateProject(ctx context.Context, id, user string, admin bool
 		return wire.Project{}, err
 	}
 	m.s.projectsChanged(id, false)
-	return projectOnWire(kept, nil, true), nil
+	return projectOnWire(kept, nil), nil
 }
 
-func (m *Methods) removeProject(ctx context.Context, id, user string, admin bool) error {
+func (m *Methods) removeProject(ctx context.Context, id, user string) error {
 	p := m.records.Project(id)
 	if p == nil {
 		return fail(invalidParams, "There is no such project.")
-	}
-	if !admin && p.Owner != user {
-		return fail(notPermitted, "Only the project's owner or an admin can change it.")
 	}
 	joined, err := m.s.joinedFolders(ctx)
 	if err != nil {
@@ -832,8 +818,8 @@ func cleanProjectSlot(slot wire.ConnectorSlotKind, value *wire.ProjectSlot) (*wi
 	return &wire.ProjectSlot{Slot: slot, Forge: &forge, Repository: &repo, Site: &site}, nil
 }
 
-// setProjectSlot is projects/setSlot: only the owner or an admin.
-func (m *Methods) setProjectSlot(ctx context.Context, request wire.ProjectSlotSet, user string, admin bool) (wire.Project, error) {
+// setProjectSlot is projects/setSlot.
+func (m *Methods) setProjectSlot(ctx context.Context, request wire.ProjectSlotSet, user string) (wire.Project, error) {
 	value, err := cleanProjectSlot(request.Slot, request.Value)
 	if err != nil {
 		return wire.Project{}, err
@@ -841,9 +827,6 @@ func (m *Methods) setProjectSlot(ctx context.Context, request wire.ProjectSlotSe
 	kept, err := m.records.ChangeProject(ctx, request.ID, func(p *records.Project) (*records.Project, error) {
 		if p == nil || p.IsRemoved() {
 			return nil, fail(invalidParams, "There is no such project.")
-		}
-		if !admin && p.Owner != user {
-			return nil, fail(notPermitted, "Only the project's owner or an admin can change it.")
 		}
 		next := *p
 		next.Slots = nil
@@ -866,5 +849,5 @@ func (m *Methods) setProjectSlot(ctx context.Context, request wire.ProjectSlotSe
 		return wire.Project{}, err
 	}
 	m.s.projectsChanged(request.ID, false)
-	return projectOnWire(kept, nil, true), nil
+	return projectOnWire(kept, nil), nil
 }

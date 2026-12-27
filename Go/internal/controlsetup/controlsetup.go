@@ -29,7 +29,6 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/execfile"
-	"github.com/agentloops-dev/agent-loops/Go/internal/machine"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -357,11 +356,6 @@ func HostCode(ctx context.Context, home string, d Deps) (string, error) {
 			if code := strings.TrimSpace(out); strings.HasPrefix(code, "agents-control:") {
 				return code, nil
 			}
-		}
-		// A team's control plane gives this machine no agents (#7305): no wait changes that.
-		if strings.Contains(out, machine.BothRolesRefused) {
-			_ = writeHostDropIn(&l, false)
-			return "", fmt.Errorf("%s", machine.BothRolesRefused)
 		}
 		if time.Now().After(deadline) {
 			return "", fmt.Errorf("the control plane did not make a host code in %s: %v: %s", d.Wait, err, strings.TrimSpace(out))

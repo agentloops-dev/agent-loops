@@ -11,16 +11,13 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// Report scopes (#1804): Me and the organisation. The organisation and the policy are an
-// admin's; a member sees only Me. There is no group scope (#5278).
+// Report scopes (#1804): Me and the organisation. There is no group scope (#5278).
 func TestReportScopes(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	p.host("OWNERS-MAC")
 	_, admin := p.client("Owner's window")
-	bea := p.invite(admin, "Bea", wire.UserRoleMember)
-	cy := p.invite(admin, "Cy", wire.UserRoleMember)
-	beas, cys := p.machine(bea, "BEAS-MAC"), p.machine(cy, "CYS-MAC")
+	beas, cys := p.host("BEAS-MAC"), p.host("CYS-MAC")
 
 	day := time.Now().UTC().Format(usageDayLayout)
 	for _, h := range []*fakeHost{beas, cys} {
@@ -39,19 +36,16 @@ func TestReportScopes(t *testing.T) {
 		return r
 	}
 
-	// Bea sees Me alone, and is refused the organisation, a group and the policy.
+	// Me and the organisation; a group is no scope.
 	var scopes wire.ReportScopes
-	must(t, json.Unmarshal(call(t, bea.window, "", "reports/scopes", map[string]any{}), &scopes))
-	if len(scopes.Scopes) != 1 || scopes.Scopes[0].Scope.Kind != wire.ReportScopeKindMe || scopes.Admin {
+	must(t, json.Unmarshal(call(t, admin, "", "reports/scopes", map[string]any{}), &scopes))
+	if len(scopes.Scopes) != 2 || scopes.Scopes[0].Scope.Kind != wire.ReportScopeKindMe || scopes.Scopes[1].Scope.Kind != wire.ReportScopeKindOrg {
 		t.Fatalf("%+v", scopes)
-	}
-	if e := callError(t, bea.window, "", "reports/usage", wire.ReportQuery{Range: wire.ReportRangeWeek, Scope: org}); !strings.Contains(e, "Only an admin") {
-		t.Fatal(e)
 	}
 	if e := callError(t, admin, "", "reports/usage", wire.ReportQuery{Range: wire.ReportRangeWeek, Scope: &wire.ReportScope{Kind: "group"}}); !strings.Contains(e, "me, org or project") {
 		t.Fatal(e)
 	}
-	if r := week(bea.window, nil); len(r.Rows) != 1 || r.Rows[0].PersonName != "Bea" {
+	if r := week(admin, &wire.ReportScope{Kind: wire.ReportScopeKindMe}); len(r.Rows) != 2 {
 		t.Fatalf("%+v", r)
 	}
 
@@ -79,16 +73,14 @@ func TestReportScopeMethodsNameNoMachine(t *testing.T) {
 	}
 }
 
-// A project lens (#5277): every person sees it, and it adds up the rows whose folder is in
+// A project lens (#5277): it adds up the rows whose folder is in
 // the project, on every machine.
 func TestReportProjectLens(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	p.host("OWNERS-MAC")
 	_, admin := p.client("Owner's window")
-	bea := p.invite(admin, "Bea", wire.UserRoleMember)
-	cy := p.invite(admin, "Cy", wire.UserRoleMember)
-	beas, cys := p.machine(bea, "BEAS-MAC"), p.machine(cy, "CYS-MAC")
+	beas, cys := p.host("BEAS-MAC"), p.host("CYS-MAC")
 	var made wire.Project
 	must(t, json.Unmarshal(call(t, admin, "", "projects/set", wire.ProjectSet{Name: "Shop"}), &made))
 	day := time.Now().UTC().Format(usageDayLayout)
@@ -107,18 +99,18 @@ func TestReportProjectLens(t *testing.T) {
 	}
 	lens := &wire.ReportScope{Kind: wire.ReportScopeKindProject, Project: &made.ID}
 	var scopes wire.ReportScopes
-	must(t, json.Unmarshal(call(t, bea.window, "", "reports/scopes", map[string]any{}), &scopes))
-	if len(scopes.Scopes) != 2 || scopes.Scopes[1].Name != "Shop" || scopes.Scopes[1].Scope.Kind != wire.ReportScopeKindProject {
+	must(t, json.Unmarshal(call(t, admin, "", "reports/scopes", map[string]any{}), &scopes))
+	if len(scopes.Scopes) != 3 || scopes.Scopes[1].Name != "Shop" || scopes.Scopes[1].Scope.Kind != wire.ReportScopeKindProject {
 		t.Fatalf("%+v", scopes)
 	}
-	// A member sees the project's rows on every machine, not the other folder's.
+	// The project's rows on every machine, not the other folder's.
 	var r wire.UsageReport
-	must(t, json.Unmarshal(call(t, bea.window, "", "reports/usage", wire.ReportQuery{Range: wire.ReportRangeWeek, Scope: lens}), &r))
+	must(t, json.Unmarshal(call(t, admin, "", "reports/usage", wire.ReportQuery{Range: wire.ReportRangeWeek, Scope: lens}), &r))
 	if len(r.Rows) != 2 || r.Rows[0].Folder != "shop" || r.Rows[1].Folder != "shop" || r.Scope.Kind != wire.ReportScopeKindProject {
 		t.Fatalf("%+v", r)
 	}
 	none := "nowhere"
-	if e := callError(t, bea.window, "", "reports/usage", wire.ReportQuery{Range: wire.ReportRangeWeek,
+	if e := callError(t, admin, "", "reports/usage", wire.ReportQuery{Range: wire.ReportRangeWeek,
 		Scope: &wire.ReportScope{Kind: wire.ReportScopeKindProject, Project: &none}}); !strings.Contains(e, "project") {
 		t.Fatal(e)
 	}

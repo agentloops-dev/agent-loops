@@ -43,8 +43,8 @@ func groupSummary(g *records.MachineGroupRecord) wire.MachineGroupSummary {
 	return summary
 }
 
-func (s *Service) canSeeMachineGroup(person string, group *records.MachineGroupRecord) bool {
-	return group.Owner == person || s.isAdmin(person)
+func (s *Service) canSeeMachineGroup(person string, _ *records.MachineGroupRecord) bool {
+	return person != ""
 }
 
 func (s *Service) machineGroupChanged(group records.MachineGroupRecord) { //nolint:gocritic // hugeParam: a closure or goroutine keeps its copy

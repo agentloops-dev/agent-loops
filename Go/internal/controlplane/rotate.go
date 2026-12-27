@@ -104,9 +104,6 @@ func (s *Service) takeUpPreviousKey(ctx context.Context, settings *records.Setti
 
 // rotate is control/rotate.
 func (s *Service) rotate(ctx context.Context, from Caller) error {
-	if !s.isAdmin(s.actorFor(from.Client).User) {
-		return fail(notPermitted, "Only an admin can rotate the control key.")
-	}
 	if s.cfg.KeyKeeper == nil {
 		return fail(notSupported, "This control plane is given its key (AGENTS_CONTROL_KEY or --key-fd), so it cannot keep a new one.")
 	}

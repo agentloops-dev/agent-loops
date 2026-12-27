@@ -2,9 +2,8 @@ import AgentsKitCore
 import Foundation
 import Observation
 
-/// What a client keeps of people (#994): the machines waiting for this person's approval,
-/// who this client belongs to, and the one list of people that every pane reads
-/// (#2055), loaded once per change and not once per open pane.
+/// What a client keeps of its person (#994, #10657): the machines waiting for their approval,
+/// the channel identities waiting to be linked, and who this client belongs to.
 ///
 /// The window's model and the Remote's each own one, and feed it from the control
 /// plane's own connection, which only they read: `connected` when it answers, `heard` for
@@ -12,23 +11,12 @@ import Observation
 @MainActor @Observable
 final class PeopleState {
     private(set) var queue = JoinRequestQueue()
-    /// Channel identities waiting for this person to link them, or for an admin to send on (#1762).
+    /// Channel identities waiting for this person to link them (#1762).
     private(set) var links = ChannelLinkRequestQueue()
     /// Goes up on `control/linksChanged`, so an open Control plane ▸ Channels loads again.
     private(set) var linksRevision = 0
-    /// The people an admin can send a link request on to (#1762); empty for a member.
-    private(set) var linkPeople: [DaemonAPI.PersonRow] = []
     /// Who this client belongs to, as `control/status` said. Nil from an older control plane.
     private(set) var you: DaemonAPI.ControlPerson?
-    /// The people this client may see (#2055): every one for an admin, a member only
-    /// themselves. Nil until the control plane answers.
-    private(set) var list: DaemonAPI.PeopleList?
-    /// When `list` was last read (#5146), for Settings ▸ People's "Last update" line.
-    private(set) var listAt: Date?
-    /// Why `list` could not be loaded, in the control plane's words.
-    private(set) var listProblem: String?
-    /// Goes up on `control/peopleChanged`, for what a pane loads beside the list.
-    private(set) var revision = 0
     /// Requests answered from here and not decided yet: their buttons wait.
     private(set) var answering: Set<String> = []
 
@@ -37,45 +25,33 @@ final class PeopleState {
 
     /// The control plane answered: who this client is, and what waits for them.
     func connected(_ control: DaemonClient) async {
-        let status = try? await control.call(DaemonAPI.Method.controlStatus, returning: DaemonAPI.ControlStatus.self)
-        you = status?.person
+        await loadYou(control)
         // A control plane before people does not know the method: no cards.
         let listed = try? await control.call(DaemonAPI.Method.hostsJoinRequests, DaemonAPI.Empty(),
                                              returning: [DaemonAPI.JoinRequest].self)
         queue.replace(with: listed ?? [])
-        await loadList(control)
         await loadLinks(control)
     }
 
-    /// Loads the people once for every pane. False when the control plane did not answer at
-    /// all, so it is worth asking again.
-    @discardableResult
-    func loadList(_ control: DaemonClient) async -> Bool {
-        do {
-            list = try await control.call(DaemonAPI.Method.peopleList, DaemonAPI.Empty(),
-                                          returning: DaemonAPI.PeopleList.self)
-            listAt = Date()
-            listProblem = nil
-        } catch {
-            listProblem = PeopleWords.refusal(error)
-            return error is JSONRPCError
-        }
-        return true
+    /// Reads who this client belongs to again, with their sign-ins: on connect, and after
+    /// Settings ▸ Sign-in adds or removes one.
+    func loadYou(_ control: DaemonClient) async {
+        let status = try? await control.call(DaemonAPI.Method.controlStatus, returning: DaemonAPI.ControlStatus.self)
+        you = status?.person
     }
 
-    /// The link requests this person decides, and for an admin who to send them on to.
+    /// The link requests this person decides.
     private func loadLinks(_ control: DaemonClient) async {
         // A control plane before links does not know the method: no cards.
         let requests = try? await control.call(DaemonAPI.Method.linksRequests, DaemonAPI.Empty(),
                                                returning: [DaemonAPI.ChannelLinkRequest].self)
         links.replace(with: requests ?? [])
-        linkPeople = you?.isAdmin == true ? list?.people.filter { $0.kind == .person } ?? [] : []
     }
 
     /// The link cards to show now.
     func openLinks(at now: Date = Date()) -> [DaemonAPI.ChannelLinkRequest] { links.open(at: now) }
 
-    /// A notification from the control plane. True when it was one of people's.
+    /// A notification from the control plane. True when it was one of these.
     func heard(_ method: String, _ params: JSONValue?, on control: DaemonClient) async -> Bool {
         switch method {
         case DaemonAPI.Notification.controlJoinRequested:
@@ -94,10 +70,6 @@ final class PeopleState {
             }
         case DaemonAPI.Notification.controlLinksChanged:
             linksRevision += 1
-        case DaemonAPI.Notification.controlPeopleChanged:
-            // A role changed or a person went: who this is, what they may approve, and the list.
-            await connected(control)
-            revision += 1
         default:
             return false
         }
@@ -131,15 +103,14 @@ final class PeopleState {
         }
     }
 
-    /// Approve, Deny or Send on a link card (#1762). `to` is the person an admin sends a
-    /// request that names nobody on to. Nil once answered; else why not, and the card stays.
-    func answerLink(_ request: DaemonAPI.ChannelLinkRequest, approve: Bool, to person: String? = nil,
-                    on control: DaemonClient?) async -> String? {
+    /// Approve or Deny on a link card (#1762). Nil once answered; else why not, and the card
+    /// stays.
+    func answerLink(_ request: DaemonAPI.ChannelLinkRequest, approve: Bool, on control: DaemonClient?) async -> String? {
         guard let control else { return "The control plane cannot be reached, so the link was not answered." }
         guard answering.insert(request.request).inserted else { return nil }
         defer { answering.remove(request.request) }
         do {
-            let decide = DaemonAPI.ChannelLinkDecide(request: request.request, forUser: person)
+            let decide = DaemonAPI.ChannelLinkDecide(request: request.request)
             _ = try await control.call(approve ? DaemonAPI.Method.linksApprove : DaemonAPI.Method.linksDeny, decide)
             links.remove(request.request)
             return nil

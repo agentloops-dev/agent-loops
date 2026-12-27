@@ -132,7 +132,7 @@ func (s *Service) decideUserCall(ctx context.Context, owner string, request *wir
 	}
 	err := store.RetryConflicts(5, errors.New("project call approvals changed during the decision"), func() error {
 		project, err := s.records.ChangeProject(ctx, request.Project, func(project *records.Project) (*records.Project, error) {
-			if project == nil || project.Events == nil || !s.canEditProjectConnectors(project, owner, false) {
+			if project == nil || project.Events == nil || !s.canEditProjectConnectors(project, owner) {
 				return nil, fail(notInProject, "Only the project owner can decide a call approval.")
 			}
 			state := *project.Events

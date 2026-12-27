@@ -196,20 +196,14 @@ func (s *Service) startAudit() {
 }
 
 // auditMethod answers audit/list, audit/export and control/setAuditDays (contracts/
-// control-api.md). A member sees only their own entries; only an admin exports or sets
-// the days.
+// control-api.md).
 func (m *Methods) auditMethod(ctx context.Context, method string, params json.RawMessage, from Caller) (any, error) {
-	actor := m.s.actorFor(from.Client)
-	admin := m.s.isAdmin(actor.User)
 	days := audit.Days(m.records.Settings())
 	switch method {
 	case "control/setAuditDays":
 		request, err := require[wire.AuditDays](params, "AuditDays")
 		if err != nil {
 			return nil, err
-		}
-		if !admin {
-			return nil, fail(notPermitted, "Only an admin can change how long the audit is kept.")
 		}
 		if request.Days < 1 || request.Days > audit.MostDays {
 			return nil, fail(invalidParams, "Keep the audit for 1 to %d days.", audit.MostDays)
@@ -219,10 +213,6 @@ func (m *Methods) auditMethod(ctx context.Context, method string, params json.Ra
 			return nil, err
 		}
 		return request, nil
-	case "audit/export":
-		if !admin {
-			return nil, fail(notPermitted, "Only an admin can export the audit.")
-		}
 	}
 	var request wire.AuditQuery
 	if len(params) > 0 && string(params) != "null" {
@@ -232,9 +222,6 @@ func (m *Methods) auditMethod(ctx context.Context, method string, params json.Ra
 		}
 	}
 	q := audit.NewQuery(request, days, time.Now(), method == "audit/export")
-	if !admin {
-		q.User = actor.User
-	}
 	entries, more, err := m.s.auditLog().List(ctx, &q, m.s.actorFor)
 	if err != nil {
 		return nil, fail(storeUnavailable, "The audit could not be read: %v", err)
@@ -242,5 +229,5 @@ func (m *Methods) auditMethod(ctx context.Context, method string, params json.Ra
 	if method == "audit/export" {
 		return wire.AuditExport{Lines: audit.Lines(entries), Count: int64(len(entries))}, nil
 	}
-	return wire.AuditList{Entries: entries, Days: int64(days), More: more, Admin: admin}, nil
+	return wire.AuditList{Entries: entries, Days: int64(days), More: more}, nil
 }

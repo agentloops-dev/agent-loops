@@ -2393,7 +2393,7 @@
     },
     "ReportQuery": {
       "type": "object",
-      "description": "reports/usage and reports/export (#1811). With no scope, an admin sees every person and a member their own machines; a scope (#1804) is one the caller may see (reports/scopes).",
+      "description": "reports/usage and reports/export (#1811). With no scope, every machine; a scope (#1804) is one of reports/scopes.",
       "properties": {
         "range": {
           "$ref": "#/definitions/ReportRange"
@@ -2585,21 +2585,17 @@
     },
     "ReportScopes": {
       "type": "object",
-      "description": "reports/scopes' answer (#1804): Me, every project (#5277), and the organisation for an admin.",
+      "description": "reports/scopes' answer (#1804): Me, every project (#5277), and the organisation.",
       "properties": {
         "scopes": {
           "type": "array",
           "items": {
             "$ref": "#/definitions/ReportScopeOption"
           }
-        },
-        "admin": {
-          "type": "boolean"
         }
       },
       "required": [
-        "scopes",
-        "admin"
+        "scopes"
       ],
       "additionalProperties": false
     },
@@ -3459,10 +3455,6 @@
             "$ref": "#/definitions/ReportRow"
           }
         },
-        "admin": {
-          "type": "boolean",
-          "description": "Whether the caller sees every person's machines."
-        },
         "scope": {
           "$ref": "#/definitions/ReportScope",
           "description": "The scope the rows are of (#1804)."
@@ -3470,8 +3462,7 @@
       },
       "required": [
         "range",
-        "rows",
-        "admin"
+        "rows"
       ],
       "additionalProperties": false
     },

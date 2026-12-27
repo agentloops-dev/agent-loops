@@ -4,26 +4,23 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// Who may use a provider (#1761): an admin sees every provider and starts machines from it.
+// Who may use a provider (#1761): the one person (#10657) sees every provider and starts
+// machines from it.
 
 // eachPerson is a router that tells each person's sessions their own copy of a notice.
 type eachPerson interface {
 	BroadcastControlEach(method string, params func(person string) any)
 }
 
-// isAdmin says the person is an admin. With no hook (a test), everyone is.
-func (p *Providers) isAdmin(person string) bool {
-	return p.hooks.IsAdmin == nil || p.hooks.IsAdmin(person)
-}
-
-// MayUse says the person may start machines from the provider: they are an admin.
-func (p *Providers) MayUse(person string, _ *ProviderRecord) bool {
-	return p.isAdmin(person)
+// MayUse says the person may start machines from the provider. There is one person
+// (#10657), and they may; once this was "an admin".
+func (p *Providers) MayUse(string, *ProviderRecord) bool {
+	return true
 }
 
 // sees says the person is shown the provider at all.
 func (p *Providers) sees(person string, r *ProviderRecord) bool {
-	return p.isAdmin(person) || p.MayUse(person, r)
+	return p.MayUse(person, r)
 }
 
 // record is the provider of that id as it is kept, or false.
@@ -34,10 +31,8 @@ func (p *Providers) record(id string) (ProviderRecord, bool) {
 	return held.record, ok
 }
 
-// SummariesFor is the providers a person is shown: an admin, every one, with a member's
-// view of only the workspaces of their own machines and those on none.
+// SummariesFor is the providers a person is shown: every one.
 func (p *Providers) SummariesFor(person string) []ProviderSummary {
-	admin := p.isAdmin(person)
 	chosen := p.defaultProvider(person)
 	out := []ProviderSummary{}
 	ss := p.Summaries()
@@ -52,22 +47,6 @@ func (p *Providers) SummariesFor(person string) []ProviderSummary {
 		s.MayUse = &mayUse
 		if string(s.ID) == chosen {
 			s.Default = new(true)
-		}
-		if !admin && p.hooks.OwnerOf != nil {
-			mine := []MachineInfo{}
-			for i := range s.Workspaces {
-				w := &s.Workspaces[i]
-				if maker, failed := p.failedOwner(string(s.ID), w.ID); failed {
-					if maker == person {
-						mine = append(mine, *w)
-					}
-					continue
-				}
-				if w.Host == nil || *w.Host == "" || p.hooks.OwnerOf(string(*w.Host)) == person {
-					mine = append(mine, *w)
-				}
-			}
-			s.Workspaces = mine
 		}
 		for i := range s.Workspaces {
 			p.showPendingJoin(string(s.ID), person, &s.Workspaces[i])
@@ -125,22 +104,8 @@ func (p *Providers) pendingJoinHost(provider, workspace string) string {
 	return ""
 }
 
-// adminMethods change a provider itself: only an admin's (#1761).
-var adminMethods = map[string]bool{
-	MethodProvidersAdd: true, MethodProvidersUpdate: true, MethodProvidersRemove: true,
-	MethodProvidersOAuthStart: true, MethodProvidersOAuthFinish: true,
-	MethodProvidersDiscover: true, MethodProvidersStage: true,
-	MethodProvidersAWSConnectStart: true, MethodProvidersAWSConnectCheck: true, MethodProvidersAWSConnectCancel: true,
-}
-
 // refuse says why the caller may not ask method of a provider, or nil when they may.
 func (p *Providers) refuse(method string, params []byte, caller Caller) error {
-	if adminMethods[method] {
-		if !p.isAdmin(caller.Person) {
-			return fail(CodeNotPermitted, "Only an admin can change a machine provider.")
-		}
-		return nil
-	}
 	var named struct {
 		ID       string `json:"id"`
 		Provider string `json:"provider"`
@@ -170,9 +135,6 @@ func (p *Providers) refuse(method string, params []byte, caller Caller) error {
 	if !p.sees(caller.Person, &r) {
 		return invalid("There is no such provider.")
 	}
-	if !p.MayUse(caller.Person, &r) {
-		return fail(CodeNotPermitted, "%s is for admins only.", r.Name)
-	}
 	return nil
 }
 
@@ -187,6 +149,5 @@ func (p *Providers) tellProviders() {
 	p.router.BroadcastControl(NoticeProvidersChanged, map[string]any{"providers": p.Summaries()})
 }
 
-// Republish tells each person the providers they are shown again: after a role changed,
-// what each is shown may have.
+// Republish tells each person the providers they are shown again.
 func (p *Providers) Republish() { p.tellProviders() }

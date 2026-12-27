@@ -633,9 +633,9 @@ extension AppModel {
     func makeLockRecovery() async { await lock.makeRecoveryKey(on: controlRequests) }
     func dismissLockRecovery() { lock.dismissRecovery() }
 
-    /// Approve, Deny or Send on a channel link's card (#1762): a refusal is the window's alert.
-    func answerLink(_ request: DaemonAPI.ChannelLinkRequest, approve: Bool, to person: String?) async {
-        if let refused = await people.answerLink(request, approve: approve, to: person, on: controlRequests) {
+    /// Approve or Deny on a channel link's card (#1762): a refusal is the window's alert.
+    func answerLink(_ request: DaemonAPI.ChannelLinkRequest, approve: Bool) async {
+        if let refused = await people.answerLink(request, approve: approve, on: controlRequests) {
             problem = refused
         }
     }

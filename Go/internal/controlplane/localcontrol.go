@@ -12,9 +12,6 @@ import (
 
 // localMethod is control/restart.
 func (m *Methods) localMethod(_ context.Context, method string, _ json.RawMessage, from Caller) (any, error) {
-	if !m.s.isAdmin(m.s.actorFor(from.Client).User) {
-		return nil, fail(notPermitted, "Only an admin can do this to the control plane.")
-	}
 	switch method {
 	case "control/restart":
 		if m.s.cfg.Restart == nil {

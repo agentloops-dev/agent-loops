@@ -82,7 +82,7 @@ func (s *Service) ownedGrantProject(ctx context.Context, params json.RawMessage,
 	if err != nil {
 		return nil, err
 	}
-	if !s.canEditProjectConnectors(project, owner, false) {
+	if !s.canEditProjectConnectors(project, owner) {
 		return nil, fail(notInProject, "Only the project owner can read its connector grants.")
 	}
 	return project, nil
@@ -187,7 +187,7 @@ func (s *Service) setProjectActionGrant(ctx context.Context, owner string, reque
 	}
 	err := store.RetryConflicts(5, errors.New("project connector grants changed during approval"), func() error {
 		project, err := s.records.ChangeProject(ctx, request.Project, func(project *records.Project) (*records.Project, error) {
-			if !s.canEditProjectConnectors(project, owner, false) || project.Events == nil {
+			if !s.canEditProjectConnectors(project, owner) || project.Events == nil {
 				return nil, fail(notInProject, "Only the project owner can change its connector grants.")
 			}
 			answer = projectActionGrants(project)

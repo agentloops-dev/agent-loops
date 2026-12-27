@@ -659,11 +659,6 @@ func code() {
 	if settings == nil || settings.URL == nil {
 		fail("this store has no control plane yet: start one with `agents-control serve` first")
 	}
-	// --here: the code is for a host on this machine, so a team's is not made (#7305). A
-	// host already here keeps what it has.
-	if host && has("--here") && r.SeveralPeople() && !runsAgents(r, controlMachineID()) {
-		fail("%s", machine.BothRolesRefused)
-	}
 	key := privateKey(st)
 	public, err := controllink.PublicKey(key)
 	if err != nil || !bytes.Equal(public, settings.ControlKey) {
@@ -704,17 +699,6 @@ func controlMachineID() string {
 		fmt.Fprintf(os.Stderr, "agents-control: AGENTS_CONTROL_MACHINE_ID_FILE: %v; the machine's own id is used\n", err)
 	}
 	return controlplane.MachineID()
-}
-
-// runsAgents says whether a host on that machine has joined.
-func runsAgents(r *records.Records, machineID string) bool {
-	hosts := r.Hosts()
-	for i := range hosts {
-		if h := &hosts[i]; h.MachineID != nil && *h.MachineID == machineID {
-			return true
-		}
-	}
-	return false
 }
 
 // checkStore is the start-up probe on its own (contracts/store.md rule 4): Agents Host's

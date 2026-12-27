@@ -130,6 +130,9 @@ struct ControlRow<Trailing: View>: View {
 struct ControlOverviewPage: View {
     @Environment(AppModel.self) private var model
     let control: ControlSettingsModel
+    @State private var isRotating = false
+    /// Said once the control key was rotated (#997), or why it was not.
+    @State private var rotation: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -197,6 +200,34 @@ struct ControlOverviewPage: View {
                     Button("Show") { model.settingsPaneAsked = .clients }.paperLink()
                 }
             }
+            // Rotate Control Key… (#997): was in Settings ▸ People, which is removed (#10657).
+            SharedSectionLabel("Control key")
+            ControlCard {
+                ControlRow(dot: .none, title: "Control key", detail: rotation ?? PeopleWords.rotateFoot) {
+                    Button("Rotate Control Key…") { isRotating = true }.buttonStyle(.paper)
+                }
+            }
+        }
+        .heldAlert(PeopleWords.rotateTitle, isPresented: $isRotating) {
+            Button("Rotate") { Task { await rotate() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(PeopleWords.rotateMessage)
+        }
+    }
+
+    /// control/rotate (#997). The window's own connection closes a moment later, and it takes
+    /// the new key as it connects again.
+    private func rotate() async {
+        guard let requests = model.controlRequests else {
+            rotation = "The control plane cannot be reached, so the key was not rotated."
+            return
+        }
+        do {
+            _ = try await requests.call(DaemonAPI.Method.controlRotate, DaemonAPI.Empty())
+            rotation = PeopleWords.rotated
+        } catch {
+            rotation = PeopleWords.refusal(error)
         }
     }
 

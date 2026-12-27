@@ -208,7 +208,7 @@ func TestTheSweepRemovesRemovedPeople(t *testing.T) {
 	if o, _ := s.Get(ctx, records.PersonKey("u-refused")); o == nil {
 		t.Fatal("the removed person with a sign-in went, so the sign-in is no longer refused")
 	}
-	// At 90 days it goes too, and the provider's cutoff is there.
+	// At 90 days it goes too.
 	if report, err := sweep(ctx, rs, now.Add(removedSignInsKept), mostPerSweep, nil); err != nil || report.tombstones != 0 {
 		t.Fatalf("%+v %v", report, err)
 	}
@@ -217,9 +217,6 @@ func TestTheSweepRemovesRemovedPeople(t *testing.T) {
 	}
 	if rs.Person("u-refused") != nil {
 		t.Fatal("the tombstone is still held")
-	}
-	if o, _ := s.Get(ctx, joinCutoffKey("google")); o == nil {
-		t.Fatal("no cutoff was kept")
 	}
 	if rs.Person("u-live") == nil {
 		t.Fatal("the live ones went")
@@ -421,8 +418,8 @@ func TestTheSweepRemovesOrphans(t *testing.T) {
 	// A removed person's machine names go (#6759), and those of a person with no record. A
 	// live one's stay, as do the owner's and the admin's with no person, and those of one whose
 	// record this copy has not read yet.
-	here := records.Person{ID: records.NewPersonID(), Name: "Here", Role: "member"}
-	removed := records.Person{ID: records.NewPersonID(), Name: "Removed", Role: "member"}
+	here := records.Person{ID: records.NewPersonID(), Name: "Here"}
+	removed := records.Person{ID: records.NewPersonID(), Name: "Removed"}
 	if err := rs.SavePerson(ctx, here); err != nil {
 		t.Fatal(err)
 	}
@@ -583,20 +580,6 @@ func TestLastHeardAllIsOneList(t *testing.T) {
 	heard := lastHeardAll(t, window)
 	if heard.NotAsked != 0 || !heard.has(offline.member.Host) || heard.has(live.member.Host) {
 		t.Fatalf("%+v", heard.hosts())
-	}
-	sam := p.invite(window, "Sam", wire.UserRoleMember)
-	samBox := p.machine(sam, "MACHINE-SAM")
-	samBox.stop()
-	p.waitFor(func() bool {
-		s, _ := p.s.Router().State(samBox.member.Host)
-		return !s.online()
-	}, "Sam's machine offline")
-	if lastHeardAll(t, window).has(samBox.member.Host) {
-		t.Fatal("another person's machine was listed")
-	}
-	sams := lastHeardAll(t, sam.window)
-	if !sams.has(samBox.member.Host) || sams.has(offline.member.Host) {
-		t.Fatalf("Sam's list: %+v", sams.hosts())
 	}
 }
 

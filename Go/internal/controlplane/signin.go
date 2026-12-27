@@ -2,8 +2,6 @@ package controlplane
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -25,22 +23,22 @@ import (
 // then, on that connection, signs in: an ID token whose nonce it made from this control
 // plane's key id and the hello's nonce (Google, Apple), or a GitHub user token. A person
 // already known pairs at once, except by GitHub, which waits for Approve on another of
-// the person's clients (R3). A person not known joins only by an allowed Google Workspace
-// domain; anyone else is invited first, pairs with the code, and adds the sign-in from
-// that client (signIn/addToMe). No token is kept, written or logged.
+// the person's clients (R3). The control plane has one person (#10657): an account that is
+// not one of their sign-ins pairs nothing. They add a sign-in from a client paired with a code
+// (signIn/addToMe). No token is kept, written or logged.
 
-// signInKey is v1/signin.json: which providers an admin turned on, and what they allow.
+// signInKey is v1/signin.json: which providers the person turned on, and what they allow.
 //
 // store-bounds: kind=key-value; count=1; size=16KiB a record; age=until-deleted; applied=on write
 const signInKey = "v1/signin.json"
 
-// signInMostBytes is the largest signInKey record (#6773): 50 domains and 50 organisations.
+// signInMostBytes is the largest signInKey record (#6773): 50 organisations, and the 50
+// domains an older build allowed.
 const signInMostBytes = 16 << 10
 
 type signInSettings struct {
 	Google struct {
-		On      bool     `json:"on,omitempty"`
-		Domains []string `json:"allowedDomains,omitempty"`
+		On bool `json:"on,omitempty"`
 	} `json:"google"`
 	Apple struct {
 		On bool `json:"on,omitempty"`
@@ -125,8 +123,9 @@ func (si *signIns) on(settings signInSettings, provider string) bool {
 	return available && settings.on(provider)
 }
 
-// providers is signIn/providers: every provider, with what an admin may see.
-func (si *signIns) providers(settings signInSettings, admin bool, challengeValue []byte) wire.SignInProviders {
+// providers is signIn/providers: every provider, and for a paired client GitHub's allowed
+// organisations.
+func (si *signIns) providers(settings signInSettings, paired bool, challengeValue []byte) wire.SignInProviders {
 	out := wire.SignInProviders{Providers: []wire.SignInProvider{}}
 	for _, p := range signin.Providers {
 		available, why := si.cfg.Available(p)
@@ -142,8 +141,7 @@ func (si *signIns) providers(settings signInSettings, admin bool, challengeValue
 	if challengeValue != nil {
 		out.Challenge = new(controllink.B64URL(challengeValue))
 	}
-	if admin {
-		out.Domains = append([]string{}, settings.Google.Domains...)
+	if paired {
 		out.Organisations = append([]string{}, settings.GitHub.Orgs...)
 	}
 	return out
@@ -154,8 +152,7 @@ func (si *signIns) keyID() string { return records.ControlKeyID(si.s.currentKeys
 
 // checked is who a sign-in names, once checked: the provider's account and what is shown.
 type checked struct {
-	provider, account, email, login, name, domain string
-	emailVerified                                 bool
+	provider, account, email, login, name string
 }
 
 // check checks a token for a provider that is on: an ID token against the nonce made from
@@ -172,8 +169,7 @@ func (si *signIns) check(ctx context.Context, settings signInSettings, provider,
 		if err != nil {
 			return nil, signInFailure(err)
 		}
-		return &checked{provider: provider, account: claims.Subject, email: claims.Email, name: claims.Name,
-			domain: strings.ToLower(claims.Domain), emailVerified: claims.EmailVerified}, nil
+		return &checked{provider: provider, account: claims.Subject, email: claims.Email, name: claims.Name}, nil
 	case signin.GitHub:
 		user, err := si.github.User(ctx, token)
 		if err != nil {
@@ -231,63 +227,15 @@ func (si *signIns) personWithSignIn(ctx context.Context, provider, account strin
 	return found, nil
 }
 
-// personIDForSignIn is the person an allowed domain makes: the same at every copy, so two
-// copies that sign in one account at once make one person.
-func personIDForSignIn(provider, account string) string {
-	sum := sha256.Sum256([]byte("agents-person-signin\x00" + provider + "\x00" + account))
-	id := hex.EncodeToString(sum[:16])
-	return id[0:8] + "-" + id[8:12] + "-4" + id[13:16] + "-8" + id[17:20] + "-" + id[20:32]
-}
-
 func (c *checked) signIn() records.SignIn {
 	now := records.Now()
 	return records.SignIn{Provider: c.provider, Account: c.account, Email: c.email, Login: c.login, Added: &now}
 }
 
-// joinByDomain makes a member of a Google Workspace account on an allowed domain (FR-006).
-func (si *signIns) joinByDomain(ctx context.Context, c *checked, settings signInSettings) (string, error) {
-	if c.provider != signin.Google || c.domain == "" || !c.emailVerified || !slices.Contains(settings.Google.Domains, c.domain) {
-		return "", nil
-	}
-	id := personIDForSignIn(c.provider, c.account)
-	name := c.name
-	if name == "" {
-		name, _, _ = strings.Cut(c.email, "@")
-	}
-	err := si.s.records.ChangePeople(ctx, func(all map[string]records.Person) ([]records.Person, error) {
-		if _, there := all[id]; there {
-			return nil, nil
-		}
-		for _, p := range all { //nolint:gocritic // rangeValCopy: a map's values cannot be addressed
-			if p.HasSignIn(c.provider, c.account) {
-				return nil, fail(notPermitted, "That account is already another person's sign-in.")
-			}
-		}
-		return []records.Person{{ID: id, Name: name, Kind: records.KindPerson, Role: records.RoleMember,
-			SignIns: []records.SignIn{c.signIn()}}}, nil
-	})
-	if err != nil {
-		si.s.notePeopleFull(err, wire.AuditActor{User: c.provider + ":" + c.account}, c.email)
-		return "", err
-	}
-	if p := si.s.records.Person(id); p == nil || p.IsRemoved() {
-		return "", fail(notPermitted, "This account's person was removed. Ask an admin for a new invite.")
-	}
-	si.s.peopleChanged(id, false)
-	si.s.log("person " + id + " joined by signing in with Google on an allowed domain")
-	return id, nil
-}
+var orgPattern = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,38})$`)
 
-var (
-	domainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
-	orgPattern    = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,38})$`)
-)
-
-// configure is signIn/configure, for admins (FR-004, FR-006).
+// configure is signIn/configure (FR-004).
 func (si *signIns) configure(ctx context.Context, c wire.SignInConfigure, user string) (wire.SignInProviders, error) {
-	if !si.s.isAdmin(user) {
-		return wire.SignInProviders{}, fail(notPermitted, "Only an admin turns sign-in providers on.")
-	}
 	if !slices.Contains(signin.Providers, c.Provider) {
 		return wire.SignInProviders{}, fail(invalidParams, "There is no sign-in provider called %q.", c.Provider)
 	}
@@ -296,8 +244,8 @@ func (si *signIns) configure(ctx context.Context, c wire.SignInConfigure, user s
 			return wire.SignInProviders{}, fail(notPermitted, "%s", why)
 		}
 	}
-	if c.Domains != nil && c.Provider != signin.Google || c.Organisations != nil && c.Provider != signin.GitHub {
-		return wire.SignInProviders{}, fail(invalidParams, "Domains are Google's, and organisations GitHub's.")
+	if c.Organisations != nil && c.Provider != signin.GitHub {
+		return wire.SignInProviders{}, fail(invalidParams, "Organisations are GitHub's.")
 	}
 	for {
 		settings, etag, err := si.settings(ctx)
@@ -325,24 +273,18 @@ func (si *signIns) configure(ctx context.Context, c wire.SignInConfigure, user s
 			return wire.SignInProviders{}, fail(storeUnavailable, "The sign-in settings could not be kept: %v", err)
 		}
 		si.s.log("sign-in with " + signin.Title(c.Provider) + " was changed by " + user)
-		si.s.peopleChanged("", false)
 		return si.providers(settings, true, nil), nil
 	}
 }
 
 // applySignInConfigure makes the change signIn/configure asks for to the settings: the
-// provider on or off, and Google's domains or GitHub's organisations.
+// provider on or off, and GitHub's organisations.
 func applySignInConfigure(settings *signInSettings, c wire.SignInConfigure) error {
 	var err error
 	switch c.Provider {
 	case signin.Google:
 		if c.On != nil {
 			settings.Google.On = *c.On
-		}
-		if c.Domains != nil {
-			if settings.Google.Domains, err = cleanSignInList(c.Domains, domainPattern, true, "a domain"); err != nil {
-				return err
-			}
 		}
 	case signin.Apple:
 		if c.On != nil {
@@ -361,7 +303,7 @@ func applySignInConfigure(settings *signInSettings, c wire.SignInConfigure) erro
 	return nil
 }
 
-// cleanSignInList is a list of domains or organisations as kept: trimmed, lower case when
+// cleanSignInList is a list of organisations as kept: trimmed, lower case when
 // lower, with no empty or twice-named ones, each matching pattern, and 50 at most.
 func cleanSignInList(in []string, pattern *regexp.Regexp, lower bool, what string) ([]string, error) {
 	out := []string{}
@@ -453,7 +395,6 @@ func (si *signIns) addToMe(ctx context.Context, a wire.SignInAdd, from Caller, u
 	if err != nil {
 		return nil, err
 	}
-	si.s.peopleChanged(user, false)
 	si.s.log("person " + user + " added a sign-in with " + signin.Title(c.provider))
 	in := wire.SignIn{Provider: c.provider, Account: &c.account, Email: optional(c.email), Login: optional(c.login)}
 	return &in, nil
@@ -490,7 +431,6 @@ func (si *signIns) removeFromMe(ctx context.Context, r wire.SignInRemove, user s
 	if !found {
 		return fail(invalidParams, "This person has no such sign-in.")
 	}
-	si.s.peopleChanged(user, false)
 	si.s.log("person " + user + " took off a sign-in with " + signin.Title(r.Provider))
 	return nil
 }
@@ -556,7 +496,6 @@ func (s *Service) AddOwnerSignIn(ctx context.Context, provider, account, login s
 		}
 		break
 	}
-	s.peopleChanged(owner, false)
 	s.log("person " + owner + " signs in with " + signin.Title(provider) + ", as at sign-up")
 	return nil
 }
@@ -761,25 +700,10 @@ func (si *signIns) pair(ctx context.Context, conn *Conn, client string, public, 
 	if err != nil {
 		return nil, err
 	}
-	if person == nil {
-		if err := si.joinsClosed(ctx, c.provider); err != nil {
-			return nil, err
-		}
-		id, err := si.joinByDomain(ctx, c, settings)
-		if err != nil {
-			return nil, err
-		}
-		if id == "" {
-			return nil, fail(notPermitted, "Nobody on this control plane signs in with this %s account. Ask an admin for an invite, pair with its code, and then add this sign-in under Account.",
-				signin.Title(c.provider))
-		}
-		person = si.s.records.Person(id)
-	}
-	if person.IsRemoved() {
-		return nil, fail(notPermitted, "This person was removed from the control plane. Ask an admin for a new invite.")
-	}
-	if person.IsBot() {
-		return nil, fail(notPermitted, "A bot does not sign in.")
+	// The one person only (#10657): another person's record from an older store pairs nothing.
+	if person == nil || person.IsRemoved() || person.IsBot() || si.s.anotherPerson(person.ID) {
+		return nil, fail(notPermitted, "This control plane's person does not sign in with this %s account. Pair with a code from one of your clients, and then add this sign-in under Account.",
+			signin.Title(c.provider))
 	}
 	if c.provider == signin.GitHub {
 		// A GitHub token carries no nonce, so it could have been passed on: another client of
@@ -850,7 +774,7 @@ func (m *Methods) signInMethod(ctx context.Context, method string, params json.R
 		if err != nil {
 			return nil, fail(storeUnavailable, "The sign-in settings could not be read: %v", err)
 		}
-		return si.providers(settings, m.s.isAdmin(user), si.newChallenge(from.Session)), nil
+		return si.providers(settings, true, si.newChallenge(from.Session)), nil
 	case "signIn/configure":
 		c, err := require[wire.SignInConfigure](params, "SignInConfigure")
 		if err != nil {

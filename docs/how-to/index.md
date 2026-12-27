@@ -20,8 +20,6 @@ something particular done.
   make your own ids for a build from source, and check that sign-in works.
 - [Add a machine](add-a-machine.md): make a Linux server, or another Mac, a host of your
   control plane.
-- [Invite someone](invite-someone.md): add another person to your control plane, change
-  their role, approve a machine that asks to join, and remove a person.
 - [Bring work back from a server](bring-work-back-from-a-server.md): bring branches and
   uncommitted changes into a repository on this Mac.
 - [Set up new machines with your scripts](set-up-machines-with-scripts.md): your `root.sh`

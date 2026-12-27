@@ -43,9 +43,8 @@ public enum SettingsReads {
         case Note.controlThisMacHostChanged, Note.controlTunnelChanged: return [.status, .hosts]
         case Note.controlClientChanged: return [.clients]
         case Note.controlProvidersChanged: return [.providers]
-        // The person (admin or not), a move of the control plane.
-        case Note.controlPeopleChanged,
-             Note.controlMoveChanged: return [.status]
+        // A move of the control plane.
+        case Note.controlMoveChanged: return [.status]
         // What the page does not show (#2055): approvals, links, sign-ins, user settings,
         // kept work, projects, lineage and capacity.
         case Note.controlJoinRequested, Note.controlJoinDecided,

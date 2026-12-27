@@ -17,7 +17,7 @@ Host runs on a Mac. One `agents-hosted` process runs them all:
 - **Each account's control plane** is at a name of its own, such as
   `k3v9x0qa7b.cp.agentloops.dev`, with its own records under `accounts/<id>/` in the
   store, and its own control key, sealed in that place by Google Cloud KMS.
-- **The person who signed up** is their control plane's first person and admin. They sign
+- **The person who signed up** is their control plane's first and only person. They sign
   in to it with the same provider from the Mac app and the phone, with no code (#3386).
 - **The browser that signed up** is sent to its control plane with a pairing code in the
   address, and pairs itself. Nobody types a code. Any other browser pairs with **Open in

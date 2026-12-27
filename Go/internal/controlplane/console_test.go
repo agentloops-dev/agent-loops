@@ -15,15 +15,13 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// Console ▸ Machines (#1804, M1): an admin sees every machine with its owner; a member is
-// refused the Console.
-func TestConsoleFleetIsEveryMachineForAnAdmin(t *testing.T) {
+// Console ▸ Machines (#1804, M1): every machine with its owner.
+func TestConsoleFleetIsEveryMachine(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	owner := p.host("OWNERS-MAC")
 	_, admin := p.client("Owner's window")
-	bea := p.invite(admin, "Bea", wire.UserRoleMember)
-	beas := p.machine(bea, "BEAS-MAC")
+	beas := p.host("BEAS-MAC")
 
 	var board wire.FleetBoard
 	must(t, json.Unmarshal(call(t, admin, "", "console/fleet", map[string]any{}), &board))
@@ -37,12 +35,8 @@ func TestConsoleFleetIsEveryMachineForAnAdmin(t *testing.T) {
 			t.Fatalf("%+v", m)
 		}
 	}
-	if owners[wire.MachineRef(owner.member.Host)] != "Local owner" || owners[wire.MachineRef(beas.member.Host)] != "Bea" {
+	if owners[wire.MachineRef(owner.member.Host)] != "Local owner" || owners[wire.MachineRef(beas.member.Host)] != "Local owner" {
 		t.Fatalf("%v", owners)
-	}
-
-	if e := callError(t, bea.window, "", "console/fleet", map[string]any{}); !strings.Contains(e, "admin") {
-		t.Fatal(e)
 	}
 }
 
@@ -190,32 +184,25 @@ func TestKeptControlCapacityNamesItsMachine(t *testing.T) {
 	}
 }
 
-// Every Console method is an admin's and names no machine (as TestEveryClientMethodChecksTheOwner
-// has it for the others), and none is in the other lists.
-func TestConsoleMethodsAreAdminsOnly(t *testing.T) {
+// Every Console method is the Console's alone: none is in the other lists.
+func TestConsoleMethodsAreTheConsolesAlone(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	_, admin := p.client("Owner's window")
-	bea := p.invite(admin, "Bea", wire.UserRoleMember)
 	for method := range consoleMethods {
-		if own[method] || workspaceMethods[method] || hostNamingMethods[method] || !p.s.methods.Handles(method) {
+		if own[method] || workspaceMethods[method] || !p.s.methods.Handles(method) {
 			t.Errorf("%s: a Console method is the Console's alone", method)
-		}
-		if e := callError(t, bea.window, "", method, map[string]any{}); !strings.Contains(e, "Only an admin") {
-			t.Errorf("%s: %s", method, e)
 		}
 	}
 }
 
 // Console ▸ Live Now (#2019, M9): every agent running now on every machine, with its owner, runtime, state and cost so far, the most costly first; no title.
-// console/stopAgent reaches any machine for an admin, and no member.
+// console/stopAgent reaches any machine.
 func TestConsoleLiveIsEveryRunningAgent(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	owner := p.host("OWNERS-MAC")
 	_, admin := p.client("Owner's window")
-	bea := p.invite(admin, "Bea", wire.UserRoleMember)
-	beas := p.machine(bea, "BEAS-MAC")
+	beas := p.host("BEAS-MAC")
 	p.s.copies.take(owner.member.Host, "agents/list", `{"result":[{"id":"A1","runtimeID":"claude","state":"running","title":"secret words","costToDate":{"USD":0.5},"createdAt":800000000},{"id":"A2","state":"finished","costToDate":{"USD":99}}]}`)
 	p.s.copies.take(beas.member.Host, "agents/list", `{"result":[{"id":"B1","runtimeID":"codex","state":"waitingOnUser","costToDate":{"USD":7}},{"id":"B2","runtimeID":"codex","state":"running","eventWait":{"events":["pr.merged"]},"startedByWorkflow":"review"}]}`)
 
@@ -230,7 +217,7 @@ func TestConsoleLiveIsEveryRunningAgent(t *testing.T) {
 		t.Fatalf("%s", raw)
 	}
 	b1, a1, b2 := board.Agents[0], board.Agents[1], board.Agents[2]
-	if b1.OwnerName != "Bea" || b1.State != "waitingOnUser" || b1.Runtime != "codex" || b1.HeardAt == nil {
+	if b1.OwnerName != "Local owner" || b1.State != "waitingOnUser" || b1.Runtime != "codex" || b1.HeardAt == nil {
 		t.Fatalf("%+v", b1)
 	}
 	if a1.OwnerName != "Local owner" || a1.CostToDate["USD"] != 0.5 || a1.Since == nil {
@@ -244,9 +231,6 @@ func TestConsoleLiveIsEveryRunningAgent(t *testing.T) {
 	}
 
 	stop := wire.ConsoleStopAgent{Host: wire.MachineRef(beas.member.Host), Agent: "B1"}
-	if e := callError(t, bea.window, "", "console/stopAgent", stop); !strings.Contains(e, "Only an admin") {
-		t.Fatal(e)
-	}
 	// The fake machine does not know agents/stop: its refusal is what came back, so it got there.
 	if e := callError(t, admin, "", "console/stopAgent", stop); !strings.Contains(e, "agents/stop") {
 		t.Fatal(e)

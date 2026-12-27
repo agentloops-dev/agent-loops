@@ -27,8 +27,10 @@ const projectConnectorsMost = 16
 var projectConnectorName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
 var projectConnectorSecret = regexp.MustCompile(`^[A-Z_][A-Z0-9_]{0,63}$`)
 
-func (s *Service) canEditProjectConnectors(project *records.Project, user string, admin bool) bool {
-	return project != nil && !project.IsRemoved() && user != "" && (admin || project.Owner == user)
+// canEditProjectConnectors says the project is there for the person to change: the one
+// person changes every project (#10657).
+func (s *Service) canEditProjectConnectors(project *records.Project, user string) bool {
+	return project != nil && !project.IsRemoved() && user != ""
 }
 
 func projectConnectorList(project *records.Project) wire.ProjectConnectors {
@@ -167,7 +169,7 @@ func (s *Service) machineProjectConnectors(ctx context.Context, host, projectID 
 		return wire.ProjectConnectors{}, err
 	}
 	owner := s.ownerOf(host)
-	if !s.canEditProjectConnectors(project, owner, false) {
+	if !s.canEditProjectConnectors(project, owner) {
 		return wire.ProjectConnectors{}, fail(notInProject, "The machine cannot read this project's connectors.")
 	}
 	folders, err := s.eventFoldersOnHost(ctx, host)
@@ -216,7 +218,7 @@ func machineConnectors(project *records.Project) []wire.ProjectConnector {
 	return entries
 }
 
-func (m *Methods) setProjectConnector(ctx context.Context, request wire.ProjectConnectorSet, user string, admin bool) (wire.ProjectConnectors, error) {
+func (m *Methods) setProjectConnector(ctx context.Context, request wire.ProjectConnectorSet, user string) (wire.ProjectConnectors, error) {
 	var result wire.ProjectConnectors
 	if !wire.ValidProjectID(request.Project) || !projectConnectorName.MatchString(request.Name) || request.Revision < 0 {
 		return result, fail(invalidParams, "Give a project, connector name and current revision.")
@@ -229,7 +231,7 @@ func (m *Methods) setProjectConnector(ctx context.Context, request wire.ProjectC
 	if err != nil {
 		return result, err
 	}
-	if !m.s.canEditProjectConnectors(current, user, admin) {
+	if !m.s.canEditProjectConnectors(current, user) {
 		return result, fail(notInProject, "The project's connectors are unavailable to this caller.")
 	}
 	var organisation, topic string
@@ -251,7 +253,7 @@ func (m *Methods) setProjectConnector(ctx context.Context, request wire.ProjectC
 	err = store.RetryConflicts(5, errors.New("project changed during connector setup"), func() error {
 		changed = false
 		kept, err := m.records.ChangeProject(ctx, request.Project, func(project *records.Project) (*records.Project, error) {
-			if !m.s.canEditProjectConnectors(project, user, admin) {
+			if !m.s.canEditProjectConnectors(project, user) {
 				return nil, fail(notInProject, "The project's connectors are unavailable to this caller.")
 			}
 			next, err := replaceProjectConnector(project, &request, definition, organisation, topic)

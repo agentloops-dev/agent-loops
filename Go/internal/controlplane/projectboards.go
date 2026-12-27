@@ -135,13 +135,13 @@ func cleanProjectBoards(boards []wire.ProjectBoard) ([]wire.ProjectBoard, error)
 	return out, nil
 }
 
-// setProjectBoards is projects/setBoards: only the owner or an admin.
-func (m *Methods) setProjectBoards(ctx context.Context, request wire.ProjectBoardsSet, user string, admin bool) (wire.Project, error) {
+// setProjectBoards is projects/setBoards.
+func (m *Methods) setProjectBoards(ctx context.Context, request wire.ProjectBoardsSet, user string) (wire.Project, error) {
 	boards, err := cleanProjectBoards(request.Boards)
 	if err != nil {
 		return wire.Project{}, err
 	}
-	return m.updateProject(ctx, request.ID, user, admin, func(next *records.Project) {
+	return m.updateProject(ctx, request.ID, user, func(next *records.Project) {
 		next.Boards = nil
 		if len(boards) > 0 {
 			next.Boards = boards

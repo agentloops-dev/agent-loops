@@ -96,7 +96,6 @@ nav:
       - how-to/sign-in-with-google-apple-or-github.md
       - how-to/set-up-sign-in-for-your-own-build.md
       - how-to/add-a-machine.md
-      - how-to/invite-someone.md
       - how-to/bring-work-back-from-a-server.md
       - how-to/set-up-machines-with-scripts.md
       - how-to/start-machines-from-agents.md

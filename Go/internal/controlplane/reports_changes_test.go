@@ -11,11 +11,10 @@ import (
 )
 
 // changesPlane is a plane with two machines' lineage for reports/changes' tests: the
-// owner's issue #1 with its PR #2, and PR #5 that fixes #4; Bea's issue #6.
+// first machine's issue #1 with its PR #2, and PR #5 that fixes #4; the second's issue #6.
 type changesPlane struct {
 	p     *plane
 	admin *controllink.Session
-	bea   *person
 	beas  *fakeHost
 	now   time.Time
 }
@@ -25,8 +24,7 @@ func newChangesPlane(t *testing.T) changesPlane {
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	owner := p.host("OWNERS-MAC")
 	_, admin := p.client("Owner's window")
-	bea := p.invite(admin, "Bea", wire.UserRoleMember)
-	c := changesPlane{p: p, admin: admin, bea: bea, beas: p.machine(bea, "BEAS-MAC"), now: time.Now()}
+	c := changesPlane{p: p, admin: admin, beas: p.host("BEAS-MAC"), now: time.Now()}
 	c.send(t, owner.member.Host, c.node("issue", "github:issue:o/r#1", 1), c.node("pr", "github:issue:o/r#2", 4, "github:issue:o/r#1"),
 		c.node("pr", "github:issue:o/r#5", 2, "github:issue:o/r#4"))
 	c.send(t, c.beas.member.Host, c.node("issue", "github:issue:o/r#6", 1))
@@ -89,8 +87,8 @@ func TestReportsChangesSendsOnlyWhatChanged(t *testing.T) {
 		t.Fatalf("a read with no change merged the lineage %d times", got-merges)
 	}
 
-	// Bea's machine banks a PR that fixes #1: #1 changes (and Bea's own #6, which its object
-	// holds), and the owner's #4 does not.
+	// The second machine banks a PR that fixes #1: #1 changes (and its own #6, which its object
+	// holds), and the first machine's #4 does not.
 	c.send(t, c.beas.member.Host, c.node("issue", "github:issue:o/r#6", 1), c.node("pr", "github:issue:o/r#7", 3, "github:issue:o/r#1"))
 	moved := c.changes(t, c.admin, wire.ReportChangesQuery{Kind: "issue", Scope: org, Since: all.Cursor})
 	got := changedRefs(moved)
@@ -129,16 +127,10 @@ func TestReportsChangesPagesByRef(t *testing.T) {
 	}
 }
 
-// A member sees their own machine only, and a bad question is refused.
-func TestReportsChangesScopeAndRefusals(t *testing.T) {
+// A bad question is refused.
+func TestReportsChangesRefusals(t *testing.T) {
 	t.Parallel()
 	c := newChangesPlane(t)
-	if got := changedRefs(c.changes(t, c.bea.window, wire.ReportChangesQuery{Kind: "issue"})); len(got) != 1 || got[0] != "github:issue:o/r#6" {
-		t.Fatalf("%v", got)
-	}
-	if e := callError(t, c.bea.window, "", "reports/changes", wire.ReportChangesQuery{Kind: "issue", Scope: changesOrg}); e == "" {
-		t.Fatal("a member read the organisation")
-	}
 	for _, bad := range []wire.ReportChangesQuery{
 		{Kind: "commit"},
 		{Kind: "issue", Limit: new(int64(101))},

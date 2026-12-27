@@ -49,7 +49,7 @@ func TestConfiguredGitLabWorkRequiresAGrantAndScopedList(t *testing.T) {
 	owner := p.s.ownerOf(host)
 	const environmentVariable = "GITLAB_PROJECT_TOKEN"
 	configured, err := p.s.methods.setProjectConnector(t.Context(), wire.ProjectConnectorSet{Project: project, Name: "gitlab-events",
-		Definition: &wire.ProjectConnectorDefinition{Kind: "gitlab", Endpoint: repository, UserSecret: environmentVariable}}, owner, false)
+		Definition: &wire.ProjectConnectorDefinition{Kind: "gitlab", Endpoint: repository, UserSecret: environmentVariable}}, owner)
 	if err != nil || len(configured.Connectors) != 1 || configured.Connectors[0].TopicId == nil {
 		t.Fatalf("register project GitLab: %+v, %v", configured, err)
 	}
@@ -210,10 +210,7 @@ func TestProjectConnectorConfigurationIsRevisionedAndScoped(t *testing.T) {
 		Kind: "email", Endpoint: "imaps://imap.example.com", UserSecret: "MAIL_USER", PasswordSecret: "MAIL_PASSWORD",
 	}}
 	var rpc *RPCError
-	if _, err := p.s.methods.setProjectConnector(t.Context(), save, "foreign", false); !errors.As(err, &rpc) || rpc.Code != notInProject {
-		t.Fatalf("foreign user changed the connector: %v", err)
-	}
-	first, err := p.s.methods.setProjectConnector(t.Context(), save, owner, false)
+	first, err := p.s.methods.setProjectConnector(t.Context(), save, owner)
 	if err != nil || len(first.Connectors) != 1 || first.Connectors[0].Definition.Endpoint != "imaps://imap.example.com:993" {
 		t.Fatalf("first save: %+v, %v", first, err)
 	}
@@ -231,27 +228,23 @@ func TestProjectConnectorConfigurationIsRevisionedAndScoped(t *testing.T) {
 	if _, err := p.s.methods.HostSaid(host, wire.CallProjectsSetConnector.Name, nil); !errors.As(err, &rpc) || rpc.Code != methodNotFound {
 		t.Fatalf("machine channel supports connector writes: %v", err)
 	}
-	if _, err := p.s.methods.setProjectConnector(t.Context(), save, owner, false); !errors.As(err, &rpc) || rpc.Code != changedElsewhere {
+	if _, err := p.s.methods.setProjectConnector(t.Context(), save, owner); !errors.As(err, &rpc) || rpc.Code != changedElsewhere {
 		t.Fatalf("stale revision accepted: %v", err)
 	}
 	save.Revision = first.Connectors[0].Revision
-	unchanged, err := p.s.methods.setProjectConnector(t.Context(), save, owner, false)
+	unchanged, err := p.s.methods.setProjectConnector(t.Context(), save, owner)
 	if err != nil || len(unchanged.Connectors) != 1 || unchanged.Connectors[0].Revision != save.Revision {
 		t.Fatalf("unchanged save: %+v, %v", unchanged, err)
 	}
 	save.Definition.PasswordSecret = "NEXT_PASSWORD"
-	next, err := p.s.methods.setProjectConnector(t.Context(), save, owner, false)
+	next, err := p.s.methods.setProjectConnector(t.Context(), save, owner)
 	if err != nil || len(next.Connectors) != 1 || next.Connectors[0].Revision <= save.Revision {
 		t.Fatalf("revised save: %+v, %v", next, err)
 	}
 	save.Revision, save.Definition = next.Connectors[0].Revision, nil
-	removed, err := p.s.methods.setProjectConnector(t.Context(), save, owner, false)
+	removed, err := p.s.methods.setProjectConnector(t.Context(), save, owner)
 	if err != nil || len(removed.Connectors) != 0 {
 		t.Fatalf("remove: %+v, %v", removed, err)
-	}
-	foreign := &records.Project{ID: "mail", Owner: "elsewhere"}
-	if p.s.canEditProjectConnectors(foreign, owner, false) {
-		t.Fatal("another project's record was visible to the caller")
 	}
 }
 
@@ -277,7 +270,7 @@ func TestProjectEmailPollResumesCommittedCursorOnSecondMachine(t *testing.T) {
 		Project: project, Name: "mailbox", Definition: &wire.ProjectConnectorDefinition{
 			Kind: "email", Endpoint: "imaps://imap.example.com", UserSecret: "MAIL_USER", PasswordSecret: "MAIL_PASSWORD",
 		},
-	}, p.s.ownerOf(first), false)
+	}, p.s.ownerOf(first))
 	if err != nil || len(configured.Connectors) != 1 || configured.Connectors[0].TopicId == nil {
 		t.Fatalf("connector registration: %+v, %v", configured, err)
 	}
@@ -386,13 +379,13 @@ func TestProjectGoogleChatSourceAcceptsOnlyScopedMessageReferences(t *testing.T)
 		Kind: "googlechat", Endpoint: space, UserSecret: "CHAT_KEY",
 		Subscription: new("projects/agents-chat/subscriptions/team-chat"),
 	}}
-	configured, err := p.s.methods.setProjectConnector(t.Context(), request, owner, false)
+	configured, err := p.s.methods.setProjectConnector(t.Context(), request, owner)
 	if err != nil || len(configured.Connectors) != 1 || configured.Connectors[0].TopicId == nil {
 		t.Fatalf("register Google Chat: %+v, %v", configured, err)
 	}
 	request.Name = "other-chat"
 	var refusal *RPCError
-	if _, err := p.s.methods.setProjectConnector(t.Context(), request, owner, false); !errors.As(err, &refusal) || refusal.Code != notPermitted {
+	if _, err := p.s.methods.setProjectConnector(t.Context(), request, owner); !errors.As(err, &refusal) || refusal.Code != notPermitted {
 		t.Fatalf("the dedicated subscription was reused: %v", err)
 	}
 	topic := *configured.Connectors[0].TopicId

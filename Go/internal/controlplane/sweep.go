@@ -20,9 +20,9 @@ import (
 const (
 	codesKeptAfterExpiry = 24 * time.Hour
 	tombstonesKept       = 7 * 24 * time.Hour
-	// A removed person goes once every code they made has run out (FR-029, #3126).
-	removedPeopleKept = inviteLifetime + tombstonesKept
-	// One with a sign-in goes 90 days on, when the provider's cutoff refuses it (#6756).
+	// A person an older build removed (FR-029, #3126) goes 14 days on; one with a sign-in 90
+	// days on (#6756). People are removed no more (#10657).
+	removedPeopleKept  = 7*24*time.Hour + tombstonesKept
 	removedSignInsKept = 90 * 24 * time.Hour
 	leftoversKept      = time.Hour
 	sweepEvery         = time.Hour
@@ -450,12 +450,6 @@ func sweepTombstone(ctx context.Context, s store.Store, key string, now time.Tim
 	}
 	if again == nil || again.ETag != object.ETag {
 		return false, false, nil
-	}
-	// The cutoff before the delete: a sign-in is always refused by one of the two (#6756).
-	if strings.HasPrefix(key, records.PeoplePrefix) {
-		if err := closeJoins(ctx, s, mark.SignIns, records.At(now)); err != nil {
-			return false, false, err
-		}
 	}
 	if err := s.Delete(ctx, key); err != nil {
 		return false, false, err

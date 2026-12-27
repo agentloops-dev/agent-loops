@@ -127,31 +127,23 @@ func TestASignInPairsAKnownPersonWithNoCode(t *testing.T) {
 		}
 	}
 	// Still one person, with three sign-ins (FR-005).
-	var people wire.PeopleList
-	must(t, json.Unmarshal(call(t, owner, "", "people/list", nil), &people))
-	if len(people.People) != 1 || len(people.People[0].SignIns) != 3 {
-		t.Fatalf("%+v", people.People)
-	}
-	// An outside sign-in says its account, to take it off; the local owner's says none.
-	for _, in := range people.People[0].SignIns {
-		if (in.Provider == "local") != (in.Account == nil) {
-			t.Fatalf("%+v", in)
-		}
+	if people := p.s.Records().People(); len(people) != 1 || len(people[0].SignIns) != 3 {
+		t.Fatalf("%+v", people)
 	}
 }
 
 // Every refusal (#995): a bad signature, another app, expired, a nonce from an earlier
-// connection, a provider turned off, an account nobody has, a removed person. Each pairs
-// nothing.
+// connection, a provider turned off, an account nobody has, another person an older store
+// keeps (#10657). Each pairs nothing.
 func TestEveryRefusedSignInPairsNothing(t *testing.T) {
 	t.Parallel()
 	f := newProvidersFake(t)
 	p, m, owner := signInPlane(t, f)
 	addToMe(t, owner, m, signin.Google, func(n string) string { return f.mint(signin.Google, "alex", n, nil) })
-	sam := p.invite(owner, "Sam", wire.UserRoleMember)
-	if _, e := addToMe(t, sam.window, sam.member, signin.Apple, func(n string) string { return f.mint(signin.Apple, "sam", n, nil) }); e != "" {
-		t.Fatal(e)
-	}
+	// Sam, a member an older build invited, signs in with Apple.
+	sam := records.Person{ID: records.NewPersonID(), Name: "Sam", Kind: records.KindPerson,
+		SignIns: []records.SignIn{{Provider: signin.Apple, Account: "sam"}}}
+	must(t, p.s.Records().SavePerson(context.Background(), sam))
 	// A token made on an earlier connection, for this control plane.
 	var earlier string
 	if _, err := p.signInAs(signin.Google, func(n string) string { earlier = f.mint(signin.Google, "alex", n, nil); return "not a token" }, nil); err == nil {
@@ -174,9 +166,9 @@ func TestEveryRefusedSignInPairsNothing(t *testing.T) {
 		"wrong issuer": {signin.Google, func(n string) string {
 			return f.apple.Mint(signintest.Claims{"sub": "alex", "aud": googleApp, "nonce": n})
 		}, "signature"},
-		"nobody has it":    {signin.Google, func(n string) string { return f.mint(signin.Google, "stranger", n, nil) }, "Ask an admin for an invite"},
-		"Apple stranger":   {signin.Apple, func(n string) string { return f.mint(signin.Apple, "stranger", n, nil) }, "Ask an admin for an invite"},
-		"GitHub stranger":  {signin.GitHub, func(string) string { return f.github.Token(99, "stranger") }, "Ask an admin for an invite"},
+		"nobody has it":    {signin.Google, func(n string) string { return f.mint(signin.Google, "stranger", n, nil) }, "does not sign in with this"},
+		"Apple stranger":   {signin.Apple, func(n string) string { return f.mint(signin.Apple, "stranger", n, nil) }, "does not sign in with this"},
+		"GitHub stranger":  {signin.GitHub, func(string) string { return f.github.Token(99, "stranger") }, "does not sign in with this"},
 		"GitHub bad token": {signin.GitHub, func(string) string { return "ghu_nope" }, "did not accept"},
 	}
 	for name, c := range cases {
@@ -185,12 +177,11 @@ func TestEveryRefusedSignInPairsNothing(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	// Removed (FR-029): Sam's sign-in is refused until a new invite.
-	call(t, owner, "", "people/remove", map[string]string{"user": sam.id})
+	// Another person (#10657): Sam's sign-in pairs nothing.
 	before := len(p.s.Records().Clients())
 	if _, err := p.signInAs(signin.Apple, func(n string) string { return f.mint(signin.Apple, "sam", n, nil) }, nil); err == nil ||
-		!strings.Contains(err.Error(), "removed") {
-		t.Errorf("removed: %v", err)
+		!strings.Contains(err.Error(), "does not sign in with this") {
+		t.Errorf("another person: %v", err)
 	}
 	// Turned off: refused.
 	call(t, owner, "", "signIn/configure", wire.SignInConfigure{Provider: signin.Google, On: new(false)})
@@ -261,33 +252,26 @@ func TestASignInSentToAnotherControlPlanePairsNothing(t *testing.T) {
 	}
 }
 
-// FR-010, R3: a GitHub person joins by an invite, adds GitHub, and each later client
-// waits for Approve on one of their clients, which shows the same code. Nobody else
-// decides it. The control plane asks GitHub once and keeps no token.
+// FR-010, R3: the person adds GitHub, and each later client waits for Approve on one of
+// their clients, which shows the same code. The control plane asks GitHub once and keeps
+// no token. A GitHub account another person of an older store has is not added (#10657).
 func TestAGitHubSignInWaitsForThePersonsApprove(t *testing.T) {
 	t.Parallel()
 	f := newProvidersFake(t)
-	p, _, owner := signInPlane(t, f)
-	sam := p.invite(owner, "Sam", wire.UserRoleMember)
-	kim := p.invite(owner, "Kim", wire.UserRoleMember)
+	p, m, owner := signInPlane(t, f)
+	ownerID := personOf(t, p, m)
+	kim := records.Person{ID: records.NewPersonID(), Name: "Kim", Kind: records.KindPerson,
+		SignIns: []records.SignIn{{Provider: signin.GitHub, Account: "9999"}}}
+	must(t, p.s.Records().SavePerson(context.Background(), kim))
+	if _, e := addToMe(t, owner, m, signin.GitHub, func(string) string { return f.github.Token(9999, "kim") }); !strings.Contains(e, "another person's") {
+		t.Fatal(e)
+	}
 	token := f.github.Token(4242, "sam")
-	got, e := addToMe(t, sam.window, sam.member, signin.GitHub, func(string) string { return token })
+	got, e := addToMe(t, owner, m, signin.GitHub, func(string) string { return token })
 	var in wire.SignIn
 	must(t, json.Unmarshal(got, &in))
 	if e != "" || deref(in.Account) != "4242" || deref(in.Login) != "sam" {
 		t.Fatalf("%s %+v", e, in)
-	}
-	// people/list never says an invite code's id, which is part of its secret.
-	var list wire.PeopleList
-	must(t, json.Unmarshal(call(t, sam.window, "", "people/list", nil), &list))
-	for _, in := range list.People[0].SignIns {
-		if in.Provider == "code" && in.Account != nil {
-			t.Fatalf("a code's account is listed: %+v", in)
-		}
-	}
-	// Kim cannot add Sam's GitHub to herself.
-	if _, e := addToMe(t, kim.window, kim.member, signin.GitHub, func(string) string { return token }); !strings.Contains(e, "another person's") {
-		t.Fatal(e)
 	}
 
 	second := f.github.Token(4242, "sam")
@@ -304,7 +288,7 @@ func TestAGitHubSignInWaitsForThePersonsApprove(t *testing.T) {
 		member = m
 		done <- err
 	}()
-	note := waitNote(t, sam.window, "control/signInRequested")
+	note := waitNote(t, owner, "control/signInRequested")
 	var asked wire.SignInRequest
 	must(t, json.Unmarshal(note.Params, &asked))
 	// The new client reads its code on its own connection, maybe after the card came.
@@ -318,24 +302,14 @@ func TestAGitHubSignInWaitsForThePersonsApprove(t *testing.T) {
 	if asked.Code == "" || asked.Code != code || deref(asked.Login) != "sam" || asked.Provider != "github" || asked.Kind != "iPhone" {
 		t.Fatalf("%+v, the client shows %q", asked, code)
 	}
-	for _, s := range []*controllink.Session{kim.window, owner} {
-		if e := callError(t, s, "", "signIn/approve", wire.SignInDecide{Request: asked.Request}); !strings.Contains(e, "no such sign-in") {
-			t.Fatal(e)
-		}
-		var requests []wire.SignInRequest
-		must(t, json.Unmarshal(call(t, s, "", "signIn/requests", nil), &requests))
-		if len(requests) != 0 {
-			t.Fatalf("someone else sees %+v", requests)
-		}
-	}
-	call(t, sam.window, "", "signIn/approve", wire.SignInDecide{Request: asked.Request})
+	call(t, owner, "", "signIn/approve", wire.SignInDecide{Request: asked.Request})
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if got := personOf(t, p, member); got != sam.id {
+	if got := personOf(t, p, member); got != ownerID {
 		t.Fatalf("paired as %s", got)
 	}
-	if e := callError(t, sam.window, "", "signIn/approve", wire.SignInDecide{Request: asked.Request}); !strings.Contains(e, "ended") {
+	if e := callError(t, owner, "", "signIn/approve", wire.SignInDecide{Request: asked.Request}); !strings.Contains(e, "ended") {
 		t.Fatal(e)
 	}
 	// Asked once each (GET /user), and no token anywhere in the store or the log.
@@ -350,9 +324,9 @@ func TestAGitHubSignInWaitsForThePersonsApprove(t *testing.T) {
 func TestABrowserPairsByApprovalWithItsCode(t *testing.T) {
 	t.Parallel()
 	f := newProvidersFake(t)
-	p, _, owner := signInPlane(t, f)
-	sam := p.invite(owner, "Sam", wire.UserRoleMember)
-	if _, e := addToMe(t, sam.window, sam.member, signin.Google, func(n string) string {
+	p, m, owner := signInPlane(t, f)
+	ownerID := personOf(t, p, m)
+	if _, e := addToMe(t, owner, m, signin.Google, func(n string) string {
 		return f.mint(signin.Google, "sam-google", n, signintest.Claims{"email": "sam@example.com"})
 	}); e != "" {
 		t.Fatal(e)
@@ -378,7 +352,7 @@ func TestABrowserPairsByApprovalWithItsCode(t *testing.T) {
 	_, shownNobody, _, stop := ask("nobody@example.com")
 	p.waitFor(func() bool { return shownNobody() != "" }, "the code for an account nobody has")
 	var requests []wire.SignInRequest
-	for _, s := range []*controllink.Session{sam.window, owner} {
+	for _, s := range []*controllink.Session{owner} {
 		must(t, json.Unmarshal(call(t, s, "", "signIn/requests", nil), &requests))
 		if len(requests) != 0 {
 			t.Fatalf("an account nobody has asked %+v", requests)
@@ -388,7 +362,7 @@ func TestABrowserPairsByApprovalWithItsCode(t *testing.T) {
 
 	done, shown, member, cancel := ask("SAM@example.com")
 	defer cancel()
-	note := waitNote(t, sam.window, "control/signInRequested")
+	note := waitNote(t, owner, "control/signInRequested")
 	var asked wire.SignInRequest
 	must(t, json.Unmarshal(note.Params, &asked))
 	p.waitFor(func() bool { return shown() != "" }, "the code in the browser")
@@ -396,18 +370,18 @@ func TestABrowserPairsByApprovalWithItsCode(t *testing.T) {
 		t.Fatalf("the card is %+v", asked)
 	}
 	for _, typed := range []*string{nil, new("WRONG1")} {
-		if e := callError(t, sam.window, "", "signIn/approve", wire.SignInDecide{Request: asked.Request, Code: typed}); !strings.Contains(e, "not the code") {
+		if e := callError(t, owner, "", "signIn/approve", wire.SignInDecide{Request: asked.Request, Code: typed}); !strings.Contains(e, "not the code") {
 			t.Fatalf("approved with %v: %s", typed, e)
 		}
 	}
 	typed := strings.ToLower(shown()[:3]) + " " + shown()[3:]
-	call(t, sam.window, "", "signIn/approve", wire.SignInDecide{Request: asked.Request, Code: &typed})
+	call(t, owner, "", "signIn/approve", wire.SignInDecide{Request: asked.Request, Code: &typed})
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
 	// A browser connects as the page does, not as a window: its record says whose it is.
 	got := p.s.Records().Client((<-member).Client)
-	if got == nil || got.Kind != records.KindBrowser || got.Owner == nil || *got.Owner != sam.id {
+	if got == nil || got.Kind != records.KindBrowser || got.Owner == nil || *got.Owner != ownerID {
 		t.Fatalf("paired as %+v", got)
 	}
 }
@@ -437,49 +411,6 @@ func TestAllowedGitHubOrganisations(t *testing.T) {
 	}
 }
 
-// US2 AS8 (FR-006): a Google Workspace account on an allowed domain joins as a member with
-// no invite. Another domain, a personal account and an email not verified do not.
-func TestAnAllowedGoogleDomainJoinsWithNoInvite(t *testing.T) {
-	t.Parallel()
-	f := newProvidersFake(t)
-	p, _, owner := signInPlane(t, f)
-	call(t, owner, "", "signIn/configure", wire.SignInConfigure{Provider: signin.Google, Domains: []string{"Example.com"}})
-	refused := map[string]signintest.Claims{
-		"other domain": {"hd": "evil.example", "email": "x@evil.example", "email_verified": true},
-		"personal":     {"email": "x@gmail.com", "email_verified": true},
-		"not verified": {"hd": "example.com", "email": "x@example.com", "email_verified": false},
-	}
-	for name, claims := range refused {
-		if _, err := p.signInAs(signin.Google, func(n string) string { return f.mint(signin.Google, "x-"+name, n, claims) }, nil); err == nil ||
-			!strings.Contains(err.Error(), "invite") {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-	member, err := p.signInAs(signin.Google, func(n string) string {
-		return f.mint(signin.Google, "kim", n, signintest.Claims{"hd": "example.com", "email": "kim@example.com", "email_verified": true, "name": "Kim"})
-	}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := controllink.DialClient(context.Background(), member)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	var status wire.ControlStatus
-	must(t, json.Unmarshal(call(t, s, "", "control/status", nil), &status))
-	if status.Person.Name != "Kim" || status.Person.Role != wire.UserRoleMember {
-		t.Fatalf("%+v", status.Person)
-	}
-	// The same account again is the same person.
-	again, err := p.signInAs(signin.Google, func(n string) string {
-		return f.mint(signin.Google, "kim", n, signintest.Claims{"hd": "example.com", "email": "kim@example.com", "email_verified": true})
-	}, nil)
-	if err != nil || personOf(t, p, again) != status.Person.ID {
-		t.Fatal(err)
-	}
-}
-
 // FR-015: a provider that cannot be reached says sign-in is not available, and why;
 // paired clients carry on.
 func TestAProviderThatCannotBeReachedSaysSo(t *testing.T) {
@@ -498,8 +429,7 @@ func TestAProviderThatCannotBeReachedSaysSo(t *testing.T) {
 	call(t, owner, "", "control/status", nil)
 }
 
-// Only admins configure; a member sees the providers but not the domains; a provider this
-// build has no id for cannot be turned on; a challenge is used once; a sign-in can be
+// A provider this build has no id for cannot be turned on; a challenge is used once; a sign-in can be
 // taken off again.
 func TestSignInSettingsAndChallenges(t *testing.T) {
 	t.Parallel()
@@ -514,8 +444,8 @@ func TestSignInSettingsAndChallenges(t *testing.T) {
 		t.Fatal(e)
 	}
 	var shown wire.SignInProviders
-	must(t, json.Unmarshal(call(t, owner, "", "signIn/configure", wire.SignInConfigure{Provider: signin.Google, On: new(true), Domains: []string{"example.com"}}), &shown))
-	if len(shown.Providers) != 3 || shown.Domains[0] != "example.com" {
+	must(t, json.Unmarshal(call(t, owner, "", "signIn/configure", wire.SignInConfigure{Provider: signin.Google, On: new(true)}), &shown))
+	if len(shown.Providers) != 3 {
 		t.Fatalf("%+v", shown)
 	}
 	for _, row := range shown.Providers {
@@ -529,15 +459,6 @@ func TestSignInSettingsAndChallenges(t *testing.T) {
 				t.Fatalf("%+v", row)
 			}
 		}
-	}
-	sam := p.invite(owner, "Sam", wire.UserRoleMember)
-	if e := callError(t, sam.window, "", "signIn/configure", wire.SignInConfigure{Provider: signin.Google, On: new(false)}); !strings.Contains(e, "Only an admin") {
-		t.Fatal(e)
-	}
-	var seen wire.SignInProviders
-	must(t, json.Unmarshal(call(t, sam.window, "", "signIn/providers", nil), &seen))
-	if seen.Domains != nil || seen.Challenge == nil {
-		t.Fatalf("a member sees %+v", seen)
 	}
 	// A challenge is used once.
 	var providers wire.SignInProviders

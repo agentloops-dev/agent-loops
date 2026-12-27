@@ -178,12 +178,7 @@ var own = methodSet(
 	"lock/joinReveal",
 	"lock/reset",
 	"people/forViews",
-	"people/invite",
-	"people/list",
-	"people/remove",
-	"people/removePreview",
 	"people/setForgeLogins",
-	"people/setRole",
 	"pool/claim",
 	"pool/delete",
 	"pool/list",
@@ -295,10 +290,7 @@ var writes = methodSet(
 	"lock/joinDeny",
 	"lock/joinReveal",
 	"lock/reset",
-	"people/invite",
-	"people/remove",
 	"people/setForgeLogins",
-	"people/setRole",
 	"pool/claim",
 	"pool/delete",
 	"pool/set",
@@ -370,8 +362,7 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.artifactsMethod(ctx, method, params, from)
 	case "clients/list", "devices/list":
 		return m.ownClients(from), nil
-	case "people/list", "people/invite", "people/setRole", "people/remove", "people/removePreview",
-		"people/forViews", "people/setForgeLogins":
+	case "people/forViews", "people/setForgeLogins":
 		return m.peopleMethod(ctx, method, params, from)
 	case "forge/projectList":
 		request, err := require[wire.ForgeListAllRequest](params, "ForgeListAllRequest")
@@ -552,13 +543,6 @@ func (m *Methods) beforeDispatch(method string, params json.RawMessage, from Cal
 	}
 	if m.s.cfg.Hosted && overSSH[method] {
 		return nil, true, noSSHHere
-	}
-	// Another user's machine is not there (#994, FR-018); console/stopAgent names anyone's, an
-	// admin's to stop (#2019, M9).
-	if method != "console/stopAgent" {
-		if err := m.refuseOthersHosts(params, from); err != nil {
-			return nil, true, err
-		}
 	}
 	if ownersSSH[method] && m.callerPerson(from) != m.s.localOwner() {
 		return nil, true, notOwnersSSH
@@ -765,7 +749,7 @@ func (m *Methods) ownMachine(params json.RawMessage, from Caller) (string, error
 	if err != nil {
 		return "", err
 	}
-	if m.records.Host(host) == nil || !m.owns(from, host) {
+	if m.records.Host(host) == nil {
 		return "", fail(noSuchHost, "No machine is called %s.", host)
 	}
 	if err := m.refuseControlOnly(host); err != nil {
@@ -877,14 +861,10 @@ func (m *Methods) machinesLastHeardAll(ctx context.Context, from Caller) (any, e
 // offlineOwned is the caller's machines that do not answer, by name, then id. The same
 // machines machines/list shows, and the ones a client used to ask machines/lastHeard for.
 func (m *Methods) offlineOwned(from Caller) []records.MachineRecord {
-	admin := m.s.isAdmin(m.callerPerson(from))
 	var rows []records.MachineRecord
 	machines := m.records.Machines()
 	for k := range machines {
 		h := &machines[k]
-		if !((h.ControlOnly() && admin) || (!h.ControlOnly() && m.owns(from, h.ID))) {
-			continue
-		}
 		if m.hostAnswers(h.ID) {
 			continue
 		}
@@ -986,7 +966,7 @@ func (m *Methods) status(from Caller) wire.ControlStatus {
 			status.UnjoinedTunnels = nil
 		}
 	}
-	needed := requiredNow(m.router.Team())
+	needed := required
 	status.Capabilities, status.Required = capabilities(), &needed
 	status.Maturity = wire.MaturityOf(status.Capabilities)
 	return status
@@ -1014,7 +994,6 @@ func (m *Methods) visibleMachineFacts(ctx context.Context, from Caller, project 
 	var rows []machineFacts
 	groupNames := map[string]string{}
 	person := m.callerPerson(from)
-	admin := m.s.isAdmin(person)
 	var held poolInventory
 	if m.s.pools != nil {
 		var err error
@@ -1031,26 +1010,23 @@ func (m *Methods) visibleMachineFacts(ctx context.Context, from Caller, project 
 	machines := m.records.Machines()
 	for i := range machines {
 		h := &machines[i]
-		// A machine with only the control role is shown to admins only (#6609).
-		if (h.ControlOnly() && admin) || (!h.ControlOnly() && m.owns(from, h.ID)) {
-			// A pool's machine is listed as its pool's (#10625), and in the window of a
-			// project the pool is for, before it has the project's folders.
-			pool := held.of(h)
-			if _, ok := inProject[h.ID]; project != nil && !ok && (pool == nil || !slices.Contains(pool.projects, *project)) {
-				continue
-			}
-			groupID := deref(h.Group)
-			name, cached := groupNames[groupID]
-			if !cached && groupID != "" {
-				name = m.machineGroupLabel(h)
-				groupNames[groupID] = name
-			}
-			facts := m.machineFactsOf(h, name)
-			if pool != nil {
-				facts.pool = &pool.pool
-			}
-			rows = append(rows, facts)
+		// A pool's machine is listed as its pool's (#10625), and in the window of a
+		// project the pool is for, before it has the project's folders.
+		pool := held.of(h)
+		if _, ok := inProject[h.ID]; project != nil && !ok && (pool == nil || !slices.Contains(pool.projects, *project)) {
+			continue
 		}
+		groupID := deref(h.Group)
+		name, cached := groupNames[groupID]
+		if !cached && groupID != "" {
+			name = m.machineGroupLabel(h)
+			groupNames[groupID] = name
+		}
+		facts := m.machineFactsOf(h, name)
+		if pool != nil {
+			facts.pool = &pool.pool
+		}
+		rows = append(rows, facts)
 	}
 	return rows, nil
 }
@@ -1066,7 +1042,7 @@ func (m *Methods) ownHostNamed(from Caller, named string) (string, error) {
 	hosts := m.records.Hosts()
 	for i := range hosts {
 		h := &hosts[i]
-		if !strings.EqualFold(h.Name, strings.TrimSpace(named)) || !m.owns(from, h.ID) {
+		if !strings.EqualFold(h.Name, strings.TrimSpace(named)) {
 			continue
 		}
 		if found != "" {
@@ -1154,9 +1130,7 @@ func (m *Methods) hostRowWithLabels(h *records.MachineRecord, labels, automatic 
 	}
 	row.Maturity = hostMaturity(h)
 	if list := hostCapabilities(h); list != nil {
-		row.Capabilities, row.Missing = list, wire.Missing(list, requiredNow(m.router.Team()).Host)
-	} else if m.router.Team() {
-		row.Missing = []string{wire.CapHostTeam1}
+		row.Capabilities, row.Missing = list, wire.Missing(list, required.Host)
 	}
 	if !h.ControlOnly() {
 		row.UpdateTo = updateTo(h.Version, m.s.cfg.Version)
@@ -1747,9 +1721,6 @@ func (m *Methods) backupsSaid(host, method string, params json.RawMessage) (any,
 // something, and the home host settled.
 func (m *Methods) hello(ctx context.Context, host string, hello wire.MachineHello) error { //nolint:gocritic // hugeParam: a closure or goroutine keeps its copy
 	known := m.records.Host(host)
-	if err := m.s.refuseMovedHello(known, hello.MachineID); err != nil {
-		return err
-	}
 	changed := known == nil
 	if known == nil {
 		record := records.MachineRecord{ID: host, Name: host}

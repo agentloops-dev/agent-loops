@@ -96,7 +96,7 @@ func (s *Service) setUserConnectorGrant(ctx context.Context, owner string, reque
 	}
 	err := store.RetryConflicts(5, errors.New("project user connector grants changed during approval"), func() error {
 		project, err := s.records.ChangeProject(ctx, request.Project, func(project *records.Project) (*records.Project, error) {
-			if !s.canEditProjectConnectors(project, owner, false) || project.Events == nil {
+			if !s.canEditProjectConnectors(project, owner) || project.Events == nil {
 				return nil, fail(notInProject, "Only the project owner can change its user connector grants.")
 			}
 			answer = s.userConnectorGrants(project)

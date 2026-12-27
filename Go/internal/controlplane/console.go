@@ -22,9 +22,6 @@ var consoleMethods = map[string]bool{"console/fleet": true, "console/live": true
 
 // consoleMethod answers the Console's own calls. Each is an admin's.
 func (m *Methods) consoleMethod(ctx context.Context, method string, params json.RawMessage, from Caller) (any, error) {
-	if !m.s.isAdmin(m.callerPerson(from)) {
-		return nil, fail(notPermitted, "Only an admin can open the Console.")
-	}
 	switch method {
 	case "control/capacity":
 		return m.controlCapacity(ctx)

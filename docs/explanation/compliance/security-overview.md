@@ -23,17 +23,12 @@ names its issue.
   privileged helper. A machine provider's start script for Google Compute Engine runs as
   root only to make an `agents` user, and the machine runs as that user.
 
-## People and roles
+## One person
 
-- **People** (T1, #994). Every client belongs to a person, and every machine to one user.
-  A person reaches only their own machines. A call to another person's machine is answered
-  as if there were no such machine. See [People and machines](../people-and-machines.md).
-- **Roles.** An admin or a member. The first person, the **local owner**, is an admin. A
-  control plane always keeps one admin at least.
-- **What an admin sees.** People, their clients by name, and their machines by name and
-  state. Not another person's folders, agents or files.
-- **Removing a person** cuts off their clients and their machines on every copy of the
-  control plane within 5 seconds.
+- **One person** (#994, #10657). A control plane has one person, the **local owner**. Every
+  client and every machine is theirs. There are no roles and no invites. A client or a
+  machine of a second person, which an older build kept, is refused, and an older invite
+  code pairs nobody. See [People and machines](../people-and-machines.md).
 
 ## Sign-in
 
@@ -41,16 +36,16 @@ names its issue.
   outside account is needed, also on a control plane on the internet.
 - **Google and Apple** (T2, #995). The control plane checks the ID token against the
   provider's keys, its issuer, audience and expiry, and a nonce bound to that control
-  plane. Google can be limited to your Workspace domains.
+  plane.
 - **GitHub.** A GitHub App with the device flow and user tokens that expire. The control
-  plane reads the user once, then forgets the token. A GitHub person joins only by invite,
-  and each further client of theirs needs approval on a client that is signed in. GitHub can
-  be limited to your organisations.
+  plane reads the user once, then forgets the token. A GitHub sign-in pairs only the
+  person who added it, and each further client needs approval on a client that is signed
+  in. GitHub can be limited to your organisations.
 - **Your own identity provider** (OIDC) and SCIM are not part of the product (#10656).
 
 ## Keys
 
-- **Pairing.** A code works once, for five minutes. An invite lasts 7 days. A machine that
+- **Pairing.** A code works once, for five minutes. A machine that
   asks to join with no code waits at most 10 minutes for approval.
 - **Each connection proves its key.** A client or machine keeps a P-256 key of its own
   (in the Secure Enclave on an iPhone or iPad that has one). A Mac's machine key is in a
@@ -64,7 +59,7 @@ names its issue.
   paired. The control plane renews it while it is in use. `agents-control serve --key-days`
   sets a shorter lifetime; 90 days is the most. A client whose key expired is forgotten
   within the hour (#6757), and so is a machine that is linked to no workspace (#6758).
-- **Rotation.** An admin can rotate the control plane's own key. Nobody pairs again. The old
+- **Rotation.** The person can rotate the control plane's own key. Nobody pairs again. The old
   key is still accepted for 30 days.
 - **Failed proofs are limited.** After 20 failed proofs in a minute from one address, that
   address is refused for a minute.
@@ -135,11 +130,10 @@ person, the client and the time (T3, #996). The control plane stamps it from the
 was proved, never from what the client says. Starting, stopping and deleting agents,
 answering cards and changing settings are recorded. Reads and prompts are not.
 
-- **Where:** Events ▸ Audit on the Mac, the Remote and the web page, and Console ▸ Audit.
-  A member sees only their own entries. See [Events](../../reference/events.md#audit-who-did-what).
-- **How long:** 90 days by default. An admin sets 1 to 90 days. At most 1,000,000 entries are kept: over that,
+- **Where:** Events ▸ Audit on the Mac and the Remote. The person sees every entry. See [Events](../../reference/events.md#audit-who-did-what).
+- **How long:** 90 days by default. The person sets 1 to 90 days. At most 1,000,000 entries are kept: over that,
   the oldest go first. For a longer copy, use a sink.
-- **Export:** an admin exports the entries as CSV or JSON lines.
+- **Export:** the person exports the entries as CSV or JSON lines.
 - **Tamper-evident:** each entry carries the hash of the one before it, in a chain for
   each copy of the control plane, and a seal for each day holds each chain's head
   (T8, #1001). `agents-control audit verify` says which entry was changed or removed. See

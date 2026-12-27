@@ -134,17 +134,13 @@ func TestFolderArtifactPolicyEnforcesLocks(t *testing.T) {
 	}
 }
 
-func TestArtifactBrowseRequiresProjectAccessAndRestoreChecksHead(t *testing.T) {
+func TestArtifactBrowseAndRestoreChecksHead(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	_, owner := p.client("Owner")
-	guest := p.invite(owner, "Guest", wire.UserRoleMember)
 	var project wire.Project
 	must(t, json.Unmarshal(call(t, owner, "", "projects/set", wire.ProjectSet{Name: "Relay"}), &project))
 	query := wire.ArtifactListAsk{Topic: project.ID, Label: str("team"), Limit: new(int64(1))}
-	if got := callError(t, guest.window, "", "artifacts/list", query); !strings.Contains(got, "access") {
-		t.Fatal(got)
-	}
 	kind := wire.ArtifactKindDocument
 	put := func(topic, id, content string, parents ...string) wire.ArtifactPutResult {
 		t.Helper()
@@ -171,9 +167,6 @@ func TestArtifactBrowseRequiresProjectAccessAndRestoreChecksHead(t *testing.T) {
 		t.Fatalf("%+v", page)
 	}
 	peek := wire.ArtifactGet{Ref: first.Version.Ref, Content: new(true)}
-	if got := callError(t, guest.window, "", "artifacts/get", peek); !strings.Contains(got, "access") {
-		t.Fatal(got)
-	}
 	restore := wire.ArtifactRestore{Ref: first.Artifact.Ref, Version: first.Version.Ref, ExpectedHead: first.Version.Digest}
 	if got := callError(t, owner, "", "artifacts/restore", restore); !strings.Contains(got, "changed") {
 		t.Fatal(got)
@@ -234,17 +227,13 @@ func TestOwnedDocumentCaptureChecksTheMachineFolderAndFlag(t *testing.T) {
 	}
 }
 
-func TestArtifactSearchFindsHeadTextInOneProjectWithAccess(t *testing.T) {
+func TestArtifactSearchFindsHeadTextInOneProject(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	_, owner := p.client("Owner")
-	guest := p.invite(owner, "Guest", wire.UserRoleMember)
 	var project wire.Project
 	must(t, json.Unmarshal(call(t, owner, "", "projects/set", wire.ProjectSet{Name: "Relay"}), &project))
 	ask := wire.ArtifactSearchAsk{Topic: project.ID, Text: "walrus"}
-	if got := callError(t, guest.window, "", "artifacts/search", ask); !strings.Contains(got, "access") {
-		t.Fatal(got)
-	}
 	kind := wire.ArtifactKindDocument
 	put := func(topic, id, content string) {
 		t.Helper()

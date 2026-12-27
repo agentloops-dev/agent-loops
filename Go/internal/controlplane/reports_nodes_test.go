@@ -12,15 +12,13 @@ import (
 )
 
 // reports/nodes (#3118): each kind is listed once per node, a node two machines sent is
-// merged with its cost added, the newest resolved wins, and a member sees only their own
-// machines.
+// merged with its cost added, and the newest resolved wins.
 func TestReportsNodesListsEachKind(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	owner := p.host("OWNERS-MAC")
 	_, admin := p.client("Owner's window")
-	bea := p.invite(admin, "Bea", wire.UserRoleMember)
-	beas := p.machine(bea, "BEAS-MAC")
+	beas := p.host("BEAS-MAC")
 
 	now := time.Now()
 	at := func(ago time.Duration) *wire.Date { d := wire.DateOf(now.Add(-ago)); return &d }
@@ -43,7 +41,7 @@ func TestReportsNodesListsEachKind(t *testing.T) {
 	// Only a PR names this issue.
 	named := node("pr", "github:issue:o/r#5", 2)
 	named.Fixes = []string{"github:issue:o/r#4"}
-	// Bea's machine banked its own turns on the same issue, and resolved it later.
+	// The other machine banked its own turns on the same issue, and resolved it later.
 	beaIssue := node("issue", "github:issue:o/r#1", 2, "s3")
 	beaIssue.Resolved = &wire.LineageResolved{Title: "Fix it", State: str("closed"), Labels: []string{"bug"}}
 
@@ -95,14 +93,6 @@ func TestReportsNodesListsEachKind(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 
-	// Bea sees her own machine's issue only, and not the organisation.
-	mine := list(bea.window, wire.ReportNodesQuery{Kind: "issue"})
-	if len(mine.Nodes) != 1 || mine.Nodes[0].Cost.Own.Cost["USD"] != 2 || mine.Nodes[0].Sessions != 1 {
-		t.Fatalf("%+v", mine)
-	}
-	if e := callError(t, bea.window, "", "reports/nodes", wire.ReportNodesQuery{Kind: "issue", Scope: org}); e == "" {
-		t.Fatal("a member read the organisation")
-	}
 	for _, q := range []wire.ReportNodesQuery{
 		{Kind: "commit"},
 		{Kind: "issue", Limit: new(int64(101))},

@@ -25,9 +25,7 @@ import (
 // (links/check); an identity not linked starts nothing, and its person is asked:
 //
 //   - the person whose sign-in email is the sender's email (for email, the address);
-//   - with no such person, the admins, who send the request on to a person
-//     (links/approve with for). Only the person named approves a link: an admin who could
-//     link an identity to someone else could act as them.
+//   - with no such person, the control plane's one person (#10657), for themselves.
 //
 // Email also needs DKIM: a pass, signed by the address's domain or a parent of it.
 //
@@ -358,13 +356,10 @@ func (l *links) open(r *linkRequestRecord) bool {
 	return r.Result == "" && l.now().Before(r.Expires.Time)
 }
 
-// mayDecide says a person may decide a request: the person named, or an admin when it
-// names nobody.
+// mayDecide says a person may decide a request: the person named, or anyone when it names
+// nobody, as only the one person is let in (#10657).
 func (l *links) mayDecide(r *linkRequestRecord, user string) bool {
-	if r.For != "" {
-		return r.For == user
-	}
-	return l.s.isAdmin(user)
+	return r.For == "" || r.For == user
 }
 
 // row is a request as a client's card shows it.
@@ -377,23 +372,12 @@ func (l *links) row(r *linkRequestRecord) wire.ChannelLinkRequest {
 	return row
 }
 
-// deciders is who decides a request: the person named, or every admin.
+// deciders is who decides a request: the person named, or the one person.
 func (l *links) deciders(r *linkRequestRecord) []string {
 	if r.For != "" {
 		return []string{r.For}
 	}
-	out := []string{}
-	people := l.s.records.People()
-	for i := range people {
-		p := &people[i]
-		if p.IsAdmin() {
-			out = append(out, p.ID)
-		}
-	}
-	if l.s.records.Person(l.s.localOwner()) == nil {
-		out = append(out, l.s.localOwner())
-	}
-	return out
+	return []string{l.s.localOwner()}
 }
 
 // tellRequested shows a request's card to whoever decides it, at this copy.
@@ -426,8 +410,7 @@ func (l *links) requests(ctx context.Context, user string) ([]wire.ChannelLinkRe
 	return out, nil
 }
 
-// decide is links/approve and links/deny. An admin approving a request that names nobody
-// names the person it goes to; the link is made only by that person's approval.
+// decide is links/approve and links/deny. A request that names nobody is the approver's.
 func (l *links) decide(ctx context.Context, request wire.ChannelLinkDecide, user string, approve bool) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -453,25 +436,7 @@ func (l *links) decide(ctx context.Context, request wire.ChannelLinkDecide, user
 		return nil
 	}
 	if r.For == "" {
-		to := deref(request.For)
-		if to == "" {
-			return fail(invalidParams, "Say which person this %s identity is.", r.Channel)
-		}
-		if !l.s.isPerson(to) {
-			return fail(invalidParams, "There is no such person.")
-		}
-		r.For = to
-		if to != user {
-			// Sent on: the person approves it themselves.
-			if err := l.writeRequest(ctx, r, etag); err != nil {
-				return err
-			}
-			l.tellDecided(r, "sent", before)
-			l.tellRequested(r)
-			l.s.announce("linkRequested", r.ID, user)
-			l.s.log("a " + r.Channel + " link request was sent to " + to)
-			return nil
-		}
+		r.For = user
 	}
 	now := records.At(l.now())
 	link := linkRecord{Channel: r.Channel, Identity: r.Identity, Name: r.Name, User: r.For, ApprovedBy: user,
@@ -498,16 +463,15 @@ func (l *links) decide(ctx context.Context, request wire.ChannelLinkDecide, user
 	return nil
 }
 
-// list is links/list: the caller's own links, or an admin's, everyone's.
+// list is links/list: the caller's own links.
 func (l *links) list(ctx context.Context, user string) ([]wire.ChannelLink, error) {
 	every, err := l.every(ctx)
 	if err != nil {
 		return nil, fail(storeUnavailable, "The channel links could not be read: %v", err)
 	}
-	admin := l.s.isAdmin(user)
 	out := []wire.ChannelLink{}
 	for _, r := range every {
-		if (r.User != user && !admin) || !l.s.isPerson(r.User) {
+		if r.User != user || !l.s.isPerson(r.User) {
 			continue
 		}
 		out = append(out, wire.ChannelLink{Channel: r.Channel, Identity: r.Identity, Name: optional(r.Name), User: r.User,
@@ -516,7 +480,7 @@ func (l *links) list(ctx context.Context, user string) ([]wire.ChannelLink, erro
 	return out, nil
 }
 
-// remove is links/remove: a person unlinks their own, an admin anyone's.
+// remove is links/remove: a person unlinks their own.
 func (l *links) remove(ctx context.Context, request wire.ChannelLinkRemove, user string) error {
 	channel := strings.ToLower(strings.TrimSpace(request.Channel))
 	identity := strings.TrimSpace(request.Identity)
@@ -527,7 +491,7 @@ func (l *links) remove(ctx context.Context, request wire.ChannelLinkRemove, user
 	if err != nil {
 		return fail(storeUnavailable, "The channel links could not be read: %v", err)
 	}
-	if r == nil || (r.User != user && !l.s.isAdmin(user)) {
+	if r == nil || r.User != user {
 		return fail(invalidParams, "There is no such link.")
 	}
 	if err := l.s.cfg.Store.Delete(ctx, linkKey(channel, identity)); err != nil {
@@ -536,30 +500,6 @@ func (l *links) remove(ctx context.Context, request wire.ChannelLinkRemove, user
 	l.changed(r.User)
 	l.s.log("a " + channel + " identity was unlinked from " + r.User)
 	return nil
-}
-
-// dropFor removes a removed person's links, and ends the requests that name them.
-func (l *links) dropFor(ctx context.Context, user string) {
-	if every, err := l.every(ctx); err == nil {
-		for _, r := range every {
-			if r.User == user {
-				// A link left names a removed person, who can no longer sign in to use it.
-				_ = l.s.cfg.Store.Delete(ctx, linkKey(r.Channel, r.Identity))
-			}
-		}
-	}
-	if all, err := l.all(ctx); err == nil {
-		for _, r := range all { //nolint:gocritic // rangeValCopy: the loop changes its own copy, not the list
-			if r.For == user && l.open(&r) {
-				if _, etag, err := l.readRequest(ctx, r.ID); err == nil {
-					r.Result, r.By = "denied", ""
-					if err := l.writeRequest(ctx, &r, etag); err != nil {
-						l.s.log("link request " + r.ID + ": could not be denied for a removed person: " + err.Error())
-					}
-				}
-			}
-		}
-	}
 }
 
 // changed tells the person and the admins, here and at every other copy, that links
@@ -589,11 +529,6 @@ func (l *links) heardFromCopy(kind, id string) {
 	switch {
 	case kind == "linkRequested" && l.open(r):
 		l.tellRequested(r)
-		if r.For != "" {
-			// Sent on: the admins' cards go.
-			admins := l.deciders(&linkRequestRecord{})
-			l.tellDecided(r, "sent", admins)
-		}
 	case kind == "linkDecided":
 		everyone := append(l.deciders(&linkRequestRecord{}), r.For)
 		l.tellDecided(r, r.Result, everyone)

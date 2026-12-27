@@ -301,7 +301,7 @@ func (m *Methods) previewStart(ctx context.Context, request wire.AutoMachineRequ
 	hosts := m.records.Hosts()
 	for i := range hosts {
 		h := &hosts[i]
-		if !m.owns(from, h.ID) || slices.Contains(request.ExcludeMachines, wire.MachineRef(h.ID)) {
+		if slices.Contains(request.ExcludeMachines, wire.MachineRef(h.ID)) {
 			continue
 		}
 		am := autoMachine{ID: h.ID, Name: h.Name}

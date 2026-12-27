@@ -322,9 +322,6 @@ func TestMachineGroupLinkMember(t *testing.T) {
 	if memberOf(&group, "1").Machine != nil {
 		t.Fatal("a machine with no workspace link was linked by itself")
 	}
-	if _, err := m.linkMachineGroupMember(ctx, wire.MachineGroupLinkMember{ID: group.ID, Member: "1", Machine: wire.MachineRef(host)}, "stranger"); err == nil {
-		t.Fatal("a stranger linked a member")
-	}
 	linked, err := m.linkMachineGroupMember(ctx, wire.MachineGroupLinkMember{ID: group.ID, Member: "1", Machine: wire.MachineRef(host)}, owner)
 	must(t, err)
 	if deref(memberOf(&linked, "1").Machine) != wire.MachineRef(host) {

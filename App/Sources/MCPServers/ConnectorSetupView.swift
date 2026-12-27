@@ -154,11 +154,11 @@ struct ConnectorSetupView: View {
         }
     }
 
-    /// The project's platform connectors (#10483): for an admin, as the web shows them.
+    /// The project's platform connectors (#10483).
     @ViewBuilder private func platformConnectors(_ setup: DaemonAPI.ConnectorSetup, project: String) -> some View {
         let capabilities = control?.status?.capabilities ?? []
         let shown = PlatformConnectorsShown(
-            isAdmin: control?.status?.person?.isAdmin == true, project: project, repository: setup.repository,
+            project: project, repository: setup.repository,
             forge: setup.forge, hostHas: { model.host(folder.host, has: $0) }, planeHas: { capabilities.contains($0) })
         if shown.any {
             PlatformConnectorsCard(host: folder.host, project: project, repository: setup.repository, shown: shown) {

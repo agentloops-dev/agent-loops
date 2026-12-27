@@ -57,7 +57,6 @@ func (s *Service) makeProviders() *providers.Providers {
 			},
 			Connect: connect,
 			OwnerOf: s.ownerOf,
-			IsAdmin: s.isAdmin,
 			// The project's folders and sessions, for an agent's tools (#3277).
 			ProjectFolders: s.projectFolderPaths,
 			ProjectSessions: func(request wire.ProjectSessionsRequest, caller providers.Caller) (wire.ProjectSessions, error) {

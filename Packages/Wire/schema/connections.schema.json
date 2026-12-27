@@ -179,12 +179,9 @@
     },
     "ChannelLinkDecide": {
       "type": "object",
-      "description": "links/approve, links/deny (#1762). An admin approving a request that names nobody names the person in for, and the request goes to them.",
+      "description": "links/approve, links/deny (#1762). Approving a request that names nobody links the identity to the approver, the control plane's one person (#10657).",
       "properties": {
         "request": {
-          "type": "string"
-        },
-        "for": {
           "type": "string"
         }
       },
@@ -195,7 +192,7 @@
     },
     "ChannelLinkDecided": {
       "type": "object",
-      "description": "control/linkDecided (#1762): a request ended (approved, denied, expired) or went to another person (sent), so every card for it goes.",
+      "description": "control/linkDecided (#1762): a request ended (approved, denied, expired), so every card for it goes.",
       "properties": {
         "request": {
           "type": "string"
@@ -229,7 +226,7 @@
     },
     "ChannelLinkRequest": {
       "type": "object",
-      "description": "links/requests, control/linkRequested (#1762): a channel identity waiting to be linked. for is the person asked; with none, the admins send it on to a person.",
+      "description": "links/requests, control/linkRequested (#1762): a channel identity waiting to be linked. for is the person asked; with none, the one person decides it.",
       "properties": {
         "request": {
           "type": "string"
