@@ -124,12 +124,6 @@ extension AppModel {
         return forgeMachines.filter { narrows.contains($0.id) }
     }
 
-    /// The machines that say their deploys' targets for Work ▸ Deploys (#5270), This Mac first.
-    var deploysMachines: [(id: MachineRef, name: String)] {
-        let keeps = Set((controlPlaneHosts ?? []).filter { $0.has(Capability.deploysTargets1) }.map(\.id))
-        return lineageMachines.filter { keeps.contains($0.id) }
-    }
-
     /// The machines that read docs (#3321), this Mac first.
     var docsMachines: [(id: MachineRef, name: String)] {
         let mine = thisMacHostID

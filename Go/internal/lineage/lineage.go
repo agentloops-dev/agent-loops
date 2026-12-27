@@ -56,13 +56,6 @@ const (
 	KindCIRun = "ci-run"
 	// KindHealth is a health signal (#3585): a Sentry issue, sentry:<org>/<issue id>.
 	KindHealth = "health"
-	// KindDeploy is one try to put a version into an environment (#5241, spec 5239-deploy-model):
-	// github:deploy:<owner>/<repo>#<deployment id>, from the deploy.* events. Its artifact, state,
-	// start and end are details, not links. KindEnvironment is where it went:
-	// github:environment:<owner>/<repo>#<name>. The deploy nodes from before #5241 (an artifact
-	// part-of a target) are no longer read (#6023).
-	KindDeploy      = "deploy"
-	KindEnvironment = "environment"
 
 	RelWorksOn = "works-on"
 	RelOpens   = "opens"
@@ -81,21 +74,10 @@ const (
 	RelLinksTo = "links-to"
 	// RelBuilds is a CI run that builds a PR, or the release of the tag it ran on (#3581).
 	RelBuilds = "builds"
-	// RelSeenIn is a health signal seen in a release or a deploy (#3585).
+	// RelSeenIn is a health signal seen in a release (#3585).
 	RelSeenIn = "seen-in"
-	// RelDeploys is a deploy that puts out a release, or a commit when no v* tag names it (#5241).
-	// The deploy is part-of its environment, and the CI run that ran it builds it.
-	RelDeploys   = "deploys"
+	// RelBuiltFrom is an artifact version built from another (its subject).
 	RelBuiltFrom = "built-from"
-	RelUsedBy    = "used-by"
-	// RelBrings is a deploy that brings a PR (#5241): the PRs between the last deploy that
-	// succeeded in the same environment and this one. Computed for a walk's answer, never stored.
-	RelBrings = "brings"
-	// RelLive and RelNext are an environment's deploys whose versions run there now (at is
-	// since when), and that wait or run to go there next (at is when they began), as GitOps
-	// Promoter's active and proposed (#5246). Computed for a walk's answer, never stored.
-	RelLive = "live"
-	RelNext = "next"
 	// RelReports is an issue filed for a health signal, or commented on for it (#3586).
 	RelReports = "reports"
 

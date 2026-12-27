@@ -71,43 +71,6 @@ func (m *Methods) artifactInProject(method string, params json.RawMessage) error
 	return fail(notInProject, "That artifact is not in this project.")
 }
 
-func (m *Methods) pinDeployArtifacts(ctx context.Context, host string, params json.RawMessage) (any, error) {
-	request, err := require[wire.DeployArtifactPinsAsk](params, "DeployArtifactPinsAsk")
-	if err != nil {
-		return nil, err
-	}
-	if len(request.Refs) > artifacts.MaxDeployRefs {
-		return nil, fail(invalidParams, "Send at most 10 deploy artifact refs.")
-	}
-	pins := wire.DeployArtifactPins{Pins: make(map[string]wire.DeployArtifact)}
-	if m.records.Host(host) == nil {
-		return nil, fail(noSuchHost, "No machine is called %s.", host)
-	}
-	person := m.s.ownerOf(host)
-	if person == "" || m.s.suspended(person) {
-		return pins, nil
-	}
-	for _, raw := range request.Refs {
-		ref, err := artifacts.ParseRef(raw)
-		if err != nil || !ref.Stored() || m.artifactPolicyAccess(ref.Topic, ref.ID, person) != nil {
-			continue
-		}
-		rec, version, err := m.artifacts.Get(ctx, ref)
-		if errors.Is(err, artifacts.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return nil, artifactFailure(err)
-		}
-		if version.Tombstone {
-			continue
-		}
-		pin := artifacts.VersionRef(rec.Topic, version.Digest)
-		pins.Pins[raw] = wire.DeployArtifact{Kind: rec.Kind, System: pin.System, ID: pin.ID, Ref: new(pin.String())}
-	}
-	return pins, nil
-}
-
 func (m *Methods) putArtifact(ctx context.Context, params json.RawMessage, person string) (any, error) {
 	request, err := require[wire.ArtifactPut](params, "ArtifactPut")
 	if err != nil {

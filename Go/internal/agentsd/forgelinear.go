@@ -53,7 +53,6 @@ func (linearForge) Caps() forgeCaps {
 		Plan: true, BlockedBy: true,
 		Reasons: map[string]string{
 			actionAssign:     "the app does not set a Linear issue's assignee yet",
-			actionReleases:   "Linear has no releases: it is a tracker, with no repositories",
 			actionTransition: "only a Jira issue or an Azure Boards work item moves by a transition",
 			actionMerge:      linearNoPRs,
 			actionAutoMerge:  linearNoPRs,

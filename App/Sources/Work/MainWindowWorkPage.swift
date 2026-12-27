@@ -66,8 +66,8 @@ final class MainWindowWorkModel: WorkModelForwarding {
     var workBase: any WorkModel { base }
 }
 
-/// The Work page of the new main window (#10012): the sidebar's sub-entries Issues, Pull requests,
-/// Releases and Deploys (#10013, #10399) pick its list, under the toolbar's project filter, each with
+/// The Work page of the new main window (#10012): the sidebar's sub-entries Issues and Pull requests
+/// (#10013, #10399) pick its list, under the toolbar's project filter, each with
 /// Find in the toolbar. The window gives it an id per filter, so a new filter
 /// starts a new model on the tab that was picked.
 struct MainWindowWorkPage: View {

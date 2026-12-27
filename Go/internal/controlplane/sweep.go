@@ -247,7 +247,7 @@ func (r *round) orphanSteps() []func() error {
 }
 
 // copySteps are the release keys, the reports' periods and the other counted copies (bots'
-// run claims, lineage, the bus log and its leases, build timings and deploys), a folder's
+// run claims, lineage, the bus log and its leases and build timings), a folder's
 // leftovers, and the probes and marks.
 func (r *round) copySteps() []func() error {
 	return []func() error{
@@ -288,8 +288,6 @@ func (r *round) copySteps() []func() error {
 		func() error { return r.bounded("lineage graph", &r.report.usage, r.withRecords(sweepLineageGraph)) },
 		// The copy of the build timings (#5232): a stopped machine's, and a removed machine's.
 		func() error { return r.bounded("build timings", &r.report.usage, r.withRecords(sweepBuildTimings)) },
-		// The copy of the deploys (#5496): a removed machine's.
-		func() error { return r.bounded("deploys", &r.report.usage, r.withRecords(sweepDeploys)) },
 		// A folder's leftovers: a walk of the whole folder, so once an hour.
 		func() error {
 			return r.once("leftovers", func() error {
@@ -377,7 +375,7 @@ func sweepExpiredCode(ctx context.Context, s store.Store, key string, named map[
 	}
 	var stored storedCode
 	if object == nil || json.Unmarshal(object.Data, &stored) != nil || !stored.Expires.Before(expiredBefore) {
-		return false, false, nil
+		return false, false, nil //nolint:nilerr // an unreadable record is skipped; the sweep goes on
 	}
 	spentKey := strings.TrimSuffix(key, ".json") + ".spent"
 	if named[spentKey] {
@@ -431,7 +429,7 @@ func sweepTombstone(ctx context.Context, s store.Store, key string, now time.Tim
 	}
 	var mark tombstoneMark
 	if object == nil || json.Unmarshal(object.Data, &mark) != nil {
-		return false, false, nil
+		return false, false, nil //nolint:nilerr // an unreadable record is skipped; the sweep goes on
 	}
 	before, ok := tombstoneBefore(key, &mark, now)
 	if !ok || mark.Forgotten == nil || !*mark.Forgotten {
@@ -749,7 +747,7 @@ func orgProvidersNamed(ctx context.Context, rs *records.Records) (names map[stri
 			} `json:"suspended"`
 		}
 		if err := json.Unmarshal(object.Data, &r); err != nil {
-			return nil, false, nil
+			return nil, false, nil //nolint:nilerr // an unreadable record is skipped; the sweep goes on
 		}
 		named[r.Provider] = true
 		for _, in := range r.SignIns {
@@ -814,14 +812,14 @@ func dateTombstone(ctx context.Context, s store.Store, key string, object *store
 	if strings.HasPrefix(key, records.ClientsPrefix) {
 		var r records.ClientRecord
 		if json.Unmarshal(object.Data, &r) != nil {
-			return false, nil
+			return false, nil //nolint:nilerr // an unreadable record is skipped; the sweep goes on
 		}
 		r.ForgottenAt, r.Rev = &at, r.Rev+1
 		data, err = records.Encode(r)
 	} else {
 		var r records.MachineRecord
 		if json.Unmarshal(object.Data, &r) != nil {
-			return false, nil
+			return false, nil //nolint:nilerr // an unreadable record is skipped; the sweep goes on
 		}
 		r.ForgottenAt, r.Rev = &at, r.Rev+1
 		data, err = records.Encode(r)

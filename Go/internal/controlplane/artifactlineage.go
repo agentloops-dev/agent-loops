@@ -1,10 +1,8 @@
 package controlplane
 
 import (
-	"cmp"
 	"context"
 	"errors"
-	"slices"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/artifacts"
 	"github.com/agentloops-dev/agent-loops/Go/internal/blobstore"
@@ -13,45 +11,33 @@ import (
 )
 
 // Add the version's direct links to the existing graph before walking it. Artifact
-// relations come from committed manifests and the scoped copies of deploy records.
-func (m *Methods) addArtifactLineage(ctx context.Context, g *mergedLineage, node wire.LineageNode, scope *wire.ReportScope, person string) (wire.LineageNode, error) {
-	if person == "" || (node.Kind != lineage.KindArtifact && node.Kind != lineage.KindDeploy) {
+// relations come from committed manifests.
+func (m *Methods) addArtifactLineage(ctx context.Context, g *mergedLineage, node wire.LineageNode, person string) (wire.LineageNode, error) {
+	if person == "" || node.Kind != lineage.KindArtifact {
 		return node, nil
 	}
-	var links []wire.LineageLink
-	if node.Kind == lineage.KindArtifact {
-		ref, err := artifacts.ParseRef(node.Ref)
-		if err != nil || !ref.Stored() || m.artifactPolicyAccess(ref.Topic, ref.ID, person) != nil {
-			return node, nil
-		}
-		_, version, err := m.artifacts.Get(ctx, ref)
-		if errors.Is(err, artifacts.ErrNotFound) || (err == nil && version.Tombstone) {
-			return node, nil
-		}
-		if err != nil {
-			return node, artifactFailure(err)
-		}
-		ref = artifacts.VersionRef(ref.Topic, version.Digest)
-		node.Ref = ref.String()
-		links, err = m.subjectLinks(ctx, node, ref, &version)
-		if err != nil {
-			return node, artifactFailure(err)
-		}
+	ref, err := artifacts.ParseRef(node.Ref)
+	if err != nil || !ref.Stored() || m.artifactPolicyAccess(ref.Topic, ref.ID, person) != nil {
+		return node, nil //nolint:nilerr // a ref that is not a stored artifact, or not one the person may see, adds no links
 	}
-
-	deploys, _, err := m.s.scopeDeploys(ctx, scope, person, nil)
-	if err != nil {
-		return node, err
+	_, version, err := m.artifacts.Get(ctx, ref)
+	if errors.Is(err, artifacts.ErrNotFound) || (err == nil && version.Tombstone) {
+		return node, nil
 	}
-	deployLinks, err := m.artifactDeployLinks(ctx, node, person, deploys)
 	if err != nil {
 		return node, artifactFailure(err)
 	}
-	for _, link := range slices.Concat(links, deployLinks) {
+	ref = artifacts.VersionRef(ref.Topic, version.Digest)
+	node.Ref = ref.String()
+	links, err := m.subjectLinks(ctx, node, ref, &version)
+	if err != nil {
+		return node, artifactFailure(err)
+	}
+	for _, link := range links {
 		g.links = append(g.links, link)
 		g.hostOf = append(g.hostOf, "")
 	}
-	if len(links)+len(deployLinks) > 0 {
+	if len(links) > 0 {
 		g.sortLinks()
 	}
 	return node, nil
@@ -75,52 +61,6 @@ func (m *Methods) subjectLinks(ctx context.Context, node wire.LineageNode, ref a
 		})
 	}
 	return links, err
-}
-
-func (m *Methods) artifactDeployLinks(ctx context.Context, node wire.LineageNode, person string, deploys []wire.DeployDeliveryFact) ([]wire.LineageLink, error) {
-	slices.SortStableFunc(deploys, func(a, b wire.DeployDeliveryFact) int {
-		return cmp.Compare(b.At, a.At)
-	})
-	var links []wire.LineageLink
-	for i := range deploys {
-		fact := &deploys[i]
-		deploy := wire.LineageNode{Kind: lineage.KindDeploy, Ref: fact.Ref}
-		if node.Kind == lineage.KindDeploy && node != deploy {
-			continue
-		}
-		refs := fact.ArtifactRefs
-		if node.Kind == lineage.KindArtifact {
-			if !slices.Contains(refs, node.Ref) {
-				continue
-			}
-			// The requested version already passed the artifact access check.
-			refs = []string{node.Ref}
-		} else {
-			refs = m.visibleDeployArtifactRefs(refs, person)
-		}
-		for _, raw := range refs {
-			if node.Kind == lineage.KindDeploy {
-				ref, _ := artifacts.ParseRef(raw)
-				_, version, err := m.artifacts.Get(ctx, ref)
-				switch {
-				case errors.Is(err, artifacts.ErrNotFound):
-					continue
-				case err != nil:
-					return nil, err
-				case version.Tombstone:
-					continue
-				}
-			}
-			links = append(links, wire.LineageLink{
-				From: wire.LineageNode{Kind: lineage.KindArtifact, Ref: raw}, To: deploy,
-				Rel: lineage.RelUsedBy, Source: lineage.SourceComputed, At: fact.At,
-			})
-		}
-		if len(links) >= lineage.MostAnswer {
-			break
-		}
-	}
-	return links, nil
 }
 
 func artifactNode(ref artifacts.Ref) wire.LineageNode {

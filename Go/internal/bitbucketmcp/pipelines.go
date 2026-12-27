@@ -3,37 +3,20 @@ package bitbucketmcp
 import (
 	"context"
 	"fmt"
-	"regexp"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 )
 
-// Pipelines of any trigger and their deploys on Bitbucket Cloud (#4217), in the github
-// server's shapes (#3810, #3584):
-//
-//   - run.completed: a Bitbucket Pipelines run that finished, whatever started it (a push, a
-//     tag, a schedule, a person) and whatever its result, from the completed pipelines newest
-//     created first; one event per pipeline and finish time, so a run again is a new one.
-//   - What a pipeline deployed: a step with deployment: is one of the repository's
-//     deployments, so no step has to say it. Each of the pipeline's successful deployments is
-//     one deploy, bitbucket:<workspace/name>/<environment>/<build number>, read only for a
-//     pipeline that is raised.
-//   - No deploy.waiting: Bitbucket has no API to read or answer a deployment that waits (a
-//     manual step, or Premium's deployment permissions).
+// Pipelines of any trigger on Bitbucket Cloud (#4217), in the github server's shape (#3810):
+// run.completed is a Bitbucket Pipelines run that finished, whatever started it (a push, a tag,
+// a schedule, a person) and whatever its result, from the completed pipelines newest created
+// first; one event per pipeline and finish time, so a run again is a new one.
 
-const (
-	// mostDeploys bounds what one pipeline may say it deployed, as the github server's.
-	mostDeploys = 10
-	// longestRun is how long before since a pipeline may have been created and still finish
-	// after it: Bitbucket stops a step at 12 hours.
-	longestRun = 12 * time.Hour
-)
-
-// deployPattern is a deploy's ref, <target>:<id>/<version>, as the github server's.
-var deployPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,19}:[^\s/]+(/[^\s/]+)*/[^\s/]+$`)
+// longestRun is how long before since a pipeline may have been created and still finish after
+// it: Bitbucket stops a step at 12 hours.
+const longestRun = 12 * time.Hour
 
 // runJSON is a Pipelines run as run.completed reads it.
 type runJSON struct {
@@ -94,13 +77,10 @@ type CompletedPipeline struct {
 	Trusted                            bool
 }
 
-func (c *CompletedPipeline) data(deploys []string) map[string]any {
-	if deploys == nil {
-		deploys = []string{}
-	}
+func (c *CompletedPipeline) data() map[string]any {
 	return map[string]any{"run": map[string]any{"id": c.ID, "name": c.Name, "number": c.ID, "event": c.Trigger,
 		"branch": c.Branch, "headSha": c.SHA, "url": c.URL, "conclusion": c.Result, "actor": c.Actor},
-		"completedAt": c.At, "deploys": deploys}
+		"completedAt": c.At}
 }
 
 // CompletedPipelines are the runs that finished at or after since, of pipeline (its name),
@@ -147,69 +127,4 @@ func (b *RealBitbucket) CompletedPipelines(ctx context.Context, repo, pipeline, 
 		out = append(out, c)
 	}
 	return out, listed, nil
-}
-
-// deploymentJSON is one of a repository's deployments: a step with deployment: of a pipeline.
-type deploymentJSON struct {
-	Environment struct {
-		UUID string `json:"uuid"`
-	} `json:"environment"`
-	Release struct {
-		Pipeline struct {
-			UUID string `json:"uuid"`
-		} `json:"pipeline"`
-	} `json:"release"`
-	State struct {
-		Name   string `json:"name"`
-		Status *struct {
-			Name string `json:"name"`
-		} `json:"status"`
-	} `json:"state"`
-}
-
-// environmentJSON is a deployment environment: Test, Staging, Production or one's own.
-type environmentJSON struct {
-	UUID string `json:"uuid"`
-	Name string `json:"name"`
-	Slug string `json:"slug"`
-}
-
-// PipelineDeploys are what a pipeline deployed: its successful deployments among the
-// repository's newest page of them, each as bitbucket:<workspace/name>/<environment>/<build
-// number>, in their order, each once.
-//
-//nolint:gocritic // The Bitbucket interface accepts a value.
-func (b *RealBitbucket) PipelineDeploys(ctx context.Context, repo string, c CompletedPipeline) ([]string, error) {
-	var deployments paged[deploymentJSON]
-	if err := b.get(ctx, query(repoPath(repo)+"/deployments/", 1), true, &deployments); err != nil {
-		return nil, err
-	}
-	var envs []environmentJSON
-	read := false
-	var deploys []string
-	for _, d := range deployments.Values {
-		if d.Release.Pipeline.UUID != c.UUID || d.State.Name != "COMPLETED" || d.State.Status == nil || d.State.Status.Name != "SUCCESSFUL" {
-			continue
-		}
-		if !read {
-			var list paged[environmentJSON]
-			if err := b.get(ctx, query(repoPath(repo)+"/environments/", 1), true, &list); err != nil {
-				return nil, err
-			}
-			envs, read = list.Values, true
-		}
-		i := slices.IndexFunc(envs, func(e environmentJSON) bool { return e.UUID != "" && e.UUID == d.Environment.UUID })
-		if i < 0 {
-			continue
-		}
-		name := envs[i].Slug
-		if name == "" {
-			name = strings.ToLower(envs[i].Name)
-		}
-		ref := fmt.Sprintf("bitbucket:%s/%s/%d", repo, name, c.ID)
-		if deployPattern.MatchString(ref) && !slices.Contains(deploys, ref) && len(deploys) < mostDeploys {
-			deploys = append(deploys, ref)
-		}
-	}
-	return deploys, nil
 }

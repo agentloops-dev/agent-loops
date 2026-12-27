@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/bitbucketmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/connections"
@@ -48,9 +47,6 @@ type forgeBitbucket interface {
 	FailedLog(ctx context.Context, repo string, run int, step string) (string, error)
 	// What lineage asks (lineagebitbucket.go).
 	Node(ctx context.Context, repo string, number int, pr bool) (bitbucketmcp.Node, error)
-	CommitTime(ctx context.Context, repo, ref string) (time.Time, error)
-	Compare(ctx context.Context, repo, base, head string) ([]bitbucketmcp.Commit, error)
-	CommitPR(ctx context.Context, repo, sha string) (int, error)
 	CostComment(ctx context.Context, repo string, number int, id, mark, body string) (string, error)
 	// An issue's priority and its state on hold (#6091).
 	SetPriority(ctx context.Context, repo string, number int, priority string) error
@@ -137,7 +133,6 @@ func (bitbucketForge) Caps() forgeCaps {
 		CommentCount: "detail",
 		Reasons: map[string]string{
 			actionAssign:     "the app does not set a Bitbucket issue's assignee yet, and a pull request has reviewers, not assignees",
-			actionReleases:   "Bitbucket Cloud has no releases, only tags",
 			actionTransition: "only a Jira issue or an Azure Boards work item moves by a transition",
 			actionAutoMerge:  bitbucketNoAutoMerge,
 			actionCancelAuto: bitbucketNoAutoMerge,

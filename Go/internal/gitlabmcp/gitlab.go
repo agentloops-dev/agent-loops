@@ -266,15 +266,6 @@ type GitLab interface {
 	FinishedPipelines(ctx context.Context, project, branch string, run int, since string) (pipelines []Pipeline, listed Listed, err error)
 	// CompletedPipeline is a finished pipeline with who started it and when it finished.
 	CompletedPipeline(ctx context.Context, project string, id int) (*CompletedPipeline, error)
-	// PipelineDeploys are what a finished pipeline deployed, as deploy refs.
-	PipelineDeploys(ctx context.Context, project string, c CompletedPipeline) ([]string, error)
-	// WaitingDeploys are the pipelines whose deployments wait for an approval, of branch when set.
-	WaitingDeploys(ctx context.Context, project, branch string) ([]WaitingDeploy, error)
-	// Deployments are the project's deployments updated at or after since, of environment when
-	// it is set, in the deploy model (#5244).
-	Deployments(ctx context.Context, project, environment, since string) ([]mcpevents.ForgeDeploy, Listed, error)
-	// Approvers is who may answer a waiting pipeline, and whether the connection's owner may.
-	Approvers(ctx context.Context, project string, w WaitingDeploy) (reviewers []string, canApprove bool, err error)
 	// IssueActivity is what happened to the project's issues at or after since, of one kind.
 	IssueActivity(ctx context.Context, project string, kind IssueKind, since string) (items []IssueActivity, listed Listed, err error)
 	// ReviewComments are the comments on merge requests' diffs made at or after since.

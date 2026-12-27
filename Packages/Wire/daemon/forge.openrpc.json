@@ -584,56 +584,6 @@
       }
     },
     {
-      "name": "forge/release",
-      "x-capability": "forge.releases/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/forge.schema.json#/definitions/ForgeReleaseRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/forge.schema.json#/definitions/ForgeReleaseDetail"
-        }
-      }
-    },
-    {
-      "name": "forge/releases",
-      "x-capability": "forge.releases/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/forge.schema.json#/definitions/ForgeReleasesRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/forge.schema.json#/definitions/ForgeReleases"
-        }
-      }
-    },
-    {
       "name": "forge/request-changes",
       "x-capability": "forge-write/1",
       "tags": [

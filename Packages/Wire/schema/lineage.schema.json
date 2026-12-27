@@ -248,77 +248,6 @@
       ],
       "additionalProperties": false
     },
-    "LineageDelivery": {
-      "type": "object",
-      "description": "A repo's delivery figures (#4552, epic #4551), from this machine's totals: the four DORA keys, DORA 2025's rework rate and flow efficiency, and CI time to green and failed rounds (#4554), over the windowDays (28) before at, each with a weekly series. A week is 7 days back from at, not a calendar week. A figure says how many it is made from; one made from none has no value. band is where a value falls among DORA 2024's clusters, a reference from teams of people, not a grade; rework rate, flow efficiency and the CI figures have none.",
-      "properties": {
-        "since": {
-          "$ref": "core.schema.json#/definitions/WireDate"
-        },
-        "at": {
-          "$ref": "core.schema.json#/definitions/WireDate"
-        },
-        "windowDays": {
-          "type": "integer"
-        },
-        "leadTime": {
-          "$ref": "#/definitions/LineageDeliveryFigure",
-          "description": "Lead time for changes, in seconds: from the first work on an issue to the first release tag that carries a merged PR that fixes it; the median, and p90. Counted by the tag's time."
-        },
-        "deploymentFrequency": {
-          "$ref": "#/definitions/LineageDeliveryFigure",
-          "description": "Release tags a week (#3023), 0 for none, as is each week's; count is the tags."
-        },
-        "changeFailureRate": {
-          "$ref": "#/definitions/LineageDeliveryFigure",
-          "description": "Failures over merged PRs, 0 to 1, by merge time. A failure is a merged revert (a PR whose title starts with Revert), or a merged PR that fixes, by any lineage link, a priority:high bug filed within 7 days after a release tag in its repo. count is the merged PRs."
-        },
-        "recoveryTime": {
-          "$ref": "#/definitions/LineageDeliveryFigure",
-          "description": "Failed deployment recovery time, in seconds, the median: a revert's merge less the merge of the PR it reverts, or a fix's merge less its bug's filing. Counted by the recovery's merge."
-        },
-        "reworkRate": {
-          "$ref": "#/definitions/LineageDeliveryFigure",
-          "description": "DORA 2025's rework rate, 0 to 1: the share of merged PRs, of those with their files known, that change a file another PR merged in the 21 days before changed. count is the PRs with their files known."
-        },
-        "flowEfficiency": {
-          "$ref": "#/definitions/LineageDeliveryFigure",
-          "description": "The agents' working time on a closed issue and its PRs over its cycle time, at most 1, the median. Counted by its last merge."
-        },
-        "approvalWait": {
-          "$ref": "#/definitions/LineageDeliveryFigure",
-          "description": "The approval wait (#4553), in seconds: from the review requested from the person on a PR (its opening when no request is known, #5803) to its first answer by a person; the median, and p90. Counted by the answer's time."
-        },
-        "approvalShare": {
-          "$ref": "#/definitions/LineageDeliveryFigure",
-          "description": "The share of merged PRs, 0 to 1, that waited for a person's answer before their merge (#4553), by merge time. count is the merged PRs."
-        },
-        "ciTimeToGreen": {
-          "$ref": "#/definitions/LineageDeliveryFigure",
-          "description": "CI time to green, in seconds (#4554): a merged PR's last push (the first run made on its last head commit) to the last of that commit's runs passing; the median, and p90. Counted by its merge. No band."
-        },
-        "failedRounds": {
-          "$ref": "#/definitions/LineageDeliveryFigure",
-          "description": "Failed CI rounds a merged PR, the mean (#4554): its checks.failed, once per run and attempt, 0 for none. count is the merged PRs. No band."
-        }
-      },
-      "required": [
-        "since",
-        "at",
-        "windowDays",
-        "leadTime",
-        "deploymentFrequency",
-        "changeFailureRate",
-        "recoveryTime",
-        "reworkRate",
-        "flowEfficiency",
-        "approvalWait",
-        "approvalShare",
-        "ciTimeToGreen",
-        "failedRounds"
-      ],
-      "additionalProperties": false
-    },
     "LineageDeliveryFigure": {
       "type": "object",
       "description": "One delivery figure (#4552): value over the window, absent when made from none; p90 for lead time, the approval wait and CI time to green; count is what it is made from; weeks is the 4 weeks, oldest first; band is DORA 2024's.",
@@ -645,9 +574,6 @@
         },
         "limited": {
           "type": "boolean"
-        },
-        "delivery": {
-          "$ref": "#/definitions/LineageDelivery"
         }
       },
       "required": [
@@ -1220,10 +1146,6 @@
         "createdAt": {
           "$ref": "core.schema.json#/definitions/WireDate",
           "description": "When the forge says the issue or PR was made (#4552): a bug's filing, for the change failure rate."
-        },
-        "deploy": {
-          "$ref": "core.schema.json#/definitions/Deploy",
-          "description": "A deploy node's last event (#5243): its target (component, environment and tier), version, times and url, so a Work page's Deployed and Live in rows say them. Only on a deploy node."
         }
       },
       "required": [

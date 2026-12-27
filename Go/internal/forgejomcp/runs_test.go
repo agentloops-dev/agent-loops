@@ -57,7 +57,6 @@ func TestRunCompletedForAnActionsRunOfAnyTrigger(t *testing.T) {
 		d["completedAt"] != mcpevents.Normalized(at(3)) {
 		t.Fatalf("data %v", d)
 	}
-	same(t, d["deploys"], []string{})
 	ids, _ = release.poll()
 	same(t, ids, []string{completedID(1, 3)})
 	ids, _ = tags.poll()

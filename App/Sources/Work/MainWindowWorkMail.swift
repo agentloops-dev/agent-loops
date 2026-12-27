@@ -1,8 +1,8 @@
 import AgentsKitCore
 import SwiftUI
 
-/// Work's Issues, Pull requests and Releases in the Mail layout (#10399): the list column of
-/// `MailListPage` and the item's page beside it. Next and Deploys keep their pages. The read, the
+/// Work's Issues and Pull requests in the Mail layout (#10399): the list column of
+/// `MailListPage` and the item's page beside it. The read, the
 /// states and the item's page are Work's own; only the rows are drawn here.
 struct MainWindowWorkMail: View {
     let work: MainWindowWorkModel

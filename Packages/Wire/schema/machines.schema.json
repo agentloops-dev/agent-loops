@@ -4903,18 +4903,11 @@
         },
         "previous": {
           "type": "string"
-        },
-        "deploys": {
-          "type": "array",
-          "items": {
-            "$ref": "core.schema.json#/definitions/Deploy"
-          }
         }
       },
       "required": [
         "host",
-        "version",
-        "deploys"
+        "version"
       ],
       "additionalProperties": false
     },

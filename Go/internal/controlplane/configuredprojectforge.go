@@ -2,7 +2,6 @@ package controlplane
 
 import (
 	"context"
-	"encoding/json"
 	"net/url"
 	"slices"
 	"strings"
@@ -46,11 +45,7 @@ func validConfiguredForgeGrant(destination *projectForgeDestination, grant *wire
 	if item == "" {
 		return grant.Target.Item == nil
 	}
-	if grant.Operation.Name == wire.CallForgeRelease.Name {
-		tag, ok := strings.CutPrefix(item, "release:")
-		return ok && tag != ""
-	}
-	if grant.Operation.Name == wire.CallForgeReleases.Name || grant.Operation.Name == wire.CallForgeImage.Name {
+	if grant.Operation.Name == wire.CallForgeImage.Name {
 		return false
 	}
 	if grant.Operation.Name == wire.CallForgeIssues.Name || grant.Operation.Name == wire.CallForgePulls.Name {
@@ -60,38 +55,11 @@ func validConfiguredForgeGrant(destination *projectForgeDestination, grant *wire
 	return ok && id != "" && (kind == "issue" || kind == "pr" || target.Provider == "gitlab" && kind == "mr")
 }
 
-func projectForgeReleaseResultInScope(operation string, raw json.RawMessage, provider, repo, ref string) bool {
-	switch operation {
-	case wire.CallForgeReleases.Name:
-		var list wire.ForgeReleases
-		if json.Unmarshal(raw, &list) != nil || list.Releases == nil {
-			return false
-		}
-		for i := range list.Releases {
-			if !wire.ProjectForgeReleaseInScope(&list.Releases[i], provider, repo) {
-				return false
-			}
-		}
-	case wire.CallForgeRelease.Name:
-		var detail wire.ForgeReleaseDetail
-		if json.Unmarshal(raw, &detail) != nil || detail.Release.Node.Ref != ref ||
-			!wire.ProjectForgeReleaseInScope(&detail.Release, provider, repo) {
-			return false
-		}
-		for i := range detail.Pulls {
-			if !wire.ProjectForgeNodeInScope(&detail.Pulls[i].Node, provider, repo) {
-				return false
-			}
-		}
-	}
-	return true
-}
-
 func findConfiguredWorkDestination(project *records.Project, scope *projectForgeScope, operation string) (projectForgeDestination, error) {
 	var provider, repository string
 	switch operation {
 	case wire.CallForgeIssue.Name, wire.CallForgePull.Name, wire.CallForgeComment.Name, wire.CallForgeLabels.Name, wire.CallForgeLabel.Name,
-		wire.CallForgeRelease.Name, wire.CallForgeClose.Name, wire.CallForgeApprove.Name, wire.CallForgeRequestChanges.Name, wire.CallForgeAssign.Name,
+		wire.CallForgeClose.Name, wire.CallForgeApprove.Name, wire.CallForgeRequestChanges.Name, wire.CallForgeAssign.Name,
 		wire.CallForgeDiff.Name, wire.CallForgeLog.Name, wire.CallForgeMerge.Name, wire.CallForgeRerun.Name, wire.CallForgeCancelAutoMerge.Name, wire.CallForgeReady.Name,
 		wire.CallForgePriority.Name, wire.CallForgeHold.Name:
 		ref, err := wire.ParseRef(scope.Node.Ref)
@@ -102,7 +70,7 @@ func findConfiguredWorkDestination(project *records.Project, scope *projectForge
 			return projectForgeDestination{}, nil
 		}
 		provider, repository = ref.Provider, ref.Topic
-	case wire.CallForgeIssues.Name, wire.CallForgePulls.Name, wire.CallForgeReleases.Name, wire.CallForgeImage.Name:
+	case wire.CallForgeIssues.Name, wire.CallForgePulls.Name, wire.CallForgeImage.Name:
 	default:
 		return projectForgeDestination{}, nil
 	}
@@ -137,8 +105,6 @@ func supportsConfiguredWorkSource(provider, operation string) bool {
 		return false
 	}
 	switch operation {
-	case wire.CallForgeReleases.Name, wire.CallForgeRelease.Name:
-		return wire.ConfiguredProjectReleaseForge(provider)
 	case wire.CallForgeImage.Name:
 		return wire.ConfiguredProjectImageForge(provider)
 	case wire.CallForgeIssues.Name:
@@ -230,8 +196,6 @@ func validConfiguredForgeOperation(provider string, operation *wire.ConnectorAct
 	switch operation.Name {
 	case wire.CallForgeIssues.Name, wire.CallForgePulls.Name, wire.CallForgeIssue.Name, wire.CallForgePull.Name, wire.CallForgeLabels.Name:
 		return !operation.Writes
-	case wire.CallForgeRelease.Name, wire.CallForgeReleases.Name:
-		return !operation.Writes && wire.ConfiguredProjectReleaseForge(provider)
 	case wire.CallForgeDiff.Name, wire.CallForgeLog.Name:
 		return !operation.Writes && wire.ConfiguredProjectForgeReadsPullDetails(provider, operation.Name)
 	case wire.CallForgeComment.Name, wire.CallForgeLabel.Name, wire.CallForgeClose.Name:

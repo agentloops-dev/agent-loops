@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/mod/semver"
+
 	"github.com/agentloops-dev/agent-loops/Go/internal/bitbucketmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/gitlabmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/gitremote"
@@ -190,14 +192,10 @@ func (r forgeRepo) asks() bool {
 
 // forgeAsks is what lineage asks a forge by the person's connection to it (forgeKind.connection),
 // each in the shape of the gh and glab default it takes the place of: a node's title and state
-// (lineageresolve.go), a release's commit time, commits and pull requests (lineagerelease.go), and the cost comment on a merged
-// pull request (lineagecomment.go). The folder each is given is not used: the connection is
+// (lineageresolve.go), and the cost comment on a merged pull request (lineagecomment.go). The folder each is given is not used: the connection is
 // the person's in every folder.
 type forgeAsks struct {
 	resolve     resolveLookup
-	commitTime  func(ctx context.Context, folder string, repo forgeRepo, ref string) (time.Time, error)
-	compare     func(ctx context.Context, folder string, repo forgeRepo, base, head string) ([]compareCommit, error)
-	commitPR    func(ctx context.Context, folder string, repo forgeRepo, sha string) (int, error)
 	costComment func(ctx context.Context, r prCommentRecord, body string) (string, error)
 }
 
@@ -206,14 +204,11 @@ type forgeAsks struct {
 func (d *Daemon) connectionAsks(forge string) (forgeAsks, bool) {
 	switch forge {
 	case "forgejo":
-		return forgeAsks{d.forgejoResolveNode, d.forgejoCommitTime, d.forgejoCompareCommits, d.forgejoCommitPR,
-			d.forgejoCostComment}, true
+		return forgeAsks{d.forgejoResolveNode, d.forgejoCostComment}, true
 	case "bitbucket":
-		return forgeAsks{d.bitbucketResolveNode, d.bitbucketCommitTime, d.bitbucketCompareCommits, d.bitbucketCommitPR,
-			d.bitbucketCostComment}, true
+		return forgeAsks{d.bitbucketResolveNode, d.bitbucketCostComment}, true
 	case "azuredevops":
-		return forgeAsks{d.azureDevOpsResolveNode, d.azureDevOpsCommitTime, d.azureDevOpsCompareCommits,
-			d.azureDevOpsCommitPR, d.azureDevOpsCostComment}, true
+		return forgeAsks{d.azureDevOpsResolveNode, d.azureDevOpsCostComment}, true
 	}
 	return forgeAsks{}, false
 }
@@ -457,6 +452,16 @@ var (
 	keyInText = regexp.MustCompile(`(?i)\b[A-Z][A-Z0-9]{0,9}-[0-9]{1,9}\b`)
 )
 
+// isReleaseTag accepts only full release tags of the form vX.Y.Z.
+func isReleaseTag(tag string) bool {
+	return semver.IsValid(tag) && semver.Canonical(tag) == tag && semver.Prerelease(tag) == ""
+}
+
+// release is the release node of tag in r: a release session's cost goes on it (#4524).
+func (r forgeRepo) release(tag string) wire.LineageNode {
+	return r.node(lineage.KindRelease, "release", tag)
+}
+
 // labelNode is the issue, PR or release a label names, in the folder's repo: #n, P#n, a
 // version tag such as v1.2.0 (its release, so a release session's cost goes on it, #4524), or
 // a key such as ENG-4: on Jira when the folder's .agents/folder.json names its project in
@@ -661,8 +666,7 @@ func (d *Daemon) link(from, to wire.LineageNode, rel, source string) {
 	d.linkAt(from, to, rel, source, nowFunc())
 }
 
-// linkAt is link, at a time other than now: a release's links are backfilled to the tag's
-// commit time (#3023), so a tag found hours or days late still lands where it happened.
+// linkAt is link, at a time other than now: when the event happened, not when the host heard it.
 func (d *Daemon) linkAt(from, to wire.LineageNode, rel, source string, at time.Time) {
 	if _, err := d.lineage().Link(wire.LineageLinkRequest{From: from, To: to, Rel: rel, Source: source}, at); err != nil {
 		log.Printf("lineage: %s %s %s: %v", from.Ref, rel, to.Ref, err)
@@ -784,9 +788,7 @@ func eventPRURL(e *wire.Event) string {
 }
 
 // lineageEvent makes the links a raised event says: pr.opened, pr.merged and pr.closed,
-// the CI runs of checks.* and run.completed (lineageci.go), the deploys of deploy.*
-// (lineagedeploy.go), the health signals of
-// health.* (lineagehealth.go), and the approval wait of pr.labelled, pr.reviewed and
+// the CI runs of checks.* (lineageci.go), and the approval wait of pr.labelled, pr.reviewed and
 // pr.commented (lineageapproval.go).
 func (d *Daemon) lineageEvent(e wire.Event) { //nolint:gocritic // hugeParam: the body takes the address of its own copy
 	switch e.Name {
@@ -797,16 +799,6 @@ func (d *Daemon) lineageEvent(e wire.Event) { //nolint:gocritic // hugeParam: th
 		d.lineageCIEvent(e)
 		// A run finished: the build timings read it soon (#5177).
 		d.kickCITimings()
-	case "deploy.waiting", "deploy.started", "deploy.succeeded", "deploy.failed":
-		// deploy.waiting makes a node only when it carries its deploy (#5246).
-		d.lineageDeployEvent(&e)
-		return
-	case "health.issue_new", "health.issue_regressed":
-		d.lineageHealthEvent(e)
-		return
-	case "health.incident_started":
-		d.lineageIncidentEvent(e)
-		return
 	case "review.requested", "pr.reviewed", "pr.commented":
 		d.lineageApprovalEvent(&e)
 		return

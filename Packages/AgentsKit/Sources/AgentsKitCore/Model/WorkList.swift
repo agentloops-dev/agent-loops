@@ -2,18 +2,16 @@ import Foundation
 
 /// Work (#3119, spec 3100): every issue and pull request across the person's folders and forges,
 /// from `forge/issues` and `forge/pulls` on each machine, one row per ref, with what lineage knows
-/// about it (`reports/nodes`: cost, sessions, lead time) on top. Releases come from
-/// `reports/nodes` alone in v1. The web page's `model/work.ts` is the same.
+/// about it (`reports/nodes`: cost, sessions, lead time) on top.
 public enum WorkList {
     /// Work's lists, in the order of its tabs, by the lineage kind each holds.
     public enum Kind: String, CaseIterable, Identifiable, Sendable, Hashable, Codable {
-        /// Deploys (#5270) is every component in every environment (`WorkDeploys`), Mac + web; its
-        /// raw value is lineage's deploy kind, but a deploy node opens no Work page.
-        /// Timeline (#10003), Goals, Lanes and Next (Autopilot's page, #10647) were removed.
-        case issue, pr, release, deploy
+        /// Timeline (#10003), Goals, Lanes, Next (Autopilot's page, #10647), Releases and Deploys (#10661)
+        /// were removed.
+        case issue, pr
 
-        /// The kind a word names. "timeline", "goals", "lanes" and "next", Work's words before they were
-        /// removed (#10003, #10647), name Issues, so a saved place, a window or a link from an older build opens a page
+        /// The kind a word names. "timeline", "goals", "lanes", "next", "release" and "deploy", Work's words before
+        /// they were removed (#10003, #10647, #10661), name Issues, so a saved place, a window or a link from an older build opens a page
         /// that is there.
         public init?(rawValue: String) {
             if Self.removed.contains(rawValue) {
@@ -25,8 +23,8 @@ public enum WorkList {
         }
 
         /// The words of Work's lists that were removed: Timeline (#10003), Goals and Lanes (#10059),
-        /// Next (#10647).
-        public static let removed: Set<String> = ["timeline", "goals", "lanes", "next"]
+        /// Next (#10647), Releases and Deploys (#10661).
+        public static let removed: Set<String> = ["timeline", "goals", "lanes", "next", "release", "deploy"]
 
         public var id: Self { self }
 
@@ -34,29 +32,17 @@ public enum WorkList {
             switch self {
             case .issue: "Issues"
             case .pr: "Pull requests"
-            case .release: "Releases"
-            case .deploy: "Deploys"
             }
         }
-
-        /// Issues and PRs are read from the forges; releases from lineage alone.
-        public var fromForge: Bool { self == .issue || self == .pr }
 
         /// The states a list can be narrowed to: a PR's merged is its own.
         public var states: [State] { self == .pr ? [.open, .merged, .closed, .all] : [.open, .closed, .all] }
 
-        /// A release's Newest is its version, the highest first (#4421).
-        public var sorts: [Sort] { fromForge ? Sort.allCases : self == .release ? [.newest, .cost] : [.updated, .cost] }
+        public var sorts: [Sort] { Sort.allCases }
 
         /// The sort a list opens with (#6087, #10462): an issue's and a pull request's is Priority, so High is at
-        /// the top and, among equals, the last updated; a release's is Newest.
-        public var defaultSort: Sort {
-            switch self {
-            case .issue, .pr: .priority
-            case .release: .newest
-            default: .updated
-            }
-        }
+        /// the top and, among equals, the last updated.
+        public var defaultSort: Sort { .priority }
     }
 
     public enum State: String, CaseIterable, Sendable, Hashable {
@@ -165,10 +151,10 @@ public enum WorkList {
             onHold = WorkWords.onHold(item)
         }
 
-        /// A row lineage alone knows: a release, named by its tag until the forge names it (#4426).
+        /// A row lineage alone knows.
         public init(_ n: DaemonAPI.ReportNode) {
             self.init(node: n.node,
-                      title: n.resolved?.title ?? (n.node.kind == "release" ? WorkList.shortRef(n.node.ref) : ReportValueWords.name(n.node)),
+                      title: n.resolved?.title ?? ReportValueWords.name(n.node),
                       state: n.resolved?.state ?? (n.outcome == "merged" ? "merged" : ""),
                       labels: (n.resolved?.labels ?? []).map { DaemonAPI.ForgeLabel(name: $0) },
                       repo: WorkList.repo(of: n), updated: n.lastAt,
@@ -513,15 +499,8 @@ public enum WorkList {
         case .updated:
             return rows.sorted(by: tie)
         case .newest:
-            // A forge numbers its items as they are made, so the highest number is the newest; a
-            // release's version says it (#4421).
+            // A forge numbers its items as they are made, so the highest number is the newest.
             return rows.sorted { a, b in
-                if a.node.kind == "release", b.node.kind == "release" {
-                    let (x, y) = (shortRef(a.node.ref), shortRef(b.node.ref))
-                    if WorkReleaseLook.newer(x, than: y) { return true }
-                    if WorkReleaseLook.newer(y, than: x) { return false }
-                    return tie(a, b)
-                }
                 let (x, y) = (number(a.node.ref), number(b.node.ref))
                 return x != y ? x > y : tie(a, b)
             }
@@ -697,19 +676,16 @@ public enum WorkList {
     }
 
     public static let noAgentYet = "No agent yet"
-    public static let lineageOnlyNote = "Lineage lists a release once an agent works on one of its issues or pull requests."
     public static let noForgeHere = "No machine reads issues and pull requests yet. Update Agents on a machine to see them."
     /// Kept rows on screen with no machine online to read them again (#6635).
     public static let noForgeOnline = "No machine that reads issues and pull requests is online. These are the rows last read."
 
-    // The page of one issue, PR or release (#3119): its links grouped by relation, its
+    // The page of one issue or PR (#3119): its links grouped by relation, its
     // checks, its review and its cost.
 
-    /// The Work list a node's page is in: an issue, a PR or a release; nil for any other.
+    /// The Work list a node's page is in: an issue or a PR; nil for any other.
     public static func kind(of node: DaemonAPI.LineageNode) -> Kind? {
-        Kind(rawValue: node.kind).flatMap {
-            $0 == .deploy ? nil : $0
-        }
+        Kind.allCases.first { $0.rawValue == node.kind }
     }
 
     // MARK: Actions (#3130)

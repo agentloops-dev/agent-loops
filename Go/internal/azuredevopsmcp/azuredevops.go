@@ -181,15 +181,12 @@ type CompletedBuild struct {
 	Trusted                               bool
 }
 
-// data is run.completed's payload; deploys are what the build says it deployed (#3820).
-func (b *CompletedBuild) data(deploys []string) map[string]any {
-	if deploys == nil {
-		deploys = []string{}
-	}
+// data is run.completed's payload.
+func (b *CompletedBuild) data() map[string]any {
 	return map[string]any{"run": map[string]any{
 		"id": b.ID, "name": b.Name, "number": b.Number, "event": b.Reason, "branch": b.Branch, "headSha": b.HeadSHA,
 		"url": b.URL, "conclusion": b.Result, "actor": b.Actor,
-	}, "completedAt": b.At, "deploys": deploys}
+	}, "completedAt": b.At}
 }
 
 // ReviewComment is a comment on a line of a pull request's diff, or an answer in its thread;
@@ -243,17 +240,6 @@ type AzureDevOps interface {
 	// CompletedBuilds are the builds that finished at or after since, of pipeline (its name),
 	// branch (or tag) and run (a build's id) when each is set, in any order.
 	CompletedBuilds(ctx context.Context, repo, pipeline, branch string, run int, since string) (builds []CompletedBuild, listed Listed, err error)
-	// BuildDeploys are what a build's jobs say they deployed (#3820): the message of each
-	// warning with the code deploy (##vso[task.logissue type=warning;code=deploy]<ref>).
-	BuildDeploys(ctx context.Context, repo string, build int) ([]string, error)
-	// WaitingDeploys are builds waiting for an environment's approvals (#3820): only
-	// pipeline's and branch's when each is set.
-	WaitingDeploys(ctx context.Context, repo, pipeline, branch string) ([]WaitingDeploy, error)
-	// DeployRecords are the newest deployment records of the project's environments, only
-	// environment's when it is set (#5244).
-	DeployRecords(ctx context.Context, repo, environment string) ([]DeployRecord, error)
-	// DeployBuild is a deployment record's build: whether it is of repo, its commit and its ref.
-	DeployBuild(ctx context.Context, repo string, build int) (ours bool, sha, ref string, err error)
 	// ReviewComments are the comments on pull requests' diffs made at or after since.
 	ReviewComments(ctx context.Context, repo, since string) (comments []ReviewComment, listed Listed, err error)
 	// PRComments are the comments on pull requests themselves (not on their files or lines)

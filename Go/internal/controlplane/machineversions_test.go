@@ -12,10 +12,9 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// #5272: a machine's machine/hello at a new version keeps an observed deploy of Agents to the
-// machines, its target labelled with the machine, from the last time the old version was seen
-// to the hello; machines/versions answers it, newest first, to the machine's person only.
-func TestMachineVersionsKeepEachChangeAsAnObservedDeploy(t *testing.T) {
+// #5272: a machine's machine/hello at a new version keeps a change, newest first;
+// machines/versions answers the version now to the machine's person only.
+func TestMachineVersionsKeepEachChange(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	box := p.host("OWNERS-MAC")
@@ -37,14 +36,22 @@ func TestMachineVersionsKeepEachChangeAsAnObservedDeploy(t *testing.T) {
 		}
 		return v
 	}
+	changes := func() []versionChange {
+		t.Helper()
+		_, c, err := p.s.machineVersions(context.Background(), host)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
 
-	// The fake host said its own hello at connect; the same version again is no deploy.
+	// The fake host said its own hello at connect; the same version again is no change.
 	hello("0.18.0")
-	base := len(versions().Deploys)
+	base := len(changes())
 	hello("0.18.0")
 	before := versions()
-	if before.Version != "0.18.0" || before.FirstSeen == nil || before.Seen == nil || len(before.Deploys) != base {
-		t.Fatalf("the same version, no new deploy: %+v", before)
+	if before.Version != "0.18.0" || before.FirstSeen == nil || before.Seen == nil || len(changes()) != base {
+		t.Fatalf("the same version, no new change: %+v", before)
 	}
 	p.s.uplinkEnded(host)
 	ended := versions().Seen
@@ -54,20 +61,10 @@ func TestMachineVersionsKeepEachChangeAsAnObservedDeploy(t *testing.T) {
 
 	hello("0.18.1-dev.544+g8162a5a06")
 	after := versions()
-	if after.Version != "0.18.1-dev.544+g8162a5a06" || len(after.Deploys) != base+1 {
-		t.Fatalf("one change: %+v", after)
-	}
-	d := after.Deploys[0]
-	if d.System != "agents" || d.State != wire.DeployStateSucceeded || d.Observed == nil || !*d.Observed ||
-		d.Target.Component.ID != "agents" || d.Target.Environment.Name != "machines" || d.Target.Labels["machine"] != host {
-		t.Fatalf("deploy %+v", d)
-	}
-	if d.Started == nil || *d.Started != *ended || d.Finished == nil || *d.Finished != *after.FirstSeen {
-		t.Fatalf("from the last time 0.18.0 was seen (%v) to the hello (%v): %+v", *ended, after.FirstSeen, d)
-	}
-	if a := d.Version.Artifacts; len(a) != 1 || a[0].Kind != "commit" || a[0].ID != "8162a5a06" ||
-		d.Version.Name == nil || *d.Version.Name != "0.18.1-dev.544+g8162a5a06" {
-		t.Fatalf("the version's commit is the sha after +g: %+v", d.Version)
+	all := changes()
+	if after.Version != "0.18.1-dev.544+g8162a5a06" || deref(after.Previous) != "0.18.0" || len(all) != base+1 ||
+		all[0].Version != after.Version || wire.DateOf(all[0].At) != *after.FirstSeen {
+		t.Fatalf("one change: %+v %+v", after, all)
 	}
 
 	// Someone else's machine is no machine of theirs.
@@ -83,7 +80,7 @@ func TestMachineVersionsKeepEachChangeAsAnObservedDeploy(t *testing.T) {
 	}
 }
 
-// #5272: at most 20 deploys a machine, the oldest go first.
+// #5272: at most 20 changes a machine, the oldest go first.
 func TestMachineVersionsAreBounded(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
@@ -93,22 +90,21 @@ func TestMachineVersionsAreBounded(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	v, err := p.s.machineVersions(ctx, "BOX")
-	if err != nil || len(v.Deploys) != mostMachineVersions {
-		t.Fatalf("%d deploys, %v", len(v.Deploys), err)
+	_, changes, err := p.s.machineVersions(ctx, "BOX")
+	if err != nil || len(changes) != mostMachineVersions {
+		t.Fatalf("%d changes, %v", len(changes), err)
 	}
-	newest, oldest := v.Deploys[0], v.Deploys[len(v.Deploys)-1]
-	if *newest.Version.Name != "0.24.0" || *oldest.Version.Name != "0.5.0" {
-		t.Fatalf("newest %s, oldest %s", *newest.Version.Name, *oldest.Version.Name)
-	}
-	if a := newest.Version.Artifacts[0]; a.ID != "v0.24.0" || newest.Version.Ref == nil || *newest.Version.Ref != "github:release:"+agentsRepo+"#v0.24.0" {
-		t.Fatalf("a tagged version's commit is its tag: %+v", newest.Version)
+	if newest, oldest := changes[0], changes[len(changes)-1]; newest.Version != "0.24.0" || oldest.Version != "0.5.0" {
+		t.Fatalf("newest %s, oldest %s", newest.Version, oldest.Version)
 	}
 }
 
-func TestAgentsVersionOfAnotherFormHasNoCommit(t *testing.T) {
+// A version's commit: the tag for X.Y.Z, the sha after +g, none for another form.
+func TestAgentsCommit(t *testing.T) {
 	t.Parallel()
-	if a := agentsVersion("local").Artifacts; len(a) != 1 || a[0].Kind != "version" || a[0].ID != "local" {
-		t.Fatalf("%+v", a)
+	for version, want := range map[string]string{"0.24.0": "v0.24.0", "0.18.1-dev.544+g8162a5a06": "8162a5a06", "local": ""} {
+		if got := agentsCommit(version); got != want {
+			t.Errorf("%s: %q, want %q", version, got, want)
+		}
 	}
 }

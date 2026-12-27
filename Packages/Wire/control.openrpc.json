@@ -2519,74 +2519,6 @@
       ]
     },
     {
-      "name": "deploys/deliveryAll",
-      "x-capability": "deploys.read/1",
-      "description": "deploys/delivery over the control plane's copy (#5496): the deploys of every machine in the scope that sends them, each once, so Delivery works for a group or org and while a machine sleeps.",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/reports.schema.json#/definitions/DeploysDeliveryRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/reports.schema.json#/definitions/DeploysDelivery"
-        }
-      }
-    },
-    {
-      "name": "deploys/pinArtifacts",
-      "x-capability": "deploys.artifacts/1",
-      "description": "A machine asks for the immutable versions of stored artifacts named by a deploy. The control plane checks the machine owner and returns only refs and metadata.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/files.schema.json#/definitions/DeployArtifactPinsAsk"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/files.schema.json#/definitions/DeployArtifactPins"
-        }
-      }
-    },
-    {
-      "name": "deploys/sync",
-      "x-capability": "deploys.copy/1",
-      "description": "A host, on its channel 0 (#5496): every deploy it keeps, as deploys/delivery's figures need them, a few seconds after a change and when it connects, in place of the control plane's copy of its deploys. The copy keeps the machine store's bound.",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/reports.schema.json#/definitions/DeploysSync"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/Empty"
-        }
-      }
-    },
-    {
       "name": "docs/listAll",
       "description": "The docs of the caller's machines in one call, with a cap and a cursor (#5571).",
       "x-capability": "docs.all/1",
@@ -3035,24 +2967,6 @@
       "paramStructure": "by-name",
       "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeNodeRequest" } }],
       "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeDone" } }
-    },
-    {
-      "name": "forge/projectRelease",
-      "description": "Read a release and its changes through the registered project repository.",
-      "x-capability": "forge.project/1",
-      "tags": [{ "name": "web" }],
-      "paramStructure": "by-name",
-      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeReleaseRequest" } }],
-      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeReleaseDetail" } }
-    },
-    {
-      "name": "forge/projectReleases",
-      "description": "Read releases through the registered project repository.",
-      "x-capability": "forge.project/1",
-      "tags": [{ "name": "web" }],
-      "paramStructure": "by-name",
-      "params": [{ "name": "params", "required": true, "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeReleasesRequest" } }],
-      "result": { "name": "result", "schema": { "$ref": "schema/forge.schema.json#/definitions/ForgeReleases" } }
     },
     {
       "name": "forge/projectRequestChanges",

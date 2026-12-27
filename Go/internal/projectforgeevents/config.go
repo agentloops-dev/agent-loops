@@ -123,7 +123,7 @@ func (p *Provider) ValidSite(site string) bool {
 func (p *Provider) OccurrenceInScope(scope, event string, occurrence *wire.MCPOccurrence) bool {
 	resource := "issue"
 	switch {
-	case strings.HasPrefix(event, "checks.") && p.Kind == "gitlab", strings.HasPrefix(event, "deploy."):
+	case strings.HasPrefix(event, "checks.") && p.Kind == "gitlab":
 		resource = p.RunKind
 	case strings.HasPrefix(event, "pr."), strings.HasPrefix(event, "checks."), strings.HasPrefix(event, "review."):
 		resource = p.PRKind

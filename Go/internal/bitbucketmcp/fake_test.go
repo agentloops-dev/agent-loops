@@ -37,10 +37,8 @@ type fakeBitbucket struct {
 	activity      map[int][]obj // pull request → its activity, newest first
 	diffstat      map[int][]obj
 	prComments    map[int][]obj
-	statuses      map[string][]obj // commit → its statuses
-	pipelines     map[int]obj      // Pipelines build number → its run
-	deployments   []obj            // the repository's deployments, newest first (#4217)
-	environments  []obj
+	statuses      map[string][]obj  // commit → its statuses
+	pipelines     map[int]obj       // Pipelines build number → its run
 	steps         map[int][]obj     // Pipelines build number → its steps
 	logs          map[string]string // step uuid → its log, served from storage
 	ranges        []string          // the Range of each log read from storage
@@ -173,8 +171,6 @@ var (
 	issueCommentsPath = regexp.MustCompile(`^` + root + `/issues/([0-9]+)/comments$`)
 	changesPath       = regexp.MustCompile(`^` + root + `/issues/([0-9]+)/changes$`)
 	pipelinesPath     = regexp.MustCompile(`^` + root + `/pipelines/$`)
-	deploymentsPath   = regexp.MustCompile(`^` + root + `/deployments/$`)
-	environmentsPath  = regexp.MustCompile(`^` + root + `/environments/$`)
 	pipelinePath      = regexp.MustCompile(`^` + root + `/pipelines/([0-9]+)$`)
 	stepsPath         = regexp.MustCompile(`^` + root + `/pipelines/([0-9]+)/steps$`)
 	branchPath        = regexp.MustCompile(`^` + root + `/refs/branches/([^/]+)$`)
@@ -469,7 +465,7 @@ func (f *fakeBitbucket) issuesAsked(query string) []obj {
 	return out
 }
 
-// servePipelines is a GET of the pipelines, deployments or a step's log; false for another path.
+// servePipelines is a GET of the pipelines or a step's log; false for another path.
 func (f *fakeBitbucket) servePipelines(rp fakeReply, r *http.Request, p string, q url.Values) bool {
 	switch {
 	case pipelinesPath.MatchString(p):
@@ -482,10 +478,6 @@ func (f *fakeBitbucket) servePipelines(rp fakeReply, r *http.Request, p string, 
 		}
 		sort.Slice(list, func(i, j int) bool { return list[i]["created_on"].(string) > list[j]["created_on"].(string) })
 		rp.page(list)
-	case deploymentsPath.MatchString(p):
-		rp.page(f.deployments)
-	case environmentsPath.MatchString(p):
-		rp.page(f.environments)
 	case pipelinePath.MatchString(p):
 		run, ok := f.pipelines[num(pipelinePath.FindStringSubmatch(p))]
 		rp.replyFound(run, ok)

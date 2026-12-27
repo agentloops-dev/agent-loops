@@ -24,8 +24,7 @@ Sentry tells you when your app crashes or throws an error. Dragon Rider uses it 
   sends none to Sentry.
 
 Sentry's own server has tools but no events, so Dragon Rider adds the events with a server of its
-own, as it does for GitHub. Its events are also how Lineage links an issue to the release
-that saw it (#3585).
+own, as it does for GitHub.
 
 ## Before you start
 
@@ -66,10 +65,10 @@ agent that:
 2. looks for the folder's issue that tracks it, by the line
    `Sentry issue: sentry:<org>/<issue id>` at the end of the bug;
 3. comments on that issue when it is open, or else files a bug: the label `bug`, no
-   milestone, so the bug lane takes it. Its **Lineage** section names the release and the
-   pull requests that shipped in it. Secrets in a trace or a message are `<redacted>`;
+   milestone, so the bug lane takes it. It names the release that saw the issue, as Sentry
+   says it. Secrets in a trace or a message are `<redacted>`;
 4. labels its session with the bug, so Lineage links the bug to the Sentry issue
-   (`reports`), and through it to the release and its pull requests.
+   (`reports`).
 
 The agent changes no code. To file only some issues, add the filters below to its triggers
 in `.agents/workflows/file-a-bug-from-sentry.md`.

@@ -15,9 +15,9 @@ import (
 // each one raised once from what Bitbucket says.
 
 func TestTheEventsAreTheGitLabServersNames(t *testing.T) {
-	// The gitlab server's, but for run.completed and deploy.waiting, which each forge has
-	// where its API does; run.completed is after checks.failed, as there (#4217).
-	not := map[string]bool{"run.completed": true, "deploy.waiting": true}
+	// The gitlab server's, but for run.completed, which each forge has where its API does;
+	// run.completed is after checks.failed, as there (#4217).
+	not := map[string]bool{"run.completed": true}
 	without := func(names []string) []string {
 		var out []string
 		for _, n := range names {

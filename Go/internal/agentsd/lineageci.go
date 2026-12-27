@@ -2,9 +2,7 @@ package agentsd
 
 import (
 	"encoding/json"
-	"net/url"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
@@ -20,15 +18,11 @@ import (
 //     workflow's run.
 //   - checks.passed and checks.failed link the run builds its PR. A rerun has the same id,
 //     so it is the same node.
-//   - run.completed on a version tag (as release.yml on v0.16.0) links the run builds the
-//     tag's release, whatever its conclusion: a failed release build is part of the story.
 //   - CI time to green (#4554): checks.* say the run's head commit, when the run was made and
 //     when it finished. The PR's cost node keeps its last head commit's first run and last
-//     pass (notePRCI), for lineage.DeliveryOf.
+//     pass (notePRCI).
 //   - A PR keeps at most ciRunsPerPR active runs: an older run's link ends, and the store's
 //     own bounds (KeepEnded, MostLinks) let it go.
-//   - Deploys (#3584, #5241): a run's deploy notices no longer make nodes here. The deploy.*
-//     events do (lineagedeploy.go), and the run builds each deploy it ran.
 
 // ciRunsPerPR is how many runs a PR keeps active.
 const ciRunsPerPR = 20
@@ -39,7 +33,7 @@ func (r forgeRepo) ciRun(id int64) wire.LineageNode {
 	return r.node(lineage.KindCIRun, "run", strconv.FormatInt(id, 10))
 }
 
-// ciRunPayload is what checks.passed, checks.failed and run.completed say of a run.
+// ciRunPayload is what checks.passed and checks.failed say of a run.
 type ciRunPayload struct {
 	PR struct {
 		URL string `json:"url"`
@@ -47,32 +41,17 @@ type ciRunPayload struct {
 	// HeadSHA is checks.*'s head commit of the PR.
 	HeadSHA string `json:"headSha"`
 	Run     struct {
-		ID     int64  `json:"id"`
-		Branch string `json:"branch"`
-		URL    string `json:"url"`
+		ID int64 `json:"id"`
 		// CreatedAt is when the run was made, by its push; a rerun keeps it (#4554).
 		CreatedAt string `json:"createdAt"`
 	} `json:"run"`
 	CompletedAt string `json:"completedAt"`
 }
 
-// lineageCIEvent links the run a checks.* or run.completed event names.
+// lineageCIEvent links the run a checks.* event names.
 func (d *Daemon) lineageCIEvent(e wire.Event) { //nolint:gocritic // hugeParam: a closure in the body keeps its own copy
 	var p ciRunPayload
 	if json.Unmarshal([]byte(e.Details["payload"]), &p) != nil || p.Run.ID <= 0 {
-		return
-	}
-	if e.Name == "run.completed" {
-		repo, ok := repoOfRunURL(p.Run.URL)
-		if !ok || !isReleaseTag(p.Run.Branch) {
-			return
-		}
-		at := nowFunc()
-		if t, err := time.Parse(time.RFC3339, p.CompletedAt); err == nil {
-			at = t
-		}
-		run, release := repo.ciRun(p.Run.ID), repo.release(p.Run.Branch)
-		d.lineageDo(func() { d.linkAt(run, release, lineage.RelBuilds, lineage.SourceForge, at) })
 		return
 	}
 	repo, n, ok := d.prOfURLHere(p.PR.URL)
@@ -132,19 +111,4 @@ func (d *Daemon) boundCIRuns(pr wire.LineageNode) {
 		kept++
 		return kept > ciRunsPerPR
 	})
-}
-
-// repoOfRunURL is the repo of a GitHub Actions run's web address,
-// github.com/<owner>/<repo>/actions/runs/<id>.
-func repoOfRunURL(raw string) (forgeRepo, bool) {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return forgeRepo{}, false
-	}
-	path, _, ok := strings.Cut(strings.Trim(u.Path, "/"), "/actions/runs/")
-	if !ok {
-		return forgeRepo{}, false
-	}
-	r := forgeOf(u.Host, path)
-	return r, r.forge == "github"
 }

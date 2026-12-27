@@ -1,7 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The page of one issue, pull request or release (#3119), as the web page's
+/// The page of one issue or pull request (#3119), as the web page's
 /// `#/work/<kind>/<ref>`: the item from its forge (`forge/issue`, `forge/pull`) on the first
 /// machine that reads it. It opens for any item, also one no agent touched. An issue's page is in
 /// the Work look (#4400, `specs/4328-work-look/issue.md`): the header with Start Agent, one
@@ -92,9 +92,7 @@ struct WorkItemPage: View {
         // The read's state and Last update are in the footer bar, as on the lists (#5970); no strip.
         VStack(spacing: 0) {
             page.frame(maxHeight: .infinity)
-            if place.kind.fromForge {
-                WorkPageBar(state: footerState, count: nil, read: shownRead) { asked += 1 }
-            }
+            WorkPageBar(state: footerState, count: nil, read: shownRead) { asked += 1 }
         }
         .environment(\.workPictures, detail.map { WorkPictures(model: model, host: $0.host) })
         #if os(iOS)
@@ -418,7 +416,7 @@ struct WorkItemPage: View {
     private var main: some View {
         if let detail {
             timeline(detail.got, on: detail.host)
-        } else if place.kind.fromForge {
+        } else {
             placeholderBody
         }
     }
@@ -749,10 +747,10 @@ struct WorkItemPage: View {
         return LineageAsk(host: lineageHost, asked: asked)
     }
 
-    /// The outer loop in reach of an issue, a PR or a release (#3588), from the machine that keeps
-    /// its links: Mac + web, so not on the Remote (#2796).
+    /// The outer loop in reach of an issue (#3588), from the machine that keeps its links: Mac + web,
+    /// so not on the Remote (#2796).
     private var pipelineAsk: LineageAsk? {
-        guard [.issue, .pr, .release].contains(place.kind), !node.ref.isEmpty else { return nil }
+        guard place.kind == .issue, !node.ref.isEmpty else { return nil }
         return LineageAsk(host: lineageHost, asked: asked)
     }
 
@@ -775,7 +773,7 @@ struct WorkItemPage: View {
     }
 
 
-    /// "Release v1.2.0 · CI run · TestFlight 42 · Sentry issue 4321", each a link out (#3588).
+    /// "From Sentry issue 4321", each a link out (#3588).
     private var pipelineLine: some View {
         var line = AttributedString()
         for (i, step) in pipeline.enumerated() {
@@ -844,7 +842,6 @@ struct WorkItemPage: View {
     /// the toolbar's Refresh spins, until the new read comes.
     private func loadForge() async {
         let mine = asked
-        guard place.kind.fromForge else { return }
         if detail?.got.executor != nil { detail = nil }
         let machines = model.forgeMachines
         guard !machines.isEmpty else {

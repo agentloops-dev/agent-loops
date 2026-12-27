@@ -14,8 +14,7 @@ import (
 // tag, workflow_dispatch, a schedule) and whatever its result, in the github server's shape
 // (#3810). Forgejo and Gitea list a repository's runs newest first, with no "updated" order,
 // so a poll pages back to runs created longestRun before since and keeps those that finished
-// at or after it. Forgejo has no deployments or environments, so deploys is always empty, and
-// no approval API, so there is no deploy.waiting.
+// at or after it.
 
 // longestRun is how long before since a run may have been created and still finish after
 // it: a job stops at three hours by default, and a runner may wait before it starts one.
@@ -121,7 +120,7 @@ type CompletedRun struct {
 func (c *CompletedRun) data() map[string]any {
 	return map[string]any{"run": map[string]any{"id": c.Number, "name": c.Name, "workflow": c.Workflow, "event": c.Event,
 		"branch": c.Branch, "headSha": c.SHA, "url": c.URL, "conclusion": c.Result, "actor": c.Actor},
-		"completedAt": c.At, "deploys": []string{}}
+		"completedAt": c.At}
 }
 
 // CompletedRuns are the Actions runs that finished at or after since, of workflow (its file),

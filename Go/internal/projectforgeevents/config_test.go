@@ -12,13 +12,11 @@ func TestScopedForgeReferencesMatchTheRepositoryAndEvent(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct{ provider, repository, event, kind string }{
 		{"gitlab", "org/group/repo", "checks.failed", "pipeline"},
-		{"gitlab", "org/group/repo", "deploy.waiting", "pipeline"},
 		{"gitlab", "org/group/repo", "pr.opened", "mr"},
 		{"forgejo", "owner/repo", "checks.failed", "pr"},
 		{"forgejo", "owner/repo", "run.completed", "run"},
 		{"bitbucket", "workspace/repo", "checks.passed", "pr"},
 		{"bitbucket", "workspace/repo", "issue.opened", "issue"},
-		{"azuredevops", "org/Web App/repo", "deploy.waiting", "run"},
 		{"azuredevops", "org/project/repo", "review.comment", "pr"},
 		{"azureboards", "org/Web App", "issue.opened", "issue"},
 		{"linear", "workspace/ENG", "issue.opened", "issue"},

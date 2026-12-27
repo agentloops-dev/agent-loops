@@ -347,15 +347,6 @@ struct WorkListTests {
         #expect(WorkList.openOnWords("gitlab:g/r!4") == "Open on GitLab")
     }
 
-    @Test func aReleaseLineageAloneKnows() {
-        var n = node(0, 2)
-        n.node = Node(kind: "release", ref: "github:alexec/Agents/release/v0.14.0")
-        let row = WorkList.Row(n)
-        #expect(row.title == "v0.14.0")
-        #expect(WorkList.titleSaysRef(row.title, row.node.ref))
-        #expect(row.url?.absoluteString == "https://github.com/alexec/Agents/releases/tag/v0.14.0")
-    }
-
     @Test func aLabelsInkReadsOnItsColour() {
         #expect(WorkList.isLight("ffffff"))
         #expect(!WorkList.isLight("#0e1f8a"))
@@ -369,11 +360,15 @@ struct WorkPageTests {
     typealias Node = DaemonAPI.LineageNode
     let pr = Node(kind: "pr", ref: "github:alexec/Agents#34")
     let release = Node(kind: "release", ref: "github:alexec/Agents/release/v0.14.0")
+    let issue = Node(kind: "issue", ref: "github:alexec/Agents#12")
     let session = Node(kind: "session", ref: "session:S1")
     let at = Date(timeIntervalSince1970: 0)
 
     @Test func aNodesPageIsInItsKindsList() {
-        #expect(WorkList.kind(of: release) == .release)
+        #expect(WorkList.kind(of: pr) == .pr && WorkList.kind(of: issue) == .issue)
+        // #10661: Work has no Releases or Deploys list.
+        #expect(WorkList.kind(of: release) == nil)
+        #expect(WorkList.kind(of: Node(kind: "deploy", ref: "github:deploy:alexec/Agents#1")) == nil)
         // #3878: Work has no Milestones list.
         #expect(WorkList.kind(of: Node(kind: "milestone", ref: "github:alexec/Agents/milestone/15")) == nil)
         #expect(WorkList.kind(of: session) == nil)

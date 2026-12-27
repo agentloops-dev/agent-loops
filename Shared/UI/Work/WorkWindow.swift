@@ -121,7 +121,7 @@ struct WorkWindowPage: View {
                     .toolbar { WorkWindowHistoryButtons(pages: model) }
             } else if key == nil || key?.place == nil {
                 ContentUnavailableView("No page", icon: "macwindow.badge.plus",
-                                       description: Text("Open an issue, a pull request or a release from Work."))
+                                       description: Text("Open an issue or a pull request from Work."))
             } else {
                 Color.clear
             }
@@ -155,8 +155,6 @@ struct WorkWindowPage: View {
             WorkView(model: model)
         } else if place.files {
             WorkFilesPage(model: model, place: place).id(place)
-        } else if place.kind == .release {
-            WorkReleasePage(model: model, place: place).id(place)
         } else {
             WorkItemPage(model: model, place: place).id(place)
         }

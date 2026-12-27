@@ -71,68 +71,6 @@ func TestLineageCIRunsPerPRAreBounded(t *testing.T) {
 	}
 }
 
-// #3581: run.completed on a version tag links the run builds the tag's release, at the
-// run's end, so a walk from the release reaches the run that built it. A branch's run does
-// not.
-func TestLineageCIRunBuildsItsRelease(t *testing.T) {
-	t.Parallel()
-
-	d, _ := start(t, t.TempDir())
-	defer d.Shutdown()
-	completed := func(branch string, run int) wire.Event {
-		return wire.Event{Name: "run.completed", Details: map[string]string{"payload": fmt.Sprintf(
-			`{"run":{"id":%d,"attempt":1,"workflow":"release.yml","event":"push","branch":%q,`+
-				`"url":"https://github.com/alexec/Agents/actions/runs/%d","conclusion":"success"},"completedAt":"2026-11-04T10:00:00Z"}`,
-			run, branch, run)}}
-	}
-	d.lineageEvent(completed("v0.16.0", 500))
-	d.lineageEvent(completed("main", 501))
-	release := wire.LineageNode{Kind: "release", Ref: "github:release:alexec/agents#v0.16.0"}
-	wantLinks(t, active(d, release), "github:run:alexec/agents#500 builds "+release.Ref+" (forge)")
-	walkReaches(t, d, release, "github:run:alexec/agents#500 builds "+release.Ref)
-	if l := d.lineage().Links(release).Links[0]; !l.At.Time().Equal(time.Date(2026, 11, 4, 10, 0, 0, 0, time.UTC)) {
-		t.Fatalf("linked at %v, want the run's end", l.At.Time())
-	}
-	if got := active(d, wire.LineageNode{Kind: "ci-run", Ref: "github:run:alexec/agents#501"}); len(got) != 0 {
-		t.Fatalf("a branch's run: %v", got)
-	}
-}
-
-func TestRepoOfRunURL(t *testing.T) {
-	t.Parallel()
-
-	for raw, want := range map[string]string{
-		"https://github.com/alexec/Agents/actions/runs/12":            "github:alexec/agents",
-		"https://github.com/alexec/Agents/actions/runs/12/attempts/2": "github:alexec/agents",
-		"https://github.com/alexec/Agents/pull/12":                    "",
-		"https://gitlab.com/g/p/-/pipelines/12":                       "",
-	} {
-		r, ok := repoOfRunURL(raw)
-		got := ""
-		if ok {
-			got = r.forge + ":" + r.path
-		}
-		if got != want {
-			t.Errorf("%s: got %q, want %q", raw, got, want)
-		}
-	}
-}
-
-// #5241: a run's deploy notices make no deploy nodes of their own any more: the deploy.*
-// events do (lineagedeploy_test.go). run.completed on a version tag still builds the release.
-func TestLineageRunCompletedMakesNoDeployNodes(t *testing.T) {
-	t.Parallel()
-
-	d, _ := start(t, t.TempDir())
-	defer d.Shutdown()
-	release := wire.LineageNode{Kind: "release", Ref: "github:release:alexec/agents#v0.17.0"}
-	d.lineageEvent(wire.Event{Name: "run.completed", Details: map[string]string{"payload": `{"run":{"id":500,"attempt":1,` +
-		`"workflow":"release.yml","event":"push","branch":"v0.17.0","url":"https://github.com/alexec/Agents/actions/runs/500",` +
-		`"conclusion":"success"},"completedAt":"2026-11-05T10:00:00Z",` +
-		`"deploys":["testflight:com.alexecollins.agents.remote/812"]}`}})
-	wantLinks(t, active(d, release), "github:run:alexec/agents#500 builds "+release.Ref+" (forge)")
-}
-
 // #4554: checks.* keep the PR's last head commit's first run and last pass on its cost node; a
 // new head commit starts again, and a late event of an older commit changes nothing.
 func TestLineageCIKeepsTimeToGreen(t *testing.T) {

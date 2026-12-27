@@ -1,7 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-/// Work of one project (#8762, #10012): Issues, Pull requests and Releases of the project only,
+/// Work of one project (#8762, #10012): Issues and Pull requests of the project only,
 /// never of every project (Alex, 2026-12-09). Each project has lists of its own, so two windows of
 /// one project share them and two projects never share a filter or a row.
 extension AppModel {
