@@ -52,4 +52,22 @@ struct ProjectPickTests {
             #expect(ProjectPick.withProject(method, .object([:]), project: "p-a") == .object([:]))
         }
     }
+
+    @Test func thePickerListsEveryMacProjectNotOnlyTheScopedOnes() {
+        var server = summary("/srv", project: "p-s")
+        server.host = MachineRef(rawValue: "devbox")
+        // The scoped catch-up: the shown project's folder, one added since the whole read, a server's.
+        let listed = [summary("/a", project: "p-a"), summary("/new", project: "p-a"), server]
+        let whole = [summary("/a", project: "p-a"), summary("/b", project: "p-b"), summary("/c", project: "p-c")]
+        let paths = ProjectPick.pickerFolders(listed, mac: whole).map(\.folder.folder.path)
+        #expect(Set(paths) == ["/srv", "/a", "/b", "/c", "/new"])
+        #expect(paths.count == 5)
+        let groups = SidebarProjects.groups(ProjectPick.pickerFolders(listed, mac: whole))
+        #expect(Set(groups.compactMap(\.main.project)) == ["p-a", "p-b", "p-c", "p-s"])
+    }
+
+    @Test func withNoWholeReadThePickerListsWhatWasListed() {
+        let listed = [summary("/a", project: "p-a")]
+        #expect(ProjectPick.pickerFolders(listed, mac: nil) == listed)
+    }
 }

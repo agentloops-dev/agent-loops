@@ -304,7 +304,10 @@ final class RemoteModel {
     /// as a Mac window does. Kept on this device; `shownProject` is the one drawn.
     var pickedProject: ProjectWindowKey? = WindowDefaults.store.string(forKey: RemoteModel.pickedProjectKey)
         .flatMap(ProjectWindowKey.init(stored:))
-    /// All Projects was pressed (#9241): the view with no project shows until a project is picked.
+    /// Every live folder on the paired Mac, from `folders/list` with no project (#10700): the
+    /// project menu's choices. The catch-up sends only the shown project's folders, so the menu
+    /// cannot be made from those. Nil until read, and from a host that does not scope by project.
+    var macPickerFolders: [DaemonAPI.FolderSummary]?
     /// The project ID the clients send now, and `presence/report` names: nil until the folders
     /// say which project is shown, and for a folder in no project.
     @ObservationIgnored var sentProject: String?
