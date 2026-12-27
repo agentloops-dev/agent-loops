@@ -172,12 +172,6 @@ func openSignIn(ctx context.Context, base, pin string, controlKey []byte, kind, 
 		name: h.Hello.Name}, nil
 }
 
-// ID is the connection's id, which the client keeps once paired.
-func (s *SignInSession) ID() string { return s.id }
-
-// Private is the key the connection proved.
-func (s *SignInSession) Private() []byte { return s.private }
-
 // Nonce is what a provider's ID token names on this connection (R2).
 func (s *SignInSession) Nonce() string { return SignInNonce(s.controlKey, s.helloNonce) }
 
