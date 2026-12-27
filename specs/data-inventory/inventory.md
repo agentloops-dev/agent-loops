@@ -278,11 +278,10 @@ Sessions are signed cookies (30 days); the server keeps nothing for them.
 
 | Store | Holds | Bound |
 |---|---|---|
-| `~/Library/Application Support/Agents Control/` | `store/`, `tls/`, `secrets-key`, `apns.p8`, `web.json`, `control-key` (scratch) | fixed |
+| `~/Library/Application Support/Agents Control/` | `store/`, `tls/`, `secrets-key`, `apns.p8`, `control-key` (scratch) | fixed |
 | `…/Agents Control/store-before-<…>` | A whole old store, set aside on a store switch or a move back (`HostModel.prepareReturn`) | The newest 2, 1 GiB in all, 90 days once superseded (#6769). Each holds the audit, sealed secrets and server backups. |
 | Keychain `com.alexecollins.agentshost` | `control-key`, `bucket-keys`, `control-key-before-<unix>` | `control-key-before-*`: the newest 2; 90 days once no `store-before-*` folder is left (#6770) |
 | `~/Library/Logs/Agents/control.log` | Control plane log | 4 MB + 1 older, 7 days (`rolllog/rolllog.go`, #6901) |
-| Web Push VAPID key (`AGENTS_WEBPUSH_KEY_FILE`) | Push signing key | 1. **Not in `agents-control backup`**, so a restore breaks browser push. |
 
 ## 7. The clients
 
@@ -466,7 +465,6 @@ newer than a row above for the same store.
 | `v1/reports/policy.json` | key-value | Budgets | One budget, 4 KiB. Stays in the control plane's store (Alex, 2026-11-24) | `Go/internal/controlplane/reports_scope.go` | #6778 |
 | `v1/reports/views/` | key-value | Saved report views | 50 and 64 KiB a person, else refused; until removed, or with the person. Stays in the control plane's store (Alex, 2026-11-24) | `Go/internal/controlplane/reports_views.go` | #6779 |
 | `v1/users/` | key-value | Settings and secrets that follow a person | 256 KiB a part, 5 MiB of settings, 200 secrets of 5 MiB sealed, 100 offers, else refused; with the person. A removed secret's tombstone 90 days, 200 at most. They follow the person, so they stay in the store | `Go/internal/controlplane/usersettings/usersettings.go`, `Go/internal/controlplane/usersettings/offers.go` | #6780 |
-| `Agents Control/web-off` (Mac) | key-value | The web page turned off | One empty file; until the page is turned on. This control plane's own configuration, beside its store | `Go/cmd/agents-control/main.go` (`serveWeb`) | #6781 |
 | hosted `v1/invites/` | document | Invite links | 1,000 of 4 KiB, else refused; until it expires, 90 days at most | `Go/internal/hosted/recordbounds.go` (`sweepInvites`) | #6782 |
 | hosted `v1/allow/` | key-value | The operator's allow list | 10,000 of 4 KiB, else refused; 90 days from the last allow | `Go/internal/hosted/recordbounds.go` (`sweepAllowed`) | #6783 |
 | hosted `v1/blocked/`, `v1/blocked/email/` | key-value | The operator's block lists | 10,000 each of 4 KiB, else refused; no age, until unblocked (Alex, 2026-11-24: a blocked person must not come back) | `Go/internal/hosted/recordbounds.go` (`putBlock`, `putEmailBlock`) | #6784 |

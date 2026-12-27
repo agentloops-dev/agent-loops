@@ -2771,32 +2771,6 @@
       "description": "ok has a sealed result. unavailable says the call did not start. unknown says a write may have run: do not retry it under a new key.",
       "enum": ["ok", "unavailable", "unknown"]
     },
-    "WebPushKey": {
-      "type": "object",
-      "description": "clients/webPushKey (#1486): the control plane's VAPID public key, X9.63, base64url without padding, as pushManager.subscribe takes it. None when this control plane sends no Web Push.",
-      "properties": {
-        "publicKey": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": false
-    },
-    "WebPushSubscription": {
-      "type": "object",
-      "description": "clients/setWebPush (#1486): a browser's push endpoint and its two keys, base64url, as PushSubscription.toJSON() gives them. No endpoint takes it away.",
-      "properties": {
-        "endpoint": {
-          "type": "string"
-        },
-        "p256dh": {
-          "type": "string"
-        },
-        "auth": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": false
-    },
     "WhatsAppPlatformAccess": {
       "type": "object",
       "properties": {

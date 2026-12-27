@@ -14,7 +14,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -217,11 +216,7 @@ type commandLine struct {
 	network  bool
 	code     string
 	hostName string
-	// web and webPort: the page to serve on loopback, when the control plane runs elsewhere
-	// (#1951). Agents Host gives them only then.
-	web     string
-	webPort int
-	args    []string
+	args     []string
 }
 
 func parse(args []string) commandLine {
@@ -253,8 +248,6 @@ func parse(args []string) commandLine {
 		cl.code = value("--control-code")
 	}
 	cl.hostName = value("--host-name")
-	cl.web = value("--web")
-	cl.webPort, _ = strconv.Atoi(value("--web-port"))
 	if cl.root == "" {
 		cl.root = os.Getenv("AGENTS_ROOT")
 	}
@@ -522,10 +515,6 @@ func keepUplink(ctx context.Context, cl *commandLine, d *agentsd.Daemon, member 
 	}
 	// A window on this Mac reaches this host directly (#1118).
 	d.StartLocal(ctx, member, private)
-	// And a browser on it, through the page this host serves (#1951).
-	if cl.web != "" {
-		d.StartPage(ctx, private, cl.web, cl.webPort)
-	}
 	d.SetControl(up.Tell)
 	d.SetControlAsk(up.Ask)
 	d.SetControlCapabilities(up.ControlCapabilities)

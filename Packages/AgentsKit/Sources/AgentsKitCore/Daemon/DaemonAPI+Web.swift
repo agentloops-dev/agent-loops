@@ -532,9 +532,6 @@ public extension DaemonAPI {
                 Row(Method.clientsList, params: Empty.self, result: [ClientRecord].self, kind: .controlRequest),
                 Row(Method.clientsStartPairing, params: JSONValue.self, result: ControlCodeShown.self, kind: .controlRequest),
                 Row(Method.clientsStopPairing, params: Empty.self, result: Empty.self, kind: .controlRequest),
-                // Web Push to this browser (#1486): the control plane's key, and the page's subscription.
-                Row(Method.clientsWebPushKey, params: Empty.self, result: JSONValue.self, kind: .controlRequest),
-                Row(Method.clientsSetWebPush, params: JSONValue.self, result: Empty.self, kind: .controlRequest),
                 // A linked host's workspace (#691): Start on the offline strip.
                 Row(Method.hostsStart, params: MachineRequest.self, result: ControlMachine.self, kind: .controlRequest),
                 Row(Method.hostsStop, params: MachineStop.self, result: ControlMachine.self, kind: .controlRequest),
@@ -651,8 +648,6 @@ public extension DaemonAPI {
                 Row(Method.controlRotate, params: Empty.self, result: Empty.self, kind: .controlRequest),
                 // Settings ▸ Control plane ▸ Overview on the page this Mac serves (#4252).
                 Row(Method.controlRestart, params: Empty.self, result: Empty.self, kind: .controlRequest),
-                Row(Method.controlRetryWeb, params: Empty.self, result: WebRemoteStatus.self, kind: .controlRequest),
-                Row(Method.controlSetWeb, params: WebServe.self, result: WebRemoteStatus.self, kind: .controlRequest),
                 // Connect to Another… on the page this Mac serves (#4257).
                 Row(Method.controlConnectAnother, params: ConnectAnother.Request.self, result: Empty.self, kind: .controlRequest),
                 // Move to Another Machine… and Run It Here Again… on the page (#4255).

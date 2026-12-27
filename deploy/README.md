@@ -49,14 +49,12 @@ docker compose -f deploy/compose.yaml exec -T cp1 /agents-control code --host
 ## At a real domain, with a public certificate
 
 `compose.public.yaml` runs one copy over a folder on the machine, with Caddy getting its
-certificate from Let's Encrypt (`auto_https` on) for `AGENTS_DOMAIN` and for
-`AGENTS_VIEWS_DOMAIN`, the second name the web page's MCP Apps views are drawn at (#1484):
+certificate from Let's Encrypt (`auto_https` on) for `AGENTS_DOMAIN`:
 
 ```sh
 deploy/make-secrets.sh --public --kms projects/P/locations/L/keyRings/R/cryptoKeys/K \
     --service-account sa.json
-export AGENTS_DOMAIN=agents.example.com AGENTS_VIEWS_DOMAIN=views.example.com \
-    ACME_EMAIL=you@example.com AGENTS_VERSION=0.11.0
+export AGENTS_DOMAIN=agents.example.com ACME_EMAIL=you@example.com AGENTS_VERSION=0.11.0
 docker compose -f deploy/compose.public.yaml pull
 docker compose -f deploy/compose.public.yaml up -d
 ```
@@ -66,9 +64,7 @@ The image is the release's (#2140). It carries the Linux host that joining serve
 `docker cp` takes out), so docs/how-to/run-the-control-plane-in-the-cloud.md needs no clone
 of the repository. To run this checkout instead, `up -d --build`.
 
-Both names must point at the machine, with ports 80 and 443 open. At the views name the copy
-serves only the sandbox proxy (`/sandbox.html`, `/sandbox.js`), with the loopback proxy's
-headers and framed by the page only; at the page's name it refuses them. Codes carry no pin, and a
+The name must point at the machine, with ports 80 and 443 open. Codes carry no pin, and a
 renewal needs nothing from clients or hosts. Don't set `AGENTS_CONTROL_PIN` here: Caddy
 makes a new key at each renewal (058 research R15).
 

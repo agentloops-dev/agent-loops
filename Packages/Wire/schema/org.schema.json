@@ -1033,7 +1033,7 @@
     },
     "ControlAuth": {
       "type": "object",
-      "description": "The peer's answer: {\"auth\":…} (ControlAuth.Auth). `kind` is mac, iphone, ipad, browser, host, copy or page.",
+      "description": "The peer's answer: {\"auth\":…} (ControlAuth.Auth). `kind` is mac, iphone, ipad, browser, host or copy.",
       "properties": {
         "id": {
           "type": "string"
@@ -1056,10 +1056,6 @@
           "items": {
             "type": "string"
           }
-        },
-        "page": {
-          "type": "integer",
-          "description": "With a `w:<host>` identity (#1480): the port of that host's loopback listener. The socket then carries a page from the loopback origin on port <page>, whose own exchange follows the ok, bound to that origin."
         },
         "publicKey": {
           "$ref": "core.schema.json#/definitions/Base64",
@@ -1495,20 +1491,9 @@
         "you": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
-        "web": {
-          "$ref": "machines.schema.json#/definitions/WebRemoteStatus"
-        },
         "restartable": {
           "type": "boolean",
           "description": "Whatever runs this control plane starts it again after control/restart (#4252): Agents Host's launch agent on a Mac. Absent where nothing would."
-        },
-        "publicWeb": {
-          "type": "string",
-          "description": "Where a browser anywhere opens the page, on the control plane's own domain (#1459): its https address, when it serves the page there."
-        },
-        "publicViews": {
-          "type": "string",
-          "description": "The origin of the sandbox proxy that draws MCP Apps views on the page at publicWeb (#1484): a second name in front of the same control plane. None when it draws no views there."
         },
         "thisMacHost": {
           "$ref": "#/definitions/MachineJoinStatus"

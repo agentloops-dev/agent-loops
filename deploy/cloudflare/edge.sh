@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # The control plane's edge settings at Cloudflare (#2151), for the zone that fronts it: SSL
-# mode Full (strict), HSTS (one zone setting covers every name in it, control and views
-# both), and one rate-limiting rule across the paths worth slowing a stranger on. Safe to run
+# mode Full (strict), HSTS (one zone setting covers every name in it), and one rate-limiting rule across the paths worth slowing a stranger on. Safe to run
 # again: each setting is replaced with what this script says, not merged with one made by
 # hand at Cloudflare since. Run deploy/cloudflare/dns.sh --proxied first (and wait for it to
 # take), or the ranges below have no proxy to run on yet.
@@ -74,7 +73,7 @@ say "== SSL mode: Full (strict)"
 cf PATCH "/zones/$zone_id/settings/ssl" '{"value":"strict"}' >/dev/null
 say "done"
 
-say "== HSTS (every name in $zone, control and views both)"
+say "== HSTS (every name in $zone)"
 cf PATCH "/zones/$zone_id/settings/security_header" \
 	'{"value":{"strict_transport_security":{"enabled":true,"max_age":31536000,"include_subdomains":true,"nosniff":true,"preload":false}}}' >/dev/null
 say "done"

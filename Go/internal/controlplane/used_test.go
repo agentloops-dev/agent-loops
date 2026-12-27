@@ -16,7 +16,7 @@ func TestUsedIsToldOfEachProvedSocket(t *testing.T) {
 	p := startPlaneWith(t, store.NewMemory(), controllink.NewPrivateKey(), func(c *Config) {
 		c.Used = func() { used.Add(1) }
 	})
-	if _, err := p.s.Codes().Issue(t.Context(), false, false, testCodeLife); err != nil {
+	if _, err := p.s.Codes().Issue(t.Context(), false, testCodeLife); err != nil {
 		t.Fatal(err)
 	}
 	if n := used.Load(); n != 0 {

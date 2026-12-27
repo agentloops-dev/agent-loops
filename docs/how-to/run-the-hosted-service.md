@@ -59,10 +59,6 @@ service's own ssh. Machines join with a code or their join command, from the web
     deploy/make-secrets.sh --public --kms projects/P/locations/L/keyRings/R/cryptoKeys/K
     ```
 
-    It also makes `deploy/secrets/vapid-key` the first time, the VAPID key that every
-    account's control plane sends Web Push to a browser with (#3515). Keep it: a new key
-    ends every browser's subscription.
-
 2. Put the names and the secret in `deploy/.env`:
 
     ```sh
@@ -410,7 +406,6 @@ one line per event, and never a code, a key, a token or an email address.
 | `AGENTS_HOSTED_APPLE_KEY` | That key: the `.p8` file's text, or the text between its `BEGIN` and `END` lines on one line |
 | `AGENTS_HOSTED_GOOGLE_CLIENT_ID` | Google's OAuth client, of the web kind; Google is offered with this and its secret |
 | `AGENTS_HOSTED_GOOGLE_SECRET` | Its client secret |
-| `AGENTS_HOSTED_VIEWS_DOMAIN` | The name where each page's MCP Apps views are drawn, or none |
 | `AGENTS_HOSTED_SIGNUP` | `invite` (the default), `open` (a verified email; see [Open sign-up](#open-sign-up)) or `closed` |
 | `AGENTS_HOSTED_TURNSTILE_SITE_KEY` | Cloudflare Turnstile's site key, for the sign-up page; Turnstile is on with this and its secret |
 | `AGENTS_HOSTED_TURNSTILE_SECRET` | Turnstile's secret key |
