@@ -55,8 +55,7 @@ struct ContextMeter: View {
         let latest = agent.usage?.cost ?? agent.lastTurnUsage?.cost
         guard let spent = Cost.total(of: agent.costToDate) ?? latest.map({ $0.amount.money(in: $0.currency) })
         else { return nil }
-        // On an org account the figure is the runtime's list price, and says so (#999).
-        return agent.priced(spent)
+        return spent
     }
 
     private func helpText(_ usage: Usage) -> String {

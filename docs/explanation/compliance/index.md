@@ -51,9 +51,8 @@ built:
   `agents-control audit verify`, and syslog and HTTP sinks (see
   [Security overview](security-overview.md#who-did-what)).
 
-The organisation policy (T5, #998) and org keys and model gateways (T6, #999) are built
-too: see [Policy](../../reference/policy.md) and
-[Org keys and gateways](../org-keys-and-gateways.md).
+The organisation policy (T5, #998) is built too: see [Policy](../../reference/policy.md).
+Org keys and model gateways (T6, #999) are removed (#10658).
 
 ## Related
 

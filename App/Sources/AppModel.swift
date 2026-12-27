@@ -40,9 +40,6 @@ final class AppModel {
     var hasWeighedInstallOffer = false
     var getStartedCard = GetStartedStore.kept
     var hasSeenAgentRun = GetStartedStore.ranAgent
-    /// The achievements this window has shown a card for (#984); nil before its first look
-    /// on this root. See `AppModel+Achievements`.
-    var achievementsSeen: Set<String>? = AchievementsSeenStore.seen
     /// What each runtime last said about itself: signed in or not, what it takes in a
     /// prompt, which provider is answering.
     var accounts: [String: RuntimeAccount] = [:]
@@ -602,8 +599,8 @@ final class AppModel {
                 showFolderPage(.mcpServers, of: key)
             case .review(let id, let key):
                 showFolderPage(.review(id), of: key)
-            case .achievements:
-                showAchievements()
+            case .multiplier:
+                showMultiplier()
             case .spending:
                 showsSpending = true
             case .tokens:
@@ -669,16 +666,16 @@ final class AppModel {
         }
     }
 
-    /// The Achievements page (#3986), the home page: where the window opens and where it goes
+    /// The Multiplier page (#3986), the home page: where the window opens and where it goes
     /// when the selection clears (the Dashboard is gone, #8894). Every page, folder page, pin,
-    /// workflow and chat closed. From its row under Usage or View ▸ Achievements (⌘0).
-    func showAchievements() {
+    /// workflow and chat closed. From its row under Reports or View ▸ Multiplier (⌘0).
+    func showMultiplier() {
         closePages()
         showNothing()
     }
 
-    /// The home page's row: the Achievements page's (#8894).
-    var homeItem: SidebarItem { .achievements }
+    /// The home page's row: the Multiplier page's (#8894).
+    var homeItem: SidebarItem { .multiplier }
 
     /// Every page about all the work closed (Cost, Time, Work, Messages, …), so the detail
     /// column draws the folder, chat, pin or workflow under them: `ContentView.detail` draws
@@ -1940,14 +1937,6 @@ final class AppModel {
         work.replaceStoreNotes(notes)
     }
 
-    /// The achievements (#984), asked once on connecting. A host too old to know the method
-    /// leaves them nil, and the Time page shows none.
-    func refreshAchievements() async {
-        guard let achievements = try? await macClient.call(DaemonAPI.Method.achievementsState, Optional<String>.none,
-                                                      returning: Achievements.self) else { return }
-        takeAchievements(achievements)
-    }
-
     /// The Multiplier (#3903), asked on connecting and each time the hero page opens, then
     /// heard on `multiplier/changed`. A host too old to know the method leaves it nil, and
     /// the page says it has no number yet.
@@ -2282,7 +2271,7 @@ final class AppModel {
         return .merged([history])
     }
 
-    /// The Multiplier of one project (#8773), for its window's Achievements: this Mac's merges in the
+    /// The Multiplier of one project (#8773), for its window's Multiplier page: this Mac's merges in the
     /// project's repos and its agents working there. Nil when the host could not say.
     func projectMultiplier(project: String) async -> DaemonAPI.Multiplier? {
         try? await macClient.call(DaemonAPI.Method.multiplierState, DaemonAPI.ProjectScope(project: project),
@@ -3847,11 +3836,11 @@ final class AppModel {
             return
         case DaemonAPI.Notification.wakeChanged, DaemonAPI.Notification.modesChanged,
              DaemonAPI.Notification.attentionChanged, DaemonAPI.Notification.storeNotesChanged,
-             DaemonAPI.Notification.achievementsChanged, DaemonAPI.Notification.preferencesChanged,
+             DaemonAPI.Notification.preferencesChanged,
              DaemonAPI.Notification.multiplierChanged,
              DaemonAPI.Notification.backupsChanged:
-            // The achievements and display choices are the person's, kept on the Mac's own
-            // host (#984, #1033). Settings ▸ Machines ▸ This Mac ▸ Backups is this Mac's (#1810).
+            // The Multiplier and display choices are the person's, kept on the Mac's own
+            // host (#3903, #1033). Settings ▸ Machines ▸ This Mac ▸ Backups is this Mac's (#1810).
             return
         default:
             break
@@ -3958,7 +3947,7 @@ final class AppModel {
         DaemonAPI.Notification.resourcesChanged, DaemonAPI.Notification.eventsChanged,
         DaemonAPI.Notification.mcpHostedChanged, DaemonAPI.Notification.wakeChanged,
         DaemonAPI.Notification.selfUpdateChanged, DaemonAPI.Notification.modesChanged, DaemonAPI.Notification.storeNotesChanged,
-        DaemonAPI.Notification.achievementsChanged, DaemonAPI.Notification.preferencesChanged,
+        DaemonAPI.Notification.preferencesChanged,
         DaemonAPI.Notification.multiplierChanged,
         DaemonAPI.Notification.runtimeChanged, DaemonAPI.Notification.runtimeAccountChanged,
         DaemonAPI.Notification.clientPermissionsChanged,
@@ -3981,7 +3970,6 @@ final class AppModel {
         async let runtimeStates: Void = refreshRuntimeAllowances()
         async let wake: Void = refreshWakeState()
         async let storeNotes: Void = refreshStoreNotes()
-        async let achievements: Void = refreshAchievements()
         async let leases: Void = refreshLeases()
         async let hostedMCP: Void = refreshHostedMCP()
         async let modes: Void = refreshModes()
@@ -3989,7 +3977,7 @@ final class AppModel {
         async let auto: Void = refreshAuto()
         await display
         _ = await (runtimes, accounts, cost, retention, clientPermissions, sandbox, policy, person, runtimeStates, wake,
-                   storeNotes, achievements, leases, hostedMCP, modes, auto)
+                   storeNotes, leases, hostedMCP, modes, auto)
     }
 
     func refreshEverything() async {
@@ -4020,7 +4008,6 @@ final class AppModel {
         async let bringing: Void = refreshBringBacks()
         async let wake: Void = refreshWakeState()
         async let storeNotes: Void = refreshStoreNotes()
-        async let achievements: Void = refreshAchievements()
         async let multiplier: Void = refreshMultiplier()
         async let leases: Void = refreshLeases()
         async let hostedMCP: Void = refreshHostedMCP()
@@ -4035,7 +4022,7 @@ final class AppModel {
         await display
         _ = await (popped, runtimes, accounts, workflows, pinned, requests, permissions,
                    elicitations, attention, resuming, cost, retention, clientPermissions, cloning, bringing, moving, wake, leases, modes,
-                   transcript, runtimeStates, sandbox, person, disk, capacity, storeNotes, hostedMCP, mcpHealth, achievements, multiplier,
+                   transcript, runtimeStates, sandbox, person, disk, capacity, storeNotes, hostedMCP, mcpHealth, multiplier,
                    auto)
     }
 

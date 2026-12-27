@@ -342,7 +342,7 @@ func (d *Daemon) missingCapabilities(p *wire.OrgPolicy) []string {
 
 // policyRefusal is a policyRefused error, with the words the clients show (FR-010). layer
 // is optional (#2957, R8): most refusals here are still the organisation's own (stopAll,
-// noPolicy, mustJoin, update, Antigravity's terms, account and
+// noPolicy, update, Antigravity's terms, account and
 // model routing), which name no layer, as before. A caller that knows which layer decided
 // passes it, so PolicyRefusal.layer and .value carry it (T019, T020).
 func policyRefusal(reason, rule, words string, until *time.Time, layer ...wire.PolicyLayerRef) error {
@@ -394,9 +394,6 @@ func youLayerRef() wire.PolicyLayerRef {
 // otherwise.
 func (d *Daemon) workRefusal() error {
 	if err := d.suspensionRefusal(); err != nil {
-		return err
-	}
-	if err := d.pinRefusal(); err != nil {
 		return err
 	}
 	d.orgMu.Lock()
@@ -1373,9 +1370,6 @@ func (d *Daemon) promptRefusal(a *wire.Agent) error {
 // and Continue in New moves it.
 func (d *Daemon) sessionReachRefusal(a *wire.Agent) error {
 	account, err := d.accountFor(a)
-	if e, ok := err.(*Error); ok && e.Code == wire.FailureOrgRouteRemoved {
-		return err
-	}
 	if err != nil || d.orgPolicy() == nil {
 		return nil
 	}

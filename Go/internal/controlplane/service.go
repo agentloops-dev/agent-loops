@@ -314,9 +314,6 @@ type Service struct {
 	caps botCaps
 	// The organisation's policy as this copy knows it, and what each machine was sent (#998).
 	policies policyBook
-	// The organisation's routes to the model (#999): opened secrets, tokens, and what each
-	// machine here was sent.
-	orgRoutes orgRouteBook
 	// sealingWants is who is told control/sealingWanted next (#3397).
 	sealingWants sealingWants
 	// A bot's machine started for its triggers (#2011, FR-034).

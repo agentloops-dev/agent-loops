@@ -561,9 +561,6 @@ func (d *Daemon) releaseWarm(l *live, why string, background []acp.Command, inTu
 	// As the session's watch does for one of its own: it sees the session is not ours.
 	d.dropCredentialGrants(l.id)
 	d.dropAppTokens(l.id)
-	if a := d.Store.Agent(l.id); a != nil && orgRouteOf(a.AccountID) != "" {
-		d.sweepOrgAccountFolders()
-	}
 	return true
 }
 

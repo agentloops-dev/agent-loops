@@ -22,21 +22,11 @@ enum DaemonLauncher {
             setpriority(PRIO_PROCESS, 0, Int32(niceBesideControl))
         }
         let rest = Array(CommandLine.arguments.dropFirst().filter { $0 != argument })
-            + pinArguments()
         let argv = ([tool] + rest).map { strdup($0) } + [nil]
         execv(tool, argv)
         FileHandle.standardError.write(Data("Agents Host: could not start \(tool): \(String(cString: strerror(errno)))\n".utf8))
         // Not at once again: launchd would restart a failure in a tight loop.
         sleep(10)
         exit(1)
-    }
-
-    /// The pin the organisation's configuration profile sets (#998, US7), for agentsd to
-    /// keep to; a key the profile forces that is no pin's is let go, and said in the log.
-    static func pinArguments() -> [String] {
-        let pin = MachinePin.managed(ignored: { keys in
-            FileHandle.standardError.write(Data("Agents Host: the profile's \(keys.joined(separator: ", ")) ignored: rules come only from the control plane\n".utf8))
-        })
-        return pin?.arguments ?? []
     }
 }

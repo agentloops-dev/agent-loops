@@ -53,8 +53,8 @@ type mergedPull struct {
 	HeadRefName string    `json:"headRefName"`
 }
 
-// countMergedPRsEveryHour asks a minute after the start, then every hour, and looks for a
-// running cloud machine each time too, until Shutdown (#3522).
+// countMergedPRsEveryHour asks a minute after the start, then every hour, until Shutdown
+// (#3522).
 func (d *Daemon) countMergedPRsEveryHour() {
 	d.goLoop("merged pull requests", func(ctx context.Context) {
 		wait := time.NewTimer(mergedPRsDelay)
@@ -65,9 +65,7 @@ func (d *Daemon) countMergedPRsEveryHour() {
 				return
 			case <-wait.C:
 			}
-			d.checkCloudHosts()
 			d.countMergedPRs(ctx)
-			d.checkAchievementsSoon()
 			wait.Reset(mergedPRsInterval)
 		}
 	})

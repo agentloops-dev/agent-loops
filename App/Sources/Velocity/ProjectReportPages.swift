@@ -1,7 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-// Velocity, Cycle time, Follow-on commits and Achievements in Reports (#8773, epic #8769; the #8588
+// Velocity, Cycle time, Follow-on commits and Multiplier in Reports (#8773, epic #8769; the #8588
 // wireframes): the toolbar filter's project, or All projects. Each read sends the project, and
 // the host answers with the PRs in the repos of that project's folders, so the Repo filter lists
 // only the project's repos; All projects sends none, and the host counts every repo. A click on a
@@ -408,12 +408,10 @@ struct FollowOnPage: View {
     }
 }
 
-// MARK: Achievements
+// MARK: Multiplier
 
-/// Achievements in a project's window: the project's figures for the last 7 days, then each
-/// achievement as a card, earned ones with the accent icon and the day, the rest with a dashed
-/// edge and how to earn it. Achievements are the person's first steps, earned once.
-struct ProjectAchievementsPage: View {
+/// The Multiplier in a project's window: the project's figures for the last 7 days.
+struct ProjectMultiplierPage: View {
     @Environment(AppModel.self) private var model
     let project: ReportProject
 
@@ -428,24 +426,14 @@ struct ProjectAchievementsPage: View {
     private var multiplier: DaemonAPI.Multiplier? { project.id == nil ? model.work.multiplier : projectMultiplier }
     private var read: Date? { project.id == nil ? model.work.multiplierReadAt : projectRead }
 
-    private let columns = [GridItem(.flexible(), spacing: Paper.Space.m), GridItem(.flexible(), spacing: Paper.Space.m)]
-
     var body: some View {
-        ReportPage(title: "Achievements",
-                   scope: "\(project.name) · \(ProjectReports.earnedWords(model.work.achievements))",
+        ReportPage(title: "Multiplier",
+                   scope: project.name,
                    read: read, failed: project.id == nil ? multiplier == nil : failed, hasHistory: multiplier != nil,
                    couldNotRead: "Could not read this project’s figures", retry: { attempt += 1 }) {
             StatTileGrid {
-                ForEach(ProjectReports.achievementTiles(multiplier), id: \.key) { StatTile($0) }
+                ForEach(ProjectReports.multiplierTiles(multiplier), id: \.key) { StatTile($0) }
             }
-            LazyVGrid(columns: columns, alignment: .leading, spacing: Paper.Space.m) {
-                let achievements = model.work.achievements ?? Achievements()
-                ForEach(achievements.ordered.map { $0.achievement }) { achievement in
-                    ProjectAchievementCard(achievement: achievement, at: achievements.at(achievement))
-                }
-            }
-            Text("Achievements are yours: each is earned once, in any project.")
-                .appText(.fine).foregroundStyle(Paper.secondary)
         }
         .task(id: Reading(model, project: project, attempt: attempt)) {
             guard let id = project.id else {

@@ -85,8 +85,8 @@ public enum PhoneTabs {
         .runtimes, .secretsStatus, .accountsStatus, .environmentStatus, .personalConnectorsStatus,
     ]
 
-    /// The Reports root (#9263): Cost, Velocity, Cycle time and Achievements.
-    public static let reportPages: [SidebarItem] = [.spending, .velocity, .cycletime, .achievements]
+    /// The Reports root (#9263): Cost, Velocity, Cycle time and Multiplier.
+    public static let reportPages: [SidebarItem] = [.spending, .velocity, .cycletime, .multiplier]
 
     /// Where a pick from outside a tab opens (a notification, a widget, a link in a chat): its
     /// tab, and the stack to show there, from the tab's root. Nil for what the Sessions tab

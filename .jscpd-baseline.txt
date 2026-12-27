@@ -250,7 +250,7 @@ Go/internal/bitbucketmcp/views.go <-> Go/internal/forgejomcp/views.go
 Go/internal/bitbucketmcp/views.go <-> Go/internal/forgejomcp/views.go
 Go/internal/controllink/exchange.go <-> Go/internal/controlplane/records/types.go
 Go/internal/controllink/hostkey.go <-> Go/internal/controllink/personkey.go
-Go/internal/controllink/orgroute.go <-> Go/internal/controlplane/apns/seal.go
+Go/internal/controllink/sealing.go <-> Go/internal/controlplane/apns/seal.go
 Go/internal/controlplane/hostinstall/install.go <-> Go/internal/controlplane/hosttunnels/ssh.go
 Go/internal/controlplane/hostinstall/ssh.go <-> Go/internal/controlplane/hosttunnels/ssh.go
 Go/internal/controlplane/hostinstall/ssh.go <-> Go/internal/controlplane/hosttunnels/ssh.go
@@ -259,7 +259,6 @@ Go/internal/controlplane/joins.go <-> Go/internal/controlplane/lockjoins.go
 Go/internal/controlplane/lineagecost.go <-> Go/internal/controlplane/lineagegraph.go
 Go/internal/controlplane/methods.go <-> Go/internal/controlplane/methods.go
 Go/internal/controlplane/methods.go <-> Go/internal/controlplane/methods.go
-Go/internal/controlplane/orgroutes.go <-> Go/internal/controlplane/orgroutes.go
 Go/internal/controlplane/projectboards.go <-> Go/internal/controlplane/projects.go
 Go/internal/controlplane/providers/records.go <-> Go/internal/controlplane/records/coding.go
 Go/internal/controlplane/providers/records.go <-> Go/internal/controlplane/records/coding.go

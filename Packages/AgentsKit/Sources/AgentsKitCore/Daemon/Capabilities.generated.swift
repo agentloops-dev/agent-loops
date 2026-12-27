@@ -4,7 +4,6 @@
 /// The capabilities that Packages/Wire names, x-capability on each method (#1748), and the
 /// capability of each method and notification. docs/explanation/versions.md says how they decide.
 public enum Capability {
-    public static let achievements1 = "achievements/1"
     public static let agent1 = "agent/1"
     public static let agentsCharge1 = "agents.charge/1"
     public static let agentsEditQueued1 = "agents.edit-queued/1"
@@ -137,7 +136,6 @@ public enum Capability {
     public static let hostMachineSetup1 = "host.machine-setup/1"
     public static let hostMachineSetup2 = "host.machine-setup/2"
     public static let hostOrgRoutes1 = "host.org-routes/1"
-    public static let hostOrgRoutes2 = "host.org-routes/2"
     public static let hostPolicyLayers1 = "host.policy-layers/1"
     public static let hostPolicy1 = "host.policy/1"
     public static let hostSecretApproval1 = "host.secret-approval/1"
@@ -211,7 +209,6 @@ public enum Capability {
     public static let notices1 = "notices/1"
     public static let options1 = "options/1"
     public static let orgIdentity1 = "org-identity/1"
-    public static let orgRoutes2 = "org-routes/2"
     public static let pages1 = "pages/1"
     public static let people1 = "people/1"
     public static let permissions1 = "permissions/1"
@@ -327,7 +324,6 @@ public enum Capability {
 
     /// The capability of each method and notification in daemon.openrpc.json.
     public static let host: [String: String] = [
-        "achievements/state": "achievements/1",
         "agentConfig/editorFiles": "personal/1",
         "agentConfig/editorSave": "personal/1",
         "agents/answerSandbox": "agents/1",
@@ -753,7 +749,6 @@ public enum Capability {
         "worktrees/list": "worktrees/1",
         "worktrees/remove": "worktrees/1",
         "worktrees/removeBuildOutput": "worktrees/1",
-        "achievements/changed": "achievements/1",
         "agent/artifactPublished": "agent/1",
         "agent/changed": "agent/1",
         "agent/elicitation": "agent/1",
@@ -962,9 +957,6 @@ public enum Capability {
         "machine/lockJoinReveal": "host.lock/2",
         "machine/machines": "machine/1",
         "machine/offerSecret": "machine.agent-secrets/1",
-        "machine/orgRouteCheck": "host.org-routes/2",
-        "machine/orgRoutesAgain": "host.org-routes/2",
-        "machine/orgRoutesApplied": "host.org-routes/2",
         "machine/policyApplied": "host.policy/1",
         "machine/secretClients": "machine.agent-secrets/1",
         "machine/secretKey": "host.secret-release/1",
@@ -1035,14 +1027,6 @@ public enum Capability {
         "messages/conversationsAll": "messages.all/1",
         "multiplier/count": "multiplier/1",
         "notices/take": "notices/1",
-        "orgRoutes/check": "org-routes/2",
-        "orgRoutes/list": "org-routes/2",
-        "orgRoutes/mine": "org-routes/2",
-        "orgRoutes/recipients": "org-routes/2",
-        "orgRoutes/remove": "org-routes/2",
-        "orgRoutes/replaceKey": "org-routes/2",
-        "orgRoutes/sealed": "org-routes/2",
-        "orgRoutes/set": "org-routes/2",
         "people/forViews": "people/1",
         "people/invite": "people/1",
         "people/list": "people/1",
@@ -1185,8 +1169,6 @@ public enum Capability {
         "control/moveChanged": "control.move/1",
         "control/moved": "control/1",
         "control/notice": "org-identity/1",
-        "control/orgRoutesChanged": "org-routes/2",
-        "control/orgRoutesLeft": "org-routes/2",
         "control/peopleChanged": "people/1",
         "control/planeMoveReported": "control.plane-move/1",
         "control/planeMoveWanted": "control.plane-move/1",
@@ -1208,7 +1190,6 @@ public enum Capability {
         "machine/installProgress": "machine/1",
         "machine/lock": "host.lock/1",
         "machine/lockJoinChanged": "host.lock/2",
-        "machine/orgRoutes": "host.org-routes/2",
         "machine/policy": "host.policy/1",
         "machine/projectAdmissionChanged": "sessions.admission/1",
         "machine/projects": "projects/1",
@@ -1553,7 +1534,6 @@ public enum Capability {
             "host.session-secrets/1",
             "host.desktop-control/1",
             "host.drive-approval/1",
-            "host.org-routes/2",
             "host.user-settings/1",
             "host.user-settings/2",
             "host.setup-script-pull/1",

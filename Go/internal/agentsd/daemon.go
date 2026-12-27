@@ -147,7 +147,6 @@ type Daemon struct {
 	browserTabState
 	hostUserState
 	userSuspendState
-	machinePinState
 	hostedPool
 	userCalls userCallState
 	// platformReads is the leader's side of projects/leaderPlatformRead (#10628).
@@ -199,7 +198,6 @@ type Daemon struct {
 	debounceBook
 	projectBook
 	projectToolsBook
-	achievementBook
 	afterTurnState
 	attentionState
 	liveTileState
@@ -219,7 +217,8 @@ type Daemon struct {
 	setupBook
 	forgeBook
 	orgPolicyState
-	orgRouteState
+	accountState
+	memberState
 	teamPeopleCache
 	// pageEdits is what the person changed on live pages since each agent's last turn.
 	pageEdits pageEdits
@@ -404,7 +403,6 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	// Each folder's one watch (#173), which the first workflow scan starts too.
 	d.kickFolderWatches()
 	d.goJob("folder watches end", func() { <-ctx.Done(); d.stopFolderWatches() })
-	d.checkAchievementsSoon()
 	d.countMergedPRsEveryHour()
 	// followon.rising and followon.steady (#10094).
 	d.checkFollowOnEveryDay()

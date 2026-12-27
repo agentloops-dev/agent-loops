@@ -150,14 +150,6 @@ extension RemoteModel {
         }
     }
 
-    /// The achievements (#984), for the Multiplier page's badges (#4116), from the Mac's host;
-    /// then heard on `achievements/changed`.
-    func refreshAchievements() async {
-        guard let achievements = try? await client.call(DaemonAPI.Method.achievementsState, DaemonAPI.Empty(),
-                                                        returning: Achievements.self) else { return }
-        work.replaceAchievements(achievements)
-    }
-
     /// The agents with a turn starting or running, for the Multiplier page's "agents now".
     var agentsWorking: Int {
         work.agents.count { $0.state == .starting || $0.state == .running }

@@ -102,7 +102,7 @@ struct OrgPolicyWordsTests {
         let refusal = DaemonAPI.PolicyRefusal(error: error)
         #expect(refusal?.rule == "runtimes")
         #expect(refusal?.line == "Set by your organisation. Your organisation does not allow Codex.")
-        // noPolicy and mustJoin say what to do, with no title.
+        // noPolicy says what to do, with no title.
         let lost = JSONRPCError(code: -32076, message: "x",
                                 data: ["reason": "noPolicy", "words": "Agents has no policy from your organisation. Connect to the network."])
         #expect(DaemonAPI.PolicyRefusal(error: lost)?.line == "Agents has no policy from your organisation. Connect to the network.")

@@ -320,7 +320,7 @@ nothing changes.
 
 The fields are in [Policy](../reference/policy.md). Each machine enforces the rules itself,
 also when it is offline; that part, the **Set by your organisation** line on each client,
-the Console page and the MDM pin come in later steps of #998.
+and the Console page come in later steps of #998.
 
 ## A browser on this Mac
 

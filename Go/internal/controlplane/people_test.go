@@ -338,7 +338,7 @@ func TestEveryClientMethodChecksTheOwner(t *testing.T) {
 		"signIn/orgProviders/set": true, "signIn/orgProviders/check": true, "signIn/orgProviders/remove": true,
 		"signIn/domains/list": true, "signIn/domains/claim": true, "signIn/domains/check": true, "signIn/domains/set": true,
 		"signIn/domains/preview": true, "signIn/domains/remove": true,
-		"policy/get": true, "policy/mine": true, "policy/set": true, "policy/stopAll": true, "policy/raise": true,
+		"policy/get": true, "policy/mine": true, "policy/set": true, "policy/stopAll": true,
 		"machineGroups/get": true, "machineGroups/list": true, "machineGroups/set": true,
 		"machineGroups/discover": true, "machineGroups/register": true, "machineGroups/refresh": true,
 		"machineGroups/history": true, "machineGroups/remove": true, "machineGroups/approveInstall": true,
@@ -346,9 +346,6 @@ func TestEveryClientMethodChecksTheOwner(t *testing.T) {
 		// It names a machine, and checks itself that it is the group owner's (#7970).
 		"machineGroups/linkMember": true,
 		"pool/list":                true, "pool/set": true, "pool/delete": true, "pool/claim": true,
-		"policy/askForMore": true, "policy/requests": true, "policy/refuseMore": true,
-		"orgRoutes/mine": true, "orgRoutes/list": true, "orgRoutes/set": true, "orgRoutes/replaceKey": true,
-		"orgRoutes/check": true, "orgRoutes/remove": true, "orgRoutes/recipients": true, "orgRoutes/sealed": true,
 		"sealing/work": true, "sealing/add": true, "user/secretRecipients": true, "user/sealedSecret": true, "user/secretOffers": true, "user/dropSecretOffer": true,
 		"lock/get": true, "lock/add": true, "lock/join": true, "lock/joinRequests": true, "lock/joinAnswer": true,
 		"lock/joinReveal": true, "lock/joinDeny": true, "lock/reset": true,

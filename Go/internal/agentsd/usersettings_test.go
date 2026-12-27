@@ -104,7 +104,7 @@ func TestUserSettingsGoIntoTheMachinesFiles(t *testing.T) {
 // sealedSecret is what a person's client seals to this machine (#3397).
 func sealedSecret(t *testing.T, public []byte, user, name string, version int64, value string) wire.SealedUserSecret {
 	t.Helper()
-	ad := controllink.UserSecretAD(user, controllink.MachineRecipient(orgTestHost), name, version)
+	ad := controllink.UserSecretAD(user, controllink.MachineRecipient(joinedTestHost), name, version)
 	e, err := controllink.Seal(public, controllink.UserSecretPurpose, ad, []byte(value))
 	if err != nil {
 		t.Fatal(err)

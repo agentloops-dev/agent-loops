@@ -202,14 +202,6 @@ var own = methodSet(
 	"lock/joinRequests",
 	"lock/joinReveal",
 	"lock/reset",
-	"orgRoutes/check",
-	"orgRoutes/list",
-	"orgRoutes/mine",
-	"orgRoutes/recipients",
-	"orgRoutes/remove",
-	"orgRoutes/replaceKey",
-	"orgRoutes/sealed",
-	"orgRoutes/set",
 	"people/forViews",
 	"people/invite",
 	"people/list",
@@ -363,9 +355,6 @@ var writes = methodSet(
 	"lock/joinDeny",
 	"lock/joinReveal",
 	"lock/reset",
-	"orgRoutes/remove",
-	"orgRoutes/replaceKey",
-	"orgRoutes/set",
 	"people/invite",
 	"people/remove",
 	"people/setForgeLogins",
@@ -492,9 +481,6 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.poolMethod(ctx, method, params, from)
 	case wire.CallMachineImagesList.Name, wire.CallMachineImagesRefresh.Name:
 		return m.imagesMethod(ctx, method, params, from)
-	case "orgRoutes/mine", "orgRoutes/list", "orgRoutes/set", "orgRoutes/replaceKey", "orgRoutes/check", "orgRoutes/remove",
-		"orgRoutes/recipients", "orgRoutes/sealed":
-		return m.orgRoutesMethod(ctx, method, params, from)
 	case "sealing/work", "sealing/add":
 		return m.sealingMethod(ctx, method, params, from)
 	case wire.CallEventsLog.Name:
@@ -1248,12 +1234,8 @@ func (m *Methods) removeHostIf(ctx context.Context, host string, from Caller, st
 		return false, err
 	}
 	owner, name := m.s.ownerOf(host), host
-	var held []wire.OrgRouteVersion
-	if h := m.records.Host(host); h != nil {
-		if h.Name != "" {
-			name = h.Name
-		}
-		held = appliedOrgRoutes(h)
+	if h := m.records.Host(host); h != nil && h.Name != "" {
+		name = h.Name
 	}
 	gone, err := m.records.RemoveHostIf(ctx, host, still)
 	if err != nil || !gone {
@@ -1262,10 +1244,8 @@ func (m *Methods) removeHostIf(ctx context.Context, host string, from Caller, st
 	if err := m.s.forgetReleaseHost(ctx, host); err != nil {
 		m.s.log("release key cleanup for " + host + " failed: " + err.Error())
 	}
-	// No more secrets go to it, and its person hears which it had (FR-026); its person
-	// and the admins hear which org routes it held (#999).
+	// No more secrets go to it, and its person hears which it had (FR-026).
 	defer m.s.machineLeft(host, owner, name)
-	defer m.s.orgRoutesLeft(host, owner, name, held)
 	m.router.ForgetHost(host)
 	m.s.copies.forget(host)
 	// What it said it had from a catalogue (#2019, M5).
@@ -1696,9 +1676,6 @@ func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, er
 		return m.takeNotice(ctx, host, params)
 	case "user/setPolicy":
 		return m.setYourPolicy(ctx, host, params)
-	case "machine/orgRoutesAgain":
-		m.s.orgRoutesAgain(host)
-		return map[string]any{}, nil
 	case "machine/lockAdd", "machine/lockAgain", "machine/lockJoin", "machine/lockJoinReveal":
 		return m.hostLockMethod(ctx, host, method, params)
 	case wire.CallMachineSecretKey.Name, wire.CallMachineSecretRelease.Name:
@@ -1847,12 +1824,6 @@ func (m *Methods) hostReported(ctx context.Context, host, method string, params 
 			return nil, true, err
 		}
 		return map[string]any{}, true, m.s.policyApplied(ctx, host, applied)
-	case "machine/orgRoutesApplied":
-		applied, err := require[wire.OrgRoutesApplied](params, "OrgRoutesApplied")
-		if err != nil {
-			return nil, true, err
-		}
-		return map[string]any{}, true, m.s.orgRoutesApplied(ctx, host, applied)
 	case "attention/turn":
 		turn, err := require[wire.AttentionTurn](params, "AttentionTurn")
 		if err != nil {
@@ -2189,8 +2160,6 @@ func (m *Methods) sendAtJoin(host string) {
 	go m.s.sendLock(host, true)
 	// The organisation's policy, or none, at every join (#998, FR-006).
 	go m.s.sendPolicy(host, true)
-	// The organisation's routes it may use, or none, at every join (#999, FR-005).
-	go m.s.sendOrgRoutes(host, true)
 	// The release it names, for a Mac's Agents Host to update itself to (#2178).
 	go m.s.sendRelease(host)
 	// Its user, their kind and labels (#1761); a bot's cap is weighed again.

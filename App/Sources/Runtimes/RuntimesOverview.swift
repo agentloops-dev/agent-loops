@@ -183,9 +183,9 @@ struct RuntimesOverview: View {
         machines.isEmpty ? !status.availability.isMissing : summary(status.id).inUse
     }
 
-    /// The account a row is for, when the person may sign it in or remove it: not an org account.
+    /// The account a row is for, when the person may sign it in or remove it.
     private func account(of row: RuntimeAllowances.Row) -> AccountProfile? {
-        row.accountID.flatMap { id in model.accountProfiles.first { $0.id == id && !$0.isOrganisation } }
+        row.accountID.flatMap { id in model.accountProfiles.first { $0.id == id } }
     }
 
     /// This Mac, when it is one of the machines, then the others by name, as the sidebar's
@@ -240,12 +240,6 @@ private struct RuntimeStatusRow<Actions: View>: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title ?? status.runtime.name)
                     .fontWeight(.semibold)
-                // An org account says where it is from (spec FR-023), never a key or an address.
-                if allowance?.isOrganisation == true {
-                    Text(OrgAccountWords.fromOrganisation)
-                        .appText(.fine)
-                        .foregroundStyle(.secondary)
-                }
                 Text(shortLine)
                     .appText(.fine)
                     .foregroundStyle(isOut ? StateTint.failure.style(or: .primary) : AnyShapeStyle(.secondary))
@@ -318,7 +312,7 @@ private struct RuntimeStatusRow<Actions: View>: View {
             case .installFailed(let reason): return reason
             }
         }
-        if let allowance { return allowance.memberLine(now: at) }
+        if let allowance { return allowance.line(now: at) }
         switch status.availability {
         case .available: return "Available · no plan of its own"
         case .missing: return "Not on this Mac"

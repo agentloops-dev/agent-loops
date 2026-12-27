@@ -432,7 +432,7 @@ struct AskSettlements {
 
 /// The two kinds of card (#8581). An Ask waits on the person: a yellow edge, and it counts in
 /// the Sessions badge, the Dock badge and the Needs you header. A Notice asks no answer (cap
-/// reached, an achievement, a secret offer with nothing to choose): a plain edge, its icon in
+/// reached, a secret offer with nothing to choose): a plain edge, its icon in
 /// its own tint, and it never counts.
 enum AskCardKind: Equatable, Sendable {
     case ask

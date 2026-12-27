@@ -4,21 +4,6 @@
   "title": "The wire: reports types",
   "description": "Part of the source of every type on the wire (#1135, #5380): one file per domain in Packages/Wire/schema. A $ref to another file names it (core.schema.json#/definitions/JSONValue); scripts/wire.sh gen reads them all.",
   "definitions": {
-    "Achievements": {
-      "type": "object",
-      "properties": {
-        "earned": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/EarnedAchievement"
-          }
-        }
-      },
-      "required": [
-        "earned"
-      ],
-      "additionalProperties": false
-    },
     "AgentWorktree": {
       "type": "object",
       "properties": {
@@ -1429,22 +1414,6 @@
         "name",
         "bytes",
         "partial"
-      ],
-      "additionalProperties": false
-    },
-    "EarnedAchievement": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "at": {
-          "$ref": "core.schema.json#/definitions/WireDate"
-        }
-      },
-      "required": [
-        "id",
-        "at"
       ],
       "additionalProperties": false
     },
@@ -3197,10 +3166,6 @@
         "accountName": {
           "description": "That account's name.",
           "type": "string"
-        },
-        "tokensToday": {
-          "description": "An org account's tokens today on this host, as reported by the runtime. Only on an org account's row.",
-          "type": "integer"
         }
       },
       "required": [

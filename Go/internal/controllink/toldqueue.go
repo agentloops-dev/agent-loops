@@ -16,7 +16,7 @@ import (
 // event log) held the reads, the pings got no pong, and the link dropped after 20 s.
 //
 // The notifications go on one queue, handled one at a time in the order they came: their
-// handlers share state (machine/orgRoutes reads the identity machine/user sets), so they
+// handlers share state (machine/userSettings reads the identity machine/user sets), so they
 // keep the order the read loop gave them. The queue holds at most toldQueue; past that, a
 // new one is dropped and logged, never waited for: a handler that far behind is stuck, and
 // a new link would not get it unstuck.

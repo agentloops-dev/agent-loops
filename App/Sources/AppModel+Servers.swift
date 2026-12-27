@@ -234,7 +234,7 @@ extension AppModel {
     }
 
     /// Seals what waits for a copy this window can make (#3397): a machine that joined, or a
-    /// client paired, after an org route or one of the person's secrets was sealed.
+    /// client paired, after one of the person's secrets was sealed.
     static func sealWaiting(on control: DaemonClient, lock: LockState?) async {
         // Only to the machines the lock names (#3491, D8).
         guard let lock else { return }
@@ -662,7 +662,6 @@ extension AppModel {
     static func smallStores() -> [ClientStoreReport.DefaultsStore] {
         ClientStoreReport.sharedDefaultsStores(newSessionFolders: [newSessionFolderDefault, selectedFolderDefault],
                                                newSessionProjects: newSessionProjectFoldersDefault) + [
-            .keys("client.achievements", ["achievements.seen"], records: .items),
             .keys("client.browser-sites", [BrowserPaneStore.sitesKey], records: .items),
             .init("client.folder-windows") { $0.hasPrefix("sidebar.") && ($0.hasSuffix(".width") || $0.hasSuffix(".pane")) },
             .keys("client.get-started-card", [GetStartedStore.cardKey]),

@@ -1,1 +1,0 @@
-| Org key (Anthropic, OpenAI, xAI) | control plane, machine; Mac, web | retired (#9635) | Configure the provider or gateway directly in a compatible runtime. | `Go/internal/controlplane/orgroutes.go` | Existing route cannot launch; use Continue in New after migration. |

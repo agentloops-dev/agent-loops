@@ -490,7 +490,7 @@ extension RemoteModel {
     }
 
     /// Seals what waits for a copy this device can make (#3397): a machine that joined, or a
-    /// client paired, after an org route or one of the person's secrets was sealed.
+    /// client paired, after one of the person's secrets was sealed.
     static func sealWaiting(on control: DaemonClient, lock: LockState?) async {
         // Only to the machines the lock names (#3491, D8).
         guard let lock else { return }
@@ -619,10 +619,9 @@ extension RemoteModel {
                         || note.method == DaemonAPI.Notification.mcpHostedChanged
                         || note.method == DaemonAPI.Notification.eventsChanged
                         || note.method == DaemonAPI.Notification.backupsChanged { continue }
-                    // The Multiplier and the achievements are the Mac's host's, which counts
-                    // every machine (#3903, #4116): another's would put its own over them.
-                    if note.method == DaemonAPI.Notification.multiplierChanged
-                        || note.method == DaemonAPI.Notification.achievementsChanged { continue }
+                    // The Multiplier is the Mac's host's, which counts every machine (#3903,
+                    // #4116): another's would put its own over it.
+                    if note.method == DaemonAPI.Notification.multiplierChanged { continue }
                     guard let update = AgentsModel.read(note.method, note.params, showing: shown.id,
                                                          alsoShowing: shown.also) else { continue }
                     let added = await self?.work.addsFolder(update, from: id) ?? false

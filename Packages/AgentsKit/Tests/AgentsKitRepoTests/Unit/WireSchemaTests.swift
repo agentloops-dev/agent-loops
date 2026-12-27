@@ -373,7 +373,6 @@ struct WireSchemaTests {
             "SealRecipients": Self.through(DaemonAPI.SealRecipients.self),
             "SealingWork": Self.through(DaemonAPI.SealingWork.self),
             "SealingAdd": Self.through(DaemonAPI.SealingAdd.self),
-            "OrgRouteSealed": Self.through(DaemonAPI.OrgRouteSealed.self),
             // The machine lock (#3399, #3490).
             "Lock": Self.through(DaemonAPI.Lock.self),
             "LockEntry": Self.through(DaemonAPI.LockEntry.self),

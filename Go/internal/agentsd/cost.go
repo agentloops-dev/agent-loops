@@ -529,10 +529,6 @@ func (d *Daemon) bankTurnUsage(id wire.UUID, u wire.TurnUsage) {
 	})
 	if counted > 0 {
 		d.tellCost()
-		// An org account's row says its tokens today (#999, FR-025).
-		if reportRoute(a) != "" {
-			d.tellAllowances()
-		}
 	}
 }
 
@@ -576,8 +572,5 @@ func (d *Daemon) registerCost() {
 	})
 	On(d, wire.CallFollowonHistory, func(ctx context.Context, c *Client, r wire.ProjectScope) (wire.FollowOnHistory, error) {
 		return d.followonHistory(nowFunc(), d.scopeRepos(r)), nil
-	})
-	On(d, wire.CallAchievementsState, func(ctx context.Context, c *Client, _ wire.Empty) (wire.Achievements, error) {
-		return d.achievements(), nil
 	})
 }

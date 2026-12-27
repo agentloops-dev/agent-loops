@@ -492,7 +492,7 @@ struct RemoteActivityPage: View {
             // Pages of Settings now (#10260); a stale pick shows nothing and the sheet is the way in.
             EmptyView()
         case .machine(let host): RemoteMachinePage(host: host).id(host).paperGround()
-        case .achievements, .velocity, .cycletime:
+        case .multiplier, .velocity, .cycletime:
             if let project = ProjectPick.wireProject(model.featuredProject), let name = model.shownProjectName {
                 RemoteProjectReportPage(item: item, project: project, name: name).id(project)
             } else {
@@ -608,22 +608,22 @@ private struct RuntimeSignInAsk: ViewModifier {
     }
 }
 
-/// The Achievements page used by the activity fallbacks.
+/// The Multiplier page used by the activity fallbacks.
 struct NothingPickedPage: View {
     var body: some View {
-        RemoteAchievementsPage()
+        RemoteMultiplierPage()
     }
 }
 
-/// The shared Achievements page (#4116) with the Remote's figures, from the Mac's host.
-struct RemoteAchievementsPage: View {
+/// The shared Multiplier page (#4116) with the Remote's figures, from the Mac's host.
+struct RemoteMultiplierPage: View {
     @Environment(RemoteModel.self) private var model
 
     var body: some View {
-        AchievementsPage(multiplier: model.work.multiplier, read: model.work.multiplierReadAt, achievements: model.work.achievements,
+        MultiplierPage(multiplier: model.work.multiplier, read: model.work.multiplierReadAt,
                        agentsWorking: model.agentsWorking, refresh: { await model.refreshMultiplier() })
             .staleBanner()
-            .navigationTitle("Achievements")
+            .navigationTitle("Multiplier")
             .toolbarTitleDisplayMode(.inline)
     }
 }

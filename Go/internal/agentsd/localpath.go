@@ -273,10 +273,6 @@ func (d *Daemon) Told(method string, params json.RawMessage) {
 		d.toldProjects(params)
 		return
 	}
-	if method == wire.NotifyMachineOrgRoutes.Name {
-		d.toldOrgRoutes(params)
-		return
-	}
 	if method == wire.NotifyNoticesDelivered.Name {
 		d.toldNoticeDelivered(params)
 		return

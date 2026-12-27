@@ -159,8 +159,6 @@ public extension DaemonAPI {
                 // How large each declared store is (#6906): Reports ▸ Store sizes.
                 Row(Method.storesList, params: StoreSizesQuery.self, result: StoreSizes.self, kind: .hostRequest),
                 Row(Method.reportsProblem, params: ProblemReportRequest.self, result: ProblemReport.self, kind: .hostRequest),
-                // The Time page's achievements (#984).
-                Row(Method.achievementsState, params: Empty.self, result: Achievements.self, kind: .hostRequest),
                 Row(Method.multiplierState, params: Empty.self, result: Multiplier.self, kind: .hostRequest),
                 Row(Method.eventsList, params: EventsListRequest.self, result: EventsPage.self, kind: .hostRequest),
                 Row(Method.resourcesSnapshot, params: Empty.self, result: LeaseSnapshot.self, kind: .hostRequest),
@@ -738,16 +736,7 @@ public extension DaemonAPI {
                 Row(Method.policyGet, params: Empty.self, result: PolicyKept.self, kind: .controlRequest),
                 Row(Method.policySet, params: PolicySet.self, result: PolicyKept.self, kind: .controlRequest),
                 Row(Method.policyStopAll, params: PolicyStopAllRequest.self, result: PolicyKept.self, kind: .controlRequest),
-                // The organisation's ways to the model (#999): Console ▸ Model Access, and Settings ▸ Policy.
-                Row(Method.orgRoutesMine, params: Empty.self, result: OrgRoutesMine.self, kind: .controlRequest),
-                Row(Method.orgRoutesList, params: Empty.self, result: OrgRouteList.self, kind: .controlRequest),
-                Row(Method.orgRoutesSet, params: OrgRouteSet.self, result: OrgRouteKept.self, kind: .controlRequest),
-                Row(Method.orgRoutesReplaceKey, params: OrgRouteReplaceKey.self, result: OrgRouteKept.self, kind: .controlRequest),
-                Row(Method.orgRoutesCheck, params: OrgRouteRequest.self, result: OrgRouteCheck.self, kind: .controlRequest),
-                Row(Method.orgRoutesRemove, params: OrgRouteRequest.self, result: Empty.self, kind: .controlRequest),
-                // Client sealing (#3397): who a route or a secret is sealed to, a client's own copy, and what waits.
-                Row(Method.orgRoutesRecipients, params: OrgRouteRecipientsRequest.self, result: SealRecipients.self, kind: .controlRequest),
-                Row(Method.orgRoutesSealed, params: OrgRouteRequest.self, result: SealingItem.self, kind: .controlRequest),
+                // Client sealing (#3397): who a secret is sealed to, and what waits.
                 Row(Method.sealingWork, params: Empty.self, result: SealingWork.self, kind: .controlRequest),
                 Row(Method.sealingAdd, params: SealingAdd.self, result: Empty.self, kind: .controlRequest),
                 Row(Method.userSecretRecipients, params: Empty.self, result: SealRecipients.self, kind: .controlRequest),
@@ -885,7 +874,6 @@ public extension DaemonAPI {
                 Row(Notification.capacityChanged, params: CapacityState.self, result: Empty.self, kind: .hostNotification),
                 Row(Notification.backupsChanged, params: BackupState.self, result: Empty.self, kind: .hostNotification),
                 Row(Notification.worktreesSized, params: WorktreesSized.self, result: Empty.self, kind: .hostNotification),
-                Row(Notification.achievementsChanged, params: Achievements.self, result: Empty.self, kind: .hostNotification),
                 Row(Notification.multiplierChanged, params: Multiplier.self, result: Empty.self, kind: .hostNotification),
                 Row(Notification.storeNotesChanged, params: StoreNotes.self, result: Empty.self,
                     kind: .hostNotification),
@@ -941,8 +929,6 @@ public extension DaemonAPI {
                 Row(Notification.controlPolicyChanged, params: PolicyView.self, result: Empty.self,
                     kind: .controlNotification),
                 Row(Notification.controlStopAll, params: PolicyView.self, result: Empty.self,
-                    kind: .controlNotification),
-                Row(Notification.controlOrgRoutesChanged, params: Empty.self, result: Empty.self,
                     kind: .controlNotification),
                 Row(Notification.controlSealingWanted, params: Empty.self, result: Empty.self,
                     kind: .controlNotification),

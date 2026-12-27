@@ -558,18 +558,10 @@ func encodePolicy(p *wire.OrgPolicy) ([]byte, error) {
 }
 
 // policyRequires is what a machine needs to follow p: host.policy/1 for every rule,
-// host.org-routes/1 for a reach rule or Antigravity's terms (FR-014, FR-030; #999 FR-008),
 // and host.policy-layers/1 when any of the new rules of #2957 is set, so an older machine
 // refuses work rather than silently ignore them (data-model.md "OrgPolicy", "requires").
 func policyRequires(p *wire.OrgPolicy) []string {
 	out := []string{CapHostPolicy}
-	routes := p.Notices != nil && p.Notices.AntigravityTerms != nil
-	for _, rule := range p.Runtimes {
-		routes = routes || rule.Reach != nil
-	}
-	if routes {
-		out = append(out, CapHostOrgRoutes)
-	}
 	if p.PermissionMode != nil || p.PermissionRequests != nil || p.Workflows != nil ||
 		p.NoticeLimits != nil || p.ArchiveMyChats != nil || (p.Sandbox != nil && *p.Sandbox == "runtime") {
 		out = append(out, wire.CapHostPolicyLayers1)

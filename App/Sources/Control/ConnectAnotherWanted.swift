@@ -17,7 +17,6 @@ enum ConnectAnotherWanted {
     static func heard(_ params: JSONValue?, on control: DaemonClient, model: AppModel) async {
         guard !running, let want = try? params?.decode(ConnectAnother.Request.self),
               let host = HostScenes.model, host.settings.role == .runHere, host.settings.movedTo == nil,
-              host.pin?.namesAControlPlane != true,
               let status = try? await control.call(DaemonAPI.Method.controlStatus, returning: DaemonAPI.ControlStatus.self),
               status.machineID == MachineID.current else { return }
         running = true
@@ -45,7 +44,7 @@ enum ConnectAnotherWanted {
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             await report(.init(problem: "The sign-in to agentloops.dev was cancelled on this Mac."))
         } catch {
-            let why = (error as? ControlPlaneMove.Failure)?.description ?? (error as? MachinePin.Refused)?.words
+            let why = (error as? ControlPlaneMove.Failure)?.description
                 ?? PairingAttempt.sentence(for: error, device: "this Mac")
             await report(.init(problem: why))
         }
