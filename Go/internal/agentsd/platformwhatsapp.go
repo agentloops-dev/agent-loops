@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/whatsappmcp"
@@ -129,6 +131,22 @@ func (d *Daemon) projectWhatsAppFilter(start *wire.ProjectWorkflowStart, trigger
 		json.Unmarshal(data["from"], &sender) != nil || id == "" || sender == "" {
 		return false, errors.New("the WhatsApp event has no message reference")
 	}
+	// The text is on the project's leader only (#10630): any other machine does not filter on it.
+	leaderOf := d.platformReads.leader
+	if leaderOf == nil {
+		leaderOf = d.projectLeader
+	}
+	leader, _, err := leaderOf(d.ctx, start.Scope.ProjectId)
+	if err != nil {
+		return false, err
+	}
+	me := d.platformReads.self
+	if me == "" {
+		me = d.ownHostID()
+	}
+	if me == "" || leader != me {
+		return false, errors.New("this machine is not the project leader, so it keeps no WhatsApp history to filter on")
+	}
 	history, err := d.whatsAppProjectHistory(start.Scope.ProjectId, string(start.Event.Source.TopicId), number)
 	if err != nil {
 		return false, err
@@ -144,4 +162,92 @@ func (d *Daemon) projectWhatsAppFilter(start *wire.ProjectWorkflowStart, trigger
 		}
 	}
 	return false, errors.New("the WhatsApp message is unavailable in local history")
+}
+
+// platformScope is the project and connector a platform read is for. The leader puts it on the
+// context of the reader it runs, which has only the operation and its arguments.
+type platformScope struct{ project, connector string }
+
+type platformScopeKey struct{}
+
+func withPlatformScope(ctx context.Context, project, connector string) context.Context {
+	return context.WithValue(ctx, platformScopeKey{}, platformScope{project: project, connector: connector})
+}
+
+// platformReaderFor is the reader for a connector of a project: one registered for its name, else
+// the one for its kind (every WhatsApp connector, whatever it is called, reads the leader's history).
+func (d *Daemon) platformReaderFor(project, connector string) PlatformReader {
+	if read := d.platformReads.reader(connector); read != nil {
+		return read
+	}
+	entries, err := d.currentProjectMCP(project)
+	if err != nil {
+		return nil
+	}
+	for i := range entries {
+		if entries[i].Name == connector {
+			return d.platformReads.reader(entries[i].Definition.Kind)
+		}
+	}
+	return nil
+}
+
+// whatsAppLeaderRead is the leader's reader for a project's WhatsApp reads (#10630): it answers
+// read_messages from the history this machine keeps. A machine that does not keep it (not the
+// leader, no inbox secrets, no access) says it has no credential: no other history is read.
+func (d *Daemon) whatsAppLeaderRead(ctx context.Context, operation string, arguments json.RawMessage) (json.RawMessage, error) {
+	if operation != whatsappmcp.ProjectReadMessages {
+		return nil, errors.New("this WhatsApp read is unavailable")
+	}
+	scope, _ := ctx.Value(platformScopeKey{}).(platformScope)
+	entries, err := d.currentProjectMCP(scope.project)
+	if err != nil {
+		return nil, err
+	}
+	index := slices.IndexFunc(entries, func(entry wire.ProjectConnector) bool {
+		return entry.Name == scope.connector && entry.Definition.Kind == whatsappmcp.Provider && entry.TopicId != nil
+	})
+	if index < 0 {
+		return nil, errors.New("the project has no such WhatsApp connector")
+	}
+	_, number, ok := whatsappmcp.ParseProjectEndpoint(entries[index].Definition.Endpoint)
+	if !ok {
+		return nil, errors.New("the project's WhatsApp inbox is unavailable")
+	}
+	history, err := d.whatsAppProjectHistory(scope.project, string(*entries[index].TopicId), number)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrNoPlatformCredential, err)
+	}
+	return whatsappmcp.ReadProjectMessages(history, number, arguments)
+}
+
+// whatsAppProjectRead answers a session's WhatsApp read_messages through the project's leader, on
+// any machine of the project, without starting the local server (#10630). ok is false for any other
+// call, which takes its usual path. A read that is not at the Allow level, which the relay would
+// refuse, also takes it.
+func (d *Daemon) whatsAppProjectRead(r *http.Request, server *hostedServer, call *message) (json.RawMessage, *Error, bool) {
+	if server.project.kind != whatsappmcp.Provider || call.Method != "tools/call" {
+		return nil, nil, false
+	}
+	var tool projectToolCall
+	if err := json.Unmarshal(call.Params, &tool); err != nil || tool.Name != "read_messages" {
+		return nil, nil, false //nolint:nilerr // not a read_messages call: it takes its usual path
+	}
+	var check wire.ConnectorActionCheck
+	level, err := d.authorizeProjectTool(r.Context(), bearer(r.Header.Get("Authorization")), server.project, call, &check)
+	if err != nil {
+		return nil, &Error{Code: CodeNotPermitted, Message: err.Error()}, true
+	}
+	if level != wire.ConnectorToolLevelAllow {
+		return nil, nil, false
+	}
+	scope := wire.ProjectDeliveryScope{OrganisationId: server.project.topic.Organisation(), ProjectId: server.project.project}
+	out, err := d.PlatformRead(r.Context(), scope, &check, tool.Arguments)
+	if err != nil {
+		return nil, hostedFailure("The project's WhatsApp history could not be read: " + err.Error()), true
+	}
+	if out.Status != wire.UserConnectorStatusOk {
+		return nil, hostedFailure("The project's WhatsApp history is unavailable on its leader: " + out.Message), true
+	}
+	return out.Result, nil, true
 }
