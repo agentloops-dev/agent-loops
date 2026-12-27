@@ -6,8 +6,7 @@
 #
 #   deploy/make-secrets.sh --public --kms projects/P/locations/L/keyRings/R/cryptoKeys/K \
 #       [--service-account sa.json] [--apns AuthKey_KEYID.p8]
-#   export AGENTS_DOMAIN=agents.example.com AGENTS_VIEWS_DOMAIN=views.example.com \
-#       ACME_EMAIL=you@example.com AGENTS_VERSION=0.11.0
+#   export AGENTS_DOMAIN=agents.example.com ACME_EMAIL=you@example.com AGENTS_VERSION=0.11.0
 #   docker compose -f deploy/compose.public.yaml pull
 #   docker compose -f deploy/compose.public.yaml up -d
 #
@@ -17,7 +16,7 @@
 # join and the runtimes' toolsets, so nothing else is downloaded. To run a commit no release
 # has, build it from the repository instead: `up -d --build`.
 #
-# AGENTS_DOMAIN and AGENTS_VIEWS_DOMAIN must already point at this machine, with ports 80 and
+# AGENTS_DOMAIN must already point at this machine, with ports 80 and
 # 443 open to the internet. The variables may also go in deploy/.env.
 #
 # The control key is sealed in the store by Google Cloud KMS (#1458), so it is never on this
@@ -28,10 +27,6 @@
 # The APNs key (#1460) is a secret here too, deploy/secrets/apns-key, never in the store or a
 # code: with it, the control plane pushes to a device itself when no Mac host relays its
 # notices. Empty (make-secrets.sh without --apns), it sends no pushes and says so in its log.
-#
-# So is the VAPID key for Web Push to a browser (#1486), deploy/secrets/vapid-key: make-secrets.sh
-# makes it once (deploy/gcp/up.sh, on the VM) and keeps it, since a new one ends every browser's
-# subscription. Empty, the control plane sends no Web Push and says so in its log.
 name: agents-control
 
 # Docker's json-file driver keeps every log line for ever on the one disk (#2290): each service
@@ -83,10 +78,6 @@ services:
       AGENTS_CONTROL_RELEASES: /data/releases
       # A stable host release to offer when the control plane runs a development build.
       AGENTS_CONTROL_RELEASE_VERSION: ${AGENTS_CONTROL_RELEASE_VERSION:-}
-      # The second name, where the page's MCP Apps views are drawn (#1484): the sandbox proxy
-      # must be at another origin than the page's. Only /sandbox.html and /sandbox.js are
-      # served there.
-      AGENTS_CONTROL_VIEWS_URL: https://${AGENTS_VIEWS_DOMAIN:?set AGENTS_VIEWS_DOMAIN to the second name that points at this machine, such as views.example.com}
       # 1 to start empty, for a handover from Agents Host to fill (058 research R16).
       AGENTS_CONTROL_RECEIVE: ${AGENTS_CONTROL_RECEIVE:-}
       # Caddy's address below: only its X-Forwarded-For says where a socket came from, for
@@ -96,9 +87,6 @@ services:
       AGENTS_APNS_KEY_FILE: /run/secrets/apns-key
       AGENTS_APNS_KEY_ID: ${AGENTS_APNS_KEY_ID:-}
       AGENTS_APNS_TEAM_ID: ${AGENTS_APNS_TEAM_ID:-}
-      # The VAPID key's file (#1486), and the address a push service may write to about it.
-      AGENTS_WEBPUSH_KEY_FILE: /run/secrets/vapid-key
-      AGENTS_WEBPUSH_SUBJECT: ${AGENTS_WEBPUSH_SUBJECT:-}
       # Prometheus /metrics (#2176), off unless set: an address in the container such as
       # 0.0.0.0:9791, which Caddy does not serve, and then the token a scraper sends. A
       # scraper on the same Docker network reaches http://control:9791/metrics. The same
@@ -125,7 +113,7 @@ services:
       # about a quarter of its memory in deploy/.env. It is soft: a copy that needs more
       # still gets it, and collects more often. deploy/README.md, "Memory".
       GOMEMLIMIT: ${GOMEMLIMIT:-200MiB}
-    secrets: [gcp-service-account, apns-key, vapid-key]
+    secrets: [gcp-service-account, apns-key]
     # The Linux host (/servers, served at /v1/servers/… to servers joining with the install
     # command) and the runtimes' toolsets (/toolsets, at /v1/toolsets/…, so a server that joins
     # installs Claude by itself, #1312) are in the image, of its version (#2140).
@@ -140,7 +128,6 @@ services:
     ports: ["80:80", "443:443"]
     environment:
       AGENTS_DOMAIN: ${AGENTS_DOMAIN}
-      AGENTS_VIEWS_DOMAIN: ${AGENTS_VIEWS_DOMAIN}
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL for Let's Encrypt's notices}
       # The hand-back page's name (agentloops.dev), read only by deploy/site/site.caddy (#1343).
       AGENTS_SITE_DOMAIN: ${AGENTS_SITE_DOMAIN:-}
@@ -168,8 +155,6 @@ secrets:
     file: ./secrets/gcp-service-account
   apns-key:
     file: ./secrets/apns-key
-  vapid-key:
-    file: ./secrets/vapid-key
 
 volumes:
   data:

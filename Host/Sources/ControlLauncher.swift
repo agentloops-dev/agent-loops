@@ -132,8 +132,6 @@ enum ControlLauncher {
             if settings.receiving == true { arguments.append("--receive") }
             // Forwarding after a move survives a restart; otherwise this Mac's copy serves.
             if settings.forwardingUntil == nil { arguments.append("--no-forwarding") }
-            // No web page on this Mac (#10652): the Mac and the Remote are the clients.
-            arguments.append("--no-web")
             // launchd starts it again (KeepAlive), so a page's Restart may stop it (#4252).
             arguments.append("--restartable")
             let planned = try ControlTool.plan(arguments, paths: paths)

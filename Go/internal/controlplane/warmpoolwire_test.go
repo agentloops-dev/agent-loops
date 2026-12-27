@@ -37,7 +37,7 @@ func poolPlane(t *testing.T) (p *plane, mac *fakeHost, made string, pool *stored
 	})
 	must(t, err)
 	made = "poolhost6890"
-	shown, err := p.s.Codes().Issue(withMadeMachine(ctx, made), true, false, testCodeLife)
+	shown, err := p.s.Codes().Issue(withMadeMachine(ctx, made), true, testCodeLife)
 	if err != nil {
 		t.Fatal(err)
 	}
