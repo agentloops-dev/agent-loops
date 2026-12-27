@@ -30,7 +30,7 @@ func (m *Methods) artifactAgent(ctx context.Context, host string, params json.Ra
 		return nil, fail(invalidParams, "Send a session and exactly one of put, get, list and versions.")
 	}
 	person := m.s.ownerOf(host)
-	if m.records.Host(host) == nil || person == "" || m.s.suspended(person) {
+	if m.records.Host(host) == nil || person == "" {
 		return nil, fail(notPermitted, "Only a joined machine publishes or reads artifacts for its sessions.")
 	}
 	topic, err := m.artifactAgentTopic(ask)

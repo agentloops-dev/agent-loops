@@ -16,9 +16,7 @@ func TestAnEntryIsCutToItsSize(t *testing.T) {
 	long := strings.Repeat("\x01", 5000)
 	e, _ := entry(wire.AuditActor{
 		User: long, UserName: &long, Client: new(wire.UUID(long)), ClientName: &long,
-		Event:   &wire.AuditCause{Kind: long, ID: long},
-		Scim:    &wire.AuditSCIM{Provider: long, Token: long},
-		Refresh: &wire.AuditRefresh{Provider: long},
+		Event: &wire.AuditCause{Kind: long, ID: long},
 	}, long, long, long, &long, time.Now())
 	e.Chain, e.Seq, e.Prev = "aaaa1111", 1<<62, Hash(nil)
 	data, err := records.Encode(e)

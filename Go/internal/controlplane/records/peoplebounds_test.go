@@ -11,8 +11,7 @@ import (
 )
 
 // #7019: a new person over the people's limit is refused, and so is a longer name. A person
-// who is here signs in, changes role, and is suspended and removed all the same, and a
-// removal makes room.
+// who is here changes role and is removed all the same, and a removal makes room.
 func TestPeopleRefuseAtTheirLimit(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -21,7 +20,7 @@ func TestPeopleRefuseAtTheirLimit(t *testing.T) {
 	var full *PersonLimitError
 	n := 0
 	for ; n < 200; n++ {
-		p := Person{ID: fmt.Sprintf("p%03d", n), Name: strings.Repeat("n", 15<<10), Provisioned: true, SCIM: &PersonSCIM{Active: true}}
+		p := Person{ID: fmt.Sprintf("p%03d", n), Name: strings.Repeat("n", 15<<10)}
 		if err := r.SavePerson(ctx, p); errors.As(err, &full) {
 			break
 		} else if err != nil {
@@ -53,15 +52,7 @@ func TestPeopleRefuseAtTheirLimit(t *testing.T) {
 		t.Fatalf("a longer name: %v", err)
 	}
 	for what, f := range map[string]func(*Person){
-		"signs in": func(p *Person) {
-			p.Provisioned, p.SignIns = false, []SignIn{{Provider: "okta", Account: strings.Repeat("a", 64)}}
-		},
-		"made inactive": func(p *Person) {
-			sc := *p.SCIM
-			sc.Active, p.SCIM = false, &sc
-		},
-		"suspended": func(p *Person) { p.Suspended = &Suspension{By: "scim", At: Now()} },
-		"a role":    func(p *Person) { p.Role, p.RoleFrom = RoleAdmin, []string{"group"} },
+		"a role": func(p *Person) { p.Role = RoleAdmin },
 	} {
 		if err := change("p000", f); err != nil {
 			t.Fatalf("%s: %v", what, err)
@@ -81,13 +72,13 @@ func TestPeopleRefuseAtTheirLimit(t *testing.T) {
 }
 
 // A record over its largest is refused; one that is larger already, from before the limit,
-// opens, and its person still signs in.
+// opens, and its person's role still changes.
 func TestAPersonRecordHasALargestSize(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	s := store.NewMemory()
 	r := New(s)
-	p := Person{ID: "big", Name: strings.Repeat("n", PersonMostBytes), Provisioned: true}
+	p := Person{ID: "big", Name: strings.Repeat("n", PersonMostBytes)}
 	var limit *PersonLimitError
 	if err := r.SavePerson(ctx, p); !errors.As(err, &limit) || limit.Full {
 		t.Fatalf("a record over the largest: %v", err)
@@ -102,9 +93,9 @@ func TestAPersonRecordHasALargestSize(t *testing.T) {
 	if err := r.Load(ctx); err != nil {
 		t.Fatal(err)
 	}
-	p.Provisioned, p.SignIns = false, []SignIn{{Provider: "okta", Account: "a"}}
+	p.Role = RoleMember
 	if err := r.SavePerson(ctx, p); err != nil {
-		t.Fatalf("the first sign-in: %v", err)
+		t.Fatalf("a role: %v", err)
 	}
 	p.SignIns = append(p.SignIns, SignIn{Provider: "google", Account: "b"})
 	if err := r.SavePerson(ctx, p); !errors.As(err, &limit) {

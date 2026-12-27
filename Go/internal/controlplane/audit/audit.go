@@ -141,33 +141,7 @@ var controlActions = map[string]string{
 	"machines/link":             "Linked a machine to a workspace",
 	"machines/unlink":           "Unlinked a machine from its workspace",
 
-	// Org sign-in (#1002, FR-025): each writes its own entry, with what changed and no secret.
-	"signIn/orgProviders/set":    "Added or changed an org sign-in provider",
-	"signIn/orgProviders/check":  "Checked an org sign-in provider",
-	"signIn/orgProviders/remove": "Removed an org sign-in provider",
-	"signIn/domains/claim":       "Claimed a domain",
-	"signIn/domains/check":       "Checked a domain",
-	"signIn/domains/set":         "Changed a domain's sign-in",
-	"signIn/domains/remove":      "Removed a domain's claim",
-	"signIn/domains/lost":        "Lost a domain's proof",
-	"signIn/ticket":              "Signed in with an org provider",
-	"people/refusedFull":         "Refused a new person: the people are at their limit",
-	"signIn/refusedByRequire":    "Refused a sign-in the organisation does not allow",
-
-	// SCIM and suspension (#1002, slice 2a, FR-025): each writes its own entry. A SCIM
-	// write's actor is the provider and its token's id, never its value.
-	"scim/set":           "Turned SCIM on or off",
-	"scim/tokens/make":   "Made a SCIM token",
-	"scim/tokens/revoke": "Revoked a SCIM token",
-	"groups/setRole":     "Changed the role a group gives",
-	"scim/user/create":   "Added a person by SCIM",
-	"scim/user/change":   "Changed a person by SCIM",
-	"scim/user/delete":   "Deleted a person by SCIM",
-	"scim/group/create":  "Added a group by SCIM",
-	"scim/group/change":  "Changed a group by SCIM",
-	"scim/group/delete":  "Deleted a group by SCIM",
-	"person/suspended":   "Suspended a person",
-	"person/unsuspended": "Ended a person's suspension",
+	"people/refusedFull": "Refused a new person: the people are at their limit",
 
 	// Catalogue governance (#2019, M5): each writes its own entry, naming the item.
 	"governance/asked":    "Asked for an MCP server or skill",
@@ -368,12 +342,6 @@ func clipActor(a wire.AuditActor) wire.AuditActor {
 	}
 	if a.Event != nil {
 		a.Event = &wire.AuditCause{Kind: clip(a.Event.Kind, mostText), ID: clip(a.Event.ID, mostText)}
-	}
-	if a.Scim != nil {
-		a.Scim = &wire.AuditSCIM{Provider: clip(a.Scim.Provider, mostText), Token: clip(a.Scim.Token, mostText)}
-	}
-	if a.Refresh != nil {
-		a.Refresh = &wire.AuditRefresh{Provider: clip(a.Refresh.Provider, mostText)}
 	}
 	return a
 }

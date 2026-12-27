@@ -68,7 +68,7 @@ func whatsAppPlatformKey(hook string) string {
 
 func (s *Service) prepareWhatsAppPlatform(host string) (wire.PlatformWebhookSetup, error) {
 	admin := s.ownerOf(host)
-	if s.records.Host(host) == nil || !s.isAdmin(admin) || s.suspended(admin) {
+	if s.records.Host(host) == nil || !s.isAdmin(admin) {
 		return wire.PlatformWebhookSetup{}, fail(notPermitted, "Only an organisation admin can register a WhatsApp number.")
 	}
 	if !s.cfg.ProjectEvents || s.cfg.SecretKeeper == "" || !strings.HasPrefix(s.origin, "https://") {

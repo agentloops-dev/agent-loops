@@ -200,8 +200,6 @@ func TestOIDCTokenRepliesWithoutAccessToken(t *testing.T) {
 		switch r.Form.Get("grant_type") {
 		case "authorization_code":
 			fmt.Fprint(w, `{"id_token":"id","refresh_token":"original"}`)
-		case "refresh_token":
-			fmt.Fprint(w, `{"refresh_token":"rotated"}`)
 		default:
 			t.Errorf("unexpected grant type %q", r.Form.Get("grant_type"))
 			w.WriteHeader(http.StatusBadRequest)
@@ -214,9 +212,5 @@ func TestOIDCTokenRepliesWithoutAccessToken(t *testing.T) {
 	tokens, err := signin.Exchange(ctx, server.Client(), d, "client", "secret", "code", "https://example.org/callback", "verifier", "Issuer")
 	if err != nil || tokens.IDToken != "id" || tokens.RefreshToken != "original" {
 		t.Fatalf("exchange returned %+v, %v", tokens, err)
-	}
-	refresh, err := signin.Refresh(ctx, server.Client(), d, "client", "secret", tokens.RefreshToken, "Issuer")
-	if err != nil || refresh != "rotated" {
-		t.Fatalf("refresh returned %q, %v", refresh, err)
 	}
 }

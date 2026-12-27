@@ -1,7 +1,6 @@
 package agentsd
 
 import (
-	"path/filepath"
 	"sync"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -28,6 +27,3 @@ func (d *Daemon) SetControlKey(key []byte) {
 
 // ControlKeyRotated is the control plane's new key (#997).
 func (d *Daemon) ControlKeyRotated(key []byte) { d.SetControlKey(key) }
-
-// orgPath is a file in this machine's store folder.
-func (d *Daemon) orgPath(name string) string { return filepath.Join(d.Store.Loc.Root, name) }

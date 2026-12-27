@@ -132,14 +132,7 @@ private struct RemoteMainScene: View {
 
     private func screens(_ model: RemoteModel) -> some View {
         Group {
-            // The organisation turned this person's access off: only that (#1002, FR-029),
-            // in place of the screens, so VoiceOver reaches nothing under it and their
-            // sheets close (#2439).
-            if model.signIn.suspended {
-                SuspendedPage(device: UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone")
-            } else {
-                RemoteView()
-            }
+            RemoteView()
         }
         .background(Paper.ground)
         // The scene's toast (#4737): a failure, or Undo after Archive (#1534), above

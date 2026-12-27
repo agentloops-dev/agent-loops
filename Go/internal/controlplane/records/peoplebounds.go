@@ -8,10 +8,9 @@ import (
 )
 
 // The people's bounds (#7019, epic #6669). A person's record is never evicted: a new person
-// over a limit is refused, and so is a longer name, sign-in or SCIM user. What the control
-// plane itself notes (a role, a suspension, a removal, the first sign-in of a person SCIM
-// made, the local owner's key) is never refused, so a person who is here signs in, and can
-// be suspended or removed, at the limit too.
+// over a limit is refused, and so is a longer name or sign-in. What the control plane itself
+// notes (a role, a removal, the local owner's key) is never refused, so a person who is here
+// signs in, and can be removed, at the limit too.
 const (
 	// PersonMostBytes is the largest person record.
 	PersonMostBytes = 16 << 10
@@ -104,8 +103,7 @@ func (r *Records) personWithin(before, after *Person) error {
 	}
 	grow := size
 	if before != nil {
-		// A person SCIM made who signs in for the first time.
-		if after.IsRemoved() || before.Provisioned && !after.Provisioned {
+		if after.IsRemoved() {
 			return nil
 		}
 		was, err := personSize(before)
@@ -128,17 +126,12 @@ func (r *Records) personWithin(before, after *Person) error {
 	return r.peopleWithin(grow)
 }
 
-// personSaid is the bytes of what a person or their provider says of them, without what
+// personSaid is the bytes of what a person says of them, without what
 // the control plane notes.
 func personSaid(p *Person) (int, error) {
-	said := Person{Name: p.Name, SignIns: p.SignIns, LastNames: p.LastNames, GitHubLogin: p.GitHubLogin, GitLabLogin: p.GitLabLogin,
+	said := Person{Name: p.Name, SignIns: p.SignIns, GitHubLogin: p.GitHubLogin, GitLabLogin: p.GitLabLogin,
 		LinearLogin: p.LinearLogin, JiraLogin: p.JiraLogin, ForgejoLogin: p.ForgejoLogin, BitbucketLogin: p.BitbucketLogin,
 		AzureDevOpsLogin: p.AzureDevOpsLogin}
-	if p.SCIM != nil {
-		scim := *p.SCIM
-		scim.Active, scim.Deleted, scim.Created, scim.Changed = true, false, nil, nil
-		said.SCIM = &scim
-	}
 	return personSize(&said)
 }
 

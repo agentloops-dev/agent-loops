@@ -87,8 +87,6 @@ type signIns struct {
 	open map[string][]*Conn
 	// Each paired session's challenge for signIn/addToMe, used once.
 	challenges map[string]challenge
-	// Org providers and claimed domains (#1002).
-	org orgBits
 }
 
 type challenge struct {
@@ -147,14 +145,6 @@ func (si *signIns) providers(settings signInSettings, admin bool, challengeValue
 	if admin {
 		out.Domains = append([]string{}, settings.Google.Domains...)
 		out.Organisations = append([]string{}, settings.GitHub.Orgs...)
-	}
-	// Org providers come first on every screen (#1002, FR-026); none is no field at all.
-	ctx := context.Background()
-	if rows := si.orgRows(ctx); len(rows) > 0 {
-		out.OrgProviders = rows
-		if si.discovers(ctx) {
-			out.Discover = new(true)
-		}
 	}
 	return out
 }
@@ -444,9 +434,6 @@ func (si *signIns) addToMe(ctx context.Context, a wire.SignInAdd, from Caller, u
 	if err != nil {
 		return nil, err
 	}
-	if err := si.requiredFor(ctx, c.provider, c.email, user); err != nil {
-		return nil, err
-	}
 	err = si.s.records.ChangePeople(ctx, func(all map[string]records.Person) ([]records.Person, error) {
 		me, ok := all[user]
 		if !ok || me.IsRemoved() || me.IsBot() {
@@ -582,7 +569,7 @@ func (si *signIns) key(id controllink.Identity, public, private []byte) ([]byte,
 	if err != nil {
 		return nil, notTheirs{controllink.Refuse(controllink.Unavailable)}
 	}
-	if !si.anyOn(settings) && len(si.orgProvidersOn(context.Background())) == 0 || len(public) == 0 || si.s.records.Client(id.ID) != nil || si.s.records.WasForgotten(id.ID) {
+	if !si.anyOn(settings) || len(public) == 0 || si.s.records.Client(id.ID) != nil || si.s.records.WasForgotten(id.ID) {
 		return nil, controllink.Refuse(controllink.Unknown)
 	}
 	key, err := controllink.ClientKey(private, public, id.ID)
@@ -713,20 +700,8 @@ func (si *signIns) answerSignInLine(in *signInLine, m *message) bool {
 	case "signIn/ask":
 		si.answerSignInAsk(in, m)
 		return true
-	case "signIn/orgStart":
-		si.answerSignInOrgStart(in, m)
-	case "signIn/ticket":
-		si.answerSignInTicket(in, m)
-		return true
-	case "signIn/discover":
-		d, err := require[wire.SignInDiscover](m.Params, "SignInDiscover")
-		if err != nil {
-			conn.Reply(replyError(m.ID, err))
-			return false
-		}
-		conn.Reply(reply(m.ID, si.discover(context.Background(), d)))
 	default:
-		conn.Reply(replyError(m.ID, fail(notPermitted, "Only signIn/providers, signIn/discover, signIn/pair, signIn/ask, signIn/orgStart and signIn/ticket are answered on a sign-in connection.")))
+		conn.Reply(replyError(m.ID, fail(notPermitted, "Only signIn/providers, signIn/pair and signIn/ask are answered on a sign-in connection.")))
 	}
 	return false
 }
@@ -764,37 +739,6 @@ func (si *signIns) answerSignInAsk(in *signInLine, m *message) {
 	conn.Reply(replyError(m.ID, err))
 }
 
-// answerSignInOrgStart answers signIn/orgStart. An org provider's flow (#1002): the
-// browser goes and comes back while this connection waits, then signIn/ticket pairs it.
-func (si *signIns) answerSignInOrgStart(in *signInLine, m *message) {
-	conn := in.conn
-	o, err := require[wire.SignInOrgStart](m.Params, "SignInOrgStart")
-	if err == nil {
-		var started wire.SignInOrgStarted
-		if started, err = si.orgStart(context.Background(), o, &binding{hello: in.helloNonce, client: in.client, public: in.public}); err == nil {
-			conn.Reply(reply(m.ID, started))
-			return
-		}
-	}
-	conn.Reply(replyError(m.ID, err))
-}
-
-// answerSignInTicket answers signIn/ticket: the org sign-in paired, or the refusal,
-// logged.
-func (si *signIns) answerSignInTicket(in *signInLine, m *message) {
-	conn := in.conn
-	t, err := require[wire.SignInTicket](m.Params, "SignInTicket")
-	if err == nil {
-		var paired *wire.SignInTicketResult
-		if paired, err = si.ticketPair(context.Background(), in.client, in.public, in.helloNonce, t); err == nil {
-			conn.Reply(reply(m.ID, paired))
-			return
-		}
-	}
-	si.s.log("an org sign-in from " + in.source + " was refused: " + asRPC(err).Message)
-	conn.Reply(replyError(m.ID, err))
-}
-
 // pair is signIn/pair: check the sign-in, find its person, and pair the client as theirs.
 func (si *signIns) pair(ctx context.Context, conn *Conn, client string, public, helloNonce []byte, p wire.SignInPair) (*wire.Admitted, error) {
 	name := strings.TrimSpace(p.Name)
@@ -815,14 +759,6 @@ func (si *signIns) pair(ctx context.Context, conn *Conn, client string, public, 
 	}
 	person, err := si.personWithSignIn(ctx, c.provider, c.account)
 	if err != nil {
-		return nil, err
-	}
-	// A domain that requires its org provider refuses this one, to join or to pair (D9).
-	known := ""
-	if person != nil {
-		known = person.ID
-	}
-	if err := si.requiredFor(ctx, c.provider, c.email, known); err != nil {
 		return nil, err
 	}
 	if person == nil {
@@ -874,13 +810,7 @@ func (si *signIns) ask(ctx context.Context, conn *Conn, client string, public []
 	if account == "" || len(account) > 320 {
 		return nil, fail(invalidParams, "Type the email or GitHub login of one of your sign-ins.")
 	}
-	person, signIn := si.personWithAccount(account)
-	if signIn != nil {
-		// A domain that requires its org provider refuses a built-in sign-in, here too (D9).
-		if err := si.requiredFor(ctx, signIn.Provider, signIn.Email, person.ID); err != nil {
-			return nil, err
-		}
-	}
+	person := si.personWithAccount(account)
 	ask := signInAsk{client: client, public: public, name: name, kind: records.KindBrowser, login: account, provider: browserProvider}
 	if person != nil {
 		ask.person = person.ID
@@ -889,12 +819,12 @@ func (si *signIns) ask(ctx context.Context, conn *Conn, client string, public []
 }
 
 // personWithAccount is the person one of whose outside sign-ins has this email or GitHub
-// login, and that sign-in; none for a removed, suspended or bot person.
-func (si *signIns) personWithAccount(account string) (*records.Person, *records.SignIn) {
+// login; none for a removed or bot person.
+func (si *signIns) personWithAccount(account string) *records.Person {
 	people := si.s.records.People()
 	for i := range people {
 		p := &people[i]
-		if p.IsRemoved() || p.IsSuspended() || p.IsBot() {
+		if p.IsRemoved() || p.IsBot() {
 			continue
 		}
 		for _, s := range p.SignIns {
@@ -903,11 +833,11 @@ func (si *signIns) personWithAccount(account string) (*records.Person, *records.
 			}
 			if s.Email != "" && strings.EqualFold(s.Email, account) || s.Provider == signin.GitHub && s.Login != "" && strings.EqualFold(s.Login, account) {
 				found := *p
-				return &found, &s
+				return &found
 			}
 		}
 	}
-	return nil, nil
+	return nil
 }
 
 // signInMethod answers signIn/* on a paired client's connection.
@@ -954,5 +884,5 @@ func (m *Methods) signInMethod(ctx context.Context, method string, params json.R
 	case "signIn/pair":
 		return nil, fail(notPermitted, "signIn/pair is answered only on a sign-in connection.")
 	}
-	return m.orgSignInMethod(ctx, method, params, from, user)
+	return nil, fail(methodNotFound, "There is no method %s.", method)
 }

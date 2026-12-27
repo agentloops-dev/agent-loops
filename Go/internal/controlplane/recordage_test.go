@@ -2,7 +2,6 @@ package controlplane
 
 import (
 	"encoding/json"
-	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -34,53 +33,6 @@ func keptKeys(t *testing.T, st store.Store, want map[string]bool) {
 }
 
 const ageDay = 24 * time.Hour
-
-// #6766: a live SCIM token stays, however old; one revoked or ended 90 days ago goes, and
-// so do a removed provider's.
-func TestSCIMTokensAgeOut(t *testing.T) {
-	t.Parallel()
-	p, owner, _, token, base := scimPlane(t, wire.OrgProviderJoinScim)
-	st, now := p.store, time.Now()
-	stamp := func(age time.Duration) wire.OrgRouteStamp {
-		return wire.OrgRouteStamp{At: wire.DateOf(now.Add(-age))}
-	}
-	put := func(hash string, revoked, ends time.Duration) {
-		r := scimTokenRecord{ID: hash, SHA256: hash, Provider: "acme-okta", Made: stamp(400 * ageDay)}
-		if revoked > 0 {
-			r.Revoked = new(stamp(revoked))
-		}
-		if ends != 0 {
-			r.Ends = new(wire.DateOf(now.Add(-ends)))
-		}
-		keepJSON(t, st, scimTokenKey(hash), r)
-	}
-	put("live", 0, 0)
-	put("ends-later", 0, -ageDay)
-	put("revoked-now", ageDay, 0)
-	put("revoked-old", 91*ageDay, 0)
-	put("ended-old", 0, 91*ageDay)
-	must(t, p.s.scimTokens.sweep(t.Context(), now))
-	want := map[string]bool{scimTokenKey("live"): true, scimTokenKey("ends-later"): true,
-		scimTokenKey("revoked-now"): true, scimTokenKey("revoked-old"): false, scimTokenKey("ended-old"): false}
-	keptKeys(t, st, want)
-	for n := range mostSCIMTokens + 5 {
-		put(fmt.Sprintf("more-%02d", n), time.Hour, 0)
-	}
-	must(t, p.s.scimTokens.sweep(t.Context(), now))
-	if keys, _ := st.List(t.Context(), scimTokensPrefix); len(keys) > mostSCIMTokens {
-		t.Fatalf("%d tokens", len(keys))
-	}
-	keptKeys(t, st, map[string]bool{scimTokenKey("live"): true})
-	if status, _ := scimDo(t, base, token, "GET", "/Users", nil); status != 200 {
-		t.Fatal(status)
-	}
-
-	call(t, owner, "", "signIn/orgProviders/remove", wire.OrgProviderRequest{ID: "acme-okta"})
-	must(t, p.s.scimTokens.sweep(t.Context(), now))
-	if keys, _ := st.List(t.Context(), scimTokensPrefix); len(keys) != 0 {
-		t.Fatalf("a removed provider's tokens stayed: %v", keys)
-	}
-}
 
 // #6768: a machine that sends no more loses its nodes at 90 days, in the sweep; a node over
 // its largest size is not kept, and the rest of its send is.

@@ -182,7 +182,6 @@ var own = methodSet(
 	"people/list",
 	"people/remove",
 	"people/removePreview",
-	"people/removeRequests",
 	"people/setForgeLogins",
 	"people/setRole",
 	"pool/claim",
@@ -208,10 +207,6 @@ var own = methodSet(
 	"reports/nodes",
 	"reports/usage",
 	"reports/value",
-	"scim/set",
-	"scim/tokens/list",
-	"scim/tokens/make",
-	"scim/tokens/revoke",
 	"sealing/add",
 	"sealing/work",
 	"sessions/previewStart",
@@ -219,23 +214,10 @@ var own = methodSet(
 	"signIn/approve",
 	"signIn/configure",
 	"signIn/deny",
-	"signIn/discover",
-	"signIn/domains/check",
-	"signIn/domains/claim",
-	"signIn/domains/list",
-	"signIn/domains/preview",
-	"signIn/domains/remove",
-	"signIn/domains/set",
-	"signIn/orgProviders/check",
-	"signIn/orgProviders/list",
-	"signIn/orgProviders/remove",
-	"signIn/orgProviders/set",
-	"signIn/orgStart",
 	"signIn/pair",
 	"signIn/providers",
 	"signIn/removeFromMe",
 	"signIn/requests",
-	"signIn/ticket",
 	"user/dropSecretOffer",
 	"user/removeSecret",
 	"user/sealedSecret",
@@ -325,23 +307,12 @@ var writes = methodSet(
 	"projects/setBoards",
 	"projects/setRepository",
 	"projects/setSlot",
-	"scim/set",
-	"scim/tokens/make",
-	"scim/tokens/revoke",
 	"sealing/add",
 	"signIn/addToMe",
 	"signIn/approve",
 	"signIn/configure",
 	"signIn/deny",
-	"signIn/domains/check",
-	"signIn/domains/claim",
-	"signIn/domains/remove",
-	"signIn/domains/set",
-	"signIn/orgProviders/remove",
-	"signIn/orgProviders/set",
-	"signIn/orgStart",
 	"signIn/removeFromMe",
-	"signIn/ticket",
 	"user/dropSecretOffer",
 	"user/removeSecret",
 	"user/setAgentConfigFile",
@@ -399,7 +370,7 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.artifactsMethod(ctx, method, params, from)
 	case "clients/list", "devices/list":
 		return m.ownClients(from), nil
-	case "people/list", "people/invite", "people/setRole", "people/remove", "people/removePreview", "people/removeRequests",
+	case "people/list", "people/invite", "people/setRole", "people/remove", "people/removePreview",
 		"people/forViews", "people/setForgeLogins":
 		return m.peopleMethod(ctx, method, params, from)
 	case "forge/projectList":
@@ -424,8 +395,6 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 			return nil, err
 		}
 		return m.previewStart(ctx, request, from)
-	case "scim/set", "scim/tokens/list", "scim/tokens/make", "scim/tokens/revoke":
-		return m.scimMethod(ctx, method, params, from)
 	case "pool/list", "pool/set", "pool/delete", "pool/claim":
 		return m.poolMethod(ctx, method, params, from)
 	case wire.CallMachineImagesList.Name, wire.CallMachineImagesRefresh.Name:
@@ -452,10 +421,7 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 	case "lock/join", "lock/joinRequests", "lock/joinAnswer", "lock/joinReveal", "lock/joinDeny":
 		return m.lockJoinMethod(ctx, method, params, from)
 	case "signIn/providers", "signIn/pair", "signIn/addToMe", "signIn/removeFromMe", "signIn/configure",
-		"signIn/requests", "signIn/approve", "signIn/deny", "signIn/discover", "signIn/orgStart", "signIn/ticket",
-		"signIn/orgProviders/check", "signIn/orgProviders/list", "signIn/orgProviders/remove", "signIn/orgProviders/set",
-		"signIn/domains/check", "signIn/domains/claim", "signIn/domains/list", "signIn/domains/preview",
-		"signIn/domains/remove", "signIn/domains/set":
+		"signIn/requests", "signIn/approve", "signIn/deny":
 		return m.signInMethod(ctx, method, params, from)
 	case "reports/usage", "reports/export", "reports/value", "reports/nodes", "reports/changes":
 		return m.reportMethod(ctx, method, params, from)
@@ -1464,22 +1430,8 @@ func samePushToken(a, b *records.PushToken) bool {
 	return *a == *b
 }
 
-// startsWork is what a machine says that starts work or uses its person's access, refused
-// while its person is suspended (D13). What it says to stop their work still goes. One a
-// line, sorted (#2020).
-var startsWork = methodSet(
-	"backups/commit",
-	"backups/upload",
-	"links/check",
-	"machine/offerSecret",
-	"workflows/claimRun",
-)
-
 func (m *Methods) HostSaid(host, method string, params json.RawMessage) (any, error) {
 	ctx := context.Background()
-	if startsWork[method] && m.s.suspended(m.s.ownerOf(host)) {
-		return nil, fail(personSuspended, "This machine's person was suspended by their organisation.")
-	}
 	if answer, ok, err := m.hostReported(ctx, host, method, params); ok {
 		return answer, err
 	}
@@ -1825,10 +1777,6 @@ func (m *Methods) hello(ctx context.Context, host string, hello wire.MachineHell
 	if moved {
 		changed = true
 	}
-	// A suspended person's machine that cannot stop their work is refused (#1002, FR-018).
-	if err := m.s.refuseSuspendedHost(host, hello.Capabilities); err != nil {
-		return err
-	}
 	m.noteCapabilities(host, hello.Capabilities, hello.Version)
 	m.router.SetControlAddress(host, validControlAddress(hello.Control))
 	// A new version is an observed deploy (#5272); a store that does not take it costs the
@@ -1910,8 +1858,6 @@ func (m *Methods) settleHomeHost(ctx context.Context, host string, hello *wire.M
 
 // sendAtJoin sends a host what it gets at every join, after its hello.
 func (m *Methods) sendAtJoin(host string) {
-	// Whether its person is suspended, before anything they set (#1002, FR-018).
-	m.s.sendUserSuspended(host)
 	// Its person's settings and secrets, at every join (#1760, FR-024).
 	go m.s.sendUserSettings(host, true)
 	// Its person's machine lock, at every join (#3399).

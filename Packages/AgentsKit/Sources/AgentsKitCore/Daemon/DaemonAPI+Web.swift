@@ -670,23 +670,6 @@ public extension DaemonAPI {
                 Row(Method.consoleFleet, params: Empty.self, result: FleetBoard.self, kind: .controlRequest),
                 Row(Method.consoleLive, params: Empty.self, result: LiveBoard.self, kind: .controlRequest),
                 Row(Method.consoleStopAgent, params: ConsoleStopAgent.self, result: Empty.self, kind: .controlRequest),
-                // Console ▸ Sign-In (#1002, slice 4): the web page's only, so
-                // no Swift types; the shapes are Packages/Wire's.
-                Row("people/removeRequests", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("scim/set", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("scim/tokens/list", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("scim/tokens/make", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("scim/tokens/revoke", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("signIn/domains/check", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("signIn/domains/claim", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("signIn/domains/list", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("signIn/domains/preview", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("signIn/domains/remove", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("signIn/domains/set", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("signIn/orgProviders/check", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("signIn/orgProviders/list", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("signIn/orgProviders/remove", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
-                Row("signIn/orgProviders/set", params: JSONValue.self, result: JSONValue.self, kind: .controlRequest),
                 // Client sealing (#3397): who a secret is sealed to, and what waits.
                 Row(Method.sealingWork, params: Empty.self, result: SealingWork.self, kind: .controlRequest),
                 Row(Method.sealingAdd, params: SealingAdd.self, result: Empty.self, kind: .controlRequest),

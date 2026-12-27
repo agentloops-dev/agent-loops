@@ -40,7 +40,7 @@ func (m *Methods) completeMaturity(ctx context.Context, params json.RawMessage, 
 		return nil, fail(notPermitted, "An authenticated person is required.")
 	}
 	person := m.records.Person(m.callerPerson(from))
-	if person == nil || person.IsRemoved() || person.IsSuspended() {
+	if person == nil || person.IsRemoved() {
 		return nil, fail(notPermitted, "An active person is required.")
 	}
 	actor := maturityActor(person, m.s.localOwner())

@@ -83,41 +83,6 @@ func SignInByApproval(ctx context.Context, base, pin string, controlKey []byte, 
 	return s.Membership(*admitted.Client)
 }
 
-// SignInOrg pairs a client by an org provider (#1002, D2, D3): signIn/orgStart, then
-// browse opens the address it gives in a browser and says the ticket the browser came
-// back with, then signIn/ticket on the same connection.
-func SignInOrg(ctx context.Context, base, pin string, controlKey []byte, name, kind, provider string,
-	browse func(url string) (ticket string, err error)) (*ClientMembership, error) {
-	s, err := OpenSignIn(ctx, base, pin, controlKey, kind)
-	if err != nil {
-		return nil, err
-	}
-	defer s.Close()
-	raw, err := s.Call(ctx, "signIn/orgStart", wire.SignInOrgStart{Provider: provider, Purpose: wire.SignInOrgPurposePair,
-		ReturnTo: wire.SignInOrgReturnApp})
-	if err != nil {
-		return nil, err
-	}
-	var started wire.SignInOrgStarted
-	if err := json.Unmarshal(raw, &started); err != nil {
-		return nil, err
-	}
-	ticket, err := browse(started.URL)
-	if err != nil {
-		return nil, err
-	}
-	k := wire.ClientKind(kind)
-	raw, err = s.Call(ctx, "signIn/ticket", wire.SignInTicket{Ticket: ticket, Name: &name, Kind: &k})
-	if err != nil {
-		return nil, err
-	}
-	var paired wire.SignInTicketResult
-	if json.Unmarshal(raw, &paired) != nil || paired.Client == nil {
-		return nil, fmt.Errorf("signIn/ticket: %s", raw)
-	}
-	return s.Membership(*paired.Client)
-}
-
 // SignInSession is an s: connection that has proved its new key, before it is paired.
 type SignInSession struct {
 	// Waiting is told control/signInWaiting (a GitHub sign-in's code).
@@ -206,12 +171,6 @@ func openSignIn(ctx context.Context, base, pin string, controlKey []byte, kind, 
 	return &SignInSession{l: l, id: id, private: private, controlKey: controlKey, helloNonce: helloNonce, base: base, pin: pin,
 		name: h.Hello.Name}, nil
 }
-
-// ID is the connection's id, which the client keeps once paired.
-func (s *SignInSession) ID() string { return s.id }
-
-// Private is the key the connection proved.
-func (s *SignInSession) Private() []byte { return s.private }
 
 // Nonce is what a provider's ID token names on this connection (R2).
 func (s *SignInSession) Nonce() string { return SignInNonce(s.controlKey, s.helloNonce) }

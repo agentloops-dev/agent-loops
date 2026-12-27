@@ -28,7 +28,7 @@ var projectConnectorName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
 var projectConnectorSecret = regexp.MustCompile(`^[A-Z_][A-Z0-9_]{0,63}$`)
 
 func (s *Service) canEditProjectConnectors(project *records.Project, user string, admin bool) bool {
-	return project != nil && !project.IsRemoved() && user != "" && !s.suspended(user) && (admin || project.Owner == user)
+	return project != nil && !project.IsRemoved() && user != "" && (admin || project.Owner == user)
 }
 
 func projectConnectorList(project *records.Project) wire.ProjectConnectors {

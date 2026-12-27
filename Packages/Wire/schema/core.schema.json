@@ -921,31 +921,6 @@
       "x-go-type": "Ref",
       "x-ts-type": "string & { readonly __brand: \"Ref\" }"
     },
-    "RemoveRequest": {
-      "type": "object",
-      "description": "A Remove request (#1002, D13, FR-017): an org provider deleted a person by SCIM; the person is suspended, and an admin confirms the removal with people/remove.",
-      "properties": {
-        "user": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "provider": {
-          "type": "string"
-        },
-        "at": {
-          "$ref": "#/definitions/WireDate"
-        }
-      },
-      "required": [
-        "user",
-        "name",
-        "provider",
-        "at"
-      ],
-      "additionalProperties": false
-    },
     "Request": {
       "type": "object",
       "description": "Something an agent asked a person for (#3862, spec 3862 \u00a71): a question, a secret, a step. Kept in <root>/requests/<id>.json, an ended one for 14 days.",

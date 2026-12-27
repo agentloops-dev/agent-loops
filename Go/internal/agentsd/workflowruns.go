@@ -459,12 +459,6 @@ func (d *Daemon) fire(fr *fireRequest) {
 		d.workflowMu.Unlock()
 		return
 	}
-	// A suspended person's workflows are paused (#1002, FR-018): a trigger is let go, not
-	// kept, so nothing runs by itself when that ends.
-	if d.suspension() != nil {
-		d.workflowMu.Unlock()
-		return
-	}
 	// So are a host's that its control plane forgot, or that does not know yet (#4985).
 	if d.notAMember() || d.membershipUnknown() {
 		d.workflowMu.Unlock()
@@ -1084,9 +1078,6 @@ func (d *Daemon) runWorkflow(r wire.WorkflowRequest) (wire.WorkflowSummary, erro
 		return wire.WorkflowSummary{}, &Error{Code: wire.FailureNoSuchWorkflow, Message: f.wf.Name + " runs on another computer."}
 	}
 	d.workflowMu.Unlock()
-	if err := d.suspensionRefusal(); err != nil {
-		return wire.WorkflowSummary{}, err
-	}
 	d.fire(&fireRequest{folder: folder, id: r.WorkflowID, byHand: true, trigger: byHandTrigger()})
 	return d.oneWorkflow(folder, r.WorkflowID)
 }

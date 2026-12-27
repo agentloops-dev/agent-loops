@@ -36,7 +36,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/notices"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/providers"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
-	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/scim"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/signin"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/usersettings"
@@ -69,9 +68,8 @@ type Config struct {
 	// How this Mac's host's join stands (#113): its root's control-join.json.
 	HostJoinFile string
 	// BackstopEvery is how often the reads that back up a change made by hand or by another
-	// copy run: the records (R4, 15 s), the host tunnels (15 s) and the audit sinks (30 s),
-	// and how long a SCIM token read is trusted (10 s, a bound on a missed revoke); each its
-	// own default when 0. A test that counts the store work of requests sets it
+	// copy run: the records (R4, 15 s), the host tunnels (15 s) and the audit sinks (30 s);
+	// each its own default when 0. A test that counts the store work of requests sets it
 	// long, so no backstop read falls in its window (#6004).
 	BackstopEvery time.Duration
 	// Where the Linux hosts it hands out are (ServerFiles.folder).
@@ -261,9 +259,6 @@ type Service struct {
 	links *links
 	// Sign-in with Google, Apple and GitHub (#995), and the GitHub sign-ins waiting.
 	signIns *signIns
-	// SCIM at /scim/v2/ (#1002, slice 2a).
-	scimTokens *scimTokens
-	scimServer *scim.Server
 	signInApprovals *signInApprovals
 	// Each person's settings and secrets (#1760), and what each machine here was sent.
 	users     *usersettings.Book
@@ -356,11 +351,6 @@ func New(cfg Config) (*Service, error) { //nolint:gocritic // hugeParam: it chan
 	s.joins = newJoins(s)
 	s.links = newLinks(s)
 	s.signIns = newSignIns(s, cfg.SignIn)
-	s.scimTokens = &scimTokens{s: s}
-	s.scimServer = &scim.Server{Directory: scimDirectory{s}, Tokens: s.scimTokens, Log: s.log, URL: func() string {
-		base, _ := s.signIns.httpsBase()
-		return base + scim.Base
-	}}
 	s.signInApprovals = newSignInApprovals(s)
 	s.copies = newHostCopies(cfg.Store)
 	if s.users, err = openUserBook(&cfg); err != nil {
@@ -505,7 +495,6 @@ func (s *Service) Start(ctx context.Context) (int, error) {
 	go s.sweepEveryHour()
 	s.startPools()
 	s.startImages()
-	go s.signIns.checkEvery(time.Hour, s.stop)
 	if s.tunnels != nil {
 		s.tunnels.Start(s.cfg.BackstopEvery)
 	}
@@ -1163,10 +1152,6 @@ func (s *Service) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		// The client has gone; there is nobody to tell.
 		_, _ = w.Write(data)
-	case strings.HasPrefix(path, "/v1/oidc/"):
-		s.signIns.serveOIDC(w, r)
-	case path == scim.Base || strings.HasPrefix(path, scim.Base+"/"):
-		s.scimServer.ServeHTTP(w, r)
 	case path == "/v1/join" || strings.HasPrefix(path, "/v1/join/"):
 		s.joins.serve(w, r)
 	case path == "/v1/connect":
@@ -1667,10 +1652,6 @@ func (s *Service) clientProofKey(id controllink.Identity, private []byte) ([]byt
 	// Not used for its whole lifetime (#997): it pairs again.
 	if keyExpired(c.Expires, time.Now()) {
 		return nil, nil, controllink.Refuse(controllink.Expired)
-	}
-	// Its person's org provider suspended them (#1002, D13): it keeps its key.
-	if c.Owner != nil && s.suspended(*c.Owner) {
-		return nil, nil, controllink.Refuse(controllink.Suspended)
 	}
 	key, err := controllink.ClientKey(private, c.PublicKey, c.ID)
 	if err != nil {

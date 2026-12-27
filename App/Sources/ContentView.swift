@@ -31,9 +31,6 @@ struct ContentView: View {
                 // No control plane yet: the first open sets one up on this Mac and pairs
                 // the window, with no sidebar or toolbar until it has (#4226).
                 FirstOpenView()
-            } else if model.signIn.suspended {
-                // The organisation turned this person's access off: only that (#1002, FR-029).
-                SuspendedPage(device: "Mac")
             } else {
                 // One sidebar for every project (#10019, epic #10005).
                 AllProjectsWindow(requests: requests)

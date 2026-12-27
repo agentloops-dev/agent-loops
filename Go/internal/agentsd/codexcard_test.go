@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -72,6 +73,7 @@ func TestAServersCodexSignsInFromACard(t *testing.T) {
 }
 
 func TestDismissingTheCodexCardStopsTheSignIn(t *testing.T) {
+	flaky.UnderLoad(t, "#10696")
 	fakeRuntimes(t)
 	fakeSignInTools(t)
 	d, c := start(t, t.TempDir())

@@ -46,7 +46,7 @@ names its issue.
   plane reads the user once, then forgets the token. A GitHub person joins only by invite,
   and each further client of theirs needs approval on a client that is signed in. GitHub can
   be limited to your organisations.
-- **Your own identity provider** (OIDC: Okta, Entra) and SCIM are planned (T9, #1002).
+- **Your own identity provider** (OIDC) and SCIM are not part of the product (#10656).
 
 ## Keys
 

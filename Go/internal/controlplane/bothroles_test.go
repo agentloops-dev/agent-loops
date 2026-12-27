@@ -130,7 +130,7 @@ func TestBothRolesTakeNoSecondPerson(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 	ctx := context.Background()
-	// A sign-in and SCIM both make a person by this write.
+	// A sign-in makes a person by this write.
 	if err := p.s.records.SavePerson(ctx, records.Person{ID: records.NewPersonID(), Name: "Kim", Kind: records.KindPerson, Role: records.RoleMember}); err == nil {
 		t.Fatal("a second person was kept")
 	}

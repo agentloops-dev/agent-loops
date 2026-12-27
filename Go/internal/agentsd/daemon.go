@@ -143,7 +143,6 @@ type Daemon struct {
 	browserDriveState
 	browserTabState
 	hostUserState
-	userSuspendState
 	hostedPool
 	userCalls userCallState
 	// platformReads is the leader's side of projects/leaderPlatformRead (#10628).

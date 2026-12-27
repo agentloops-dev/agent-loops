@@ -8,17 +8,10 @@ import SwiftUI
 /// Google in an authentication session with PKCE, GitHub by the device flow. The nonce is the
 /// one this client made for the connection; the token goes only to the control plane, which
 /// checks it and forgets it. The same on the Mac and the Remote.
-///
-/// An organisation's own providers come first (#1002, FR-026), by name: the control plane
-/// runs their flow, which opens here in an authentication session that comes back on
-/// `agents://oidc` with a ticket for this connection (FR-027). With claimed domains, Use an
-/// Email finds the provider of the email typed.
 struct SignInButtons: View {
-    /// The providers on, and the org providers.
+    /// The providers on.
     let providers: DaemonAPI.SignInProviders
     let nonce: String
-    /// The connection's org flow and email search; nil shows no org provider.
-    let asking: ControlSignIn.Asking?
     /// What the sign-in gave, once signed in.
     let answered: (ControlSignIn.Answer) -> Void
     /// Why a sign-in did not finish; nothing for a cancelled one.
@@ -30,34 +23,9 @@ struct SignInButtons: View {
     @State private var busy: String?
     @State private var device: GitHubDeviceFlow.DeviceCode?
     @State private var github: Task<Void, Never>?
-    @State private var emailShown = false
-    @State private var email = ""
-    @State private var emailProblem: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if asking != nil {
-                ForEach(providers.orgs) { org in
-                    Button { Task { await signInWithOrg(org.id) } } label: {
-                        Label(SignInWords.orgButton(org.name), icon: "building.2").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.paperProminent)
-                    .controlSize(.large)
-                    .disabled(busy != nil)
-                }
-                if providers.discover == true {
-                    if emailShown {
-                        emailField
-                    } else {
-                        Button { emailShown = true } label: {
-                            Label(SignInWords.useEmail, icon: "envelope").frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.paper)
-                        .controlSize(.large)
-                        .disabled(busy != nil)
-                    }
-                }
-            }
             ForEach(providers.turnedOn) { row in
                 switch row.provider {
                 case "apple" where !AppleSignIn.available:
@@ -101,72 +69,6 @@ struct SignInButtons: View {
             }
         }
         .onDisappear { github?.cancel() }
-    }
-
-    /// Use an Email: the email, then the org provider its domain sends people to (FR-011).
-    private var emailField: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                TextField(SignInWords.emailPlaceholder, text: $email)
-                    .textFieldStyle(.roundedBorder)
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    .keyboardType(.emailAddress)
-                    .textContentType(.emailAddress)
-                    #endif
-                    .onSubmit { Task { await discover() } }
-                Button("Continue") { Task { await discover() } }
-                    .disabled(busy != nil || !email.contains("@"))
-            }
-            if let emailProblem {
-                Text(emailProblem).appText(.supporting).tinted(.warning).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    private func discover() async {
-        guard let asking, busy == nil else { return }
-        let typed = email.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard typed.contains("@") else { return }
-        emailProblem = nil
-        busy = "email"
-        let found: DaemonAPI.SignInDiscovered
-        do {
-            found = try await asking.discover(typed)
-        } catch {
-            busy = nil
-            failed(SignInToPair.words(error) ?? error.localizedDescription)
-            return
-        }
-        busy = nil
-        guard let provider = found.provider else {
-            emailProblem = SignInWords.noOrgForEmail
-            return
-        }
-        await signInWithOrg(provider, hint: typed)
-    }
-
-    /// The org provider's flow: the control plane's address, opened in an authentication
-    /// session, which comes back on `agents://oidc` with the ticket or why not.
-    private func signInWithOrg(_ provider: String, hint: String? = nil) async {
-        guard let asking, busy == nil else { return }
-        busy = provider
-        defer { busy = nil }
-        do {
-            let start = try await asking.orgStart(provider, hint)
-            // The browser's own session: a person signed in to their organisation there is not asked again.
-            let callback = try await webAuthenticationSession.authenticate(
-                using: start, callback: .customScheme(SignInWords.callbackScheme), additionalHeaderFields: [:])
-            switch SignInWords.callback(callback) {
-            case .ticket(let ticket): answered(.ticket(ticket))
-            case .failed(let why): failed(why)
-            }
-        } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
-            return
-        } catch {
-            failed(SignInToPair.words(error) ?? error.localizedDescription)
-        }
     }
 
     private func deviceCode(_ code: GitHubDeviceFlow.DeviceCode) -> some View {

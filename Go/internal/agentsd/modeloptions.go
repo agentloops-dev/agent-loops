@@ -152,12 +152,6 @@ func agentModel(a *wire.Agent) string {
 	return ""
 }
 
-// stopEveryTurn stops every running turn, as Stop does, with this line in its chat: a
-// suspended person (#1002). Agents and their queues are kept.
-func (d *Daemon) stopEveryTurn(line string) {
-	d.stopMatchingTurns(func(wire.UUID) string { return line })
-}
-
 func (d *Daemon) stopMatchingTurns(notice func(wire.UUID) string) {
 	d.mu.Lock()
 	ls := make([]*live, 0, len(d.lives))
