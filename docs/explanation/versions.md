@@ -1,7 +1,7 @@
 ---
 diataxis: explanation
 description: How the Mac window, the Remote, the web page, the hosts and the control plane work together at different versions, and what a version number means.
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 ---
 
 # Versions and capabilities

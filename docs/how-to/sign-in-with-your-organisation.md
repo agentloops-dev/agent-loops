@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [web, mac, iphone, ipad]
+devices: [mac, iphone, ipad]
 description: Let people sign in with your organisation's Okta, Microsoft Entra ID, Google Workspace or other OIDC provider, claim your domains, and turn on SCIM.
 ---
 

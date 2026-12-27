@@ -1,6 +1,6 @@
 ---
 diataxis: reference
-devices: [mac, iphone, ipad, web, server]
+devices: [mac, iphone, ipad, server]
 description: Every third-party service and tool the app talks to, starts, installs or signs in to, with its state and when it was last checked.
 ---
 

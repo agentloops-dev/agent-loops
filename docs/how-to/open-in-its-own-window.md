@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, ipad, iphone, web]
+devices: [mac, ipad, iphone]
 description: Open a session, a folder or a Work page in a window of its own on the Mac, in a scene of its own on an iPad, or in a tab of its own on the web page.
 ---
 

@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Connect a mailbox for agents, see it on the Mail page, let an agent wait for a mail and read it, and give sign-up codes to the session that waits for them.
 ---
 

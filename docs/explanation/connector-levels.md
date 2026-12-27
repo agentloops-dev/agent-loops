@@ -1,7 +1,7 @@
 ---
 diataxis: explanation
 description: What the five levels on every connector mean (Tools, Events, Views, Workflows, Tested), where they come from, why they exist, and where the connectors that Dragon Rider makes come from.
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 ---
 
 # Connector levels

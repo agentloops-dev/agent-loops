@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, browser]
+devices: [mac, iphone, ipad]
 description: Give an agent files and pictures with a prompt, by dragging, pasting, the paperclip or an @ mention, and mark a region of a picture.
 ---
 

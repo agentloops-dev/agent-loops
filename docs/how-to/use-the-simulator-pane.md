@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: See an iOS simulator on the session's Mac beside the conversation, boot or shut it down, and tap on its screen.
 ---
 

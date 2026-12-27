@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Set your organisation's policy in Console ▸ Policy, read it on every client, and stop all agent work in an incident.
 ---
 

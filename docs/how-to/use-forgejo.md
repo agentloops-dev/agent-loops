@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, web]
+devices: [mac]
 description: Connect Forgejo with an access token and add the forgejo connector, so that agents read and comment on pull requests, checks and issues on Codeberg or your own Forgejo or Gitea, a workflow or a wait starts on their events, the Work pages list them, and the connector's own pages show them.
 ---
 

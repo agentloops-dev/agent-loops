@@ -1,6 +1,6 @@
 ---
 diataxis: explanation
-devices: [mac, iphone, ipad, web, server]
+devices: [mac, iphone, ipad, server]
 description: "Why no data store of Dragon Rider grows without bound: the rules every store follows, the kinds of store, where each limit is enforced, and how the limits are kept true."
 ---
 

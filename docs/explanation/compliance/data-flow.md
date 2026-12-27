@@ -1,6 +1,6 @@
 ---
 diataxis: explanation
-devices: [mac, iphone, ipad, web, server]
+devices: [mac, iphone, ipad, server]
 description: "A diagram of every part of Dragon Rider and every outside service, with the data on each line and whether it is encrypted in transit and at rest."
 ---
 

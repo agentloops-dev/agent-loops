@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, browser, server]
+devices: [mac, iphone, ipad, server]
 description: Drop a file into a folder's drop box, and have a workflow pick it up and work on it.
 ---
 

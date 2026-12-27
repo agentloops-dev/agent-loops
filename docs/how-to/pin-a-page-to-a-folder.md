@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, browser]
+devices: [mac, iphone, ipad]
 description: Keep a document or an HTML page under its folder in the sidebar, open live in one click.
 ---
 

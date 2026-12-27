@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Let an agent use the apps on your Mac through its screen, mouse and keyboard, and watch it work from your iPhone, iPad or the web page.
 ---
 

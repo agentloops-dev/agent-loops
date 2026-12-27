@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Connect GitHub once, set up a folder's Tasks, Code review and CI from it, see its pull requests and issues on pages, act on a pull request, start an agent on an issue, and work with CodeRabbit.
 ---
 

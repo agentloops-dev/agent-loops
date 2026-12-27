@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Start a session on Auto, choose which runtimes Auto uses and in what order, and read or change what each value is on each runtime.
 ---
 

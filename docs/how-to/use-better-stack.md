@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, web]
+devices: [mac]
 description: Connect Better Stack, so that agents can manage your app's monitors and status page, and a workflow or a wait starts when an incident starts or ends.
 ---
 

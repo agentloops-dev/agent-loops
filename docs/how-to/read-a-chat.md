@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Open a chat at its latest message, follow the agent's plan, and show or hide the agent's thoughts.
 ---
 

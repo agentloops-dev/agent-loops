@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Send a prompt while an agent is still working, put it into the running turn with Send now, change it while it waits, bring back an earlier prompt, and quote a reply.
 ---
 

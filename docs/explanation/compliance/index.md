@@ -1,6 +1,6 @@
 ---
 diataxis: explanation
-devices: [mac, iphone, ipad, web, server]
+devices: [mac, iphone, ipad, server]
 description: "The compliance pack for an organisation's IT and security team, to sign off Dragon Rider: where data goes, who gets it, how it is kept safe, and how long it is kept."
 ---
 

@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Open a workflow's page, see whether it runs and why not, see what each run did and why it started, and run it now.
 ---
 

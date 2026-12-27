@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, web]
+devices: [mac]
 description: Connect Bitbucket with an Atlassian API token or an access token and add the bitbucket connector, so that agents read and comment on pull requests, checks and issues on Bitbucket Cloud, a workflow or a wait starts on their events, the Work pages list them, and the connector's own pages show them.
 ---
 

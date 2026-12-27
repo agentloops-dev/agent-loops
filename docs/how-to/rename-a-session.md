@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web, server]
+devices: [mac, iphone, ipad, server]
 description: Rename a session, and see how a session links to the issues and pull requests it works on.
 ---
 

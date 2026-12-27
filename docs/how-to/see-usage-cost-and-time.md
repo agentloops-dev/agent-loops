@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Open the Cost report's Spend, Tokens and Time tabs, read their charts, and see how much of each runtime's allowance is used.
 ---
 

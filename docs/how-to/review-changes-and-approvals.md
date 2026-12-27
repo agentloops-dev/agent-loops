@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Read a change that waits for your OK on its Review page, and answer it from the page, the card or Needs You.
 ---
 

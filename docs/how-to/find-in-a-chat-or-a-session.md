@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Find words in the open chat with Find in Chat, or find a session by what was said in it.
 ---
 

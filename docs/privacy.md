@@ -1,6 +1,6 @@
 ---
 diataxis: legal
-devices: [mac, iphone, ipad, web, server]
+devices: [mac, iphone, ipad, server]
 description: What Dragon Rider keeps, where it keeps it, and what it sends to other services. Dragon Rider is local first and collects nothing about you.
 ---
 

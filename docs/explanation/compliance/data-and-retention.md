@@ -1,6 +1,6 @@
 ---
 diataxis: explanation
-devices: [mac, iphone, ipad, web, server]
+devices: [mac, iphone, ipad, server]
 description: "What each store of Dragon Rider keeps, how long and how large, when that bound is applied, how it is backed up and restored, and what is not backed up today."
 ---
 

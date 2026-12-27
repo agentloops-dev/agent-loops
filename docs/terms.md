@@ -1,6 +1,6 @@
 ---
 diataxis: legal
-devices: [mac, iphone, ipad, web, server]
+devices: [mac, iphone, ipad, server]
 description: The terms for using Dragon Rider, its docs site, the hosted service and its videos.
 ---
 

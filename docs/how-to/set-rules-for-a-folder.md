@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, web]
+devices: [mac]
 description: Make the policy tighter for the agents in one folder with Project Settings ▸ Policy, commit the rules with the folder's code, and answer a change that makes them looser.
 ---
 

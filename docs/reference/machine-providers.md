@@ -1,6 +1,6 @@
 ---
 diataxis: reference
-devices: [mac, web, server]
+devices: [mac, server]
 description: The tools a machine provider offers - contract 1 - their arguments, their answers, the states, and how the control plane checks and calls them.
 ---
 

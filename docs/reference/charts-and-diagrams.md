@@ -1,6 +1,6 @@
 ---
 diataxis: reference
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Which charts and Mermaid diagrams the app draws, where it draws them, and what happens to one it cannot draw.
 ---
 

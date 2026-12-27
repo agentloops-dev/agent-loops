@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Invite another person to your control plane, let your organisation's provider add people by SCIM, change their role, approve a machine that asks to join, and remove a person.
 ---
 

@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, browser, server]
+devices: [mac, iphone, ipad, server]
 description: Back up a machine's agents and conversations to a folder or the control plane's store on a schedule, keep a fixed number of backups, and restore one on a new machine.
 ---
 

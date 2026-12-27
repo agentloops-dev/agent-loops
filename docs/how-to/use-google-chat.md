@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Set up a Google Chat app for Dragon Rider, so that a person can start an agent from Google Chat, see what needs them there, and answer an agent's question with a button.
 ---
 

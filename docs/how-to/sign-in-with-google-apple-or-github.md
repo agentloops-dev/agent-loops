@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Pair a Mac, iPhone or iPad with no code by signing in with Google, Apple or GitHub, and turn those sign-ins on for your control plane.
 ---
 

@@ -1,7 +1,7 @@
 ---
 diataxis: how-to
 description: Add an Email or Google Chat polling connector to a project and approve it on a machine.
-devices: [mac, web]
+devices: [mac]
 ---
 
 # Add a connector to a project

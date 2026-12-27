@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Connect Linear, see a folder's open Linear issues on a page with Start Agent, give its agents Linear's tools, and start an agent when a Linear issue is opened, labelled, commented on or closed.
 ---
 

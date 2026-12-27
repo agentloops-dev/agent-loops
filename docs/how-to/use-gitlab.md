@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Connect GitLab with the gitlab.com sign-in or an access token, set up a folder's Tasks, Code review and CI from it, and work with merge requests, issues and pipelines on their pages.
 ---
 

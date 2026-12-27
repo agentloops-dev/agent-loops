@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web, server]
+devices: [mac, iphone, ipad, server]
 description: Make anything that can start and stop a machine a machine provider - a preset, or your own commands.
 ---
 

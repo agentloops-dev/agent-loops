@@ -1,6 +1,6 @@
 ---
 diataxis: reference
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Org sign-in providers, claimed domains, SCIM, their methods and the /v1/oidc and /scim/v2 routes on the control plane.
 ---
 

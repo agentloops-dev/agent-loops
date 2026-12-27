@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Set up a WhatsApp Business number for Dragon Rider, so that a person can start an agent from WhatsApp, see what needs them there, and answer an agent's question with a button.
 ---
 

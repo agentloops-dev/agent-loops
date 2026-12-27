@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Stop an agent mid-turn, or archive a chat when you are done, including one that asks to be archived.
 ---
 

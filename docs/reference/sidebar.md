@@ -1,6 +1,6 @@
 ---
 diataxis: reference
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: What the sidebar holds, in what order, which groups start on or off, and how read and unread show.
 ---
 

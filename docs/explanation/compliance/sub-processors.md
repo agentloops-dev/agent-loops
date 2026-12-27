@@ -1,6 +1,6 @@
 ---
 diataxis: explanation
-devices: [mac, iphone, ipad, web, server]
+devices: [mac, iphone, ipad, server]
 description: "Every outside company that gets data when you use Dragon Rider, what it gets, and whether a self-hosted set-up can leave it out."
 ---
 

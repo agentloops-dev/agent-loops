@@ -1,7 +1,7 @@
 ---
 diataxis: how-to
 description: Connect an organisation GitHub, Slack or WhatsApp app to a project.
-devices: [mac, web]
+devices: [mac]
 ---
 
 # Connect a platform app to a project

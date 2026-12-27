@@ -1,6 +1,6 @@
 ---
 diataxis: how-to
-devices: [mac, iphone, ipad, web]
+devices: [mac, iphone, ipad]
 description: Open a file in an agent's folder, type in it, and see what the file's language server finds and suggests.
 ---
 
