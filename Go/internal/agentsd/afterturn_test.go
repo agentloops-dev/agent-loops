@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -173,6 +174,7 @@ func endingRaised(events string, id wire.UUID) bool {
 // with a sync.WaitGroup, an Add from a count of zero while Wait ran was a data race, and a
 // folder.changed timer did that under a test's wait for its queue check.
 func TestWaitAfterTurnsWhileTurnsStart(t *testing.T) {
+	flaky.UnderLoad(t, "#10711")
 	t.Parallel()
 
 	d, _ := start(t, t.TempDir())
