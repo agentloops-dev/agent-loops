@@ -30,11 +30,26 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 go_sh="$here/go.sh"
-# Go ignores file reads outside its module when validating cached test results.
-# Go always includes GODEBUG in the test result key. The runtime ignores this
-# custom setting, so its value can track the files without changing the binaries.
-external_inputs=$(python3 "$here/go-test-inputs.py")
-export GODEBUG="${GODEBUG:+$GODEBUG,}agentsgotestinputs=$external_inputs"
+# Go ignores file reads outside its module when validating cached test results (#8001).
+# Go always includes GODEBUG in the test result key, and the runtime ignores this custom
+# setting, so its value can track those files without changing the binaries. Each package
+# gets only the hash of the outside files that it reads (metadata.goTestReaders in
+# Go/project.json, #10703), so each key group is its own `go test` process; a package that
+# reads none has no hash and stays cached when an outside file changes. The check fails first
+# when a Go file names an outside path that its package's globs do not cover.
+python3 "$here/go-test-inputs.py" check
+# "<import path> <hash>" for each package that reads outside files.
+input_keys=$(python3 "$here/go-test-inputs.py" keys)
+base_godebug=${GODEBUG:-}
+key_of() { awk -v p="$1" '$1 == p { print $2 }' <<<"$input_keys"; }
+# The GODEBUG for a key: the caller's own, with the hash after it.
+godebug_for() {
+	if [[ -z $1 ]]; then
+		echo "$base_godebug"
+	else
+		echo "${base_godebug:+$base_godebug,}agentsgotestinputs=$1"
+	fi
+}
 # GO_TEST_SHARDS, when set, is every slow package's shard count.
 shards=${GO_TEST_SHARDS:-}
 jobs=${GO_TEST_JOBS:-6}
@@ -53,9 +68,23 @@ else
 fi
 
 slow_paths=$("$go_sh" list "${slow_pkgs[@]%:*}")
-rest=()
+# The other packages by key: rest_keys[i] is a key ("" for none), rest_groups[i] its packages.
+rest_keys=() rest_groups=()
 while IFS= read -r pkg; do
-	grep -qxF "$pkg" <<<"$slow_paths" || rest+=("$pkg")
+	grep -qxF "$pkg" <<<"$slow_paths" && continue
+	key=$(key_of "$pkg")
+	found=
+	for i in "${!rest_keys[@]}"; do
+		if [[ ${rest_keys[$i]} == "$key" ]]; then
+			rest_groups[i]="${rest_groups[$i]} $pkg"
+			found=1
+			break
+		fi
+	done
+	if [[ -z $found ]]; then
+		rest_keys+=("$key")
+		rest_groups+=("$pkg")
+	fi
 done < <("$go_sh" list ./...)
 
 # With a log folder (CI), the machine's load, memory and swap every 30 s in load.log, so a slow
@@ -87,14 +116,14 @@ if [[ -n ${GO_TEST_LOG_DIR:-} ]]; then
 fi
 
 pids=() logs=() shard_names=() codes=()
-# Shards that wait for a place: their names, packages and -run patterns.
-queued_names=() queued_pkgs=() queued_parts=()
-start() { # name, then the go test arguments
-	local name=$1 log="$out/$1.log"
+# Shards that wait for a place: their names, packages, -run patterns and GODEBUG.
+queued_names=() queued_pkgs=() queued_parts=() queued_godebug=()
+start() { # name, GODEBUG, then the go test arguments
+	local name=$1 log="$out/$1.log" godebug=$2
 	shard_names+=("$1")
-	shift
+	shift 2
 	echo "go-test.sh: shard $name starts at $(date -u +%H:%M:%S)" >&2
-	"$go_sh" test "$@" >"$log" 2>&1 &
+	GODEBUG=$godebug "$go_sh" test "$@" >"$log" 2>&1 &
 	pids+=("$!")
 	logs+=("$log")
 }
@@ -111,10 +140,11 @@ running() {
 # Start queued shards, in order, while fewer than $jobs run.
 start_queued() {
 	while ((${#queued_names[@]} > 0)) && (($(running) < jobs)); do
-		start "${queued_names[0]}" ${args[@]+"${args[@]}"} -run "^(${queued_parts[0]})\$" "${queued_pkgs[0]}"
+		start "${queued_names[0]}" "${queued_godebug[0]}" ${args[@]+"${args[@]}"} -run "^(${queued_parts[0]})\$" "${queued_pkgs[0]}"
 		queued_names=("${queued_names[@]:1}")
 		queued_pkgs=("${queued_pkgs[@]:1}")
 		queued_parts=("${queued_parts[@]:1}")
+		queued_godebug=("${queued_godebug[@]:1}")
 	done
 }
 
@@ -136,14 +166,26 @@ shard_summary() { # index
 
 # The rest first, so its build and tests run while the slow packages' test binaries build for
 # `-list` (on CI's macOS runner that build took 1.5 to 4 minutes before a shard could start).
-start rest "$@" "${rest[@]}"
+# "rest" reads no outside file; rest-inputs-<n> is one key group of readers.
+g=0
+for i in "${!rest_keys[@]}"; do
+	read -r -a group <<<"${rest_groups[$i]}"
+	if [[ -z ${rest_keys[$i]} ]]; then
+		name=rest
+	else
+		g=$((g + 1))
+		name=rest-inputs-$g
+	fi
+	start "$name" "$(godebug_for "${rest_keys[$i]}")" "$@" "${group[@]}"
+done
 
 n=0
 for entry in "${slow_pkgs[@]}"; do
 	pkg=${entry%:*}
 	k=${shards:-${entry##*:}}
+	pkg_godebug=$(godebug_for "$(key_of "$("$go_sh" list "$pkg")")")
 	# The test binary is built here, with the same flags, so the shards find it in the cache.
-	if ! list=$("$go_sh" test "$@" -list '.*' "$pkg"); then
+	if ! list=$(GODEBUG=$pkg_godebug "$go_sh" test "$@" -list '.*' "$pkg"); then
 		wait "${pids[@]}" || true
 		cat "${logs[@]}"
 		exit 1
@@ -164,6 +206,7 @@ for entry in "${slow_pkgs[@]}"; do
 		queued_names+=("$(basename "$pkg")-$n")
 		queued_pkgs+=("$pkg")
 		queued_parts+=("$part")
+		queued_godebug+=("$pkg_godebug")
 	done
 	start_queued
 	if ((dealt != listed)); then
