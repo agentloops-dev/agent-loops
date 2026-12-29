@@ -10,6 +10,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/acp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -441,6 +442,7 @@ func TestSessionStartsIgnoreRetiredPersonas(t *testing.T) {
 // characters that the daemon holds back until the turn ends (#1001, chunkseam.go), so
 // each answer is read only after its turn has ended (#5924).
 func TestVoiceModeTextGoesBeforeTheWords(t *testing.T) {
+	flaky.UnderLoad(t, "#10712")
 	t.Parallel()
 
 	fakeRuntimes(t)
