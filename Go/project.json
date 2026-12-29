@@ -7,6 +7,65 @@
     "scripts",
     "host"
   ],
+  "metadata": {
+    "goTestReaders": {
+      "{workspaceRoot}/Packages/AgentsKit/Tests/AgentsKitTests/Fixtures/**/*": [
+        "internal/agentsd",
+        "internal/agentsd/diskjson",
+        "internal/agentsd/skillcatalog",
+        "internal/agentsd/store",
+        "internal/controllink",
+        "internal/controlplane",
+        "internal/machinelock",
+        "wire"
+      ],
+      "{workspaceRoot}/deploy/**/*": [
+        "cmd/agents-control",
+        "cmd/agents-hosted",
+        "internal/controlplane"
+      ],
+      "{workspaceRoot}/scripts/host-install.sh": [
+        "internal/controlplane"
+      ],
+      "{workspaceRoot}/scripts/perf-budgets.json": [
+        "internal/agentsd"
+      ],
+      "{workspaceRoot}/App/Resources/toolsets/**/*": [
+        "internal/agentsd",
+        "internal/controlplane/hostinstall"
+      ],
+      "{workspaceRoot}/Host/AgentsWatch/**/*": [
+        "internal/agentsd"
+      ],
+      "{workspaceRoot}/Packages/AgentsKit/Sources/AgentsKitCore/Daemon/Capabilities.generated.swift": [
+        "cmd/wiregen"
+      ],
+      "{workspaceRoot}/Packages/AgentsKit/Sources/AgentsKitCore/Model/Maturity.generated.swift": [
+        "cmd/wiregen"
+      ],
+      "{workspaceRoot}/Packages/Wire/**/*": [
+        "cmd/wiregen"
+      ],
+      "{workspaceRoot}/docs/reference/dragon-commands.md": [
+        "cmd/dragon"
+      ],
+      "{workspaceRoot}/tla/SetupStepsRecorded.tla": [
+        "internal/controlplane"
+      ],
+      "{workspaceRoot}/.agents/workflows/recover-stopped-machine.md": [
+        "internal/agentsd"
+      ],
+      "{workspaceRoot}/.agents/workflows/fix-machine-setup.md": [
+        "internal/agentsd"
+      ],
+      "{workspaceRoot}/.agents/skills/recover-stopped-machine/SKILL.md": [
+        "internal/agentsd"
+      ],
+      "{workspaceRoot}/.agents/skills/fix-machine-setup/SKILL.md": [
+        "internal/agentsd"
+      ]
+    }
+  },
   "namedInputs": {
     "go-source": [
       "{projectRoot}/**/*",
@@ -19,11 +78,18 @@
       "{workspaceRoot}/Packages/AgentsKit/Tests/AgentsKitTests/Fixtures/**/*",
       "{workspaceRoot}/deploy/**/*",
       "{workspaceRoot}/scripts/host-install.sh",
-      "{workspaceRoot}/scripts/release-linux-tarball.sh",
       "{workspaceRoot}/scripts/perf-budgets.json",
       "{workspaceRoot}/App/Resources/toolsets/**/*",
       "{workspaceRoot}/Host/AgentsWatch/**/*",
-      "{workspaceRoot}/Packages/AgentsKit/Sources/AgentsKitCore/Daemon/Capabilities.generated.swift"
+      "{workspaceRoot}/Packages/AgentsKit/Sources/AgentsKitCore/Daemon/Capabilities.generated.swift",
+      "{workspaceRoot}/Packages/AgentsKit/Sources/AgentsKitCore/Model/Maturity.generated.swift",
+      "{workspaceRoot}/Packages/Wire/**/*",
+      "{workspaceRoot}/docs/reference/dragon-commands.md",
+      "{workspaceRoot}/tla/SetupStepsRecorded.tla",
+      "{workspaceRoot}/.agents/workflows/recover-stopped-machine.md",
+      "{workspaceRoot}/.agents/workflows/fix-machine-setup.md",
+      "{workspaceRoot}/.agents/skills/recover-stopped-machine/SKILL.md",
+      "{workspaceRoot}/.agents/skills/fix-machine-setup/SKILL.md"
     ]
   },
   "targets": {

@@ -69,6 +69,7 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [TOTP for agent sign-ins](totp-for-agent-sign-ins.md) — scripts/totp.sh <service>, seeds in ~/.agents/secrets/<service>-totp; otpauth, not pyotp/pquerna (stale)
 - [Walks and the machine lock](remote-walk-machine-lock.md) — Remote: pair first, approve hosts with walk.py "=Approve"; host to host on the Mac: approve both scratch hosts first; re-pair loses the lock
 - [Go's test cache reads mtimes](go-test-cache-reads-mtimes.md) — a fresh checkout misses it; CI runs scripts/ci-mtimes.py after checkout (#5677)
+- [Go test reader map](go-test-reader-map.md) — a test reading outside Go/ needs its glob and package in goTestReaders; go:test checks it first (#10703)
 - [go fmt rewrites other files](go-fmt-rewrites-other-files.md) — Go/scripts/go.sh fmt touches files on main that are not gofmt-clean; restore them
 - [The Mac executable keeps the Agents Host name](one-app-program-keeps-agents-host-name.md) — Dragon Rider.app (#7868) keeps Contents/MacOS/Agents Host and the three legacy update ZIP names.
 - [Developer ID has no Apple sign-in](developer-id-has-no-apple-sign-in.md) — Apple leaves applesignin out of Developer ID profiles; only the Live build has it (#4283); no release secret
