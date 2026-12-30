@@ -4,9 +4,9 @@ on:
   - schedule:
       at: [":00"]
       between: "01:00-01:00"
-      days: [mon, wed, fri]
+      days: [mon]
 agent: new
-cooldown: 40h
+cooldown: 6d
 runs-on: [8AB85821-9D24-59CE-9737-8FC556923733]
 when-done: archive
 permission-mode: approve-for-me

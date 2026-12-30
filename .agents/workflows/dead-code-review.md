@@ -4,8 +4,8 @@ on:
   - schedule:
       at: [":00"]
       between: "04:00-04:00"
-      days: [tue, thu, sat]
-cooldown: 40h
+      days: [tue]
+cooldown: 6d
 agent: new
 when-done: archive
 permission-mode: approve-for-me

@@ -1,12 +1,12 @@
 ---
 name: lessons
-description: Read the last day of this folder's agent sessions from the app's records, find corrections Alex gave more than once, failures repeated across lanes, and numbers someone needed that nothing measures, then write at most 5 memories and file at most 3 issues. Writes no product code and changes no rule. Use when the Lessons learned workflow runs, or when Alex asks what the agents learnt today.
+description: Read the last 4 days of this folder's agent sessions from the app's records, find corrections Alex gave more than once, failures repeated across lanes, and numbers someone needed that nothing measures, then write at most 5 memories and file at most 3 issues. Writes no product code and changes no rule. Use when the Lessons learned workflow runs, or when Alex asks what the agents learnt today.
 ---
 
 # Lessons learned
 
 Agents learn things in a session and lose them when it ends, unless they write a
-memory then. Once a day this skill looks back over the last 24 hours and keeps what
+memory then. Twice a week (#10722) this skill looks back over the last 96 hours and keeps what
 must last: a correction Alex gave more than once becomes a memory, a failure in many
 lanes becomes an issue, and a number that someone needed but nothing measured becomes
 an issue for a measurement (as #4833 did for development speed).
@@ -34,7 +34,7 @@ an issue for a measurement (as #4833 did for development speed).
 
 ```sh
 D=~/.agents/reviews/lessons; mkdir -p "$D"; T=$(date +%F)
-python3 -I .agents/skills/lessons/lessons.py --hours 24 > "$D/$T-candidates.md"
+python3 -I .agents/skills/lessons/lessons.py --hours 96 > "$D/$T-candidates.md"
 ```
 
 It reads every session of this folder and its worktrees active in the window (about
