@@ -436,3 +436,46 @@ func TestAnOldCarrierCannotSetUp(t *testing.T) {
 		t.Fatalf("calls: %q", calls)
 	}
 }
+
+// sshToolOf is the provider's SshToolMissing on the Providers page, or "".
+func (h *harness) sshToolOf(id string) string {
+	h.t.Helper()
+	summaries := h.providers.Summaries()
+	for i := range summaries {
+		if string(summaries[i].ID) == id {
+			return deref(summaries[i].SshToolMissing)
+		}
+	}
+	h.t.Fatalf("no provider %s", id)
+	return ""
+}
+
+// A carried Coder provider's ssh runs on its carrier, so its card never says it needs coder
+// from this machine's PATH (#10588): only once a set-up there said the carrier has no Coder
+// CLI, and no more once a set-up there gets past that check.
+func TestACarriedCoderProviderNeedsCoderOnlyWhenItsCarrierHasNone(t *testing.T) {
+	h := newHarness(t, func(o *harnessOptions) { o.hasTool = func(string) bool { return false } })
+	id, f := addGuidedCoder(t, h)
+	numberedHosts(h)
+	if got := h.sshToolOf(id); got != "" {
+		t.Fatalf("before a set-up, from this machine's PATH: needs %q", got)
+	}
+	f.create = coderMade("w-new", "build-box")
+	f.ready = coderReady()
+	f.install = coderconnect.SetupResult{Code: coderconnect.NoCLI, Reason: "The Coder CLI is not on this machine: install coder, then Re-run."}
+	_, err := h.coderCreate(id, "op-setup-cli", coderTemplate)
+	must(t, err)
+	h.waitSteps("h-made-1 install running", "h-made-1 install failed")
+	if got := h.sshToolOf(id); got != "coder" {
+		t.Fatalf("the carrier has no coder: needs %q", got)
+	}
+	f.mu.Lock()
+	f.install = coderInstalled()
+	f.mu.Unlock()
+	_, err = h.coderCreate(id, "op-setup-cli", coderTemplate)
+	must(t, err)
+	h.waitSteps("h-made-2 install running", "h-made-2 join running")
+	if got := h.sshToolOf(id); got != "" {
+		t.Fatalf("the carrier has coder now: needs %q", got)
+	}
+}
