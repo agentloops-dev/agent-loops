@@ -245,7 +245,8 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
 - **Narrow window (under 860 pt):** the list hides and the rail stays. A press on the rail
   shows the list over the page (level 1). Toolbar actions go to ». **Hidden list (⌃⌘S):**
   the rail and its badges stay, and the column stays at most 760.
-- **The inspector** sits beside the chat from 1060 pt, and opens over it under 1060 pt.
+- **The inspector** sits beside the chat when the chat's column is 800 pt or wider, and opens
+  over it when the column is narrower (#10366). The rail and the list are not in the column.
   ⌥⌘0 shows or hides it.
 - **Toolbar:** 44 high: the title, actions as icon buttons, at most one segmented control,
   ⋯, the inspector toggle last.

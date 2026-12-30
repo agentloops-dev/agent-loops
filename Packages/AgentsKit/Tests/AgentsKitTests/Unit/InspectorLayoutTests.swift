@@ -1,18 +1,30 @@
 @testable import AgentsKitCore
 import Testing
 
-/// #8748: the inspector opens over the chat under 1060 pt, and the Changes pane steps through
-/// its changes with Previous Change and Next Change in words.
+/// #8748, #10366: the inspector opens over the chat when the chat's column is under 800 pt,
+/// and the Changes pane steps through its changes with Previous Change and Next Change in words.
 @Suite("Inspector layout")
 struct InspectorLayoutTests {
-    @Test(arguments: [700.0, 860.0, 1059.0])
-    func underTenSixtyItOpensOverTheChat(width: Double) {
-        #expect(InspectorPlace.isOver(windowWidth: width))
+    @Test(arguments: [320.0, 640.0, 799.0])
+    func inAColumnUnderEightHundredItOpensOverTheChat(width: Double) {
+        #expect(InspectorPlace.isOver(columnWidth: width))
     }
 
-    @Test(arguments: [1060.0, 1440.0])
-    func fromTenSixtyItIsBesideTheChat(width: Double) {
-        #expect(!InspectorPlace.isOver(windowWidth: width))
+    @Test(arguments: [800.0, 1060.0, 1440.0])
+    func inAColumnFromEightHundredItIsBesideTheChat(width: Double) {
+        #expect(!InspectorPlace.isOver(columnWidth: width))
+    }
+
+    /// #10366: the default main window, 1240 pt, with its sidebar at any width it can be
+    /// dragged to (220–380), has the inspector beside the chat.
+    @Test(arguments: [220.0, 260.0, 380.0])
+    func aDefaultWindowWithItsSidebarIsBesideTheChat(sidebar: Double) {
+        #expect(!InspectorPlace.isOver(columnWidth: 1240 - sidebar))
+    }
+
+    /// A narrow main window, 900 pt with a 260 pt sidebar, still has the inspector over the chat.
+    @Test func aNarrowWindowWithItsSidebarIsOverTheChat() {
+        #expect(InspectorPlace.isOver(columnWidth: 900 - 260))
     }
 
     @Test func beforeTheFirstStepNextGoesToTheFirst() {

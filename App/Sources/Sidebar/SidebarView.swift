@@ -16,7 +16,7 @@ struct ChatWithInspector: View {
             ChatView()
                 .sessionMachineLinks(chat.id)
                 .frame(maxWidth: .infinity)
-            // From 1060 pt the chat leaves the inspector its room.
+            // In a chat column from 800 pt (#10366) the chat leaves the inspector its room.
             if showsInspector, !overChat {
                 Color.clear
                     .frame(width: inspectorWidth)
@@ -24,8 +24,8 @@ struct ChatWithInspector: View {
             }
         }
         // One inspector, in one place in the tree at every width (#9205): only its
-        // room beside the chat and Esc change at 1060 pt, so crossing it
-        // does not build every pane again. Under 1060 pt (#8748) it is over the chat
+        // room beside the chat and Esc change at 800 pt of column, so crossing it
+        // does not build every pane again. Under 800 pt (#8748, #10366) it is over the chat
         // at level 1 and Esc puts it away.
         .overlay(alignment: .trailing) {
             if showsInspector {

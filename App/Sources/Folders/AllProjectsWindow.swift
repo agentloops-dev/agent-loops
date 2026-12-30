@@ -360,7 +360,7 @@ struct AllProjectsWindow: View {
         } else if let chat, agent != nil {
             GeometryReader { pane in
                 ChatWithInspector(chat: chat, width: pane.size.width,
-                                  overChat: InspectorPlace.isOver(windowWidth: pane.size.width))
+                                  overChat: InspectorPlace.isOver(columnWidth: pane.size.width))
             }
             .onGeometryChange(for: Double.self) { $0.size.width } action: { frame.windowWidth = $0 }
         } else if pickedID == nil {

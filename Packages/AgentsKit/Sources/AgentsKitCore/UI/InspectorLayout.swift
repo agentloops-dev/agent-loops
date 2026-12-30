@@ -1,14 +1,16 @@
 import Foundation
 
-/// Where the inspector goes (#8582, #8748): beside the chat from 1060 pt, over it (level 1)
-/// under that, because 520 (the transcript) + 280 (the inspector) + the rail and the list do
-/// not fit beside each other.
+/// Where the inspector goes (#8582, #8748, #10366): beside the chat when the chat's column is
+/// 800 pt or wider, and over it (level 1) when the column is narrower. 800 is 520 (the
+/// transcript) + 280 (the inspector). The limit is for the column, not the window: the rail
+/// and the list are not in the column, so a 1240 pt window with its sidebar has the inspector
+/// beside the chat, and a popped chat window, which has no sidebar, uses the same limit.
 public enum InspectorPlace {
-    /// The narrowest window that has the inspector beside the chat.
-    public static let besideFrom: Double = 1060
+    /// The narrowest chat column that has the inspector beside the chat.
+    public static let besideFrom: Double = 800
 
-    /// Whether a window this wide opens the inspector over the chat.
-    public static func isOver(windowWidth: Double) -> Bool { windowWidth < besideFrom }
+    /// Whether a chat column this wide opens the inspector over the chat.
+    public static func isOver(columnWidth: Double) -> Bool { columnWidth < besideFrom }
 }
 
 /// Where the Changes pane's Previous Change and Next Change go (#8582, #8748). Before the first
