@@ -137,6 +137,30 @@ extension AppModel {
         }
     }
 
+    /// A GitHub issue's checklist answer (#10725): the lines now ticked, sent to the host that
+    /// swept it. The request stays open until every line is ticked. Nil when it went, else why not.
+    func answerForgeChecklist(_ request: NeedRequest, done: [Int]) async -> String? {
+        await answerForge(request, DaemonAPI.RequestsAnswer(id: request.id, checklistDone: done))
+    }
+
+    /// A pull request's review from its Needs you card (#10725): Approve, or Request changes with
+    /// the note. Nil when it went, else why not.
+    func answerForgeReview(_ request: NeedRequest, _ action: DaemonAPI.RequestsAnswer.Answer.Approval.Action,
+                           note: String?) async -> String? {
+        await answerForge(request, DaemonAPI.RequestsAnswer(id: request.id, review: action, note: note))
+    }
+
+    private func answerForge(_ request: NeedRequest, _ answer: DaemonAPI.RequestsAnswer) async -> String? {
+        var said: String?
+        let sent = await attempt(on: host(ofAgent: request.askedBy), report: { said = $0 }) {
+            let update = try await self.client(forAgent: request.askedBy)
+                .call(DaemonAPI.Method.requestsAnswer, answer, returning: DaemonAPI.RequestUpdate.self)
+            // An open update (a step still to do) takes the old copy's place; an ended one leaves.
+            self.work.replaceRequests(self.work.requests.map { $0.id == update.request.id ? update.request : $0 })
+        }
+        return sent ? nil : said ?? "Not sent."
+    }
+
     /// A one-use client code for the terminal that asks (#6875), from this Mac's control plane,
     /// with its key put in the person's lock first. Nil, with the problem said, when either fails.
     func terminalPairingCode(_ use: NeedRequest.SecretUse) async -> String? {
