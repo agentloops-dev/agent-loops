@@ -34,7 +34,12 @@ starts lanes.
    `scripts/build-cache.sh` for builds and tests, and hold the `build` lease only while
    that command runs. Run every build, test and lint in the foreground, with a timeout
    sized to the job, never in the background: nothing wakes you when a background
-   command ends, so a turn that ends on one stalls the lane (#4557). A commit that
+   command ends, so a turn that ends on one stalls the lane (#4557). A foreground call
+   has a limit of its own, whatever `timeout` the command asks for (Claude Code: 10
+   minutes), and the call it kills loses its work (#10719). When a run can take longer
+   (`scripts/nx.sh affected` with a Swift build and its tests, a cold cache), run it in
+   two calls, `-t gen build` and then `-t vet lint test`. Nx caches each task, so a
+   call run again skips the tasks that passed. A commit that
    changes one client's UI says what each of the other two clients does.
 5. Run the unit tests for what you touched. For a change that needs to be seen working,
    use the run-app skill on a scratch root for `App/`, `Host/`, `Go/`, `Remote/`, or
