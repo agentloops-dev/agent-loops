@@ -1237,7 +1237,9 @@ jobs:
         if: steps.go-nx.outcome == 'success' && env.MAIN_CACHE == 'true' && steps.go-cache.outputs.recent != 'true'
         run: bash scripts/ci-cache-grew.sh check go ~/Library/Caches/go-build ~/go/pkg/mod
       # Keep the existing trim and size cap. Save at most every four hours, after a
-      # successful Go run that added entries. The artifact expires after two days.
+      # successful Go run that added entries. The artifact expires after 7 days (#10717):
+      # with 2 days, a weekend with no Go change on main let the last one expire, and the
+      # next pull requests ran all 321 Go packages cold (15 to 21 minutes in place of 7 to 10).
       - name: Pack the Go caches
         if: steps.go-grew.outputs.save == 'true'
         shell: bash
@@ -1256,7 +1258,7 @@ jobs:
           name: go-race-macos-${{ runner.arch }}
           path: ${{ runner.temp }}/go-race-cache.tar.zst
           compression-level: 0
-          retention-days: 2
+          retention-days: 7
           overwrite: true
       # Where this job's minutes went, in its summary; on a failure near the limit, an error that
       # names the slowest step (#5673).
